@@ -31,6 +31,7 @@ The status of each part is in the [plan](plan.md).
 | Service map | The services of a project and which calls which, read from traces that were kept. Includes the data stores each one uses |
 | Request | One entry span: an HTTP request or a job that one service received. Pages only count the ones that start a trace |
 | Health check | A request from a machine that only asks whether a service is up. Kept, but not counted with the other requests. Each project lists its paths. See [ADR 0021](decisions/0021-hide-health-checks-when-reading.md) |
+| AI assistant | An app such as Claude or ChatGPT that a person connected, so it can read Vitthas for them. Not the AI that explains issues inside Vitthas. See [AI assistants](assistants.md) |
 | Layer | A shared step that every framework maps to, such as `guard`, `handler` or `db` |
 | Native name | What a framework itself calls that step, such as `beforeHandle` |
 | Self time | The time of a span that is not inside its child spans. All layers add up to the time of the request |

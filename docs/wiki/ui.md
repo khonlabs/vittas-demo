@@ -84,4 +84,5 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | evidence | proof, facts |
 | sign in, sign out | log in, log out |
 | sample data | demo data, example data |
+| AI assistant (Claude, ChatGPT and others that connect to Vitthas) | client, agent, connector, app |
 | Connect (the page that connects an app) | Connection, Integration |

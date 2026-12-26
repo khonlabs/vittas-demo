@@ -36,6 +36,7 @@ flowchart TD
 | App with adapter | Sends traces with the API key of a project |
 | CI/CD | Reports deploys with their commit and author |
 | AI provider | Gets evidence and returns an explanation. Used only by organizations whose owner connected one. It can be a model the team runs itself |
+| AI assistant | An app such as Claude or ChatGPT that a member connected. Reads what that member can open, and changes nothing |
 
 ## Use case
 
@@ -48,6 +49,7 @@ flowchart LR
   App[App with adapter]
   CI[CI/CD]
   AI[AI provider]
+  Assistant[AI assistant]
   UC1([UC1 Install and create the first account])
   UC2([UC2 Invite members])
   UC3([UC3 Create a project and API keys])
@@ -65,6 +67,8 @@ flowchart LR
   UC15([UC15 Join with an invitation link])
   UC16([UC16 Set up SMTP])
   UC17([UC17 Connect an AI key])
+  UC18([UC18 Connect an AI assistant])
+  UC19([UC19 Read issues and traces for a member])
   Admin --> UC1
   Admin --> UC16
   Owner --> UC2
@@ -80,10 +84,13 @@ flowchart LR
   Member --> UC10
   Member --> UC11
   Member --> UC12
+  Member --> UC18
   App --> UC5
   CI --> UC13
   UC10 --> AI
   UC17 --> AI
+  UC18 --> Assistant
+  Assistant --> UC19
 ```
 
 An owner can do everything a member can in their organization. An admin, like everyone else, only sees the organizations they are in.

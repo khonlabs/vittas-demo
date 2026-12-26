@@ -53,6 +53,10 @@ export class LinkExpiredError extends HTTPError.id('link-expired', 410) {
   readonly detail = 'This link has expired or was already used. Ask the sender for a new one.'
 }
 
+export class AssistantRequestExpiredError extends HTTPError.id('assistant-request-expired', 410) {
+  readonly detail = 'This request has expired. Go back to your AI assistant and connect again.'
+}
+
 export class AiNotConnectedError extends HTTPError.id('ai-not-connected', 409) {
   readonly detail = 'AI is not connected yet. An owner of this organization can connect it in Settings.'
 }

@@ -20,6 +20,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Issue detection](detection.md): comparing before and after a deploy, the threshold of each detector, and measured accuracy
 - [Alerts](alerts.md): rule thresholds, trying a rule on past data, retries, and webhook formats
 - [AI explanations](explanations.md): what is sent to the AI, how we check that nothing is made up, and measured accuracy
+- [AI assistants](assistants.md): the MCP server, how Claude, ChatGPT and others connect, and how to add a tool
 - [Framework adapters](adapters.md): shared attributes, the Elysia, NestJS and Hono SDKs, and how to add a framework
 
 ## Running it for real
@@ -55,6 +56,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0023 Wrap the functions of an Elysia app instead of using `.trace()`](decisions/0023-wrap-elysia-instead-of-trace.md)
 - [0024 Blame a deploy only for what changed at that moment](decisions/0024-blame-only-what-changed-with-the-deploy.md)
 - [0025 Make the version from the code when there is no commit](decisions/0025-version-from-the-code.md)
+- [0029 AI assistants connect with OAuth and only read](decisions/0029-ai-assistants-connect-with-oauth.md)
 
 ## History and sources
 

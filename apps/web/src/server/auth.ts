@@ -2,15 +2,26 @@ import { drizzleAdapter } from '@better-auth/drizzle-adapter/relations-v2'
 import { PASSWORD_LENGTH } from '@vitthas/contracts'
 import { type Database, schema } from '@vitthas/postgres'
 import { betterAuth } from 'better-auth'
+import { oauthPlugins } from './mcp/oauth'
 import { trustedOrigins } from './origin'
 
-type AuthOptions = { secret: string; publicUrl?: string }
+type AuthOptions = {
+  secret: string
+  publicUrl?: string
+  /** Where AI assistants connect. Without it, they can't ask for access. */
+  mcpUrl?: string
+  fetchClientMetadata?: Parameters<typeof oauthPlugins>[1]['fetchClientMetadata']
+}
 
-export const createAuth = (db: Database, { secret, publicUrl }: AuthOptions) =>
+export const createAuth = (db: Database, { secret, publicUrl, mcpUrl, fetchClientMetadata }: AuthOptions) =>
   betterAuth({
     secret,
-    baseURL: publicUrl,
+    // Assistants need links with one fixed address, even when nobody set PUBLIC_URL
+    baseURL: mcpUrl ? new URL(mcpUrl).origin : publicUrl,
     basePath: '/api/auth',
+    plugins: mcpUrl ? oauthPlugins(db, { mcpUrl, fetchClientMetadata }) : [],
+    // The JWT plugin would hand out a token to anyone with a cookie, and nothing here needs one
+    disabledPaths: ['/token'],
     trustedOrigins: (request) => (request ? trustedOrigins(request.headers, publicUrl) : []),
     database: drizzleAdapter(db, { provider: 'pg', schema }),
     // Accounts are created in two ways only: during setup and from an invite link
@@ -21,8 +32,8 @@ export const createAuth = (db: Database, { secret, publicUrl }: AuthOptions) =>
       maxPasswordLength: PASSWORD_LENGTH.max,
       revokeSessionsOnPasswordReset: true,
     },
-    // Only the hash of a reset link is stored, like an API key
-    verification: { storeIdentifier: 'hashed' },
+    // Only the hash of a reset link is stored, like an API key. It is always in the database, but the MCP plugin wants to read that here.
+    verification: { storeIdentifier: 'hashed', storeInDatabase: true },
     user: { additionalFields: { isAdmin: { type: 'boolean', input: false, defaultValue: false } } },
     advanced: {
       database: { generateId: false },

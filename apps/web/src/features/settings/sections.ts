@@ -1,10 +1,11 @@
-import { Boxes, Building2, CircleUser, type LucideIcon, Mail, Sparkles, Users } from 'lucide-react'
+import { Bot, Boxes, Building2, CircleUser, type LucideIcon, Mail, Sparkles, Users } from 'lucide-react'
 
 type SettingsTarget =
   | '/settings/project'
   | '/settings/organization'
   | '/settings/members'
   | '/settings/account'
+  | '/settings/assistants'
   | '/settings/email'
   | '/settings/ai'
 
@@ -26,6 +27,7 @@ const SECTIONS: SettingsSection[] = [
   { to: '/settings/members', label: 'Members', Icon: Users },
   { to: '/settings/ai', label: 'AI', Icon: Sparkles, only: 'owner' },
   { to: '/settings/account', label: 'My account', Icon: CircleUser },
+  { to: '/settings/assistants', label: 'AI assistants', Icon: Bot },
   { to: '/settings/email', label: 'Email', Icon: Mail, only: 'admin' },
 ]
 

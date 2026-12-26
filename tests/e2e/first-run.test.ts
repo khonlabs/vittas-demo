@@ -310,6 +310,66 @@ test('adding an email gives a link, and a friend opens it, creates an account an
   await friend.getByRole('button', { name: `Shop ${ORGANIZATION}` }).waitFor()
 })
 
+test('an AI assistant can read the projects after the friend signs in and allows it', async () => {
+  const refused = await fetch(`${WEB}/mcp`, { method: 'POST' })
+  expect(refused.status).toBe(401)
+  expect(refused.headers.get('www-authenticate')).toContain(`${WEB}/.well-known/oauth-protected-resource/mcp`)
+
+  using assistant = Bun.serve({ port: 4921, fetch: () => new Response('You can close this page') })
+  const redirect_uri = `http://localhost:${assistant.port}/callback`
+  const metadata = await (await fetch(`${WEB}/.well-known/oauth-authorization-server`)).json()
+  const registration = await fetch(metadata.registration_endpoint, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({
+      client_name: 'Test assistant',
+      redirect_uris: [redirect_uri],
+      token_endpoint_auth_method: 'none',
+    }),
+  })
+  const { client_id } = await registration.json()
+  const code_verifier = 'a-verifier-that-only-this-assistant-knows-0123456789'
+  const request = { client_id, redirect_uri, resource: `${WEB}/mcp` }
+
+  const code_challenge = new Bun.CryptoHasher('sha256').update(code_verifier).digest('base64url')
+  const pkce = { code_challenge, code_challenge_method: 'S256', response_type: 'code' }
+  await friend.goto(`${metadata.authorization_endpoint}?${new URLSearchParams({ ...request, ...pkce })}`)
+  await friend.waitForLoadState('networkidle')
+  await friend.getByRole('heading', { name: 'Allow Test assistant to read Vitthas?' }).waitFor()
+  await friend.getByRole('button', { name: 'Allow', exact: true }).click()
+  await friend.waitForURL(`${redirect_uri}*`)
+  const code = new URL(friend.url()).searchParams.get('code')!
+
+  const token = await fetch(metadata.token_endpoint, {
+    method: 'POST',
+    body: new URLSearchParams({ ...request, grant_type: 'authorization_code', code, code_verifier }),
+  })
+  const { access_token } = await token.json()
+  const listProjects = () =>
+    fetch(`${WEB}/mcp`, {
+      method: 'POST',
+      headers: {
+        authorization: `Bearer ${access_token}`,
+        accept: 'application/json, text/event-stream',
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify({
+        jsonrpc: '2.0',
+        id: 1,
+        method: 'tools/call',
+        params: { name: 'list_projects', arguments: {} },
+      }),
+    })
+  expect(await (await listProjects()).text()).toContain('Shop')
+
+  await friend.goto(`${WEB}/settings/assistants`)
+  await friend.waitForLoadState('networkidle')
+  await friend.getByRole('button', { name: 'Disconnect Test assistant' }).click()
+  await friend.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click()
+  await friend.getByText('Disconnected Test assistant').waitFor()
+  expect((await listProjects()).status).toBe(401)
+})
+
 test('a new organization can try the sample data, outsiders cannot see it, and it can be deleted', async () => {
   await friend.goto(`${WEB}/organizations/new`)
   await friend.waitForLoadState('networkidle')

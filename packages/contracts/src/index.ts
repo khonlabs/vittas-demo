@@ -1,6 +1,7 @@
 export * from './account'
 export * from './ai-setting'
 export * from './alert'
+export * from './assistant'
 export * from './common'
 export * from './deploy'
 export * from './error'

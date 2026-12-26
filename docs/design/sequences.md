@@ -182,6 +182,32 @@ sequenceDiagram
   Web-->>Dev: an explanation where every statement opens its evidence
 ```
 
+## An AI assistant connects and reads
+
+```mermaid
+sequenceDiagram
+  actor Dev as Member
+  participant Assistant as AI assistant
+  participant Web as web
+  participant PG as PostgreSQL
+  Dev->>Assistant: add the MCP address of Vitthas
+  Assistant->>Web: POST /mcp without a token
+  Web-->>Assistant: 401 with the address of the description
+  Assistant->>Web: read how to ask for access
+  Assistant->>Web: introduce itself with its own document, or register
+  Assistant->>Dev: open the sign-in page of Vitthas in the browser
+  Dev->>Web: sign in and allow the assistant
+  Web->>PG: save the consent
+  Web-->>Assistant: a code, through the browser
+  Assistant->>Web: exchange the code for tokens
+  loop every question
+    Assistant->>Web: call a tool with the access token
+    Web->>PG: is the assistant still allowed, and is the user in the organization?
+    Web-->>Assistant: the answer, only from projects the user can open
+  end
+  Note over Assistant,Web: The access token lasts an hour. The assistant renews it without the user until they disconnect it
+```
+
 ## Alerts
 
 ```mermaid

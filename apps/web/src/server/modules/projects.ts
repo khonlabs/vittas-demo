@@ -6,30 +6,14 @@ import { z } from 'zod'
 import type { Context } from '../context'
 import { OwnerOnlyError } from '../errors'
 import { guards } from '../guards'
-import { activityOf, listCatalog } from '../queries/catalog'
+import { activityOf } from '../queries/catalog'
+import { listProjects } from '../queries/projects'
 
 export const projects = (context: Context) =>
   new Elysia({ name: 'projects', prefix: '/projects' })
     .use(guards(context))
     /** The projects of every organization the user is in. */
-    .get('/', { user: true, response: z.array(ProjectSchema) }, async ({ user }) => {
-      const rows = await context.postgres.query.project.findMany({
-        where: { organization: { members: { userId: user.id } } },
-        orderBy: { createdAt: 'asc' },
-      })
-      const catalog = await listCatalog(
-        context.clickhouse,
-        rows.map(({ id }) => id),
-      )
-      return rows.map(({ id, organizationId, slug, name, sample }) => ({
-        id,
-        organizationId,
-        slug,
-        name,
-        sample,
-        ...catalog.of(id),
-      }))
-    })
+    .get('/', { user: true, response: z.array(ProjectSchema) }, ({ user }) => listProjects(context, user.id))
     .get('/:project/activity', { project: true, response: ProjectActivitySchema }, ({ project }) =>
       activityOf(context.clickhouse, project.id),
     )

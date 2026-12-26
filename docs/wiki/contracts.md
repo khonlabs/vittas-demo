@@ -27,6 +27,7 @@ The parts can be built at the same time because they only talk through the contr
 | Requests and results of explanations, `issue_explanation` | `packages/postgres/src/schema/issue.ts` | `web` creates the request, `worker` writes the result | The issue and error pages |
 | Settings of the instance and of organizations, `createSettings` | `packages/postgres/src/settings.ts` | The settings pages | `web`, `worker` |
 | The AI connection of an organization, `AiSetting` | `packages/contracts/src/ai-setting.ts` | `/settings/ai` | `web`, `worker` |
+| The tools at `/mcp` | `apps/web/src/server/mcp/tools.ts` | `apps/web/src/server/mcp` | AI assistants. They read names and descriptions again each time, so a tool can change. See [AI assistants](assistants.md) |
 | The API of the web app | `packages/contracts` and `apps/web/src/server` | `apps/web/src/server` | `apps/web/src/lib/api.ts` |
 
 ## Add an endpoint
@@ -43,6 +44,8 @@ Put a guard on the route and nothing else has to check again.
 - `{ project: true }` for `/projects/:project/...` gives `project` and `role`. People outside the organization get a 404.
 - `{ organization: 'member' }` or `'owner'` for `/organizations/:organization/...` gives `organizationId` and `role`.
 - `{ admin: true }` is for settings of the whole instance. Never use it to open the data of an organization.
+- `{ user: true }` is for what belongs to one person, such as their account and their AI assistants.
+- The MCP server has no guards. Its tools call `projectFor`, which does the same as the guard `project`.
 - A query that takes the id of something else, such as an issue or a rule, always filters by `project.id` as well.
 
 ## Add a settings section
