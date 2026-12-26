@@ -10,6 +10,7 @@ import {
   useRef,
   useState,
 } from 'react'
+import { Section } from '~/components/page'
 import { Button } from '~/components/ui/button'
 import { Kbd } from '~/components/ui/kbd'
 import { useVisibleRows } from '~/hooks/use-visible-rows'
@@ -139,14 +140,7 @@ export function Waterfall({
 
   const zoomed = isZoomed(view, total)
   return (
-    <section aria-label="Timeline" className="min-w-0">
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
-        <div>
-          <h2 className="text-base leading-snug font-semibold">Timeline</h2>
-          <p className="text-xs text-muted-foreground">{note}</p>
-        </div>
-        {actions}
-      </div>
+    <Section aria-label="Timeline" title="Timeline" note={note} actions={actions}>
       {advanced && (
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
@@ -249,7 +243,7 @@ export function Waterfall({
           </span>
         </p>
       )}
-    </section>
+    </Section>
   )
 }
 

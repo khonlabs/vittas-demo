@@ -27,6 +27,7 @@ import type {
   SamplingPolicy,
   SaveAiSettingInput,
   SetupInput,
+  ShareInput,
   SignInInput,
   UpdateAssistantInput,
   UsageLimit,
@@ -213,6 +214,12 @@ export const api = {
     read(client().projects({ project }).issues({ issue }).explanation.get()),
   requestExplanation: (project: string, issue: string) =>
     read(client().projects({ project }).issues({ issue }).explanation.post()),
+
+  shares: (project: string) => read(client().projects({ project }).shares.get()),
+  share: (project: string, input: ShareInput) => read(client().projects({ project }).shares.post(input)),
+  stopSharing: (project: string, share: string) =>
+    read(client().projects({ project }).shares({ share }).delete()),
+  sharedPage: (token: string) => read(client().shared({ token }).get()),
 
   deploys: (project: string, service: string) =>
     read(client().projects({ project }).deploys.get(serviceQuery(service))),

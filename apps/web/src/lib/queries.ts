@@ -218,6 +218,12 @@ export const queries = {
       throwOnError: false,
     }),
 
+  /** Only for admins */
+  shares: (project: string) =>
+    queryOptions({ queryKey: ['shares', project], queryFn: () => api.shares(project) }),
+  sharedPage: (token: string) =>
+    queryOptions({ queryKey: ['shared-page', token], queryFn: () => api.sharedPage(token) }),
+
   deploys: (project: string, service = 'all') =>
     queryOptions({
       queryKey: ['deploys', project, 'list', service],

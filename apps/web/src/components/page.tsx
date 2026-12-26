@@ -4,35 +4,48 @@ import type { ComponentProps, ReactNode } from 'react'
 import { ChevronLeftIcon } from '~/icons'
 import { useIsShared } from '~/lib/shared-view'
 
-/** A link inside text. It checks the types of to, params and search like a normal Link. */
+const TextAnchor = ({ className, children, ...props }: ComponentProps<'a'>) => (
+  <a
+    {...props}
+    className={cn(
+      'font-medium text-link underline decoration-link/40 underline-offset-4 transition-colors hover:decoration-current focus-visible:decoration-current',
+      className,
+    )}
+  >
+    {children}
+  </a>
+)
+
+/** A link inside text, whose words still say something when it can't be opened. It checks the types of to, params and search like a normal Link. */
 export const TextLink = createLink(({ className, children, ...props }: ComponentProps<'a'>) =>
   useIsShared() ? (
     <span className={cn('font-medium', className)}>{children}</span>
   ) : (
+    <TextAnchor className={className} {...props}>
+      {children}
+    </TextAnchor>
+  ),
+)
+
+/** A link that is only there to go somewhere else. People with a public link can't go there, so they don't see it. */
+export const ActionLink = createLink((props: ComponentProps<'a'>) =>
+  useIsShared() ? null : <TextAnchor {...props} />,
+)
+
+export const BackLink = createLink(({ className, children, ...props }: ComponentProps<'a'>) =>
+  useIsShared() ? null : (
     <a
       {...props}
       className={cn(
-        'font-medium text-link underline decoration-link/40 underline-offset-4 transition-colors hover:decoration-current focus-visible:decoration-current',
+        'group/back -ml-1 mb-3 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground',
         className,
       )}
     >
+      <ChevronLeftIcon className="transition-transform group-hover/back:-translate-x-0.5" />
       {children}
     </a>
   ),
 )
-
-export const BackLink = createLink(({ className, children, ...props }: ComponentProps<'a'>) => (
-  <a
-    {...props}
-    className={cn(
-      'group/back -ml-1 mb-3 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground',
-      className,
-    )}
-  >
-    <ChevronLeftIcon className="transition-transform group-hover/back:-translate-x-0.5" />
-    {children}
-  </a>
-))
 
 type PageHeaderProps = {
   title: ReactNode

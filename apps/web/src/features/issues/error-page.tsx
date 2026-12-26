@@ -5,6 +5,8 @@ import { Section } from '~/components/page'
 import { StatusActions } from '~/components/status-actions'
 import { TraceTable } from '~/components/trace-table'
 import { ExplanationSection } from '~/features/explanation/explanation-section'
+import { ShareMenu } from '~/features/share/share-menu'
+import { errorMarkdown } from '~/lib/markdown'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 import { ErrorStory } from './error-story'
@@ -21,7 +23,13 @@ export function ErrorPage() {
     <ErrorStory
       detail={data}
       actions={
-        canEdit && <StatusActions status={group.status} onChange={(status) => setStatus(group, status)} />
+        <>
+          <ShareMenu
+            page={{ kind: 'error', id: fingerprint }}
+            toMarkdown={(url) => errorMarkdown(data, url)}
+          />
+          {canEdit && <StatusActions status={group.status} onChange={(status) => setStatus(group, status)} />}
+        </>
       }
       explanation={issueId && <ExplanationSection issueId={issueId} />}
       requests={<Requests {...data} />}

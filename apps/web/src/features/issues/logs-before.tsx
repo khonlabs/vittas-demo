@@ -1,6 +1,6 @@
 import type { ErrorDetail } from '@vitthas/contracts'
 import { LogList } from '~/components/log-list'
-import { Section, TextLink } from '~/components/page'
+import { ActionLink, Section } from '~/components/page'
 import { ms } from '~/lib/format'
 
 /** What the app wrote until the latest time it happened, so people see how it got there. Many apps write nothing. */
@@ -18,9 +18,9 @@ export function LogsBefore({ group, logsBefore: logs, traces }: ErrorDetail) {
       actions={
         inRequest &&
         traces[0] && (
-          <TextLink to="/traces/$traceId" params={{ traceId: traces[0].id }}>
+          <ActionLink to="/traces/$traceId" params={{ traceId: traces[0].id }}>
             Open this request
-          </TextLink>
+          </ActionLink>
         )
       }
     >

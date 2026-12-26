@@ -1,7 +1,7 @@
 import type { Deploy, Span, TraceSummary } from '@vitthas/contracts'
 import type { ReactNode } from 'react'
 import { Code, CodeText } from '~/components/code-text'
-import { TextLink } from '~/components/page'
+import { ActionLink } from '~/components/page'
 import { Button } from '~/components/ui/button'
 import { DeployIcon, type Icon, IssueIcon, RepeatedQueryIcon, SlowerIcon } from '~/icons'
 import { batchedQuery } from '~/lib/batched-query'
@@ -27,7 +27,7 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
   const ranIn = nPlusOne?.job ? 'job' : 'request'
   if (!thrower && !nPlusOne && !bottleneck && !deploy) return null
   return (
-    <ul className="mb-10 grid border-y max-lg:divide-y lg:auto-cols-fr lg:grid-flow-col lg:divide-x">
+    <ul className="mb-section grid border-y max-lg:divide-y lg:auto-cols-fr lg:grid-flow-col lg:divide-x">
       {thrower?.error && (
         <Finding icon={IssueIcon} tone="text-critical-ink bg-critical-soft" title={thrower.error.type}>
           <p>
@@ -46,9 +46,9 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
                 Show where it was thrown
               </Button>
             )}
-            <TextLink to="/errors/$fingerprint" params={{ fingerprint: thrower.error.fingerprint }}>
+            <ActionLink to="/errors/$fingerprint" params={{ fingerprint: thrower.error.fingerprint }}>
               Open the error
-            </TextLink>
+            </ActionLink>
           </Actions>
         </Finding>
       )}
@@ -107,9 +107,9 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
             {deploy.author && ` by ${deploy.author}`} {deploy.message && <Code>{deploy.message}</Code>}
           </p>
           <Actions>
-            <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
+            <ActionLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
               Compare before and after
-            </TextLink>
+            </ActionLink>
           </Actions>
         </Finding>
       )}
@@ -134,5 +134,5 @@ function Finding({ icon: Icon, tone, title, children }: FindingProps) {
 }
 
 const Actions = ({ children }: { children: ReactNode }) => (
-  <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2">{children}</div>
+  <div className="mt-2.5 flex flex-wrap items-center gap-x-4 gap-y-2 empty:hidden">{children}</div>
 )

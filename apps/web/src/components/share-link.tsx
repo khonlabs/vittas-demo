@@ -35,11 +35,11 @@ export const CopyLink = ({ path, ...props }: CopyLinkProps) => (
   <CopyButton text={new URL(path, useOrigin() ?? 'http://localhost').href} {...props} />
 )
 
-type OneTimeLinkProps = { title: ReactNode; path: string }
+type LinkToSendProps = { title: ReactNode; path: string }
 
-/** A link shown once, for the user to copy and send. */
-export const OneTimeLink = ({ title, path }: OneTimeLinkProps) => (
-  <div role="status" className="border border-primary bg-accent/40 p-4">
+/** A link that was just made, for the user to copy and send. */
+export const LinkToSend = ({ title, path }: LinkToSendProps) => (
+  <div role="status" className="min-w-0 border border-primary bg-accent/40 p-4">
     <p className="font-medium">{title}</p>
     <div className="mt-2 flex items-center gap-2">
       <code className="min-w-0 flex-1 truncate font-mono text-xs">

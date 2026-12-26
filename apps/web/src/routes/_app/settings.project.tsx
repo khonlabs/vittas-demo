@@ -7,7 +7,10 @@ export const Route = createFileRoute('/_app/settings/project')({
   staticData: { worksWithoutData: true },
   loaderDeps: ({ search }) => ({ project: scopeOf(search).project }),
   loader: ({ context: { queryClient }, deps: { project } }) =>
-    queryClient.ensureQueryData(queries.healthCheckSettings(project)),
+    Promise.all([
+      queryClient.ensureQueryData(queries.healthCheckSettings(project)),
+      queryClient.ensureQueryData(queries.shares(project)),
+    ]),
   head: () => ({ meta: [{ title: 'Project settings | Vitthas' }] }),
   component: ProjectSettingsPage,
 })

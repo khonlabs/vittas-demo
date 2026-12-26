@@ -1,0 +1,205 @@
+import { expect, test } from 'bun:test'
+import type { Deploy, ErrorDetail, Issue, Span, TraceDetail } from '@vitthas/contracts'
+import { errorMarkdown, issueMarkdown, traceMarkdown } from './markdown'
+
+const URL = 'https://vitthas.example.com/page'
+const NOON = Date.UTC(2026, 11, 26, 12)
+const SECOND = 1000
+
+const DEPLOY: Deploy = {
+  id: 'd1',
+  service: 'shop',
+  environment: 'production',
+  version: '1.4.0',
+  previousVersion: '1.3.0',
+  ts: NOON,
+  source: 'reported',
+  commit: 'ab12cd3',
+  message: 'Load items one by one',
+  author: 'Mali',
+  filesChanged: ['src/orders.ts'],
+}
+
+const ERROR: ErrorDetail = {
+  group: {
+    fingerprint: 'f1',
+    type: 'TypeError',
+    message: 'Order 42 is not a function\nsee `orders`',
+    service: 'shop',
+    layer: 'provider',
+    native: '',
+    thrownIn: 'OrdersService.find',
+    routeId: 'r1',
+    method: 'GET',
+    path: '/orders/:id',
+    count: 12,
+    firstSeen: NOON,
+    lastSeen: NOON + 60 * SECOND,
+    trend: [],
+    status: 'open',
+    reopenedAt: null,
+    suspectDeploy: DEPLOY,
+  },
+  issueId: null,
+  stack: [
+    { fn: 'OrdersService.find', file: 'src/orders.ts', line: 8, inApp: true },
+    { fn: 'next', file: 'node_modules/router/index.js', line: 1, inApp: false },
+  ],
+  rawMessages: [],
+  grouping: { type: 'TypeError', message: null, place: [], route: null },
+  buckets: [],
+  bucketMs: SECOND,
+  occurrences: { count: 12, uncaught: 0, environments: [], versions: [], routes: [] },
+  process: { host: '', runtime: '', uptimeMs: 0 },
+  requests: { total: 12, failed: 11 },
+  logsBefore: [
+    {
+      ts: NOON + 59 * SECOND,
+      level: 'warn',
+      service: 'shop',
+      version: '1.4.0',
+      logger: '',
+      message: 'Cache is cold',
+      traceId: 't1',
+      spanId: null,
+      attributes: {},
+    },
+  ],
+  traces: [],
+}
+
+const span = (id: string, parentId: string | null, more: Partial<Span> = {}): Span => ({
+  id,
+  parentId,
+  service: 'shop',
+  framework: 'nestjs',
+  name: id,
+  layer: 'handler',
+  native: '',
+  queued: false,
+  start: 0,
+  duration: 10,
+  self: 10,
+  failed: false,
+  error: null,
+  attributes: {},
+  ...more,
+})
+
+test('an error reads as a report on its own: what, where, why and what led to it', () => {
+  expect(errorMarkdown(ERROR, URL)).toBe(`# TypeError
+
+> Order 42 is not a function
+> see \`orders\`
+
+- Service: shop
+- Route: \`GET /orders/:id\`
+- Thrown in: \`OrdersService.find\`
+- 12 times in the last 24 hours, 11 failed requests
+- First seen 2026-12-26 12:00 UTC, last seen 2026-12-26 12:01 UTC
+
+## Stack trace
+
+\`\`\`
+at OrdersService.find (src/orders.ts:8)
+... and 1 library frame
+\`\`\`
+
+## Likely cause
+
+shop 1.4.0 was deployed right before it started, at 2026-12-26 12:00 UTC, commit ab12cd3.
+
+> Load items one by one
+
+Files it changed:
+
+- src/orders.ts
+
+## Logs before it
+
+\`\`\`
+1.00 s before  WARN  Cache is cold
+\`\`\`
+
+[Open in Vitthas](${URL})
+`)
+})
+
+test('an issue comes with its measurements and the query that would fix it', () => {
+  const issue: Issue = {
+    id: 'i1',
+    kind: 'repeated_query',
+    fingerprint: 'f',
+    title: 'GET /orders runs the same query 24 times',
+    status: 'open',
+    service: 'shop',
+    routeId: 'r1',
+    evidence: [
+      {
+        id: 'E1',
+        type: 'repeated_query',
+        traceId: 't1',
+        statement: 'SELECT * FROM items WHERE order_id = $1',
+        count: 24,
+        totalMs: 96,
+      },
+    ],
+    suspectDeploy: null,
+    firstSeen: NOON,
+    lastSeen: NOON,
+    reopenedAt: null,
+  }
+  const text = issueMarkdown(issue, URL)
+  expect(text).toContain('- The same query ran 24 times in one request, 96 ms in total: `SELECT * FROM')
+  expect(text).toContain('```sql\nSELECT * FROM items WHERE order_id = ANY($1)\n```')
+  expect(text).not.toContain('Likely cause')
+})
+
+test('a request shows its steps as a tree, with the error and repeated queries as one line', () => {
+  const detail: TraceDetail = {
+    trace: {
+      id: 't1',
+      routeId: 'r1',
+      method: 'GET',
+      path: '/orders',
+      service: 'shop',
+      version: '1.4.0',
+      ts: NOON,
+      duration: 80,
+      status: 500,
+      failed: true,
+      layers: {},
+      fingerprint: 'f1',
+      sampled: true,
+    },
+    spans: [
+      span('GET /orders', null, { layer: 'request', duration: 80, failed: true }),
+      span('OrdersService.list', 'GET /orders', {
+        failed: true,
+        error: { type: 'TypeError', message: 'boom', stack: [], fingerprint: 'f1' },
+      }),
+      ...Array.from({ length: 6 }, (_, i) =>
+        span(`q${i}`, 'OrdersService.list', { layer: 'db', attributes: { 'db.query.text': 'SELECT 1' } }),
+      ),
+    ],
+    deploy: null,
+    routeP50: 40,
+  }
+  const text = traceMarkdown(detail, undefined, URL)
+  expect(text).toContain('- Answered 500 in 80 ms. This route usually takes 40 ms.')
+  expect(text).toContain('## TypeError\n\n> boom\n\nThrown in `OrdersService.list`')
+  expect(text).toContain(
+    [
+      '- `GET /orders` 80 ms failed',
+      '  - `OrdersService.list` 10 ms failed with TypeError',
+      '    - `SELECT 1` 60 ms, ran 6 times',
+    ].join('\n'),
+  )
+  expect(text).not.toContain('## Logs')
+})
+
+test('text of the app that has a code fence in it cannot end the one around it', () => {
+  const [log] = ERROR.logsBefore
+  const logsBefore = [{ ...log!, message: '```js' }]
+  expect(errorMarkdown({ ...ERROR, logsBefore }, URL)).toContain('````\n1.00 s before  WARN  ```js\n````')
+})

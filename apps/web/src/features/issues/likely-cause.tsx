@@ -1,6 +1,6 @@
 import type { Deploy, StackFrame } from '@vitthas/contracts'
 import { ChangedFiles } from '~/components/changed-files'
-import { Section, TextLink } from '~/components/page'
+import { ActionLink, Section } from '~/components/page'
 import { dateTime } from '~/lib/format'
 
 type LikelyCauseProps = { deploy: Deploy; stack?: StackFrame[] }
@@ -13,9 +13,9 @@ export function LikelyCause({ deploy, stack }: LikelyCauseProps) {
       title="Likely cause"
       note="This deploy went out right before it started."
       actions={
-        <TextLink to="/deploys/$deployId" params={{ deployId: id }}>
+        <ActionLink to="/deploys/$deployId" params={{ deployId: id }}>
           Compare before and after
-        </TextLink>
+        </ActionLink>
       }
     >
       <div className="border-l-2 border-foreground pl-4">

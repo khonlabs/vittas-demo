@@ -2,7 +2,7 @@ import { type Evidence, LayerSchema } from '@vitthas/contracts'
 import type { ReactNode } from 'react'
 import { Code, CodeText } from '~/components/code-text'
 import { LayerTag } from '~/components/layers'
-import { TextLink } from '~/components/page'
+import { ActionLink, TextLink } from '~/components/page'
 import { count, dateTime, ms, percent } from '~/lib/format'
 import { useAdvanced } from '~/lib/view'
 
@@ -161,9 +161,9 @@ const Body = ({ title, trace, children }: BodyProps) => (
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <h3 className="min-w-0 text-sm font-semibold break-words">{title}</h3>
       {trace && (
-        <TextLink to="/traces/$traceId" params={{ traceId: trace }} className="shrink-0">
+        <ActionLink to="/traces/$traceId" params={{ traceId: trace }} className="shrink-0">
           Open example trace
-        </TextLink>
+        </ActionLink>
       )}
     </div>
     <div className="mt-2 space-y-2 text-muted-foreground">{children}</div>

@@ -182,6 +182,15 @@ erDiagram
     timestamptz sent_at
     timestamptz created_at
   }
+  share_link {
+    uuid id PK
+    uuid project_id FK
+    text title
+    jsonb content
+    uuid created_by FK
+    timestamptz created_at
+    timestamptz expires_at
+  }
   usage_limit {
     uuid organization_id PK, FK
     bigint limit_bytes
@@ -232,6 +241,7 @@ erDiagram
   project ||--o{ deployment : has
   project ||--o{ issue : has
   project ||--o{ alert_rule : has
+  project ||--o{ share_link : has
   deployment |o--o{ issue : suspected_in
   issue ||--o{ issue_explanation : has
   alert_rule ||--o{ alert_incident : opens
@@ -242,6 +252,7 @@ Rules the diagram cannot show
 
 - Every organization has at least one `organization_member` who is an `owner`. The check runs in a transaction that locks the organization.
 - `invitation` is unique on `(organization_id, email)` and only has invitations nobody used yet. The link is calculated from `id` and the secret of the instance, so it is not in the database.
+- `share_link.content` is a copy of the page at the moment it was shared, so the link outlives the telemetry. The link is calculated like the one of an invitation.
 - Only one person has `user.is_operator`: the first account of the instance.
 - `deployment` is unique on `(project_id, service, environment, version)`, so a report from CI fills in the row that Vitthas detected by itself.
 - `issue` is unique on `(project_id, fingerprint)`.

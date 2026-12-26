@@ -18,6 +18,7 @@ import { metrics } from './modules/metrics'
 import { organizations } from './modules/organizations'
 import { projects } from './modules/projects'
 import { sampling } from './modules/sampling'
+import { shares } from './modules/shares'
 import { telemetry } from './modules/telemetry'
 import { usage } from './modules/usage'
 import { isForeignWrite } from './origin'
@@ -56,6 +57,7 @@ export const createApp = (context: Context) =>
     .use(errors(context))
     .use(deploys(context))
     .use(issues(context))
+    .use(shares(context))
     .use(alerts(context))
     .use(emailSettings(context))
     .use(assistants(context))

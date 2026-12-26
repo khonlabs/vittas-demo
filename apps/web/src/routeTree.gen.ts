@@ -21,6 +21,7 @@ import { Route as AppTrafficRouteImport } from './routes/_app/traffic'
 import { Route as FocusLoginRouteImport } from './routes/_focus/login'
 import { Route as FocusSetupRouteImport } from './routes/_focus/setup'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
+import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as AppDeploysIndexRouteImport } from './routes/_app/deploys.index'
 import { Route as AppDeploysDeployIdRouteImport } from './routes/_app/deploys.$deployId'
 import { Route as AppErrorsFingerprintRouteImport } from './routes/_app/errors.$fingerprint'
@@ -104,6 +105,11 @@ const FocusSetupRoute = FocusSetupRouteImport.update({
 const ApiSplatRoute = ApiSplatRouteImport.update({
   id: '/api/$',
   path: '/api/$',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ShareTokenRoute = ShareTokenRouteImport.update({
+  id: '/share/$token',
+  path: '/share/$token',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AppDeploysIndexRoute = AppDeploysIndexRouteImport.update({
@@ -249,6 +255,7 @@ export interface FileRoutesByFullPath {
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
+  '/share/$token': typeof ShareTokenRoute
   '/deploys/$deployId': typeof AppDeploysDeployIdRoute
   '/errors/$fingerprint': typeof AppErrorsFingerprintRoute
   '/issues/$issueId': typeof AppIssuesIssueIdRoute
@@ -286,6 +293,7 @@ export interface FileRoutesByTo {
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
+  '/share/$token': typeof ShareTokenRoute
   '/deploys/$deployId': typeof AppDeploysDeployIdRoute
   '/errors/$fingerprint': typeof AppErrorsFingerprintRoute
   '/issues/$issueId': typeof AppIssuesIssueIdRoute
@@ -326,6 +334,7 @@ export interface FileRoutesById {
   '/_focus/login': typeof FocusLoginRoute
   '/_focus/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
+  '/share/$token': typeof ShareTokenRoute
   '/_app/': typeof AppIndexRoute
   '/_app/deploys/$deployId': typeof AppDeploysDeployIdRoute
   '/_app/errors/$fingerprint': typeof AppErrorsFingerprintRoute
@@ -367,6 +376,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/api/$'
+    | '/share/$token'
     | '/deploys/$deployId'
     | '/errors/$fingerprint'
     | '/issues/$issueId'
@@ -404,6 +414,7 @@ export interface FileRouteTypes {
     | '/login'
     | '/setup'
     | '/api/$'
+    | '/share/$token'
     | '/deploys/$deployId'
     | '/errors/$fingerprint'
     | '/issues/$issueId'
@@ -443,6 +454,7 @@ export interface FileRouteTypes {
     | '/_focus/login'
     | '/_focus/setup'
     | '/api/$'
+    | '/share/$token'
     | '/_app/'
     | '/_app/deploys/$deployId'
     | '/_app/errors/$fingerprint'
@@ -478,6 +490,7 @@ export interface RootRouteChildren {
   McpRoute: typeof McpRoute
   DotwellKnownSplatRoute: typeof DotwellKnownSplatRoute
   ApiSplatRoute: typeof ApiSplatRoute
+  ShareTokenRoute: typeof ShareTokenRoute
 }
 
 declare module '@tanstack/react-router' {
@@ -564,6 +577,13 @@ declare module '@tanstack/react-router' {
       path: '/api/$'
       fullPath: '/api/$'
       preLoaderRoute: typeof ApiSplatRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/share/$token': {
+      id: '/share/$token'
+      path: '/share/$token'
+      fullPath: '/share/$token'
+      preLoaderRoute: typeof ShareTokenRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/_app/deploys/': {
@@ -849,6 +869,7 @@ const rootRouteChildren: RootRouteChildren = {
   McpRoute: McpRoute,
   DotwellKnownSplatRoute: DotwellKnownSplatRoute,
   ApiSplatRoute: ApiSplatRoute,
+  ShareTokenRoute: ShareTokenRoute,
 }
 export const routeTree = rootRouteImport
   ._addFileChildren(rootRouteChildren)

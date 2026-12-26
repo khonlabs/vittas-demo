@@ -11,7 +11,6 @@ import { useMediaQuery } from '~/hooks/use-media-query'
 import { RequestsIcon } from '~/icons'
 import { count, dateTime, ms, times } from '~/lib/format'
 import { slicesFor } from '~/lib/layers'
-import { useIsShared } from '~/lib/shared-view'
 import {
   allRows,
   closestRow,
@@ -65,11 +64,9 @@ function TraceHeader({ trace, routeP50, actions }: TraceDetail & { actions?: Rea
   return (
     <PageHeader
       back={
-        !useIsShared() && (
-          <BackLink to="/traffic" search={{ list: 'requests' }}>
-            Requests
-          </BackLink>
-        )
+        <BackLink to="/traffic" search={{ list: 'requests' }}>
+          Requests
+        </BackLink>
       }
       title={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">

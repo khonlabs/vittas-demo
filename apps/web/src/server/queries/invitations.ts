@@ -1,4 +1,3 @@
-import { createHmac, timingSafeEqual } from 'node:crypto'
 import {
   type AcceptInvitationInput,
   type CurrentUser,
@@ -19,47 +18,22 @@ import {
   OwnerOnlyError,
   WrongAccountError,
 } from '../errors'
+import { linkSigner, type Signer } from '../signed-link'
 import { checkMayManage } from './access'
 import { insertAccount, type Transaction } from './accounts'
 
 const { invitation, organization, organizationMember, user } = schema
 
 const INVITATION_AGE_MS = 7 * 24 * 60 * 60_000
-const ID_BYTES = 16
 
 type Stores = { postgres: Database; auth: Auth }
-
-/*
- * A link is the invitation ID followed by a signature from VITTHAS_SECRET.
- * So the same link can be copied again at any time, and nothing in the database can stand in for a link.
- */
-
-const signatureOf = (secret: string, id: Buffer) =>
-  createHmac('sha256', secret).update('invitation').update(id).digest()
-
-function tokenOf(secret: string, invitationId: string) {
-  const id = Buffer.from(invitationId.replaceAll('-', ''), 'hex')
-  return Buffer.concat([id, signatureOf(secret, id)]).toString('base64url')
-}
-
-function invitationIdOf(secret: string, token: string) {
-  const bytes = Buffer.from(token, 'base64url')
-  const id = bytes.subarray(0, ID_BYTES)
-  const expected = signatureOf(secret, id)
-  const signature = bytes.subarray(ID_BYTES)
-  if (signature.length !== expected.length || !timingSafeEqual(signature, expected))
-    throw new LinkExpiredError()
-  return id.toString('hex')
-}
-
-const secretOf = async (auth: Auth) => (await auth.$context).secret
 
 const isPending = () => gt(invitation.expiresAt, new Date())
 
 const toInvitation = (
   { id, email, role, expiresAt }: typeof invitation.$inferSelect,
-  secret: string,
-): Invitation => ({ id, email, role, token: tokenOf(secret, id), expiresAt: expiresAt.getTime() })
+  signer: Signer,
+): Invitation => ({ id, email, role, token: signer.tokenOf(id), expiresAt: expiresAt.getTime() })
 
 /** `by` is the role of the person who manages the invitations. */
 type Manager = { organizationId: string; by: OrganizationRole }
@@ -69,13 +43,13 @@ const isManagedBy = ({ organizationId, by }: Manager) =>
   and(eq(invitation.organizationId, organizationId), inArray(invitation.role, rolesManagedBy(by)))
 
 export async function listInvitations({ postgres, auth }: Stores, manager: Manager): Promise<Invitation[]> {
-  const secret = await secretOf(auth)
+  const signer = await linkSigner(auth, 'invitation')
   const rows = await postgres
     .select()
     .from(invitation)
     .where(and(isManagedBy(manager), isPending()))
     .orderBy(invitation.createdAt)
-  return rows.map((row) => toInvitation(row, secret))
+  return rows.map((row) => toInvitation(row, signer))
 }
 
 type NewInvitation = InviteInput & { createdBy: string }
@@ -120,7 +94,7 @@ export async function invite(
   })
   // An owner invited this email as an owner, and that link still works
   if (!created) throw new OwnerOnlyError()
-  return toInvitation(created, await secretOf(auth))
+  return toInvitation(created, await linkSigner(auth, 'invitation'))
 }
 
 export async function revokeInvitation(db: Database, manager: Manager, id: string) {
@@ -135,7 +109,7 @@ export async function previewInvitation(
   { postgres, auth }: Stores,
   token: string,
 ): Promise<InvitationPreview> {
-  const id = invitationIdOf(await secretOf(auth), token)
+  const id = (await linkSigner(auth, 'invitation')).idOf(token)
   const [found] = await postgres
     .select({
       email: invitation.email,
@@ -171,7 +145,7 @@ export async function acceptWithNewAccount(
   token: string,
   { name, password }: AcceptInvitationInput,
 ) {
-  const id = invitationIdOf(await secretOf(auth), token)
+  const id = (await linkSigner(auth, 'invitation')).idOf(token)
   const passwordHash = await hashPassword(password)
   return postgres.transaction(async (tx) => {
     const used = await useInvitation(tx, id)
@@ -187,7 +161,7 @@ export async function acceptAs(
   token: string,
   { id: userId, email }: Pick<CurrentUser, 'id' | 'email'>,
 ) {
-  const id = invitationIdOf(await secretOf(auth), token)
+  const id = (await linkSigner(auth, 'invitation')).idOf(token)
   await postgres.transaction(async (tx) => {
     const used = await useInvitation(tx, id)
     if (used.email !== email) throw new WrongAccountError()

@@ -5,7 +5,6 @@ import { BackLink, TextLink } from '~/components/page'
 import { StatusBadge } from '~/components/status-actions'
 import { dateTime, time } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
-import { useIsShared } from '~/lib/shared-view'
 
 type StoryHeaderProps = {
   kind: IssueKind
@@ -23,7 +22,7 @@ export function StoryHeader({ kind, status, title, message, children, actions }:
   const { label, Icon } = KINDS[kind]
   return (
     <header className="mb-10">
-      {!useIsShared() && <BackLink to="/issues">Issues</BackLink>}
+      <BackLink to="/issues">Issues</BackLink>
       <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
         <div className="min-w-0 flex-1 basis-96">
           <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">

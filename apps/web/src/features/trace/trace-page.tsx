@@ -2,6 +2,8 @@ import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { TextLink } from '~/components/page'
 import { SectionError } from '~/components/states'
+import { ShareMenu } from '~/features/share/share-menu'
+import { traceMarkdown } from '~/lib/markdown'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 import { TraceStory } from './trace-story'
@@ -21,6 +23,12 @@ export function TracePage() {
         detail={data}
         logs={logs.data}
         step={step}
+        actions={
+          <ShareMenu
+            page={{ kind: 'trace', id: traceId }}
+            toMarkdown={(url) => traceMarkdown(data, logs.data, url)}
+          />
+        }
         whenNotKept={
           canEdit && (
             <TextLink to="/settings/connect" hash="sampling">
