@@ -79,7 +79,7 @@ const telemetryEnv = (variant: Variant) => ({
   OTEL_SERVICE_NAME: 'shop',
   OTEL_EXPORTER_OTLP_ENDPOINT: variant === 'silent' ? collector.silentUrl : collector.url,
   OTEL_EXPORTER_OTLP_HEADERS: 'x-vitthas-key=evaluation',
-  // Standard OpenTelemetry sends only traces, in the same format as our SDK, so only the way of collecting differs.
+  // Both send only traces, in the same format, so only the way of collecting them differs.
   OTEL_EXPORTER_OTLP_PROTOCOL: 'http/json',
   OTEL_EXPORTER_OTLP_COMPRESSION: 'gzip',
   OTEL_METRICS_EXPORTER: 'none',

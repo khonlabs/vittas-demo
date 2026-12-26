@@ -76,6 +76,9 @@ async function prepare(incident: Incident | null, keptPercent: number) {
   const telemetry = {
     OTEL_EXPORTER_OTLP_ENDPOINT: recorded ? recorder.endpointOf(name) : ingest.endpoint,
     OTEL_EXPORTER_OTLP_HEADERS: `${API_KEY_HEADER}=${apiKey.secret}`,
+    // Issues are found from traces alone, and a recording plays every export back as traces
+    OTEL_LOGS_EXPORTER: 'none',
+    OTEL_METRICS_EXPORTER: 'none',
   }
   const shop = await openShop({ work, name, database, telemetry })
   return { name, incident, keptPercent, recorded, projectId: project.id, shop }
