@@ -1,5 +1,5 @@
 import { DeliveryError, SEND_TIMEOUT_MS, sendAlert, type Sender, sendUsageNotice } from '@vitthas/alerts'
-import { SmtpSetting } from '@vitthas/contracts'
+import { EmailSetting } from '@vitthas/contracts'
 import { type Database, schema } from '@vitthas/postgres'
 import { and, asc, eq, exists, inArray, lte, not, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
@@ -141,7 +141,7 @@ export const deliverNotifications: Job = {
       await Promise.all([claimAlerts(postgres, now), claimUsageNotices(postgres, now)])
     ).flat()
     if (messages.length === 0) return
-    const smtp = await settings.read(SmtpSetting)
-    await Promise.all(messages.map((message) => deliver(context, { smtp, publicUrl }, message)))
+    const email = await settings.read(EmailSetting)
+    await Promise.all(messages.map((message) => deliver(context, { email, publicUrl }, message)))
   },
 }

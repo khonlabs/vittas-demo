@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from 'bun:test'
 import { type AlertNotice, AlertWebhookSchema, type SmtpSettings } from '@vitthas/contracts'
 import { SMTPServer, type SMTPServerOptions } from 'smtp-server'
-import { DeliveryError, sendAlert } from './channels'
+import { sendAlert } from './channels'
+import { DeliveryError } from './post'
 
 /* Sends to real HTTP and SMTP servers started by the test */
 
@@ -48,6 +49,7 @@ let plain: Awaited<ReturnType<typeof startSmtp>>
 let selfSigned: Awaited<ReturnType<typeof startSmtp>>
 
 const smtpAt = ({ port }: { port: number }, username = ''): SmtpSettings => ({
+  provider: 'smtp',
   host: '127.0.0.1',
   port,
   username,
@@ -55,8 +57,8 @@ const smtpAt = ({ port }: { port: number }, username = ''): SmtpSettings => ({
   from: 'alerts@example.com',
 })
 
-const send = (channel: 'webhook' | 'email', target: string, smtp: SmtpSettings | null = null) =>
-  sendAlert({ channel, target }, ID, NOTICE, { smtp, publicUrl: undefined })
+const send = (channel: 'webhook' | 'email', target: string, email: SmtpSettings | null = null) =>
+  sendAlert({ channel, target }, ID, NOTICE, { email, publicUrl: undefined })
 
 beforeAll(async () => {
   plain = await startSmtp({ disabledCommands: ['STARTTLS'] })

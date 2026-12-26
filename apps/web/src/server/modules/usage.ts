@@ -1,8 +1,8 @@
 import { sendUsageNotice } from '@vitthas/alerts'
 import {
   AlertTargetSchema,
+  EmailSetting,
   MonthSchema,
-  SmtpSetting,
   UsageLimitSchema,
   UsageLimitStateSchema,
   UsageSchema,
@@ -33,7 +33,7 @@ export const usage = (context: Context) => {
       { organization: 'owner', response: UsageLimitStateSchema },
       async ({ organizationId }) => ({
         ...(await readUsageLimit(postgres, organizationId)),
-        channels: { email: (await settings.read(SmtpSetting)) !== null },
+        channels: { email: (await settings.read(EmailSetting)) !== null },
       }),
     )
     .put(
@@ -52,16 +52,16 @@ export const usage = (context: Context) => {
       '/limit/test',
       { organization: 'owner', body: AlertTargetSchema },
       async ({ organizationId, body, status }) => {
-        const [organization, smtp] = await Promise.all([
+        const [organization, email] = await Promise.all([
           postgres.query.organization.findFirst({
             where: { id: organizationId },
             columns: { id: true, name: true },
           }),
-          settings.read(SmtpSetting),
+          settings.read(EmailSetting),
         ])
         await confirmDelivery(
           context,
-          sendUsageNotice(body, crypto.randomUUID(), sampleUsageNotice(organization!), { smtp, publicUrl }),
+          sendUsageNotice(body, crypto.randomUUID(), sampleUsageNotice(organization!), { email, publicUrl }),
         )
         return status(204)
       },

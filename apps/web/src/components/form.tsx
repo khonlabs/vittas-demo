@@ -5,6 +5,7 @@ import { Button } from '~/components/ui/button'
 import { Field, FieldDescription, FieldError, FieldLabel, FieldTitle } from '~/components/ui/field'
 import { Input } from '~/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '~/components/ui/input-group'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { Slider } from '~/components/ui/slider'
 import { Textarea } from '~/components/ui/textarea'
 
@@ -101,10 +102,27 @@ export function Choice({ label, error, children }: { label: string; error?: stri
   )
 }
 
-type LinesProps = Omit<ComponentProps<'textarea'>, 'value' | 'onChange'>
+type AreaProps = Omit<ComponentProps<'textarea'>, 'value' | 'onChange'>
+
+function TextAreaField({ label, hint, className, ...props }: FrameProps & AreaProps) {
+  const field = useFieldContext<string>()
+  return (
+    <FieldFrame label={label} hint={hint}>
+      {(control) => (
+        <Textarea
+          {...props}
+          {...control}
+          value={field.state.value}
+          onChange={(event) => field.handleChange(event.target.value)}
+          className={cn('font-mono', className)}
+        />
+      )}
+    </FieldFrame>
+  )
+}
 
 /** A list with one item per line. Empty lines stay while typing, so the schema has to drop them. */
-function LinesField({ label, hint, className, ...props }: FrameProps & LinesProps) {
+function LinesField({ label, hint, className, ...props }: FrameProps & AreaProps) {
   const field = useFieldContext<string[]>()
   return (
     <FieldFrame label={label} hint={hint}>
@@ -116,6 +134,38 @@ function LinesField({ label, hint, className, ...props }: FrameProps & LinesProp
           onChange={(event) => field.handleChange(event.target.value.split('\n'))}
           className={cn('font-mono', className)}
         />
+      )}
+    </FieldFrame>
+  )
+}
+
+type SelectFieldProps<T extends string> = FrameProps & {
+  /** Every value it can have, in the order they are shown */
+  options: Record<T, { label: string }>
+  /** For a choice that changes more than its own field */
+  onChange?: (value: T) => void
+}
+
+function SelectField<T extends string>({ label, hint, options, onChange }: SelectFieldProps<T>) {
+  const field = useFieldContext<T>()
+  return (
+    <FieldFrame label={label} hint={hint}>
+      {(control) => (
+        <Select
+          value={field.state.value}
+          onValueChange={(value) => value && (onChange ?? field.handleChange)(value)}
+        >
+          <SelectTrigger {...control} className="h-10! w-full">
+            <SelectValue>{options[field.state.value].label}</SelectValue>
+          </SelectTrigger>
+          <SelectContent alignItemWithTrigger={false}>
+            {(Object.keys(options) as T[]).map((value) => (
+              <SelectItem key={value} value={value} className="h-9">
+                {options[value].label}
+              </SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
       )}
     </FieldFrame>
   )
@@ -195,10 +245,10 @@ function SubmitButton({ disabled, className, children }: SubmitButtonProps) {
 }
 
 /** Every form uses the API's schema. It checks on submit first, then on every change. */
-export const { useAppForm } = createFormHook({
+export const { useAppForm, withForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { TextField, NumberField, LinesField, SliderField },
+  fieldComponents: { TextField, NumberField, TextAreaField, LinesField, SelectField, SliderField },
   formComponents: { FormBody, SubmitButton },
 })
 export const validateOnSubmit = revalidateLogic()

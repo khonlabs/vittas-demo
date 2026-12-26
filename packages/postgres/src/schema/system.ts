@@ -3,7 +3,7 @@ import { time, updatedAt } from './columns'
 import { organization } from './organization'
 
 /**
- * Settings of the whole instance, such as SMTP, or of one organization, such as its AI key.
+ * Settings of the whole instance, such as email, or of one organization, such as its AI key.
  * Read and write through `createSettings`, which encrypts every value.
  */
 export const setting = snakeCase.table(

@@ -64,9 +64,11 @@ export class AiConnectionError extends HTTPError.id('ai-connection', 422) {
   }
 }
 
-/** A saved password only works for the same server. Otherwise changing the address would leak it to a new place. */
-export class SmtpPasswordRequiredError extends HTTPError.id('smtp-password-required', 422) {
-  readonly detail = 'Enter the password too. There is no saved password for this server and username.'
+/** A saved secret only works for the same service. Otherwise changing the address would leak it to a new place. */
+export class EmailSecretRequiredError extends HTTPError.id('email-secret-required', 422) {
+  constructor(readonly detail: string) {
+    super()
+  }
 }
 
 /** Uses 422 because some reverse proxies replace a 502 answer with their own page, hiding the cause from the user */

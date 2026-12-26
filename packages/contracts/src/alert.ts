@@ -113,7 +113,7 @@ export const AlertPreviewSchema = AlertRuleSchema.pick({
 })
 export type AlertPreview = z.infer<typeof AlertPreviewSchema>
 
-/** Channels this system can send to. Webhooks always work, email needs SMTP settings first. */
+/** Channels this system can send to. Webhooks always work, email needs its settings first. */
 export const AlertChannelsSchema = z.object({ email: z.boolean() })
 
 /** The facts of one alert, stored when it happened, so every retry sends the same message */
