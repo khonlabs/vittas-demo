@@ -45,21 +45,49 @@ The layout follows the dashboards of Railway and Vercel: one sidebar that stays,
 
 ## Look
 
-Black, white and gray, so the only colors are in the data. Dark is the default. Light and the system setting are in the account menu.
+Black, white and gray, with a hue only where it has a job. Dark is the default. Light and the system setting are in the account menu. The shades, the link color and the spacing follow what makes the text-heavy pages of PlanetScale easy to read, see [What we took from PlanetScale](#what-we-took-from-planetscale).
 
 - Every color is a token in `apps/web/src/styles.css`, for both themes. Pages and charts only use the names, so a new look is a change in one file
-- Only data has a hue. Red always means that something is broken, three [layers](#layers) have a color of their own, and so do the [lines](#lines) of a chart with several. Buttons, links, menus and selected things stay gray. Success and warnings differ by icon and shade. To give them a hue again, change `--good-*` and `--warn-*`
-- Text needs a contrast of 4.5 on its own background, and the borders of fields need 3
+- Every hue has one job. Blue (`--link`) is for links, the mark of the current place in a menu and the focus. Red always means that something is broken. Three [layers](#layers) and the [lines](#lines) of a chart with several have a color of their own. The blue of handlers only fills bars and swatches, and the blue of links is only in text and thin marks, so they don't get mixed up. Buttons and selected things stay gray. Success and warnings differ by icon and shade. To give them a hue again, change `--good-*` and `--warn-*`
+- Text has three shades. `foreground` is for titles and values, `body` for sentences and is what text has by default, and `muted-foreground` for notes and labels. `font-medium` and `font-semibold` bring `foreground` with them, so weight and shade always go together
+- Text needs a contrast of 4.5 on its own background, and the borders of fields need 3. The border of an outlined button (`--border-button`) is lighter, because its words already say that it is a button. A list with a button in every row stays quiet that way
+- The page is never pure black. A card is one step lighter than the page, and a menu one step lighter than a card, so surfaces differ before their borders do
 - Nothing has a shadow. Menus, tooltips and panels have a clearer border (`--input`) than cards, and dialogs dim the page behind them (`--overlay`)
 - The components are the Lyra style of shadcn/ui (`base-lyra` in `components.json`), and everything is square: no round corners, no dots that are circles, and lines on the map turn at right angles. The theme has no radius and no shadow, so `rounded-lg` and `shadow-md` do nothing. Leave out `rounded-full` and `rounded-[...]`, which still work. Lyra keeps its switch round, ours is square
 - Text is JetBrains Mono, the font of Lyra, with Anuphan for Thai. It is wide, so there are two sizes for text: 13 px (`text-sm`, the default) and 12 px (`text-xs`) for notes, tables and controls. Titles are `text-xl` and `text-base`. Fields have 16 px on small screens, because Safari on iPhones zooms in on anything smaller
-- Links in text are underlined, because color can't set them apart
+- Links in text are blue and underlined, because color alone can't set them apart for everyone. A row that is a link as a whole keeps its title in `foreground`, so a list doesn't turn blue
 - Content sits on cards (`--card`) with a thin border, a shade off the page. A list is one card with lines between its rows, made with `List`. Dots in the background (`dot-grid`) mean a map of services
 - The main action of a page is the one solid button. The others are outlined
 - `Segmented` has two looks: `tabs` chooses what the list below shows, and `buttons` is for filters and settings
 - The logo is a V made of a trace: the spans on its left step down, each one inside the last. `BrandMark` takes the color of the text around it. The icons of the browser tab are in `apps/web/src/assets`. `favicon.svg` follows the theme of the browser, and the two PNG files are pictures of its light version, so make them again when it changes. Keep horizontal edges on even numbers of the 32 by 32 grid, so they stay sharp at 16 px
 
 The README shows three pages in `docs/images`. Take them again when these pages change: a new installation with the sample data, a window of 1280 by 800, at double scale.
+
+### Spacing
+
+Few steps that are clearly different, so the space alone shows what belongs together. Before adding a border or a card, try one step more space.
+
+| Between | Space |
+| --- | --- |
+| A label and its value, a title and its note | 4 to 6 px |
+| Things of one group, such as buttons or the parts of a row | 8 to 12 px |
+| A heading and its content, the edge of a card and what is in it | 16 px |
+| Cards of one group, columns, the page header and the content | 24 to 32 px |
+| Sections of a page | 48 px: `space-y-section`, `mt-section` or `gap-y-section` |
+
+Sentences are at most 80 characters wide (`max-w-[80ch]`), because lines of a monospaced font get long quickly. `PageHeader` and `Section` in `components/page.tsx` have these spaces already.
+
+### What we took from PlanetScale
+
+Looked at in December 2026: their public website and what its designer [says about it](https://anthonyhobday.com/sideprojects/interviews/jason-long). We have not seen their dashboard behind the sign-in.
+
+| They | We |
+| --- | --- |
+| One size of monospaced text. Headings differ by shade, weight and an underline | Two sizes and three shades of text |
+| Black headings, dark gray text (`#414141`) and gray notes (`#737373`) on off-white | The same three steps in both themes |
+| Blue is only for links, orange only for the main action and the bar next to the title | Blue for links and the current place. The main action stays the one solid button, because orange is too close to our red and amber |
+| 24 px between paragraphs and 48 to 60 px between sections | The steps in [Spacing](#spacing) |
+| Solid lines for what matters, dashed or pale ones for the rest | Fields have the clearest border, then buttons, then cards. Empty places are dashed |
 
 ### Layers
 

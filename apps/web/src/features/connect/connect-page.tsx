@@ -22,7 +22,7 @@ export function ConnectPage() {
         note="Any app that uses OpenTelemetry can connect and send its traces, logs and metrics. All it needs is the address and an API key."
       />
       {/* The new key and the values being tried out belong to one project */}
-      <div key={slug} className="space-y-14">
+      <div key={slug} className="space-y-section">
         {sample ? <OwnProjectFirst organizationId={organizationId} /> : <Connection project={slug} />}
         <Sampling project={slug} />
         <Mapping />
@@ -35,7 +35,7 @@ function Connection({ project }: { project: string }) {
   const { data } = useSuspenseQuery(queries.connection(project))
   const [created, setCreated] = useState<CreatedApiKey>()
   return (
-    <div className="grid items-start gap-x-12 gap-y-14 xl:grid-cols-2">
+    <div className="grid items-start gap-x-12 gap-y-section xl:grid-cols-2">
       <ApiKeys project={project} keys={data.apiKeys} created={created} onCreated={setCreated} />
       <Section title="Connect an app">
         <ConnectGuide endpoint={data.endpoint} apiKey={created?.secret} />

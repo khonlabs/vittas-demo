@@ -16,7 +16,7 @@ export function ProjectSettingsPage() {
     // A half-typed name belongs to the previous project
     <div key={project.id}>
       <PageHeader title="This project" note="Its name, which requests count, and how to delete it." />
-      <div className="space-y-14">
+      <div className="space-y-section">
         <RenameProject project={project} />
         <HealthChecks project={project.slug} />
         <DeleteProject project={project} />

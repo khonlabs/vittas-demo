@@ -56,7 +56,7 @@ export function UsagePage() {
           />
         }
       />
-      <div className="space-y-10">
+      <div className="space-y-section">
         <div>
           <Summary usage={data} total={total} limit={limit.data} />
           {delivery?.error && (
@@ -66,7 +66,7 @@ export function UsagePage() {
         <Section title="What it consists of">
           <Kinds kinds={kinds} />
         </Section>
-        <div className="grid gap-x-6 gap-y-10 xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="grid gap-x-6 gap-y-section xl:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
           <Section title="Stored each day">
             <DaysChart days={data.days} />
           </Section>
