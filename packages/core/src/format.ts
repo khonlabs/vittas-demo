@@ -18,7 +18,17 @@ export function ms(n: number) {
   return n >= 10 ? `${Math.round(n)} ms` : `${n.toFixed(1)} ms`
 }
 
-export const percent = (ratio: number) => `${(ratio * 100).toFixed(ratio > 0 && ratio < 0.1 ? 1 : 0)}%`
+const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
+
+/** Decimal units, as disks and cloud providers use them: 1 GB is 1,000,000,000 bytes */
+export function bytes(n: number) {
+  const unit = Math.min(n < 1 ? 0 : Math.floor(Math.log10(n) / 3), BYTE_UNITS.length - 1)
+  const value = n / 1000 ** unit
+  return `${unit === 0 || value >= 100 ? int(value) : Number(value.toPrecision(3))} ${BYTE_UNITS[unit]}`
+}
+
+export const percent = (ratio: number) =>
+  ratio > 0 && ratio < 0.0005 ? '<0.1%' : `${(ratio * 100).toFixed(ratio > 0 && ratio < 0.1 ? 1 : 0)}%`
 
 /** Writes points in time for one time zone. Without a name, that is the zone of this machine. */
 export function clockIn(timeZone?: string) {

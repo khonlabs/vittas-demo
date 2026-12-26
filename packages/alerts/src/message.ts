@@ -1,5 +1,5 @@
-import type { AlertNotice, AlertWebhook } from '@vitthas/contracts'
-import { clockIn, count, describeCondition, describeLimit, formatAlertValue } from '@vitthas/core'
+import type { AlertNotice } from '@vitthas/contracts'
+import { clockIn, count, describeCondition, describeLimit, formatAlertValue, pageLink } from '@vitthas/core'
 
 export type AlertMessage = { title: string; lines: string[]; url: string | null }
 
@@ -11,16 +11,6 @@ const TITLE_MAX = 200
 
 /** Cutting through an emoji makes text that some receivers reject */
 const cut = (text: string) => (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX).toWellFormed()}…` : text)
-
-/** The web app reads URL values as JSON first, so an id that happens to be all digits needs quotes */
-function searchValue(value: string) {
-  try {
-    JSON.parse(value)
-    return JSON.stringify(value)
-  } catch {
-    return value
-  }
-}
 
 /** The page to open first after getting the message */
 function pageOf({ rule: { metric, routeId }, errors }: AlertNotice): [string, Record<string, string>] {
@@ -34,10 +24,7 @@ function pageOf({ rule: { metric, routeId }, errors }: AlertNotice): [string, Re
 
 function urlOf(notice: AlertNotice, publicUrl: string) {
   const [path, search] = pageOf(notice)
-  const url = new URL(path, publicUrl)
-  for (const [key, value] of Object.entries({ project: notice.project.slug, ...search }))
-    url.searchParams.set(key, searchValue(value))
-  return url.href
+  return pageLink(publicUrl, path, { project: notice.project.slug, ...search })
 }
 
 function headlineOf({ event, rule, errors }: AlertNotice) {
@@ -92,7 +79,7 @@ export function toHtml({ title, lines, url }: AlertMessage) {
   return `<!doctype html><html lang="en"><body style="margin:0;padding:24px;font-family:sans-serif;font-size:15px;line-height:1.6;color:#111"><h1 style="margin:0 0 12px;font-size:18px;line-height:1.4">${escapeHtml(title)}</h1>${paragraphs}${link}</body></html>`
 }
 
-export const toWebhook = (notice: AlertNotice, message: AlertMessage): AlertWebhook => ({
+export const toWebhook = <Notice>(notice: Notice, message: AlertMessage) => ({
   text: toText(message),
   url: message.url,
   ...notice,

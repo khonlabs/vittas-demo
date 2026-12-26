@@ -11,7 +11,7 @@ The pages grew out of the earlier demo and keep the patterns that passed its UX 
 - React Compiler memoizes every component and hook, so don't write `useMemo`, `useCallback` or `memo`. It must not see the clock: show how long ago something happened with `<Ago>`, never with `Date.now()` in a component. See the [stack notes](stack-notes.md#react-compiler)
 - Forms use `useAppForm` with the same schema as the API, and first complain on submit
 - Tables use `useAppTable` and show themselves with `DataTable`, both in `components/data-table.tsx`. Columns are defined once, outside the component. `sortingInUrl` keeps the sorting in the URL. When the server has more rows than the page, set `manualSorting` and let the server sort, as in `TraceTable`. Lists whose rows are mostly text stay a `List`, and logs are always a `LogList`, on their own page and in a trace
-- Charts are our own SVG and canvas in `components/charts`. They draw tens of thousands of dots without loading another library, so we don't use ECharts. `CountChart` is for things that are counted per period, `LineChart` for values over time. Both have zero on their axis, and a period without data is a gap in a `LineChart`, not a zero
+- Charts are our own SVG and canvas in `components/charts`. They draw tens of thousands of dots without loading another library, so we don't use ECharts. `CountChart` is for things that are counted per period, `LineChart` for values over time. Both have zero on their axis, and a period without data is a gap in a `LineChart`, not a zero. `BarChart` draws stacked bars for days or months. Only the arithmetic of the block map on the usage page comes from a library, `d3-hierarchy`
 - The timeline of a trace with more than 200 rows only renders the rows near the screen, with `useVisibleRows`. The selected row is always rendered, so the keyboard and screen readers never lose it. The search of the browser only finds rendered rows
 - The timeline of a trace is as long as its last step, because a job from a queue can run long after the request. The share of a step is still a share of the request, or of the job it ran in
 - The zoom of the timeline is two CSS variables on the tree, `--from` and `--span`, so zooming renders no row again
@@ -69,6 +69,10 @@ The README shows three pages in `docs/images`. Take them again when these pages 
 
 A chart with one line draws it in the color of text. With several, up to 5, each gets one of `--line-1` to `--line-5`, by the order of the names and not of the values, so a line keeps its color when another one overtakes it. The five were checked for color blindness next to each other in both themes, and none is red. Their names are always in the key below the chart.
 
+### Kinds of stored data
+
+`apps/web/src/lib/usage-kinds.ts` gives spans, requests, jobs, logs, metrics and errors a color on the [usage](usage.md) page, from the `--u-*` tokens. Jobs are violet, because blue, amber and teal belong to layers, and errors are red like everywhere. They were checked for color blindness in the order of the stacked bars, which is the order of `UsageKindSchema`. The blocks of the map use tints of the same colors, light enough for text on top.
+
 ## States every part needs
 
 | State | What to do |
@@ -99,7 +103,7 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | Open, Resolved, Ignored | Active, Closed, Muted |
 | Mark as resolved, Reopen, Ignore | Close, Restore |
 | failed request, failure rate | error request, error rate |
-| limit (of an alert rule) | threshold |
+| limit (of an alert rule, or for a month) | threshold, quota |
 | firing, back to normal | triggered, recovered |
 | evidence | proof, facts |
 | sign in, sign out | log in, log out |
@@ -107,4 +111,5 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | log (one line), logs | log entry, record, event |
 | processor use | CPU utilization |
 | process (one running copy of a service) | instance, pod, replica |
+| AI assistant (Claude, ChatGPT and others that connect to Vitthas) | client, agent, connector, app |
 | Connect (the page that connects an app) | Connection, Integration |

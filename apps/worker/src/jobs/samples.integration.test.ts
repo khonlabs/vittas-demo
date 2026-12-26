@@ -44,7 +44,7 @@ const createSample = async () => {
 
 const statusOf = async (id: string) => (await db.postgres.query.project.findFirst({ where: { id } }))?.sample
 
-type Table = 'requests' | 'spans' | 'logs' | 'metric_points' | 'service_versions'
+type Table = 'requests' | 'spans' | 'logs' | 'metric_points' | 'service_versions' | 'usage_1d'
 
 async function countIn(table: Table, projectId: string) {
   const [row] = await db.clickhouse.query
@@ -99,5 +99,6 @@ test('deletes telemetry of deleted projects without touching the others', async 
     expect(await countIn(table, deleted)).toBe(0)
     expect(await countIn(table, kept)).toBe(1)
   }
+  expect(await countIn('usage_1d', deleted)).toBe(0)
   expect(await countIn('logs', neverCalled)).toBe(0)
 })

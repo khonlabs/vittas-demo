@@ -1,9 +1,10 @@
 import { type AlertStores, measureAlert, startOfMinute } from '@vitthas/alerts'
 import type { CountedProject } from '@vitthas/clickhouse'
-import type { AlertCondition, AlertDelivery, AlertInput, AlertPreview, AlertRule } from '@vitthas/contracts'
+import type { AlertCondition, AlertInput, AlertPreview, AlertRule } from '@vitthas/contracts'
 import { incidentsOf } from '@vitthas/core'
 import { type Database, schema } from '@vitthas/postgres'
 import { and, eq, inArray, isNull } from 'drizzle-orm'
+import { toDelivery } from './delivery'
 
 const { alertIncident, alertRule, notificationDelivery } = schema
 
@@ -60,16 +61,6 @@ export async function previewAlert(
   return { condition, ...chart, incidents, firing: incidents[0]?.end === null }
 }
 
-type SavedDelivery = typeof notificationDelivery.$inferSelect
-
-const toDelivery = ({ event, status, sentAt, nextAttemptAt, lastError }: SavedDelivery): AlertDelivery => ({
-  event,
-  status,
-  sentAt: sentAt?.getTime() ?? null,
-  nextAttemptAt: status === 'pending' ? nextAttemptAt.getTime() : null,
-  error: lastError,
-})
-
 /** The project's rules, newest first, with past values and the incidents that were really alerted. */
 export async function listAlerts(
   stores: AlertStores,
@@ -117,7 +108,7 @@ export async function listAlerts(
             end: endedAt?.getTime() ?? null,
             peak: peakValue,
           })),
-          delivery: delivery ? toDelivery(delivery) : null,
+          delivery: delivery ? { event: delivery.event, ...toDelivery(delivery) } : null,
         }
       },
     ),

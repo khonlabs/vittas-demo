@@ -1,4 +1,4 @@
-import { projectsWithTelemetry, removeTelemetry } from '@vitthas/clickhouse'
+import { removeTelemetry } from '@vitthas/clickhouse'
 import { schema } from '@vitthas/postgres'
 import type { Job } from '../job'
 
@@ -11,10 +11,15 @@ export const removeDeletedTelemetry: Job = {
   everyMs: 10 * 60_000,
   async run({ postgres, clickhouse, log }) {
     // Read telemetry first, so a project created in the meantime is not mistaken for a deleted one
-    const stored = await projectsWithTelemetry(clickhouse)
+    // Everything that is stored counts as usage, whatever kind it is
+    const stored = await clickhouse.query
+      .table('usage_1d')
+      .select(['project_id'])
+      .groupBy('project_id')
+      .execute()
     const projects = await postgres.select({ id: schema.project.id }).from(schema.project)
     const existing = new Set(projects.map((row) => row.id))
-    const deleted = stored.filter((id) => !existing.has(id))
+    const deleted = stored.map((row) => row.project_id).filter((id) => !existing.has(id))
     if (deleted.length === 0) return
     await removeTelemetry(clickhouse, deleted)
     log.info('Deleted telemetry of removed projects', { projects: deleted.length })

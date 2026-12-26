@@ -1,9 +1,10 @@
-import type { AlertDelivery, AlertRule } from '@vitthas/contracts'
+import type { AlertRule } from '@vitthas/contracts'
 import { describeCondition, formatAlertValue } from '@vitthas/core/alert'
 import { cn } from 'cn'
 import { Pencil, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { RouteName, ToneBadge } from '~/components/badges'
+import { DeliveryNote } from '~/components/delivery-note'
 import { Button } from '~/components/ui/button'
 import {
   Dialog,
@@ -25,6 +26,7 @@ import { RuleSheet } from './rule-sheet'
 import { useDeleteAlert, useToggleAlert } from './use-alert-mutations'
 
 const INCIDENTS_SHOWN = 3
+const EVENTS = { firing: 'alert', recovered: 'recovery message' }
 
 export function RuleCard({ rule }: { rule: AlertRule }) {
   const canEdit = useCanEdit()
@@ -51,7 +53,7 @@ export function RuleCard({ rule }: { rule: AlertRule }) {
           <ChannelIcon className="size-3.5 shrink-0" aria-hidden />
           {rule.target}
         </p>
-        {rule.delivery && <Delivery delivery={rule.delivery} />}
+        {rule.delivery && <DeliveryNote delivery={rule.delivery} what={EVENTS[rule.delivery.event]} />}
         <div className="mt-3 flex items-center gap-3 lg:mt-auto lg:pt-4">
           <RuleStatus rule={rule} />
           <span className="text-xs text-muted-foreground tabular-nums">
@@ -99,34 +101,6 @@ function RuleStatus({ rule }: { rule: AlertRule }) {
   // No data doesn't mean all is well. The app may have stopped sending.
   if (rule.current === null) return <ToneBadge tone="neutral">Not enough data</ToneBadge>
   return <ToneBadge tone="good">OK</ToneBadge>
-}
-
-const EVENTS = { firing: 'alert', recovered: 'recovery message' }
-
-/** Says when a message didn't arrive. Otherwise the team would think all is well. */
-function Delivery({
-  delivery: { event, status, sentAt, nextAttemptAt, error },
-}: {
-  delivery: AlertDelivery
-}) {
-  if (sentAt)
-    return (
-      <p className="mt-1 text-xs text-muted-foreground tabular-nums">
-        Last {EVENTS[event]} sent on {dateTime(sentAt)}
-      </p>
-    )
-  if (!error) return null
-  return (
-    <p
-      className={cn(
-        'mt-2 px-3 py-2 text-xs tabular-nums',
-        status === 'failed' ? 'bg-critical-soft text-critical-ink' : 'bg-warn-soft text-warn-ink',
-      )}
-    >
-      The {EVENTS[event]} could not be sent. {error}{' '}
-      {nextAttemptAt ? `Trying again at ${time(nextAttemptAt)}.` : 'No more tries left.'}
-    </p>
-  )
 }
 
 function Incidents({ rule: { incidents, metric } }: { rule: AlertRule }) {

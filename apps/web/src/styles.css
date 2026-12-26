@@ -65,6 +65,13 @@
   --l-provider: #c98500;
   --l-db: #00a386;
   --l-external: #0f1419;
+
+  /* One color per kind of stored data on the usage page. Errors are the red of everything that is broken. */
+  --u-span: #848688;
+  --u-request: #0f1419;
+  --u-job: #7a4fd0;
+  --u-log: #889e2a;
+  --u-metric: #21a1c4;
 }
 
 [data-theme="dark"] {
@@ -110,6 +117,12 @@
   --l-provider: #d28e05;
   --l-db: #00a888;
   --l-external: #ffffff;
+
+  --u-span: #7e8082;
+  --u-request: #e7e9ea;
+  --u-job: #9a78e8;
+  --u-log: #9e9f1e;
+  --u-metric: #2ba8cb;
 }
 
 @theme inline {

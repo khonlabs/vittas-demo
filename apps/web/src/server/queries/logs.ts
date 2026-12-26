@@ -78,20 +78,20 @@ const toLog = (row: Row): Log => ({
   attributes: row.attributes,
 })
 
-export async function logPageOf(rows: Rows, requested: number): Promise<LogsPage> {
+export async function logPageOf(rows: Rows, requested: number, pageSize = PAGE_SIZE): Promise<LogsPage> {
   const [size] = await rows()
     .select([count('total')])
     .execute()
   const total = size?.total ?? 0
   // Logs can expire while the page is open, so go back to the last page that still exists
-  const page = Math.min(requested, Math.max(1, Math.ceil(total / PAGE_SIZE)))
+  const page = Math.min(requested, Math.max(1, Math.ceil(total / pageSize)))
   const found = await rows()
     .select([...COLUMNS])
     .orderBy('time', 'DESC')
-    .limit(PAGE_SIZE)
-    .offset((page - 1) * PAGE_SIZE)
+    .limit(pageSize)
+    .offset((page - 1) * pageSize)
     .execute()
-  return { total, page, pageSize: PAGE_SIZE, items: found.map(toLog) }
+  return { total, page, pageSize, items: found.map(toLog) }
 }
 
 export async function logVolumeOf(rows: Rows, window: TimeBuckets): Promise<LogVolume> {

@@ -31,12 +31,13 @@ flowchart TD
 | --- | --- |
 | Operator | The person who installed Vitthas and created the first account. Manages the settings every organization shares and helps people who forgot their password |
 | Owner | Deletes the organization and decides who else owns it. Whoever creates an organization owns it |
-| Admin | Manages an organization: its people, projects, API keys, alert rules, issues and AI key |
+| Admin | Manages an organization: its people, projects, API keys, alert rules, issues, AI key and monthly limit |
 | Member | Anyone in the organization who only needs to look. Reads the data of every project, and changes nothing |
 | Invitee | Someone with an invitation link, with or without an account |
 | App with adapter | Sends traces, logs and metrics with the API key of a project |
 | CI/CD | Reports deploys with their commit and author |
 | AI provider | Gets evidence and returns an explanation. Used only by organizations that connected one. It can be a model the team runs itself |
+| AI assistant | An app such as Claude or ChatGPT that a member connected. Reads what that member can open, and changes nothing |
 
 ## Use case
 
@@ -50,6 +51,7 @@ flowchart LR
   App[App with adapter]
   CI[CI/CD]
   AI[AI provider]
+  Assistant[AI assistant]
   UC1([UC1 Install and create the first account])
   UC2([UC2 Invite members])
   UC3([UC3 Create a project and API keys])
@@ -68,8 +70,12 @@ flowchart LR
   UC16([UC16 Set up email])
   UC17([UC17 Connect an AI key])
   UC18([UC18 Manage owners or delete the organization])
-  UC19([UC19 Search logs])
-  UC20([UC20 Follow a metric])
+  UC19([UC19 Connect an AI assistant])
+  UC20([UC20 Read issues and traces for a member])
+  UC21([UC21 See the monthly usage])
+  UC22([UC22 Set a monthly limit])
+  UC23([UC23 Search logs])
+  UC24([UC24 Follow a metric])
   Operator --> UC1
   Operator --> UC16
   Owner --> UC18
@@ -81,17 +87,21 @@ flowchart LR
   Admin --> UC11
   Admin --> UC12
   Admin --> UC17
+  Admin --> UC22
   Member --> UC6
   Member --> UC7
   Member --> UC8
   Member --> UC14
-  Member --> UC19
-  Member --> UC20
+  Member --> UC21
+  Member --> UC23
+  Member --> UC24
   Invitee --> UC15
   App --> UC5
   CI --> UC13
   UC10 --> AI
   UC17 --> AI
+  UC19 --> Assistant
+  Assistant --> UC20
 ```
 
 An owner can do everything an admin can, and an admin everything a member can. The operator, like everyone else, only sees the organizations they are in.
@@ -116,8 +126,12 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC16 | Set up email | Operator, with an account at an email service or an SMTP server | Every organization can send alerts by email. The key or password is encrypted |
 | UC17 | Connect an AI key | Admin of the organization | A real call was made before saving. Only this organization uses the key, which is encrypted and never shown again |
 | UC18 | Manage owners or delete the organization | Owner of the organization | Someone gains or loses the owner role, and one owner always remains. Or the organization is gone with all of its projects |
-| UC19 | Search logs | Logs in the chosen time range | Every line with a text or a level, whatever sampling kept. A line written during a request leads to the step that wrote it |
-| UC20 | Follow a metric | Metrics in the chosen time range | Memory, processor use and the numbers an app counts itself, over time next to the deploys, split by service, process or attribute |
+| UC19 | Connect an AI assistant | An assistant that supports MCP. On the web it needs an installation with HTTPS that is open to the internet | The assistant is listed in the settings of that member, who can disconnect it at any time |
+| UC20 | Read issues and traces for a member | The member allowed the assistant | Only what that member can open, checked on every request. The assistant changes nothing |
+| UC21 | See the monthly usage | Member of an organization that stored something | How much was stored, of what kind, and by which project, service and route |
+| UC22 | Set a monthly limit | Admin of the organization | A webhook or an email when a chosen share of the limit is reached. Data is still received above it |
+| UC23 | Search logs | Logs in the chosen time range | Every line with a text or a level, whatever sampling kept. A line written during a request leads to the step that wrote it |
+| UC24 | Follow a metric | Metrics in the chosen time range | Memory, processor use and the numbers an app counts itself, over time next to the deploys, split by service, process or attribute |
 
 ## Status of an issue
 

@@ -47,3 +47,32 @@ ENGINE = MergeTree
 PARTITION BY toDate(time)
 ORDER BY (project_id, metric, series, time)
 SETTINGS ttl_only_drop_parts = 1, non_replicated_deduplication_window = 1000;
+
+-- Both count as usage like everything else, see 0004_usage.sql. A log of a request has no route, because it arrives before the request is complete.
+CREATE MATERIALIZED VIEW IF NOT EXISTS usage_1d_logs_mv TO usage_1d AS
+SELECT
+    project_id,
+    toDate(now('UTC')) AS day,
+    'log' AS kind,
+    service,
+    '' AS route_id,
+    '' AS method,
+    '' AS route,
+    count() AS records,
+    sum(byteSize(*)) AS bytes
+FROM logs
+GROUP BY ALL;
+
+CREATE MATERIALIZED VIEW IF NOT EXISTS usage_1d_metric_points_mv TO usage_1d AS
+SELECT
+    project_id,
+    toDate(now('UTC')) AS day,
+    'metric' AS kind,
+    service,
+    '' AS route_id,
+    '' AS method,
+    '' AS route,
+    count() AS records,
+    sum(byteSize(*)) AS bytes
+FROM metric_points
+GROUP BY ALL;

@@ -26,6 +26,8 @@ Evaluating one rule every minute over 24 hours takes about 0.2 seconds at 5,000 
 
 ## Delivery
 
+Messages about a [monthly limit](usage.md#the-monthly-limit) wait in `usage_notice` instead, and take the same way from step 2 on.
+
 1. An incident and its row in `notification_delivery` are saved in one transaction, together with the facts of that moment in `notice`. Every retry sends the same message
 2. `deliver-notifications` picks up what is due every 5 seconds, reserves it for 30 seconds, then sends it
 3. If sending fails, it tries again after 10 seconds, then doubles the wait up to 30 minutes, for 12 tries over more than 2 hours. After that the rule page says that the message didn't arrive and why

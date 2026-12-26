@@ -28,6 +28,17 @@ Everything else works without it. To let AI explain the cause of an issue, an ow
 - **A model you run yourself**: if Ollama runs on the same machine, use the address `http://host.docker.internal:11434/v1`. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0` and block port 11434 from the internet.
 - Existing explanations stay readable after you disconnect the provider.
 
+## AI assistants
+
+Each person connects their own assistant at **Settings > AI assistants**, which shows the address and the steps. The address comes from `PUBLIC_URL`.
+
+- With `https://` in `PUBLIC_URL`, every assistant can connect. Claude, ChatGPT, Grok and Gemini call it from the internet, so a firewall or a VPN in front of it keeps them out.
+- Without `PUBLIC_URL`, only assistants on the machine that runs Vitthas can connect, at `http://localhost:4319/mcp`.
+- With `http://` and another address, it is off, because the standard demands HTTPS.
+- After `PUBLIC_URL` changes, everyone connects their assistants again. After `VITTHAS_SECRET` changes, they stay connected.
+
+The proxy has to send `/mcp`, `/.well-known` and `/api` to `web` as well. It does when the whole domain goes there.
+
 ## HTTPS with another proxy
 
 The README sets up Caddy, and hosting panels. Any other reverse proxy works if it does this:
@@ -118,11 +129,13 @@ webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
 
 Answer with a 2xx status within 15 seconds. Otherwise the system sends it again with the same `webhook-id`, so remember the ids you have handled. `event` is `recovered` when the value is back to normal, and `test` is `true` when the request comes from the test button.
 
+An admin of an organization sets a monthly limit at **Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vitthas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project.
+
 ## Backups
 
 PostgreSQL has everything that people entered or that Vitthas concluded. The dump works while the system runs. The secret encrypts passwords and API keys inside it. Without the same secret, everyone signs in again, and email and AI must be set up again. The restore starts PostgreSQL alone, because `migrate` would create the tables first and the dump would then fail.
 
-Telemetry lives in the `vitthas_clickhouse` volume, and the README leaves it out because it expires. After a restore, old issues open without their traces.
+Telemetry lives in the `vitthas_clickhouse` volume, and the README leaves it out because it expires. After a restore, old issues open without their traces, and the usage page starts to count again.
 
 ## Troubleshooting
 
@@ -131,4 +144,5 @@ The README has the problems of a first installation. These come up later. `docke
 - An alert does not arrive: the alerts page shows the reason under the target of the rule. If it says the rule cannot be evaluated yet, there were too few requests in that window. A target or mail server on the same machine needs `host.docker.internal` instead of `localhost`.
 - `ingest` warns that it cannot write to ClickHouse: the data is still in memory and will be written when ClickHouse returns. Do not restart `ingest` in the meantime.
 - `ingest` warns that it is full: ClickHouse was down for long or cannot keep up. Apps get a 503 and retry by themselves. If this happens often while the database is healthy, raise `INGEST_MEMORY_MB`.
+- An AI assistant can't connect: open `https://your-domain/.well-known/oauth-protected-resource/mcp` from outside of your network. It has to answer with JSON whose `resource` is exactly the address you entered. A login page of the proxy, such as Cloudflare Access, also keeps assistants out.
 - An AI explanation stays at reading the evidence: check `docker compose logs worker`. A model on a CPU takes minutes per issue, and the limit is 10 minutes.

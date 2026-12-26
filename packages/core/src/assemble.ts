@@ -10,6 +10,9 @@ export type AssembledSpan = Span & {
   selfMs: number
 }
 
+/** A span and the request or job it worked for. Null when nobody asked for the work, such as connecting to the database at startup. */
+type RoutedSpan = AssembledSpan & { route: Route | null }
+
 /** One request or job received by one service */
 export type RequestRecord = {
   entry: AssembledSpan
@@ -40,7 +43,7 @@ export type AssembledTrace = {
   traceId: string
   /** Some step's parent in the same service has not been sent, so the request is still running or the app stopped halfway */
   unfinished: boolean
-  spans: AssembledSpan[]
+  spans: RoutedSpan[]
   requests: RequestRecord[]
   exceptions: ExceptionRecord[]
 }
@@ -51,6 +54,8 @@ type Node = {
   children: Node[]
   depth: number
   isEntry: boolean
+  /** The request or job this span worked for, which is itself for an entry */
+  entry: Node | null
 }
 
 type Interval = [start: number, end: number]
@@ -112,18 +117,15 @@ function buildNodes(received: Span[]) {
       children: [],
       depth: parent ? parent.depth + 1 : 0,
       isEntry: isEntrySpan(span, parent?.span ?? null),
+      entry: parent?.entry ?? null,
     }
+    if (node.isEntry) node.entry = node
     nodes.push(node)
     node.children = children.map((child) => visit(child, node))
     return node
   }
   for (const span of spans) if (!parentOf(span)) visit(span, null)
   return nodes
-}
-
-function enclosingEntry(node: Node): Node | null {
-  for (let current: Node | null = node; current; current = current.parent) if (current.isEntry) return current
-  return null
 }
 
 const endOf = ({ startMs, durationMs }: Span) => startMs + durationMs
@@ -171,17 +173,15 @@ function isRefused({ span }: Node) {
 }
 
 type FoundException = ExceptionRecord & { node: Node }
+type RouteOfNode = (node: Node) => Route | null
 
 /**
  * The same exception is recorded at every layer it passes. It happened at the innermost one,
  * but that is often a library that does not know where the app called it, so use the stack of an outer layer that has app frames.
  */
-function collectExceptions(nodes: Node[]): FoundException[] {
+function collectExceptions(nodes: Node[], routeOfNode: RouteOfNode): FoundException[] {
   const found = nodes
-    .filter((node) => {
-      const entry = enclosingEntry(node)
-      return !entry || !isRefused(entry)
-    })
+    .filter(({ entry }) => !entry || !isRefused(entry))
     .toSorted((a, b) => b.depth - a.depth)
     .flatMap((node) =>
       node.span.exceptions.map(({ type, message, stacktrace }) => ({
@@ -196,8 +196,7 @@ function collectExceptions(nodes: Node[]): FoundException[] {
     const innermost = sameException[0]!
     const { node, type, message } = innermost
     const { stack } = sameException.find(({ stack }) => stack.some((frame) => frame.inApp)) ?? innermost
-    const entry = enclosingEntry(node)
-    const route = entry && routeOf(entry.span)
+    const route = routeOfNode(node)
     const grouping = groupingOf({ type, message, stack, route: route && routeLabel(route) })
     return {
       node,
@@ -239,27 +238,28 @@ export function assembleTrace(
   { rootSeen = false }: AssembleOptions = {},
 ): AssembledTrace {
   const nodes = buildNodes(withFramework(spans))
-  const exceptions = collectExceptions(nodes)
-  const requests = nodes
-    .filter((node) => node.isEntry)
-    .map((node): RequestRecord => {
-      const statusCode = statusCodeOf(node.span)
-      const failed = node.span.failed || (statusCode ?? 0) >= 500
-      return {
-        entry: node.span,
-        route: routeOf(node.span),
-        isRoot: node.span.parentSpanId === null || isQueued(node) || (node.parent === null && !rootSeen),
-        statusCode,
-        failed,
-        layers: sumLayers(node, () => true),
-        serviceLayers: sumLayers(node, (n) => n.span.service === node.span.service),
-        fingerprint: failed ? (exceptions.find((e) => isWithin(e.node, node))?.fingerprint ?? null) : null,
-      }
-    })
+  const entries = nodes.filter((node) => node.isEntry)
+  const routes = new Map(entries.map((node) => [node, routeOf(node.span)]))
+  const routeOfNode: RouteOfNode = ({ entry }) => (entry && routes.get(entry)) ?? null
+  const exceptions = collectExceptions(nodes, routeOfNode)
+  const requests = entries.map((node): RequestRecord => {
+    const statusCode = statusCodeOf(node.span)
+    const failed = node.span.failed || (statusCode ?? 0) >= 500
+    return {
+      entry: node.span,
+      route: routes.get(node)!,
+      isRoot: node.span.parentSpanId === null || isQueued(node) || (node.parent === null && !rootSeen),
+      statusCode,
+      failed,
+      layers: sumLayers(node, () => true),
+      serviceLayers: sumLayers(node, (n) => n.span.service === node.span.service),
+      fingerprint: failed ? (exceptions.find((e) => isWithin(e.node, node))?.fingerprint ?? null) : null,
+    }
+  })
   return {
     traceId: spans[0].traceId,
     unfinished: nodes.some((node) => !node.parent && node.span.parentSpanId !== null && !node.isEntry),
-    spans: nodes.map((node) => node.span),
+    spans: nodes.map((node) => ({ ...node.span, route: routeOfNode(node) })),
     requests,
     exceptions: exceptions.map(({ node: _node, ...record }) => record),
   }

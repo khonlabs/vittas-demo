@@ -1,4 +1,4 @@
-import type { AssembledTrace, Log, MetricPoint, SamplingDecision, Source, Span } from '@vitthas/core'
+import type { AssembledTrace, Log, MetricPoint, Route, SamplingDecision, Source, Span } from '@vitthas/core'
 import type {
   ExceptionsRecord,
   LogsRecord,
@@ -30,6 +30,13 @@ function isoMicros(ms: number) {
   return `${new Date(whole).toISOString().slice(0, -1)}${String(micros).padStart(3, '0')}Z`
 }
 
+/** Empty for work that belongs to no request */
+const routeOf = (route: Route | null) => ({
+  route_id: route?.id ?? '',
+  method: route?.method ?? '',
+  route: route?.path ?? '',
+})
+
 const sourceOf = ({ service, serviceVersion, environment }: Source) => ({
   service,
   service_version: serviceVersion,
@@ -49,9 +56,7 @@ export function toRows(projectId: string, trace: AssembledTrace, sampling: Sampl
       start_time: isoMillis(request.entry.startMs),
       duration_ms: request.entry.durationMs,
       is_root: request.isRoot,
-      route_id: request.route.id,
-      method: request.route.method,
-      route: request.route.path,
+      ...routeOf(request.route),
       status_code: request.statusCode ?? 0,
       failed: request.failed,
       layers: request.layers,
@@ -64,6 +69,7 @@ export function toRows(projectId: string, trace: AssembledTrace, sampling: Sampl
       ? trace.spans.map((span) => ({
           ...ids,
           ...serviceOf(span),
+          ...routeOf(span.route),
           span_id: span.spanId,
           parent_span_id: span.parentSpanId ?? '',
           start_time: isoMicros(span.startMs),
@@ -84,9 +90,7 @@ export function toRows(projectId: string, trace: AssembledTrace, sampling: Sampl
       fingerprint: exception.fingerprint,
       time: isoMillis(exception.span.startMs + exception.span.durationMs),
       span_id: exception.span.spanId,
-      route_id: exception.route?.id ?? '',
-      method: exception.route?.method ?? '',
-      route: exception.route?.path ?? '',
+      ...routeOf(exception.route),
       layer: exception.span.layer,
       native: exception.span.native,
       span_name: exception.span.name,

@@ -103,6 +103,12 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - It only checks the origin on its own routes, and turns the check off when `NODE_ENV=test`. The whole API uses `apps/web/src/server/origin.ts` instead
 - Never set `allowedHosts: ['*']`, because it lets anyone fake the host
 - Changing the secret ends every session. Our invite links are signed with the same one, so they stop working too
+- The OAuth plugins add a signed query to the address of the sign-in and consent pages. TanStack Router writes a query again in its own way, which breaks the signature, so pages get the whole query as one value
+- A client only gets a refresh token when it asks for `offline_access`. The standard tells MCP servers not to name that scope, so many clients never ask. `stayConnected` in `mcp/oauth.ts` adds it
+- The signing keys of the JWT plugin are encrypted with the secret. After the secret changes, every token request fails, because the plugin still picks the old key. `usableKeys` in `mcp/oauth.ts` leaves it out
+- `requireMcpAuth` only accepts the type of an instance with `verification.storeInDatabase: true`. Without secondary storage the option changes nothing
+- An OAuth error that a client caused, such as an expired token, is logged as an error with an empty message
+- By default every signed-in user can create and edit OAuth clients. `clientPrivileges: () => false` closes that
 
 ## Drizzle v1 RC
 
@@ -110,6 +116,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `getSQLType()` of an array column returns the type of its members. `column.dimensions` tells whether it is an array
 - `defaultNow()` uses the database clock. To compare with the time of the process, insert `new Date()` yourself, or a new row can seem to be in the future
 - `drizzle-kit generate` asks whether something was renamed or created. Without a terminal it ends with `missing_hints`. Answer with `--hints '<json>'` as the message says
+- `.array().$type<T[]>()` gives a list of lists, because `$type` replaces the type of the members. Write `integer().$type<T>().array()`
 - A condition whose value is `undefined` makes the query fail and is not skipped. Add it with `...(value && { value })` or `value ?? EmptyFilter`
 
 ## AI SDK 7
@@ -135,6 +142,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `in` with an empty list gives no rows in hypequery and `notIn` gives all of them, so no special case is needed
 - Query text is in `attributes`, which is slow to read. Count from the small columns first, then join only the rows that qualify. This is much faster
 - Writing hundreds of single traces at once makes ClickHouse drop connections, so tests write in batches with `storeTraces`
+- A materialized view with `byteSize(*)` counts a new column right away, but no column of its table can be dropped while the view exists (`ALTER_OF_COLUMN_IS_FORBIDDEN`). Drop the view, then the column, and create the view again in one migration
 - `intDiv` rounds negative values toward zero, so data from before the range lands in the first bucket. Use `slotOf` in `queries/window.ts`
 - `quantileTDigestResample` returns `null` for periods without data when read as JSON, which gives the trend of every route in one query
 - The `configs` section of `docker-compose.yml` lowers the memory use of ClickHouse and turns off its system logs, to fit a small machine

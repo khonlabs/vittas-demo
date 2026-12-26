@@ -10,6 +10,7 @@ const TABLES = [
   'error_groups',
   'logs',
   'metric_points',
+  'usage_1d',
 ]
 const OUTPUT = 'src/schema.generated.ts'
 

@@ -6,6 +6,7 @@ import { ForeignOriginError } from './errors'
 import { account } from './modules/account'
 import { aiSettings } from './modules/ai-settings'
 import { alerts } from './modules/alerts'
+import { assistants } from './modules/assistants'
 import { connection } from './modules/connection'
 import { deploys } from './modules/deploys'
 import { emailSettings } from './modules/email-settings'
@@ -18,6 +19,7 @@ import { organizations } from './modules/organizations'
 import { projects } from './modules/projects'
 import { sampling } from './modules/sampling'
 import { telemetry } from './modules/telemetry'
+import { usage } from './modules/usage'
 import { isForeignWrite } from './origin'
 
 /** The whole API of the web app. The client uses the type of this app, so no code is generated and no type is written twice. */
@@ -43,6 +45,7 @@ export const createApp = (context: Context) =>
     .use(account(context))
     .use(organizations(context))
     .use(aiSettings(context))
+    .use(usage(context))
     .use(projects(context))
     .use(connection(context))
     .use(healthChecks(context))
@@ -55,5 +58,6 @@ export const createApp = (context: Context) =>
     .use(issues(context))
     .use(alerts(context))
     .use(emailSettings(context))
+    .use(assistants(context))
 
 export type App = ReturnType<typeof createApp>

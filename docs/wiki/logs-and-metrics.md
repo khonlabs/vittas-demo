@@ -71,6 +71,8 @@ Logs are text that people wrote for themselves, so a list of what may be sent, a
 - **A trace** has its logs below the timeline, with the time since the request started, and each step shows its own
 - **Metrics** lists every metric with its trend. The page of one shows it over time next to the deploys, split by service, process or attribute into at most 5 lines
 - **The panel of a service** on the map shows its memory, processor use and event loop delay
+- **[AI assistants](assistants.md)** read both with `search_logs`, `list_metrics` and `get_metric`, and get the logs of a request with its trace
+- **[Usage](usage.md)** says how much space they take
 
 Pages name metrics by `name` and format them by `unit`, in `apps/web/src/lib/metrics.ts`. A new metric needs no change. Only the three that every process reports have a title there.
 
@@ -78,4 +80,4 @@ Pages name metrics by `name` and format them by `unit`, in `apps/web/src/lib/met
 
 - Text search reads every line of the period. 20 million lines take 1.5 seconds
 - Issues, alert rules and AI explanations come from traces and don't use logs or metrics yet
-- The event loop delay includes nothing that lasts under 20 ms, which is how often it is checked
+- The event loop is checked every 20 ms, so a short delay between two checks goes unseen

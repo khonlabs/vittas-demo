@@ -7,6 +7,7 @@ import type {
   AlertCondition,
   AlertInput,
   AlertTarget,
+  AssistantAnswerInput,
   ChangePasswordInput,
   CreateApiKeyInput,
   CreateProjectInput,
@@ -25,6 +26,7 @@ import type {
   SaveAiSettingInput,
   SetupInput,
   SignInInput,
+  UsageLimit,
 } from '@vitthas/contracts'
 import { app } from '~/server'
 import type { App } from '~/server/app'
@@ -230,8 +232,23 @@ export const api = {
   removeEmailSettings: () => read(client().settings.email.delete()),
   testEmailSettings: (input: EmailSettings) => read(client().settings.email.test.post(input)),
 
+  assistants: () => read(client().assistants.get()),
+  disconnectAssistant: (assistant: string) => read(client().assistants({ assistant }).delete()),
+  assistantRequest: (request: string) => read(client()['assistant-requests'].get({ query: { request } })),
+  answerAssistantRequest: (input: AssistantAnswerInput) => read(client()['assistant-requests'].post(input)),
+
   aiSetting: (organization: string) => read(client().organizations({ organization }).ai.get()),
   saveAiSetting: (organization: string, input: SaveAiSettingInput) =>
     read(client().organizations({ organization }).ai.put(input)),
   removeAiSetting: (organization: string) => read(client().organizations({ organization }).ai.delete()),
+
+  usage: (organization: string, month: string | undefined) =>
+    read(client().organizations({ organization }).usage.get({ query: { month } })),
+  usageLimit: (organization: string) => read(client().organizations({ organization }).usage.limit.get()),
+  saveUsageLimit: (organization: string, limit: UsageLimit) =>
+    read(client().organizations({ organization }).usage.limit.put(limit)),
+  removeUsageLimit: (organization: string) =>
+    read(client().organizations({ organization }).usage.limit.delete()),
+  testUsageLimit: (organization: string, target: AlertTarget) =>
+    read(client().organizations({ organization }).usage.limit.test.post(target)),
 }

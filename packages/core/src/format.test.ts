@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { clockIn } from './format'
+import { bytes, clockIn } from './format'
 
 const AT = Date.UTC(2026, 11, 31, 17, 5, 9)
 
@@ -14,6 +14,18 @@ test('daylight saving time follows the date', () => {
   const berlin = clockIn('Europe/Berlin')
   expect(berlin.time(Date.UTC(2026, 6, 1, 12))).toBe('14:00')
   expect(berlin.time(Date.UTC(2026, 11, 1, 12))).toBe('13:00')
+})
+
+test('a size has up to three digits and moves to the next unit at 1,000', () => {
+  expect([0, 999, 1000, 45_678, 123_456_789, 1_240_000_000, 5e15].map(bytes)).toEqual([
+    '0 B',
+    '999 B',
+    '1 KB',
+    '45.7 KB',
+    '123 MB',
+    '1.24 GB',
+    '5 PB',
+  ])
 })
 
 test('a period says its date once when it ends on the same day, and seconds only when it is short', () => {

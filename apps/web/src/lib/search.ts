@@ -1,9 +1,11 @@
 import {
   IssueStatusSchema,
   LogLevelSchema,
+  MonthSchema,
   type Range,
   RangeSchema,
   RequestStatusSchema,
+  UsageKindSchema,
 } from '@vitthas/contracts'
 import { z } from 'zod'
 
@@ -77,3 +79,15 @@ export const MetricSearchSchema = z.object({
 export const StatusSearchSchema = z.object({
   status: IssueStatusSchema.optional().catch(undefined),
 })
+
+export const UsageSearchSchema = z.object({
+  /** Missing for the current month */
+  month: MonthSchema.optional().catch(undefined),
+  by: z.literal('project').optional().catch(undefined),
+  sort: z
+    .enum([...UsageKindSchema.options, 'size'])
+    .optional()
+    .catch(undefined),
+  order: z.literal('asc').optional().catch(undefined),
+})
+export type UsageSearch = z.infer<typeof UsageSearchSchema>

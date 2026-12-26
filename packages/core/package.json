@@ -7,8 +7,11 @@
     ".": "./src/index.ts",
     "./alert": "./src/alert.ts",
     "./format": "./src/format.ts",
+    "./link": "./src/link.ts",
     "./message": "./src/message.ts",
-    "./time-range": "./src/time-range.ts"
+    "./month": "./src/month.ts",
+    "./time-range": "./src/time-range.ts",
+    "./usage": "./src/usage.ts"
   },
   "dependencies": {
     "@vitthas/contracts": "workspace:*",
