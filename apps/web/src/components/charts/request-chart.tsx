@@ -1,11 +1,11 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import type { Bucket, RequestFilter } from '@vitthas/contracts'
-import { ChartScatter, Table2 } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { Button } from '~/components/ui/button'
 import { Skeleton } from '~/components/ui/skeleton'
+import { ChartIcon, TableIcon } from '~/icons'
 import { int, ms, time } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { scopeSearch } from '~/lib/scope'
@@ -59,7 +59,7 @@ export function RequestChart({
           className="text-muted-foreground"
           onClick={() => setAsTable(!asTable)}
         >
-          {asTable ? <ChartScatter aria-hidden /> : <Table2 aria-hidden />}
+          {asTable ? <ChartIcon /> : <TableIcon />}
           {asTable ? 'Show chart' : 'Show table'}
         </Button>
       </div>

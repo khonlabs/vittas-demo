@@ -12,7 +12,7 @@ export const IssueList = ({ issues }: { issues: Issue[] }) => (
         key={issue.id}
         className="relative flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted"
       >
-        <KindIcon kind={issue.kind} />
+        <KindIcon issue={issue} />
         <div className="min-w-0 flex-1">
           <IssueLink issue={issue} className="line-clamp-2 font-medium break-words" />
           <p className="text-xs text-muted-foreground">

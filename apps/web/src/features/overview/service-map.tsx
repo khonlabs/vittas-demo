@@ -3,9 +3,9 @@ import { Link } from '@tanstack/react-router'
 import type { Overview, Project } from '@vitthas/contracts'
 import { frameworkLabel } from '@vitthas/semantics'
 import { cn } from 'cn'
-import { CircleAlert, CircleCheck, Database, Moon } from 'lucide-react'
 import { type CSSProperties, useEffect, useId, useRef } from 'react'
 import { LayerBar, LayerLegend } from '~/components/layers'
+import { DatabaseIcon, IssueIcon, OkIcon, QuietIcon } from '~/icons'
 import { storeLabel } from '~/lib/data-stores'
 import { count, ms, percent } from '~/lib/format'
 import { queries } from '~/lib/queries'
@@ -177,13 +177,13 @@ function ServiceCard({ place, service, stats, stores, openIssues, selected, fade
           </>
         ) : (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
-            <Moon className="size-3.5" aria-hidden /> No requests in this period
+            <QuietIcon className="size-3.5" /> No requests in this period
           </p>
         )}
       </div>
       {stores.length > 0 && (
         <p className="flex h-8 shrink-0 items-center gap-1.5 border-t bg-muted px-3.5 text-xs text-muted-foreground">
-          <Database className="size-3.5 shrink-0" aria-hidden />
+          <DatabaseIcon className="size-3.5 text-(--l-db)" />
           <span className="truncate">{stores.join(', ')}</span>
         </p>
       )}
@@ -195,11 +195,11 @@ function Health({ openIssues }: { openIssues?: number }) {
   if (openIssues === undefined) return <span />
   return openIssues > 0 ? (
     <span className="flex items-center gap-1 font-medium text-critical-ink">
-      <CircleAlert className="size-3.5" aria-hidden /> {count(openIssues, 'issue')}
+      <IssueIcon className="size-3.5" /> {count(openIssues, 'issue')}
     </span>
   ) : (
     <span className="flex items-center gap-1">
-      <CircleCheck className="size-3.5" aria-hidden /> No issues
+      <OkIcon className="size-3.5" /> No issues
     </span>
   )
 }

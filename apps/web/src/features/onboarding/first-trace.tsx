@@ -1,9 +1,10 @@
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { ArrowRight, CircleCheck, LoaderCircle } from 'lucide-react'
 import { useEffect } from 'react'
 import { RouteName } from '~/components/badges'
+import { Scene } from '~/components/scene'
 import { buttonVariants } from '~/components/ui/button'
+import { ArrowRightIcon } from '~/icons'
 import { queries } from '~/lib/queries'
 
 const POLL_MS = 2_000
@@ -26,13 +27,14 @@ export function FirstTrace({ project }: { project: string }) {
     <div role="status" className="border bg-card p-5">
       {trace ? (
         <div className="flex animate-in flex-wrap items-center justify-between gap-4 fade-in slide-in-from-bottom-1">
-          <div className="min-w-0">
-            <p className="flex items-center gap-2 font-semibold">
-              <CircleCheck className="size-5 text-good-ink" aria-hidden /> Your first trace is here
-            </p>
-            <p className="mt-1 flex flex-wrap items-center gap-x-2 text-muted-foreground">
-              <RouteName method={trace.method} path={trace.path} /> from {trace.service}
-            </p>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-4">
+            <Scene name="ok" className="h-24 w-42" />
+            <div className="min-w-0">
+              <p className="font-semibold">Your first trace is here</p>
+              <p className="mt-1 flex flex-wrap items-center gap-x-2 text-muted-foreground">
+                <RouteName method={trace.method} path={trace.path} /> from {trace.service}
+              </p>
+            </div>
           </div>
           <Link
             to="/traces/$traceId"
@@ -40,16 +42,18 @@ export function FirstTrace({ project }: { project: string }) {
             search={{ project }}
             className={buttonVariants({ size: 'lg', className: 'px-4' })}
           >
-            Open this trace <ArrowRight aria-hidden />
+            Open this trace <ArrowRightIcon />
           </Link>
         </div>
       ) : (
-        <p className="flex items-center gap-3">
-          <LoaderCircle className="size-5 shrink-0 animate-spin text-primary" aria-hidden />
-          {isError
-            ? "Can't reach the server. Trying again."
-            : 'Waiting for the first trace. This page updates on its own.'}
-        </p>
+        <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
+          <Scene name="waiting" className="h-16 w-42" />
+          <p className="min-w-0 flex-1 basis-56">
+            {isError
+              ? "Can't reach the server. Trying again."
+              : 'Waiting for the first trace. This page updates on its own.'}
+          </p>
+        </div>
       )}
     </div>
   )

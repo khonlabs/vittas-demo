@@ -15,7 +15,7 @@ import {
   InputGroup,
   InputGroupAddon,
 } from "~/components/ui/input-group"
-import { SearchIcon, CheckIcon } from "lucide-react"
+import { CheckIcon, SearchIcon } from "~/icons"
 
 function Command({
   className,
@@ -82,7 +82,7 @@ function CommandInput({
           {...props}
         />
         <InputGroupAddon>
-          <SearchIcon className="size-4 shrink-0 opacity-50" />
+          <SearchIcon className="opacity-50" />
         </InputGroupAddon>
       </InputGroup>
     </div>

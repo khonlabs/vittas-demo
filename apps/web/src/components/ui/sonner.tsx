@@ -1,5 +1,5 @@
 import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
+import { InfoIcon, IssueIcon, OkIcon, SpinnerIcon, WarningIcon } from "~/icons"
 
 import { useUi } from "~/stores/ui"
 
@@ -14,19 +14,19 @@ const Toaster = ({ ...props }: ToasterProps) => {
       className="toaster group font-sans!"
       icons={{
         success: (
-          <CircleCheckIcon className="size-4" />
+          <OkIcon />
         ),
         info: (
-          <InfoIcon className="size-4" />
+          <InfoIcon />
         ),
         warning: (
-          <TriangleAlertIcon className="size-4" />
+          <WarningIcon />
         ),
         error: (
-          <OctagonXIcon className="size-4" />
+          <IssueIcon />
         ),
         loading: (
-          <Loader2Icon className="size-4 animate-spin" />
+          <SpinnerIcon />
         ),
       }}
       style={

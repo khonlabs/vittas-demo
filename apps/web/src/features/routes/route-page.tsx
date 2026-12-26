@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
-import { CircleCheck } from 'lucide-react'
 import { RouteName, ServiceTag } from '~/components/badges'
 import { RequestChart } from '~/components/charts/request-chart'
 import { LayerBar, LayerLegend } from '~/components/layers'
@@ -84,7 +83,7 @@ export function RoutePage() {
           {failed.length ? (
             <TraceTable label="Latest failures" traces={failed} hideRoute />
           ) : (
-            <EmptyState icon={CircleCheck} title="No failed requests in this period" />
+            <EmptyState picture="ok" title="No failed requests in this period" />
           )}
         </Section>
       </div>

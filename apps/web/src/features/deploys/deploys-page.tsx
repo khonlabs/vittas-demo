@@ -2,10 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { DeployDetail } from '@vitthas/contracts'
 import { cn } from 'cn'
-import { Rocket } from 'lucide-react'
 import { Ago } from '~/components/ago'
 import { PageHeader } from '~/components/page'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
+import { DeployIcon } from '~/icons'
 import { count, day, minutes, time } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
@@ -20,7 +20,7 @@ export function DeploysPage() {
   if (!data) return <PageSkeleton />
   if (!data.length)
     return (
-      <EmptyState icon={Rocket} title="No deploys in the last 7 days">
+      <EmptyState picture={DeployIcon} title="No deploys in the last 7 days">
         Vitthas adds a deploy when it sees a new version in your traces, or when your CI reports one.
       </EmptyState>
     )

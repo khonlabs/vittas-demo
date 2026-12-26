@@ -17,11 +17,17 @@ export function IssueLink({ issue, className }: { issue: Issue; className?: stri
   )
 }
 
-export function KindIcon({ kind }: { kind: Issue['kind'] }) {
+/** What kind of issue it is. Red while nobody has dealt with it. */
+export function KindIcon({ issue: { kind, status } }: { issue: Issue }) {
   const { Icon } = KINDS[kind]
   return (
-    <span className="grid size-8 shrink-0 place-items-center border bg-muted text-muted-foreground">
-      <Icon className="size-4" aria-hidden />
+    <span
+      className={cn(
+        'grid size-8 shrink-0 place-items-center',
+        status === 'open' ? 'bg-critical-soft text-critical-ink' : 'bg-muted text-muted-foreground',
+      )}
+    >
+      <Icon />
     </span>
   )
 }

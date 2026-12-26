@@ -1,11 +1,11 @@
 import { useMatches } from '@tanstack/react-router'
 import type { Range } from '@vitthas/contracts'
 import { frameworkLabel } from '@vitthas/semantics'
-import { Search } from 'lucide-react'
 import { Segmented } from '~/components/segmented'
 import { Button } from '~/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { SidebarTrigger } from '~/components/ui/sidebar'
+import { SearchIcon } from '~/icons'
 import { useProject, useProjectIfAny, useScope, useSetScope } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
 import { useUi } from '~/stores/ui'
@@ -44,7 +44,7 @@ export function Topbar() {
           // The menu has it too, and a phone needs the room for the filters
           className="max-sm:hidden lg:hidden"
         >
-          <Search aria-hidden />
+          <SearchIcon />
         </Button>
         {controls?.service && (
           <ServiceSelect value={scope.service} onChange={(service) => setScope({ service })} />

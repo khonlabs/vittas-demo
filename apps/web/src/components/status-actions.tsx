@@ -1,8 +1,8 @@
 import type { IssueStatus } from '@vitthas/contracts'
-import { Check, EyeOff, RotateCcw } from 'lucide-react'
 import type { MouseEvent } from 'react'
 import { type Tone, ToneBadge } from '~/components/badges'
 import { Button } from '~/components/ui/button'
+import { AgainIcon, CheckIcon, IgnoreIcon } from '~/icons'
 import { focusHeading, focusNeighbour } from '~/lib/focus'
 import { STATUS_LABEL } from '~/lib/issue-status'
 
@@ -24,16 +24,16 @@ export function StatusActions({ status, onChange }: StatusProps) {
   if (status !== 'open')
     return (
       <Button variant="outline" size="lg" onClick={() => change('open')}>
-        <RotateCcw aria-hidden /> Reopen
+        <AgainIcon /> Reopen
       </Button>
     )
   return (
     <>
       <Button variant="outline" size="lg" onClick={() => change('ignored')}>
-        <EyeOff aria-hidden /> Ignore
+        <IgnoreIcon /> Ignore
       </Button>
       <Button size="lg" onClick={() => change('resolved')}>
-        <Check aria-hidden /> Mark as resolved
+        <CheckIcon /> Mark as resolved
       </Button>
     </>
   )
@@ -48,7 +48,7 @@ export function StatusToggle({ status, name, onChange }: StatusProps & { name: s
   }
   return (
     <Button variant="outline" aria-label={isOpen ? `Resolve ${name}` : `Reopen ${name}`} onClick={change}>
-      {isOpen ? <Check aria-hidden /> : <RotateCcw aria-hidden />}
+      {isOpen ? <CheckIcon /> : <AgainIcon />}
       {isOpen ? 'Resolve' : 'Reopen'}
     </Button>
   )

@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { type Member, type Organization, type OrganizationRole, rolesManagedBy } from '@vitthas/contracts'
-import { KeyRound, UserMinus } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
 import { List, PageHeader, Section } from '~/components/page'
 import { OneTimeLink } from '~/components/share-link'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
+import { KeyIcon, RemoveMemberIcon } from '~/icons'
 import { api } from '~/lib/api'
 import { count, day } from '~/lib/format'
 import { queries } from '~/lib/queries'
@@ -118,7 +118,7 @@ function Members({ organization }: { organization: Organization }) {
                   disabled={resetPassword.isPending}
                   onClick={() => resetPassword.mutate(member)}
                 >
-                  <KeyRound aria-hidden />
+                  <KeyIcon />
                 </Button>
               )}
               {managed.includes(member.role) && member.id !== me.id && (
@@ -131,7 +131,7 @@ function Members({ organization }: { organization: Organization }) {
                   action="Remove"
                   onConfirm={() => remove.mutate(member)}
                 >
-                  <UserMinus aria-hidden />
+                  <RemoveMemberIcon />
                 </ConfirmButton>
               )}
             </div>

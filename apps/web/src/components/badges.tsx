@@ -1,15 +1,15 @@
 import type { TraceSummary } from '@vitthas/contracts'
 import { frameworkLabel } from '@vitthas/semantics'
 import { cn } from 'cn'
-import { CircleAlert, CircleCheck, type LucideIcon, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Badge } from '~/components/ui/badge'
+import { type Icon, IssueIcon, OkIcon, WarningIcon } from '~/icons'
 import { useProject } from '~/lib/scope'
 
-const TONES: Record<Tone, { className: string; Icon?: LucideIcon }> = {
-  critical: { className: 'bg-critical-soft text-critical-ink', Icon: CircleAlert },
-  warn: { className: 'bg-warn-soft text-warn-ink', Icon: TriangleAlert },
-  good: { className: 'bg-good-soft text-good-ink', Icon: CircleCheck },
+const TONES: Record<Tone, { className: string; Icon?: Icon }> = {
+  critical: { className: 'bg-critical-soft text-critical-ink', Icon: IssueIcon },
+  warn: { className: 'bg-warn-soft text-warn-ink', Icon: WarningIcon },
+  good: { className: 'bg-good-soft text-good-ink', Icon: OkIcon },
   neutral: { className: 'bg-muted text-muted-foreground' },
 }
 export type Tone = 'critical' | 'warn' | 'good' | 'neutral'
@@ -27,7 +27,7 @@ export function ToneBadge({
   const { className: color, Icon } = TONES[tone]
   return (
     <Badge variant="secondary" className={cn('h-6 px-2.5', color, className)}>
-      {Icon && <Icon aria-hidden />}
+      {Icon && <Icon />}
       {children}
     </Badge>
   )

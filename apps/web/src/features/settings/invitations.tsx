@@ -7,12 +7,12 @@ import {
   rolesManagedBy,
 } from '@vitthas/contracts'
 import { cn } from 'cn'
-import { X } from 'lucide-react'
 import { toast } from 'sonner'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { List, Section } from '~/components/page'
 import { CopyLink, LocalLinkWarning } from '~/components/share-link'
 import { Button } from '~/components/ui/button'
+import { CloseIcon } from '~/icons'
 import { api } from '~/lib/api'
 import { count, dateTime } from '~/lib/format'
 import { queries } from '~/lib/queries'
@@ -142,7 +142,7 @@ function PendingInvitation({ invitation, isNew, onRevoke, revoking }: PendingInv
           disabled={revoking}
           onClick={onRevoke}
         >
-          <X aria-hidden />
+          <CloseIcon />
         </Button>
       </div>
     </li>

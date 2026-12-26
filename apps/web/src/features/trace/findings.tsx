@@ -1,9 +1,9 @@
 import type { Deploy, Span, TraceSummary } from '@vitthas/contracts'
-import { CircleAlert, type LucideIcon, Repeat2, Rocket, Timer } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Code, CodeText } from '~/components/code-text'
 import { TextLink } from '~/components/page'
 import { Button } from '~/components/ui/button'
+import { DeployIcon, type Icon, IssueIcon, RepeatedQueryIcon, SlowerIcon } from '~/icons'
 import { batchedQuery } from '~/lib/batched-query'
 import { dateTime, ms, percent } from '~/lib/format'
 import { type NPlusOne, withoutAdapter } from '~/lib/span-tree'
@@ -27,7 +27,7 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
   return (
     <ul className="mb-8 grid gap-3 lg:auto-cols-fr lg:grid-flow-col">
       {thrower?.error && (
-        <Finding icon={CircleAlert} tone="text-critical-ink bg-critical-soft" title={thrower.error.type}>
+        <Finding icon={IssueIcon} tone="text-critical-ink bg-critical-soft" title={thrower.error.type}>
           <p>
             {plain ? (
               "Without the adapter you can't tell which step it came from."
@@ -51,7 +51,7 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
       )}
       {nPlusOne && (
         <Finding
-          icon={Repeat2}
+          icon={RepeatedQueryIcon}
           tone="text-warn-ink bg-warn-soft"
           title={`N+1: the same query ran ${nPlusOne.spans.length} times`}
         >
@@ -72,7 +72,7 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
       )}
       {bottleneck && (
         <Finding
-          icon={Timer}
+          icon={SlowerIcon}
           tone="text-warn-ink bg-warn-soft"
           title={`One step takes ${percent(bottleneck.self / trace.duration)} of the time`}
         >
@@ -95,7 +95,7 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
       )}
       {deploy && (
         <Finding
-          icon={Rocket}
+          icon={DeployIcon}
           tone="bg-muted text-foreground"
           title={`Ran on ${deploy.service} ${deploy.version}`}
         >
@@ -114,13 +114,13 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
   )
 }
 
-type FindingProps = { icon: LucideIcon; tone: string; title: string; children: ReactNode }
+type FindingProps = { icon: Icon; tone: string; title: string; children: ReactNode }
 
 function Finding({ icon: Icon, tone, title, children }: FindingProps) {
   return (
     <li className="flex min-w-0 gap-3 border bg-card p-4">
       <span className={`grid size-8 shrink-0 place-items-center ${tone}`}>
-        <Icon className="size-4" aria-hidden />
+        <Icon />
       </span>
       <div className="min-w-0 flex-1">
         <h2 className="leading-6 font-semibold">{title}</h2>

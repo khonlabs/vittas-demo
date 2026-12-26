@@ -1,7 +1,6 @@
 import type { AlertDelivery, AlertRule } from '@vitthas/contracts'
 import { describeCondition, formatAlertValue } from '@vitthas/core/alert'
 import { cn } from 'cn'
-import { Pencil, Trash2 } from 'lucide-react'
 import { useRef, useState } from 'react'
 import { RouteName, ToneBadge } from '~/components/badges'
 import { Button } from '~/components/ui/button'
@@ -16,6 +15,7 @@ import {
   DialogTrigger,
 } from '~/components/ui/dialog'
 import { Switch } from '~/components/ui/switch'
+import { DeleteIcon, EditIcon } from '~/icons'
 import { ALERT_CHANNELS } from '~/lib/alert-channels'
 import { pageHeading } from '~/lib/focus'
 import { dateTime, time } from '~/lib/format'
@@ -48,7 +48,7 @@ export function RuleCard({ rule }: { rule: AlertRule }) {
           )}
         </p>
         <p className="mt-1 flex items-center gap-1.5 text-xs break-all text-muted-foreground">
-          <ChannelIcon className="size-3.5 shrink-0" aria-hidden />
+          <ChannelIcon className="size-3.5" />
           {rule.target}
         </p>
         {rule.delivery && <Delivery delivery={rule.delivery} />}
@@ -84,7 +84,7 @@ function RuleActions({ rule }: { rule: AlertRule }) {
         rule={rule}
         trigger={
           <Button variant="ghost" size="icon-lg" aria-label={`Edit ${rule.name}`}>
-            <Pencil className="text-muted-foreground" aria-hidden />
+            <EditIcon className="text-muted-foreground" />
           </Button>
         }
       />
@@ -164,7 +164,7 @@ function DeleteRule({ rule }: { rule: AlertRule }) {
       }}
     >
       <DialogTrigger render={<Button variant="ghost" size="icon-lg" aria-label={`Delete ${rule.name}`} />}>
-        <Trash2 className="text-muted-foreground" aria-hidden />
+        <DeleteIcon className="text-muted-foreground" />
       </DialogTrigger>
       <DialogContent finalFocus={() => (confirmed.current ? pageHeading() : true)}>
         <DialogHeader>

@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import type { RouteStats } from '@vitthas/contracts'
 import { cn } from 'cn'
-import { Route as RouteIcon } from 'lucide-react'
 import { RouteName, ServiceTag } from '~/components/badges'
 import { SparkLine } from '~/components/charts/spark'
 import { createAppColumnHelper, DataTable, sortingInUrl, useAppTable } from '~/components/data-table'
@@ -11,6 +10,7 @@ import { PageHeader, Panel, TextLink } from '~/components/page'
 import { SearchInput } from '~/components/search-input'
 import { Segmented } from '~/components/segmented'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
+import { RoutesIcon } from '~/icons'
 import { count, int, ms, percent } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
@@ -158,7 +158,7 @@ export function RoutesPage() {
       </p>
       {shown === 0 ? (
         <EmptyState
-          icon={RouteIcon}
+          picture={RoutesIcon}
           title={
             q
               ? 'No routes match this filter'

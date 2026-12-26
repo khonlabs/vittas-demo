@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { SearchX, X } from 'lucide-react'
 import { useRef } from 'react'
 import { RequestChart } from '~/components/charts/request-chart'
 import type { Region } from '~/components/charts/request-cloud'
@@ -9,6 +8,7 @@ import { PageHeader } from '~/components/page'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { TraceTable } from '~/components/trace-table'
 import { Button } from '~/components/ui/button'
+import { CloseIcon, NoMatchIcon } from '~/icons'
 import { count, int, ms, time } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
@@ -73,14 +73,14 @@ export function RequestsPage() {
         {region && (
           <Button variant="secondary" size="sm" className="tabular-nums" onClick={clearRegion}>
             {describeRegion(region)}
-            <X aria-hidden />
+            <CloseIcon />
             <span className="sr-only">Clear the selected area</span>
           </Button>
         )}
       </div>
       {total === 0 ? (
         <EmptyState
-          icon={SearchX}
+          picture={NoMatchIcon}
           title="No requests match these filters"
           action={
             <Button

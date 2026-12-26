@@ -88,7 +88,7 @@ function NavList({ items }: { items: ReturnType<typeof useNav> }) {
             className="relative data-active:bg-transparent"
             render={<Link to={to} onClick={() => setOpenMobile(false)} />}
           >
-            <Icon aria-hidden />
+            <Icon />
             <span className="flex-1 group-data-[collapsible=icon]:hidden">{label}</span>
             {count > 0 && (
               <CountBadge

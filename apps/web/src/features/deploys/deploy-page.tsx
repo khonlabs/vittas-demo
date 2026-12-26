@@ -2,12 +2,12 @@ import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
 import type { Deploy, DeployDetail, RouteCompare } from '@vitthas/contracts'
 import { BUILD_PREFIX } from '@vitthas/semantics'
-import { FileCode2, Hourglass } from 'lucide-react'
 import { RouteName, ServiceTag } from '~/components/badges'
 import { LayerLegend } from '~/components/layers'
 import { List, PageHeader, Section } from '~/components/page'
 import { byImpact, describeChange, LayerCompare } from '~/components/route-change'
 import { EmptyState } from '~/components/states'
+import { FileIcon, QuietIcon } from '~/icons'
 import { count, dateTime, minutes, percent, signedMs } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
@@ -40,7 +40,7 @@ export function DeployPage() {
         {routes.length > 0 ? (
           <CompareChart routes={routes.toSorted(byImpact)} />
         ) : (
-          <EmptyState icon={Hourglass} title="No requests on this version yet">
+          <EmptyState picture={QuietIcon} title="No requests on this version yet">
             The result shows up here when requests come in.
           </EmptyState>
         )}
@@ -103,7 +103,7 @@ function Change({ deploy: d }: { deploy: Deploy }) {
       <ul className="mt-1 flex flex-wrap gap-x-5 gap-y-0.5 font-mono text-xs text-muted-foreground">
         {d.filesChanged.map((f) => (
           <li key={f} className="flex min-w-0 items-center gap-1.5">
-            <FileCode2 className="size-3.5 shrink-0" aria-hidden />
+            <FileIcon className="size-3.5" />
             <span className="break-all">{f}</span>
           </li>
         ))}

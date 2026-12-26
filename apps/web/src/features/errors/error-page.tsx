@@ -11,6 +11,7 @@ import { StackTrace } from '~/components/stack-trace'
 import { StatusActions, StatusBadge } from '~/components/status-actions'
 import { TraceTable } from '~/components/trace-table'
 import { ExplanationSection } from '~/features/explanation/explanation-section'
+import { ClockIcon, ErrorIcon, RoutesIcon, WebServiceIcon } from '~/icons'
 import { count } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
@@ -68,14 +69,16 @@ export function ErrorPage() {
 
 const ErrorFacts = ({ group }: { group: ErrorGroup }) => (
   <Facts>
-    <Fact label="Last 24 hours">{count(group.count, 'time')}</Fact>
-    <Fact label="Last seen">
+    <Fact label="Last 24 hours" icon={ErrorIcon}>
+      {count(group.count, 'time')}
+    </Fact>
+    <Fact label="Last seen" icon={ClockIcon}>
       <Ago ts={group.lastSeen} />
     </Fact>
-    <Fact label="Service">
+    <Fact label="Service" icon={WebServiceIcon}>
       <ServiceTag service={group.service} />
     </Fact>
-    <Fact label="Route">
+    <Fact label="Route" icon={RoutesIcon}>
       {group.routeId ? (
         <TextLink to="/routes/$routeId" params={{ routeId: group.routeId }}>
           <RouteName method={group.method} path={group.path} />

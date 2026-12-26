@@ -1,6 +1,5 @@
 import type { Layer, Span } from '@vitthas/contracts'
 import { cn } from 'cn'
-import { Minus, Plus, ScanSearch } from 'lucide-react'
 import {
   type CSSProperties,
   type KeyboardEvent,
@@ -16,6 +15,7 @@ import { Kbd } from '~/components/ui/kbd'
 import { useAnimatedDomain } from '~/hooks/use-animated-domain'
 import { useVisibleRows } from '~/hooks/use-visible-rows'
 import { useWidth } from '~/hooks/use-width'
+import { FitIcon, MinusIcon, PlusIcon } from '~/icons'
 import { ms } from '~/lib/format'
 import type { Domain } from '~/lib/scale'
 import { niceStep } from '~/lib/scale'
@@ -159,7 +159,7 @@ export function Waterfall({
             disabled={!zoomed}
             onClick={() => setView(zoomWindow(view, 2, total))}
           >
-            <Minus aria-hidden />
+            <MinusIcon />
           </Button>
           <Button
             variant="ghost"
@@ -167,7 +167,7 @@ export function Waterfall({
             aria-label="Zoom in"
             onClick={() => setView(zoomWindow(view, 0.5, total))}
           >
-            <Plus aria-hidden />
+            <PlusIcon />
           </Button>
           <Button
             variant="ghost"
@@ -177,7 +177,7 @@ export function Waterfall({
             disabled={!zoomed}
             onClick={() => setView([0, total])}
           >
-            <ScanSearch aria-hidden />
+            <FitIcon />
           </Button>
         </div>
       </div>

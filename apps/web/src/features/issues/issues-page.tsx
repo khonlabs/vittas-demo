@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { type Deploy, type Issue, type IssueStatus, IssueStatusSchema } from '@vitthas/contracts'
-import { CircleCheck } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import { Ago } from '~/components/ago'
 import { ServiceTag } from '~/components/badges'
@@ -12,7 +11,7 @@ import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { StatusToggle } from '~/components/status-actions'
 import { count, dateTime } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
-import { STATUS_LABEL } from '~/lib/issue-status'
+import { STATUS_ICON, STATUS_LABEL } from '~/lib/issue-status'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 import { causeOf } from './cause'
@@ -68,7 +67,7 @@ export function IssuesPage() {
       />
       <Stale active={isPlaceholderData} className="mt-6 space-y-8">
         {shown.length === 0 ? (
-          <EmptyState icon={CircleCheck} title={EMPTY[status].title}>
+          <EmptyState picture={status === 'open' ? 'ok' : STATUS_ICON[status]} title={EMPTY[status].title}>
             {EMPTY[status].note}
           </EmptyState>
         ) : (
@@ -128,7 +127,7 @@ function Row({ issue }: { issue: Issue }) {
   const canEdit = useCanEdit()
   return (
     <>
-      <KindIcon kind={issue.kind} />
+      <KindIcon issue={issue} />
       <div className="min-w-0 flex-1">
         <IssueLink issue={issue} className="line-clamp-2 font-medium break-words" />
         <p className="truncate font-mono text-xs">{causeOf(issue)}</p>

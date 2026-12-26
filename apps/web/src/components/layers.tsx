@@ -5,9 +5,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '~/components/ui/tooltip
 import { ms, percent } from '~/lib/format'
 import { LAYERS, presentLayers, totalOf } from '~/lib/layers'
 
+/** The layers of the app's own work. In gray, the others look like the text next to them. */
+const HUES: Layer[] = ['handler', 'provider', 'db']
+
 export function LayerIcon({ layer, className }: { layer: Layer; className?: string }) {
-  const { Icon } = LAYERS[layer]
-  return <Icon aria-hidden className={cn('size-3.5 shrink-0', className)} />
+  const { Icon, color } = LAYERS[layer]
+  return <Icon className={cn('size-3.5', className)} style={HUES.includes(layer) ? { color } : undefined} />
 }
 
 /** The same fill as in the bars, to look up what a part of a bar is. */

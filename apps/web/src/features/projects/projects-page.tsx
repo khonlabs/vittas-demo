@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { Organization, Project, ProjectSummary, Range } from '@vitthas/contracts'
 import { frameworkLabel } from '@vitthas/semantics'
-import { Boxes, Plus, UserPlus } from 'lucide-react'
 import { ToneBadge } from '~/components/badges'
 import { SparkLine } from '~/components/charts/spark'
 import { PageHeader } from '~/components/page'
@@ -10,6 +9,7 @@ import { ProjectMark } from '~/components/project-mark'
 import { describeChange } from '~/components/route-change'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Button, buttonVariants } from '~/components/ui/button'
+import { InviteIcon, PlusIcon, ProjectIcon } from '~/icons'
 import { count, int, ms, percent } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { scopeSearch, useCanEdit, useOrganization, useProjectsIn, useScope } from '~/lib/scope'
@@ -52,7 +52,7 @@ const NewProjectLink = ({ organization }: { organization: Organization }) => (
     search={{ organization: organization.id }}
     className={buttonVariants({ size: 'lg', className: 'px-4' })}
   >
-    <Plus aria-hidden /> Create project
+    <PlusIcon /> Create project
   </Link>
 )
 
@@ -60,7 +60,7 @@ const NewProjectLink = ({ organization }: { organization: Organization }) => (
 const NoProjects = ({ organization }: { organization: Organization }) => (
   <div className="mx-auto w-full max-w-2xl">
     <EmptyState
-      icon={Boxes}
+      picture={ProjectIcon}
       title={<h1>{organization.name} has no projects yet</h1>}
       action={
         <div className="flex flex-wrap justify-center gap-2">
@@ -72,7 +72,7 @@ const NoProjects = ({ organization }: { organization: Organization }) => (
             nativeButton={false}
             render={<Link to="/settings/members" />}
           >
-            <UserPlus aria-hidden /> Invite people
+            <InviteIcon /> Invite people
           </Button>
         </div>
       }
@@ -86,7 +86,7 @@ const NoProjects = ({ organization }: { organization: Organization }) => (
 
 /** For members, who can only wait for someone else to create one. */
 const NoProjectsYet = ({ organization }: { organization: Organization }) => (
-  <EmptyState icon={Boxes} title={<h1>{organization.name} has no projects yet</h1>}>
+  <EmptyState picture={ProjectIcon} title={<h1>{organization.name} has no projects yet</h1>}>
     You will see them here once an owner or admin creates one.
   </EmptyState>
 )

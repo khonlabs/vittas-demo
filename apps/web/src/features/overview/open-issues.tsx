@@ -1,5 +1,4 @@
 import { useQuery } from '@tanstack/react-query'
-import { CircleCheck } from 'lucide-react'
 import { IssueList } from '~/components/issue-list'
 import { Section, TextLink } from '~/components/page'
 import { EmptyState, SectionError } from '~/components/states'
@@ -24,7 +23,7 @@ export function OpenIssues({ scope }: { scope: Scope }) {
       ) : !open ? (
         <Skeleton className="h-40" />
       ) : open.length === 0 ? (
-        <EmptyState icon={CircleCheck} title="No open issues" />
+        <EmptyState picture="ok" title="No open issues" />
       ) : (
         <IssueList issues={open.slice(0, SHOWN)} />
       )}

@@ -1,12 +1,13 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import type { Cited, ExplanationState, IssueExplanation } from '@vitthas/contracts'
-import { LoaderCircle, RotateCcw, Sparkles, TriangleAlert } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Ago } from '~/components/ago'
 import { Panel, Section, TextLink } from '~/components/page'
+import { Scene } from '~/components/scene'
 import { SectionError } from '~/components/states'
 import { Button } from '~/components/ui/button'
+import { AgainIcon, AiIcon, WarningIcon } from '~/icons'
 import { AI_PROVIDERS } from '~/lib/ai-providers'
 import { api } from '~/lib/api'
 import { MIN } from '~/lib/duration'
@@ -52,7 +53,7 @@ export function ExplanationSection({ issueId, className }: { issueId: string; cl
         disabled={request.isPending || waiting}
         onClick={() => request.mutate()}
       >
-        {primary ? <Sparkles aria-hidden /> : <RotateCcw aria-hidden />} {label}
+        {primary ? <AiIcon /> : <AgainIcon />} {label}
       </Button>
     )
 
@@ -82,6 +83,7 @@ export function ExplanationSection({ issueId, className }: { issueId: string; cl
 /** Everything else works without it, so only the people who can connect it are told */
 const NotConnected = ({ className }: { className?: string }) => (
   <p className={className}>
+    <AiIcon className="mr-2 inline-block align-[-3px]" />
     <span className="text-muted-foreground">AI can summarize the cause from the evidence.</span>{' '}
     <TextLink to="/settings/ai">Connect AI</TextLink>
   </p>
@@ -103,9 +105,9 @@ const Offer = ({ ai: { provider, model }, children }: { ai: Ai; children: ReactN
 function Waiting({ attempt, now }: { attempt: Attempt; now: number }) {
   const isSlow = now - attempt.createdAt > 2 * MIN
   return (
-    <div className="flex items-start gap-3 p-5 not-last:border-b">
-      <LoaderCircle className="mt-1 size-4 shrink-0 animate-spin text-primary" aria-hidden />
-      <div>
+    <div className="flex items-center gap-5 p-5 not-last:border-b">
+      <Scene name="reading" className="h-16 w-18 shrink-0" />
+      <div className="min-w-0">
         <p>{attempt.model} is reading the evidence</p>
         <p className="text-xs text-muted-foreground">
           {isSlow
@@ -119,7 +121,7 @@ function Waiting({ attempt, now }: { attempt: Attempt; now: number }) {
 
 const Notice = ({ children }: { children: ReactNode }) => (
   <div className="flex items-center gap-3 bg-warn-soft px-5 py-3 text-warn-ink">
-    <TriangleAlert className="size-4 shrink-0" aria-hidden />
+    <WarningIcon />
     <div className="flex min-w-0 grow flex-wrap items-center justify-between gap-3">{children}</div>
   </div>
 )

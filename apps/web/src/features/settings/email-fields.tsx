@@ -1,9 +1,9 @@
 import { formOptions, useStore } from '@tanstack/react-form'
 import { EMAIL_FIELDS, type EmailSettings, EmailSettingsSchema } from '@vitthas/contracts'
-import { Plus, X } from 'lucide-react'
 import { validateOnSubmit, withForm } from '~/components/form'
 import { KeyPageLink } from '~/components/key-page-link'
 import { Button } from '~/components/ui/button'
+import { CloseIcon, PlusIcon } from '~/icons'
 import { EMAIL_PROVIDERS, type KeyProvider } from '~/lib/email-providers'
 
 export const emailForm = formOptions({
@@ -174,7 +174,7 @@ export const CustomFields = withForm({
                     aria-label={`Remove header ${name}`}
                     onClick={() => headers.removeValue(index)}
                   >
-                    <X aria-hidden />
+                    <CloseIcon />
                   </Button>
                 </div>
               ))}
@@ -184,7 +184,7 @@ export const CustomFields = withForm({
                 size="sm"
                 onClick={() => headers.pushValue({ name: '', value: '' })}
               >
-                <Plus aria-hidden /> Add a header
+                <PlusIcon /> Add a header
               </Button>
               <p className="text-xs text-muted-foreground">
                 The API key goes in a header, written the way your service asks for it.

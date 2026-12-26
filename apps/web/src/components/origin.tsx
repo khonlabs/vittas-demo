@@ -1,6 +1,6 @@
 import type { Issue } from '@vitthas/contracts'
-import { Rocket, RotateCcw } from 'lucide-react'
 import { TextLink } from '~/components/page'
+import { AgainIcon, DeployIcon } from '~/icons'
 import { dateTime, time } from '~/lib/format'
 
 /** When this issue started or came back, and which deploy probably caused it. */
@@ -10,10 +10,10 @@ export function Origin({
   issue: Pick<Issue, 'suspectDeploy' | 'firstSeen' | 'reopenedAt'>
 }) {
   if (!deploy && !reopenedAt) return null
-  const Icon = deploy ? Rocket : RotateCcw
+  const Icon = deploy ? DeployIcon : AgainIcon
   return (
     <p className="mb-8 flex items-start gap-3 bg-critical-soft px-4 py-3 text-critical-ink">
-      <Icon className="mt-0.5 size-4 shrink-0" aria-hidden />
+      <Icon className="mt-0.5" />
       <span>
         {reopenedAt
           ? `Resolved before, but it came back on ${dateTime(reopenedAt)}`

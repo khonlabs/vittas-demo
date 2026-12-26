@@ -1,7 +1,7 @@
 import type { Layer } from '@vitthas/contracts'
 import { cn } from 'cn'
-import { ChevronRight, CircleAlert } from 'lucide-react'
 import { LayerIcon } from '~/components/layers'
+import { ChevronRightIcon, IssueIcon } from '~/icons'
 import { ms } from '~/lib/format'
 import { LAYERS } from '~/lib/layers'
 import type { Row } from '~/lib/span-tree'
@@ -76,7 +76,9 @@ export function WaterfallRow(props: WaterfallRowProps) {
             aria-hidden
             className="grid size-6 shrink-0 place-items-center text-muted-foreground hover:bg-foreground/10 hover:text-foreground"
           >
-            <ChevronRight className={cn('size-3.5 transition-transform duration-200', open && 'rotate-90')} />
+            <ChevronRightIcon
+              className={cn('size-3.5 transition-transform duration-200', open && 'rotate-90')}
+            />
           </span>
         ) : (
           <span className="w-6 shrink-0" />
@@ -90,7 +92,7 @@ export function WaterfallRow(props: WaterfallRowProps) {
             ×{row.spans.length}
           </span>
         )}
-        {threw && <CircleAlert className="ml-1.5 size-4 shrink-0 text-critical-ink" aria-hidden />}
+        {threw && <IssueIcon className="ml-1.5 text-critical-ink" />}
         <span className="ml-auto shrink-0 px-2 text-xs text-muted-foreground max-sm:hidden">
           {/* The icon already tells the layer, so a step that enters a service has room for its own name */}
           {service || (!plain && span.layer)}

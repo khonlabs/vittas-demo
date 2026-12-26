@@ -1,7 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import type { Layer, TraceDetail, TraceSummary } from '@vitthas/contracts'
-import { ListTree } from 'lucide-react'
 import { useState } from 'react'
 import { RouteName, StatusCode } from '~/components/badges'
 import { CopyButton } from '~/components/copy-button'
@@ -12,6 +11,7 @@ import { EmptyState } from '~/components/states'
 import { Button } from '~/components/ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from '~/components/ui/drawer'
 import { useMediaQuery } from '~/hooks/use-media-query'
+import { RequestsIcon } from '~/icons'
 import { dateTime, ms, times } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
@@ -82,7 +82,7 @@ function SummaryOnly({ trace }: { trace: TraceSummary }) {
         <LayerLegend />
       </Section>
       <EmptyState
-        icon={ListTree}
+        picture={RequestsIcon}
         title="Only a summary of this request was kept"
         action={
           canEdit && (

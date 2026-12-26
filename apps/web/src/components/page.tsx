@@ -1,7 +1,7 @@
 import { createLink } from '@tanstack/react-router'
 import { cn } from 'cn'
-import { ChevronLeft } from 'lucide-react'
 import type { ComponentProps, ReactNode } from 'react'
+import { ChevronLeftIcon } from '~/icons'
 
 /** A link inside text. It checks the types of to, params and search like a normal Link. */
 export const TextLink = createLink(({ className, children, ...props }: ComponentProps<'a'>) => (
@@ -24,7 +24,7 @@ export const BackLink = createLink(({ className, children, ...props }: Component
       className,
     )}
   >
-    <ChevronLeft className="size-4 transition-transform group-hover/back:-translate-x-0.5" aria-hidden />
+    <ChevronLeftIcon className="transition-transform group-hover/back:-translate-x-0.5" />
     {children}
   </a>
 ))
