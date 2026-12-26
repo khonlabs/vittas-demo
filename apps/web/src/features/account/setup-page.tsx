@@ -22,7 +22,7 @@ export function SetupPage() {
     <div className="mx-auto w-full max-w-sm">
       <PageHeader
         title="Welcome to Vitthas"
-        note="You are the first one here, so this account will be the admin."
+        note="You are the first one here, so this account also manages the settings of this installation."
       />
       <form.AppForm>
         <form.FormBody error={create.error} className="space-y-5">

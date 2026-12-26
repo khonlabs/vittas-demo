@@ -6,12 +6,17 @@ export class NotFoundError extends HTTPError.id('not-found', 404) {
   readonly detail = "We can't find what you opened. The link may be mistyped, or the data may have expired."
 }
 
-export class AdminOnlyError extends HTTPError.id('admin-only', 403) {
-  readonly detail = 'Only the admin, the person who installed Vitthas, can use this.'
+export class OperatorOnlyError extends HTTPError.id('operator-only', 403) {
+  readonly detail = 'Only the person who installed Vitthas can use this.'
 }
 
 export class OwnerOnlyError extends HTTPError.id('owner-only', 403) {
   readonly detail = 'Only an organization owner can do this. Ask an owner to do it or to change your role.'
+}
+
+export class AdminOnlyError extends HTTPError.id('admin-only', 403) {
+  readonly detail =
+    'Only an owner or admin of this organization can do this. Ask one of them to do it or to change your role.'
 }
 
 export class ForeignOriginError extends HTTPError.id('foreign-origin', 403) {
@@ -58,7 +63,8 @@ export class AssistantRequestExpiredError extends HTTPError.id('assistant-reques
 }
 
 export class AiNotConnectedError extends HTTPError.id('ai-not-connected', 409) {
-  readonly detail = 'AI is not connected yet. An owner of this organization can connect it in Settings.'
+  readonly detail =
+    'AI is not connected yet. An owner or admin of this organization can connect it in Settings.'
 }
 
 /** A real connection test failed, so the message depends on the cause */

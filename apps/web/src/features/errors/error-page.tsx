@@ -13,7 +13,7 @@ import { TraceTable } from '~/components/trace-table'
 import { ExplanationSection } from '~/features/explanation/explanation-section'
 import { count } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { useScope } from '~/lib/scope'
+import { useCanEdit, useScope } from '~/lib/scope'
 import { Grouping } from './grouping'
 import { useErrorStatus } from './use-error-status'
 
@@ -23,6 +23,7 @@ export function ErrorPage() {
   const { data } = useSuspenseQuery(queries.error(project, fingerprint))
   const { group, issueId, stack, buckets, bucketMs, traces } = data
   const setStatus = useErrorStatus()
+  const canEdit = useCanEdit()
   return (
     <>
       <PageHeader
@@ -33,7 +34,9 @@ export function ErrorPage() {
           </span>
         }
         note={<span className="font-mono text-xs break-words">{group.message}</span>}
-        actions={<StatusActions status={group.status} onChange={(status) => setStatus(group, status)} />}
+        actions={
+          canEdit && <StatusActions status={group.status} onChange={(status) => setStatus(group, status)} />
+        }
       />
       <Origin issue={group} />
       <ErrorFacts group={group} />

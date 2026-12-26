@@ -29,23 +29,25 @@ flowchart TD
 
 | Actor | Role |
 | --- | --- |
-| Admin | The person who installed Vitthas and created the first account. Manages the settings every organization shares and helps people who forgot their password |
-| Owner | Invites and removes members, connects the organization's AI key, deletes projects and the organization. Whoever creates an organization owns it |
-| Member | A developer in the organization. Reads the data, handles issues, creates projects and alert rules |
+| Operator | The person who installed Vitthas and created the first account. Manages the settings every organization shares and helps people who forgot their password |
+| Owner | Deletes the organization and decides who else owns it. Whoever creates an organization owns it |
+| Admin | Manages an organization: its people, projects, API keys, alert rules, issues and AI key |
+| Member | Anyone in the organization who only needs to look. Reads the data of every project, and changes nothing |
 | Invitee | Someone with an invitation link, with or without an account |
 | App with adapter | Sends traces with the API key of a project |
 | CI/CD | Reports deploys with their commit and author |
-| AI provider | Gets evidence and returns an explanation. Used only by organizations whose owner connected one. It can be a model the team runs itself |
+| AI provider | Gets evidence and returns an explanation. Used only by organizations that connected one. It can be a model the team runs itself |
 | AI assistant | An app such as Claude or ChatGPT that a member connected. Reads what that member can open, and changes nothing |
 
 ## Use case
 
 ```mermaid
 flowchart LR
-  Admin[Admin]
+  Operator[Operator]
   Owner[Owner]
-  Invitee[Invitee]
+  Admin[Admin]
   Member[Member]
+  Invitee[Invitee]
   App[App with adapter]
   CI[CI/CD]
   AI[AI provider]
@@ -67,53 +69,58 @@ flowchart LR
   UC15([UC15 Join with an invitation link])
   UC16([UC16 Set up email])
   UC17([UC17 Connect an AI key])
-  UC18([UC18 Connect an AI assistant])
-  UC19([UC19 Read issues and traces for a member])
-  Admin --> UC1
-  Admin --> UC16
-  Owner --> UC2
-  Owner --> UC17
-  Invitee --> UC15
-  Member --> UC14
-  Member --> UC3
-  Member --> UC4
+  UC18([UC18 Manage owners or delete the organization])
+  UC19([UC19 Connect an AI assistant])
+  UC20([UC20 Read issues and traces for a member])
+  Operator --> UC1
+  Operator --> UC16
+  Owner --> UC18
+  Admin --> UC2
+  Admin --> UC3
+  Admin --> UC4
+  Admin --> UC9
+  Admin --> UC10
+  Admin --> UC11
+  Admin --> UC12
+  Admin --> UC17
   Member --> UC6
   Member --> UC7
   Member --> UC8
-  Member --> UC9
-  Member --> UC10
-  Member --> UC11
-  Member --> UC12
-  Member --> UC18
+  Member --> UC14
+  Member --> UC19
+  Invitee --> UC15
   App --> UC5
   CI --> UC13
   UC10 --> AI
   UC17 --> AI
-  UC18 --> Assistant
-  Assistant --> UC19
+  UC19 --> Assistant
+  Assistant --> UC20
 ```
 
-An owner can do everything a member can in their organization. An admin, like everyone else, only sees the organizations they are in.
+An owner can do everything an admin can, and an admin everything a member can. The operator, like everyone else, only sees the organizations they are in.
 
 | Id | Use case | Before | Result |
 | --- | --- | --- | --- |
-| UC1 | Install and create the first account | `docker compose up -d` has run and there is no account yet | An admin account, signed in, and a first organization that it owns |
-| UC2 | Invite members | Owner of the organization, and the email address of the person has been added | A link for that address. It works once, for 7 days, without setting up email |
-| UC3 | Create a project and API keys | Member of an organization | A project and a key that is shown once. The database only stores its hash |
+| UC1 | Install and create the first account | `docker compose up -d` has run and there is no account yet | The account of the operator, signed in, and a first organization that it owns |
+| UC2 | Invite members | Admin of the organization, and the email address of the person has been added | A link for that address. It works once, for 7 days, without setting up email |
+| UC3 | Create a project and API keys | Admin of the organization | A project and a key that is shown once. The database only stores its hash |
 | UC4 | Connect an app | An API key | The page changes by itself when the first trace arrives |
 | UC5 | Send traces | An API key that has not been revoked | The trace is stored and counted as a request |
 | UC6 | See the overview and requests | Data in the chosen time range | Traffic, latency and failure rate of all requests, not just the sampled ones |
 | UC7 | Open a trace waterfall | The full trace was kept | Time per framework layer, across services |
 | UC8 | Compare before and after a deploy | Enough requests on both sides | Which routes got worse, and which layer is the cause |
 | UC9 | Handle detected issues | An issue was detected | The issue is resolved or ignored. A resolved one opens again when it comes back |
-| UC10 | Ask AI for an explanation | An owner connected an AI key for the organization | Every statement cites evidence that the user can open. Statements without evidence are not shown |
+| UC10 | Ask AI for an explanation | An admin connected an AI key for the organization | Every statement cites evidence that the user can open. Statements without evidence are not shown |
 | UC11 | Set alert rules | A project | A webhook or an email when a value crosses its limit |
 | UC12 | Tune sampling | A project | The effect on past traffic is shown before saving |
 | UC13 | Report a deploy | An API key | Traces are linked to a commit. Without a report, Vitthas detects the deploy from `service.version` |
 | UC14 | Create an organization | Signed in | A new organization that its creator owns and nobody else sees |
 | UC15 | Join with an invitation link | A link that has not expired, and the invited email address | New people get an account and join in one step. People with an account press join |
-| UC16 | Set up email | Admin, with an account at an email service or an SMTP server | Every organization can send alerts by email. The key or password is encrypted |
-| UC17 | Connect an AI key | Owner of the organization | A real call was made before saving. Only this organization uses the key, which is encrypted and never shown again |
+| UC16 | Set up email | Operator, with an account at an email service or an SMTP server | Every organization can send alerts by email. The key or password is encrypted |
+| UC17 | Connect an AI key | Admin of the organization | A real call was made before saving. Only this organization uses the key, which is encrypted and never shown again |
+| UC18 | Manage owners or delete the organization | Owner of the organization | Someone gains or loses the owner role, and one owner always remains. Or the organization is gone with all of its projects |
+| UC19 | Connect an AI assistant | An assistant that supports MCP. On the web it needs an installation with HTTPS that is open to the internet | The assistant is listed in the settings of that member, who can disconnect it at any time |
+| UC20 | Read issues and traces for a member | The member allowed the assistant | Only what that member can open, checked on every request. The assistant changes nothing |
 
 ## Status of an issue
 

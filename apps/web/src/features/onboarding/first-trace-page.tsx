@@ -5,15 +5,31 @@ import { PageHeader } from '~/components/page'
 import { Button } from '~/components/ui/button'
 import { useCreateApiKey } from '~/features/connect/use-create-api-key'
 import { queries } from '~/lib/queries'
-import { useProject } from '~/lib/scope'
+import { useCanEdit, useProject } from '~/lib/scope'
 import { FirstConnection } from './first-connection'
+import { FirstTrace } from './first-trace'
 
 /** Replaces every page that needs data until the project receives its first trace. */
 export function FirstTracePage() {
   const project = useProject()
   // The new key belongs to one project
-  return <WaitingProject key={project.id} project={project} />
+  return useCanEdit() ? (
+    <WaitingProject key={project.id} project={project} />
+  ) : (
+    <OnlyWaiting project={project} />
+  )
 }
+
+/** For members, who can't connect an app themselves. */
+const OnlyWaiting = ({ project: { name, slug } }: { project: Project }) => (
+  <div className="mx-auto w-full max-w-2xl">
+    <PageHeader
+      title={`${name} has no data yet`}
+      note="Every page fills up once an owner or admin connects an app."
+    />
+    <FirstTrace project={slug} />
+  </div>
+)
 
 function WaitingProject({ project: { name, slug, organizationId } }: { project: Project }) {
   const { data } = useSuspenseQuery(queries.connection(slug))

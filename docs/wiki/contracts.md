@@ -21,7 +21,7 @@ The parts can be built at the same time because they only talk through the contr
 | Alert messages, `AlertNoticeSchema` and `AlertWebhookSchema` | `packages/contracts/src/alert.ts` | `worker` | The `notification_delivery` table, the user's webhook |
 | `listDeployments` | `packages/postgres/src/deployments.ts` | `packages/postgres` | `web`, `worker` |
 | Evidence of an issue, `EvidenceSchema` | `packages/contracts/src/issue.ts` | Detectors | Pages, AI |
-| The guards `user`, `admin`, `organization`, `project` | `apps/web/src/server/guards.ts` | `apps/web/src/server/guards.ts` | Every module of the API |
+| The guards `user`, `operator`, `organization`, `project` | `apps/web/src/server/guards.ts` | `apps/web/src/server/guards.ts` | Every module of the API |
 | Sample projects, `project.sample` | `packages/postgres/src/schema/project.ts` | `web` sets `preparing`, the `prepare-samples` job sets `ready` | Pages |
 | `explain` asks the AI and checks the answer against the evidence | `packages/ai/src/explain.ts` | `packages/ai` | The `explain-issues` job |
 | Requests and results of explanations, `issue_explanation` | `packages/postgres/src/schema/issue.ts` | `web` creates the request, `worker` writes the result | The issue and error pages |
@@ -41,22 +41,25 @@ The parts can be built at the same time because they only talk through the contr
 
 Put a guard on the route and nothing else has to check again.
 
-- `{ project: true }` for `/projects/:project/...` gives `project` and `role`. People outside the organization get a 404.
-- `{ organization: 'member' }` or `'owner'` for `/organizations/:organization/...` gives `organizationId` and `role`.
-- `{ admin: true }` is for settings of the whole instance. Never use it to open the data of an organization.
+- `{ project: true }` for `/projects/:project/...` gives `project` and `role`. People outside the organization get a 404. Members can only read, so everything but a `GET` needs an admin. `{ project: 'admin' }` also keeps members from reading, for things such as API keys.
+- `{ organization: 'member' }`, `'admin'` or `'owner'` for `/organizations/:organization/...` gives `organizationId` and `role`. It means at least that role.
+- `{ operator: true }` is for settings of the whole instance. Never use it to open the data of an organization.
 - `{ user: true }` is for what belongs to one person, such as their account and their AI assistants.
-- The MCP server has no guards. Its tools call `projectFor`, which does the same as the guard `project`.
+- The MCP server has no guards. Its tools find a project with `projectFor`, like the guard `project`, and they only read. A tool that changes something would also have to check `isAtLeast(role, 'admin')`.
 - A query that takes the id of something else, such as an issue or a rule, always filters by `project.id` as well.
+- A `GET` must not send members a secret. Alerts, for example, only give them the host of a webhook.
+
+Pages hide what a member cannot do. Wrap every button that changes something in `useCanEdit()` from `apps/web/src/lib/scope.ts`. The reasons are in [ADR 0027](decisions/0027-members-only-look.md).
 
 ## Add a settings section
 
 1. Declare the setting in `packages/contracts` with its scope: `organization` when each team decides for itself, `instance` when every organization shares it. For example, `export const AiSetting = { scope: 'organization', key: 'ai', schema: z.object({ ... }) } as const`.
 2. Write a module.
-   - `organization`: at `/api/organizations/:organization/<name>` with the guard `{ organization: 'owner' }`. Read and write through `context.settings.of(organizationId)`.
-   - `instance`: at `/api/settings/<name>` with the guard `{ admin: true }`. Read and write through `context.settings`.
+   - `organization`: at `/api/organizations/:organization/<name>` with the guard `{ organization: 'admin' }`. Read and write through `context.settings.of(organizationId)`.
+   - `instance`: at `/api/settings/<name>` with the guard `{ operator: true }`. Read and write through `context.settings`.
 
    Both encrypt the whole value. `GET` never returns a secret. It says whether there is one, or returns it as empty text when there always is one. A secret left empty when saving keeps the old one, but only for the same destination.
-3. Add a line to `apps/web/src/features/settings/sections.ts` with `only: 'owner'` or `only: 'admin'`, and create `routes/_app/settings.<name>.tsx` with `staticData: { worksWithoutData: true }`.
+3. Add a line to `apps/web/src/features/settings/sections.ts` with `only: 'admin'` or `only: 'operator'`, and create `routes/_app/settings.<name>.tsx` with `staticData: { worksWithoutData: true }`.
 4. The worker reads the same value from `context.settings` in its `JobContext`. It gets `null` when nothing is set.
 
 ## Write telemetry

@@ -27,7 +27,7 @@ In Windows PowerShell, write `curl.exe` instead of `curl`.
 
 Open <http://localhost:4319>. On a server, use its address instead of `localhost`.
 
-1. **Create your account right away.** The first person to open the page becomes the administrator.
+1. **Create your account right away.** The first person to open the page manages the settings of the whole installation.
 2. **Name a project**, or press **Try the sample data** to look around first. The sample is a shop with a deploy that went wrong.
 3. **Connect your app** with the steps on the page.
 

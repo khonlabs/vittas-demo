@@ -1,5 +1,6 @@
 import { type QueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
+import { isAtLeast } from '@vitthas/contracts'
 import { queries } from './queries'
 import type { Scope, ScopeSearch } from './search'
 
@@ -74,8 +75,21 @@ export function useOrganization() {
   return useOrganizations().find((o) => o.id === id)!
 }
 
+/** Members only look, so whatever changes something is hidden from them. The API refuses it as well. */
+export const useCanEdit = () => isAtLeast(useOrganization().role, 'admin')
+
 /** Like `useOrganization`, but for loaders. */
 export async function loadOrganizationId(client: QueryClient, { project, organization }: ScopeSearch) {
   const projects = await client.ensureQueryData(queries.projects())
   return projects.find((p) => p.slug === project)?.organizationId ?? organization ?? ''
+}
+
+/** Like `useCanEdit`, but for loaders. */
+export async function loadCanEdit(client: QueryClient, search: ScopeSearch) {
+  const [id, organizations] = await Promise.all([
+    loadOrganizationId(client, search),
+    client.ensureQueryData(queries.organizations()),
+  ])
+  const role = organizations.find((organization) => organization.id === id)?.role
+  return role !== undefined && isAtLeast(role, 'admin')
 }

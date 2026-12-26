@@ -108,7 +108,7 @@ export function toBrevo({ apiKey }: EmailSettingsOf<'brevo'>, email: Email): Ema
   }
 }
 
-/** Any other service, the way the admin described it */
+/** Any other service, the way the operator described it */
 export function toCustom(settings: EmailSettingsOf<'custom'>, email: Email): EmailRequest {
   const { id, from, to, subject, text, html } = email
   const body = fillEmailBody(settings.body, { id, from: from.address, to, subject, text, html })

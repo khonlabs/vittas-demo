@@ -14,27 +14,27 @@ type SettingsSection = {
   label: string
   Icon: LucideIcon
   /**
-   * `owner` for settings of this organization, `admin` for settings every organization shares.
+   * `admin` for people who manage this organization, `operator` for settings every organization shares.
    * The API must use the matching guard as well.
    */
-  only?: 'owner' | 'admin'
+  only?: 'admin' | 'operator'
 }
 
 /** Menu of the settings page. A new section is one line here plus a `routes/_app/settings.<name>.tsx` file. */
 const SECTIONS: SettingsSection[] = [
-  { to: '/settings/project', label: 'This project', Icon: Boxes },
+  { to: '/settings/project', label: 'This project', Icon: Boxes, only: 'admin' },
   { to: '/settings/organization', label: 'Organization', Icon: Building2 },
   { to: '/settings/members', label: 'Members', Icon: Users },
-  { to: '/settings/ai', label: 'AI', Icon: Sparkles, only: 'owner' },
+  { to: '/settings/ai', label: 'AI', Icon: Sparkles, only: 'admin' },
   { to: '/settings/account', label: 'My account', Icon: CircleUser },
   { to: '/settings/assistants', label: 'AI assistants', Icon: Bot },
-  { to: '/settings/email', label: 'Email', Icon: Mail, only: 'admin' },
+  { to: '/settings/email', label: 'Email', Icon: Mail, only: 'operator' },
 ]
 
-type Viewer = { isAdmin: boolean; isOwner: boolean; hasProject: boolean }
+type Viewer = { isOperator: boolean; canEdit: boolean; hasProject: boolean }
 
-export function sectionsFor({ isAdmin, isOwner, hasProject }: Viewer) {
-  const allowed = { owner: isOwner, admin: isAdmin }
+export function sectionsFor({ isOperator, canEdit, hasProject }: Viewer) {
+  const allowed = { admin: canEdit, operator: isOperator }
   return SECTIONS.filter(
     ({ to, only }) => (!only || allowed[only]) && (hasProject || to !== '/settings/project'),
   )

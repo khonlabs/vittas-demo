@@ -242,7 +242,7 @@ test('a test message reaches the real destination, or says why it could not be s
   expect(mail.error?.value).toMatchObject({ detail: expect.stringContaining('email') })
 })
 
-test('only the admin sees and changes email settings, and the password is never returned or used with another server', async () => {
+test('only the operator sees and changes email settings, and the password is never returned or used with another server', async () => {
   const email = () => api().settings.email
   const input = {
     provider: 'smtp' as const,
@@ -267,10 +267,10 @@ test('only the admin sees and changes email settings, and the password is never 
   const unreachable = await email().test.post(visible)
   expect(unreachable.error?.value).toMatchObject({ detail: expect.stringContaining("Couldn't reach") })
 
-  await db.postgres.update(schema.user).set({ isAdmin: false })
+  await db.postgres.update(schema.user).set({ isOperator: false })
   expect((await email().get()).status).toBe(403)
   expect((await email().delete()).status).toBe(403)
-  await db.postgres.update(schema.user).set({ isAdmin: true })
+  await db.postgres.update(schema.user).set({ isOperator: true })
   expect((await email().delete()).status).toBe(204)
   expect((await email().get()).data).toEqual({ saved: null })
 })

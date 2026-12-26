@@ -41,14 +41,14 @@ export function LoginPage() {
   )
 }
 
-/** Works without email. Whoever can reach the server is the real admin. */
+/** Works without email. Whoever can reach the server is the real operator. */
 const ForgotPassword = () => (
   <details className="mt-8 text-sm text-muted-foreground">
     <summary className="cursor-pointer font-medium underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current outline-none focus-visible:ring-2 focus-visible:ring-ring">
       Forgot your password?
     </summary>
     <div className="mt-3 space-y-3">
-      <p>Ask your admin, the person who installed Vitthas, for a link to set a new password.</p>
+      <p>Ask the person who installed Vitthas for a link to set a new password.</p>
       <p>
         If that is you, run this command in the folder where Vitthas is installed. Then open the link it
         prints, or send it on.

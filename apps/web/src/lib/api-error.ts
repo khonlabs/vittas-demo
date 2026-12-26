@@ -22,7 +22,7 @@ export const isStillSaving = (error: unknown) => hasStatus(error, 409)
 /** A single-use link that expired or was already used */
 export const isExpired = (error: unknown) => hasStatus(error, 410)
 
-/** A part only the organization owner or the admin may open */
+/** A part that this person's role may not open */
 export const isForbidden = (error: unknown): error is ApiError => hasStatus(error, 403)
 
 /** Retrying can only help when the problem is temporary */

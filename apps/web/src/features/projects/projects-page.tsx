@@ -12,22 +12,28 @@ import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Button, buttonVariants } from '~/components/ui/button'
 import { count, int, ms, percent } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { scopeSearch, useOrganization, useProjectsIn, useScope } from '~/lib/scope'
+import { scopeSearch, useCanEdit, useOrganization, useProjectsIn, useScope } from '~/lib/scope'
 import { TrySample } from './try-sample'
 
 export function ProjectsPage() {
   const { range } = useScope()
   const organization = useOrganization()
+  const canEdit = useCanEdit()
   const projects = useProjectsIn(organization.id)
   const { data, isPlaceholderData } = useQuery(queries.projectSummaries(organization.id, range))
   if (!data) return <PageSkeleton />
-  if (projects.length === 0) return <NoProjects organization={organization} />
+  if (projects.length === 0)
+    return canEdit ? (
+      <NoProjects organization={organization} />
+    ) : (
+      <NoProjectsYet organization={organization} />
+    )
   return (
     <Stale active={isPlaceholderData}>
       <PageHeader
         title={headline(data)}
         note={`Every project in ${organization.name}`}
-        actions={<NewProjectLink organization={organization} />}
+        actions={canEdit && <NewProjectLink organization={organization} />}
       />
       <ul className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
         {projects.map((project) => {
@@ -59,17 +65,15 @@ const NoProjects = ({ organization }: { organization: Organization }) => (
       action={
         <div className="flex flex-wrap justify-center gap-2">
           <NewProjectLink organization={organization} />
-          {organization.role === 'owner' && (
-            <Button
-              variant="outline"
-              size="lg"
-              className="px-4"
-              nativeButton={false}
-              render={<Link to="/settings/members" />}
-            >
-              <UserPlus aria-hidden /> Invite people
-            </Button>
-          )}
+          <Button
+            variant="outline"
+            size="lg"
+            className="px-4"
+            nativeButton={false}
+            render={<Link to="/settings/members" />}
+          >
+            <UserPlus aria-hidden /> Invite people
+          </Button>
         </div>
       }
     >
@@ -78,6 +82,13 @@ const NoProjects = ({ organization }: { organization: Organization }) => (
     </EmptyState>
     <TrySample organizationId={organization.id} />
   </div>
+)
+
+/** For members, who can only wait for someone else to create one. */
+const NoProjectsYet = ({ organization }: { organization: Organization }) => (
+  <EmptyState icon={Boxes} title={<h1>{organization.name} has no projects yet</h1>}>
+    You will see them here once an owner or admin creates one.
+  </EmptyState>
 )
 
 /** The most urgent thing across all projects. */

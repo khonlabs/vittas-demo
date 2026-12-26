@@ -12,8 +12,9 @@ The goal is to get from `docker compose up -d` to the first trace of your own ap
 
 ## People who are invited
 
-1. An organization owner adds an email at **Settings > Members**, and only then does the button to copy the link appear. They send the link in chat. Email doesn't have to be set up
+1. An owner or admin of the organization adds an email at **Settings > Members** and picks a role, and only then does the button to copy the link appear. They send the link in chat. Email doesn't have to be set up
 2. The friend opens the link, picks a name and password, and lands on the organization's overview. An email that already has an account signs in and presses join
+3. Someone invited as a member can only look. In a project without data they see that an owner or admin has to connect an app, not the steps to do it
 
 Anyone can create another organization from the project menu, and invite people before it has a project. The reasons are in [ADR 0016](decisions/0016-organizations-own-projects.md).
 

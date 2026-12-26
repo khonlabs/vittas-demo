@@ -34,7 +34,7 @@ export const createAuth = (db: Database, { secret, publicUrl, mcpUrl, fetchClien
     },
     // Only the hash of a reset link is stored, like an API key. It is always in the database, but the MCP plugin wants to read that here.
     verification: { storeIdentifier: 'hashed', storeInDatabase: true },
-    user: { additionalFields: { isAdmin: { type: 'boolean', input: false, defaultValue: false } } },
+    user: { additionalFields: { isOperator: { type: 'boolean', input: false, defaultValue: false } } },
     advanced: {
       database: { generateId: false },
       // Browsers don't send Secure cookies over HTTP, which is how a local network first opens this

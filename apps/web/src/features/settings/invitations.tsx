@@ -1,5 +1,11 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { type Invitation, type InviteInput, InviteInputSchema, type Organization } from '@vitthas/contracts'
+import {
+  type Invitation,
+  type InviteInput,
+  InviteInputSchema,
+  type Organization,
+  rolesManagedBy,
+} from '@vitthas/contracts'
 import { cn } from 'cn'
 import { X } from 'lucide-react'
 import { toast } from 'sonner'
@@ -66,6 +72,7 @@ export function Invitations({ organization }: { organization: Organization }) {
               {(field) => (
                 <RoleSelect
                   label="Role"
+                  roles={rolesManagedBy(organization.role)}
                   value={field.state.value}
                   onChange={field.handleChange}
                   className="h-10!"

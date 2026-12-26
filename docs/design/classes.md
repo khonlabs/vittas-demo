@@ -8,7 +8,7 @@ classDiagram
     +uuid id
     +string name
     +string email
-    +boolean isAdmin
+    +boolean isOperator
   }
   class Organization {
     +uuid id
