@@ -1,8 +1,8 @@
 import type { Deploy } from '@vitthas/contracts'
 import { useState } from 'react'
 import { useWidth } from '~/hooks/use-width'
-import { day, int, time } from '~/lib/format'
-import { linear, niceMax, timeTicks } from '~/lib/scale'
+import { int, span } from '~/lib/format'
+import { linear, niceMax, tickLabel, timeTicks } from '~/lib/scale'
 import { DeployMarkers } from './deploy-markers'
 import { Tip } from './tip'
 
@@ -66,7 +66,7 @@ export function CountChart({ buckets, bucketMs, deploys = [], label, height = 19
         ))}
         {timeTicks([from, to], width - PAD.left - PAD.right).map((t) => (
           <text key={t} x={x.at(t)} y={height - 6} textAnchor="middle" fill="var(--muted-foreground)">
-            {time(t)}
+            {tickLabel(t)}
           </text>
         ))}
         {hovered && (
@@ -97,9 +97,7 @@ export function CountChart({ buckets, bucketMs, deploys = [], label, height = 19
       <DeployMarkers deploys={deploys} x={x.at} width={width} height={height - PAD.bottom} />
       {hovered && (
         <Tip x={x.at(hovered.ts + bucketMs)} y={PAD.top + 24} width={width}>
-          <p className="text-muted-foreground">
-            {day(hovered.ts)} {time(hovered.ts)}–{time(hovered.ts + bucketMs)}
-          </p>
+          <p className="text-muted-foreground">{span(hovered.ts, hovered.ts + bucketMs)}</p>
           <p>
             <span className="font-medium">{int(hovered.count)}</span> {hovered.count === 1 ? 'time' : 'times'}
           </p>

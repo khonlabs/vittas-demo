@@ -4,10 +4,10 @@ import { RouteName, StatusCode, statusLabel } from '~/components/badges'
 import { createAppColumnHelper, DataTable, type sortingInUrl, useAppTable } from '~/components/data-table'
 import { LayerBar } from '~/components/layers'
 import { Panel } from '~/components/page'
-import { day, ms, timeSec } from '~/lib/format'
+import { dateTimeSec, ms } from '~/lib/format'
 
 const column = createAppColumnHelper<TraceSummary>()
-const when = (t: TraceSummary) => `${day(t.ts)} ${timeSec(t.ts)}`
+const when = (t: TraceSummary) => dateTimeSec(t.ts)
 
 const status = column.display({
   id: 'status',

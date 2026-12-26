@@ -3,8 +3,17 @@ import type { Bucket, Deploy, Points } from '@vitthas/contracts'
 import { type PointerEvent, useRef, useState } from 'react'
 import { useAnimatedDomain } from '~/hooks/use-animated-domain'
 import { useWidth } from '~/hooks/use-width'
-import { count, int, ms, time, timeSec } from '~/lib/format'
-import { LATENCY_DOMAIN, LATENCY_TICKS, linear, linePath, log, niceMax, timeTicks } from '~/lib/scale'
+import { count, dateTimeSec, int, ms, span } from '~/lib/format'
+import {
+  LATENCY_DOMAIN,
+  LATENCY_TICKS,
+  linear,
+  linePath,
+  log,
+  niceMax,
+  tickLabel,
+  timeTicks,
+} from '~/lib/scale'
 import { useProject } from '~/lib/scope'
 import { DeployMarkers } from './deploy-markers'
 import { RequestCloudCanvas } from './request-cloud-canvas'
@@ -148,7 +157,7 @@ export function RequestCloud({
         <line x1={PAD.left} x2={width - PAD.right} y1={volumeBottom} y2={volumeBottom} stroke="var(--axis)" />
         {timeTicks(domain, width - PAD.left - PAD.right).map((t) => (
           <text key={t} x={x.at(t)} y={height - 6} textAnchor="middle" fill="var(--muted-foreground)">
-            {time(t)}
+            {tickLabel(t)}
           </text>
         ))}
         {bucket && !draft && (
@@ -190,9 +199,7 @@ export function RequestCloud({
       )}
       {hovered === null && !draft && bucket && cursor && !cursor.touch && (
         <Tip x={cursor.x} y={cursor.y} width={width}>
-          <p className="text-muted-foreground">
-            {time(bucket.ts)}–{time(bucket.ts + bucketMs)}
-          </p>
+          <p className="text-muted-foreground">{span(bucket.ts, bucket.ts + bucketMs)}</p>
           <p>
             <span className="font-medium">{count(bucket.count, 'request')}</span>
             {bucket.errors > 0 && <span className="text-critical-ink">, {int(bucket.errors)} failed</span>}
@@ -313,7 +320,7 @@ function PointTip({
         <p>
           <span className="font-medium">{ms(points.duration[index])}</span>{' '}
           {failed && <span className="text-critical-ink">failed </span>}
-          <span className="text-muted-foreground">at {timeSec(points.ts[index])}</span>
+          <span className="text-muted-foreground">on {dateTimeSec(points.ts[index])}</span>
         </p>
       </Tip>
     </>

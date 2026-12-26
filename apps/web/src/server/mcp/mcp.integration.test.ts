@@ -310,6 +310,8 @@ test('after signing in and allowing it, the user sees the assistant in the list 
   expect((await app.call('get_overview', { project })).answer).toMatchObject({
     stats: { count: 1, errorRate: 1 },
   })
+  const range = '2026-01-01T00:00Z/2026-01-02T00:00Z'
+  expect((await app.call('get_overview', { project, range })).answer).toMatchObject({ stats: { count: 0 } })
   expect((await app.call('list_issues', { project })).answer).toMatchObject({
     total: 1,
     issues: [

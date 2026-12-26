@@ -3,6 +3,7 @@ import type { Span } from '@vitthas/contracts'
 import { mcpAddress } from './address'
 import { toText } from './answer'
 import { outlineOf } from './outline'
+import { PeriodSchema } from './period'
 
 describe('the address that assistants connect to', () => {
   test('is under PUBLIC_URL, or on this machine without it', () => {
@@ -30,6 +31,19 @@ describe('what a model reads', () => {
 
   test('says how much of a very long text is left out', () => {
     expect(JSON.parse(toText({ query: 'x'.repeat(2_500) })).query).toEndWith('x… (500 more characters)')
+  })
+})
+
+describe('the period an assistant asks about', () => {
+  test('ends now, or is two dates', () => {
+    expect(PeriodSchema.parse('7d')).toBe('7d')
+    const from = Date.UTC(2026, 11, 26, 14)
+    expect(PeriodSchema.parse('2026-12-26T14:00Z/2026-12-26T15:30Z')).toBe(`${from}-${from + 90 * 60_000}`)
+  })
+
+  test('that makes no sense is answered with the ones that do', () => {
+    for (const wrong of ['3d', 'yesterday/today', '2026-12-26T14:00Z', '2026-12-26T14:00Z/2026-12-26T13:00Z'])
+      expect(PeriodSchema.safeParse(wrong).error?.message).toContain('between a minute and a year')
   })
 })
 

@@ -1,6 +1,6 @@
 import { type ClickHouse, compiled, param } from '@vitthas/clickhouse'
 import type { Range, ServiceMap } from '@vitthas/contracts'
-import { windowOf } from './window'
+import { windowOf } from '@vitthas/core'
 
 /** Requests to one route take the same few paths, so a handful of traces shows them all without reading every span. */
 const TRACES_PER_ROUTE = 20
@@ -13,6 +13,7 @@ export async function serviceMapOf(
   projectId: string,
   range: Range,
 ): Promise<ServiceMap> {
+  const { from, to } = windowOf(range)
   const found = await query.query<Dependency>(compiled`
     WITH kept AS (
       SELECT trace_id, span_id, parent_span_id, service, attributes['db.system.name'] AS system
@@ -22,7 +23,8 @@ export async function serviceMapOf(
           SELECT trace_id
           FROM requests
           WHERE project_id = ${param('UUID', projectId)}
-            AND start_time >= fromUnixTimestamp64Milli(${param('Int64', windowOf(range).from)})
+            AND start_time >= fromUnixTimestamp64Milli(${param('Int64', from)})
+            AND start_time < fromUnixTimestamp64Milli(${param('Int64', to)})
             AND sampled
           ORDER BY start_time DESC
           LIMIT ${param('UInt32', TRACES_PER_ROUTE)} BY route_id

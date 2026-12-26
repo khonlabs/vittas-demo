@@ -27,6 +27,7 @@ The sequence is drawn in the [design documents](../design/sequences.md#an-ai-ass
 | OAuth: signing in, allowing, tokens | `mcp/oauth.ts`, on top of the OAuth plugins of Better Auth |
 | `/mcp`: checks the token and that the user still allows the assistant | `mcp/endpoint.ts` |
 | The tools | `mcp/tools.ts`. They call the same queries as the API, through `projectFor` |
+| The time range a model asks for | `mcp/period.ts`. A quick range, or two ISO dates, because models write epoch times wrong |
 | What a model reads | `mcp/answer.ts` and `mcp/outline.ts`. Dates it can read, short numbers, repeated queries as one step, and at most 150 steps of a trace |
 | The page that asks, and the settings page | `apps/web/src/features/assistants` |
 | Forgetting assistants that nobody used for 30 days | The `forget-unused-assistants` job |

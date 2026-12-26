@@ -1,6 +1,7 @@
 import { type QueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
 import { isAtLeast } from '@vitthas/contracts'
+import { pause, resume } from '@vitthas/core/time-range'
 import { queries } from './queries'
 import type { Scope, ScopeSearch } from './search'
 
@@ -38,6 +39,24 @@ export function useSetScope() {
       resetScroll: false,
       search: (prev) => ({ ...prev, ...resetFor(patch), ...scopeSearch({ ...scopeOf(prev), ...patch }) }),
     })
+}
+
+/** Stops the page at this moment, and lets it follow the clock again. */
+export function useClock() {
+  const navigate = useNavigate()
+  const setScope = useSetScope()
+  const { range } = useScope()
+  return {
+    // Keeps the selected area and page number, because the same requests stay on the screen
+    pause: () =>
+      navigate({
+        to: '.',
+        replace: true,
+        resetScroll: false,
+        search: (prev) => ({ ...prev, range: pause(range) }),
+      }),
+    resume: () => setScope({ range: resume(range) }),
+  }
 }
 
 /** Goes to another project's overview. Keeps the time range but clears the service, which belongs to the old project. */

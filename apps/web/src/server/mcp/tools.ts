@@ -1,12 +1,6 @@
 import type { McpServer, ToolCallback } from '@modelcontextprotocol/server'
-import {
-  type Issue,
-  IssueKindSchema,
-  IssueStatusSchema,
-  RangeSchema,
-  RequestStatusSchema,
-} from '@vitthas/contracts'
-import { pageLink } from '@vitthas/core'
+import { type Issue, IssueKindSchema, IssueStatusSchema, RequestStatusSchema } from '@vitthas/contracts'
+import { pageLink, windowOf } from '@vitthas/core'
 import { z } from 'zod'
 import type { Context } from '../context'
 import { projectFor } from '../queries/access'
@@ -21,9 +15,9 @@ import { listProjects } from '../queries/projects'
 import { pageOf, selectRequests } from '../queries/requests'
 import { listRoutes, routeDetailOf } from '../queries/routes'
 import { traceOf } from '../queries/trace'
-import { windowOf } from '../queries/window'
 import { toText } from './answer'
 import { outlineOf } from './outline'
+import { PeriodSchema } from './period'
 
 /** More rows than this fill the memory of an assistant without helping it choose. */
 const LISTED = 50
@@ -36,7 +30,7 @@ const missing = (what: string, tool: string) =>
 
 const project = z.string().describe('The `project` value from list_projects')
 const service = z.string().optional().describe('Only this service. Leave it out for all services.')
-const range = RangeSchema.default('24h').describe('How far to look back from now')
+const range = PeriodSchema.default('24h')
 const page = z.number().int().min(1).default(1)
 
 /** Enough to choose an issue. Its evidence comes with get_issue. */
@@ -121,7 +115,7 @@ export function registerTools(server: McpServer, context: Context, userId: strin
       const found = await open(input.project)
       const [overview, regressions] = await Promise.all([
         overviewOf(clickhouse, found, input),
-        insightsOf(context, found, { from: windowOf(input.range).from, service: input.service }),
+        insightsOf(context, found, { ...windowOf(input.range), service: input.service }),
       ])
       return { ...overview, regressions }
     },

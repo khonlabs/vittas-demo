@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { Deploy } from '@vitthas/contracts'
 import { cn } from 'cn'
-import { time } from '~/lib/format'
+import { dateTime } from '~/lib/format'
 
 type DeployMarkersProps = {
   deploys: Deploy[]
@@ -29,7 +29,7 @@ export function DeployMarkers({ deploys, x, width, height }: DeployMarkersProps)
         <Link
           to="/deploys/$deployId"
           params={{ deployId: first.id }}
-          title={[first, ...rest].map((d) => `${d.service} ${d.version} at ${time(d.ts)}`).join('\n')}
+          title={[first, ...rest].map((d) => `${d.service} ${d.version} on ${dateTime(d.ts)}`).join('\n')}
           className={cn(
             'pointer-events-auto absolute top-0 z-10 flex h-6 items-center bg-foreground px-2 text-xs font-medium whitespace-nowrap text-background transition-opacity hover:opacity-85',
             flip ? 'right-0' : 'left-0',
