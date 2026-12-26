@@ -19,7 +19,7 @@ import { DeployIcon, QuietIcon } from '~/icons'
 import { storeLabel } from '~/lib/data-stores'
 import { count, ms, percent } from '~/lib/format'
 import { presentLayers, totalOf } from '~/lib/layers'
-import { isRuntimeMetric, metricFormat, metricTitle } from '~/lib/metrics'
+import { metricFormat, metricTitle, runtimeMetricsOf, VALUE_LABELS } from '~/lib/metrics'
 import { queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
@@ -174,27 +174,33 @@ function Layers({ layers }: Pick<Overview['services'][number], 'layers'>) {
 /** A slow request can't tell that the whole process was short of something. */
 function Process({ scope }: { scope: Scope }) {
   const { data } = useQuery({ ...queries.metrics(scope), placeholderData: undefined, throwOnError: false })
-  const measured = data?.filter(isRuntimeMetric) ?? []
+  const measured = runtimeMetricsOf(data ?? [])
   if (measured.length === 0) return null
   return (
-    <Section title="The process" note="The average of this period, and how it changed.">
+    <Section title="The process" note="What it measured about itself in this period.">
       <List>
         {measured.map((metric) => (
           <li
             key={metric.name}
             className="relative flex items-center gap-4 px-4 py-2.5 transition-colors hover:bg-muted"
           >
-            <Link
-              to="/metrics/$metric"
-              params={{ metric: metric.name }}
-              search={{ service: scope.service }}
-              className="row-link flex-1"
-            >
-              {metricTitle(metric.name)}
-            </Link>
+            <div className="min-w-0 flex-1">
+              <Link
+                to="/metrics/$metric"
+                params={{ metric: metric.name }}
+                search={{ service: scope.service }}
+                className="row-link block"
+              >
+                {metricTitle(metric.name)}
+              </Link>
+              <p className="truncate text-xs text-muted-foreground max-sm:hidden">{metric.description}</p>
+            </div>
             <SparkLine values={metric.trend} label={`${metricTitle(metric.name)} over time`} />
-            <span className="w-20 shrink-0 text-right font-medium tabular-nums">
-              {metric.value === null ? 'No data' : metricFormat(metric)(metric.value)}
+            <span className="w-20 shrink-0 text-right tabular-nums">
+              <span className="font-medium">
+                {metric.value === null ? 'No data' : metricFormat(metric)(metric.value)}
+              </span>
+              <span className="block text-xs text-muted-foreground">{VALUE_LABELS[metric.kind]}</span>
             </span>
           </li>
         ))}

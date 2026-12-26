@@ -1,9 +1,10 @@
 import { describe, expect, test } from 'bun:test'
+import { RUNTIME_ATTRIBUTES, RUNTIME_METRICS, type RuntimeMetric } from '@vitthas/semantics'
 import { createGenerator } from './generate'
 import { logsOf } from './logs'
 import { createMeter } from './meter'
 import { toOtlpTraces } from './otlp'
-import { SCENARIO_NOW, SCENARIO_START } from './scenario'
+import { HOUR, SCENARIO_NOW, SCENARIO_START } from './scenario'
 import { SCENARIOS } from './scenarios'
 
 describe.each(SCENARIOS.map((s) => [s.name, s] as const))('%s', (_, scenario) => {
@@ -87,4 +88,33 @@ test('a counter adds up until its service is deployed, then starts again from ze
   expect(before.at(-1)!).toMatchObject({ version: 'v2.13.4', since: SCENARIO_START })
   expect(after[0]!).toMatchObject({ version: 'v2.14.0', since: deploy.ts })
   expect(after[0]!.value).toBeLessThan(before.at(-1)!.value)
+})
+
+test('services with the SDK report garbage collection, and their connections once they made a query', () => {
+  const booking = SCENARIOS.find(({ services }) => 'payment-hooks' in services)!
+  const generator = createGenerator(booking)
+  const traces = generator.times(SCENARIO_START, SCENARIO_NOW, 500).map((ts) => generator.trace(ts))
+  const points = createMeter(booking).measure(traces, SCENARIO_NOW)
+  const pointsOf = ({ name }: RuntimeMetric) => points.filter((point) => point.name === name)
+  const { garbageCollection, connections, connectionQueue } = RUNTIME_METRICS
+  for (const metric of [garbageCollection, connections, connectionQueue]) {
+    // The others are written in PHP and Go
+    expect(new Set(pointsOf(metric).map(({ service }) => service))).toEqual(new Set(['payment-hooks']))
+  }
+  expect(pointsOf(connections)[0]!.ts).toBeGreaterThan(pointsOf(garbageCollection)[0]!.ts)
+})
+
+test('a histogram adds up, and every value is in one of its buckets', () => {
+  const [scenario] = SCENARIOS
+  const full = createMeter(scenario!)
+    .measure([], SCENARIO_START + HOUR)
+    .filter(
+      ({ service, attributes }) =>
+        service === 'gateway' && attributes?.[RUNTIME_ATTRIBUTES.collection] === 'major',
+    )
+  const sizes = full.map(({ buckets }) => buckets!.counts.reduce((sum, n) => sum + n, 0))
+  expect(sizes).toEqual(sizes.toSorted((a, b) => a - b))
+  expect(sizes.at(-1)!).toBeGreaterThan(20)
+  // Full collections take 12 ms in the sample data
+  expect(full.at(-1)!.value / sizes.at(-1)!).toBeWithin(0.008, 0.025)
 })

@@ -1,15 +1,23 @@
 import type { MetricDetail, MetricKind, MetricSummary } from '@vitthas/contracts'
-import { RUNTIME_METRICS } from '@vitthas/semantics'
+import { RUNTIME_ATTRIBUTES, RUNTIME_METRICS } from '@vitthas/semantics'
 import { bytes, decimal, ms, percent } from './format'
 
-/** What every app measures about its own process. */
+/** What every app measures about its own process, in the order in which it is shown. */
 const RUNTIME: Record<string, string> = {
-  [RUNTIME_METRICS.memory]: 'Memory',
-  [RUNTIME_METRICS.cpu]: 'Processor use',
-  [RUNTIME_METRICS.eventLoopDelay]: 'Event loop delay',
+  [RUNTIME_METRICS.memory.name]: 'Memory',
+  [RUNTIME_METRICS.garbageCollection.name]: 'Garbage collection',
+  [RUNTIME_METRICS.cpu.name]: 'Processor use',
+  [RUNTIME_METRICS.eventLoopDelay.name]: 'Event loop delay',
+  [RUNTIME_METRICS.connections.name]: 'Database connections',
+  [RUNTIME_METRICS.connectionQueue.name]: 'Waiting for a connection',
 }
 
-export const isRuntimeMetric = ({ name }: Pick<MetricSummary, 'name'>) => name in RUNTIME
+type Named = Pick<MetricSummary, 'name'>
+
+export const isRuntimeMetric = ({ name }: Named) => name in RUNTIME
+
+export const runtimeMetricsOf = <Metric extends Named>(metrics: Metric[]) =>
+  Object.keys(RUNTIME).flatMap((name) => metrics.filter((metric) => metric.name === name))
 
 /** Metrics have no title, so all others go by the name they have in the code. */
 export const metricTitle = (name: string) => RUNTIME[name] ?? name
@@ -39,7 +47,14 @@ export const VALUE_LABELS: Record<MetricKind, string> = {
   histogram: 'p95',
 }
 
-const DIMENSIONS: Record<string, string> = { none: 'Nothing', service: 'Service', instance: 'Process' }
+const DIMENSIONS: Record<string, string> = {
+  none: 'Nothing',
+  service: 'Service',
+  instance: 'Process',
+  [`attributes.${RUNTIME_ATTRIBUTES.collection}`]: 'Kind',
+  [`attributes.${RUNTIME_ATTRIBUTES.pool}`]: 'Database',
+  [`attributes.${RUNTIME_ATTRIBUTES.connectionState}`]: 'State',
+}
 
 export const dimensionLabel = (dimension: string) =>
   DIMENSIONS[dimension] ?? dimension.replace('attributes.', '')

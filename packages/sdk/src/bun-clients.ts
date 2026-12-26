@@ -1,13 +1,27 @@
 import { replaceMethods, wrapFunction } from './methods'
+import { type PoolUse, watchPool } from './pools'
 import { safely } from './safely'
 import { sanitizeSql, summarizeSql } from './sql'
 import { startStep, type Step, traceCall } from './step'
 
 type Connection = { adapter?: string; hostname?: string; port?: number; database?: string }
+type Adapter = {
+  connectionInfo?: Connection
+  /** SQLite has none */
+  connections?: ({ queryCount: number } | null)[]
+  queue?: unknown[]
+}
 type Query = Record<symbol, unknown> & Record<string, (...args: unknown[]) => unknown>
 
 /** System names from the OpenTelemetry semantic conventions. Anything not listed uses the same name. */
 const SYSTEMS: Record<string, string> = { postgres: 'postgresql' }
+
+/** A busy connection takes more queries, which it runs one after another. All but the first are waiting. A transaction counts as one. */
+function useOf({ connections = [], queue = [] }: Adapter): PoolUse {
+  const counts = connections.map((connection) => connection?.queryCount ?? 0)
+  const used = counts.filter((count) => count > 0).length
+  return { used, waiting: queue.length + counts.reduce((sum, count) => sum + count, 0) - used }
+}
 
 /** A query starts when it is awaited or executed directly, whichever comes first */
 const STARTS = ['then', 'execute', 'run']
@@ -43,8 +57,9 @@ function traceSql() {
   const steps = new WeakMap<Query, Step | undefined>()
   const begin = (query: Query) => {
     if (steps.has(query)) return
-    const { connectionInfo } = read(query, 'adapter') as { connectionInfo?: Connection }
-    const { adapter = 'postgres', hostname, port, database } = connectionInfo ?? {}
+    const pool = read(query, 'adapter') as Adapter
+    const { adapter = 'postgres', hostname, port, database } = pool.connectionInfo ?? {}
+    if (pool.connections) watchPool(pool, `${hostname}:${port}/${database}`, useOf)
     const system = SYSTEMS[adapter] ?? adapter
     const text = sanitizeSql(textOf(query), system)
     const step = startStep({
