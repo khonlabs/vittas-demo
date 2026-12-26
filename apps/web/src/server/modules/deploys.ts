@@ -1,4 +1,5 @@
 import { DeployDetailSchema, InsightSchema, ScopeQuerySchema } from '@vitthas/contracts'
+import { windowOf } from '@vitthas/core'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
@@ -6,7 +7,6 @@ import { NotFoundError } from '../errors'
 import { guards } from '../guards'
 import { deployDetailOf, listDeployDetails } from '../queries/deploys'
 import { insightsOf } from '../queries/insights'
-import { windowOf } from '../queries/window'
 
 /** What a deploy did to the requests that pass through its service. */
 export const deploys = (context: Context) =>
@@ -16,7 +16,7 @@ export const deploys = (context: Context) =>
       '/insights',
       { project: true, query: ScopeQuerySchema, response: z.array(InsightSchema) },
       ({ project, query }) =>
-        insightsOf(context, project, { from: windowOf(query.range).from, service: query.service }),
+        insightsOf(context, project, { ...windowOf(query.range), service: query.service }),
     )
     .get(
       '/deploys',

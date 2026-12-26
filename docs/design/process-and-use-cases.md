@@ -95,7 +95,7 @@ An owner can do everything a member can in their organization. An admin, like ev
 | UC3 | Create a project and API keys | Member of an organization | A project and a key that is shown once. The database only stores its hash |
 | UC4 | Connect an app | An API key | The page changes by itself when the first trace arrives |
 | UC5 | Send traces | An API key that has not been revoked | The trace is stored and counted as a request |
-| UC6 | See the overview and requests | Data in the chosen time range | Traffic, latency and failure rate of all requests, not just the sampled ones |
+| UC6 | See the overview and requests | Data in the chosen time range | Traffic, latency and failure rate of all requests, not just the sampled ones. A range that ends now updates by itself until it is paused |
 | UC7 | Open a trace waterfall | The full trace was kept | Time per framework layer, across services |
 | UC8 | Compare before and after a deploy | Enough requests on both sides | Which routes got worse, and which layer is the cause |
 | UC9 | Handle detected issues | An issue was detected | The issue is resolved or ignored. A resolved one opens again when it comes back |

@@ -120,6 +120,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 - hypequery logs every query by default. We turn that off in `packages/clickhouse`
 - It can't insert in batches, so the writer uses `@clickhouse/client` directly
+- `orderBy` only takes the name of a column. To sort by an expression, select it with `rawAs` under a name and sort by that name
 - Times in a query have to go through `instant(ms)`, or the type doesn't match `DateTime64`
 - Nested SQL is written with `compiled` and `param` from `packages/clickhouse`. hypequery's `rawQuery` is deprecated
 - ClickHouse 26 turns `async_insert` on by default. We batch ourselves, so the write command turns it off

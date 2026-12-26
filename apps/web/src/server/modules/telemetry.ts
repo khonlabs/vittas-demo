@@ -11,6 +11,7 @@ import {
   TimelineSchema,
   TraceDetailSchema,
 } from '@vitthas/contracts'
+import { windowOf } from '@vitthas/core'
 import { listDeployments } from '@vitthas/postgres'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
@@ -22,7 +23,9 @@ import { bucketsOf, pageOf, pointsOf, selectRequests } from '../queries/requests
 import { listRoutes, routeDetailOf } from '../queries/routes'
 import { serviceMapOf } from '../queries/service-map'
 import { traceOf } from '../queries/trace'
-import { windowOf } from '../queries/window'
+
+/** Enough for a month in which every service is deployed many times a day */
+const MAX_DEPLOYS = 1000
 
 export const telemetry = (context: Context) => {
   const { clickhouse, postgres } = context
@@ -48,6 +51,7 @@ export const telemetry = (context: Context) => {
           listDeployments(postgres, project.id, {
             ...window,
             services: query.service ? [query.service] : undefined,
+            limit: MAX_DEPLOYS,
           }),
         ])
         return { buckets, bucketMs: window.bucketMs, deploys: deploys.toReversed() }
