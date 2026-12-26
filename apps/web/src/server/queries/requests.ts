@@ -143,6 +143,9 @@ export async function bucketsOf(rows: Rows, window: TimeBuckets): Promise<Bucket
 
 const MINUTE = 60_000
 
+/** Null when no answer says how big it was */
+export const SENT_BYTES = rawAs<number | null, 'sent_bytes'>('sum(response_bytes)', 'sent_bytes')
+
 export async function trafficOf(rows: Rows, window: TimeBuckets): Promise<Traffic> {
   const found = await rows()
     .select([
@@ -151,6 +154,9 @@ export async function trafficOf(rows: Rows, window: TimeBuckets): Promise<Traffi
       count('redirect', 'intDiv(status_code, 100) = 3'),
       count('client_error', 'intDiv(status_code, 100) = 4'),
       count('server_error', 'intDiv(status_code, 100) = 5'),
+      rawAs<number | null, 'received'>('sum(request_bytes)', 'received'),
+      SENT_BYTES,
+      count('measured', 'isNotNull(response_bytes)'),
     ])
     .groupBy('slot')
     .execute()
@@ -163,6 +169,11 @@ export async function trafficOf(rows: Rows, window: TimeBuckets): Promise<Traffi
         redirect: row?.redirect ?? 0,
         clientError: row?.client_error ?? 0,
         serverError: row?.server_error ?? 0,
+      },
+      transfer: {
+        received: row?.received ?? 0,
+        sent: row?.sent_bytes ?? 0,
+        measured: row?.measured ?? 0,
       },
     })),
   }

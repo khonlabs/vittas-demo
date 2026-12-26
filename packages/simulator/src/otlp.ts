@@ -45,13 +45,33 @@ const exceptionOf = (error: Failure) => ({
   'exception.stacktrace': renderStack(error),
 })
 
+const LIST = /(s|search)$/
+
+/**
+ * A list is bigger than one thing, and an error only has a message.
+ * The id of the span makes them differ, because taking more random numbers would change the rest of the scenario.
+ */
+function bodySizes({ id }: SimSpan, method: string, route: string, status: number) {
+  const varied = 0.5 + Number.parseInt(id.slice(0, 4), 16) / 0xffff
+  const typical = status >= 400 ? 120 : method !== 'GET' ? 340 : LIST.test(route) ? 24_000 : 1_800
+  return {
+    'http.request.body.size': method === 'GET' ? 0 : Math.round(640 * varied),
+    'http.response.body.size': Math.round(typical * varied),
+  }
+}
+
 /** Where a service receives a request, with HTTP attributes from the semantic conventions, as a real SDK sends them */
 function entryAttributes(span: SimSpan, trace: SimTrace): Record<string, string | number> {
   if (span.node.layer === 'job') return { 'messaging.destination.name': trace.route.path }
   if (span.node.layer !== 'request') return {}
   const [method = 'GET', route = '/'] = span.node.name.split(' ')
   const status = span.parentId === null ? trace.status : span.failed ? 500 : 200
-  return { 'http.request.method': method, 'http.route': route, 'http.response.status_code': status }
+  return {
+    'http.request.method': method,
+    'http.route': route,
+    'http.response.status_code': status,
+    ...bodySizes(span, method, route, status),
+  }
 }
 
 /** A request that handled the error and answered successfully is not a failure */

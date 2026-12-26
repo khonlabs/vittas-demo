@@ -39,6 +39,16 @@ const request = (spanId: string, parentSpanId: string | null, patch: Partial<Spa
   })
 
 describe('assembleTrace', () => {
+  test('a request knows how big its body and its answer were, and an empty one is not an unknown one', () => {
+    const sized = (attributes: Record<string, string>) => {
+      const [found] = assembleTrace([request('root', null, { attributes })]).requests
+      return [found?.requestBytes, found?.responseBytes]
+    }
+    expect(sized({ 'http.request.body.size': '0', 'http.response.body.size': '2048' })).toEqual([0, 2048])
+    expect(sized({ 'http.request.body.size': '-1', 'http.response.body.size': 'many' })).toEqual([null, null])
+    expect(sized({})).toEqual([null, null])
+  })
+
   test('the time of every layer adds up to the time of the request', () => {
     const { requests } = assembleTrace([
       request('root', null, { startMs: 0, durationMs: 100 }),

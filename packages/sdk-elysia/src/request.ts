@@ -67,6 +67,15 @@ class RequestCursor implements Context {
   }
 }
 
+/** Elysia turns these into the whole body at once. Anything else can be a stream, a file or an answer of the app's own making. */
+const isPlain = (value: unknown): boolean => {
+  if (typeof value !== 'object' || value === null || value instanceof Error || Array.isArray(value))
+    return true
+  if (value instanceof ElysiaCustomStatusResponse) return isPlain(value.response)
+  const prototype: unknown = Object.getPrototypeOf(value)
+  return prototype === Object.prototype || prototype === null
+}
+
 export const isStatus = (value: unknown) => value instanceof ElysiaCustomStatusResponse
 
 /** `return status(403)` rejects the caller just like `throw status(403)`, and a returned Error is answered as one that was thrown */
@@ -100,6 +109,8 @@ export class RequestTrace {
   #idleSince = now()
   #hasBody = false
   #isAnswered = false
+  /** No function of the app returned something that can be a stream */
+  #isWhole = true
   /** The error that a step already has. Elysia hands the same one to every error hook. */
   #recorded: unknown
   #mismatch: Error | undefined
@@ -181,6 +192,7 @@ export class RequestTrace {
   #leave({ answers, rejects, returned }: Call, step: Step, error: unknown, value: unknown) {
     this.#idleSince = now()
     if (error === undefined) {
+      if (!isPlain(value)) this.#isWhole = false
       returned?.(value, step)
       if (answers?.(value)) this.#isAnswered = true
     }
@@ -240,7 +252,14 @@ export class RequestTrace {
     this.#isDone = true
     // An answer that says all is well does not tell what the error was, so the error itself has to
     for (const end of this.#failures) end((status ?? 0) >= 400 ? status : undefined)
-    this.#span.end({ route: this.#route?.path, status, error: error ?? this.#mismatch })
+    this.#span.end({
+      route: this.#route?.path,
+      status,
+      response: response instanceof Response ? response : undefined,
+      // A constant answer has no function
+      isWhole: this.#isWhole && isPlain(this.#route?.handler),
+      error: error ?? this.#mismatch,
+    })
   }
 
   #recordAnswer() {

@@ -4,7 +4,10 @@
  */
 
 /** `c` in a handler. Reading `c.res` would create an answer, so it is left out. */
-export type Context = { error?: unknown; req: object }
+export type Context = { error?: unknown; req: object } & Record<'json' | 'text' | 'html', Answer>
+
+/** `c.json()` and the others like it */
+export type Answer = (...args: unknown[]) => Response | Promise<Response>
 
 export type Next = () => Promise<void>
 

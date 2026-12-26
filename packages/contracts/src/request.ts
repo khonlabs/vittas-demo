@@ -64,10 +64,19 @@ export const AnswersSchema = z.object({
 })
 export type Answers = z.infer<typeof AnswersSchema>
 
+/** How many bytes the bodies of requests and answers had */
+export const TransferSchema = z.object({
+  received: z.number(),
+  sent: z.number(),
+  /** Not every app says how big its answers are, and no app knows it for a stream. These are the requests in `sent`. */
+  measured: z.number(),
+})
+export type Transfer = z.infer<typeof TransferSchema>
+
 export const TrafficSchema = z.object({
   /** How long the period is, to tell how many requests there were per minute */
   minutes: z.number(),
-  buckets: z.array(z.object({ ts: z.number(), answers: AnswersSchema })),
+  buckets: z.array(z.object({ ts: z.number(), answers: AnswersSchema, transfer: TransferSchema })),
   bucketMs: z.number(),
 })
 export type Traffic = z.infer<typeof TrafficSchema>

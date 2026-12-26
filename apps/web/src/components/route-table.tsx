@@ -6,7 +6,7 @@ import { SparkLine } from '~/components/charts/spark'
 import { createAppColumnHelper, DataTable, sortingInUrl, useAppTable } from '~/components/data-table'
 import { LayerBar, LayerLegend, MostTime } from '~/components/layers'
 import { Panel } from '~/components/page'
-import { int, ms, percent } from '~/lib/format'
+import { bytes, int, ms, percent } from '~/lib/format'
 import type { RoutesSearch } from '~/lib/search'
 import { useView } from '~/lib/view'
 
@@ -84,6 +84,14 @@ const failed = (className?: string) =>
     ),
   })
 
+const sent = column.accessor('sentBytes', {
+  header: 'Data sent',
+  sortUndefined: 'last',
+  meta: { align: 'right', className: 'max-md:hidden' },
+  // Background jobs answer nobody, and some apps don't say how big their answers are
+  cell: (cell) => cell.getValue() !== null && bytes(cell.getValue()!),
+})
+
 const mostTime = column.display({
   id: 'mostTime',
   header: 'Most time in',
@@ -130,8 +138,8 @@ const TABLES = {
   },
   traffic: {
     sort: 'count',
-    normal: column.columns([route, requestBars, failed()]),
-    advanced: column.columns([route, requestBars, failed(), speed('p95', 'p95', SMALL)]),
+    normal: column.columns([route, requestBars, sent, failed()]),
+    advanced: column.columns([route, requestBars, sent, failed(), speed('p95', 'p95', SMALL)]),
   },
 } as const
 
@@ -148,10 +156,12 @@ type RouteTableProps = {
 export function RouteTable({ about, routes, search, onChange, empty }: RouteTableProps) {
   const { view } = useView()
   const { sort } = TABLES[about]
+  const columns = TABLES[about][view]
+  const knowsSizes = routes.some(({ sentBytes }) => sentBytes !== null)
   const busiest = Math.max(...routes.map(({ count }) => count))
   const { sorting, onSortingChange } = sortingInUrl(search, sort, onChange)
   const table = useAppTable({
-    columns: TABLES[about][view],
+    columns: knowsSizes ? columns : columns.filter((shown) => shown !== sent),
     data: routes.map((stats) => ({ ...stats, ofBusiest: stats.count / busiest })),
     getRowId: ({ id }) => id,
     state: { sorting, columnFilters: [{ id: 'route', value: search.q?.trim() ?? '' }] },

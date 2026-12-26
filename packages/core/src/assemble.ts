@@ -21,6 +21,10 @@ export type RequestRecord = {
   isRoot: boolean
   /** Null for a background job */
   statusCode: number | null
+  /** Size of the body that came in, in bytes. Null when the app doesn't say. */
+  requestBytes: number | null
+  /** Size of the body that went out, in bytes. Null when the app doesn't say, such as for a stream. */
+  responseBytes: number | null
   failed: boolean
   /** Self time of everything under this request, including downstream services */
   layers: LayerTimes
@@ -170,6 +174,11 @@ function statusCodeOf({ attributes: a, layer }: Span) {
   return Number.isInteger(code) && code > 0 ? code : null
 }
 
+function bytesOf({ attributes }: Span, name: 'http.request.body.size' | 'http.response.body.size') {
+  const bytes = Number(attributes[name])
+  return Number.isSafeInteger(bytes) && bytes >= 0 ? bytes : null
+}
+
 /**
  * The app told the caller what is wrong with the request, such as a 404 for an order that does not exist, so it works as intended.
  * A 4xx that is a mistake of the app is marked as failed, such as an answer that breaks its own schema.
@@ -259,6 +268,8 @@ export function assembleTrace(
       route: routes.get(node)!,
       isRoot: node.span.parentSpanId === null || isQueued(node) || (node.parent === null && !rootSeen),
       statusCode,
+      requestBytes: bytesOf(node.span, 'http.request.body.size'),
+      responseBytes: bytesOf(node.span, 'http.response.body.size'),
       failed,
       layers: sumLayers(node, () => true),
       serviceLayers: sumLayers(node, (n) => n.span.service === node.span.service),

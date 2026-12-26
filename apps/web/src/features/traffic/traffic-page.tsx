@@ -1,19 +1,20 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import type { Timeline, Traffic } from '@vitthas/contracts'
+import type { Timeline, Traffic, Transfer } from '@vitthas/contracts'
+import { cn } from 'cn'
 import { ChartCard } from '~/components/charts/chart-card'
 import { CountChart, type Part } from '~/components/charts/count-chart'
 import { Key } from '~/components/charts/key'
 import { LineChart } from '~/components/charts/line-chart'
 import { RequestCountChart } from '~/components/charts/request-count-chart'
 import { Fact, Facts } from '~/components/facts'
-import { PageHeader, Section } from '~/components/page'
+import { PageHeader, Section, TextLink } from '~/components/page'
 import { RouteTable } from '~/components/route-table'
 import { Change } from '~/components/stat-row'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { HealthChecksNote } from '~/features/overview/health-checks-note'
 import { ClockIcon, type Icon, MoreFailuresIcon, RequestsIcon, RoutesIcon, TrafficIcon } from '~/icons'
-import { decimal, int, percent } from '~/lib/format'
+import { bytes, decimal, int, percent } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
@@ -32,8 +33,8 @@ export function TrafficPage() {
   if (!overview || !traffic || !timeline) return <PageSkeleton />
 
   const { stats, previous } = overview
-  const perMinute = ({ count }: { count: number }) => count / traffic.minutes
   const busiest = Math.max(...timeline.buckets.map(({ count }) => count)) / (timeline.bucketMs / MINUTE)
+  const transferred = totalTransfer(traffic)
   return (
     <Stale active={isPlaceholderData}>
       <PageHeader
@@ -44,17 +45,10 @@ export function TrafficPage() {
         <Figure label="Total requests" icon={RequestsIcon} value={int(stats.count)}>
           <Change now={stats.count} before={previous?.count} upIsBad={false} format={int} />
         </Figure>
-        <Figure label="Requests per minute" icon={ClockIcon} value={decimal(perMinute(stats))}>
-          <Change
-            now={perMinute(stats)}
-            before={previous ? perMinute(previous) : undefined}
-            upIsBad={false}
-            format={decimal}
-          />
+        <Figure label="Requests per minute" icon={ClockIcon} value={decimal(stats.count / traffic.minutes)}>
+          <Note>{decimal(busiest)} at the busiest moment</Note>
         </Figure>
-        <Figure label="Busiest moment" icon={TrafficIcon} value={decimal(busiest)}>
-          <span className="text-xs font-normal text-muted-foreground">requests per minute</span>
-        </Figure>
+        <DataTransfer {...transferred} />
         <Figure label="Failure rate" icon={MoreFailuresIcon} value={percent(stats.errorRate)}>
           <Change now={stats.errorRate} before={previous?.errorRate} upIsBad format={percent} />
         </Figure>
@@ -64,6 +58,13 @@ export function TrafficPage() {
         <RequestCountChart scope={scope} />
         <FailureRateChart {...timeline} />
         {advanced && <AnswersChart traffic={traffic} />}
+        {transferred.measured > 0 && (
+          <TransferChart
+            traffic={traffic}
+            measured={transferred.measured / stats.count}
+            className={cn(!advanced && 'xl:col-span-2')}
+          />
+        )}
       </div>
       <BusiestRoutes scope={scope} />
     </Stale>
@@ -78,6 +79,36 @@ const Figure = ({ label, icon, value, children }: FigureProps) => (
     {children}
   </Fact>
 )
+
+const Note = ({ children }: { children: React.ReactNode }) => (
+  <span className="block text-xs font-normal text-muted-foreground">{children}</span>
+)
+
+const totalTransfer = ({ buckets }: Traffic) =>
+  buckets.reduce<Transfer>(
+    (total, { transfer }) => ({
+      received: total.received + transfer.received,
+      sent: total.sent + transfer.sent,
+      measured: total.measured + transfer.measured,
+    }),
+    { received: 0, sent: 0, measured: 0 },
+  )
+
+const DataTransfer = ({ received, sent, measured }: Transfer) =>
+  measured > 0 ? (
+    <Figure label="Data transfer" icon={TrafficIcon} value={bytes(sent + received)}>
+      <Note>
+        {bytes(sent)} sent, {bytes(received)} received
+      </Note>
+    </Figure>
+  ) : (
+    <Figure label="Data transfer" icon={TrafficIcon} value="Unknown">
+      <Note>
+        Your app doesn't say how big its answers are. Our SDK does from version 0.6.0.{' '}
+        <TextLink to="/connect">See how to connect</TextLink>
+      </Note>
+    </Figure>
+  )
 
 const FailureRateChart = ({ buckets, bucketMs, deploys }: Timeline) => (
   <ChartCard title="Failure rate" note="The share of requests that failed.">
@@ -94,6 +125,51 @@ const FailureRateChart = ({ buckets, bucketMs, deploys }: Timeline) => (
       deploys={deploys}
       format={percent}
       label="Failure rate over time"
+      height={220}
+    />
+  </ChartCard>
+)
+
+type Moved = Traffic['buckets'][number] & { count: number }
+
+const DIRECTIONS: Part<Moved>[] = [
+  { label: 'Sent', color: 'var(--line-4)', of: ({ transfer }) => transfer.sent },
+  { label: 'Received', color: 'var(--line-5)', of: ({ transfer }) => transfer.received },
+]
+
+type TransferChartProps = {
+  traffic: Traffic
+  /** The share of requests that say how big their answer was, from 0 to 1 */
+  measured: number
+  className?: string
+}
+
+const TransferChart = ({ traffic: { buckets, bucketMs }, measured, className }: TransferChartProps) => (
+  <ChartCard
+    title="Data transfer"
+    note={
+      <>
+        {DIRECTIONS.map(({ label, color }) => (
+          <Key key={label} color={color}>
+            {label}
+          </Key>
+        ))}
+        {measured < 0.99 && (
+          <span>Known for {percent(measured)} of requests. Streams don't say their size.</span>
+        )}
+      </>
+    }
+    className={className}
+  >
+    <CountChart
+      buckets={buckets.map((bucket) => ({
+        ...bucket,
+        count: bucket.transfer.sent + bucket.transfer.received,
+      }))}
+      bucketMs={bucketMs}
+      label="Data transfer over time"
+      format={bytes}
+      parts={DIRECTIONS}
       height={220}
     />
   </ChartCard>
@@ -116,7 +192,6 @@ const AnswersChart = ({ traffic: { buckets, bucketMs } }: { traffic: Traffic }) 
         {label}
       </Key>
     ))}
-    className="xl:col-span-2"
   >
     <CountChart
       buckets={buckets.map((bucket) => ({

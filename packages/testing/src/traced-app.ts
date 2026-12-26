@@ -304,6 +304,15 @@ async function spawnTracedApp(file: string, { runtime = 'bun', env }: LaunchOpti
   }
 }
 
+/** How many bytes of a request and of its answer the request span has. Undefined when it doesn't say. */
+export function sizesOf({ spans }: { spans: CollectedSpan[] }) {
+  const { attributes } = spans.find((span) => span.kind === 'server')!
+  return ['http.request.body.size', 'http.response.body.size'].map((name) => {
+    const size = attributes[name]
+    return size === undefined ? undefined : Number(size)
+  })
+}
+
 /** Runs a sample app until it ends by itself, such as one that crashes */
 export async function runTracedApp(file: string, options: LaunchOptions = {}) {
   const started = await spawnTracedApp(file, options)

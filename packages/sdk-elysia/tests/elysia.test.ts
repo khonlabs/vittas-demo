@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { connect } from 'node:net'
-import { launchTracedApp, type TracedApp } from '@vitthas/testing/traced-app'
+import { launchTracedApp, sizesOf, type TracedApp } from '@vitthas/testing/traced-app'
 
 const HOOKS = ['  middleware requestId', '  middleware onRequest hook']
 
@@ -70,6 +70,25 @@ describe.each(['bun', 'node'] as const)('Elysia app on %s', (runtime) => {
     })
     expect(JSON.stringify(request.attributes)).not.toContain('secret')
   })
+
+  test.concurrent(
+    'the request span has how many bytes came in and went out, except for a stream',
+    async () => {
+      const sent = post({ amount: 1 }, signedIn)
+      const [paid, constant, refused, stream] = await Promise.all([
+        app.request('/orders/7/pay', sent),
+        app.request('/hello'),
+        app.request('/admin'),
+        app.request('/export'),
+      ])
+      expect(sizesOf(paid)).toEqual(['{"amount":1}'.length, paid.body.length])
+      // The adapter for Node.js sends a constant like a stream
+      expect(sizesOf(constant)).toEqual([0, runtime === 'bun' ? 'Hello'.length : undefined])
+      expect(sizesOf(refused)).toEqual([0, 'Forbidden'.length])
+      expect(stream.body).toBe('first,second')
+      expect(sizesOf(stream)).toEqual([0, undefined])
+    },
+  )
 
   test.concurrent('a failed schema points at the validation step and is not an app error', async () => {
     const { status, spans, outline } = await app.request('/orders/x')

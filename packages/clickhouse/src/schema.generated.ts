@@ -106,6 +106,8 @@ export interface IntrospectedSchema {
     'fingerprint': "LowCardinality(String)";
     'sampled': "Bool";
     'sample_reason': "LowCardinality(String)";
+    'request_bytes': "Nullable(UInt64)";
+    'response_bytes': "Nullable(UInt64)";
   };
   service_versions: {
     'project_id': "UUID";
@@ -259,6 +261,8 @@ export interface RequestsRecord {
   'fingerprint': string;
   'sampled': boolean;
   'sample_reason': string;
+  'request_bytes': string | null;
+  'response_bytes': string | null;
 }
 
 export interface Service_versionsRecord {

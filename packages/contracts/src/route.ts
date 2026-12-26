@@ -10,6 +10,8 @@ export const RouteStatsSchema = StatsSchema.extend({
   framework: FrameworkSchema,
   layers: LayerTimesSchema,
   trend: z.array(z.number().nullable()),
+  /** Size of all answers together, in bytes. Null when none says how big it was. */
+  sentBytes: z.number().nullable(),
   /** Its requests are not counted anywhere else */
   healthCheck: z.boolean(),
 })

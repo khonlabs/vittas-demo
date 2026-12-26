@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { launchTracedApp, type TracedApp } from '@vitthas/testing/traced-app'
+import { launchTracedApp, sizesOf, type TracedApp } from '@vitthas/testing/traced-app'
 
 const post = (body: unknown, headers = {}): RequestInit => ({
   method: 'POST',
@@ -51,6 +51,24 @@ describe.each(['bun', 'node'] as const)('Hono app on %s', (runtime) => {
     expect(natives.get('validate json')).toBe('validator')
     expect(spans.find((span) => span.layer === 'handler')!.native).toBe('route handler')
   })
+
+  test.concurrent(
+    'the request span has how many bytes came in and went out, except for a stream',
+    async () => {
+      const sent = post({ amount: 1 }, signedIn)
+      const [paid, refused, failed, stream] = await Promise.all([
+        app.request('/orders/7/pay', sent),
+        app.request('/orders/7/pay', post({ amount: 1 })),
+        app.request('/orders/404'),
+        app.request('/export'),
+      ])
+      expect(sizesOf(paid)).toEqual(['{"amount":1}'.length, paid.body.length])
+      expect(sizesOf(refused)).toEqual(['{"amount":1}'.length, 'Sign in first'.length])
+      expect(sizesOf(failed)).toEqual([0, failed.body.length])
+      expect(stream.body).toBe('first,second')
+      expect(sizesOf(stream)).toEqual([0, undefined])
+    },
+  )
 
   test.concurrent('middleware does not count the time of what is behind it', async () => {
     const { spans } = await app.request('/orders/7/pay', post({ amount: 1 }, signedIn))

@@ -14,6 +14,7 @@ import type { Context, Handler, Match, Next, Result, Route } from './hono'
 import { traceInput } from './input'
 import { statusOf } from './status'
 import { type EndFailed, HandlerStep } from './step'
+import { isWhole, noteWhole } from './whole'
 
 const REQUEST = createContextKey('vitthas.hono.request')
 
@@ -55,7 +56,7 @@ export class RequestTrace implements Timed {
       const status = response && statusOf(response)
       // What an error means is decided by `onError`, which may turn any error into a 404. When it answers with a success, the error itself has to say.
       for (const end of this.#failures) end((status ?? 0) >= 400 ? status : undefined)
-      this.#span?.end({ route, error: unseen, status })
+      this.#span?.end({ route, error: unseen, status, response, isWhole: !!response && isWhole(response) })
     })
   }
 
@@ -145,6 +146,7 @@ export class RequestTrace implements Timed {
 
   #start(hono: Context, position: number) {
     this.#answeredBy = position
+    if (this.#hono !== hono) noteWhole(hono)
     this.#hono = hono
     traceInput(hono, (target) => currentRequest()?.nameValidator(target))
   }

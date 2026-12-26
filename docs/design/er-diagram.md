@@ -450,6 +450,8 @@ erDiagram
     String fingerprint
     Bool sampled
     String sample_reason
+    Nullable request_bytes
+    Nullable response_bytes
   }
   exceptions {
     UUID project_id

@@ -124,6 +124,28 @@ test('every page shows only what happened between the start and the end of a fix
   expect(await during(minutesAgo(65, 0))).toEqual({ ...recent, healthChecks: 4 })
 })
 
+test('data transfer adds up the answers that say how big they were, and counts how many do', async () => {
+  const sizes = { 'http.request.body.size': '100', 'http.response.body.size': '2000' }
+  await traffic(3, 60, 30, { service: 'sized', attributes: sizes })
+  await traffic(2, 60, 30, { service: 'sized' })
+  await traffic(1, 60, 30, { service: 'silent' })
+
+  const during = async (service: string) => {
+    const query = { range: minutesAgo(90, 0), service }
+    const [traffic, routes] = await Promise.all([shop().traffic.get({ query }), shop().routes.get({ query })])
+    const sum = (key: 'received' | 'sent' | 'measured') =>
+      traffic.data?.buckets.reduce((total, { transfer }) => total + transfer[key], 0)
+    return {
+      received: sum('received'),
+      sent: sum('sent'),
+      measured: sum('measured'),
+      routes: routes.data?.map(({ sentBytes }) => sentBytes),
+    }
+  }
+  expect(await during('sized')).toEqual({ received: 300, sent: 6000, measured: 3, routes: [6000] })
+  expect(await during('silent')).toEqual({ received: 0, sent: 0, measured: 0, routes: [null] })
+})
+
 test('numbers are only compared with a previous period that has data from its start', async () => {
   const previous = async () => (await shop().overview.get({ query: { range: '1h' } })).data?.previous
   await traffic(10, 90, 0)

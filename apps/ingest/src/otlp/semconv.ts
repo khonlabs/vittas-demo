@@ -2,6 +2,8 @@
 const RENAMED: Record<string, string> = {
   'http.method': 'http.request.method',
   'http.status_code': 'http.response.status_code',
+  'http.request_content_length': 'http.request.body.size',
+  'http.response_content_length': 'http.response.body.size',
   'http.target': 'url.path',
   'http.url': 'url.full',
   'net.peer.name': 'server.address',

@@ -10,6 +10,7 @@ import {
 } from '@opentelemetry/api'
 import { deleteRPCMetadata, getRPCMetadata, type RPCMetadata } from '@opentelemetry/core'
 import { FW, SDK_VERSION } from '@vitthas/semantics'
+import { answeredSize, receivedSize } from './body-size'
 import { now } from './clock'
 import { recordFailure } from './failure'
 import { getRuntime } from './runtime'
@@ -47,6 +48,7 @@ function startSpan(request: Request, native: string, outer: Context) {
         [FW.native]: native,
         'http.request.method': request.method,
         ...addressOf(request.url),
+        ...receivedSize(request.method, request.headers.get('content-length')),
       },
     },
     propagation.extract(outer, request.headers, fromHeaders),
@@ -56,6 +58,9 @@ function startSpan(request: Request, native: string, outer: Context) {
 export type Answer = {
   route?: string
   status?: number
+  response?: Response
+  /** The framework made the whole body before it answered, so it is certainly not a stream */
+  isWhole?: boolean
   /** An error that belongs to none of the steps */
   error?: unknown
 }
@@ -78,13 +83,14 @@ export class RequestSpan {
     this.context = this.#own ? trace.setSpan(outer, this.#own) : deleteRPCMetadata(outer)
   }
 
-  end({ route, status, error }: Answer) {
+  end({ route, status, response, isWhole = false, error }: Answer) {
     const span = trace.getSpan(this.context)
     if (span && error !== undefined) recordFailure(span, error)
     if (route && this.#metadata) this.#metadata.route = route
     if (!this.#own) return
     if (route) this.#own.setAttribute('http.route', route).updateName(`${this.#method} ${route}`)
     if (status) this.#own.setAttribute('http.response.status_code', status)
+    if (response) this.#own.setAttributes(answeredSize(this.#method, response, isWhole))
     if ((status ?? 0) >= 500) this.#own.setStatus({ code: SpanStatusCode.ERROR })
     this.#own.end(now())
   }

@@ -71,6 +71,19 @@ NestJS finds every provider on its own. Elysia and Hono have no service classes,
 | `packages/sdk-nestjs` | Wraps what NestJS runs at its central call sites, so it works with both Express and Fastify, and with every kind of handler |
 | `packages/sdk-hono` | Asks the app's router and times the functions that it finds. Nothing is added to the app |
 
+### How big requests and answers are
+
+The request span has `http.request.body.size` and `http.response.body.size`, the names of OpenTelemetry, for the data transfer on the traffic page. Only bodies count, not headers. A size that is not certain is left out, and the page then says for how many requests it is known.
+
+| Where the app runs | How the size of the answer is found |
+| --- | --- |
+| `node:http`, which is NestJS everywhere, and Elysia and Hono on Node.js | From the length that `node:http` works out when it sends the answer |
+| Elysia and Hono on Bun | From `content-length`, or by asking a copy of the answer. The copy shares the body, which takes under 1 µs for a small one and 0.5 ms for 1 MB |
+
+- The copy is only made when the whole body is certainly in memory: when the functions of an Elysia app returned plain values, and for `c.json()`, `c.text()` and `c.html()` of Hono. Copying a stream would change how the app sends it
+- So a stream, an answer that `compress()` made, a file and a `Response` that the app made itself have no size on Bun, unless the app says it in `content-length`
+- Other apps that use OpenTelemetry count when their instrumentation sends these attributes, or the older `http.response_content_length`
+
 ### Errors that end the app
 
 An error that no code catches ends the process, and what was waiting to be sent would go with it. `uncaught.ts` only looks at such an error. The app still ends, prints and handles it the way it does without the SDK.

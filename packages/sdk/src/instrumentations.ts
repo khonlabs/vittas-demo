@@ -4,9 +4,11 @@ import { registerInstrumentations } from '@opentelemetry/instrumentation'
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http'
 import { PgInstrumentation } from '@opentelemetry/instrumentation-pg'
 import { UndiciInstrumentation } from '@opentelemetry/instrumentation-undici'
+import { recordSizes } from './body-size'
 import { traceBunClients } from './bun-clients'
 import { traceDrivers } from './drivers'
 import { PgPoolInstrumentation } from './pg-pool'
+import { safely } from './safely'
 
 /** A `pg` that is already loaded may be a dependency of another package in the monorepo, which the app cannot resolve from its own folder */
 const LOADED_PG = /[\\/]node_modules[\\/](?:pg[\\/]lib|pg-pool)[\\/]index\.js$/
@@ -34,7 +36,10 @@ function reloadPatched() {
 export function instrumentLibraries() {
   registerInstrumentations({
     instrumentations: [
-      new HttpInstrumentation({ requireParentforOutgoingSpans: true }),
+      new HttpInstrumentation({
+        requireParentforOutgoingSpans: true,
+        applyCustomAttributesOnSpan: (...finished) => safely(() => recordSizes(...finished)),
+      }),
       new UndiciInstrumentation({ requireParentforSpans: true }),
       new PgInstrumentation({ requireParentSpan: true }),
       new PgPoolInstrumentation(),

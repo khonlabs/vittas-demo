@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { launchTracedApp, runTracedApp, type TracedApp } from '@vitthas/testing/traced-app'
+import { launchTracedApp, runTracedApp, sizesOf, type TracedApp } from '@vitthas/testing/traced-app'
 import { always } from './by-chance'
 
 const CONSUMED = ['  middleware LocaleMiddleware', '  middleware requestId']
@@ -52,6 +52,15 @@ describe.each([
     expect(natives.get('OrdersController.pay')).toBe('controller method')
     expect(natives.get('BankClient.charge')).toBe('@Injectable provider')
     expect(spans.find((span) => span.kind === 'server')!.resource['fw.name']).toBe('nestjs')
+  })
+
+  test.concurrent('the request span has how many bytes came in and went out', async () => {
+    const [paid, missing] = await Promise.all([
+      app.request('/orders/7/pay', member),
+      app.request('/orders/404'),
+    ])
+    expect(sizesOf(paid)).toEqual(['{"amount":1}'.length, paid.body.length])
+    expect(sizesOf(missing)).toEqual([0, missing.body.length])
   })
 
   test.concurrent('a guard that rejects is the last step and is not an app error', async () => {

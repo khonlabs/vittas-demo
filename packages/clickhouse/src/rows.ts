@@ -30,6 +30,9 @@ function isoMicros(ms: number) {
   return `${new Date(whole).toISOString().slice(0, -1)}${String(micros).padStart(3, '0')}Z`
 }
 
+/** JSON has no exact numbers of 64 bits, so ClickHouse takes them as text */
+const toUInt64 = (n: number | null) => (n === null ? null : String(n))
+
 /** Empty for work that belongs to no request */
 const routeOf = (route: Route | null) => ({
   route_id: route?.id ?? '',
@@ -58,6 +61,8 @@ export function toRows(projectId: string, trace: AssembledTrace, sampling: Sampl
       is_root: request.isRoot,
       ...routeOf(request.route),
       status_code: request.statusCode ?? 0,
+      request_bytes: toUInt64(request.requestBytes),
+      response_bytes: toUInt64(request.responseBytes),
       failed: request.failed,
       layers: request.layers,
       service_layers: request.serviceLayers,

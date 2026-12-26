@@ -1,7 +1,7 @@
 import { type ClickHouse, type CountedProject, healthChecksOf, instant, rawAs } from '@vitthas/clickhouse'
 import type { Range, RouteDetail, RouteStats, ScopeQuery } from '@vitthas/contracts'
 import { type TimeBuckets, windowOf } from '@vitthas/core'
-import { averageLayers, selectRequests, STATS, summariesOf, toStats } from './requests'
+import { averageLayers, selectRequests, SENT_BYTES, STATS, summariesOf, toStats } from './requests'
 import { slotOf } from './window'
 
 /** How many examples a route page shows. The requests page has them all. */
@@ -35,6 +35,7 @@ async function statsIn(
         `quantileTDigestResample(0.95, 0, ${window.buckets}, 1)(duration_ms, ${slotOf('start_time', window)})`,
         'trend',
       ),
+      SENT_BYTES,
       ...STATS,
     ])
     .groupBy(['route_id', 'service', 'method', 'route'])
@@ -49,6 +50,7 @@ async function statsIn(
     framework: row.latest_framework,
     layers: averageLayers(row.layer_times, row.total),
     trend: row.trend,
+    sentBytes: row.sent_bytes,
   }))
 }
 
@@ -82,7 +84,17 @@ async function quietRoute(
     .execute()
   if (!known) return null
   const { service, framework, method, route: path } = known
-  return { ...toStats(undefined), id: route, method, path, service, framework, layers: {}, trend: [] }
+  return {
+    ...toStats(undefined),
+    id: route,
+    method,
+    path,
+    service,
+    framework,
+    layers: {},
+    trend: [],
+    sentBytes: null,
+  }
 }
 
 export async function routeDetailOf(
