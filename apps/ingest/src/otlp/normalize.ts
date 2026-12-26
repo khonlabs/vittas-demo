@@ -1,4 +1,5 @@
 import type { Source } from '@vitthas/core'
+import { UNNAMED_ENVIRONMENT } from '@vitthas/semantics'
 import type { Attributes } from './attributes'
 import type { FromResource } from './decode'
 import { stableName } from './semconv'
@@ -31,7 +32,8 @@ export const cleanAttributes = (attributes: Attributes): Attributes =>
 export const sourceOf = (resource: Attributes): Source => ({
   service: resource['service.name'] || 'unknown_service',
   serviceVersion: resource['service.version'] ?? '',
-  environment: resource['deployment.environment.name'] || resource['deployment.environment'] || 'default',
+  environment:
+    resource['deployment.environment.name'] || resource['deployment.environment'] || UNNAMED_ENVIRONMENT,
 })
 
 export type Normalized<Item> = { items: Item[]; rejected: number }

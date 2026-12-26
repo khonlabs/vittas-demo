@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { LayerSchema } from './common'
 import { DeploySchema } from './deploy'
 import { IssueStatusSchema } from './issue'
+import { LogSchema } from './log'
 import { StackFrameSchema, TraceSummarySchema } from './trace'
 
 /** Errors with the same fingerprint. The status comes from the issue whose kind is `error`. */
@@ -40,6 +41,19 @@ export const GroupingSchema = z.object({
 })
 export type Grouping = z.infer<typeof GroupingSchema>
 
+const ValueCountSchema = z.object({ value: z.string(), count: z.number() })
+
+/** Where it happened in the last 24 hours. Each list has the most common values, and adds up to less than `count` when there are more. */
+export const OccurrencesSchema = z.object({
+  count: z.number(),
+  environments: z.array(ValueCountSchema),
+  /** Empty for an app that sends no version */
+  versions: z.array(ValueCountSchema),
+  /** Empty route ID for errors outside a request */
+  routes: z.array(z.object({ routeId: z.string(), method: z.string(), path: z.string(), count: z.number() })),
+})
+export type Occurrences = z.infer<typeof OccurrencesSchema>
+
 export const ErrorDetailSchema = z.object({
   group: ErrorGroupSchema,
   /** Null for the first few seconds, before the worker has saved it as an issue */
@@ -50,6 +64,11 @@ export const ErrorDetailSchema = z.object({
   grouping: GroupingSchema,
   buckets: z.array(z.object({ ts: z.number(), count: z.number() })),
   bucketMs: z.number(),
+  occurrences: OccurrencesSchema,
+  /** Requests and jobs it happened in during the last 24 hours. One that did not fail handled the error, or had already answered. */
+  requests: z.object({ total: z.number(), failed: z.number() }),
+  /** What the app wrote until the latest occurrence, in order */
+  logsBefore: z.array(LogSchema),
   traces: z.array(TraceSummarySchema),
 })
 export type ErrorDetail = z.infer<typeof ErrorDetailSchema>

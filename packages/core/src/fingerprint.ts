@@ -11,8 +11,32 @@ const MAX_MESSAGE = 1_000
 /** Code shared by many parts, such as an HTTP client. Failing here does not say who has the problem. */
 const SHARED_CODE = /(?:^|\/)(?:libs?|utils?|common|shared|helpers?)(?:\/|$)/
 
-/** Cannot connect. The message already names the dependency, so one outage is one issue however many places call it. */
-const UNREACHABLE = /^(?:connect|getaddrinfo) E[A-Z_]+ \S/
+/**
+ * No connection could be had, as each driver and database says it. The code that asked for one is not at fault,
+ * so one outage or one full pool is one issue however many places and routes run into it.
+ */
+const NO_CONNECTION = new RegExp(
+  `^(?:${[
+    // Node.js, undici, postgres.js and Bun name the address
+    String.raw`(?:connect|getaddrinfo) E[A-Z_]+ \S`,
+    String.raw`Connect Timeout Error \(attempted address`,
+    String.raw`write CONNECT_TIMEOUT \S`,
+    String.raw`Failed to connect to \S+:\d+$`,
+    'Connection timeout after ',
+    // pg and pg-pool
+    'timeout exceeded when trying to connect$',
+    'Connection terminated (?:unexpectedly|due to connection timeout)$',
+    // PostgreSQL and MySQL
+    'sorry, too many clients already$',
+    'remaining connection slots are reserved for ',
+    'the database system is (?:starting up|shutting down|in recovery mode)$',
+    'terminating connection due to administrator command$',
+    'Too many connections$',
+    // Knex and ioredis
+    'Knex: Timeout acquiring a connection',
+    'Reached the max retries per request limit ',
+  ].join('|')})`,
+)
 
 /** The same file before and after a build, including files whose names end with a hash of each build */
 const sourceName = (file: string) =>
@@ -49,7 +73,7 @@ function placeOf(stack: StackFrame[]) {
 /** What decides that it is the same issue. The UI shows it, so users can check the grouping themselves. */
 export function groupingOf({ type, message, stack, route }: Failure): Grouping {
   const text = normalizeMessage(message.slice(0, MAX_MESSAGE))
-  if (UNREACHABLE.test(message)) return { type, message: text, place: [], route: null }
+  if (NO_CONNECTION.test(message)) return { type, message: text, place: [], route: null }
   const { place, found } = placeOf(stack)
   const where = { place, route: found ? null : route }
   // The message of a SyntaxError depends on the data being read, so one place in the code gives endless messages
