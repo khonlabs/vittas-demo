@@ -52,10 +52,10 @@ export const account = (context: Context) => {
         await acceptAs(context, params.token, user)
         return status(204)
       })
-      // A password opens every organization that person is in, so the owner of one organization can't reset it
+      // A password opens every organization that person is in, so the owners and admins of one organization can't reset it
       .post(
         '/users/:user/password-reset',
-        { admin: true, params: z.object({ user: z.uuid() }), response: PasswordResetLinkSchema },
+        { operator: true, params: z.object({ user: z.uuid() }), response: PasswordResetLinkSchema },
         ({ params }) => createPasswordReset(context, { id: params.user }),
       )
       .get('/password-resets/:token', { response: PasswordResetSchema }, ({ params }) =>

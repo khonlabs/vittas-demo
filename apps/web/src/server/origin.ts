@@ -1,5 +1,7 @@
 const READ_ONLY = new Set(['GET', 'HEAD', 'OPTIONS'])
 
+export const isWrite = ({ method }: Request) => !READ_ONLY.has(method)
+
 /**
  * Addresses that can open this web app. Without PUBLIC_URL it works from any address that reaches this machine,
  * such as localhost or a local IP. Requests from another site have an Origin that differs from Host, so they are still told apart.
@@ -13,7 +15,7 @@ export function trustedOrigins(headers: Headers, publicUrl?: string) {
 }
 
 /** SameSite=Lax cookies are still sent from another app on a different localhost port, so check Origin before changing data. */
-export function isForeignWrite({ method, headers }: Request, publicUrl?: string) {
-  const origin = headers.get('origin')
-  return !!origin && !READ_ONLY.has(method) && !trustedOrigins(headers, publicUrl).includes(origin)
+export function isForeignWrite(request: Request, publicUrl?: string) {
+  const origin = request.headers.get('origin')
+  return !!origin && isWrite(request) && !trustedOrigins(request.headers, publicUrl).includes(origin)
 }

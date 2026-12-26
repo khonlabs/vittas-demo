@@ -11,7 +11,7 @@ import { AI_PROVIDERS } from '~/lib/ai-providers'
 import { api } from '~/lib/api'
 import { MIN } from '~/lib/duration'
 import { queries } from '~/lib/queries'
-import { useOrganization, useScope } from '~/lib/scope'
+import { useCanEdit, useScope } from '~/lib/scope'
 import { Citations } from './citations'
 import { Prose } from './prose'
 
@@ -21,6 +21,7 @@ type Ai = NonNullable<ExplanationState['ai']>
 /** The cause that the AI concluded from the evidence. The same on the issue page and the error page. */
 export function ExplanationSection({ issueId, className }: { issueId: string; className?: string }) {
   const { project } = useScope()
+  const canEdit = useCanEdit()
   const query = useQuery(queries.explanation(project, issueId))
   const client = useQueryClient()
   const request = useMutation({
@@ -37,10 +38,13 @@ export function ExplanationSection({ issueId, className }: { issueId: string; cl
     )
 
   const { ai, explanation, attempt } = query.data
-  if (!ai && !explanation) return <NotConnected className={className} />
+  if (!ai && !explanation) return canEdit && <NotConnected className={className} />
+  // Members only read explanations that someone else asked for
+  if (!canEdit && !explanation && !attempt) return null
   const waiting = attempt?.status === 'pending'
   const ask = (label: string, primary = false) =>
-    ai && (
+    ai &&
+    canEdit && (
       <Button
         variant={primary ? 'default' : 'outline'}
         size="lg"
@@ -63,7 +67,9 @@ export function ExplanationSection({ issueId, className }: { issueId: string; cl
             </Notice>
           )}
           {explanation?.outdated && !attempt && (
-            <Notice>There is new evidence since this explanation. Explain again to include it.</Notice>
+            <Notice>
+              There is new evidence since this explanation.{canEdit && ' Explain again to include it.'}
+            </Notice>
           )}
         </div>
         {explanation && <Explained {...explanation} />}
@@ -74,15 +80,12 @@ export function ExplanationSection({ issueId, className }: { issueId: string; cl
 }
 
 /** Everything else works without it, so only the people who can connect it are told */
-function NotConnected({ className }: { className?: string }) {
-  if (useOrganization().role !== 'owner') return null
-  return (
-    <p className={className}>
-      <span className="text-muted-foreground">AI can summarize the cause from the evidence.</span>{' '}
-      <TextLink to="/settings/ai">Connect AI</TextLink>
-    </p>
-  )
-}
+const NotConnected = ({ className }: { className?: string }) => (
+  <p className={className}>
+    <span className="text-muted-foreground">AI can summarize the cause from the evidence.</span>{' '}
+    <TextLink to="/settings/ai">Connect AI</TextLink>
+  </p>
+)
 
 const Offer = ({ ai: { provider, model }, children }: { ai: Ai; children: ReactNode }) => (
   <div className="flex flex-wrap items-center justify-between gap-x-8 gap-y-4 p-5">

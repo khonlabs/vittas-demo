@@ -113,7 +113,7 @@ export const IssueExplanationSchema = z.object({
 export type IssueExplanation = z.infer<typeof IssueExplanationSchema>
 
 export const ExplanationStateSchema = z.object({
-  /** The AI that receives the evidence when the user asks. Null means the admin has not connected one yet. */
+  /** The AI that receives the evidence when the user asks. Null means the organization has not connected one yet. */
   ai: AiSetting.schema.pick({ provider: true, model: true }).nullable(),
   /** The latest one that passed the check against the evidence */
   explanation: IssueExplanationSchema.nullable(),

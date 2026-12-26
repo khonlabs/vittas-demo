@@ -6,12 +6,12 @@ import { PageHeader, Section, TextLink } from '~/components/page'
 import { OrganizationForm } from '~/features/organizations/organization-form'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
-import { useOrganization, useProjectsIn } from '~/lib/scope'
+import { useCanEdit, useOrganization, useProjectsIn } from '~/lib/scope'
 import { useCurrentUser } from '~/lib/session'
 
 export function OrganizationSettingsPage() {
   const organization = useOrganization()
-  const isOwner = organization.role === 'owner'
+  const canEdit = useCanEdit()
   return (
     // A half-typed name belongs to the previous organization
     <div key={organization.id}>
@@ -20,9 +20,9 @@ export function OrganizationSettingsPage() {
         note="Only people in this organization can see its projects and their data."
       />
       <div className="space-y-14">
-        {isOwner && <RenameOrganization organization={organization} />}
+        {canEdit && <RenameOrganization organization={organization} />}
         <LeaveOrganization organization={organization} />
-        {isOwner && <DeleteOrganization organization={organization} />}
+        {organization.role === 'owner' && <DeleteOrganization organization={organization} />}
       </div>
     </div>
   )
@@ -77,7 +77,7 @@ function LeaveOrganization({ organization }: { organization: Organization }) {
   return (
     <Section
       title="Leave organization"
-      note="You will no longer see its projects, unless an owner invites you back."
+      note="You will no longer see its projects, unless someone invites you back."
     >
       <ConfirmButton
         variant="outline"

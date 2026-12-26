@@ -4,7 +4,6 @@ import { eq } from 'drizzle-orm'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
-import { OwnerOnlyError } from '../errors'
 import { guards } from '../guards'
 import { activityOf, listCatalog } from '../queries/catalog'
 
@@ -41,9 +40,7 @@ export const projects = (context: Context) =>
         return status(204)
       },
     )
-    .delete('/:project', { project: true }, async ({ project, role, status }) => {
-      // Everyone loses the data, so only owners can do this, except for sample data, which can always be created again
-      if (!project.sample && role !== 'owner') throw new OwnerOnlyError()
+    .delete('/:project', { project: true }, async ({ project, status }) => {
       await context.postgres.delete(schema.project).where(eq(schema.project.id, project.id))
       return status(204)
     })

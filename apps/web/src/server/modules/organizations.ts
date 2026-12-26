@@ -5,6 +5,7 @@ import {
   CreateProjectInputSchema,
   InvitationSchema,
   InviteInputSchema,
+  isAtLeast,
   MemberSchema,
   OrganizationInputSchema,
   OrganizationSchema,
@@ -18,7 +19,7 @@ import { eq } from 'drizzle-orm'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
-import { OwnerOnlyError } from '../errors'
+import { AdminOnlyError } from '../errors'
 import { guards } from '../guards'
 import { invite, listInvitations, revokeInvitation } from '../queries/invitations'
 import { listMembers, listOrganizations, removeMember, setMemberRole } from '../queries/organizations'
@@ -48,7 +49,7 @@ export const organizations = (context: Context) => {
     )
     .patch(
       '/:organization',
-      { organization: 'owner', body: OrganizationInputSchema },
+      { organization: 'admin', body: OrganizationInputSchema },
       async ({ organizationId, body, status }) => {
         await postgres.update(organization).set(body).where(eq(organization.id, organizationId))
         return status(204)
@@ -66,9 +67,9 @@ export const organizations = (context: Context) => {
     )
     .patch(
       '/:organization/members/:member',
-      { organization: 'owner', params: MemberParamsSchema, body: UpdateMemberInputSchema },
-      async ({ organizationId, params, body, status }) => {
-        await setMemberRole(postgres, { organizationId, userId: params.member }, body.role)
+      { organization: 'admin', params: MemberParamsSchema, body: UpdateMemberInputSchema },
+      async ({ organizationId, role, params, body, status }) => {
+        await setMemberRole(postgres, { organizationId, userId: params.member, by: role }, body.role)
         return status(204)
       },
     )
@@ -76,35 +77,36 @@ export const organizations = (context: Context) => {
       '/:organization/members/:member',
       { organization: 'member', params: MemberParamsSchema },
       async ({ organizationId, role, user, params, status }) => {
-        // Everyone can leave, but only owners can remove others
-        if (role !== 'owner' && params.member !== user.id) throw new OwnerOnlyError()
-        await removeMember(postgres, { organizationId, userId: params.member })
+        // Everyone can leave, but members can't remove others
+        if (params.member !== user.id && !isAtLeast(role, 'admin')) throw new AdminOnlyError()
+        await removeMember(postgres, { organizationId, userId: params.member, by: role })
         return status(204)
       },
     )
 
     .get(
       '/:organization/invitations',
-      { organization: 'owner', response: z.array(InvitationSchema) },
-      ({ organizationId }) => listInvitations(context, organizationId),
+      { organization: 'admin', response: z.array(InvitationSchema) },
+      ({ organizationId, role }) => listInvitations(context, { organizationId, by: role }),
     )
     .post(
       '/:organization/invitations',
-      { organization: 'owner', body: InviteInputSchema, response: InvitationSchema },
-      ({ organizationId, body, user }) => invite(context, { ...body, organizationId, createdBy: user.id }),
+      { organization: 'admin', body: InviteInputSchema, response: InvitationSchema },
+      ({ organizationId, role, body, user }) =>
+        invite(context, { organizationId, by: role }, { ...body, createdBy: user.id }),
     )
     .delete(
       '/:organization/invitations/:invitation',
-      { organization: 'owner', params: InvitationParamsSchema },
-      async ({ organizationId, params, status }) => {
-        await revokeInvitation(postgres, organizationId, params.invitation)
+      { organization: 'admin', params: InvitationParamsSchema },
+      async ({ organizationId, role, params, status }) => {
+        await revokeInvitation(postgres, { organizationId, by: role }, params.invitation)
         return status(204)
       },
     )
 
     .post(
       '/:organization/projects',
-      { organization: 'member', body: CreateProjectInputSchema, response: CreatedProjectSchema },
+      { organization: 'admin', body: CreateProjectInputSchema, response: CreatedProjectSchema },
       async ({ organizationId, body, user }) => {
         const { project, apiKey } = await createProject(postgres, {
           organizationId,
@@ -120,7 +122,7 @@ export const organizations = (context: Context) => {
     )
     .post(
       '/:organization/sample-project',
-      { organization: 'member', response: CreatedSampleSchema },
+      { organization: 'admin', response: CreatedSampleSchema },
       async ({ organizationId }) => {
         const { project } = await recreateSampleProject(postgres, {
           organizationId,

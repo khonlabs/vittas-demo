@@ -1,6 +1,6 @@
 # 0018 Organizations bring their own AI key
 
-Status: accepted (2026-12-26). Replaces the part of [ADR 0016](0016-organizations-own-projects.md) that made the AI key a setting of the whole instance.
+Status: accepted (2026-12-26). Replaces the part of [ADR 0016](0016-organizations-own-projects.md) that made the AI key a setting of the whole instance. Admins can connect AI too since [ADR 0027](0027-members-only-look.md).
 
 ## Context
 

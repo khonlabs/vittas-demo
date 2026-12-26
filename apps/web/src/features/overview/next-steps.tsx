@@ -5,21 +5,21 @@ import type { ComponentProps } from 'react'
 import { Section } from '~/components/page'
 import { Button } from '~/components/ui/button'
 import { queries } from '~/lib/queries'
-import { useOrganization, useProject } from '~/lib/scope'
+import { useCanEdit, useOrganization, useProject } from '~/lib/scope'
 import { useUi } from '~/stores/ui'
 
-/** What to set up after connecting an app. Each step disappears once it is done. */
+/** What to set up after connecting an app, for people who can. Each step disappears once it is done. */
 export function NextSteps() {
   const project = useProject()
   const organization = useOrganization()
   const hidden = useUi((s) => s.nextStepsHidden)
   const hide = useUi((s) => s.hideNextSteps)
-  const options = { enabled: !hidden && !project.sample, throwOnError: false }
+  const options = { enabled: useCanEdit() && !hidden && !project.sample, throwOnError: false }
   const members = useQuery({ ...queries.members(organization.id), ...options })
   const alerts = useQuery({ ...queries.alerts(project.slug), ...options })
   const deploys = useQuery({ ...queries.deploys(project.slug), ...options })
 
-  const alone = organization.role === 'owner' && members.data?.length === 1
+  const alone = members.data?.length === 1
   const unwatched = alerts.data?.length === 0
   // The first version seen counts as one deploy, but there is nothing to compare it with yet
   const oneVersion = deploys.data && deploys.data.length < 2

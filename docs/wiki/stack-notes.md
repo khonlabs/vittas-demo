@@ -26,6 +26,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 ## Elysia 2 RC
 
 - Schemas and macros come before the handler: `.get('/path', { query }, handler)`. The version 1 docs have it the other way round
+- The body is checked before the `derive` of a macro runs. A write with a wrong body answers 422, even to someone who isn't signed in or isn't allowed to do it. A test of permissions has to send a valid body
 - `.onError(Error, ...)` also catches Elysia's own errors. Return `undefined` for `HTTPError` and `ElysiaError`
 - A handler that returns `.then(genericFunction)` loses its type in Eden. Use `async` and `await`
 - Eden turns text that looks like a date into a `Date`, so we set `parseDate: false`

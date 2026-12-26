@@ -4,9 +4,11 @@ import {
   AlertConditionSchema,
   AlertInputSchema,
   AlertPreviewSchema,
+  type AlertRule,
   AlertRuleSchema,
   AlertTargetSchema,
   EmailSetting,
+  isAtLeast,
 } from '@vitthas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
@@ -26,14 +28,19 @@ import { confirmDelivery, sampleNotice } from '../test-message'
 
 const AlertParamsSchema = z.object({ project: z.string(), alert: z.uuid() })
 
+/** Whoever has the URL of a webhook can post to it, so members only see where it leads. */
+const withoutSecret = (rule: AlertRule): AlertRule =>
+  rule.channel === 'webhook' ? { ...rule, target: new URL(rule.target).host } : rule
+
 /** Alert rules. The worker evaluates and sends them. This manages the rules and shows the results. */
 export const alerts = (context: Context) => {
   const { postgres, settings, publicUrl } = context
   return new Elysia({ name: 'alerts', prefix: '/projects/:project/alerts' })
     .use(guards(context))
-    .get('/', { project: true, response: z.array(AlertRuleSchema) }, ({ project }) =>
-      listAlerts(context, project),
-    )
+    .get('/', { project: true, response: z.array(AlertRuleSchema) }, async ({ project, role }) => {
+      const rules = await listAlerts(context, project)
+      return isAtLeast(role, 'admin') ? rules : rules.map(withoutSecret)
+    })
     .post('/', { project: true, body: AlertInputSchema }, async ({ project, user, body, status }) => {
       await createAlert(postgres, project.id, user.id, body)
       return status(204)
