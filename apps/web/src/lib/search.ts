@@ -1,12 +1,13 @@
 import {
+  BreakdownMeasureSchema,
+  DimensionSchema,
+  IssueKindSchema,
   IssueStatusSchema,
   LogLevelSchema,
-  MeasureSchema,
   MonthSchema,
   type Range,
   RangeSchema,
   RequestStatusSchema,
-  SplitSchema,
   UsageKindSchema,
 } from '@vitthas/contracts'
 import { z } from 'zod'
@@ -30,17 +31,6 @@ export const OverviewSearchSchema = z.object({
   open: z.string().optional().catch(undefined),
 })
 
-export const RoutesSearchSchema = z.object({
-  show: z.literal('healthChecks').optional().catch(undefined),
-  q: z.string().optional().catch(undefined),
-  sort: z.enum(['count', 'p50', 'p95', 'p99', 'errorRate', 'sentBytes']).optional().catch(undefined),
-  order: z.literal('asc').optional().catch(undefined),
-})
-export type RoutesSearch = z.infer<typeof RoutesSearchSchema>
-
-export const TrafficSearchSchema = RoutesSearchSchema.pick({ sort: true, order: true })
-
-/** The filters of the pages about requests, so a link from one to the other keeps them. */
 const RequestFilterSearchSchema = z.object({
   q: z.string().optional().catch(undefined),
   status: RequestStatusSchema.optional().catch(undefined),
@@ -53,14 +43,20 @@ const RequestFilterSearchSchema = z.object({
 })
 export type RequestFilterSearch = z.infer<typeof RequestFilterSearchSchema>
 
-export const ExploreSearchSchema = RequestFilterSearchSchema.extend({
-  measure: MeasureSchema.optional().catch(undefined),
-  by: SplitSchema.optional().catch(undefined),
+/** The number that a page about requests shows over time. Missing for how many there were. */
+export const MeasureSearchSchema = z.object({
+  measure: BreakdownMeasureSchema.optional().catch(undefined),
 })
-export type ExploreSearch = z.infer<typeof ExploreSearchSchema>
+export type MeasureSearch = z.infer<typeof MeasureSearchSchema>
 
+const RouteSortSchema = z.enum(['count', 'errorRate', 'p50', 'p95', 'p99', 'sentBytes'])
+export type RouteSorting = { sort?: z.infer<typeof RouteSortSchema>; order?: 'asc' }
+
+const RequestSortSchema = z.enum(['time', 'duration'])
+
+/** What the server needs to list requests. */
 export const RequestsSearchSchema = RequestFilterSearchSchema.extend({
-  sort: z.enum(['time', 'duration']).optional().catch(undefined),
+  sort: RequestSortSchema.optional().catch(undefined),
   order: z.literal('asc').optional().catch(undefined),
   page: z.number().int().min(1).optional().catch(undefined),
   /** The area dragged on the chart: a time range and a latency range. */
@@ -70,6 +66,20 @@ export const RequestsSearchSchema = RequestFilterSearchSchema.extend({
   max: z.number().optional().catch(undefined),
 })
 export type RequestsSearch = z.infer<typeof RequestsSearchSchema>
+
+export const TrafficSearchSchema = RequestsSearchSchema.extend({
+  ...MeasureSearchSchema.shape,
+  /** What the chart and the list are split by. Missing for one line and a list of routes. */
+  by: DimensionSchema.optional().catch(undefined),
+  /** Missing for the routes that count, or for what the page is split by. */
+  list: z.enum(['requests', 'internal', 'healthChecks']).optional().catch(undefined),
+  /** Each list sorts by its own columns, and forgets the order when another one is picked. */
+  sort: z
+    .enum([...RouteSortSchema.options, ...RequestSortSchema.options])
+    .optional()
+    .catch(undefined),
+})
+export type TrafficSearch = z.infer<typeof TrafficSearchSchema>
 
 export const LogsSearchSchema = z.object({
   q: z.string().optional().catch(undefined),
@@ -95,10 +105,13 @@ export const MetricSearchSchema = z.object({
   by: z.string().optional().catch(undefined),
 })
 
-/** The issues and errors pages. */
-export const StatusSearchSchema = z.object({
+export const IssuesSearchSchema = z.object({
+  /** Missing for the open ones */
   status: IssueStatusSchema.optional().catch(undefined),
+  kind: IssueKindSchema.optional().catch(undefined),
+  q: z.string().optional().catch(undefined),
 })
+export type IssuesSearch = z.infer<typeof IssuesSearchSchema>
 
 export const UsageSearchSchema = z.object({
   /** Missing for the current month */

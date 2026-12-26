@@ -10,6 +10,7 @@ import {
 } from '@vitthas/clickhouse'
 import {
   type Bucket,
+  type ComparedStats,
   type Dimension,
   DimensionSchema,
   type LayerTimes,
@@ -23,7 +24,7 @@ import {
   type Traffic,
 } from '@vitthas/contracts'
 import type { TimeBuckets, Window } from '@vitthas/core'
-import { slotOf } from './window'
+import { previousWindow, slotOf } from './window'
 
 const PAGE_SIZE = 25
 /** With more than this the browser gets slower and nobody can see the difference. */
@@ -34,6 +35,8 @@ type Selection = RequestFilter & {
   service?: string
   /** What the requests are split by, when they are */
   by?: Dimension
+  /** Also counts health checks. For a list that keeps them apart. */
+  healthChecks?: boolean
 }
 
 /** Where each dimension is stored */
@@ -61,6 +64,10 @@ async function workersOf({ query }: ClickHouse, projectId: string) {
   return services.filter(({ only_jobs }) => only_jobs).map(({ service }) => service)
 }
 
+/** With a part of the system selected, every call to it counts. Otherwise only the calls that enter the system do. */
+export const countsEveryCall = ({ by, ...only }: Selection) =>
+  PARTS.some((part) => part === by || only[part] !== undefined)
+
 /**
  * The requests that match the filters. The chart, the totals and the list all start here, so they always agree.
  *
@@ -71,12 +78,12 @@ async function workersOf({ query }: ClickHouse, projectId: string) {
 export async function selectRequests(
   clickhouse: ClickHouse,
   { id, healthCheckPaths }: CountedProject,
-  { status, q, by, ...only }: Selection,
+  { status, q, by, healthChecks: wanted, ...only }: Selection,
   { from, to }: Window,
 ) {
   const { route } = only
-  const healthChecks = !!route || TRACE_ID.test(q ?? '')
-  const everyCall = PARTS.some((part) => part === by || only[part] !== undefined)
+  const healthChecks = wanted || !!route || TRACE_ID.test(q ?? '')
+  const everyCall = countsEveryCall({ by, ...only })
   const jobs = !!route || by === 'route' || only.method === 'JOB'
   const workers = everyCall && !jobs ? await workersOf(clickhouse, id) : []
   return () => {
@@ -143,6 +150,24 @@ export async function statsOf(rows: Rows) {
   return toStats(row)
 }
 
+/** The numbers of the selected requests, and of the same selection in the period before. */
+export async function comparedStatsOf(
+  clickhouse: ClickHouse,
+  project: CountedProject,
+  selection: Selection,
+  window: Window,
+): Promise<ComparedStats> {
+  const earlier = previousWindow(window)
+  const [stats, before, first] = await Promise.all([
+    selectRequests(clickhouse, project, selection, window).then(statsOf),
+    selectRequests(clickhouse, project, selection, earlier).then(statsOf),
+    firstRequestAt(clickhouse, project.id),
+  ])
+  // A period from before the app was connected, or whose first part has expired, would make every number look like a rise
+  const complete = first !== null && first <= earlier.from
+  return { stats, previous: complete && before.count > 0 ? before : null }
+}
+
 /** Periods without requests need a bucket too. Otherwise the chart draws a line across the silence. */
 export function everyBucket<Row extends { slot: number }, Filled>(
   found: Row[],
@@ -177,7 +202,16 @@ const MINUTE = 60_000
 /** Null when no answer says how big it was */
 export const SENT_BYTES = rawAs<number | null, 'sent_bytes'>('sum(response_bytes)', 'sent_bytes')
 
-export async function trafficOf(rows: Rows, window: TimeBuckets): Promise<Traffic> {
+export async function trafficOf(
+  clickhouse: ClickHouse,
+  project: CountedProject,
+  selection: Selection,
+  window: TimeBuckets,
+): Promise<Traffic> {
+  const [compared, rows] = await Promise.all([
+    comparedStatsOf(clickhouse, project, selection, window),
+    selectRequests(clickhouse, project, selection, window),
+  ])
   const found = await rows()
     .select([
       slot(window),
@@ -192,6 +226,7 @@ export async function trafficOf(rows: Rows, window: TimeBuckets): Promise<Traffi
     .groupBy('slot')
     .execute()
   return {
+    ...compared,
     minutes: (window.to - window.from) / MINUTE,
     bucketMs: window.bucketMs,
     buckets: everyBucket(found, window, (row) => ({

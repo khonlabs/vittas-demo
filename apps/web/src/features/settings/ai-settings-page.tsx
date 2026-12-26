@@ -79,7 +79,7 @@ function Connected({ organizationId, setting: { provider, model, baseUrl } }: Co
     onError: (error) => toast.error(error.message),
   })
   return (
-    <div className="flex flex-wrap items-center justify-between gap-4 border bg-card p-5">
+    <div className="flex flex-wrap items-center justify-between gap-4 border-y px-3 py-4">
       <div className="min-w-0">
         <p className="flex flex-wrap items-center gap-x-3 gap-y-1 font-semibold">
           {AI_PROVIDERS[provider].label} <ToneBadge tone="good">Connected</ToneBadge>
@@ -135,7 +135,7 @@ function Connect({ organizationId, connected }: ConnectProps) {
       note="We make one real call before saving. The key is stored encrypted and never shown again."
     >
       <form.AppForm>
-        <form.FormBody error={save.error} className="space-y-5">
+        <form.FormBody error={save.error} className="max-w-xl space-y-5">
           <form.AppField name="provider">
             {(field) => (
               <field.SelectField

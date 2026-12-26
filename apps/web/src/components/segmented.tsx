@@ -5,14 +5,14 @@ import { ToggleGroup, ToggleGroupItem } from '~/components/ui/toggle-group'
 const LOOKS = {
   /** For a filter or a setting, next to other controls. */
   buttons: {
-    group: 'h-9 border bg-muted p-0.5',
-    item: 'h-full px-3! aria-pressed:font-medium',
+    group: 'h-8 border bg-muted p-0.5',
+    item: 'h-full px-2.5! aria-pressed:font-medium',
     marker: 'inset-0 bg-card ring-1 ring-border dark:bg-border',
   },
   /** For what the list below shows. The line runs as wide as the list. */
   tabs: {
-    group: 'h-10 w-full gap-1 border-b',
-    item: 'h-10 flex-none! px-3! hover:text-foreground! aria-pressed:font-medium',
+    group: 'h-10 w-full gap-6 border-b',
+    item: 'h-10 flex-none! px-0! text-sm! hover:text-foreground! aria-pressed:font-medium',
     marker: 'inset-x-0 -bottom-px h-0.5 bg-primary',
   },
 }

@@ -123,5 +123,5 @@ function BlockContent({ route, label, bytes: size, width, height }: BlockContent
 }
 
 /** Tints of the colors of requests and jobs, light enough for text on top. */
-const REQUEST_FILL = 'color-mix(in oklab, var(--u-request) 12%, var(--card))'
-const JOB_FILL = 'color-mix(in oklab, var(--u-job) 20%, var(--card))'
+const REQUEST_FILL = 'color-mix(in oklab, var(--u-request) 12%, var(--surface))'
+const JOB_FILL = 'color-mix(in oklab, var(--u-job) 20%, var(--surface))'

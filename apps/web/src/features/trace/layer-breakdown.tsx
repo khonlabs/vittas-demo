@@ -20,7 +20,7 @@ export function LayerBreakdown({ layers, active, focus, onFocus }: LayerBreakdow
   const parts = presentSlices(layers, useAdvanced())
   const toggle = (id: string) => onFocus(focus === id ? undefined : id)
   return (
-    <section aria-label="Where the time goes" className="mb-8">
+    <section aria-label="Where the time goes" className="mb-10">
       <h2 className="text-base leading-snug font-semibold">Where the time goes</h2>
       <p className="mb-3 text-xs text-muted-foreground">
         {active ? 'Click a part to highlight its steps.' : 'This comes from the framework adapter.'}

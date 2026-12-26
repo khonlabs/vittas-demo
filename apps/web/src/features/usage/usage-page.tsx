@@ -20,7 +20,7 @@ import { Sources } from './sources'
 import { Summary } from './summary'
 import { mergeKinds, totalOf } from './totals'
 
-const pageRoute = getRouteApi('/_app/usage')
+const pageRoute = getRouteApi('/_app/settings/usage')
 
 /** How much an organization stores in a month, what it consists of and where it comes from. */
 export function UsagePage() {
@@ -130,7 +130,7 @@ function NothingStored({ organization }: { organization: Organization }) {
       action={
         canEdit && (
           <Link
-            to={connects ? '/connect' : '/projects/new'}
+            to={connects ? '/settings/connect' : '/projects/new'}
             className={buttonVariants({ size: 'lg', className: 'px-4' })}
           >
             {connects ? 'Connect an app' : 'Create project'}

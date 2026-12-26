@@ -34,10 +34,10 @@ export function NextSteps() {
         </Button>
       }
     >
-      <ul className="grid gap-3 md:grid-cols-[repeat(auto-fit,minmax(0,1fr))]">
+      <ul className="grid border-y max-md:divide-y md:auto-cols-fr md:grid-flow-col md:divide-x">
         {oneVersion && (
           <StepLink
-            to="/connect"
+            to="/settings/connect"
             icon={DeployIcon}
             title="Compare your next deploy"
             note="The Vitthas SDK notices new code by itself. With standard OpenTelemetry, set the version as the Connect page says."
@@ -67,8 +67,8 @@ export function NextSteps() {
 type StepProps = Omit<ComponentProps<'a'>, 'title'> & { icon: Icon; title: string; note: string }
 
 const StepLink = createLink(({ icon: Icon, title, note, ...props }: StepProps) => (
-  <li className="relative flex gap-3 border bg-card p-4 transition-colors hover:bg-muted/60">
-    <Icon className="mt-0.5 size-5 text-primary" />
+  <li className="list-row flex gap-3 md:p-4">
+    <Icon className="mt-0.5 size-5 shrink-0 text-foreground" />
     <div className="min-w-0">
       <a {...props} className="row-link font-medium">
         {title}

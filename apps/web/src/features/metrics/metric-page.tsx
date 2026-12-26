@@ -3,7 +3,7 @@ import { getRouteApi } from '@tanstack/react-router'
 import type { MetricDetail } from '@vitthas/contracts'
 import { Key } from '~/components/charts/key'
 import { LineChart } from '~/components/charts/line-chart'
-import { List, PageHeader, Panel, Section } from '~/components/page'
+import { BackLink, List, PageHeader, Section } from '~/components/page'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { MetricsIcon } from '~/icons'
@@ -29,7 +29,8 @@ export function MetricPage() {
   return (
     <>
       <PageHeader
-        title={<span className="font-mono">{title}</span>}
+        back={<BackLink to="/metrics">Metrics</BackLink>}
+        title={title}
         note={[data.description, title !== metric && metric].filter(Boolean).join('. ')}
         actions={<SplitBy {...data} />}
       />
@@ -64,7 +65,7 @@ function SplitBy({ by, dimensions }: Pick<MetricDetail, 'by' | 'dimensions'>) {
           })
         }
       >
-        <SelectTrigger aria-labelledby="split-by" className="h-9! min-w-36 bg-card">
+        <SelectTrigger aria-labelledby="split-by" className="h-9! min-w-36">
           <SelectValue>{dimensionLabel}</SelectValue>
         </SelectTrigger>
         <SelectContent align="end" alignItemWithTrigger={false}>
@@ -89,7 +90,7 @@ function Lines({ metric }: { metric: MetricDetail }) {
   }))
   return (
     <>
-      <Panel className="p-4">
+      <div>
         <p className="text-xs text-muted-foreground">
           {showsPercentiles(metric) ? 'Percentiles' : `The ${VALUE_LABELS[metric.kind]}`} of every{' '}
           {minutes(metric.bucketMs / MIN).replace(/^1 /, '')}
@@ -102,9 +103,9 @@ function Lines({ metric }: { metric: MetricDetail }) {
           deploys={metric.deploys}
           label={`${metricTitle(metric.name)} over time`}
         />
-      </Panel>
+      </div>
       <Section
-        className="mt-8"
+        className="mt-section"
         title="In this period"
         note={
           metric.hidden > 0 &&
@@ -113,7 +114,7 @@ function Lines({ metric }: { metric: MetricDetail }) {
       >
         <List>
           {lines.map(({ name, color, value }) => (
-            <li key={name} className="flex items-center justify-between gap-4 px-4 py-2.5 tabular-nums">
+            <li key={name} className="list-row flex items-center justify-between gap-4 tabular-nums">
               <Key color={color}>
                 <span className="break-all">{name || metricTitle(metric.name)}</span>
               </Key>

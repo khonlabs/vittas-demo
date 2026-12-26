@@ -8,9 +8,9 @@ import { useAdvanced } from '~/lib/view'
 
 /** The measurements that made the system report an issue, in the order they should be read */
 export const EvidenceList = ({ evidence }: { evidence: Evidence[] }) => (
-  <ol className="space-y-3">
+  <ol className="divide-y border-y [section>header+&]:border-t-0">
     {evidence.map((item) => (
-      <li key={item.id} className="border bg-card p-4">
+      <li key={item.id} className="px-3 py-4">
         <EvidenceItem item={item} />
       </li>
     ))}

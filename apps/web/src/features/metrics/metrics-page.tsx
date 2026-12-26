@@ -3,7 +3,7 @@ import { getRouteApi, Link } from '@tanstack/react-router'
 import type { MetricSummary } from '@vitthas/contracts'
 import { SparkLine } from '~/components/charts/spark'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
-import { PageHeader, Panel, TextLink } from '~/components/page'
+import { PageHeader, TextLink } from '~/components/page'
 import { SearchInput } from '~/components/search-input'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { MetricsIcon } from '~/icons'
@@ -91,7 +91,7 @@ export function MetricsPage() {
     <>
       <PageHeader
         title="Metrics"
-        note="Numbers that your apps measure about themselves, such as how much memory they hold or how many orders they created."
+        note="Numbers that your apps measure about themselves, such as the memory they use or the orders they created."
         actions={
           <SearchInput
             label="Filter metrics"
@@ -106,15 +106,13 @@ export function MetricsPage() {
       />
       {table.getRowModel().rows.length > 0 ? (
         <Stale active={isPlaceholderData}>
-          <Panel>
-            <DataTable table={table} label="Metrics" />
-          </Panel>
+          <DataTable table={table} label="Metrics" />
         </Stale>
       ) : (
         <EmptyState
           picture={MetricsIcon}
           title={q ? 'No metrics match this filter' : 'No metrics in this period'}
-          action={!q && canEdit && <TextLink to="/connect">See how to connect an app</TextLink>}
+          action={!q && canEdit && <TextLink to="/settings/connect">See how to connect an app</TextLink>}
         >
           {!q &&
             'Apps send their first metrics after half a minute, with version 0.5.0 of the SDK or a newer one.'}

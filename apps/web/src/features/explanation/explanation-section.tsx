@@ -20,7 +20,7 @@ type Attempt = NonNullable<ExplanationState['attempt']>
 type Ai = NonNullable<ExplanationState['ai']>
 
 /** The cause that the AI concluded from the evidence. The same on the issue page and the error page. */
-export function ExplanationSection({ issueId, className }: { issueId: string; className?: string }) {
+export function ExplanationSection({ issueId }: { issueId: string }) {
   const { project } = useScope()
   const canEdit = useCanEdit()
   const query = useQuery(queries.explanation(project, issueId))
@@ -33,13 +33,13 @@ export function ExplanationSection({ issueId, className }: { issueId: string; cl
   if (query.isPending) return null
   if (query.isError && !query.data)
     return (
-      <Section title="AI explanation" className={className}>
+      <Section title="AI explanation">
         <SectionError query={query} />
       </Section>
     )
 
   const { ai, explanation, attempt } = query.data
-  if (!ai && !explanation) return canEdit && <NotConnected className={className} />
+  if (!ai && !explanation) return canEdit && <NotConnected />
   // Members only read explanations that someone else asked for
   if (!canEdit && !explanation && !attempt) return null
   const waiting = attempt?.status === 'pending'
@@ -58,7 +58,7 @@ export function ExplanationSection({ issueId, className }: { issueId: string; cl
     )
 
   return (
-    <Section title="AI explanation" className={className} actions={explanation && ask('Explain again')}>
+    <Section title="AI explanation" actions={explanation && ask('Explain again')}>
       <Panel>
         <div role="status">
           {attempt?.status === 'pending' && <Waiting attempt={attempt} now={query.dataUpdatedAt} />}
@@ -81,8 +81,8 @@ export function ExplanationSection({ issueId, className }: { issueId: string; cl
 }
 
 /** Everything else works without it, so only the people who can connect it are told */
-const NotConnected = ({ className }: { className?: string }) => (
-  <p className={className}>
+const NotConnected = () => (
+  <p>
     <AiIcon className="mr-2 inline-block align-[-3px]" />
     <span className="text-muted-foreground">AI can summarize the cause from the evidence.</span>{' '}
     <TextLink to="/settings/ai">Connect AI</TextLink>

@@ -10,15 +10,13 @@ import {
 } from '@vitthas/contracts'
 import { refreshMs } from '@vitthas/core/time-range'
 import {
-  type ExploreSearch,
-  ExploreSearchSchema,
   type LogsSearch,
   LogsSearchSchema,
   type RequestsSearch,
   RequestsSearchSchema,
   type Scope,
 } from '~/lib/search'
-import { api } from './api'
+import { api, type Breakdown } from './api'
 
 /** Keeps showing the current data when a filter changes, but never data from another project or organization */
 const keepWithin = (owner: string) => ({
@@ -105,10 +103,10 @@ export const queries = {
       ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
-  traffic: (scope: Scope) =>
+  traffic: (scope: Scope, filter: RequestFilter = {}) =>
     queryOptions({
-      queryKey: ['traffic', scope.project, scope],
-      queryFn: () => api.traffic(scope),
+      queryKey: ['traffic', scope.project, scope, filterOf(filter)],
+      queryFn: () => api.traffic(scope, filterOf(filter)),
       ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
@@ -119,10 +117,10 @@ export const queries = {
       ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
-  routes: (scope: Scope) =>
+  routes: (scope: Scope, filter: RequestFilter = {}) =>
     queryOptions({
-      queryKey: ['routes', scope.project, scope],
-      queryFn: () => api.routes(scope),
+      queryKey: ['routes', scope.project, scope, filterOf(filter)],
+      queryFn: () => api.routes(scope, filterOf(filter)),
       ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
@@ -133,11 +131,11 @@ export const queries = {
       ...keepUp(range),
       ...keepWithin(project),
     }),
-  explore: (scope: Scope, params: ExploreSearch) => {
-    const search = ExploreSearchSchema.parse(params)
+  breakdown: (scope: Scope, { by, measure, filter }: Breakdown) => {
+    const breakdown = { by, measure, filter: filterOf(filter) }
     return queryOptions({
-      queryKey: ['explore', scope.project, scope, search],
-      queryFn: () => api.explore(scope, search),
+      queryKey: ['breakdown', scope.project, scope, breakdown],
+      queryFn: () => api.breakdown(scope, breakdown),
       ...keepUp(scope.range),
       ...keepWithin(scope.project),
     })

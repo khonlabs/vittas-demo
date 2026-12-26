@@ -69,12 +69,12 @@ type DataTableProps<Row extends RowData> = {
 
 export function DataTable<Row extends RowData>({ table, label, height }: DataTableProps<Row>) {
   return (
-    <div className="overflow-auto" style={{ height }}>
+    <div className="overflow-auto border-b" style={{ height }}>
       <Table
         aria-label={label}
-        className="tabular-nums [&_:is(td,th):first-child]:pl-4 [&_:is(td,th):last-child]:pr-4"
+        className="tabular-nums [&_:is(td,th):first-child]:pl-3 [&_:is(td,th):last-child]:pr-3"
       >
-        <TableHeader className="sticky top-0 z-10 bg-card">
+        <TableHeader className="sticky top-0 z-10 bg-(--surface)">
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id} className="hover:bg-transparent">
               {group.headers.map((header) => {

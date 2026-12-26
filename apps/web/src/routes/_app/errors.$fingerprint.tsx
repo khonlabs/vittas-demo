@@ -1,10 +1,9 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { ErrorPage } from '~/features/errors/error-page'
+import { ErrorPage } from '~/features/issues/error-page'
 import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'
 
 export const Route = createFileRoute('/_app/errors/$fingerprint')({
-  staticData: { crumb: 'Error' },
   loaderDeps: ({ search }) => ({ project: scopeOf(search).project }),
   loader: async ({ context, params, deps }) => {
     const { group, issueId } = await context.queryClient.ensureQueryData(

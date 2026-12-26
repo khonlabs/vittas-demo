@@ -8,63 +8,49 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu'
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '~/components/ui/sidebar'
 import { useSignOut } from '~/hooks/use-sign-out'
-import { AccountIcon, MoreIcon, SignOutIcon } from '~/icons'
+import { AccountIcon, SignOutIcon } from '~/icons'
 import { useCurrentUser } from '~/lib/session'
 import { type Theme, useUi } from '~/stores/ui'
 import { THEMES } from './themes'
 
 export function AccountMenu() {
-  const user = useCurrentUser()
-  const { setOpenMobile } = useSidebar()
+  const { name, email } = useCurrentUser()
   const signOut = useSignOut()
   const theme = useUi((s) => s.theme)
   const setTheme = useUi((s) => s.setTheme)
   return (
-    <SidebarMenu>
-      <SidebarMenuItem>
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={<SidebarMenuButton size="lg" aria-label={`Account and theme: ${user.name}`} />}
-          >
-            <span
-              aria-hidden
-              className="grid size-7 shrink-0 place-items-center border bg-accent text-xs font-semibold"
-            >
-              {user.name[0]}
-            </span>
-            <span className="grid min-w-0 flex-1 leading-tight group-data-[collapsible=icon]:hidden">
-              <span className="truncate font-medium">{user.name}</span>
-              <span className="truncate text-xs text-muted-foreground">{user.email}</span>
-            </span>
-            <MoreIcon className="text-muted-foreground group-data-[collapsible=icon]:hidden" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent side="top" align="start" className="min-w-60">
-            <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as Theme)}>
-              {THEMES.map(({ value, label, Icon }) => (
-                <DropdownMenuRadioItem key={value} value={value} className="h-10 gap-3">
-                  <Icon /> {label} theme
-                </DropdownMenuRadioItem>
-              ))}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuSeparator />
-            <DropdownMenuItem
-              className="h-10 gap-3"
-              render={<Link to="/settings/account" onClick={() => setOpenMobile(false)} />}
-            >
-              <AccountIcon /> My account
-            </DropdownMenuItem>
-            <DropdownMenuItem
-              className="h-10 gap-3"
-              disabled={signOut.isPending}
-              onClick={() => signOut.mutate()}
-            >
-              <SignOutIcon /> Sign out
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
-    </SidebarMenu>
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        aria-label={`Account and theme: ${name}`}
+        className="grid size-8 shrink-0 place-items-center border bg-accent text-xs font-semibold outline-none hover:border-input focus-visible:ring-2 focus-visible:ring-ring aria-expanded:border-input"
+      >
+        <span aria-hidden>{name[0]}</span>
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="w-60">
+        <div className="border-b px-3 py-2.5 text-xs leading-snug">
+          <p className="truncate font-medium">{name}</p>
+          <p className="truncate text-muted-foreground">{email}</p>
+        </div>
+        <DropdownMenuRadioGroup value={theme} onValueChange={(next: Theme) => setTheme(next)}>
+          {THEMES.map(({ value, label, Icon }) => (
+            <DropdownMenuRadioItem key={value} value={value} className="h-9 gap-3 pl-3">
+              <Icon /> {label} theme
+            </DropdownMenuRadioItem>
+          ))}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem className="h-9 gap-3 pl-3" render={<Link to="/settings/account" />}>
+          <AccountIcon /> My account
+        </DropdownMenuItem>
+        <DropdownMenuItem
+          className="h-9 gap-3 pl-3"
+          disabled={signOut.isPending}
+          onClick={() => signOut.mutate()}
+        >
+          <SignOutIcon /> Sign out
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }

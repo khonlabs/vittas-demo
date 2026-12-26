@@ -1,22 +1,26 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { type Deploy, type Issue, type IssueStatus, IssueStatusSchema } from '@vitthas/contracts'
-import { Ago } from '~/components/ago'
-import { ServiceTag } from '~/components/badges'
-import { IssueImpact } from '~/components/issue-impact'
-import { IssueLink, KindIcon } from '~/components/issue-link'
-import { List, PageHeader, TextLink } from '~/components/page'
+import {
+  type Issue,
+  type IssueKind,
+  IssueKindSchema,
+  type IssueStatus,
+  IssueStatusSchema,
+} from '@vitthas/contracts'
+import { IssueGroups } from '~/components/issue-list'
+import { PageHeader } from '~/components/page'
+import { SearchInput } from '~/components/search-input'
 import { Segmented } from '~/components/segmented'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
-import { StatusToggle } from '~/components/status-actions'
-import { count, dateTime } from '~/lib/format'
+import { Button } from '~/components/ui/button'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { NoMatchIcon } from '~/icons'
+import { count } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
 import { STATUS_ICON, STATUS_LABEL } from '~/lib/issue-status'
 import { queries } from '~/lib/queries'
-import { useCanEdit, useScope } from '~/lib/scope'
-import { useAdvanced } from '~/lib/view'
-import { causeOf } from './cause'
-import { useIssueStatus } from './use-issue-status'
+import { useScope } from '~/lib/scope'
+import type { IssuesSearch } from '~/lib/search'
 
 const pageRoute = getRouteApi('/_app/issues/')
 
@@ -29,121 +33,105 @@ const EMPTY: Record<IssueStatus, { title: string; note?: string }> = {
   ignored: { title: 'No ignored issues' },
 }
 
+const matches = ({ kind, q = '' }: IssuesSearch) => {
+  const text = q.trim().toLowerCase()
+  return (issue: Issue) =>
+    (!kind || issue.kind === kind) &&
+    // The message of an error is in its evidence
+    `${issue.title} ${issue.service} ${JSON.stringify(issue.evidence)}`.toLowerCase().includes(text)
+}
+
+/** Everything Vitthas found on its own, the newest cause first. */
 export function IssuesPage() {
   const { project, service } = useScope()
-  const { status = 'open' } = pageRoute.useSearch()
+  const search = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
   const { data, isPlaceholderData } = useQuery(queries.issues(project, service))
   if (!data) return <PageSkeleton />
 
-  const byStatus = Object.groupBy(data, (issue) => issue.status)
-  const open = byStatus.open ?? []
-  const shown = byStatus[status] ?? []
+  const { status = 'open', kind, q } = search
+  const update = (patch: IssuesSearch) =>
+    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false })
+  const open = data.filter((issue) => issue.status === 'open')
   const fromDeploy = open.filter((issue) => issue.suspectDeploy).length
+  const found = Object.groupBy(data.filter(matches(search)), (issue) => issue.status)
+  const shown = found[status] ?? []
+  const filtered = kind !== undefined || Boolean(q?.trim())
   return (
     <>
       <PageHeader
-        title={
-          open.length
-            ? `${count(open.length, 'open issue')}${fromDeploy ? `, ${fromDeploy} started after a deploy` : ''}`
-            : EMPTY.open.title
-        }
-        note="Everything Vitthas found on its own, grouped by the deploy that probably caused it."
+        title={open.length ? count(open.length, 'open issue') : EMPTY.open.title}
+        note={fromDeploy > 0 && `${fromDeploy} of them started after a deploy.`}
       />
+      <div className="mb-4 flex flex-wrap items-center gap-2">
+        <SearchInput
+          label="Search issues"
+          placeholder="Title, message or service"
+          className="w-full sm:w-72"
+          value={q ?? ''}
+          onChange={(next) => update({ q: next || undefined })}
+        />
+        <KindSelect value={kind} onChange={(next) => update({ kind: next })} />
+      </div>
       <Segmented
         label="Status"
         look="tabs"
         value={status}
-        onChange={(next) =>
-          navigate({
-            search: (prev) => ({ ...prev, status: next === 'open' ? undefined : next }),
-            replace: true,
-            resetScroll: false,
-          })
-        }
+        onChange={(next) => update({ status: next === 'open' ? undefined : next })}
         options={IssueStatusSchema.options.map((value) => ({
           value,
-          label: `${STATUS_LABEL[value]} ${byStatus[value]?.length ?? 0}`,
+          label: (
+            <>
+              {STATUS_LABEL[value]}{' '}
+              <span className="ml-1 text-xs text-muted-foreground tabular-nums">
+                {found[value]?.length ?? 0}
+              </span>
+            </>
+          ),
         }))}
       />
-      <Stale active={isPlaceholderData} className="mt-6 space-y-section">
-        {shown.length === 0 ? (
+      <Stale active={isPlaceholderData} className="mt-6">
+        {shown.length > 0 ? (
+          <IssueGroups issues={shown} />
+        ) : filtered ? (
+          <EmptyState
+            picture={NoMatchIcon}
+            title="No issues match"
+            action={
+              <Button variant="outline" onClick={() => update({ kind: undefined, q: undefined })}>
+                Clear filters
+              </Button>
+            }
+          />
+        ) : (
           <EmptyState picture={status === 'open' ? 'ok' : STATUS_ICON[status]} title={EMPTY[status].title}>
             {EMPTY[status].note}
           </EmptyState>
-        ) : (
-          groupsOf(shown).map(({ deploy, issues }) => (
-            <section key={deploy?.id ?? 'none'}>
-              <GroupHeading deploy={deploy} />
-              <List>
-                {issues.map((issue) => (
-                  <li
-                    key={issue.id}
-                    className="relative flex items-start gap-x-3 bg-card px-4 py-3 transition-colors hover:bg-muted"
-                  >
-                    <Row issue={issue} />
-                  </li>
-                ))}
-              </List>
-            </section>
-          ))
         )}
       </Stale>
     </>
   )
 }
 
-type Group = { deploy: Deploy | null; issues: Issue[] }
+type KindSelectProps = { value?: IssueKind; onChange: (kind: IssueKind | undefined) => void }
 
-/** The latest deploy comes first. Issues without a deploy come last. */
-const groupsOf = (issues: Issue[]): Group[] =>
-  [...Map.groupBy(issues, (issue) => issue.suspectDeploy?.id).values()]
-    .map((members) => ({ deploy: members[0]?.suspectDeploy ?? null, issues: members }))
-    .sort((a, b) => (b.deploy?.ts ?? 0) - (a.deploy?.ts ?? 0))
-
-function GroupHeading({ deploy }: { deploy: Deploy | null }) {
-  if (!deploy) return <h2 className="mb-4 text-base leading-snug font-semibold">Not started by a deploy</h2>
-  return (
-    <div className="mb-4">
-      <h2 className="text-base leading-snug font-semibold">
-        After{' '}
-        <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }} className="font-semibold">
-          {deploy.service} {deploy.version}
-        </TextLink>
-      </h2>
-      <p className="mt-1 text-xs break-words text-muted-foreground">
-        {dateTime(deploy.ts)} {deploy.message}
-      </p>
-    </div>
-  )
-}
-
-function Row({ issue }: { issue: Issue }) {
-  const setStatus = useIssueStatus()
-  const canEdit = useCanEdit()
-  const advanced = useAdvanced()
-  return (
-    <>
-      <KindIcon issue={issue} />
-      <div className="min-w-0 flex-1">
-        <IssueLink issue={issue} className="line-clamp-2 font-medium break-words" />
-        <p className="truncate font-mono text-xs">{causeOf(issue, advanced)}</p>
-        <p className="text-xs text-muted-foreground">
-          {KINDS[issue.kind].label} in <ServiceTag service={issue.service} />, last seen{' '}
-          <Ago ts={issue.lastSeen} />
-          {issue.reopenedAt && issue.status === 'open' && ', came back after it was resolved'}
-        </p>
-      </div>
-      <IssueImpact issue={issue} trend />
-      {canEdit && (
-        <div className="relative w-24 shrink-0 text-right max-md:hidden">
-          <StatusToggle
-            status={issue.status}
-            name={issue.title}
-            onChange={(status) => setStatus(issue, status)}
-          />
-        </div>
-      )}
-    </>
-  )
-}
+const KindSelect = ({ value, onChange }: KindSelectProps) => (
+  <Select value={value ?? null} onValueChange={(next) => onChange(next ?? undefined)}>
+    <SelectTrigger aria-label="Kind" className="h-8!">
+      <SelectValue>{value ? KINDS[value].label : 'All kinds'}</SelectValue>
+    </SelectTrigger>
+    <SelectContent align="start" alignItemWithTrigger={false}>
+      <SelectItem value={null} className="h-9">
+        All kinds
+      </SelectItem>
+      {IssueKindSchema.options.map((kind) => {
+        const { label, Icon } = KINDS[kind]
+        return (
+          <SelectItem key={kind} value={kind} className="h-9">
+            <Icon className="text-muted-foreground" /> {label}
+          </SelectItem>
+        )
+      })}
+    </SelectContent>
+  </Select>
+)

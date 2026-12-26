@@ -5,7 +5,6 @@ import { scopeOf } from '~/lib/scope'
 import { TraceSearchSchema } from '~/lib/search'
 
 export const Route = createFileRoute('/_app/traces/$traceId')({
-  staticData: { crumb: 'Trace' },
   validateSearch: TraceSearchSchema,
   loaderDeps: ({ search }) => ({ project: scopeOf(search).project }),
   loader: ({ context: { queryClient }, params: { traceId }, deps: { project } }) => {

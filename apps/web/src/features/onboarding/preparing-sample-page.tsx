@@ -43,11 +43,11 @@ export function PreparingSamplePage() {
         title="Preparing the sample store"
         note="Vitthas is loading 24 hours of traces. This takes about 15 seconds."
       />
-      <div className="border bg-card">
+      <div className="border">
         <div className="dot-grid border-b py-8">
           <Scene name="building" className="mx-auto h-24 w-63" />
         </div>
-        <p role="status" className="p-5">
+        <p role="status" className="px-4 py-3">
           {isError ? "Can't reach the server. Trying again." : 'This page moves on when the data is ready.'}
         </p>
       </div>

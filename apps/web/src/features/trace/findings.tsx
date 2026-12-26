@@ -27,7 +27,7 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
   const ranIn = nPlusOne?.job ? 'job' : 'request'
   if (!thrower && !nPlusOne && !bottleneck && !deploy) return null
   return (
-    <ul className="mb-8 grid gap-3 lg:auto-cols-fr lg:grid-flow-col">
+    <ul className="mb-10 grid border-y max-lg:divide-y lg:auto-cols-fr lg:grid-flow-col lg:divide-x">
       {thrower?.error && (
         <Finding icon={IssueIcon} tone="text-critical-ink bg-critical-soft" title={thrower.error.type}>
           <p>
@@ -121,7 +121,7 @@ type FindingProps = { icon: Icon; tone: string; title: string; children: ReactNo
 
 function Finding({ icon: Icon, tone, title, children }: FindingProps) {
   return (
-    <li className="flex min-w-0 gap-3 border bg-card p-4">
+    <li className="flex min-w-0 gap-3 px-3 py-4 lg:px-4">
       <span className={`grid size-8 shrink-0 place-items-center ${tone}`}>
         <Icon />
       </span>

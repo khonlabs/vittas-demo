@@ -1,8 +1,8 @@
 import type { ServiceUsage, Used, UsedByKind } from '@vitthas/contracts'
 import { createAppColumnHelper, DataTable, sortingInUrl, useAppTable } from '~/components/data-table'
-import { Panel, Section } from '~/components/page'
+import { Section } from '~/components/page'
+import { Ratio } from '~/components/ratio'
 import { Segmented } from '~/components/segmented'
-import { Share } from '~/components/share'
 import { bytes, int } from '~/lib/format'
 import { useOrganization, useProjectsIn } from '~/lib/scope'
 import type { UsageSearch } from '~/lib/search'
@@ -52,7 +52,7 @@ const COLUMNS = column.columns([
     header: 'Share',
     enableSorting: false,
     meta: { align: 'right', className: 'md:w-56' },
-    cell: (cell) => <Share ratio={cell.getValue()} />,
+    cell: (cell) => <Ratio ratio={cell.getValue()} />,
   }),
 ])
 
@@ -110,13 +110,11 @@ export function Sources({ services, total, search, onChange }: SourcesProps) {
         )
       }
     >
-      <Panel>
-        <DataTable
-          table={table}
-          label={byProject ? 'Projects' : 'Services'}
-          height={sources.length > ROWS_WITHOUT_SCROLL ? TABLE_HEIGHT : undefined}
-        />
-      </Panel>
+      <DataTable
+        table={table}
+        label={byProject ? 'Projects' : 'Services'}
+        height={sources.length > ROWS_WITHOUT_SCROLL ? TABLE_HEIGHT : undefined}
+      />
     </Section>
   )
 }

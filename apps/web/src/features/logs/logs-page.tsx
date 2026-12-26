@@ -5,7 +5,7 @@ import type { LogLevel } from '@vitthas/semantics'
 import { CountChart, type Part } from '~/components/charts/count-chart'
 import { Key } from '~/components/charts/key'
 import { LogList } from '~/components/log-list'
-import { PageHeader, Panel, TextLink } from '~/components/page'
+import { PageHeader, TextLink } from '~/components/page'
 import { Pages } from '~/components/pages'
 import { SearchInput } from '~/components/search-input'
 import { Segmented } from '~/components/segmented'
@@ -64,11 +64,8 @@ export function LogsPage() {
   const clear = { q: undefined, level: undefined, from: undefined, to: undefined }
   return (
     <>
-      <PageHeader
-        title="Logs"
-        note="What your apps wrote, with the newest first. A line written during a request leads to that request."
-      />
-      <Panel className="p-4">
+      <PageHeader title="Logs" note="What your apps wrote, the newest first." />
+      <div>
         <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {PARTS.map(({ label, color }) => (
             <Key key={label} color={color}>
@@ -86,7 +83,7 @@ export function LogsPage() {
           onSelect={update}
           height={170}
         />
-      </Panel>
+      </div>
       <div className="mt-8 mb-4 flex flex-wrap items-center gap-2">
         <SearchInput
           label="Search logs"
@@ -146,7 +143,7 @@ export function LogsPage() {
         <EmptyState
           picture={LogsIcon}
           title="No logs in this period"
-          action={canEdit && <TextLink to="/connect">See how to connect an app</TextLink>}
+          action={canEdit && <TextLink to="/settings/connect">See how to connect an app</TextLink>}
         >
           Try a longer time range. Apps send their logs with version 0.5.0 of the SDK or a newer one.
         </EmptyState>

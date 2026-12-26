@@ -3,7 +3,6 @@ import type { TraceSummary } from '@vitthas/contracts'
 import { RouteName, StatusCode, statusLabel } from '~/components/badges'
 import { createAppColumnHelper, DataTable, type sortingInUrl, useAppTable } from '~/components/data-table'
 import { LayerBar, MostTime } from '~/components/layers'
-import { Panel } from '~/components/page'
 import { dateTimeSec, ms } from '~/lib/format'
 import { useView } from '~/lib/view'
 
@@ -103,9 +102,5 @@ export function TraceTable({ label, traces, hideRoute, sorting }: TraceTableProp
     state: { sorting: sorting?.sorting ?? [] },
     onSortingChange: sorting?.onSortingChange,
   })
-  return (
-    <Panel>
-      <DataTable table={table} label={label} />
-    </Panel>
-  )
+  return <DataTable table={table} label={label} />
 }

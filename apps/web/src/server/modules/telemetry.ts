@@ -1,6 +1,6 @@
 import {
-  ExploreQuerySchema,
-  ExploreSchema,
+  BreakdownQuerySchema,
+  BreakdownSchema,
   OverviewSchema,
   PointsSchema,
   RequestsPageSchema,
@@ -21,8 +21,8 @@ import { z } from 'zod'
 import type { Context } from '../context'
 import { NotFoundError } from '../errors'
 import { guards } from '../guards'
+import { breakdownOf } from '../queries/breakdown'
 import { deploysDuring } from '../queries/deploys'
-import { exploreOf } from '../queries/explore'
 import { overviewOf } from '../queries/overview'
 import { bucketsOf, pageOf, pointsOf, selectRequests, timeSpentOf, trafficOf } from '../queries/requests'
 import { listRoutes, routeDetailOf } from '../queries/routes'
@@ -64,11 +64,9 @@ export const telemetry = (context: Context) => {
     )
     .get(
       '/traffic',
-      { project: true, query: ScopeQuerySchema, response: TrafficSchema },
-      async ({ project, query }) => {
-        const window = windowOf(query.range)
-        return trafficOf(await selectRequests(clickhouse, project, query, window), window)
-      },
+      { project: true, query: TimelineQuerySchema, response: TrafficSchema },
+      ({ project, query: { range, ...selection } }) =>
+        trafficOf(clickhouse, project, selection, windowOf(range)),
     )
     .get(
       '/time-spent',
@@ -79,9 +77,9 @@ export const telemetry = (context: Context) => {
       },
     )
     .get(
-      '/explore',
-      { project: true, query: ExploreQuerySchema, response: ExploreSchema },
-      ({ project, query }) => exploreOf(context, project, query),
+      '/breakdown',
+      { project: true, query: BreakdownQuerySchema, response: BreakdownSchema },
+      ({ project, query }) => breakdownOf(context, project, query),
     )
     .get(
       '/requests',
@@ -93,7 +91,7 @@ export const telemetry = (context: Context) => {
     )
     .get(
       '/routes',
-      { project: true, query: ScopeQuerySchema, response: z.array(RouteStatsSchema) },
+      { project: true, query: TimelineQuerySchema, response: z.array(RouteStatsSchema) },
       ({ project, query }) => listRoutes(clickhouse, project, query),
     )
     .get(

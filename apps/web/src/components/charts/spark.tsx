@@ -1,4 +1,5 @@
-import { linePath } from '~/lib/scale'
+import { cn } from 'cn'
+import { areaPath, linePath, type Point } from '~/lib/scale'
 
 type SparkLineProps = { values: (number | null)[]; label: string; width?: number; height?: number }
 
@@ -22,6 +23,36 @@ export function SparkLine({ values, label, width = 96, height = 28 }: SparkLineP
   )
 }
 
+type SparkAreaProps = { values: (number | null)[]; label: string; color: string; className?: string }
+
+/** The shape of a number over time, as wide as its place. For next to the number itself, which says how much. */
+export function SparkArea({ values, label, color, className }: SparkAreaProps) {
+  const max = Math.max(0, ...values.map((v) => v ?? 0)) || 1
+  const points = values.map((v, i): Point | null =>
+    v === null ? null : [(i / Math.max(1, values.length - 1)) * 100, 39 - (v / max) * 37],
+  )
+  return (
+    <svg
+      viewBox="0 0 100 40"
+      preserveAspectRatio="none"
+      role="img"
+      aria-label={label}
+      className={cn('block h-10 w-full', className)}
+    >
+      <path d={areaPath(points, 40)} fill={color} opacity={0.12} />
+      <path
+        d={linePath(points)}
+        fill="none"
+        stroke={color}
+        strokeWidth={1.25}
+        strokeLinejoin="bevel"
+        // Stretched to its place, but the line stays as thin as it is
+        vectorEffect="non-scaling-stroke"
+      />
+    </svg>
+  )
+}
+
 /** Count bars for tables. Empty slots still show as a thin line. */
 export function SparkBars({ values, label }: { values: number[]; label: string }) {
   const max = Math.max(...values, 1)
@@ -33,7 +64,7 @@ export function SparkBars({ values, label }: { values: number[]; label: string }
           className="flex-1"
           style={{
             height: v ? `${Math.max(14, (v / max) * 100)}%` : 1,
-            background: v ? 'var(--critical)' : 'var(--axis)',
+            background: v ? 'var(--dot)' : 'var(--axis)',
           }}
         />
       ))}

@@ -1,14 +1,13 @@
-import { Toolbar } from '@base-ui/react/toolbar'
 import type { Deploy } from '@vitthas/contracts'
 import { useState } from 'react'
 import { useWidth } from '~/hooks/use-width'
 import { count, int, span } from '~/lib/format'
-import { linear, niceMax, tickLabel, timeTicks } from '~/lib/scale'
+import { linear, niceMax } from '~/lib/scale'
+import { PLOT_LEFT, plotTop, TimeAxis, TIMES_HEIGHT, ValueAxis } from './axes'
 import { DeployMarkers } from './deploy-markers'
 import { Key } from './key'
+import { type Period, PickTime, SelectedPeriod } from './pick-time'
 import { Tip } from './tip'
-
-const PAD = { left: 52, right: 18, top: 32, bottom: 24 }
 
 type Bucket = { ts: number; count: number }
 
@@ -27,8 +26,8 @@ type CountChartProps<B extends Bucket> = {
   format?: (amount: number) => string
   /** From the top of the bar down. Together they are the whole count. */
   parts?: Part<B>[]
-  selected?: { from: number; to: number }
-  onSelect?: (period: { from: number; to: number }) => void
+  selected?: Period
+  onSelect?: (period: Period) => void
 }
 
 const WHOLE: Part<Bucket>[] = [{ label: '', color: 'var(--critical)', of: ({ count }) => count }]
@@ -39,7 +38,7 @@ export function CountChart<B extends Bucket>({
   bucketMs,
   deploys = [],
   label,
-  height = 190,
+  height = 200,
   noun = 'time',
   format,
   parts = WHOLE,
@@ -54,8 +53,10 @@ export function CountChart<B extends Bucket>({
   // Half a request doesn't exist, so an axis of counts has room for two
   const max = format ? highest : Math.max(2, highest)
   const amount = (n: number) => (format ? format(n) : count(n, noun))
-  const x = linear([from, to], PAD.left, width - PAD.right)
-  const y = linear([0, max], height - PAD.bottom, PAD.top)
+  const top = plotTop(deploys)
+  const bottom = height - TIMES_HEIGHT
+  const x = linear([from, to], PLOT_LEFT, width)
+  const y = linear([0, max], bottom, top)
   // The data can change under the pointer, so the hovered bar may no longer exist
   const hovered = hover === null ? undefined : buckets[hover]
   const total = buckets.reduce((s, b) => s + b.count, 0)
@@ -79,42 +80,20 @@ export function CountChart<B extends Bucket>({
         aria-label={format ? label : `${label}: ${int(total)} in total`}
         className="absolute inset-0 text-xs tabular-nums"
       >
-        {[0, max / 2, max].map((v) => (
-          <g key={v}>
-            <line
-              x1={PAD.left}
-              x2={width - PAD.right}
-              y1={y.at(v)}
-              y2={y.at(v)}
-              stroke={v ? 'var(--border)' : 'var(--axis)'}
-            />
-            {(format || Number.isInteger(v)) && (
-              <text x={PAD.left - 8} y={y.at(v) + 4} textAnchor="end" fill="var(--muted-foreground)">
-                {format ? format(v) : int(v)}
-              </text>
-            )}
-          </g>
-        ))}
-        {timeTicks([from, to], width - PAD.left - PAD.right).map((t) => (
-          <text key={t} x={x.at(t)} y={height - 6} textAnchor="middle" fill="var(--muted-foreground)">
-            {tickLabel(t)}
-          </text>
-        ))}
-        {selected && (
-          <rect
-            x={x.at(selected.from)}
-            y={PAD.top}
-            width={x.at(selected.to) - x.at(selected.from)}
-            height={height - PAD.top - PAD.bottom}
-            fill="var(--accent)"
-          />
-        )}
+        <ValueAxis
+          values={[0, max / 2, max].filter((value) => format || Number.isInteger(value))}
+          y={y.at}
+          width={width}
+          format={format ?? int}
+        />
+        <TimeAxis domain={[from, to]} x={x.at} width={width} height={height} />
+        {selected && <SelectedPeriod period={selected} x={x.at} top={top} height={bottom - top} />}
         {hovered && (
           <rect
             x={x.at(hovered.ts)}
-            y={PAD.top}
+            y={top}
             width={x.at(from + bucketMs) - x.at(from)}
-            height={height - PAD.top - PAD.bottom}
+            height={bottom - top}
             fill="var(--muted)"
           />
         )}
@@ -122,16 +101,16 @@ export function CountChart<B extends Bucket>({
           let below = bucket.count
           return parts.map(({ label, color, of }) => {
             const size = of(bucket)
-            const top = below
+            const upTo = below
             below -= size
             return (
               size > 0 && (
                 <rect
                   key={`${bucket.ts} ${label}`}
                   x={x.at(bucket.ts) + 1}
-                  y={y.at(top)}
+                  y={y.at(upTo)}
                   width={Math.max(1, x.at(bucket.ts + bucketMs) - x.at(bucket.ts) - 2)}
-                  height={y.at(below) - y.at(top)}
+                  height={y.at(below) - y.at(upTo)}
                   fill={color}
                 />
               )
@@ -140,28 +119,20 @@ export function CountChart<B extends Bucket>({
         })}
       </svg>
       {onSelect && (
-        // One stop for the keyboard, then the arrow keys move from bar to bar
-        <Toolbar.Root aria-label={`Pick a time in ${label.toLowerCase()}`} onBlur={() => setHover(null)}>
-          {buckets.map((bucket, i) => (
-            <Toolbar.Button
-              key={bucket.ts}
-              aria-label={`${span(bucket.ts, bucket.ts + bucketMs)}, ${amount(bucket.count)}`}
-              className="absolute cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
-              style={{
-                left: x.at(bucket.ts),
-                width: x.at(bucket.ts + bucketMs) - x.at(bucket.ts),
-                top: PAD.top,
-                height: height - PAD.top - PAD.bottom,
-              }}
-              onFocus={() => setHover(i)}
-              onClick={() => onSelect({ from: bucket.ts, to: bucket.ts + bucketMs })}
-            />
-          ))}
-        </Toolbar.Root>
+        <PickTime
+          label={label}
+          parts={buckets.map((bucket) => ({ ts: bucket.ts, text: amount(bucket.count) }))}
+          bucketMs={bucketMs}
+          x={x.at}
+          top={top}
+          height={bottom - top}
+          onHover={setHover}
+          onSelect={onSelect}
+        />
       )}
-      <DeployMarkers deploys={deploys} x={x.at} width={width} height={height - PAD.bottom} />
+      <DeployMarkers deploys={deploys} x={x.at} width={width} height={bottom} />
       {hovered && (
-        <Tip x={x.at(hovered.ts + bucketMs)} y={PAD.top + 24} width={width}>
+        <Tip x={x.at(hovered.ts + bucketMs)} y={top + 24} width={width}>
           <p className="text-muted-foreground">{span(hovered.ts, hovered.ts + bucketMs)}</p>
           <p className="font-medium">{amount(hovered.count)}</p>
           {parts.length > 1 &&

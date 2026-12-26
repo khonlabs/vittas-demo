@@ -2,12 +2,12 @@ import type { Deploy } from '@vitthas/contracts'
 import { useState } from 'react'
 import { useWidth } from '~/hooks/use-width'
 import { span } from '~/lib/format'
-import { linear, linePath, niceMax, tickLabel, timeTicks } from '~/lib/scale'
+import { areaPath, linear, linePath, niceMax, type Point } from '~/lib/scale'
+import { PLOT_LEFT, plotTop, TimeAxis, TIMES_HEIGHT, ValueAxis } from './axes'
 import { DeployMarkers } from './deploy-markers'
 import { Key } from './key'
+import { type Period, PickTime, SelectedPeriod } from './pick-time'
 import { Tip } from './tip'
-
-const PAD = { left: 72, right: 18, top: 32, bottom: 24 }
 
 export type Line = {
   /** Empty when there is nothing to tell it apart from. */
@@ -24,6 +24,8 @@ type LineChartProps = {
   deploys?: Deploy[]
   label: string
   height?: number
+  selected?: Period
+  onSelect?: (period: Period) => void
 }
 
 /** Values that change over time, one line for each thing that was measured. */
@@ -35,6 +37,8 @@ export function LineChart({
   deploys = [],
   label,
   height = 300,
+  selected,
+  onSelect,
 }: LineChartProps) {
   const [ref, width] = useWidth<HTMLDivElement>(800)
   const [hover, setHover] = useState<number | null>(null)
@@ -46,11 +50,16 @@ export function LineChart({
   const max = highest > 0 || lowest === 0 ? niceMax(highest) : 0
   const min = lowest < 0 ? -niceMax(-lowest) : 0
   const ticks = [min, min < 0 && max > 0 ? 0 : (min + max) / 2, max]
-  const x = linear([from, to], PAD.left, width - PAD.right)
-  const y = linear([min, max], height - PAD.bottom, PAD.top)
+  const top = plotTop(deploys)
+  const bottom = height - TIMES_HEIGHT
+  const x = linear([from, to], PLOT_LEFT, width)
+  const y = linear([min, max], bottom, top)
   /** A value stands for a whole period, so its point is in the middle. */
   const at = (slot: number) => x.at(from + (slot + 0.5) * bucketMs)
+  const pointsOf = ({ values }: Line) =>
+    values.map((v, slot): Point | null => (v === null ? null : [at(slot), y.at(v)]))
   const hovered = hover !== null && hover < slots ? hover : undefined
+  const read = (value: number | null) => (value === null ? 'No data' : format(value))
   return (
     <div
       ref={ref}
@@ -71,41 +80,18 @@ export function LineChart({
         aria-label={label}
         className="absolute inset-0 text-xs tabular-nums"
       >
-        {ticks.map((v) => (
-          <g key={v}>
-            <line
-              x1={PAD.left}
-              x2={width - PAD.right}
-              y1={y.at(v)}
-              y2={y.at(v)}
-              stroke={v ? 'var(--border)' : 'var(--axis)'}
-            />
-            <text x={PAD.left - 8} y={y.at(v) + 4} textAnchor="end" fill="var(--muted-foreground)">
-              {format(v)}
-            </text>
-          </g>
-        ))}
-        {timeTicks([from, to], width - PAD.left - PAD.right).map((t) => (
-          <text key={t} x={x.at(t)} y={height - 6} textAnchor="middle" fill="var(--muted-foreground)">
-            {tickLabel(t)}
-          </text>
-        ))}
+        <ValueAxis values={ticks} y={y.at} width={width} format={format} />
+        <TimeAxis domain={[from, to]} x={x.at} width={width} height={height} />
+        {selected && <SelectedPeriod period={selected} x={x.at} top={top} height={bottom - top} />}
         {hovered !== undefined && (
-          <line
-            x1={at(hovered)}
-            x2={at(hovered)}
-            y1={PAD.top}
-            y2={height - PAD.bottom}
-            stroke="var(--axis)"
-          />
+          <line x1={at(hovered)} x2={at(hovered)} y1={top} y2={bottom} stroke="var(--axis)" />
         )}
-        <g fill="none" strokeWidth={2} strokeLinejoin="bevel" strokeLinecap="square">
-          {lines.map(({ name, color, values }) => (
-            <path
-              key={name}
-              d={linePath(values.map((v, slot) => (v === null ? null : [at(slot), y.at(v)])))}
-              stroke={color}
-            />
+        {lines.length === 1 && (
+          <path d={areaPath(pointsOf(lines[0]), y.at(0))} fill={lines[0].color} opacity={0.12} />
+        )}
+        <g fill="none" strokeWidth={1.75} strokeLinejoin="bevel" strokeLinecap="square">
+          {lines.map((line) => (
+            <path key={line.name} d={linePath(pointsOf(line))} stroke={line.color} />
           ))}
         </g>
         {hovered !== undefined &&
@@ -120,25 +106,38 @@ export function LineChart({
                   width={8}
                   height={8}
                   fill={color}
-                  stroke="var(--card)"
+                  stroke="var(--surface)"
                   strokeWidth={2}
                 />
               )
             )
           })}
       </svg>
-      <DeployMarkers deploys={deploys} x={x.at} width={width} height={height - PAD.bottom} />
+      {onSelect && (
+        <PickTime
+          label={label}
+          parts={Array.from({ length: slots }, (_, slot) => ({
+            ts: from + slot * bucketMs,
+            text: lines.map(({ name, values }) => `${name} ${read(values[slot])}`.trim()).join(', '),
+          }))}
+          bucketMs={bucketMs}
+          x={x.at}
+          top={top}
+          height={bottom - top}
+          onHover={setHover}
+          onSelect={onSelect}
+        />
+      )}
+      <DeployMarkers deploys={deploys} x={x.at} width={width} height={bottom} />
       {hovered !== undefined && (
-        <Tip x={at(hovered)} y={PAD.top + 24} width={width}>
+        <Tip x={at(hovered)} y={top + 24} width={width}>
           <p className="text-muted-foreground">
             {span(from + hovered * bucketMs, from + (hovered + 1) * bucketMs)}
           </p>
           {lines.map(({ name, color, values }) => (
             <p key={name} className="flex justify-between gap-4">
               {name && <Key color={color}>{name}</Key>}
-              <span className="font-medium">
-                {values[hovered] == null ? 'No data' : format(values[hovered])}
-              </span>
+              <span className="font-medium">{read(values[hovered])}</span>
             </p>
           ))}
         </Tip>

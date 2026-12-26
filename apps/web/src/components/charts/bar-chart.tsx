@@ -1,9 +1,9 @@
 import { type ReactNode, useState } from 'react'
 import { useWidth } from '~/hooks/use-width'
 import { linear, niceMax } from '~/lib/scale'
+import { PLOT_LEFT, plotTop, TIMES_HEIGHT, ValueAxis } from './axes'
 import { Tip } from './tip'
 
-const PAD = { left: 62, right: 8, top: 16, bottom: 24 }
 const BAR_MAX = 24
 /** Between the parts of a bar, so parts with a similar shade stay apart */
 const GAP = 2
@@ -37,12 +37,13 @@ export function BarChart({ bars, label, format, line, height = 220 }: BarChartPr
   const [ref, width] = useWidth<HTMLDivElement>(800)
   const [hover, setHover] = useState<number | null>(null)
   const max = niceMax(Math.max(...bars.map(heightOf), line?.value ?? 0))
-  const y = linear([0, max], height - PAD.bottom, PAD.top)
-  const slot = (width - PAD.left - PAD.right) / bars.length
+  const plot = plotTop([])
+  const y = linear([0, max], height - TIMES_HEIGHT, plot)
+  const slot = (width - PLOT_LEFT) / bars.length
   const barWidth = Math.max(1, Math.min(BAR_MAX, slot - GAP))
   const labelWidth = Math.max(...bars.map((bar) => bar.label.length)) * CHARACTER_WIDTH + LABEL_GAP
   const labelEvery = Math.ceil(labelWidth / slot)
-  const left = (index: number) => PAD.left + index * slot
+  const left = (index: number) => PLOT_LEFT + index * slot
   const hovered = hover === null ? undefined : bars[hover]
   return (
     <div
@@ -50,7 +51,7 @@ export function BarChart({ bars, label, format, line, height = 220 }: BarChartPr
       className="relative overflow-x-clip"
       style={{ height }}
       onPointerMove={({ clientX, currentTarget }) => {
-        const index = Math.floor((clientX - currentTarget.getBoundingClientRect().left - PAD.left) / slot)
+        const index = Math.floor((clientX - currentTarget.getBoundingClientRect().left - PLOT_LEFT) / slot)
         setHover(bars[index] ? index : null)
       }}
       onPointerLeave={() => setHover(null)}
@@ -63,22 +64,9 @@ export function BarChart({ bars, label, format, line, height = 220 }: BarChartPr
         className="absolute inset-0 text-xs tabular-nums"
       >
         {hover !== null && hovered && (
-          <rect x={left(hover)} y={PAD.top} width={slot} height={y.at(0) - PAD.top} fill="var(--muted)" />
+          <rect x={left(hover)} y={plot} width={slot} height={y.at(0) - plot} fill="var(--muted)" />
         )}
-        {[0, max / 2, max].map((value) => (
-          <g key={value}>
-            <line
-              x1={PAD.left}
-              x2={width - PAD.right}
-              y1={y.at(value)}
-              y2={y.at(value)}
-              stroke={value ? 'var(--border)' : 'var(--axis)'}
-            />
-            <text x={PAD.left - 8} y={y.at(value) + 4} textAnchor="end" fill="var(--muted-foreground)">
-              {format(value)}
-            </text>
-          </g>
-        ))}
+        <ValueAxis values={[0, max / 2, max]} y={y.at} width={width} format={format} />
         {bars.map((bar, index) => {
           let below = 0
           return (
@@ -115,8 +103,8 @@ export function BarChart({ bars, label, format, line, height = 220 }: BarChartPr
         {line && (
           <g>
             <line
-              x1={PAD.left}
-              x2={width - PAD.right}
+              x1={PLOT_LEFT}
+              x2={width}
               y1={y.at(line.value)}
               y2={y.at(line.value)}
               stroke="var(--muted-foreground)"
@@ -124,10 +112,10 @@ export function BarChart({ bars, label, format, line, height = 220 }: BarChartPr
               strokeDasharray="6 4"
             />
             <text
-              x={PAD.left + 4}
+              x={PLOT_LEFT + 4}
               y={y.at(line.value) - 5}
               fill="var(--foreground)"
-              stroke="var(--card)"
+              stroke="var(--surface)"
               strokeWidth={4}
               paintOrder="stroke"
             >
@@ -137,7 +125,7 @@ export function BarChart({ bars, label, format, line, height = 220 }: BarChartPr
         )}
       </svg>
       {hover !== null && hovered && (
-        <Tip x={left(hover + 1)} y={PAD.top + 12} width={width}>
+        <Tip x={left(hover + 1)} y={plot + 12} width={width}>
           {hovered.tip}
         </Tip>
       )}

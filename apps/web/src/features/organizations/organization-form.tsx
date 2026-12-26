@@ -19,7 +19,7 @@ export function OrganizationForm({ name = '', action, error, onSubmit, wide }: O
   })
   return (
     <form.AppForm>
-      <form.FormBody error={error} className="space-y-5">
+      <form.FormBody error={error} className="max-w-xl space-y-5">
         <form.AppField name="name">
           {(field) => (
             <field.TextField

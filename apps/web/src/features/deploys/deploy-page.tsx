@@ -3,11 +3,12 @@ import { Link, useParams } from '@tanstack/react-router'
 import type { Deploy, DeployDetail, RouteCompare } from '@vitthas/contracts'
 import { BUILD_PREFIX } from '@vitthas/semantics'
 import { RouteName, ServiceTag } from '~/components/badges'
+import { ChangedFiles } from '~/components/changed-files'
 import { LayerLegend } from '~/components/layers'
-import { List, PageHeader, Section } from '~/components/page'
+import { BackLink, List, PageHeader, Section } from '~/components/page'
 import { byImpact, describeChange, LayerCompare } from '~/components/route-change'
 import { EmptyState } from '~/components/states'
-import { FileIcon, QuietIcon } from '~/icons'
+import { QuietIcon } from '~/icons'
 import { count, dateTime, minutes, percent, signedMs } from '~/lib/format'
 import { sliceOf } from '~/lib/layers'
 import { queries } from '~/lib/queries'
@@ -26,6 +27,7 @@ export function DeployPage() {
   return (
     <>
       <PageHeader
+        back={<BackLink to="/deploys">Deploys</BackLink>}
         title={headline(data)}
         note={
           <>
@@ -38,7 +40,7 @@ export function DeployPage() {
       <Change deploy={d} />
       <Section
         title={advanced ? 'p95 before and after' : 'Response time before and after'}
-        note={`${advanced ? '' : 'The time that the slowest 5% of requests go over. '}Compares the ${minutes(windowMinutes)} before the deploy with the ${minutes(afterMinutes)} after it, for every route that passes through ${d.service}. With few requests it looks further, up to 24 hours. An open square is before, a filled one is after.`}
+        note={`${advanced ? '' : 'The slowest 5% of requests took longer than this. '}The open square is the ${minutes(windowMinutes)} before, the filled one the ${minutes(afterMinutes)} after.${advanced ? ' With few requests it looks further, up to 24 hours.' : ''}`}
       >
         {routes.length > 0 ? (
           <CompareChart routes={routes.toSorted(byImpact)} />
@@ -50,12 +52,12 @@ export function DeployPage() {
       </Section>
       {retimed.length > 0 && (
         <Section className="mt-section" title="Where the time went" note="Average time per request">
-          <ul className="grid gap-4 lg:grid-cols-2">
+          <ul className="grid gap-x-10 gap-y-8 lg:grid-cols-2">
             {retimed.map((r) => (
               <LayerChange key={r.routeId} route={r} />
             ))}
           </ul>
-          <div className="mt-4">
+          <div className="mt-6">
             <LayerLegend of={retimed.map(({ after }) => after.layers)} />
           </div>
         </Section>
@@ -64,21 +66,18 @@ export function DeployPage() {
         <Section className="mt-section" title="Errors that started after this deploy">
           <List>
             {newErrors.map((e) => (
-              <li
-                key={e.fingerprint}
-                className="relative flex items-center gap-4 px-4 py-3 hover:bg-muted/60"
-              >
+              <li key={e.fingerprint} className="list-row flex items-center gap-4">
                 <div className="min-w-0 flex-1">
                   <Link
                     to="/errors/$fingerprint"
                     params={{ fingerprint: e.fingerprint }}
-                    className="row-link font-semibold break-all"
+                    className="row-link font-medium break-all"
                   >
                     {e.type}
                   </Link>
-                  <p className="font-mono text-xs break-words text-muted-foreground">{e.message}</p>
+                  <p className="text-xs break-words text-muted-foreground">{e.message}</p>
                 </div>
-                <span className="shrink-0 font-medium tabular-nums">{count(e.count, 'time')}</span>
+                <span className="shrink-0 tabular-nums">{count(e.count, 'time')}</span>
               </li>
             ))}
           </List>
@@ -89,28 +88,22 @@ export function DeployPage() {
 }
 
 /** What changed in this deploy. Only known when CI reports it. */
-function Change({ deploy: d }: { deploy: Deploy }) {
-  if (d.source === 'detected')
-    return (
-      <p className="mb-10 border bg-card px-4 py-3 text-muted-foreground">
-        {d.version.startsWith(BUILD_PREFIX)
-          ? 'The app does not say which commit it runs, so this version is an ID made from its files. It changes when they do. To see the commit here, set service.version to it with every deploy.'
-          : 'Vitthas found this version in your traces. Report deploys from CI to also see the commit and the changed files.'}
-      </p>
-    )
+function Change({ deploy: { source, version, message, commit, filesChanged } }: { deploy: Deploy }) {
   return (
-    <div className="mb-10 border bg-card px-4 py-3">
-      <p className="font-medium break-words">
-        {d.message} <span className="font-mono text-xs font-normal text-muted-foreground">{d.commit}</span>
-      </p>
-      <ul className="mt-1 flex flex-wrap gap-x-5 gap-y-0.5 font-mono text-xs text-muted-foreground">
-        {d.filesChanged.map((f) => (
-          <li key={f} className="flex min-w-0 items-center gap-1.5">
-            <FileIcon className="size-3.5" />
-            <span className="break-all">{f}</span>
-          </li>
-        ))}
-      </ul>
+    <div className="mb-section max-w-[80ch] border-l-2 pl-4">
+      {source === 'detected' ? (
+        <p className="text-pretty text-muted-foreground">
+          {version.startsWith(BUILD_PREFIX)
+            ? 'The app does not say which commit it runs, so this version is an ID made from its files. To see the commit here, set service.version to it with every deploy.'
+            : 'Vitthas found this version in your traces. Report deploys from CI to also see the commit and the changed files.'}
+        </p>
+      ) : (
+        <>
+          <p className="font-medium break-words">{message}</p>
+          <p className="text-xs text-muted-foreground">Commit {commit}</p>
+          <ChangedFiles files={filesChanged} />
+        </>
+      )}
     </div>
   )
 }
@@ -130,10 +123,10 @@ function headline(detail: DeployDetail) {
 function LayerChange({ route: r }: { route: RouteCompare }) {
   const { label } = sliceOf(r.topLayer, useAdvanced())
   return (
-    <li className="border bg-card p-4">
+    <li>
       <RouteName method={r.method} path={r.path} />
-      <p className="mt-1 text-sm">
-        <strong className="font-semibold">{label}</strong> {signedMs(r.topLayerDelta)}
+      <p className="mt-1">
+        {label} {signedMs(r.topLayerDelta)}
       </p>
       <LayerCompare route={r} className="h-4" />
     </li>

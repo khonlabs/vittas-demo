@@ -14,11 +14,12 @@ import {
   CommandShortcut,
 } from '~/components/ui/command'
 import { Kbd } from '~/components/ui/kbd'
-import { DeployIcon, EnterIcon, ErrorIcon, ProjectIcon, RequestsIcon, RoutesIcon } from '~/icons'
+import { DeployIcon, EnterIcon, ProjectIcon, RequestsIcon, RoutesIcon } from '~/icons'
 import { time } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
 import { queries } from '~/lib/queries'
-import { useCanEdit, useOrganizations, useProjectIfAny, useProjects, useSwitchProject } from '~/lib/scope'
+import { useOrganizations, useProjectIfAny, useProjects, useSwitchProject } from '~/lib/scope'
+import { useSettingsSections } from '~/lib/settings-sections'
 import { useView } from '~/lib/view'
 import { useUi } from '~/stores/ui'
 import { searchableNav } from './nav'
@@ -46,7 +47,7 @@ export default function CommandPalette({ open, onOpenChange }: CommandPalettePro
       open={open}
       onOpenChange={onOpenChange}
       title="Search"
-      description="Search pages, routes, issues, errors and deploys, or paste a trace ID"
+      description="Search pages, routes, issues, deploys and settings, or paste a trace ID"
       className="top-[18%] sm:max-w-xl"
     >
       <Palette close={() => onOpenChange(false)} />
@@ -71,7 +72,6 @@ function Palette({ close }: { close: () => void }) {
   const [query, setQuery] = useState('')
   const navigate = useNavigate()
   const project = useProjectIfAny()
-  const canEdit = useCanEdit()
   const projects = useProjects()
   const organizations = useOrganizations()
   const switchProject = useSwitchProject()
@@ -80,6 +80,7 @@ function Palette({ close }: { close: () => void }) {
   const issues = useQuery({ ...queries.issues(slug), ...options })
   const errors = useQuery({ ...queries.errors(slug), ...options })
   const deploys = useQuery({ ...queries.deploys(slug), ...options })
+  const settings = useSettingsSections()
   const setTheme = useUi((s) => s.setTheme)
   const { setView } = useView()
   const run = (action: () => void) => () => {
@@ -107,7 +108,7 @@ function Palette({ close }: { close: () => void }) {
               <CommandItem
                 forceMount
                 value={`search ${id}`}
-                onSelect={run(() => navigate({ to: '/requests', search: { q: id } }))}
+                onSelect={run(() => navigate({ to: '/traffic', search: { list: 'requests', q: id } }))}
               >
                 <EnterIcon /> Find requests with “{id}”
               </CommandItem>
@@ -117,7 +118,7 @@ function Palette({ close }: { close: () => void }) {
           <CommandEmpty>Nothing matches “{query}”</CommandEmpty>
         )}
         <CommandGroup heading="Go to">
-          {searchableNav(project, canEdit).map(({ to, label, Icon }) => (
+          {searchableNav(project).map(({ to, label, Icon }) => (
             <CommandItem key={to} value={`${label} ${to}`} onSelect={run(() => navigate({ to }))}>
               <Icon /> {label}
             </CommandItem>
@@ -135,9 +136,9 @@ function Palette({ close }: { close: () => void }) {
             </CommandItem>
           ))}
         </CommandGroup>
-        <CommandGroup heading="Open issues">
+        <CommandGroup heading="Issues">
           {issues.data
-            // Errors have their own group below
+            // Errors come from their own list below, which has them before the worker made an issue of them
             ?.filter(({ kind, status }) => kind !== 'error' && status === 'open')
             .map(({ id, kind, title }) => {
               const { label, Icon } = KINDS[kind]
@@ -151,8 +152,6 @@ function Palette({ close }: { close: () => void }) {
                 </CommandItem>
               )
             })}
-        </CommandGroup>
-        <CommandGroup heading="Errors">
           {errors.data?.map((e) => (
             <CommandItem
               key={e.fingerprint}
@@ -161,7 +160,7 @@ function Palette({ close }: { close: () => void }) {
                 navigate({ to: '/errors/$fingerprint', params: { fingerprint: e.fingerprint } }),
               )}
             >
-              <ErrorIcon /> <span className="shrink-0">{e.type}</span>
+              <KINDS.error.Icon /> <span className="shrink-0">{e.type}</span>
               <span className="truncate font-mono text-xs text-muted-foreground">{e.message}</span>
             </CommandItem>
           ))}
@@ -177,6 +176,20 @@ function Palette({ close }: { close: () => void }) {
               <Aside>{time(d.ts)}</Aside>
             </CommandItem>
           ))}
+        </CommandGroup>
+        <CommandGroup heading="Settings">
+          {settings.flatMap(({ title, sections }) =>
+            sections.map(({ to, label, Icon }) => (
+              <CommandItem
+                key={to}
+                value={`settings ${title} ${label}`}
+                onSelect={run(() => navigate({ to }))}
+              >
+                <Icon /> {label}
+                <Aside>{title}</Aside>
+              </CommandItem>
+            )),
+          )}
         </CommandGroup>
         <CommandGroup heading="Switch project">
           {projects

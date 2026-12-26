@@ -1,29 +1,36 @@
-import { type ClickHouse, type CountedProject, healthChecksOf, instant, rawAs } from '@vitthas/clickhouse'
-import type { Range, RouteDetail, RouteStats, ScopeQuery } from '@vitthas/contracts'
+import { type ClickHouse, count, type CountedProject, healthChecksOf, rawAs } from '@vitthas/clickhouse'
+import type { Range, RequestFilter, RouteDetail, RouteStats, TimelineQuery } from '@vitthas/contracts'
 import { type TimeBuckets, windowOf } from '@vitthas/core'
-import { averageLayers, selectRequests, SENT_BYTES, STATS, summariesOf, toStats } from './requests'
+import {
+  averageLayers,
+  countsEveryCall,
+  selectRequests,
+  SENT_BYTES,
+  STATS,
+  summariesOf,
+  toStats,
+} from './requests'
 import { slotOf } from './window'
 
-/** How many examples a route page shows. The requests page has them all. */
+/** How many examples a route page shows. The traffic page has them all. */
 const EXAMPLES = 6
 
-type Selection = { service?: string; route?: string }
+type Selection = RequestFilter & { service?: string }
 
 /** Counts every call to a route, including calls from other services and background jobs, so it matches what opens on click. */
 async function statsIn(
-  { query }: ClickHouse,
-  projectId: string,
-  { service, route }: Selection,
+  clickhouse: ClickHouse,
+  project: CountedProject,
+  selection: Selection,
   window: TimeBuckets,
 ): Promise<Omit<RouteStats, 'healthCheck'>[]> {
-  let rows = query
-    .table('requests')
-    .where('project_id', 'eq', projectId)
-    .where('start_time', 'gte', instant(window.from))
-    .where('start_time', 'lt', instant(window.to))
-  if (service) rows = rows.where('service', 'eq', service)
-  if (route) rows = rows.where('route_id', 'eq', route)
-  const found = await rows
+  const rows = await selectRequests(
+    clickhouse,
+    project,
+    { ...selection, by: 'route', healthChecks: true },
+    window,
+  )
+  const found = await rows()
     .select([
       'route_id',
       'service',
@@ -35,6 +42,7 @@ async function statsIn(
         `quantileTDigestResample(0.95, 0, ${window.buckets}, 1)(duration_ms, ${slotOf('start_time', window)})`,
         'trend',
       ),
+      count('entries', 'is_root'),
       SENT_BYTES,
       ...STATS,
     ])
@@ -51,17 +59,20 @@ async function statsIn(
     layers: averageLayers(row.layer_times, row.total),
     trend: row.trend,
     sentBytes: row.sent_bytes,
+    // A job is always called by something, but its requests are not counted anywhere else
+    internal: !countsEveryCall(selection) && row.entries === 0 && row.method !== 'JOB',
   }))
 }
 
 export async function listRoutes(
   clickhouse: ClickHouse,
   project: CountedProject,
-  { range, service }: ScopeQuery,
+  { range, ...selection }: TimelineQuery,
 ): Promise<RouteStats[]> {
   const window = windowOf(range)
+  const { service } = selection
   const [routes, healthChecks] = await Promise.all([
-    statsIn(clickhouse, project.id, { service }, window),
+    statsIn(clickhouse, project, selection, window),
     healthChecksOf(clickhouse, project, { from: window.from, to: window.to, service }),
   ])
   const isHealthCheck = new Set(healthChecks.map(({ id }) => id))
@@ -94,6 +105,7 @@ async function quietRoute(
     layers: {},
     trend: [],
     sentBytes: null,
+    internal: false,
   }
 }
 
@@ -105,7 +117,7 @@ export async function routeDetailOf(
 ): Promise<RouteDetail | null> {
   const window = windowOf(range)
   const [[active], [healthCheck], all, failures] = await Promise.all([
-    statsIn(clickhouse, project.id, { route: routeId }, window),
+    statsIn(clickhouse, project, { route: routeId }, window),
     healthChecksOf(clickhouse, project, { route: routeId }),
     selectRequests(clickhouse, project, { route: routeId }, window),
     selectRequests(clickhouse, project, { route: routeId, status: 'error' }, window),

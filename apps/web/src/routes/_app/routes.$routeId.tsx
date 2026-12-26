@@ -1,20 +1,24 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { RoutePage } from '~/features/performance/route-page'
+import { RoutePage } from '~/features/traffic/route-page'
 import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'
+import { MeasureSearchSchema } from '~/lib/search'
 
 export const Route = createFileRoute('/_app/routes/$routeId')({
-  staticData: { crumb: 'Route', scope: { range: true } },
+  staticData: { scope: { range: true } },
+  validateSearch: MeasureSearchSchema,
   loaderDeps: ({ search }) => ({ ...scopeOf(search), service: 'all' }),
   loader: async ({ context: { queryClient }, params: { routeId }, deps, cause }) => {
     const projects = await queryClient.ensureQueryData(queries.projects())
     const route = projects.find((p) => p.slug === deps.project)?.routes.find((r) => r.id === routeId)
     if (!route) throw notFound()
+    const filter = { route: routeId }
     await awaitOnEnter(
       cause,
       queryClient.ensureQueryData(queries.route(deps.project, routeId, deps.range)),
-      queryClient.ensureQueryData(queries.timeline(deps, { route: routeId })),
+      queryClient.ensureQueryData(queries.traffic(deps, filter)),
+      queryClient.ensureQueryData(queries.timeline(deps, filter)),
     )
     return { title: `${route.method} ${route.path}` }
   },

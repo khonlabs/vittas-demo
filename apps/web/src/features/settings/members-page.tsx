@@ -86,7 +86,7 @@ function Members({ organization }: { organization: Organization }) {
       )}
       <List>
         {members.map((member) => (
-          <li key={member.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+          <li key={member.id} className="list-row flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="min-w-48 flex-1">
               <p className="flex items-center gap-2 font-medium">
                 <span className="truncate">{member.name}</span>

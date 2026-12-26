@@ -20,11 +20,8 @@ export const TemplateList = ({ templates }: { templates: AlertTemplate[] }) => (
     {templates.map((template) => {
       const MetricIcon = ICONS[template.rule.metric]
       return (
-        <li
-          key={template.rule.name}
-          className="relative flex items-start gap-3 px-4 py-3 transition-colors hover:bg-muted"
-        >
-          <MetricIcon className="mt-0.5 size-5" />
+        <li key={template.rule.name} className="list-row flex items-start gap-3">
+          <MetricIcon className="mt-0.5 size-4" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <SheetTrigger handle={newRule} payload={template} className="row-link text-left font-medium">

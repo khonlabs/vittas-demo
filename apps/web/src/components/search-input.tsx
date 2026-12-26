@@ -32,7 +32,7 @@ export function SearchInput({ value, onChange, label, placeholder, className }: 
     }, TYPING_MS)
   }
   return (
-    <InputGroup className={cn('h-9 bg-card', className)}>
+    <InputGroup className={cn('h-8', className)}>
       <InputGroupAddon>
         <SearchIcon />
       </InputGroupAddon>

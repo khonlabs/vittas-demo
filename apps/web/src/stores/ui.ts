@@ -8,12 +8,10 @@ export type TraceView = 'framework' | 'plain'
 type UiState = {
   theme: Theme
   traceView: TraceView
-  sidebarOpen: boolean
   nextStepsHidden: boolean
   commandOpen: boolean
   setTheme: (theme: Theme) => void
   setTraceView: (view: TraceView) => void
-  setSidebarOpen: (open: boolean) => void
   hideNextSteps: () => void
   setCommandOpen: (open: boolean) => void
 }
@@ -24,12 +22,10 @@ export const useUi = create<UiState>()(
     (set) => ({
       theme: 'dark',
       traceView: 'framework',
-      sidebarOpen: true,
       nextStepsHidden: false,
       commandOpen: false,
       setTheme: (theme) => set({ theme }),
       setTraceView: (traceView) => set({ traceView }),
-      setSidebarOpen: (sidebarOpen) => set({ sidebarOpen }),
       hideNextSteps: () => set({ nextStepsHidden: true }),
       setCommandOpen: (commandOpen) => set({ commandOpen }),
     }),
@@ -37,10 +33,9 @@ export const useUi = create<UiState>()(
       name: 'vitthas-ui',
       // rehydrate() is called after mount, so the server's HTML matches the first render in the browser
       skipHydration: true,
-      partialize: ({ theme, traceView, sidebarOpen, nextStepsHidden }) => ({
+      partialize: ({ theme, traceView, nextStepsHidden }) => ({
         theme,
         traceView,
-        sidebarOpen,
         nextStepsHidden,
       }),
     },

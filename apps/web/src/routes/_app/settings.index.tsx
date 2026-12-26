@@ -5,7 +5,7 @@ export const Route = createFileRoute('/_app/settings/')({
   beforeLoad: async ({ context: { queryClient }, search }) => {
     const canEdit = await loadCanEdit(queryClient, search)
     throw redirect({
-      to: search.project && canEdit ? '/settings/project' : '/settings/organization',
+      to: search.project && canEdit ? '/settings/connect' : '/settings/organization',
       search,
       replace: true,
     })

@@ -22,7 +22,7 @@ type ServiceStats = Overview['services'][number]
 /** The map is laid out before anything is drawn, so the height of a card can't depend on its text. */
 const CARD = { width: 248, height: 126, layers: 20, stores: 32 }
 
-const SERVICES_NOTE = 'A line leads to the service that is called. Click a service to see more about it.'
+const SERVICES_NOTE = 'A line leads to the service it calls. Click a service to see more.'
 
 type ServiceMapProps = {
   scope: Scope

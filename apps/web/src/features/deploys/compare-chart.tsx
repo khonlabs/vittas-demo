@@ -17,7 +17,7 @@ export function CompareChart({ routes }: { routes: RouteCompare[] }) {
   const ticks = LATENCY_TICKS.filter((t) => t > domain[0] && t < domain[1])
   return (
     <div>
-      <div className={cn(GRID, 'h-6 px-2 text-xs text-muted-foreground tabular-nums max-lg:hidden')}>
+      <div className={cn(GRID, 'h-6 px-3 text-xs text-muted-foreground tabular-nums max-lg:hidden')}>
         <span>Route</span>
         <div className="relative">
           {ticks.map((t) => (
@@ -30,10 +30,7 @@ export function CompareChart({ routes }: { routes: RouteCompare[] }) {
       </div>
       <List>
         {routes.map((r) => (
-          <li
-            key={r.routeId}
-            className={cn(GRID, 'relative items-center px-4 py-3 transition-colors hover:bg-muted/60')}
-          >
+          <li key={r.routeId} className={cn(GRID, 'list-row items-center')}>
             <div className="min-w-0">
               <Link to="/routes/$routeId" params={{ routeId: r.routeId }} className="row-link block truncate">
                 <RouteName method={r.method} path={r.path} />

@@ -1,0 +1,99 @@
+import type { ErrorDetail } from '@vitthas/contracts'
+import type { ReactNode } from 'react'
+import { Ago } from '~/components/ago'
+import { CountChart } from '~/components/charts/count-chart'
+import { Section } from '~/components/page'
+import { StackTrace } from '~/components/stack-trace'
+import { int } from '~/lib/format'
+import { useAdvanced } from '~/lib/view'
+import { Grouping } from './grouping'
+import { LikelyCause } from './likely-cause'
+import { LogsBefore } from './logs-before'
+import { WhereItHappened } from './occurrences'
+import { Beginning, Fact, Story, StoryHeader } from './story'
+
+type ErrorStoryProps = {
+  detail: ErrorDetail
+  actions?: ReactNode
+  /** What AI makes of it. */
+  explanation?: ReactNode
+  /** Examples to open, for people who can. */
+  requests?: ReactNode
+}
+
+/** Everything known about one error, in the order in which people ask: since when, because of what, where, and what led to it. */
+export function ErrorStory({ detail, actions, explanation, requests }: ErrorStoryProps) {
+  const { group, stack, buckets, bucketMs, occurrences } = detail
+  const { suspectDeploy: deploy } = group
+  const advanced = useAdvanced()
+  return (
+    <>
+      <StoryHeader
+        kind="error"
+        status={group.status}
+        title={group.type}
+        message={group.message}
+        actions={actions}
+      >
+        <p>
+          <Beginning issue={group} /> <Uncaught {...occurrences} />
+        </p>
+      </StoryHeader>
+      <Story facts={<Facts detail={detail} />}>
+        <CountChart
+          buckets={buckets}
+          bucketMs={bucketMs}
+          deploys={deploy ? [deploy] : []}
+          label={`${group.type} count over the last 24 hours`}
+          height={180}
+        />
+        {deploy && <LikelyCause deploy={deploy} stack={stack} />}
+        <Section
+          title="Where it broke"
+          note={`Thrown in ${group.thrownIn}${advanced ? `, in the ${group.layer} layer` : ''}`}
+        >
+          <StackTrace frames={stack} filesChanged={deploy?.filesChanged} />
+        </Section>
+        {explanation}
+        <LogsBefore {...detail} />
+        {requests}
+        {advanced && <Grouping {...detail} />}
+      </Story>
+    </>
+  )
+}
+
+/** An error that nothing catches is worse than a failed request, because it stops the work of everyone */
+function Uncaught({ count, uncaught }: ErrorDetail['occurrences']) {
+  if (uncaught === 0) return null
+  return (
+    <span className="text-critical-ink">
+      Nothing in the app caught it
+      {uncaught < count && ` ${int(uncaught)} of the ${int(count)} times in the last 24 hours`}. That normally
+      stops the process.
+    </span>
+  )
+}
+
+function Facts({ detail }: { detail: ErrorDetail }) {
+  const { group, requests } = detail
+  return (
+    <>
+      <Fact label="in the last 24 hours" big>
+        {group.count === 1 ? '1 time' : `${int(group.count)} times`}
+      </Fact>
+      <Fact label="Failed requests">
+        {requests.total > 0
+          ? `${int(requests.failed)} of ${int(requests.total)}`
+          : group.routeId
+            ? 'None'
+            : 'Outside a request'}
+      </Fact>
+      <Fact label="Last seen">
+        <Ago ts={group.lastSeen} />
+      </Fact>
+      <Fact label="Service">{group.service}</Fact>
+      <WhereItHappened {...detail} />
+    </>
+  )
+}

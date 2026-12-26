@@ -45,7 +45,7 @@ function Profile() {
   return (
     <Section title="Profile">
       <form.AppForm>
-        <form.FormBody error={save.error} className="space-y-5">
+        <form.FormBody error={save.error} className="max-w-xl space-y-5">
           <form.AppField name="name">
             {(field) => <field.TextField label="Name" autoComplete="name" />}
           </form.AppField>
@@ -77,7 +77,7 @@ function ChangePassword() {
   return (
     <Section title="Change password">
       <form.AppForm>
-        <form.FormBody error={change.error} className="space-y-5">
+        <form.FormBody error={change.error} className="max-w-xl space-y-5">
           {/* Password managers need to know which account the new password belongs to */}
           <input hidden type="email" autoComplete="username" value={email} readOnly />
           <form.AppField name="currentPassword">

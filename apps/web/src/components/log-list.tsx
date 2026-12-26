@@ -53,7 +53,7 @@ export function LogList({ logs, label, when, hideService, actions }: LogListProp
       {logs.map((log, i) => (
         <li key={keys[i]}>
           <details className="group text-xs">
-            <summary className="grid list-none grid-cols-[1rem_auto_minmax(0,1fr)] gap-x-3 px-4 py-2 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:grid-cols-[1rem_auto_4rem_minmax(0,1fr)]">
+            <summary className="grid list-none grid-cols-[1rem_auto_minmax(0,1fr)] gap-x-3 px-3 py-2 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:grid-cols-[1rem_auto_4rem_minmax(0,1fr)]">
               <ChevronRightIcon className="mt-px text-muted-foreground transition-transform group-open:rotate-90" />
               <time
                 dateTime={new Date(log.ts).toISOString()}
@@ -85,7 +85,7 @@ function LogDetail({ log, actions }: { log: Log; actions?: ReactNode }) {
     ([name, value]) => value && !(stack && ERROR_PARTS.includes(name)),
   )
   return (
-    <div className="space-y-3 px-4 pt-1 pb-4 pl-11">
+    <div className="space-y-3 px-3 pt-1 pb-4 pl-10">
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1">
         {facts.map(([name, value]) => (
           <div key={name} className="col-span-2 grid grid-cols-subgrid">

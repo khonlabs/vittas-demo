@@ -10,8 +10,8 @@ import { IssueList } from '~/components/issue-list'
 import { LayerBar, SliceTag } from '~/components/layers'
 import { List, Section, TextLink } from '~/components/page'
 import { Segmented } from '~/components/segmented'
-import { StatRow } from '~/components/stat-row'
 import { EmptyState, SectionError } from '~/components/states'
+import { RequestStatsRow } from '~/components/stats'
 import { buttonVariants } from '~/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '~/components/ui/sheet'
 import { Skeleton } from '~/components/ui/skeleton'
@@ -60,7 +60,7 @@ export function ServicePanel({ scope, service, onClose }: ServicePanelProps) {
       <SheetContent
         overlay={false}
         initialFocus={title}
-        className="gap-0 data-[side=right]:w-full data-[side=right]:sm:top-14 data-[side=right]:sm:h-[calc(100dvh-3.5rem)] data-[side=right]:sm:max-w-xl data-[side=right]:sm:border-t"
+        className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
       >
         {last && (
           <>
@@ -84,11 +84,11 @@ export function ServicePanel({ scope, service, onClose }: ServicePanelProps) {
                 Logs
               </Link>
               <Link
-                to="/requests"
+                to="/traffic"
                 search={{ service: last.id }}
                 className={buttonVariants({ variant: 'outline', size: 'sm' })}
               >
-                Requests
+                Traffic
               </Link>
             </div>
             <Segmented
@@ -141,7 +141,7 @@ function Summary({ scope }: { scope: Scope }) {
     <div className="space-y-8">
       {/* Counted like the card on the map: every call to this service, also from other services and jobs */}
       <div>
-        <StatRow now={own} />
+        <RequestStatsRow now={own} />
         <HealthChecksNote {...query.data.healthChecks} />
       </div>
       <Layers layers={own.layers} />
@@ -182,10 +182,7 @@ function Process({ scope }: { scope: Scope }) {
     <Section title="The process" note="What it measured about itself in this period.">
       <List>
         {measured.map((metric) => (
-          <li
-            key={metric.name}
-            className="relative flex items-center gap-4 px-4 py-2.5 transition-colors hover:bg-muted"
-          >
+          <li key={metric.name} className="list-row flex items-center gap-4">
             <div className="min-w-0 flex-1">
               <Link
                 to="/metrics/$metric"
@@ -255,17 +252,14 @@ function Routes({ scope }: { scope: Scope }) {
     <Section
       title="Slowest routes"
       actions={
-        <TextLink to="/performance" search={{ service: scope.service }}>
+        <TextLink to="/traffic" search={{ service: scope.service, measure: 'p95' }}>
           View all {slowest.length}
         </TextLink>
       }
     >
       <List>
         {slowest.slice(0, SHOWN).map((route) => (
-          <li
-            key={route.id}
-            className="relative flex items-center gap-4 px-4 py-2.5 transition-colors hover:bg-muted"
-          >
+          <li key={route.id} className="list-row flex items-center gap-4">
             <div className="min-w-0 flex-1">
               <Link to="/routes/$routeId" params={{ routeId: route.id }} className="row-link block truncate">
                 <RouteName method={route.method} path={route.path} />
@@ -331,7 +325,7 @@ function Deploys({ scope }: { scope: Scope }) {
     >
       <List>
         {query.data.slice(0, SHOWN).map(({ deploy }) => (
-          <li key={deploy.id} className="relative px-4 py-3 transition-colors hover:bg-muted">
+          <li key={deploy.id} className="list-row">
             <div className="flex items-baseline justify-between gap-4">
               <Link to="/deploys/$deployId" params={{ deployId: deploy.id }} className="row-link font-medium">
                 {deploy.version}
