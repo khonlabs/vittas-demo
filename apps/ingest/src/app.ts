@@ -5,9 +5,9 @@ import type { Logger } from '@vitthas/runtime'
 import { API_KEY_HEADER } from '@vitthas/semantics'
 import { Elysia, ElysiaError, HTTPError, problem } from 'elysia'
 import type { KeyResolver } from './api-keys'
-import { decodeTraces, MalformedPayload } from './otlp/decode'
-import { normalizeTraces } from './otlp/normalize'
-import { exportResponse, type OtlpFormat } from './otlp/response'
+import { MalformedPayload } from './otlp/decode'
+import type { OtlpFormat } from './otlp/response'
+import { logs, metrics, type Signal, traces } from './otlp/signals'
 import type { Pipeline } from './pipeline/pipeline'
 import { RecentMap } from './recent-map'
 
@@ -32,7 +32,7 @@ const REMEMBERED_PAYLOADS = 10_000
 
 type Dependencies = {
   keys: Pick<KeyResolver, 'resolve'>
-  pipeline: Pick<Pipeline, 'accepting' | 'accept'>
+  pipeline: Pick<Pipeline, 'accepting' | 'acceptSpans' | 'acceptLogs' | 'acceptMetrics'>
   reportDeploy: (projectId: string, input: ReportDeployInput) => Promise<void>
   /** Folder of the files made by `scripts/pack-sdk.ts` */
   sdkDirectory: string
@@ -40,7 +40,7 @@ type Dependencies = {
 }
 
 /**
- * Serves the SDK from the same place that receives traces, so it installs without an account or a registry.
+ * Serves the SDK from the same place that receives data, so it installs without an account or a registry.
  * Older versions stay available, because an app installs the exact file it has locked.
  */
 const SDK_FILE = /^vitthas-[a-z]+-\d+\.\d+\.\d+\.tgz$/
@@ -59,9 +59,6 @@ async function readBody(request: Request) {
 }
 
 export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: Dependencies) {
-  /** How many spans of each batch were rejected */
-  const received = new RecentMap<number>(REMEMBERED_PAYLOADS)
-
   const authenticate = async (request: Request) => {
     const owner = await keys.resolve(request.headers.get(API_KEY_HEADER) ?? '').catch((error) => {
       log.error('Could not check the API key', { error })
@@ -71,16 +68,29 @@ export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: D
     return owner.projectId
   }
 
-  /** An SDK that gets no answer sends the same bytes again. Processing them again would count a request twice. */
-  const receiveOnce = (projectId: string, body: Uint8Array, format: OtlpFormat) => {
-    const payload = `${projectId}:${Bun.hash(body)}`
-    const known = received.get(payload)
-    if (known !== undefined) return known
-    if (!pipeline.accepting()) throw new Overloaded()
-    const { spans, rejected } = normalizeTraces(decodeTraces(body, format))
-    pipeline.accept(projectId, spans)
-    received.set(payload, rejected)
-    return rejected
+  /**
+   * Handles one kind of data. An SDK that gets no answer sends the same bytes again,
+   * and processing them again would count a request, a log or an increase twice.
+   */
+  function receive<Item>(
+    { read, respond }: Signal<Item>,
+    accept: (projectId: string, items: Item[]) => void,
+  ) {
+    /** How many items of each batch were rejected */
+    const received = new RecentMap<number>(REMEMBERED_PAYLOADS)
+    return async ({ request }: { request: Request }) => {
+      const projectId = await authenticate(request)
+      const format = formatOf(request.headers)
+      const body = await readBody(request)
+      const payload = `${projectId}:${Bun.hash(body)}`
+      const known = received.get(payload)
+      if (known !== undefined) return respond(format, known)
+      if (!pipeline.accepting()) throw new Overloaded()
+      const { items, rejected } = read(body, format)
+      accept(projectId, items)
+      received.set(payload, rejected)
+      return respond(format, rejected)
+    }
   }
 
   return new Elysia()
@@ -95,11 +105,9 @@ export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: D
       const file = Bun.file(join(sdkDirectory, params.file))
       return (await file.exists()) ? new Response(file) : status(404)
     })
-    .post('/v1/traces', { parse: 'none' }, async ({ request }) => {
-      const projectId = await authenticate(request)
-      const format = formatOf(request.headers)
-      return exportResponse(format, receiveOnce(projectId, await readBody(request), format))
-    })
+    .post('/v1/traces', { parse: 'none' }, receive(traces, pipeline.acceptSpans))
+    .post('/v1/logs', { parse: 'none' }, receive(logs, pipeline.acceptLogs))
+    .post('/v1/metrics', { parse: 'none' }, receive(metrics, pipeline.acceptMetrics))
     .post('/v1/deploys', { body: ReportDeployInputSchema }, async ({ request, body, status }) => {
       await reportDeploy(await authenticate(request), body)
       return status(204)

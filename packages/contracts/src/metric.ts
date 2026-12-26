@@ -1,0 +1,60 @@
+import { z } from 'zod'
+import { ScopeQuerySchema } from './common'
+import { DeploySchema } from './deploy'
+
+/**
+ * A gauge is a value at a moment, such as memory. A counter only grows, such as orders created.
+ * A histogram counts how many measurements fell in each range of values, such as how long emails took to send.
+ */
+export const MetricKindSchema = z.enum(['gauge', 'counter', 'histogram'])
+export type MetricKind = z.infer<typeof MetricKindSchema>
+
+/** One value per period. Null when nothing was measured in that period. */
+const ValuesSchema = z.array(z.number().nullable())
+
+export const MetricSummarySchema = z.object({
+  name: z.string(),
+  description: z.string(),
+  /** In UCUM, the way OpenTelemetry writes units, such as `By` */
+  unit: z.string(),
+  kind: MetricKindSchema,
+  /** The average of a gauge, the total of a counter or the p95 of a histogram, over the whole range */
+  value: z.number().nullable(),
+  trend: ValuesSchema,
+})
+export type MetricSummary = z.infer<typeof MetricSummarySchema>
+
+export const MetricQuerySchema = ScopeQuerySchema.extend({
+  /** One of `MetricDetail.dimensions`, or `none`. Without it, one line per service when there are several. */
+  by: z.string().optional(),
+})
+export type MetricQuery = z.infer<typeof MetricQuerySchema>
+
+export const MetricLineSchema = z.object({
+  /** The value that this line groups by, or the percentile of a histogram that is not grouped */
+  name: z.string(),
+  /** Over the whole range, like `MetricSummary.value` */
+  value: z.number().nullable(),
+  values: ValuesSchema,
+})
+export type MetricLine = z.infer<typeof MetricLineSchema>
+
+export const MetricDetailSchema = MetricSummarySchema.pick({
+  name: true,
+  description: true,
+  unit: true,
+  kind: true,
+}).extend({
+  from: z.number(),
+  bucketMs: z.number(),
+  /** What the lines are split by now, or `none` */
+  by: z.string(),
+  /** What the lines can be split by: `service`, `instance` or `attributes.<name>` */
+  dimensions: z.array(z.string()),
+  /** The largest first */
+  lines: z.array(MetricLineSchema),
+  /** How many smaller lines were left out because nobody can tell that many apart */
+  hidden: z.number(),
+  deploys: z.array(DeploySchema),
+})
+export type MetricDetail = z.infer<typeof MetricDetailSchema>

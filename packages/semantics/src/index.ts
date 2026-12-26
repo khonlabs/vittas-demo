@@ -1,4 +1,6 @@
 export * from './attributes'
 export * from './frameworks'
 export * from './layers'
+export * from './log-levels'
+export * from './metrics'
 export * from './sdk'

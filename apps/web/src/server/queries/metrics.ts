@@ -1,0 +1,283 @@
+import { type ClickHouse, compiled, param } from '@vitthas/clickhouse'
+import type { MetricDetail, MetricKind, MetricLine, MetricQuery, MetricSummary } from '@vitthas/contracts'
+import { quantileOf } from '@vitthas/core'
+import { type Database, listDeployments } from '@vitthas/postgres'
+import { type TimeBuckets, windowOf } from './window'
+
+/**
+ * A counter only says something next to its previous point, so read a little more than the range.
+ * Longer than any usual time between two exports.
+ */
+const LOOKBACK_MS = 5 * 60_000
+/** Nobody can tell more lines than this apart */
+const MAX_LINES = 8
+/** The first one stands for the metric when there is room for one number */
+const PERCENTILES = [0.95, 0.5, 0.99] as const
+
+/** Everything measured in one period, in a form that can be added up over periods */
+type Tally = { points: number; total: number; count: number; sum: number; buckets: Map<number, number> }
+
+type TallyRow = {
+  line: string
+  /** How many lines there are, also counting those left out */
+  lines: number
+  slot: number
+  kind: MetricKind
+  unit: string
+  description: string
+  points: number
+  total: number
+  count: number
+  sum: number
+  /** Keys arrive as text, and the last one is `inf` */
+  buckets: Record<string, number>
+}
+
+const tallyOf = ({ points, total, count, sum, buckets }: TallyRow): Tally => ({
+  points,
+  total,
+  count,
+  sum,
+  buckets: new Map(
+    Object.entries(buckets).map(([upper, n]) => [
+      upper === 'inf' ? Number.POSITIVE_INFINITY : Number(upper),
+      n,
+    ]),
+  ),
+})
+
+function addUp(tallies: Tally[]): Tally {
+  const all: Tally = { points: 0, total: 0, count: 0, sum: 0, buckets: new Map() }
+  for (const tally of tallies) {
+    all.points += tally.points
+    all.total += tally.total
+    all.count += tally.count
+    all.sum += tally.sum
+    for (const [upper, n] of tally.buckets) all.buckets.set(upper, (all.buckets.get(upper) ?? 0) + n)
+  }
+  return all
+}
+
+/** The one number a tally stands for. A distribution sent without buckets only has an average. */
+function read(kind: MetricKind, tally: Tally, percentile: number = PERCENTILES[0]): number | null {
+  if (kind === 'counter') return tally.total
+  if (kind === 'gauge') return tally.points > 0 ? tally.total / tally.points : null
+  if (tally.count === 0) return null
+  return tally.buckets.size > 0 ? quantileOf(tally.buckets, percentile) : tally.sum / tally.count
+}
+
+type Selection = {
+  service?: string
+  /** Every metric of the project when not given */
+  metric?: string
+  /** What to tell lines apart by: `metric` or what `MetricQuery.by` allows */
+  by: string
+  limit: number
+}
+
+const ATTRIBUTE = 'attributes.'
+
+/**
+ * Adds up what was measured in each period, for the lines with the most to show.
+ *
+ * Most apps send totals since they started counting. `before` is what was already counted at the previous point,
+ * so taking it off leaves what happened in between. When a total is lower than before, the app started again from zero.
+ */
+async function talliesOf(
+  { query }: ClickHouse,
+  projectId: string,
+  { service = '', metric = '', by, limit }: Selection,
+  { from, to, bucketMs }: TimeBuckets,
+) {
+  const since = param('Int64', from - LOOKBACK_MS)
+  return query.query<TallyRow>(compiled`
+    WITH
+      points AS (
+        SELECT
+          multiIf(
+            ${by} = 'metric', metric,
+            ${by} = 'service', service,
+            ${by} = 'instance', instance,
+            startsWith(${by}, ${ATTRIBUTE}), attributes[substring(${by}, ${ATTRIBUTE.length + 1})],
+            ''
+          ) AS line,
+          time, kind, unit, description, value, toInt64(p.count) AS count, sum,
+          CAST(p.buckets, 'Map(String, Int64)') AS buckets,
+          multiIf(
+            NOT cumulative, 'nothing',
+            row_number() OVER previous = 1, if(start_time >= fromUnixTimestamp64Milli(${since}), 'nothing', 'everything'),
+            value < lagInFrame(value) OVER previous OR count < lagInFrame(count) OVER previous, 'nothing',
+            'previous'
+          ) AS counted,
+          lagInFrame(value) OVER previous AS previous_value,
+          lagInFrame(count) OVER previous AS previous_count,
+          lagInFrame(sum) OVER previous AS previous_sum,
+          lagInFrame(buckets) OVER previous AS previous_buckets
+        FROM metric_points AS p
+        WHERE project_id = ${param('UUID', projectId)}
+          AND (${metric} = '' OR metric = ${metric})
+          AND (${service} = '' OR service = ${service})
+          AND time >= fromUnixTimestamp64Milli(${since})
+          AND time < fromUnixTimestamp64Milli(${param('Int64', to)})
+        WINDOW previous AS (PARTITION BY metric, series ORDER BY time ROWS BETWEEN 1 PRECEDING AND CURRENT ROW)
+      ),
+      increases AS (
+        SELECT
+          line, time, kind, unit, description,
+          value - multiIf(counted = 'nothing', 0, counted = 'everything', value, previous_value) AS value,
+          count - multiIf(counted = 'nothing', 0, counted = 'everything', count, previous_count) AS count,
+          sum - multiIf(counted = 'nothing', 0, counted = 'everything', sum, previous_sum) AS sum,
+          mapSubtract(
+            buckets,
+            multiIf(counted = 'nothing', CAST(map(), 'Map(String, Int64)'), counted = 'everything', buckets, previous_buckets)
+          ) AS buckets
+        FROM points
+        WHERE time >= fromUnixTimestamp64Milli(${param('Int64', from)})
+      ),
+      tallies AS (
+        SELECT
+          line,
+          intDiv(toUnixTimestamp64Milli(time) - ${param('Int64', from)}, ${param('Int64', bucketMs)}) AS slot,
+          any(i.kind) AS kind,
+          any(i.unit) AS unit,
+          any(i.description) AS description,
+          count() AS points,
+          sum(i.value) AS total,
+          sum(i.count) AS count,
+          sum(i.sum) AS sum,
+          sumMap(i.buckets) AS buckets
+        FROM increases AS i
+        GROUP BY line, slot
+      )
+    SELECT * FROM (
+      SELECT
+        *,
+        uniqExact(line) OVER () AS lines,
+        sum(if(kind = 'gauge', total / points, total + count)) OVER (PARTITION BY line) AS size
+      FROM tallies
+    )
+    QUALIFY dense_rank() OVER (ORDER BY size DESC, line) <= ${limit}
+    ORDER BY size DESC, line, slot
+  `)
+}
+
+type Tallies = Awaited<ReturnType<typeof talliesOf>>
+
+/** Splits rows into one group per line, still with the largest first */
+const linesOf = (rows: Tallies) => [...Map.groupBy(rows, (row) => row.line)]
+
+/** One number per period. Periods in which nothing was measured are null, so the chart shows a gap instead of a guess. */
+function valuesOf(kind: MetricKind, rows: TallyRow[], { buckets }: TimeBuckets, percentile?: number) {
+  const bySlot = new Map(rows.map((row) => [row.slot, row]))
+  return Array.from({ length: buckets }, (_, slot) => {
+    const row = bySlot.get(slot)
+    return row ? read(kind, tallyOf(row), percentile) : null
+  })
+}
+
+const lineOf = (
+  name: string,
+  kind: MetricKind,
+  rows: TallyRow[],
+  window: TimeBuckets,
+  percentile?: number,
+): MetricLine => ({
+  name,
+  value: read(kind, addUp(rows.map(tallyOf)), percentile),
+  values: valuesOf(kind, rows, window, percentile),
+})
+
+/** More metrics than this come from something that puts ids in names */
+const MAX_METRICS = 500
+
+export async function listMetrics(
+  clickhouse: ClickHouse,
+  projectId: string,
+  { range, service }: Pick<MetricQuery, 'range' | 'service'>,
+): Promise<MetricSummary[]> {
+  const window = windowOf(range)
+  const rows = await talliesOf(clickhouse, projectId, { service, by: 'metric', limit: MAX_METRICS }, window)
+  return linesOf(rows)
+    .map(([name, tallies]) => {
+      const { kind, unit, description } = tallies[0]!
+      const { value, values } = lineOf(name, kind, tallies, window)
+      return { name, kind, unit, description, value, trend: values }
+    })
+    .toSorted((a, b) => a.name.localeCompare(b.name))
+}
+
+type Description = Pick<MetricDetail, 'kind' | 'unit' | 'description'> & {
+  points: number
+  attributes: string[]
+  services: number
+  instances: number
+}
+
+/** What a metric is, which does not depend on the range, and what its lines in this range can be split by */
+async function describe(
+  { query }: ClickHouse,
+  projectId: string,
+  metric: string,
+  service: string,
+  { from, to }: TimeBuckets,
+) {
+  const [found] = await query.query<Description>(compiled`
+    WITH
+      (${service} = '' OR service = ${service})
+      AND time >= fromUnixTimestamp64Milli(${param('Int64', from)})
+      AND time < fromUnixTimestamp64Milli(${param('Int64', to)}) AS shown
+    SELECT
+      count() AS points,
+      argMax(p.kind, time) AS kind,
+      argMax(p.unit, time) AS unit,
+      argMax(p.description, time) AS description,
+      arraySort(groupUniqArrayArrayIf(mapKeys(p.attributes), shown)) AS attributes,
+      uniqIf(service, shown) AS services,
+      uniqIf(instance, shown) AS instances
+    FROM metric_points AS p
+    WHERE project_id = ${param('UUID', projectId)} AND metric = ${metric}
+  `)
+  if (!found?.points) return null
+  const { kind, unit, description, attributes, services, instances } = found
+  const dimensions = [
+    // Something with a single value splits nothing
+    ...(services > 1 ? ['service'] : []),
+    ...(instances > 1 ? ['instance'] : []),
+    ...attributes.map((name) => `${ATTRIBUTE}${name}`),
+  ]
+  return { kind, unit, description, dimensions }
+}
+
+export async function metricOf(
+  { clickhouse, postgres }: { clickhouse: ClickHouse; postgres: Database },
+  projectId: string,
+  name: string,
+  { range, service, by: requested }: MetricQuery,
+): Promise<MetricDetail | null> {
+  const window = windowOf(range)
+  const described = await describe(clickhouse, projectId, name, service ?? '', window)
+  if (!described) return null
+  const { kind, dimensions } = described
+  const known = requested === 'none' || (requested && dimensions.includes(requested))
+  // The average memory of two different services describes neither of them
+  const by = known ? requested : dimensions.includes('service') ? 'service' : 'none'
+  const [rows, deploys] = await Promise.all([
+    talliesOf(clickhouse, projectId, { service, metric: name, by, limit: MAX_LINES }, window),
+    listDeployments(postgres, projectId, { ...window, services: service ? [service] : undefined }),
+  ])
+  const hasBuckets = rows.some((row) => Object.keys(row.buckets).length > 0)
+  const lines =
+    by === 'none' && hasBuckets
+      ? PERCENTILES.map((percentile) => lineOf(`p${percentile * 100}`, kind, rows, window, percentile))
+      : linesOf(rows).map(([line, tallies]) => lineOf(line, kind, tallies, window))
+  return {
+    name,
+    ...described,
+    by,
+    from: window.from,
+    bucketMs: window.bucketMs,
+    lines,
+    hidden: Math.max(0, (rows[0]?.lines ?? 0) - MAX_LINES),
+    deploys: deploys.toReversed(),
+  }
+}

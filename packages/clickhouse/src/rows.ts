@@ -1,10 +1,24 @@
-import type { AssembledTrace, SamplingDecision, Span } from '@vitthas/core'
-import type { ExceptionsRecord, RequestsRecord, SpansRecord } from './schema.generated'
+import type { AssembledTrace, Log, MetricPoint, SamplingDecision, Source, Span } from '@vitthas/core'
+import type {
+  ExceptionsRecord,
+  LogsRecord,
+  Metric_pointsRecord,
+  RequestsRecord,
+  SpansRecord,
+} from './schema.generated'
 
-export type TelemetryRows = {
+/** What one assembled trace becomes */
+export type TraceRows = {
   requests: RequestsRecord[]
   spans: SpansRecord[]
   exceptions: ExceptionsRecord[]
+}
+
+/** Every table that received data goes into */
+export type TelemetryRows = TraceRows & {
+  logs: LogsRecord[]
+  /** ClickHouse works out `series` itself */
+  metric_points: Omit<Metric_pointsRecord, 'series'>[]
 }
 
 const isoMillis = (ms: number) => new Date(ms).toISOString()
@@ -16,15 +30,16 @@ function isoMicros(ms: number) {
   return `${new Date(whole).toISOString().slice(0, -1)}${String(micros).padStart(3, '0')}Z`
 }
 
-const serviceOf = (span: Span) => ({
-  service: span.service,
-  service_version: span.serviceVersion,
-  environment: span.environment,
-  framework: span.framework,
+const sourceOf = ({ service, serviceVersion, environment }: Source) => ({
+  service,
+  service_version: serviceVersion,
+  environment,
 })
 
+const serviceOf = (span: Span) => ({ ...sourceOf(span), framework: span.framework })
+
 /** Turns an assembled trace into rows. Requests and errors always get rows, spans only for traces that are kept. */
-export function toRows(projectId: string, trace: AssembledTrace, sampling: SamplingDecision): TelemetryRows {
+export function toRows(projectId: string, trace: AssembledTrace, sampling: SamplingDecision): TraceRows {
   const ids = { project_id: projectId, trace_id: trace.traceId }
   return {
     requests: trace.requests.map((request) => ({
@@ -81,3 +96,40 @@ export function toRows(projectId: string, trace: AssembledTrace, sampling: Sampl
     })),
   }
 }
+
+export const toLogRows = (projectId: string, logs: Log[]): TelemetryRows['logs'] =>
+  logs.map((log) => ({
+    project_id: projectId,
+    ...sourceOf(log),
+    time: isoMicros(log.timeMs),
+    level: log.level,
+    logger: log.logger,
+    trace_id: log.traceId ?? '',
+    span_id: log.spanId ?? '',
+    message: log.message,
+    attributes: log.attributes,
+  }))
+
+export const toMetricRows = (projectId: string, points: MetricPoint[]): TelemetryRows['metric_points'] =>
+  points.map((point) => ({
+    project_id: projectId,
+    ...sourceOf(point),
+    metric: point.metric,
+    description: point.description,
+    unit: point.unit,
+    kind: point.kind,
+    cumulative: point.cumulative,
+    instance: point.instance,
+    attributes: point.attributes,
+    start_time: isoMillis(point.startMs),
+    time: isoMillis(point.timeMs),
+    value: point.value,
+    count: String(point.count),
+    sum: point.sum,
+    buckets: Object.fromEntries(
+      [...point.buckets].map(([upper, count]) => [
+        upper === Number.POSITIVE_INFINITY ? 'inf' : String(upper),
+        String(count),
+      ]),
+    ),
+  }))

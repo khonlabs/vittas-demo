@@ -1,4 +1,5 @@
 import type { Layer } from '@vitthas/semantics'
+import type { Source } from './source'
 
 export type SpanKind = 'internal' | 'server' | 'client' | 'producer' | 'consumer'
 
@@ -6,7 +7,7 @@ export type SpanKind = 'internal' | 'server' | 'client' | 'producer' | 'consumer
 export type RawException = { type: string; message: string; stacktrace: string }
 
 /** The one span shape used by the whole system, whichever adapter it came from and whether it was sent as protobuf or JSON */
-export type Span = {
+export type Span = Source & {
   traceId: string
   spanId: string
   parentSpanId: string | null
@@ -15,9 +16,6 @@ export type Span = {
   /** epoch ms with decimals down to microseconds */
   startMs: number
   durationMs: number
-  service: string
-  serviceVersion: string
-  environment: string
   framework: string
   layer: Layer
   native: string

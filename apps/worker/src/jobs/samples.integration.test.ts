@@ -6,8 +6,12 @@ import { SCENARIOS } from '@vitthas/simulator'
 import {
   createTestDatabases,
   createTestProject,
+  logLine,
+  metricPoint,
   requestSpan,
   startIngest,
+  storeLogs,
+  storeMetrics,
   storeTrace,
 } from '@vitthas/testing'
 import { eq } from 'drizzle-orm'
@@ -40,7 +44,9 @@ const createSample = async () => {
 
 const statusOf = async (id: string) => (await db.postgres.query.project.findFirst({ where: { id } }))?.sample
 
-async function countIn(table: 'requests' | 'spans' | 'service_versions', projectId: string) {
+type Table = 'requests' | 'spans' | 'logs' | 'metric_points' | 'service_versions'
+
+async function countIn(table: Table, projectId: string) {
   const [row] = await db.clickhouse.query
     .table(table)
     .select([rawAs<number, 'rows'>('count()', 'rows')])
@@ -77,12 +83,20 @@ test('when the previous round stopped halfway, doing it again leaves one set of 
 test('deletes telemetry of deleted projects without touching the others', async () => {
   const deleted = (await createTestProject(db.postgres, 'Old')).project.id
   const kept = (await createTestProject(db.postgres, 'Kept')).project.id
-  for (const id of [deleted, kept]) await storeTrace(db.clickhouse, id, [requestSpan()])
+  for (const id of [deleted, kept]) {
+    await storeTrace(db.clickhouse, id, [requestSpan()])
+    await storeLogs(db.clickhouse, id, [logLine()])
+    await storeMetrics(db.clickhouse, id, [metricPoint()])
+  }
+  // An app that got no request yet still sends logs
+  const neverCalled = crypto.randomUUID()
+  await storeLogs(db.clickhouse, neverCalled, [logLine()])
   await db.postgres.delete(schema.project).where(eq(schema.project.id, deleted))
 
   await removeDeletedTelemetry.run(context())
-  for (const table of ['requests', 'spans', 'service_versions'] as const) {
+  for (const table of ['requests', 'spans', 'logs', 'metric_points', 'service_versions'] as const) {
     expect(await countIn(table, deleted)).toBe(0)
     expect(await countIn(table, kept)).toBe(1)
   }
+  expect(await countIn('logs', neverCalled)).toBe(0)
 })

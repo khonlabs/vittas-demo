@@ -22,7 +22,7 @@ import { bucketsOf, pageOf, pointsOf, selectRequests } from '../queries/requests
 import { listRoutes, routeDetailOf } from '../queries/routes'
 import { serviceMapOf } from '../queries/service-map'
 import { traceOf } from '../queries/trace'
-import { windowOf } from '../queries/window'
+import { selectedWindow, windowOf } from '../queries/window'
 
 export const telemetry = (context: Context) => {
   const { clickhouse, postgres } = context
@@ -63,8 +63,7 @@ export const telemetry = (context: Context) => {
       '/requests',
       { project: true, query: RequestsQuerySchema, response: RequestsPageSchema },
       async ({ project, query }) => {
-        const { from, to } = windowOf(query.range)
-        const window = { from: Math.max(from, query.from ?? from), to: Math.min(to, query.to ?? to) }
+        const window = selectedWindow(query)
         return pageOf(await selectRequests(clickhouse, project, query, window), query)
       },
     )

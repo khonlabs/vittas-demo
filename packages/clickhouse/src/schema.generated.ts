@@ -32,6 +32,39 @@ export interface IntrospectedSchema {
     'message': "String";
     'stack': "Array(Tuple(\n    fn String,\n    file String,\n    line UInt32,\n    inApp Bool))";
   };
+  logs: {
+    'project_id': "UUID";
+    'time': "DateTime64(6, 'UTC')";
+    'level': "Enum8('trace' = 1, 'debug' = 2, 'info' = 3, 'warn' = 4, 'error' = 5, 'fatal' = 6)";
+    'service': "LowCardinality(String)";
+    'service_version': "LowCardinality(String)";
+    'environment': "LowCardinality(String)";
+    'logger': "LowCardinality(String)";
+    'trace_id': "String";
+    'span_id': "String";
+    'message': "String";
+    'attributes': "Map(LowCardinality(String), String)";
+  };
+  metric_points: {
+    'project_id': "UUID";
+    'metric': "LowCardinality(String)";
+    'description': "LowCardinality(String)";
+    'unit': "LowCardinality(String)";
+    'kind': "Enum8('gauge' = 1, 'counter' = 2, 'histogram' = 3)";
+    'cumulative': "Bool";
+    'service': "LowCardinality(String)";
+    'service_version': "LowCardinality(String)";
+    'environment': "LowCardinality(String)";
+    'instance': "LowCardinality(String)";
+    'attributes': "Map(LowCardinality(String), String)";
+    'series': "UInt64";
+    'start_time': "DateTime64(3, 'UTC')";
+    'time': "DateTime64(3, 'UTC')";
+    'value': "Float64";
+    'count': "UInt64";
+    'sum': "Float64";
+    'buckets': "Map(LowCardinality(String), UInt64)";
+  };
   request_stats_1m: {
     'project_id': "UUID";
     'route_id': "LowCardinality(String)";
@@ -129,6 +162,41 @@ export interface ExceptionsRecord {
   'type': string;
   'message': string;
   'stack': Array<{ fn: string; file: string; line: number; inApp: boolean }>;
+}
+
+export interface LogsRecord {
+  'project_id': string;
+  'time': string;
+  'level': string;
+  'service': string;
+  'service_version': string;
+  'environment': string;
+  'logger': string;
+  'trace_id': string;
+  'span_id': string;
+  'message': string;
+  'attributes': Record<string, string>;
+}
+
+export interface Metric_pointsRecord {
+  'project_id': string;
+  'metric': string;
+  'description': string;
+  'unit': string;
+  'kind': string;
+  'cumulative': boolean;
+  'service': string;
+  'service_version': string;
+  'environment': string;
+  'instance': string;
+  'attributes': Record<string, string>;
+  'series': string;
+  'start_time': string;
+  'time': string;
+  'value': number;
+  'count': string;
+  'sum': number;
+  'buckets': Record<string, string>;
 }
 
 export interface Request_stats_1mRecord {

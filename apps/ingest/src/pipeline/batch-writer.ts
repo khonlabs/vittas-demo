@@ -3,7 +3,9 @@ import { type ClickHouse, isInvalidData, type TelemetryRows } from '@vitthas/cli
 import type { Logger } from '@vitthas/runtime'
 import { approximateBytes } from './byte-size'
 
-type Entry = { rows: TelemetryRows; bytes: number }
+/** Some of the tables. A trace fills three of them, and logs and metrics one each. */
+type Rows = Partial<TelemetryRows>
+type Entry = { rows: Rows; bytes: number }
 
 /** A batch large enough to be worth it for ClickHouse, but not so large that turning it into JSON doubles the memory */
 const MAX_BATCH_BYTES = 16 * 1024 * 1024
@@ -11,9 +13,11 @@ const FIRST_RETRY_MS = 500
 const MAX_RETRY_MS = 5_000
 
 const merge = (entries: Entry[]): TelemetryRows => ({
-  requests: entries.flatMap(({ rows }) => rows.requests),
-  spans: entries.flatMap(({ rows }) => rows.spans),
-  exceptions: entries.flatMap(({ rows }) => rows.exceptions),
+  requests: entries.flatMap(({ rows }) => rows.requests ?? []),
+  spans: entries.flatMap(({ rows }) => rows.spans ?? []),
+  exceptions: entries.flatMap(({ rows }) => rows.exceptions ?? []),
+  logs: entries.flatMap(({ rows }) => rows.logs ?? []),
+  metric_points: entries.flatMap(({ rows }) => rows.metric_points ?? []),
 })
 
 /**
@@ -36,7 +40,7 @@ export class BatchWriter {
     return this.#bytes
   }
 
-  add(rows: TelemetryRows) {
+  add(rows: Rows) {
     const bytes = approximateBytes(rows)
     this.#queue.push({ rows, bytes })
     this.#bytes += bytes
@@ -65,6 +69,8 @@ export class BatchWriter {
         const lost = merge([...batch, ...this.#queue])
         this.log.error('Stopped before ClickHouse came back, waiting data was lost', {
           requests: lost.requests.length,
+          logs: lost.logs.length,
+          metricPoints: lost.metric_points.length,
         })
         this.#queue = []
         this.#bytes = 0
@@ -93,6 +99,8 @@ export class BatchWriter {
         await Promise.all([
           this.#insert('spans', rows.spans, token),
           this.#insert('exceptions', rows.exceptions, token),
+          this.#insert('logs', rows.logs, token),
+          this.#insert('metric_points', rows.metric_points, token),
         ])
         // The UI starts from requests. Writing them last means every request in the list can be opened in full.
         await this.#insert('requests', rows.requests, token)

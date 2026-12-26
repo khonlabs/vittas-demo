@@ -1,0 +1,60 @@
+import { LOG_LEVELS } from '@vitthas/semantics'
+import { z } from 'zod'
+import { ScopeQuerySchema } from './common'
+
+export const LogLevelSchema = z.enum(LOG_LEVELS)
+
+/** Filters shared by the chart and the list, so both always show the same logs */
+export const LogFilterSchema = z.object({
+  /** Looks in the message, the attribute values and the logger name */
+  q: z.string().trim().max(200).optional(),
+  /** This level and everything more serious */
+  level: LogLevelSchema.optional(),
+})
+export type LogFilter = z.infer<typeof LogFilterSchema>
+
+export const LogVolumeQuerySchema = ScopeQuerySchema.extend(LogFilterSchema.shape)
+export type LogVolumeQuery = z.infer<typeof LogVolumeQuerySchema>
+
+export const LogsQuerySchema = LogVolumeQuerySchema.extend({
+  page: z.coerce.number().int().min(1).default(1),
+  /** The time range selected on the chart */
+  from: z.coerce.number().optional(),
+  to: z.coerce.number().optional(),
+})
+export type LogsQuery = z.infer<typeof LogsQuerySchema>
+
+export const LogSchema = z.object({
+  /** With decimals, because one request often writes several lines in the same millisecond */
+  ts: z.number(),
+  level: LogLevelSchema,
+  service: z.string(),
+  version: z.string(),
+  /** Empty when the app did not name its logger */
+  logger: z.string(),
+  message: z.string(),
+  /** Null when it was written outside a request or job */
+  traceId: z.string().nullable(),
+  spanId: z.string().nullable(),
+  attributes: z.record(z.string(), z.string()),
+})
+export type Log = z.infer<typeof LogSchema>
+
+export const LogsPageSchema = z.object({
+  total: z.number(),
+  page: z.number(),
+  pageSize: z.number(),
+  items: z.array(LogSchema),
+})
+export type LogsPage = z.infer<typeof LogsPageSchema>
+
+/** How many logs were written in each period */
+export const LogVolumeSchema = z.object({
+  bucketMs: z.number(),
+  buckets: z.array(z.object({ ts: z.number(), count: z.number(), warnings: z.number(), errors: z.number() })),
+})
+export type LogVolume = z.infer<typeof LogVolumeSchema>
+
+/** What one request or job wrote. `total` is higher than the logs shown when it wrote too many to show. */
+export const TraceLogsSchema = z.object({ total: z.number(), items: z.array(LogSchema) })
+export type TraceLogs = z.infer<typeof TraceLogsSchema>

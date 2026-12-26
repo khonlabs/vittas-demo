@@ -4,10 +4,15 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import { DEFAULT_SAMPLING_POLICY, type ReportDeployInput } from '@vitthas/contracts'
-import type { Span } from '@vitthas/core'
+import type { Log, MetricPoint, Span } from '@vitthas/core'
 import { createLogger } from '@vitthas/runtime'
 import { API_KEY_HEADER, sdkFile } from '@vitthas/semantics'
 import { createApp } from './app'
+import {
+  ExportLogsServiceRequestSchema,
+  ExportLogsServiceResponseSchema,
+} from './otlp/gen/opentelemetry/proto/collector/logs/v1/logs_service_pb'
+import { ExportMetricsServiceRequestSchema } from './otlp/gen/opentelemetry/proto/collector/metrics/v1/metrics_service_pb'
 import {
   ExportTraceServiceRequestSchema,
   ExportTraceServiceResponseSchema,
@@ -108,6 +113,8 @@ const protobufBody = () =>
 
 function setup({ full = false, databaseDown = false, sdkDirectory = '' } = {}) {
   const received: Span[] = []
+  const logs: Log[] = []
+  const points: MetricPoint[] = []
   const deploys: ReportDeployInput[] = []
   const keys = {
     resolve: async (key: string) => {
@@ -117,7 +124,9 @@ function setup({ full = false, databaseDown = false, sdkDirectory = '' } = {}) {
   }
   const pipeline = {
     accepting: () => !full,
-    accept: (_: string, spans: Span[]) => void received.push(...spans),
+    acceptSpans: (_: string, spans: Span[]) => void received.push(...spans),
+    acceptLogs: (_: string, items: Log[]) => void logs.push(...items),
+    acceptMetrics: (_: string, items: MetricPoint[]) => void points.push(...items),
   }
   const app = createApp({
     keys,
@@ -138,7 +147,7 @@ function setup({ full = false, databaseDown = false, sdkDirectory = '' } = {}) {
         headers: { [API_KEY_HEADER]: 'vt_ok', 'content-type': 'application/json', ...headers },
       }),
     )
-  return { app, received, deploys, send }
+  return { app, received, logs, points, deploys, send }
 }
 
 describe('POST /v1/traces', () => {
@@ -215,6 +224,288 @@ describe('POST /v1/traces', () => {
     expect(response.status).toBe(503)
     expect(response.headers.get('retry-after')).toBe('5')
     expect(received).toEqual([])
+  })
+})
+
+const PROTOBUF = { 'content-type': 'application/x-protobuf' }
+const text = (value: string) => ({ value: { case: 'stringValue' as const, value } })
+
+describe('POST /v1/logs', () => {
+  const logsBody = (...logRecords: object[]) =>
+    JSON.stringify({
+      resourceLogs: [
+        {
+          resource: {
+            attributes: [attribute('service.name', 'shop'), attribute('service.version', '1.4.0')],
+          },
+          scopeLogs: [{ scope: { name: 'OrdersService' }, logRecords }],
+        },
+      ],
+    })
+  const record = {
+    timeUnixNano: String(START),
+    severityNumber: 17,
+    body: { stringValue: 'Payment failed' },
+    attributes: [{ key: 'orderId', value: { intValue: '42' } }],
+    traceId: TRACE_ID,
+    spanId: SPAN_ID,
+  }
+
+  test('protobuf and JSON give the same log, tied to the span that wrote it', async () => {
+    const [json, protobuf] = [setup(), setup()]
+    await json.send(logsBody(record), {}, '/v1/logs')
+    const body = toBinary(
+      ExportLogsServiceRequestSchema,
+      create(ExportLogsServiceRequestSchema, {
+        resourceLogs: [
+          {
+            resource: {
+              attributes: [
+                { key: 'service.name', value: text('shop') },
+                { key: 'service.version', value: text('1.4.0') },
+              ],
+            },
+            scopeLogs: [
+              {
+                scope: { name: 'OrdersService' },
+                logRecords: [
+                  {
+                    timeUnixNano: START,
+                    severityNumber: 17,
+                    body: text('Payment failed'),
+                    attributes: [{ key: 'orderId', value: { value: { case: 'intValue', value: 42n } } }],
+                    traceId: Buffer.from(TRACE_ID, 'hex'),
+                    spanId: Buffer.from(SPAN_ID, 'hex'),
+                  },
+                ],
+              },
+            ],
+          },
+        ],
+      }),
+    )
+    const response = await protobuf.send(body, PROTOBUF, '/v1/logs')
+    const answer = fromBinary(ExportLogsServiceResponseSchema, new Uint8Array(await response.arrayBuffer()))
+    expect(answer.partialSuccess).toBeUndefined()
+    expect(json.logs).toEqual([
+      {
+        service: 'shop',
+        serviceVersion: '1.4.0',
+        environment: 'default',
+        timeMs: Number(START / 1_000_000n),
+        level: 'error',
+        logger: 'OrdersService',
+        message: 'Payment failed',
+        traceId: TRACE_ID,
+        spanId: SPAN_ID,
+        attributes: { orderId: '42' },
+      },
+    ])
+    expect(protobuf.logs).toEqual(json.logs)
+  })
+
+  test('a logger that says little still gives a readable log', async () => {
+    const { logs, send } = setup()
+    const observed = { observedTimeUnixNano: String(START) }
+    await send(
+      logsBody(
+        { ...observed, severityText: 'WARNING', body: { stringValue: 'Disk is almost full' } },
+        { ...observed, eventName: 'user.signed_in' },
+        {
+          ...observed,
+          body: { kvlistValue: { values: [attribute('step', 'refund')] } },
+        },
+      ),
+      {},
+      '/v1/logs',
+    )
+    expect(logs.map(({ level, message, traceId }) => [level, message, traceId])).toEqual([
+      ['warn', 'Disk is almost full', null],
+      ['info', 'user.signed_in', null],
+      ['info', '{"step":"refund"}', null],
+    ])
+  })
+
+  test('a log with an invalid time is skipped, and the answer says how many', async () => {
+    const { logs, send } = setup()
+    const response = await send(logsBody(record, { ...record, timeUnixNano: '1000' }), {}, '/v1/logs')
+    expect(await response.json()).toMatchObject({ partialSuccess: { rejectedLogRecords: '1' } })
+    expect(logs).toHaveLength(1)
+  })
+
+  test('a batch that is sent twice is stored once', async () => {
+    const { logs, send } = setup()
+    for (let sent = 0; sent < 2; sent++) await send(logsBody(record), {}, '/v1/logs')
+    expect(logs).toHaveLength(1)
+  })
+})
+
+describe('POST /v1/metrics', () => {
+  const INSTANCE = [attribute('service.name', 'shop'), attribute('service.instance.id', 'shop-1')]
+  const metricsBody = (...metrics: object[]) =>
+    JSON.stringify({ resourceMetrics: [{ resource: { attributes: INSTANCE }, scopeMetrics: [{ metrics }] }] })
+  const receive = async (...metrics: object[]) => {
+    const { points, send } = setup()
+    const response = await send(metricsBody(...metrics), {}, '/v1/metrics')
+    return { points, answer: await response.json() }
+  }
+  const point = { startTimeUnixNano: String(START - 60_000_000_000n), timeUnixNano: String(START) }
+
+  test('protobuf and JSON give the same data point', async () => {
+    const { points } = await receive({
+      name: 'orders.created',
+      unit: '{order}',
+      description: 'Orders that were paid',
+      sum: {
+        aggregationTemporality: 2,
+        isMonotonic: true,
+        dataPoints: [
+          { ...point, asInt: '7', attributes: [attribute('plan', 'pro'), attribute('area', 'th')] },
+        ],
+      },
+    })
+    expect(points).toEqual([
+      {
+        service: 'shop',
+        serviceVersion: '',
+        environment: 'default',
+        metric: 'orders.created',
+        description: 'Orders that were paid',
+        unit: '{order}',
+        kind: 'counter',
+        cumulative: true,
+        instance: 'shop-1',
+        attributes: { area: 'th', plan: 'pro' },
+        startMs: Number(START / 1_000_000n) - 60_000,
+        timeMs: Number(START / 1_000_000n),
+        value: 7,
+        count: 0,
+        sum: 0,
+        buckets: new Map(),
+      },
+    ])
+
+    const { points: fromProtobuf, send } = setup()
+    const body = create(ExportMetricsServiceRequestSchema, {
+      resourceMetrics: [
+        {
+          resource: {
+            attributes: INSTANCE.map(({ key, value }) => ({ key, value: text(value.stringValue) })),
+          },
+          scopeMetrics: [
+            {
+              metrics: [
+                {
+                  name: 'orders.created',
+                  unit: '{order}',
+                  description: 'Orders that were paid',
+                  data: {
+                    case: 'sum',
+                    value: {
+                      aggregationTemporality: 2,
+                      isMonotonic: true,
+                      dataPoints: [
+                        {
+                          startTimeUnixNano: START - 60_000_000_000n,
+                          timeUnixNano: START,
+                          value: { case: 'asInt', value: 7n },
+                          attributes: [
+                            { key: 'plan', value: text('pro') },
+                            { key: 'area', value: text('th') },
+                          ],
+                        },
+                      ],
+                    },
+                  },
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    await send(toBinary(ExportMetricsServiceRequestSchema, body), PROTOBUF, '/v1/metrics')
+    expect(fromProtobuf).toEqual(points)
+  })
+
+  test('a sum that can go down is a gauge, because its value matters and not its change', async () => {
+    const { points } = await receive({
+      name: 'db.client.connection.count',
+      sum: { aggregationTemporality: 2, dataPoints: [{ ...point, asInt: '12' }] },
+    })
+    expect(points[0]).toMatchObject({ kind: 'gauge', value: 12 })
+  })
+
+  test('histograms keep how many measurements fell in each bucket, by its upper bound', async () => {
+    const { points } = await receive(
+      {
+        name: 'explicit',
+        histogram: {
+          aggregationTemporality: 1,
+          dataPoints: [
+            { ...point, count: '6', sum: 95, bucketCounts: ['1', '3', '2'], explicitBounds: [10, 20] },
+          ],
+        },
+      },
+      {
+        name: 'exponential',
+        exponentialHistogram: {
+          aggregationTemporality: 2,
+          dataPoints: [
+            {
+              ...point,
+              count: '4',
+              sum: 9,
+              scale: 0,
+              zeroCount: '1',
+              positive: { offset: 1, bucketCounts: ['2', '1'] },
+            },
+          ],
+        },
+      },
+    )
+    expect(points).toMatchObject([
+      { kind: 'histogram', cumulative: false, count: 6, sum: 95 },
+      { kind: 'histogram', cumulative: true, count: 4, sum: 9 },
+    ])
+    expect(points.map(({ buckets }) => [...buckets])).toEqual([
+      [
+        [10, 1],
+        [20, 3],
+        [Infinity, 2],
+      ],
+      // The first bucket starts at 2, so what is in it is between 2 and 4
+      [
+        [0, 1],
+        [2, 0],
+        [4, 2],
+        [8, 1],
+      ],
+    ])
+  })
+
+  test('exponential histograms of a different resolution end up in the same buckets', async () => {
+    const histogram = (scale: number, offset: number, bucketCounts: string[]) => ({
+      name: 'h',
+      exponentialHistogram: {
+        aggregationTemporality: 1,
+        dataPoints: [{ ...point, count: '4', sum: 9, scale, positive: { offset, bucketCounts } }],
+      },
+    })
+    // Four buckets between 1 and 2^(4/16) at scale 4 are two buckets at scale 3
+    const { points } = await receive(histogram(4, 0, ['1', '1', '1', '1']), histogram(3, 0, ['2', '2']))
+    expect([...points[0]!.buckets]).toEqual([...points[1]!.buckets])
+  })
+
+  test('a point without a name or a sensible time is skipped, and the end of a series is not a measurement', async () => {
+    const { points, answer } = await receive(
+      { name: '', gauge: { dataPoints: [{ ...point, asDouble: 1 }] } },
+      { name: 'old', gauge: { dataPoints: [{ ...point, timeUnixNano: '1000', asDouble: 1 }] } },
+      { name: 'ended', gauge: { dataPoints: [{ ...point, flags: 1 }] } },
+      { name: 'fine', gauge: { dataPoints: [{ ...point, asDouble: 0.5 }] } },
+    )
+    expect(points.map(({ metric, value }) => [metric, value])).toEqual([['fine', 0.5]])
+    expect(answer).toMatchObject({ partialSuccess: { rejectedDataPoints: '2' } })
   })
 })
 

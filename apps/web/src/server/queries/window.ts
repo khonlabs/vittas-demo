@@ -21,6 +21,12 @@ export function windowOf(range: Range, now = Date.now()): TimeBuckets {
   return { from: lastBucket - (buckets - 1) * bucketMs, to: now, bucketMs, buckets }
 }
 
+/** The part of a range that was selected on its chart, or all of it. */
+export function selectedWindow({ range, from, to }: { range: Range } & Partial<Window>): Window {
+  const all = windowOf(range)
+  return { from: Math.max(all.from, from ?? all.from), to: Math.min(all.to, to ?? all.to) }
+}
+
 /** The index of the bucket for a point in time. A time outside the range gets an index without a bucket. */
 export const slotOf = (column: string, { from, bucketMs }: TimeBuckets) =>
   `toInt64(floor((toUnixTimestamp64Milli(${column}) - ${from}) / ${bucketMs}))`

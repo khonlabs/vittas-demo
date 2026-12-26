@@ -1,10 +1,13 @@
-import { type ClickHouse, toRows } from '@vitthas/clickhouse'
-import { assembleTrace, type RawException, type Span } from '@vitthas/core'
+import { type ClickHouse, toLogRows, toMetricRows, toRows } from '@vitthas/clickhouse'
+import { assembleTrace, type Log, type MetricPoint, type RawException, type Span } from '@vitthas/core'
 
 const hex = (length: number) => crypto.randomUUID().replaceAll('-', '').slice(0, length)
 
+const SHOP = { service: 'shop', serviceVersion: '1.0.0', environment: 'production' }
+
 /** One successful HTTP request. Tests only give the part they are proving. */
 export const requestSpan = ({ attributes, ...overrides }: Partial<Span> = {}): Span => ({
+  ...SHOP,
   traceId: hex(32),
   spanId: hex(16),
   parentSpanId: null,
@@ -12,9 +15,6 @@ export const requestSpan = ({ attributes, ...overrides }: Partial<Span> = {}): S
   kind: 'server',
   startMs: Date.now() - 60_000,
   durationMs: 10,
-  service: 'shop',
-  serviceVersion: '1.0.0',
-  environment: 'production',
   framework: 'express',
   layer: 'request',
   native: 'HTTP request',
@@ -74,3 +74,41 @@ export async function storeTrace(
   const [trace] = await storeTraces(clickhouse, projectId, [spans], options)
   return trace!
 }
+
+/** One line in the log of an app, written outside a request */
+export const logLine = (overrides: Partial<Log> = {}): Log => ({
+  ...SHOP,
+  timeMs: Date.now() - 60_000,
+  level: 'info',
+  logger: '',
+  message: 'Order created',
+  traceId: null,
+  spanId: null,
+  attributes: {},
+  ...overrides,
+})
+
+/** One value of a gauge. Counters also need `kind` and `cumulative`. */
+export const metricPoint = (overrides: Partial<MetricPoint> = {}): MetricPoint => ({
+  ...SHOP,
+  metric: 'process.memory.usage',
+  description: '',
+  unit: 'By',
+  kind: 'gauge',
+  cumulative: false,
+  instance: 'shop-1',
+  attributes: {},
+  startMs: 0,
+  timeMs: Date.now() - 60_000,
+  value: 0,
+  count: 0,
+  sum: 0,
+  buckets: new Map(),
+  ...overrides,
+})
+
+export const storeLogs = (clickhouse: ClickHouse, projectId: string, logs: Log[]) =>
+  clickhouse.insert('logs', toLogRows(projectId, logs))
+
+export const storeMetrics = (clickhouse: ClickHouse, projectId: string, points: MetricPoint[]) =>
+  clickhouse.insert('metric_points', toMetricRows(projectId, points))

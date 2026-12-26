@@ -4,7 +4,7 @@ import { createLogger } from '@vitthas/runtime'
 import { BatchWriter } from './batch-writer'
 
 const rowsOf = (id: string) =>
-  ({ requests: [{ trace_id: id }], spans: [{ trace_id: id }], exceptions: [] }) as unknown as TelemetryRows
+  ({ requests: [{ trace_id: id }], spans: [{ trace_id: id }] }) as unknown as Partial<TelemetryRows>
 
 /** A database that remembers tokens like ClickHouse and fails as told on each call */
 function setup(outcomes: ('ok' | 'down' | 'answer-lost')[]) {

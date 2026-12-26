@@ -1,6 +1,13 @@
-import { type ClickHouse, toRows } from '@vitthas/clickhouse'
+import { type ClickHouse, toLogRows, toMetricRows, toRows } from '@vitthas/clickhouse'
 import type { SamplingPolicy } from '@vitthas/contracts'
-import { assembleTrace, decideSampling, type SamplingDecision, type Span } from '@vitthas/core'
+import {
+  assembleTrace,
+  decideSampling,
+  type Log,
+  type MetricPoint,
+  type SamplingDecision,
+  type Span,
+} from '@vitthas/core'
 import type { Logger } from '@vitthas/runtime'
 import { RecentMap } from '../recent-map'
 import { BatchWriter } from './batch-writer'
@@ -25,7 +32,10 @@ type PipelineOptions = {
 
 type Settled = { sampling: SamplingDecision; rootSeen: boolean }
 
-/** Collects complete traces, assembles requests, decides sampling and writes in batches */
+/**
+ * Collects complete traces, assembles requests, decides sampling and writes in batches.
+ * Logs and metrics are complete when they arrive, so they only wait for the next batch.
+ */
 export function startPipeline({ clickhouse, log, policyOf, waits, maxBytes }: PipelineOptions) {
   const writer = new BatchWriter(clickhouse, log)
   const settled = new RecentMap<Settled>(SETTLED_TRACES)
@@ -70,7 +80,10 @@ export function startPipeline({ clickhouse, log, policyOf, waits, maxBytes }: Pi
       }
       return false
     },
-    accept: (projectId: string, spans: Span[]) => buffer.add(projectId, spans),
+    acceptSpans: (projectId: string, spans: Span[]) => buffer.add(projectId, spans),
+    acceptLogs: (projectId: string, logs: Log[]) => writer.add({ logs: toLogRows(projectId, logs) }),
+    acceptMetrics: (projectId: string, points: MetricPoint[]) =>
+      writer.add({ metric_points: toMetricRows(projectId, points) }),
     async stop() {
       clearInterval(timer)
       buffer.drain()

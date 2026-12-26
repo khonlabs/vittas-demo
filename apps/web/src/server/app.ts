@@ -12,6 +12,8 @@ import { emailSettings } from './modules/email-settings'
 import { errors } from './modules/errors'
 import { healthChecks } from './modules/health-checks'
 import { issues } from './modules/issues'
+import { logs } from './modules/logs'
+import { metrics } from './modules/metrics'
 import { organizations } from './modules/organizations'
 import { projects } from './modules/projects'
 import { sampling } from './modules/sampling'
@@ -46,6 +48,8 @@ export const createApp = (context: Context) =>
     .use(healthChecks(context))
     .use(sampling(context))
     .use(telemetry(context))
+    .use(logs(context))
+    .use(metrics(context))
     .use(errors(context))
     .use(deploys(context))
     .use(issues(context))

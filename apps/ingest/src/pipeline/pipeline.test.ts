@@ -1,7 +1,7 @@
 import { expect, test } from 'bun:test'
 import type { ClickHouse, TelemetryRows } from '@vitthas/clickhouse'
 import type { SamplingPolicy } from '@vitthas/contracts'
-import type { Span } from '@vitthas/core'
+import type { Log, MetricPoint, Span } from '@vitthas/core'
 import { createLogger } from '@vitthas/runtime'
 import { startPipeline } from './pipeline'
 
@@ -28,7 +28,13 @@ const span = (trace: string, id: number, parent: number | null, patch: Partial<S
 })
 
 function setup(policy: Partial<SamplingPolicy> = {}, maxBytes = 1024 ** 3) {
-  const written: TelemetryRows = { requests: [], spans: [], exceptions: [] }
+  const written: TelemetryRows = {
+    requests: [],
+    spans: [],
+    exceptions: [],
+    logs: [],
+    metric_points: [],
+  }
   let online = true
   const insert: ClickHouse['insert'] = async (table, rows) => {
     if (!online) throw new TypeError('Cannot connect')
@@ -54,15 +60,15 @@ const settle = () => Bun.sleep(1_100)
 test('an unusually large or deep trace does not lose other traces', async () => {
   const { pipeline, written, errors } = setup()
   const SIZE = 150_000
-  pipeline.accept(
+  pipeline.acceptSpans(
     'p',
     Array.from({ length: SIZE }, (_, i) => span('a', i + 1, i === 0 ? null : i)),
   )
-  pipeline.accept(
+  pipeline.acceptSpans(
     'p',
     Array.from({ length: SIZE }, (_, i) => span('b', i + 1, i === 0 ? null : 1)),
   )
-  pipeline.accept('p', [span('c', 1, null)])
+  pipeline.acceptSpans('p', [span('c', 1, null)])
   await pipeline.stop()
 
   expect(errors).toHaveLength(1)
@@ -72,10 +78,10 @@ test('an unusually large or deep trace does not lose other traces', async () => 
 
 test('a downstream service that sends late is not counted as a new request, and is kept along with the first part', async () => {
   const { pipeline, written } = setup({ baselinePercent: 0 })
-  pipeline.accept('p', [span('a', 1, null, { durationMs: 900 }), span('b', 1, null)])
+  pipeline.acceptSpans('p', [span('a', 1, null, { durationMs: 900 }), span('b', 1, null)])
   await settle()
   const late = { kind: 'server', layer: 'request', service: 'orders' } as const
-  pipeline.accept('p', [span('a', 2, 1, late), span('b', 2, 1, late)])
+  pipeline.acceptSpans('p', [span('a', 2, 1, late), span('b', 2, 1, late)])
   await pipeline.stop()
 
   const rows = written.requests.map((r) => [r.trace_id[0], r.service, r.is_root, r.sampled])
@@ -90,10 +96,10 @@ test('a downstream service that sends late is not counted as a new request, and 
 
 test('a job from a queue may arrive before the request that queued it, and both count as a start', async () => {
   const { pipeline, written } = setup()
-  pipeline.accept('p', [span('a', 2, 1, { kind: 'consumer', layer: 'job', service: 'mailer' })])
+  pipeline.acceptSpans('p', [span('a', 2, 1, { kind: 'consumer', layer: 'job', service: 'mailer' })])
   await settle()
   const queued = span('a', 1, 3, { kind: 'producer', layer: 'external' })
-  pipeline.accept('p', [span('a', 3, 9, { kind: 'server', layer: 'request' }), queued])
+  pipeline.acceptSpans('p', [span('a', 3, 9, { kind: 'server', layer: 'request' }), queued])
   await pipeline.stop()
   expect(written.requests.map((r) => [r.service, r.is_root])).toEqual([
     ['mailer', true],
@@ -106,7 +112,7 @@ test('when the database stops until the backlog is full it stops accepting, and 
   setOnline(false)
   let accepted = 0
   while (pipeline.accepting())
-    pipeline.accept('p', [span('abcdef0123456789'[accepted++ % 16]!, accepted, null)])
+    pipeline.acceptSpans('p', [span('abcdef0123456789'[accepted++ % 16]!, accepted, null)])
   expect(accepted).toBeGreaterThan(10)
   await settle()
   expect([pipeline.accepting(), written.requests.length]).toEqual([false, 0])
@@ -114,4 +120,50 @@ test('when the database stops until the backlog is full it stops accepting, and 
   await settle()
   expect([pipeline.accepting(), written.requests.length]).toEqual([true, accepted])
   await pipeline.stop()
+})
+
+test('logs are kept even when sampling drops their trace, and logs and metrics count toward the same backlog', async () => {
+  const { pipeline, written, setOnline } = setup({ baselinePercent: 0 }, 20_000)
+  const source = { service: 'api', serviceVersion: '', environment: 'default', attributes: {} }
+  const log = (message: string): Log => ({
+    ...source,
+    timeMs: 0,
+    level: 'info',
+    logger: '',
+    message,
+    traceId: 'a'.repeat(32),
+    spanId: idOf(1),
+  })
+  const point: MetricPoint = {
+    ...source,
+    metric: 'orders',
+    description: '',
+    unit: '',
+    kind: 'histogram',
+    cumulative: true,
+    instance: '',
+    startMs: 0,
+    timeMs: 0,
+    value: 0,
+    count: 3,
+    sum: 30,
+    buckets: new Map([
+      [5, 1],
+      [Number.POSITIVE_INFINITY, 2],
+    ]),
+  }
+  pipeline.acceptSpans('p', [span('a', 1, null)])
+  pipeline.acceptLogs('p', [log('Paying')])
+  pipeline.acceptMetrics('p', [point])
+  await settle()
+  expect(written.spans).toEqual([])
+  expect(written.logs).toMatchObject([{ message: 'Paying', trace_id: 'a'.repeat(32) }])
+  expect(written.metric_points).toMatchObject([{ count: '3', buckets: { '5': '1', inf: '2' } }])
+
+  setOnline(false)
+  pipeline.acceptLogs('p', [log('x'.repeat(30_000))])
+  expect(pipeline.accepting()).toBe(false)
+  setOnline(true)
+  await pipeline.stop()
+  expect(written.logs).toHaveLength(2)
 })
