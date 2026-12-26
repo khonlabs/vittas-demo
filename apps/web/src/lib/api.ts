@@ -7,6 +7,7 @@ import type {
   AlertCondition,
   AlertInput,
   AlertTarget,
+  AssistantAnswerInput,
   ChangePasswordInput,
   CreateApiKeyInput,
   CreateProjectInput,
@@ -210,6 +211,11 @@ export const api = {
   saveEmailSettings: (input: EmailSettings) => read(client().settings.email.put(input)),
   removeEmailSettings: () => read(client().settings.email.delete()),
   testEmailSettings: (input: EmailSettings) => read(client().settings.email.test.post(input)),
+
+  assistants: () => read(client().assistants.get()),
+  disconnectAssistant: (assistant: string) => read(client().assistants({ assistant }).delete()),
+  assistantRequest: (request: string) => read(client()['assistant-requests'].get({ query: { request } })),
+  answerAssistantRequest: (input: AssistantAnswerInput) => read(client()['assistant-requests'].post(input)),
 
   aiSetting: (organization: string) => read(client().organizations({ organization }).ai.get()),
   saveAiSetting: (organization: string, input: SaveAiSettingInput) =>

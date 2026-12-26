@@ -201,6 +201,13 @@ export const queries = {
       ...keepWithin(project),
     }),
 
+  assistants: () => queryOptions({ queryKey: ['assistants'], queryFn: api.assistants }),
+  assistantRequest: (request: string) =>
+    queryOptions({
+      queryKey: ['assistant-request', request],
+      queryFn: () => api.assistantRequest(request),
+    }),
+
   emailSettings: () => queryOptions({ queryKey: ['email-settings'], queryFn: api.emailSettings }),
   aiSetting: (organization: string) =>
     queryOptions({ queryKey: ['ai-setting', organization], queryFn: () => api.aiSetting(organization) }),

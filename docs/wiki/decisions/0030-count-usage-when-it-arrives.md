@@ -1,4 +1,4 @@
-# 0029 Count usage when it arrives, before compression
+# 0030 Count usage when it arrives, before compression
 
 Status: accepted (2026-12-26)
 

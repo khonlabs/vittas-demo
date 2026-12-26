@@ -1,7 +1,7 @@
+import { isLoopback } from '@vitthas/core/link'
 import { type ComponentProps, type ReactNode, useSyncExternalStore } from 'react'
 import { CopyButton } from '~/components/copy-button'
 
-const LOCAL_HOSTS = ['localhost', '127.0.0.1']
 const unchanging = () => () => {}
 
 /** The address this page was opened with. Only known once the page has loaded in the browser. */
@@ -16,7 +16,7 @@ const useOrigin = () =>
 export function LocalLinkWarning() {
   const origin = useOrigin()
   const host = origin && new URL(origin).hostname
-  if (!host || !LOCAL_HOSTS.includes(host)) return null
+  if (!host || !isLoopback(host)) return null
   return (
     <p className="mt-2 text-xs text-warn-ink">
       This link only opens on this machine, because you opened this page through {host}. Open Vitthas by the

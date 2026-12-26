@@ -7,6 +7,7 @@ The system is a modular monolith: one repository and one Docker image, run as 3 
 ```mermaid
 flowchart LR
   Browser[Browser] -->|HTTP 4319| Web[web: TanStack Start + Elysia]
+  Assistant[AI assistant] -->|MCP with OAuth| Web
   App[User backend + adapter] -->|OTLP/HTTP 4318| Ingest[ingest: OTLP receiver + tail sampler]
   CI[CI/CD] -->|POST /v1/deploys| Ingest
   Migrate[migrate: one-shot] --> PG[(PostgreSQL)]
@@ -24,9 +25,9 @@ flowchart LR
 | Process | Job | If it stops |
 | --- | --- | --- |
 | `migrate` | Creates the secret the first time, migrates both databases, then exits | The other processes don't start |
-| `web` | Web app, query API, user accounts, organizations and permissions | Traces are still received and alerts still sent |
+| `web` | Web app, query API, MCP server for AI assistants, user accounts, organizations and permissions | Traces are still received and alerts still sent |
 | `ingest` | Receives OTLP, assembles traces, decides sampling, writes to ClickHouse | The SDK retries on its own, and the web app still shows existing data |
-| `worker` | Detects deploys and issues, evaluates alert rules, watches monthly limits, calls the AI, fills in sample data, deletes the telemetry of deleted projects | Every job can run again, so the next run picks up where it left off, including explanations that were asked for |
+| `worker` | Detects deploys and issues, evaluates alert rules, watches monthly limits, calls the AI, fills in sample data, deletes the telemetry of deleted projects, forgets unused AI assistants | Every job can run again, so the next run picks up where it left off, including explanations that were asked for |
 
 The databases have no ports open outside the Docker network. If one of them is down for a while, `ingest` still receives traces. See [ADR 0012](../wiki/decisions/0012-hold-until-written.md).
 
@@ -92,7 +93,7 @@ flowchart TD
 
 Inside `apps/web/src`, `bun lint` checks the folders:
 
-- `server` knows nothing about the rest of the web app. The web app reaches it only through `lib/api.ts` and `routes/api.$.ts`
+- `server` knows nothing about the rest of the web app. The web app reaches it only through `lib/api.ts` and the routes that hand over a request: `api.$.ts`, `mcp.ts` and `[.]well-known.$.ts`
 - `routes` import `features`, and `features` import `components`, `hooks`, `lib` and `stores`. Never the other way round
 - `connect`, `explanation`, `organizations` and `projects` are features that other features may use, so they import no other feature
 
@@ -111,6 +112,7 @@ Start at the place in the second column. The checks then point to every other pl
 | A framework | [Framework adapters](../wiki/adapters.md) | Types, and no page has to change |
 | A kind of stored data | [Usage](../wiki/usage.md#add-a-kind) | Types, once it is in `UsageKindSchema` |
 | A background job | A `Job` in `apps/worker/src/jobs`, listed in `main.ts` | Nothing. The scheduler runs it and records the result |
+| A tool for AI assistants | `registerTools` in `apps/web/src/server/mcp/tools.ts` | Nothing. See [AI assistants](../wiki/assistants.md#add-a-tool) |
 | A page | A route in `routes/_app`, a folder in `features`, a module in `server/modules` | Types, because the browser uses the types of the API |
 
 A change to a list that is stored in PostgreSQL also needs a migration. CI fails when `bun run db:generate` would still create one.

@@ -1,5 +1,16 @@
 import { createApp } from './app'
 import { connectContext } from './context'
+import { createMcpEndpoint } from './mcp/endpoint'
 
-/** The app connected to real databases. Never import it from code that runs in the browser. */
-export const app = createApp(await connectContext())
+/* Everything here is connected to real databases. Never import it from code that runs in the browser. */
+
+const context = await connectContext()
+export const app = createApp(context)
+
+const notFound = async () => new Response(null, { status: 404 })
+
+/** `/mcp`, where AI assistants read data */
+export const answerMcp = createMcpEndpoint(context) ?? notFound
+
+/** `/.well-known`, where an assistant finds out how to ask for access. The standard fixes these addresses, so they can't be under /api. */
+export const answerDiscovery = context.mcpUrl ? context.auth.handler : notFound

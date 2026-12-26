@@ -11,6 +11,7 @@ import {
 } from '@vitthas/runtime'
 import { z } from 'zod'
 import { type Auth, createAuth } from './auth'
+import { mcpAddress } from './mcp/address'
 
 /** What every API module shares. Tests pass in their own databases. */
 export type Context = {
@@ -21,6 +22,8 @@ export type Context = {
   log: Logger
   /** The address of the web app behind a reverse proxy. */
   publicUrl?: string
+  /** Where AI assistants connect. Missing when this system has no address that OAuth can use. */
+  mcpUrl?: string
   /** The address of the OTLP receiver that users put in their app. */
   ingestEndpoint: (host: string | null) => string
 }
@@ -29,6 +32,8 @@ const WebEnvSchema = z.object({
   /** Needed when the OTLP receiver has a different domain than the web app, such as behind a reverse proxy. */
   PUBLIC_INGEST_URL: z.url().optional(),
   INGEST_PORT: z.coerce.number().int().default(4318),
+  /** The port this web app has outside of its container */
+  WEB_PORT: z.coerce.number().int().default(3000),
 })
 
 type IngestAddress = { port: number; publicUrl?: string }
@@ -41,16 +46,19 @@ export const createIngestEndpoint =
 
 export async function connectContext(): Promise<Context> {
   const env = readEnv()
-  const { PUBLIC_INGEST_URL, INGEST_PORT } = parseEnv(WebEnvSchema)
+  const { PUBLIC_INGEST_URL, INGEST_PORT, WEB_PORT } = parseEnv(WebEnvSchema)
+  const publicUrl = env.PUBLIC_URL
+  const mcpUrl = mcpAddress({ publicUrl, port: WEB_PORT })
   const secret = await readSecret(env)
   const postgres = connectPostgres(env.DATABASE_URL)
   return {
     postgres,
     clickhouse: connectClickHouse(clickHouseOptions(env)),
-    auth: createAuth(postgres, { secret, publicUrl: env.PUBLIC_URL }),
+    auth: createAuth(postgres, { secret, publicUrl, mcpUrl }),
     settings: createSettings(postgres, await createSealer(secret)),
     log: createLogger('web'),
-    publicUrl: env.PUBLIC_URL,
+    publicUrl,
+    mcpUrl,
     ingestEndpoint: createIngestEndpoint({ port: INGEST_PORT, publicUrl: PUBLIC_INGEST_URL }),
   }
 }

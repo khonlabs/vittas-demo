@@ -1,13 +1,6 @@
 import type { UsageNotice } from '@vitthas/contracts'
-import { bytes, monthName } from '@vitthas/core'
+import { bytes, monthName, pageLink } from '@vitthas/core'
 import type { AlertMessage } from './message'
-
-function urlOf({ organization, month }: UsageNotice, publicUrl: string) {
-  const url = new URL('/usage', publicUrl)
-  url.searchParams.set('organization', organization.id)
-  url.searchParams.set('month', month)
-  return url.href
-}
 
 /** The same text on every channel, like the one of an alert */
 export const composeUsageMessage = (notice: UsageNotice, publicUrl: string | undefined): AlertMessage => {
@@ -22,6 +15,6 @@ export const composeUsageMessage = (notice: UsageNotice, publicUrl: string | und
         : [`At this rate the month ends with about ${bytes(estimatedBytes)}.`]),
       'Vitthas keeps receiving data, also above the limit.',
     ],
-    url: publicUrl ? urlOf(notice, publicUrl) : null,
+    url: publicUrl ? pageLink(publicUrl, '/usage', { organization: organization.id, month }) : null,
   }
 }

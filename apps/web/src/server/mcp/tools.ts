@@ -1,0 +1,288 @@
+import type { McpServer, ToolCallback } from '@modelcontextprotocol/server'
+import { type Issue, IssueKindSchema, IssueStatusSchema, RequestStatusSchema } from '@vitthas/contracts'
+import { pageLink, windowOf } from '@vitthas/core'
+import { z } from 'zod'
+import type { Context } from '../context'
+import { projectFor } from '../queries/access'
+import { deployDetailOf, listDeployDetails } from '../queries/deploys'
+import { errorDetailOf } from '../queries/errors'
+import { explanationOf } from '../queries/explanations'
+import { insightsOf } from '../queries/insights'
+import { listIssues } from '../queries/issues'
+import { listOrganizations } from '../queries/organizations'
+import { overviewOf } from '../queries/overview'
+import { listProjects } from '../queries/projects'
+import { pageOf, selectRequests } from '../queries/requests'
+import { listRoutes, routeDetailOf } from '../queries/routes'
+import { traceOf } from '../queries/trace'
+import { toText } from './answer'
+import { outlineOf } from './outline'
+import { PeriodSchema } from './period'
+
+/** More rows than this fill the memory of an assistant without helping it choose. */
+const LISTED = 50
+
+/** Something the assistant can correct, so its message says what to do next. */
+class ToolError extends Error {}
+
+const missing = (what: string, tool: string) =>
+  new ToolError(`There is no such ${what}. It may have expired. Use ${tool} to find one.`)
+
+const project = z.string().describe('The `project` value from list_projects')
+const service = z.string().optional().describe('Only this service. Leave it out for all services.')
+const range = PeriodSchema.default('24h')
+const page = z.number().int().min(1).default(1)
+
+/** Enough to choose an issue. Its evidence comes with get_issue. */
+const summaryOf = ({ evidence, fingerprint, suspectDeploy, ...issue }: Issue) => ({
+  ...issue,
+  suspectDeploy: suspectDeploy && { id: suspectDeploy.id, version: suspectDeploy.version },
+})
+
+/**
+ * What an AI assistant can do for one user. Every tool only reads, and finds projects through the memberships of the user,
+ * the same way as the web app does.
+ */
+export function registerTools(server: McpServer, context: Context, userId: string) {
+  const { clickhouse, postgres, log, mcpUrl } = context
+
+  type Description<Input> = { title: string; description: string; input: Input }
+
+  const add = <Input extends z.ZodObject>(
+    name: string,
+    { title, description, input }: Description<Input>,
+    run: (input: z.output<Input>) => Promise<unknown>,
+  ) => {
+    const answer = async (args: z.output<Input>) => {
+      try {
+        return { content: [{ type: 'text', text: toText(await run(args)) }] }
+      } catch (error) {
+        const expected = error instanceof ToolError
+        if (!expected) log.error('An MCP tool failed', { tool: name, error })
+        const text = expected ? error.message : 'Something went wrong in Vitthas. Try again later.'
+        return { content: [{ type: 'text', text }], isError: true }
+      }
+    }
+    server.registerTool(
+      name,
+      { title, description, inputSchema: input, annotations: { readOnlyHint: true, openWorldHint: false } },
+      // The SDK picks the shape of a callback from its input, which TypeScript can't follow inside a generic function
+      answer as ToolCallback<Input>,
+    )
+  }
+
+  async function open(slug: string) {
+    const found = await projectFor(postgres, userId, slug)
+    if (!found) throw missing('project', 'list_projects')
+    return found.project
+  }
+
+  const linkTo = (path: string, slug: string) => pageLink(mcpUrl!, path, { project: slug })
+
+  add(
+    'list_projects',
+    {
+      title: 'List projects',
+      description:
+        'The projects this user can read, and the services in each. Start here, because the other tools need a project.',
+      input: z.object({}),
+    },
+    async () => {
+      const [projects, organizations] = await Promise.all([
+        listProjects(context, userId),
+        listOrganizations(postgres, userId),
+      ])
+      const organizationOf = new Map(organizations.map(({ id, name }) => [id, name]))
+      return projects.map(({ slug, name, organizationId, sample, services }) => ({
+        project: slug,
+        name,
+        organization: organizationOf.get(organizationId),
+        isSampleData: sample !== null,
+        services,
+      }))
+    },
+  )
+
+  add(
+    'get_overview',
+    {
+      title: 'Get overview',
+      description:
+        'How a project is doing: requests, latency (p50 and p95) and failure rate, compared with the period before, for each service too. Also the routes that a recent deploy made slower or less reliable.',
+      input: z.object({ project, range, service }),
+    },
+    async (input) => {
+      const found = await open(input.project)
+      const [overview, regressions] = await Promise.all([
+        overviewOf(clickhouse, found, input),
+        insightsOf(context, found, { ...windowOf(input.range), service: input.service }),
+      ])
+      return { ...overview, regressions }
+    },
+  )
+
+  add(
+    'list_issues',
+    {
+      title: 'List issues',
+      description:
+        'What Vitthas found to be wrong: grouped errors, routes that got slower or fail more after a deploy, repeated queries and slow dependencies. Most recently seen first.',
+      input: z.object({
+        project,
+        service,
+        status: IssueStatusSchema.default('open'),
+        kind: IssueKindSchema.optional(),
+      }),
+    },
+    async ({ status, kind, ...input }) => {
+      const { id } = await open(input.project)
+      const issues = await listIssues(postgres, id, { service: input.service })
+      const matching = issues.filter((issue) => issue.status === status && (!kind || issue.kind === kind))
+      return { total: matching.length, issues: matching.slice(0, LISTED).map(summaryOf) }
+    },
+  )
+
+  add(
+    'get_issue',
+    {
+      title: 'Get issue',
+      description:
+        'Everything Vitthas knows about the cause of one issue: the measured evidence, the deploy it suspects and the explanation, if someone asked for one. An error also has its stack trace, messages and recent requests.',
+      input: z.object({ project, issue: z.uuid().describe('The `id` from list_issues') }),
+    },
+    async (input) => {
+      const found = await open(input.project)
+      const [issue] = await listIssues(postgres, found.id, { id: input.issue })
+      if (!issue) throw missing('issue', 'list_issues')
+      const [{ explanation }, error] = await Promise.all([
+        explanationOf(context, found, issue.id),
+        issue.kind === 'error' ? errorDetailOf(context, found.id, issue.fingerprint) : null,
+      ])
+      return {
+        ...issue,
+        explanation: explanation && { outdated: explanation.outdated, ...explanation.content },
+        error: error && {
+          countInLastDay: error.group.count,
+          messages: error.rawMessages,
+          stack: error.stack,
+          requests: error.traces,
+        },
+        url: linkTo(`/issues/${issue.id}`, input.project),
+      }
+    },
+  )
+
+  add(
+    'list_routes',
+    {
+      title: 'List routes',
+      description:
+        'Routes and background jobs with their number of calls, p50, p95, failure rate and average time in each layer of the framework. Durations are in milliseconds.',
+      input: z.object({
+        project,
+        range,
+        service,
+        sort: z.enum(['p95', 'count', 'errorRate']).default('p95').describe('The highest comes first'),
+      }),
+    },
+    async ({ sort, ...input }) => {
+      const routes = await listRoutes(clickhouse, await open(input.project), input)
+      const sorted = routes.toSorted((a, b) => b[sort] - a[sort])
+      return { total: routes.length, routes: sorted.slice(0, LISTED).map(({ trend, ...route }) => route) }
+    },
+  )
+
+  add(
+    'get_route',
+    {
+      title: 'Get route',
+      description: 'One route with its slowest requests and its latest failed requests.',
+      input: z.object({ project, range, route: z.string().describe('The `id` from list_routes') }),
+    },
+    async (input) => {
+      const detail = await routeDetailOf(clickhouse, await open(input.project), input.route, input.range)
+      if (!detail) throw missing('route', 'list_routes')
+      const { trend, ...route } = detail.route
+      return { ...detail, route, url: linkTo(`/routes/${route.id}`, input.project) }
+    },
+  )
+
+  add(
+    'search_requests',
+    {
+      title: 'Search requests',
+      description:
+        'Single requests that match the filters. Open the interesting ones with get_trace. A request with `sampled` false has no trace.',
+      input: z.object({
+        project,
+        range,
+        service,
+        q: z.string().max(200).optional().describe('Part of a method and path, or the start of a trace id'),
+        status: RequestStatusSchema.optional().describe('`error` is a request that failed in the app'),
+        route: z.string().optional().describe('The `id` from list_routes'),
+        min: z.number().optional().describe('Only requests that took at least this many milliseconds'),
+        sort: z.enum(['time', 'duration']).default('time').describe('The latest or the slowest comes first'),
+        page,
+      }),
+    },
+    async (input) => {
+      const rows = await selectRequests(clickhouse, await open(input.project), input, windowOf(input.range))
+      return pageOf(rows, { ...input, order: 'desc' })
+    },
+  )
+
+  add(
+    'get_trace',
+    {
+      title: 'Get trace',
+      description:
+        'Where the time of one request went: every step in order, with its layer, duration, own time (`self`), query and error. `routeP50` is the usual duration of the same route.',
+      input: z.object({
+        project,
+        trace: z.string().describe('The `id` of a request, or a `traceId` from evidence'),
+      }),
+    },
+    async (input) => {
+      const { id } = await open(input.project)
+      const trace = await traceOf(context, id, input.trace)
+      if (!trace) throw missing('trace', 'search_requests')
+      const { spans, trace: request, ...detail } = trace
+      return { request, ...detail, ...outlineOf(spans), url: linkTo(`/traces/${request.id}`, input.project) }
+    },
+  )
+
+  add(
+    'list_deploys',
+    {
+      title: 'List deploys',
+      description:
+        'Deploys of the last 7 days, newest first, with the routes that changed after each one and the errors that started with it.',
+      input: z.object({ project, service }),
+    },
+    async (input) => {
+      const deploys = await listDeployDetails(context, await open(input.project), input.service)
+      return deploys.map(({ deploy: { filesChanged, ...deploy }, routes, newErrors }) => ({
+        ...deploy,
+        changedRoutes: routes
+          .filter(({ verdict }) => verdict !== 'same' && verdict !== 'unsure')
+          .map(({ method, path, verdict }) => ({ route: `${method} ${path}`, verdict })),
+        newErrors,
+      }))
+    },
+  )
+
+  add(
+    'get_deploy',
+    {
+      title: 'Get deploy',
+      description:
+        'One deploy: its commit and changed files, and every route through its service compared before and after it. `unsure` means too few requests to tell.',
+      input: z.object({ project, deploy: z.uuid().describe('The `id` from list_deploys') }),
+    },
+    async (input) => {
+      const detail = await deployDetailOf(context, await open(input.project), input.deploy)
+      if (!detail) throw missing('deploy', 'list_deploys')
+      return { ...detail, url: linkTo(`/deploys/${input.deploy}`, input.project) }
+    },
+  )
+}
