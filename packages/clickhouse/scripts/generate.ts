@@ -1,7 +1,15 @@
 /** Generates types from the real schema after migrate. The result is committed, so builds need no database. */
 import { $ } from 'bun'
 
-const TABLES = ['requests', 'spans', 'exceptions', 'request_stats_1m', 'service_versions', 'error_groups']
+const TABLES = [
+  'requests',
+  'spans',
+  'exceptions',
+  'request_stats_1m',
+  'service_versions',
+  'error_groups',
+  'usage_1d',
+]
 const OUTPUT = 'src/schema.generated.ts'
 
 await $`hypequery --no-telemetry generate --output ${OUTPUT} --tables ${TABLES.join(',')}`.env({

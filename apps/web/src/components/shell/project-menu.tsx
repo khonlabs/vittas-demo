@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Building2, ChevronsUpDown, LayoutGrid, Plus, UserPlus } from 'lucide-react'
+import { Building2, ChevronsUpDown, Gauge, LayoutGrid, Plus, UserPlus } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ProjectMark } from '~/components/project-mark'
 import {
@@ -81,6 +81,9 @@ export function ProjectMenu() {
             </DropdownMenuRadioGroup>
             <DropdownMenuItem className="h-9" render={<Link to="/projects" onClick={close} />}>
               <LayoutGrid aria-hidden /> All projects
+            </DropdownMenuItem>
+            <DropdownMenuItem className="h-9" render={<Link to="/usage" onClick={close} />}>
+              <Gauge aria-hidden /> Usage
             </DropdownMenuItem>
             <DropdownMenuItem
               className="h-9"

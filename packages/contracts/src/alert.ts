@@ -65,9 +65,8 @@ export const AlertIncidentSchema = z.object({
 })
 export type AlertIncident = z.infer<typeof AlertIncidentSchema>
 
-/** The latest delivery of the rule. Users need to know when the system alerted but the message never arrived. */
-export const AlertDeliverySchema = z.object({
-  event: AlertEventSchema,
+/** How a message went. Users need to know when the system sent one that never arrived. */
+export const DeliverySchema = z.object({
   status: DeliveryStatusSchema,
   sentAt: z.number().nullable(),
   /** When the next attempt is due. Set only while a delivery has failed and is still being retried. */
@@ -75,6 +74,10 @@ export const AlertDeliverySchema = z.object({
   /** Why the latest attempt failed */
   error: z.string().nullable(),
 })
+export type Delivery = z.infer<typeof DeliverySchema>
+
+/** The latest delivery of the rule */
+export const AlertDeliverySchema = DeliverySchema.extend({ event: AlertEventSchema })
 export type AlertDelivery = z.infer<typeof AlertDeliverySchema>
 
 /**

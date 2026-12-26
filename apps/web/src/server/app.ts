@@ -16,6 +16,7 @@ import { organizations } from './modules/organizations'
 import { projects } from './modules/projects'
 import { sampling } from './modules/sampling'
 import { telemetry } from './modules/telemetry'
+import { usage } from './modules/usage'
 import { isForeignWrite } from './origin'
 
 /** The whole API of the web app. The client uses the type of this app, so no code is generated and no type is written twice. */
@@ -41,6 +42,7 @@ export const createApp = (context: Context) =>
     .use(account(context))
     .use(organizations(context))
     .use(aiSettings(context))
+    .use(usage(context))
     .use(projects(context))
     .use(connection(context))
     .use(healthChecks(context))

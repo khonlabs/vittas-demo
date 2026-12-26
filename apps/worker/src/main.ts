@@ -18,6 +18,7 @@ import { explainIssues } from './jobs/explain-issues'
 import { groupErrors } from './jobs/group-errors'
 import { prepareSamples } from './jobs/prepare-samples'
 import { removeDeletedTelemetry } from './jobs/remove-deleted-telemetry'
+import { watchUsageLimits } from './jobs/watch-usage-limits'
 import { startScheduler } from './scheduler'
 
 /** Address of `ingest` as seen from this process, unlike PUBLIC_INGEST_URL, which is shown to users */
@@ -35,6 +36,7 @@ const jobs = [
   groupErrors,
   detectIssues,
   evaluateAlerts,
+  watchUsageLimits,
   deliverNotifications,
   explainIssues,
   prepareSamples(INGEST_URL),

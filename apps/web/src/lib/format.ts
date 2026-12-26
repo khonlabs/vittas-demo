@@ -2,7 +2,7 @@ import type { Range } from '@vitthas/contracts'
 import { ms } from '@vitthas/core/format'
 import { viewerClock } from './time-zone'
 
-export { count, int, minutes, ms, percent } from '@vitthas/core/format'
+export { bytes, count, int, minutes, ms, percent } from '@vitthas/core/format'
 
 export const time = (ts: number) => viewerClock().time(ts)
 export const timeSec = (ts: number) => viewerClock().timeSec(ts)

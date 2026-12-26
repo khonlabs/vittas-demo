@@ -99,6 +99,20 @@ export interface IntrospectedSchema {
     'failed': "Bool";
     'status_message': "String";
     'attributes': "Map(LowCardinality(String), String)";
+    'route_id': "LowCardinality(String)";
+    'method': "LowCardinality(String)";
+    'route': "LowCardinality(String)";
+  };
+  usage_1d: {
+    'project_id': "UUID";
+    'day': "Date";
+    'kind': "LowCardinality(String)";
+    'service': "LowCardinality(String)";
+    'route_id': "LowCardinality(String)";
+    'method': "LowCardinality(String)";
+    'route': "LowCardinality(String)";
+    'records': "UInt64";
+    'bytes': "UInt64";
   };
 }
 
@@ -201,5 +215,20 @@ export interface SpansRecord {
   'failed': boolean;
   'status_message': string;
   'attributes': Record<string, string>;
+  'route_id': string;
+  'method': string;
+  'route': string;
+}
+
+export interface Usage_1dRecord {
+  'project_id': string;
+  'day': string;
+  'kind': string;
+  'service': string;
+  'route_id': string;
+  'method': string;
+  'route': string;
+  'records': string;
+  'bytes': string;
 }
 

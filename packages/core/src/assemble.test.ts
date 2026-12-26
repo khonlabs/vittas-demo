@@ -72,6 +72,24 @@ describe('assembleTrace', () => {
     expect(spans.find((s) => s.spanId === 'root')?.selfMs).toBe(50)
   })
 
+  test('every span knows the request it worked for, and a span outside of any request has none', () => {
+    const { spans } = assembleTrace([
+      span('startup', null, { kind: 'client', layer: 'db' }),
+      request('gateway', 'startup', { service: 'gateway' }),
+      span('call', 'gateway', { service: 'gateway', kind: 'client', layer: 'external' }),
+      request('orders', 'call', { attributes: { 'http.request.method': 'POST', 'http.route': '/pay' } }),
+      span('db', 'orders', { layer: 'db' }),
+    ])
+    const paths = spans.map(({ spanId, route }) => [spanId, route?.path ?? null])
+    expect(Object.fromEntries(paths)).toEqual({
+      startup: null,
+      gateway: '/orders',
+      call: '/orders',
+      orders: '/pay',
+      db: '/pay',
+    })
+  })
+
   test('a trace across services gives one request per service, even when clocks differ', () => {
     const { requests } = assembleTrace([
       request('gateway', null, { service: 'gateway', startMs: 0, durationMs: 100 }),

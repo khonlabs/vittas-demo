@@ -1,6 +1,7 @@
-import type { AlertChannel, AlertNotice, SmtpSettings } from '@vitthas/contracts'
+import type { AlertChannel, AlertNotice, SmtpSettings, UsageNotice } from '@vitthas/contracts'
 import { createTransport } from 'nodemailer'
 import { type AlertMessage, composeMessage, toHtml, toText, toWebhook } from './message'
+import { composeUsageMessage } from './usage-message'
 
 /** Long enough for a receiver that just woke up, and shorter than Docker waits for the worker to stop */
 export const SEND_TIMEOUT_MS = 15_000
@@ -16,7 +17,7 @@ const toSlack = (text: string) => ({
 })
 const toDiscord = (text: string) => ({ content: text.slice(0, 2000), allowed_mentions: { parse: [] } })
 
-/** These chat services accept only their own format. Everything else gets the full `AlertWebhookSchema` JSON. */
+/** These chat services accept only their own format. Everything else gets the notice as JSON, see `AlertWebhookSchema` and `UsageWebhookSchema`. */
 const CHATS: Record<string, (text: string) => unknown> = {
   'hooks.slack.com': toSlack,
   'chat.googleapis.com': (text) => ({ text }),
@@ -101,7 +102,9 @@ export async function sendEmail(smtp: SmtpSettings, { to, id, ...content }: Emai
 type Delivery = {
   target: string
   id: string
-  notice: AlertNotice
+  /** The project or organization it is about, which starts the subject of an email */
+  about: string
+  notice: AlertNotice | UsageNotice
   message: AlertMessage
   smtp: SmtpSettings | null
 }
@@ -112,7 +115,7 @@ const CHANNELS: Record<AlertChannel, (delivery: Delivery) => Promise<void>> = {
     const chat = CHATS[new URL(target).hostname]
     await sendWebhook(target, id, chat ? chat(toText(message)) : toWebhook(notice, message))
   },
-  async email({ target, id, notice, message, smtp }) {
+  async email({ target, id, about, message, smtp }) {
     if (!smtp)
       throw new DeliveryError(
         "This system can't send email yet. The admin has to set up email in the settings first.",
@@ -120,20 +123,44 @@ const CHANNELS: Record<AlertChannel, (delivery: Delivery) => Promise<void>> = {
     await sendEmail(smtp, {
       to: target,
       id,
-      subject: `[${notice.project.name}] ${message.title}`,
+      subject: `[${about}] ${message.title}`,
       text: toText(message),
       html: toHtml(message),
     })
   },
 }
 
-type Recipient = { channel: AlertChannel; target: string }
-type Sender = { smtp: SmtpSettings | null; publicUrl: string | undefined }
+export type Recipient = { channel: AlertChannel; target: string }
+export type Sender = { smtp: SmtpSettings | null; publicUrl: string | undefined }
 
-/** Sends one message to the receiver of a rule. Throws `DeliveryError` when it fails. */
+/** Sends one alert to the receiver of a rule. Throws `DeliveryError` when it fails. */
 export const sendAlert = (
   { channel, target }: Recipient,
   id: string,
   notice: AlertNotice,
   { smtp, publicUrl }: Sender,
-) => CHANNELS[channel]({ target, id, notice, message: composeMessage(notice, publicUrl), smtp })
+) =>
+  CHANNELS[channel]({
+    target,
+    id,
+    about: notice.project.name,
+    notice,
+    message: composeMessage(notice, publicUrl),
+    smtp,
+  })
+
+/** Says how much of the monthly limit is used. Throws `DeliveryError` when it fails. */
+export const sendUsageNotice = (
+  { channel, target }: Recipient,
+  id: string,
+  notice: UsageNotice,
+  { smtp, publicUrl }: Sender,
+) =>
+  CHANNELS[channel]({
+    target,
+    id,
+    about: notice.organization.name,
+    notice,
+    message: composeUsageMessage(notice, publicUrl),
+    smtp,
+  })

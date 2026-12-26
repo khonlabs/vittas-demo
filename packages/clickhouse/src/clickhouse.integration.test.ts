@@ -1,10 +1,12 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { type AssembledTrace, assembleTrace, type Span } from '@vitthas/core'
+import { type AssembledTrace, assembleTrace, dayOf, type Span } from '@vitthas/core'
 import { connectClickHouse, isInvalidData } from './client'
 import { selectErrorGroups } from './error-groups'
 import { migrateClickHouse } from './migrate'
+import { removeTelemetry } from './remove-telemetry'
 import { toRows } from './rows'
+import { storedBytes, storedRecords, usageByDay } from './usage'
 
 /* Needs the databases from `bun run infra`. Uses its own database, so your development data is not touched. */
 
@@ -181,5 +183,82 @@ test('a group of errors knows its first and latest occurrence, even when traces 
     last_seen: Math.floor(start + 2100),
     first_occurrence: { environment: 'default', service_version: '1.0.0' },
     latest_occurrence: { trace_id: '2'.repeat(32), service_version: '1.1.0', type: 'Error', method: 'GET' },
+  })
+})
+
+describe('usage', () => {
+  const OTHER = '0197b1a0-0000-7000-8000-000000000002'
+  const today = () => dayOf(Date.now())
+  const usageOf = async (projectId: string) => {
+    const rows = await db.query
+      .table('usage_1d')
+      .select(['day', 'kind', 'service', 'route', storedRecords, storedBytes])
+      .where('project_id', 'eq', projectId)
+      .groupBy(['day', 'kind', 'service', 'route'])
+      .orderBy('kind')
+      .execute()
+    return rows.map(({ total_records: records, total_bytes: bytes, ...row }) => ({ ...row, records, bytes }))
+  }
+  /** One request or job with a query inside. `token` makes the three writes one batch, as in ingest. */
+  const store = (overrides: Partial<Span>, { keep = true, token = '' } = {}) => {
+    const entry = { ...root, traceId: crypto.randomUUID().replaceAll('-', ''), ...overrides }
+    const query = { ...entry, spanId: 'c'.repeat(16), parentSpanId: entry.spanId, exceptions: [] }
+    const trace = assembleTrace([entry, { ...query, kind: 'client', layer: 'db', attributes: {} }])
+    const rows = toRows(OTHER, trace, keep ? { keep, reason: 'baseline' } : { keep: false, reason: null })
+    const options = token ? { token } : undefined
+    const write = async () => {
+      await db.insert('spans', rows.spans, options)
+      await db.insert('exceptions', rows.exceptions, options)
+      await db.insert('requests', rows.requests, options)
+    }
+    return { write }
+  }
+  afterEach(() => removeTelemetry(db, [OTHER]))
+
+  test('counts every request, job, error and span on the day it arrives, for the route it belongs to', async () => {
+    // Happened days ago, such as data that waited in the app while Vitthas was down
+    await store({ startMs: Date.now() - 5 * 86_400_000 }).write()
+    const job = { service: 'mailer', kind: 'consumer', layer: 'job', name: 'send' } as const
+    await store({ ...job, exceptions: [], attributes: {} }).write()
+    const rows = await usageOf(OTHER)
+    expect(rows).toMatchObject([
+      { day: today(), kind: 'error', service: 'shop', route: '/orders', records: 1 },
+      { day: today(), kind: 'job', service: 'mailer', records: 1 },
+      { day: today(), kind: 'request', service: 'shop', route: '/orders', records: 1 },
+      { day: today(), kind: 'span', records: 2 },
+      { day: today(), kind: 'span', records: 2 },
+    ])
+    for (const { bytes } of rows) expect(bytes).toBeGreaterThan(50)
+  })
+
+  test('spans that sampling dropped take no space, but their request still does', async () => {
+    await store({ failed: false, exceptions: [] }, { keep: false }).write()
+    expect(await usageOf(OTHER)).toMatchObject([{ kind: 'request', records: 1 }])
+  })
+
+  test('writing a batch again after a lost answer does not count it twice', async () => {
+    const { write } = store({}, { token: 'usage' })
+    await write()
+    const once = await usageOf(OTHER)
+    await write()
+    expect(await usageOf(OTHER)).toEqual(once)
+    expect(once.map(({ records }) => records)).toEqual([1, 1, 2])
+  })
+
+  test('longer text takes more space', async () => {
+    await store({ statusMessage: '' }).write()
+    const [short] = await usageByDay(db, [OTHER])
+    await removeTelemetry(db, [OTHER])
+    await store({ statusMessage: 'x'.repeat(1000) }).write()
+    const [long] = await usageByDay(db, [OTHER])
+    expect(long!.bytes - short!.bytes).toBeGreaterThanOrEqual(1000)
+  })
+
+  test('deleting a project deletes its usage, and nothing stored means no days', async () => {
+    await store({}).write()
+    expect(await usageByDay(db, [OTHER])).toMatchObject([{ day: today(), records: 4 }])
+    await removeTelemetry(db, [OTHER])
+    expect(await usageByDay(db, [OTHER])).toEqual([])
+    expect(await usageByDay(db, [])).toEqual([])
   })
 })

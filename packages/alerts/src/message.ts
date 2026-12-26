@@ -1,4 +1,4 @@
-import type { AlertNotice, AlertWebhook } from '@vitthas/contracts'
+import type { AlertNotice } from '@vitthas/contracts'
 import { clockIn, count, describeCondition, describeLimit, formatAlertValue } from '@vitthas/core'
 
 export type AlertMessage = { title: string; lines: string[]; url: string | null }
@@ -92,7 +92,7 @@ export function toHtml({ title, lines, url }: AlertMessage) {
   return `<!doctype html><html lang="en"><body style="margin:0;padding:24px;font-family:sans-serif;font-size:15px;line-height:1.6;color:#111"><h1 style="margin:0 0 12px;font-size:18px;line-height:1.4">${escapeHtml(title)}</h1>${paragraphs}${link}</body></html>`
 }
 
-export const toWebhook = (notice: AlertNotice, message: AlertMessage): AlertWebhook => ({
+export const toWebhook = <Notice>(notice: Notice, message: AlertMessage) => ({
   text: toText(message),
   url: message.url,
   ...notice,

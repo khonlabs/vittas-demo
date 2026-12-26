@@ -1,5 +1,6 @@
 import { DeliveryError } from '@vitthas/alerts'
-import type { AlertNotice } from '@vitthas/contracts'
+import { type AlertNotice, BYTES_PER_GB, type UsageNotice } from '@vitthas/contracts'
+import { monthOf } from '@vitthas/core'
 import type { Context } from './context'
 import { NotDeliveredError } from './errors'
 
@@ -19,6 +20,17 @@ export const sampleNotice = ({ slug, name }: { slug: string; name: string }): Al
   incident: { start: Date.now(), end: null, peak: 512 },
   deploys: [],
   errors: [],
+})
+
+export const sampleUsageNotice = (organization: UsageNotice['organization']): UsageNotice => ({
+  event: 'usage',
+  test: true,
+  organization,
+  month: monthOf(Date.now()),
+  percent: 80,
+  usedBytes: 8.1 * BYTES_PER_GB,
+  limitBytes: 10 * BYTES_PER_GB,
+  estimatedBytes: 12.4 * BYTES_PER_GB,
 })
 
 /** Waits for the test to be delivered. If it fails, people see the same reason the worker would run into. */
