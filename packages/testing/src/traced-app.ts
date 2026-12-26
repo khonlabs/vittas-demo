@@ -257,10 +257,10 @@ export async function freePort(): Promise<string> {
 const READY = /^listening$/m
 
 /**
- * Runs a sample app as a separate process, because the SDK patches modules of the whole process and starts only once.
- * The file must be in the `tests/` folder of a package, listen on `PORT` and print `listening` when ready.
+ * Starts a sample app as a separate process, because the SDK patches modules of the whole process and starts only once.
+ * The file must be in the `tests/` folder of a package.
  */
-export async function launchTracedApp(file: string, { runtime = 'bun', env }: LaunchOptions = {}) {
+async function spawnTracedApp(file: string, { runtime = 'bun', env }: LaunchOptions) {
   const collector = startCollector(API_KEY)
   const port = await freePort()
   const entry = runtime === 'node' ? await buildForNode(file) : file
@@ -290,14 +290,40 @@ export async function launchTracedApp(file: string, { runtime = 'bun', env }: La
   }
   const drained = Promise.all([read(app.stdout), read(app.stderr)])
   void drained.then(() => ready.reject(new Error(`The app exited before it was ready\n${logs}`)))
-  await ready.promise
-  const url = `http://localhost:${port}`
+  // An app that is meant to end is never ready
+  ready.promise.catch(() => {})
+  return {
+    app,
+    collector,
+    drained,
+    ready: ready.promise,
+    url: `http://localhost:${port}`,
+    get logs() {
+      return logs
+    },
+  }
+}
+
+/** Runs a sample app until it ends by itself, such as one that crashes */
+export async function runTracedApp(file: string, options: LaunchOptions = {}) {
+  const started = await spawnTracedApp(file, options)
+  const code = await started.app.exited
+  await started.drained
+  await started.collector.stop()
+  return { code, logs: started.logs, collector: started.collector }
+}
+
+/** Runs a sample app that listens on `PORT` and prints `listening` when ready */
+export async function launchTracedApp(file: string, options: LaunchOptions = {}) {
+  const started = await spawnTracedApp(file, options)
+  const { app, collector, drained, ready, url } = started
+  await ready
 
   return {
     url,
     collector,
     get logs() {
-      return logs
+      return started.logs
     },
     /** Calls the app once and waits for the trace of that request */
     async request(path: string, init?: RequestInit) {

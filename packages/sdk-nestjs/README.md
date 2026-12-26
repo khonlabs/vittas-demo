@@ -69,6 +69,12 @@ This works in a container or with `NODE_ENV=production`, so what you change on y
 
 `Bun.sql`, `Bun.redis`, `pg`, `postgres` 4, `mysql2` 3.20, `ioredis` 5.11 and `redis` 5.12 or later, plus ORMs built on them such as Drizzle and TypeORM. Time in other databases shows up in the provider that calls them.
 
+## When your app crashes
+
+An error that nothing catches is sent before the process ends, with the last logs and steps. Your app still ends the way it does without the SDK. So is an error that keeps the app from starting, as long as `VitthasModule.forRoot()` is the first of the `imports`.
+
+Errors also say on which machine they happened, on which version of Node.js or Bun, and how long the app had been running.
+
 ## Data it never collects
 
 Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log.

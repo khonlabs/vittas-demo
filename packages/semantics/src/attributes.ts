@@ -10,6 +10,8 @@ export const FW = {
   module: 'fw.module',
   /** Declared fields that failed validation and the rule they broke, such as `body.amount: isInt`. Never the value. */
   invalid: 'fw.invalid',
+  /** On a span that holds an error that no code caught, which normally ends the process. It is no request or job. */
+  uncaught: 'fw.uncaught',
 } as const
 
 /** The header the SDK uses to send the project's API key */

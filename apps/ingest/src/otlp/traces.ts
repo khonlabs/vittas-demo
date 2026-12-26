@@ -16,6 +16,7 @@ import {
   MAX_VALUE,
   nanoToMs,
   normalizer,
+  processOf,
   sourceOf,
   SPAN_ID,
   TRACE_ID,
@@ -104,13 +105,14 @@ export const decodeTraces = decoder(
 const KINDS: SpanKind[] = ['internal', 'internal', 'server', 'client', 'producer', 'consumer']
 const STATUS_ERROR = 2
 
-const exceptionsOf = (events: OtlpEvent[]): RawException[] =>
+const exceptionsOf = (events: OtlpEvent[], resource: Attributes, endMs: number): RawException[] =>
   events
     .filter((event) => event.name === 'exception')
     .map(({ attributes: a }) => ({
       type: a['exception.type'] || 'Error',
       message: (a['exception.message'] ?? '').slice(0, MAX_VALUE),
       stacktrace: (a['exception.stacktrace'] ?? '').slice(0, MAX_STACK),
+      process: processOf(resource, endMs),
     }))
 
 export const normalizeTraces = normalizer((resource, span: OtlpSpan, now): Span | null => {
@@ -138,6 +140,6 @@ export const normalizeTraces = normalizer((resource, span: OtlpSpan, now): Span 
     failed: span.statusCode === STATUS_ERROR,
     statusMessage: span.statusMessage.slice(0, MAX_VALUE),
     attributes,
-    exceptions: exceptionsOf(span.events),
+    exceptions: exceptionsOf(span.events, resource, nanoToMs(span.endNano)),
   }
 })

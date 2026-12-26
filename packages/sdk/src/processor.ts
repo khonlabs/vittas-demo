@@ -109,9 +109,12 @@ const isIdleConnect = (span: ReadableSpan) =>
 /** Gives spans from OpenTelemetry instrumentation the same shape as framework steps, without personal data */
 export class CleaningProcessor implements SpanProcessor {
   readonly #next: SpanProcessor
+  readonly #onReady: ((span: ReadableSpan) => void) | undefined
 
-  constructor(next: SpanProcessor) {
+  /** `onReady` gets every span that is about to be sent */
+  constructor(next: SpanProcessor, onReady?: (span: ReadableSpan) => void) {
     this.#next = next
+    this.#onReady = onReady
   }
 
   onStart(span: Span, parent: Context) {
@@ -132,6 +135,7 @@ export class CleaningProcessor implements SpanProcessor {
 
   onEnd(span: ReadableSpan) {
     if (instrumentationOf(span) && isIdleConnect(span)) return
+    this.#onReady?.(span)
     this.#next.onEnd(span)
   }
 

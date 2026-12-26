@@ -1,3 +1,4 @@
+import type { Process } from '@vitthas/contracts'
 import type { Source } from '@vitthas/core'
 import { UNNAMED_ENVIRONMENT } from '@vitthas/semantics'
 import type { Attributes } from './attributes'
@@ -35,6 +36,18 @@ export const sourceOf = (resource: Attributes): Source => ({
   environment:
     resource['deployment.environment.name'] || resource['deployment.environment'] || UNNAMED_ENVIRONMENT,
 })
+
+/** The process that sent this, as it was at a moment */
+export function processOf(resource: Attributes, atMs: number): Process {
+  const { 'process.runtime.name': name = '', 'process.runtime.version': version = '' } = resource
+  const startedAt = Date.parse(resource['process.creation.time'] ?? '')
+  return {
+    host: resource['host.name'] ?? '',
+    // OpenTelemetry says `nodejs`, and everyone else says `node`
+    runtime: `${name.replace(/^nodejs$/, 'node')} ${version}`.trim(),
+    uptimeMs: startedAt < atMs ? atMs - startedAt : 0,
+  }
+}
 
 export type Normalized<Item> = { items: Item[]; rejected: number }
 

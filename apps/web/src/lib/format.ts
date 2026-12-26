@@ -1,6 +1,7 @@
 import type { QuickRange, Range } from '@vitthas/contracts'
-import { int, ms } from '@vitthas/core/format'
+import { count, int, ms } from '@vitthas/core/format'
 import { isLive, windowOf } from '@vitthas/core/time-range'
+import { DAY, MIN } from './duration'
 import { viewerClock } from './time-zone'
 
 export { bytes, count, int, minutes, ms, percent } from '@vitthas/core/format'
@@ -15,6 +16,19 @@ export const span = (from: number, to: number) => viewerClock().span(from, to)
 export function decimal(n: number) {
   const size = Math.abs(n)
   return size >= 100 ? int(n) : String(Number(n.toFixed(size >= 1 ? 1 : 3)))
+}
+
+const UNITS = [
+  ['day', DAY],
+  ['hour', 60 * MIN],
+  ['minute', MIN],
+  ['second', 1000],
+] as const
+
+/** A rough length of time in one unit, such as "12 seconds" or "3 days" */
+export function roughly(ms: number) {
+  const [unit, length] = UNITS.find(([, length]) => ms >= length) ?? UNITS.at(-1)!
+  return count(Math.max(1, Math.floor(ms / length)), unit)
 }
 
 export const times = (ratio: number) => `${ratio.toFixed(1)}×`

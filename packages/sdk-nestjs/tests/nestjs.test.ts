@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { launchTracedApp, type TracedApp } from '@vitthas/testing/traced-app'
+import { launchTracedApp, runTracedApp, type TracedApp } from '@vitthas/testing/traced-app'
 import { always } from './by-chance'
 
 const CONSUMED = ['  middleware LocaleMiddleware', '  middleware requestId']
@@ -223,3 +223,23 @@ describe.each([
     })
   })
 })
+
+test.concurrent.each(['bun', 'node'] as const)(
+  'an app that NestJS could not start on %s sends why',
+  async (runtime) => {
+    const { code, collector } = await runTracedApp(`${import.meta.dir}/crash-app.ts`, { runtime })
+    expect(code).toBe(1)
+    expect(collector.spans.filter((span) => span.attributes['fw.uncaught'])).toMatchObject([
+      {
+        name: 'NestJS startup',
+        exceptions: [
+          {
+            'exception.message': 'Cannot reach the database',
+            'exception.stacktrace': expect.stringContaining('new Database'),
+          },
+        ],
+      },
+    ])
+    expect(collector.logs.at(-1)).toMatchObject({ level: 'error', logger: 'ExceptionHandler' })
+  },
+)

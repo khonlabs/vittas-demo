@@ -178,6 +178,24 @@ describe('POST /v1/traces', () => {
     expect(third).toEqual(first!)
   })
 
+  test('an exception knows the process it happened in, as far as the app tells', async () => {
+    const { received, send } = setup()
+    const startedAt = new Date(Number(START / 1_000_000n) - 60_000).toISOString()
+    const told = jsonBody()
+    told.resourceSpans[0]!.resource.attributes.push(
+      attribute('host.name', 'shop-1'),
+      attribute('process.runtime.name', 'nodejs'),
+      attribute('process.runtime.version', '22.15.0'),
+      attribute('process.creation.time', startedAt),
+    )
+    await send(JSON.stringify(told))
+    await send(JSON.stringify(jsonBody({ spanId: 'c'.repeat(16) })))
+    const [known, unknown] = received.map((span) => span.exceptions[0]?.process)
+    expect(known).toMatchObject({ host: 'shop-1', runtime: 'node 22.15.0' })
+    expect(known?.uptimeMs).toBeCloseTo(60_025.5, 0)
+    expect(unknown).toEqual({ host: '', runtime: '', uptimeMs: 0 })
+  })
+
   test('invalid spans are skipped, and the answer says how many', async () => {
     const { received, send } = setup()
     const response = await send(JSON.stringify(jsonBody({ startTimeUnixNano: '1000', traceId: 'xyz' })))

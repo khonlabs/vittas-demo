@@ -124,7 +124,7 @@ A change to a list that is stored in PostgreSQL also needs a migration. CI fails
 1. The SDK sends a batch of spans to `POST /v1/traces` with the `x-vitthas-key` header
 2. `ingest` finds the project by the hash of the key, remembered in memory for 30 seconds. A batch it has just received gets the same answer without being processed again. If held data reaches the ceiling, it answers 503 so the SDK sends again
 3. Protobuf or JSON becomes one `Span` shape. Without `fw.layer`, the layer is inferred from the semantic conventions
-4. `TraceBuffer` collects spans by `trace_id`, and waits as long as the evidence says something is missing. See [ADR 0011](../wiki/decisions/0011-wait-by-evidence.md)
+4. `TraceBuffer` collects spans by `trace_id`, and waits as long as the evidence says something is missing. It stops waiting for the steps of an app that has ended because of an error. See [ADR 0011](../wiki/decisions/0011-wait-by-evidence.md)
 5. Self time is computed, and the trace becomes **one request row per entry span**
 6. Sampling is decided on the whole trace, by the project's policy
 7. Every row of `requests` and `exceptions` is written. `spans` are written only for traces that are kept. If writing fails, the same batch is tried again until it works

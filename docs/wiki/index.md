@@ -65,6 +65,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0030 Count usage when it arrives, before compression](decisions/0030-count-usage-when-it-arrives.md)
 - [0031 Store logs and metrics as they arrive, and add up when reading](decisions/0031-keep-every-log-and-metric.md)
 - [0032 People choose the organizations an assistant reads](decisions/0032-people-choose-what-an-assistant-reads.md)
+- [0033 Send the last data while the process ends](decisions/0033-send-while-the-process-ends.md)
 
 ## History and sources
 

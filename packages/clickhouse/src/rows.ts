@@ -97,6 +97,10 @@ export function toRows(projectId: string, trace: AssembledTrace, sampling: Sampl
       type: exception.type,
       message: exception.message,
       stack: exception.stack,
+      host: exception.process.host,
+      runtime: exception.process.runtime,
+      uptime_ms: exception.process.uptimeMs,
+      uncaught: exception.uncaught,
     })),
   }
 }

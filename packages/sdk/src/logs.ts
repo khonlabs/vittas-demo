@@ -1,5 +1,5 @@
 import { type Context, context, logs } from '@opentelemetry/api'
-import type { LogRecordProcessor, ReadWriteLogRecord } from '@opentelemetry/sdk-logs'
+import type { LogRecordProcessor, ReadableLogRecord, ReadWriteLogRecord } from '@opentelemetry/sdk-logs'
 import { LOG_LEVELS, type LogLevel } from '@vitthas/semantics'
 import { now } from './clock'
 import { exceptionOf } from './failure'
@@ -58,9 +58,12 @@ export function captureLine<T>(write: () => T, describe: () => LogLine): T {
 /** Every line passes here, also those of loggers that send to OpenTelemetry themselves */
 export class CleaningLogProcessor implements LogRecordProcessor {
   readonly #next: LogRecordProcessor
+  readonly #onReady: ((line: ReadableLogRecord) => void) | undefined
 
-  constructor(next: LogRecordProcessor) {
+  /** `onReady` gets every line that is about to be sent */
+  constructor(next: LogRecordProcessor, onReady?: (line: ReadableLogRecord) => void) {
     this.#next = next
+    this.#onReady = onReady
   }
 
   onEmit(record: ReadWriteLogRecord, parent: Context = context.active()) {
@@ -70,6 +73,7 @@ export class CleaningLogProcessor implements LogRecordProcessor {
     if (typeof body === 'string') record.setBody(hideSecrets(body).slice(0, MAX_MESSAGE_LENGTH))
     for (const [name, value] of Object.entries(attributes))
       record.setAttribute(name, withoutSecrets(value, name))
+    this.#onReady?.(record)
     this.#next.onEmit(record, parent)
   }
 

@@ -32,10 +32,11 @@ The web app reads groups from ClickHouse and adds the status from `issue`. A new
 
 ## What the page adds
 
-An error page answers three questions from data that is stored anyway. `get_issue` gives the same to [AI assistants](assistants.md).
+An error page answers four questions. `get_issue` gives the same to [AI assistants](assistants.md).
 
 - **Did it hurt anyone?** The requests of the service with this error in the last 24 hours, and how many of them failed. An error that the app handled, or that happened after the answer, fails no request
 - **Where does it happen?** The most common routes, versions and environments with their share. `apps/web/src/server/queries/occurrences.ts` counts them. The environment is left out when no app names one
+- **Did it take the app down?** An error that nothing in the app caught has a notice at the top, because it ends the work of everyone and not of one request. Below the shares is the process of the latest one: the runtime, the machine and how long it had been running. See [Errors that end the app](adapters.md#errors-that-end-the-app)
 - **What happened right before?** The last 20 logs of the latest request with this error. Outside a request, the logs that the same service wrote outside of requests in the minute before
 
 ## The suspected deploy

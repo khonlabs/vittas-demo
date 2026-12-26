@@ -19,6 +19,7 @@ import { traceInstances } from './instances'
 import { captureLogger } from './logger'
 import { traceMessages } from './messages'
 import { traceHttpAdapter } from './middleware'
+import { traceStartup } from './startup'
 
 export { counter, flush, gauge, histogram, traceJob, traceService, type VitthasOptions }
 
@@ -41,6 +42,7 @@ export class VitthasModule implements OnApplicationShutdown {
       traceMessages()
       traceClients()
       captureLogger()
+      traceStartup()
     }
     return { module: VitthasModule }
   }

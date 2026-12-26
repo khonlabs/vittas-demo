@@ -63,6 +63,32 @@ test('shows where it happened, and whether the requests with it really failed', 
   })
 })
 
+test('tells how often nothing caught it, and which process the latest one ran in', async () => {
+  const thrown = (minutesAgo: number, uptimeMs: number, uncaught = true) =>
+    storeTrace(db.clickhouse, projectId, [
+      requestSpan({
+        service: 'importer',
+        kind: 'internal',
+        name: 'App process',
+        layer: 'provider',
+        startMs: NOW - minutesAgo * MINUTE,
+        failed: true,
+        attributes: { 'fw.uncaught': String(uncaught) },
+        exceptions: [
+          { ...exceptionIn('connect'), process: { host: 'importer-2', runtime: 'bun 1.5.0', uptimeMs } },
+        ],
+      }),
+    ])
+  await thrown(9, 90_000)
+  await thrown(8, 60_000, false)
+  const latest = await thrown(7, 1500)
+  expect(await detailOf(latest)).toMatchObject({
+    occurrences: { count: 3, uncaught: 2 },
+    process: { host: 'importer-2', runtime: 'bun 1.5.0', uptimeMs: 1500 },
+    requests: { total: 1, failed: 1 },
+  })
+})
+
 test('shows what the request wrote until the error, and nothing of other requests', async () => {
   const startMs = NOW - 3 * MINUTE
   const request = requestSpan({

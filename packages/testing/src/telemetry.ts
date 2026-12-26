@@ -35,6 +35,7 @@ export const exceptionIn = (fn: string, message = 'boom', type = 'TypeError'): R
   type,
   message,
   stacktrace: `${type}: ${message}\n    at ${fn} (/srv/src/orders.ts:3:1)`,
+  process: { host: 'shop-1', runtime: 'node 22.15.0', uptimeMs: 60_000 },
 })
 
 type TraceSpans = [Span, ...Span[]]

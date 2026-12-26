@@ -36,7 +36,12 @@ const root: Span = {
   statusMessage: '',
   attributes: { 'http.request.method': 'GET', 'http.route': '/orders', 'http.response.status_code': '500' },
   exceptions: [
-    { type: 'Error', message: "it's 'quoted'", stacktrace: 'Error\n    at list (/srv/src/orders.ts:3:1)' },
+    {
+      type: 'Error',
+      message: "it's 'quoted'",
+      stacktrace: 'Error\n    at list (/srv/src/orders.ts:3:1)',
+      process: { host: 'shop-1', runtime: 'node 22.15.0', uptimeMs: 5000 },
+    },
   ],
 }
 

@@ -92,6 +92,12 @@ This works in a container or with `NODE_ENV=production`, so what you change on y
 
 Remove `@hono/otel` when you add this. Both make a span for the request, so every request would have two.
 
+## When your app crashes
+
+An error that nothing catches is sent before the process ends, with the last logs and steps. Your app still ends the way it does without the SDK.
+
+Errors also say on which machine they happened, on which version of Node.js or Bun, and how long the app had been running.
+
 ## Data it never collects
 
 Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log.
