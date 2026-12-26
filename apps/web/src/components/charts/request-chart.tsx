@@ -10,6 +10,7 @@ import { int, ms, span } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { scopeSearch } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
+import { ChartCard } from './chart-card'
 import { Key } from './key'
 import { type Region, RequestCloud } from './request-cloud'
 
@@ -42,20 +43,18 @@ export function RequestChart({
     navigate({ to: '/requests', search: { ...region, ...filter, service: scopeSearch(scope).service } })
   const selectRegion = onSelectRegion ?? openRegion
   return (
-    <section className="min-w-0 border bg-card p-4">
-      <div className="mb-2 flex items-start justify-between gap-x-4">
-        <div className="min-w-0">
-          <h2 className="text-base leading-snug font-semibold">{title}</h2>
-          <p className="text-xs text-muted-foreground">
-            Each dot is one request.{' '}
-            <span className="ml-2">
-              <Key color="var(--critical)">Failed</Key>
-            </span>
-            <span className="ml-3 max-sm:hidden pointer-coarse:hidden">
-              Click a dot to open its trace, or drag to select the requests in an area.
-            </span>
-          </p>
-        </div>
+    <ChartCard
+      title={title}
+      note={
+        <>
+          Each dot is one request.
+          <Key color="var(--critical)">Failed</Key>
+          <span className="max-sm:hidden pointer-coarse:hidden">
+            Click a dot to open its trace, or drag to select the requests in an area.
+          </span>
+        </>
+      }
+      actions={
         <Button
           variant="ghost"
           size="sm"
@@ -65,7 +64,8 @@ export function RequestChart({
           {asTable ? <ChartIcon /> : <TableIcon />}
           {asTable ? 'Show chart' : 'Show table'}
         </Button>
-      </div>
+      }
+    >
       {!timeline.data ? (
         <Skeleton className="w-full" style={{ height }} />
       ) : asTable ? (
@@ -84,7 +84,7 @@ export function RequestChart({
           onSelectRegion={selectRegion}
         />
       )}
-    </section>
+    </ChartCard>
   )
 }
 
@@ -98,7 +98,7 @@ type BucketTableProps = {
 const column = createAppColumnHelper<Bucket>()
 
 /** A time without requests has no latency. It stays at the end in both directions. */
-const latency = (id: 'p50' | 'p95') =>
+const latency = (id: 'p50' | 'p95' | 'p99') =>
   column.accessor((bucket) => bucket[id] ?? undefined, {
     id,
     header: id,
@@ -137,6 +137,7 @@ function BucketTable({ buckets, bucketMs, height, onSelect }: BucketTableProps) 
     }),
     latency('p50'),
     latency('p95'),
+    latency('p99'),
   ])
   const table = useAppTable({
     columns,

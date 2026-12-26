@@ -3,6 +3,7 @@ import { getRouteApi } from '@tanstack/react-router'
 import { type Deploy, type Issue, type IssueStatus, IssueStatusSchema } from '@vitthas/contracts'
 import { Ago } from '~/components/ago'
 import { ServiceTag } from '~/components/badges'
+import { IssueImpact } from '~/components/issue-impact'
 import { IssueLink, KindIcon } from '~/components/issue-link'
 import { List, PageHeader, TextLink } from '~/components/page'
 import { Segmented } from '~/components/segmented'
@@ -13,6 +14,7 @@ import { KINDS } from '~/lib/issue-kinds'
 import { STATUS_ICON, STATUS_LABEL } from '~/lib/issue-status'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
+import { useAdvanced } from '~/lib/view'
 import { causeOf } from './cause'
 import { useIssueStatus } from './use-issue-status'
 
@@ -64,7 +66,7 @@ export function IssuesPage() {
           label: `${STATUS_LABEL[value]} ${byStatus[value]?.length ?? 0}`,
         }))}
       />
-      <Stale active={isPlaceholderData} className="mt-6 space-y-8">
+      <Stale active={isPlaceholderData} className="mt-6 space-y-section">
         {shown.length === 0 ? (
           <EmptyState picture={status === 'open' ? 'ok' : STATUS_ICON[status]} title={EMPTY[status].title}>
             {EMPTY[status].note}
@@ -100,16 +102,16 @@ const groupsOf = (issues: Issue[]): Group[] =>
     .sort((a, b) => (b.deploy?.ts ?? 0) - (a.deploy?.ts ?? 0))
 
 function GroupHeading({ deploy }: { deploy: Deploy | null }) {
-  if (!deploy) return <h2 className="mb-3 text-base leading-snug font-semibold">Not started by a deploy</h2>
+  if (!deploy) return <h2 className="mb-4 text-base leading-snug font-semibold">Not started by a deploy</h2>
   return (
-    <div className="mb-3">
+    <div className="mb-4">
       <h2 className="text-base leading-snug font-semibold">
         After{' '}
         <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }} className="font-semibold">
           {deploy.service} {deploy.version}
         </TextLink>
       </h2>
-      <p className="text-xs break-words text-muted-foreground">
+      <p className="mt-1 text-xs break-words text-muted-foreground">
         {dateTime(deploy.ts)} {deploy.message}
       </p>
     </div>
@@ -119,20 +121,22 @@ function GroupHeading({ deploy }: { deploy: Deploy | null }) {
 function Row({ issue }: { issue: Issue }) {
   const setStatus = useIssueStatus()
   const canEdit = useCanEdit()
+  const advanced = useAdvanced()
   return (
     <>
       <KindIcon issue={issue} />
       <div className="min-w-0 flex-1">
         <IssueLink issue={issue} className="line-clamp-2 font-medium break-words" />
-        <p className="truncate font-mono text-xs">{causeOf(issue)}</p>
+        <p className="truncate font-mono text-xs">{causeOf(issue, advanced)}</p>
         <p className="text-xs text-muted-foreground">
           {KINDS[issue.kind].label} in <ServiceTag service={issue.service} />, last seen{' '}
           <Ago ts={issue.lastSeen} />
           {issue.reopenedAt && issue.status === 'open' && ', came back after it was resolved'}
         </p>
       </div>
+      <IssueImpact issue={issue} trend />
       {canEdit && (
-        <div className="relative shrink-0 max-md:hidden">
+        <div className="relative w-24 shrink-0 text-right max-md:hidden">
           <StatusToggle
             status={issue.status}
             name={issue.title}

@@ -1,5 +1,5 @@
 import { createFileRoute, notFound } from '@tanstack/react-router'
-import { RoutePage } from '~/features/routes/route-page'
+import { RoutePage } from '~/features/performance/route-page'
 import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'

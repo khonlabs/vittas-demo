@@ -9,7 +9,9 @@ import {
   ServiceMapSchema,
   TimelineQuerySchema,
   TimelineSchema,
+  TimeSpentSchema,
   TraceDetailSchema,
+  TrafficSchema,
 } from '@vitthas/contracts'
 import { windowOf } from '@vitthas/core'
 import { Elysia } from 'elysia'
@@ -19,7 +21,7 @@ import { NotFoundError } from '../errors'
 import { guards } from '../guards'
 import { deploysDuring } from '../queries/deploys'
 import { overviewOf } from '../queries/overview'
-import { bucketsOf, pageOf, pointsOf, selectRequests } from '../queries/requests'
+import { bucketsOf, pageOf, pointsOf, selectRequests, timeSpentOf, trafficOf } from '../queries/requests'
 import { listRoutes, routeDetailOf } from '../queries/routes'
 import { serviceMapOf } from '../queries/service-map'
 import { traceOf } from '../queries/trace'
@@ -56,6 +58,22 @@ export const telemetry = (context: Context) => {
       { project: true, query: TimelineQuerySchema, response: PointsSchema },
       async ({ project, query }) =>
         pointsOf(await selectRequests(clickhouse, project, query, windowOf(query.range))),
+    )
+    .get(
+      '/traffic',
+      { project: true, query: ScopeQuerySchema, response: TrafficSchema },
+      async ({ project, query }) => {
+        const window = windowOf(query.range)
+        return trafficOf(await selectRequests(clickhouse, project, query, window), window)
+      },
+    )
+    .get(
+      '/time-spent',
+      { project: true, query: TimelineQuerySchema, response: TimeSpentSchema },
+      async ({ project, query }) => {
+        const window = windowOf(query.range)
+        return timeSpentOf(await selectRequests(clickhouse, project, query, window), window)
+      },
     )
     .get(
       '/requests',

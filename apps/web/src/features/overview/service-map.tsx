@@ -5,19 +5,24 @@ import { frameworkLabel } from '@vitthas/semantics'
 import { cn } from 'cn'
 import { type CSSProperties, useEffect, useId, useRef } from 'react'
 import { LayerBar, LayerLegend } from '~/components/layers'
+import { Section } from '~/components/page'
 import { DatabaseIcon, IssueIcon, OkIcon, QuietIcon } from '~/icons'
 import { storeLabel } from '~/lib/data-stores'
 import { count, ms, percent } from '~/lib/format'
 import { keepUp, queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
+import { useSpeedName } from '~/lib/speeds'
+import { useAdvanced } from '~/lib/view'
 import { layoutMap, type PlacedService } from './map-layout'
 import { ServiceIcon } from './service-icon'
 
 type ServiceStats = Overview['services'][number]
 
 /** The map is laid out before anything is drawn, so the height of a card can't depend on its text. */
-const CARD = { width: 248, height: 126, stores: 32 }
+const CARD = { width: 248, height: 126, layers: 20, stores: 32 }
+
+const SERVICES_NOTE = 'A line leads to the service that is called. Click a service to see more about it.'
 
 type ServiceMapProps = {
   scope: Scope
@@ -27,6 +32,7 @@ type ServiceMapProps = {
 
 /** Every service on one canvas, with lines to the services it calls. On small screens the cards form a list. */
 export function ServiceMap({ scope, open }: ServiceMapProps) {
+  const advanced = useAdvanced()
   const { services } = useProject()
   const everything = { ...scope, service: 'all' }
   const { data: overview } = useQuery(queries.overview(everything))
@@ -42,49 +48,50 @@ export function ServiceMap({ scope, open }: ServiceMapProps) {
     services.map(({ id }) => ({
       id,
       width: CARD.width,
-      height: CARD.height + (storesOf(id).length > 0 ? CARD.stores : 0),
+      height: CARD.height + (advanced ? CARD.layers : 0) + (storesOf(id).length > 0 ? CARD.stores : 0),
     })),
     map?.calls ?? [],
   )
   return (
-    <section aria-labelledby="services" className="overflow-hidden border">
-      <div
-        className={cn(
-          'dot-grid overflow-x-auto p-4 md:p-6',
-          // Room to scroll a card out from under the panel, which is this wide
-          open && 'xl:scroll-pr-[37.5rem] xl:pr-[37.5rem]',
-        )}
-      >
-        <h2 id="services" className="sr-only">
-          Services
-        </h2>
+    <Section title="Services" note={SERVICES_NOTE} className="mt-section">
+      <div className="overflow-hidden border">
         <div
-          className="relative mx-auto md:h-(--height) md:w-(--width)"
-          style={{ '--width': `${placed.width}px`, '--height': `${placed.height}px` } as CSSProperties}
+          className={cn(
+            'dot-grid overflow-x-auto p-4 md:p-6',
+            // Room to scroll a card out from under the panel, which is this wide
+            open && 'xl:scroll-pr-[37.5rem] xl:pr-[37.5rem]',
+          )}
         >
-          <Calls {...placed} open={open} />
-          <ul className="grid gap-3 md:contents">
-            {placed.services.map((place) => (
-              <ServiceCard
-                key={place.id}
-                place={place}
-                service={services.find(({ id }) => id === place.id)!}
-                stats={overview?.services.find(({ service }) => service === place.id)}
-                stores={storesOf(place.id).map(({ system }) => storeLabel(system))}
-                openIssues={
-                  issues?.filter(({ service, status }) => service === place.id && status === 'open').length
-                }
-                selected={place.id === open}
-                faded={scope.service !== 'all' && scope.service !== place.id}
-              />
-            ))}
-          </ul>
+          <div
+            className="relative mx-auto md:h-(--height) md:w-(--width)"
+            style={{ '--width': `${placed.width}px`, '--height': `${placed.height}px` } as CSSProperties}
+          >
+            <Calls {...placed} open={open} />
+            <ul className="grid gap-3 md:contents">
+              {placed.services.map((place) => (
+                <ServiceCard
+                  key={place.id}
+                  place={place}
+                  service={services.find(({ id }) => id === place.id)!}
+                  stats={overview?.services.find(({ service }) => service === place.id)}
+                  stores={storesOf(place.id).map(({ system }) => storeLabel(system))}
+                  openIssues={
+                    issues?.filter(({ service, status }) => service === place.id && status === 'open').length
+                  }
+                  selected={place.id === open}
+                  faded={scope.service !== 'all' && scope.service !== place.id}
+                />
+              ))}
+            </ul>
+          </div>
         </div>
+        {advanced && (
+          <div className="border-t bg-card px-4 py-2.5 max-md:hidden">
+            <LayerLegend of={overview?.services.map(({ layers }) => layers) ?? []} />
+          </div>
+        )}
       </div>
-      <div className="border-t bg-card px-4 py-2.5 max-md:hidden">
-        <LayerLegend />
-      </div>
-    </section>
+    </Section>
   )
 }
 
@@ -131,6 +138,9 @@ type ServiceCardProps = {
 }
 
 function ServiceCard({ place, service, stats, stores, openIssues, selected, faded }: ServiceCardProps) {
+  const advanced = useAdvanced()
+  const nameOf = useSpeedName()
+  const speed = advanced ? 'p95' : 'p50'
   const ref = useRef<HTMLLIElement>(null)
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
@@ -171,13 +181,13 @@ function ServiceCard({ place, service, stats, stores, openIssues, selected, fade
         </div>
         {stats ? (
           <>
-            <p className="flex flex-wrap items-center justify-between gap-x-2 text-xs whitespace-nowrap tabular-nums">
+            <div className="space-y-1 text-xs whitespace-nowrap tabular-nums">
               <Health openIssues={openIssues} />
-              <span className="text-muted-foreground">
-                {ms(stats.p95)} p95, {percent(stats.errorRate)} failed
-              </span>
-            </p>
-            <LayerBar layers={stats.layers} className="h-1.5" />
+              <p className="text-muted-foreground">
+                {nameOf(speed)} {ms(stats[speed])}, {percent(stats.errorRate)} failed
+              </p>
+            </div>
+            {advanced && <LayerBar layers={stats.layers} className="h-1.5" />}
           </>
         ) : (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">
@@ -196,14 +206,15 @@ function ServiceCard({ place, service, stats, stores, openIssues, selected, fade
 }
 
 function Health({ openIssues }: { openIssues?: number }) {
-  if (openIssues === undefined) return <span />
+  // Keeps its line, so nothing moves when the number arrives
+  if (openIssues === undefined) return <p>&nbsp;</p>
   return openIssues > 0 ? (
-    <span className="flex items-center gap-1 font-medium text-critical-ink">
+    <p className="flex items-center gap-1 font-medium text-critical-ink">
       <IssueIcon className="size-3.5" /> {count(openIssues, 'issue')}
-    </span>
+    </p>
   ) : (
-    <span className="flex items-center gap-1">
+    <p className="flex items-center gap-1">
       <OkIcon className="size-3.5" /> No issues
-    </span>
+    </p>
   )
 }

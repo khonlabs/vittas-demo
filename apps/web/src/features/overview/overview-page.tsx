@@ -1,15 +1,19 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import type { Insight } from '@vitthas/contracts'
+import type { Insight, Stats } from '@vitthas/contracts'
+import { cn } from 'cn'
 import { Fragment, useState } from 'react'
 import { RequestChart } from '~/components/charts/request-chart'
+import { RequestCountChart } from '~/components/charts/request-count-chart'
+import { ResponseTimeChart } from '~/components/charts/response-time-chart'
 import { PageHeader, TextLink } from '~/components/page'
 import { byImpact, describeChange } from '~/components/route-change'
 import { StatRow } from '~/components/stat-row'
 import { PageSkeleton, Stale } from '~/components/states'
-import { count, dateTime, duringRange } from '~/lib/format'
+import { count, dateTime, duringRange, percent } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
+import { useAdvanced } from '~/lib/view'
 import { HealthChecksNote } from './health-checks-note'
 import { insightKey, InsightList } from './insight-list'
 import { NextSteps } from './next-steps'
@@ -21,6 +25,7 @@ const pageRoute = getRouteApi('/_app/')
 
 export function OverviewPage() {
   const scope = useScope()
+  const advanced = useAdvanced()
   const { open } = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
   const { data, isPlaceholderData } = useQuery(queries.overview(scope))
@@ -34,25 +39,32 @@ export function OverviewPage() {
   const focused = insights?.find((i) => insightKey(i) === picked) ?? insights?.[0]
   return (
     <Stale active={isPlaceholderData}>
-      <Headline insights={insights} total={data.stats.count} />
-      <ServiceMap scope={scope} open={open} />
-      <div className="mt-4">
-        <StatRow now={data.stats} before={data.previous} />
-        <HealthChecksNote {...data.healthChecks} />
-      </div>
-      <div className={focused ? 'mt-4 grid items-start gap-4 xl:grid-cols-[minmax(0,1fr)_21rem]' : 'mt-4'}>
-        <RequestChart
-          title="Every request in this period"
-          scope={scope}
-          focusRoute={focused?.route.routeId}
-          height={400}
-        />
-        {insights && focused && (
-          <InsightList items={insights} focused={focused} onFocus={(i) => setPicked(insightKey(i))} />
-        )}
-      </div>
-      <NextSteps />
+      <Headline insights={insights} stats={data.stats} />
+      <StatRow now={data.stats} before={data.previous} />
+      <HealthChecksNote {...data.healthChecks} />
       <OpenIssues scope={scope} />
+      {advanced ? (
+        <div
+          className={cn('mt-section', focused && 'grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_21rem]')}
+        >
+          <RequestChart
+            title="Every request in this period"
+            scope={scope}
+            focusRoute={focused?.route.routeId}
+            height={400}
+          />
+          {insights && focused && (
+            <InsightList items={insights} focused={focused} onFocus={(i) => setPicked(insightKey(i))} />
+          )}
+        </div>
+      ) : (
+        <div className="mt-section grid gap-6 xl:grid-cols-2">
+          <RequestCountChart scope={scope} />
+          <ResponseTimeChart scope={scope} />
+        </div>
+      )}
+      <NextSteps />
+      <ServiceMap scope={scope} open={open} />
       <ServicePanel
         scope={scope}
         service={open}
@@ -69,40 +81,39 @@ const HEADLINE_MAX = 2
 const phrase = ({ route }: Insight) => `${route.method} ${route.path} is ${describeChange(route)}`
 
 /** `insights` is missing while the comparison before and after deploys is still unknown. */
-type HeadlineProps = { insights?: Insight[]; total: number }
+type HeadlineProps = { insights?: Insight[]; stats: Stats }
 
 /** One sentence on how the system is doing right now. */
-function Headline({ insights, total }: HeadlineProps) {
-  const { project, range } = useScope()
-  const period = duringRange(range)
+function Headline({ insights, stats }: HeadlineProps) {
+  const { project, range, service } = useScope()
   const { data: alerts } = useQuery({ ...queries.firingAlerts(project), throwOnError: false })
+  const { data: issues } = useQuery({ ...queries.issues(project, service), throwOnError: false })
   const firing = alerts?.count ?? 0
   const alerting = firing > 0 && <TextLink to="/alerts">{count(firing, 'alert')} firing</TextLink>
-  // It isn't known yet whether anything got worse, so only say what was measured
-  if (!insights)
+  if (!insights?.length) {
+    const open = issues?.filter(({ status }) => status === 'open').length
+    // Not everything is known yet, so only say what was measured
+    const unknown = !insights || open === undefined
     return (
       <PageHeader
-        title="Overview"
+        title={
+          unknown
+            ? 'Overview'
+            : open > 0
+              ? count(open, 'open issue')
+              : firing > 0
+                ? `${count(firing, 'alert')} firing`
+                : 'No open issues'
+        }
         note={
           <>
-            {count(total, 'request')} {period}. {alerting}
+            {count(stats.count, 'request')} {duringRange(range)}
+            {stats.count > 0 && `, ${percent(stats.errorRate)} failed`}. {alerting}
           </>
         }
       />
     )
-  if (insights.length === 0)
-    return firing > 0 ? (
-      <PageHeader
-        title={`${count(firing, 'alert')} firing`}
-        note={
-          <>
-            No routes got worse after a deploy {period}. <TextLink to="/alerts">See alerts</TextLink>
-          </>
-        }
-      />
-    ) : (
-      <PageHeader title="No routes got worse after a deploy" note={`${count(total, 'request')} ${period}.`} />
-    )
+  }
 
   const rest = insights.length - HEADLINE_MAX
   const deploys = [...new Map(insights.map((i) => [i.deploy.id, i.deploy])).values()]

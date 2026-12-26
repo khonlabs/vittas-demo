@@ -17,7 +17,8 @@
 | [Health checks](decisions/0021-hide-health-checks-when-reading.md) left out of the numbers, with the paths in the project settings | Done |
 | Detect deploys from versions in traces, and accept `POST /v1/deploys` | Done |
 | B. SDK and adapters for Elysia v1, NestJS and Hono, framework choice on the first-run page | Done, see [adapters](adapters.md) |
-| Routes, errors and projects pages, error grouping with measured accuracy, reopening issues that happen again | Done, see [Error grouping](error-grouping.md) |
+| [Normal and Advanced](decisions/0034-two-views-of-the-same-data.md) views of the same data, traffic and performance pages | Done, see [Screens and writing](ui.md#normal-and-advanced). Data transfer on the traffic page is next, it needs two more numbers from the SDK |
+| Errors and projects pages, error grouping with measured accuracy, reopening issues that happen again | Done, see [Error grouping](error-grouping.md) |
 | Compare before and after a deploy, detectors for latency, error rate, repeated queries and slow external services, issues page | Done, see [Issue detection](detection.md) |
 | E. AI explains issues and cites evidence, AI settings | Done, see [AI explanations](explanations.md) |
 | F. Alert rules with [templates](alerts.md#templates) and a preview on past data, delivery by webhook and email, settings for email services, SMTP or any HTTP API | Done, see [Alerts](alerts.md) |

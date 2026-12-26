@@ -3,7 +3,6 @@ import { IssueList } from '~/components/issue-list'
 import { Section, TextLink } from '~/components/page'
 import { EmptyState, SectionError } from '~/components/states'
 import { Skeleton } from '~/components/ui/skeleton'
-import { count } from '~/lib/format'
 import { keepUp, queries } from '~/lib/queries'
 import type { Scope } from '~/lib/search'
 
@@ -18,9 +17,9 @@ export function OpenIssues({ scope }: { scope: Scope }) {
   const open = issues.data?.filter((issue) => issue.status === 'open')
   return (
     <Section
-      className="mt-10"
-      title={open?.length ? count(open.length, 'open issue') : 'Open issues'}
-      actions={<TextLink to="/issues">View all</TextLink>}
+      className="mt-section"
+      title="Open issues"
+      actions={<TextLink to="/issues">View all {open?.length || ''}</TextLink>}
     >
       {issues.isError ? (
         <SectionError query={issues} />

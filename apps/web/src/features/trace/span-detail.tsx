@@ -5,7 +5,9 @@ import { LayerIcon } from '~/components/layers'
 import { LogLevelText } from '~/components/log-list'
 import { StackTrace } from '~/components/stack-trace'
 import { count, ms, percent } from '~/lib/format'
+import { sliceOf } from '~/lib/layers'
 import { type Row, sumDuration } from '~/lib/span-tree'
+import { useAdvanced } from '~/lib/view'
 
 type StepDetailProps = {
   row: Row
@@ -58,6 +60,7 @@ function RepeatDetail({
 }
 
 function SpanDetail({ span, total, within, plain, logs }: { span: Span } & Omit<StepDetailProps, 'row'>) {
+  const advanced = useAdvanced()
   const written = logs.filter(({ spanId }) => spanId === span.id)
   const sql = span.attributes['db.query.text']
   const attributes = Object.entries(span.attributes).filter(
@@ -70,9 +73,9 @@ function SpanDetail({ span, total, within, plain, logs }: { span: Span } & Omit<
         {!plain && (
           <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             <LayerIcon layer={span.layer} />
-            {span.layer}
+            {sliceOf(span.layer, advanced).label}
             {/* Only for steps where the adapter gives the framework's own name */}
-            {span.native && `, ${span.native} in ${frameworkLabel(span.framework)}`}
+            {advanced && span.native && `, ${span.native} in ${frameworkLabel(span.framework)}`}
           </p>
         )}
         <Timing span={span} total={total} within={within} />
@@ -98,16 +101,18 @@ function SpanDetail({ span, total, within, plain, logs }: { span: Span } & Omit<
           </ul>
         </Block>
       )}
-      <Block title="Attributes">
-        <dl className="font-mono text-xs">
-          {attributes.map(([key, value]) => (
-            <div key={key} className="flex justify-between gap-4 py-1">
-              <dt className="text-muted-foreground">{key}</dt>
-              <dd className="text-right break-all">{value}</dd>
-            </div>
-          ))}
-        </dl>
-      </Block>
+      {advanced && (
+        <Block title="Attributes">
+          <dl className="font-mono text-xs">
+            {attributes.map(([key, value]) => (
+              <div key={key} className="flex justify-between gap-4 py-1">
+                <dt className="text-muted-foreground">{key}</dt>
+                <dd className="text-right break-all">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Block>
+      )}
     </div>
   )
 }

@@ -180,7 +180,7 @@ test('the first person sets up an account and an organization on one page, then 
   await page.getByText('Waiting for the first trace').waitFor()
 })
 
-test('an Elysia app that follows the page sends a trace, and the page leads to it', async () => {
+test('an Elysia app that follows the page sends a trace, the page leads to it, and Advanced shows its layers', async () => {
   apiKey = /x-vitthas-key=(\S+)/.exec(await codeOf('.env'))![1]!
   await followGuide(ELYSIA)
   expect((await callWhenReady(ELYSIA, '/orders/1')).status).toBe(200)
@@ -188,6 +188,9 @@ test('an Elysia app that follows the page sends a trace, and the page leads to i
   await page.getByText('Your first trace is here').waitFor()
   await page.getByRole('link', { name: 'Open this trace' }).click()
   await page.getByRole('heading', { name: 'GET /orders/:id', level: 1 }).waitFor()
+  await page.getByText('Your code').first().waitFor()
+  await page.getByRole('button', { name: 'Advanced' }).click()
+  await page.getByRole('button', { name: 'With adapter' }).waitFor()
   const steps = await page.getByRole('tree').innerText()
   expect(steps).toContain('requireUser')
   expect(steps).toContain('handler')
@@ -410,7 +413,8 @@ test('a new organization can try the sample data, outsiders cannot see it, and i
   await friend.getByRole('button', { name: 'Try the sample data' }).click()
   const banner = friend.getByRole('complementary', { name: 'Sample data' })
   await banner.waitFor({ timeout: 60_000 })
-  await friend.getByRole('link', { name: 'Open an example trace' }).first().waitFor()
+  await friend.getByRole('link', { name: 'POST /orders failures rose' }).click()
+  await friend.getByRole('link', { name: 'Open example trace' }).first().waitFor()
 
   const sample = new URL(friend.url()).searchParams.get('project')
   expect((await page.request.get(`${WEB}/api/projects/${sample}/overview?range=6h`)).status()).toBe(404)

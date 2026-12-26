@@ -1,10 +1,10 @@
-import type { Layer } from '@vitthas/contracts'
 import { cn } from 'cn'
 import { LayerIcon } from '~/components/layers'
 import { ChevronRightIcon, IssueIcon } from '~/icons'
 import { ms } from '~/lib/format'
-import { LAYERS } from '~/lib/layers'
+import { sliceOf } from '~/lib/layers'
 import type { Row } from '~/lib/span-tree'
+import { useAdvanced } from '~/lib/view'
 
 /** On narrow screens the name goes above the time bar, so both get the full width. */
 export const ROW_GRID =
@@ -31,6 +31,7 @@ type WaterfallRowProps = {
 export function WaterfallRow(props: WaterfallRowProps) {
   const { row, id, index, count, plain, open, selected, dimmed, service } = props
   const span = spanOf(row)
+  const slice = sliceOf(span.layer, useAdvanced())
   const repeat = row.kind === 'repeat'
   const expandable = repeat || row.hasChildren
   const start = repeat ? row.start : span.start
@@ -40,7 +41,7 @@ export function WaterfallRow(props: WaterfallRowProps) {
     span.name,
     repeat && `repeated ${row.spans.length} times`,
     ms(end - start),
-    !plain && `${span.layer} layer`,
+    !plain && slice.label,
     span.service,
     threw && 'error thrown here',
   ]
@@ -94,13 +95,12 @@ export function WaterfallRow(props: WaterfallRowProps) {
         {threw && <IssueIcon className="ml-1.5 text-critical-ink" />}
         <span className="ml-auto shrink-0 px-2 text-xs text-muted-foreground max-sm:hidden">
           {/* The icon already tells the layer, so a step that enters a service has room for its own name */}
-          {service || (!plain && span.layer)}
+          {service || (!plain && slice.label)}
         </span>
       </div>
       <div className="relative overflow-hidden max-sm:col-span-2 max-sm:row-start-2 max-sm:mx-2 max-sm:mb-1.5 max-sm:h-3.5">
         <Bar
-          layer={span.layer}
-          plain={plain}
+          fill={plain ? 'var(--bar)' : slice.fill}
           start={start}
           end={end}
           pieces={repeat ? row.spans : undefined}
@@ -115,8 +115,7 @@ export function WaterfallRow(props: WaterfallRowProps) {
 }
 
 type BarProps = {
-  layer: Layer
-  plain: boolean
+  fill: string
   start: number
   end: number
   pieces?: { id: string; start: number; duration: number }[]
@@ -130,10 +129,10 @@ const place = (start: number, end: number) => ({
   width: `calc(${end - start} / var(--span) * 100%)`,
 })
 
-function Bar({ layer, plain, start, end, pieces, hollow, threw }: BarProps) {
+function Bar({ fill, start, end, pieces, hollow, threw }: BarProps) {
   const outline = threw ? '2px var(--critical)' : hollow && '1px var(--dot)'
   const style = {
-    background: hollow ? 'var(--muted)' : plain ? 'var(--bar)' : LAYERS[layer].fill,
+    background: hollow ? 'var(--muted)' : fill,
     boxShadow: outline ? `inset 0 0 0 ${outline}` : undefined,
   }
   const shape = 'absolute top-1/2 h-3.5 min-w-[3px] -translate-y-1/2'

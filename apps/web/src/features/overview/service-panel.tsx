@@ -7,7 +7,7 @@ import { Ago } from '~/components/ago'
 import { RouteName } from '~/components/badges'
 import { SparkLine } from '~/components/charts/spark'
 import { IssueList } from '~/components/issue-list'
-import { LayerBar, LayerTag } from '~/components/layers'
+import { LayerBar, SliceTag } from '~/components/layers'
 import { List, Section, TextLink } from '~/components/page'
 import { Segmented } from '~/components/segmented'
 import { StatRow } from '~/components/stat-row'
@@ -18,11 +18,13 @@ import { Skeleton } from '~/components/ui/skeleton'
 import { DeployIcon, QuietIcon } from '~/icons'
 import { storeLabel } from '~/lib/data-stores'
 import { count, ms, percent } from '~/lib/format'
-import { presentLayers, totalOf } from '~/lib/layers'
+import { presentSlices, totalOf } from '~/lib/layers'
 import { metricFormat, metricTitle, runtimeMetricsOf, VALUE_LABELS } from '~/lib/metrics'
 import { queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
+import { useSpeedName } from '~/lib/speeds'
+import { useAdvanced } from '~/lib/view'
 import { HealthChecksNote } from './health-checks-note'
 import { ServiceIcon } from './service-icon'
 
@@ -155,10 +157,10 @@ function Layers({ layers }: Pick<Overview['services'][number], 'layers'>) {
     <Section title="Where the time goes" note="Average time per request, without the services it calls.">
       <LayerBar layers={layers} className="h-5" />
       <dl className="mt-2 grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2">
-        {presentLayers(layers).map(({ layer, time }) => (
-          <div key={layer} className="flex items-center justify-between gap-2">
+        {presentSlices(layers, useAdvanced()).map(({ slice, time }) => (
+          <div key={slice.id} className="flex items-center justify-between gap-2">
             <dt>
-              <LayerTag layer={layer} />
+              <SliceTag slice={slice} />
             </dt>
             <dd className="tabular-nums">
               <span className="font-medium">{ms(time)}</span>{' '}
@@ -244,6 +246,7 @@ const ServiceLink = (service: string) => (
 )
 
 function Routes({ scope }: { scope: Scope }) {
+  const nameOf = useSpeedName()
   const query = useQuery({ ...queries.routes(scope), placeholderData: undefined, throwOnError: false })
   if (query.isError) return <SectionError query={query} />
   if (!query.data) return <Loading />
@@ -252,7 +255,7 @@ function Routes({ scope }: { scope: Scope }) {
     <Section
       title="Slowest routes"
       actions={
-        <TextLink to="/routes" search={{ service: scope.service }}>
+        <TextLink to="/performance" search={{ service: scope.service }}>
           View all {slowest.length}
         </TextLink>
       }
@@ -271,7 +274,10 @@ function Routes({ scope }: { scope: Scope }) {
                 {count(route.count, 'request')}, {percent(route.errorRate)} failed
               </p>
             </div>
-            <span className="shrink-0 font-medium tabular-nums">{ms(route.p95)} p95</span>
+            <span className="shrink-0 text-xs text-muted-foreground">
+              {nameOf('p95')}{' '}
+              <span className="text-sm font-medium text-foreground tabular-nums">{ms(route.p95)}</span>
+            </span>
           </li>
         ))}
       </List>

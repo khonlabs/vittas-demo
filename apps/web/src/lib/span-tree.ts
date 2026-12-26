@@ -1,4 +1,4 @@
-import { REPEATED_QUERY_MIN, type Span } from '@vitthas/contracts'
+import { type Layer, REPEATED_QUERY_MIN, type Span } from '@vitthas/contracts'
 
 type Place = { key: string; depth: number /** The key of the parent row */; parent: string | null }
 
@@ -7,16 +7,32 @@ export type SpanRow = Place & { kind: 'span'; span: Span; hasChildren: boolean }
 export type RepeatRow = Place & { kind: 'repeat'; spans: Span[]; start: number; end: number }
 export type Row = SpanRow | RepeatRow
 
-/** The view without an adapter: keep only HTTP and DB, and attach children to the nearest ancestor that is left. */
-export function withoutAdapter(spans: Span[]): Span[] {
+/** Attaches the children of a step that is left out to the nearest ancestor that is kept. */
+function keepOnly(spans: Span[], keep: (span: Span) => boolean): Span[] {
   const byId = new Map(spans.map((s) => [s.id, s]))
-  const keep = (s: Span) => s.layer === 'request' || s.layer === 'db' || s.layer === 'external'
   return spans.filter(keep).map((s) => {
     let p = s.parentId ? byId.get(s.parentId) : undefined
     while (p && !keep(p)) p = p.parentId ? byId.get(p.parentId) : undefined
     return { ...s, parentId: p?.id ?? null }
   })
 }
+
+/** The view without an adapter: only HTTP and the database. */
+export const withoutAdapter = (spans: Span[]) =>
+  keepOnly(spans, ({ layer }) => layer === 'request' || layer === 'db' || layer === 'external')
+
+/** What a framework runs around the code of the app. */
+const AROUND: ReadonlySet<Layer> = new Set(['middleware', 'guard', 'pipe'])
+
+/** A step around the code that takes less than this share of the request doesn't explain anything. */
+const NOTABLE_SHARE = 0.05
+
+/** The steps that say something about the request, without the many quick ones of the framework. */
+export const mainSteps = (spans: Span[]) =>
+  keepOnly(
+    spans,
+    (s) => !s.parentId || !AROUND.has(s.layer) || !!s.error || s.self >= spans[0].duration * NOTABLE_SHARE,
+  )
 
 export const sumDuration = (spans: Span[]) => spans.reduce((sum, s) => sum + s.duration, 0)
 

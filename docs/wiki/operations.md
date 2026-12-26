@@ -116,7 +116,7 @@ webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
 
 {
   "text": "Slow product page: p95 above 300 ms\n...",
-  "url": "https://vitthas.example.com/routes?project=shop&sort=p95",
+  "url": "https://vitthas.example.com/performance?project=shop&sort=p95",
   "event": "firing",
   "test": false,
   "project": { "slug": "shop", "name": "Shop" },

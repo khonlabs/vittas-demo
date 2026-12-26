@@ -1,10 +1,18 @@
+import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import type { Icon } from '~/icons'
 
 /** The few key facts to see before the details, in one card. It fits its place, which can be a narrow side panel. */
-export const Facts = ({ children }: { children: ReactNode }) => (
+export const Facts = ({ columns = 4, children }: { columns?: 3 | 4; children: ReactNode }) => (
   <div className="@container">
-    <dl className="grid grid-cols-2 gap-px overflow-hidden border bg-border @3xl:grid-cols-4">{children}</dl>
+    <dl
+      className={cn(
+        'grid gap-px overflow-hidden border bg-border',
+        columns === 4 ? 'grid-cols-2 @3xl:grid-cols-4' : '@xl:grid-cols-3',
+      )}
+    >
+      {children}
+    </dl>
   </div>
 )
 

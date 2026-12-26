@@ -1,5 +1,6 @@
 import type { Issue } from '@vitthas/contracts'
 import { Ago } from '~/components/ago'
+import { IssueImpact } from '~/components/issue-impact'
 import { IssueLink, KindIcon } from '~/components/issue-link'
 import { List } from '~/components/page'
 import { KINDS } from '~/lib/issue-kinds'
@@ -19,6 +20,7 @@ export const IssueList = ({ issues }: { issues: Issue[] }) => (
             {KINDS[issue.kind].label} in {issue.service}, last seen <Ago ts={issue.lastSeen} />
           </p>
         </div>
+        <IssueImpact issue={issue} />
       </li>
     ))}
   </List>

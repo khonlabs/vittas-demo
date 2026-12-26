@@ -8,7 +8,7 @@ import { DeployMarkers } from './deploy-markers'
 import { Key } from './key'
 import { Tip } from './tip'
 
-const PAD = { left: 36, right: 18, top: 32, bottom: 24 }
+const PAD = { left: 52, right: 18, top: 32, bottom: 24 }
 
 type Bucket = { ts: number; count: number }
 
@@ -23,6 +23,8 @@ type CountChartProps<B extends Bucket> = {
   height?: number
   /** What is counted. */
   noun?: string
+  /** For amounts that aren't a number of things, such as time. */
+  format?: (amount: number) => string
   /** From the top of the bar down. Together they are the whole count. */
   parts?: Part<B>[]
   selected?: { from: number; to: number }
@@ -31,7 +33,7 @@ type CountChartProps<B extends Bucket> = {
 
 const WHOLE: Part<Bucket>[] = [{ label: '', color: 'var(--critical)', of: ({ count }) => count }]
 
-/** How many times something happened over time. */
+/** How many times something happened over time, or an amount that adds up from its parts. */
 export function CountChart<B extends Bucket>({
   buckets,
   bucketMs,
@@ -39,6 +41,7 @@ export function CountChart<B extends Bucket>({
   label,
   height = 190,
   noun = 'time',
+  format,
   parts = WHOLE,
   selected,
   onSelect,
@@ -47,7 +50,10 @@ export function CountChart<B extends Bucket>({
   const [hover, setHover] = useState<number | null>(null)
   const from = buckets[0].ts
   const to = from + bucketMs * buckets.length
-  const max = Math.max(2, niceMax(Math.max(...buckets.map((b) => b.count))))
+  const highest = niceMax(Math.max(...buckets.map((b) => b.count)))
+  // Half a request doesn't exist, so an axis of counts has room for two
+  const max = format ? highest : Math.max(2, highest)
+  const amount = (n: number) => (format ? format(n) : count(n, noun))
   const x = linear([from, to], PAD.left, width - PAD.right)
   const y = linear([0, max], height - PAD.bottom, PAD.top)
   // The data can change under the pointer, so the hovered bar may no longer exist
@@ -70,7 +76,7 @@ export function CountChart<B extends Bucket>({
         width={width}
         height={height}
         role="img"
-        aria-label={`${label}: ${int(total)} in total`}
+        aria-label={format ? label : `${label}: ${int(total)} in total`}
         className="absolute inset-0 text-xs tabular-nums"
       >
         {[0, max / 2, max].map((v) => (
@@ -82,9 +88,9 @@ export function CountChart<B extends Bucket>({
               y2={y.at(v)}
               stroke={v ? 'var(--border)' : 'var(--axis)'}
             />
-            {Number.isInteger(v) && (
+            {(format || Number.isInteger(v)) && (
               <text x={PAD.left - 8} y={y.at(v) + 4} textAnchor="end" fill="var(--muted-foreground)">
-                {int(v)}
+                {format ? format(v) : int(v)}
               </text>
             )}
           </g>
@@ -139,7 +145,7 @@ export function CountChart<B extends Bucket>({
           {buckets.map((bucket, i) => (
             <Toolbar.Button
               key={bucket.ts}
-              aria-label={`${span(bucket.ts, bucket.ts + bucketMs)}, ${count(bucket.count, noun)}`}
+              aria-label={`${span(bucket.ts, bucket.ts + bucketMs)}, ${amount(bucket.count)}`}
               className="absolute cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
               style={{
                 left: x.at(bucket.ts),
@@ -157,12 +163,12 @@ export function CountChart<B extends Bucket>({
       {hovered && (
         <Tip x={x.at(hovered.ts + bucketMs)} y={PAD.top + 24} width={width}>
           <p className="text-muted-foreground">{span(hovered.ts, hovered.ts + bucketMs)}</p>
-          <p className="font-medium">{count(hovered.count, noun)}</p>
+          <p className="font-medium">{amount(hovered.count)}</p>
           {parts.length > 1 &&
             parts.map(({ label, color, of }) => (
               <p key={label} className="flex justify-between gap-4">
                 <Key color={color}>{label}</Key>
-                {int(of(hovered))}
+                {format ? format(of(hovered)) : int(of(hovered))}
               </p>
             ))}
         </Tip>

@@ -24,9 +24,27 @@ The layout follows the dashboards of Railway and Vercel: one sidebar that stays,
 - A route's `staticData` tells the shell what it needs: `scope` for the filters, `crumb` for the name of a page below a menu item, and `wholeOrganization` for pages about every project, which leave the current project out of the menu and the breadcrumbs
 - Breadcrumbs lead back up, so only `_focus` pages, which have no top bar, use `BackLink`
 - `components/shell/range-picker.tsx` is the one place to choose the time, for every page with `scope`. See [Time range](#time-range)
-- The overview starts with the service map. Lines go from the caller to the service it calls, and the strip below a card names its data stores. `map-layout.ts` places the cards, so nobody arranges them by hand. Every caller has its own place to turn, so its lines never lie on top of those of another caller. Small screens show the same cards as a list
+- The overview goes from what is wrong to where: one sentence, the four numbers, the open issues, the charts and then the service map. Lines go from the caller to the service it calls, and the strip below a card names its data stores. `map-layout.ts` places the cards, so nobody arranges them by hand. Every caller has its own place to turn, so its lines never lie on top of those of another caller. Small screens show the same cards as a list
 - Opening a service on the map shows a panel on the right and puts `open` in the URL, so the panel can be shared and the Back button closes it. The map stays usable next to it
 - Below 1024 px, a floating bar at the bottom has the four `pinned` pages of `components/shell/nav.ts`. The rest is behind Menu
+
+## Normal and Advanced
+
+Everyone picks how much they want to see with the switch at the bottom of the menu. Both views show the same data, and pages open in Normal. The reasons are in [ADR 0034](decisions/0034-two-views-of-the-same-data.md).
+
+| | Normal | Advanced |
+| --- | --- | --- |
+| For | Someone who runs a backend alone or in a small team | Someone who reads traces and percentiles every day |
+| Menu | Leaves out Errors and Metrics. An error is opened from its issue, and processor use and memory are on the performance page | Every page |
+| Speed | "Typical" and "Slowest 5%" | p50, p95 and p99 |
+| Where time goes | Four parts: Framework, Your code, Database, Other services | The nine layers |
+| Requests | Bars for how many, a line for how long | A dot for each request, to select an area |
+| A trace | Leaves out quick framework steps and says how many | Every step, zoom, a small picture of the whole request, attributes, and the view without an adapter |
+
+- `useAdvanced()` from `lib/view.tsx` tells which one it is. Ask it in the smallest part that differs, not once for a whole page, so the two can't drift apart
+- Most differences are in shared parts that need nothing from the page: `LayerBar`, `LayerTag` and `LayerLegend` use the parts of `slicesFor`, `useSpeedName` names a percentile, and `StatRow`, `TraceTable` and `RouteTable` pick their columns
+- `partOf` in `components/shell/nav.ts` is for a page that only Advanced has in its menu. In Normal its address still works, and the menu marks the page that shows the most useful part of it
+- Something that Normal leaves out must never be the reason that a request failed or was slow. When it leaves out a number of things, it says how many
 
 ## Time range
 
@@ -62,7 +80,7 @@ Black, white and gray, with a hue only where it has a job. Dark is the default. 
 - `Segmented` has two looks: `tabs` chooses what the list below shows, and `buttons` is for filters and settings
 - The logo is a V made of a trace: the spans on its left step down, each one inside the last. `BrandMark` takes the color of the text around it. The icons of the browser tab are in `apps/web/src/assets`. `favicon.svg` follows the theme of the browser, and the two PNG files are pictures of its light version, so make them again when it changes. Keep horizontal edges on even numbers of the 32 by 32 grid, so they stay sharp at 16 px
 
-The README shows three pages in `docs/images`. Take them again when these pages change: a new installation with the sample data, a window of 1280 by 800, at double scale.
+The README shows three pages in `docs/images`. Take them again when these pages change: a new installation with the sample data, a window of 1280 by 800, at double scale. The trace is in the Advanced view and the others in Normal. Reduce them to 256 colors, which makes them three times smaller.
 
 ### Spacing
 
@@ -92,7 +110,7 @@ Looked at in December 2026: their public website and what its designer [says abo
 
 ### Layers
 
-`apps/web/src/lib/layers.ts` gives each layer a fill and an icon. The work of the app itself has a hue: blue for handlers, amber for providers and teal for the database. The layers around it are gray, and stripes or dots tell those apart. The three hues were checked for color blindness in both themes, so check them again before you change one. Bars are never the only way to read a layer: names and times are next to them or in the tooltip. In the timeline, a step that enters a service shows the name of the service in place of its layer, a hollow bar waits for the steps inside it, a filled bar is a step's own work, and a red outline is where an error was thrown.
+`apps/web/src/lib/layers.ts` gives each layer a fill and an icon. The work of the app itself has a hue: blue for handlers, amber for providers and teal for the database. The layers around it are gray, and stripes or dots tell those apart. The three hues were checked for color blindness in both themes, so check them again before you change one. Normal adds the layers together into four parts, and there other services are brown (`--line-5`), because stripes can't be told apart in the thin bars of a chart. The four were checked for color blindness too. Bars are never the only way to read a layer: names and times are next to them or in the tooltip. In the timeline, a step that enters a service shows the name of the service in place of its layer, a hollow bar waits for the steps inside it, a filled bar is a step's own work, and a red outline is where an error was thrown.
 
 ### Lines
 
@@ -171,3 +189,4 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | process (one running copy of a service) | instance, pod, replica |
 | AI assistant (Claude, ChatGPT and others that connect to Vitthas) | client, agent, connector, app |
 | Connect (the page that connects an app) | Connection, Integration |
+| Typical, Slowest 5% (in Normal) | median, percentile |

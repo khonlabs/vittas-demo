@@ -18,6 +18,7 @@ import { CountBadge } from './count-badge'
 import { ProjectMenu } from './project-menu'
 import { SearchButton } from './search-button'
 import { useNav, useServiceNav } from './use-nav'
+import { ViewSwitch } from './view-switch'
 
 export function AppSidebar() {
   const nav = useNav()
@@ -42,6 +43,7 @@ export function AppSidebar() {
         <nav aria-label="Setup">
           <NavList items={nav.filter((item) => item.setup)} />
         </nav>
+        <ViewSwitch />
         <AccountMenu />
       </SidebarFooter>
     </Sidebar>

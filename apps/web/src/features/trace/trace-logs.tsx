@@ -23,7 +23,7 @@ export function TraceLogs({ trace, onShowStep }: TraceLogsProps) {
   const { total, items } = query.data
   return (
     <Section
-      className="mt-10"
+      className="mt-section"
       title={count(total, 'log')}
       note={items.length < total && `Only the first ${int(items.length)} are shown.`}
     >

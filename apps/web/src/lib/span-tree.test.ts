@@ -6,6 +6,7 @@ import {
   endOf,
   findBottleneck,
   findNPlusOne,
+  mainSteps,
   queuedJobs,
   toRows,
   withoutAdapter,
@@ -50,6 +51,20 @@ test('without an adapter, children move under the nearest visible ancestor', () 
   const plain = withoutAdapter(repeated)
   expect(plain.some((s) => s.layer === 'provider')).toBe(false)
   expect(plain.filter((s) => s.layer === 'db').every((s) => s.parentId === 'root')).toBe(true)
+})
+
+test('the main steps leave out what the framework does quickly, but not what was slow or failed', () => {
+  const error = { fingerprint: 'f', type: 'Error', message: '', stack: [] }
+  const spans = [
+    { ...span('root', null, 'request'), duration: 100 },
+    span('logger', 'root', 'middleware', 1),
+    span('session', 'logger', 'guard', 30),
+    { ...span('schema', 'session', 'pipe', 1), error },
+    span('handler', 'logger', 'handler', 1),
+  ]
+  const main = mainSteps(spans)
+  expect(main.map(({ id }) => id)).toEqual(['root', 'session', 'schema', 'handler'])
+  expect(main.find(({ id }) => id === 'handler')?.parentId).toBe('root')
 })
 
 test('a bottleneck has to take most of the request', () => {

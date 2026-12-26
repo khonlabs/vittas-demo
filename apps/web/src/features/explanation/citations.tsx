@@ -1,13 +1,14 @@
 import type { Evidence } from '@vitthas/contracts'
 import { Fragment } from 'react'
-import { EvidenceItem, METRIC_LABEL } from '~/components/evidence-list'
+import { EvidenceItem, metricLabel } from '~/components/evidence-list'
 import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover'
+import { useAdvanced } from '~/lib/view'
 
 /** A short name that says what the evidence is about without opening it */
-function nameOf(item: Evidence) {
+function nameOf(item: Evidence, advanced: boolean) {
   switch (item.type) {
     case 'metric':
-      return item.metric === 'layer_time' ? `${item.label} time` : METRIC_LABEL[item.metric]
+      return item.metric === 'layer_time' ? `${item.label} time` : metricLabel(item, advanced)
     case 'deployment':
       return `deploy ${item.deploy.version}`
     case 'span':
@@ -22,18 +23,19 @@ function nameOf(item: Evidence) {
 }
 
 /** The evidence this statement cites. Opens in place, so the reader keeps their position. */
-export const Citations = ({ ids, evidence }: { ids: string[]; evidence: Evidence[] }) =>
-  evidence
+export function Citations({ ids, evidence }: { ids: string[]; evidence: Evidence[] }) {
+  const advanced = useAdvanced()
+  return evidence
     .filter((item) => ids.includes(item.id))
     .map((item) => (
       <Fragment key={item.id}>
         {/* A space instead of a margin, so a label that wraps lines up with the text */}{' '}
         <Popover>
           <PopoverTrigger
-            aria-label={`Evidence: ${nameOf(item)}`}
+            aria-label={`Evidence: ${nameOf(item, advanced)}`}
             className="inline-flex h-6 max-w-56 items-center bg-accent px-2 align-middle text-xs font-normal text-foreground outline-none transition-shadow hover:ring-1 hover:ring-primary focus-visible:ring-2 focus-visible:ring-ring data-popup-open:ring-1 data-popup-open:ring-primary"
           >
-            <span className="truncate">{nameOf(item)}</span>
+            <span className="truncate">{nameOf(item, advanced)}</span>
           </PopoverTrigger>
           <PopoverContent>
             <EvidenceItem item={item} />
@@ -41,3 +43,4 @@ export const Citations = ({ ids, evidence }: { ids: string[]; evidence: Evidence
         </Popover>
       </Fragment>
     ))
+}

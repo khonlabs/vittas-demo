@@ -19,6 +19,7 @@ const dots = (color: string) =>
   `conic-gradient(from 270deg at 2px 2px, ${color} 90deg, ${faint(color)} 0) 0 0 / 4px 4px`
 const faint = (color: string) => `color-mix(in oklab, ${color} 62%, var(--background))`
 
+/** How the time of a layer, or of several, is drawn. */
 type LayerLook = {
   /** For marks too small to show a pattern. */
   color: string
@@ -82,9 +83,56 @@ export const LAYERS: Record<Layer, LayerLook> = {
 
 export const totalOf = (layers: LayerTimes) => Object.values(layers).reduce((a, b) => a + b, 0)
 
-/** The layers that took time, in the order a request passes through them. */
-export const presentLayers = (layers: LayerTimes) =>
-  LayerSchema.options.flatMap((layer) => {
-    const time = layers[layer] ?? 0
-    return time > 0 ? { layer, time } : []
+/** A share of the time of a request, under the name that a view gives it. */
+export type Slice = LayerLook & { id: string; label: string; layers: Layer[] }
+
+/** Four parts that make sense without knowing how a framework is built. */
+const PARTS: Slice[] = [
+  {
+    ...LAYERS.request,
+    id: 'framework',
+    label: 'Framework',
+    layers: ['request', 'job', 'middleware', 'guard', 'pipe'],
+    hint: 'The framework itself, and what runs before your code, such as middleware and permission checks',
+  },
+  {
+    ...LAYERS.handler,
+    id: 'code',
+    label: 'Your code',
+    layers: ['handler', 'provider'],
+    hint: 'Code in your app',
+  },
+  { ...LAYERS.db, id: 'database', label: 'Database', layers: ['db'] },
+  {
+    ...LAYERS.external,
+    id: 'others',
+    label: 'Other services',
+    layers: ['external'],
+    // With so few parts each can have a hue, and stripes don't work in a chart with thin bars
+    color: 'var(--line-5)',
+    fill: 'var(--line-5)',
+  },
+]
+
+const EVERY_LAYER: Slice[] = LayerSchema.options.map((layer) => ({
+  ...LAYERS[layer],
+  id: layer,
+  label: layer,
+  layers: [layer],
+}))
+
+/** In the order a request passes through them. */
+export const slicesFor = (advanced: boolean) => (advanced ? EVERY_LAYER : PARTS)
+
+export const sliceOf = (layer: Layer, advanced: boolean) =>
+  slicesFor(advanced).find(({ layers }) => layers.includes(layer))!
+
+export const timeIn = ({ layers }: Slice, times: LayerTimes) =>
+  layers.reduce((sum, layer) => sum + (times[layer] ?? 0), 0)
+
+/** The slices that took time. */
+export const presentSlices = (times: LayerTimes, advanced: boolean) =>
+  slicesFor(advanced).flatMap((slice) => {
+    const time = timeIn(slice, times)
+    return time > 0 ? { slice, time } : []
   })

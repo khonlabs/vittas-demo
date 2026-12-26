@@ -2,7 +2,7 @@
 
 Find out why your backend broke. Vitthas receives traces, logs and metrics over OpenTelemetry and shows which step of your framework took the time, which errors keep coming back, and which deploy made things worse. You host it yourself, so your data stays on your machine.
 
-![The overview says that POST /orders fails 20% of requests and GET /orders is 5.3 times slower since the last deploy. Below it, a map shows which service calls which and where the issues are](docs/images/overview.png)
+![The overview says that POST /orders fails 16% of requests and GET /orders is 5.4 times slower since the last deploy. Below it are the number of requests, how many failed and how long they took, then the open issues](docs/images/overview.png)
 
 - **Every step has a name from your code**: middleware, guards, pipes, handlers, services, queries and calls to other services
 - **Logs are next to the request that wrote them**, and searchable on their own. Metrics show memory, processor use, database connections and any number that your app counts
@@ -48,7 +48,7 @@ The page writes the code for you, with the address and API key already filled in
 
 Call your API once, and the page opens your first trace.
 
-![A trace of a failed request, with every middleware, guard, pipe and service on a timeline, the line of code that threw the error and what it wrote to the log](docs/images/trace.png)
+![A trace of a failed request in the Advanced view, with every middleware, guard, pipe and service on a timeline, the line of code that threw the error and what it wrote to the log](docs/images/trace.png)
 
 If your app runs in Docker on the same machine, `localhost` means its own container. Use `host.docker.internal` in the address, and on Linux also add `extra_hosts: ["host.docker.internal:host-gateway"]` to your app's service.
 

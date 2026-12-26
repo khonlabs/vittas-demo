@@ -2,6 +2,8 @@ import { useQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { RouteName, ServiceTag } from '~/components/badges'
 import { RequestChart } from '~/components/charts/request-chart'
+import { RequestCountChart } from '~/components/charts/request-count-chart'
+import { ResponseTimeChart } from '~/components/charts/response-time-chart'
 import { LayerBar, LayerLegend } from '~/components/layers'
 import { PageHeader, Section, TextLink } from '~/components/page'
 import { StatRow } from '~/components/stat-row'
@@ -11,14 +13,18 @@ import { ms } from '~/lib/format'
 import { totalOf } from '~/lib/layers'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
+import { useAdvanced } from '~/lib/view'
 
 export function RoutePage() {
   const scope = useScope()
   const canEdit = useCanEdit()
+  const advanced = useAdvanced()
   const { routeId } = useParams({ from: '/_app/routes/$routeId' })
   const { data, isPlaceholderData } = useQuery(queries.route(scope.project, routeId, scope.range))
   if (!data) return <PageSkeleton />
   const { route, slowest, failed } = data
+  const everywhere = { ...scope, service: 'all' }
+  const filter = { route: route.id }
   return (
     <Stale active={isPlaceholderData}>
       <PageHeader
@@ -40,26 +46,33 @@ export function RoutePage() {
         }
       />
       <StatRow now={route} />
-      <div className="mt-8">
-        <RequestChart
-          title="Requests to this route"
-          scope={{ ...scope, service: 'all' }}
-          filter={{ route: route.id }}
-          focusRoute={route.id}
-          height={360}
-        />
+      <div className="mt-section">
+        {advanced ? (
+          <RequestChart
+            title="Requests to this route"
+            scope={everywhere}
+            filter={filter}
+            focusRoute={route.id}
+            height={360}
+          />
+        ) : (
+          <div className="grid gap-6 xl:grid-cols-2">
+            <RequestCountChart scope={everywhere} filter={filter} />
+            <ResponseTimeChart scope={everywhere} filter={filter} />
+          </div>
+        )}
       </div>
       <Section
-        className="mt-10"
+        className="mt-section"
         title="Where the time goes"
         note={`${ms(totalOf(route.layers))} per request on average, across every service it passes through.`}
       >
         <LayerBar layers={route.layers} className="h-6" />
         <div className="mt-2">
-          <LayerLegend />
+          <LayerLegend of={[route.layers]} />
         </div>
       </Section>
-      <div className="mt-12 grid gap-x-10 gap-y-12 xl:grid-cols-2">
+      <div className="mt-section grid gap-x-10 gap-y-section xl:grid-cols-2">
         <Section
           title="Slowest"
           actions={

@@ -18,6 +18,16 @@ export const RequestsIcon = draw({
   solid: 'M1 2h9v3H1zM8 11h7v3H8z',
   tone: 'M4 6.5h9v3H4z',
 })
+/** What comes in and what goes out. */
+export const TrafficIcon = draw({
+  line: 'M1 4.5h11.5M9.25 1.25L12.5 4.5 9.25 7.75M15 11.5H3.5M6.75 8.25L3.5 11.5l3.25 3.25',
+})
+/** A stopwatch. */
+export const PerformanceIcon = draw({
+  line: 'M2.75 4.25h10.5v10H2.75zM8 6.5v3h2.75',
+  solid: 'M6 0h4v1.5H8.75V4h-1.5V1.5H6z',
+  tone: 'M2.75 4.25h10.5v10H2.75z',
+})
 /** Lines of text, each with its level in front. */
 export const LogsIcon = draw({
   solid: 'M1 2h2.5v3H1zM1 6.5h2.5v3H1zM1 11h2.5v3H1z',

@@ -1,6 +1,6 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import type { Layer, TraceDetail, TraceSummary } from '@vitthas/contracts'
+import type { TraceDetail, TraceSummary } from '@vitthas/contracts'
 import { useState } from 'react'
 import { RouteName, StatusCode } from '~/components/badges'
 import { CopyButton } from '~/components/copy-button'
@@ -12,7 +12,8 @@ import { Button } from '~/components/ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from '~/components/ui/drawer'
 import { useMediaQuery } from '~/hooks/use-media-query'
 import { RequestsIcon } from '~/icons'
-import { dateTime, ms, times } from '~/lib/format'
+import { count, dateTime, ms, times } from '~/lib/format'
+import { slicesFor } from '~/lib/layers'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 import {
@@ -21,9 +22,11 @@ import {
   endOf,
   findBottleneck,
   findNPlusOne,
+  mainSteps,
   queuedJobs,
   withoutAdapter,
 } from '~/lib/span-tree'
+import { useAdvanced } from '~/lib/view'
 import { useUi } from '~/stores/ui'
 import { Findings } from './findings'
 import { LayerBreakdown } from './layer-breakdown'
@@ -62,7 +65,7 @@ function TraceHeader({ trace, routeP50 }: Pick<TraceDetail, 'trace' | 'routeP50'
       note={
         <>
           Took <strong className="font-semibold text-foreground">{ms(trace.duration)}</strong>
-          {ratio >= SLOW_RATIO && `, ${times(ratio)} the median of ${ms(routeP50)} for this route,`} on{' '}
+          {ratio >= SLOW_RATIO && `, ${times(ratio)} the usual ${ms(routeP50)} of this route,`} on{' '}
           {dateTime(trace.ts)}
         </>
       }
@@ -82,7 +85,7 @@ function SummaryOnly({ trace }: { trace: TraceSummary }) {
     <>
       <Section title="Where the time goes">
         <LayerBar layers={trace.layers} className="h-7" />
-        <LayerLegend />
+        <LayerLegend of={[trace.layers]} />
       </Section>
       <EmptyState
         picture={RequestsIcon}
@@ -106,8 +109,12 @@ function TraceExplorer({ data }: { data: TraceDetail }) {
   const traceView = useUi((s) => s.traceView)
   const setTraceView = useUi((s) => s.setTraceView)
   const { trace, spans, deploy, routeP50 } = data
-  const plain = traceView === 'plain'
-  const shown = plain ? withoutAdapter(spans) : spans
+  const advanced = useAdvanced()
+  const [everyStep, setEveryStep] = useState(false)
+  const main = mainSteps(spans)
+  const hidden = spans.length - main.length
+  const plain = advanced && traceView === 'plain'
+  const shown = plain ? withoutAdapter(spans) : advanced || everyStep ? spans : main
 
   const thrower = spans.find((s) => s.error)
   const nPlusOne = findNPlusOne(spans)
@@ -121,7 +128,8 @@ function TraceExplorer({ data }: { data: TraceDetail }) {
   const selected = closestRow(selectedKey, allRows(spans), allRows(shown))
   const total = endOf(spans)
   const within = (queuedJobs(spans)(spanOf(selected).id) ?? trace).duration
-  const [focusLayer, setFocusLayer] = useState<Layer | null>(null)
+  const [focusId, setFocusId] = useState<string>()
+  const focus = plain ? undefined : slicesFor(advanced).find(({ id }) => id === focusId)
 
   const wide = useMediaQuery('(min-width: 80rem)', true)
   const [drawerOpen, setDrawerOpen] = useState(false)
@@ -145,31 +153,41 @@ function TraceExplorer({ data }: { data: TraceDetail }) {
         plain={plain}
         onInspect={inspect}
       />
-      <LayerBreakdown
-        layers={trace.layers}
-        active={!plain}
-        focus={plain ? null : focusLayer}
-        onFocus={setFocusLayer}
-      />
+      <LayerBreakdown layers={trace.layers} active={!plain} focus={focus?.id} onFocus={setFocusId} />
       <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Waterfall
           spans={shown}
           total={total}
           plain={plain}
           selectedKey={selected.key}
-          focusLayer={plain ? null : focusLayer}
+          focusLayers={focus?.layers}
+          note={
+            plain
+              ? 'Only HTTP and database steps, as in a trace without an adapter.'
+              : shown.length < spans.length
+                ? `Steps are named as in your code. ${count(hidden, 'quick framework step')} left out.`
+                : 'Steps are named as in your code.'
+          }
           onSelect={setSelectedKey}
           onInspect={inspect}
           actions={
-            <Segmented
-              label="View"
-              value={traceView}
-              onChange={setTraceView}
-              options={[
-                { value: 'framework', label: 'With adapter' },
-                { value: 'plain', label: 'Without adapter' },
-              ]}
-            />
+            advanced ? (
+              <Segmented
+                label="Steps"
+                value={traceView}
+                onChange={setTraceView}
+                options={[
+                  { value: 'framework', label: 'With adapter' },
+                  { value: 'plain', label: 'Without adapter' },
+                ]}
+              />
+            ) : (
+              hidden > 0 && (
+                <Button variant="outline" size="sm" onClick={() => setEveryStep(!everyStep)}>
+                  {everyStep ? 'Show main steps' : 'Show every step'}
+                </Button>
+              )
+            )
           }
         />
         <aside

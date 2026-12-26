@@ -13,6 +13,7 @@ import { InviteIcon, PlusIcon, ProjectIcon } from '~/icons'
 import { count, int, ms, percent } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { scopeSearch, useCanEdit, useOrganization, useProjectsIn, useScope } from '~/lib/scope'
+import { useSpeedName } from '~/lib/speeds'
 import { TrySample } from './try-sample'
 
 export function ProjectsPage() {
@@ -104,6 +105,7 @@ function headline(summaries: ProjectSummary[]) {
 type ProjectCardProps = { project: Project; summary: ProjectSummary; range: Range }
 
 function ProjectCard({ project, summary, range }: ProjectCardProps) {
+  const nameOf = useSpeedName()
   const { stats, trend, openErrors, insights } = summary
   return (
     <li className="relative flex flex-col overflow-hidden border bg-card transition-colors hover:border-input">
@@ -128,7 +130,7 @@ function ProjectCard({ project, summary, range }: ProjectCardProps) {
       <Services services={project.services} />
       <div className="flex flex-1 flex-col gap-4 p-4">
         <dl className="grid grid-cols-3 gap-4 tabular-nums">
-          <Figure label="p95" value={ms(stats.p95)} />
+          <Figure label={nameOf('p95')} value={ms(stats.p95)} />
           <Figure label="Failed" value={percent(stats.errorRate)} />
           <Figure label="Requests" value={int(stats.count)} />
         </dl>

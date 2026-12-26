@@ -31,10 +31,12 @@ export const OverviewSearchSchema = z.object({
 export const RoutesSearchSchema = z.object({
   show: z.literal('healthChecks').optional().catch(undefined),
   q: z.string().optional().catch(undefined),
-  sort: z.enum(['count', 'p50', 'p95', 'errorRate']).optional().catch(undefined),
+  sort: z.enum(['count', 'p50', 'p95', 'p99', 'errorRate']).optional().catch(undefined),
   order: z.literal('asc').optional().catch(undefined),
 })
 export type RoutesSearch = z.infer<typeof RoutesSearchSchema>
+
+export const TrafficSearchSchema = RoutesSearchSchema.pick({ sort: true, order: true })
 
 export const RequestsSearchSchema = z.object({
   q: z.string().optional().catch(undefined),

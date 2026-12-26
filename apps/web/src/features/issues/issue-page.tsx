@@ -57,8 +57,8 @@ export function IssuePage() {
           )}
         </Fact>
       </Facts>
-      <ExplanationSection issueId={issue.id} className="mt-10" />
-      <div className="mt-10 grid items-start gap-x-10 gap-y-12 xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+      <ExplanationSection issueId={issue.id} className="mt-section" />
+      <div className="mt-section grid items-start gap-x-10 gap-y-section xl:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
         <Section
           title="Evidence"
           note="Measured when this was last detected. It stays here after the traces expire."

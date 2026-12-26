@@ -3,6 +3,7 @@ import { getRouteApi } from '@tanstack/react-router'
 import { useRef } from 'react'
 import { RequestChart } from '~/components/charts/request-chart'
 import type { Region } from '~/components/charts/request-cloud'
+import { RequestCountChart } from '~/components/charts/request-count-chart'
 import { sortingInUrl } from '~/components/data-table'
 import { PageHeader } from '~/components/page'
 import { Pages } from '~/components/pages'
@@ -14,6 +15,7 @@ import { count, ms, span } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import type { RequestsSearch } from '~/lib/search'
+import { useAdvanced } from '~/lib/view'
 import { Filters } from './filters'
 
 const pageRoute = getRouteApi('/_app/requests')
@@ -33,6 +35,7 @@ function describeRegion({ from, to, min, max }: Region) {
 
 export function RequestsPage() {
   const scope = useScope()
+  const advanced = useAdvanced()
   const search = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
   const { data, isPlaceholderData } = useQuery(queries.requests(scope, search))
@@ -56,16 +59,29 @@ export function RequestsPage() {
     <>
       <PageHeader
         title="Requests"
-        note="Drag on the chart to pick a time range and how slow, or click a time in the table view."
+        note={
+          advanced
+            ? 'Drag on the chart to pick a time range and how slow, or click a time in the table view.'
+            : 'Every request in this period. Click a bar to see only the requests of that time.'
+        }
       />
-      <RequestChart
-        title="Response time"
-        scope={scope}
-        filter={search}
-        height={300}
-        region={region}
-        onSelectRegion={update}
-      />
+      {advanced ? (
+        <RequestChart
+          title="Response time"
+          scope={scope}
+          filter={search}
+          height={300}
+          region={region}
+          onSelectRegion={update}
+        />
+      ) : (
+        <RequestCountChart
+          scope={scope}
+          filter={search}
+          selected={region}
+          onSelect={(period) => update({ ...NO_REGION, ...period })}
+        />
+      )}
       <Filters search={search} onChange={update} />
       <div className="mb-2 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1">
         <p ref={countRef} tabIndex={-1} aria-live="polite" className="font-medium tabular-nums outline-none">

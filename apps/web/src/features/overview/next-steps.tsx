@@ -27,7 +27,7 @@ export function NextSteps() {
   return (
     <Section
       title="Next steps"
-      className="mt-12"
+      className="mt-section"
       actions={
         <Button variant="ghost" size="sm" onClick={hide}>
           <CloseIcon /> Hide

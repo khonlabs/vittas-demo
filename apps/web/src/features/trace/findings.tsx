@@ -7,6 +7,7 @@ import { DeployIcon, type Icon, IssueIcon, RepeatedQueryIcon, SlowerIcon } from 
 import { batchedQuery } from '~/lib/batched-query'
 import { dateTime, ms, percent } from '~/lib/format'
 import { type NPlusOne, withoutAdapter } from '~/lib/span-tree'
+import { useAdvanced } from '~/lib/view'
 
 type FindingsProps = {
   trace: TraceSummary
@@ -21,6 +22,7 @@ type FindingsProps = {
 
 /** What is wrong with this request, said up front so people don't have to hunt for it. */
 export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, onInspect }: FindingsProps) {
+  const advanced = useAdvanced()
   const hidden = plain && bottleneck !== null && !withoutAdapter([bottleneck]).length
   const ranIn = nPlusOne?.job ? 'job' : 'request'
   if (!thrower && !nPlusOne && !bottleneck && !deploy) return null
@@ -33,7 +35,8 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
               "Without the adapter you can't tell which step it came from."
             ) : (
               <>
-                Thrown in <Code>{thrower.name}</Code>, in the {thrower.layer} layer
+                Thrown in <Code>{thrower.name}</Code>
+                {advanced && `, in the ${thrower.layer} layer`}
               </>
             )}
           </p>
@@ -53,7 +56,7 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
         <Finding
           icon={RepeatedQueryIcon}
           tone="text-warn-ink bg-warn-soft"
-          title={`N+1: the same query ran ${nPlusOne.spans.length} times`}
+          title={`${advanced ? 'N+1: the' : 'The'} same query ran ${nPlusOne.spans.length} times`}
         >
           <p>
             {plain ? `This ${ranIn}` : <Code>{nPlusOne.caller.name}</Code>} spent {ms(nPlusOne.total)} on this
@@ -82,7 +85,7 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
             <>
               <p>
                 <Code>{bottleneck.name}</Code> in {bottleneck.service}
-                {!plain && `, in the ${bottleneck.layer} layer,`} took {ms(bottleneck.self)}
+                {advanced && !plain && `, in the ${bottleneck.layer} layer,`} took {ms(bottleneck.self)}
               </p>
               <Actions>
                 <Button variant="outline" size="sm" onClick={() => onInspect(bottleneck.id)}>

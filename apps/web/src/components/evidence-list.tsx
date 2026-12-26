@@ -4,6 +4,7 @@ import { Code, CodeText } from '~/components/code-text'
 import { LayerTag } from '~/components/layers'
 import { TextLink } from '~/components/page'
 import { count, dateTime, ms, percent } from '~/lib/format'
+import { useAdvanced } from '~/lib/view'
 
 /** The measurements that made the system report an issue, in the order they should be read */
 export const EvidenceList = ({ evidence }: { evidence: Evidence[] }) => (
@@ -107,16 +108,23 @@ export function EvidenceItem({ item }: { item: Evidence }) {
 
 type MetricEvidence = Extract<Evidence, { type: 'metric' }>
 
-export const METRIC_LABEL: Record<MetricEvidence['metric'], string> = {
-  p95: 'p95',
-  error_rate: 'Failed requests',
-  layer_time: 'Average time in',
+export function metricLabel({ metric }: MetricEvidence, advanced: boolean) {
+  switch (metric) {
+    case 'p95':
+      return advanced ? 'p95' : 'Slowest 5% of requests'
+    case 'error_rate':
+      return 'Failed requests'
+    case 'layer_time':
+      return 'Average time in'
+  }
 }
 
-/** Values before and after on the same scale */
-function Metric({ item: { metric, label, unit, before, after, sampleSize } }: { item: MetricEvidence }) {
+/** Values before and after on the same scale. A share has one of its own, or a few failures would look like all of them. */
+function Metric({ item }: { item: MetricEvidence }) {
+  const { metric, label, unit, before, after, sampleSize } = item
+  const advanced = useAdvanced()
   const show = unit === 'ms' ? ms : percent
-  const max = Math.max(before, after)
+  const max = unit === 'ms' ? Math.max(before, after) : 1
   const layer = metric === 'layer_time' ? LayerSchema.safeParse(label).data : undefined
   const sides = [
     { side: 'Before', value: before, requests: sampleSize.before, color: 'bg-axis' },
@@ -126,7 +134,7 @@ function Metric({ item: { metric, label, unit, before, after, sampleSize } }: { 
     <Body
       title={
         <>
-          {METRIC_LABEL[metric]} {layer && <LayerTag layer={layer} />}
+          {metricLabel(item, advanced)} {layer && <LayerTag layer={layer} />}
         </>
       }
     >

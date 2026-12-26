@@ -2,9 +2,10 @@ import { Link } from '@tanstack/react-router'
 import type { TraceSummary } from '@vitthas/contracts'
 import { RouteName, StatusCode, statusLabel } from '~/components/badges'
 import { createAppColumnHelper, DataTable, type sortingInUrl, useAppTable } from '~/components/data-table'
-import { LayerBar } from '~/components/layers'
+import { LayerBar, MostTime } from '~/components/layers'
 import { Panel } from '~/components/page'
 import { dateTimeSec, ms } from '~/lib/format'
+import { useView } from '~/lib/view'
 
 const column = createAppColumnHelper<TraceSummary>()
 const when = (t: TraceSummary) => dateTimeSec(t.ts)
@@ -57,6 +58,13 @@ const layers = column.display({
   ),
 })
 
+const mostTime = column.display({
+  id: 'mostTime',
+  header: 'Most time in',
+  meta: { className: 'pl-6 max-md:hidden' },
+  cell: ({ row: { original: t } }) => <MostTime layers={t.layers} />,
+})
+
 const duration = column.accessor('duration', {
   header: 'Duration',
   meta: { align: 'right' },
@@ -64,8 +72,14 @@ const duration = column.accessor('duration', {
 })
 
 /** On a phone the time moves below the route, so the path has room. */
-const COLUMNS = column.columns([status, route, time('max-sm:hidden'), layers, duration])
-const COLUMNS_OF_ONE_ROUTE = column.columns([status, time(), layers, duration])
+const COLUMNS = {
+  normal: column.columns([status, route, time('max-sm:hidden'), mostTime, duration]),
+  advanced: column.columns([status, route, time('max-sm:hidden'), layers, duration]),
+}
+const COLUMNS_OF_ONE_ROUTE = {
+  normal: column.columns([status, time(), mostTime, duration]),
+  advanced: column.columns([status, time(), layers, duration]),
+}
 
 type TraceTableProps = {
   label: string
@@ -76,10 +90,11 @@ type TraceTableProps = {
   sorting?: ReturnType<typeof sortingInUrl>
 }
 
-/** Requests in a table. Click a row to open its trace. The bar shows which layer took the time. */
+/** Requests in a table, with where their time went. Click a row to open its trace. */
 export function TraceTable({ label, traces, hideRoute, sorting }: TraceTableProps) {
+  const { view } = useView()
   const table = useAppTable({
-    columns: hideRoute ? COLUMNS_OF_ONE_ROUTE : COLUMNS,
+    columns: (hideRoute ? COLUMNS_OF_ONE_ROUTE : COLUMNS)[view],
     data: traces,
     // A route called several times in one trace has several rows
     getRowId: (t) => `${t.id} ${t.ts} ${t.duration}`,

@@ -102,6 +102,20 @@ export const queries = {
       ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
+  traffic: (scope: Scope) =>
+    queryOptions({
+      queryKey: ['traffic', scope.project, scope],
+      queryFn: () => api.traffic(scope),
+      ...keepUp(scope.range),
+      ...keepWithin(scope.project),
+    }),
+  timeSpent: (scope: Scope, filter: RequestFilter = {}) =>
+    queryOptions({
+      queryKey: ['time-spent', scope.project, scope, filterOf(filter)],
+      queryFn: () => api.timeSpent(scope, filterOf(filter)),
+      ...keepUp(scope.range),
+      ...keepWithin(scope.project),
+    }),
   routes: (scope: Scope) =>
     queryOptions({
       queryKey: ['routes', scope.project, scope],

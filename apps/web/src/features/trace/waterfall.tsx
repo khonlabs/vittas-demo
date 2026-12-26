@@ -19,6 +19,7 @@ import { ms } from '~/lib/format'
 import type { Domain } from '~/lib/scale'
 import { niceStep } from '~/lib/scale'
 import { allRows, closestRow, isOpen, type Row, toRows } from '~/lib/span-tree'
+import { useAdvanced } from '~/lib/view'
 import { Minimap } from './minimap'
 import { isZoomed, panWindow, windowOf, zoomWindow } from './time-window'
 import { ROW_GRID, spanOf, WaterfallRow } from './waterfall-row'
@@ -33,7 +34,9 @@ type WaterfallProps = {
   plain: boolean
   /** The row's key in span-tree. */
   selectedKey: string
-  focusLayer: Layer | null
+  /** The steps of all other layers fade. */
+  focusLayers?: Layer[]
+  note: string
   actions: ReactNode
   /** Moves to a step with the keyboard. */
   onSelect: (key: string) => void
@@ -46,7 +49,8 @@ export function Waterfall({
   total,
   plain,
   selectedKey,
-  focusLayer,
+  focusLayers,
+  note,
   actions,
   onSelect,
   onInspect,
@@ -54,7 +58,10 @@ export function Waterfall({
   const treeId = useId()
   const treeRef = useRef<HTMLDivElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
-  const [view, setView] = useState<Domain>([0, total])
+  // Without the controls there is no way to see that part of the request is out of view, so Normal can't zoom
+  const advanced = useAdvanced()
+  const [zoom, setView] = useState<Domain>([0, total])
+  const view: Domain = advanced ? zoom : [0, total]
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set())
   const rows = toRows(spans, toggled)
   const all = allRows(spans)
@@ -101,7 +108,7 @@ export function Waterfall({
       End: () => moveTo(rows.length - 1),
       ArrowRight: () => (expandable && !open ? toggle(row.key) : expandable && moveTo(current + 1)),
       ArrowLeft: () => (expandable && open ? toggle(row.key) : toParent()),
-      Enter: () => zoomTo(row),
+      Enter: () => (advanced ? zoomTo(row) : onInspect(row.key)),
       ' ': () => onInspect(row.key),
       Escape: () => setView([0, total]),
     }
@@ -114,7 +121,7 @@ export function Waterfall({
   // Needs a non-passive listener to keep the page itself from zooming or scrolling
   useEffect(() => {
     const tree = treeRef.current
-    if (!tree) return
+    if (!tree || !advanced) return
     const onWheel = (e: WheelEvent) => {
       if (e.ctrlKey || e.metaKey) {
         e.preventDefault()
@@ -128,7 +135,7 @@ export function Waterfall({
     }
     tree.addEventListener('wheel', onWheel, { passive: false })
     return () => tree.removeEventListener('wheel', onWheel)
-  }, [total])
+  }, [total, advanced])
 
   const zoomed = isZoomed(view, total)
   return (
@@ -136,49 +143,47 @@ export function Waterfall({
       <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-3">
         <div>
           <h2 className="text-base leading-snug font-semibold">Timeline</h2>
-          <p className="text-xs text-muted-foreground">
-            {plain
-              ? 'Only HTTP and database steps, as in a trace without an adapter.'
-              : 'Steps are named as in your code.'}
-          </p>
+          <p className="text-xs text-muted-foreground">{note}</p>
         </div>
         {actions}
       </div>
-      <div className="flex items-center gap-2">
-        <div className="min-w-0 flex-1">
-          <Minimap spans={spans} total={total} plain={plain} view={view} onChange={setView} />
+      {advanced && (
+        <div className="flex items-center gap-2">
+          <div className="min-w-0 flex-1">
+            <Minimap spans={spans} total={total} plain={plain} view={view} onChange={setView} />
+          </div>
+          <div className="flex max-sm:hidden">
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              aria-label="Zoom out"
+              focusableWhenDisabled
+              disabled={!zoomed}
+              onClick={() => setView(zoomWindow(view, 2, total))}
+            >
+              <MinusIcon />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              aria-label="Zoom in"
+              onClick={() => setView(zoomWindow(view, 0.5, total))}
+            >
+              <PlusIcon />
+            </Button>
+            <Button
+              variant="ghost"
+              size="icon-lg"
+              aria-label="Show the whole request"
+              focusableWhenDisabled
+              disabled={!zoomed}
+              onClick={() => setView([0, total])}
+            >
+              <FitIcon />
+            </Button>
+          </div>
         </div>
-        <div className="flex max-sm:hidden">
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Zoom out"
-            focusableWhenDisabled
-            disabled={!zoomed}
-            onClick={() => setView(zoomWindow(view, 2, total))}
-          >
-            <MinusIcon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Zoom in"
-            onClick={() => setView(zoomWindow(view, 0.5, total))}
-          >
-            <PlusIcon />
-          </Button>
-          <Button
-            variant="ghost"
-            size="icon-lg"
-            aria-label="Show the whole request"
-            focusableWhenDisabled
-            disabled={!zoomed}
-            onClick={() => setView([0, total])}
-          >
-            <FitIcon />
-          </Button>
-        </div>
-      </div>
+      )}
       <div
         ref={treeRef}
         role="tree"
@@ -193,7 +198,7 @@ export function Waterfall({
         }}
         onDoubleClick={(e) => {
           const row = rowOf(e)
-          if (row) zoomTo(row)
+          if (row && advanced) zoomTo(row)
         }}
         style={{ '--from': view[0], '--span': view[1] - view[0] } as CSSProperties}
         className={cn(
@@ -221,27 +226,29 @@ export function Waterfall({
                 plain={plain}
                 open={isOpen(row, toggled)}
                 selected={i === current}
-                dimmed={focusLayer !== null && layer !== focusLayer}
+                dimmed={!!focusLayers && !focusLayers.includes(layer)}
                 service={i === 0 || spanOf(rows[i - 1]).service !== service ? service : undefined}
               />
             )
           })}
         </div>
       </div>
-      <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pointer-coarse:hidden">
-        <span>
-          <Kbd>↑</Kbd> <Kbd>↓</Kbd> Move
-        </span>
-        <span>
-          <Kbd>←</Kbd> <Kbd>→</Kbd> Fold or unfold
-        </span>
-        <span>
-          <Kbd>↵</Kbd> or double-click to zoom
-        </span>
-        <span>
-          <Kbd>esc</Kbd> Whole request
-        </span>
-      </p>
+      {advanced && (
+        <p className="mt-3 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted-foreground pointer-coarse:hidden">
+          <span>
+            <Kbd>↑</Kbd> <Kbd>↓</Kbd> Move
+          </span>
+          <span>
+            <Kbd>←</Kbd> <Kbd>→</Kbd> Fold or unfold
+          </span>
+          <span>
+            <Kbd>↵</Kbd> or double-click to zoom
+          </span>
+          <span>
+            <Kbd>esc</Kbd> Whole request
+          </span>
+        </p>
+      )}
     </section>
   )
 }

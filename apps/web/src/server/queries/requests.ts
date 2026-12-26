@@ -16,7 +16,9 @@ import type {
   RequestsPage,
   RequestsQuery,
   Stats,
+  TimeSpent,
   TraceSummary,
+  Traffic,
 } from '@vitthas/contracts'
 import type { TimeBuckets, Window } from '@vitthas/core'
 import { slotOf } from './window'
@@ -93,14 +95,15 @@ export const STATS = [
   count('failures', 'failed'),
   quantile(0.5, 'duration_ms', 'p50'),
   quantile(0.95, 'duration_ms', 'p95'),
+  quantile(0.99, 'duration_ms', 'p99'),
 ] as const
 
-type StatsRow = { total: number; failures: number; p50: number; p95: number }
+type StatsRow = { total: number; failures: number; p50: number; p95: number; p99: number }
 
 export const toStats = (row: StatsRow | undefined): Stats =>
   row?.total
-    ? { count: row.total, p50: row.p50, p95: row.p95, errorRate: row.failures / row.total }
-    : { count: 0, p50: 0, p95: 0, errorRate: 0 }
+    ? { count: row.total, p50: row.p50, p95: row.p95, p99: row.p99, errorRate: row.failures / row.total }
+    : { count: 0, p50: 0, p95: 0, p99: 0, errorRate: 0 }
 
 export async function statsOf(rows: Rows) {
   const [row] = await rows()
@@ -110,22 +113,77 @@ export async function statsOf(rows: Rows) {
 }
 
 /** Periods without requests need a bucket too. Otherwise the chart draws a line across the silence. */
+function everyBucket<Row extends { slot: number }, Filled>(
+  found: Row[],
+  { from, bucketMs, buckets }: TimeBuckets,
+  fill: (row: Row | undefined) => Filled,
+) {
+  const bySlot = new Map(found.map((row) => [row.slot, row]))
+  return Array.from({ length: buckets }, (_, slot) => ({
+    ts: from + slot * bucketMs,
+    ...fill(bySlot.get(slot)),
+  }))
+}
+
+const slot = (window: TimeBuckets) => rawAs<number, 'slot'>(slotOf('start_time', window), 'slot')
+
 export async function bucketsOf(rows: Rows, window: TimeBuckets): Promise<Bucket[]> {
   const found = await rows()
-    .select([rawAs<number, 'slot'>(slotOf('start_time', window), 'slot'), ...STATS])
+    .select([slot(window), ...STATS])
     .groupBy('slot')
     .execute()
-  const bySlot = new Map(found.map((row) => [row.slot, row]))
-  return Array.from({ length: window.buckets }, (_, slot) => {
-    const row = bySlot.get(slot)
-    return {
-      ts: window.from + slot * window.bucketMs,
+  return everyBucket(found, window, (row) => ({
+    count: row?.total ?? 0,
+    errors: row?.failures ?? 0,
+    p50: row?.p50 ?? null,
+    p95: row?.p95 ?? null,
+    p99: row?.p99 ?? null,
+  }))
+}
+
+const MINUTE = 60_000
+
+export async function trafficOf(rows: Rows, window: TimeBuckets): Promise<Traffic> {
+  const found = await rows()
+    .select([
+      slot(window),
+      count('success', 'intDiv(status_code, 100) = 2'),
+      count('redirect', 'intDiv(status_code, 100) = 3'),
+      count('client_error', 'intDiv(status_code, 100) = 4'),
+      count('server_error', 'intDiv(status_code, 100) = 5'),
+    ])
+    .groupBy('slot')
+    .execute()
+  return {
+    minutes: (window.to - window.from) / MINUTE,
+    bucketMs: window.bucketMs,
+    buckets: everyBucket(found, window, (row) => ({
+      answers: {
+        success: row?.success ?? 0,
+        redirect: row?.redirect ?? 0,
+        clientError: row?.client_error ?? 0,
+        serverError: row?.server_error ?? 0,
+      },
+    })),
+  }
+}
+
+export async function timeSpentOf(rows: Rows, window: TimeBuckets): Promise<TimeSpent> {
+  const found = await rows()
+    .select([
+      slot(window),
+      count('total'),
+      rawAs<Record<string, number>, 'layer_times'>('sumMap(layers)', 'layer_times'),
+    ])
+    .groupBy('slot')
+    .execute()
+  return {
+    bucketMs: window.bucketMs,
+    buckets: everyBucket(found, window, (row) => ({
       count: row?.total ?? 0,
-      errors: row?.failures ?? 0,
-      p50: row?.p50 ?? null,
-      p95: row?.p95 ?? null,
-    }
-  })
+      layers: row ? averageLayers(row.layer_times, row.total) : {},
+    })),
+  }
 }
 
 /** When the first request was received that is still kept. Null without any. */

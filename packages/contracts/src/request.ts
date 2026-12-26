@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { ScopeQuerySchema } from './common'
+import { LayerTimesSchema, ScopeQuerySchema } from './common'
 import { DeploySchema } from './deploy'
 import { TraceSummarySchema } from './trace'
 
@@ -43,6 +43,7 @@ export const BucketSchema = z.object({
   /** Null when that period has no requests */
   p50: z.number().nullable(),
   p95: z.number().nullable(),
+  p99: z.number().nullable(),
 })
 export type Bucket = z.infer<typeof BucketSchema>
 
@@ -53,6 +54,30 @@ export const TimelineSchema = z.object({
   deploys: z.array(DeploySchema),
 })
 export type Timeline = z.infer<typeof TimelineSchema>
+
+/** How requests were answered, by the first digit of the status. Background jobs have no status, so they are in none of these. */
+export const AnswersSchema = z.object({
+  success: z.number(),
+  redirect: z.number(),
+  clientError: z.number(),
+  serverError: z.number(),
+})
+export type Answers = z.infer<typeof AnswersSchema>
+
+export const TrafficSchema = z.object({
+  /** How long the period is, to tell how many requests there were per minute */
+  minutes: z.number(),
+  buckets: z.array(z.object({ ts: z.number(), answers: AnswersSchema })),
+  bucketMs: z.number(),
+})
+export type Traffic = z.infer<typeof TrafficSchema>
+
+/** Where the time of an average request went, per period */
+export const TimeSpentSchema = z.object({
+  buckets: z.array(z.object({ ts: z.number(), count: z.number(), layers: LayerTimesSchema })),
+  bucketMs: z.number(),
+})
+export type TimeSpent = z.infer<typeof TimeSpentSchema>
 
 /** Dots on the chart, one per request. Stored as columns to keep them small and quick to draw. */
 export const PointsSchema = z.object({

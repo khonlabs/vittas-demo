@@ -10,6 +10,7 @@ import { TooltipProvider } from '~/components/ui/tooltip'
 import { themeScript, useThemeSync } from '~/hooks/use-theme-sync'
 import { focusHeading } from '~/lib/focus'
 import { timeZoneScript } from '~/lib/time-zone'
+import { ViewProvider } from '~/lib/view'
 import css from '~/styles.css?url'
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
@@ -54,10 +55,12 @@ function Root() {
   useThemeSync()
   useFocusHeading()
   return (
-    <TooltipProvider>
-      <Outlet />
-      <Toaster position="bottom-right" containerAriaLabel="Notifications" />
-    </TooltipProvider>
+    <ViewProvider>
+      <TooltipProvider>
+        <Outlet />
+        <Toaster position="bottom-right" containerAriaLabel="Notifications" />
+      </TooltipProvider>
+    </ViewProvider>
   )
 }
 

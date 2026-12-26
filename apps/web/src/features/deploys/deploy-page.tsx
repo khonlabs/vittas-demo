@@ -9,13 +9,16 @@ import { byImpact, describeChange, LayerCompare } from '~/components/route-chang
 import { EmptyState } from '~/components/states'
 import { FileIcon, QuietIcon } from '~/icons'
 import { count, dateTime, minutes, percent, signedMs } from '~/lib/format'
+import { sliceOf } from '~/lib/layers'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
+import { useAdvanced } from '~/lib/view'
 import { CompareChart } from './compare-chart'
 import { changedRoutes, isInconclusive } from './impact'
 
 export function DeployPage() {
   const { project } = useScope()
+  const advanced = useAdvanced()
   const { deployId } = useParams({ from: '/_app/deploys/$deployId' })
   const { data } = useSuspenseQuery(queries.deploy(project, deployId))
   const { deploy: d, routes, newErrors, windowMinutes, afterMinutes } = data
@@ -34,8 +37,8 @@ export function DeployPage() {
       />
       <Change deploy={d} />
       <Section
-        title="p95 before and after"
-        note={`Compares the ${minutes(windowMinutes)} before the deploy with the ${minutes(afterMinutes)} after it, for every route that passes through ${d.service}. With few requests it looks further, up to 24 hours. An open square is before, a filled one is after.`}
+        title={advanced ? 'p95 before and after' : 'Response time before and after'}
+        note={`${advanced ? '' : 'The time that the slowest 5% of requests go over. '}Compares the ${minutes(windowMinutes)} before the deploy with the ${minutes(afterMinutes)} after it, for every route that passes through ${d.service}. With few requests it looks further, up to 24 hours. An open square is before, a filled one is after.`}
       >
         {routes.length > 0 ? (
           <CompareChart routes={routes.toSorted(byImpact)} />
@@ -46,19 +49,19 @@ export function DeployPage() {
         )}
       </Section>
       {retimed.length > 0 && (
-        <Section className="mt-12" title="Which layers changed" note="Average time per request">
+        <Section className="mt-section" title="Where the time went" note="Average time per request">
           <ul className="grid gap-4 lg:grid-cols-2">
             {retimed.map((r) => (
               <LayerChange key={r.routeId} route={r} />
             ))}
           </ul>
           <div className="mt-4">
-            <LayerLegend />
+            <LayerLegend of={retimed.map(({ after }) => after.layers)} />
           </div>
         </Section>
       )}
       {newErrors.length > 0 && (
-        <Section className="mt-12" title="Errors that started after this deploy">
+        <Section className="mt-section" title="Errors that started after this deploy">
           <List>
             {newErrors.map((e) => (
               <li
@@ -124,12 +127,15 @@ function headline(detail: DeployDetail) {
   return `${method} ${path} is ${describeChange(first)}${from}${rest.length ? `, and ${count(rest.length, 'more route')} changed` : ''}`
 }
 
-const LayerChange = ({ route: r }: { route: RouteCompare }) => (
-  <li className="border bg-card p-4">
-    <RouteName method={r.method} path={r.path} />
-    <p className="mt-1 text-sm">
-      <strong className="font-semibold">{r.topLayer}</strong> layer {signedMs(r.topLayerDelta)}
-    </p>
-    <LayerCompare route={r} className="h-4" />
-  </li>
-)
+function LayerChange({ route: r }: { route: RouteCompare }) {
+  const { label } = sliceOf(r.topLayer, useAdvanced())
+  return (
+    <li className="border bg-card p-4">
+      <RouteName method={r.method} path={r.path} />
+      <p className="mt-1 text-sm">
+        <strong className="font-semibold">{label}</strong> {signedMs(r.topLayerDelta)}
+      </p>
+      <LayerCompare route={r} className="h-4" />
+    </li>
+  )
+}

@@ -97,6 +97,19 @@ export const TableIcon = draw({
   tone: 'M1.75 2.25h12.5V6H1.75z',
 })
 
+/** A few big parts. */
+export const NormalViewIcon = draw({
+  line: 'M1.75 1.75h12.5v12.5H1.75z',
+  solid: 'M4 4h8v3.5H4z',
+  tone: 'M4 9h8v3H4z',
+})
+/** Many small parts. */
+export const AdvancedViewIcon = draw({
+  line: 'M1.75 1.75h12.5v12.5H1.75z',
+  solid: 'M4 4h2v2H4zM7 4h2v2H7zM10 4h2v2h-2zM4 10h2v2H4zM10 10h2v2h-2z',
+  tone: 'M4 7h2v2H4zM7 7h2v2H7zM10 7h2v2h-2zM7 10h2v2H7z',
+})
+
 export const ArrowRightIcon = draw({ line: 'M1.5 8h12M9 3.25L13.75 8 9 12.75' })
 export const ArrowUpIcon = draw({ line: 'M8 14.5v-12M3.25 7L8 2.25 12.75 7' })
 export const ArrowDownIcon = draw({ line: 'M8 1.5v12M3.25 9L8 13.75 12.75 9' })

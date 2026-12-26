@@ -43,6 +43,7 @@ export const StatsSchema = z.object({
   count: z.number(),
   p50: z.number(),
   p95: z.number(),
+  p99: z.number(),
   /** A share from 0 to 1 */
   errorRate: z.number(),
 })

@@ -1,8 +1,9 @@
-import type { Issue } from '@vitthas/contracts'
+import { type Issue, LayerSchema } from '@vitthas/contracts'
 import { percent, signedMs } from '~/lib/format'
+import { sliceOf } from '~/lib/layers'
 
 /** The cause in a few words, from the piece of evidence that says it best. For lists. */
-export function causeOf({ kind, evidence }: Issue) {
+export function causeOf({ kind, evidence }: Issue, advanced: boolean) {
   for (const item of evidence)
     switch (item.type) {
       case 'exception':
@@ -13,7 +14,10 @@ export function causeOf({ kind, evidence }: Issue) {
       case 'dependency':
         return `Waiting takes ${percent(item.share)} of the request`
       case 'metric':
-        if (item.metric === 'layer_time') return `${item.label} layer ${signedMs(item.after - item.before)}`
+        if (item.metric === 'layer_time') {
+          const layer = LayerSchema.safeParse(item.label).data
+          return `${layer ? sliceOf(layer, advanced).label : item.label} ${signedMs(item.after - item.before)}`
+        }
         break
       case 'deployment':
       case 'span':

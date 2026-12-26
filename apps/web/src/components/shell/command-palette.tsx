@@ -19,9 +19,11 @@ import { time } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useOrganizations, useProjectIfAny, useProjects, useSwitchProject } from '~/lib/scope'
+import { useView } from '~/lib/view'
 import { useUi } from '~/stores/ui'
 import { searchableNav } from './nav'
 import { THEMES } from './themes'
+import { VIEWS } from './view-switch'
 
 const TRACE_ID = /^[0-9a-f]{32}$/i
 
@@ -79,6 +81,7 @@ function Palette({ close }: { close: () => void }) {
   const errors = useQuery({ ...queries.errors(slug), ...options })
   const deploys = useQuery({ ...queries.deploys(slug), ...options })
   const setTheme = useUi((s) => s.setTheme)
+  const { setView } = useView()
   const run = (action: () => void) => () => {
     close()
     action()
@@ -188,6 +191,16 @@ function Palette({ close }: { close: () => void }) {
                 <Aside>{organizations.find((o) => o.id === p.organizationId)?.name}</Aside>
               </CommandItem>
             ))}
+        </CommandGroup>
+        <CommandGroup heading="View">
+          {(['normal', 'advanced'] as const).map((view) => {
+            const { label, Icon } = VIEWS[view]
+            return (
+              <CommandItem key={view} value={`view ${label}`} onSelect={run(() => setView(view))}>
+                <Icon /> {label} view
+              </CommandItem>
+            )
+          })}
         </CommandGroup>
         <CommandGroup heading="Theme">
           {THEMES.map(({ value, label, Icon }) => (

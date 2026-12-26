@@ -148,6 +148,14 @@ export const api = {
     const { project, query } = scoped(scope)
     return read(project.timeline.get({ query: { ...query, ...filter } }))
   },
+  traffic: (scope: Scope) => {
+    const { project, query } = scoped(scope)
+    return read(project.traffic.get({ query }))
+  },
+  timeSpent: (scope: Scope, filter: RequestFilter) => {
+    const { project, query } = scoped(scope)
+    return read(project['time-spent'].get({ query: { ...query, ...filter } }))
+  },
   requests: (scope: Scope, search: RequestsSearch) => {
     const { project, query } = scoped(scope)
     return read(project.requests.get({ query: { ...query, ...search } }))

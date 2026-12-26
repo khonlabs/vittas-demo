@@ -11,14 +11,25 @@ import {
   SlowerIcon,
 } from '~/icons'
 import { int, ms, percent } from '~/lib/format'
+import { useAdvanced } from '~/lib/view'
 
-const ITEMS: {
-  key: keyof Stats
+type Item = {
+  key: Exclude<keyof Stats, 'p99'>
   label: string
   icon: Icon
   format: (n: number) => string
   upIsBad: boolean
-}[] = [
+}
+
+/** How much, how often it fails, then how fast. */
+const NORMAL: Item[] = [
+  { key: 'count', label: 'Requests', icon: RequestsIcon, format: int, upIsBad: false },
+  { key: 'errorRate', label: 'Failure rate', icon: MoreFailuresIcon, format: percent, upIsBad: true },
+  { key: 'p50', label: 'Typical response time', icon: ClockIcon, format: ms, upIsBad: true },
+  { key: 'p95', label: 'Slowest 5% take more than', icon: SlowerIcon, format: ms, upIsBad: true },
+]
+
+const ADVANCED: Item[] = [
   { key: 'p95', label: 'p95, 95% finish within', icon: SlowerIcon, format: ms, upIsBad: true },
   { key: 'p50', label: 'p50, half finish within', icon: ClockIcon, format: ms, upIsBad: true },
   { key: 'errorRate', label: 'Failure rate', icon: MoreFailuresIcon, format: percent, upIsBad: true },
@@ -35,9 +46,10 @@ type StatRowProps = {
 }
 
 export function StatRow({ now, before }: StatRowProps) {
+  const items = useAdvanced() ? ADVANCED : NORMAL
   return (
     <Facts>
-      {ITEMS.map(({ key, label, icon, format, upIsBad }) => (
+      {items.map(({ key, label, icon, format, upIsBad }) => (
         <Fact key={key} label={label} icon={icon}>
           <span className="block text-xl leading-tight font-semibold tabular-nums">{format(now[key])}</span>
           {before !== undefined && (
@@ -51,7 +63,8 @@ export function StatRow({ now, before }: StatRowProps) {
 
 type ChangeProps = { now: number; before?: number; upIsBad: boolean; format: (n: number) => string }
 
-function Change({ now, before, upIsBad, format }: ChangeProps) {
+/** How this number compares with the period before. */
+export function Change({ now, before, upIsBad, format }: ChangeProps) {
   if (before === undefined)
     return (
       <span className="text-xs font-normal text-muted-foreground">No earlier period to compare with</span>

@@ -15,6 +15,7 @@ import { ClockIcon, ErrorIcon, RequestsIcon, WebServiceIcon } from '~/icons'
 import { count, int } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
+import { useAdvanced } from '~/lib/view'
 import { Grouping } from './grouping'
 import { LogsBefore } from './logs-before'
 import { Uncaught } from './uncaught'
@@ -28,6 +29,7 @@ export function ErrorPage() {
   const { group, issueId, stack, buckets, bucketMs, requests, traces } = data
   const setStatus = useErrorStatus()
   const canEdit = useCanEdit()
+  const advanced = useAdvanced()
   return (
     <>
       <PageHeader
@@ -45,8 +47,8 @@ export function ErrorPage() {
       <Origin issue={group} />
       <Uncaught occurrences={data.occurrences} />
       <ErrorFacts {...data} />
-      {issueId && <ExplanationSection issueId={issueId} className="mt-10" />}
-      <Section className="mt-10" title="When it happened">
+      {issueId && <ExplanationSection issueId={issueId} className="mt-section" />}
+      <Section className="mt-section" title="When it happened">
         <Panel className="p-4">
           <CountChart
             buckets={buckets}
@@ -56,19 +58,22 @@ export function ErrorPage() {
           />
         </Panel>
       </Section>
-      <WhereItHappened {...data} className="mt-10" />
-      <div className="mt-10 grid items-start gap-x-10 gap-y-12 xl:grid-cols-2">
-        <Section title="Stack trace" note={`Thrown in ${group.thrownIn}, in the ${group.layer} layer`}>
+      <WhereItHappened {...data} className="mt-section" />
+      <div className="mt-section grid items-start gap-x-10 gap-y-section xl:grid-cols-2">
+        <Section
+          title="Stack trace"
+          note={`Thrown in ${group.thrownIn}${advanced ? `, in the ${group.layer} layer` : ''}`}
+        >
           <Panel>
             <StackTrace frames={stack} />
           </Panel>
         </Section>
         <Grouping {...data} />
       </div>
-      <LogsBefore {...data} className="mt-12" />
+      <LogsBefore {...data} className="mt-section" />
       {traces.length > 0 && (
         <Section
-          className="mt-12"
+          className="mt-section"
           title="Recent requests with this error"
           note={
             requests.total > 0 &&

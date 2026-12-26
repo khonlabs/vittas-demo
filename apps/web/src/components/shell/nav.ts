@@ -9,10 +9,11 @@ import {
   LogsIcon,
   MetricsIcon,
   OverviewIcon,
+  PerformanceIcon,
   ProjectsIcon,
   RequestsIcon,
-  RoutesIcon,
   SettingsIcon,
+  TrafficIcon,
   UsageIcon,
 } from '~/icons'
 
@@ -21,10 +22,11 @@ type NavTarget =
   | '/projects'
   | '/usage'
   | '/issues'
+  | '/traffic'
+  | '/performance'
   | '/requests'
   | '/logs'
   | '/metrics'
-  | '/routes'
   | '/errors'
   | '/deploys'
   | '/alerts'
@@ -42,18 +44,23 @@ type NavItem = {
   setup?: boolean
   /** Members have nothing to do there. */
   adminOnly?: boolean
+  /** Only in the menu of the Advanced view. This page shows the most useful part of it, so in Normal it counts as part of that. */
+  partOf?: NavTarget
+  /** Pages below this one that have an address of their own. */
+  also?: ('/traces/$traceId' | '/routes/$routeId')[]
 }
 
 const PROJECT_NAV: NavItem[] = [
   { to: '/', label: 'Overview', Icon: OverviewIcon, pinned: true },
   { to: '/issues', label: 'Issues', Icon: IssueIcon, pinned: true },
-  { to: '/requests', label: 'Requests', Icon: RequestsIcon, pinned: true },
+  { to: '/traffic', label: 'Traffic', Icon: TrafficIcon },
+  { to: '/performance', label: 'Performance', Icon: PerformanceIcon, also: ['/routes/$routeId'] },
+  { to: '/requests', label: 'Requests', Icon: RequestsIcon, pinned: true, also: ['/traces/$traceId'] },
   { to: '/logs', label: 'Logs', Icon: LogsIcon },
-  { to: '/metrics', label: 'Metrics', Icon: MetricsIcon },
-  { to: '/routes', label: 'Routes', Icon: RoutesIcon },
-  { to: '/errors', label: 'Errors', Icon: ErrorIcon },
   { to: '/deploys', label: 'Deploys', Icon: DeployIcon },
   { to: '/alerts', label: 'Alerts', Icon: AlertsIcon, pinned: true },
+  { to: '/errors', label: 'Errors', Icon: ErrorIcon, partOf: '/issues' },
+  { to: '/metrics', label: 'Metrics', Icon: MetricsIcon, partOf: '/performance' },
   { to: '/connect', label: 'Connect', Icon: ConnectIcon, setup: true, adminOnly: true },
   { to: '/settings', label: 'Settings', Icon: SettingsIcon, setup: true },
 ]

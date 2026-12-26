@@ -3,6 +3,7 @@ import { useMatches, useMatchRoute } from '@tanstack/react-router'
 import type { Issue } from '@vitthas/contracts'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useProjectIfAny } from '~/lib/scope'
+import { useAdvanced } from '~/lib/view'
 import { navFor } from './nav'
 
 declare module '@tanstack/react-router' {
@@ -37,6 +38,7 @@ function useOpenIssues() {
 export function useNav() {
   const project = useShownProject()
   const canEdit = useCanEdit()
+  const advanced = useAdvanced()
   const matchRoute = useMatchRoute()
   const issues = useOpenIssues()
   const alerts = useQuery({
@@ -45,14 +47,19 @@ export function useNav() {
     throwOnError: false,
   })
   const counts: Partial<Record<string, number>> = { '/issues': issues.length, '/alerts': alerts.data?.count }
-  return navFor(project, canEdit).map((item) => ({
+  const items = navFor(project, canEdit).map((item) => ({
     ...item,
     active:
       !!matchRoute({ to: item.to, fuzzy: item.to !== '/' }) ||
-      (item.to === '/requests' && !!matchRoute({ to: '/traces/$traceId' })) ||
+      !!item.also?.some((to) => matchRoute({ to })) ||
       (item.to === '/settings/organization' && !!matchRoute({ to: '/settings', fuzzy: true })),
     count: counts[item.to] ?? 0,
   }))
+  if (advanced) return items
+  const open = items.find((item) => item.active)
+  return items
+    .filter((item) => !item.partOf)
+    .map((item) => ({ ...item, active: item.active || open?.partOf === item.to }))
 }
 
 /** The services of this project, and whether something is wrong with each. */

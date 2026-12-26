@@ -17,8 +17,10 @@ import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
 import { Route as AppConnectRouteImport } from './routes/_app/connect'
 import { Route as AppLogsRouteImport } from './routes/_app/logs'
+import { Route as AppPerformanceRouteImport } from './routes/_app/performance'
 import { Route as AppRequestsRouteImport } from './routes/_app/requests'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
+import { Route as AppTrafficRouteImport } from './routes/_app/traffic'
 import { Route as AppUsageRouteImport } from './routes/_app/usage'
 import { Route as FocusLoginRouteImport } from './routes/_focus/login'
 import { Route as FocusSetupRouteImport } from './routes/_focus/setup'
@@ -88,6 +90,11 @@ const AppLogsRoute = AppLogsRouteImport.update({
   path: '/logs',
   getParentRoute: () => AppRoute,
 } as any)
+const AppPerformanceRoute = AppPerformanceRouteImport.update({
+  id: '/performance',
+  path: '/performance',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppRequestsRoute = AppRequestsRouteImport.update({
   id: '/requests',
   path: '/requests',
@@ -96,6 +103,11 @@ const AppRequestsRoute = AppRequestsRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppTrafficRoute = AppTrafficRouteImport.update({
+  id: '/traffic',
+  path: '/traffic',
   getParentRoute: () => AppRoute,
 } as any)
 const AppUsageRoute = AppUsageRouteImport.update({
@@ -257,8 +269,10 @@ export interface FileRoutesByFullPath {
   '/alerts': typeof AppAlertsRoute
   '/connect': typeof AppConnectRoute
   '/logs': typeof AppLogsRoute
+  '/performance': typeof AppPerformanceRoute
   '/requests': typeof AppRequestsRoute
   '/settings': typeof AppSettingsRouteWithChildren
+  '/traffic': typeof AppTrafficRoute
   '/usage': typeof AppUsageRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
@@ -297,7 +311,9 @@ export interface FileRoutesByTo {
   '/alerts': typeof AppAlertsRoute
   '/connect': typeof AppConnectRoute
   '/logs': typeof AppLogsRoute
+  '/performance': typeof AppPerformanceRoute
   '/requests': typeof AppRequestsRoute
+  '/traffic': typeof AppTrafficRoute
   '/usage': typeof AppUsageRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
@@ -338,8 +354,10 @@ export interface FileRoutesById {
   '/_app/alerts': typeof AppAlertsRoute
   '/_app/connect': typeof AppConnectRoute
   '/_app/logs': typeof AppLogsRoute
+  '/_app/performance': typeof AppPerformanceRoute
   '/_app/requests': typeof AppRequestsRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
+  '/_app/traffic': typeof AppTrafficRoute
   '/_app/usage': typeof AppUsageRoute
   '/_focus/login': typeof FocusLoginRoute
   '/_focus/setup': typeof FocusSetupRoute
@@ -381,8 +399,10 @@ export interface FileRouteTypes {
     | '/alerts'
     | '/connect'
     | '/logs'
+    | '/performance'
     | '/requests'
     | '/settings'
+    | '/traffic'
     | '/usage'
     | '/login'
     | '/setup'
@@ -421,7 +441,9 @@ export interface FileRouteTypes {
     | '/alerts'
     | '/connect'
     | '/logs'
+    | '/performance'
     | '/requests'
+    | '/traffic'
     | '/usage'
     | '/login'
     | '/setup'
@@ -461,8 +483,10 @@ export interface FileRouteTypes {
     | '/_app/alerts'
     | '/_app/connect'
     | '/_app/logs'
+    | '/_app/performance'
     | '/_app/requests'
     | '/_app/settings'
+    | '/_app/traffic'
     | '/_app/usage'
     | '/_focus/login'
     | '/_focus/setup'
@@ -562,6 +586,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLogsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/performance': {
+      id: '/_app/performance'
+      path: '/performance'
+      fullPath: '/performance'
+      preLoaderRoute: typeof AppPerformanceRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/requests': {
       id: '/_app/requests'
       path: '/requests'
@@ -574,6 +605,13 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/traffic': {
+      id: '/_app/traffic'
+      path: '/traffic'
+      fullPath: '/traffic'
+      preLoaderRoute: typeof AppTrafficRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/usage': {
@@ -819,8 +857,10 @@ interface AppRouteChildren {
   AppAlertsRoute: typeof AppAlertsRoute
   AppConnectRoute: typeof AppConnectRoute
   AppLogsRoute: typeof AppLogsRoute
+  AppPerformanceRoute: typeof AppPerformanceRoute
   AppRequestsRoute: typeof AppRequestsRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
+  AppTrafficRoute: typeof AppTrafficRoute
   AppUsageRoute: typeof AppUsageRoute
   AppIndexRoute: typeof AppIndexRoute
   AppDeploysDeployIdRoute: typeof AppDeploysDeployIdRoute
@@ -841,8 +881,10 @@ const AppRouteChildren: AppRouteChildren = {
   AppAlertsRoute: AppAlertsRoute,
   AppConnectRoute: AppConnectRoute,
   AppLogsRoute: AppLogsRoute,
+  AppPerformanceRoute: AppPerformanceRoute,
   AppRequestsRoute: AppRequestsRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
+  AppTrafficRoute: AppTrafficRoute,
   AppUsageRoute: AppUsageRoute,
   AppIndexRoute: AppIndexRoute,
   AppDeploysDeployIdRoute: AppDeploysDeployIdRoute,

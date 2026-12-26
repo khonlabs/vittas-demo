@@ -19,7 +19,7 @@ function pageOf({ rule: { metric, routeId }, errors }: AlertNotice): [string, Re
     return [only && errors.length === 1 ? `/errors/${only.fingerprint}` : '/errors', {}]
   }
   if (metric === 'errorRate') return ['/requests', { status: 'error', ...(routeId && { route: routeId }) }]
-  return routeId ? [`/routes/${routeId}`, {}] : ['/routes', { sort: 'p95' }]
+  return routeId ? [`/routes/${routeId}`, {}] : ['/performance', { sort: 'p95' }]
 }
 
 function urlOf(notice: AlertNotice, publicUrl: string) {

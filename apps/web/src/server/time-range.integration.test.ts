@@ -78,9 +78,11 @@ test('every page shows only what happened between the start and the end of a fix
 
   const during = async (range: Range) => {
     const query = { range }
-    const [overview, timeline, points, requests, routes, map] = await Promise.all([
+    const [overview, timeline, answers, spent, points, requests, routes, map] = await Promise.all([
       shop().overview.get({ query }),
       shop().timeline.get({ query }),
+      shop().traffic.get({ query }),
+      shop()['time-spent'].get({ query }),
       shop().points.get({ query }),
       shop().requests.get({ query }),
       shop().routes.get({ query }),
@@ -90,15 +92,35 @@ test('every page shows only what happened between the start and the end of a fix
       overview: overview.data?.stats.count,
       healthChecks: overview.data?.healthChecks.count,
       timeline: timeline.data?.buckets.reduce((sum, { count }) => sum + count, 0),
+      answers: answers.data?.buckets.reduce((sum, bucket) => sum + bucket.answers.success, 0),
+      spent: spent.data?.buckets.reduce((sum, { count }) => sum + count, 0),
       points: points.data?.id.length,
       requests: requests.data?.total,
       services: [...new Set(routes.data?.filter((route) => !route.healthCheck).map((r) => r.service))].sort(),
       calls: map.data?.calls.length,
     }
   }
-  const old = { overview: 10, timeline: 10, points: 10, requests: 10, services: ['old'], calls: 0 }
+  const old = {
+    overview: 10,
+    timeline: 10,
+    answers: 10,
+    spent: 10,
+    points: 10,
+    requests: 10,
+    services: ['old'],
+    calls: 0,
+  }
   expect(await during(minutesAgo(250, 170))).toEqual({ ...old, healthChecks: 3 })
-  const recent = { overview: 1, timeline: 1, points: 1, requests: 1, services: ['new', 'orders'], calls: 1 }
+  const recent = {
+    overview: 1,
+    timeline: 1,
+    answers: 1,
+    spent: 1,
+    points: 1,
+    requests: 1,
+    services: ['new', 'orders'],
+    calls: 1,
+  }
   expect(await during(minutesAgo(65, 0))).toEqual({ ...recent, healthChecks: 4 })
 })
 
