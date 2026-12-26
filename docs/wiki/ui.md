@@ -65,13 +65,41 @@ The README shows three pages in `docs/images`. Take them again when these pages 
 
 `apps/web/src/lib/layers.ts` gives each layer a fill and an icon. The work of the app itself has a hue: blue for handlers, amber for providers and teal for the database. The layers around it are gray, and stripes or dots tell those apart. The three hues were checked for color blindness in both themes, so check them again before you change one. Bars are never the only way to read a layer: names and times are next to them or in the tooltip. In the timeline, a step that enters a service shows the name of the service in place of its layer, a hollow bar waits for the steps inside it, a filled bar is a step's own work, and a red outline is where an error was thrown.
 
+### Icons
+
+`apps/web/src/icons` has every icon, drawn by us. Import them from `~/icons`. We don't use an icon package, because its icons can't say what a guard or a repeated query is, and their round ends don't fit the square look.
+
+- `product.ts` has the things Vitthas shows and `interface.ts` the signs and actions. Each icon is named after what it means, not what it looks like, and one thing has the same icon on every page
+- A new icon is one `draw({ line, solid, tone })` on a grid of 16 by 16. `solid` has the main shapes, `line` strokes of 1.5 px and `tone` paler shapes behind them, which fill up when the link or button around them is pointed at or selected. Use edges on whole numbers, straight lines and square ends, and look at it at 16 px in both themes
+- An icon has the color of the text around it, is 16 px unless a class says otherwise and is hidden from screen readers. A button with only an icon needs an `aria-label`
+- An icon helps to find a thing again, so put it next to the name of the thing: in menus, on facts (`Fact`), on issues (`KindIcon`) and on layers (`LayerIcon`).
+- The CLI of shadcn/ui writes imports from `lucide-react` into new components. Replace them with ours
+
+### Scenes
+
+Six small Lottie animations in `apps/web/src/animations/scenes.ts` make the moments without data less empty.
+
+| Scene | Where | Plays |
+| --- | --- | --- |
+| `waiting` | Until the first trace of a project arrives | Again and again |
+| `building` | While the sample data is created | Again and again |
+| `reading` | While AI reads the evidence of an issue | Again and again |
+| `ok` | The first trace has arrived, or nothing is open | Once |
+| `lost` | Page not found | Once |
+| `unplugged` | The page failed to load | Once |
+
+- A scene only repeats while something is really going on. All others play once and stay on their last frame, so nothing moves next to text that someone reads. Pages with data have no scene
+- `<Scene>` shows one, and `EmptyState` takes one or an icon as its `picture`. The text next to a scene says everything, because screen readers skip it and people who prefer less motion see one still frame
+- Scenes are written with `box`, `line` and `area` from `lottie.ts`, not exported from an animation tool. They are made of squares and take their colors from classes such as `fill-foreground`, so they follow the theme
+- The player loads when the first scene is shown, and other pages never load it. See the [stack notes](stack-notes.md#lottie)
+
 ## States every part needs
 
 | State | What to do |
 | --- | --- |
 | Loading for the first time | The loader waits for the main data. After 300 ms it shows `PageSkeleton` |
 | Changing a filter | Keep showing the old data, faded with `Stale` |
-| Empty | `EmptyState` says why it is empty and what to do next |
+| Empty | `EmptyState` says why it is empty and what to do next, with the icon of what is missing or a [scene](#scenes) |
 | The whole page failed to load | `PageError` shows the `detail` from the API |
 | One part failed to load | `SectionError`, and the rest keeps working. Use `throwOnError: false` |
 | No trace yet | `_app.tsx` shows the connection steps, except on routes with `worksWithoutData` |
