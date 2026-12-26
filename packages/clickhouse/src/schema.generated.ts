@@ -31,6 +31,10 @@ export interface IntrospectedSchema {
     'type': "LowCardinality(String)";
     'message': "String";
     'stack': "Array(Tuple(\n    fn String,\n    file String,\n    line UInt32,\n    inApp Bool))";
+    'host': "LowCardinality(String)";
+    'runtime': "LowCardinality(String)";
+    'uptime_ms': "Float64";
+    'uncaught': "Bool";
   };
   logs: {
     'project_id': "UUID";
@@ -176,6 +180,10 @@ export interface ExceptionsRecord {
   'type': string;
   'message': string;
   'stack': Array<{ fn: string; file: string; line: number; inApp: boolean }>;
+  'host': string;
+  'runtime': string;
+  'uptime_ms': number;
+  'uncaught': boolean;
 }
 
 export interface LogsRecord {

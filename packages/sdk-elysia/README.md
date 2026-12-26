@@ -79,6 +79,12 @@ Vitthas compares requests before and after each deploy, so it has to know when t
 
 This works in a container or with `NODE_ENV=production`, so what you change on your own machine is not a deploy. To name a version yourself, set `OTEL_RESOURCE_ATTRIBUTES=service.version=...` with every deploy.
 
+## When your app crashes
+
+An error that nothing catches is sent before the process ends, with the last logs and steps. Your app still ends the way it does without the SDK.
+
+Errors also say on which machine they happened, on which version of Node.js or Bun, and how long the app had been running.
+
 ## Data it never collects
 
 Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log.

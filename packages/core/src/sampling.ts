@@ -15,8 +15,10 @@ const keep = (reason: SampleReason): SamplingDecision => ({ keep: true, reason }
 export const samplingPosition = (traceId: string) => Number(Bun.hash.xxHash64(traceId) % 10_000n) / 100
 
 /** A trace without a request yet, for example because only part of it arrived, is judged by the spans it has */
-const failedIn = ({ requests, spans }: AssembledTrace) =>
-  requests.length > 0 ? requests.some((request) => request.failed) : spans.some((span) => span.failed)
+const failedIn = ({ requests, spans, exceptions }: AssembledTrace) =>
+  // A request can answer well and still leave work behind that takes the app down
+  exceptions.some((exception) => exception.uncaught) ||
+  (requests.length > 0 ? requests.some((request) => request.failed) : spans.some((span) => span.failed))
 
 /**
  * Decides from the outcome of the whole trace, following the project's policy.

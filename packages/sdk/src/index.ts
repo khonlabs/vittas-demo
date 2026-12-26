@@ -21,6 +21,7 @@ export { endWithResponse, type Next, setRoute, traceMiddleware } from './respons
 export { getRuntime, type RequestLayer } from './runtime'
 export { safely } from './safely'
 export { flush, start } from './start'
+export { recordUncaught } from './uncaught'
 export {
   chain,
   describeEntry,

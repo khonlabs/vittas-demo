@@ -5,8 +5,12 @@ import { cn } from 'cn'
 export function StackTrace({ frames, className }: { frames: StackFrame[]; className?: string }) {
   return (
     <ol className={cn('divide-y font-mono text-xs leading-relaxed', className)}>
-      {frames.map((f) => (
-        <li key={`${f.file}:${f.line}`} className={cn('px-4 py-2', !f.inApp && 'text-muted-foreground')}>
+      {frames.map((f, index) => (
+        // Code that calls itself is in the stack several times
+        <li
+          key={`${index} ${f.file}:${f.line}`}
+          className={cn('px-4 py-2', !f.inApp && 'text-muted-foreground')}
+        >
           <span className={cn(f.inApp && 'font-medium')}>{f.fn}</span>
           <span className="block [overflow-wrap:anywhere] text-muted-foreground">
             {f.file}:{f.line}

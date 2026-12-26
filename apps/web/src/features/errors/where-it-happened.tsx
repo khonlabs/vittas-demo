@@ -1,15 +1,13 @@
-import type { Occurrences } from '@vitthas/contracts'
+import type { ErrorDetail, Occurrences, Process } from '@vitthas/contracts'
 import { UNNAMED_ENVIRONMENT } from '@vitthas/semantics'
 import type { ReactNode } from 'react'
 import { RouteName } from '~/components/badges'
 import { Section, TextLink } from '~/components/page'
 import { Share } from '~/components/share'
-import { int } from '~/lib/format'
-
-type WhereItHappenedProps = { occurrences: Occurrences; className?: string }
+import { int, roughly } from '~/lib/format'
 
 /** What the occurrences have in common, such as one version or one environment. That often points at the cause. */
-export function WhereItHappened({ occurrences, className }: WhereItHappenedProps) {
+export function WhereItHappened({ occurrences, process, className }: ErrorDetail & { className?: string }) {
   const { count, environments, versions, routes } = occurrences
   if (count === 0) return null
   const named = environments.some(({ value }) => value !== UNNAMED_ENVIRONMENT)
@@ -35,7 +33,18 @@ export function WhereItHappened({ occurrences, className }: WhereItHappenedProps
         {versioned && <Shares label="Version" total={count} items={versions.map(toItem)} />}
         {named && <Shares label="Environment" total={count} items={environments.map(toItem)} />}
       </div>
+      <LatestProcess {...process} />
     </Section>
+  )
+}
+
+/** Errors right after the start often come from the setup, and errors after days from something that runs full */
+function LatestProcess({ host, runtime, uptimeMs }: Process) {
+  const place = [runtime, host && `on ${host}`].filter(Boolean).join(' ')
+  const age = uptimeMs > 0 && `${roughly(uptimeMs)} after the process started`
+  if (!place && !age) return null
+  return (
+    <p className="mt-2 text-xs text-muted-foreground">Latest: {[place, age].filter(Boolean).join(', ')}</p>
   )
 }
 

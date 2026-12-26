@@ -176,6 +176,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
         explanation: explanation && { outdated: explanation.outdated, ...explanation.content },
         error: error && {
           lastDay: { ...error.occurrences, requests: error.requests },
+          latestProcess: error.process,
           messages: error.rawMessages,
           stack: error.stack,
           logsBefore: error.logsBefore,

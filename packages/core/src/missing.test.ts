@@ -3,12 +3,25 @@ import { missingFrom } from './missing'
 import type { Span } from './span'
 
 const span = (spanId: string, parentSpanId: string | null, patch: Partial<Span> = {}) =>
-  ({ spanId, parentSpanId, service: 'api', kind: 'internal', layer: 'provider', ...patch }) as Span
+  ({
+    spanId,
+    parentSpanId,
+    service: 'api',
+    kind: 'internal',
+    layer: 'provider',
+    attributes: {},
+    ...patch,
+  }) as Span
 const request = span('request', null, { kind: 'server', layer: 'request' })
 
 test.each([
   ['nothing, when every step is there', [request, span('step', 'request')], 'nothing'],
   ['the step around it, when only the inner one is there', [span('step', 'request')], 'parent'],
+  [
+    'no step around it when the app has ended, only for other services',
+    [span('step', 'request'), span('uncaught', 'step', { attributes: { 'fw.uncaught': 'true' } })],
+    'service',
+  ],
   [
     'the other service, when it has not answered a call',
     [request, span('call', 'request', { kind: 'client', layer: 'external' })],

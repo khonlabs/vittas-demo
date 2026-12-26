@@ -18,6 +18,7 @@
     "@opentelemetry/instrumentation-pg": "catalog:opentelemetry",
     "@opentelemetry/instrumentation-undici": "catalog:opentelemetry",
     "@opentelemetry/otlp-exporter-base": "catalog:opentelemetry",
+    "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
     "@opentelemetry/resources": "catalog:opentelemetry",
     "@opentelemetry/sdk-logs": "catalog:opentelemetry",
     "@opentelemetry/sdk-metrics": "catalog:opentelemetry",

@@ -8,7 +8,8 @@ const span = (
   spanId = 'root',
   parentSpanId: string | null = null,
   patch: Partial<Span> = {},
-) => ({ traceId, spanId, parentSpanId, kind: 'internal', layer: 'provider', ...patch }) as Span
+) =>
+  ({ traceId, spanId, parentSpanId, kind: 'internal', layer: 'provider', attributes: {}, ...patch }) as Span
 
 const setup = (maxBytes = Number.POSITIVE_INFINITY) => {
   const done: CompleteTrace[] = []
@@ -47,6 +48,9 @@ test('waits as long as the evidence says something is missing', () => {
   expect(waitOf(span('a', 'root', null, server), span('a', 'call', 'root', call), answered)).toBe(100)
   // The guard ended before the request, so the request is still running
   expect(waitOf(span('a', 'guard', 'root'))).toBe(1000)
+  // An error ended the app while the request was running, so the request never arrives
+  const crash = span('a', 'crash', 'root', { attributes: { 'fw.uncaught': 'true' } })
+  expect(waitOf(span('a', 'guard', 'root'), crash)).toBe(300)
 })
 
 test('the same trace id in different projects does not mix', () => {

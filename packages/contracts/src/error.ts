@@ -43,9 +43,22 @@ export type Grouping = z.infer<typeof GroupingSchema>
 
 const ValueCountSchema = z.object({ value: z.string(), count: z.number() })
 
+/** The process that an error happened in. Not every SDK tells all of it, so each part can be empty or 0. */
+export const ProcessSchema = z.object({
+  /** Name of the machine or container */
+  host: z.string(),
+  /** Such as `node 22.15.0` */
+  runtime: z.string(),
+  /** How long the process had been running */
+  uptimeMs: z.number(),
+})
+export type Process = z.infer<typeof ProcessSchema>
+
 /** Where it happened in the last 24 hours. Each list has the most common values, and adds up to less than `count` when there are more. */
 export const OccurrencesSchema = z.object({
   count: z.number(),
+  /** How many of them no code caught, which normally ends the process */
+  uncaught: z.number(),
   environments: z.array(ValueCountSchema),
   /** Empty for an app that sends no version */
   versions: z.array(ValueCountSchema),
@@ -65,6 +78,8 @@ export const ErrorDetailSchema = z.object({
   buckets: z.array(z.object({ ts: z.number(), count: z.number() })),
   bucketMs: z.number(),
   occurrences: OccurrencesSchema,
+  /** Where the latest occurrence ran */
+  process: ProcessSchema,
   /** Requests and jobs it happened in during the last 24 hours. One that did not fail handled the error, or had already answered. */
   requests: z.object({ total: z.number(), failed: z.number() }),
   /** What the app wrote until the latest occurrence, in order */

@@ -145,6 +145,9 @@ export async function errorDetailOf(
         'method',
         'route',
         'stack',
+        'host',
+        'runtime',
+        'uptime_ms',
       ])
       .orderBy('time', 'DESC')
       .limit(RECENT)
@@ -181,6 +184,7 @@ export async function errorDetailOf(
     buckets: timeline!.counts.map((count, slot) => ({ ts: window.from + slot * window.bucketMs, count })),
     bucketMs: window.bucketMs,
     occurrences,
+    process: { host: latest.host, runtime: latest.runtime, uptimeMs: latest.uptime_ms },
     requests,
     logsBefore: logs,
     traces,

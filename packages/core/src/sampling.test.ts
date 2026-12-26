@@ -43,6 +43,21 @@ describe('decideSampling', () => {
     expect(decide(request(), downstream({ layer: 'job', kind: 'consumer', durationMs: 900 }))).toBe('slow')
   })
 
+  test('keeps a trace whose request went well but left work behind that nothing caught', () => {
+    const uncaught = request({
+      spanId: 'uncaught',
+      parentSpanId: 'root',
+      kind: 'internal',
+      layer: 'provider',
+      failed: true,
+      attributes: { 'fw.uncaught': 'true' },
+      exceptions: [
+        { type: 'Error', message: '', stacktrace: '', process: { host: '', runtime: '', uptimeMs: 0 } },
+      ],
+    })
+    expect(decideSampling(assembleTrace([request(), uncaught]), POLICY).reason).toBe('error')
+  })
+
   test('with keeping errors turned off, failed traces are sampled like any other', () => {
     const failed = assembleTrace([request({ failed: true })])
     expect(decideSampling(failed, { ...POLICY, keepErrors: false })).toEqual(DROPPED)

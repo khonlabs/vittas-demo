@@ -17,6 +17,7 @@ import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 import { Grouping } from './grouping'
 import { LogsBefore } from './logs-before'
+import { Uncaught } from './uncaught'
 import { useErrorStatus } from './use-error-status'
 import { WhereItHappened } from './where-it-happened'
 
@@ -42,6 +43,7 @@ export function ErrorPage() {
         }
       />
       <Origin issue={group} />
+      <Uncaught occurrences={data.occurrences} />
       <ErrorFacts {...data} />
       {issueId && <ExplanationSection issueId={issueId} className="mt-10" />}
       <Section className="mt-10" title="When it happened">
@@ -54,7 +56,7 @@ export function ErrorPage() {
           />
         </Panel>
       </Section>
-      <WhereItHappened occurrences={data.occurrences} className="mt-10" />
+      <WhereItHappened {...data} className="mt-10" />
       <div className="mt-10 grid items-start gap-x-10 gap-y-12 xl:grid-cols-2">
         <Section title="Stack trace" note={`Thrown in ${group.thrownIn}, in the ${group.layer} layer`}>
           <Panel>
@@ -71,7 +73,7 @@ export function ErrorPage() {
           note={
             requests.total > 0 &&
             requests.failed === 0 &&
-            'None of them failed in the last 24 hours. The app handled the error, or it had already answered.'
+            `None of them failed in the last 24 hours. ${data.occurrences.uncaught > 0 ? 'The app had already answered.' : 'The app handled the error, or it had already answered.'}`
           }
         >
           <TraceTable label="Recent requests with this error" traces={traces} />

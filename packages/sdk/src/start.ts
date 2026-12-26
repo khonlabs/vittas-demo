@@ -5,10 +5,16 @@ import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http'
 import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
 import { CompressionAlgorithm } from '@opentelemetry/otlp-exporter-base'
+import { type ISerializer, JsonLogsSerializer, JsonTraceSerializer } from '@opentelemetry/otlp-transformer'
 import type { Resource } from '@opentelemetry/resources'
-import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs'
+import { BatchLogRecordProcessor, LoggerProvider, type ReadableLogRecord } from '@opentelemetry/sdk-logs'
 import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
-import { AlwaysOnSampler, BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
+import {
+  AlwaysOnSampler,
+  BatchSpanProcessor,
+  type ReadableSpan,
+  TracerProvider,
+} from '@opentelemetry/sdk-trace'
 import { API_KEY_HEADER, type KnownFramework } from '@vitthas/semantics'
 import { Connection, ReportingExporter, type SignalName } from './connection'
 import { instrumentLibraries } from './instrumentations'
@@ -19,6 +25,10 @@ import { CleaningProcessor } from './processor'
 import { describeApp } from './resource'
 import { getRuntime, setRuntime } from './runtime'
 import { measureRuntime } from './runtime-metrics'
+import { safely } from './safely'
+import { type Delivery, sendNow } from './send-now'
+import { watchUncaught } from './uncaught'
+import { Waiting } from './waiting'
 import { warn } from './warn'
 
 const BATCH = {
@@ -37,8 +47,12 @@ const EXIT_TIMEOUT_MS = 2_000
 const MAX_VALUE_LENGTH = 16_384
 
 /** Waiting data has to arrive before the process ends, but the app still decides when it ends */
-function flushOnExit(flush: () => Promise<void>) {
+function flushOnExit(flush: () => Promise<void>, flushNow: () => void) {
   process.once('beforeExit', flush)
+  // After a crash, or when the app gives up with `process.exit(1)`. What it did last says why, so it is worth a short wait.
+  process.once('exit', (code) => {
+    if (code !== 0) flushNow()
+  })
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
     // Runs before other handlers, so it can see whether the app handles the signal. If not, end the process in place of the default we replaced.
     process.prependOnceListener(signal, async () => {
@@ -61,6 +75,9 @@ const exporterSettings = (signal: SignalName, { options, apiKey }: Destination) 
 type Flush = () => Promise<void>
 type Flushable = { forceFlush: Flush }
 
+/** How to send what is waiting: with the next batch, or at once when the process ends right now */
+type Outlet = { flush: Flush; deliveries?: () => Delivery[] }
+
 /** Sends everything that is waiting, unless the receiver is not answering anyway */
 const flushOf =
   (provider: Flushable, exporter: Flushable & { isFailing: boolean }): Flush =>
@@ -70,33 +87,63 @@ const flushOf =
     await exporter.forceFlush()
   }
 
-function sendTraces(destination: Destination) {
+const deliveriesOf =
+  <Item>(
+    signal: SignalName,
+    { options, apiKey, connection }: Destination,
+    waiting: Waiting<Item>,
+    serializer: ISerializer<Item[], unknown>,
+  ) =>
+  (): Delivery[] => {
+    const { items } = waiting
+    const body = items.length > 0 && !connection.isFailing(signal) && serializer.serializeRequest(items)
+    if (!body) return []
+    const headers = { [API_KEY_HEADER]: apiKey, 'content-type': 'application/json' }
+    return [{ url: endpointOf(signal, options), headers, body }]
+  }
+
+function sendTraces(destination: Destination): Outlet & { ownsProvider: boolean } {
+  const waiting = new Waiting<ReadableSpan>()
   const inner = new OTLPTraceExporter(exporterSettings('traces', destination))
-  const exporter = new ReportingExporter('traces', inner, destination.connection)
+  const exporter = new ReportingExporter('traces', inner, destination.connection, (spans) =>
+    waiting.remove(spans),
+  )
+  const batches = new BatchSpanProcessor({ exporter, ...BATCH })
   const provider = new TracerProvider({
     // The receiver decides which traces to keep, so the stats count every request
     sampler: new AlwaysOnSampler(),
     resource: destination.resource,
     spanLimits: { attributeValueLengthLimit: MAX_VALUE_LENGTH },
-    spanProcessors: [new CleaningProcessor(new BatchSpanProcessor({ exporter, ...BATCH }))],
+    spanProcessors: [new CleaningProcessor(batches, (span) => waiting.add(span))],
   })
-  return { ownsProvider: trace.setGlobalTracerProvider(provider), flush: flushOf(provider, exporter) }
+  return {
+    ownsProvider: trace.setGlobalTracerProvider(provider),
+    flush: flushOf(provider, exporter),
+    deliveries: deliveriesOf('traces', destination, waiting, JsonTraceSerializer),
+  }
 }
 
-function sendLogs(destination: Destination) {
+function sendLogs(destination: Destination): Outlet {
+  const waiting = new Waiting<ReadableLogRecord>()
   const inner = new OTLPLogExporter(exporterSettings('logs', destination))
-  const exporter = new ReportingExporter('logs', inner, destination.connection)
+  const exporter = new ReportingExporter('logs', inner, destination.connection, (lines) =>
+    waiting.remove(lines),
+  )
+  const batches = new BatchLogRecordProcessor({ exporter, ...BATCH })
   const provider = new LoggerProvider({
     resource: destination.resource,
     logRecordLimits: { attributeValueLengthLimit: MAX_VALUE_LENGTH },
-    processors: [new CleaningLogProcessor(new BatchLogRecordProcessor({ exporter, ...BATCH }))],
+    processors: [new CleaningLogProcessor(batches, (line) => waiting.add(line))],
   })
   logs.setGlobalLoggerProvider(provider)
   captureLoggers()
-  return flushOf(provider, exporter)
+  return {
+    flush: flushOf(provider, exporter),
+    deliveries: deliveriesOf('logs', destination, waiting, JsonLogsSerializer),
+  }
 }
 
-function sendMetrics(destination: Destination) {
+function sendMetrics(destination: Destination): Outlet {
   const inner = new OTLPMetricExporter(exporterSettings('metrics', destination))
   const exporter = new ReportingExporter('metrics', inner, destination.connection)
   const reader = new PeriodicExportingMetricReader({
@@ -107,25 +154,33 @@ function sendMetrics(destination: Destination) {
   const provider = new MeterProvider({ resource: destination.resource, readers: [reader] })
   metrics.setGlobalMeterProvider(provider)
   measureRuntime()
-  return flushOf(provider, exporter)
+  return { flush: flushOf(provider, exporter) }
 }
 
 function startExporting(framework: KnownFramework, apiKey: string, options: VitthasOptions) {
   const connection = new Connection(new URL(endpointOf('traces', options)).origin)
   const destination = { connection, resource: describeApp(framework, options), options, apiKey }
-  const { ownsProvider, flush: flushTraces } = sendTraces(destination)
-  const flushes = [flushTraces]
+  const { ownsProvider, ...traces } = sendTraces(destination)
+  const outlets: Outlet[] = [traces]
   const flush = async () => {
     const timeout = new Promise<void>((resolve) => setTimeout(resolve, EXIT_TIMEOUT_MS).unref())
-    await Promise.race([Promise.allSettled(flushes.map((flushOne) => flushOne())), timeout])
+    await Promise.race([Promise.allSettled(outlets.map((outlet) => outlet.flush())), timeout])
   }
+  const flushNow = () =>
+    safely(() =>
+      sendNow(
+        outlets.flatMap(({ deliveries }) => deliveries?.() ?? []),
+        EXIT_TIMEOUT_MS,
+      ),
+    )
   const sendsLogs = ownsProvider && isSent('logs', options)
   if (ownsProvider) {
     context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable())
     propagation.setGlobalPropagator(new W3CTraceContextPropagator())
     instrumentLibraries()
-    if (sendsLogs) flushes.push(sendLogs(destination))
-    if (isSent('metrics', options)) flushes.push(sendMetrics(destination))
+    if (sendsLogs) outlets.push(sendLogs(destination))
+    if (isSent('metrics', options)) outlets.push(sendMetrics(destination))
+    watchUncaught()
   } else {
     warn(
       'This app already sets up OpenTelemetry, so only framework steps are added and sent the way you configured',
@@ -135,7 +190,7 @@ function startExporting(framework: KnownFramework, apiKey: string, options: Vitt
   flushOnExit(() => {
     connection.close()
     return flush()
-  })
+  }, flushNow)
 }
 
 /** Bun reads `.env` by itself, Node.js has to be told */

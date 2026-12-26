@@ -1,5 +1,5 @@
-import type { LayerTimes, StackFrame } from '@vitthas/contracts'
-import type { Layer } from '@vitthas/semantics'
+import type { LayerTimes, Process, StackFrame } from '@vitthas/contracts'
+import { FW, type Layer } from '@vitthas/semantics'
 import { fingerprintOf, groupingOf } from './fingerprint'
 import { type Route, routeLabel, routeOf } from './route'
 import type { Span } from './span'
@@ -37,6 +37,9 @@ export type ExceptionRecord = {
   message: string
   stack: StackFrame[]
   fingerprint: string
+  process: Process
+  /** No code caught it, which normally ends the process */
+  uncaught: boolean
 }
 
 export type AssembledTrace = {
@@ -92,7 +95,11 @@ function selfTime(span: Span, children: Span[]) {
   return Math.max(0, time)
 }
 
+/** Nothing in the app caught the error in this span, so the process has most likely ended */
+export const isUncaught = ({ attributes }: Span) => attributes[FW.uncaught] === 'true'
+
 export function isEntrySpan(span: Span, parent: Span | null) {
+  if (isUncaught(span)) return false
   if (parent?.kind === span.kind && parent.service === span.service) return false
   if (span.kind === 'server' || span.kind === 'consumer' || span.layer === 'job') return true
   // An outgoing span without a parent, such as connecting to the database at startup, is not work anyone asked for
@@ -178,23 +185,23 @@ type RouteOfNode = (node: Node) => Route | null
 /**
  * The same exception is recorded at every layer it passes. It happened at the innermost one,
  * but that is often a library that does not know where the app called it, so use the stack of an outer layer that has app frames.
+ * When nothing caught it, it is recorded once more where it left the app, which says nothing about where it happened.
  */
 function collectExceptions(nodes: Node[], routeOfNode: RouteOfNode): FoundException[] {
   const found = nodes
-    .filter(({ entry }) => !entry || !isRefused(entry))
-    .toSorted((a, b) => b.depth - a.depth)
+    .filter(({ span, entry }) => isUncaught(span) || !entry || !isRefused(entry))
+    .toSorted((a, b) => Number(isUncaught(a.span)) - Number(isUncaught(b.span)) || b.depth - a.depth)
     .flatMap((node) =>
-      node.span.exceptions.map(({ type, message, stacktrace }) => ({
+      node.span.exceptions.map(({ stacktrace, ...exception }) => ({
+        ...exception,
         node,
-        type,
-        message,
         stack: parseStack(stacktrace),
       })),
     )
   const occurrences = Map.groupBy(found, ({ type, message }) => `${type}\0${message}`)
   return [...occurrences.values()].map((sameException) => {
     const innermost = sameException[0]!
-    const { node, type, message } = innermost
+    const { node, type, message, process } = innermost
     const { stack } = sameException.find(({ stack }) => stack.some((frame) => frame.inApp)) ?? innermost
     const route = routeOfNode(node)
     const grouping = groupingOf({ type, message, stack, route: route && routeLabel(route) })
@@ -206,6 +213,8 @@ function collectExceptions(nodes: Node[], routeOfNode: RouteOfNode): FoundExcept
       message,
       stack,
       fingerprint: fingerprintOf(node.span.service, grouping),
+      process,
+      uncaught: sameException.some(({ node }) => isUncaught(node.span)),
     }
   })
 }

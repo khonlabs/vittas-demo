@@ -5,6 +5,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 ## Bun 1.5
 
 - Dependencies are kept apart per package, so a file at the root can't import another package's dependency. That is why scripts live in the `scripts` workspace
+- `uncaughtExceptionMonitor` is not told about a rejection that nobody handles, although Bun ends the process because of it. On Node.js it is. Listening to `unhandledRejection` keeps the process alive, so the SDK records the error, stops listening and rejects again
+- A `Worker` started in an `exit` handler still runs while the main thread waits with `Atomics.wait`, on Bun and Node.js. It is the only way to send something at that point. Give it `execArgv: []` and `env: {}`, or it could run the preloads of the app again
 - `bun test --bail` skips `afterAll`, which leaves processes and containers started by tests behind. Don't use it with `tests/e2e`
 - Bun reads `experimentalDecorators` from the `tsconfig.json` in the folder it runs in, not the folder of the file. A NestJS app has to be started from its own folder
 - Methods of `Bun.RedisClient.prototype` can be replaced, but `configurable` is false. Wrapping them with `Object.defineProperty` has to keep the original attributes

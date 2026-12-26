@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test'
 import { assembleTrace } from './assemble'
-import type { Span } from './span'
+import type { RawException, Span } from './span'
 
 const span = (spanId: string, parentSpanId: string | null, patch: Partial<Span> = {}): Span => ({
   traceId: 't1',
@@ -21,6 +21,13 @@ const span = (spanId: string, parentSpanId: string | null, patch: Partial<Span> 
   attributes: {},
   exceptions: [],
   ...patch,
+})
+
+const thrown = (type: string, message: string, stacktrace = ''): RawException => ({
+  type,
+  message,
+  stacktrace,
+  process: { host: 'api-1', runtime: 'node 22.15.0', uptimeMs: 5000 },
 })
 
 const request = (spanId: string, parentSpanId: string | null, patch: Partial<Span> = {}) =>
@@ -109,7 +116,7 @@ describe('assembleTrace', () => {
   })
 
   test('a job that a request put in a queue counts on its own, and its time and failure do not reach the request', () => {
-    const declined = { type: 'Error', message: 'Card declined', stacktrace: '' }
+    const declined = thrown('Error', 'Card declined')
     const { requests } = assembleTrace([
       request('checkout', null, { startMs: 0, durationMs: 20 }),
       span('add', 'checkout', { kind: 'producer', layer: 'external', startMs: 5, durationMs: 5 }),
@@ -139,7 +146,7 @@ describe('assembleTrace', () => {
   })
 
   test('one exception passing through several layers counts once, at the innermost layer', () => {
-    const boom = { type: 'TypeError', message: 'x is undefined', stacktrace: '' }
+    const boom = thrown('TypeError', 'x is undefined')
     const { exceptions, requests } = assembleTrace([
       request('root', null, { failed: true, exceptions: [boom] }),
       span('handler', 'root', { layer: 'handler', exceptions: [boom] }),
@@ -152,12 +159,11 @@ describe('assembleTrace', () => {
   })
 
   test('when the innermost layer is a library, the stack comes from an outer layer with app code', () => {
-    const duplicate = { type: '23505', message: 'duplicate key value' }
     const stacktrace = '23505: duplicate key value\n    at createOrder (/app/src/orders.ts:12:9)'
     const { exceptions } = assembleTrace([
       request('root', null, { failed: true }),
-      span('service', 'root', { exceptions: [{ ...duplicate, stacktrace }] }),
-      span('insert', 'service', { layer: 'db', exceptions: [{ ...duplicate, stacktrace: '' }] }),
+      span('service', 'root', { exceptions: [thrown('23505', 'duplicate key value', stacktrace)] }),
+      span('insert', 'service', { layer: 'db', exceptions: [thrown('23505', 'duplicate key value')] }),
     ])
     expect(exceptions).toHaveLength(1)
     expect(exceptions[0]!.span.spanId).toBe('insert')
@@ -167,14 +173,56 @@ describe('assembleTrace', () => {
   test('a request that handles an exception and answers successfully is not a failure', () => {
     const { requests, exceptions } = assembleTrace([
       request('root', null),
-      span('cache', 'root', { exceptions: [{ type: 'Error', message: 'cache miss', stacktrace: '' }] }),
+      span('cache', 'root', { exceptions: [thrown('Error', 'cache miss')] }),
     ])
     expect(exceptions).toHaveLength(1)
     expect(requests[0]).toMatchObject({ failed: false, fingerprint: null })
   })
 
+  test('an error that nothing caught is an error, but no request or job', () => {
+    const { exceptions, requests } = assembleTrace([
+      span('App process', null, {
+        failed: true,
+        attributes: { 'fw.uncaught': 'true' },
+        exceptions: [thrown('Error', 'Lost the connection')],
+      }),
+    ])
+    expect(requests).toBeEmpty()
+    expect(exceptions).toMatchObject([
+      { route: null, uncaught: true, process: { host: 'api-1', runtime: 'node 22.15.0', uptimeMs: 5000 } },
+    ])
+  })
+
+  describe('an error that nothing caught, in work that a request left behind', () => {
+    const lost = thrown('Error', 'Lost the connection')
+    const errorsBehind = (status: string) =>
+      assembleTrace([
+        request('root', null, {
+          attributes: {
+            'http.request.method': 'GET',
+            'http.route': '/a',
+            'http.response.status_code': status,
+          },
+        }),
+        span('Stock.sync', 'root', { failed: true, exceptions: [lost] }),
+        span('App process', 'Stock.sync', {
+          failed: true,
+          attributes: { 'fw.uncaught': 'true' },
+          exceptions: [lost],
+        }),
+      ]).exceptions
+
+    test('counts once, in the step that threw it', () =>
+      expect(errorsBehind('200')).toMatchObject([
+        { uncaught: true, route: { path: '/a' }, span: { name: 'Stock.sync' } },
+      ]))
+
+    test('counts no matter how the request was answered', () =>
+      expect(errorsBehind('404')).toMatchObject([{ uncaught: true, route: { path: '/a' } }]))
+  })
+
   describe('an exception behind a 4xx answer', () => {
-    const missing = { type: 'OrderMissing', message: 'No order 7', stacktrace: '' }
+    const missing = thrown('OrderMissing', 'No order 7')
     const answered = (status: string, patch: Partial<Span> = {}) =>
       request('root', null, {
         attributes: { 'http.request.method': 'GET', 'http.response.status_code': status },

@@ -78,12 +78,20 @@ export class ReportingExporter<Items> implements Exporter<Items> {
   readonly #signal: SignalName
   readonly #inner: Exporter<Items>
   readonly #connection: Connection
+  readonly #onSend: ((items: Items) => void) | undefined
   readonly #sending = new Set<Promise<void>>()
 
-  constructor(signal: SignalName, inner: Exporter<Items>, connection: Connection) {
+  /** `onSend` gets every batch that is on its way */
+  constructor(
+    signal: SignalName,
+    inner: Exporter<Items>,
+    connection: Connection,
+    onSend?: (items: Items) => void,
+  ) {
     this.#signal = signal
     this.#inner = inner
     this.#connection = connection
+    this.#onSend = onSend
   }
 
   get isFailing() {
@@ -94,6 +102,7 @@ export class ReportingExporter<Items> implements Exporter<Items> {
     if (this.#connection.closing && this.isFailing) return done({ code: ExportResultCode.FAILED })
     const { promise, resolve } = Promise.withResolvers<void>()
     this.#sending.add(promise)
+    this.#onSend?.(items)
     this.#inner.export(items, (result) => {
       this.#sending.delete(promise)
       resolve()

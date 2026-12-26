@@ -470,6 +470,10 @@ erDiagram
     String type
     String message
     Array stack
+    String host
+    String runtime
+    Float64 uptime_ms
+    Bool uncaught
   }
   error_groups {
     UUID project_id

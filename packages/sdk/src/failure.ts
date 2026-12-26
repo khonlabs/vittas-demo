@@ -1,4 +1,4 @@
-import { type Span, SpanStatusCode } from '@opentelemetry/api'
+import { type Span, type SpanContext, SpanStatusCode } from '@opentelemetry/api'
 
 /** A `cause` that leads back to itself must not hang */
 const MAX_CAUSES = 5
@@ -14,8 +14,8 @@ function readField(thrown: object, field: string): unknown {
   }
 }
 
-/** Errors already recorded in each trace. The same one passes through several steps but is a single event. */
-const recordedIn = new WeakMap<object, string>()
+/** The step that each error was last recorded in. The same one passes through several steps of a trace but is a single event. */
+const recordedIn = new WeakMap<object, SpanContext>()
 
 const asStatus = (value: unknown) =>
   typeof value === 'number' && value >= 100 && value < 600 ? value : undefined
@@ -112,6 +112,9 @@ function toError(thrown: unknown, status: number | undefined) {
   return new Error(typeof thrown === 'string' ? thrown : `HTTP ${status ?? 500}`)
 }
 
+const setFailed = (span: Span, error: Error) =>
+  span.setStatus({ code: SpanStatusCode.ERROR, message: messageOf(causeChain(error)[0]) })
+
 /**
  * Rejecting a request with 4xx means the app works correctly, so it only says who rejected it and does not count as an error.
  * `answeredWith` is the status that the caller got, for frameworks that tell. It says more than the error does.
@@ -121,11 +124,23 @@ export function recordFailure(span: Span, thrown: unknown, answeredWith?: number
   const error = toError(thrown, status)
   span.setAttribute('error.type', thrown instanceof Error ? typeOf(thrown) : (status?.toString() ?? 'Error'))
   if ((status ?? 500) < 500) return
-  span.setStatus({ code: SpanStatusCode.ERROR, message: messageOf(causeChain(error)[0]) })
-  const { traceId } = span.spanContext()
+  setFailed(span, error)
+  const step = span.spanContext()
   // An object that is not an Error becomes a new one at every step, so remember what was thrown
   const event = typeof thrown === 'object' && thrown !== null ? thrown : error
-  if (recordedIn.get(event) === traceId) return
-  recordedIn.set(event, traceId)
+  if (recordedIn.get(event)?.traceId === step.traceId) return
+  recordedIn.set(event, step)
+  span.addEvent('exception', exceptionOf(error))
+}
+
+/** The step that threw this, if there was one */
+export const stepThatThrew = (thrown: unknown) =>
+  typeof thrown === 'object' && thrown !== null ? recordedIn.get(thrown) : undefined
+
+/** An error that no code caught. A step it passed through may have recorded it, but could not know how it would end, so it is recorded again. */
+export function recordEscaped(span: Span, thrown: unknown) {
+  const error = toError(thrown, undefined)
+  span.setAttribute('error.type', typeOf(error))
+  setFailed(span, error)
   span.addEvent('exception', exceptionOf(error))
 }

@@ -14,7 +14,7 @@ An adapter gives spans three shared attributes. Everything else follows the Open
 | `fw.layer` | `guard` | The shared layer, one of `LAYERS` in `packages/semantics` |
 | `fw.native` | `beforeHandle` | What the framework itself calls this step |
 
-Two more are optional. `fw.module` is the module or plugin a step comes from, such as `OrdersModule`. `fw.invalid` lists the declared fields that failed validation and the rules they broke, such as `body.amount: isInt`, and never the value.
+Three more are optional. `fw.module` is the module or plugin a step comes from, such as `OrdersModule`. `fw.invalid` lists the declared fields that failed validation and the rules they broke, such as `body.amount: isInt`, and never the value. `fw.uncaught` marks the span of an [error that nothing caught](#errors-that-end-the-app).
 
 The SDK also sends logs and metrics, the same way for every framework. See [Logs and metrics](logs-and-metrics.md).
 
@@ -70,6 +70,18 @@ NestJS finds every provider on its own. Elysia and Hono have no service classes,
 | `packages/sdk-elysia` | Puts the functions that the app gives to Elysia inside ours, so Elysia itself runs unchanged. See [ADR 0023](decisions/0023-wrap-elysia-instead-of-trace.md) |
 | `packages/sdk-nestjs` | Wraps what NestJS runs at its central call sites, so it works with both Express and Fastify, and with every kind of handler |
 | `packages/sdk-hono` | Asks the app's router and times the functions that it finds. Nothing is added to the app |
+
+### Errors that end the app
+
+An error that no code catches ends the process, and what was waiting to be sent would go with it. `uncaught.ts` only looks at such an error. The app still ends, prints and handles it the way it does without the SDK.
+
+- The error gets a span of its own with `fw.uncaught`, under the step that threw it or the request that started the work. The receiver counts it once, and never as a request or job
+- While the process exits with a code other than 0, `send-now.ts` sends the last 512 spans and 512 logs that are not on their way yet. That also covers an app that gives up with `process.exit(1)`. It takes about 70 ms on Node.js and 15 ms on Bun, and never more than the 2 seconds of a normal exit. The reasons are in [ADR 0033](decisions/0033-send-while-the-process-ends.md)
+- NestJS catches what goes wrong while the app starts and ends the process itself, so `startup.ts` in `packages/sdk-nestjs` listens there. A module that fails while it is loaded is only seen when `VitthasModule.forRoot()` comes before it in `imports`
+- A request that was still running is not sent, because it never ended. Its error shows as outside a request
+- Nothing is sent when the process is killed, such as by the system when memory runs out
+
+Every batch also names the machine (`host.name`), the runtime with its version, and when the process started. The page of an error shows them for the latest one.
 
 ### Elysia
 

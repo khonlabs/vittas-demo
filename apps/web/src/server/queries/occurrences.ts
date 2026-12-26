@@ -22,7 +22,15 @@ export async function occurrencesOf(
   selection: Selection,
 ): Promise<Occurrences> {
   const rows = await selectOccurrences(clickhouse, projectId, selection)
-    .select(['environment', 'service_version', 'route_id', 'method', 'route', count('total')])
+    .select([
+      'environment',
+      'service_version',
+      'route_id',
+      'method',
+      'route',
+      count('total'),
+      rawAs<number, 'escaped'>('countIf(uncaught)', 'escaped'),
+    ])
     .groupBy(['environment', 'service_version', 'route_id', 'method', 'route'])
     .execute()
   type Row = (typeof rows)[number]
@@ -36,6 +44,7 @@ export async function occurrencesOf(
     mostCommon(valueOf).map(({ value, count }) => ({ value, count }))
   return {
     count: sumOf(rows),
+    uncaught: rows.reduce((sum, { escaped }) => sum + escaped, 0),
     environments: valuesOf((row) => row.environment),
     versions: valuesOf((row) => row.service_version),
     routes: mostCommon((row) => row.route_id).map(({ value, count, row }) => ({

@@ -20,6 +20,10 @@ export function describeApp(framework: KnownFramework, { service, version, envir
     'deployment.environment.name': process.env.NODE_ENV,
     // Every process counts its metrics from zero, so the receiver has to tell them apart
     'service.instance.id': `${hostname()}:${process.pid}`,
+    'host.name': hostname(),
+    'process.creation.time': new Date(performance.timeOrigin).toISOString(),
+    'process.runtime.name': process.versions.bun ? 'bun' : 'node',
+    'process.runtime.version': process.versions.bun ?? process.versions.node,
   }
   const declared = {
     'service.name': service,

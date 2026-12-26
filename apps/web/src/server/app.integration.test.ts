@@ -154,6 +154,7 @@ describe('telemetry', () => {
         type: 'TypeError',
         message: '2026-12-25',
         stacktrace: 'TypeError: x\n    at get (/srv/src/orders.ts:3:1)',
+        process: { host: 'orders-1', runtime: 'node 22.15.0', uptimeMs: 5000 },
       },
     ],
   }
