@@ -129,4 +129,4 @@ Because of step 7, request counts, p95 and failure rates are always true, whatev
 
 ## The path of a log or a metric
 
-They take the same first two steps as a trace, at `POST /v1/logs` and `POST /v1/metrics`. Nothing in them has to wait for anything else, so they go straight to the writer, one row per line or point. A log keeps the ID of the trace and step it was written in, which is all that connects the two. See [ADR 0030](../wiki/decisions/0030-keep-every-log-and-metric.md).
+They take the same first two steps as a trace, at `POST /v1/logs` and `POST /v1/metrics`. Nothing in them has to wait for anything else, so they go straight to the writer, one row per line or point. A log keeps the ID of the trace and step it was written in, which is all that connects the two. See [ADR 0031](../wiki/decisions/0031-keep-every-log-and-metric.md).

@@ -59,7 +59,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0026 Send email over HTTP without the libraries of providers](decisions/0026-send-email-over-http.md)
 - [0027 Members only look, admins manage](decisions/0027-members-only-look.md)
 - [0028 Read every time range from `requests`](decisions/0028-read-every-range-from-requests.md)
-- [0030 Store logs and metrics as they arrive, and add up when reading](decisions/0030-keep-every-log-and-metric.md)
+- [0031 Store logs and metrics as they arrive, and add up when reading](decisions/0031-keep-every-log-and-metric.md)
 
 ## History and sources
 

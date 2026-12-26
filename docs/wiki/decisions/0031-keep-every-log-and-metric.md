@@ -1,4 +1,4 @@
-# 0030 Store logs and metrics as they arrive, and add up when reading
+# 0031 Store logs and metrics as they arrive, and add up when reading
 
 Status: accepted (2026-12-26)
 

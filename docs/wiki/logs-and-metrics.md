@@ -1,6 +1,6 @@
 # Logs and metrics
 
-A trace shows which step of a request failed. Its logs say what the app wrote about it, and metrics say what no single request can, such as a process that runs out of memory. [ADR 0030](decisions/0030-keep-every-log-and-metric.md) has the reasons for how they are stored.
+A trace shows which step of a request failed. Its logs say what the app wrote about it, and metrics say what no single request can, such as a process that runs out of memory. [ADR 0031](decisions/0031-keep-every-log-and-metric.md) has the reasons for how they are stored.
 
 ## What an app sends
 

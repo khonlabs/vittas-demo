@@ -380,4 +380,4 @@ erDiagram
 
 `layers` is the time of everything under the request, including the services it calls. `service_layers` only counts work inside its own service. Time is in milliseconds everywhere, from the database to the screen.
 
-A log written outside a request has an empty `trace_id`. `series` stands for whatever counts on its own: one process with one set of attributes since it started. `cumulative` says that `value` or `buckets` is a total since `start_time`, so a query takes off the point before. See [ADR 0030](../wiki/decisions/0030-keep-every-log-and-metric.md).
+A log written outside a request has an empty `trace_id`. `series` stands for whatever counts on its own: one process with one set of attributes since it started. `cumulative` says that `value` or `buckets` is a total since `start_time`, so a query takes off the point before. See [ADR 0031](../wiki/decisions/0031-keep-every-log-and-metric.md).
