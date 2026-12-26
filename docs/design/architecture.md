@@ -18,7 +18,7 @@ flowchart LR
   Worker[worker: detectors, alerts, AI] --> PG
   Worker --> CH
   Worker -->|sample project| Ingest
-  Worker --> Out[Webhook / SMTP / AI provider]
+  Worker --> Out[Webhook / Email service / AI provider]
 ```
 
 | Process | Job | If it stops |
@@ -107,6 +107,7 @@ Start at the place in the second column. The checks then point to every other pl
 | An alert channel | `AlertChannelSchema` and `AlertTargetSchema` in `packages/contracts` | Types |
 | An alert metric | `AlertMetricSchema` in `packages/contracts` | Types. A metric that doesn't come from per-minute stats, like `newError`, is measured on its own in `packages/alerts` |
 | An AI provider | `AiProviderSchema` in `packages/contracts` | Types |
+| An email provider | `EmailSettingsSchema` in `packages/contracts` | Types. Its request is one entry in `packages/alerts/src/email.ts` |
 | A framework | [Framework adapters](../wiki/adapters.md) | Types, and no page has to change |
 | A background job | A `Job` in `apps/worker/src/jobs`, listed in `main.ts` | Nothing. The scheduler runs it and records the result |
 | A page | A route in `routes/_app`, a folder in `features`, a module in `server/modules` | Types, because the browser uses the types of the API |

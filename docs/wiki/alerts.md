@@ -50,12 +50,28 @@ Every channel gets the same message: the rule's name, the value above the limit,
 | `discord.com` | `{ content }`, at most 2,000 characters, and nobody is pinged |
 | `chat.googleapis.com` | Only `{ text }`. Other fields are rejected |
 | Anywhere else | `AlertWebhookSchema` in `packages/contracts`, with `text` and separate fields |
-| Email | Plain text and HTML. `Message-ID` is the ID of the delivery |
+| Email | Plain text and HTML, in the format of the [provider](#email-providers) |
 
-Every request has a `webhook-id` header that stays the same across retries. A 2xx within 15 seconds counts as delivered. Redirects are not followed.
+Every webhook has a `webhook-id` header that stays the same across retries. A 2xx within 15 seconds counts as delivered. Redirects are not followed.
+
+## Email providers
+
+The administrator picks one for the whole installation. The reasons are in [ADR 0026](decisions/0026-send-email-over-http.md), and each request is an entry in `packages/alerts/src/email.ts`.
+
+| Provider | How a retry stays one email |
+| --- | --- |
+| Resend | `Idempotency-Key`, which Resend remembers for 24 hours |
+| SendGrid, Mailgun, Postmark, SMTP | `Message-ID` is the ID of the delivery, so the mailbox can show it once. SendGrid and Mailgun don't promise to keep it |
+| Brevo | Not possible, see the [stack notes](stack-notes.md#email-services) |
+| Another HTTP API | `Idempotency-Key`, and `{{id}}` puts the ID of the delivery in the body |
+
+`Idempotency-Key` is a hash of the ID and the body. Resend refuses a key it knows with another body, so a new sender or destination has to give a new key. Otherwise a waiting message could not go out after someone corrects a mistake.
+
+When a service refuses, people see the HTTP status and the reason the service gives, such as a domain that is not verified. For a 401 they only see that the key was rejected, because some services repeat the key in their answer.
 
 ## Security
 
 - Any member can set a destination inside the internal network, because teams that host this themselves often have one there. So Vitthas never shows what the destination answered, only its HTTP status, and doesn't follow redirects
-- The SMTP password is encrypted in the database and never sent back to the page. Leaving it empty only keeps the old one while the server and username stay the same. Otherwise the password could be sent to another server
-- With a username, the connection is always encrypted and the certificate is checked. An internal server without a sign-in can be used unencrypted
+- The password, API key and header values of the email settings are encrypted in the database and never sent back to the page. Leaving one empty only keeps the old one while it goes to the same place: the same provider, the same SMTP server and username, or the same origin of a custom address. Otherwise it could be sent to another server
+- A custom address can use `http` and point into the internal network, as with webhooks. Only the administrator can set it
+- With a username, the connection to an SMTP server is always encrypted and the certificate is checked. An internal server without a sign-in can be used unencrypted

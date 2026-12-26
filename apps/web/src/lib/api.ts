@@ -10,6 +10,7 @@ import type {
   ChangePasswordInput,
   CreateApiKeyInput,
   CreateProjectInput,
+  EmailSettings,
   HealthCheckSettings,
   InviteInput,
   IssueStatus,
@@ -23,7 +24,6 @@ import type {
   SaveAiSettingInput,
   SetupInput,
   SignInInput,
-  SmtpSettings,
 } from '@vitthas/contracts'
 import { app } from '~/server'
 import type { App } from '~/server/app'
@@ -206,9 +206,9 @@ export const api = {
     read(client().projects({ project }).sampling.preview.post(policy)),
 
   emailSettings: () => read(client().settings.email.get()),
-  saveEmailSettings: (input: SmtpSettings) => read(client().settings.email.put(input)),
+  saveEmailSettings: (input: EmailSettings) => read(client().settings.email.put(input)),
   removeEmailSettings: () => read(client().settings.email.delete()),
-  testEmailSettings: (input: SmtpSettings) => read(client().settings.email.test.post(input)),
+  testEmailSettings: (input: EmailSettings) => read(client().settings.email.test.post(input)),
 
   aiSetting: (organization: string) => read(client().organizations({ organization }).ai.get()),
   saveAiSetting: (organization: string, input: SaveAiSettingInput) =>

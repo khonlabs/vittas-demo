@@ -29,7 +29,7 @@ export async function ensureSecret(env: SecretEnv) {
 
 const IV_BYTES = 12
 
-/** Encrypts secrets that have to be read back, such as AI API keys and the SMTP password (AES-256-GCM) */
+/** Encrypts secrets that have to be read back, such as API keys and the SMTP password (AES-256-GCM) */
 export async function createSealer(secret: string) {
   const material = await crypto.subtle.importKey('raw', new TextEncoder().encode(secret), 'HKDF', false, [
     'deriveKey',
