@@ -4,12 +4,15 @@ import { groupingOf, routeLabel, type TimeBuckets, windowOf } from '@vitthas/cor
 import { type Database, listDeployments, schema } from '@vitthas/postgres'
 import { isLayer } from '@vitthas/semantics'
 import { and, eq, inArray, ne } from 'drizzle-orm'
+import { logsBefore } from './logs'
+import { occurrencesOf, requestsWith } from './occurrences'
 import { SUMMARY, toSummary } from './requests'
 import { slotOf } from './window'
 
 const { issue } = schema
 
 const HOUR = 60 * 60_000
+const DAY = 24 * HOUR
 /** Looks for example messages and traces in this many recent occurrences */
 const RECENT = 100
 const MESSAGES = 4
@@ -20,7 +23,7 @@ type Selection = { service?: string; fingerprint?: string }
 
 /** Hourly, for the 24 hours up to now */
 const lastDay = (now = Date.now()): TimeBuckets => ({
-  from: now - 24 * HOUR,
+  from: now - DAY,
   to: now,
   bucketMs: HOUR,
   buckets: 24,
@@ -113,22 +116,36 @@ export async function errorDetailOf(
   fingerprint: string,
 ): Promise<ErrorDetail | null> {
   const window = windowOf('24h')
-  const occurrences = () =>
-    stores.clickhouse.query
+  const { clickhouse } = stores
+  const day = { fingerprint, from: lastDay().from }
+  const rows = () =>
+    clickhouse.query
       .table('exceptions')
       .where('project_id', 'eq', projectId)
       .where('fingerprint', 'eq', fingerprint)
-  const [[group], issue, [timeline], recent] = await Promise.all([
+  const [[group], issue, [timeline], occurrences, recent] = await Promise.all([
     groupsOf(stores, projectId, { fingerprint }),
     stores.postgres.query.issue.findFirst({
       columns: { id: true },
       where: { projectId, kind: 'error', fingerprint },
     }),
-    occurrences()
+    rows()
       .select([countPerSlot(window)])
       .execute(),
-    occurrences()
-      .select(['trace_id', 'type', 'message', 'method', 'route', 'stack', epochMs('time', 'ts')])
+    occurrencesOf(clickhouse, projectId, day),
+    rows()
+      .select([
+        epochMs('time', 'ts'),
+        'trace_id',
+        'service',
+        'service_version',
+        'environment',
+        'type',
+        'message',
+        'method',
+        'route',
+        'stack',
+      ])
       .orderBy('time', 'DESC')
       .limit(RECENT)
       .execute(),
@@ -138,6 +155,18 @@ export async function errorDetailOf(
 
   const { type, message, stack, method, route } = latest
   const traceIds = [...new Set(recent.map((row) => row.trace_id))].slice(0, TRACES)
+  const [requests, logs, traces] = await Promise.all([
+    requestsWith(clickhouse, projectId, { ...day, service: latest.service }),
+    logsBefore(clickhouse, projectId, {
+      ts: latest.ts,
+      traceId: latest.trace_id,
+      service: latest.service,
+      version: latest.service_version,
+      environment: latest.environment,
+      inRequest: route !== '',
+    }),
+    tracesOf(clickhouse, projectId, traceIds),
+  ])
   return {
     group,
     issueId: issue?.id ?? null,
@@ -151,7 +180,10 @@ export async function errorDetailOf(
     }),
     buckets: timeline!.counts.map((count, slot) => ({ ts: window.from + slot * window.bucketMs, count })),
     bucketMs: window.bucketMs,
-    traces: await tracesOf(stores.clickhouse, projectId, traceIds),
+    occurrences,
+    requests,
+    logsBefore: logs,
+    traces,
   }
 }
 

@@ -90,6 +90,27 @@ describe('groupingOf', () => {
     expect(refused('10.0.3.11:6379', create)).not.toBe(refused('10.0.3.11:5432', create))
   })
 
+  test.each([
+    'timeout exceeded when trying to connect',
+    'Connection terminated due to connection timeout',
+    'sorry, too many clients already',
+    'remaining connection slots are reserved for roles with the SUPERUSER attribute',
+    'the database system is starting up',
+    'Connect Timeout Error (attempted address: api.example:443, timeout: 10000ms)',
+    'write CONNECT_TIMEOUT db.internal:5432',
+    'Failed to connect to db.internal:5432',
+    'Knex: Timeout acquiring a connection. The pool is probably full.',
+    'Reached the max retries per request limit (which is 20).',
+  ])('no connection to be had is one issue across functions and routes: %s', (message) => {
+    const list = 'OrdersService.list (/srv/app/src/orders/orders.service.ts:9:1)'
+    expect(of(at(create), message, 'POST /orders', 'Error')).toBe(
+      of(at(list), message, 'GET /orders', 'Error'),
+    )
+    // Inside another sentence it is the app's own message, and the place counts
+    const wrapped = `Checkout failed: ${message}`
+    expect(of(at(create), wrapped)).not.toBe(of(at(list), wrapped))
+  })
+
   test('reading broken JSON in one place is one issue, even with different messages', () => {
     const parse = (message: string) => of(at(create), message, 'POST /orders', 'SyntaxError')
     expect(parse('Unexpected end of JSON input')).toBe(
