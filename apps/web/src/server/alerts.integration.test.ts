@@ -10,7 +10,6 @@ import {
   storeTraces,
   TEST_SECRET,
 } from '@vitthas/testing'
-import { z } from 'zod'
 import { type App, createApp } from './app'
 import { createAuth } from './auth'
 import { createIngestEndpoint } from './context'
@@ -301,17 +300,4 @@ test('the key of an email service is never returned, and never goes to another s
   const moved = await email().test.post({ ...visible, url: 'https://evil.example.com/send' })
   expect(moved.error?.value).toMatchObject({ detail: expect.stringContaining('X-Key') })
   await email().delete()
-})
-
-test('SMTP settings saved before there were other providers keep working', async () => {
-  const saved = {
-    host: 'smtp.example.com',
-    port: 587,
-    username: 'dev',
-    password: 'secret',
-    from: 'a@example.com',
-  }
-  await db.settings.save({ ...EmailSetting, schema: z.any() }, saved)
-  expect(await db.settings.read(EmailSetting)).toEqual({ provider: 'smtp', ...saved })
-  await db.settings.remove(EmailSetting)
 })

@@ -56,7 +56,7 @@ Every webhook has a `webhook-id` header that stays the same across retries. A 2x
 
 ## Email providers
 
-The administrator picks one for the whole installation. The reasons are in [ADR 0026](decisions/0026-send-email-over-http.md), and each request is an entry in `packages/alerts/src/email.ts`.
+The administrator picks one for the whole installation. The reasons are in [ADR 0026](decisions/0026-send-email-over-http.md), and the request of each service is a function in `packages/alerts/src/email/services.ts`.
 
 | Provider | How a retry stays one email |
 | --- | --- |

@@ -4,10 +4,10 @@ import { Plus, X } from 'lucide-react'
 import { validateOnSubmit, withForm } from '~/components/form'
 import { KeyPageLink } from '~/components/key-page-link'
 import { Button } from '~/components/ui/button'
-import { EMAIL_KEYS, EMAIL_PROVIDERS, EMPTY_EMAIL_SETTINGS, type KeyProvider } from '~/lib/email-providers'
+import { EMAIL_PROVIDERS, type KeyProvider } from '~/lib/email-providers'
 
 export const emailForm = formOptions({
-  defaultValues: EMPTY_EMAIL_SETTINGS.resend as EmailSettings,
+  defaultValues: EMAIL_PROVIDERS.resend.initial as EmailSettings,
   validationLogic: validateOnSubmit,
   validators: { onDynamic: EmailSettingsSchema },
 })
@@ -19,17 +19,17 @@ export const KeyFields = withForm({
   ...emailForm,
   props: { provider: 'resend' as KeyProvider, saved: null as EmailSettings | null },
   render: function KeyFields({ form, provider, saved }) {
-    const { label, page } = EMAIL_KEYS[provider]
+    const { label, keyLabel, keyPage } = EMAIL_PROVIDERS[provider]
     return (
       <>
         <form.AppField name="apiKey">
           {(field) => (
             <field.TextField
               type="password"
-              label={label}
+              label={keyLabel}
               autoComplete="off"
               placeholder={saved?.provider === provider ? KEEP_KEY : undefined}
-              hint={<KeyPageLink href={page}>{`Create a key for ${EMAIL_PROVIDERS[provider]}`}</KeyPageLink>}
+              hint={<KeyPageLink href={keyPage}>{`Create a key for ${label}`}</KeyPageLink>}
             />
           )}
         </form.AppField>
@@ -47,7 +47,9 @@ export const KeyFields = withForm({
               )}
             </form.AppField>
             <form.AppField name="region">
-              {(field) => <field.SelectField label="Region" options={{ us: 'US', eu: 'EU' }} />}
+              {(field) => (
+                <field.SelectField label="Region" options={{ us: { label: 'US' }, eu: { label: 'EU' } }} />
+              )}
             </form.AppField>
           </div>
         )}

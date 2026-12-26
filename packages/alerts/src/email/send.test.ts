@@ -1,7 +1,7 @@
 import { afterAll, beforeEach, expect, spyOn, test } from 'bun:test'
 import { type EmailSettings, EmailSettingsSchema } from '@vitthas/contracts'
-import { sendEmail } from './email'
-import { DeliveryError } from './post'
+import { DeliveryError } from '../post'
+import { sendEmail } from './send'
 
 const ID = '01a2ae4a-0000-7000-8000-000000000001'
 const FROM = 'alerts@example.com'

@@ -16,8 +16,6 @@ import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
 import { useOrganization } from '~/lib/scope'
 
-const PROVIDERS = Object.fromEntries(Object.entries(AI_PROVIDERS).map(([key, { label }]) => [key, label]))
-
 /** The issue page shows what is connected, so it has to reload too */
 function useConnectionChange(organizationId: string) {
   const client = useQueryClient()
@@ -142,10 +140,10 @@ function Connect({ organizationId, connected }: ConnectProps) {
             {(field) => (
               <field.SelectField
                 label="Provider"
-                options={PROVIDERS}
+                options={AI_PROVIDERS}
                 onChange={(next) => {
                   save.reset()
-                  form.reset(valuesFor(next as AiProvider, connected), { keepDefaultValues: true })
+                  form.reset(valuesFor(next, connected), { keepDefaultValues: true })
                 }}
               />
             )}

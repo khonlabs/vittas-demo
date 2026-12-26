@@ -7,7 +7,7 @@ import { useAppForm } from '~/components/form'
 import { PageHeader, Section } from '~/components/page'
 import { SendTest } from '~/components/send-test'
 import { api } from '~/lib/api'
-import { EMAIL_PROVIDERS, EMPTY_EMAIL_SETTINGS } from '~/lib/email-providers'
+import { EMAIL_PROVIDERS } from '~/lib/email-providers'
 import { queries } from '~/lib/queries'
 import { useCurrentUser } from '~/lib/session'
 import { CustomFields, emailForm, KeyFields, SmtpFields } from './email-fields'
@@ -40,7 +40,7 @@ function useRefreshEmail() {
 
 /** Going back to the provider in use restores the saved values. Others start empty, with the same sender. */
 const valuesFor = (provider: EmailProvider, saved: EmailSettings | null, from: string): EmailSettings =>
-  saved?.provider === provider ? saved : { ...EMPTY_EMAIL_SETTINGS[provider], from }
+  saved?.provider === provider ? saved : { ...EMAIL_PROVIDERS[provider].initial, from }
 
 function EmailForm({ saved }: { saved: EmailSettings | null }) {
   const { email } = useCurrentUser()
@@ -74,7 +74,7 @@ function EmailForm({ saved }: { saved: EmailSettings | null }) {
               options={EMAIL_PROVIDERS}
               onChange={(next) => {
                 save.reset()
-                form.reset(valuesFor(next as EmailProvider, saved, values.from), { keepDefaultValues: true })
+                form.reset(valuesFor(next, saved, values.from), { keepDefaultValues: true })
               }}
             />
           )}

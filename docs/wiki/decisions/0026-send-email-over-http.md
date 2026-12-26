@@ -12,10 +12,11 @@ Alert emails could only go through an SMTP server. Small teams often have an acc
 - Any other service works through a custom request: a POST with the address, headers and JSON body that the administrator fills in. The body holds placeholders such as `{{to}}`. They are filled in after the JSON is parsed, so text from an app can't change its structure.
 - The form offers a body with the field names most services use. An address and a header are not enough on their own, because services name and nest the same fields differently.
 - SMTP stays for everything else, including Gmail, Amazon SES and internal servers.
-- All of them are one setting of the installation, with one provider at a time. It keeps the key `smtp` in the database, and a saved setting without a provider is an SMTP server. Every value is encrypted, so a migration in SQL couldn't change it.
+- All of them are one setting of the installation, `email`, with one provider at a time. SMTP is one of the providers and has no setting of its own anymore.
 
 ## Consequences
 
+- An SMTP server that was set up before has to be entered again. The old setting was encrypted and had no provider, and reading both shapes would stay in the code forever.
 - Adding a provider is one schema, one request and its fields on the page. The types point to each place.
 - When a service changes its API, we have to follow it ourselves.
 - The names of the placeholders are saved in the settings of users, so they can't be renamed.

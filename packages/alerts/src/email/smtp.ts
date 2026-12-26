@@ -1,7 +1,7 @@
 import type { SmtpSettings } from '@vitthas/contracts'
 import { createTransport } from 'nodemailer'
+import { DeliveryError, SEND_TIMEOUT_MS } from '../post'
 import type { Email } from './email'
-import { DeliveryError, SEND_TIMEOUT_MS } from './post'
 
 type SmtpFailure = { code?: string; originalCode?: string; response?: string }
 

@@ -118,15 +118,15 @@ function LinesField({ label, hint, className, ...props }: FrameProps & AreaProps
   )
 }
 
-type SelectFieldProps = FrameProps & {
-  /** The label of each value, in the order they are shown */
-  options: Record<string, string>
+type SelectFieldProps<T extends string> = FrameProps & {
+  /** Every value it can have, in the order they are shown */
+  options: Record<T, { label: string }>
   /** For a choice that changes more than its own field */
-  onChange?: (value: string) => void
+  onChange?: (value: T) => void
 }
 
-function SelectField({ label, hint, options, onChange }: SelectFieldProps) {
-  const field = useFieldContext<string>()
+function SelectField<T extends string>({ label, hint, options, onChange }: SelectFieldProps<T>) {
+  const field = useFieldContext<T>()
   return (
     <FieldFrame label={label} hint={hint}>
       {(control) => (
@@ -135,12 +135,12 @@ function SelectField({ label, hint, options, onChange }: SelectFieldProps) {
           onValueChange={(value) => value && (onChange ?? field.handleChange)(value)}
         >
           <SelectTrigger {...control} className="h-10! w-full">
-            <SelectValue>{options[field.state.value]}</SelectValue>
+            <SelectValue>{options[field.state.value].label}</SelectValue>
           </SelectTrigger>
           <SelectContent alignItemWithTrigger={false}>
-            {Object.entries(options).map(([value, name]) => (
+            {(Object.keys(options) as T[]).map((value) => (
               <SelectItem key={value} value={value} className="h-9">
-                {name}
+                {options[value].label}
               </SelectItem>
             ))}
           </SelectContent>

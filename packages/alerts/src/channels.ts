@@ -1,5 +1,5 @@
 import type { AlertChannel, AlertNotice, EmailSettings } from '@vitthas/contracts'
-import { sendEmail } from './email'
+import { sendEmail } from './email/send'
 import { type AlertMessage, composeMessage, toHtml, toText, toWebhook } from './message'
 import { DeliveryError, post } from './post'
 
