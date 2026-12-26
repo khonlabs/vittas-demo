@@ -203,6 +203,20 @@ test('a failed request shows the error and the line of code', async () => {
   expect(await page.getByRole('complementary').innerText()).toContain('src/index.ts')
 })
 
+test('what the app writes to its log leads to the request, and its memory shows without any setup', async () => {
+  await page.goto(`${WEB}/logs`)
+  await page.waitForLoadState('networkidle')
+  await page.getByText('Found order 1').click()
+  await page.getByRole('link', { name: 'Open the request that wrote this' }).click()
+  await page.getByRole('heading', { name: 'GET /orders/:id', level: 1 }).waitFor()
+  await page.getByRole('list', { name: 'Logs of this request' }).getByText('Found order 1').waitFor()
+
+  await page.goto(`${WEB}/metrics`)
+  // Metrics are sent every 30 seconds, and the page updates on its own
+  await page.getByRole('link', { name: 'Memory' }).click({ timeout: 75_000 })
+  await page.getByRole('img', { name: 'Memory over time' }).waitFor()
+}, 90_000)
+
 test('a rule created on the page alerts a real destination on the same machine', async () => {
   const received: { test: boolean; errors: { title: string }[] }[] = []
   using receiver = Bun.serve({

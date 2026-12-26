@@ -5,6 +5,7 @@ app
     async ({ params }) => {
       await Bun.sleep(20)
       if (params.id === '0') throw new TypeError('Cannot read order 0')
+      console.log(`Found order ${params.id}`)
       return { id: params.id }
     },
     {
