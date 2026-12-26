@@ -5,6 +5,9 @@ import { LOG_LEVELS, type LogLevel } from '@vitthas/semantics'
 import { slotOf } from './window'
 
 const PAGE_SIZE = 100
+const LOGS_BEFORE_ERROR = 20
+/** Outside a request nothing says which logs belong to the error, so only the ones right before it count */
+const RIGHT_BEFORE_MS = 60_000
 /** A request that writes more than this is stuck in a loop, and nobody reads that many lines of one request */
 const MAX_TRACE_LOGS = 500
 
@@ -137,4 +140,41 @@ export async function traceLogsOf(
       .execute(),
   ])
   return { total: size?.total ?? 0, items: found.map(toLog) }
+}
+
+type Moment = {
+  ts: number
+  traceId: string
+  service: string
+  version: string
+  environment: string
+  /** False when it happened outside a request or job */
+  inRequest: boolean
+}
+
+/** The last things the app wrote until this moment, in order: the logs of the request, or else what the service wrote outside of requests. */
+export async function logsBefore(
+  { query }: ClickHouse,
+  projectId: string,
+  { ts, traceId, service, version, environment, inRequest }: Moment,
+): Promise<Log[]> {
+  let rows = query
+    .table('logs')
+    .where('project_id', 'eq', projectId)
+    // The moment has no microseconds, so a log from the same millisecond may look later
+    .where('time', 'lt', instant(ts + 1))
+  rows = inRequest
+    ? rows.where('trace_id', 'eq', traceId)
+    : rows
+        .where('time', 'gte', instant(ts - RIGHT_BEFORE_MS))
+        .where('trace_id', 'in', ['', traceId])
+        .where('service', 'eq', service)
+        .where('service_version', 'eq', version)
+        .where('environment', 'eq', environment)
+  const found = await rows
+    .select([...COLUMNS])
+    .orderBy('time', 'DESC')
+    .limit(LOGS_BEFORE_ERROR)
+    .execute()
+  return found.map(toLog).reverse()
 }
