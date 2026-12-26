@@ -7,11 +7,15 @@ import { queries } from '~/lib/queries'
 const InternalPathSchema = z.string().regex(/^\/(?![/\\])/)
 
 export const Route = createFileRoute('/_focus/login')({
-  validateSearch: z.object({ next: InternalPathSchema.optional().catch(undefined) }),
+  validateSearch: z.object({
+    next: InternalPathSchema.optional().catch(undefined),
+    /** Someone who is signed in has to enter their password again */
+    again: z.boolean().optional().catch(undefined),
+  }),
   beforeLoad: async ({ context, search }) => {
     const { needsSetup, user } = await context.queryClient.ensureQueryData(queries.session())
     if (needsSetup) throw redirect({ to: '/setup' })
-    if (user) throw redirect({ href: search.next ?? '/' })
+    if (user && !search.again) throw redirect({ href: search.next ?? '/' })
   },
   head: () => ({ meta: [{ title: 'Sign in | Vitthas' }] }),
   component: LoginPage,

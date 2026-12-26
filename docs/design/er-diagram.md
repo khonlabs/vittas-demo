@@ -226,6 +226,148 @@ Rules the diagram cannot show
 - `setting` is unique on `(organization_id, key)`, where two `NULL`s count as equal. `organization_id` is `NULL` for a setting of the whole instance, such as email, and set for a setting of one organization, such as its AI key. Every value is encrypted before it is saved.
 - Deleting an organization deletes its projects and settings. Deleting a project deletes everything under it. A background job deletes the telemetry in ClickHouse. Deleting a user sets `created_by` and `resolved_by` to `NULL`.
 
+### AI assistants
+
+What a person allows when they connect an AI assistant. The OAuth plugins of Better Auth decide the shape of these tables, so they have columns that Vitthas doesn't use. See [ADR 0029](../wiki/decisions/0029-ai-assistants-connect-with-oauth.md).
+
+```mermaid
+erDiagram
+  jwks {
+    uuid id PK
+    text public_key
+    text private_key
+    text alg
+    text crv
+    timestamptz created_at
+    timestamptz expires_at
+  }
+  oauth_client {
+    uuid id PK
+    text client_id UK
+    text client_secret
+    text client_discovery_id
+    boolean disabled
+    boolean skip_consent
+    boolean enable_end_session
+    text subject_type
+    text_array scopes
+    text_array client_credentials_scopes
+    uuid user_id FK
+    text name
+    text uri
+    text icon
+    text_array contacts
+    text tos
+    text policy
+    text software_id
+    text software_version
+    text software_statement
+    text_array redirect_uris
+    text_array post_logout_redirect_uris
+    text backchannel_logout_uri
+    boolean backchannel_logout_session_required
+    text token_endpoint_auth_method
+    text application_type
+    text jwks
+    text jwks_uri
+    text_array grant_types
+    text_array response_types
+    boolean require_pkce
+    boolean dpop_bound_access_tokens
+    text reference_id
+    jsonb metadata
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  oauth_resource {
+    uuid id PK
+    text identifier UK
+    text name
+    integer access_token_ttl
+    integer refresh_token_ttl
+    text signing_algorithm
+    text signing_key_id
+    text_array allowed_scopes
+    jsonb custom_claims
+    boolean dpop_bound_access_tokens_required
+    boolean disabled
+    integer policy_version
+    jsonb metadata
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  oauth_client_resource {
+    uuid id PK
+    text client_id FK
+    text resource_id FK
+    jsonb metadata
+    timestamptz created_at
+  }
+  oauth_consent {
+    uuid id PK
+    text client_id FK
+    uuid user_id FK
+    text reference_id
+    text_array resources
+    text_array requested_user_info_claims
+    text_array scopes
+    timestamptz created_at
+    timestamptz updated_at
+  }
+  oauth_refresh_token {
+    uuid id PK
+    text token UK
+    text client_id FK
+    uuid session_id FK
+    uuid user_id FK
+    text reference_id
+    text authorization_code_id
+    text_array resources
+    text_array requested_user_info_claims
+    text_array scopes
+    jsonb confirmation
+    timestamptz auth_time
+    timestamptz revoked
+    timestamptz rotated_at
+    text rotation_replay_response
+    timestamptz rotation_replay_expires_at
+    timestamptz expires_at
+    timestamptz created_at
+  }
+  oauth_access_token {
+    uuid id PK
+    text token UK
+    text client_id FK
+    uuid session_id FK
+    uuid user_id FK
+    uuid refresh_id FK
+    text reference_id
+    text authorization_code_id
+    text_array resources
+    text_array requested_user_info_claims
+    text_array scopes
+    jsonb confirmation
+    timestamptz revoked
+    timestamptz expires_at
+    timestamptz created_at
+  }
+  oauth_client_assertion {
+    text id PK
+    timestamptz expires_at
+  }
+  oauth_client ||--o{ oauth_consent : is_allowed_by
+  oauth_client ||--o{ oauth_refresh_token : holds
+  oauth_client ||--o{ oauth_access_token : holds
+  oauth_client ||--o{ oauth_client_resource : can_ask_for
+  oauth_resource ||--o{ oauth_client_resource : is_asked_for
+  oauth_refresh_token |o--o{ oauth_access_token : creates
+```
+
+- `oauth_consent` has one row for each user and assistant. The MCP server looks for it on every request, so deleting it ends the access at once.
+- `user_id` in these tables points to `user`, and `session_id` to `session`. Deleting a user deletes everything their assistants had.
+- An `oauth_client` without a consent is an assistant that introduced itself but that nobody has allowed, so it can read nothing. A background job deletes clients that had no token left for 30 days.
+- `oauth_resource` has one row, the MCP address. After `PUBLIC_URL` changes it has one more, and assistants have to connect again.
+
 ## ClickHouse
 
 ClickHouse has no foreign keys, so the lines are logical relations. The `ORDER BY` of every table starts with `project_id`. `requests`, `spans` and `exceptions` are partitioned by day, and `request_stats_1m` by week.

@@ -11,6 +11,7 @@
 | A. [Tail-based sampling and receiver resilience](sampling.md) | Done |
 | Overview (request count, latency, errors), requests, trace waterfall | Done |
 | Service map with a panel for each service, layout after Railway and Vercel | Done, see [Screens and writing](ui.md#layout) |
+| Time range from 5 minutes to 30 days or any period, live or paused | Done, see [Screens and writing](ui.md#time-range) |
 | [Health checks](decisions/0021-hide-health-checks-when-reading.md) left out of the numbers, with the paths in the project settings | Done |
 | Detect deploys from versions in traces, and accept `POST /v1/deploys` | Done |
 | B. SDK and adapters for Elysia v1, NestJS and Hono, framework choice on the first-run page | Done, see [adapters](adapters.md) |
@@ -19,6 +20,7 @@
 | E. AI explains issues and cites evidence, AI settings | Done, see [AI explanations](explanations.md) |
 | F. Alert rules with a preview on past data, delivery by webhook and email, settings for email services, SMTP or any HTTP API | Done, see [Alerts](alerts.md) |
 | G. [Organizations](decisions/0016-organizations-own-projects.md) with [owners, admins and members](decisions/0027-members-only-look.md), settings pages, sample data, forgotten passwords | Done, see [First run](onboarding.md) |
+| [AI assistants](assistants.md) such as Claude and ChatGPT read Vitthas over MCP, after signing in with OAuth | Done. Connecting the real ChatGPT, Grok and Gemini needs a public installation |
 | H. SDK overhead, receiver capacity and detection on real apps measured, with tables and charts for chapter 4 | Done, see [Evaluation](evaluation.md) |
 | H. The study that compares finding a cause with Vitthas and with logs | Ready to run, needs participants |
 | Everything else | See the parts below |

@@ -5,7 +5,7 @@ import { RouteName } from '~/components/badges'
 import { describeChange, LayerCompare } from '~/components/route-change'
 import { buttonVariants } from '~/components/ui/button'
 import { ArrowRightIcon } from '~/icons'
-import { ms, percent, signedMs, time } from '~/lib/format'
+import { dateTime, ms, percent, signedMs } from '~/lib/format'
 
 type InsightListProps = { items: Insight[]; focused: Insight; onFocus: (item: Insight) => void }
 
@@ -51,7 +51,7 @@ export function InsightList({ items, focused, onFocus }: InsightListProps) {
               </p>
               {!compact && <Finding route={r} />}
               <p className="mt-1 text-xs text-muted-foreground">
-                After {deploy.service} {deploy.version} at {time(deploy.ts)}
+                After {deploy.service} {deploy.version} on {dateTime(deploy.ts)}
               </p>
               <div className="mt-3 flex flex-wrap gap-2">
                 {sampleTraceId && (

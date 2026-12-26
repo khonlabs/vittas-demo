@@ -1,3 +1,4 @@
+import { isLoopback } from '@vitthas/core/link'
 import { type Adapter, sdkFile } from '@vitthas/semantics'
 
 /** Stands in for the real key when it can't be shown, because a key is only visible once. */
@@ -34,7 +35,7 @@ export const testCommand = ({ endpoint, apiKey = KEY_PLACEHOLDER }: Connection) 
   `curl -i ${endpoint}/v1/traces -H "x-vitthas-key: ${apiKey}" -H "content-type: application/json" -d "{}"`
 
 /** An address that an app in Docker can't reach. */
-export const isLocal = (endpoint: string) => ['localhost', '127.0.0.1'].includes(new URL(endpoint).hostname)
+export const isLocal = (endpoint: string) => isLoopback(new URL(endpoint).hostname)
 
 type Guide = { title: string; note: string; file: string; code: string }
 

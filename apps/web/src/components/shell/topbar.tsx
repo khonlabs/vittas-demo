@@ -1,7 +1,5 @@
 import { useMatches } from '@tanstack/react-router'
-import type { Range } from '@vitthas/contracts'
 import { frameworkLabel } from '@vitthas/semantics'
-import { Segmented } from '~/components/segmented'
 import { Button } from '~/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { SidebarTrigger } from '~/components/ui/sidebar'
@@ -10,6 +8,7 @@ import { useProject, useProjectIfAny, useScope, useSetScope } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
 import { useUi } from '~/stores/ui'
 import { Breadcrumbs } from './breadcrumbs'
+import { RangePicker } from './range-picker'
 
 /** Pages declare the shared filters they use in the route's staticData, so the bar only shows filters that do something. */
 declare module '@tanstack/react-router' {
@@ -17,12 +16,6 @@ declare module '@tanstack/react-router' {
     scope?: { range?: boolean; service?: boolean }
   }
 }
-
-const RANGES: { value: Range; label: string }[] = [
-  { value: '1h', label: '1h' },
-  { value: '6h', label: '6h' },
-  { value: '24h', label: '24h' },
-]
 
 export function Topbar() {
   const setCommandOpen = useUi((s) => s.setCommandOpen)
@@ -49,15 +42,7 @@ export function Topbar() {
         {controls?.service && (
           <ServiceSelect value={scope.service} onChange={(service) => setScope({ service })} />
         )}
-        {controls?.range && (
-          <Segmented
-            label="Time range"
-            value={scope.range}
-            options={RANGES}
-            onChange={(range) => setScope({ range })}
-            className="shrink-0 max-sm:[&_button]:px-1.5!"
-          />
-        )}
+        {controls?.range && <RangePicker />}
       </div>
     </div>
   )

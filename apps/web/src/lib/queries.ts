@@ -6,6 +6,7 @@ import type {
   RequestFilter,
   SamplingPolicy,
 } from '@vitthas/contracts'
+import { refreshMs } from '@vitthas/core/time-range'
 import { type RequestsSearch, RequestsSearchSchema, type Scope } from '~/lib/search'
 import { api } from './api'
 
@@ -17,6 +18,9 @@ const keepWithin = (owner: string) => ({
 
 /** Keeps only fields with a value, so the same filter always gives the same key */
 const filterOf = ({ q, status, route }: RequestFilter): RequestFilter => ({ q, status, route })
+
+/** Data of a live range is read again while its page is open. A fixed range always shows the same period. */
+export const keepUp = (range: Range) => ({ refetchInterval: refreshMs(range) })
 
 /** Same interval as the worker evaluates rules */
 const ALERTS_REFRESH_MS = 30_000
@@ -43,6 +47,7 @@ export const queries = {
     queryOptions({
       queryKey: ['project-summaries', organization, range],
       queryFn: () => api.projectSummaries(organization, range),
+      ...keepUp(range),
       ...keepWithin(organization),
     }),
 
@@ -56,42 +61,49 @@ export const queries = {
     queryOptions({
       queryKey: ['overview', scope.project, scope],
       queryFn: () => api.overview(scope),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
   serviceMap: ({ project, range }: Pick<Scope, 'project' | 'range'>) =>
     queryOptions({
       queryKey: ['service-map', project, range],
       queryFn: () => api.serviceMap(project, range),
+      ...keepUp(range),
       ...keepWithin(project),
     }),
   insights: (scope: Scope) =>
     queryOptions({
       queryKey: ['insights', scope.project, scope],
       queryFn: () => api.insights(scope),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
   timeline: (scope: Scope, filter: RequestFilter = {}) =>
     queryOptions({
       queryKey: ['timeline', scope.project, scope, filterOf(filter)],
       queryFn: () => api.timeline(scope, filterOf(filter)),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
   points: (scope: Scope, filter: RequestFilter = {}) =>
     queryOptions({
       queryKey: ['points', scope.project, scope, filterOf(filter)],
       queryFn: () => api.points(scope, filterOf(filter)),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
   routes: (scope: Scope) =>
     queryOptions({
       queryKey: ['routes', scope.project, scope],
       queryFn: () => api.routes(scope),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
   route: (project: string, id: string, range: Range) =>
     queryOptions({
       queryKey: ['route', project, id, range],
       queryFn: () => api.route(project, id, range),
+      ...keepUp(range),
       ...keepWithin(project),
     }),
   requests: (scope: Scope, params: RequestsSearch) => {
@@ -100,6 +112,7 @@ export const queries = {
     return queryOptions({
       queryKey: ['requests', scope.project, scope, search],
       queryFn: () => api.requests(scope, search),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     })
   },
@@ -183,6 +196,13 @@ export const queries = {
       queryKey: ['sampling-preview', project, policy],
       queryFn: () => api.previewSampling(project, policy),
       ...keepWithin(project),
+    }),
+
+  assistants: () => queryOptions({ queryKey: ['assistants'], queryFn: api.assistants }),
+  assistantRequest: (request: string) =>
+    queryOptions({
+      queryKey: ['assistant-request', request],
+      queryFn: () => api.assistantRequest(request),
     }),
 
   emailSettings: () => queryOptions({ queryKey: ['email-settings'], queryFn: api.emailSettings }),

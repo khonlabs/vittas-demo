@@ -1,11 +1,11 @@
 import { type ClickHouse, epochMs, rawAs, selectErrorGroups } from '@vitthas/clickhouse'
 import type { ErrorDetail, ErrorGroup, IssueStatus, TraceSummary } from '@vitthas/contracts'
-import { groupingOf, routeLabel } from '@vitthas/core'
+import { groupingOf, routeLabel, type TimeBuckets, windowOf } from '@vitthas/core'
 import { type Database, listDeployments, schema } from '@vitthas/postgres'
 import { isLayer } from '@vitthas/semantics'
 import { and, eq, inArray, ne } from 'drizzle-orm'
 import { SUMMARY, toSummary } from './requests'
-import { slotOf, type TimeBuckets, windowOf } from './window'
+import { slotOf } from './window'
 
 const { issue } = schema
 

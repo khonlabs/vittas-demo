@@ -170,6 +170,7 @@ test('the overview shows only what is still bad in the period and not resolved y
     { deploy: { id: deployId }, route: { routeId, verdict: 'slower' }, sampleTraceId: span.traceId },
   ])
   expect(await insights({ service: 'other' })).toEqual([])
+  expect(await insights({ range: `${NOW - 300 * MINUTE}-${NOW - 90 * MINUTE}` })).toEqual([])
 
   const { data: summaries } = await treaty(app, { headers: { cookie } })
     .api.organizations({ organization })

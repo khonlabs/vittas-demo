@@ -28,6 +28,17 @@ Everything else works without it. To let AI explain the cause of an issue, an ow
 - **A model you run yourself**: if Ollama runs on the same machine, use the address `http://host.docker.internal:11434/v1`. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0` and block port 11434 from the internet.
 - Existing explanations stay readable after you disconnect the provider.
 
+## AI assistants
+
+Each person connects their own assistant at **Settings > AI assistants**, which shows the address and the steps. The address comes from `PUBLIC_URL`.
+
+- With `https://` in `PUBLIC_URL`, every assistant can connect. Claude, ChatGPT, Grok and Gemini call it from the internet, so a firewall or a VPN in front of it keeps them out.
+- Without `PUBLIC_URL`, only assistants on the machine that runs Vitthas can connect, at `http://localhost:4319/mcp`.
+- With `http://` and another address, it is off, because the standard demands HTTPS.
+- After `PUBLIC_URL` changes, everyone connects their assistants again. After `VITTHAS_SECRET` changes, they stay connected.
+
+The proxy has to send `/mcp`, `/.well-known` and `/api` to `web` as well. It does when the whole domain goes there.
+
 ## HTTPS with another proxy
 
 The README sets up Caddy, and hosting panels. Any other reverse proxy works if it does this:
@@ -131,4 +142,5 @@ The README has the problems of a first installation. These come up later. `docke
 - An alert does not arrive: the alerts page shows the reason under the target of the rule. If it says the rule cannot be evaluated yet, there were too few requests in that window. A target or mail server on the same machine needs `host.docker.internal` instead of `localhost`.
 - `ingest` warns that it cannot write to ClickHouse: the data is still in memory and will be written when ClickHouse returns. Do not restart `ingest` in the meantime.
 - `ingest` warns that it is full: ClickHouse was down for long or cannot keep up. Apps get a 503 and retry by themselves. If this happens often while the database is healthy, raise `INGEST_MEMORY_MB`.
+- An AI assistant can't connect: open `https://your-domain/.well-known/oauth-protected-resource/mcp` from outside of your network. It has to answer with JSON whose `resource` is exactly the address you entered. A login page of the proxy, such as Cloudflare Access, also keeps assistants out.
 - An AI explanation stays at reading the evidence: check `docker compose logs worker`. A model on a CPU takes minutes per issue, and the limit is 10 minutes.

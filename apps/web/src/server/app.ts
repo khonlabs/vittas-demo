@@ -6,6 +6,7 @@ import { ForeignOriginError } from './errors'
 import { account } from './modules/account'
 import { aiSettings } from './modules/ai-settings'
 import { alerts } from './modules/alerts'
+import { assistants } from './modules/assistants'
 import { connection } from './modules/connection'
 import { deploys } from './modules/deploys'
 import { emailSettings } from './modules/email-settings'
@@ -51,5 +52,6 @@ export const createApp = (context: Context) =>
     .use(issues(context))
     .use(alerts(context))
     .use(emailSettings(context))
+    .use(assistants(context))
 
 export type App = ReturnType<typeof createApp>

@@ -2,12 +2,13 @@
 
 Find out why your backend broke. Vitthas receives OpenTelemetry traces and shows which step of your framework took the time, which errors keep coming back, and which deploy made things worse. You host it yourself, so your data stays on your machine.
 
-![The overview says that POST /orders fails 16% of requests and GET /orders is 6.2 times slower since the last deploy. Below it, a map shows which service calls which and where the issues are](docs/images/overview.png)
+![The overview says that POST /orders fails 16% of requests and GET /orders is 5.4 times slower since the last deploy. Below it, a map shows which service calls which and where the issues are](docs/images/overview.png)
 
 - **Every step has a name from your code**: middleware, guards, pipes, handlers, services, queries and calls to other services
 - **Problems are found for you** and tied to the deploy that started them: new errors, slower routes, repeated queries
 - **Alerts** go to Slack, Discord, Google Chat, your own webhook or email
 - **AI can explain an issue** if you connect a provider or your own model. Every claim links to its evidence
+- **Claude, ChatGPT and other assistants** can read your traces and issues after you sign in and allow it. They can't change anything
 
 > This is a demo in development. The [plan](docs/wiki/plan.md) lists what works today and what is left.
 
@@ -49,6 +50,12 @@ Call your API once, and the page opens your first trace.
 ![A trace of a failed request, with every middleware, guard, pipe and service on a timeline and the line of code that threw the error](docs/images/trace.png)
 
 If your app runs in Docker on the same machine, `localhost` means its own container. Use `host.docker.internal` in the address, and on Linux also add `extra_hosts: ["host.docker.internal:host-gateway"]` to your app's service.
+
+## Connect an AI assistant
+
+Open **Settings > AI assistants**, copy the address into Claude, ChatGPT, Grok, Gemini, Claude Code, Codex or any other app that supports MCP, then sign in and allow it. It sees what you can see, and you can disconnect it at any time.
+
+Assistants on the web need [your own domain with HTTPS](#use-your-own-domain-with-https). Assistants on the machine that runs Vitthas, such as Claude Code, work right away.
 
 ## Change a setting
 

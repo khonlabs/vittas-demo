@@ -9,7 +9,7 @@ import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { TraceTable } from '~/components/trace-table'
 import { Button } from '~/components/ui/button'
 import { CloseIcon, NoMatchIcon } from '~/icons'
-import { count, int, ms, time } from '~/lib/format'
+import { count, int, ms, span } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import type { RequestsSearch } from '~/lib/search'
@@ -23,11 +23,11 @@ const regionOf = ({ from, to, min, max }: RequestsSearch): Region | undefined =>
   from === undefined || to === undefined ? undefined : { from, to, min, max }
 
 function describeRegion({ from, to, min, max }: Region) {
-  const span = `${time(from)}–${time(to)}`
-  if (min !== undefined && max !== undefined) return `${span}, ${ms(min)} to ${ms(max)}`
-  if (min !== undefined) return `${span}, slower than ${ms(min)}`
-  if (max !== undefined) return `${span}, faster than ${ms(max)}`
-  return span
+  const period = span(from, to)
+  if (min !== undefined && max !== undefined) return `${period}, ${ms(min)} to ${ms(max)}`
+  if (min !== undefined) return `${period}, slower than ${ms(min)}`
+  if (max !== undefined) return `${period}, faster than ${ms(max)}`
+  return period
 }
 
 export function RequestsPage() {

@@ -1,6 +1,7 @@
 import {
   AccountIcon,
   AiIcon,
+  AssistantIcon,
   EmailIcon,
   type Icon,
   MembersIcon,
@@ -13,6 +14,7 @@ type SettingsTarget =
   | '/settings/organization'
   | '/settings/members'
   | '/settings/account'
+  | '/settings/assistants'
   | '/settings/email'
   | '/settings/ai'
 
@@ -34,6 +36,7 @@ const SECTIONS: SettingsSection[] = [
   { to: '/settings/members', label: 'Members', Icon: MembersIcon },
   { to: '/settings/ai', label: 'AI', Icon: AiIcon, only: 'admin' },
   { to: '/settings/account', label: 'My account', Icon: AccountIcon },
+  { to: '/settings/assistants', label: 'AI assistants', Icon: AssistantIcon },
   { to: '/settings/email', label: 'Email', Icon: EmailIcon, only: 'operator' },
 ]
 

@@ -102,6 +102,12 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - It only checks the origin on its own routes, and turns the check off when `NODE_ENV=test`. The whole API uses `apps/web/src/server/origin.ts` instead
 - Never set `allowedHosts: ['*']`, because it lets anyone fake the host
 - Changing the secret ends every session. Our invite links are signed with the same one, so they stop working too
+- The OAuth plugins add a signed query to the address of the sign-in and consent pages. TanStack Router writes a query again in its own way, which breaks the signature, so pages get the whole query as one value
+- A client only gets a refresh token when it asks for `offline_access`. The standard tells MCP servers not to name that scope, so many clients never ask. `stayConnected` in `mcp/oauth.ts` adds it
+- The signing keys of the JWT plugin are encrypted with the secret. After the secret changes, every token request fails, because the plugin still picks the old key. `usableKeys` in `mcp/oauth.ts` leaves it out
+- `requireMcpAuth` only accepts the type of an instance with `verification.storeInDatabase: true`. Without secondary storage the option changes nothing
+- An OAuth error that a client caused, such as an expired token, is logged as an error with an empty message
+- By default every signed-in user can create and edit OAuth clients. `clientPrivileges: () => false` closes that
 
 ## Drizzle v1 RC
 
@@ -121,6 +127,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 - hypequery logs every query by default. We turn that off in `packages/clickhouse`
 - It can't insert in batches, so the writer uses `@clickhouse/client` directly
+- `orderBy` only takes the name of a column. To sort by an expression, select it with `rawAs` under a name and sort by that name
 - Times in a query have to go through `instant(ms)`, or the type doesn't match `DateTime64`
 - Nested SQL is written with `compiled` and `param` from `packages/clickhouse`. hypequery's `rawQuery` is deprecated
 - ClickHouse 26 turns `async_insert` on by default. We batch ourselves, so the write command turns it off

@@ -1,20 +1,21 @@
 import type { ClickHouse, CountedProject } from '@vitthas/clickhouse'
 import type { Insight } from '@vitthas/contracts'
+import type { Window } from '@vitthas/core'
 import { type Database, listDeployments } from '@vitthas/postgres'
 import { EmptyFilter } from 'drizzle-orm'
 import { routesAfter } from './deploys'
 
 type Stores = { clickhouse: ClickHouse; postgres: Database }
-type Selection = { from: number; service?: string }
+type Selection = Window & { service?: string }
 
 /**
- * Routes that are still worse than before a deploy in the current range, and that nobody has marked as resolved.
+ * Routes that are still worse than before a deploy in the selected range, and that nobody has marked as resolved.
  * The worker decides what is an issue. The numbers are compared live so they match the deploy page.
  */
 export async function insightsOf(
   stores: Stores,
   project: CountedProject,
-  { from, service }: Selection,
+  { from, to, service }: Selection,
 ): Promise<Insight[]> {
   const issues = await stores.postgres.query.issue.findMany({
     columns: { suspectDeploymentId: true, routeId: true, evidence: true },
@@ -24,6 +25,7 @@ export async function insightsOf(
       kind: { in: ['latency_regression', 'error_rate_regression'] },
       status: 'open',
       lastSeenAt: { gte: new Date(from) },
+      firstSeenAt: { lt: new Date(to) },
     },
   })
   const deploys = await listDeployments(stores.postgres, project.id, {
