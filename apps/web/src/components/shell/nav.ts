@@ -11,11 +11,13 @@ import {
   RequestsIcon,
   RoutesIcon,
   SettingsIcon,
+  UsageIcon,
 } from '~/icons'
 
 type NavTarget =
   | '/'
   | '/projects'
+  | '/usage'
   | '/issues'
   | '/requests'
   | '/routes'
@@ -53,8 +55,17 @@ const PROJECT_NAV: NavItem[] = [
 /** For pages about the whole organization, and all there is while it has no projects. */
 const ORGANIZATION_NAV: NavItem[] = [
   { to: '/projects', label: 'Projects', Icon: ProjectsIcon, pinned: true },
+  { to: '/usage', label: 'Usage', Icon: UsageIcon, pinned: true },
   { to: '/settings/organization', label: 'Settings', Icon: SettingsIcon, pinned: true, setup: true },
 ]
 
+const visibleTo = (canEdit: boolean) => (item: NavItem) => canEdit || !item.adminOnly
+
 export const navFor = (project: Project | undefined, canEdit: boolean) =>
-  (project ? PROJECT_NAV : ORGANIZATION_NAV).filter(({ adminOnly }) => canEdit || !adminOnly)
+  (project ? PROJECT_NAV : ORGANIZATION_NAV).filter(visibleTo(canEdit))
+
+/** What the search opens: the menu of this page, and the pages of the organization that it leaves out. */
+export const searchableNav = (project: Project | undefined, canEdit: boolean) =>
+  (project ? [...PROJECT_NAV, ...ORGANIZATION_NAV.filter(({ setup }) => !setup)] : ORGANIZATION_NAV).filter(
+    visibleTo(canEdit),
+  )

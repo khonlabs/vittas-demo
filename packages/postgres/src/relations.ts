@@ -15,6 +15,7 @@ export const relations = defineRelations(schema, (r) => ({
     }),
     projects: r.many.project({ from: r.organization.id, to: r.project.organizationId }),
     invitations: r.many.invitation({ from: r.organization.id, to: r.invitation.organizationId }),
+    usageLimit: r.one.usageLimit({ from: r.organization.id, to: r.usageLimit.organizationId }),
   },
   organizationMember: {
     organization: r.one.organization({
@@ -75,6 +76,21 @@ export const relations = defineRelations(schema, (r) => ({
     incident: r.one.alertIncident({
       from: r.notificationDelivery.incidentId,
       to: r.alertIncident.id,
+      optional: false,
+    }),
+  },
+  usageLimit: {
+    organization: r.one.organization({
+      from: r.usageLimit.organizationId,
+      to: r.organization.id,
+      optional: false,
+    }),
+    notices: r.many.usageNotice({ from: r.usageLimit.organizationId, to: r.usageNotice.organizationId }),
+  },
+  usageNotice: {
+    limit: r.one.usageLimit({
+      from: r.usageNotice.organizationId,
+      to: r.usageLimit.organizationId,
       optional: false,
     }),
   },

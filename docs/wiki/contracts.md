@@ -19,6 +19,8 @@ The parts can be built at the same time because they only talk through the contr
 | `Detector` | `apps/worker/src/detect/finding.ts` | `apps/worker/src/detect` | `detect-issues` |
 | `measureAlert` and `incidentsOf`, the value and the incidents of a rule | `packages/alerts/src/measure.ts`, `packages/core/src/alert.ts` | `packages/alerts`, `packages/core` | `web` to look back, `worker` to send alerts |
 | Alert messages, `AlertNoticeSchema` and `AlertWebhookSchema` | `packages/contracts/src/alert.ts` | `worker` | The `notification_delivery` table, the user's webhook |
+| What was stored, `usage_1d` and `usageByDay` | `packages/clickhouse/migrations/0004_usage.sql`, `packages/clickhouse/src/usage.ts` | A view for each telemetry table. See [Usage](usage.md#add-a-kind) | `web`, `worker` |
+| Messages about a monthly limit, `UsageNoticeSchema` and `UsageWebhookSchema` | `packages/contracts/src/usage.ts` | `worker` | The `usage_notice` table, the user's webhook |
 | `listDeployments` | `packages/postgres/src/deployments.ts` | `packages/postgres` | `web`, `worker` |
 | Evidence of an issue, `EvidenceSchema` | `packages/contracts/src/issue.ts` | Detectors | Pages, AI |
 | The guards `user`, `operator`, `organization`, `project` | `apps/web/src/server/guards.ts` | `apps/web/src/server/guards.ts` | Every module of the API |

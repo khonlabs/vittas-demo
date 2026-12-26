@@ -182,6 +182,28 @@ erDiagram
     timestamptz sent_at
     timestamptz created_at
   }
+  usage_limit {
+    uuid organization_id PK, FK
+    bigint limit_bytes
+    integer_array percents
+    alert_channel channel
+    text target
+    timestamptz updated_at
+  }
+  usage_notice {
+    uuid id PK
+    uuid organization_id FK
+    text month
+    bigint limit_bytes
+    integer percent
+    jsonb notice
+    delivery_status status
+    integer attempts
+    timestamptz next_attempt_at
+    text last_error
+    timestamptz sent_at
+    timestamptz created_at
+  }
   setting {
     uuid organization_id FK
     text key
@@ -203,6 +225,8 @@ erDiagram
   organization ||--o{ invitation : has
   organization ||--o{ project : owns
   organization |o--o{ setting : has
+  organization ||--o| usage_limit : sets
+  usage_limit ||--o{ usage_notice : sends
   project ||--o{ api_key : has
   project ||--|| sampling_policy : has
   project ||--o{ deployment : has
@@ -223,8 +247,9 @@ Rules the diagram cannot show
 - `issue` is unique on `(project_id, fingerprint)`.
 - An alert rule has at most one open `alert_incident` (a partial unique index where `ended_at IS NULL`).
 - `notification_delivery.notice` has the facts of the moment. Every retry sends the same message, even after the rule or the project was renamed.
+- `usage_notice` is unique on `(organization_id, month, limit_bytes, percent)`, so each share of a limit is told once a month, and a changed limit starts over.
 - `setting` is unique on `(organization_id, key)`, where two `NULL`s count as equal. `organization_id` is `NULL` for a setting of the whole instance, such as email, and set for a setting of one organization, such as its AI key. Every value is encrypted before it is saved.
-- Deleting an organization deletes its projects and settings. Deleting a project deletes everything under it. A background job deletes the telemetry in ClickHouse. Deleting a user sets `created_by` and `resolved_by` to `NULL`.
+- Deleting an organization deletes its projects, settings and monthly limit. Deleting a project deletes everything under it. A background job deletes the telemetry in ClickHouse. Deleting a user sets `created_by` and `resolved_by` to `NULL`.
 
 ### AI assistants
 
@@ -393,6 +418,9 @@ erDiagram
     Bool failed
     String status_message
     Map attributes
+    String route_id
+    String method
+    String route
   }
   requests {
     UUID project_id
@@ -468,11 +496,25 @@ erDiagram
     DateTime64 first_seen
     DateTime64 last_seen
   }
+  usage_1d {
+    UUID project_id
+    Date day
+    String kind
+    String service
+    String route_id
+    String method
+    String route
+    UInt64 records
+    UInt64 bytes
+  }
   requests ||--o{ spans : trace_id
   requests ||--o{ exceptions : trace_id
   exceptions }o--|| error_groups : rolls_up
   requests }o--|| request_stats_1m : rolls_up
   requests }o--|| service_versions : rolls_up
+  requests }o--|| usage_1d : adds_to
+  spans }o--|| usage_1d : adds_to
+  exceptions }o--|| usage_1d : adds_to
 ```
 
 | Table | One row is | Stored | Ordered by | Default retention |
@@ -483,5 +525,6 @@ erDiagram
 | `error_groups` | One group of errors, with the details of the first and the latest one | Materialized view of `exceptions` | `project_id, fingerprint` | 90 days after the latest one |
 | `request_stats_1m` | One minute of one route in one version | Materialized view of `requests` | `project_id, route_id, minute` | 90 days |
 | `service_versions` | One version of a service | Materialized view of `requests` | `project_id, service, environment, service_version` | Never deleted |
+| `usage_1d` | What one route of one service stored on one day, for each kind of data | Materialized views of `requests`, `spans` and `exceptions` | `project_id, day, kind, service, route_id, method, route` | Never deleted |
 
 `layers` is the time of everything under the request, including the services it calls. `service_layers` only counts work inside its own service. Time is in milliseconds everywhere, from the database to the screen.

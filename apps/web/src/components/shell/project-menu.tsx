@@ -12,7 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '~/components/ui/sidebar'
-import { ChevronsIcon, InviteIcon, OrganizationIcon, PlusIcon, ProjectsIcon } from '~/icons'
+import { ChevronsIcon, InviteIcon, OrganizationIcon, PlusIcon, ProjectsIcon, UsageIcon } from '~/icons'
 import { count } from '~/lib/format'
 import { frameworksOf } from '~/lib/frameworks'
 import { queries } from '~/lib/queries'
@@ -86,6 +86,9 @@ export function ProjectMenu() {
             </DropdownMenuRadioGroup>
             <DropdownMenuItem className="h-9" render={<Link to="/projects" onClick={close} />}>
               <ProjectsIcon /> All projects
+            </DropdownMenuItem>
+            <DropdownMenuItem className="h-9" render={<Link to="/usage" onClick={close} />}>
+              <UsageIcon /> Usage
             </DropdownMenuItem>
             {canEdit && (
               <>

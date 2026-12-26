@@ -171,6 +171,11 @@ export const OrganizationIcon = draw({
   solid: 'M2 1h7.5v14H7v-3H4.5v3H2zM4 3.5V5h1.25V3.5zM6.25 3.5V5H7.5V3.5zM4 7v1.5h1.25V7zM6.25 7v1.5H7.5V7z',
   tone: 'M10.5 6H14v9h-3.5z',
 })
+/** Months that fill up. */
+export const UsageIcon = draw({
+  solid: 'M1 10h4v5H1zM6 7h4v8H6zM11 4h4v11h-4z',
+  tone: 'M1 1h4v8H1zM6 1h4v5H6zM11 1h4v2h-4z',
+})
 export const EmailIcon = draw({
   line: 'M1.25 2.75h13.5v10.5H1.25zM1.5 3.25L8 8.75l6.5-5.5',
   tone: 'M1.25 2.75h13.5v10.5H1.25z',

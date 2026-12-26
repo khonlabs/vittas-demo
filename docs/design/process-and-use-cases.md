@@ -31,7 +31,7 @@ flowchart TD
 | --- | --- |
 | Operator | The person who installed Vitthas and created the first account. Manages the settings every organization shares and helps people who forgot their password |
 | Owner | Deletes the organization and decides who else owns it. Whoever creates an organization owns it |
-| Admin | Manages an organization: its people, projects, API keys, alert rules, issues and AI key |
+| Admin | Manages an organization: its people, projects, API keys, alert rules, issues, AI key and monthly limit |
 | Member | Anyone in the organization who only needs to look. Reads the data of every project, and changes nothing |
 | Invitee | Someone with an invitation link, with or without an account |
 | App with adapter | Sends traces with the API key of a project |
@@ -72,6 +72,8 @@ flowchart LR
   UC18([UC18 Manage owners or delete the organization])
   UC19([UC19 Connect an AI assistant])
   UC20([UC20 Read issues and traces for a member])
+  UC21([UC21 See the monthly usage])
+  UC22([UC22 Set a monthly limit])
   Operator --> UC1
   Operator --> UC16
   Owner --> UC18
@@ -83,11 +85,12 @@ flowchart LR
   Admin --> UC11
   Admin --> UC12
   Admin --> UC17
+  Admin --> UC22
   Member --> UC6
   Member --> UC7
   Member --> UC8
   Member --> UC14
-  Member --> UC19
+  Member --> UC21
   Invitee --> UC15
   App --> UC5
   CI --> UC13
@@ -121,6 +124,8 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC18 | Manage owners or delete the organization | Owner of the organization | Someone gains or loses the owner role, and one owner always remains. Or the organization is gone with all of its projects |
 | UC19 | Connect an AI assistant | An assistant that supports MCP. On the web it needs an installation with HTTPS that is open to the internet | The assistant is listed in the settings of that member, who can disconnect it at any time |
 | UC20 | Read issues and traces for a member | The member allowed the assistant | Only what that member can open, checked on every request. The assistant changes nothing |
+| UC21 | See the monthly usage | Member of an organization that stored something | How much was stored, of what kind, and by which project, service and route |
+| UC22 | Set a monthly limit | Admin of the organization | A webhook or an email when a chosen share of the limit is reached. Data is still received above it |
 
 ## Status of an issue
 

@@ -74,3 +74,21 @@ export async function storeTrace(
   const [trace] = await storeTraces(clickhouse, projectId, [spans], options)
   return trace!
 }
+
+/** Usage as if it was counted on the given days, which cannot be done by storing traces. Without a route it belongs to no request. */
+export const storeUsage = (
+  { client }: ClickHouse,
+  projectId: string,
+  rows: { day: string; bytes: number; route_id?: string; method?: string; route?: string }[],
+) =>
+  client.insert({
+    table: 'usage_1d',
+    values: rows.map((row) => ({
+      project_id: projectId,
+      kind: 'span',
+      service: 'shop',
+      records: 1,
+      ...row,
+    })),
+    format: 'JSONEachRow',
+  })

@@ -7,6 +7,7 @@ const TABLES = [
   'exceptions',
   'request_stats_1m',
   'error_groups',
+  'usage_1d',
   'service_versions',
 ] as const
 

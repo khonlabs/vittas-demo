@@ -3,7 +3,7 @@ import { ms } from '@vitthas/core/format'
 import { isLive, windowOf } from '@vitthas/core/time-range'
 import { viewerClock } from './time-zone'
 
-export { count, int, minutes, ms, percent } from '@vitthas/core/format'
+export { bytes, count, int, minutes, ms, percent } from '@vitthas/core/format'
 
 export const time = (ts: number) => viewerClock().time(ts)
 export const day = (ts: number) => viewerClock().day(ts)

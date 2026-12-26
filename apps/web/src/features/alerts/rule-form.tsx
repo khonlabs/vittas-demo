@@ -13,15 +13,15 @@ import {
   AlertTargetSchema,
 } from '@vitthas/contracts'
 import { ALERT_METRIC_LABELS } from '@vitthas/core/alert'
-import { type ReactNode, useId } from 'react'
-import { useAppForm, validateOnSubmit } from '~/components/form'
-import { TextLink } from '~/components/page'
+import { useId } from 'react'
+import { EmailMissing } from '~/components/email-missing'
+import { Choice, useAppForm, validateOnSubmit } from '~/components/form'
 import { RouteSelect } from '~/components/route-select'
 import { Segmented } from '~/components/segmented'
 import { SendTest } from '~/components/send-test'
 import { Stale } from '~/components/states'
 import { Button } from '~/components/ui/button'
-import { Field, FieldLabel, FieldTitle } from '~/components/ui/field'
+import { Field, FieldLabel } from '~/components/ui/field'
 import { SheetFooter } from '~/components/ui/sheet'
 import { useDebounced } from '~/hooks/use-debounced'
 import { ALERT_CHANNELS } from '~/lib/alert-channels'
@@ -29,7 +29,6 @@ import { api } from '~/lib/api'
 import { minutes } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useProject, useScope } from '~/lib/scope'
-import { useCurrentUser } from '~/lib/session'
 import { RuleChart } from './rule-chart'
 import { useSaveAlert } from './use-alert-mutations'
 
@@ -215,29 +214,5 @@ function Preview({ values }: { values: AlertCondition }) {
         )}
       </div>
     </div>
-  )
-}
-
-function EmailMissing() {
-  const { isOperator } = useCurrentUser()
-  return (
-    <p className="bg-muted px-4 py-3 text-sm">
-      Vitthas can't send email yet.{' '}
-      {isOperator ? (
-        <TextLink to="/settings/email">Set up email</TextLink>
-      ) : (
-        'Ask the person who installed Vitthas to set up email first.'
-      )}
-    </p>
-  )
-}
-
-/** A field picked with buttons. The group's name is already in Segmented. */
-function Choice({ label, children }: { label: string; children: ReactNode }) {
-  return (
-    <Field className="gap-1.5">
-      <FieldTitle aria-hidden>{label}</FieldTitle>
-      {children}
-    </Field>
   )
 }

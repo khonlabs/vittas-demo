@@ -19,6 +19,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Evaluation](evaluation.md): SDK overhead, what one receiver can take, detection on real apps, and the study against logs
 - [Issue detection](detection.md): comparing before and after a deploy, the threshold of each detector, and measured accuracy
 - [Alerts](alerts.md): rule thresholds, trying a rule on past data, retries, and webhook formats
+- [Usage](usage.md): what counts as stored data, the estimate for the month, the monthly limit, and how to add a kind
 - [AI explanations](explanations.md): what is sent to the AI, how we check that nothing is made up, and measured accuracy
 - [AI assistants](assistants.md): the MCP server, how Claude, ChatGPT and others connect, and how to add a tool
 - [Framework adapters](adapters.md): shared attributes, the Elysia, NestJS and Hono SDKs, and how to add a framework
@@ -60,6 +61,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0027 Members only look, admins manage](decisions/0027-members-only-look.md)
 - [0028 Read every time range from `requests`](decisions/0028-read-every-range-from-requests.md)
 - [0029 AI assistants connect with OAuth and only read](decisions/0029-ai-assistants-connect-with-oauth.md)
+- [0030 Count usage when it arrives, before compression](decisions/0030-count-usage-when-it-arrives.md)
 
 ## History and sources
 

@@ -20,7 +20,7 @@ import { KINDS } from '~/lib/issue-kinds'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useOrganizations, useProjectIfAny, useProjects, useSwitchProject } from '~/lib/scope'
 import { useUi } from '~/stores/ui'
-import { navFor } from './nav'
+import { searchableNav } from './nav'
 import { THEMES } from './themes'
 
 const TRACE_ID = /^[0-9a-f]{32}$/i
@@ -114,7 +114,7 @@ function Palette({ close }: { close: () => void }) {
           <CommandEmpty>Nothing matches “{query}”</CommandEmpty>
         )}
         <CommandGroup heading="Go to">
-          {navFor(project, canEdit).map(({ to, label, Icon }) => (
+          {searchableNav(project, canEdit).map(({ to, label, Icon }) => (
             <CommandItem key={to} value={`${label} ${to}`} onSelect={run(() => navigate({ to }))}>
               <Icon /> {label}
             </CommandItem>

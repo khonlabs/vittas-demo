@@ -25,6 +25,7 @@ import type {
   SaveAiSettingInput,
   SetupInput,
   SignInInput,
+  UsageLimit,
 } from '@vitthas/contracts'
 import { app } from '~/server'
 import type { App } from '~/server/app'
@@ -220,4 +221,14 @@ export const api = {
   saveAiSetting: (organization: string, input: SaveAiSettingInput) =>
     read(client().organizations({ organization }).ai.put(input)),
   removeAiSetting: (organization: string) => read(client().organizations({ organization }).ai.delete()),
+
+  usage: (organization: string, month: string | undefined) =>
+    read(client().organizations({ organization }).usage.get({ query: { month } })),
+  usageLimit: (organization: string) => read(client().organizations({ organization }).usage.limit.get()),
+  saveUsageLimit: (organization: string, limit: UsageLimit) =>
+    read(client().organizations({ organization }).usage.limit.put(limit)),
+  removeUsageLimit: (organization: string) =>
+    read(client().organizations({ organization }).usage.limit.delete()),
+  testUsageLimit: (organization: string, target: AlertTarget) =>
+    read(client().organizations({ organization }).usage.limit.test.post(target)),
 }

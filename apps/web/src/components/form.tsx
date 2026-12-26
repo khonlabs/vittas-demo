@@ -2,7 +2,7 @@ import { createFormHook, createFormHookContexts, revalidateLogic } from '@tansta
 import { cn } from 'cn'
 import { type ComponentProps, type FormEvent, type ReactNode, useId } from 'react'
 import { Button } from '~/components/ui/button'
-import { Field, FieldDescription, FieldError, FieldLabel } from '~/components/ui/field'
+import { Field, FieldDescription, FieldError, FieldLabel, FieldTitle } from '~/components/ui/field'
 import { Input } from '~/components/ui/input'
 import { InputGroup, InputGroupAddon, InputGroupInput, InputGroupText } from '~/components/ui/input-group'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
@@ -55,9 +55,17 @@ function TextField({ label, hint, ...props }: FrameProps & InputProps) {
   )
 }
 
+type NumberFieldProps = FrameProps &
+  InputProps & {
+    unit?: string
+    /** For a value kept as a whole number of something smaller, such as bytes for a field in GB: how many there are in one `unit` */
+    perUnit?: number
+  }
+
 /** An empty field is NaN, which the schema rejects. */
-function NumberField({ label, hint, unit, ...props }: FrameProps & InputProps & { unit?: string }) {
+function NumberField({ label, hint, unit, perUnit, ...props }: NumberFieldProps) {
   const field = useFieldContext<number>()
+  const typed = perUnit ? field.state.value / perUnit : field.state.value
   return (
     <FieldFrame label={label} hint={hint}>
       {(control) => (
@@ -67,8 +75,10 @@ function NumberField({ label, hint, unit, ...props }: FrameProps & InputProps & 
             {...props}
             {...control}
             type="number"
-            value={Number.isNaN(field.state.value) ? '' : field.state.value}
-            onChange={(event) => field.handleChange(event.target.valueAsNumber)}
+            value={Number.isNaN(typed) ? '' : typed}
+            onChange={({ target: { valueAsNumber } }) =>
+              field.handleChange(perUnit ? Math.round(valueAsNumber * perUnit) : valueAsNumber)
+            }
           />
           {unit && (
             <InputGroupAddon align="inline-end">
@@ -78,6 +88,17 @@ function NumberField({ label, hint, unit, ...props }: FrameProps & InputProps & 
         </InputGroup>
       )}
     </FieldFrame>
+  )
+}
+
+/** A field picked with buttons, such as `Segmented`, which has the name of the group already. */
+export function Choice({ label, error, children }: { label: string; error?: string; children: ReactNode }) {
+  return (
+    <Field className="gap-1.5">
+      <FieldTitle aria-hidden>{label}</FieldTitle>
+      {children}
+      {error && <FieldError>{error}</FieldError>}
+    </Field>
   )
 }
 

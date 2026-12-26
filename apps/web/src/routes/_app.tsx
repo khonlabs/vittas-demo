@@ -21,7 +21,7 @@ declare module '@tanstack/react-router' {
 }
 
 /** Organization pages open even without a project, so people can be invited first. */
-const OPENS_WITHOUT_PROJECT = /^\/(projects|settings(?!\/project))(\/|$)/
+const OPENS_WITHOUT_PROJECT = /^\/(projects|usage|settings(?!\/project))(\/|$)/
 
 /** Every page that needs a sign-in, whether it shows one project's data or manages its organization. */
 export const Route = createFileRoute('/_app')({

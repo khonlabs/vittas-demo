@@ -74,7 +74,17 @@ export const alertIncident = snakeCase.table(
 export const notificationEvent = pgEnum('notification_event', AlertEventSchema.enum)
 export const deliveryStatus = pgEnum('delivery_status', DeliveryStatusSchema.enum)
 
-/** The delivery queue. Saved with the incident in one transaction, so nothing is lost when the process stops halfway. */
+/** How far a message got. The table of every message that has to arrive has these columns. */
+export const delivery = () => ({
+  status: deliveryStatus().notNull().default('pending'),
+  attempts: integer().notNull().default(0),
+  /** While sending, this is when the current sender counts as gone */
+  nextAttemptAt: time().notNull().defaultNow(),
+  lastError: text(),
+  sentAt: time(),
+})
+
+/** The delivery queue of alerts. Saved with the incident in one transaction, so nothing is lost when the process stops halfway. */
 export const notificationDelivery = snakeCase.table(
   'notification_delivery',
   {
@@ -85,12 +95,7 @@ export const notificationDelivery = snakeCase.table(
     event: notificationEvent().notNull(),
     /** The content is stored when it happens, so the same id always means the same message */
     notice: jsonb().$type<AlertNotice>().notNull(),
-    status: deliveryStatus().notNull().default('pending'),
-    attempts: integer().notNull().default(0),
-    /** While sending, this is when the current sender counts as gone */
-    nextAttemptAt: time().notNull().defaultNow(),
-    lastError: text(),
-    sentAt: time(),
+    ...delivery(),
     createdAt: createdAt(),
   },
   (table) => [index().on(table.incidentId), index().on(table.status, table.nextAttemptAt)],

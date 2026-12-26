@@ -25,6 +25,9 @@ export const keepUp = (range: Range) => ({ refetchInterval: refreshMs(range) })
 /** Same interval as the worker evaluates rules */
 const ALERTS_REFRESH_MS = 30_000
 
+/** Same interval as the worker checks the monthly limit */
+const USAGE_REFRESH_MS = 60_000
+
 /** AI takes from a few seconds to several minutes */
 const EXPLANATION_POLL_MS = 2_000
 
@@ -208,4 +211,19 @@ export const queries = {
   emailSettings: () => queryOptions({ queryKey: ['email-settings'], queryFn: api.emailSettings }),
   aiSetting: (organization: string) =>
     queryOptions({ queryKey: ['ai-setting', organization], queryFn: () => api.aiSetting(organization) }),
+
+  usage: (organization: string, month: string | undefined) =>
+    queryOptions({
+      queryKey: ['usage', organization, 'month', month],
+      queryFn: () => api.usage(organization, month),
+      refetchInterval: USAGE_REFRESH_MS,
+      ...keepWithin(organization),
+    }),
+  /** Only for admins */
+  usageLimit: (organization: string) =>
+    queryOptions({
+      queryKey: ['usage', organization, 'limit'],
+      queryFn: () => api.usageLimit(organization),
+      refetchInterval: USAGE_REFRESH_MS,
+    }),
 }
