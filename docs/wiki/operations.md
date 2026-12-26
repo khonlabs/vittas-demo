@@ -64,7 +64,7 @@ Webhooks work right away. Paste a Slack, Discord or Google Chat URL into a rule.
 
 For email, the administrator first picks a provider at **Settings > Email**. **Send a test** sends an email to the administrator, also before saving.
 
-- **Resend, SendGrid, Mailgun, Postmark or Brevo**: an API key, and a sender that is verified there. Mailgun also needs the domain and its region.
+- **Resend, Nightmail, SendGrid, Mailgun, Postmark or Brevo**: an API key, and a sender that is verified there. Mailgun also needs the domain and its region.
 - **SMTP server**: Gmail, Amazon SES or a server of your own.
 - **Another HTTP API**: any service that takes one POST request with JSON for each email.
 

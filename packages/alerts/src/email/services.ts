@@ -27,6 +27,17 @@ export function toResend({ apiKey }: EmailSettingsOf<'resend'>, email: Email): E
   }
 }
 
+/** https://nightmail.dev/docs/operations/sendEmail.md */
+export function toNightmail({ apiKey }: EmailSettingsOf<'nightmail'>, email: Email): EmailRequest {
+  const { id, from, to, subject, text, html } = email
+  const body = { from: addressOf(from), to, subject, text, html }
+  return {
+    url: 'https://nightmail.dev/v1/emails/send',
+    headers: { authorization: `Bearer ${apiKey}`, 'idempotency-key': retryKey(id, body) },
+    body,
+  }
+}
+
 /** https://www.twilio.com/docs/sendgrid/api-reference/mail-send/mail-send */
 export function toSendGrid({ apiKey }: EmailSettingsOf<'sendgrid'>, email: Email): EmailRequest {
   const { messageId, from, to, subject, text, html } = email

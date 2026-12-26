@@ -35,6 +35,13 @@ export const EMAIL_PROVIDERS: {
     keyPage: 'https://resend.com/api-keys',
     initial: { provider: 'resend', apiKey: '', from: '' },
   },
+  nightmail: {
+    label: 'Nightmail',
+    keyLabel: 'API key',
+    // Its documentation has no address for the page with the keys, only for the dashboard that leads to it
+    keyPage: 'https://nightmail.dev/overview',
+    initial: { provider: 'nightmail', apiKey: '', from: '' },
+  },
   sendgrid: {
     label: 'SendGrid',
     keyLabel: 'API key',

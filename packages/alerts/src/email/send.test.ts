@@ -74,6 +74,17 @@ test('every service gets the email in its own format, with the key where it look
     html: '<p>It is slow</p>',
   })
 
+  const nightmail = await requestFor({ provider: 'nightmail', apiKey, from: FROM })
+  expect(nightmail.url).toBe('https://nightmail.dev/v1/emails/send')
+  expect(nightmail.headers.get('authorization')).toBe('Bearer secret')
+  expect(await nightmail.json()).toEqual({
+    from: `Vitthas <${FROM}>`,
+    to: 'dev@example.com',
+    subject: 'Slow',
+    text: 'It is slow',
+    html: '<p>It is slow</p>',
+  })
+
   const sendgrid = await requestFor({ provider: 'sendgrid', apiKey, from: FROM })
   expect(sendgrid.url).toBe('https://api.sendgrid.com/v3/mail/send')
   expect(sendgrid.headers.get('authorization')).toBe('Bearer secret')
@@ -161,8 +172,10 @@ test('a retry has the same key, so a service sends it once, and a corrected emai
   expect(retry).toBe(first!)
   expect(new Set([first, corrected, another]).size).toBe(3)
 
-  const resend = await requestFor({ provider: 'resend', apiKey: 'secret', from: FROM })
-  expect(resend.headers.get('idempotency-key')).toBeTruthy()
+  for (const provider of ['resend', 'nightmail'] as const) {
+    const request = await requestFor({ provider, apiKey: 'secret', from: FROM })
+    expect(request.headers.get('idempotency-key')).toBeTruthy()
+  }
 })
 
 test('a refused email says why in the words of the service, except when the key is wrong', async () => {
@@ -170,6 +183,7 @@ test('a refused email says why in the words of the service, except when the key 
   const answers = [
     { message: 'The domain is not verified' },
     { Message: 'The domain is not verified' },
+    { error: { message: 'The domain is not verified' } },
     { errors: [{ message: 'The domain is not verified' }] },
   ]
   for (const answer of answers) {

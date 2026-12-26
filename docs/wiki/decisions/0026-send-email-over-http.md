@@ -8,7 +8,7 @@ Alert emails could only go through an SMTP server. Small teams often have an acc
 
 ## Decision
 
-- Resend, SendGrid, Mailgun, Postmark and Brevo are built in. Each one is a function that turns our email into one HTTP request, so there is no library to install or update for any of them.
+- Resend, Nightmail, SendGrid, Mailgun, Postmark and Brevo are built in. Each one is a function that turns our email into one HTTP request, so there is no library to install or update for any of them.
 - Any other service works through a custom request: a POST with the address, headers and JSON body that the administrator fills in. The body holds placeholders such as `{{to}}`. They are filled in after the JSON is parsed, so text from an app can't change its structure.
 - The form offers a body with the field names most services use. An address and a header are not enough on their own, because services name and nest the same fields differently.
 - SMTP stays for everything else, including Gmail, Amazon SES and internal servers.
@@ -25,6 +25,6 @@ Alert emails could only go through an SMTP server. Small teams often have an acc
 
 ## Alternatives
 
-- **The library of each provider** brings types, but also five dependencies that do one POST each.
+- **The library of each provider** brings types, but also six dependencies that do one POST each.
 - **Only SMTP**, which all of these services also offer, needs no code. But people have to find the server, port and username of their service, and it doesn't work where the ports are blocked.
 - **A list of providers with a fallback to the next one** would survive an outage of one service. Alerts are already sent again for two hours, which covers most of them.

@@ -106,6 +106,7 @@ const CustomEmailSettingsSchema = z.object({
  */
 export const EmailSettingsSchema = z.discriminatedUnion('provider', [
   z.object({ provider: z.literal('resend'), apiKey, from }),
+  z.object({ provider: z.literal('nightmail'), apiKey, from }),
   z.object({ provider: z.literal('sendgrid'), apiKey, from }),
   z.object({
     provider: z.literal('mailgun'),

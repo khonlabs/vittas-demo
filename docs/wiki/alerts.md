@@ -61,11 +61,12 @@ The administrator picks one for the whole installation. The reasons are in [ADR 
 | Provider | How a retry stays one email |
 | --- | --- |
 | Resend | `Idempotency-Key`, which Resend remembers for 24 hours |
+| Nightmail | `Idempotency-Key`, which Nightmail remembers for at least 30 days |
 | SendGrid, Mailgun, Postmark, SMTP | `Message-ID` is the ID of the delivery, so the mailbox can show it once. SendGrid and Mailgun don't promise to keep it |
 | Brevo | Not possible, see the [stack notes](stack-notes.md#email-services) |
 | Another HTTP API | `Idempotency-Key`, and `{{id}}` puts the ID of the delivery in the body |
 
-`Idempotency-Key` is a hash of the ID and the body. Resend refuses a key it knows with another body, so a new sender or destination has to give a new key. Otherwise a waiting message could not go out after someone corrects a mistake.
+`Idempotency-Key` is a hash of the ID and the body. Resend and Nightmail refuse a key they know with another body, so a new sender or destination has to give a new key. Otherwise a waiting message could not go out after someone corrects a mistake.
 
 When a service refuses, people see the HTTP status and the reason the service gives, such as a domain that is not verified. For a 401 they only see that the key was rejected, because some services repeat the key in their answer.
 

@@ -1,19 +1,34 @@
 import type { EmailSettings } from '@vitthas/contracts'
 import { DeliveryError, post } from '../post'
 import type { Email } from './email'
-import { type EmailRequest, toBrevo, toCustom, toMailgun, toPostmark, toResend, toSendGrid } from './services'
+import {
+  type EmailRequest,
+  toBrevo,
+  toCustom,
+  toMailgun,
+  toNightmail,
+  toPostmark,
+  toResend,
+  toSendGrid,
+} from './services'
 import { sendBySmtp } from './smtp'
 
 const SENDER = 'Vitthas'
 const REASON_MAX = 300
 
 /** Services put the reason in different places of their answer */
-type Refusal = { message?: unknown; Message?: unknown; errors?: { message?: unknown }[] } | null
+type Refusal = {
+  message?: unknown
+  Message?: unknown
+  error?: { message?: unknown }
+  errors?: { message?: unknown }[]
+} | null
 
 function reasonIn(answer: string) {
   try {
     const refusal = JSON.parse(answer) as Refusal
-    const reason = refusal?.message ?? refusal?.Message ?? refusal?.errors?.[0]?.message
+    const reason =
+      refusal?.message ?? refusal?.Message ?? refusal?.error?.message ?? refusal?.errors?.[0]?.message
     return typeof reason === 'string' ? reason.slice(0, REASON_MAX) : undefined
   } catch {
     return undefined
@@ -47,6 +62,8 @@ export function sendEmail(settings: EmailSettings, message: Omit<Email, 'from' |
   switch (settings.provider) {
     case 'resend':
       return sendByHttp(toResend(settings, email))
+    case 'nightmail':
+      return sendByHttp(toNightmail(settings, email))
     case 'sendgrid':
       return sendByHttp(toSendGrid(settings, email))
     case 'mailgun':
