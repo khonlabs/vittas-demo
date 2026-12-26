@@ -18,6 +18,23 @@ People set rules per project. The worker evaluates them every 30 seconds and sen
 - A rule starts watching when it is created, turned on again or given a new condition (`watching_since`). Turning it off or changing its condition ends an open incident right away and drops messages that haven't arrived. If the new condition is still broken, a new message comes with the next evaluation
 - Changing only the name or destination doesn't disturb an incident, and a waiting message goes to the new destination right away
 
+## Templates
+
+No rule is on by default, because only people know where a message should go. Instead, the alerts page offers templates in `apps/web/src/features/alerts/templates.ts`. A template fills in the whole form except the destination, and a new rule starts with the destination of the latest one.
+
+| Template | Condition over 15 minutes | For |
+| --- | --- | --- |
+| New error, recommended | 1 new error or more | Hearing about a bug within a minute of its first request |
+| Requests are failing, recommended | Failure rate above 5% | Errors that users are seeing right now |
+| Requests are slow, recommended | p95 above 1 second | A wait that people notice |
+| Major outage | Failure rate above 25% | A second, louder destination |
+| Many new errors at once | 5 new errors or more | Teams that find a message for each new error too much |
+
+- The failure rate and response time are two of the four golden signals. The [guide of New Relic](https://docs.newrelic.com/docs/more-integrations/terraform/terraform-intro) alerts on both, and also at 5% failures. A message for each new error is an example in the [docs of Sentry](https://docs.sentry.io/product/new-monitors-and-alerts/alerts/best-practices)
+- The page lists the templates whose value no rule watches on all routes. A rule that is turned off counts as watching, because someone chose that. **Start from** in the form always has every template
+- A rule doesn't remember its template, so changing a template changes no rule
+- Low traffic is another golden signal, but has no template yet. An app that is down sends nothing, and [too little data](#rules) never opens an incident, so this needs a new metric first
+
 ## The preview has to match what people really get
 
 The rule form says how often the rule would have alerted in the last 24 hours. The number can be trusted because it uses the worker's own code: `measureAlert` in `packages/alerts` and `incidentsOf` in `packages/core`. A change there changes both sides.

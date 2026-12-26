@@ -217,7 +217,7 @@ test('what the app writes to its log leads to the request, and its memory shows 
   await page.getByRole('img', { name: 'Memory over time' }).waitFor()
 }, 90_000)
 
-test('a rule created on the page alerts a real destination on the same machine', async () => {
+test('a rule made from a template only needs a destination, and alerts a real one on the same machine', async () => {
   const received: { test: boolean; errors: { title: string }[] }[] = []
   using receiver = Bun.serve({
     port: 4920,
@@ -228,10 +228,8 @@ test('a rule created on the page alerts a real destination on the same machine',
   })
   await page.goto(`${WEB}/alerts`)
   await page.waitForLoadState('networkidle')
-  await page.getByRole('button', { name: 'Create rule' }).click()
+  await page.getByRole('button', { name: 'New error', exact: true }).click()
   const form = page.getByRole('dialog')
-  await form.getByLabel('Rule name').fill('New errors in the shop')
-  await form.getByRole('button', { name: 'New errors', exact: true }).click()
   await form.getByLabel('Webhook URL').fill(`http://host.docker.internal:${receiver.port}`)
   await form.getByRole('button', { name: 'Send a test' }).click()
   await form.getByText('Sent. Check that it arrived.').waitFor()
@@ -385,11 +383,12 @@ test('an AI assistant can read the projects after the friend signs in and allows
 })
 
 test('an invited friend can look but not change anything, until the owner makes them an admin', async () => {
-  const rule = friend.getByRole('article').getByText('New errors in the shop')
+  const rule = friend.getByRole('article').getByRole('heading', { name: 'New error' })
   const create = friend.getByRole('button', { name: 'Create rule' })
   await friend.goto(`${WEB}/alerts`)
   await rule.waitFor()
   expect(await create.count()).toBe(0)
+  expect(await friend.getByText('Not watched yet').count()).toBe(0)
   expect(await friend.getByRole('link', { name: 'Connect' }).count()).toBe(0)
 
   await page.goto(`${WEB}/settings/members`)

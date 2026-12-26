@@ -5,11 +5,11 @@ import { cn } from "cn"
 import { Button } from "~/components/ui/button"
 import { CloseIcon } from "~/icons"
 
-function Sheet({ ...props }: SheetPrimitive.Root.Props) {
+function Sheet<Payload>({ ...props }: SheetPrimitive.Root.Props<Payload>) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
 }
 
-function SheetTrigger({ ...props }: SheetPrimitive.Trigger.Props) {
+function SheetTrigger<Payload>({ ...props }: SheetPrimitive.Trigger.Props<Payload>) {
   return <SheetPrimitive.Trigger data-slot="sheet-trigger" {...props} />
 }
 
