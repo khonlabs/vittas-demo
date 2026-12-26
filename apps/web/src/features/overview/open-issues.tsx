@@ -5,13 +5,17 @@ import { Section, TextLink } from '~/components/page'
 import { EmptyState, SectionError } from '~/components/states'
 import { Skeleton } from '~/components/ui/skeleton'
 import { count } from '~/lib/format'
-import { queries } from '~/lib/queries'
+import { keepUp, queries } from '~/lib/queries'
 import type { Scope } from '~/lib/search'
 
 const SHOWN = 5
 
 export function OpenIssues({ scope }: { scope: Scope }) {
-  const issues = useQuery({ ...queries.issues(scope.project, scope.service), throwOnError: false })
+  const issues = useQuery({
+    ...queries.issues(scope.project, scope.service),
+    ...keepUp(scope.range),
+    throwOnError: false,
+  })
   const open = issues.data?.filter((issue) => issue.status === 'open')
   return (
     <Section

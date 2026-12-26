@@ -58,6 +58,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0025 Make the version from the code when there is no commit](decisions/0025-version-from-the-code.md)
 - [0026 Send email over HTTP without the libraries of providers](decisions/0026-send-email-over-http.md)
 - [0027 Members only look, admins manage](decisions/0027-members-only-look.md)
+- [0028 Read every time range from `requests`](decisions/0028-read-every-range-from-requests.md)
 - [0029 Count usage when it arrives, before compression](decisions/0029-count-usage-when-it-arrives.md)
 
 ## History and sources

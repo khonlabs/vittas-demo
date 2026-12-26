@@ -8,7 +8,7 @@ import { type CSSProperties, useEffect, useId, useRef } from 'react'
 import { LayerBar, LayerLegend } from '~/components/layers'
 import { storeLabel } from '~/lib/data-stores'
 import { count, ms, percent } from '~/lib/format'
-import { queries } from '~/lib/queries'
+import { keepUp, queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
 import { layoutMap, type PlacedService } from './map-layout'
@@ -31,7 +31,11 @@ export function ServiceMap({ scope, open }: ServiceMapProps) {
   const everything = { ...scope, service: 'all' }
   const { data: overview } = useQuery(queries.overview(everything))
   const { data: map } = useQuery({ ...queries.serviceMap(scope), throwOnError: false })
-  const { data: issues } = useQuery({ ...queries.issues(scope.project), throwOnError: false })
+  const { data: issues } = useQuery({
+    ...queries.issues(scope.project),
+    ...keepUp(scope.range),
+    throwOnError: false,
+  })
 
   const storesOf = (id: string) => map?.stores.filter(({ service }) => service === id) ?? []
   const placed = layoutMap(

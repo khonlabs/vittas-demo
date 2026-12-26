@@ -1,9 +1,9 @@
 import type { ProjectSummary, Range } from '@vitthas/contracts'
+import { windowOf } from '@vitthas/core'
 import type { Context } from '../context'
 import { openErrorCounts } from './errors'
 import { insightsOf } from './insights'
 import { bucketsOf, selectRequests, statsOf } from './requests'
-import { windowOf } from './window'
 
 export async function summariesOfProjects(
   { clickhouse, postgres }: Pick<Context, 'clickhouse' | 'postgres'>,

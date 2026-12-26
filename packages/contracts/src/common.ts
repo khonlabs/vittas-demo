@@ -15,7 +15,21 @@ export const FrameworkSchema = z.string()
 export const LayerTimesSchema = z.partialRecord(LayerSchema, z.number())
 export type LayerTimes = z.infer<typeof LayerTimesSchema>
 
-export const RangeSchema = z.enum(['1h', '6h', '24h'])
+/** Ranges that end now and move with the clock */
+export const QuickRangeSchema = z.enum(['5m', '15m', '30m', '1h', '3h', '6h', '24h', '7d', '30d'])
+export type QuickRange = z.infer<typeof QuickRangeSchema>
+
+const MINUTE = 60_000
+const YEAR = 366 * 24 * 60 * MINUTE
+
+/** Two points in time that stay where they are, such as `1766700000000-1766786400000` */
+export const FixedRangeSchema = z.templateLiteral([z.int().min(0), '-', z.int().min(0)]).refine((range) => {
+  const [from, to] = range.split('-').map(Number) as [number, number]
+  return to - from >= MINUTE && to - from <= YEAR
+}, 'A range is between a minute and a year long')
+export type FixedRange = z.infer<typeof FixedRangeSchema>
+
+export const RangeSchema = z.union([QuickRangeSchema, FixedRangeSchema])
 export type Range = z.infer<typeof RangeSchema>
 
 /** The time range and service that every page filters by. No service means every service. */

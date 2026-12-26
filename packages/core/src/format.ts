@@ -1,5 +1,8 @@
 /* The web app, issue titles and alert messages written by the worker share these formats. */
 
+const MINUTE = 60_000
+const DAY = 24 * 60 * MINUTE
+
 export const int = (n: number) =>
   Math.round(n)
     .toString()
@@ -49,15 +52,42 @@ export function clockIn(timeZone?: string) {
     const { hour, minute } = read(ts)
     return `${hour}:${minute}`
   }
+  const timeSec = (ts: number) => `${time(ts)}:${read(ts).second}`
   const day = (ts: number) => {
     const at = read(ts)
     return `${at.day} ${at.month}`
   }
+  const sinceMidnight = (ts: number) => {
+    const { hour, minute } = read(ts)
+    return (Number(hour) * 60 + Number(minute)) * MINUTE + (ts % MINUTE)
+  }
   return {
     time,
-    timeSec: (ts: number) => `${time(ts)}:${read(ts).second}`,
+    timeSec,
     day,
     dateTime: (ts: number) => `${day(ts)} ${time(ts)}`,
+    dateTimeSec: (ts: number) => `${day(ts)} ${timeSec(ts)}`,
+    /** A period, such as "26 Dec 14:00–14:10", or "26 Dec 14:00 to 27 Dec 02:00" when it ends on another day. */
+    span: (from: number, to: number) => {
+      // A short period could otherwise start and end at the same minute
+      const at = to - from < 10 * MINUTE && (from % MINUTE || to % MINUTE) ? timeSec : time
+      return to - from < DAY && day(from) === day(to)
+        ? `${day(from)} ${at(from)}–${at(to)}`
+        : `${day(from)} ${at(from)} to ${day(to)} ${at(to)}`
+    },
+    /** Every point in [from, to] where the clock shows a multiple of `step`. A step of several days starts at the first midnight. */
+    roundTimes: (from: number, to: number, step: number) => {
+      const round = Math.min(step, DAY)
+      const times: number[] = []
+      // A day can have 23 or 25 hours, so a step can end next to a round time
+      const nearest = (ts: number) => {
+        const past = sinceMidnight(ts) % round
+        return ts + (past < round / 2 ? -past : round - past)
+      }
+      const untilRound = (round - (sinceMidnight(from) % round)) % round
+      for (let t = nearest(from + untilRound); t <= to; t = nearest(t + step)) times.push(t)
+      return times
+    },
     /** Such as "UTC" or "GMT+7". It can change with daylight saving time. */
     zone: (ts: number) => read(ts).timeZoneName,
   }

@@ -6,7 +6,7 @@ import { type ReactNode, useState } from 'react'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { Button } from '~/components/ui/button'
 import { Skeleton } from '~/components/ui/skeleton'
-import { int, ms, time } from '~/lib/format'
+import { int, ms, span } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { scopeSearch } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
@@ -124,7 +124,7 @@ function BucketTable({ buckets, bucketMs, height, onSelect }: BucketTableProps) 
         const to = from + bucketMs
         return (
           <Button variant="link" className="h-auto p-0" onClick={() => onSelect({ from, to })}>
-            {time(from)}–{time(to)}
+            {span(from, to)}
           </Button>
         )
       },

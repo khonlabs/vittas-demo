@@ -41,6 +41,8 @@ export const isCounted = (paths: string[]) => (is: Predicates) => is.fn('not', i
 type Selection = {
   /** Leave out for as far back as there is data */
   from?: number
+  /** Leave out for until now */
+  to?: number
   service?: string
   route?: string
 }
@@ -49,7 +51,7 @@ type Selection = {
 export async function healthChecksOf(
   { query }: ClickHouse,
   { id, healthCheckPaths }: CountedProject,
-  { from, service, route }: Selection,
+  { from, to, service, route }: Selection,
 ): Promise<HealthCheckRoute[]> {
   let rows = query
     .table('request_stats_1m')
@@ -57,6 +59,7 @@ export async function healthChecksOf(
     .where(isHealthCheck(healthCheckPaths))
   // The minute that `from` falls in started before it
   if (from) rows = rows.where('minute', 'gt', instant(from - MINUTE))
+  if (to) rows = rows.where('minute', 'lt', instant(to))
   if (route) rows = rows.where('route_id', 'eq', route)
   if (service) rows = rows.where('service', 'eq', service)
   const found = await rows

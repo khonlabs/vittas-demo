@@ -23,9 +23,25 @@ The layout follows the dashboards of Railway and Vercel: one sidebar that stays,
 - The sidebar holds everything that moves between pages: the project menu, search, the pages of the project and its services. A service there opens on the overview. The top bar only has breadcrumbs and the filters of the page
 - A route's `staticData` tells the shell what it needs: `scope` for the filters, `crumb` for the name of a page below a menu item, and `wholeOrganization` for pages about every project, which leave the current project out of the menu and the breadcrumbs
 - Breadcrumbs lead back up, so only `_focus` pages, which have no top bar, use `BackLink`
+- `components/shell/range-picker.tsx` is the one place to choose the time, for every page with `scope`. See [Time range](#time-range)
 - The overview starts with the service map. Lines go from the caller to the service it calls, and the strip below a card names its data stores. `map-layout.ts` places the cards, so nobody arranges them by hand. Every caller has its own place to turn, so its lines never lie on top of those of another caller. Small screens show the same cards as a list
 - Opening a service on the map shows a panel on the right and puts `open` in the URL, so the panel can be shared and the Back button closes it. The map stays usable next to it
 - Below 1024 px, a floating bar at the bottom has the four `pinned` pages of `components/shell/nav.ts`. The rest is behind Menu
+
+## Time range
+
+`range` in the URL and in the API is one value, so a link always opens the same view. `packages/core/src/time-range.ts` has everything there is to know about it.
+
+| Value | Means | On the screen |
+| --- | --- | --- |
+| A quick range: `5m`, `15m`, `30m`, `1h`, `3h`, `6h` (default), `24h`, `7d`, `30d` | Ends now | Live. The page reads the data again every 10 seconds to 5 minutes, less often for longer ranges, and not while the tab is in the background |
+| A fixed range: start and end in epoch ms, such as `1766700000000-1766786400000` | Always the same period, from a minute to a year | Paused. Nothing is read again |
+
+- **Paused** turns the quick range into the fixed range that is on the screen, with the same bars. **Live** goes back to the shortest quick range that shows at least as much. A custom range is a fixed range, so there is no third state
+- To add a quick range, add it to `QuickRangeSchema`, `LENGTHS` and `QUICK_RANGES`. The types name the places that are missing
+- A new query for the pages takes its period from `windowOf`, uses both `from` and `to`, and adds `...keepUp(range)` in `lib/queries.ts`
+- The overview only compares with the period before when there is data from its start. With requests kept for 30 days, the last 30 days have nothing complete to compare with
+- A range can cover several days, so write a time with its date, with `dateTime`, `dateTimeSec` or `span`
 
 ## Look
 
