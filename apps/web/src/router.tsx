@@ -37,8 +37,6 @@ export function getRouter() {
     defaultErrorComponent: PageError,
     defaultNotFoundComponent: NotFound,
     scrollRestoration: true,
-    // Changing a filter on the same page needs no page transition
-    defaultViewTransition: { types: ({ pathChanged }) => (pathChanged ? ['page'] : false) },
   })
   setupRouterSsrQueryIntegration({ router, queryClient })
   return router

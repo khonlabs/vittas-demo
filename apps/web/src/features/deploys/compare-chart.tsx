@@ -1,7 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { RouteCompare } from '@vitthas/contracts'
 import { cn } from 'cn'
-import { m } from 'motion/react'
 import { RouteName } from '~/components/badges'
 import { List } from '~/components/page'
 import { ChangeBadge } from '~/components/route-change'
@@ -85,23 +84,17 @@ function Dumbbell({
       aria-label={`p95 before ${ms(before.p95)}, after ${ms(after.p95)}`}
       className="text-xs tabular-nums"
     >
-      <m.span
+      <span
         className="absolute top-1/2 h-1 -translate-y-1/2 opacity-50"
-        style={{ background: color }}
-        initial={{ left: `${a}%`, width: 0 }}
-        animate={{ left: `${Math.min(a, b)}%`, width: `${Math.abs(b - a)}%` }}
-        transition={{ duration: 0.6, ease: [0.25, 1, 0.5, 1] }}
+        style={{ background: color, left: `${Math.min(a, b)}%`, width: `${Math.abs(b - a)}%` }}
       />
       <span
         className="absolute top-1/2 size-3 -translate-1/2 border-2 bg-background"
         style={{ left: `${a}%`, borderColor: color }}
       />
-      <m.span
+      <span
         className="absolute top-1/2 size-3.5 -translate-1/2"
-        style={{ background: color }}
-        initial={{ left: `${a}%` }}
-        animate={{ left: `${b}%` }}
-        transition={{ duration: 0.6, ease: [0.25, 1, 0.5, 1] }}
+        style={{ background: color, left: `${b}%` }}
       />
       {moved && (
         <>

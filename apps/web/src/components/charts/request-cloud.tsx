@@ -1,10 +1,10 @@
 import { useNavigate } from '@tanstack/react-router'
 import type { Bucket, Deploy, Points } from '@vitthas/contracts'
 import { type PointerEvent, useRef, useState } from 'react'
-import { useAnimatedDomain } from '~/hooks/use-animated-domain'
 import { useWidth } from '~/hooks/use-width'
 import { count, dateTimeSec, int, ms, span } from '~/lib/format'
 import {
+  type Domain,
   LATENCY_DOMAIN,
   LATENCY_TICKS,
   linear,
@@ -59,7 +59,7 @@ export function RequestCloud({
   const [ref, width] = useWidth<HTMLDivElement>(900)
   const from = buckets[0].ts
   const to = from + bucketMs * buckets.length
-  const domain = useAnimatedDomain(from, to)
+  const domain: Domain = [from, to]
   const [cursor, setCursor] = useState<{ x: number; y: number; touch: boolean } | null>(null)
   const [draft, setDraft] = useState<Rect | null>(null)
   const start = useRef<{ x: number; y: number } | null>(null)

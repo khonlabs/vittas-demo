@@ -60,8 +60,7 @@ export function WaterfallRow(props: WaterfallRowProps) {
       style={{ transform: `translateY(calc(var(--row) * ${index}))` }}
       className={cn(
         ROW_GRID,
-        // Rows below a folded one slide to their new place, and new rows fade in
-        'absolute inset-x-0 top-0 h-(--row) cursor-pointer overflow-hidden transition-[transform,opacity,background-color] duration-300 ease-out outline-none select-none motion-reduce:transition-none starting:opacity-0',
+        'absolute inset-x-0 top-0 h-(--row) cursor-pointer overflow-hidden outline-none select-none',
         selected ? 'bg-accent' : 'hover:bg-muted/70',
         dimmed && 'opacity-30',
       )}
@@ -146,10 +145,5 @@ function Bar({ layer, plain, start, end, pieces, hollow, threw }: BarProps) {
         style={{ ...style, ...place(p.start, p.start + p.duration) }}
       />
     ))
-  return (
-    <span
-      className={cn(shape, 'transition-[background-color,box-shadow] duration-300')}
-      style={{ ...style, ...place(start, end) }}
-    />
-  )
+  return <span className={shape} style={{ ...style, ...place(start, end) }} />
 }

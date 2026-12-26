@@ -1,6 +1,5 @@
 import { cn } from 'cn'
-import { m } from 'motion/react'
-import { type ReactNode, useId } from 'react'
+import type { ReactNode } from 'react'
 import { ToggleGroup, ToggleGroupItem } from '~/components/ui/toggle-group'
 
 const LOOKS = {
@@ -27,7 +26,7 @@ type SegmentedProps<T extends string> = {
   className?: string
 }
 
-/** Pick one of a few options. The marker slides to the new choice. */
+/** Pick one of a few options. */
 export function Segmented<T extends string>({
   label,
   value,
@@ -36,7 +35,6 @@ export function Segmented<T extends string>({
   look = 'buttons',
   className,
 }: SegmentedProps<T>) {
-  const id = useId()
   const { group, item, marker } = LOOKS[look]
   return (
     <ToggleGroup
@@ -55,13 +53,7 @@ export function Segmented<T extends string>({
             item,
           )}
         >
-          {o.value === value && (
-            <m.span
-              layoutId={id}
-              className={cn('absolute', marker)}
-              transition={{ type: 'spring', bounce: 0.15, duration: 0.4 }}
-            />
-          )}
+          {o.value === value && <span className={cn('absolute', marker)} />}
           <span className="relative">{o.label}</span>
         </ToggleGroupItem>
       ))}

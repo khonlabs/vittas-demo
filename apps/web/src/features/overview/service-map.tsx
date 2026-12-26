@@ -50,7 +50,7 @@ export function ServiceMap({ scope, open }: ServiceMapProps) {
     <section aria-labelledby="services" className="overflow-hidden border">
       <div
         className={cn(
-          'dot-grid overflow-x-auto p-4 transition-[padding] duration-200 md:p-6',
+          'dot-grid overflow-x-auto p-4 md:p-6',
           // Room to scroll a card out from under the panel, which is this wide
           open && 'xl:scroll-pr-[37.5rem] xl:pr-[37.5rem]',
         )}

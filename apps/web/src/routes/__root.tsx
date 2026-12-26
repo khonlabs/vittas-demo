@@ -1,6 +1,5 @@
 import type { QueryClient } from '@tanstack/react-query'
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter } from '@tanstack/react-router'
-import { LazyMotion, MotionConfig } from 'motion/react'
 import { type ReactNode, useEffect } from 'react'
 import touchIcon from '~/assets/apple-touch-icon.png?no-inline'
 import faviconPng from '~/assets/favicon.png?no-inline'
@@ -12,9 +11,6 @@ import { themeScript, useThemeSync } from '~/hooks/use-theme-sync'
 import { focusHeading } from '~/lib/focus'
 import { timeZoneScript } from '~/lib/time-zone'
 import css from '~/styles.css?url'
-
-/** The animation engine loads separately, so the first page doesn't wait for it. */
-const loadMotion = () => import('~/lib/motion-features').then((m) => m.default)
 
 export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()({
   head: () => ({
@@ -58,14 +54,10 @@ function Root() {
   useThemeSync()
   useFocusHeading()
   return (
-    <LazyMotion features={loadMotion} strict>
-      <MotionConfig reducedMotion="user">
-        <TooltipProvider>
-          <Outlet />
-          <Toaster position="bottom-right" containerAriaLabel="Notifications" />
-        </TooltipProvider>
-      </MotionConfig>
-    </LazyMotion>
+    <TooltipProvider>
+      <Outlet />
+      <Toaster position="bottom-right" containerAriaLabel="Notifications" />
+    </TooltipProvider>
   )
 }
 

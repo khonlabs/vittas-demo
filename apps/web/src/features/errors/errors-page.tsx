@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { type ErrorGroup, type IssueStatus, IssueStatusSchema } from '@vitthas/contracts'
-import { AnimatePresence, m } from 'motion/react'
 import { Ago } from '~/components/ago'
 import { ServiceTag } from '~/components/badges'
 import { SparkBars } from '~/components/charts/spark'
@@ -65,19 +64,14 @@ export function ErrorsPage() {
           <EmptyState picture={status === 'open' ? 'ok' : STATUS_ICON[status]} title={EMPTY[status]} />
         ) : (
           <List className="mt-6">
-            <AnimatePresence initial={false} mode="popLayout">
-              {shown.map((g) => (
-                <m.li
-                  key={g.fingerprint}
-                  layout="position"
-                  exit={{ opacity: 0, x: 24 }}
-                  transition={{ duration: 0.25, ease: [0.25, 1, 0.5, 1] }}
-                  className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 bg-card px-4 py-3 transition-colors hover:bg-muted lg:grid-cols-[minmax(0,1fr)_8rem_7rem_auto]"
-                >
-                  <GroupRow group={g} />
-                </m.li>
-              ))}
-            </AnimatePresence>
+            {shown.map((g) => (
+              <li
+                key={g.fingerprint}
+                className="relative grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-6 gap-y-1 bg-card px-4 py-3 transition-colors hover:bg-muted lg:grid-cols-[minmax(0,1fr)_8rem_7rem_auto]"
+              >
+                <GroupRow group={g} />
+              </li>
+            ))}
           </List>
         )}
       </Stale>

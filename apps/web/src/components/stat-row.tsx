@@ -1,6 +1,5 @@
 import type { Stats } from '@vitthas/contracts'
 import { cn } from 'cn'
-import { AnimatedNumber } from '~/components/animated-number'
 import { Fact, Facts } from '~/components/facts'
 import {
   ArrowDownIcon,
@@ -40,9 +39,7 @@ export function StatRow({ now, before }: StatRowProps) {
     <Facts>
       {ITEMS.map(({ key, label, icon, format, upIsBad }) => (
         <Fact key={key} label={label} icon={icon}>
-          <span className="block text-xl leading-tight font-semibold">
-            <AnimatedNumber value={now[key]} format={format} />
-          </span>
+          <span className="block text-xl leading-tight font-semibold tabular-nums">{format(now[key])}</span>
           {before !== undefined && (
             <Change now={now[key]} before={before?.[key]} upIsBad={upIsBad} format={format} />
           )}

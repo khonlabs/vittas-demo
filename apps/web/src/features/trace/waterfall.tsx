@@ -12,7 +12,6 @@ import {
 } from 'react'
 import { Button } from '~/components/ui/button'
 import { Kbd } from '~/components/ui/kbd'
-import { useAnimatedDomain } from '~/hooks/use-animated-domain'
 import { useVisibleRows } from '~/hooks/use-visible-rows'
 import { useWidth } from '~/hooks/use-width'
 import { FitIcon, MinusIcon, PlusIcon } from '~/icons'
@@ -56,7 +55,6 @@ export function Waterfall({
   const treeRef = useRef<HTMLDivElement>(null)
   const rowsRef = useRef<HTMLDivElement>(null)
   const [view, setView] = useState<Domain>([0, total])
-  const domain = useAnimatedDomain(view[0], view[1])
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set())
   const rows = toRows(spans, toggled)
   const all = allRows(spans)
@@ -148,7 +146,7 @@ export function Waterfall({
       </div>
       <div className="flex items-center gap-2">
         <div className="min-w-0 flex-1">
-          <Minimap spans={spans} total={total} plain={plain} view={domain} onChange={setView} />
+          <Minimap spans={spans} total={total} plain={plain} view={view} onChange={setView} />
         </div>
         <div className="flex max-sm:hidden">
           <Button
@@ -197,13 +195,13 @@ export function Waterfall({
           const row = rowOf(e)
           if (row) zoomTo(row)
         }}
-        style={{ '--from': domain[0], '--span': domain[1] - domain[0] } as CSSProperties}
+        style={{ '--from': view[0], '--span': view[1] - view[0] } as CSSProperties}
         className={cn(
           'mt-3 outline-none [--indent:0.5rem] [--row:48px] sm:[--row:34px] focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-4 focus-visible:ring-offset-background',
           !deep && 'sm:[--indent:0.875rem]',
         )}
       >
-        <Ruler domain={domain} />
+        <Ruler domain={view} />
         <div
           ref={rowsRef}
           role="presentation"

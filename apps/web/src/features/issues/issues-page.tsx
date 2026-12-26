@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import { type Deploy, type Issue, type IssueStatus, IssueStatusSchema } from '@vitthas/contracts'
-import { AnimatePresence, m } from 'motion/react'
 import { Ago } from '~/components/ago'
 import { ServiceTag } from '~/components/badges'
 import { IssueLink, KindIcon } from '~/components/issue-link'
@@ -75,19 +74,14 @@ export function IssuesPage() {
             <section key={deploy?.id ?? 'none'}>
               <GroupHeading deploy={deploy} />
               <List>
-                <AnimatePresence initial={false} mode="popLayout">
-                  {issues.map((issue) => (
-                    <m.li
-                      key={issue.id}
-                      layout="position"
-                      exit={{ opacity: 0, x: 24 }}
-                      transition={{ duration: 0.25, ease: [0.25, 1, 0.5, 1] }}
-                      className="relative flex items-start gap-x-3 bg-card px-4 py-3 transition-colors hover:bg-muted"
-                    >
-                      <Row issue={issue} />
-                    </m.li>
-                  ))}
-                </AnimatePresence>
+                {issues.map((issue) => (
+                  <li
+                    key={issue.id}
+                    className="relative flex items-start gap-x-3 bg-card px-4 py-3 transition-colors hover:bg-muted"
+                  >
+                    <Row issue={issue} />
+                  </li>
+                ))}
               </List>
             </section>
           ))

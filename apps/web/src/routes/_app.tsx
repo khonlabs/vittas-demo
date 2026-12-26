@@ -95,10 +95,7 @@ function AppShell() {
       <AppSidebar />
       <SidebarInset className="min-w-0">
         <Topbar />
-        <div
-          id="main"
-          className="page-surface mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-28 sm:px-6 lg:pb-16"
-        >
+        <div id="main" className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-28 sm:px-6 lg:pb-16">
           {project?.sample && <SampleBanner project={project} />}
           {waiting ? <FirstTracePage /> : <Outlet />}
         </div>

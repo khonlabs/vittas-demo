@@ -144,7 +144,7 @@ const Timeline = ({ spans, total }: { spans: Span[]; total: number }) => (
     {spans.map((s, i) => (
       <span
         key={i}
-        className="absolute inset-y-0 min-w-px bg-foreground transition-[left,width] duration-300 ease-out-quart"
+        className="absolute inset-y-0 min-w-px bg-foreground"
         style={{ left: `${(s.start / total) * 100}%`, width: `${(s.duration / total) * 100}%` }}
       />
     ))}

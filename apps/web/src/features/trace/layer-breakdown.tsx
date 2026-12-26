@@ -33,10 +33,7 @@ export function LayerBreakdown({ layers, active, focus, onFocus }: LayerBreakdow
             disabled={!active}
             title={active ? LAYERS[l].hint : undefined}
             onClick={() => onFocus(focus === l ? null : l)}
-            className={cn(
-              'min-w-0.5 transition-[opacity,background-color] duration-300',
-              focus && focus !== l && 'opacity-25',
-            )}
+            className={cn('min-w-0.5', focus && focus !== l && 'opacity-25')}
             style={{ background: active ? LAYERS[l].fill : 'var(--bar)', flex: `${time} 0 0` }}
           />
         ))}

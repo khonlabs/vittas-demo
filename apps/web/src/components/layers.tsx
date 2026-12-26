@@ -1,6 +1,5 @@
 import { type Layer, LayerSchema, type LayerTimes } from '@vitthas/contracts'
 import { cn } from 'cn'
-import { m } from 'motion/react'
 import { Tooltip, TooltipContent, TooltipTrigger } from '~/components/ui/tooltip'
 import { ms, percent } from '~/lib/format'
 import { LAYERS, presentLayers, totalOf } from '~/lib/layers'
@@ -56,20 +55,18 @@ export function LayerBar({ layers, max, className }: LayerBarProps) {
       <TooltipTrigger
         render={<div role="img" aria-label={`Time by layer: ${summary}`} className="w-full py-1.5" />}
       >
-        <m.div
-          initial={false}
-          animate={{ width: `${max ? Math.max(2, (total / max) * 100) : 100}%` }}
-          transition={{ duration: 0.45, ease: [0.25, 1, 0.5, 1] }}
+        <div
           className={cn('flex h-2 gap-0.5 overflow-hidden', className)}
+          style={{ width: `${max ? Math.max(2, (total / max) * 100) : 100}%` }}
         >
           {parts.map(({ layer, time }) => (
             <span
               key={layer}
-              className="min-w-px transition-[flex-grow] duration-500 ease-out-quart"
+              className="min-w-px"
               style={{ background: LAYERS[layer].fill, flex: `${time} 0 0` }}
             />
           ))}
-        </m.div>
+        </div>
       </TooltipTrigger>
       <TooltipContent className="block w-60 p-2.5">
         {parts.map(({ layer, time }) => (

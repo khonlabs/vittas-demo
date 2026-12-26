@@ -1,5 +1,4 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { AnimatePresence, m } from 'motion/react'
 import { PageHeader, Section } from '~/components/page'
 import { EmptyState } from '~/components/states'
 import { Button } from '~/components/ui/button'
@@ -39,20 +38,11 @@ export function AlertsPage() {
       )}
       {data.length > 0 && (
         <ul className="grid gap-4">
-          <AnimatePresence initial={false} mode="popLayout">
-            {data.map((rule) => (
-              <m.li
-                key={rule.id}
-                layout="position"
-                initial={{ opacity: 0, y: -12 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                transition={{ duration: 0.3, ease: [0.25, 1, 0.5, 1] }}
-              >
-                <RuleCard rule={rule} />
-              </m.li>
-            ))}
-          </AnimatePresence>
+          {data.map((rule) => (
+            <li key={rule.id}>
+              <RuleCard rule={rule} />
+            </li>
+          ))}
         </ul>
       )}
       {templates.length > 0 && (

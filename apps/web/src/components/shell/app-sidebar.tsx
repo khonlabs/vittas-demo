@@ -1,6 +1,5 @@
 import { Link } from '@tanstack/react-router'
 import { cn } from 'cn'
-import { m } from 'motion/react'
 import {
   Sidebar,
   SidebarContent,
@@ -75,17 +74,9 @@ function NavList({ items }: { items: ReturnType<typeof useNav> }) {
     <SidebarMenu className="gap-0.5">
       {items.map(({ to, label, Icon, active, count }) => (
         <SidebarMenuItem key={to}>
-          {active && (
-            <m.span
-              layoutId="nav-active"
-              className="absolute inset-0 bg-sidebar-accent"
-              transition={{ type: 'spring', bounce: 0.15, duration: 0.35 }}
-            />
-          )}
           <SidebarMenuButton
             isActive={active}
             tooltip={label}
-            className="relative data-active:bg-transparent"
             render={<Link to={to} onClick={() => setOpenMobile(false)} />}
           >
             <Icon />
