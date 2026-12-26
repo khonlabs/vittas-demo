@@ -48,7 +48,7 @@ export function NextSteps() {
             to="/alerts"
             icon={AlertsIcon}
             title="Set up alerts"
-            note="Know before your users do when an API is slow or failing."
+            note="Start from a template, and know before your users do when an API is slow or failing."
           />
         )}
         {alone && (

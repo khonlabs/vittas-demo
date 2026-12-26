@@ -22,7 +22,7 @@ import { pageHeading } from '~/lib/focus'
 import { dateTime, time } from '~/lib/format'
 import { useCanEdit, useProject } from '~/lib/scope'
 import { RuleChart } from './rule-chart'
-import { RuleSheet } from './rule-sheet'
+import { EditRuleSheet } from './rule-sheet'
 import { useDeleteAlert, useToggleAlert } from './use-alert-mutations'
 
 const INCIDENTS_SHOWN = 3
@@ -82,7 +82,7 @@ function RuleActions({ rule }: { rule: AlertRule }) {
         aria-label={`Turn on ${rule.name}`}
         onCheckedChange={(enabled) => toggle.mutate({ id: rule.id, enabled })}
       />
-      <RuleSheet
+      <EditRuleSheet
         rule={rule}
         trigger={
           <Button variant="ghost" size="icon-lg" aria-label={`Edit ${rule.name}`}>

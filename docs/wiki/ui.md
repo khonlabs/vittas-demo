@@ -133,6 +133,7 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | failed request, failure rate | error request, error rate |
 | limit (of an alert rule, or for a month) | threshold, quota |
 | firing, back to normal | triggered, recovered |
+| template (of an alert rule) | preset, default rule |
 | evidence | proof, facts |
 | sign in, sign out | log in, log out |
 | sample data | demo data, example data |
