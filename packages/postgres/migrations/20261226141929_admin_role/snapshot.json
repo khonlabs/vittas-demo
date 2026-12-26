@@ -1,0 +1,64 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "f48cce6a-c062-45c3-a932-fe177c24359c",
+  "prevIds": [
+    "bec274e2-a283-4a96-92be-f56169b64ab4"
+  ],
+  "footprints": [
+    {
+      "statementType": "alter_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "organization_role"
+      ],
+      "writes": [
+        "s|enum|public.organization_role"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "rename_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "user",
+        "is_admin"
+      ],
+      "writes": [
+        "s|col|public.user.is_admin",
+        "n|col|public.user.is_admin",
+        "s|col|public.user.is_operator",
+        "n|col|public.user.is_operator"
+      ],
+      "reads": [
+        "n|tbl|public.user",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "rename",
+      "key": "columns\u0000[\"public\",\"user\",\"is_admin\"]",
+      "set": {
+        "name": "is_operator"
+      }
+    },
+    {
+      "op": "alter",
+      "key": "enums\u0000[\"public\",\"organization_role\"]",
+      "set": {
+        "values": [
+          "owner",
+          "admin",
+          "member"
+        ]
+      }
+    }
+  ]
+}

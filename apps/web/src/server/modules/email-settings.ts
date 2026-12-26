@@ -1,47 +1,87 @@
 import { sendEmail } from '@vitthas/alerts'
-import { EmailSettingsSchema, SmtpSetting, type SmtpSettings, SmtpSettingsSchema } from '@vitthas/contracts'
+import { EmailSetting, type EmailSettings, EmailSettingsSchema } from '@vitthas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
-import { SmtpPasswordRequiredError } from '../errors'
+import { EmailSecretRequiredError } from '../errors'
 import { guards } from '../guards'
 import { confirmDelivery } from '../test-message'
 
-/** The mail server for the whole installation. The password is never sent back to the page. */
+function withoutSecrets(settings: EmailSettings): EmailSettings {
+  switch (settings.provider) {
+    case 'smtp':
+      return { ...settings, password: '' }
+    case 'custom':
+      return { ...settings, headers: settings.headers.map(({ name }) => ({ name, value: '' })) }
+    default:
+      return { ...settings, apiKey: '' }
+  }
+}
+
+/** Fills empty secrets with the saved ones, but only when they go to the same service as before */
+function withSavedSecrets(input: EmailSettings, saved: EmailSettings | null): EmailSettings {
+  switch (input.provider) {
+    case 'smtp': {
+      const { host, username } = input
+      if (!username) return { ...input, password: '' }
+      const isSame = saved?.provider === 'smtp' && saved.host === host && saved.username === username
+      const password = input.password || (isSame && saved.password)
+      if (!password)
+        throw new EmailSecretRequiredError(
+          'Enter the password too. There is no saved password for this server and username.',
+        )
+      return { ...input, password }
+    }
+    case 'custom': {
+      const isSame = saved?.provider === 'custom' && new URL(saved.url).origin === new URL(input.url).origin
+      const kept = new Map(isSame ? saved.headers.map(({ name, value }) => [name.toLowerCase(), value]) : [])
+      const headers = input.headers.map(({ name, value: entered }) => {
+        const value = entered || kept.get(name.toLowerCase())
+        if (!value)
+          throw new EmailSecretRequiredError(
+            `Enter the value of the header ${name} too. There is no saved value for this address.`,
+          )
+        return { name, value }
+      })
+      return { ...input, headers }
+    }
+    default: {
+      const apiKey = input.apiKey || (saved?.provider === input.provider && saved.apiKey)
+      if (!apiKey) throw new EmailSecretRequiredError('Enter an API key for this provider.')
+      return { ...input, apiKey }
+    }
+  }
+}
+
+/** How the whole installation sends email. Secrets are never sent back to the page. */
 export const emailSettings = (context: Context) => {
   const { settings } = context
-
-  async function withPassword(input: SmtpSettings): Promise<SmtpSettings> {
-    if (!input.username) return { ...input, password: '' }
-    if (input.password) return input
-    const saved = await settings.read(SmtpSetting)
-    if (!saved?.password || saved.host !== input.host || saved.username !== input.username)
-      throw new SmtpPasswordRequiredError()
-    return { ...input, password: saved.password }
-  }
+  const complete = async (input: EmailSettings) => withSavedSecrets(input, await settings.read(EmailSetting))
 
   return new Elysia({ name: 'email-settings', prefix: '/settings/email' })
     .use(guards(context))
-    .get('/', { admin: true, response: z.object({ saved: EmailSettingsSchema.nullable() }) }, async () => {
-      const smtp = await settings.read(SmtpSetting)
-      if (!smtp) return { saved: null }
-      const { password, ...visible } = smtp
-      return { saved: { ...visible, hasPassword: password !== '' } }
+    .get('/', { operator: true, response: z.object({ saved: EmailSettingsSchema.nullable() }) }, async () => {
+      const saved = await settings.read(EmailSetting)
+      return { saved: saved && withoutSecrets(saved) }
     })
-    .put('/', { admin: true, body: SmtpSettingsSchema }, async ({ body, status }) => {
-      await settings.save(SmtpSetting, await withPassword(body))
+    .put(
+      '/',
+      { operator: true, body: EmailSettingsSchema, response: EmailSettingsSchema },
+      async ({ body }) => {
+        const completed = await complete(body)
+        await settings.save(EmailSetting, completed)
+        return withoutSecrets(completed)
+      },
+    )
+    .delete('/', { operator: true }, async ({ status }) => {
+      await settings.remove(EmailSetting)
       return status(204)
     })
-    .delete('/', { admin: true }, async ({ status }) => {
-      await settings.remove(SmtpSetting)
-      return status(204)
-    })
-    .post('/test', { admin: true, body: SmtpSettingsSchema }, async ({ user, body, status }) => {
-      const smtp = await withPassword(body)
+    .post('/test', { operator: true, body: EmailSettingsSchema }, async ({ user, body, status }) => {
       const text = 'If you received this message, Vitthas can now send alerts by email.'
       await confirmDelivery(
         context,
-        sendEmail(smtp, {
+        sendEmail(await complete(body), {
           to: user.email,
           id: crypto.randomUUID(),
           subject: 'Test email from Vitthas',

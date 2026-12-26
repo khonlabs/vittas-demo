@@ -18,7 +18,8 @@ import type {
   Stats,
   TraceSummary,
 } from '@vitthas/contracts'
-import { slotOf, type TimeBuckets, type Window } from './window'
+import type { TimeBuckets, Window } from '@vitthas/core'
+import { slotOf } from './window'
 
 const PAGE_SIZE = 25
 /** With more than this the browser gets slower and nobody can see the difference. */
@@ -127,32 +128,64 @@ export async function bucketsOf(rows: Rows, window: TimeBuckets): Promise<Bucket
   })
 }
 
+/** When the first request was received that is still kept. Null without any. */
+export async function firstRequestAt({ query }: ClickHouse, projectId: string): Promise<number | null> {
+  const [first] = await query
+    .table('requests')
+    .select([epochMs('start_time', 'ts')])
+    .where('project_id', 'eq', projectId)
+    .orderBy('start_time')
+    .limit(1)
+    .execute()
+  return first?.ts ?? null
+}
+
 /** Average time per request in each layer, from the totals of all requests. */
 export const averageLayers = (sums: Record<string, number>, requests: number): LayerTimes =>
   Object.fromEntries(Object.entries(sums).map(([layer, sum]) => [layer, sum / requests]))
 
-/** With too many requests to draw, keep a random sample, but always keep the failed and slowest ones, because people come to find those. */
+/**
+ * With too many requests to draw, keep a random sample of all of them, and one of the failed and slowest, because people come to find those.
+ * A few days of normal traffic already have more failed ones than fit, so nothing may be cut off by time.
+ */
 export async function pointsOf(rows: Rows): Promise<Points> {
   const [size] = await rows()
-    .select([count('total'), quantile(0.99, 'duration_ms', 'p99')])
+    .select([count('total'), count('failures', 'failed'), quantile(0.99, 'duration_ms', 'p99')])
     .execute()
   const total = size?.total ?? 0
   let selected = rows()
-  if (total > MAX_POINTS)
-    selected = selected.where((is) =>
-      is.or([
-        is.fn('equals', 'failed', is.value(true)),
-        is.fn('greaterOrEquals', 'duration_ms', is.value(size!.p99)),
+  if (total > MAX_POINTS) {
+    const { failures, p99 } = size!
+    selected = selected.where((is) => {
+      const oneIn = (n: number) =>
         is.fn(
           'equals',
-          is.fn('modulo', is.fn('cityHash64', 'trace_id'), is.value(Math.ceil(total / MAX_POINTS))),
+          is.fn('modulo', is.fn('cityHash64', 'trace_id'), is.value(Math.max(1, Math.ceil(n)))),
           0,
-        ),
-      ]),
-    )
+        )
+      return is.or([
+        oneIn(total / MAX_POINTS),
+        is.and([
+          is.or([
+            is.fn('equals', 'failed', is.value(true)),
+            is.fn('greaterOrEquals', 'duration_ms', is.value(p99)),
+          ]),
+          oneIn((failures + total / 100) / MAX_POINTS),
+        ]),
+      ])
+    })
+  }
   const found = await selected
-    .select(['trace_id', epochMs('start_time', 'ts'), 'duration_ms', 'route_id', 'failed'])
-    .orderBy('start_time')
+    .select([
+      'trace_id',
+      epochMs('start_time', 'ts'),
+      'duration_ms',
+      'route_id',
+      'failed',
+      rawAs<number, 'draw'>('cityHash64(trace_id) % 1000003', 'draw'),
+    ])
+    // Many requests can be exactly as slow as p99. Then the limit cuts a random part, not the latest.
+    .orderBy('draw')
     .limit(MAX_POINTS * 2)
     .execute()
   const routes = [...new Set(found.map((row) => row.route_id))]

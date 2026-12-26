@@ -95,7 +95,7 @@ function Lines({ metric }: { metric: MetricDetail }) {
     <>
       <Panel className="p-4">
         <p className="text-xs text-muted-foreground">
-          {POINT_LABELS[metric.kind]} {minutes(metric.bucketMs / MIN)}
+          {POINT_LABELS[metric.kind]} {minutes(metric.bucketMs / MIN).replace(/^1 /, '')}
         </p>
         <LineChart
           lines={lines}

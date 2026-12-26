@@ -1,8 +1,8 @@
 import type { Deploy } from '@vitthas/contracts'
 import { useState } from 'react'
 import { useWidth } from '~/hooks/use-width'
-import { day, time } from '~/lib/format'
-import { linear, linePath, niceMax, timeTicks } from '~/lib/scale'
+import { span } from '~/lib/format'
+import { linear, linePath, niceMax, tickLabel, timeTicks } from '~/lib/scale'
 import { DeployMarkers } from './deploy-markers'
 import { Key } from './key'
 import { Tip } from './tip'
@@ -82,7 +82,7 @@ export function LineChart({
         ))}
         {timeTicks([from, to], width - PAD.left - PAD.right).map((t) => (
           <text key={t} x={x.at(t)} y={height - 6} textAnchor="middle" fill="var(--muted-foreground)">
-            {time(t)}
+            {tickLabel(t)}
           </text>
         ))}
         {hovered !== undefined && (
@@ -126,8 +126,7 @@ export function LineChart({
       {hovered !== undefined && (
         <Tip x={at(hovered)} y={PAD.top + 24} width={width}>
           <p className="text-muted-foreground">
-            {day(from + hovered * bucketMs)} {time(from + hovered * bucketMs)}–
-            {time(from + (hovered + 1) * bucketMs)}
+            {span(from + hovered * bucketMs, from + (hovered + 1) * bucketMs)}
           </p>
           {lines.map(({ name, color, values }) => (
             <p key={name} className="flex justify-between gap-4">

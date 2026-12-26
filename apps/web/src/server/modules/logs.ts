@@ -5,11 +5,12 @@ import {
   LogVolumeSchema,
   TraceLogsSchema,
 } from '@vitthas/contracts'
+import { windowOf } from '@vitthas/core'
 import { Elysia } from 'elysia'
 import type { Context } from '../context'
 import { guards } from '../guards'
 import { logPageOf, logVolumeOf, selectLogs, traceLogsOf } from '../queries/logs'
-import { selectedWindow, windowOf } from '../queries/window'
+import { selectedWindow } from '../queries/window'
 
 export const logs = (context: Context) => {
   const { clickhouse } = context

@@ -6,12 +6,17 @@ export class NotFoundError extends HTTPError.id('not-found', 404) {
   readonly detail = "We can't find what you opened. The link may be mistyped, or the data may have expired."
 }
 
-export class AdminOnlyError extends HTTPError.id('admin-only', 403) {
-  readonly detail = 'Only the admin, the person who installed Vitthas, can use this.'
+export class OperatorOnlyError extends HTTPError.id('operator-only', 403) {
+  readonly detail = 'Only the person who installed Vitthas can use this.'
 }
 
 export class OwnerOnlyError extends HTTPError.id('owner-only', 403) {
   readonly detail = 'Only an organization owner can do this. Ask an owner to do it or to change your role.'
+}
+
+export class AdminOnlyError extends HTTPError.id('admin-only', 403) {
+  readonly detail =
+    'Only an owner or admin of this organization can do this. Ask one of them to do it or to change your role.'
 }
 
 export class ForeignOriginError extends HTTPError.id('foreign-origin', 403) {
@@ -54,7 +59,8 @@ export class LinkExpiredError extends HTTPError.id('link-expired', 410) {
 }
 
 export class AiNotConnectedError extends HTTPError.id('ai-not-connected', 409) {
-  readonly detail = 'AI is not connected yet. An owner of this organization can connect it in Settings.'
+  readonly detail =
+    'AI is not connected yet. An owner or admin of this organization can connect it in Settings.'
 }
 
 /** A real connection test failed, so the message depends on the cause */
@@ -64,9 +70,11 @@ export class AiConnectionError extends HTTPError.id('ai-connection', 422) {
   }
 }
 
-/** A saved password only works for the same server. Otherwise changing the address would leak it to a new place. */
-export class SmtpPasswordRequiredError extends HTTPError.id('smtp-password-required', 422) {
-  readonly detail = 'Enter the password too. There is no saved password for this server and username.'
+/** A saved secret only works for the same service. Otherwise changing the address would leak it to a new place. */
+export class EmailSecretRequiredError extends HTTPError.id('email-secret-required', 422) {
+  constructor(readonly detail: string) {
+    super()
+  }
 }
 
 /** Uses 422 because some reverse proxies replace a 502 answer with their own page, hiding the cause from the user */

@@ -28,14 +28,14 @@ function connectionFrom(input: SaveAiSettingInput, saved: AiConnection | null): 
 export const aiSettings = (context: Context) =>
   new Elysia({ name: 'ai-settings', prefix: '/organizations/:organization/ai' })
     .use(guards(context))
-    .get('/', { organization: 'owner', response: AiSettingStateSchema }, async ({ organizationId }) => {
+    .get('/', { organization: 'admin', response: AiSettingStateSchema }, async ({ organizationId }) => {
       const saved = await context.settings.of(organizationId).read(AiSetting)
       return { connected: saved && viewOf(saved) }
     })
-    // Calls the provider before saving, so the owner learns right away which value is wrong instead of a teammate later.
+    // Calls the provider before saving, so the person connecting it learns right away which value is wrong instead of a teammate later.
     .put(
       '/',
-      { organization: 'owner', body: SaveAiSettingInputSchema, response: AiSettingViewSchema },
+      { organization: 'admin', body: SaveAiSettingInputSchema, response: AiSettingViewSchema },
       async ({ organizationId, body }) => {
         const store = context.settings.of(organizationId)
         const connection = connectionFrom(body, await store.read(AiSetting))
@@ -46,7 +46,7 @@ export const aiSettings = (context: Context) =>
         return viewOf(connection)
       },
     )
-    .delete('/', { organization: 'owner' }, async ({ organizationId, status }) => {
+    .delete('/', { organization: 'admin' }, async ({ organizationId, status }) => {
       await context.settings.of(organizationId).remove(AiSetting)
       return status(204)
     })

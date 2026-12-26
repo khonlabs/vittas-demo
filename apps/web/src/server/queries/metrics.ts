@@ -1,14 +1,23 @@
 import { type ClickHouse, compiled, param } from '@vitthas/clickhouse'
-import type { MetricDetail, MetricKind, MetricLine, MetricQuery, MetricSummary } from '@vitthas/contracts'
-import { quantileOf } from '@vitthas/core'
-import { type Database, listDeployments } from '@vitthas/postgres'
-import { type TimeBuckets, windowOf } from './window'
+import type {
+  MetricDetail,
+  MetricKind,
+  MetricLine,
+  MetricQuery,
+  MetricSummary,
+  Range,
+} from '@vitthas/contracts'
+import { quantileOf, type TimeBuckets, windowOf } from '@vitthas/core'
+import type { Database } from '@vitthas/postgres'
+import { deploysDuring } from './deploys'
 
 /**
  * A counter only says something next to its previous point, so read a little more than the range.
  * Longer than any usual time between two exports.
  */
 const LOOKBACK_MS = 5 * 60_000
+/** Apps send their metrics once or twice a minute, so a shorter bar would often be empty */
+const SHORTEST_BAR_MS = 60_000
 /** There are no more colors that everybody can tell apart */
 const MAX_LINES = 5
 /** The first one stands for the metric when there is room for one number */
@@ -189,6 +198,18 @@ const lineOf = (
   values: valuesOf(kind, rows, window, percentile),
 })
 
+function barsOf(range: Range): TimeBuckets {
+  const window = windowOf(range)
+  if (window.bucketMs >= SHORTEST_BAR_MS) return window
+  const from = Math.floor(window.from / SHORTEST_BAR_MS) * SHORTEST_BAR_MS
+  return {
+    from,
+    to: window.to,
+    bucketMs: SHORTEST_BAR_MS,
+    buckets: Math.ceil((window.to - from) / SHORTEST_BAR_MS),
+  }
+}
+
 /** More than this comes from something that puts ids in names */
 const MAX_METRICS = 500
 
@@ -199,7 +220,7 @@ export async function listMetrics(
   projectId: string,
   { range, service }: Pick<MetricQuery, 'range' | 'service'>,
 ): Promise<MetricSummary[]> {
-  const window = windowOf(range)
+  const window = barsOf(range)
   const rows = await talliesOf(clickhouse, projectId, { service, by: 'metric', limit: MAX_METRICS }, window)
   return linesOf(rows)
     .map(([line, tallies]) => {
@@ -259,7 +280,7 @@ export async function metricOf(
   name: string,
   { range, service, by: requested }: MetricQuery,
 ): Promise<MetricDetail | null> {
-  const window = windowOf(range)
+  const window = barsOf(range)
   const described = await describe(clickhouse, projectId, name, service ?? '', window)
   if (!described) return null
   const { kind, dimensions } = described
@@ -268,7 +289,7 @@ export async function metricOf(
   const by = known ? requested : dimensions.includes('service') ? 'service' : 'none'
   const [rows, deploys] = await Promise.all([
     talliesOf(clickhouse, projectId, { service, metric: name, by, limit: MAX_LINES }, window),
-    listDeployments(postgres, projectId, { ...window, services: service ? [service] : undefined }),
+    deploysDuring(postgres, projectId, window, service),
   ])
   const hasBuckets = rows.some((row) => Object.keys(row.buckets).length > 0)
   const lines =
@@ -283,6 +304,6 @@ export async function metricOf(
     bucketMs: window.bucketMs,
     lines,
     hidden: Math.max(0, (rows[0]?.lines ?? 0) - MAX_LINES),
-    deploys: deploys.toReversed(),
+    deploys,
   }
 }

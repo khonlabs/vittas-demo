@@ -1,7 +1,7 @@
 import { useId, useState } from 'react'
 import { useWidth } from '~/hooks/use-width'
-import { dateTime, time } from '~/lib/format'
-import { linear, linePath, timeTicks } from '~/lib/scale'
+import { dateTime } from '~/lib/format'
+import { linear, linePath, tickLabel, timeTicks } from '~/lib/scale'
 import { Tip } from './tip'
 
 const PAD = { left: 4, right: 4, top: 18, bottom: 22 }
@@ -60,7 +60,7 @@ export function ThresholdChart({ series, threshold, format, height = 116 }: Thre
         <line x1={PAD.left} x2={width - PAD.right} y1={y.at(0)} y2={y.at(0)} stroke="var(--axis)" />
         {ticks.map((t) => (
           <text key={t} x={x.at(t)} y={height - 5} textAnchor="middle" fill="var(--muted-foreground)">
-            {time(t)}
+            {tickLabel(t)}
           </text>
         ))}
         <g fill="none" strokeWidth={1.75} strokeLinejoin="bevel" strokeLinecap="square">

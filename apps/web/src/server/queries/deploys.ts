@@ -1,6 +1,6 @@
 import { type ClickHouse, compareDeploy, type CountedProject, type RouteImpact } from '@vitthas/clickhouse'
 import type { Deploy, DeployDetail, RouteCompare } from '@vitthas/contracts'
-import { COMPARE_MS } from '@vitthas/core'
+import { COMPARE_MS, type Window } from '@vitthas/core'
 import { type Database, listDeployments } from '@vitthas/postgres'
 
 const MINUTE = 60_000
@@ -11,6 +11,19 @@ const LISTED_MS = 7 * DAY
 const LISTED = 20
 
 type Stores = { clickhouse: ClickHouse; postgres: Database }
+
+/** Enough for a month in which every service is deployed many times a day */
+const ON_CHART = 1000
+
+/** The deploys to mark on a chart of this period, oldest first. */
+export async function deploysDuring(postgres: Database, projectId: string, window: Window, service?: string) {
+  const deploys = await listDeployments(postgres, projectId, {
+    ...window,
+    services: service ? [service] : undefined,
+    limit: ON_CHART,
+  })
+  return deploys.toReversed()
+}
 
 const toRouteCompare = (impact: RouteImpact): RouteCompare => {
   const { routeId, method, path, before, after, verdict, topLayer, topLayerDelta } = impact

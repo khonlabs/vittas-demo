@@ -1,7 +1,8 @@
-import type { CurrentUser, OrganizationRole } from '@vitthas/contracts'
+import { type CurrentUser, isAtLeast, type OrganizationRole } from '@vitthas/contracts'
 import { Elysia } from 'elysia'
 import type { Context } from './context'
-import { AdminOnlyError, NotFoundError, OwnerOnlyError } from './errors'
+import { AdminOnlyError, NotFoundError, OperatorOnlyError, OwnerOnlyError } from './errors'
+import { isWrite } from './origin'
 import { memberOf, projectFor } from './queries/access'
 
 export const problemOfSignIn = { detail: 'Sign in first' } as const
@@ -12,8 +13,12 @@ export async function currentUser(
 ): Promise<CurrentUser | null> {
   const session = await auth.api.getSession({ headers })
   if (!session) return null
-  const { id, name, email, isAdmin } = session.user
-  return { id, name, email, isAdmin }
+  const { id, name, email, isOperator } = session.user
+  return { id, name, email, isOperator }
+}
+
+function requireRole(role: OrganizationRole, needed: OrganizationRole) {
+  if (!isAtLeast(role, needed)) throw needed === 'owner' ? new OwnerOnlyError() : new AdminOnlyError()
 }
 
 /** Checks that run before a handler. Routes declare them, such as `{ project: true }`, so handlers always get a verified value. */
@@ -26,16 +31,16 @@ export const guards = ({ auth, postgres }: Context) =>
         return user ? { user } : status(401, problemOfSignIn)
       },
     },
-    /** Must be the admin. For settings that all organizations share. */
-    admin: {
+    /** Must be the person who installed Vitthas. For settings that all organizations share. */
+    operator: {
       async derive({ request, status }) {
         const user = await currentUser({ auth }, request.headers)
         if (!user) return status(401, problemOfSignIn)
-        if (!user.isAdmin) throw new AdminOnlyError()
+        if (!user.isOperator) throw new OperatorOnlyError()
         return { user }
       },
     },
-    /** `:organization` must be one the user is in. `'owner'` only lets its owners through. */
+    /** `:organization` must be one the user is in, with at least the role that is needed. */
     organization: (needed: OrganizationRole) => ({
       async derive({ request, params, status }) {
         const user = await currentUser({ auth }, request.headers)
@@ -43,18 +48,22 @@ export const guards = ({ auth, postgres }: Context) =>
         const { organization: id } = params as { organization: string }
         const membership = await memberOf(postgres, user.id, id)
         if (!membership) throw new NotFoundError()
-        if (needed === 'owner' && membership.role !== 'owner') throw new OwnerOnlyError()
+        requireRole(membership.role, needed)
         return { user, organizationId: membership.organizationId, role: membership.role }
       },
     }),
-    /** `:project` must be the slug of a project in an organization the user is in. Outsiders get the same answer as for a project that doesn't exist. */
-    project: {
+    /**
+     * `:project` must be the slug of a project in an organization the user is in. Outsiders get the same answer as for a project that doesn't exist.
+     * Members can only read, so everything but a GET needs an admin without the route saying so. `'admin'` also keeps members from reading.
+     */
+    project: (access: true | 'admin') => ({
       async derive({ request, params, status }) {
         const user = await currentUser({ auth }, request.headers)
         if (!user) return status(401, problemOfSignIn)
         const found = await projectFor(postgres, user.id, (params as { project: string }).project)
         if (!found) throw new NotFoundError()
+        if (access === 'admin' || isWrite(request)) requireRole(found.role, 'admin')
         return { user, ...found }
       },
-    },
+    }),
   })

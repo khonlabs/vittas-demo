@@ -55,6 +55,9 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0023 Wrap the functions of an Elysia app instead of using `.trace()`](decisions/0023-wrap-elysia-instead-of-trace.md)
 - [0024 Blame a deploy only for what changed at that moment](decisions/0024-blame-only-what-changed-with-the-deploy.md)
 - [0025 Make the version from the code when there is no commit](decisions/0025-version-from-the-code.md)
+- [0026 Send email over HTTP without the libraries of providers](decisions/0026-send-email-over-http.md)
+- [0027 Members only look, admins manage](decisions/0027-members-only-look.md)
+- [0028 Read every time range from `requests`](decisions/0028-read-every-range-from-requests.md)
 
 ## History and sources
 

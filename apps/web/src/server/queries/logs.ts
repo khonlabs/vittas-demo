@@ -1,7 +1,8 @@
 import { type ClickHouse, count, instant, rawAs } from '@vitthas/clickhouse'
 import type { Log, LogFilter, LogsPage, LogVolume, TraceLogs } from '@vitthas/contracts'
+import type { TimeBuckets, Window } from '@vitthas/core'
 import { LOG_LEVELS, type LogLevel } from '@vitthas/semantics'
-import { slotOf, type TimeBuckets, type Window } from './window'
+import { slotOf } from './window'
 
 const PAGE_SIZE = 100
 /** A request that writes more than this is stuck in a loop, and nobody reads that many lines of one request */

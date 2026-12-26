@@ -12,7 +12,7 @@ erDiagram
     text email UK
     boolean email_verified
     text image
-    boolean is_admin
+    boolean is_operator
     timestamptz created_at
     timestamptz updated_at
   }
@@ -218,12 +218,12 @@ Rules the diagram cannot show
 
 - Every organization has at least one `organization_member` who is an `owner`. The check runs in a transaction that locks the organization.
 - `invitation` is unique on `(organization_id, email)` and only has invitations nobody used yet. The link is calculated from `id` and the secret of the instance, so it is not in the database.
-- Only one person has `user.is_admin`: the first account of the instance.
+- Only one person has `user.is_operator`: the first account of the instance.
 - `deployment` is unique on `(project_id, service, environment, version)`, so a report from CI fills in the row that Vitthas detected by itself.
 - `issue` is unique on `(project_id, fingerprint)`.
 - An alert rule has at most one open `alert_incident` (a partial unique index where `ended_at IS NULL`).
 - `notification_delivery.notice` has the facts of the moment. Every retry sends the same message, even after the rule or the project was renamed.
-- `setting` is unique on `(organization_id, key)`, where two `NULL`s count as equal. `organization_id` is `NULL` for a setting of the whole instance, such as SMTP, and set for a setting of one organization, such as its AI key. Every value is encrypted before it is saved.
+- `setting` is unique on `(organization_id, key)`, where two `NULL`s count as equal. `organization_id` is `NULL` for a setting of the whole instance, such as email, and set for a setting of one organization, such as its AI key. Every value is encrypted before it is saved.
 - Deleting an organization deletes its projects and settings. Deleting a project deletes everything under it. A background job deletes the telemetry in ClickHouse. Deleting a user sets `created_by` and `resolved_by` to `NULL`.
 
 ## ClickHouse

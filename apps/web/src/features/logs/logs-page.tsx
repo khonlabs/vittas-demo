@@ -12,7 +12,7 @@ import { SearchInput } from '~/components/search-input'
 import { Segmented } from '~/components/segmented'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Button } from '~/components/ui/button'
-import { count, day, time, timeSec } from '~/lib/format'
+import { count, dateTimeSec, span } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useProject, useScope } from '~/lib/scope'
 import type { LogsSearch } from '~/lib/search'
@@ -33,7 +33,7 @@ const LEVELS: { value: LogLevel | 'all'; label: string }[] = [
   { value: 'error', label: 'Errors' },
 ]
 
-const when = ({ ts }: Log) => `${day(ts)} ${timeSec(ts)}`
+const when = ({ ts }: Log) => dateTimeSec(ts)
 
 const RequestLink = ({ traceId, spanId }: Log) =>
   traceId && (
@@ -113,7 +113,7 @@ export function LogsPage() {
             className="tabular-nums"
             onClick={() => update({ from: undefined, to: undefined })}
           >
-            {time(selected.from)}–{time(selected.to)}
+            {span(selected.from, selected.to)}
             <X aria-hidden />
             <span className="sr-only">Clear the selected time</span>
           </Button>

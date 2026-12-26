@@ -29,7 +29,7 @@ export const connection = (context: Context) => {
     .use(guards(context))
     .get(
       '/connection',
-      { project: true, response: ProjectConnectionSchema },
+      { project: 'admin', response: ProjectConnectionSchema },
       async ({ project, request }) => {
         const keys = await postgres.query.apiKey.findMany({
           where: { projectId: project.id, revokedAt: { isNull: true } },
@@ -40,7 +40,7 @@ export const connection = (context: Context) => {
     )
     .post(
       '/api-keys',
-      { project: true, body: CreateApiKeyInputSchema, response: CreatedApiKeySchema },
+      { project: 'admin', body: CreateApiKeyInputSchema, response: CreatedApiKeySchema },
       async ({ project, user, body }) => {
         const key = await createApiKey(postgres, { projectId: project.id, createdBy: user.id, ...body })
         return { ...toApiKey(key), secret: key.secret }
@@ -48,7 +48,7 @@ export const connection = (context: Context) => {
     )
     .delete(
       '/api-keys/:key',
-      { project: true, params: z.object({ project: z.string(), key: z.uuid() }) },
+      { project: 'admin', params: z.object({ project: z.string(), key: z.uuid() }) },
       async ({ project, params, status }) => {
         const { apiKey } = schema
         const [revoked] = await postgres

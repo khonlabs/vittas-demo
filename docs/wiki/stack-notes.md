@@ -26,6 +26,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 ## Elysia 2 RC
 
 - Schemas and macros come before the handler: `.get('/path', { query }, handler)`. The version 1 docs have it the other way round
+- The body is checked before the `derive` of a macro runs. A write with a wrong body answers 422, even to someone who isn't signed in or isn't allowed to do it. A test of permissions has to send a valid body
 - `.onError(Error, ...)` also catches Elysia's own errors. Return `undefined` for `HTTPError` and `ElysiaError`
 - A handler that returns `.then(genericFunction)` loses its type in Eden. Use `async` and `await`
 - Eden turns text that looks like a date into a `Date`, so we set `parseDate: false`
@@ -120,6 +121,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 - hypequery logs every query by default. We turn that off in `packages/clickhouse`
 - It can't insert in batches, so the writer uses `@clickhouse/client` directly
+- `orderBy` only takes the name of a column. To sort by an expression, select it with `rawAs` under a name and sort by that name
 - Times in a query have to go through `instant(ms)`, or the type doesn't match `DateTime64`
 - Nested SQL is written with `compiled` and `param` from `packages/clickhouse`. hypequery's `rawQuery` is deprecated
 - ClickHouse 26 turns `async_insert` on by default. We batch ourselves, so the write command turns it off
@@ -179,6 +181,14 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 - It switches to STARTTLS by itself when the server supports it, and checks the certificate. An internal relay with a self-signed certificate therefore fails even if encryption was never asked for
 - A bad certificate has the `code` `ESOCKET`, the same as a failed connection. The real cause is in `originalCode`
+
+## Email services
+
+- Resend answers 400 as well as 401 for a wrong key, and 403 for a domain that is not verified. The same `Idempotency-Key` with another body is a 409
+- Nightmail answers 202 once an email is in its queue, so a later bounce is only visible in its own logs. The same `Idempotency-Key` with another body is a 409, and `Message-ID` can't be set
+- Brevo remembers an `idempotencyKey` for only 15 minutes, and its documentation doesn't say what a repeated request gets. Our retries go on for hours, so we send none. An email that Brevo accepted without us getting the answer arrives twice
+- Mailgun keeps US and EU domains at two addresses, and takes a form, not JSON
+- Amazon SES has no API key for its HTTP API. Every request has to be signed, so use its SMTP address
 
 ## bun check, bun lint and bun fmt
 

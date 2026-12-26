@@ -1,6 +1,6 @@
 # 0005 ClickHouse table design
 
-Status: accepted (2026-12-25)
+Status: accepted (2026-12-25). How long ranges are read is changed by [ADR 0028](0028-read-every-range-from-requests.md)
 
 ## Context
 

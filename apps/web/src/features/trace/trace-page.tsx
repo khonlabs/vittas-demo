@@ -14,7 +14,7 @@ import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from '~/components/ui
 import { useMediaQuery } from '~/hooks/use-media-query'
 import { dateTime, ms, times } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { useScope } from '~/lib/scope'
+import { useCanEdit, useScope } from '~/lib/scope'
 import {
   allRows,
   closestRow,
@@ -76,26 +76,31 @@ function TraceHeader({ trace, routeP50 }: Pick<TraceDetail, 'trace' | 'routeP50'
 }
 
 /** Every request is counted and summarized, but spans exist only if the policy kept them and they haven't expired. */
-const SummaryOnly = ({ trace }: { trace: TraceSummary }) => (
-  <>
-    <Section title="Where the time goes">
-      <LayerBar layers={trace.layers} className="h-7" />
-      <LayerLegend />
-    </Section>
-    <EmptyState
-      icon={ListTree}
-      title="Only a summary of this request was kept"
-      action={
-        <TextLink to="/connect" hash="sampling">
-          Choose which traces to keep
-        </TextLink>
-      }
-    >
-      Its steps were not kept by your sampling settings, or they have expired.
-    </EmptyState>
-    <TraceLogs trace={trace} />
-  </>
-)
+function SummaryOnly({ trace }: { trace: TraceSummary }) {
+  const canEdit = useCanEdit()
+  return (
+    <>
+      <Section title="Where the time goes">
+        <LayerBar layers={trace.layers} className="h-7" />
+        <LayerLegend />
+      </Section>
+      <EmptyState
+        icon={ListTree}
+        title="Only a summary of this request was kept"
+        action={
+          canEdit && (
+            <TextLink to="/connect" hash="sampling">
+              Choose which traces to keep
+            </TextLink>
+          )
+        }
+      >
+        Its steps were not kept by your sampling settings, or they have expired.
+      </EmptyState>
+      <TraceLogs trace={trace} />
+    </>
+  )
+}
 
 function TraceExplorer({ data }: { data: TraceDetail }) {
   const traceView = useUi((s) => s.traceView)

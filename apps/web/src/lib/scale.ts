@@ -1,4 +1,5 @@
-import { MIN } from './duration'
+import { DAY, MIN } from './duration'
+import { day, time } from './format'
 import { viewerClock } from './time-zone'
 
 export type Domain = readonly [from: number, to: number]
@@ -27,18 +28,19 @@ export function niceMax(v: number) {
   return [1, 1.5, 2, 3, 4, 5, 8, 10].map((m) => m * base).find((m) => m >= v)!
 }
 
-const STEPS = [5, 10, 15, 30, 60, 120, 180, 240, 360].map((m) => m * MIN)
+const STEPS = [
+  ...[1, 2, 5, 10, 15, 30, 60, 120, 180, 240, 360, 720].map((m) => m * MIN),
+  ...[1, 2, 7, 14, 30, 60, 90].map((d) => d * DAY),
+]
 
 /** Round clock times for the viewer, far enough apart that labels don't collide. */
 export function timeTicks([from, to]: Domain, width: number, minGap = 72) {
   const step = STEPS.find((s) => (s / (to - from)) * width >= minGap) ?? STEPS.at(-1)!
-  const [hours, minutes] = viewerClock().time(from).split(':').map(Number)
-  const sinceMidnight = (hours * 60 + minutes) * MIN + (from % MIN)
-  const first = from + ((step - (sinceMidnight % step)) % step)
-  const ticks: number[] = []
-  for (let t = first; t <= to; t += step) ticks.push(t)
-  return ticks
+  return viewerClock().roundTimes(from, to, step)
 }
+
+/** Midnight shows the day that starts, so a range of several days can be read. */
+export const tickLabel = (ts: number) => (time(ts) === '00:00' ? day(ts) : time(ts))
 
 /** A line that breaks where data is missing. A lone point still shows as a dot when line caps are square. */
 export function linePath(points: ([x: number, y: number] | null)[]) {

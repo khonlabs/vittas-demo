@@ -7,7 +7,7 @@ import { PageHeader, TextLink } from '~/components/page'
 import { byImpact, describeChange } from '~/components/route-change'
 import { StatRow } from '~/components/stat-row'
 import { PageSkeleton, Stale } from '~/components/states'
-import { count, RANGE_LABELS, time } from '~/lib/format'
+import { count, dateTime, duringRange } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import { HealthChecksNote } from './health-checks-note'
@@ -74,7 +74,7 @@ type HeadlineProps = { insights?: Insight[]; total: number }
 /** One sentence on how the system is doing right now. */
 function Headline({ insights, total }: HeadlineProps) {
   const { project, range } = useScope()
-  const period = RANGE_LABELS[range].toLowerCase()
+  const period = duringRange(range)
   const { data: alerts } = useQuery({ ...queries.firingAlerts(project), throwOnError: false })
   const firing = alerts?.count ?? 0
   const alerting = firing > 0 && <TextLink to="/alerts">{count(firing, 'alert')} firing</TextLink>
@@ -85,7 +85,7 @@ function Headline({ insights, total }: HeadlineProps) {
         title="Overview"
         note={
           <>
-            {count(total, 'request')} in the {period}. {alerting}
+            {count(total, 'request')} {period}. {alerting}
           </>
         }
       />
@@ -96,15 +96,12 @@ function Headline({ insights, total }: HeadlineProps) {
         title={`${count(firing, 'alert')} firing`}
         note={
           <>
-            No routes got worse after a deploy in the {period}. <TextLink to="/alerts">See alerts</TextLink>
+            No routes got worse after a deploy {period}. <TextLink to="/alerts">See alerts</TextLink>
           </>
         }
       />
     ) : (
-      <PageHeader
-        title="No routes got worse after a deploy"
-        note={`${count(total, 'request')} in the ${period}.`}
-      />
+      <PageHeader title="No routes got worse after a deploy" note={`${count(total, 'request')} ${period}.`} />
     )
 
   const rest = insights.length - HEADLINE_MAX
@@ -124,7 +121,7 @@ function Headline({ insights, total }: HeadlineProps) {
               <TextLink to="/deploys/$deployId" params={{ deployId: d.id }}>
                 {d.service} {d.version}
               </TextLink>{' '}
-              at {time(d.ts)}
+              on {dateTime(d.ts)}
             </Fragment>
           ))}{' '}
           {alerting}

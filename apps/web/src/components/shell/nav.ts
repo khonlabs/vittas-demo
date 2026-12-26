@@ -38,6 +38,8 @@ type NavItem = {
   pinned?: boolean
   /** Opened now and then, so it stays out of the way at the bottom of the menu. */
   setup?: boolean
+  /** Members have nothing to do there. */
+  adminOnly?: boolean
 }
 
 const PROJECT_NAV: NavItem[] = [
@@ -50,7 +52,7 @@ const PROJECT_NAV: NavItem[] = [
   { to: '/errors', label: 'Errors', Icon: Bug },
   { to: '/deploys', label: 'Deploys', Icon: Rocket },
   { to: '/alerts', label: 'Alerts', Icon: BellRing, pinned: true },
-  { to: '/connect', label: 'Connect', Icon: PlugZap, setup: true },
+  { to: '/connect', label: 'Connect', Icon: PlugZap, setup: true, adminOnly: true },
   { to: '/settings', label: 'Settings', Icon: Settings, setup: true },
 ]
 
@@ -60,4 +62,5 @@ const ORGANIZATION_NAV: NavItem[] = [
   { to: '/settings/organization', label: 'Settings', Icon: Settings, pinned: true, setup: true },
 ]
 
-export const navFor = (project: Project | undefined) => (project ? PROJECT_NAV : ORGANIZATION_NAV)
+export const navFor = (project: Project | undefined, canEdit: boolean) =>
+  (project ? PROJECT_NAV : ORGANIZATION_NAV).filter(({ adminOnly }) => canEdit || !adminOnly)

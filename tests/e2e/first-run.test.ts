@@ -310,6 +310,25 @@ test('adding an email gives a link, and a friend opens it, creates an account an
   await friend.getByRole('button', { name: `Shop ${ORGANIZATION}` }).waitFor()
 })
 
+test('an invited friend can look but not change anything, until the owner makes them an admin', async () => {
+  const rule = friend.getByRole('article').getByText('New errors in the shop')
+  const create = friend.getByRole('button', { name: 'Create rule' })
+  await friend.goto(`${WEB}/alerts`)
+  await rule.waitFor()
+  expect(await create.count()).toBe(0)
+  expect(await friend.getByRole('link', { name: 'Connect' }).count()).toBe(0)
+
+  await page.goto(`${WEB}/settings/members`)
+  await page.waitForLoadState('networkidle')
+  await page.getByLabel(`Role of ${FRIEND.name}`).click()
+  await page.getByRole('option', { name: 'Admin' }).click()
+  await page.getByText(`Role of ${FRIEND.name} changed to admin`).waitFor()
+
+  await friend.reload()
+  await rule.waitFor()
+  await create.waitFor()
+})
+
 test('a new organization can try the sample data, outsiders cannot see it, and it can be deleted', async () => {
   await friend.goto(`${WEB}/organizations/new`)
   await friend.waitForLoadState('networkidle')

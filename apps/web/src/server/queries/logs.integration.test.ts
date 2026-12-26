@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { LogFilter } from '@vitthas/contracts'
+import { windowOf } from '@vitthas/core'
 import { createTestDatabases, logLine, storeLogs } from '@vitthas/testing'
 import { logPageOf, logVolumeOf, selectLogs, traceLogsOf } from './logs'
-import { windowOf } from './window'
 
 const PROJECT = crypto.randomUUID()
 const NOW = Date.now()

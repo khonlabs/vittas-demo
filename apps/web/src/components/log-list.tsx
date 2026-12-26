@@ -23,6 +23,17 @@ export const LogLevelText = ({ level }: { level: LogLevel }) => (
 const ERROR = { type: 'exception.type', message: 'exception.message', stack: 'exception.stacktrace' }
 const ERROR_PARTS = Object.values(ERROR)
 
+/** Logs have no id. Lines that are the same in every way are told apart by their order, so an open line stays open when new ones come in. */
+function keysOf(logs: Log[]) {
+  const seen = new Map<string, number>()
+  return logs.map(({ ts, service, spanId, message }) => {
+    const line = JSON.stringify([ts, service, spanId, message])
+    const before = seen.get(line) ?? 0
+    seen.set(line, before + 1)
+    return `${line} ${before}`
+  })
+}
+
 type LogListProps = {
   logs: Log[]
   label: string
@@ -35,36 +46,39 @@ type LogListProps = {
 }
 
 /** What apps wrote to their log, one line each. Click a line to see the values and the error that came with it. */
-export const LogList = ({ logs, label, when, hideService, actions }: LogListProps) => (
-  <List aria-label={label}>
-    {logs.map((log, i) => (
-      <li key={`${log.ts} ${i}`}>
-        <details className="group text-xs [content-visibility:auto]">
-          <summary className="grid list-none grid-cols-[1rem_auto_minmax(0,1fr)] gap-x-3 px-4 py-2 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:grid-cols-[1rem_auto_4rem_minmax(0,1fr)]">
-            <ChevronRight
-              className="mt-px size-4 text-muted-foreground transition-transform group-open:rotate-90"
-              aria-hidden
-            />
-            <time
-              dateTime={new Date(log.ts).toISOString()}
-              className="whitespace-nowrap text-muted-foreground tabular-nums"
-            >
-              {when(log)}
-            </time>
-            <LogLevelText level={log.level} />
-            <span className="flex min-w-0 gap-3 max-sm:col-span-2 max-sm:col-start-2">
-              <span className="min-w-0 flex-1 truncate group-open:break-words group-open:whitespace-pre-wrap">
-                {log.message || log.attributes[ERROR.message]}
+export function LogList({ logs, label, when, hideService, actions }: LogListProps) {
+  const keys = keysOf(logs)
+  return (
+    <List aria-label={label}>
+      {logs.map((log, i) => (
+        <li key={keys[i]}>
+          <details className="group text-xs [content-visibility:auto]">
+            <summary className="grid list-none grid-cols-[1rem_auto_minmax(0,1fr)] gap-x-3 px-4 py-2 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:grid-cols-[1rem_auto_4rem_minmax(0,1fr)]">
+              <ChevronRight
+                className="mt-px size-4 text-muted-foreground transition-transform group-open:rotate-90"
+                aria-hidden
+              />
+              <time
+                dateTime={new Date(log.ts).toISOString()}
+                className="whitespace-nowrap text-muted-foreground tabular-nums"
+              >
+                {when(log)}
+              </time>
+              <LogLevelText level={log.level} />
+              <span className="flex min-w-0 gap-3 max-sm:col-span-2 max-sm:col-start-2">
+                <span className="min-w-0 flex-1 truncate group-open:break-words group-open:whitespace-pre-wrap">
+                  {log.message || log.attributes[ERROR.message]}
+                </span>
+                {!hideService && <span className="shrink-0 text-muted-foreground">{log.service}</span>}
               </span>
-              {!hideService && <span className="shrink-0 text-muted-foreground">{log.service}</span>}
-            </span>
-          </summary>
-          <LogDetail log={log} actions={actions?.(log)} />
-        </details>
-      </li>
-    ))}
-  </List>
-)
+            </summary>
+            <LogDetail log={log} actions={actions?.(log)} />
+          </details>
+        </li>
+      ))}
+    </List>
+  )
+}
 
 function LogDetail({ log, actions }: { log: Log; actions?: ReactNode }) {
   const { logger, service, version, attributes } = log

@@ -19,7 +19,7 @@ import { Switch } from '~/components/ui/switch'
 import { ALERT_CHANNELS } from '~/lib/alert-channels'
 import { pageHeading } from '~/lib/focus'
 import { dateTime, time } from '~/lib/format'
-import { useProject } from '~/lib/scope'
+import { useCanEdit, useProject } from '~/lib/scope'
 import { RuleChart } from './rule-chart'
 import { RuleSheet } from './rule-sheet'
 import { useDeleteAlert, useToggleAlert } from './use-alert-mutations'
@@ -27,7 +27,7 @@ import { useDeleteAlert, useToggleAlert } from './use-alert-mutations'
 const INCIDENTS_SHOWN = 3
 
 export function RuleCard({ rule }: { rule: AlertRule }) {
-  const toggle = useToggleAlert()
+  const canEdit = useCanEdit()
   const route = useProject().routes.find((r) => r.id === rule.routeId)
   const { Icon: ChannelIcon } = ALERT_CHANNELS[rule.channel]
   return (
@@ -35,22 +35,7 @@ export function RuleCard({ rule }: { rule: AlertRule }) {
       <div className="flex min-w-0 flex-col">
         <div className="flex items-start justify-between gap-3">
           <h2 className="text-base leading-snug font-semibold">{rule.name}</h2>
-          <div className="flex items-center gap-1">
-            <Switch
-              checked={rule.enabled}
-              aria-label={`Turn on ${rule.name}`}
-              onCheckedChange={(enabled) => toggle.mutate({ id: rule.id, enabled })}
-            />
-            <RuleSheet
-              rule={rule}
-              trigger={
-                <Button variant="ghost" size="icon-lg" aria-label={`Edit ${rule.name}`}>
-                  <Pencil className="text-muted-foreground" aria-hidden />
-                </Button>
-              }
-            />
-            <DeleteRule rule={rule} />
-          </div>
+          {canEdit && <RuleActions rule={rule} />}
         </div>
         <p className="mt-1">{describeCondition(rule)}</p>
         <p>
@@ -83,6 +68,28 @@ export function RuleCard({ rule }: { rule: AlertRule }) {
         <Incidents rule={rule} />
       </div>
     </article>
+  )
+}
+
+function RuleActions({ rule }: { rule: AlertRule }) {
+  const toggle = useToggleAlert()
+  return (
+    <div className="flex items-center gap-1">
+      <Switch
+        checked={rule.enabled}
+        aria-label={`Turn on ${rule.name}`}
+        onCheckedChange={(enabled) => toggle.mutate({ id: rule.id, enabled })}
+      />
+      <RuleSheet
+        rule={rule}
+        trigger={
+          <Button variant="ghost" size="icon-lg" aria-label={`Edit ${rule.name}`}>
+            <Pencil className="text-muted-foreground" aria-hidden />
+          </Button>
+        }
+      />
+      <DeleteRule rule={rule} />
+    </div>
   )
 }
 

@@ -7,6 +7,7 @@ import type {
   RequestFilter,
   SamplingPolicy,
 } from '@vitthas/contracts'
+import { refreshMs } from '@vitthas/core/time-range'
 import {
   type LogsSearch,
   LogsSearchSchema,
@@ -24,6 +25,9 @@ const keepWithin = (owner: string) => ({
 
 /** Keeps only fields with a value, so the same filter always gives the same key */
 const filterOf = ({ q, status, route }: RequestFilter): RequestFilter => ({ q, status, route })
+
+/** Data of a live range is read again while its page is open. A fixed range always shows the same period. */
+export const keepUp = (range: Range) => ({ refetchInterval: refreshMs(range) })
 
 /** Same interval as the worker evaluates rules */
 const ALERTS_REFRESH_MS = 30_000
@@ -50,6 +54,7 @@ export const queries = {
     queryOptions({
       queryKey: ['project-summaries', organization, range],
       queryFn: () => api.projectSummaries(organization, range),
+      ...keepUp(range),
       ...keepWithin(organization),
     }),
 
@@ -63,42 +68,49 @@ export const queries = {
     queryOptions({
       queryKey: ['overview', scope.project, scope],
       queryFn: () => api.overview(scope),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
   serviceMap: ({ project, range }: Pick<Scope, 'project' | 'range'>) =>
     queryOptions({
       queryKey: ['service-map', project, range],
       queryFn: () => api.serviceMap(project, range),
+      ...keepUp(range),
       ...keepWithin(project),
     }),
   insights: (scope: Scope) =>
     queryOptions({
       queryKey: ['insights', scope.project, scope],
       queryFn: () => api.insights(scope),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
   timeline: (scope: Scope, filter: RequestFilter = {}) =>
     queryOptions({
       queryKey: ['timeline', scope.project, scope, filterOf(filter)],
       queryFn: () => api.timeline(scope, filterOf(filter)),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
   points: (scope: Scope, filter: RequestFilter = {}) =>
     queryOptions({
       queryKey: ['points', scope.project, scope, filterOf(filter)],
       queryFn: () => api.points(scope, filterOf(filter)),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
   routes: (scope: Scope) =>
     queryOptions({
       queryKey: ['routes', scope.project, scope],
       queryFn: () => api.routes(scope),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
   route: (project: string, id: string, range: Range) =>
     queryOptions({
       queryKey: ['route', project, id, range],
       queryFn: () => api.route(project, id, range),
+      ...keepUp(range),
       ...keepWithin(project),
     }),
   requests: (scope: Scope, params: RequestsSearch) => {
@@ -107,6 +119,7 @@ export const queries = {
     return queryOptions({
       queryKey: ['requests', scope.project, scope, search],
       queryFn: () => api.requests(scope, search),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     })
   },
@@ -124,6 +137,7 @@ export const queries = {
     return queryOptions({
       queryKey: ['logs', scope.project, scope, search],
       queryFn: () => api.logs(scope, search),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     })
   },
@@ -131,18 +145,21 @@ export const queries = {
     queryOptions({
       queryKey: ['log-volume', scope.project, scope, { q, level }],
       queryFn: () => api.logVolume(scope, { q, level }),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
   metrics: (scope: Scope) =>
     queryOptions({
       queryKey: ['metrics', scope.project, 'list', scope],
       queryFn: () => api.metrics(scope),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
   metric: (scope: Scope, name: string, by?: string) =>
     queryOptions({
       queryKey: ['metrics', scope.project, 'detail', name, scope, by],
       queryFn: () => api.metric(scope, name, by),
+      ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
 

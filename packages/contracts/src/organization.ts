@@ -1,9 +1,22 @@
 import { z } from 'zod'
 import { CurrentUserSchema, NewAccountInputSchema } from './account'
 
-/** Owners manage the members and the organization. Members can see and change every project in it. */
-export const OrganizationRoleSchema = z.enum(['owner', 'member'])
+/**
+ * From the role that can do the most to the one that can do the least.
+ * Members only look. Admins also change projects, settings and people. Only owners delete the organization and manage other owners.
+ */
+export const OrganizationRoleSchema = z.enum(['owner', 'admin', 'member'])
 export type OrganizationRole = z.infer<typeof OrganizationRoleSchema>
+
+const ROLES = OrganizationRoleSchema.options
+
+/** Whether a role can do everything that `needed` can. */
+export const isAtLeast = (role: OrganizationRole, needed: OrganizationRole) =>
+  ROLES.indexOf(role) <= ROLES.indexOf(needed)
+
+/** The roles someone can give, change and take away. Nobody manages a role above their own. */
+export const rolesManagedBy = (role: OrganizationRole) =>
+  isAtLeast(role, 'admin') ? ROLES.filter((other) => isAtLeast(role, other)) : []
 
 export const OrganizationSchema = z.object({
   id: z.string(),
@@ -26,7 +39,7 @@ export const SetupInputSchema = NewAccountInputSchema.extend({
 })
 export type SetupInput = z.infer<typeof SetupInputSchema>
 
-export const MemberSchema = CurrentUserSchema.omit({ isAdmin: true }).extend({
+export const MemberSchema = CurrentUserSchema.omit({ isOperator: true }).extend({
   role: OrganizationRoleSchema,
   joinedAt: z.number(),
 })
@@ -40,7 +53,7 @@ export const InviteInputSchema = z.object({
 })
 export type InviteInput = z.infer<typeof InviteInputSchema>
 
-/** An invite nobody has used yet. `token` is in the link that the owner copies and sends, and can be copied again until it expires. */
+/** An invite nobody has used yet. `token` is in the link that the person inviting copies and sends, and can be copied again until it expires. */
 export const InvitationSchema = InviteInputSchema.extend({
   id: z.string(),
   token: z.string(),

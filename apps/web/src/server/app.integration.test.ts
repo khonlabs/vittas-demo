@@ -69,7 +69,7 @@ describe('first install', () => {
     expect(await db.postgres.$count(schema.user)).toBe(1)
     cookie = cookieOf(responses.find((r) => r.ok)!)
     const { data } = await api().session.get()
-    expect(data).toMatchObject({ needsSetup: false, user: { isAdmin: true } })
+    expect(data).toMatchObject({ needsSetup: false, user: { isOperator: true } })
     const { data: organizations } = await api().organizations.get()
     expect(organizations).toMatchObject([{ name: 'Backend', role: 'owner' }])
     organization = organizations![0]!.id

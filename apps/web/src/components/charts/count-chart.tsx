@@ -2,8 +2,8 @@ import { Toolbar } from '@base-ui/react/toolbar'
 import type { Deploy } from '@vitthas/contracts'
 import { useState } from 'react'
 import { useWidth } from '~/hooks/use-width'
-import { count, day, int, time } from '~/lib/format'
-import { linear, niceMax, timeTicks } from '~/lib/scale'
+import { count, int, span } from '~/lib/format'
+import { linear, niceMax, tickLabel, timeTicks } from '~/lib/scale'
 import { DeployMarkers } from './deploy-markers'
 import { Key } from './key'
 import { Tip } from './tip'
@@ -52,7 +52,6 @@ export function CountChart<B extends Bucket>({
   const y = linear([0, max], height - PAD.bottom, PAD.top)
   // The data can change under the pointer, so the hovered bar may no longer exist
   const hovered = hover === null ? undefined : buckets[hover]
-  const span = (ts: number) => `${day(ts)} ${time(ts)}–${time(ts + bucketMs)}`
   const total = buckets.reduce((s, b) => s + b.count, 0)
   return (
     <div
@@ -92,7 +91,7 @@ export function CountChart<B extends Bucket>({
         ))}
         {timeTicks([from, to], width - PAD.left - PAD.right).map((t) => (
           <text key={t} x={x.at(t)} y={height - 6} textAnchor="middle" fill="var(--muted-foreground)">
-            {time(t)}
+            {tickLabel(t)}
           </text>
         ))}
         {selected && (
@@ -140,7 +139,7 @@ export function CountChart<B extends Bucket>({
           {buckets.map((bucket, i) => (
             <Toolbar.Button
               key={bucket.ts}
-              aria-label={`${span(bucket.ts)}, ${count(bucket.count, noun)}`}
+              aria-label={`${span(bucket.ts, bucket.ts + bucketMs)}, ${count(bucket.count, noun)}`}
               className="absolute cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
               style={{
                 left: x.at(bucket.ts),
@@ -157,7 +156,7 @@ export function CountChart<B extends Bucket>({
       <DeployMarkers deploys={deploys} x={x.at} width={width} height={height - PAD.bottom} />
       {hovered && (
         <Tip x={x.at(hovered.ts + bucketMs)} y={PAD.top + 24} width={width}>
-          <p className="text-muted-foreground">{span(hovered.ts)}</p>
+          <p className="text-muted-foreground">{span(hovered.ts, hovered.ts + bucketMs)}</p>
           <p className="font-medium">{count(hovered.count, noun)}</p>
           {parts.length > 1 &&
             parts.map(({ label, color, of }) => (

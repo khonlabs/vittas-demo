@@ -4,9 +4,11 @@ import {
   AlertConditionSchema,
   AlertInputSchema,
   AlertPreviewSchema,
+  type AlertRule,
   AlertRuleSchema,
   AlertTargetSchema,
-  SmtpSetting,
+  EmailSetting,
+  isAtLeast,
 } from '@vitthas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
@@ -26,14 +28,19 @@ import { confirmDelivery, sampleNotice } from '../test-message'
 
 const AlertParamsSchema = z.object({ project: z.string(), alert: z.uuid() })
 
+/** Whoever has the URL of a webhook can post to it, so members only see where it leads. */
+const withoutSecret = (rule: AlertRule): AlertRule =>
+  rule.channel === 'webhook' ? { ...rule, target: new URL(rule.target).host } : rule
+
 /** Alert rules. The worker evaluates and sends them. This manages the rules and shows the results. */
 export const alerts = (context: Context) => {
   const { postgres, settings, publicUrl } = context
   return new Elysia({ name: 'alerts', prefix: '/projects/:project/alerts' })
     .use(guards(context))
-    .get('/', { project: true, response: z.array(AlertRuleSchema) }, ({ project }) =>
-      listAlerts(context, project),
-    )
+    .get('/', { project: true, response: z.array(AlertRuleSchema) }, async ({ project, role }) => {
+      const rules = await listAlerts(context, project)
+      return isAtLeast(role, 'admin') ? rules : rules.map(withoutSecret)
+    })
     .post('/', { project: true, body: AlertInputSchema }, async ({ project, user, body, status }) => {
       await createAlert(postgres, project.id, user.id, body)
       return status(204)
@@ -42,7 +49,7 @@ export const alerts = (context: Context) => {
       count: await countFiring(postgres, project.id),
     }))
     .get('/channels', { project: true, response: AlertChannelsSchema }, async () => ({
-      email: (await settings.read(SmtpSetting)) !== null,
+      email: (await settings.read(EmailSetting)) !== null,
     }))
     .post(
       '/preview',
@@ -50,10 +57,10 @@ export const alerts = (context: Context) => {
       ({ project, body }) => previewAlert(context, project, body),
     )
     .post('/test', { project: true, body: AlertTargetSchema }, async ({ project, body, status }) => {
-      const smtp = await settings.read(SmtpSetting)
+      const email = await settings.read(EmailSetting)
       await confirmDelivery(
         context,
-        sendAlert(body, crypto.randomUUID(), sampleNotice(project), { smtp, publicUrl }),
+        sendAlert(body, crypto.randomUUID(), sampleNotice(project), { email, publicUrl }),
       )
       return status(204)
     })

@@ -1,5 +1,7 @@
 import { type QueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
+import { isAtLeast } from '@vitthas/contracts'
+import { pause, resume } from '@vitthas/core/time-range'
 import { queries } from './queries'
 import type { Scope, ScopeSearch } from './search'
 
@@ -39,6 +41,24 @@ export function useSetScope() {
     })
 }
 
+/** Stops the page at this moment, and lets it follow the clock again. */
+export function useClock() {
+  const navigate = useNavigate()
+  const setScope = useSetScope()
+  const { range } = useScope()
+  return {
+    // Keeps the selected area and page number, because the same requests stay on the screen
+    pause: () =>
+      navigate({
+        to: '.',
+        replace: true,
+        resetScroll: false,
+        search: (prev) => ({ ...prev, range: pause(range) }),
+      }),
+    resume: () => setScope({ range: resume(range) }),
+  }
+}
+
 /** Goes to another project's overview. Keeps the time range but clears the service, which belongs to the old project. */
 export function useSwitchProject() {
   const navigate = useNavigate()
@@ -74,8 +94,21 @@ export function useOrganization() {
   return useOrganizations().find((o) => o.id === id)!
 }
 
+/** Members only look, so whatever changes something is hidden from them. The API refuses it as well. */
+export const useCanEdit = () => isAtLeast(useOrganization().role, 'admin')
+
 /** Like `useOrganization`, but for loaders. */
 export async function loadOrganizationId(client: QueryClient, { project, organization }: ScopeSearch) {
   const projects = await client.ensureQueryData(queries.projects())
   return projects.find((p) => p.slug === project)?.organizationId ?? organization ?? ''
+}
+
+/** Like `useCanEdit`, but for loaders. */
+export async function loadCanEdit(client: QueryClient, search: ScopeSearch) {
+  const [id, organizations] = await Promise.all([
+    loadOrganizationId(client, search),
+    client.ensureQueryData(queries.organizations()),
+  ])
+  const role = organizations.find((organization) => organization.id === id)?.role
+  return role !== undefined && isAtLeast(role, 'admin')
 }

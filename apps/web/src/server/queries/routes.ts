@@ -1,7 +1,8 @@
 import { type ClickHouse, type CountedProject, healthChecksOf, instant, rawAs } from '@vitthas/clickhouse'
 import type { Range, RouteDetail, RouteStats, ScopeQuery } from '@vitthas/contracts'
+import { type TimeBuckets, windowOf } from '@vitthas/core'
 import { averageLayers, selectRequests, STATS, summariesOf, toStats } from './requests'
-import { slotOf, type TimeBuckets, windowOf } from './window'
+import { slotOf } from './window'
 
 /** How many examples a route page shows. The requests page has them all. */
 const EXAMPLES = 6
@@ -59,7 +60,7 @@ export async function listRoutes(
   const window = windowOf(range)
   const [routes, healthChecks] = await Promise.all([
     statsIn(clickhouse, project.id, { service }, window),
-    healthChecksOf(clickhouse, project, { from: window.from, service }),
+    healthChecksOf(clickhouse, project, { from: window.from, to: window.to, service }),
   ])
   const isHealthCheck = new Set(healthChecks.map(({ id }) => id))
   return routes.map((route) => ({ ...route, healthCheck: isHealthCheck.has(route.id) }))

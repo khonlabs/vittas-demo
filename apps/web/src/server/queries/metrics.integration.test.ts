@@ -158,3 +158,11 @@ test('a metric keeps its description when the range is empty, an unknown one doe
   ])
   expect((await detailOf('orders.created'))!.deploys.map(({ version }) => version)).toEqual(['1.1.0'])
 })
+
+test('a short range has no holes, even though apps send their metrics only once a minute', async () => {
+  const from = Math.floor(NOW / MINUTE) * MINUTE - 30 * MINUTE
+  const everyMinute = Array.from({ length: 6 }, (_, i) => ({ timeMs: from + i * MINUTE, value: 100 }))
+  await store(...everyMinute.map((point) => ({ metric: 'pool.size', ...point })))
+  const detail = await metricOf(db, project, 'pool.size', { range: `${from}-${from + 5 * MINUTE}` })
+  expect(detail).toMatchObject({ bucketMs: MINUTE, lines: [{ values: Array(5).fill(100) }] })
+})
