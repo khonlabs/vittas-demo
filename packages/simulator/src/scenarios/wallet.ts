@@ -1,4 +1,4 @@
-import { around, type Rng } from '../random'
+import { around, hex, intBetween, type Rng } from '../random'
 import { app, at, type ErrorDef, lib, type Node, type RouteDef, type Scenario } from '../scenario'
 import { adapter, raise } from '../stages'
 
@@ -495,6 +495,45 @@ export const kapao: Scenario = {
     },
   ],
   routes,
+  logs: [
+    {
+      service: 'wallet-api',
+      step: 'TransferService.create',
+      level: 'info',
+      logger: 'transfers',
+      line: (r) => ({
+        message: 'Transfer completed',
+        attributes: { transferId: hex(r, 12), amount: intBetween(r, 20, 9_000) },
+      }),
+    },
+    {
+      service: 'risk-engine',
+      step: 'GET sanctions.example/v2/screen',
+      level: 'info',
+      logger: 'example.risk.SanctionsClient',
+      line: () => ({ message: 'The list in Redis is turned off, asking sanctions.example instead' }),
+    },
+    {
+      service: 'risk-engine',
+      step: 'RiskProfileRepository.findByAccountId',
+      failed: true,
+      level: 'warn',
+      logger: 'com.zaxxer.hikari.pool.HikariPool',
+      line: (r) => ({
+        message: `Pool stats (total=10, active=10, idle=0, waiting=${intBetween(r, 4, 28)})`,
+      }),
+    },
+  ],
+  counters: [
+    {
+      service: 'wallet-api',
+      step: 'TransferService.create',
+      name: 'wallet.transfers.completed',
+      unit: '{transfer}',
+      description: 'Transfers that reached the other account',
+      by: { attribute: 'transfer.to', values: ['wallet', 'promptpay', 'bank'] },
+    },
+  ],
   problems: [
     { kind: 'latency_regression', service: 'risk-engine', route: 'POST /v1/transfers', version: 'v4.6.0' },
     {

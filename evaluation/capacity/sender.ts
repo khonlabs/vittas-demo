@@ -1,5 +1,5 @@
 import { API_KEY_HEADER } from '@vitthas/semantics'
-import { createGenerator, SCENARIO_NOW, SCENARIOS, toOtlp } from '@vitthas/simulator'
+import { createGenerator, SCENARIO_NOW, SCENARIOS, toOtlpTraces } from '@vitthas/simulator'
 
 declare const self: Worker
 
@@ -20,7 +20,7 @@ function prepare({ tracesPerSecond, seconds }: SendRequest) {
     const traces = Array.from({ length: BATCH_TRACES }, () => generator.trace(SCENARIO_NOW))
     return {
       spans: traces.reduce((sum, trace) => sum + trace.spans.length, 0),
-      body: Bun.gzipSync(JSON.stringify(toOtlp(scenario, traces, shift))),
+      body: Bun.gzipSync(JSON.stringify(toOtlpTraces(scenario, traces, shift))),
     }
   })
 }

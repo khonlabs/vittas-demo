@@ -1,9 +1,13 @@
-import { FW } from '@vitthas/semantics'
-import { type SimSpan, type SimTrace, versionAt } from './generate'
+import { FW, LOG_LEVELS } from '@vitthas/semantics'
+import { processAt, type SimSpan, type SimTrace } from './generate'
+import { logsOf, type SimLog } from './logs'
+import type { SimPoint } from './meter'
 import type { Failure, Scenario } from './scenario'
 
 const KIND = { internal: 1, server: 2, client: 3, consumer: 5 } as const
 const STATUS_ERROR = 2
+const CUMULATIVE = 2
+const SCOPE = { name: '@vitthas/simulator' }
 
 const attributesOf = (values: Record<string, string | number>) =>
   Object.entries(values).map(([key, value]) => ({
@@ -12,6 +16,17 @@ const attributesOf = (values: Record<string, string | number>) =>
   }))
 
 const nano = (ms: number) => String(BigInt(Math.round(ms * 1000)) * 1000n)
+
+/** One resource for each service and version, the way each process sends its own data */
+function byProcess<Item extends { service: string; version: string }>(items: Item[]) {
+  const groups = Map.groupBy(items, ({ service, version }) => JSON.stringify([service, version]))
+  return [...groups.values()].map((own) => ({
+    resource: {
+      attributes: attributesOf({ 'service.name': own[0]!.service, 'service.version': own[0]!.version }),
+    },
+    own,
+  }))
+}
 
 function kindOf({ node }: SimSpan) {
   if (node.layer === 'request') return KIND.server
@@ -22,6 +37,13 @@ function kindOf({ node }: SimSpan) {
 
 const renderStack = ({ type, message, stack }: Failure) =>
   [`${type}: ${message}`, ...stack.map((f) => `    at ${f.fn} (${f.file}:${f.line}:1)`)].join('\n')
+
+/** An error looks the same on a span and on a log */
+const exceptionOf = (error: Failure) => ({
+  'exception.type': error.type,
+  'exception.message': error.message,
+  'exception.stacktrace': renderStack(error),
+})
 
 /** Where a service receives a request, with HTTP attributes from the semantic conventions, as a real SDK sends them */
 function entryAttributes(span: SimSpan, trace: SimTrace): Record<string, string | number> {
@@ -57,33 +79,81 @@ const toOtlpSpan = (span: SimSpan, trace: SimTrace, shift: number) => ({
         {
           name: 'exception',
           timeUnixNano: nano(span.start + span.duration + shift),
-          attributes: attributesOf({
-            'exception.type': span.node.error.type,
-            'exception.message': span.node.error.message,
-            'exception.stacktrace': renderStack(span.node.error),
-          }),
+          attributes: attributesOf(exceptionOf(span.node.error)),
         },
       ]
     : [],
 })
 
-/** An ExportTraceServiceRequest as JSON, with one resource per service and version. `shift` moves scenario time to real time. */
-export function toOtlp(scenario: Scenario, traces: SimTrace[], shift: number) {
-  const resources = new Map<string, { service: string; version: string; spans: object[] }>()
-  for (const trace of traces) {
-    for (const span of trace.spans) {
+/** An ExportTraceServiceRequest as JSON. `shift` moves scenario time to real time. */
+export function toOtlpTraces(scenario: Scenario, traces: SimTrace[], shift: number) {
+  const spans = traces.flatMap((trace) =>
+    trace.spans.map((span) => {
       const { service } = span.node
-      const version = versionAt(scenario, service, span.start)
-      const key = `${service}@${version}`
-      const group = resources.get(key) ?? { service, version, spans: [] }
-      group.spans.push(toOtlpSpan(span, trace, shift))
-      resources.set(key, group)
-    }
-  }
+      return { service, version: processAt(scenario, service, span.start).version, span, trace }
+    }),
+  )
   return {
-    resourceSpans: [...resources.values()].map(({ service, version, spans }) => ({
-      resource: { attributes: attributesOf({ 'service.name': service, 'service.version': version }) },
-      scopeSpans: [{ scope: { name: '@vitthas/simulator' }, spans }],
+    resourceSpans: byProcess(spans).map(({ resource, own }) => ({
+      resource,
+      scopeSpans: [{ scope: SCOPE, spans: own.map(({ span, trace }) => toOtlpSpan(span, trace, shift)) }],
     })),
   }
 }
+
+const toOtlpLog = ({ ts, traceId, spanId, level, message, attributes, error }: SimLog, shift: number) => ({
+  timeUnixNano: nano(ts + shift),
+  traceId,
+  spanId,
+  // OpenTelemetry gives each level four numbers and the first one is the usual
+  severityNumber: LOG_LEVELS.indexOf(level) * 4 + 1,
+  body: { stringValue: message },
+  attributes: attributesOf({ ...attributes, ...(error && exceptionOf(error)) }),
+})
+
+/** An ExportLogsServiceRequest with what the services logged during these traces */
+export function toOtlpLogs(scenario: Scenario, traces: SimTrace[], shift: number) {
+  const logs = traces
+    .flatMap((trace) => logsOf(scenario, trace))
+    .map((log) => ({ ...log, version: processAt(scenario, log.service, log.ts).version }))
+  return {
+    resourceLogs: byProcess(logs).map(({ resource, own }) => ({
+      resource,
+      scopeLogs: [...Map.groupBy(own, ({ logger }) => logger)].map(([name, lines]) => ({
+        scope: { name },
+        logRecords: lines.map((log) => toOtlpLog(log, shift)),
+      })),
+    })),
+  }
+}
+
+function toOtlpMetric(points: SimPoint[], shift: number) {
+  const { name, unit, description, since } = points[0]!
+  const dataPoints = points.map(({ ts, value, attributes = {}, since }) => ({
+    timeUnixNano: nano(ts + shift),
+    startTimeUnixNano: since === undefined ? undefined : nano(since + shift),
+    asDouble: value,
+    attributes: attributesOf(attributes),
+  }))
+  return {
+    name,
+    unit,
+    description,
+    ...(since === undefined
+      ? { gauge: { dataPoints } }
+      : { sum: { dataPoints, isMonotonic: true, aggregationTemporality: CUMULATIVE } }),
+  }
+}
+
+/** An ExportMetricsServiceRequest */
+export const toOtlpMetrics = (points: SimPoint[], shift: number) => ({
+  resourceMetrics: byProcess(points).map(({ resource, own }) => ({
+    resource,
+    scopeMetrics: [
+      {
+        scope: SCOPE,
+        metrics: [...Map.groupBy(own, ({ name }) => name).values()].map((same) => toOtlpMetric(same, shift)),
+      },
+    ],
+  })),
+})

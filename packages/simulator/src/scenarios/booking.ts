@@ -402,6 +402,43 @@ export const phak: Scenario = {
     },
   ],
   routes,
+  logs: [
+    {
+      service: 'booking-api',
+      step: 'BookingService->reserve',
+      level: 'info',
+      logger: 'booking',
+      line: (r) => ({
+        message: 'Booking reserved',
+        attributes: { booking_id: intBetween(r, 40_000, 90_000), nights: intBetween(r, 1, 6) },
+      }),
+    },
+    {
+      service: 'booking-api',
+      step: 'BookingService->reserve',
+      failed: true,
+      level: 'warn',
+      logger: 'booking',
+      line: (r) => ({ message: `Room ${intBetween(r, 100, 999)} is being booked by someone else` }),
+    },
+    {
+      service: 'queue',
+      step: 'SyncChannelRates->handle',
+      level: 'info',
+      logger: 'channels',
+      line: (r) => ({ message: 'Rates sent to every channel', attributes: { rooms: intBetween(r, 12, 60) } }),
+    },
+  ],
+  counters: [
+    {
+      service: 'booking-api',
+      step: 'BookingService->reserve',
+      name: 'booking.reserved',
+      unit: '{booking}',
+      description: 'Rooms that guests booked',
+      by: { attribute: 'booking.channel', values: ['app', 'web', 'partner'] },
+    },
+  ],
   problems: [
     { kind: 'error_rate_regression', service: 'search-api', route: 'GET /search', version: 'v1.10.0' },
     { kind: 'latency_regression', service: 'booking-api', route: 'GET /bookings', version: 'v5.3.0' },

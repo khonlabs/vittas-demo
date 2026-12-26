@@ -1,6 +1,6 @@
 import type { Rng } from './random'
 import { hex, rngFrom } from './random'
-import { HOUR, type Node, type RouteDef, type Scenario } from './scenario'
+import { HOUR, type Node, type RouteDef, type Scenario, SCENARIO_START } from './scenario'
 
 export type SimSpan = {
   id: string
@@ -33,16 +33,20 @@ function flatten(root: Node, r: Rng, ts: number): SimSpan[] {
   return spans
 }
 
-/** Busy during the day, quiet at 3 am */
-const load = (ts: number) => {
+/** Busy during the day, quiet at 3 am. From 0 to 1. */
+export const load = (ts: number) => {
   const hour = ((ts + 7 * HOUR) % (24 * HOUR)) / HOUR
   return 0.62 - 0.38 * Math.cos(((hour - 3) / 24) * 2 * Math.PI)
 }
 
-export const versionAt = (scenario: Scenario, service: string, ts: number) =>
-  scenario.deploys.findLast((d) => d.service === service && d.ts <= ts)?.version ??
-  scenario.services[service]?.version ??
-  ''
+/** The version of a service that runs at this time. A deploy starts a new process. */
+export function processAt(scenario: Scenario, service: string, ts: number) {
+  const deploy = scenario.deploys.findLast((d) => d.service === service && d.ts <= ts)
+  return {
+    version: deploy?.version ?? scenario.services[service]?.version ?? '',
+    startedAt: deploy?.ts ?? SCENARIO_START,
+  }
+}
 
 /** The same seed always gives the same data, so tests can be repeated */
 export function createGenerator(scenario: Scenario, seed = scenario.seed) {

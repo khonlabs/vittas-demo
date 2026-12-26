@@ -1,5 +1,5 @@
 import { API_KEY_HEADER } from '@vitthas/semantics'
-import { createGenerator, SCENARIO_NOW, SCENARIOS, toOtlp } from '@vitthas/simulator'
+import { createGenerator, SCENARIO_NOW, SCENARIOS, toOtlpTraces } from '@vitthas/simulator'
 
 const scenario = SCENARIOS[0]!
 /** A normal SDK batches spans and sends every 5 seconds, so services can arrive this far apart */
@@ -39,7 +39,7 @@ export function createSender({ endpoint, apiKeys }: Target, { splitServices = fa
 
   function sendBatch(size: number) {
     const traces = Array.from({ length: size }, () => generator.trace(SCENARIO_NOW))
-    const { resourceSpans } = toOtlp(scenario, traces, Date.now() - SCENARIO_NOW)
+    const { resourceSpans } = toOtlpTraces(scenario, traces, Date.now() - SCENARIO_NOW)
     totals.traces += size
     const bodies = splitServices ? resourceSpans.map((service) => [service]) : [resourceSpans]
     for (const body of bodies) {

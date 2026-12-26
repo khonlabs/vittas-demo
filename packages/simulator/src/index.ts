@@ -1,5 +1,5 @@
 export { createGenerator, type SimTrace } from './generate'
-export { toOtlp } from './otlp'
+export { toOtlpTraces } from './otlp'
 export { SCENARIO_NOW, type Scenario } from './scenario'
 export { SCENARIOS } from './scenarios'
 export { simulate } from './simulate'

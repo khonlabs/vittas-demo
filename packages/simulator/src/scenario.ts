@@ -1,5 +1,5 @@
 import type { IssueKind } from '@vitthas/contracts'
-import type { KnownFramework, Layer } from '@vitthas/semantics'
+import type { KnownFramework, Layer, LogLevel } from '@vitthas/semantics'
 import type { Rng } from './random'
 
 export type Frame = { fn: string; file: string; line: number }
@@ -51,6 +51,27 @@ export type DeployDef = {
   filesChanged: string[]
 }
 
+/** Code that runs in a step. It goes by the name of the step, so the routes don't have to repeat it. */
+type InStep = { service: string; step: string }
+
+/** A line that the code writes to its log */
+export type LogDef = InStep & {
+  /** Written when the step fails. The other lines are only written when it works. */
+  failed?: true
+  level: LogLevel
+  logger: string
+  line: (r: Rng) => { message: string; attributes?: Record<string, string | number> }
+}
+
+/** Something that the code counts each time the step works */
+export type CounterDef = InStep & {
+  name: string
+  unit: string
+  description: string
+  /** Counted apart for each of these. Earlier values are more common. */
+  by: { attribute: string; values: string[] }
+}
+
 /** One hidden issue. For each kind of error, see `ErrorDef`. */
 export type Problem = {
   kind: Exclude<IssueKind, 'error'>
@@ -75,6 +96,8 @@ export type Scenario = {
   services: Record<string, { framework: KnownFramework; version: string; kind: 'http' | 'worker' }>
   deploys: DeployDef[]
   routes: RouteDef[]
+  logs: LogDef[]
+  counters: CounterDef[]
   /** The answers. Detectors must find all of them and nothing else. */
   problems: Problem[]
 }
@@ -86,4 +109,6 @@ export const lib = app
 export const HOUR = 3_600_000
 /** Events in a scenario are written relative to this time, then moved to real time when sent */
 export const SCENARIO_NOW = Date.parse('2026-12-24T10:30:00+07:00')
+/** A scenario is one day of a system */
+export const SCENARIO_START = SCENARIO_NOW - 24 * HOUR
 export const at = (iso: string) => Date.parse(`${iso}+07:00`)

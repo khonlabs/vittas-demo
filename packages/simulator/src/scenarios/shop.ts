@@ -1,6 +1,6 @@
 import { SAMPLE_PROJECT } from '@vitthas/contracts'
 import type { Rng } from '../random'
-import { around } from '../random'
+import { around, intBetween } from '../random'
 import { app, at, type ErrorDef, lib, type Node, type RouteDef, type Scenario } from '../scenario'
 import { adapter, raise } from '../stages'
 
@@ -556,6 +556,44 @@ export const talad: Scenario = {
     },
   ],
   routes,
+  logs: [
+    {
+      service: 'orders-api',
+      step: 'OrdersService.create',
+      level: 'info',
+      logger: 'OrdersService',
+      line: (r) => ({
+        message: 'Order created',
+        attributes: { orderId: intBetween(r, 10_000, 99_000), total: intBetween(r, 80, 4_000) },
+      }),
+    },
+    {
+      service: 'orders-api',
+      step: 'PricingService.applyCoupon',
+      failed: true,
+      level: 'warn',
+      logger: 'PricingService',
+      line: (r) => ({ message: `No active campaign for coupon SONGKRAN${intBetween(r, 10, 60)}` }),
+    },
+    {
+      service: 'orders-api',
+      step: 'PaymentsClient.charge',
+      failed: true,
+      level: 'warn',
+      logger: 'PaymentsClient',
+      line: () => ({ message: 'Gave up on the payment provider after 3000 ms', attributes: { attempts: 1 } }),
+    },
+  ],
+  counters: [
+    {
+      service: 'orders-api',
+      step: 'OrdersService.create',
+      name: 'shop.orders.created',
+      unit: '{order}',
+      description: 'Orders that customers placed and paid',
+      by: { attribute: 'payment.method', values: ['promptpay', 'card', 'transfer', 'cash'] },
+    },
+  ],
   problems: [
     { kind: 'latency_regression', service: 'orders-api', route: 'GET /orders', version: 'v2.14.0' },
     { kind: 'repeated_query', service: 'orders-api', route: 'GET /orders', version: 'v2.14.0' },

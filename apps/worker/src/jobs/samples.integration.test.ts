@@ -67,6 +67,7 @@ test('when the receiver is not ready the sample project waits, and the next roun
     expect(issues).toContainEqual(
       expect.objectContaining({ kind, title: expect.stringMatching(`^${RegExp.escape(route)} `) }),
     )
+  for (const table of ['logs', 'metric_points'] as const) expect(await countIn(table, id)).toBeGreaterThan(0)
 }, 60_000)
 
 test('when the previous round stopped halfway, doing it again leaves one set of data', async () => {
