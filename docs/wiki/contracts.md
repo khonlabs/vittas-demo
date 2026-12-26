@@ -50,12 +50,12 @@ Pages hide what a member cannot do. Wrap every button that changes something in 
 
 ## Add a settings section
 
-1. Declare the setting in `packages/contracts` with its scope: `organization` when each team decides for itself, `instance` when every organization shares it. For example, `export const SmtpSetting = { scope: 'instance', key: 'smtp', schema: z.object({ ... }) } as const`.
+1. Declare the setting in `packages/contracts` with its scope: `organization` when each team decides for itself, `instance` when every organization shares it. For example, `export const AiSetting = { scope: 'organization', key: 'ai', schema: z.object({ ... }) } as const`.
 2. Write a module.
    - `organization`: at `/api/organizations/:organization/<name>` with the guard `{ organization: 'admin' }`. Read and write through `context.settings.of(organizationId)`.
    - `instance`: at `/api/settings/<name>` with the guard `{ operator: true }`. Read and write through `context.settings`.
 
-   Both encrypt the whole value. `GET` never returns a secret, only whether there is one. A secret left empty when saving keeps the old one.
+   Both encrypt the whole value. `GET` never returns a secret. It says whether there is one, or returns it as empty text when there always is one. A secret left empty when saving keeps the old one, but only for the same destination.
 3. Add a line to `apps/web/src/features/settings/sections.ts` with `only: 'admin'` or `only: 'operator'`, and create `routes/_app/settings.<name>.tsx` with `staticData: { worksWithoutData: true }`.
 4. The worker reads the same value from `context.settings` in its `JobContext`. It gets `null` when nothing is set.
 

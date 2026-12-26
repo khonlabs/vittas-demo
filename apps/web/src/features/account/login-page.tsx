@@ -41,7 +41,7 @@ export function LoginPage() {
   )
 }
 
-/** Works without SMTP. Whoever can reach the server is the real operator. */
+/** Works without email. Whoever can reach the server is the real operator. */
 const ForgotPassword = () => (
   <details className="mt-8 text-sm text-muted-foreground">
     <summary className="cursor-pointer font-medium underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current outline-none focus-visible:ring-2 focus-visible:ring-ring">

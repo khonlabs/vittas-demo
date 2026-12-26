@@ -65,7 +65,7 @@ flowchart LR
   UC13([UC13 Report a deploy])
   UC14([UC14 Create an organization])
   UC15([UC15 Join with an invitation link])
-  UC16([UC16 Set up SMTP])
+  UC16([UC16 Set up email])
   UC17([UC17 Connect an AI key])
   UC18([UC18 Manage owners or delete the organization])
   Operator --> UC1
@@ -95,7 +95,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | Id | Use case | Before | Result |
 | --- | --- | --- | --- |
 | UC1 | Install and create the first account | `docker compose up -d` has run and there is no account yet | The account of the operator, signed in, and a first organization that it owns |
-| UC2 | Invite members | Admin of the organization, and the email address of the person has been added | A link for that address. It works once, for 7 days, without SMTP |
+| UC2 | Invite members | Admin of the organization, and the email address of the person has been added | A link for that address. It works once, for 7 days, without setting up email |
 | UC3 | Create a project and API keys | Admin of the organization | A project and a key that is shown once. The database only stores its hash |
 | UC4 | Connect an app | An API key | The page changes by itself when the first trace arrives |
 | UC5 | Send traces | An API key that has not been revoked | The trace is stored and counted as a request |
@@ -109,7 +109,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC13 | Report a deploy | An API key | Traces are linked to a commit. Without a report, Vitthas detects the deploy from `service.version` |
 | UC14 | Create an organization | Signed in | A new organization that its creator owns and nobody else sees |
 | UC15 | Join with an invitation link | A link that has not expired, and the invited email address | New people get an account and join in one step. People with an account press join |
-| UC16 | Set up SMTP | Operator | Every organization can send alerts by email. The password is encrypted |
+| UC16 | Set up email | Operator, with an account at an email service or an SMTP server | Every organization can send alerts by email. The key or password is encrypted |
 | UC17 | Connect an AI key | Admin of the organization | A real call was made before saving. Only this organization uses the key, which is encrypted and never shown again |
 | UC18 | Manage owners or delete the organization | Owner of the organization | Someone gains or loses the owner role, and one owner always remains. Or the organization is gone with all of its projects |
 

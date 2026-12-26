@@ -21,7 +21,7 @@ import { RoleSelect } from './role-select'
 
 const NEW_INVITE: InviteInput = { email: '', role: 'member' }
 
-/** Add an email first, then send the link yourself. Works right away, without SMTP. */
+/** Add an email first, then send the link yourself. Works right away, before email is set up. */
 export function Invitations({ organization }: { organization: Organization }) {
   const queryClient = useQueryClient()
   const { data: pending } = useSuspenseQuery(queries.invitations(organization.id))

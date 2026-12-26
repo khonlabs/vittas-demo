@@ -1,3 +1,5 @@
 export * from './channels'
+export { sendEmail } from './email/send'
 export * from './measure'
 export * from './message'
+export { DeliveryError, SEND_TIMEOUT_MS } from './post'
