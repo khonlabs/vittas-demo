@@ -1,4 +1,5 @@
 import { createServer } from 'node:http'
+import { createRequire } from 'node:module'
 import { context, trace } from '@opentelemetry/api'
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
 import { ConsoleSpanExporter, SimpleSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
@@ -22,6 +23,8 @@ if (process.env.OWN_SIGNAL_HANDLER) {
     process.exit(3)
   })
 }
+// Like TypeORM, which asks for its driver when it first connects
+if (process.env.LATE_DRIVER) console.log(`Pool is a ${typeof createRequire(import.meta.url)('pg').Pool}`)
 
 createServer((_, response) => {
   setRoute('/')

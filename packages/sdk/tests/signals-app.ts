@@ -1,4 +1,6 @@
+import { tracingChannel } from 'node:diagnostics_channel'
 import { createServer } from 'node:http'
+import { setTimeout as sleep } from 'node:timers/promises'
 import { counter, gauge, histogram, setRoute, start, startStep, traceCall } from '@vitthas/sdk'
 import { pino } from 'pino'
 
@@ -10,10 +12,24 @@ const logger = pino({ name: 'billing', redact: ['card'] })
 
 start('nestjs')
 
+/** What mysql2 announces when a pool hands out a connection. The format is the library's contract, not ours. */
+function connectMysql(_pool: object) {
+  const message = { database: 'shop', serverAddress: 'db', serverPort: 3306 }
+  const connect = (done: (error: null, connection: object) => void) => done(null, { _pool })
+  tracingChannel('mysql2:pool:connect').traceCallback(connect, 0, message, null, () => {})
+}
+const mysqlPool = {
+  _allConnections: { length: 10 },
+  _freeConnections: { length: 2 },
+  _connectionQueue: { length: 5 },
+}
+connectMysql(mysqlPool)
+connectMysql(mysqlPool)
+
 const step = <T>(name: string, work: () => T) =>
   traceCall(startStep({ name, layer: 'provider', native: 'test', notableMs: 60_000 }), work)
 
-const routes: Record<string, () => void> = {
+const routes: Record<string, () => void | Promise<void>> = {
   '/console': () => {
     step('OrdersService.silent', () => {})
     step('OrdersService.create', () => {
@@ -32,10 +48,15 @@ const routes: Record<string, () => void> = {
     ordersCreated.add(2, { plan: 'pro' })
     emailDuration.record(120)
   },
+  '/garbage': async () => {
+    for (let i = 0; i < 50; i++) Array.from({ length: 20_000 }, (_, n) => ({ n }))
+    // Bun is asked once a second
+    await sleep(1_100)
+  },
 }
 
-createServer((request, response) => {
+createServer(async (request, response) => {
   setRoute(request.url!)
-  routes[request.url!]?.()
+  await routes[request.url!]?.()
   response.end('ok')
 }).listen(Number(process.env.PORT), () => console.log('listening'))

@@ -15,12 +15,8 @@ import { useScope } from '~/lib/scope'
 
 const pageRoute = getRouteApi('/_app/metrics/$metric')
 
-/** What one point of the chart stands for. */
-const POINT_LABELS: Record<MetricDetail['kind'], string> = {
-  gauge: 'The average of every',
-  counter: 'The total of every',
-  histogram: 'Percentiles of every',
-}
+/** Percentiles only fit on the chart when there is nothing else to tell apart. The lines are named after them. */
+const showsPercentiles = ({ kind, by }: MetricDetail) => kind === 'histogram' && by === 'none'
 
 export function MetricPage() {
   const scope = useScope()
@@ -95,7 +91,8 @@ function Lines({ metric }: { metric: MetricDetail }) {
     <>
       <Panel className="p-4">
         <p className="text-xs text-muted-foreground">
-          {POINT_LABELS[metric.kind]} {minutes(metric.bucketMs / MIN).replace(/^1 /, '')}
+          {showsPercentiles(metric) ? 'Percentiles' : `The ${VALUE_LABELS[metric.kind]}`} of every{' '}
+          {minutes(metric.bucketMs / MIN).replace(/^1 /, '')}
         </p>
         <LineChart
           lines={lines}
@@ -122,7 +119,7 @@ function Lines({ metric }: { metric: MetricDetail }) {
               </Key>
               <span className="shrink-0">
                 <span className="font-medium">{value === null ? 'No data' : format(value)}</span>{' '}
-                {metric.kind !== 'histogram' && (
+                {!showsPercentiles(metric) && (
                   <span className="text-xs text-muted-foreground">{VALUE_LABELS[metric.kind]}</span>
                 )}
               </span>

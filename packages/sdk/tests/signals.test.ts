@@ -71,6 +71,34 @@ describe.each(['bun', 'node'] as const)('logs and metrics on %s', (runtime) => {
     },
   )
 
+  test.concurrent(
+    'sends how long each kind of garbage collection took',
+    async () => {
+      const { metrics } = await sentAfter('/garbage', { runtime })
+      const collections = metrics.filter((metric) => metric.name === 'v8js.gc.duration')
+      const minor = collections.find(({ attributes }) => attributes['v8js.gc.type'] === 'minor')
+      expect(minor).toMatchObject({ unit: 's' })
+      expect(minor!.value).toBeWithin(0, 5)
+      const kinds = new Set(collections.map(({ attributes }) => attributes['v8js.gc.type']))
+      expect(['minor', 'major', 'incremental', 'weakcb']).toContainValues([...kinds])
+    },
+    // The app needs a second and a half, and more when other tests keep the machine busy
+    15_000,
+  )
+
+  test.concurrent('counts the busy connections of a mysql2 pool and what waits for one, once', async () => {
+    const { metrics } = await sentAfter('/metrics', { runtime })
+    const pool = { 'db.client.connection.pool.name': 'db:3306/shop' }
+    expect(metrics.filter((metric) => metric.name.startsWith('db.client.connection.'))).toMatchObject([
+      {
+        name: 'db.client.connection.count',
+        value: 8,
+        attributes: { ...pool, 'db.client.connection.state': 'used' },
+      },
+      { name: 'db.client.connection.pending_requests', value: 5, attributes: pool },
+    ])
+  })
+
   test.concurrent('an app can turn logs and metrics off and still send its traces', async () => {
     const env = { OTEL_LOGS_EXPORTER: 'none', OTEL_METRICS_EXPORTER: 'none' }
     const { logs, metrics, spans } = await sentAfter('/console', { runtime, env })

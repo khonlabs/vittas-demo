@@ -61,6 +61,11 @@ describe.each(['bun', 'node'] as const)('app using the SDK on %s', (runtime) => 
     expect((await fetch(app.url)).status).toBe(200)
     expect(count(app.logs, 'No API key is set')).toBe(1)
   })
+
+  test.concurrent('a database driver that the app loads after the SDK has started still works', async () => {
+    await using app = await launchTracedApp(APP, { runtime, env: { LATE_DRIVER: '1' } })
+    expect(app.logs).toContain('Pool is a function')
+  })
 })
 
 test('an app that already sets up OpenTelemetry gets framework steps, sent to the same place as before', async () => {

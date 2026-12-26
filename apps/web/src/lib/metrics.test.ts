@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { lineColors, metricFormat } from './metrics'
+import { dimensionLabel, lineColors, metricFormat, metricTitle, runtimeMetricsOf } from './metrics'
 
 const show = (value: number, unit: string, name = 'shop.value') => metricFormat({ name, unit })(value)
 
@@ -22,4 +22,19 @@ test('a line keeps its color when another one gets the highest value', () => {
   const before = lineColors(['orders-api', 'gateway', 'worker'])
   const after = lineColors(['worker', 'orders-api', 'gateway'])
   for (const name of ['orders-api', 'gateway', 'worker']) expect(after(name)).toBe(before(name))
+})
+
+test('what every app measures has a title and an order, and everything else goes by its own name', () => {
+  const sent = ['db.client.connection.count', 'orders.created', 'process.memory.usage', 'v8js.gc.duration']
+  expect(runtimeMetricsOf(sent.map((name) => ({ name }))).map(({ name }) => metricTitle(name))).toEqual([
+    'Memory',
+    'Garbage collection',
+    'Database connections',
+  ])
+  expect(metricTitle('orders.created')).toBe('orders.created')
+})
+
+test('an attribute that every app sends is written in plain words, and the others as the app named them', () => {
+  expect(dimensionLabel('attributes.v8js.gc.type')).toBe('Kind')
+  expect(dimensionLabel('attributes.payment.method')).toBe('payment.method')
 })

@@ -192,6 +192,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A metric made before the app has set up its `MeterProvider` does nothing for as long as the app runs. Traces and logs don't have this problem. `counter()` and the others in `packages/sdk` wait for the start
 - A logger without a name is sent as `unknown`
 - On Bun, `performance.eventLoopUtilization()` is always 0. `monitorEventLoopDelay` works on both
+- A `PerformanceObserver` on Bun knows no `gc` entries. `v8.GCProfiler` works since 1.4, with `cost` in microseconds. Import `v8` as a whole, because an older Bun refuses to start an app that imports a name it doesn't have
+- The function of an `InstrumentationNodeModuleDefinition` has to return the module. Without it, whoever loads the module later gets `undefined`, while an app that had already loaded it still works
 - pino reports its lines on the channel `tracing:pino_asJson:end` since 9.10. Older versions can only be read by replacing their stream
 - The console transport of winston writes to the terminal without `console`, so its lines are only sent with `@opentelemetry/winston-transport`
 - Express 5 calls the `listen` callback with an error when the port is taken. It doesn't throw

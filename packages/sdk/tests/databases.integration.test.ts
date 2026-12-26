@@ -39,4 +39,28 @@ describe.each([
       expect(JSON.stringify(spans.map((span) => [span.attributes, span.exceptions]))).not.toContain('secret')
     },
   )
+
+  test.concurrent.each([...clients])(
+    '%s tells how many connections are busy and how much waits for one',
+    async (client) => {
+      await using busy = await launchTracedApp(`${import.meta.dir}/database-app.ts`, {
+        runtime,
+        env: { DATABASE_URL },
+      })
+      void fetch(`${busy.url}/${client}/busy`).catch(() => {})
+      await Bun.sleep(2_200)
+      await busy.stop('SIGTERM')
+      const find = (name: string) => busy.collector.metrics.filter((metric) => metric.name === name)
+      const [used, ...others] = find('db.client.connection.count')
+      expect(others).toEqual([])
+      const [waiting] = find('db.client.connection.pending_requests')
+      // The average since the app started, and it took a moment until both transactions were there
+      expect(used!.value).toBeWithin(0.1, 1.01)
+      expect(waiting!.value).toBe(used!.value)
+      expect(used!.attributes).toEqual({
+        'db.client.connection.pool.name': client === 'postgres.js' ? 'vitthas' : 'localhost:5432/vitthas',
+        'db.client.connection.state': 'used',
+      })
+    },
+  )
 })
