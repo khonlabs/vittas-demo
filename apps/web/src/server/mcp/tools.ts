@@ -47,11 +47,14 @@ const summaryOf = ({ evidence, fingerprint, suspectDeploy, ...issue }: Issue) =>
   suspectDeploy: suspectDeploy && { id: suspectDeploy.id, version: suspectDeploy.version },
 })
 
+/** Who an assistant reads for, and the organizations this user chose for it */
+export type Reader = { userId: string; organizations: string[] }
+
 /**
  * What an AI assistant can do for one user. Every tool only reads, and finds projects through the memberships of the user,
- * the same way as the web app does.
+ * the same way as the web app does, but only in the organizations that the user chose.
  */
-export function registerTools(server: McpServer, context: Context, userId: string) {
+export function registerTools(server: McpServer, context: Context, { userId, organizations }: Reader) {
   const { clickhouse, postgres, log, mcpUrl } = context
 
   type Description<Input> = { title: string; description: string; input: Input }
@@ -79,9 +82,11 @@ export function registerTools(server: McpServer, context: Context, userId: strin
     )
   }
 
+  const canRead = ({ organizationId }: { organizationId: string }) => organizations.includes(organizationId)
+
   async function open(slug: string) {
     const found = await projectFor(postgres, userId, slug)
-    if (!found) throw missing('project', 'list_projects')
+    if (!found || !canRead(found.project)) throw missing('project', 'list_projects')
     return found.project
   }
 
@@ -92,16 +97,16 @@ export function registerTools(server: McpServer, context: Context, userId: strin
     {
       title: 'List projects',
       description:
-        'The projects this user can read, and the services in each. Start here, because the other tools need a project.',
+        'The projects you can read, with their organization and the services in each. Start here, because the other tools need a project.',
       input: z.object({}),
     },
     async () => {
-      const [projects, organizations] = await Promise.all([
+      const [projects, joined] = await Promise.all([
         listProjects(context, userId),
         listOrganizations(postgres, userId),
       ])
-      const organizationOf = new Map(organizations.map(({ id, name }) => [id, name]))
-      return projects.map(({ slug, name, organizationId, sample, services }) => ({
+      const organizationOf = new Map(joined.map(({ id, name }) => [id, name]))
+      return projects.filter(canRead).map(({ slug, name, organizationId, sample, services }) => ({
         project: slug,
         name,
         organization: organizationOf.get(organizationId),

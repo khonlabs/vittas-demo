@@ -9,6 +9,8 @@ import { OpenOutsideIcon } from '~/icons'
 import { api } from '~/lib/api'
 import { day } from '~/lib/format'
 import { queries } from '~/lib/queries'
+import { useOrganizations } from '~/lib/scope'
+import { ChangeAccess } from './change-access'
 import { DEVICE_CLIENTS, ONLINE_CLIENTS } from './clients'
 
 export function AssistantsPage() {
@@ -17,7 +19,7 @@ export function AssistantsPage() {
     <>
       <PageHeader
         title="AI assistants"
-        note="Ask Claude, ChatGPT or another assistant why your backend broke. It reads Vitthas as you, so it sees the projects you can open, and it can't change anything."
+        note="Ask Claude, ChatGPT or another assistant why your backend broke. It reads the organizations you choose, and it can't change anything."
       />
       <div className="space-y-14">
         {connected.length > 0 && <Connected assistants={connected} />}
@@ -31,6 +33,9 @@ export function AssistantsPage() {
 
 function Connected({ assistants }: { assistants: Assistant[] }) {
   const queryClient = useQueryClient()
+  const organizations = useOrganizations()
+  const namesOf = ({ organizations: chosen }: Assistant) =>
+    organizations.filter(({ id }) => chosen.includes(id)).map(({ name }) => name)
   const disconnect = useMutation({
     mutationFn: ({ id }: Assistant) => api.disconnectAssistant(id),
     onSuccess: async (_, { name }) => {
@@ -46,21 +51,25 @@ function Connected({ assistants }: { assistants: Assistant[] }) {
           <li key={assistant.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
             <div className="min-w-48 flex-1">
               <p className="truncate font-medium">{assistant.name}</p>
+              <p className="break-words">Can read {namesOf(assistant).join(', ') || 'nothing'}</p>
               <p className="text-xs text-muted-foreground">
                 {assistant.website ? `${assistant.website}, connected` : 'Connected'} on{' '}
                 {day(assistant.connectedAt)}
               </p>
             </div>
-            <ConfirmButton
-              variant="outline"
-              aria-label={`Disconnect ${assistant.name}`}
-              title={`Disconnect ${assistant.name}?`}
-              description="It can't read Vitthas from now on. To use it again, connect it again from the assistant."
-              action="Disconnect"
-              onConfirm={() => disconnect.mutate(assistant)}
-            >
-              Disconnect
-            </ConfirmButton>
+            <div className="flex gap-2">
+              <ChangeAccess assistant={assistant} />
+              <ConfirmButton
+                variant="outline"
+                aria-label={`Disconnect ${assistant.name}`}
+                title={`Disconnect ${assistant.name}?`}
+                description="It can't read Vitthas from now on. To use it again, connect it again from the assistant."
+                action="Disconnect"
+                onConfirm={() => disconnect.mutate(assistant)}
+              >
+                Disconnect
+              </ConfirmButton>
+            </div>
           </li>
         ))}
       </List>

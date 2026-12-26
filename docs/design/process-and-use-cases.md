@@ -37,7 +37,7 @@ flowchart TD
 | App with adapter | Sends traces, logs and metrics with the API key of a project |
 | CI/CD | Reports deploys with their commit and author |
 | AI provider | Gets evidence and returns an explanation. Used only by organizations that connected one. It can be a model the team runs itself |
-| AI assistant | An app such as Claude or ChatGPT that a member connected. Reads what that member can open, and changes nothing |
+| AI assistant | An app such as Claude or ChatGPT that a member connected. Reads the organizations that member chose for it, and changes nothing |
 
 ## Use case
 
@@ -126,8 +126,8 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC16 | Set up email | Operator, with an account at an email service or an SMTP server | Every organization can send alerts by email. The key or password is encrypted |
 | UC17 | Connect an AI key | Admin of the organization | A real call was made before saving. Only this organization uses the key, which is encrypted and never shown again |
 | UC18 | Manage owners or delete the organization | Owner of the organization | Someone gains or loses the owner role, and one owner always remains. Or the organization is gone with all of its projects |
-| UC19 | Connect an AI assistant | An assistant that supports MCP. On the web it needs an installation with HTTPS that is open to the internet | The assistant is listed in the settings of that member, who can disconnect it at any time |
-| UC20 | Read issues and traces for a member | The member allowed the assistant | Only what that member can open, checked on every request. The assistant changes nothing |
+| UC19 | Connect an AI assistant | An assistant that supports MCP. On the web it needs an installation with HTTPS that is open to the internet | The member chose one or more of their organizations. The assistant is listed in their settings, where they can change the choice or disconnect it at any time |
+| UC20 | Read issues and traces for a member | The member allowed the assistant | Only the organizations that member chose and is still in, checked on every request. The assistant changes nothing |
 | UC21 | See the monthly usage | Member of an organization that stored something | How much was stored, of what kind, and by which project, service and route |
 | UC22 | Set a monthly limit | Admin of the organization | A webhook or an email when a chosen share of the limit is reached. Data is still received above it |
 | UC23 | Search logs | Logs in the chosen time range | Every line with a text or a level, whatever sampling kept. A line written during a request leads to the step that wrote it |

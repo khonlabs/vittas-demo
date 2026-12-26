@@ -1,7 +1,7 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { useLocation, useSearch } from '@tanstack/react-router'
 import type { AssistantRequest } from '@vitthas/contracts'
-import type { ReactNode } from 'react'
+import { type ReactNode, useState } from 'react'
 import { PageHeader, TextLink } from '~/components/page'
 import { EmptyState } from '~/components/states'
 import { Button } from '~/components/ui/button'
@@ -9,26 +9,29 @@ import { useSignOut } from '~/hooks/use-sign-out'
 import { DisconnectedIcon } from '~/icons'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
-import { useOrganizations } from '~/lib/scope'
 import { useCurrentUser } from '~/lib/session'
+import { OrganizationChoice } from './organization-choice'
 
-/** The user decides here whether an AI assistant may read Vitthas for them. */
+/** The user decides here whether an AI assistant may read Vitthas for them, and which organizations. */
 export function AllowPage() {
   const { request } = useSearch({ from: '/_focus/assistants/allow' })
   const { data: assistant } = useSuspenseQuery(queries.assistantRequest(request))
+  const [organizations, setOrganizations] = useState(assistant.organizations)
   const answer = useMutation({
-    mutationFn: (allow: boolean) => api.answerAssistantRequest({ request, allow }),
+    mutationFn: (allowed: string[] | null) => api.answerAssistantRequest({ request, organizations: allowed }),
     onSuccess: ({ url }) => window.location.assign(url),
   })
   // An app on the device opens next to this page, which stays open
-  if (answer.isSuccess) return <Answered name={assistant.name} allowed={answer.variables} />
+  if (answer.isSuccess) return <Answered name={assistant.name} allowed={answer.variables !== null} />
   return (
     <div className="mx-auto w-full max-w-md">
       <PageHeader
         title={`Allow ${assistant.name} to read Vitthas?`}
-        note="It can read everything you can open, and it can't change anything. What it reads goes to the company that runs it."
+        note="It can read every project of the organizations you choose, and it can't change anything. What it reads goes to the company that runs it."
       />
-      <Details assistant={assistant} />
+      <Details assistant={assistant}>
+        <OrganizationChoice value={organizations} onChange={setOrganizations} />
+      </Details>
       <Caution assistant={assistant} />
       {answer.error && (
         <p role="alert" className="mt-4 text-critical-ink">
@@ -36,10 +39,15 @@ export function AllowPage() {
         </p>
       )}
       <div className="mt-6 flex flex-wrap gap-3">
-        <Button size="lg" disabled={answer.isPending} onClick={() => answer.mutate(true)}>
+        <Button
+          size="lg"
+          focusableWhenDisabled
+          disabled={answer.isPending || organizations.length === 0}
+          onClick={() => answer.mutate(organizations)}
+        >
           Allow
         </Button>
-        <Button variant="outline" size="lg" disabled={answer.isPending} onClick={() => answer.mutate(false)}>
+        <Button variant="outline" size="lg" disabled={answer.isPending} onClick={() => answer.mutate(null)}>
           Don't allow
         </Button>
       </div>
@@ -47,18 +55,17 @@ export function AllowPage() {
   )
 }
 
-function Details({ assistant: { website, returnsTo } }: { assistant: AssistantRequest }) {
+type DetailsProps = { assistant: AssistantRequest; children: ReactNode }
+
+function Details({ assistant: { website, returnsTo }, children }: DetailsProps) {
   const { email } = useCurrentUser()
-  const organizations = useOrganizations()
   const { href } = useLocation()
   const signOut = useSignOut(href)
   return (
     <dl className="divide-y border bg-card">
       <Detail label="Name confirmed by">{website ?? 'Nobody'}</Detail>
       <Detail label="Access goes to">{returnsTo ?? 'An app on this device'}</Detail>
-      <Detail label="Can read">
-        {organizations.map(({ name }) => name).join(', ') || 'Nothing yet. You are not in an organization.'}
-      </Detail>
+      <Detail label="Can read">{children}</Detail>
       <Detail label="Your account">
         {email}{' '}
         <Button

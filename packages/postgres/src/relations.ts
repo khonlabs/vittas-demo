@@ -79,6 +79,17 @@ export const relations = defineRelations(schema, (r) => ({
       optional: false,
     }),
   },
+  oauthConsent: {
+    client: r.one.oauthClient({
+      from: r.oauthConsent.clientId,
+      to: r.oauthClient.clientId,
+      optional: false,
+    }),
+    organizations: r.many.assistantOrganization({
+      from: r.oauthConsent.id,
+      to: r.assistantOrganization.consentId,
+    }),
+  },
   usageLimit: {
     organization: r.one.organization({
       from: r.usageLimit.organizationId,

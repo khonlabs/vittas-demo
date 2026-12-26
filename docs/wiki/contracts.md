@@ -48,7 +48,7 @@ Put a guard on the route and nothing else has to check again.
 - `{ organization: 'member' }`, `'admin'` or `'owner'` for `/organizations/:organization/...` gives `organizationId` and `role`. It means at least that role.
 - `{ operator: true }` is for settings of the whole instance. Never use it to open the data of an organization.
 - `{ user: true }` is for what belongs to one person, such as their account and their AI assistants.
-- The MCP server has no guards. Its tools find a project with `projectFor`, like the guard `project`, and they only read. A tool that changes something would also have to check `isAtLeast(role, 'admin')`.
+- The MCP server has no guards. Its tools find a project with `projectFor`, like the guard `project`, leave out organizations that the user didn't choose for the assistant, and only read. A tool that changes something would also have to check `isAtLeast(role, 'admin')`.
 - A query that takes the id of something else, such as an issue or a rule, always filters by `project.id` as well.
 - A `GET` must not send members a secret. Alerts, for example, only give them the host of a webhook.
 

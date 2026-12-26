@@ -3,6 +3,7 @@ import {
   AssistantAnswerSchema,
   AssistantRequestSchema,
   AssistantsSchema,
+  UpdateAssistantInputSchema,
 } from '@vitthas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
@@ -13,9 +14,12 @@ import {
   disconnectAssistant,
   listAssistants,
   previewAssistantRequest,
+  updateAssistant,
 } from '../queries/assistants'
 
 const ALLOW_PAGE = '/assistants/allow'
+
+const ParamsSchema = z.object({ assistant: z.uuid() })
 
 /** The router of the web app reorders and reformats a query, which breaks its signature. So pages get it as one opaque value. */
 const allowPageFor = (request: Request) =>
@@ -31,9 +35,17 @@ export const assistants = (context: Context) => {
         address: mcpUrl ?? null,
         connected: await listAssistants(postgres, user.id),
       }))
+      .patch(
+        '/assistants/:assistant',
+        { user: true, params: ParamsSchema, body: UpdateAssistantInputSchema },
+        async ({ user, params, body, status }) => {
+          await updateAssistant(postgres, { userId: user.id, consentId: params.assistant, ...body })
+          return status(204)
+        },
+      )
       .delete(
         '/assistants/:assistant',
-        { user: true, params: z.object({ assistant: z.uuid() }) },
+        { user: true, params: ParamsSchema },
         async ({ user, params, status }) => {
           await disconnectAssistant(postgres, user.id, params.assistant)
           return status(204)
@@ -49,12 +61,13 @@ export const assistants = (context: Context) => {
       .get(
         '/assistant-requests',
         { user: true, query: z.object({ request: z.string() }), response: AssistantRequestSchema },
-        ({ query }) => previewAssistantRequest(context, query.request),
+        ({ user, query }) => previewAssistantRequest(context, user.id, query.request),
       )
       .post(
         '/assistant-requests',
         { user: true, body: AssistantAnswerInputSchema, response: AssistantAnswerSchema },
-        ({ request, body }) => answerAssistantRequest(context, request.headers, body),
+        ({ user, request, body }) =>
+          answerAssistantRequest(context, { ...body, userId: user.id, headers: request.headers }),
       )
   )
 }

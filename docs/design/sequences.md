@@ -221,14 +221,14 @@ sequenceDiagram
   Assistant->>Web: read how to ask for access
   Assistant->>Web: introduce itself with its own document, or register
   Assistant->>Dev: open the sign-in page of Vitthas in the browser
-  Dev->>Web: sign in and allow the assistant
-  Web->>PG: save the consent
+  Dev->>Web: sign in, choose organizations and allow the assistant
+  Web->>PG: save the consent and the organizations
   Web-->>Assistant: a code, through the browser
   Assistant->>Web: exchange the code for tokens
   loop every question
     Assistant->>Web: call a tool with the access token
-    Web->>PG: is the assistant still allowed, and is the user in the organization?
-    Web-->>Assistant: the answer, only from projects the user can open
+    Web->>PG: is the assistant still allowed, and for which organizations of the user?
+    Web-->>Assistant: the answer, only from projects in those organizations
   end
   Note over Assistant,Web: The access token lasts an hour. The assistant renews it without the user until they disconnect it
 ```

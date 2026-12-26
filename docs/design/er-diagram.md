@@ -253,7 +253,7 @@ Rules the diagram cannot show
 
 ### AI assistants
 
-What a person allows when they connect an AI assistant. The OAuth plugins of Better Auth decide the shape of these tables, so they have columns that Vitthas doesn't use. See [ADR 0029](../wiki/decisions/0029-ai-assistants-connect-with-oauth.md).
+What a person allows when they connect an AI assistant. The OAuth plugins of Better Auth decide the shape of all of these tables but `assistant_organization`, so they have columns that Vitthas doesn't use. See [ADR 0029](../wiki/decisions/0029-ai-assistants-connect-with-oauth.md).
 
 ```mermaid
 erDiagram
@@ -380,7 +380,13 @@ erDiagram
     text id PK
     timestamptz expires_at
   }
+  assistant_organization {
+    uuid consent_id PK, FK
+    uuid organization_id PK, FK
+    uuid user_id FK
+  }
   oauth_client ||--o{ oauth_consent : is_allowed_by
+  oauth_consent ||--o{ assistant_organization : lets_read
   oauth_client ||--o{ oauth_refresh_token : holds
   oauth_client ||--o{ oauth_access_token : holds
   oauth_client ||--o{ oauth_client_resource : can_ask_for
@@ -389,6 +395,7 @@ erDiagram
 ```
 
 - `oauth_consent` has one row for each user and assistant. The MCP server looks for it on every request, so deleting it ends the access at once.
+- `assistant_organization` has the organizations that the user lets the assistant read. `organization_id` and `user_id` together point to `organization_member`, so leaving an organization deletes the row. See [ADR 0032](../wiki/decisions/0032-people-choose-what-an-assistant-reads.md).
 - `user_id` in these tables points to `user`, and `session_id` to `session`. Deleting a user deletes everything their assistants had.
 - An `oauth_client` without a consent is an assistant that introduced itself but that nobody has allowed, so it can read nothing. A background job deletes clients that had no token left for 30 days.
 - `oauth_resource` has one row, the MCP address. After `PUBLIC_URL` changes it has one more, and assistants have to connect again.

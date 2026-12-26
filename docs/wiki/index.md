@@ -64,6 +64,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0029 AI assistants connect with OAuth and only read](decisions/0029-ai-assistants-connect-with-oauth.md)
 - [0030 Count usage when it arrives, before compression](decisions/0030-count-usage-when-it-arrives.md)
 - [0031 Store logs and metrics as they arrive, and add up when reading](decisions/0031-keep-every-log-and-metric.md)
+- [0032 People choose the organizations an assistant reads](decisions/0032-people-choose-what-an-assistant-reads.md)
 
 ## History and sources
 

@@ -1,0 +1,245 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "c6fcd8df-4d0e-465c-a436-2f37a5982c52",
+  "prevIds": [
+    "7d8c6b68-7f1d-4284-9fd6-e856bbb2561a",
+    "00a420d4-e3c0-494e-a1fa-041487059ffe"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "assistant_organization"
+      ],
+      "writes": [
+        "s|tbl|public.assistant_organization",
+        "n|tbl|public.assistant_organization",
+        "e|tbl|public.assistant_organization",
+        "n|rel|public.assistant_organization",
+        "n|type|public.assistant_organization",
+        "n|rel|public.assistant_organization_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "assistant_organization",
+        "assistant_organization_organization_id_user_id_index"
+      ],
+      "writes": [
+        "s|idx|public.assistant_organization_organization_id_user_id_index",
+        "n|idx|public.assistant_organization_organization_id_user_id_index",
+        "e|idx|public.assistant_organization_organization_id_user_id_index",
+        "n|rel|public.assistant_organization_organization_id_user_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.assistant_organization",
+        "n|sch|public",
+        "n|col|public.assistant_organization.organization_id",
+        "n|col|public.assistant_organization.user_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "assistant_organization"
+      ],
+      "writes": [
+        "s|fk|public.assistant_organization.assistant_organization_consent_id_oauth_consent_id_fkey",
+        "n|fk|public.assistant_organization.assistant_organization_consent_id_oauth_consent_id_fkey",
+        "e|fk|public.assistant_organization.assistant_organization_consent_id_oauth_consent_id_fkey",
+        "n|con|public.assistant_organization.assistant_organization_consent_id_oauth_consent_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.assistant_organization",
+        "n|sch|public",
+        "n|tbl|public.oauth_consent",
+        "n|sch|public",
+        "n|col|public.assistant_organization.consent_id",
+        "n|col|public.oauth_consent.id",
+        "e|uniqueness|public.oauth_consent.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "assistant_organization"
+      ],
+      "writes": [
+        "s|fk|public.assistant_organization.assistant_organization_jM3Z3AqdaJAr_fkey",
+        "n|fk|public.assistant_organization.assistant_organization_jM3Z3AqdaJAr_fkey",
+        "e|fk|public.assistant_organization.assistant_organization_jM3Z3AqdaJAr_fkey",
+        "n|con|public.assistant_organization.assistant_organization_jM3Z3AqdaJAr_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.assistant_organization",
+        "n|sch|public",
+        "n|tbl|public.organization_member",
+        "n|sch|public",
+        "n|col|public.assistant_organization.organization_id",
+        "n|col|public.assistant_organization.user_id",
+        "n|col|public.organization_member.organization_id",
+        "n|col|public.organization_member.user_id",
+        "e|uniqueness|public.organization_member.organization_id.user_id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "assistant_organization",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_organization",
+        "name": "consent_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_organization",
+        "name": "organization_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_organization",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_organization",
+        "name": "assistant_organization_organization_id_user_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_organization",
+        "name": "assistant_organization_consent_id_oauth_consent_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "consent_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "oauth_consent",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_organization",
+        "name": "assistant_organization_jM3Z3AqdaJAr_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organization_id",
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization_member",
+        "columnsTo": [
+          "organization_id",
+          "user_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "assistant_organization",
+        "name": "assistant_organization_pkey",
+        "columns": [
+          "consent_id",
+          "organization_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

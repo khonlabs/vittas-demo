@@ -26,6 +26,7 @@ import type {
   SaveAiSettingInput,
   SetupInput,
   SignInInput,
+  UpdateAssistantInput,
   UsageLimit,
 } from '@vitthas/contracts'
 import { app } from '~/server'
@@ -233,6 +234,8 @@ export const api = {
   testEmailSettings: (input: EmailSettings) => read(client().settings.email.test.post(input)),
 
   assistants: () => read(client().assistants.get()),
+  updateAssistant: ({ id, ...input }: UpdateAssistantInput & { id: string }) =>
+    read(client().assistants({ assistant: id }).patch(input)),
   disconnectAssistant: (assistant: string) => read(client().assistants({ assistant }).delete()),
   assistantRequest: (request: string) => read(client()['assistant-requests'].get({ query: { request } })),
   answerAssistantRequest: (input: AssistantAnswerInput) => read(client()['assistant-requests'].post(input)),

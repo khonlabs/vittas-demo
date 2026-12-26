@@ -10,7 +10,7 @@ import {
   UnauthorizedError,
 } from '@modelcontextprotocol/client'
 import type { AssistantRequest, Assistants } from '@vitthas/contracts'
-import { createSettings, schema } from '@vitthas/postgres'
+import { createOrganization, createProject, createSettings, schema } from '@vitthas/postgres'
 import { createLogger, createSealer } from '@vitthas/runtime'
 import {
   createTestDatabases,
@@ -114,19 +114,25 @@ function person() {
     const location = new URL(response.headers.get('location') ?? '', url)
     return location.pathname.startsWith('/api/') ? open(location) : location
   }
+  const preview = async (request: string) =>
+    (await (
+      await get(`/api/assistant-requests?${new URLSearchParams({ request })}`)
+    ).json()) as AssistantRequest
   return {
     get,
     open,
+    preview,
     post: (url: string, body: unknown) => send('POST', url, body),
+    patch: (url: string, body: unknown) => send('PATCH', url, body),
     remove: (url: string) => send('DELETE', url),
     signIn: (email: string) => send('POST', '/api/auth/sign-in/email', { email, password: PASSWORD }),
-    preview: async (request: string) =>
-      (await (
-        await get(`/api/assistant-requests?${new URLSearchParams({ request })}`)
-      ).json()) as AssistantRequest,
-    /** Presses a button on the page that asks for access. Returns where the browser goes next. */
-    answer: async (request: string, allow: boolean) => {
-      const response = await send('POST', '/api/assistant-requests', { request, allow })
+    /**
+     * Presses a button on the page that asks for access. Returns where the browser goes next.
+     * Allows what the page has chosen, or `chosen`. Null refuses.
+     */
+    answer: async (request: string, chosen?: string[] | null) => {
+      const organizations = chosen === undefined ? (await preview(request)).organizations : chosen
+      const response = await send('POST', '/api/assistant-requests', { request, organizations })
       return new URL(((await response.json()) as { url: string }).url)
     },
     assistants: async () => (await (await get('/api/assistants')).json()) as Assistants,
@@ -202,9 +208,13 @@ function assistant({ metadata, clientMetadataUrl }: AssistantOptions = {}) {
 
 const requestOf = (page: URL) => page.searchParams.get('request')!
 
-async function allow(who: ReturnType<typeof person>, app: ReturnType<typeof assistant>) {
+async function allow(
+  who: ReturnType<typeof person>,
+  app: ReturnType<typeof assistant>,
+  organizations?: string[],
+) {
   const page = await who.open(await app.askForAccess())
-  await app.finish(await who.answer(requestOf(page), true))
+  await app.finish(await who.answer(requestOf(page), organizations))
 }
 
 const tak = person()
@@ -303,8 +313,9 @@ test('after signing in and allowing it, the user sees the assistant in the list 
     name: 'Test assistant',
     website: null,
     returnsTo: 'assistant.example',
+    organizations: [expect.any(String)],
   })
-  await app.finish(await visitor.answer(requestOf(page), true))
+  await app.finish(await visitor.answer(requestOf(page)))
   expect(await visitor.assistants()).toMatchObject({
     address: mcpUrl,
     connected: [{ name: 'Test assistant', website: null }],
@@ -380,6 +391,58 @@ test('an assistant reads what its user can read and nothing else', async () => {
     })
 })
 
+/** A new organization of the user with one project of the same name */
+async function organizationOf(email: string, name: string) {
+  const { id: ownerId } = (await db.postgres.query.user.findFirst({ where: { email } }))!
+  const { id: organizationId } = await createOrganization(db.postgres, { name, ownerId })
+  await createProject(db.postgres, { organizationId, name })
+  return { organizationId, userId: ownerId }
+}
+
+test('an assistant reads all the organizations its user chose, and others as soon as the user changes that', async () => {
+  const { organizationId: north } = await organizationOf('tak@example.com', 'North')
+  const { organizationId: south } = await organizationOf('tak@example.com', 'South')
+  const { organizationId: foreign } = await organizationOf('nok@example.com', 'Foreign')
+  const app = assistant({ metadata: { client_name: 'Chooser' } })
+  const projects = async () =>
+    (await app.call('list_projects')).answer.map(({ project }: { project: string }) => project)
+
+  const asked = await app.askForAccess()
+  await app.finish(await tak.answer(requestOf(await tak.open(asked)), [north, south]))
+  expect(await projects()).toEqual(['north', 'south'])
+  expect((await app.call('get_overview', { project: 'shop' })).isError).toBe(true)
+
+  const chooser = async () => (await tak.assistants()).connected.find(({ name }) => name === 'Chooser')!
+  const { id } = await chooser()
+  const change = (organizations: string[], who = tak) => who.patch(`/api/assistants/${id}`, { organizations })
+  expect((await change([south])).status).toBe(204)
+  expect((await chooser()).organizations).toEqual([south])
+  expect(await projects()).toEqual(['south'])
+  expect((await app.call('get_overview', { project: 'north' })).isError).toBe(true)
+
+  await stranger.signIn('nok@example.com')
+  expect((await change([foreign], stranger)).status).toBe(404)
+  expect((await change([south, foreign])).status).toBe(404)
+  expect((await change([])).status).toBe(422)
+  expect(await projects()).toEqual(['south'])
+
+  asked.searchParams.set('prompt', 'consent')
+  expect((await tak.preview(requestOf(await tak.open(asked)))).organizations).toEqual([south])
+})
+
+test('who leaves an organization takes it away from their assistants, also after joining again', async () => {
+  const membership = await organizationOf('tak@example.com', 'West')
+  const { organizationId } = membership
+  const app = assistant()
+  await allow(tak, app, [organizationId])
+  expect((await app.call('list_projects')).answer).toMatchObject([{ project: 'west', organization: 'West' }])
+
+  const { organizationMember } = schema
+  await db.postgres.delete(organizationMember).where(eq(organizationMember.organizationId, organizationId))
+  await db.postgres.insert(organizationMember).values({ ...membership, role: 'member' })
+  expect(await app.call('list_projects')).toEqual({ isError: false, answer: [] })
+})
+
 test.each([
   ['mcp-oauth-client-metadata', 'https://claude.ai/api/mcp/auth_callback', 'Claude', 'claude.ai'],
   ['claude-code-client-metadata', 'http://localhost:53817/callback', 'Claude Code', null],
@@ -391,8 +454,12 @@ test.each([
       metadata: { redirect_uris: [callback] },
     })
     const page = await tak.open(await app.askForAccess())
-    expect(await tak.preview(requestOf(page))).toEqual({ name, website: 'claude.ai', returnsTo })
-    await app.finish(await tak.answer(requestOf(page), true))
+    expect(await tak.preview(requestOf(page))).toMatchObject({
+      name,
+      website: 'claude.ai',
+      returnsTo,
+    })
+    await app.finish(await tak.answer(requestOf(page)))
     expect((await app.call('list_projects')).isError).toBe(false)
     expect(app.tokens().refresh_token).toBeString()
   },
@@ -417,14 +484,16 @@ test.each([
 test('refusing gives no access, and a request that was edited cannot be answered', async () => {
   const app = assistant()
   const request = requestOf(await tak.open(await app.askForAccess()))
-  const back = await tak.answer(request, false)
+  const back = await tak.answer(request, null)
   expect(back.searchParams.get('error')).toBe('access_denied')
   expect(back.searchParams.has('code')).toBe(false)
 
   const edited = request.replace('assistant.example', 'attacker.example')
   const query = new URLSearchParams({ request: edited })
   expect((await tak.get(`/api/assistant-requests?${query}`)).status).toBe(410)
-  expect((await tak.post('/api/assistant-requests', { request: edited, allow: true })).status).toBe(410)
+  expect((await tak.post('/api/assistant-requests', { request: edited, organizations: null })).status).toBe(
+    410,
+  )
 })
 
 test('an assistant can make the user sign in again, and then it works', async () => {
@@ -435,7 +504,7 @@ test('an assistant can make the user sign in again, and then it works', async ()
   expect([login.pathname, login.searchParams.get('again')]).toEqual(['/login', 'true'])
   await tak.signIn('tak@example.com')
   const page = new URL(login.searchParams.get('next')!, mcpUrl)
-  await app.finish(await tak.answer(requestOf(page), true))
+  await app.finish(await tak.answer(requestOf(page)))
   expect((await app.call('list_projects')).isError).toBe(false)
 })
 

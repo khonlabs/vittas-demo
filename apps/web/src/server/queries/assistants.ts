@@ -5,8 +5,9 @@ import { type Database, schema } from '@vitthas/postgres'
 import { and, eq } from 'drizzle-orm'
 import type { Context } from '../context'
 import { AssistantRequestExpiredError, NotFoundError } from '../errors'
+import type { Transaction } from './accounts'
 
-const { oauthAccessToken, oauthClient, oauthConsent, oauthRefreshToken } = schema
+const { assistantOrganization, oauthAccessToken, oauthConsent, oauthRefreshToken } = schema
 
 type Client = { clientId: string; clientDiscoveryId: string | null; name: string | null }
 
@@ -17,28 +18,59 @@ function identityOf({ clientId, clientDiscoveryId, name }: Client): AssistantIde
 }
 
 export async function listAssistants(db: Database, userId: string): Promise<Assistant[]> {
-  const rows = await db
-    .select({ id: oauthConsent.id, connectedAt: oauthConsent.createdAt, client: oauthClient })
-    .from(oauthConsent)
-    .innerJoin(oauthClient, eq(oauthClient.clientId, oauthConsent.clientId))
-    .where(eq(oauthConsent.userId, userId))
-    .orderBy(oauthConsent.createdAt)
-  return rows.map(({ id, connectedAt, client }) => ({
+  const consents = await db.query.oauthConsent.findMany({
+    where: { userId },
+    with: { client: true, organizations: true },
+    orderBy: { createdAt: 'asc' },
+  })
+  return consents.map(({ id, createdAt, client, organizations }) => ({
     id,
-    connectedAt: connectedAt.getTime(),
+    connectedAt: createdAt.getTime(),
+    organizations: organizations.map(({ organizationId }) => organizationId),
     ...identityOf(client),
   }))
 }
 
 type Connection = { userId: string; clientId: string }
 
-/** A signed token stays valid until it expires, so this is what makes disconnecting work right away. */
-export async function isConnected(db: Database, { userId, clientId }: Connection) {
+/**
+ * The organizations an assistant can read for a user. Undefined when it isn't connected.
+ * A signed token stays valid until it expires, so this is what makes disconnecting and choosing others work right away.
+ */
+export async function organizationsFor(db: Pick<Database, 'query'>, { userId, clientId }: Connection) {
   const consent = await db.query.oauthConsent.findFirst({
-    columns: { id: true },
     where: { userId, clientId },
+    with: { organizations: true },
   })
-  return !!consent
+  return consent?.organizations.map(({ organizationId }) => organizationId)
+}
+
+const membershipsOf = (db: Pick<Database, 'query'>, userId: string) =>
+  db.query.organizationMember.findMany({ where: { userId }, orderBy: { createdAt: 'asc' } })
+
+/** Nobody can let an assistant read an organization that they are not in. */
+async function checkMemberOfAll(db: Pick<Database, 'query'>, userId: string, organizations: string[]) {
+  const joined = new Set((await membershipsOf(db, userId)).map(({ organizationId }) => organizationId))
+  if (!organizations.every((id) => joined.has(id))) throw new NotFoundError()
+}
+
+type Choice = { userId: string; consentId: string; organizations: string[] }
+
+async function letRead(tx: Transaction, { userId, consentId, organizations }: Choice) {
+  await tx.delete(assistantOrganization).where(eq(assistantOrganization.consentId, consentId))
+  await tx
+    .insert(assistantOrganization)
+    .values([...new Set(organizations)].map((organizationId) => ({ consentId, organizationId, userId })))
+}
+
+/** Changes what a connected assistant can read, without connecting it again. */
+export async function updateAssistant(db: Database, { userId, consentId, organizations }: Choice) {
+  await checkMemberOfAll(db, userId, organizations)
+  await db.transaction(async (tx) => {
+    const consent = await tx.query.oauthConsent.findFirst({ where: { id: consentId, userId } })
+    if (!consent) throw new NotFoundError()
+    await letRead(tx, { userId, consentId, organizations })
+  })
 }
 
 export const disconnectAssistant = (db: Database, userId: string, id: string) =>
@@ -63,28 +95,48 @@ async function readRequest({ auth }: AssistantContext, request: string) {
 
 export async function previewAssistantRequest(
   context: AssistantContext,
+  userId: string,
   request: string,
 ): Promise<AssistantRequest> {
+  const { postgres } = context
   const query = await readRequest(context, request)
-  const client = await context.postgres.query.oauthClient.findFirst({
-    where: { clientId: query.get('client_id') ?? '' },
-  })
+  const clientId = query.get('client_id') ?? ''
+  const [client, chosenBefore, memberships] = await Promise.all([
+    postgres.query.oauthClient.findFirst({ where: { clientId } }),
+    organizationsFor(postgres, { userId, clientId }),
+    membershipsOf(postgres, userId),
+  ])
   if (!client) throw new AssistantRequestExpiredError()
   const { protocol, hostname } = new URL(query.get('redirect_uri') ?? client.redirectUris[0]!)
   const returnsTo = protocol === 'https:' && !isLoopback(hostname) ? hostname : null
-  return { ...identityOf(client), returnsTo }
+  return {
+    ...identityOf(client),
+    returnsTo,
+    organizations: chosenBefore?.length
+      ? chosenBefore
+      : memberships.map(({ organizationId }) => organizationId),
+  }
 }
+
+type Answer = AssistantAnswerInput & { userId: string; headers: Headers }
 
 /** Saves the user's answer. Refusing also sends them back, so the assistant knows it doesn't have to wait. */
 export async function answerAssistantRequest(
   context: AssistantContext,
-  headers: Headers,
-  { request, allow }: AssistantAnswerInput,
+  { request, organizations, userId, headers }: Answer,
 ) {
-  await readRequest(context, request)
-  const { url } = await context.auth.api.oauth2Consent({
-    body: { accept: allow, oauth_query: request },
+  const { auth, postgres } = context
+  const clientId = (await readRequest(context, request)).get('client_id')!
+  if (organizations) await checkMemberOfAll(postgres, userId, organizations)
+  const { url } = await auth.api.oauth2Consent({
+    body: { accept: !!organizations, oauth_query: request },
     headers,
   })
+  // The assistant gets its code with the answer below, so it can't read anything before the choice is saved
+  if (organizations)
+    await postgres.transaction(async (tx) => {
+      const consent = await tx.query.oauthConsent.findFirst({ where: { userId, clientId } })
+      await letRead(tx, { userId, consentId: consent!.id, organizations })
+    })
   return { url }
 }

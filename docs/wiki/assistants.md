@@ -1,6 +1,6 @@
 # AI assistants
 
-People connect Claude, ChatGPT or another assistant to Vitthas and ask why their backend broke. The assistant connects over the Model Context Protocol (MCP) and reads as its user. The reasons are in [ADR 0029](decisions/0029-ai-assistants-connect-with-oauth.md).
+People connect Claude, ChatGPT or another assistant to Vitthas and ask why their backend broke. The assistant connects over the Model Context Protocol (MCP) and reads for its user, in the organizations that this user chose. The reasons are in [ADR 0029](decisions/0029-ai-assistants-connect-with-oauth.md) and [ADR 0032](decisions/0032-people-choose-what-an-assistant-reads.md).
 
 This is not the AI that explains an issue inside Vitthas. That one gets only evidence and has its own page, [AI explanations](explanations.md).
 
@@ -25,7 +25,7 @@ The sequence is drawn in the [design documents](../design/sequences.md#an-ai-ass
 | --- | --- |
 | The address, and when there is none | `apps/web/src/server/mcp/address.ts` |
 | OAuth: signing in, allowing, tokens | `mcp/oauth.ts`, on top of the OAuth plugins of Better Auth |
-| `/mcp`: checks the token and that the user still allows the assistant | `mcp/endpoint.ts` |
+| `/mcp`: checks the token, that the user still allows the assistant, and which organizations | `mcp/endpoint.ts` |
 | The tools | `mcp/tools.ts`. They call the same queries as the API, through `projectFor` |
 | The time range a model asks for | `mcp/period.ts`. A quick range, or two ISO dates, because models write epoch times wrong |
 | What a model reads | `mcp/answer.ts` and `mcp/outline.ts`. Dates it can read, short numbers, repeated queries as one step, and at most 150 steps of a trace |
@@ -34,9 +34,15 @@ The sequence is drawn in the [design documents](../design/sequences.md#an-ai-ass
 
 An access token lasts one hour and is renewed without the user. Disconnecting in **Settings > AI assistants** works at once, because the endpoint looks for the consent on every request.
 
+### Which organizations it reads
+
+- The user ticks one or more of their organizations when they allow the assistant, and changes them later in **Settings > AI assistants**. Both use `OrganizationChoice`, and a change also works at once
+- `assistant_organization` has one row for each organization of a connection. It points to the membership, so leaving an organization deletes the row
+- An organization that the user creates or joins later is not added by itself. The instructions of the server tell the model so, and it tells the user
+
 ## Add a tool
 
-1. Add it to `registerTools` in `mcp/tools.ts`. Resolve the project with `projectFor`, which refuses people outside of the organization, and call a query from `server/queries`.
+1. Add it to `registerTools` in `mcp/tools.ts`. Get the project with `open`, which refuses people outside of the organization and organizations that the user didn't choose, and call a query from `server/queries`.
 2. Write the description for a model that has never seen Vitthas: what it returns, when to use it, and which tool comes next. Throw a `ToolError` for what the model can fix by itself, such as an unknown project.
 3. It must only read. A tool that changes something needs a new decision first, see ADR 0029. It also has to check the role of the user.
 4. Never return a secret, such as the URL of a webhook. The answer goes to another company.

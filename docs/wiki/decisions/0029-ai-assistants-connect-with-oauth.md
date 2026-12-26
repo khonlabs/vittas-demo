@@ -1,6 +1,6 @@
 # 0029 AI assistants connect with OAuth and only read
 
-Status: accepted (2026-12-26)
+Status: accepted (2026-12-26). Since [ADR 0032](0032-people-choose-what-an-assistant-reads.md), an assistant only reads the organizations that its user chose.
 
 ## Context
 

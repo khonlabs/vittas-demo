@@ -1,8 +1,20 @@
-import { boolean, index, integer, jsonb, snakeCase, text, unique, uuid } from 'drizzle-orm/pg-core'
+import {
+  boolean,
+  foreignKey,
+  index,
+  integer,
+  jsonb,
+  primaryKey,
+  snakeCase,
+  text,
+  unique,
+  uuid,
+} from 'drizzle-orm/pg-core'
 import { session, user } from './account'
 import { createdAt, id, time, updatedAt } from './columns'
+import { organizationMember } from './organization'
 
-/* AI apps that people connect over MCP. Every table follows the shape that the OAuth plugins of Better Auth require. */
+/* AI apps that people connect over MCP. Every table but the last follows the shape that the OAuth plugins of Better Auth require. */
 
 type Json = Record<string, unknown>
 
@@ -184,3 +196,26 @@ export const oauthClientAssertion = snakeCase.table('oauth_client_assertion', {
   id: text().primaryKey(),
   expiresAt: time().notNull(),
 })
+
+/**
+ * The organizations that a user lets an assistant read.
+ * It points to the membership, so an assistant loses an organization together with its user, and doesn't get it back when they join again.
+ */
+export const assistantOrganization = snakeCase.table(
+  'assistant_organization',
+  {
+    consentId: uuid()
+      .notNull()
+      .references(() => oauthConsent.id, { onDelete: 'cascade' }),
+    organizationId: uuid().notNull(),
+    userId: uuid().notNull(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.consentId, table.organizationId] }),
+    foreignKey({
+      columns: [table.organizationId, table.userId],
+      foreignColumns: [organizationMember.organizationId, organizationMember.userId],
+    }).onDelete('cascade'),
+    index().on(table.organizationId, table.userId),
+  ],
+)

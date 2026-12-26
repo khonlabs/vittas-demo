@@ -30,7 +30,7 @@ Everything else works without it. To let AI explain the cause of an issue, an ow
 
 ## AI assistants
 
-Each person connects their own assistant at **Settings > AI assistants**, which shows the address and the steps. The address comes from `PUBLIC_URL`.
+Each person connects their own assistant at **Settings > AI assistants**, which shows the address and the steps, and chooses which of their organizations it can read. The address comes from `PUBLIC_URL`.
 
 - With `https://` in `PUBLIC_URL`, every assistant can connect. Claude, ChatGPT, Grok and Gemini call it from the internet, so a firewall or a VPN in front of it keeps them out.
 - Without `PUBLIC_URL`, only assistants on the machine that runs Vitthas can connect, at `http://localhost:4319/mcp`.
