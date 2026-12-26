@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import type { MetricSummary } from '@vitthas/contracts'
-import { ChartLine } from 'lucide-react'
 import { SparkLine } from '~/components/charts/spark'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { PageHeader, Panel, TextLink } from '~/components/page'
 import { SearchInput } from '~/components/search-input'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
+import { MetricsIcon } from '~/icons'
 import { isRuntimeMetric, metricFormat, metricTitle, VALUE_LABELS } from '~/lib/metrics'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
@@ -110,7 +110,7 @@ export function MetricsPage() {
         </Stale>
       ) : (
         <EmptyState
-          icon={ChartLine}
+          picture={MetricsIcon}
           title={q ? 'No metrics match this filter' : 'No metrics in this period'}
           action={!q && canEdit && <TextLink to="/connect">See how to connect an app</TextLink>}
         >

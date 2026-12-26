@@ -1,9 +1,9 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { BellRing, Plus } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import { PageHeader } from '~/components/page'
 import { EmptyState } from '~/components/states'
 import { Button } from '~/components/ui/button'
+import { AlertsIcon, PlusIcon } from '~/icons'
 import { count } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
@@ -19,7 +19,7 @@ export function AlertsPage() {
     <RuleSheet
       trigger={
         <Button size="lg" className="px-3.5">
-          <Plus aria-hidden /> Create rule
+          <PlusIcon /> Create rule
         </Button>
       }
     />
@@ -32,7 +32,7 @@ export function AlertsPage() {
         actions={createButton}
       />
       {data.length === 0 ? (
-        <EmptyState icon={BellRing} title="No alert rules yet">
+        <EmptyState picture={AlertsIcon} title="No alert rules yet">
           {canEdit
             ? 'Create a rule to hear about slow or failing requests before your users do.'
             : 'You will see them here once an owner or admin creates one.'}

@@ -1,11 +1,11 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import type { Assistant } from '@vitthas/contracts'
 import { isLoopback } from '@vitthas/core/link'
-import { ExternalLink } from 'lucide-react'
 import { toast } from 'sonner'
 import { CodeBlock } from '~/components/code-block'
 import { ConfirmButton } from '~/components/confirm-button'
 import { List, PageHeader, Section } from '~/components/page'
+import { OpenOutsideIcon } from '~/icons'
 import { api } from '~/lib/api'
 import { day } from '~/lib/format'
 import { queries } from '~/lib/queries'
@@ -94,7 +94,7 @@ function Connect({ address }: { address: string }) {
                     rel="noreferrer"
                     className="inline-flex items-center gap-1 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
                   >
-                    Guide for {name} <ExternalLink className="size-3.5" aria-hidden />
+                    Guide for {name} <OpenOutsideIcon className="size-3.5" />
                   </a>
                 )}
               </p>

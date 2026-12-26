@@ -1,9 +1,10 @@
 import { useQueryErrorResetBoundary, type UseQueryResult } from '@tanstack/react-query'
 import { type ErrorComponentProps, useRouter } from '@tanstack/react-router'
 import { cn } from 'cn'
-import { Compass, Lock, type LucideIcon, Unplug } from 'lucide-react'
 import { type ReactNode, useEffect } from 'react'
+import type { SceneName } from '~/animations/player'
 import { TextLink } from '~/components/page'
+import { Scene } from '~/components/scene'
 import { Button } from '~/components/ui/button'
 import {
   Empty,
@@ -14,16 +15,33 @@ import {
   EmptyTitle,
 } from '~/components/ui/empty'
 import { Skeleton } from '~/components/ui/skeleton'
+import { type Icon, LockIcon } from '~/icons'
 import { ApiError, isForbidden } from '~/lib/api-error'
 
-type EmptyStateProps = { icon: LucideIcon; title: ReactNode; children?: ReactNode; action?: ReactNode }
+type EmptyStateProps = {
+  /** An icon of the thing that is missing, or a scene for the few moments that deserve one. */
+  picture: Icon | SceneName
+  title: ReactNode
+  children?: ReactNode
+  action?: ReactNode
+}
 
-export function EmptyState({ icon: Icon, title, children, action }: EmptyStateProps) {
+export function EmptyState({ picture: Picture, title, children, action }: EmptyStateProps) {
   return (
     <Empty className="py-14">
       <EmptyHeader>
-        <EmptyMedia variant="icon">
-          <Icon aria-hidden />
+        <EmptyMedia className="relative isolate h-28 w-56">
+          <span
+            aria-hidden
+            className="absolute inset-0 -z-10 dot-grid mask-radial-from-20% mask-radial-farthest-side"
+          />
+          {typeof Picture === 'string' ? (
+            <Scene name={Picture} className="h-24 w-42" />
+          ) : (
+            <span className="grid size-14 place-items-center border border-input bg-card">
+              <Picture className="size-7" />
+            </span>
+          )}
         </EmptyMedia>
         <EmptyTitle>{title}</EmptyTitle>
         {children && <EmptyDescription>{children}</EmptyDescription>}
@@ -40,7 +58,7 @@ export function NotFound() {
   }, [])
   return (
     <EmptyState
-      icon={Compass}
+      picture="lost"
       title={<h1>We can't find that page</h1>}
       action={<TextLink to="/">Back to overview</TextLink>}
     >
@@ -55,7 +73,7 @@ export function PageError({ error }: ErrorComponentProps) {
   const { reset } = useQueryErrorResetBoundary()
   if (isForbidden(error))
     return (
-      <EmptyState icon={Lock} title={<h1>You don't have access to this page</h1>}>
+      <EmptyState picture={LockIcon} title={<h1>You don't have access to this page</h1>}>
         {error.message}
       </EmptyState>
     )
@@ -65,7 +83,7 @@ export function PageError({ error }: ErrorComponentProps) {
   }
   return (
     <EmptyState
-      icon={Unplug}
+      picture="unplugged"
       title={<h1>We can't show this page</h1>}
       action={
         <Button size="lg" onClick={retry}>

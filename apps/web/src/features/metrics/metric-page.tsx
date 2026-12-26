@@ -1,12 +1,12 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import type { MetricDetail } from '@vitthas/contracts'
-import { ChartLine } from 'lucide-react'
 import { Key } from '~/components/charts/key'
 import { LineChart } from '~/components/charts/line-chart'
 import { List, PageHeader, Panel, Section } from '~/components/page'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { MetricsIcon } from '~/icons'
 import { MIN } from '~/lib/duration'
 import { count, minutes } from '~/lib/format'
 import { dimensionLabel, lineColors, metricFormat, metricTitle, VALUE_LABELS } from '~/lib/metrics'
@@ -42,7 +42,7 @@ export function MetricPage() {
           <Lines metric={data} />
         </Stale>
       ) : (
-        <EmptyState icon={ChartLine} title="Not measured in this period">
+        <EmptyState picture={MetricsIcon} title="Not measured in this period">
           Try a longer time range, or check that the service is running.
         </EmptyState>
       )}

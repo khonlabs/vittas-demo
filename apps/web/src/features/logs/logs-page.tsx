@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import type { Log, LogVolume } from '@vitthas/contracts'
 import type { LogLevel } from '@vitthas/semantics'
-import { ScrollText, SearchX, X } from 'lucide-react'
 import { CountChart, type Part } from '~/components/charts/count-chart'
 import { Key } from '~/components/charts/key'
 import { LogList } from '~/components/log-list'
@@ -12,6 +11,7 @@ import { SearchInput } from '~/components/search-input'
 import { Segmented } from '~/components/segmented'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Button } from '~/components/ui/button'
+import { CloseIcon, LogsIcon, NoMatchIcon } from '~/icons'
 import { count, dateTimeSec, span } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useProject, useScope } from '~/lib/scope'
@@ -115,7 +115,7 @@ export function LogsPage() {
             onClick={() => update({ from: undefined, to: undefined })}
           >
             {span(selected.from, selected.to)}
-            <X aria-hidden />
+            <CloseIcon />
             <span className="sr-only">Clear the selected time</span>
           </Button>
         )}
@@ -132,7 +132,7 @@ export function LogsPage() {
         </Stale>
       ) : q || level || selected ? (
         <EmptyState
-          icon={SearchX}
+          picture={NoMatchIcon}
           title="No logs match these filters"
           action={
             <Button variant="outline" onClick={() => update(clear)}>
@@ -144,7 +144,7 @@ export function LogsPage() {
         </EmptyState>
       ) : (
         <EmptyState
-          icon={ScrollText}
+          picture={LogsIcon}
           title="No logs in this period"
           action={canEdit && <TextLink to="/connect">See how to connect an app</TextLink>}
         >

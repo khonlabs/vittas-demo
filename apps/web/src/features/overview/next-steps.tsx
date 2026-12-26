@@ -1,9 +1,9 @@
 import { useQuery } from '@tanstack/react-query'
 import { createLink } from '@tanstack/react-router'
-import { BellRing, type LucideIcon, Rocket, UserPlus, X } from 'lucide-react'
 import type { ComponentProps } from 'react'
 import { Section } from '~/components/page'
 import { Button } from '~/components/ui/button'
+import { AlertsIcon, CloseIcon, DeployIcon, type Icon, InviteIcon } from '~/icons'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useOrganization, useProject } from '~/lib/scope'
 import { useUi } from '~/stores/ui'
@@ -30,7 +30,7 @@ export function NextSteps() {
       className="mt-12"
       actions={
         <Button variant="ghost" size="sm" onClick={hide}>
-          <X aria-hidden /> Hide
+          <CloseIcon /> Hide
         </Button>
       }
     >
@@ -38,7 +38,7 @@ export function NextSteps() {
         {oneVersion && (
           <StepLink
             to="/connect"
-            icon={Rocket}
+            icon={DeployIcon}
             title="Compare your next deploy"
             note="The Vitthas SDK notices new code by itself. With standard OpenTelemetry, set the version as the Connect page says."
           />
@@ -46,7 +46,7 @@ export function NextSteps() {
         {unwatched && (
           <StepLink
             to="/alerts"
-            icon={BellRing}
+            icon={AlertsIcon}
             title="Set up alerts"
             note="Know before your users do when an API is slow or failing."
           />
@@ -54,7 +54,7 @@ export function NextSteps() {
         {alone && (
           <StepLink
             to="/settings/members"
-            icon={UserPlus}
+            icon={InviteIcon}
             title="Invite your team"
             note="Add an email, then copy the link and send it in chat."
           />
@@ -64,11 +64,11 @@ export function NextSteps() {
   )
 }
 
-type StepProps = Omit<ComponentProps<'a'>, 'title'> & { icon: LucideIcon; title: string; note: string }
+type StepProps = Omit<ComponentProps<'a'>, 'title'> & { icon: Icon; title: string; note: string }
 
 const StepLink = createLink(({ icon: Icon, title, note, ...props }: StepProps) => (
   <li className="relative flex gap-3 border bg-card p-4 transition-colors hover:bg-muted/60">
-    <Icon className="mt-0.5 size-5 shrink-0 text-primary" aria-hidden />
+    <Icon className="mt-0.5 size-5 text-primary" />
     <div className="min-w-0">
       <a {...props} className="row-link font-medium">
         {title}

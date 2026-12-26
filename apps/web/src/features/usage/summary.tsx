@@ -4,6 +4,7 @@ import { addUp } from '@vitthas/core/usage'
 import type { ReactNode } from 'react'
 import { Fact, Facts } from '~/components/facts'
 import { Button } from '~/components/ui/button'
+import { AlertsIcon, ChartIcon, DatabaseIcon, TableIcon, UsageIcon } from '~/icons'
 import { bytes, int, percent } from '~/lib/format'
 import { LimitSheet } from './limit-sheet'
 import { shareOf, totalOf } from './totals'
@@ -20,15 +21,15 @@ export function Summary({ usage, total, limit }: SummaryProps) {
   const running = usage.month === usage.months.at(-1)!.month
   return (
     <Facts>
-      <Fact label={running ? 'Stored so far' : 'Stored'}>
+      <Fact label={running ? 'Stored so far' : 'Stored'} icon={DatabaseIcon}>
         <Figure value={bytes(total.bytes)} />
       </Fact>
-      <Fact label="Records">
+      <Fact label="Records" icon={TableIcon}>
         <Figure value={int(total.records)} />
       </Fact>
       {running ? (
         <>
-          <Fact label="Expected by the end of the month">
+          <Fact label="Expected by the end of the month" icon={ChartIcon}>
             {usage.estimatedBytes === null ? (
               <Figure value="Not yet" note="Needs one full day of data" />
             ) : (
@@ -60,10 +61,10 @@ function PastDays({ usage: { days, since } }: { usage: Usage }) {
   if (!largest) return null
   return (
     <>
-      <Fact label="Average per day">
+      <Fact label="Average per day" icon={ChartIcon}>
         <Figure value={bytes(addUp(counted).bytes / counted.length)} />
       </Fact>
-      <Fact label="Largest day">
+      <Fact label="Largest day" icon={UsageIcon}>
         <Figure value={bytes(largest.bytes)} note={dayName(largest.day)} />
       </Fact>
     </>
@@ -80,7 +81,7 @@ function Limit({
   limit?: UsageLimitState
 }) {
   return (
-    <Fact label="Monthly limit">
+    <Fact label="Monthly limit" icon={AlertsIcon}>
       {limitBytes === null ? (
         <Figure value="None" note={!limit && 'An admin can set one'} />
       ) : (

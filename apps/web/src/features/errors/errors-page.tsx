@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import { type ErrorGroup, type IssueStatus, IssueStatusSchema } from '@vitthas/contracts'
-import { CircleCheck } from 'lucide-react'
 import { AnimatePresence, m } from 'motion/react'
 import { Ago } from '~/components/ago'
 import { ServiceTag } from '~/components/badges'
@@ -11,7 +10,7 @@ import { Segmented } from '~/components/segmented'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { StatusToggle } from '~/components/status-actions'
 import { count } from '~/lib/format'
-import { STATUS_LABEL } from '~/lib/issue-status'
+import { STATUS_ICON, STATUS_LABEL } from '~/lib/issue-status'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 import { OriginBadge } from './origin-badge'
@@ -63,7 +62,7 @@ export function ErrorsPage() {
       />
       <Stale active={isPlaceholderData}>
         {shown.length === 0 ? (
-          <EmptyState icon={CircleCheck} title={EMPTY[status]} />
+          <EmptyState picture={status === 'open' ? 'ok' : STATUS_ICON[status]} title={EMPTY[status]} />
         ) : (
           <List className="mt-6">
             <AnimatePresence initial={false} mode="popLayout">

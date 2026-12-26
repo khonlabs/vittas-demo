@@ -2,7 +2,6 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { Overview } from '@vitthas/contracts'
 import { frameworkLabel } from '@vitthas/semantics'
-import { CircleCheck, Moon, Rocket } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { Ago } from '~/components/ago'
 import { RouteName } from '~/components/badges'
@@ -16,6 +15,7 @@ import { EmptyState, SectionError } from '~/components/states'
 import { buttonVariants } from '~/components/ui/button'
 import { Sheet, SheetContent, SheetDescription, SheetTitle } from '~/components/ui/sheet'
 import { Skeleton } from '~/components/ui/skeleton'
+import { DeployIcon, QuietIcon } from '~/icons'
 import { storeLabel } from '~/lib/data-stores'
 import { count, ms, percent } from '~/lib/format'
 import { presentLayers, totalOf } from '~/lib/layers'
@@ -129,7 +129,7 @@ function Summary({ scope }: { scope: Scope }) {
   const [own] = query.data.services
   if (!own)
     return (
-      <EmptyState icon={Moon} title="No requests in this period">
+      <EmptyState picture={QuietIcon} title="No requests in this period">
         {query.data.healthChecks.count > 0
           ? 'The service is running, because it answers health checks. Those are not counted.'
           : 'Try a longer time range, or check that the service is running.'}
@@ -282,7 +282,7 @@ function Issues({ scope }: { scope: Scope }) {
   if (query.isError) return <SectionError query={query} />
   if (!query.data) return <Loading />
   const open = query.data.filter((issue) => issue.status === 'open')
-  if (open.length === 0) return <EmptyState icon={CircleCheck} title="No open issues" />
+  if (open.length === 0) return <EmptyState picture="ok" title="No open issues" />
   return (
     <Section
       title={count(open.length, 'open issue')}
@@ -305,7 +305,8 @@ function Deploys({ scope }: { scope: Scope }) {
   })
   if (query.isError) return <SectionError query={query} />
   if (!query.data) return <Loading />
-  if (query.data.length === 0) return <EmptyState icon={Rocket} title="No deploys in the last 7 days" />
+  if (query.data.length === 0)
+    return <EmptyState picture={DeployIcon} title="No deploys in the last 7 days" />
   return (
     <Section
       title={count(query.data.length, 'deploy')}

@@ -1,6 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { Building2, ChevronsUpDown, Gauge, LayoutGrid, Plus, UserPlus } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { ProjectMark } from '~/components/project-mark'
 import {
@@ -13,6 +12,7 @@ import {
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '~/components/ui/sidebar'
+import { ChevronsIcon, InviteIcon, OrganizationIcon, PlusIcon, ProjectsIcon, UsageIcon } from '~/icons'
 import { count } from '~/lib/format'
 import { frameworksOf } from '~/lib/frameworks'
 import { queries } from '~/lib/queries'
@@ -57,10 +57,7 @@ export function ProjectMenu() {
                 {project ? organization.name : count(projects.length, 'project')}
               </span>
             </span>
-            <ChevronsUpDown
-              className="size-4 text-muted-foreground group-data-[collapsible=icon]:hidden"
-              aria-hidden
-            />
+            <ChevronsIcon className="text-muted-foreground group-data-[collapsible=icon]:hidden" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
             <Caption>{organization.name}</Caption>
@@ -88,10 +85,10 @@ export function ProjectMenu() {
               })}
             </DropdownMenuRadioGroup>
             <DropdownMenuItem className="h-9" render={<Link to="/projects" onClick={close} />}>
-              <LayoutGrid aria-hidden /> All projects
+              <ProjectsIcon /> All projects
             </DropdownMenuItem>
             <DropdownMenuItem className="h-9" render={<Link to="/usage" onClick={close} />}>
-              <Gauge aria-hidden /> Usage
+              <UsageIcon /> Usage
             </DropdownMenuItem>
             {canEdit && (
               <>
@@ -101,10 +98,10 @@ export function ProjectMenu() {
                     <Link to="/projects/new" search={{ organization: organization.id }} onClick={close} />
                   }
                 >
-                  <Plus aria-hidden /> Create project
+                  <PlusIcon /> Create project
                 </DropdownMenuItem>
                 <DropdownMenuItem className="h-9" render={<Link to="/settings/members" onClick={close} />}>
-                  <UserPlus aria-hidden /> Invite people
+                  <InviteIcon /> Invite people
                 </DropdownMenuItem>
               </>
             )}
@@ -122,11 +119,11 @@ export function ProjectMenu() {
                   />
                 }
               >
-                <Building2 aria-hidden /> <span className="truncate">{name}</span>
+                <OrganizationIcon /> <span className="truncate">{name}</span>
               </DropdownMenuItem>
             ))}
             <DropdownMenuItem className="h-9" render={<Link to="/organizations/new" onClick={close} />}>
-              <Plus aria-hidden /> Create organization
+              <PlusIcon /> Create organization
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

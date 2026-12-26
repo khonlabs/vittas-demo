@@ -1,9 +1,9 @@
 import type { AlertChannel } from '@vitthas/contracts'
-import { type LucideIcon, Mail, Webhook } from 'lucide-react'
+import { EmailIcon, type Icon, WebhookIcon } from '~/icons'
 
 type Channel = {
   label: string
-  Icon: LucideIcon
+  Icon: Icon
   /** The field for where the message goes */
   target: { label: string; type: string; placeholder: string; hint?: string }
 }
@@ -11,7 +11,7 @@ type Channel = {
 export const ALERT_CHANNELS: Record<AlertChannel, Channel> = {
   webhook: {
     label: 'Webhook',
-    Icon: Webhook,
+    Icon: WebhookIcon,
     target: {
       label: 'Webhook URL',
       type: 'url',
@@ -21,7 +21,7 @@ export const ALERT_CHANNELS: Record<AlertChannel, Channel> = {
   },
   email: {
     label: 'Email',
-    Icon: Mail,
+    Icon: EmailIcon,
     target: { label: 'Send to', type: 'email', placeholder: 'dev@example.com' },
   },
 }

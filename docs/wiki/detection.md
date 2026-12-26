@@ -101,4 +101,4 @@ Splitting by version makes no difference in this table because the simulated sys
 1. Add a kind to `IssueKindSchema`, and evidence to `EvidenceSchema` if the existing types aren't enough
 2. Write a `Detector` in `apps/worker/src/detect` and add it to `DETECTORS` in `detect-issues.ts`. The kinds that `knownIssues` reads need it too
 3. Plant the problem in `packages/simulator` with its answer in `problems`. The tests then check both finding it and false alarms
-4. Add its name, icon and advice in `apps/web/src/lib/issue-kinds.ts`
+4. Add its name, icon and advice in `apps/web/src/lib/issue-kinds.ts`. A new kind needs [an icon of its own](ui.md#icons)

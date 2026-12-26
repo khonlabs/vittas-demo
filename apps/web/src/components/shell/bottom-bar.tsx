@@ -1,7 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import { cn } from 'cn'
-import { Menu } from 'lucide-react'
 import { useSidebar } from '~/components/ui/sidebar'
+import { MenuIcon } from '~/icons'
 import { CountBadge } from './count-badge'
 import { useNav } from './use-nav'
 
@@ -26,13 +26,13 @@ export function BottomBar() {
             aria-current={active ? 'page' : undefined}
             className={cn(ITEM, active ? 'bg-accent font-medium' : 'text-muted-foreground')}
           >
-            <Icon aria-hidden />
+            <Icon />
             {label}
             {count > 0 && <CountBadge count={count} className="absolute top-1 left-1/2 h-4 min-w-4 px-1" />}
           </Link>
         ))}
       <button type="button" onClick={() => setOpenMobile(true)} className={cn(ITEM, 'text-muted-foreground')}>
-        <Menu aria-hidden />
+        <MenuIcon />
         Menu
       </button>
     </nav>

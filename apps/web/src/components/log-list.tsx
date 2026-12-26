@@ -1,10 +1,10 @@
 import type { Log } from '@vitthas/contracts'
 import type { LogLevel } from '@vitthas/semantics'
 import { cn } from 'cn'
-import { ChevronRight } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { CodeText } from '~/components/code-text'
 import { List } from '~/components/page'
+import { ChevronRightIcon } from '~/icons'
 
 const LEVELS: Record<LogLevel, { label: string; className: string }> = {
   trace: { label: 'Trace', className: 'text-muted-foreground' },
@@ -54,10 +54,7 @@ export function LogList({ logs, label, when, hideService, actions }: LogListProp
         <li key={keys[i]}>
           <details className="group text-xs">
             <summary className="grid list-none grid-cols-[1rem_auto_minmax(0,1fr)] gap-x-3 px-4 py-2 outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:grid-cols-[1rem_auto_4rem_minmax(0,1fr)]">
-              <ChevronRight
-                className="mt-px size-4 text-muted-foreground transition-transform group-open:rotate-90"
-                aria-hidden
-              />
+              <ChevronRightIcon className="mt-px text-muted-foreground transition-transform group-open:rotate-90" />
               <time
                 dateTime={new Date(log.ts).toISOString()}
                 className="whitespace-nowrap text-muted-foreground tabular-nums"

@@ -14,9 +14,9 @@ import {
   tableFeatures,
 } from '@tanstack/react-table'
 import { cn } from 'cn'
-import { ArrowDown, ArrowUp } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table'
+import { ArrowDownIcon, ArrowUpIcon } from '~/icons'
 
 type ColumnMeta = {
   /** Numbers line up on the right. */
@@ -132,7 +132,7 @@ type SortButtonProps = {
 
 /** The arrow sits on the inner side of the label, so labels stay in line with the values below them. */
 function SortButton({ sorted, align, onSort, children }: SortButtonProps) {
-  const Arrow = sorted === 'asc' ? ArrowUp : ArrowDown
+  const Arrow = sorted === 'asc' ? ArrowUpIcon : ArrowDownIcon
   return (
     <button
       type="button"
@@ -143,7 +143,7 @@ function SortButton({ sorted, align, onSort, children }: SortButtonProps) {
         !sorted && 'text-muted-foreground',
       )}
     >
-      <Arrow className={cn('size-3.5 transition-opacity', !sorted && 'opacity-0')} aria-hidden />
+      <Arrow className={cn('size-3.5 transition-opacity', !sorted && 'opacity-0')} />
       {children}
     </button>
   )

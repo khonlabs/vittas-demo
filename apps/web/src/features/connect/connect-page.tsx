@@ -1,11 +1,11 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { CreatedApiKey } from '@vitthas/contracts'
-import { Plug } from 'lucide-react'
 import { useState } from 'react'
 import { PageHeader, Section } from '~/components/page'
 import { EmptyState } from '~/components/states'
 import { buttonVariants } from '~/components/ui/button'
+import { ConnectIcon } from '~/icons'
 import { queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import { ApiKeys } from './api-keys'
@@ -48,7 +48,7 @@ function Connection({ project }: { project: string }) {
 const OwnProjectFirst = ({ organizationId }: { organizationId: string }) => (
   <div className="border border-dashed">
     <EmptyState
-      icon={Plug}
+      picture={ConnectIcon}
       title="Connect your app to its own project"
       action={
         <Link

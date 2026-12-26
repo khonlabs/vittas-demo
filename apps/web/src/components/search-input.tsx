@@ -1,7 +1,7 @@
 import { cn } from 'cn'
-import { Search } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '~/components/ui/input-group'
+import { SearchIcon } from '~/icons'
 
 const TYPING_MS = 250
 
@@ -34,7 +34,7 @@ export function SearchInput({ value, onChange, label, placeholder, className }: 
   return (
     <InputGroup className={cn('h-9 bg-card', className)}>
       <InputGroupAddon>
-        <Search aria-hidden />
+        <SearchIcon />
       </InputGroupAddon>
       <InputGroupInput
         type="search"

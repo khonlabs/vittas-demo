@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import { useCommandState } from 'cmdk'
-import { Boxes, Bug, CornerDownLeft, Hash, Rocket, Route as RouteIcon } from 'lucide-react'
 import { type ReactNode, useState } from 'react'
 import { RouteName } from '~/components/badges'
 import {
@@ -15,6 +14,7 @@ import {
   CommandShortcut,
 } from '~/components/ui/command'
 import { Kbd } from '~/components/ui/kbd'
+import { DeployIcon, EnterIcon, ErrorIcon, ProjectIcon, RequestsIcon, RoutesIcon } from '~/icons'
 import { time } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
 import { queries } from '~/lib/queries'
@@ -98,7 +98,7 @@ function Palette({ close }: { close: () => void }) {
                   navigate({ to: '/traces/$traceId', params: { traceId: id.toLowerCase() } }),
                 )}
               >
-                <Hash aria-hidden /> Open trace <span className="truncate font-mono text-xs">{id}</span>
+                <RequestsIcon /> Open trace <span className="truncate font-mono text-xs">{id}</span>
               </CommandItem>
             ) : (
               <CommandItem
@@ -106,7 +106,7 @@ function Palette({ close }: { close: () => void }) {
                 value={`search ${id}`}
                 onSelect={run(() => navigate({ to: '/requests', search: { q: id } }))}
               >
-                <CornerDownLeft aria-hidden /> Find requests with “{id}”
+                <EnterIcon /> Find requests with “{id}”
               </CommandItem>
             )}
           </CommandGroup>
@@ -116,7 +116,7 @@ function Palette({ close }: { close: () => void }) {
         <CommandGroup heading="Go to">
           {searchableNav(project, canEdit).map(({ to, label, Icon }) => (
             <CommandItem key={to} value={`${label} ${to}`} onSelect={run(() => navigate({ to }))}>
-              <Icon aria-hidden /> {label}
+              <Icon /> {label}
             </CommandItem>
           ))}
         </CommandGroup>
@@ -127,7 +127,7 @@ function Palette({ close }: { close: () => void }) {
               value={`${r.method} ${r.path} ${r.service}`}
               onSelect={run(() => navigate({ to: '/routes/$routeId', params: { routeId: r.id } }))}
             >
-              <RouteIcon aria-hidden /> <RouteName method={r.method} path={r.path} />
+              <RoutesIcon /> <RouteName method={r.method} path={r.path} />
               <Aside>{r.service}</Aside>
             </CommandItem>
           ))}
@@ -144,7 +144,7 @@ function Palette({ close }: { close: () => void }) {
                   value={`${title} ${label} ${id}`}
                   onSelect={run(() => navigate({ to: '/issues/$issueId', params: { issueId: id } }))}
                 >
-                  <Icon aria-hidden /> <span className="truncate">{title}</span>
+                  <Icon /> <span className="truncate">{title}</span>
                 </CommandItem>
               )
             })}
@@ -158,7 +158,7 @@ function Palette({ close }: { close: () => void }) {
                 navigate({ to: '/errors/$fingerprint', params: { fingerprint: e.fingerprint } }),
               )}
             >
-              <Bug aria-hidden /> <span className="shrink-0">{e.type}</span>
+              <ErrorIcon /> <span className="shrink-0">{e.type}</span>
               <span className="truncate font-mono text-xs text-muted-foreground">{e.message}</span>
             </CommandItem>
           ))}
@@ -170,7 +170,7 @@ function Palette({ close }: { close: () => void }) {
               value={[d.service, d.version, d.commit, d.message].filter(Boolean).join(' ')}
               onSelect={run(() => navigate({ to: '/deploys/$deployId', params: { deployId: d.id } }))}
             >
-              <Rocket aria-hidden /> {d.service} {d.version}
+              <DeployIcon /> {d.service} {d.version}
               <Aside>{time(d.ts)}</Aside>
             </CommandItem>
           ))}
@@ -184,7 +184,7 @@ function Palette({ close }: { close: () => void }) {
                 value={`${p.name} ${p.slug} ${organizations.find((o) => o.id === p.organizationId)?.name}`}
                 onSelect={run(() => switchProject(p.slug))}
               >
-                <Boxes aria-hidden /> {p.name}
+                <ProjectIcon /> {p.name}
                 <Aside>{organizations.find((o) => o.id === p.organizationId)?.name}</Aside>
               </CommandItem>
             ))}
@@ -192,7 +192,7 @@ function Palette({ close }: { close: () => void }) {
         <CommandGroup heading="Theme">
           {THEMES.map(({ value, label, Icon }) => (
             <CommandItem key={value} value={`theme ${label} ${value}`} onSelect={run(() => setTheme(value))}>
-              <Icon aria-hidden /> {label} theme
+              <Icon /> {label} theme
             </CommandItem>
           ))}
         </CommandGroup>

@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { cn } from 'cn'
-import { Send } from 'lucide-react'
 import { Button } from '~/components/ui/button'
+import { SendIcon } from '~/icons'
 
 type SendTestProps = {
   /** Missing while the entered values can't be used to send. */
@@ -26,7 +26,7 @@ export function SendTest({ send, sent }: SendTestProps) {
         disabled={!send || test.isPending}
         onClick={() => test.mutate()}
       >
-        <Send aria-hidden /> {test.isPending ? 'Sending' : 'Send a test'}
+        <SendIcon /> {test.isPending ? 'Sending' : 'Send a test'}
       </Button>
       <p role="status" className={cn('min-w-0 text-xs', test.isError && 'text-destructive')}>
         {test.error?.message ?? (test.isSuccess && sent)}

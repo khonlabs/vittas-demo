@@ -1,4 +1,13 @@
-import { Bot, Boxes, Building2, CircleUser, type LucideIcon, Mail, Sparkles, Users } from 'lucide-react'
+import {
+  AccountIcon,
+  AiIcon,
+  AssistantIcon,
+  EmailIcon,
+  type Icon,
+  MembersIcon,
+  OrganizationIcon,
+  ProjectIcon,
+} from '~/icons'
 
 type SettingsTarget =
   | '/settings/project'
@@ -12,7 +21,7 @@ type SettingsTarget =
 type SettingsSection = {
   to: SettingsTarget
   label: string
-  Icon: LucideIcon
+  Icon: Icon
   /**
    * `admin` for people who manage this organization, `operator` for settings every organization shares.
    * The API must use the matching guard as well.
@@ -22,13 +31,13 @@ type SettingsSection = {
 
 /** Menu of the settings page. A new section is one line here plus a `routes/_app/settings.<name>.tsx` file. */
 const SECTIONS: SettingsSection[] = [
-  { to: '/settings/project', label: 'This project', Icon: Boxes, only: 'admin' },
-  { to: '/settings/organization', label: 'Organization', Icon: Building2 },
-  { to: '/settings/members', label: 'Members', Icon: Users },
-  { to: '/settings/ai', label: 'AI', Icon: Sparkles, only: 'admin' },
-  { to: '/settings/account', label: 'My account', Icon: CircleUser },
-  { to: '/settings/assistants', label: 'AI assistants', Icon: Bot },
-  { to: '/settings/email', label: 'Email', Icon: Mail, only: 'operator' },
+  { to: '/settings/project', label: 'This project', Icon: ProjectIcon, only: 'admin' },
+  { to: '/settings/organization', label: 'Organization', Icon: OrganizationIcon },
+  { to: '/settings/members', label: 'Members', Icon: MembersIcon },
+  { to: '/settings/ai', label: 'AI', Icon: AiIcon, only: 'admin' },
+  { to: '/settings/account', label: 'My account', Icon: AccountIcon },
+  { to: '/settings/assistants', label: 'AI assistants', Icon: AssistantIcon },
+  { to: '/settings/email', label: 'Email', Icon: EmailIcon, only: 'operator' },
 ]
 
 type Viewer = { isOperator: boolean; canEdit: boolean; hasProject: boolean }

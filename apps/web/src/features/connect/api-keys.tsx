@@ -1,12 +1,12 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { type ApiKey, CreateApiKeyInputSchema, type CreatedApiKey } from '@vitthas/contracts'
-import { Trash2 } from 'lucide-react'
 import { toast } from 'sonner'
 import { Ago } from '~/components/ago'
 import { ConfirmButton } from '~/components/confirm-button'
 import { CopyButton } from '~/components/copy-button'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { List, Section } from '~/components/page'
+import { DeleteIcon } from '~/icons'
 import { api } from '~/lib/api'
 import { day } from '~/lib/format'
 import { queries } from '~/lib/queries'
@@ -84,7 +84,7 @@ export function ApiKeys({ project, keys, created, onCreated }: ApiKeysProps) {
                 action="Revoke key"
                 onConfirm={() => revoke.mutate(key)}
               >
-                <Trash2 aria-hidden />
+                <DeleteIcon />
               </ConfirmButton>
             </li>
           ))}

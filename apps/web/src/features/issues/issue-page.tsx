@@ -10,6 +10,7 @@ import { Origin } from '~/components/origin'
 import { PageHeader, Section, TextLink } from '~/components/page'
 import { StatusActions, StatusBadge } from '~/components/status-actions'
 import { ExplanationSection } from '~/features/explanation/explanation-section'
+import { ClockIcon, RoutesIcon, WebServiceIcon } from '~/icons'
 import { batchedQuery } from '~/lib/batched-query'
 import { KINDS } from '~/lib/issue-kinds'
 import { queries } from '~/lib/queries'
@@ -37,14 +38,16 @@ export function IssuePage() {
       />
       <Origin issue={issue} />
       <Facts>
-        <Fact label="Type">{KINDS[issue.kind].label}</Fact>
-        <Fact label="Last seen">
+        <Fact label="Type" icon={KINDS[issue.kind].Icon}>
+          {KINDS[issue.kind].label}
+        </Fact>
+        <Fact label="Last seen" icon={ClockIcon}>
           <Ago ts={issue.lastSeen} />
         </Fact>
-        <Fact label="Service">
+        <Fact label="Service" icon={WebServiceIcon}>
           <ServiceTag service={issue.service} />
         </Fact>
-        <Fact label="Route">
+        <Fact label="Route" icon={RoutesIcon}>
           {issue.routeId ? (
             <TextLink to="/routes/$routeId" params={{ routeId: issue.routeId }}>
               See all requests to this route

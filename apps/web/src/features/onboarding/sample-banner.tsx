@@ -6,6 +6,7 @@ import { ConfirmButton } from '~/components/confirm-button'
 import { Button, buttonVariants } from '~/components/ui/button'
 import { useCreateSample } from '~/features/projects/use-create-sample'
 import { useDeleteProject } from '~/features/projects/use-delete-project'
+import { SampleIcon } from '~/icons'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useProjectsIn } from '~/lib/scope'
 
@@ -23,14 +24,17 @@ export function SampleBanner({ project }: { project: Project }) {
       aria-label="Sample data"
       className="mb-6 flex flex-wrap items-center gap-x-6 gap-y-2 border bg-card py-1.5 pr-1.5 pl-3"
     >
-      <p className="mr-auto text-xs">
-        <strong className="font-semibold">This is sample data.</strong>{' '}
-        {/* No new data comes in, so the pages go empty once it is older than the selected range */}
-        {data?.lastSeenAt && (
-          <>
-            Last request <Ago ts={data.lastSeenAt} />.
-          </>
-        )}
+      <p className="mr-auto flex items-center gap-2 text-xs">
+        <SampleIcon />
+        <span>
+          <strong className="font-semibold">This is sample data.</strong>{' '}
+          {/* No new data comes in, so the pages go empty once it is older than the selected range */}
+          {data?.lastSeenAt && (
+            <>
+              Last request <Ago ts={data.lastSeenAt} />.
+            </>
+          )}
+        </span>
       </p>
       <div className="flex flex-wrap items-center gap-1">
         {canEdit && project.name === SAMPLE_PROJECT && (

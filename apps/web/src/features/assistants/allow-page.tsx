@@ -1,12 +1,12 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { useLocation, useSearch } from '@tanstack/react-router'
 import type { AssistantRequest } from '@vitthas/contracts'
-import { Unplug } from 'lucide-react'
 import type { ReactNode } from 'react'
 import { PageHeader, TextLink } from '~/components/page'
 import { EmptyState } from '~/components/states'
 import { Button } from '~/components/ui/button'
 import { useSignOut } from '~/hooks/use-sign-out'
+import { DisconnectedIcon } from '~/icons'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
 import { useOrganizations } from '~/lib/scope'
@@ -109,7 +109,7 @@ const Answered = ({ name, allowed }: { name: string; allowed: boolean }) => (
 /** The assistant has to ask again, so trying this page again won't help. */
 export const RequestExpired = () => (
   <EmptyState
-    icon={Unplug}
+    picture={DisconnectedIcon}
     title={<h1>This request has expired</h1>}
     action={<TextLink to="/">Go to Vitthas</TextLink>}
   >

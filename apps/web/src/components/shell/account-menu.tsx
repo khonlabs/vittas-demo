@@ -1,5 +1,4 @@
 import { Link } from '@tanstack/react-router'
-import { Ellipsis, LogOut, UserCog } from 'lucide-react'
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -11,6 +10,7 @@ import {
 } from '~/components/ui/dropdown-menu'
 import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '~/components/ui/sidebar'
 import { useSignOut } from '~/hooks/use-sign-out'
+import { AccountIcon, MoreIcon, SignOutIcon } from '~/icons'
 import { useCurrentUser } from '~/lib/session'
 import { type Theme, useUi } from '~/stores/ui'
 import { THEMES } from './themes'
@@ -38,16 +38,13 @@ export function AccountMenu() {
               <span className="truncate font-medium">{user.name}</span>
               <span className="truncate text-xs text-muted-foreground">{user.email}</span>
             </span>
-            <Ellipsis
-              className="size-4 text-muted-foreground group-data-[collapsible=icon]:hidden"
-              aria-hidden
-            />
+            <MoreIcon className="text-muted-foreground group-data-[collapsible=icon]:hidden" />
           </DropdownMenuTrigger>
           <DropdownMenuContent side="top" align="start" className="min-w-60">
             <DropdownMenuRadioGroup value={theme} onValueChange={(v) => setTheme(v as Theme)}>
               {THEMES.map(({ value, label, Icon }) => (
                 <DropdownMenuRadioItem key={value} value={value} className="h-10 gap-3">
-                  <Icon aria-hidden /> {label} theme
+                  <Icon /> {label} theme
                 </DropdownMenuRadioItem>
               ))}
             </DropdownMenuRadioGroup>
@@ -56,14 +53,14 @@ export function AccountMenu() {
               className="h-10 gap-3"
               render={<Link to="/settings/account" onClick={() => setOpenMobile(false)} />}
             >
-              <UserCog aria-hidden /> My account
+              <AccountIcon /> My account
             </DropdownMenuItem>
             <DropdownMenuItem
               className="h-10 gap-3"
               disabled={signOut.isPending}
               onClick={() => signOut.mutate()}
             >
-              <LogOut aria-hidden /> Sign out
+              <SignOutIcon /> Sign out
             </DropdownMenuItem>
           </DropdownMenuContent>
         </DropdownMenu>

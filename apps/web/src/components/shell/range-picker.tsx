@@ -1,12 +1,12 @@
 import { type QuickRange, QuickRangeSchema, type Range } from '@vitthas/contracts'
 import { isLive, windowOf } from '@vitthas/core/time-range'
-import { ChevronDown, Clock, Pause, Play } from 'lucide-react'
 import { useState } from 'react'
 import { z } from 'zod'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { Segmented } from '~/components/segmented'
 import { Button } from '~/components/ui/button'
 import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover'
+import { ChevronDownIcon, ClockIcon, type Icon, PauseIcon, PlayIcon } from '~/icons'
 import { DAY, MIN } from '~/lib/duration'
 import { day, QUICK_RANGES, rangeLabel } from '~/lib/format'
 import { useClock, useScope, useSetScope } from '~/lib/scope'
@@ -27,10 +27,10 @@ export function RangePicker() {
           render={<Button variant="outline" size="lg" className="bg-card px-3 tabular-nums" />}
           aria-label={`Time range: ${rangeLabel(range)}`}
         >
-          <Clock aria-hidden className="max-sm:hidden" />
+          <ClockIcon className="max-sm:hidden" />
           <span className="max-sm:hidden">{rangeLabel(range)}</span>
           <span className="sm:hidden">{isLive(range) ? range : day(windowOf(range).from)}</span>
-          <ChevronDown aria-hidden className="text-muted-foreground" />
+          <ChevronDownIcon className="text-muted-foreground" />
         </PopoverTrigger>
         <PopoverContent align="end" className="w-88">
           <Updates className="mb-4 w-full sm:hidden" />
@@ -54,16 +54,16 @@ function Updates({ className }: { className: string }) {
       value={isLive(range) ? 'live' : 'paused'}
       onChange={(next) => (next === 'live' ? resume() : pause())}
       options={[
-        { value: 'live', label: <UpdatesLabel icon={Play} text="Live" /> },
-        { value: 'paused', label: <UpdatesLabel icon={Pause} text="Paused" /> },
+        { value: 'live', label: <UpdatesLabel Icon={PlayIcon} text="Live" /> },
+        { value: 'paused', label: <UpdatesLabel Icon={PauseIcon} text="Paused" /> },
       ]}
     />
   )
 }
 
-const UpdatesLabel = ({ icon: Icon, text }: { icon: typeof Play; text: string }) => (
+const UpdatesLabel = ({ Icon, text }: { Icon: Icon; text: string }) => (
   <span className="flex items-center justify-center gap-1.5">
-    <Icon aria-hidden className="size-3.5" />
+    <Icon className="size-3.5" />
     {text}
   </span>
 )

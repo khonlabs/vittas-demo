@@ -2,12 +2,12 @@ import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import type { Organization, Usage } from '@vitthas/contracts'
 import { dayName, monthName, monthOf, monthRange } from '@vitthas/core/month'
-import { Gauge } from 'lucide-react'
 import { DeliveryNote } from '~/components/delivery-note'
 import { PageHeader, Section } from '~/components/page'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { buttonVariants } from '~/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { UsageIcon } from '~/icons'
 import { bytes } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useOrganization, useProjectsIn } from '~/lib/scope'
@@ -125,7 +125,7 @@ function NothingStored({ organization }: { organization: Organization }) {
   const connects = useProjectsIn(organization.id).length > 0
   return (
     <EmptyState
-      icon={Gauge}
+      picture={UsageIcon}
       title={<h1>Nothing is stored yet</h1>}
       action={
         canEdit && (
