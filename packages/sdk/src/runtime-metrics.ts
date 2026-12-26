@@ -1,0 +1,48 @@
+import { availableParallelism } from 'node:os'
+import { monitorEventLoopDelay } from 'node:perf_hooks'
+import { RUNTIME_METRICS } from '@vitthas/semantics'
+import { gauge } from './metrics'
+
+/** How often the event loop is asked whether it is on time. The measured delay includes this. */
+const RESOLUTION_MS = 20
+const NANOS_PER_MS = 1e6
+
+/** The share of all processors that this process used since the last time it was asked */
+function cpuMeter() {
+  let used = process.cpuUsage()
+  let at = performance.now()
+  return () => {
+    const { user, system } = process.cpuUsage(used)
+    const elapsedMs = performance.now() - at
+    used = process.cpuUsage()
+    at = performance.now()
+    return (user + system) / 1000 / elapsedMs / availableParallelism()
+  }
+}
+
+/** While the event loop is busy with one thing, every other request has to wait. No trace shows that wait. */
+function eventLoopMeter() {
+  const delay = monitorEventLoopDelay({ resolution: RESOLUTION_MS })
+  delay.enable()
+  return () => {
+    const ms = delay.percentile(99) / NANOS_PER_MS - RESOLUTION_MS
+    delay.reset()
+    return Math.max(ms, 0) / 1000
+  }
+}
+
+/** What a slow request cannot tell about itself, because the whole process is short of something */
+export function measureRuntime() {
+  gauge(RUNTIME_METRICS.memory, () => process.memoryUsage.rss(), {
+    unit: 'By',
+    description: 'Memory that the process holds',
+  })
+  gauge(RUNTIME_METRICS.cpu, cpuMeter(), {
+    unit: '1',
+    description: 'Share of all processors of the machine that the process used',
+  })
+  gauge(RUNTIME_METRICS.eventLoopDelay, eventLoopMeter(), {
+    unit: 's',
+    description: 'How late the event loop was in the slowest 1% of checks',
+  })
+}

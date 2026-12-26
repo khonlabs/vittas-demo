@@ -1,59 +1,42 @@
-import { context, propagation, trace } from '@opentelemetry/api'
+import { context, logs, metrics, propagation, trace } from '@opentelemetry/api'
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
 import { W3CTraceContextPropagator } from '@opentelemetry/core'
+import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http'
+import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
 import { CompressionAlgorithm } from '@opentelemetry/otlp-exporter-base'
-import {
-  defaultResource,
-  detectResources,
-  envDetector,
-  resourceFromAttributes,
-} from '@opentelemetry/resources'
+import type { Resource } from '@opentelemetry/resources'
+import { BatchLogRecordProcessor, LoggerProvider } from '@opentelemetry/sdk-logs'
+import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import { AlwaysOnSampler, BatchSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
-import { API_KEY_HEADER, FW, type KnownFramework } from '@vitthas/semantics'
-import { ReportingExporter } from './exporter'
+import { API_KEY_HEADER, type KnownFramework } from '@vitthas/semantics'
+import { Connection, ReportingExporter, type SignalName } from './connection'
 import { instrumentLibraries } from './instrumentations'
-import { warn } from './log'
-import { hasApiKey, packageInfo, tracesUrl, type VitthasOptions } from './options'
+import { captureLoggers } from './loggers'
+import { CleaningLogProcessor } from './logs'
+import { apiKeyOf, endpointOf, isSent, type VitthasOptions } from './options'
 import { CleaningProcessor } from './processor'
+import { describeApp } from './resource'
 import { getRuntime, setRuntime } from './runtime'
-import { deployedVersion } from './version'
+import { measureRuntime } from './runtime-metrics'
+import { warn } from './warn'
 
-const EXPORT = {
+const BATCH = {
   /** The first trace should show up as soon as the user tries a request */
   scheduledDelayMillis: 1_000,
-  /** Above this, new spans are dropped. Better than using memory without end while the receiver does not answer. */
+  /** Above this, new spans and logs are dropped. Better than using memory without end while the receiver does not answer. */
   maxQueueSize: 8_192,
   maxExportBatchSize: 512,
 }
+/** Often enough to see a short peak, and rare enough to cost nothing */
+const METRICS_INTERVAL_MS = 30_000
 const EXPORT_TIMEOUT_MS = 5_000
-/** How much longer the app may take to exit in order to send the last traces */
+/** How much longer the app may take to exit in order to send the last data */
 const EXIT_TIMEOUT_MS = 2_000
 /** Longer text is a payload that slipped in, not a description of the problem */
 const MAX_VALUE_LENGTH = 16_384
 
-const definedOnly = (attributes: Record<string, string | undefined>) =>
-  Object.fromEntries(Object.entries(attributes).filter(([, value]) => value))
-
-function describeApp(framework: KnownFramework, { service, version, environment }: VitthasOptions) {
-  const app = packageInfo()
-  const guessed = { 'service.name': app.name, 'deployment.environment.name': process.env.NODE_ENV }
-  const declared = {
-    'service.name': service,
-    'service.version': version,
-    'deployment.environment.name': environment,
-    [FW.name]: framework,
-  }
-  const resource = defaultResource()
-    .merge(resourceFromAttributes(definedOnly(guessed)))
-    .merge(detectResources({ detectors: [envDetector] }))
-    .merge(resourceFromAttributes(definedOnly(declared)))
-  // Last, because finding the version can mean reading all code of the app. Only done when nobody says what it is.
-  const known = resource.attributes['service.version'] || deployedVersion() || app.version
-  return resource.merge(resourceFromAttributes({ 'service.version': known }))
-}
-
-/** Waiting spans have to arrive before the process ends, but the app still decides when it ends */
+/** Waiting data has to arrive before the process ends, but the app still decides when it ends */
 function flushOnExit(flush: () => Promise<void>) {
   process.once('beforeExit', flush)
   for (const signal of ['SIGTERM', 'SIGINT'] as const) {
@@ -66,45 +49,91 @@ function flushOnExit(flush: () => Promise<void>) {
   }
 }
 
-function startExporting(framework: KnownFramework, options: VitthasOptions) {
-  const url = tracesUrl(options)
-  const exporter = new ReportingExporter(
-    new OTLPTraceExporter({
-      url,
-      headers: options.apiKey ? { [API_KEY_HEADER]: options.apiKey } : {},
-      compression: CompressionAlgorithm.GZIP,
-      timeoutMillis: EXPORT_TIMEOUT_MS,
-    }),
-    new URL(url).origin,
-  )
-  const processor = new CleaningProcessor(new BatchSpanProcessor({ exporter, ...EXPORT }))
+type Destination = { connection: Connection; resource: Resource; options: VitthasOptions; apiKey: string }
+
+const exporterSettings = (signal: SignalName, { options, apiKey }: Destination) => ({
+  url: endpointOf(signal, options),
+  headers: { [API_KEY_HEADER]: apiKey },
+  compression: CompressionAlgorithm.GZIP,
+  timeoutMillis: EXPORT_TIMEOUT_MS,
+})
+
+type Flush = () => Promise<void>
+type Flushable = { forceFlush: Flush }
+
+/** Sends everything that is waiting, unless the receiver is not answering anyway */
+const flushOf =
+  (provider: Flushable, exporter: Flushable & { isFailing: boolean }): Flush =>
+  async () => {
+    if (exporter.isFailing) return
+    await provider.forceFlush()
+    await exporter.forceFlush()
+  }
+
+function sendTraces(destination: Destination) {
+  const inner = new OTLPTraceExporter(exporterSettings('traces', destination))
+  const exporter = new ReportingExporter('traces', inner, destination.connection)
   const provider = new TracerProvider({
     // The receiver decides which traces to keep, so the stats count every request
     sampler: new AlwaysOnSampler(),
-    resource: describeApp(framework, options),
+    resource: destination.resource,
     spanLimits: { attributeValueLengthLimit: MAX_VALUE_LENGTH },
-    spanProcessors: [processor],
+    spanProcessors: [new CleaningProcessor(new BatchSpanProcessor({ exporter, ...BATCH }))],
   })
-  const ownsProvider = trace.setGlobalTracerProvider(provider)
+  return { ownsProvider: trace.setGlobalTracerProvider(provider), flush: flushOf(provider, exporter) }
+}
+
+function sendLogs(destination: Destination) {
+  const inner = new OTLPLogExporter(exporterSettings('logs', destination))
+  const exporter = new ReportingExporter('logs', inner, destination.connection)
+  const provider = new LoggerProvider({
+    resource: destination.resource,
+    logRecordLimits: { attributeValueLengthLimit: MAX_VALUE_LENGTH },
+    processors: [new CleaningLogProcessor(new BatchLogRecordProcessor({ exporter, ...BATCH }))],
+  })
+  logs.setGlobalLoggerProvider(provider)
+  captureLoggers()
+  return flushOf(provider, exporter)
+}
+
+function sendMetrics(destination: Destination) {
+  const inner = new OTLPMetricExporter(exporterSettings('metrics', destination))
+  const exporter = new ReportingExporter('metrics', inner, destination.connection)
+  const reader = new PeriodicExportingMetricReader({
+    exporter,
+    exportIntervalMillis: METRICS_INTERVAL_MS,
+    exportTimeoutMillis: EXPORT_TIMEOUT_MS,
+  })
+  const provider = new MeterProvider({ resource: destination.resource, readers: [reader] })
+  metrics.setGlobalMeterProvider(provider)
+  measureRuntime()
+  return flushOf(provider, exporter)
+}
+
+function startExporting(framework: KnownFramework, apiKey: string, options: VitthasOptions) {
+  const connection = new Connection(new URL(endpointOf('traces', options)).origin)
+  const destination = { connection, resource: describeApp(framework, options), options, apiKey }
+  const { ownsProvider, flush: flushTraces } = sendTraces(destination)
+  const flushes = [flushTraces]
+  const flush = async () => {
+    const timeout = new Promise<void>((resolve) => setTimeout(resolve, EXIT_TIMEOUT_MS).unref())
+    await Promise.race([Promise.allSettled(flushes.map((flushOne) => flushOne())), timeout])
+  }
+  const sendsLogs = ownsProvider && isSent('logs', options)
   if (ownsProvider) {
     context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable())
     propagation.setGlobalPropagator(new W3CTraceContextPropagator())
     instrumentLibraries()
+    if (sendsLogs) flushes.push(sendLogs(destination))
+    if (isSent('metrics', options)) flushes.push(sendMetrics(destination))
   } else {
     warn(
       'This app already sets up OpenTelemetry, so only framework steps are added and sent the way you configured',
     )
   }
-  const flush = async () => {
-    // The receiver is not answering anyway, so do not make the app wait
-    if (exporter.failing) return
-    const timeout = new Promise<void>((resolve) => setTimeout(resolve, EXIT_TIMEOUT_MS).unref())
-    const sent = provider.forceFlush().then(() => exporter.forceFlush())
-    await Promise.race([sent.catch(() => {}), timeout])
-  }
-  setRuntime({ framework, ownsProvider, layers: options.layers ?? {}, flush })
+  setRuntime({ framework, ownsProvider, sendsLogs, layers: options.layers ?? {}, flush })
   flushOnExit(() => {
-    exporter.close()
+    connection.close()
     return flush()
   })
 }
@@ -115,28 +144,29 @@ const NEEDS_ENV_FILE = process.versions.bun ? '' : ', then start your app with n
 let warned = false
 
 /**
- * Starts sending traces. Calling it again does nothing.
+ * Starts sending traces, logs and metrics. Calling it again does nothing.
  * Measuring must never stop an app from starting, so wrong settings only cause a warning and the app runs unmeasured.
  */
 export function start(framework: KnownFramework, options: VitthasOptions = {}) {
   if (getRuntime() || process.env.OTEL_SDK_DISABLED === 'true') return
-  if (!hasApiKey(options)) {
+  const apiKey = apiKeyOf(options)
+  if (!apiKey) {
     if (!warned && process.env.NODE_ENV !== 'test') {
       warn(
-        `No API key is set, so no traces are sent. Copy the values from the Connect page into .env${NEEDS_ENV_FILE}`,
+        `No API key is set, so nothing is sent. Copy the values from the Connect page into .env${NEEDS_ENV_FILE}`,
       )
     }
     warned = true
     return
   }
   try {
-    startExporting(framework, options)
+    startExporting(framework, apiKey, options)
   } catch (error) {
     warn(
-      `Could not start. Your app keeps running without sending traces: ${error instanceof Error ? error.message : String(error)}`,
+      `Could not start. Your app keeps running without sending anything: ${error instanceof Error ? error.message : String(error)}`,
     )
   }
 }
 
-/** Sends waiting spans now. Call it before the app exits. */
+/** Sends waiting data now. Call it before the app exits. */
 export const flush = () => getRuntime()?.flush() ?? Promise.resolve()

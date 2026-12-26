@@ -17,6 +17,8 @@
     "@opentelemetry/api": "catalog:opentelemetry",
     "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
     "@opentelemetry/core": "catalog:opentelemetry",
+    "@opentelemetry/exporter-logs-otlp-http": "catalog:opentelemetry",
+    "@opentelemetry/exporter-metrics-otlp-http": "catalog:opentelemetry",
     "@opentelemetry/exporter-trace-otlp-http": "catalog:opentelemetry",
     "@opentelemetry/instrumentation": "catalog:opentelemetry",
     "@opentelemetry/instrumentation-http": "catalog:opentelemetry",
@@ -24,6 +26,8 @@
     "@opentelemetry/instrumentation-undici": "catalog:opentelemetry",
     "@opentelemetry/otlp-exporter-base": "catalog:opentelemetry",
     "@opentelemetry/resources": "catalog:opentelemetry",
+    "@opentelemetry/sdk-logs": "catalog:opentelemetry",
+    "@opentelemetry/sdk-metrics": "catalog:opentelemetry",
     "@opentelemetry/sdk-trace": "catalog:opentelemetry"
   },
   "devDependencies": {

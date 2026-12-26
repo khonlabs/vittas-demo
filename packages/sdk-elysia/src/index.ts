@@ -1,6 +1,9 @@
 import {
+  counter,
   flush,
+  gauge,
   getRuntime,
+  histogram,
   safely,
   start,
   type StepOptions,
@@ -18,7 +21,7 @@ import { currentRequest, RequestTrace } from './request'
 import { findRoute } from './routes'
 import { isIterating, traceStream } from './stream'
 
-export { flush, traceJob, traceService, type VitthasOptions }
+export { counter, flush, gauge, histogram, traceJob, traceService, type VitthasOptions }
 
 /** A stream is not turned into bytes at once but part by part, in a step of its own */
 const isWhole = (value: unknown) => !isIterating(value)
@@ -29,7 +32,7 @@ function handlerNative({ method, hooks }: Route) {
 }
 
 /**
- * Sends every step of an Elysia app to Vitthas. Put it on the first line, because it sees only the routes that follow.
+ * Sends every step of an Elysia app to Vitthas, with its logs and metrics. Put it on the first line, because it sees only the routes that follow.
  *
  * ```ts
  * new Elysia().use(vitthas()).get('/', () => 'ok').listen(3000)

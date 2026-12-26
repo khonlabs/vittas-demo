@@ -1,0 +1,80 @@
+import { describe, expect, test } from 'bun:test'
+import { launchTracedApp } from '@vitthas/testing/traced-app'
+
+const APP = `${import.meta.dir}/signals-app.ts`
+
+/** Everything the app sent for one request, after it has stopped */
+async function sentAfter(path: string, options: Parameters<typeof launchTracedApp>[1]) {
+  await using app = await launchTracedApp(APP, options)
+  const { spans } = await app.request(path)
+  await app.stop('SIGTERM')
+  return { traceId: spans[0]!.traceId, output: app.logs, ...app.collector }
+}
+
+describe.each(['bun', 'node'] as const)('logs and metrics on %s', (runtime) => {
+  test.concurrent('sends what the app writes to the console, on the step that wrote it', async () => {
+    const { traceId, logs, spans, output } = await sentAfter('/console', { runtime })
+    const written = logs.filter((log) => log.traceId === traceId)
+    expect(written.map(({ level, message }) => [level, message])).toEqual([
+      ['info', 'order 42 for Ada'],
+      ['error', 'payment failed TypeError: card is undefined'],
+      ['debug', "{ password: [Redacted], plan: 'pro' }"],
+    ])
+    expect(written[1]!.attributes).toMatchObject({
+      'exception.type': 'TypeError',
+      'exception.message': 'card is undefined',
+      'exception.stacktrace': expect.stringContaining('signals-app'),
+    })
+    // The step is too short to be sent, but its logs need it. The one that logged nothing is still left out.
+    expect(spans.map((span) => span.name).toSorted()).toEqual(['GET /console', 'OrdersService.create'])
+    const step = spans.find((span) => span.name === 'OrdersService.create')!
+    expect(written.every((log) => log.spanId === step.id)).toBe(true)
+    expect(logs.find((log) => log.message === 'listening')).toMatchObject({
+      traceId: '',
+      logger: 'console',
+      resource: { 'service.name': 'fixture' },
+    })
+    expect(output).toContain('order 42 for \u001B[32mAda')
+  })
+
+  test.concurrent('sends what pino writes, without what the app told pino to hide', async () => {
+    const { traceId, logs } = await sentAfter('/pino', { runtime })
+    const [retry, failure, ...rest] = logs.filter((log) => log.traceId === traceId)
+    expect(rest).toEqual([])
+    expect(retry).toMatchObject({ level: 'warn', message: 'retrying', logger: 'billing' })
+    expect(Object.keys(retry!.attributes).toSorted()).toEqual(['card', 'cart', 'orderId'])
+    expect(retry!.attributes).toMatchObject({ orderId: '42', card: '[Redacted]' })
+    expect(failure).toMatchObject({
+      level: 'error',
+      message: 'Bank is closed',
+      attributes: {
+        requestId: 'r1',
+        'exception.type': 'Error',
+        'exception.message': 'Bank is closed',
+        'exception.stacktrace': expect.stringContaining('signals-app'),
+      },
+    })
+  })
+
+  test.concurrent(
+    'sends metrics of the process and those that the app made before the SDK started',
+    async () => {
+      const { metrics } = await sentAfter('/metrics', { runtime })
+      const find = (name: string) => metrics.findLast((metric) => metric.name === name)
+      expect(find('orders.created')).toMatchObject({ value: 2, attributes: { plan: 'pro' } })
+      expect(find('email.duration')).toMatchObject({ value: 120, unit: 'ms' })
+      expect(find('queue.length')).toMatchObject({ value: 3 })
+      expect(find('process.memory.usage')!.value).toBeGreaterThan(10_000_000)
+      expect(find('process.cpu.utilization')!.value).toBeWithin(0, 1.01)
+      expect(find('nodejs.eventloop.delay.p99')!.value).toBeWithin(0, 5)
+      expect(find('process.memory.usage')!.resource['service.instance.id']).toMatch(/:\d+$/)
+    },
+  )
+
+  test.concurrent('an app can turn logs and metrics off and still send its traces', async () => {
+    const env = { OTEL_LOGS_EXPORTER: 'none', OTEL_METRICS_EXPORTER: 'none' }
+    const { logs, metrics, spans } = await sentAfter('/console', { runtime, env })
+    expect(spans.map((span) => span.name)).toEqual(['GET /console'])
+    expect([logs, metrics]).toEqual([[], []])
+  })
+})

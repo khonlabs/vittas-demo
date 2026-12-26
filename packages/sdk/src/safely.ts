@@ -1,4 +1,4 @@
-import { warn } from './log'
+import { warn } from './warn'
 
 let warned = false
 

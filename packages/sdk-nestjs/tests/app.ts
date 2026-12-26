@@ -9,6 +9,7 @@ import {
   Get,
   Inject,
   Injectable,
+  Logger,
   type MiddlewareConsumer,
   Module,
   type NestInterceptor,
@@ -43,6 +44,7 @@ class BankClient {
 @Injectable()
 class OrdersService {
   readonly changes = new Subject<number>()
+  private readonly logger = new Logger('OrdersService')
 
   constructor(@Inject(BankClient) private readonly bank: BankClient) {}
 
@@ -54,6 +56,8 @@ class OrdersService {
   }
 
   pay(id: number) {
+    this.logger.log('Nobody asked for this level')
+    this.logger.warn(() => 'Charging the card', { id, card: { token: 'tok_1' } })
     return this.bank.charge(id)
   }
 

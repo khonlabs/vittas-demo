@@ -1,8 +1,11 @@
 import {
   type AnyFunction,
+  counter,
   endWhenSettled,
   flush,
+  gauge,
   getRuntime,
+  histogram,
   safely,
   start,
   startStep,
@@ -15,7 +18,7 @@ import {
 import type { App, Router } from './hono'
 import { currentRequest, RequestTrace } from './request'
 
-export { flush, traceJob, traceService, type VitthasOptions }
+export { counter, flush, gauge, histogram, traceJob, traceService, type VitthasOptions }
 
 /** Asks the router of the app, whichever one it is, and times what it finds */
 const traceRouter = <R extends Router>(router: R): R =>
@@ -76,7 +79,7 @@ function traceApp(app: App) {
 type HonoApp = { fetch: App['fetch']; router: { match: (method: string, path: string) => unknown } }
 
 /**
- * Sends every step of a Hono app to Vitthas. Routes can be added before or after it.
+ * Sends every step of a Hono app to Vitthas, with its logs and metrics. Routes can be added before or after it.
  *
  * ```ts
  * const app = vitthas(new Hono())

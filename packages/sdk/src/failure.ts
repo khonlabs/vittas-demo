@@ -92,18 +92,18 @@ function framesOf(error: Error) {
 }
 
 /**
- * Records the root cause instead of the error wrapped around it. `fetch failed` says nothing, and some ORM wrappers print SQL values in the message.
+ * Describes the root cause instead of the error wrapped around it. `fetch failed` says nothing, and some ORM wrappers print SQL values in the message.
  * The stack continues to the app's code, because the root cause is often in a library without any app frames.
  */
-function recordException(span: Span, error: Error) {
+export function exceptionOf(error: Error) {
   const chain = causeChain(error)
   const type = typeOf(chain[0])
   const message = messageOf(chain[0])
-  span.addEvent('exception', {
+  return {
     'exception.type': type,
     'exception.message': message,
     'exception.stacktrace': [`${type}: ${message}`, ...chain.flatMap(framesOf)].join('\n'),
-  })
+  }
 }
 
 /** What is thrown does not have to be an Error. For an unknown object only the status is reported, because it may contain user data. */
@@ -127,5 +127,5 @@ export function recordFailure(span: Span, thrown: unknown, answeredWith?: number
   const event = typeof thrown === 'object' && thrown !== null ? thrown : error
   if (recordedIn.get(event) === traceId) return
   recordedIn.set(event, traceId)
-  recordException(span, error)
+  span.addEvent('exception', exceptionOf(error))
 }

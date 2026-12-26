@@ -178,6 +178,31 @@ describe.each([
     },
   )
 
+  test.concurrent('what the logger of NestJS prints shows up at the step that wrote it', async () => {
+    const [paid, broken] = await Promise.all([
+      app.request('/orders/7/pay', member),
+      app.request('/orders/500'),
+    ])
+    const logsOf = ({ spans }: typeof paid) =>
+      app.collector.waitFor(() => app.collector.logs.filter((log) => log.traceId === spans[0]!.traceId))
+    const [charging, ...rest] = await logsOf(paid)
+    expect(rest).toEqual([])
+    expect(charging).toMatchObject({
+      level: 'warn',
+      logger: 'OrdersService',
+      message: 'Charging the card',
+      spanId: paid.spans.find((span) => span.name === 'OrdersService.pay')!.id,
+      attributes: { id: '7' },
+    })
+    const [failure] = await logsOf(broken)
+    expect(failure).toMatchObject({
+      level: 'error',
+      logger: 'ExceptionsHandler',
+      message: 'Error: The database did not answer',
+      attributes: { 'exception.type': 'Error', 'exception.message': 'The database did not answer' },
+    })
+  })
+
   test.concurrent('a pipe that cannot be changed still answers what is wrong', async () => {
     const { status, body } = await app.request('/account/strict', { ...member, body: '{"amount":"x"}' })
     expect(status).toBe(400)

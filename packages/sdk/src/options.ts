@@ -1,5 +1,6 @@
 import { readFileSync } from 'node:fs'
 import { API_KEY_HEADER } from '@vitthas/semantics'
+import type { SignalName } from './connection'
 import type { RequestLayer } from './runtime'
 
 /** Every value can come from a standard OpenTelemetry variable instead, so an app with a `.env` needs none of these */
@@ -20,24 +21,45 @@ export type VitthasOptions = {
   environment?: string
   /** Sets the layer of a function by name when the SDK guesses wrong, such as `{ tenant: 'guard' }` */
   layers?: Record<string, RequestLayer>
+  /** `false` sends no logs. The same as `OTEL_LOGS_EXPORTER=none`. */
+  logs?: boolean
+  /** `false` sends no metrics. The same as `OTEL_METRICS_EXPORTER=none`. */
+  metrics?: boolean
 }
 
 type Environment = Record<string, string | undefined>
 
 const DEFAULT_ENDPOINT = 'http://localhost:4318'
 
-/** The full address for sending traces. Accepts the base address or one that already ends with `/v1/traces`. */
-export function tracesUrl({ endpoint }: VitthasOptions, env: Environment = process.env) {
-  if (!endpoint && env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT) return env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT
-  const url = new URL(endpoint || env.OTEL_EXPORTER_OTLP_ENDPOINT || DEFAULT_ENDPOINT)
-  if (!url.pathname.endsWith('/v1/traces')) url.pathname = `${url.pathname.replace(/\/$/, '')}/v1/traces`
+/** The end of an address that someone copied with the path of one kind of data */
+const SIGNAL_PATH = /\/(v1\/(traces|logs|metrics)\/?)?$/
+
+/** The full address for sending one kind of data. Accepts the base address or one that already ends with `/v1/traces`. */
+export function endpointOf(signal: SignalName, { endpoint }: VitthasOptions, env: Environment = process.env) {
+  const own = env[`OTEL_EXPORTER_OTLP_${signal.toUpperCase()}_ENDPOINT`]
+  if (!endpoint && own) return own
+  const url = new URL(
+    endpoint || env.OTEL_EXPORTER_OTLP_ENDPOINT || env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT || DEFAULT_ENDPOINT,
+  )
+  url.pathname = `${url.pathname.replace(SIGNAL_PATH, '')}/v1/${signal}`
   return url.href
 }
 
-export function hasApiKey({ apiKey }: VitthasOptions, env: Environment = process.env) {
-  const headers = env.OTEL_EXPORTER_OTLP_TRACES_HEADERS ?? env.OTEL_EXPORTER_OTLP_HEADERS ?? ''
-  return Boolean(apiKey) || headers.toLowerCase().includes(`${API_KEY_HEADER}=`)
+/** The key of the project, whether it is set in code or in the headers of OpenTelemetry, as in `a=b,x-vitthas-key=vt_1` */
+export function apiKeyOf({ apiKey }: VitthasOptions, env: Environment = process.env) {
+  if (apiKey) return apiKey
+  const headers = env.OTEL_EXPORTER_OTLP_HEADERS ?? env.OTEL_EXPORTER_OTLP_TRACES_HEADERS ?? ''
+  const pairs = headers.split(',').map((pair) => pair.split('='))
+  const [, value = ''] = pairs.find(([name = '']) => name.trim().toLowerCase() === API_KEY_HEADER) ?? []
+  return decodeURIComponent(value.trim()) || undefined
 }
+
+/** Traces are what Vitthas is about, so only the other two can be turned off */
+export const isSent = (
+  signal: Exclude<SignalName, 'traces'>,
+  options: VitthasOptions,
+  env: Environment = process.env,
+) => options[signal] !== false && env[`OTEL_${signal.toUpperCase()}_EXPORTER`] !== 'none'
 
 /** Name and version of the app from the `package.json` in the working folder */
 export function packageInfo(): { name?: string; version?: string } {

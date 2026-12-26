@@ -22,14 +22,38 @@ export type CollectedSpan = {
   startNano: bigint
 }
 
+export type CollectedLog = {
+  traceId: string
+  spanId: string
+  level: string
+  message: string
+  logger: string
+  attributes: Attributes
+  resource: Attributes
+}
+
+export type CollectedMetric = {
+  name: string
+  unit: string
+  attributes: Attributes
+  /** The sum of a histogram */
+  value: number
+  resource: Attributes
+}
+
 const KINDS: SpanKind[] = ['internal', 'internal', 'server', 'client', 'producer', 'consumer']
 
 const decode = (attributes: Encoded = []): Attributes =>
   Object.fromEntries(attributes.map(({ key, value }) => [key, String(Object.values(value)[0])]))
 
 /** The parts of OTLP JSON that the tests read */
-type Payload = {
-  resourceSpans: { resource: { attributes: Encoded }; scopeSpans: { spans: EncodedSpan[] }[] }[]
+type FromResource = { resource: { attributes: Encoded } }
+type SpansPayload = { resourceSpans: (FromResource & { scopeSpans: { spans: EncodedSpan[] }[] })[] }
+type LogsPayload = {
+  resourceLogs: (FromResource & { scopeLogs: { scope: { name: string }; logRecords: EncodedLog[] }[] })[]
+}
+type MetricsPayload = {
+  resourceMetrics: (FromResource & { scopeMetrics: { metrics: EncodedMetric[] }[] })[]
 }
 type EncodedSpan = {
   traceId: string
@@ -44,7 +68,25 @@ type EncodedSpan = {
   events?: { name: string; attributes?: Encoded }[]
 }
 
-function decodeSpans(payload: Payload): CollectedSpan[] {
+type EncodedLog = {
+  traceId?: string
+  spanId?: string
+  severityText: string
+  body: { stringValue: string }
+  attributes?: Encoded
+}
+type EncodedPoints = {
+  dataPoints: { attributes?: Encoded; asInt?: number; asDouble?: number; sum?: number }[]
+}
+type EncodedMetric = {
+  name: string
+  unit: string
+  gauge?: EncodedPoints
+  sum?: EncodedPoints
+  histogram?: EncodedPoints
+}
+
+function decodeSpans(payload: SpansPayload): CollectedSpan[] {
   return payload.resourceSpans.flatMap(({ resource, scopeSpans }) =>
     scopeSpans.flatMap(({ spans }) =>
       spans.map((span): CollectedSpan => {
@@ -74,9 +116,46 @@ function decodeSpans(payload: Payload): CollectedSpan[] {
   )
 }
 
+const decodeLogs = (payload: LogsPayload): CollectedLog[] =>
+  payload.resourceLogs.flatMap(({ resource, scopeLogs }) =>
+    scopeLogs.flatMap(({ scope, logRecords }) =>
+      logRecords.map((record) => ({
+        traceId: record.traceId ?? '',
+        spanId: record.spanId ?? '',
+        level: record.severityText,
+        message: record.body.stringValue,
+        logger: scope.name,
+        attributes: decode(record.attributes),
+        resource: decode(resource.attributes),
+      })),
+    ),
+  )
+
+const decodeMetrics = (payload: MetricsPayload): CollectedMetric[] =>
+  payload.resourceMetrics.flatMap(({ resource, scopeMetrics }) =>
+    scopeMetrics.flatMap(({ metrics }) =>
+      metrics.flatMap(({ name, unit, gauge, sum, histogram }) =>
+        (gauge ?? sum ?? histogram)!.dataPoints.map((point) => ({
+          name,
+          unit,
+          attributes: decode(point.attributes),
+          value: Number(point.asInt ?? point.asDouble ?? point.sum),
+          resource: decode(resource.attributes),
+        })),
+      ),
+    ),
+  )
+
 /** An OTLP receiver inside the test process. Answers 401 for a wrong key, like the real one. */
 function startCollector(apiKey: string) {
   const spans: CollectedSpan[] = []
+  const logs: CollectedLog[] = []
+  const metrics: CollectedMetric[] = []
+  const receive: Record<string, (payload: never) => void> = {
+    '/v1/traces': (payload: SpansPayload) => spans.push(...decodeSpans(payload)),
+    '/v1/logs': (payload: LogsPayload) => logs.push(...decodeLogs(payload)),
+    '/v1/metrics': (payload: MetricsPayload) => metrics.push(...decodeMetrics(payload)),
+  }
   const waiting = new Set<() => void>()
   const server = Bun.serve({
     port: 0,
@@ -84,7 +163,7 @@ function startCollector(apiKey: string) {
       if (request.headers.get(API_KEY_HEADER) !== apiKey) return new Response(null, { status: 401 })
       const body = new Uint8Array(await request.arrayBuffer())
       const json = request.headers.get('content-encoding') === 'gzip' ? Bun.gunzipSync(body) : body
-      spans.push(...decodeSpans(JSON.parse(new TextDecoder().decode(json))))
+      receive[new URL(request.url).pathname]?.(JSON.parse(new TextDecoder().decode(json)) as never)
       for (const check of waiting) check()
       return Response.json({})
     },
@@ -92,9 +171,11 @@ function startCollector(apiKey: string) {
   return {
     url: `http://localhost:${server.port}`,
     spans,
-    /** Every span that `find` picks. Waits until there is at least one. */
-    waitFor(find: (spans: CollectedSpan[]) => CollectedSpan[] | undefined, timeoutMs = 10_000) {
-      const { promise, resolve, reject } = Promise.withResolvers<CollectedSpan[]>()
+    logs,
+    metrics,
+    /** Everything that `find` picks. Waits until there is at least one. */
+    waitFor<T>(find: (spans: CollectedSpan[]) => T[] | undefined, timeoutMs = 10_000) {
+      const { promise, resolve, reject } = Promise.withResolvers<T[]>()
       const check = () => {
         const found = find(spans)
         if (!found?.length) return
@@ -102,7 +183,7 @@ function startCollector(apiKey: string) {
         clearTimeout(timer)
         resolve(found)
       }
-      const timer = setTimeout(() => reject(new Error('The expected trace never arrived')), timeoutMs)
+      const timer = setTimeout(() => reject(new Error('The expected data never arrived')), timeoutMs)
       waiting.add(check)
       check()
       return promise

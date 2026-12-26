@@ -12,7 +12,13 @@ export function recordSpans(layers: Record<string, RequestLayer> = {}) {
   })
   trace.setGlobalTracerProvider(provider)
   context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable())
-  setRuntime({ framework: 'test', ownsProvider: true, layers, flush: () => provider.forceFlush() })
+  setRuntime({
+    framework: 'test',
+    ownsProvider: true,
+    sendsLogs: false,
+    layers,
+    flush: () => provider.forceFlush(),
+  })
 
   return {
     /** Spans that ended during `run`, in the order they ended, without the request span around them */

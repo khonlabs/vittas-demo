@@ -1,6 +1,6 @@
 # @vitthas/hono
 
-Sends every step of a [Hono](https://hono.dev) 4 or 5 app to Vitthas: middleware, guards, validators, handlers, services, database queries and outgoing requests. Works on Bun and on Node.js 22.15 or later.
+Sends every step of a [Hono](https://hono.dev) 4 or 5 app to Vitthas: middleware, guards, validators, handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
 
 ```ts
 import { vitthas } from '@vitthas/hono'
@@ -52,6 +52,33 @@ A process without a web server calls `startVitthas()` once first.
 
 `Bun.sql`, `Bun.redis`, `pg`, `postgres` 4, `mysql2` 3.20, `ioredis` 5.11 and `redis` 5.12 or later, plus ORMs built on them such as Drizzle and TypeORM. For other databases, wrap the service that calls them with `traceService`.
 
+## Logs
+
+What your app writes with `console` and [pino](https://getpino.io) 9.10 or later shows up in Vitthas, at the step of the request that wrote it. Your terminal looks the same as before.
+
+Other loggers need their own OpenTelemetry transport, such as `@opentelemetry/winston-transport` for winston. It sends through this SDK, without an address or a key.
+
+To send no logs, use `vitthas(new Hono(), { logs: false })` or set `OTEL_LOGS_EXPORTER=none`.
+
+## Metrics
+
+The memory, processor use and event loop delay of your app are sent every 30 seconds. Add your own numbers to them:
+
+```ts
+import { counter, gauge, histogram } from '@vitthas/hono'
+
+const ordersCreated = counter('orders.created', { description: 'Orders that were paid' })
+const emailDuration = histogram('email.duration', { unit: 'ms' })
+gauge('queue.length', () => queue.length)
+
+ordersCreated.add(1, { plan: 'pro' })
+emailDuration.record(84)
+```
+
+What you send with a number, such as `plan`, splits it into one line for each value. Use only what has a few possible values, never the ID of a user or an order.
+
+To send no metrics, use `vitthas(new Hono(), { metrics: false })` or set `OTEL_METRICS_EXPORTER=none`.
+
 ## The version of your app
 
 Vitthas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself:
@@ -67,4 +94,6 @@ Remove `@hono/otel` when you add this. Both make a span for the request, so ever
 
 ## Data it never collects
 
-Bodies, headers, query strings, values in SQL and Redis keys never leave the app.
+Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log.
+
+A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data.
