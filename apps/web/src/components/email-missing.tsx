@@ -3,14 +3,14 @@ import { useCurrentUser } from '~/lib/session'
 
 /** In place of the address field, while this installation can't send email. */
 export function EmailMissing() {
-  const { isAdmin } = useCurrentUser()
+  const { isOperator } = useCurrentUser()
   return (
     <p className="bg-muted px-4 py-3 text-sm">
       Vitthas can't send email yet.{' '}
-      {isAdmin ? (
+      {isOperator ? (
         <TextLink to="/settings/email">Set up email</TextLink>
       ) : (
-        'Ask your admin to set up email first.'
+        'Ask the person who installed Vitthas to set up email first.'
       )}
     </p>
   )

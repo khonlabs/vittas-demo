@@ -22,7 +22,7 @@ An installation made before version 0.1.0 used PostgreSQL 18, and PostgreSQL 19 
 
 ## AI
 
-Everything else works without it. To let AI explain the cause of an issue, an owner of the organization opens **Settings > AI**, chooses a provider and pastes an API key. Each organization connects its own, and nothing about AI goes in `.env`. The system makes a real call before it saves. [AI explanations](explanations.md) lists what is sent out.
+Everything else works without it. To let AI explain the cause of an issue, an owner or admin of the organization opens **Settings > AI**, chooses a provider and pastes an API key. Each organization connects its own, and nothing about AI goes in `.env`. The system makes a real call before it saves. [AI explanations](explanations.md) lists what is sent out.
 
 - **Claude Opus 5.6**, the default, works only for accounts that let Anthropic keep data for 30 days. Accounts with zero retention use `claude-opus-5-5` instead.
 - **A model you run yourself**: if Ollama runs on the same machine, use the address `http://host.docker.internal:11434/v1`. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0` and block port 11434 from the internet.
@@ -50,9 +50,17 @@ services:
 
 ## Organizations and members
 
-The owner of an organization adds an email at **Settings > Members**, then copies the link and sends it to that person. The link starts with the address the owner has open, so open the page with an IP address or a domain the other person can reach, not `localhost`.
+An owner or admin of an organization adds an email at **Settings > Members** and picks a role, then copies the link and sends it to that person. The link starts with the address they have open, so open the page with an IP address or a domain the other person can reach, not `localhost`.
 
-Forgotten password: the administrator creates a reset link on the members page. An administrator who forgot their own password runs this on the machine where the system is installed.
+| Role | Can do |
+| --- | --- |
+| Member | See every project, but not change anything |
+| Admin | Also change projects, alerts, API keys and settings, and manage admins and members |
+| Owner | Also delete the organization and manage other owners |
+
+Members could change things in Vitthas 0.5.0 and older. After an update they can only look, until an owner makes them an admin on the same page.
+
+Forgotten password: the person who installed Vitthas creates a reset link on the members page. If they forgot their own password, they run this on the machine where the system is installed.
 
 ```sh
 docker compose exec web bun apps/web/dist/reset-password.js you@example.com
@@ -62,7 +70,7 @@ docker compose exec web bun apps/web/dist/reset-password.js you@example.com
 
 Webhooks work right away. Paste a Slack, Discord or Google Chat URL into a rule. Messages link back to the system once `PUBLIC_URL` is set.
 
-For email, the administrator first picks a provider at **Settings > Email**. **Send a test** sends an email to the administrator, also before saving.
+For email, the person who installed Vitthas first picks a provider at **Settings > Email**. **Send a test** sends an email to them, also before saving.
 
 - **Resend, Nightmail, SendGrid, Mailgun, Postmark or Brevo**: an API key, and a sender that is verified there. Mailgun also needs the domain and its region.
 - **SMTP server**: Gmail, Amazon SES or a server of your own.
@@ -110,7 +118,7 @@ webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
 
 Answer with a 2xx status within 15 seconds. Otherwise the system sends it again with the same `webhook-id`, so remember the ids you have handled. `event` is `recovered` when the value is back to normal, and `test` is `true` when the request comes from the test button.
 
-The owner of an organization sets a monthly limit at **Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vitthas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project.
+An admin of an organization sets a monthly limit at **Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vitthas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project.
 
 ## Backups
 

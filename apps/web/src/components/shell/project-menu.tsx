@@ -16,13 +16,21 @@ import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '~/c
 import { count } from '~/lib/format'
 import { frameworksOf } from '~/lib/frameworks'
 import { queries } from '~/lib/queries'
-import { useOrganization, useOrganizations, useProjectsIn, useScope, useSwitchProject } from '~/lib/scope'
+import {
+  useCanEdit,
+  useOrganization,
+  useOrganizations,
+  useProjectsIn,
+  useScope,
+  useSwitchProject,
+} from '~/lib/scope'
 import { useShownProject } from './use-nav'
 
 /** Switches project and organization. Open error counts show which project needs a look. */
 export function ProjectMenu() {
   const project = useShownProject()
   const organization = useOrganization()
+  const canEdit = useCanEdit()
   const projects = useProjectsIn(organization.id)
   const others = useOrganizations().filter(({ id }) => id !== organization.id)
   const { range } = useScope()
@@ -85,16 +93,20 @@ export function ProjectMenu() {
             <DropdownMenuItem className="h-9" render={<Link to="/usage" onClick={close} />}>
               <Gauge aria-hidden /> Usage
             </DropdownMenuItem>
-            <DropdownMenuItem
-              className="h-9"
-              render={<Link to="/projects/new" search={{ organization: organization.id }} onClick={close} />}
-            >
-              <Plus aria-hidden /> Create project
-            </DropdownMenuItem>
-            {organization.role === 'owner' && (
-              <DropdownMenuItem className="h-9" render={<Link to="/settings/members" onClick={close} />}>
-                <UserPlus aria-hidden /> Invite people
-              </DropdownMenuItem>
+            {canEdit && (
+              <>
+                <DropdownMenuItem
+                  className="h-9"
+                  render={
+                    <Link to="/projects/new" search={{ organization: organization.id }} onClick={close} />
+                  }
+                >
+                  <Plus aria-hidden /> Create project
+                </DropdownMenuItem>
+                <DropdownMenuItem className="h-9" render={<Link to="/settings/members" onClick={close} />}>
+                  <UserPlus aria-hidden /> Invite people
+                </DropdownMenuItem>
+              </>
             )}
             <DropdownMenuSeparator />
             {others.length > 0 && <Caption>Switch organization</Caption>}

@@ -11,7 +11,7 @@ import { shareOf, totalOf } from './totals'
 type SummaryProps = {
   usage: Usage
   total: Used
-  /** Only owners have it, because only they can change it. */
+  /** Missing for members, who can't change it */
   limit?: UsageLimitState
 }
 
@@ -82,7 +82,7 @@ function Limit({
   return (
     <Fact label="Monthly limit">
       {limitBytes === null ? (
-        <Figure value="None" note={!limit && 'An owner can set one'} />
+        <Figure value="None" note={!limit && 'An admin can set one'} />
       ) : (
         <>
           <Figure value={`${percent(shareOf(storedBytes, limitBytes))} of ${bytes(limitBytes)}`} />

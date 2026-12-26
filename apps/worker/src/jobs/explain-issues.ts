@@ -61,7 +61,7 @@ async function explainOne(request: Waiting, context: JobContext) {
   const connection = await settings.of(request.issue.project.organizationId).read(AiSetting)
   const outcome: Outcome = connection
     ? await askAi(request, connection, context)
-    : { status: 'failed', error: 'An owner of this organization disconnected AI.' }
+    : { status: 'failed', error: 'AI was disconnected from this organization.' }
   await postgres
     .update(issueExplanation)
     .set({ ...outcome, completedAt: new Date() })

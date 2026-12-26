@@ -10,7 +10,7 @@ export const user = snakeCase.table('user', {
   emailVerified: boolean().notNull().default(false),
   image: text(),
   /** The person who installed the system and can change settings shared by every organization */
-  isAdmin: boolean().notNull().default(false),
+  isOperator: boolean().notNull().default(false),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
 })

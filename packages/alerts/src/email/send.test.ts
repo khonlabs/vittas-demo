@@ -15,7 +15,7 @@ const MESSAGE = {
 
 let reply: () => Response
 let received: { headers: Headers; body: unknown }[] = []
-/** Stands in for a service that the admin set up on their own */
+/** Stands in for a service that the operator set up on their own */
 const service = Bun.serve({
   port: 0,
   async fetch(request) {
@@ -141,7 +141,7 @@ test('every service gets the email in its own format, with the key where it look
   })
 })
 
-test('a custom service gets the headers and body of the admin, and text from the app cannot break the JSON', async () => {
+test('a custom service gets the headers and body of the operator, and text from the app cannot break the JSON', async () => {
   const settings = custom({
     headers: [
       { name: 'X-Api-Key', value: 'secret' },

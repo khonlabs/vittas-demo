@@ -24,8 +24,8 @@ The status of each part is in the [plan](plan.md).
 | Term | Meaning in this system |
 | --- | --- |
 | Organization | One team. Members see all of its projects and outsiders see none. A person can be in several. See [ADR 0016](decisions/0016-organizations-own-projects.md) |
-| Owner, member | Roles in one organization. Owners invite and remove people, rename it, and delete it or its projects. Otherwise they can do the same things |
-| Admin | The person who installed Vitthas. Manages settings that all organizations share and creates password reset links |
+| Owner, admin, member | Roles in one organization. Members only look. Admins also change projects, settings and people. Owners also delete the organization and manage other owners. See [ADR 0027](decisions/0027-members-only-look.md) |
+| Operator | The person who installed Vitthas. Manages settings that all organizations share and creates password reset links. Screens say "the person who installed Vitthas" |
 | Project | A group of services that work together. They share a set of API keys, so a trace can cross services |
 | Service | One app, by its `service.name`. Vitthas finds it in traces, with no registration |
 | Service map | The services of a project and which calls which, read from traces that were kept. Includes the data stores each one uses |

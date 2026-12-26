@@ -3,7 +3,7 @@ import { NotFoundError } from './server/errors'
 import { createPasswordReset } from './server/queries/password-reset'
 
 /*
- * The last way back in when the admin forgets the password. Only someone with access to the server can run it.
+ * The last way back in when the operator forgets the password. Only someone with access to the server can run it.
  *
  *   docker compose exec web bun apps/web/dist/reset-password.js you@example.com
  */

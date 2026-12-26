@@ -20,9 +20,9 @@ The Usage page (`/usage`) says how much an organization stores in a month, what 
 
 ## The monthly limit
 
-Owners set one limit for all projects together. It never stops data from being received.
+Admins set one limit for all projects together. It never stops data from being received.
 
-- The `watch-usage-limits` job checks every minute. When a share that the owner picked is reached (50, 80, 90 or 100%), it saves a message in `usage_notice`. If several are reached at once, only the highest one is sent
+- The `watch-usage-limits` job checks every minute. When a share that they picked is reached (50, 80, 90 or 100%), it saves a message in `usage_notice`. If several are reached at once, only the highest one is sent
 - A share is told once a month. After a change of the limit it starts over, and removing the limit also removes messages that wait
 - Messages go out through the same job as alerts, with the same [retries](alerts.md#delivery) and formats. A webhook gets `UsageWebhookSchema` in `packages/contracts`
 

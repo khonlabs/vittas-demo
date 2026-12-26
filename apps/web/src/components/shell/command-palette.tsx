@@ -18,7 +18,7 @@ import { Kbd } from '~/components/ui/kbd'
 import { time } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
 import { queries } from '~/lib/queries'
-import { useOrganizations, useProjectIfAny, useProjects, useSwitchProject } from '~/lib/scope'
+import { useCanEdit, useOrganizations, useProjectIfAny, useProjects, useSwitchProject } from '~/lib/scope'
 import { useUi } from '~/stores/ui'
 import { searchableNav } from './nav'
 import { THEMES } from './themes'
@@ -69,6 +69,7 @@ function Palette({ close }: { close: () => void }) {
   const [query, setQuery] = useState('')
   const navigate = useNavigate()
   const project = useProjectIfAny()
+  const canEdit = useCanEdit()
   const projects = useProjects()
   const organizations = useOrganizations()
   const switchProject = useSwitchProject()
@@ -113,7 +114,7 @@ function Palette({ close }: { close: () => void }) {
           <CommandEmpty>Nothing matches “{query}”</CommandEmpty>
         )}
         <CommandGroup heading="Go to">
-          {searchableNav(project).map(({ to, label, Icon }) => (
+          {searchableNav(project, canEdit).map(({ to, label, Icon }) => (
             <CommandItem key={to} value={`${label} ${to}`} onSelect={run(() => navigate({ to }))}>
               <Icon aria-hidden /> {label}
             </CommandItem>

@@ -13,7 +13,7 @@ import { ExplanationSection } from '~/features/explanation/explanation-section'
 import { batchedQuery } from '~/lib/batched-query'
 import { KINDS } from '~/lib/issue-kinds'
 import { queries } from '~/lib/queries'
-import { useScope } from '~/lib/scope'
+import { useCanEdit, useScope } from '~/lib/scope'
 import { useIssueStatus } from './use-issue-status'
 
 export function IssuePage() {
@@ -21,6 +21,7 @@ export function IssuePage() {
   const { issueId } = useParams({ from: '/_app/issues/$issueId' })
   const { data: issue } = useSuspenseQuery(queries.issue(project, issueId))
   const setStatus = useIssueStatus()
+  const canEdit = useCanEdit()
   return (
     <>
       <PageHeader
@@ -30,7 +31,9 @@ export function IssuePage() {
             <StatusBadge status={issue.status} />
           </span>
         }
-        actions={<StatusActions status={issue.status} onChange={(status) => setStatus(issue, status)} />}
+        actions={
+          canEdit && <StatusActions status={issue.status} onChange={(status) => setStatus(issue, status)} />
+        }
       />
       <Origin issue={issue} />
       <Facts>

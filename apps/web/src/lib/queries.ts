@@ -199,7 +199,7 @@ export const queries = {
       refetchInterval: USAGE_REFRESH_MS,
       ...keepWithin(organization),
     }),
-  /** Only for owners */
+  /** Only for admins */
   usageLimit: (organization: string) =>
     queryOptions({
       queryKey: ['usage', organization, 'limit'],

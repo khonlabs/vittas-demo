@@ -4,13 +4,15 @@ import { ROLES } from '~/lib/roles'
 
 type RoleSelectProps = {
   label: string
+  /** The roles to choose from */
+  roles: OrganizationRole[]
   value: OrganizationRole
   onChange: (role: OrganizationRole) => void
   disabled?: boolean
   className?: string
 }
 
-export function RoleSelect({ label, value, onChange, disabled, className = 'h-9!' }: RoleSelectProps) {
+export function RoleSelect({ label, roles, value, onChange, disabled, className = 'h-9!' }: RoleSelectProps) {
   return (
     <Select
       value={value}
@@ -21,7 +23,7 @@ export function RoleSelect({ label, value, onChange, disabled, className = 'h-9!
         <SelectValue>{ROLES[value].label}</SelectValue>
       </SelectTrigger>
       <SelectContent align="end" alignItemWithTrigger={false} className="w-max min-w-64">
-        {(Object.keys(ROLES) as OrganizationRole[]).map((role) => (
+        {roles.map((role) => (
           <SelectItem key={role} value={role} className="py-2">
             <span className="grid leading-snug">
               {ROLES[role].label}

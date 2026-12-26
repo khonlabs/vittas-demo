@@ -14,7 +14,7 @@ const SETUP_LOCK = 7_301
 export const isSetUp = async (db: Pick<Database, 'query'>) =>
   (await db.query.user.findFirst({ columns: { id: true } })) !== undefined
 
-type NewAccount = Omit<NewAccountInput, 'password'> & { passwordHash: string; isAdmin?: boolean }
+type NewAccount = Omit<NewAccountInput, 'password'> & { passwordHash: string; isOperator?: boolean }
 
 /** An account that signs in with email and password. The email is lowercase because Better Auth looks it up that way. */
 export async function insertAccount(tx: Transaction, { email, passwordHash, ...input }: NewAccount) {
@@ -33,13 +33,13 @@ export async function insertAccount(tx: Transaction, { email, passwordHash, ...i
   return created.id
 }
 
-/** The first account becomes the admin and gets an organization to start with. If two people open setup at once, only one gets it. */
+/** The first account becomes the operator and gets an organization to start with. If two people open setup at once, only one gets it. */
 export async function setUp(db: Database, { organization, password, ...input }: SetupInput) {
   const passwordHash = await hashPassword(password)
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(${SETUP_LOCK})`)
     if (await isSetUp(tx)) throw new AlreadySetUpError()
-    const ownerId = await insertAccount(tx, { ...input, passwordHash, isAdmin: true })
+    const ownerId = await insertAccount(tx, { ...input, passwordHash, isOperator: true })
     await createOrganization(tx, { name: organization, ownerId })
   })
 }

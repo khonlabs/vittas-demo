@@ -85,7 +85,7 @@ export const UsageLimitSchema = z
   })
 export type UsageLimit = z.infer<typeof UsageLimitSchema>
 
-/** What owners see. Members see only the limit itself, in `UsageSchema`. */
+/** What admins see. Members see only the limit itself, in `UsageSchema`. */
 export const UsageLimitStateSchema = z.object({
   limit: UsageLimitSchema.nullable(),
   channels: AlertChannelsSchema,

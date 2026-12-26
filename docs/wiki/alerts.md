@@ -58,7 +58,7 @@ Every webhook has a `webhook-id` header that stays the same across retries. A 2x
 
 ## Email providers
 
-The administrator picks one for the whole installation. The reasons are in [ADR 0026](decisions/0026-send-email-over-http.md), and the request of each service is a function in `packages/alerts/src/email/services.ts`.
+The person who installed Vitthas picks one for the whole installation. The reasons are in [ADR 0026](decisions/0026-send-email-over-http.md), and the request of each service is a function in `packages/alerts/src/email/services.ts`.
 
 | Provider | How a retry stays one email |
 | --- | --- |
@@ -74,7 +74,8 @@ When a service refuses, people see the HTTP status and the reason the service gi
 
 ## Security
 
-- Any member can set a destination inside the internal network, because teams that host this themselves often have one there. So Vitthas never shows what the destination answered, only its HTTP status, and doesn't follow redirects
+- Any owner or admin can set a destination inside the internal network, because teams that host this themselves often have one there. So Vitthas never shows what the destination answered, only its HTTP status, and doesn't follow redirects
+- Members only see the host of a webhook, because whoever has the full address can post to that channel
 - The password, API key and header values of the email settings are encrypted in the database and never sent back to the page. Leaving one empty only keeps the old one while it goes to the same place: the same provider, the same SMTP server and username, or the same origin of a custom address. Otherwise it could be sent to another server
-- A custom address can use `http` and point into the internal network, as with webhooks. Only the administrator can set it
+- A custom address can use `http` and point into the internal network, as with webhooks. Only the person who installed Vitthas can set it
 - With a username, the connection to an SMTP server is always encrypted and the certificate is checked. An internal server without a sign-in can be used unencrypted

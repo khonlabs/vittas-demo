@@ -10,7 +10,7 @@ import { buttonVariants } from '~/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { bytes } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { useOrganization, useProjectsIn } from '~/lib/scope'
+import { useCanEdit, useOrganization, useProjectsIn } from '~/lib/scope'
 import type { UsageSearch } from '~/lib/search'
 import { DaysChart } from './days-chart'
 import { Kinds } from './kinds'
@@ -25,12 +25,13 @@ const pageRoute = getRouteApi('/_app/usage')
 /** How much an organization stores in a month, what it consists of and where it comes from. */
 export function UsagePage() {
   const organization = useOrganization()
+  const canEdit = useCanEdit()
   const search = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
   const { data, isPlaceholderData } = useQuery(queries.usage(organization.id, search.month))
   const limit = useQuery({
     ...queries.usageLimit(organization.id),
-    enabled: organization.role === 'owner',
+    enabled: canEdit,
     throwOnError: false,
   })
   const update = (patch: UsageSearch) =>
@@ -120,18 +121,21 @@ function MonthSelect({ month, months, onChange }: MonthSelectProps) {
 }
 
 function NothingStored({ organization }: { organization: Organization }) {
+  const canEdit = useCanEdit()
   const connects = useProjectsIn(organization.id).length > 0
   return (
     <EmptyState
       icon={Gauge}
       title={<h1>Nothing is stored yet</h1>}
       action={
-        <Link
-          to={connects ? '/connect' : '/projects/new'}
-          className={buttonVariants({ size: 'lg', className: 'px-4' })}
-        >
-          {connects ? 'Connect an app' : 'Create project'}
-        </Link>
+        canEdit && (
+          <Link
+            to={connects ? '/connect' : '/projects/new'}
+            className={buttonVariants({ size: 'lg', className: 'px-4' })}
+          >
+            {connects ? 'Connect an app' : 'Create project'}
+          </Link>
+        )
       }
     >
       This page counts the requests, jobs, errors and spans of {organization.name} from the first trace that

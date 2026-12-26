@@ -5,14 +5,14 @@ export const CurrentUserSchema = z.object({
   id: z.string(),
   name: z.string(),
   email: z.string(),
-  /** The admin is the person who installed the system. They manage settings shared by every organization, but cannot see data of organizations they are not in. */
-  isAdmin: z.boolean(),
+  /** The operator is the person who installed the system. They manage settings shared by every organization, but cannot see data of organizations they are not in. */
+  isOperator: z.boolean(),
 })
 export type CurrentUser = z.infer<typeof CurrentUserSchema>
 
 /** What the web app needs to know before deciding which page to open */
 export const SessionSchema = z.object({
-  /** There are no accounts yet. The first person to open the page becomes the admin. */
+  /** There are no accounts yet. The first person to open the page becomes the operator. */
   needsSetup: z.boolean(),
   user: CurrentUserSchema.nullable(),
 })
@@ -53,7 +53,7 @@ export const ChangePasswordInputSchema = z.object({
 })
 export type ChangePasswordInput = z.infer<typeof ChangePasswordInputSchema>
 
-/** A link the admin sends to someone who forgot their password */
+/** A link the operator sends to someone who forgot their password */
 export const PasswordResetSchema = z.object({ name: z.string(), email: z.string() })
 export type PasswordReset = z.infer<typeof PasswordResetSchema>
 

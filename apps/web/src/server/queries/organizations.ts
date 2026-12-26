@@ -2,6 +2,7 @@ import type { Member, Organization, OrganizationRole } from '@vitthas/contracts'
 import { type Database, schema } from '@vitthas/postgres'
 import { and, eq } from 'drizzle-orm'
 import { LastOwnerError, NotFoundError } from '../errors'
+import { checkMayManage } from './access'
 import type { Transaction } from './accounts'
 
 const { organization, organizationMember, user } = schema
@@ -28,9 +29,10 @@ export async function listMembers(db: Database, organizationId: string): Promise
   }))
 }
 
-type Membership = { organizationId: string; userId: string }
+/** `by` is the role of the person who makes the change. */
+type Change = { organizationId: string; userId: string; by: OrganizationRole }
 
-const isMembership = ({ organizationId, userId }: Membership) =>
+const isMembership = ({ organizationId, userId }: Change) =>
   and(eq(organizationMember.organizationId, organizationId), eq(organizationMember.userId, userId))
 
 /**
@@ -39,12 +41,15 @@ const isMembership = ({ organizationId, userId }: Membership) =>
  */
 const keepingAnOwner = (
   db: Database,
-  { organizationId }: Membership,
-  change: (tx: Transaction) => Promise<unknown[]>,
+  { organizationId, userId, by }: Change,
+  change: (tx: Transaction) => Promise<unknown>,
 ) =>
   db.transaction(async (tx) => {
     await tx.select().from(organization).where(eq(organization.id, organizationId)).for('update')
-    if ((await change(tx)).length === 0) throw new NotFoundError()
+    const member = await tx.query.organizationMember.findFirst({ where: { organizationId, userId } })
+    if (!member) throw new NotFoundError()
+    checkMayManage(member.role, by)
+    await change(tx)
     const owners = await tx.$count(
       organizationMember,
       and(eq(organizationMember.organizationId, organizationId), eq(organizationMember.role, 'owner')),
@@ -53,19 +58,12 @@ const keepingAnOwner = (
   })
 
 /** The account stays, so that person keeps their other organizations and can be invited back without a new one. */
-export const removeMember = (db: Database, membership: Membership) =>
-  keepingAnOwner(db, membership, (tx) =>
-    tx
-      .delete(organizationMember)
-      .where(isMembership(membership))
-      .returning({ userId: organizationMember.userId }),
-  )
+export const removeMember = (db: Database, change: Change) =>
+  keepingAnOwner(db, change, (tx) => tx.delete(organizationMember).where(isMembership(change)))
 
-export const setMemberRole = (db: Database, membership: Membership, role: OrganizationRole) =>
-  keepingAnOwner(db, membership, (tx) =>
-    tx
-      .update(organizationMember)
-      .set({ role })
-      .where(isMembership(membership))
-      .returning({ userId: organizationMember.userId }),
+export async function setMemberRole(db: Database, change: Change, role: OrganizationRole) {
+  checkMayManage(role, change.by)
+  await keepingAnOwner(db, change, (tx) =>
+    tx.update(organizationMember).set({ role }).where(isMembership(change)),
   )
+}

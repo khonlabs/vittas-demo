@@ -30,7 +30,7 @@ export const usage = (context: Context) => {
     )
     .get(
       '/limit',
-      { organization: 'owner', response: UsageLimitStateSchema },
+      { organization: 'admin', response: UsageLimitStateSchema },
       async ({ organizationId }) => ({
         ...(await readUsageLimit(postgres, organizationId)),
         channels: { email: (await settings.read(EmailSetting)) !== null },
@@ -38,19 +38,19 @@ export const usage = (context: Context) => {
     )
     .put(
       '/limit',
-      { organization: 'owner', body: UsageLimitSchema },
+      { organization: 'admin', body: UsageLimitSchema },
       async ({ organizationId, body, status }) => {
         await saveUsageLimit(postgres, organizationId, body)
         return status(204)
       },
     )
-    .delete('/limit', { organization: 'owner' }, async ({ organizationId, status }) => {
+    .delete('/limit', { organization: 'admin' }, async ({ organizationId, status }) => {
       await removeUsageLimit(postgres, organizationId)
       return status(204)
     })
     .post(
       '/limit/test',
-      { organization: 'owner', body: AlertTargetSchema },
+      { organization: 'admin', body: AlertTargetSchema },
       async ({ organizationId, body, status }) => {
         const [organization, email] = await Promise.all([
           postgres.query.organization.findFirst({

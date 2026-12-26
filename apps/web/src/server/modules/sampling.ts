@@ -14,18 +14,18 @@ export const sampling = (context: Context) => {
   const { postgres, clickhouse } = context
   return new Elysia({ name: 'sampling', prefix: '/projects/:project/sampling' })
     .use(guards(context))
-    .get('/', { project: true, response: SamplingPolicySchema }, async ({ project }) => {
+    .get('/', { project: 'admin', response: SamplingPolicySchema }, async ({ project }) => {
       const policy = await postgres.query.samplingPolicy.findFirst({ where: { projectId: project.id } })
       if (!policy) throw new NotFoundError()
       return policy
     })
-    .put('/', { project: true, body: SamplingPolicySchema }, async ({ project, body, status }) => {
+    .put('/', { project: 'admin', body: SamplingPolicySchema }, async ({ project, body, status }) => {
       await postgres.update(samplingPolicy).set(body).where(eq(samplingPolicy.projectId, project.id))
       return status(204)
     })
     .post(
       '/preview',
-      { project: true, body: SamplingPolicySchema, response: SamplingResultSchema },
+      { project: 'admin', body: SamplingPolicySchema, response: SamplingResultSchema },
       ({ project, body }) => previewSampling(clickhouse, project.id, body),
     )
 }

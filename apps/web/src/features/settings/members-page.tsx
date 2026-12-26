@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import type { Member, Organization, OrganizationRole } from '@vitthas/contracts'
+import { type Member, type Organization, type OrganizationRole, rolesManagedBy } from '@vitthas/contracts'
 import { KeyRound, UserMinus } from 'lucide-react'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
@@ -11,22 +11,23 @@ import { api } from '~/lib/api'
 import { count, day } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { ROLES } from '~/lib/roles'
-import { useOrganization } from '~/lib/scope'
+import { useCanEdit, useOrganization } from '~/lib/scope'
 import { useCurrentUser } from '~/lib/session'
 import { Invitations } from './invitations'
 import { RoleSelect } from './role-select'
 
 export function MembersPage() {
   const organization = useOrganization()
+  const canEdit = useCanEdit()
   return (
     // A link created just now belongs to the previous organization
     <div key={organization.id}>
       <PageHeader
         title={`Members of ${organization.name}`}
-        note="Everyone here sees all of the organization's projects. Owners can invite and remove people."
+        note="Everyone here sees all of the organization's projects. Only owners and admins can change them and manage people."
       />
       <div className="space-y-14">
-        {organization.role === 'owner' && <Invitations organization={organization} />}
+        {canEdit && <Invitations organization={organization} />}
         <Members organization={organization} />
       </div>
     </div>
@@ -49,7 +50,7 @@ function useMemberMutations(organization: string) {
         api.setMemberRole(organization, member.id, role),
       onSuccess: async (_, { member, role }) => {
         await refresh(member)
-        toast.success(`${member.name} is now ${role === 'owner' ? 'an owner' : 'a member'}`)
+        toast.success(`Role of ${member.name} changed to ${ROLES[role].label.toLowerCase()}`)
       },
       onError,
     }),
@@ -72,7 +73,7 @@ function Members({ organization }: { organization: Organization }) {
   const { data: members } = useSuspenseQuery(queries.members(organization.id))
   const me = useCurrentUser()
   const { setRole, remove, resetPassword } = useMemberMutations(organization.id)
-  const editable = organization.role === 'owner'
+  const managed = rolesManagedBy(organization.role)
   return (
     <Section title={count(members.length, 'member')}>
       {resetPassword.data && (
@@ -96,9 +97,10 @@ function Members({ organization }: { organization: Organization }) {
               </p>
             </div>
             <div className="flex items-center gap-1">
-              {editable ? (
+              {managed.includes(member.role) ? (
                 <RoleSelect
                   label={`Role of ${member.name}`}
+                  roles={managed}
                   value={member.role}
                   disabled={setRole.isPending}
                   onChange={(role) => setRole.mutate({ member, role })}
@@ -106,8 +108,8 @@ function Members({ organization }: { organization: Organization }) {
               ) : (
                 <span className="px-2 text-muted-foreground">{ROLES[member.role].label}</span>
               )}
-              {/* A password opens every organization that person is in, so only the admin can do this */}
-              {me.isAdmin && member.id !== me.id && (
+              {/* A password opens every organization that person is in, so only the person who installed Vitthas can do this */}
+              {me.isOperator && member.id !== me.id && (
                 <Button
                   variant="ghost"
                   size="icon-lg"
@@ -119,7 +121,7 @@ function Members({ organization }: { organization: Organization }) {
                   <KeyRound aria-hidden />
                 </Button>
               )}
-              {editable && member.id !== me.id && (
+              {managed.includes(member.role) && member.id !== me.id && (
                 <ConfirmButton
                   variant="ghost"
                   size="icon-lg"

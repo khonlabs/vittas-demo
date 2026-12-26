@@ -198,7 +198,7 @@ test('the current month has an estimate once there is a full day to go by', asyn
   expect((await read(monthOf(LAST_MONTH_DAY))).estimatedBytes).toBeNull()
 })
 
-test('members see the usage and the limit but only owners change it, and other organizations see nothing', async () => {
+test('members see the usage and the limit but only admins change it, and other organizations see nothing', async () => {
   const mali = await join('mali@example.com')
   expect((await usage().limit.put(LIMIT)).status).toBe(204)
   expect((await usage(mali).get({ query: {} })).data?.limitBytes).toBe(10 * GB)
