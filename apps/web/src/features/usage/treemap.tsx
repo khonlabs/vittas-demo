@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import type { Used } from '@vitthas/contracts'
+import { addUp } from '@vitthas/core/usage'
 import { hierarchy, treemap, treemapBinary } from 'd3-hierarchy'
 import { useState } from 'react'
 import { RouteName } from '~/components/badges'
@@ -7,7 +8,7 @@ import { Tip } from '~/components/charts/tip'
 import { useWidth } from '~/hooks/use-width'
 import { bytes, count, percent } from '~/lib/format'
 import type { RouteRow } from './route-usage'
-import { addUp, shareOf } from './totals'
+import { shareOf } from './totals'
 
 const HEIGHT = 340
 /** More blocks than this are too small to point at. The list below has them. */

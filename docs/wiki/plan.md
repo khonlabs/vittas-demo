@@ -19,6 +19,7 @@
 | E. AI explains issues and cites evidence, AI settings | Done, see [AI explanations](explanations.md) |
 | F. Alert rules with a preview on past data, delivery by webhook and email, settings for email services, SMTP or any HTTP API | Done, see [Alerts](alerts.md) |
 | G. [Organizations and members](decisions/0016-organizations-own-projects.md), settings pages, sample data, forgotten passwords | Done, see [First run](onboarding.md) |
+| Monthly usage by project, service and route, with a limit that sends messages | Done, see [Usage](usage.md). Charging for it is not planned yet |
 | H. SDK overhead, receiver capacity and detection on real apps measured, with tables and charts for chapter 4 | Done, see [Evaluation](evaluation.md) |
 | H. The study that compares finding a cause with Vitthas and with logs | Ready to run, needs participants |
 | Everything else | See the parts below |

@@ -1,11 +1,7 @@
-import { UsageKindSchema, type Used, type UsedByKind } from '@vitthas/contracts'
+import { UsageKindSchema, type UsedByKind } from '@vitthas/contracts'
+import { addUp } from '@vitthas/core/usage'
 
 export const KINDS = UsageKindSchema.options
-
-export const addUp = (parts: Used[]): Used => ({
-  records: parts.reduce((sum, { records }) => sum + records, 0),
-  bytes: parts.reduce((sum, { bytes }) => sum + bytes, 0),
-})
 
 export const totalOf = (kinds: UsedByKind) => addUp(Object.values(kinds))
 

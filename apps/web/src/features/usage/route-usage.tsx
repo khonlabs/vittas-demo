@@ -1,12 +1,13 @@
 import { Link } from '@tanstack/react-router'
 import type { RouteUsage, Usage, Used } from '@vitthas/contracts'
+import { addUp } from '@vitthas/core/usage'
 import { RouteName } from '~/components/badges'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { Panel, Section } from '~/components/page'
 import { Share } from '~/components/share'
 import { bytes, int } from '~/lib/format'
 import { useOrganization, useProjectsIn } from '~/lib/scope'
-import { addUp, shareOf } from './totals'
+import { shareOf } from './totals'
 import { Treemap } from './treemap'
 
 /** A route with what its row shows */

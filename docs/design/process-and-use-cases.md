@@ -30,7 +30,7 @@ flowchart TD
 | Actor | Role |
 | --- | --- |
 | Admin | The person who installed Vitthas and created the first account. Manages the settings every organization shares and helps people who forgot their password |
-| Owner | Invites and removes members, connects the organization's AI key, deletes projects and the organization. Whoever creates an organization owns it |
+| Owner | Invites and removes members, connects the organization's AI key, sets its monthly limit, deletes projects and the organization. Whoever creates an organization owns it |
 | Member | A developer in the organization. Reads the data, handles issues, creates projects and alert rules |
 | Invitee | Someone with an invitation link, with or without an account |
 | App with adapter | Sends traces with the API key of a project |
@@ -65,10 +65,13 @@ flowchart LR
   UC15([UC15 Join with an invitation link])
   UC16([UC16 Set up email])
   UC17([UC17 Connect an AI key])
+  UC18([UC18 See the monthly usage])
+  UC19([UC19 Set a monthly limit])
   Admin --> UC1
   Admin --> UC16
   Owner --> UC2
   Owner --> UC17
+  Owner --> UC19
   Invitee --> UC15
   Member --> UC14
   Member --> UC3
@@ -80,6 +83,7 @@ flowchart LR
   Member --> UC10
   Member --> UC11
   Member --> UC12
+  Member --> UC18
   App --> UC5
   CI --> UC13
   UC10 --> AI
@@ -107,6 +111,8 @@ An owner can do everything a member can in their organization. An admin, like ev
 | UC15 | Join with an invitation link | A link that has not expired, and the invited email address | New people get an account and join in one step. People with an account press join |
 | UC16 | Set up email | Admin, with an account at an email service or an SMTP server | Every organization can send alerts by email. The key or password is encrypted |
 | UC17 | Connect an AI key | Owner of the organization | A real call was made before saving. Only this organization uses the key, which is encrypted and never shown again |
+| UC18 | See the monthly usage | Member of an organization that stored something | How much was stored, of what kind, and by which project, service and route |
+| UC19 | Set a monthly limit | Owner of the organization | A webhook or an email when a chosen share of the limit is reached. Data is still received above it |
 
 ## Status of an issue
 

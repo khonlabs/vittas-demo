@@ -1,11 +1,12 @@
 import type { Usage, UsageLimitState, Used } from '@vitthas/contracts'
 import { dayName } from '@vitthas/core/month'
+import { addUp } from '@vitthas/core/usage'
 import type { ReactNode } from 'react'
 import { Fact, Facts } from '~/components/facts'
 import { Button } from '~/components/ui/button'
 import { bytes, int, percent } from '~/lib/format'
 import { LimitSheet } from './limit-sheet'
-import { addUp, shareOf, totalOf } from './totals'
+import { shareOf, totalOf } from './totals'
 
 type SummaryProps = {
   usage: Usage

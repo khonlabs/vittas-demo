@@ -19,6 +19,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Evaluation](evaluation.md): SDK overhead, what one receiver can take, detection on real apps, and the study against logs
 - [Issue detection](detection.md): comparing before and after a deploy, the threshold of each detector, and measured accuracy
 - [Alerts](alerts.md): rule thresholds, trying a rule on past data, retries, and webhook formats
+- [Usage](usage.md): what counts as stored data, the estimate for the month, the monthly limit, and how to add a kind
 - [AI explanations](explanations.md): what is sent to the AI, how we check that nothing is made up, and measured accuracy
 - [Framework adapters](adapters.md): shared attributes, the Elysia, NestJS and Hono SDKs, and how to add a framework
 
@@ -56,6 +57,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0024 Blame a deploy only for what changed at that moment](decisions/0024-blame-only-what-changed-with-the-deploy.md)
 - [0025 Make the version from the code when there is no commit](decisions/0025-version-from-the-code.md)
 - [0026 Send email over HTTP without the libraries of providers](decisions/0026-send-email-over-http.md)
+- [0029 Count usage when it arrives, before compression](decisions/0029-count-usage-when-it-arrives.md)
 
 ## History and sources
 

@@ -108,6 +108,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `getSQLType()` of an array column returns the type of its members. `column.dimensions` tells whether it is an array
 - `defaultNow()` uses the database clock. To compare with the time of the process, insert `new Date()` yourself, or a new row can seem to be in the future
 - `drizzle-kit generate` asks whether something was renamed or created. Without a terminal it ends with `missing_hints`. Answer with `--hints '<json>'` as the message says
+- `.array().$type<T[]>()` gives a list of lists, because `$type` replaces the type of the members. Write `integer().$type<T>().array()`
 - A condition whose value is `undefined` makes the query fail and is not skipped. Add it with `...(value && { value })` or `value ?? EmptyFilter`
 
 ## AI SDK 7
@@ -130,6 +131,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `in` with an empty list gives no rows in hypequery and `notIn` gives all of them, so no special case is needed
 - Query text is in `attributes`, which is slow to read. Count from the small columns first, then join only the rows that qualify. This is much faster
 - Writing hundreds of single traces at once makes ClickHouse drop connections, so tests write in batches with `storeTraces`
+- A materialized view with `byteSize(*)` counts a new column right away, but no column of its table can be dropped while the view exists (`ALTER_OF_COLUMN_IS_FORBIDDEN`). Drop the view, then the column, and create the view again in one migration
 - `intDiv` rounds negative values toward zero, so data from before the range lands in the first bucket. Use `slotOf` in `queries/window.ts`
 - `quantileTDigestResample` returns `null` for periods without data when read as JSON, which gives the trend of every route in one query
 - The `configs` section of `docker-compose.yml` lowers the memory use of ClickHouse and turns off its system logs, to fit a small machine

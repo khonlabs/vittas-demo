@@ -11,7 +11,7 @@ The pages grew out of the earlier demo and keep the patterns that passed its UX 
 - React Compiler memoizes every component and hook, so don't write `useMemo`, `useCallback` or `memo`. It must not see the clock: show how long ago something happened with `<Ago>`, never with `Date.now()` in a component. See the [stack notes](stack-notes.md#react-compiler)
 - Forms use `useAppForm` with the same schema as the API, and first complain on submit
 - Tables use `useAppTable` and show themselves with `DataTable`, both in `components/data-table.tsx`. Columns are defined once, outside the component. `sortingInUrl` keeps the sorting in the URL. When the server has more rows than the page, set `manualSorting` and let the server sort, as in `TraceTable`. Lists whose rows are mostly text stay a `List`
-- Charts are our own SVG and canvas in `components/charts`. They draw tens of thousands of dots without loading another library, so we don't use ECharts
+- Charts are our own SVG and canvas in `components/charts`. They draw tens of thousands of dots without loading another library, so we don't use ECharts. `BarChart` draws stacked bars for days or months. Only the arithmetic of the block map on the usage page comes from a library, `d3-hierarchy`
 - The timeline of a trace with more than 200 rows only renders the rows near the screen, with `useVisibleRows`. The selected row is always rendered, so the keyboard and screen readers never lose it. The search of the browser only finds rendered rows
 - The timeline of a trace is as long as its last step, because a job from a queue can run long after the request. The share of a step is still a share of the request, or of the job it ran in
 - The zoom of the timeline is two CSS variables on the tree, `--from` and `--span`, so zooming renders no row again
@@ -49,6 +49,10 @@ The README shows three pages in `docs/images`. Take them again when these pages 
 
 `apps/web/src/lib/layers.ts` gives each layer a fill and an icon. The work of the app itself has a hue: blue for handlers, amber for providers and teal for the database. The layers around it are gray, and stripes or dots tell those apart. The three hues were checked for color blindness in both themes, so check them again before you change one. Bars are never the only way to read a layer: names and times are next to them or in the tooltip. In the timeline, a step that enters a service shows the name of the service in place of its layer, a hollow bar waits for the steps inside it, a filled bar is a step's own work, and a red outline is where an error was thrown.
 
+### Kinds of stored data
+
+`apps/web/src/lib/usage-kinds.ts` gives spans, requests, jobs and errors a color on the [usage](usage.md) page, from the `--u-*` tokens. Jobs are violet, because blue, amber and teal belong to layers, and errors are red like everywhere. They were checked for color blindness in the order of the stacked bars, which is the order of `UsageKindSchema`. The blocks of the map use tints of the same colors, light enough for text on top.
+
 ## States every part needs
 
 | State | What to do |
@@ -79,7 +83,7 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | Open, Resolved, Ignored | Active, Closed, Muted |
 | Mark as resolved, Reopen, Ignore | Close, Restore |
 | failed request, failure rate | error request, error rate |
-| limit (of an alert rule) | threshold |
+| limit (of an alert rule, or for a month) | threshold, quota |
 | firing, back to normal | triggered, recovered |
 | evidence | proof, facts |
 | sign in, sign out | log in, log out |
