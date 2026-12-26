@@ -21,7 +21,7 @@ export function AssistantsPage() {
         title="AI assistants"
         note="Ask Claude, ChatGPT or another assistant why your backend broke. It reads the organizations you choose, and it can't change anything."
       />
-      <div className="space-y-14">
+      <div className="space-y-section">
         {connected.length > 0 && <Connected assistants={connected} />}
         <Section title="Connect an assistant">
           {address ? <Connect address={address} /> : <NeedsHttps />}
@@ -101,7 +101,7 @@ function Connect({ address }: { address: string }) {
                     href={guide}
                     target="_blank"
                     rel="noreferrer"
-                    className="inline-flex items-center gap-1 text-xs text-muted-foreground underline underline-offset-4 hover:text-foreground"
+                    className="inline-flex items-center gap-1 text-xs text-link underline decoration-link/40 underline-offset-4 hover:decoration-current"
                   >
                     Guide for {name} <OpenOutsideIcon className="size-3.5" />
                   </a>

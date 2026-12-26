@@ -26,7 +26,7 @@ export function MembersPage() {
         title={`Members of ${organization.name}`}
         note="Everyone here sees all of the organization's projects. Only owners and admins can change them and manage people."
       />
-      <div className="space-y-14">
+      <div className="space-y-section">
         {canEdit && <Invitations organization={organization} />}
         <Members organization={organization} />
       </div>

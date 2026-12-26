@@ -8,7 +8,7 @@ export const TextLink = createLink(({ className, children, ...props }: Component
   <a
     {...props}
     className={cn(
-      'font-medium text-foreground underline decoration-muted-foreground/60 underline-offset-4 transition-colors hover:decoration-current focus-visible:decoration-current',
+      'font-medium text-link underline decoration-link/40 underline-offset-4 transition-colors hover:decoration-current focus-visible:decoration-current',
       className,
     )}
   >
@@ -39,14 +39,14 @@ type PageHeaderProps = {
 
 export function PageHeader({ title, note, back, actions }: PageHeaderProps) {
   return (
-    <header className="mb-6">
+    <header className="mb-8">
       {back}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
           <h1 tabIndex={-1} className="outline-none text-xl leading-tight font-semibold break-words">
             {title}
           </h1>
-          {note && <div className="mt-1 max-w-[90ch] text-pretty text-muted-foreground">{note}</div>}
+          {note && <div className="mt-1.5 max-w-[80ch] text-pretty text-muted-foreground">{note}</div>}
         </div>
         {actions && <div className="flex shrink-0 items-center gap-2">{actions}</div>}
       </div>
@@ -63,10 +63,10 @@ type SectionProps = Omit<ComponentProps<'section'>, 'title'> & {
 export function Section({ title, note, actions, className, children, ...props }: SectionProps) {
   return (
     <section className={cn('min-w-0', className)} {...props}>
-      <div className="mb-3 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
+      <div className="mb-4 flex flex-wrap items-end justify-between gap-x-6 gap-y-2">
         <div className="min-w-0">
           <h2 className="text-base leading-snug font-semibold">{title}</h2>
-          {note && <p className="max-w-[90ch] text-xs text-muted-foreground">{note}</p>}
+          {note && <p className="mt-1 max-w-[80ch] text-pretty text-muted-foreground">{note}</p>}
         </div>
         {actions}
       </div>

@@ -20,7 +20,7 @@ export function EmailSettingsPage() {
         title="Email"
         note="The service that sends alert emails. Every organization on this installation shares it."
       />
-      <div className="space-y-14">
+      <div className="space-y-section">
         <EmailForm key={saved?.provider} saved={saved} />
         {saved && <TurnOffEmail />}
       </div>
