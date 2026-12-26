@@ -7,24 +7,30 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * Black, white and gray. Only data has a hue: red for what is broken, and three layers of a request.
- * Every color of the app is here. Pages and charts only use the names.
+ * Black, white and gray, and every hue has one job: blue for links and the place you are, red for what is broken,
+ * and the colors of data. Every color of the app is here. Pages and charts only use the names.
  */
 :root {
   color-scheme: light;
   /* Every corner is square. Toasts read this one. */
   --radius: 0;
 
-  --background: #fafafb;
+  --background: #fafafa;
+  /* Text has three shades: titles and values, sentences, and notes. The eye finds the first without reading the rest. */
   --foreground: #0f1419;
+  --body: #3d4349;
+  --muted-foreground: #656b71;
+  /* Links, the current place in a menu and the focus */
+  --link: #0b62b0;
   /* Cards are a shade apart from the page, so they need no shadow */
   --card: #ffffff;
   --grid-dot: #c3c8cc;
   --popover: #ffffff;
   --muted: #f3f5f7;
-  --muted-foreground: #5b6166;
   --accent: #e8ebed;
   --border: #e2e5e7;
+  /* Buttons have words in them, so their border can be lighter than the one of a field */
+  --border-button: #c1c6ca;
   --input: #878b8f;
   --primary: #0f1419;
   --primary-foreground: #ffffff;
@@ -76,29 +82,32 @@
 
 [data-theme="dark"] {
   color-scheme: dark;
-  --background: #000000;
-  --foreground: #e7e9ea;
-  --card: #0b0c0e;
+  --background: #0c0e10;
+  --foreground: #f3f5f6;
+  --body: #c4c9ce;
+  --muted-foreground: #90969c;
+  --link: #74b3f7;
+  --card: #131619;
   --grid-dot: #3d4246;
-  --popover: #0f1113;
-  --muted: #16181c;
-  --muted-foreground: #8b9095;
-  --accent: #202327;
-  --border: #2f3336;
-  --input: #67696b;
+  --popover: #181b1f;
+  --muted: #1c2024;
+  --accent: #272c31;
+  --border: #2b3035;
+  --border-button: #474d53;
+  --input: #70757a;
   --primary: #eff3f4;
   --primary-foreground: #0f1419;
   --overlay: rgb(91 97 102 / 0.4);
 
   --critical: #f4212e;
   --critical-ink: #ff6b74;
-  --critical-soft: #2b0b0e;
-  --good-ink: #e7e9ea;
-  --good-soft: #16181c;
+  --critical-soft: #351216;
+  --good-ink: #f3f5f6;
+  --good-soft: #1c2024;
   --warn-ink: #ffffff;
   --warn-soft: #36383a;
 
-  --axis: #4b4d4f;
+  --axis: #505356;
   --dot: #7e8082;
   --bar: #616465;
 
@@ -108,8 +117,8 @@
   --line-4: #2ba8cb;
   --line-5: #a45d25;
 
-  --l-request: #4b4d4f;
-  --l-job: #4b4d4f;
+  --l-request: #505356;
+  --l-job: #505356;
   --l-middleware: #a2a5a7;
   --l-guard: #a2a5a7;
   --l-pipe: #a2a5a7;
@@ -135,6 +144,8 @@
   /* Its letters are wide and tall, so text is a step smaller than usual: 13 px, and 12 px for `text-xs` */
   --text-sm: 0.8125rem;
   --text-xs--line-height: 1.5;
+  /* The space between two sections of a page. Inside a section nothing is this far apart, so space alone shows what belongs together. */
+  --spacing-section: 3rem;
   --animate-chase: chase 1s linear infinite;
   @keyframes chase {
     from {
@@ -144,10 +155,12 @@
 
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-body: var(--body);
+  --color-link: var(--link);
   --color-card: var(--card);
-  --color-card-foreground: var(--foreground);
+  --color-card-foreground: var(--body);
   --color-popover: var(--popover);
-  --color-popover-foreground: var(--foreground);
+  --color-popover-foreground: var(--body);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--muted);
@@ -158,18 +171,19 @@
   --color-accent-foreground: var(--foreground);
   --color-destructive: var(--critical-ink);
   --color-border: var(--border);
+  --color-border-button: var(--border-button);
   --color-input: var(--input);
-  --color-ring: var(--primary);
+  --color-ring: var(--link);
   --color-overlay: var(--overlay);
 
   --color-sidebar: var(--background);
-  --color-sidebar-foreground: var(--foreground);
+  --color-sidebar-foreground: var(--body);
   --color-sidebar-primary: var(--primary);
   --color-sidebar-primary-foreground: var(--primary-foreground);
   --color-sidebar-accent: var(--accent);
   --color-sidebar-accent-foreground: var(--foreground);
   --color-sidebar-border: var(--border);
-  --color-sidebar-ring: var(--primary);
+  --color-sidebar-ring: var(--link);
 
   --color-axis: var(--axis);
   --color-critical: var(--critical);
@@ -187,7 +201,7 @@
     @apply border-border;
   }
   body {
-    @apply bg-background font-sans text-sm leading-relaxed text-foreground antialiased;
+    @apply bg-background font-sans text-sm leading-relaxed text-body antialiased;
     /* JetBrains Mono joins signs such as != and --, but code and commands have to read as they are typed */
     font-variant-ligatures: none;
   }
@@ -195,6 +209,18 @@
   h2,
   h3 {
     text-wrap: balance;
+  }
+  /* Weight and shade go together, so titles and values stand out from the sentences around them */
+  h1,
+  h2,
+  h3,
+  .font-medium,
+  .font-semibold {
+    color: var(--foreground);
+  }
+  /* Inside a link or an error, the color of the whole wins */
+  :is(.text-link, .text-critical-ink) :is(.font-medium, .font-semibold) {
+    color: inherit;
   }
   /* The paler part of an icon fills up when its button or link is pointed at, and stays full in the menu on the page you are on */
   .icon-tone {
@@ -244,7 +270,7 @@
     outline: none;
   }
   &:focus-visible::after {
-    outline: 2px solid var(--ring, var(--primary));
+    outline: 2px solid var(--link);
     outline-offset: -2px;
   }
 }

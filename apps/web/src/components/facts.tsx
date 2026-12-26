@@ -15,6 +15,6 @@ export const Fact = ({ label, icon: Icon, children }: FactProps) => (
     <dt className="flex items-start justify-between gap-2 text-xs text-muted-foreground">
       {label} <Icon />
     </dt>
-    <dd className="mt-0.5 text-base font-semibold [&_*]:whitespace-normal">{children}</dd>
+    <dd className="mt-1.5 text-base font-semibold [&_*]:whitespace-normal">{children}</dd>
   </div>
 )

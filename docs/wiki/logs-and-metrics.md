@@ -12,6 +12,8 @@ Every app with the SDK sends these without any setup, on Bun and on Node.js.
 | pino 9.10 or later | pino reports its lines on a `diagnostics_channel`, after its own `redact` | `packages/sdk/src/loggers.ts` |
 | The logger of NestJS | Wrapped where it prints, after the levels that are turned off were left out | `packages/sdk-nestjs/src/logger.ts` |
 | Memory, processor use, event loop delay | Measured in every process, every 30 seconds | `packages/sdk/src/runtime-metrics.ts` |
+| [Garbage collection](#garbage-collection) | The runtime reports every collection | `packages/sdk/src/garbage-collection.ts` |
+| [Database connections](#database-connections) | The pool of each driver is looked at every second | `packages/sdk/src/pools.ts` |
 
 - Any other logger sends its lines through its own OpenTelemetry transport, such as `@opentelemetry/winston-transport`. The SDK has already set up where they go
 - One line often passes through several loggers, such as NestJS on top of `console`. Only the outermost one sends it, with its own name and level
@@ -35,6 +37,33 @@ gauge('queue.length', () => queue.length)
 ```
 
 They work before the SDK has started, which the functions of OpenTelemetry don't. Without an API key they do nothing.
+
+### Garbage collection
+
+`v8js.gc.duration` is a histogram with one measurement for each collection, split by kind. A minor one is frequent and short, and a major one goes through all memory. An app that runs short of memory spends more and more time on the major ones.
+
+Node.js reports collections to a `PerformanceObserver`. Bun has `v8.GCProfiler` instead, since version 1.4, and older ones send nothing about it. Bun does part of the work next to the app, so there the number is how long the collection took, and the app stood still for less than that.
+
+### Database connections
+
+A query that waits for a free connection looks slow in a trace, although the database never saw it. Two gauges tell the difference, with the name of the pool.
+
+| Metric | What it counts |
+| --- | --- |
+| `db.client.connection.count` with the state `used` | Connections that run a query or belong to a transaction |
+| `db.client.connection.pending_requests` | Queries and transactions that wait for one |
+
+- A pool is looked at every second, and the average since the last time is sent. Its peak would look like trouble after every short burst, and a look every 30 seconds would miss a rush of a few seconds
+- A pool is found the first time it is used. An app that opens its own pool, or lets TypeORM or Drizzle do it, needs no setup
+
+| Driver | How its pool is found | What counts as waiting |
+| --- | --- | --- |
+| `pg`, `pg-pool` | `connect` of the pool is wrapped | Its own queue |
+| `mysql2` 3.20 or later | It reports each connection that it hands out on a `diagnostics_channel` | Its own queue |
+| `postgres` 4 | It reports queries and transactions on a `diagnostics_channel`, and we count them | Everything without a connection, or behind another query on the same one |
+| `Bun.sql` | Read from its adapter when a query starts | The same as for `postgres` |
+
+The size of a pool is not sent, because `postgres` doesn't tell it.
 
 ### Secrets
 
@@ -70,14 +99,16 @@ Logs are text that people wrote for themselves, so a list of what may be sent, a
 - A line opens to its attributes and error, and leads to its request, at the step that wrote it. If sampling dropped the steps, the request is still there
 - **A trace** has its logs below the timeline, with the time since the request started, and each step shows its own
 - **Metrics** lists every metric with its trend. The page of one shows it over time next to the deploys, split by service, process or attribute into at most 5 lines
-- **The panel of a service** on the map shows its memory, processor use and event loop delay
+- **The panel of a service** on the map shows everything that its process measured about itself
 - **[AI assistants](assistants.md)** read both with `search_logs`, `list_metrics` and `get_metric`, and get the logs of a request with its trace
 - **[Usage](usage.md)** says how much space they take
 
-Pages name metrics by `name` and format them by `unit`, in `apps/web/src/lib/metrics.ts`. A new metric needs no change. Only the three that every process reports have a title there.
+Pages name metrics by `name` and format them by `unit`, in `apps/web/src/lib/metrics.ts`. A new metric needs no change. Only those in `RUNTIME_METRICS`, which every process reports, have a title there.
 
 ## Limits
 
 - Text search reads every line of the period. 20 million lines take 1.5 seconds
 - Issues, alert rules and AI explanations come from traces and don't use logs or metrics yet
 - The event loop is checked every 20 ms, so a short delay between two checks goes unseen
+- The average of `db.client.connection.count` is only the busy connections when the app uses our SDK. Other instrumentations send the idle ones under the same name, so split it by state
+- `postgres` only tells the database and not the server, so two servers with the same database name share one line

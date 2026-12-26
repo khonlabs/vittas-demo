@@ -140,7 +140,7 @@ function SortButton({ sorted, align, onSort, children }: SortButtonProps) {
       className={cn(
         '-mx-1.5 inline-flex h-8 items-center gap-1 px-1.5 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring',
         align !== 'right' && 'flex-row-reverse',
-        !sorted && 'text-muted-foreground',
+        sorted && 'font-medium',
       )}
     >
       <Arrow className={cn('size-3.5 transition-opacity', !sorted && 'opacity-0')} />

@@ -36,7 +36,7 @@ export function AiSettingsPage() {
         title="AI"
         note={`Let AI summarize the cause of an issue in ${name} from the measured evidence. It uses your own API key, which other organizations can't see or use. Everything else works without it.`}
       />
-      <div className="space-y-14">
+      <div className="space-y-section">
         {connected && <Connected organizationId={id} setting={connected} />}
         <Connect key={connected?.provider} organizationId={id} connected={connected} />
         <Section

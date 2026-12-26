@@ -1,7 +1,9 @@
 import { availableParallelism } from 'node:os'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
-import { RUNTIME_METRICS } from '@vitthas/semantics'
+import { RUNTIME_METRICS, type RuntimeMetric } from '@vitthas/semantics'
+import { measureGarbageCollection } from './garbage-collection'
 import { gauge } from './metrics'
+import { measurePools } from './pools'
 
 /** How often the event loop is asked whether it is on time. The measured delay includes this. */
 const RESOLUTION_MS = 20
@@ -31,18 +33,13 @@ function eventLoopMeter() {
   }
 }
 
+const measure = ({ name, ...options }: RuntimeMetric, read: () => number) => gauge(name, read, options)
+
 /** What a slow request cannot tell about itself, because the whole process is short of something */
 export function measureRuntime() {
-  gauge(RUNTIME_METRICS.memory, () => process.memoryUsage.rss(), {
-    unit: 'By',
-    description: 'Memory that the process holds',
-  })
-  gauge(RUNTIME_METRICS.cpu, cpuMeter(), {
-    unit: '1',
-    description: 'Share of all processors of the machine that the process used',
-  })
-  gauge(RUNTIME_METRICS.eventLoopDelay, eventLoopMeter(), {
-    unit: 's',
-    description: 'How late the event loop was in the slowest 1% of checks',
-  })
+  measure(RUNTIME_METRICS.memory, () => process.memoryUsage.rss())
+  measure(RUNTIME_METRICS.cpu, cpuMeter())
+  measure(RUNTIME_METRICS.eventLoopDelay, eventLoopMeter())
+  measureGarbageCollection()
+  measurePools()
 }

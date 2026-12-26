@@ -11,14 +11,14 @@ const buttonVariants = cva(
         default:
           "border-transparent bg-primary text-primary-foreground ring-offset-background hover:bg-primary/85 focus-visible:ring-ring focus-visible:ring-offset-2",
         outline:
-          "border-input bg-transparent hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground",
+          "border-border-button bg-transparent hover:border-input hover:bg-muted aria-expanded:bg-accent aria-expanded:text-foreground",
         secondary:
           "border-transparent bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
-          "border-transparent hover:bg-accent hover:text-foreground aria-expanded:bg-accent aria-expanded:text-foreground",
+          "border-transparent hover:bg-accent aria-expanded:bg-accent aria-expanded:text-foreground",
         destructive:
           "border-transparent bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
-        link: "border-transparent text-primary underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current",
+        link: "border-transparent text-link underline decoration-link/40 underline-offset-4 hover:decoration-current",
       },
       size: {
         default:

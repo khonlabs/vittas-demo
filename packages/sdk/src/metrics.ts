@@ -8,7 +8,7 @@ import { SCOPE } from './step'
  * Files usually make their metrics while they are imported, before the app has started the SDK.
  * OpenTelemetry ignores a metric made that early for as long as the app runs, so make it once the SDK has started.
  */
-function onceStarted<Instrument>(create: (meter: Meter) => Instrument) {
+export function onceStarted<Instrument>(create: (meter: Meter) => Instrument) {
   let instrument: Instrument | undefined
   whenStarted(() => {
     instrument = safely(() => create(metrics.getMeter(SCOPE, SDK_VERSION)))

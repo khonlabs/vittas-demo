@@ -1,4 +1,6 @@
-import { tracingChannel, type TracingChannelSubscribers } from 'node:diagnostics_channel'
+import type { TracingChannelSubscribers } from 'node:diagnostics_channel'
+import { listen } from './channels'
+import { watchDriverPools } from './driver-pools'
 import { safely } from './safely'
 import { sanitizeSql, summarizeSql } from './sql'
 import { startStep, type Step } from './step'
@@ -58,9 +60,6 @@ function subscriber({ native, system }: Driver): Partial<TracingChannelSubscribe
 }
 
 export function traceDrivers() {
-  for (const driver of DRIVERS) {
-    for (const channel of driver.channels) {
-      tracingChannel<Command>(channel).subscribe(subscriber(driver) as TracingChannelSubscribers<Command>)
-    }
-  }
+  for (const driver of DRIVERS) for (const channel of driver.channels) listen(channel, subscriber(driver))
+  watchDriverPools()
 }

@@ -1,7 +1,7 @@
 import { FW, LOG_LEVELS } from '@vitthas/semantics'
 import { processAt, type SimSpan, type SimTrace } from './generate'
 import { logsOf, type SimLog } from './logs'
-import type { SimPoint } from './meter'
+import type { Buckets, SimPoint } from './meter'
 import type { Failure, Scenario } from './scenario'
 
 const KIND = { internal: 1, server: 2, client: 3, consumer: 5 } as const
@@ -127,22 +127,27 @@ export function toOtlpLogs(scenario: Scenario, traces: SimTrace[], shift: number
   }
 }
 
+const toOtlpHistogram = (sum: number, { bounds, counts }: Buckets) => ({
+  count: String(counts.reduce((total, count) => total + count, 0)),
+  sum,
+  explicitBounds: bounds,
+  bucketCounts: counts.map(String),
+})
+
 function toOtlpMetric(points: SimPoint[], shift: number) {
-  const { name, unit, description, since } = points[0]!
-  const dataPoints = points.map(({ ts, value, attributes = {}, since }) => ({
+  const { name, unit, description, since, buckets } = points[0]!
+  const dataPoints = points.map(({ ts, value, attributes = {}, since, buckets }) => ({
     timeUnixNano: nano(ts + shift),
     startTimeUnixNano: since === undefined ? undefined : nano(since + shift),
-    asDouble: value,
     attributes: attributesOf(attributes),
+    ...(buckets ? toOtlpHistogram(value, buckets) : { asDouble: value }),
   }))
-  return {
-    name,
-    unit,
-    description,
-    ...(since === undefined
-      ? { gauge: { dataPoints } }
-      : { sum: { dataPoints, isMonotonic: true, aggregationTemporality: CUMULATIVE } }),
+  const totals = { dataPoints, aggregationTemporality: CUMULATIVE }
+  const data = () => {
+    if (since === undefined) return { gauge: { dataPoints } }
+    return buckets ? { histogram: totals } : { sum: { ...totals, isMonotonic: true } }
   }
+  return { name, unit, description, ...data() }
 }
 
 /** An ExportMetricsServiceRequest */

@@ -24,8 +24,26 @@ async function placeOrder(query: Query) {
   await query('SELECT * FROM missing_table')
 }
 
+/** Two transactions want the only connection of a pool, for long enough to be seen */
+const transactions: Record<string, () => Promise<unknown>> = {
+  pg: async () => {
+    const client = await pool.connect()
+    await client.query('SELECT pg_sleep(2.5)').finally(() => client.release())
+  },
+  'postgres.js': () => postgresJs.begin((sql) => sql`SELECT pg_sleep(2.5)`),
+}
+if (typeof Bun !== 'undefined') {
+  const bun = new Bun.SQL(url, { max: 1 })
+  transactions['Bun.sql'] = () => bun.begin((sql) => sql`SELECT pg_sleep(2.5)`)
+}
+
 createServer(async (request, response) => {
-  const client = decodeURIComponent(request.url!.slice(1))
+  const [client = '', busy] = decodeURIComponent(request.url!.slice(1)).split('/')
+  if (busy) {
+    setRoute('/:client/busy')
+    await Promise.all([transactions[client]!(), transactions[client]!()])
+    return response.end()
+  }
   setRoute('/:client')
   const step = startStep({ name: 'placeOrder', layer: 'handler', native: 'test' })
   await traceCall(step, () => placeOrder(clients[client]!)).catch(() => {

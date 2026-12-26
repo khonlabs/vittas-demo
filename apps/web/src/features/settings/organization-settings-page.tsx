@@ -19,7 +19,7 @@ export function OrganizationSettingsPage() {
         title={organization.name}
         note="Only people in this organization can see its projects and their data."
       />
-      <div className="space-y-14">
+      <div className="space-y-section">
         {canEdit && <RenameOrganization organization={organization} />}
         <LeaveOrganization organization={organization} />
         {organization.role === 'owner' && <DeleteOrganization organization={organization} />}

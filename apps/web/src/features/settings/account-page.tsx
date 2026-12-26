@@ -14,7 +14,7 @@ export function AccountPage() {
         title="My account"
         note="Your name as your team sees it, the email you sign in with, and your password."
       />
-      <div className="space-y-14">
+      <div className="space-y-section">
         <Profile />
         <ChangePassword />
       </div>

@@ -131,7 +131,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC21 | See the monthly usage | Member of an organization that stored something | How much was stored, of what kind, and by which project, service and route |
 | UC22 | Set a monthly limit | Admin of the organization | A webhook or an email when a chosen share of the limit is reached. Data is still received above it |
 | UC23 | Search logs | Logs in the chosen time range | Every line with a text or a level, whatever sampling kept. A line written during a request leads to the step that wrote it |
-| UC24 | Follow a metric | Metrics in the chosen time range | Memory, processor use and the numbers an app counts itself, over time next to the deploys, split by service, process or attribute |
+| UC24 | Follow a metric | Metrics in the chosen time range | Memory, processor use, garbage collection, database connections and the numbers an app counts itself, over time next to the deploys, split by service, process or attribute |
 
 ## Status of an issue
 
