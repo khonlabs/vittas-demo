@@ -9,7 +9,7 @@ import { SearchInput } from '~/components/search-input'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { isRuntimeMetric, metricFormat, metricTitle, VALUE_LABELS } from '~/lib/metrics'
 import { queries } from '~/lib/queries'
-import { useScope } from '~/lib/scope'
+import { useCanEdit, useScope } from '~/lib/scope'
 
 const pageRoute = getRouteApi('/_app/metrics/')
 
@@ -71,6 +71,7 @@ const NO_METRICS: MetricSummary[] = []
 
 export function MetricsPage() {
   const scope = useScope()
+  const canEdit = useCanEdit()
   const search = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
   const { data, isPlaceholderData } = useQuery({ ...queries.metrics(scope), select: ownFirst })
@@ -111,10 +112,10 @@ export function MetricsPage() {
         <EmptyState
           icon={ChartLine}
           title={q ? 'No metrics match this filter' : 'No metrics in this period'}
-          action={!q && <TextLink to="/connect">See how to connect an app</TextLink>}
+          action={!q && canEdit && <TextLink to="/connect">See how to connect an app</TextLink>}
         >
           {!q &&
-            'Apps send their first metrics after half a minute. One that never sent any may use an older SDK, so install the one on the Connect page.'}
+            'Apps send their first metrics after half a minute, with version 0.5.0 of the SDK or a newer one.'}
         </EmptyState>
       )}
     </>

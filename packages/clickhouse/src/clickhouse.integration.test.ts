@@ -51,7 +51,7 @@ const insert = async (trace: AssembledTrace, keep = true) => {
 
 beforeAll(async () => {
   await admin.client.command({ query: `CREATE DATABASE ${DATABASE}` })
-  await migrateClickHouse(db.client, MIGRATIONS, { days: 30, metricDays: 90 })
+  await migrateClickHouse(db.client, MIGRATIONS, { days: 30, statsDays: 90 })
   await insert(
     assembleTrace([
       root,
@@ -87,7 +87,7 @@ afterAll(async () => {
 })
 
 test('running migrate again does nothing', async () =>
-  expect(await migrateClickHouse(db.client, MIGRATIONS, { days: 7, metricDays: 30 })).toEqual([]))
+  expect(await migrateClickHouse(db.client, MIGRATIONS, { days: 7, statsDays: 30 })).toEqual([]))
 
 test('rows read back exactly as written', async () => {
   const [request] = await db.query

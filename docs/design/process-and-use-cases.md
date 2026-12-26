@@ -7,8 +7,8 @@ When a backend has a problem, a small team usually reads the logs of one service
 ```mermaid
 flowchart TD
   A([The team releases a new version]) --> B[The app receives requests]
-  B --> C[The adapter records framework steps as spans]
-  C --> D[Traces are sent over OTLP]
+  B --> C[The adapter records framework steps as spans, reads the logs and measures the process]
+  C --> D[Traces, logs and metrics are sent over OTLP]
   D --> E[Vitthas assembles traces and counts every request]
   E --> F{Keep the full trace?}
   F -->|Failed, slow or sampled| G[Store all spans]
@@ -34,7 +34,7 @@ flowchart TD
 | Admin | Manages an organization: its people, projects, API keys, alert rules, issues and AI key |
 | Member | Anyone in the organization who only needs to look. Reads the data of every project, and changes nothing |
 | Invitee | Someone with an invitation link, with or without an account |
-| App with adapter | Sends traces with the API key of a project |
+| App with adapter | Sends traces, logs and metrics with the API key of a project |
 | CI/CD | Reports deploys with their commit and author |
 | AI provider | Gets evidence and returns an explanation. Used only by organizations that connected one. It can be a model the team runs itself |
 
@@ -54,7 +54,7 @@ flowchart LR
   UC2([UC2 Invite members])
   UC3([UC3 Create a project and API keys])
   UC4([UC4 Connect an app])
-  UC5([UC5 Send traces])
+  UC5([UC5 Send traces, logs and metrics])
   UC6([UC6 See the overview and requests])
   UC7([UC7 Open a trace waterfall])
   UC8([UC8 Compare before and after a deploy])
@@ -68,6 +68,8 @@ flowchart LR
   UC16([UC16 Set up email])
   UC17([UC17 Connect an AI key])
   UC18([UC18 Manage owners or delete the organization])
+  UC19([UC19 Search logs])
+  UC20([UC20 Follow a metric])
   Operator --> UC1
   Operator --> UC16
   Owner --> UC18
@@ -83,6 +85,8 @@ flowchart LR
   Member --> UC7
   Member --> UC8
   Member --> UC14
+  Member --> UC19
+  Member --> UC20
   Invitee --> UC15
   App --> UC5
   CI --> UC13
@@ -98,7 +102,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC2 | Invite members | Admin of the organization, and the email address of the person has been added | A link for that address. It works once, for 7 days, without setting up email |
 | UC3 | Create a project and API keys | Admin of the organization | A project and a key that is shown once. The database only stores its hash |
 | UC4 | Connect an app | An API key | The page changes by itself when the first trace arrives |
-| UC5 | Send traces | An API key that has not been revoked | The trace is stored and counted as a request |
+| UC5 | Send traces, logs and metrics | An API key that has not been revoked | The trace is counted as a request, and every log and metric is stored |
 | UC6 | See the overview and requests | Data in the chosen time range | Traffic, latency and failure rate of all requests, not just the sampled ones. A range that ends now updates by itself until it is paused |
 | UC7 | Open a trace waterfall | The full trace was kept | Time per framework layer, across services |
 | UC8 | Compare before and after a deploy | Enough requests on both sides | Which routes got worse, and which layer is the cause |
@@ -112,6 +116,8 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC16 | Set up email | Operator, with an account at an email service or an SMTP server | Every organization can send alerts by email. The key or password is encrypted |
 | UC17 | Connect an AI key | Admin of the organization | A real call was made before saving. Only this organization uses the key, which is encrypted and never shown again |
 | UC18 | Manage owners or delete the organization | Owner of the organization | Someone gains or loses the owner role, and one owner always remains. Or the organization is gone with all of its projects |
+| UC19 | Search logs | Logs in the chosen time range | Every line with a text or a level, whatever sampling kept. A line written during a request leads to the step that wrote it |
+| UC20 | Follow a metric | Metrics in the chosen time range | Memory, processor use and the numbers an app counts itself, over time next to the deploys, split by service, process or attribute |
 
 ## Status of an issue
 

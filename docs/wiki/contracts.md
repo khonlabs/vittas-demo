@@ -5,7 +5,8 @@ The parts can be built at the same time because they only talk through the contr
 | Contract | Where | Written by | Read by |
 | --- | --- | --- | --- |
 | `fw.*` attributes and layers | `packages/semantics` | SDK and adapters | `ingest` |
-| OTLP/HTTP with the `x-vitthas-key` header | `apps/ingest/src/app.ts` | SDK, simulator, any app | `ingest` |
+| OTLP/HTTP with the `x-vitthas-key` header: `/v1/traces`, `/v1/logs`, `/v1/metrics` | `apps/ingest/src/app.ts` | SDK, simulator, any app | `ingest` |
+| Levels of logs, and the metrics that every process reports | `packages/semantics/src/log-levels.ts`, `metrics.ts` | SDK, simulator | `ingest`, `web` |
 | SDK packages at `GET /sdk/<file>` | `packages/semantics/src/sdk.ts` | `scripts/pack-sdk.ts` when `ingest` is built, and older versions from `packages/sdk/published` | The connect page, the user's app |
 | `POST /v1/deploys` | `ReportDeployInputSchema` in `packages/contracts` | The user's CI | `ingest` |
 | Telemetry tables | `packages/clickhouse/migrations` | `ingest` only | `web`, `worker` |

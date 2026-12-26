@@ -84,6 +84,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Only the code for the browser is compiled. The server renders each page once, so there is nothing to reuse
 - The JavaScript grew from 487 to 551 KB compressed, over all pages. Moving through a trace of 1,000 steps with the arrow keys went from 90 to 72 ms for each key
 - It skips every component that uses `useVirtualizer` or `useWindowVirtualizer` from TanStack Virtual, because their result changes without React knowing. The timeline is the only long list and all its rows have the same height, so it uses our own `useVisibleRows`. If a list with rows of different heights comes along, TanStack Virtual is worth the exception
+- It skips a component that takes a value out of an object by a computed key while destructuring, as in `const { [name]: value } = values`, and says `Expected value kind to be initialized`. Read `values[name]` instead
 - TanStack Table 9 and TanStack Form compile. Table 8 did not
 
 ## TanStack Table 9
@@ -124,6 +125,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `orderBy` only takes the name of a column. To sort by an expression, select it with `rawAs` under a name and sort by that name
 - Times in a query have to go through `instant(ms)`, or the type doesn't match `DateTime64`
 - Nested SQL is written with `compiled` and `param` from `packages/clickhouse`. hypequery's `rawQuery` is deprecated
+- `param` only works in the template of `compiled` itself, not in SQL that was put together as text before
+- `mapSubtract` and reading a map by its key refuse decimal keys, so the bounds of histogram buckets are text
 - ClickHouse 26 turns `async_insert` on by default. We batch ourselves, so the write command turns it off
 - A table with `non_replicated_deduplication_window` drops batches with the same content when no token is sent, so our `insert` always creates one
 - Text cut in the middle of an emoji becomes JSON that ClickHouse rejects, together with the whole batch. `input_format_json_throw_on_bad_escape_sequence: 0` fixes it
@@ -171,6 +174,11 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `Date.now()` in SDK 3 only has 1 ms precision, so short steps sort wrongly. We set the start time ourselves in `packages/sdk/src/clock.ts`
 - `recordException` uses `error.code` as `exception.type` when there is one, so a PostgreSQL error has the type `23505` and not `DatabaseError`
 - A function that does `return promise` without `await` is missing from V8 stacks
+- A metric made before the app has set up its `MeterProvider` does nothing for as long as the app runs. Traces and logs don't have this problem. `counter()` and the others in `packages/sdk` wait for the start
+- A logger without a name is sent as `unknown`
+- On Bun, `performance.eventLoopUtilization()` is always 0. `monitorEventLoopDelay` works on both
+- pino reports its lines on the channel `tracing:pino_asJson:end` since 9.10. Older versions can only be read by replacing their stream
+- The console transport of winston writes to the terminal without `console`, so its lines are only sent with `@opentelemetry/winston-transport`
 - Express 5 calls the `listen` callback with an error when the port is taken. It doesn't throw
 
 ## TypeScript 7 and tsdown

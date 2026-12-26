@@ -19,7 +19,7 @@ await postgres.close()
 const clickhouse = connectClickHouse(clickHouseOptions(env))
 const applied = await migrateClickHouse(clickhouse.client, join(PACKAGES, 'clickhouse/migrations'), {
   days: env.RETENTION_DAYS,
-  metricDays: env.METRIC_RETENTION_DAYS,
+  statsDays: env.STATS_RETENTION_DAYS,
 })
 await clickhouse.close()
 

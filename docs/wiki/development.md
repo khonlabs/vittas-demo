@@ -8,7 +8,7 @@ bun run dev     # http://localhost:3000, and the OTLP receiver on port 4318
 bun run seed    # in another terminal, after creating the first account: 3 sample systems in the first organization
 ```
 
-`bun run seed --live` keeps sending data, for pages that need to show data coming in. The simulated data has problems on purpose, such as an N+1 after a deploy and a new error. See `packages/simulator/src/scenarios`.
+`bun run seed --live` keeps sending data, for pages that need to show data coming in. The simulated data has problems on purpose, such as an N+1 after a deploy and a new error, with the logs and metrics that such an app would send. See `packages/simulator/src/scenarios`.
 
 `bun run infra` also starts a Redis, only for the tests of the SDK with BullMQ. Vitthas itself does not use it.
 

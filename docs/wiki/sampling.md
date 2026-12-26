@@ -15,6 +15,7 @@ Checked in order. The first match is saved as the reason in `sample_reason`.
 - Set per project on the Connect page, and in effect within 30 seconds. The page shows what the values being tried would have done over the last 24 hours
 - The logic is in `decideSampling`, while the 24 hour preview is computed in ClickHouse. A change in one needs the same change in the other. An integration test compares them for every trace
 - Traces that aren't kept still have all their rows in `requests` and `exceptions`
+- [Logs and metrics](logs-and-metrics.md) are never sampled. They share the memory ceiling below
 
 ## Resilience
 

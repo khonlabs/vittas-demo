@@ -93,6 +93,31 @@ sequenceDiagram
   end
 ```
 
+Logs and metrics are written without waiting, because each line and each point is complete on its own.
+
+```mermaid
+sequenceDiagram
+  participant App as App code
+  participant SDK as SDK in the app
+  participant API as OTLP receiver
+  participant Writer as BatchWriter
+  participant CH as ClickHouse
+  participant Web as web
+  actor Dev as Developer
+  App->>SDK: console.error during a request
+  SDK->>SDK: hide secrets, add the trace and the step
+  SDK->>API: POST /v1/logs, every second
+  SDK->>API: POST /v1/metrics, every 30 seconds
+  API->>Writer: one row per line and per point
+  API-->>SDK: 200
+  Writer->>CH: INSERT the whole batch with the same token
+  Dev->>Web: open a log
+  Web->>CH: find it by time, level and text
+  Dev->>Web: open the request that wrote it
+  Web->>CH: read the trace and all of its logs
+  Web-->>Dev: the timeline, at the step that wrote the log
+```
+
 ## Grouping errors and reopening them when they happen again
 
 ```mermaid

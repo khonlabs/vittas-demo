@@ -17,7 +17,7 @@ Answers objective 4: how much the SDK slows an app down, and whether users find 
 - Every round measures every variant in random order and compares inside the round. The 95% confidence intervals come from the paired differences.
 - Both SDKs send only traces, as compressed OTLP JSON, so the difference comes from how they collect.
 
-The numbers are from SDK 0.3.0. Median response time at normal load, in milliseconds. The brackets hold the 95% confidence interval of the difference. No request failed in six rounds.
+The numbers are from SDK 0.3.0, which sent only traces. The runners turn logs and metrics off for newer versions, so the numbers stay comparable. Median response time at normal load, in milliseconds. The brackets hold the 95% confidence interval of the difference. No request failed in six rounds.
 
 | App | Work | No SDK | OpenTelemetry adds | Vitthas adds |
 | --- | --- | --- | --- | --- |

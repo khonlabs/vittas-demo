@@ -40,9 +40,14 @@ export function LineChart({
   const [hover, setHover] = useState<number | null>(null)
   const slots = lines[0]?.values.length ?? 0
   const to = from + bucketMs * slots
-  const max = niceMax(Math.max(...lines.flatMap(({ values }) => values.map((v) => v ?? 0))))
+  const shown = lines.flatMap(({ values }) => values.map((v) => v ?? 0))
+  const highest = Math.max(0, ...shown)
+  const lowest = Math.min(0, ...shown)
+  const max = highest > 0 || lowest === 0 ? niceMax(highest) : 0
+  const min = lowest < 0 ? -niceMax(-lowest) : 0
+  const ticks = [min, min < 0 && max > 0 ? 0 : (min + max) / 2, max]
   const x = linear([from, to], PAD.left, width - PAD.right)
-  const y = linear([0, max], height - PAD.bottom, PAD.top)
+  const y = linear([min, max], height - PAD.bottom, PAD.top)
   /** A value stands for a whole period, so its point is in the middle. */
   const at = (slot: number) => x.at(from + (slot + 0.5) * bucketMs)
   const hovered = hover !== null && hover < slots ? hover : undefined
@@ -66,7 +71,7 @@ export function LineChart({
         aria-label={label}
         className="absolute inset-0 text-xs tabular-nums"
       >
-        {[0, max / 2, max].map((v) => (
+        {ticks.map((v) => (
           <g key={v}>
             <line
               x1={PAD.left}

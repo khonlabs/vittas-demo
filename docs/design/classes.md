@@ -64,6 +64,19 @@ classDiagram
     +StackFrame[] stack
     +string fingerprint
   }
+  class Log {
+    +LogLevel level
+    +string message
+    +string traceId
+    +string spanId
+  }
+  class MetricPoint {
+    +string metric
+    +MetricKind kind
+    +string unit
+    +float value
+    +string instance
+  }
   class Deployment {
     +string service
     +string version
@@ -110,6 +123,9 @@ classDiagram
   Project "1" o-- "*" RequestSummary
   RequestSummary "1" o-- "*" Span
   RequestSummary "1" o-- "*" ExceptionRecord
+  RequestSummary "0..1" o-- "*" Log
+  Project "1" o-- "*" Log
+  Project "1" o-- "*" MetricPoint
   Issue "*" --> "0..1" Deployment : suspect
   Issue "1" *-- "*" Explanation
   AlertRule "1" *-- "*" AlertIncident

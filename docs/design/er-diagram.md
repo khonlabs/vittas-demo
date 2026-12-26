@@ -228,7 +228,7 @@ Rules the diagram cannot show
 
 ## ClickHouse
 
-ClickHouse has no foreign keys, so the lines are logical relations. The `ORDER BY` of every table starts with `project_id`. `requests`, `spans` and `exceptions` are partitioned by day, and `request_stats_1m` by week.
+ClickHouse has no foreign keys, so the lines are logical relations. The `ORDER BY` of every table starts with `project_id`. `requests`, `spans`, `exceptions`, `logs` and `metric_points` are partitioned by day, and `request_stats_1m` by week.
 
 ```mermaid
 erDiagram
@@ -326,8 +326,42 @@ erDiagram
     DateTime64 first_seen
     DateTime64 last_seen
   }
+  logs {
+    UUID project_id
+    DateTime64 time
+    Enum8 level
+    String service
+    String service_version
+    String environment
+    String logger
+    String trace_id
+    String span_id
+    String message
+    Map attributes
+  }
+  metric_points {
+    UUID project_id
+    String metric
+    String description
+    String unit
+    Enum8 kind
+    Bool cumulative
+    String service
+    String service_version
+    String environment
+    String instance
+    Map attributes
+    UInt64 series
+    DateTime64 start_time
+    DateTime64 time
+    Float64 value
+    UInt64 count
+    Float64 sum
+    Map buckets
+  }
   requests ||--o{ spans : trace_id
   requests ||--o{ exceptions : trace_id
+  requests |o--o{ logs : trace_id
   exceptions }o--|| error_groups : rolls_up
   requests }o--|| request_stats_1m : rolls_up
   requests }o--|| service_versions : rolls_up
@@ -338,8 +372,12 @@ erDiagram
 | `requests` | One entry span: a request or a job that one service received | For every request | `project_id, start_time` | 30 days |
 | `spans` | One span | Only for traces chosen to be kept | `project_id, trace_id, start_time` | 30 days |
 | `exceptions` | One error | Every time | `project_id, fingerprint, time` | 30 days |
+| `logs` | One line that an app wrote to its log | Every time, also when its trace is not kept | `project_id, time` | 30 days |
+| `metric_points` | One value that a process reported for a metric | Every time | `project_id, metric, series, time` | 30 days |
 | `error_groups` | One group of errors, with the details of the first and the latest one | Materialized view of `exceptions` | `project_id, fingerprint` | 90 days after the latest one |
 | `request_stats_1m` | One minute of one route in one version | Materialized view of `requests` | `project_id, route_id, minute` | 90 days |
 | `service_versions` | One version of a service | Materialized view of `requests` | `project_id, service, environment, service_version` | Never deleted |
 
 `layers` is the time of everything under the request, including the services it calls. `service_layers` only counts work inside its own service. Time is in milliseconds everywhere, from the database to the screen.
+
+A log written outside a request has an empty `trace_id`. `series` stands for whatever counts on its own: one process with one set of attributes since it started. `cumulative` says that `value` or `buckets` is a total since `start_time`, so a query takes off the point before. See [ADR 0030](../wiki/decisions/0030-keep-every-log-and-metric.md).

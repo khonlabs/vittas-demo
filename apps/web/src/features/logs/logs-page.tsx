@@ -14,7 +14,7 @@ import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Button } from '~/components/ui/button'
 import { count, dateTimeSec, span } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { useProject, useScope } from '~/lib/scope'
+import { useCanEdit, useProject, useScope } from '~/lib/scope'
 import type { LogsSearch } from '~/lib/search'
 
 const pageRoute = getRouteApi('/_app/logs')
@@ -44,6 +44,7 @@ const RequestLink = ({ traceId, spanId }: Log) =>
 
 export function LogsPage() {
   const scope = useScope()
+  const canEdit = useCanEdit()
   const { services } = useProject()
   const search = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
@@ -145,10 +146,9 @@ export function LogsPage() {
         <EmptyState
           icon={ScrollText}
           title="No logs in this period"
-          action={<TextLink to="/connect">See how to connect an app</TextLink>}
+          action={canEdit && <TextLink to="/connect">See how to connect an app</TextLink>}
         >
-          Try a longer time range. An app that never sent a log may use an older SDK, so install the one on
-          the Connect page.
+          Try a longer time range. Apps send their logs with version 0.5.0 of the SDK or a newer one.
         </EmptyState>
       )}
       <Pages {...data} onChange={(page) => update({ from, to, page })} />

@@ -10,8 +10,8 @@ The pages grew out of the earlier demo and keep the patterns that passed its UX 
 - `apps/web/src/lib/queries.ts`: every TanStack Query query. Keys are `[kind, project slug or organization ID, ...]`
 - React Compiler memoizes every component and hook, so don't write `useMemo`, `useCallback` or `memo`. It must not see the clock: show how long ago something happened with `<Ago>`, never with `Date.now()` in a component. See the [stack notes](stack-notes.md#react-compiler)
 - Forms use `useAppForm` with the same schema as the API, and first complain on submit
-- Tables use `useAppTable` and show themselves with `DataTable`, both in `components/data-table.tsx`. Columns are defined once, outside the component. `sortingInUrl` keeps the sorting in the URL. When the server has more rows than the page, set `manualSorting` and let the server sort, as in `TraceTable`. Lists whose rows are mostly text stay a `List`
-- Charts are our own SVG and canvas in `components/charts`. They draw tens of thousands of dots without loading another library, so we don't use ECharts
+- Tables use `useAppTable` and show themselves with `DataTable`, both in `components/data-table.tsx`. Columns are defined once, outside the component. `sortingInUrl` keeps the sorting in the URL. When the server has more rows than the page, set `manualSorting` and let the server sort, as in `TraceTable`. Lists whose rows are mostly text stay a `List`, and logs are always a `LogList`, on their own page and in a trace
+- Charts are our own SVG and canvas in `components/charts`. They draw tens of thousands of dots without loading another library, so we don't use ECharts. `CountChart` is for things that are counted per period, `LineChart` for values over time. Both have zero on their axis, and a period without data is a gap in a `LineChart`, not a zero
 - The timeline of a trace with more than 200 rows only renders the rows near the screen, with `useVisibleRows`. The selected row is always rendered, so the keyboard and screen readers never lose it. The search of the browser only finds rendered rows
 - The timeline of a trace is as long as its last step, because a job from a queue can run long after the request. The share of a step is still a share of the request, or of the job it ran in
 - The zoom of the timeline is two CSS variables on the tree, `--from` and `--span`, so zooming renders no row again
@@ -48,7 +48,7 @@ The layout follows the dashboards of Railway and Vercel: one sidebar that stays,
 Black, white and gray, so the only colors are in the data. Dark is the default. Light and the system setting are in the account menu.
 
 - Every color is a token in `apps/web/src/styles.css`, for both themes. Pages and charts only use the names, so a new look is a change in one file
-- Only data has a hue. Red always means that something is broken, and three [layers](#layers) have a color of their own. Buttons, links, menus and selected things stay gray. Success and warnings differ by icon and shade. To give them a hue again, change `--good-*` and `--warn-*`
+- Only data has a hue. Red always means that something is broken, three [layers](#layers) have a color of their own, and so do the [lines](#lines) of a chart with several. Buttons, links, menus and selected things stay gray. Success and warnings differ by icon and shade. To give them a hue again, change `--good-*` and `--warn-*`
 - Text needs a contrast of 4.5 on its own background, and the borders of fields need 3
 - Nothing has a shadow. Menus, tooltips and panels have a clearer border (`--input`) than cards, and dialogs dim the page behind them (`--overlay`)
 - The components are the Lyra style of shadcn/ui (`base-lyra` in `components.json`), and everything is square: no round corners, no dots that are circles, and lines on the map turn at right angles. The theme has no radius and no shadow, so `rounded-lg` and `shadow-md` do nothing. Leave out `rounded-full` and `rounded-[...]`, which still work. Lyra keeps its switch round, ours is square
@@ -64,6 +64,10 @@ The README shows three pages in `docs/images`. Take them again when these pages 
 ### Layers
 
 `apps/web/src/lib/layers.ts` gives each layer a fill and an icon. The work of the app itself has a hue: blue for handlers, amber for providers and teal for the database. The layers around it are gray, and stripes or dots tell those apart. The three hues were checked for color blindness in both themes, so check them again before you change one. Bars are never the only way to read a layer: names and times are next to them or in the tooltip. In the timeline, a step that enters a service shows the name of the service in place of its layer, a hollow bar waits for the steps inside it, a filled bar is a step's own work, and a red outline is where an error was thrown.
+
+### Lines
+
+A chart with one line draws it in the color of text. With several, up to 5, each gets one of `--line-1` to `--line-5`, by the order of the names and not of the values, so a line keeps its color when another one overtakes it. The five were checked for color blindness next to each other in both themes, and none is red. Their names are always in the key below the chart.
 
 ## States every part needs
 
@@ -100,4 +104,7 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | evidence | proof, facts |
 | sign in, sign out | log in, log out |
 | sample data | demo data, example data |
+| log (one line), logs | log entry, record, event |
+| processor use | CPU utilization |
+| process (one running copy of a service) | instance, pod, replica |
 | Connect (the page that connects an app) | Connection, Integration |

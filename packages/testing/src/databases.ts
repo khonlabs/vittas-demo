@@ -31,7 +31,7 @@ export async function createTestDatabases() {
     migratePostgres(postgres, join(packages, 'postgres/migrations')),
     migrateClickHouse(clickhouse.client, join(packages, 'clickhouse/migrations'), {
       days: 30,
-      metricDays: 90,
+      statsDays: 90,
     }),
   ])
 

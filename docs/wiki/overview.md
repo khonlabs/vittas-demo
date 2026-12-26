@@ -1,6 +1,6 @@
 # Product overview
 
-Vitthas tells small teams without DevOps why their backend broke. It knows the steps of the framework, not just HTTP and the database. The original brief is in the [raw sources](../sources/2026-12-22-project-brief.md).
+Vitthas tells small teams without DevOps why their backend broke. It knows the steps of the framework, not just HTTP and the database, and keeps the logs and metrics of the app next to them. The original brief is in the [raw sources](../sources/2026-12-22-project-brief.md).
 
 ## Product principles
 
@@ -34,4 +34,7 @@ The status of each part is in the [plan](plan.md).
 | Layer | A shared step that every framework maps to, such as `guard`, `handler` or `db` |
 | Native name | What a framework itself calls that step, such as `beforeHandle` |
 | Self time | The time of a span that is not inside its child spans. All layers add up to the time of the request |
+| Log | One line that an app wrote with its logger. Written during a request, it knows the step that wrote it. See [Logs and metrics](logs-and-metrics.md) |
+| Metric | A number that an app reports again and again. A counter only adds up, a gauge goes up and down, and a histogram holds the spread of many measurements |
+| Process | One running copy of a service. Each one has its own memory and counts on its own |
 | Issue | Something wrong that Vitthas found, with evidence. Covers grouped errors and performance problems |

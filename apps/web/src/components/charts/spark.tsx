@@ -4,10 +4,14 @@ type SparkLineProps = { values: (number | null)[]; label: string; width?: number
 
 /** A small trend line for tables. */
 export function SparkLine({ values, label, width = 96, height = 28 }: SparkLineProps) {
+  const shown = values.map((v) => v ?? 0)
+  const lowest = Math.min(0, ...shown)
   // Not at least 1, because a share is always less. All zeros make a flat line at the bottom.
-  const max = Math.max(...values.map((v) => v ?? 0)) || 1
+  const spread = Math.max(0, ...shown) - lowest || 1
   const points = values.map((v, i): [number, number] | null =>
-    v === null ? null : [3 + (i * (width - 8)) / (values.length - 1), height - 4 - (v / max) * (height - 8)],
+    v === null
+      ? null
+      : [3 + (i * (width - 8)) / (values.length - 1), height - 4 - ((v - lowest) / spread) * (height - 8)],
   )
   const last = points.findLast((p) => p !== null)
   return (

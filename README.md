@@ -1,10 +1,11 @@
 # Vitthas
 
-Find out why your backend broke. Vitthas receives OpenTelemetry traces and shows which step of your framework took the time, which errors keep coming back, and which deploy made things worse. You host it yourself, so your data stays on your machine.
+Find out why your backend broke. Vitthas receives traces, logs and metrics over OpenTelemetry and shows which step of your framework took the time, which errors keep coming back, and which deploy made things worse. You host it yourself, so your data stays on your machine.
 
 ![The overview says that POST /orders fails 16% of requests and GET /orders is 5.4 times slower since the last deploy. Below it, a map shows which service calls which and where the issues are](docs/images/overview.png)
 
 - **Every step has a name from your code**: middleware, guards, pipes, handlers, services, queries and calls to other services
+- **Logs are next to the request that wrote them**, and searchable on their own. Metrics show memory, processor use and any number that your app counts
 - **Problems are found for you** and tied to the deploy that started them: new errors, slower routes, repeated queries
 - **Alerts** go to Slack, Discord, Google Chat, your own webhook or email
 - **AI can explain an issue** if you connect a provider or your own model. Every claim links to its evidence
@@ -63,7 +64,7 @@ Do not edit `docker-compose.yml`, because an update replaces it. AI, email, aler
 
 ## Use your own domain with HTTPS
 
-Point two domain names at your server: one for the web app, and one that your apps send traces to. Here they are `vitthas.example.com` and `ingest.example.com`.
+Point two domain names at your server: one for the web app, and one that your apps send their data to. Here they are `vitthas.example.com` and `ingest.example.com`.
 
 ### On a server of your own
 
@@ -124,7 +125,7 @@ The panel already has a proxy, so you only tell it where to send each domain.
 
 4. Deploy, then open your domain and create your account right away.
 
-The web app also listens on port 4319 of the server, and the trace receiver on 4318. To make the domains the only way in, delete the two `ports:` lines before you deploy. To update, paste the file of the new release over the old one.
+The web app also listens on port 4319 of the server, and the receiver on 4318. To make the domains the only way in, delete the two `ports:` lines before you deploy. To update, paste the file of the new release over the old one.
 
 If the panel deploys from this repository instead of a pasted file, it runs the image tagged `latest`, and a new deploy does not download it again by itself. In Dokploy, turn on **Pull latest images on deploy** in the settings of the service.
 
@@ -137,7 +138,7 @@ curl -fLO https://github.com/khonlabs/vitthas-demo/releases/latest/download/dock
 docker compose up -d
 ```
 
-Apps that send traces need no change, and keep the SDK version they have. To move an app to a newer SDK, run the install command on the **Connect** page again.
+Apps that are connected need no change, and keep the SDK version they have. To move an app to a newer SDK, run the install command on the **Connect** page again.
 
 [Releases](https://github.com/khonlabs/vitthas-demo/releases) lists what changed. An update cannot be undone, so make a backup first if you may want to go back.
 
@@ -150,7 +151,7 @@ docker compose exec -T postgres pg_dump -U vitthas vitthas > vitthas.sql
 docker compose exec -T web cat /data/secret > vitthas.secret
 ```
 
-`vitthas.sql` has your accounts, projects, issues and settings. `vitthas.secret` unlocks the passwords and API keys inside it, so keep both and keep them private. Traces are not in the backup, because they expire anyway.
+`vitthas.sql` has your accounts, projects, issues and settings. `vitthas.secret` unlocks the passwords and API keys inside it, so keep both and keep them private. Traces, logs and metrics are not in the backup, because they expire anyway.
 
 To restore, put both files in an empty folder on the new machine and run this there.
 
@@ -176,6 +177,7 @@ Start with `docker compose ps -a`. Every service must be up, except `migrate`, w
 | The image cannot be pulled | The network must reach both `ghcr.io` and `docker.io` |
 | `clickhouse` keeps restarting | Its processor must support [x86-64-v3 or ARMv8.2](https://hub.docker.com/_/clickhouse). Most computers since 2015 do, but a Raspberry Pi 4 does not. In a virtual machine, set the CPU type to `host` |
 | The app runs but no trace arrives | Copy the address and key from the **Connect** page again. A 401 means that the key is wrong or revoked |
+| Traces arrive, but no logs or metrics | The app needs version 0.5.0 of the SDK or newer. Run the install command on the **Connect** page again |
 | Signing in fails behind a proxy | `PUBLIC_URL` must be exactly the address in your browser, with `https://` |
 | You forgot your password | Run `docker compose exec web bun apps/web/dist/reset-password.js you@example.com` and open the link it prints |
 

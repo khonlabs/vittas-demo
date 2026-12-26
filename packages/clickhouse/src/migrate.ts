@@ -2,17 +2,17 @@ import { readdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { ClickHouseClient } from '@clickhouse/client'
 
-/** `days` is how long detailed data is kept. `metricDays` is for numbers over time, which are much smaller. */
-type Retention = { days: number; metricDays: number }
+/** `days` is how long detailed data is kept. `statsDays` is for numbers over time, which are much smaller. */
+type Retention = { days: number; statsDays: number }
 
 const TTL = {
   requests: ['start_time', 'days'],
   spans: ['start_time', 'days'],
   exceptions: ['time', 'days'],
-  request_stats_1m: ['minute', 'metricDays'],
-  error_groups: ['latest.time', 'metricDays'],
+  request_stats_1m: ['minute', 'statsDays'],
+  error_groups: ['latest.time', 'statsDays'],
   logs: ['time', 'days'],
-  metric_points: ['time', 'metricDays'],
+  metric_points: ['time', 'statsDays'],
 } as const
 
 /** Splits statements at a ; at the end of a line and drops comments */

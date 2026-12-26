@@ -8,6 +8,7 @@
 | One-command install, first account, projects, API keys, waiting for the first trace | Done |
 | Install from one downloaded file, image for Intel and ARM, release workflow | Done, 0.1.0 is published. See the [README](../../README.md) and [Operate](operations.md) |
 | Receive OTLP, assemble traces, self time, fingerprints, write to ClickHouse | Done |
+| Receive [logs and metrics](logs-and-metrics.md), send them from the SDK, logs and metrics pages, logs in their trace | Done |
 | A. [Tail-based sampling and receiver resilience](sampling.md) | Done |
 | Overview (request count, latency, errors), requests, trace waterfall | Done |
 | Service map with a panel for each service, layout after Railway and Vercel | Done, see [Screens and writing](ui.md#layout) |
