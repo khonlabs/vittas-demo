@@ -2,6 +2,7 @@ import type { Project } from '@vitthas/contracts'
 import {
   BellRing,
   Bug,
+  ChartLine,
   CircleAlert,
   LayoutDashboard,
   LayoutGrid,
@@ -10,6 +11,7 @@ import {
   PlugZap,
   Rocket,
   Route as RouteIcon,
+  ScrollText,
   Settings,
 } from 'lucide-react'
 
@@ -18,6 +20,8 @@ type NavTarget =
   | '/projects'
   | '/issues'
   | '/requests'
+  | '/logs'
+  | '/metrics'
   | '/routes'
   | '/errors'
   | '/deploys'
@@ -40,6 +44,8 @@ const PROJECT_NAV: NavItem[] = [
   { to: '/', label: 'Overview', Icon: LayoutDashboard, pinned: true },
   { to: '/issues', label: 'Issues', Icon: CircleAlert, pinned: true },
   { to: '/requests', label: 'Requests', Icon: ListTree, pinned: true },
+  { to: '/logs', label: 'Logs', Icon: ScrollText },
+  { to: '/metrics', label: 'Metrics', Icon: ChartLine },
   { to: '/routes', label: 'Routes', Icon: RouteIcon },
   { to: '/errors', label: 'Errors', Icon: Bug },
   { to: '/deploys', label: 'Deploys', Icon: Rocket },

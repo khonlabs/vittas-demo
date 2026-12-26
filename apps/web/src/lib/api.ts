@@ -13,6 +13,7 @@ import type {
   HealthCheckSettings,
   InviteInput,
   IssueStatus,
+  LogFilter,
   OrganizationInput,
   OrganizationRole,
   ProfileInput,
@@ -28,7 +29,7 @@ import type {
 import { app } from '~/server'
 import type { App } from '~/server/app'
 import { ApiError } from './api-error'
-import type { RequestsSearch, Scope } from './search'
+import type { LogsSearch, RequestsSearch, Scope } from './search'
 
 /*
  * The only place where the UI talks to data. Rendering on the server calls the app in memory, the browser goes over HTTP.
@@ -155,6 +156,25 @@ export const api = {
   route: (project: string, route: string, range: Range) =>
     read(client().projects({ project }).routes({ route }).get({ query: { range } })),
   trace: (project: string, trace: string) => read(client().projects({ project }).traces({ trace }).get()),
+  traceLogs: (project: string, trace: string) =>
+    read(client().projects({ project }).traces({ trace }).logs.get()),
+
+  logs: (scope: Scope, search: LogsSearch) => {
+    const { project, query } = scoped(scope)
+    return read(project.logs.get({ query: { ...query, ...search } }))
+  },
+  logVolume: (scope: Scope, filter: LogFilter) => {
+    const { project, query } = scoped(scope)
+    return read(project['log-volume'].get({ query: { ...query, ...filter } }))
+  },
+  metrics: (scope: Scope) => {
+    const { project, query } = scoped(scope)
+    return read(project.metrics.get({ query }))
+  },
+  metric: (scope: Scope, metric: string, by?: string) => {
+    const { project, query } = scoped(scope)
+    return read(project.metrics({ metric }).get({ query: { ...query, by } }))
+  },
 
   errors: (project: string, service: string) =>
     read(client().projects({ project }).errors.get(serviceQuery(service))),

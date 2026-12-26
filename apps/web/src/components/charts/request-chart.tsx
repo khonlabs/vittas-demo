@@ -10,6 +10,7 @@ import { int, ms, time } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { scopeSearch } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
+import { Key } from './key'
 import { type Region, RequestCloud } from './request-cloud'
 
 type RequestChartProps = {
@@ -46,8 +47,10 @@ export function RequestChart({
         <div className="min-w-0">
           <h2 className="text-base leading-snug font-semibold">{title}</h2>
           <p className="text-xs text-muted-foreground">
-            Each dot is one request.
-            <Key color="var(--critical)">Failed</Key>
+            Each dot is one request.{' '}
+            <span className="ml-2">
+              <Key color="var(--critical)">Failed</Key>
+            </span>
             <span className="ml-3 max-sm:hidden pointer-coarse:hidden">
               Click a dot to open its trace, or drag to select the requests in an area.
             </span>
@@ -84,13 +87,6 @@ export function RequestChart({
     </section>
   )
 }
-
-const Key = ({ color, children }: { color: string; children: ReactNode }) => (
-  <span className="ml-3 inline-flex items-center gap-1.5">
-    <span aria-hidden className="size-2" style={{ background: color }} />
-    {children}
-  </span>
-)
 
 type BucketTableProps = {
   buckets: Bucket[]

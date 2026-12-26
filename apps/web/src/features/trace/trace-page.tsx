@@ -1,5 +1,5 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
-import { useParams } from '@tanstack/react-router'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { getRouteApi } from '@tanstack/react-router'
 import type { Layer, TraceDetail, TraceSummary } from '@vitthas/contracts'
 import { ListTree } from 'lucide-react'
 import { useState } from 'react'
@@ -28,15 +28,18 @@ import { useUi } from '~/stores/ui'
 import { Findings } from './findings'
 import { LayerBreakdown } from './layer-breakdown'
 import { StepDetail } from './span-detail'
+import { TraceLogs } from './trace-logs'
 import { Waterfall } from './waterfall'
 import { spanOf } from './waterfall-row'
+
+const pageRoute = getRouteApi('/_app/traces/$traceId')
 
 /** Only mention being slower than the median beyond this. */
 const SLOW_RATIO = 1.5
 
 export function TracePage() {
   const { project } = useScope()
-  const { traceId } = useParams({ from: '/_app/traces/$traceId' })
+  const { traceId } = pageRoute.useParams()
   const { data } = useSuspenseQuery(queries.trace(project, traceId))
   return (
     <>
@@ -90,6 +93,7 @@ const SummaryOnly = ({ trace }: { trace: TraceSummary }) => (
     >
       Its steps were not kept by your sampling settings, or they have expired.
     </EmptyState>
+    <TraceLogs trace={trace} />
   </>
 )
 
@@ -105,8 +109,9 @@ function TraceExplorer({ data }: { data: TraceDetail }) {
   const ratio = trace.duration / routeP50
   // N+1 and errors explain more, so only look for a bottleneck when there is neither
   const bottleneck = thrower || nPlusOne || ratio < SLOW_RATIO ? null : findBottleneck(spans)
+  const { step } = pageRoute.useSearch()
   const [selectedKey, setSelectedKey] = useState(
-    thrower?.id ?? nPlusOne?.key ?? bottleneck?.id ?? spans[0].id,
+    step ?? thrower?.id ?? nPlusOne?.key ?? bottleneck?.id ?? spans[0].id,
   )
   const selected = closestRow(selectedKey, allRows(spans), allRows(shown))
   const total = endOf(spans)
@@ -119,6 +124,10 @@ function TraceExplorer({ data }: { data: TraceDetail }) {
     setSelectedKey(key)
     if (!wide) setDrawerOpen(true)
   }
+
+  const { project } = useScope()
+  const logs = useQuery(queries.traceLogs(project, trace.id)).data?.items ?? []
+  const detail = <StepDetail row={selected} total={total} within={within} plain={plain} logs={logs} />
 
   return (
     <>
@@ -162,16 +171,15 @@ function TraceExplorer({ data }: { data: TraceDetail }) {
           aria-label="Details of the selected step"
           className="sticky top-20 max-h-[calc(100dvh-6rem)] overflow-y-auto border bg-card max-xl:hidden"
         >
-          <StepDetail row={selected} total={total} within={within} plain={plain} />
+          {detail}
         </aside>
       </div>
+      <TraceLogs trace={trace} onShowStep={inspect} />
       {!wide && (
         <Drawer open={drawerOpen} onOpenChange={setDrawerOpen} showSwipeHandle>
           <DrawerContent>
             <DrawerTitle className="sr-only">Step details</DrawerTitle>
-            <div className="overflow-y-auto">
-              <StepDetail row={selected} total={total} within={within} plain={plain} />
-            </div>
+            <div className="overflow-y-auto">{detail}</div>
             <div className="border-t p-3">
               <DrawerClose render={<Button variant="outline" size="lg" className="w-full" />}>
                 Close

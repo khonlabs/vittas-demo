@@ -1,0 +1,52 @@
+import type { MetricDetail, MetricKind, MetricSummary } from '@vitthas/contracts'
+import { RUNTIME_METRICS } from '@vitthas/semantics'
+import { bytes, decimal, ms, percent } from './format'
+
+/** What every app measures about its own process. */
+const RUNTIME: Record<string, string> = {
+  [RUNTIME_METRICS.memory]: 'Memory',
+  [RUNTIME_METRICS.cpu]: 'Processor use',
+  [RUNTIME_METRICS.eventLoopDelay]: 'Event loop delay',
+}
+
+export const isRuntimeMetric = ({ name }: Pick<MetricSummary, 'name'>) => name in RUNTIME
+
+/** Metrics have no title, so all others go by the name they have in the code. */
+export const metricTitle = (name: string) => RUNTIME[name] ?? name
+
+/** OpenTelemetry writes units as UCUM codes, such as `By` for bytes and `s` for seconds. */
+const MS_IN: Record<string, number> = { ns: 1e-6, us: 1e-3, ms: 1, s: 1000, min: 60_000, h: 3_600_000 }
+const BYTES_IN: Record<string, number> = { By: 1, KiBy: 1024, MiBy: 1024 ** 2, kBy: 1e3, MBy: 1e6, GBy: 1e9 }
+
+/** What a number of this metric looks like to people. */
+export function metricFormat({ name, unit }: Pick<MetricDetail, 'name' | 'unit'>): (n: number) => string {
+  const inMs = MS_IN[unit]
+  if (inMs) return (n) => ms(n * inMs)
+  const inBytes = BYTES_IN[unit]
+  if (inBytes) return (n) => bytes(n * inBytes)
+  if (unit === '%') return (n) => percent(n / 100)
+  // `1` can also be a plain count. Only the name says that it is a share of something.
+  if (unit === '1' && /utilization|ratio/.test(name)) return percent
+  // `{request}` is a note about what is counted, not a unit
+  if (unit === '1' || unit === '' || unit.startsWith('{')) return decimal
+  return (n) => `${decimal(n)} ${unit}`
+}
+
+/** What the one number of a metric is. */
+export const VALUE_LABELS: Record<MetricKind, string> = {
+  gauge: 'average',
+  counter: 'total',
+  histogram: 'p95',
+}
+
+const DIMENSIONS: Record<string, string> = { none: 'Nothing', service: 'Service', instance: 'Process' }
+
+export const dimensionLabel = (dimension: string) =>
+  DIMENSIONS[dimension] ?? dimension.replace('attributes.', '')
+
+/** A line keeps its color when others grow past it, because colors go by name and not by size. */
+export function lineColors(names: string[]) {
+  if (names.length === 1) return () => 'var(--foreground)'
+  const order = names.toSorted()
+  return (name: string) => `var(--line-${order.indexOf(name) + 1})`
+}

@@ -120,12 +120,13 @@ test('a histogram shows percentiles of what was measured in the range only', asy
 
 test('the list has one number and a trend for each metric, in alphabetical order', async () => {
   const metrics = await listMetrics(db.clickhouse, project, { range: '1h' })
-  expect(metrics.map(({ name, kind, value }) => [name, kind, value])).toEqual([
-    ['email.duration', 'histogram', 91],
-    ['emails.sent', 'counter', 10],
-    ['jobs.done', 'counter', 14],
-    ['orders.created', 'counter', 14],
-    ['process.memory.usage', 'gauge', 400],
+  expect(metrics.map(({ name, service, kind, value }) => [name, service, kind, value])).toEqual([
+    ['email.duration', 'shop', 'histogram', 91],
+    ['emails.sent', 'shop', 'counter', 10],
+    ['jobs.done', 'shop', 'counter', 14],
+    ['orders.created', 'shop', 'counter', 14],
+    ['process.memory.usage', 'shop', 'gauge', 150],
+    ['process.memory.usage', 'worker', 'gauge', 900],
   ])
   expect(metrics[1]!.trend.reduce<number>((sum, value) => sum + (value ?? 0), 0)).toBe(10)
   expect(await listMetrics(db.clickhouse, crypto.randomUUID(), { range: '1h' })).toEqual([])
@@ -141,8 +142,8 @@ test('only the largest lines are shown, and it says how many were left out', asy
     })),
   )
   const detail = (await detailOf('requests.by_customer', { by: 'attributes.customer' }))!
-  expect(detail.lines.map(({ name }) => name)).toEqual(['c12', 'c11', 'c10', 'c9', 'c8', 'c7', 'c6', 'c5'])
-  expect(detail.hidden).toBe(4)
+  expect(detail.lines.map(({ name }) => name)).toEqual(['c12', 'c11', 'c10', 'c9', 'c8'])
+  expect(detail.hidden).toBe(7)
 })
 
 test('a metric keeps its description when the range is empty, an unknown one does not exist, and deploys come along', async () => {

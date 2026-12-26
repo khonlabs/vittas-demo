@@ -7,11 +7,6 @@ export type Setup = Adapter | 'standard'
 
 type Connection = { endpoint: string; apiKey?: string }
 
-/** The Vitthas SDK only sends traces anyway. Standard OpenTelemetry has to be told. */
-const TRACES_ONLY = `OTEL_METRICS_EXPORTER=none
-OTEL_LOGS_EXPORTER=none
-`
-
 const EVERY_DEPLOY = `
 # Change this with every deploy, so you can tell which version a problem started in
 OTEL_RESOURCE_ATTRIBUTES=service.version=1.0.0`
@@ -27,7 +22,7 @@ export const envFile = (setup: Setup, { endpoint, apiKey = KEY_PLACEHOLDER }: Co
   `OTEL_SERVICE_NAME=my-api
 OTEL_EXPORTER_OTLP_ENDPOINT=${endpoint}
 OTEL_EXPORTER_OTLP_HEADERS=x-vitthas-key=${apiKey}
-${setup === 'standard' ? TRACES_ONLY + EVERY_DEPLOY : OWN_VERSION}`
+${setup === 'standard' ? EVERY_DEPLOY : OWN_VERSION}`
 
 /** Sends an empty batch, so the address and key can be checked without putting fake data in the project. */
 export const testCommand = ({ endpoint, apiKey = KEY_PLACEHOLDER }: Connection) =>

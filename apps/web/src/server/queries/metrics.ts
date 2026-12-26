@@ -9,8 +9,8 @@ import { type TimeBuckets, windowOf } from './window'
  * Longer than any usual time between two exports.
  */
 const LOOKBACK_MS = 5 * 60_000
-/** Nobody can tell more lines than this apart */
-const MAX_LINES = 8
+/** There are no more colors that everybody can tell apart */
+const MAX_LINES = 5
 /** The first one stands for the metric when there is room for one number */
 const PERCENTILES = [0.95, 0.5, 0.99] as const
 
@@ -70,12 +70,14 @@ type Selection = {
   service?: string
   /** Every metric of the project when not given */
   metric?: string
-  /** What to tell lines apart by: `metric` or what `MetricQuery.by` allows */
+  /** What to tell lines apart by: `metric`, which gives every service its own line too, or what `MetricQuery.by` allows */
   by: string
   limit: number
 }
 
 const ATTRIBUTE = 'attributes.'
+/** No name of a metric or a service has this in it */
+const SEPARATOR = '\n'
 
 /**
  * Adds up what was measured in each period, for the lines with the most to show.
@@ -95,7 +97,7 @@ async function talliesOf(
       points AS (
         SELECT
           multiIf(
-            ${by} = 'metric', metric,
+            ${by} = 'metric', concat(metric, ${SEPARATOR}, service),
             ${by} = 'service', service,
             ${by} = 'instance', instance,
             startsWith(${by}, ${ATTRIBUTE}), attributes[substring(${by}, ${ATTRIBUTE.length + 1})],
@@ -187,8 +189,10 @@ const lineOf = (
   values: valuesOf(kind, rows, window, percentile),
 })
 
-/** More metrics than this come from something that puts ids in names */
+/** More than this comes from something that puts ids in names */
 const MAX_METRICS = 500
+
+const inOrder = new Intl.Collator('en').compare
 
 export async function listMetrics(
   clickhouse: ClickHouse,
@@ -198,12 +202,13 @@ export async function listMetrics(
   const window = windowOf(range)
   const rows = await talliesOf(clickhouse, projectId, { service, by: 'metric', limit: MAX_METRICS }, window)
   return linesOf(rows)
-    .map(([name, tallies]) => {
+    .map(([line, tallies]) => {
+      const [name = '', of = ''] = line.split(SEPARATOR)
       const { kind, unit, description } = tallies[0]!
       const { value, values } = lineOf(name, kind, tallies, window)
-      return { name, kind, unit, description, value, trend: values }
+      return { name, service: of, kind, unit, description, value, trend: values }
     })
-    .toSorted((a, b) => a.name.localeCompare(b.name))
+    .toSorted((a, b) => inOrder(a.name, b.name) || inOrder(a.service, b.service))
 }
 
 type Description = Pick<MetricDetail, 'kind' | 'unit' | 'description'> & {

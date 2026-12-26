@@ -19,7 +19,7 @@ export function ConnectPage() {
     <>
       <PageHeader
         title="Connect"
-        note="Any app that sends traces with OpenTelemetry can connect. All it needs is the address and an API key."
+        note="Any app that uses OpenTelemetry can connect and send its traces, logs and metrics. All it needs is the address and an API key."
       />
       {/* The new key and the values being tried out belong to one project */}
       <div key={slug} className="space-y-14">

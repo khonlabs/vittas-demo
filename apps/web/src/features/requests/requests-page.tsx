@@ -6,10 +6,11 @@ import { RequestChart } from '~/components/charts/request-chart'
 import type { Region } from '~/components/charts/request-cloud'
 import { sortingInUrl } from '~/components/data-table'
 import { PageHeader } from '~/components/page'
+import { Pages } from '~/components/pages'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { TraceTable } from '~/components/trace-table'
 import { Button } from '~/components/ui/button'
-import { count, int, ms, time } from '~/lib/format'
+import { count, ms, time } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import type { RequestsSearch } from '~/lib/search'
@@ -98,33 +99,7 @@ export function RequestsPage() {
           <TraceTable label="Requests" traces={items} sorting={sortingInUrl(search, 'time', update)} />
         </Stale>
       )}
-      {total > pageSize && (
-        <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-4 tabular-nums">
-          <span className="text-xs text-muted-foreground">
-            {int((page - 1) * pageSize + 1)}–{int(Math.min(total, page * pageSize))} of {int(total)}
-          </span>
-          <div className="flex gap-2">
-            <Button
-              variant="outline"
-              size="lg"
-              focusableWhenDisabled
-              disabled={page === 1}
-              onClick={() => update({ page: page - 1 })}
-            >
-              Previous
-            </Button>
-            <Button
-              variant="outline"
-              size="lg"
-              focusableWhenDisabled
-              disabled={page * pageSize >= total}
-              onClick={() => update({ page: page + 1 })}
-            >
-              Next
-            </Button>
-          </div>
-        </nav>
-      )}
+      <Pages total={total} page={page} pageSize={pageSize} onChange={(next) => update({ page: next })} />
     </>
   )
 }

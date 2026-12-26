@@ -6,6 +6,7 @@ import { CircleCheck, Moon, Rocket } from 'lucide-react'
 import { type ReactNode, useRef, useState } from 'react'
 import { Ago } from '~/components/ago'
 import { RouteName } from '~/components/badges'
+import { SparkLine } from '~/components/charts/spark'
 import { IssueList } from '~/components/issue-list'
 import { LayerBar, LayerTag } from '~/components/layers'
 import { List, Section, TextLink } from '~/components/page'
@@ -18,6 +19,7 @@ import { Skeleton } from '~/components/ui/skeleton'
 import { storeLabel } from '~/lib/data-stores'
 import { count, ms, percent } from '~/lib/format'
 import { presentLayers, totalOf } from '~/lib/layers'
+import { isRuntimeMetric, metricFormat, metricTitle } from '~/lib/metrics'
 import { queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
@@ -73,11 +75,18 @@ export function ServicePanel({ scope, service, onClose }: ServicePanelProps) {
                 <SheetDescription>{frameworkLabel(last.framework)}</SheetDescription>
               </div>
               <Link
+                to="/logs"
+                search={{ service: last.id }}
+                className={buttonVariants({ variant: 'outline', size: 'sm' })}
+              >
+                Logs
+              </Link>
+              <Link
                 to="/requests"
                 search={{ service: last.id }}
                 className={buttonVariants({ variant: 'outline', size: 'sm' })}
               >
-                See its requests
+                Requests
               </Link>
             </div>
             <Segmented
@@ -134,6 +143,7 @@ function Summary({ scope }: { scope: Scope }) {
         <HealthChecksNote {...query.data.healthChecks} />
       </div>
       <Layers layers={own.layers} />
+      <Process scope={scope} />
       <Connections scope={scope} />
     </div>
   )
@@ -157,6 +167,38 @@ function Layers({ layers }: Pick<Overview['services'][number], 'layers'>) {
           </div>
         ))}
       </dl>
+    </Section>
+  )
+}
+
+/** A slow request can't tell that the whole process was short of something. */
+function Process({ scope }: { scope: Scope }) {
+  const { data } = useQuery({ ...queries.metrics(scope), placeholderData: undefined, throwOnError: false })
+  const measured = data?.filter(isRuntimeMetric) ?? []
+  if (measured.length === 0) return null
+  return (
+    <Section title="The process" note="The average of this period, and how it changed.">
+      <List>
+        {measured.map((metric) => (
+          <li
+            key={metric.name}
+            className="relative flex items-center gap-4 px-4 py-2.5 transition-colors hover:bg-muted"
+          >
+            <Link
+              to="/metrics/$metric"
+              params={{ metric: metric.name }}
+              search={{ service: scope.service }}
+              className="row-link flex-1"
+            >
+              {metricTitle(metric.name)}
+            </Link>
+            <SparkLine values={metric.trend} label={`${metricTitle(metric.name)} over time`} />
+            <span className="w-20 shrink-0 text-right font-medium tabular-nums">
+              {metric.value === null ? 'No data' : metricFormat(metric)(metric.value)}
+            </span>
+          </li>
+        ))}
+      </List>
     </Section>
   )
 }

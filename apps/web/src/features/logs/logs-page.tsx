@@ -1,0 +1,157 @@
+import { useQuery } from '@tanstack/react-query'
+import { getRouteApi } from '@tanstack/react-router'
+import type { Log, LogVolume } from '@vitthas/contracts'
+import type { LogLevel } from '@vitthas/semantics'
+import { ScrollText, SearchX, X } from 'lucide-react'
+import { CountChart, type Part } from '~/components/charts/count-chart'
+import { Key } from '~/components/charts/key'
+import { LogList } from '~/components/log-list'
+import { PageHeader, Panel, TextLink } from '~/components/page'
+import { Pages } from '~/components/pages'
+import { SearchInput } from '~/components/search-input'
+import { Segmented } from '~/components/segmented'
+import { EmptyState, PageSkeleton, Stale } from '~/components/states'
+import { Button } from '~/components/ui/button'
+import { count, day, time, timeSec } from '~/lib/format'
+import { queries } from '~/lib/queries'
+import { useProject, useScope } from '~/lib/scope'
+import type { LogsSearch } from '~/lib/search'
+
+const pageRoute = getRouteApi('/_app/logs')
+
+const PARTS: Part<LogVolume['buckets'][number]>[] = [
+  { label: 'Errors', color: 'var(--critical)', of: ({ errors }) => errors },
+  { label: 'Warnings', color: 'var(--foreground)', of: ({ warnings }) => warnings },
+  { label: 'The rest', color: 'var(--bar)', of: ({ count, errors, warnings }) => count - errors - warnings },
+]
+
+/** Each level also shows everything more serious. */
+const LEVELS: { value: LogLevel | 'all'; label: string }[] = [
+  { value: 'all', label: 'All' },
+  { value: 'info', label: 'Info and up' },
+  { value: 'warn', label: 'Warnings and up' },
+  { value: 'error', label: 'Errors' },
+]
+
+const when = ({ ts }: Log) => `${day(ts)} ${timeSec(ts)}`
+
+const RequestLink = ({ traceId, spanId }: Log) =>
+  traceId && (
+    <TextLink to="/traces/$traceId" params={{ traceId }} search={{ step: spanId ?? undefined }}>
+      Open the request that wrote this
+    </TextLink>
+  )
+
+export function LogsPage() {
+  const scope = useScope()
+  const { services } = useProject()
+  const search = pageRoute.useSearch()
+  const navigate = pageRoute.useNavigate()
+  const { data, isPlaceholderData } = useQuery(queries.logs(scope, search))
+  const volume = useQuery(queries.logVolume(scope, search))
+  if (!data || !volume.data) return <PageSkeleton />
+
+  // Changing a filter always starts at the first page
+  const update = (patch: LogsSearch) =>
+    navigate({
+      search: (prev) => ({ ...prev, page: undefined, ...patch }),
+      replace: true,
+      resetScroll: false,
+    })
+  const { q, level, from, to } = search
+  const selected = from !== undefined && to !== undefined ? { from, to } : undefined
+  const clear = { q: undefined, level: undefined, from: undefined, to: undefined }
+  return (
+    <>
+      <PageHeader
+        title="Logs"
+        note="What your apps wrote, with the newest first. A line written during a request leads to that request."
+      />
+      <Panel className="p-4">
+        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+          {PARTS.map(({ label, color }) => (
+            <Key key={label} color={color}>
+              {label}
+            </Key>
+          ))}
+          <span className="pointer-coarse:hidden">Click a bar to see only the logs of that time.</span>
+        </p>
+        <CountChart
+          {...volume.data}
+          label="Logs over time"
+          noun="log"
+          parts={PARTS}
+          selected={selected}
+          onSelect={update}
+          height={170}
+        />
+      </Panel>
+      <div className="mt-8 mb-4 flex flex-wrap items-center gap-2">
+        <SearchInput
+          label="Search logs"
+          placeholder="Text, value or logger"
+          className="w-full sm:w-72"
+          value={q ?? ''}
+          onChange={(next) => update({ q: next || undefined })}
+        />
+        <Segmented
+          label="Level"
+          className="max-sm:w-full max-sm:[&_button]:px-1.5!"
+          value={level ?? 'all'}
+          onChange={(next) => update({ level: next === 'all' ? undefined : next })}
+          options={LEVELS}
+        />
+      </div>
+      <div className="mb-2 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1">
+        <p aria-live="polite" className="font-medium tabular-nums">
+          {count(data.total, 'log')}
+        </p>
+        {selected && (
+          <Button
+            variant="secondary"
+            size="sm"
+            className="tabular-nums"
+            onClick={() => update({ from: undefined, to: undefined })}
+          >
+            {time(selected.from)}–{time(selected.to)}
+            <X aria-hidden />
+            <span className="sr-only">Clear the selected time</span>
+          </Button>
+        )}
+      </div>
+      {data.total > 0 ? (
+        <Stale active={isPlaceholderData}>
+          <LogList
+            logs={data.items}
+            label="Logs"
+            when={when}
+            hideService={services.length === 1 || scope.service !== 'all'}
+            actions={RequestLink}
+          />
+        </Stale>
+      ) : q || level || selected ? (
+        <EmptyState
+          icon={SearchX}
+          title="No logs match these filters"
+          action={
+            <Button variant="outline" onClick={() => update(clear)}>
+              Clear filters
+            </Button>
+          }
+        >
+          Try a longer time range or clear the filters.
+        </EmptyState>
+      ) : (
+        <EmptyState
+          icon={ScrollText}
+          title="No logs in this period"
+          action={<TextLink to="/connect">See how to connect an app</TextLink>}
+        >
+          Try a longer time range. An app that never sent a log may use an older SDK, so install the one on
+          the Connect page.
+        </EmptyState>
+      )}
+      <Pages {...data} onChange={(page) => update({ from, to, page })} />
+    </>
+  )
+}

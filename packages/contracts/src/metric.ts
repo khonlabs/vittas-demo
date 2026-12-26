@@ -12,8 +12,10 @@ export type MetricKind = z.infer<typeof MetricKindSchema>
 /** One value per period. Null when nothing was measured in that period. */
 const ValuesSchema = z.array(z.number().nullable())
 
+/** One metric of one service. The average memory of two services describes neither of them. */
 export const MetricSummarySchema = z.object({
   name: z.string(),
+  service: z.string(),
   description: z.string(),
   /** In UCUM, the way OpenTelemetry writes units, such as `By` */
   unit: z.string(),

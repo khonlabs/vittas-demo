@@ -14,6 +14,7 @@ import { Route as FocusRouteImport } from './routes/_focus'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
 import { Route as AppConnectRouteImport } from './routes/_app/connect'
+import { Route as AppLogsRouteImport } from './routes/_app/logs'
 import { Route as AppRequestsRouteImport } from './routes/_app/requests'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as FocusLoginRouteImport } from './routes/_focus/login'
@@ -25,6 +26,8 @@ import { Route as AppErrorsIndexRouteImport } from './routes/_app/errors.index'
 import { Route as AppErrorsFingerprintRouteImport } from './routes/_app/errors.$fingerprint'
 import { Route as AppIssuesIndexRouteImport } from './routes/_app/issues.index'
 import { Route as AppIssuesIssueIdRouteImport } from './routes/_app/issues.$issueId'
+import { Route as AppMetricsIndexRouteImport } from './routes/_app/metrics.index'
+import { Route as AppMetricsMetricRouteImport } from './routes/_app/metrics.$metric'
 import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects.index'
 import { Route as AppRoutesIndexRouteImport } from './routes/_app/routes.index'
 import { Route as AppRoutesRouteIdRouteImport } from './routes/_app/routes.$routeId'
@@ -63,6 +66,11 @@ const AppAlertsRoute = AppAlertsRouteImport.update({
 const AppConnectRoute = AppConnectRouteImport.update({
   id: '/connect',
   path: '/connect',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLogsRoute = AppLogsRouteImport.update({
+  id: '/logs',
+  path: '/logs',
   getParentRoute: () => AppRoute,
 } as any)
 const AppRequestsRoute = AppRequestsRouteImport.update({
@@ -118,6 +126,16 @@ const AppIssuesIndexRoute = AppIssuesIndexRouteImport.update({
 const AppIssuesIssueIdRoute = AppIssuesIssueIdRouteImport.update({
   id: '/issues/$issueId',
   path: '/issues/$issueId',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMetricsIndexRoute = AppMetricsIndexRouteImport.update({
+  id: '/metrics/',
+  path: '/metrics/',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppMetricsMetricRoute = AppMetricsMetricRouteImport.update({
+  id: '/metrics/$metric',
+  path: '/metrics/$metric',
   getParentRoute: () => AppRoute,
 } as any)
 const AppProjectsIndexRoute = AppProjectsIndexRouteImport.update({
@@ -206,6 +224,7 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/alerts': typeof AppAlertsRoute
   '/connect': typeof AppConnectRoute
+  '/logs': typeof AppLogsRoute
   '/requests': typeof AppRequestsRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/login': typeof FocusLoginRoute
@@ -214,6 +233,7 @@ export interface FileRoutesByFullPath {
   '/deploys/$deployId': typeof AppDeploysDeployIdRoute
   '/errors/$fingerprint': typeof AppErrorsFingerprintRoute
   '/issues/$issueId': typeof AppIssuesIssueIdRoute
+  '/metrics/$metric': typeof AppMetricsMetricRoute
   '/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/ai': typeof AppSettingsAiRoute
@@ -229,6 +249,7 @@ export interface FileRoutesByFullPath {
   '/deploys/': typeof AppDeploysIndexRoute
   '/errors/': typeof AppErrorsIndexRoute
   '/issues/': typeof AppIssuesIndexRoute
+  '/metrics/': typeof AppMetricsIndexRoute
   '/projects/': typeof AppProjectsIndexRoute
   '/routes/': typeof AppRoutesIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
@@ -238,6 +259,7 @@ export interface FileRoutesByTo {
   '/': typeof AppIndexRoute
   '/alerts': typeof AppAlertsRoute
   '/connect': typeof AppConnectRoute
+  '/logs': typeof AppLogsRoute
   '/requests': typeof AppRequestsRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
@@ -245,6 +267,7 @@ export interface FileRoutesByTo {
   '/deploys/$deployId': typeof AppDeploysDeployIdRoute
   '/errors/$fingerprint': typeof AppErrorsFingerprintRoute
   '/issues/$issueId': typeof AppIssuesIssueIdRoute
+  '/metrics/$metric': typeof AppMetricsMetricRoute
   '/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/settings/account': typeof AppSettingsAccountRoute
   '/settings/ai': typeof AppSettingsAiRoute
@@ -260,6 +283,7 @@ export interface FileRoutesByTo {
   '/deploys': typeof AppDeploysIndexRoute
   '/errors': typeof AppErrorsIndexRoute
   '/issues': typeof AppIssuesIndexRoute
+  '/metrics': typeof AppMetricsIndexRoute
   '/projects': typeof AppProjectsIndexRoute
   '/routes': typeof AppRoutesIndexRoute
   '/settings': typeof AppSettingsIndexRoute
@@ -271,6 +295,7 @@ export interface FileRoutesById {
   '/_focus': typeof FocusRouteWithChildren
   '/_app/alerts': typeof AppAlertsRoute
   '/_app/connect': typeof AppConnectRoute
+  '/_app/logs': typeof AppLogsRoute
   '/_app/requests': typeof AppRequestsRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_focus/login': typeof FocusLoginRoute
@@ -280,6 +305,7 @@ export interface FileRoutesById {
   '/_app/deploys/$deployId': typeof AppDeploysDeployIdRoute
   '/_app/errors/$fingerprint': typeof AppErrorsFingerprintRoute
   '/_app/issues/$issueId': typeof AppIssuesIssueIdRoute
+  '/_app/metrics/$metric': typeof AppMetricsMetricRoute
   '/_app/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/_app/settings/account': typeof AppSettingsAccountRoute
   '/_app/settings/ai': typeof AppSettingsAiRoute
@@ -295,6 +321,7 @@ export interface FileRoutesById {
   '/_app/deploys/': typeof AppDeploysIndexRoute
   '/_app/errors/': typeof AppErrorsIndexRoute
   '/_app/issues/': typeof AppIssuesIndexRoute
+  '/_app/metrics/': typeof AppMetricsIndexRoute
   '/_app/projects/': typeof AppProjectsIndexRoute
   '/_app/routes/': typeof AppRoutesIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
@@ -306,6 +333,7 @@ export interface FileRouteTypes {
     | '/'
     | '/alerts'
     | '/connect'
+    | '/logs'
     | '/requests'
     | '/settings'
     | '/login'
@@ -314,6 +342,7 @@ export interface FileRouteTypes {
     | '/deploys/$deployId'
     | '/errors/$fingerprint'
     | '/issues/$issueId'
+    | '/metrics/$metric'
     | '/routes/$routeId'
     | '/settings/account'
     | '/settings/ai'
@@ -329,6 +358,7 @@ export interface FileRouteTypes {
     | '/deploys/'
     | '/errors/'
     | '/issues/'
+    | '/metrics/'
     | '/projects/'
     | '/routes/'
     | '/settings/'
@@ -338,6 +368,7 @@ export interface FileRouteTypes {
     | '/'
     | '/alerts'
     | '/connect'
+    | '/logs'
     | '/requests'
     | '/login'
     | '/setup'
@@ -345,6 +376,7 @@ export interface FileRouteTypes {
     | '/deploys/$deployId'
     | '/errors/$fingerprint'
     | '/issues/$issueId'
+    | '/metrics/$metric'
     | '/routes/$routeId'
     | '/settings/account'
     | '/settings/ai'
@@ -360,6 +392,7 @@ export interface FileRouteTypes {
     | '/deploys'
     | '/errors'
     | '/issues'
+    | '/metrics'
     | '/projects'
     | '/routes'
     | '/settings'
@@ -370,6 +403,7 @@ export interface FileRouteTypes {
     | '/_focus'
     | '/_app/alerts'
     | '/_app/connect'
+    | '/_app/logs'
     | '/_app/requests'
     | '/_app/settings'
     | '/_focus/login'
@@ -379,6 +413,7 @@ export interface FileRouteTypes {
     | '/_app/deploys/$deployId'
     | '/_app/errors/$fingerprint'
     | '/_app/issues/$issueId'
+    | '/_app/metrics/$metric'
     | '/_app/routes/$routeId'
     | '/_app/settings/account'
     | '/_app/settings/ai'
@@ -394,6 +429,7 @@ export interface FileRouteTypes {
     | '/_app/deploys/'
     | '/_app/errors/'
     | '/_app/issues/'
+    | '/_app/metrics/'
     | '/_app/projects/'
     | '/_app/routes/'
     | '/_app/settings/'
@@ -441,6 +477,13 @@ declare module '@tanstack/react-router' {
       path: '/connect'
       fullPath: '/connect'
       preLoaderRoute: typeof AppConnectRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/logs': {
+      id: '/_app/logs'
+      path: '/logs'
+      fullPath: '/logs'
+      preLoaderRoute: typeof AppLogsRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/requests': {
@@ -518,6 +561,20 @@ declare module '@tanstack/react-router' {
       path: '/issues/$issueId'
       fullPath: '/issues/$issueId'
       preLoaderRoute: typeof AppIssuesIssueIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/metrics/': {
+      id: '/_app/metrics/'
+      path: '/metrics'
+      fullPath: '/metrics/'
+      preLoaderRoute: typeof AppMetricsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/metrics/$metric': {
+      id: '/_app/metrics/$metric'
+      path: '/metrics/$metric'
+      fullPath: '/metrics/$metric'
+      preLoaderRoute: typeof AppMetricsMetricRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/projects/': {
@@ -662,17 +719,20 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 interface AppRouteChildren {
   AppAlertsRoute: typeof AppAlertsRoute
   AppConnectRoute: typeof AppConnectRoute
+  AppLogsRoute: typeof AppLogsRoute
   AppRequestsRoute: typeof AppRequestsRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppIndexRoute: typeof AppIndexRoute
   AppDeploysDeployIdRoute: typeof AppDeploysDeployIdRoute
   AppErrorsFingerprintRoute: typeof AppErrorsFingerprintRoute
   AppIssuesIssueIdRoute: typeof AppIssuesIssueIdRoute
+  AppMetricsMetricRoute: typeof AppMetricsMetricRoute
   AppRoutesRouteIdRoute: typeof AppRoutesRouteIdRoute
   AppTracesTraceIdRoute: typeof AppTracesTraceIdRoute
   AppDeploysIndexRoute: typeof AppDeploysIndexRoute
   AppErrorsIndexRoute: typeof AppErrorsIndexRoute
   AppIssuesIndexRoute: typeof AppIssuesIndexRoute
+  AppMetricsIndexRoute: typeof AppMetricsIndexRoute
   AppProjectsIndexRoute: typeof AppProjectsIndexRoute
   AppRoutesIndexRoute: typeof AppRoutesIndexRoute
 }
@@ -680,17 +740,20 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAlertsRoute: AppAlertsRoute,
   AppConnectRoute: AppConnectRoute,
+  AppLogsRoute: AppLogsRoute,
   AppRequestsRoute: AppRequestsRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppIndexRoute: AppIndexRoute,
   AppDeploysDeployIdRoute: AppDeploysDeployIdRoute,
   AppErrorsFingerprintRoute: AppErrorsFingerprintRoute,
   AppIssuesIssueIdRoute: AppIssuesIssueIdRoute,
+  AppMetricsMetricRoute: AppMetricsMetricRoute,
   AppRoutesRouteIdRoute: AppRoutesRouteIdRoute,
   AppTracesTraceIdRoute: AppTracesTraceIdRoute,
   AppDeploysIndexRoute: AppDeploysIndexRoute,
   AppErrorsIndexRoute: AppErrorsIndexRoute,
   AppIssuesIndexRoute: AppIssuesIndexRoute,
+  AppMetricsIndexRoute: AppMetricsIndexRoute,
   AppProjectsIndexRoute: AppProjectsIndexRoute,
   AppRoutesIndexRoute: AppRoutesIndexRoute,
 }

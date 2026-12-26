@@ -1,7 +1,8 @@
-import type { Span } from '@vitthas/contracts'
+import type { Log, Span } from '@vitthas/contracts'
 import { frameworkLabel } from '@vitthas/semantics'
 import type { ReactNode } from 'react'
 import { LayerIcon } from '~/components/layers'
+import { LogLevelText } from '~/components/log-list'
 import { StackTrace } from '~/components/stack-trace'
 import { count, ms, percent } from '~/lib/format'
 import { type Row, sumDuration } from '~/lib/span-tree'
@@ -13,6 +14,8 @@ type StepDetailProps = {
   /** How long the request took, or the queued job that the step ran in. */
   within: number
   plain: boolean
+  /** Of the whole trace. */
+  logs: Log[]
 }
 
 /** A stream can go on for long after the answer, and then it is not a share of the request. */
@@ -26,7 +29,12 @@ export const StepDetail = ({ row, ...rest }: StepDetailProps) =>
   )
 
 /** A whole group of identical queries, with the total and average instead of one call at a time. */
-function RepeatDetail({ spans, total, within, plain }: { spans: Span[] } & Omit<StepDetailProps, 'row'>) {
+function RepeatDetail({
+  spans,
+  total,
+  within,
+  plain,
+}: { spans: Span[] } & Omit<StepDetailProps, 'row' | 'logs'>) {
   const [first] = spans
   const sum = sumDuration(spans)
   return (
@@ -49,7 +57,8 @@ function RepeatDetail({ spans, total, within, plain }: { spans: Span[] } & Omit<
   )
 }
 
-function SpanDetail({ span, total, within, plain }: { span: Span } & Omit<StepDetailProps, 'row'>) {
+function SpanDetail({ span, total, within, plain, logs }: { span: Span } & Omit<StepDetailProps, 'row'>) {
+  const written = logs.filter(({ spanId }) => spanId === span.id)
   const sql = span.attributes['db.query.text']
   const attributes = Object.entries(span.attributes).filter(
     ([key]) => key !== 'db.query.text' && !(plain && key.startsWith('fw.')),
@@ -78,6 +87,17 @@ function SpanDetail({ span, total, within, plain }: { span: Span } & Omit<StepDe
         </div>
       )}
       {sql && <Statement sql={sql} />}
+      {written.length > 0 && (
+        <Block title="Logs of this step">
+          <ul className="space-y-1.5 text-xs">
+            {written.map((log, i) => (
+              <li key={i} className="break-words whitespace-pre-wrap">
+                <LogLevelText level={log.level} /> {log.message}
+              </li>
+            ))}
+          </ul>
+        </Block>
+      )}
       <Block title="Attributes">
         <dl className="font-mono text-xs">
           {attributes.map(([key, value]) => (
