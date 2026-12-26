@@ -17,7 +17,7 @@ An exception behind a 4xx answer is no error. The app told the caller what is wr
 
 Two exceptions:
 
-- When a destination can't be reached (`connect ECONNREFUSED ...`), only the type and message count, because one outage breaks every place that calls it
+- When no connection can be had, only the type and message count, because one outage or one full pool breaks every place that needs it. `NO_CONNECTION` has how Node.js, Bun and the common drivers say it, such as `connect ECONNREFUSED ...`, `timeout exceeded when trying to connect` from `pg` and `sorry, too many clients already` from PostgreSQL
 - `SyntaxError` ignores the message when the place or route is known, because the message depends on the input
 
 ## From errors to issues
@@ -29,6 +29,14 @@ Two exceptions:
 - The title and evidence follow the data for the first two hours, then stay fixed, so an AI explanation keeps pointing at the same evidence
 
 The web app reads groups from ClickHouse and adds the status from `issue`. A new error therefore shows up before the worker has seen it.
+
+## What the page adds
+
+An error page answers three questions from data that is stored anyway. `get_issue` gives the same to [AI assistants](assistants.md).
+
+- **Did it hurt anyone?** The requests of the service with this error in the last 24 hours, and how many of them failed. An error that the app handled, or that happened after the answer, fails no request
+- **Where does it happen?** The most common routes, versions and environments with their share. `apps/web/src/server/queries/occurrences.ts` counts them. The environment is left out when no app names one
+- **What happened right before?** The last 20 logs of the latest request with this error. Outside a request, the logs that the same service wrote outside of requests in the minute before
 
 ## The suspected deploy
 
@@ -70,6 +78,7 @@ The numbers count pairs of errors. Precision is the share of pairs we grouped th
 - Words that change but have no quotes and look like ordinary words, such as product names or time zones, are split into several groups
 - Moving or renaming a function creates a new group
 - A shared HTTP client outside a shared folder merges two destinations that fail in the same way
+- Two databases of one service whose pools are both full become one group, because `pg` doesn't name the database
 - Minified code has lost its function names. We suggest running the app with `node --enable-source-maps`
 - Bun leaves functions that end with `return other()` out of the stack, so the place moves to the caller, or the route is used
 - Stacks from languages other than JavaScript are not parsed yet, so the type, message and route are used

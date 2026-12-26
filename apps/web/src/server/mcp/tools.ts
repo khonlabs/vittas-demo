@@ -160,7 +160,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'Get issue',
       description:
-        'Everything Vitthas knows about the cause of one issue: the measured evidence, the deploy it suspects and the explanation, if someone asked for one. An error also has its stack trace, messages and recent requests.',
+        'Everything Vitthas knows about the cause of one issue: the measured evidence, the deploy it suspects and the explanation, if someone asked for one. An error also has its stack trace, messages, recent requests, the logs right before it, and for the last 24 hours how often it happened, where, and in how many requests that really failed.',
       input: z.object({ project, issue: z.uuid().describe('The `id` from list_issues') }),
     },
     async (input) => {
@@ -175,9 +175,10 @@ export function registerTools(server: McpServer, context: Context, { userId, org
         ...issue,
         explanation: explanation && { outdated: explanation.outdated, ...explanation.content },
         error: error && {
-          countInLastDay: error.group.count,
+          lastDay: { ...error.occurrences, requests: error.requests },
           messages: error.rawMessages,
           stack: error.stack,
+          logsBefore: error.logsBefore,
           requests: error.traces,
         },
         url: linkTo(`/issues/${issue.id}`, input.project),
