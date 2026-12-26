@@ -1,10 +1,12 @@
 import {
   IssueStatusSchema,
   LogLevelSchema,
+  MeasureSchema,
   MonthSchema,
   type Range,
   RangeSchema,
   RequestStatusSchema,
+  SplitSchema,
   UsageKindSchema,
 } from '@vitthas/contracts'
 import { z } from 'zod'
@@ -38,10 +40,26 @@ export type RoutesSearch = z.infer<typeof RoutesSearchSchema>
 
 export const TrafficSearchSchema = RoutesSearchSchema.pick({ sort: true, order: true })
 
-export const RequestsSearchSchema = z.object({
+/** The filters of the pages about requests, so a link from one to the other keeps them. */
+const RequestFilterSearchSchema = z.object({
   q: z.string().optional().catch(undefined),
   status: RequestStatusSchema.optional().catch(undefined),
   route: z.string().optional().catch(undefined),
+  method: z.string().optional().catch(undefined),
+  code: z.number().int().optional().catch(undefined),
+  version: z.string().optional().catch(undefined),
+  environment: z.string().optional().catch(undefined),
+  framework: z.string().optional().catch(undefined),
+})
+export type RequestFilterSearch = z.infer<typeof RequestFilterSearchSchema>
+
+export const ExploreSearchSchema = RequestFilterSearchSchema.extend({
+  measure: MeasureSchema.optional().catch(undefined),
+  by: SplitSchema.optional().catch(undefined),
+})
+export type ExploreSearch = z.infer<typeof ExploreSearchSchema>
+
+export const RequestsSearchSchema = RequestFilterSearchSchema.extend({
   sort: z.enum(['time', 'duration']).optional().catch(undefined),
   order: z.literal('asc').optional().catch(undefined),
   page: z.number().int().min(1).optional().catch(undefined),

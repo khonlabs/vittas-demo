@@ -8,17 +8,19 @@ import {
   quantile,
   rawAs,
 } from '@vitthas/clickhouse'
-import type {
-  Bucket,
-  LayerTimes,
-  Points,
-  RequestFilter,
-  RequestsPage,
-  RequestsQuery,
-  Stats,
-  TimeSpent,
-  TraceSummary,
-  Traffic,
+import {
+  type Bucket,
+  type Dimension,
+  DimensionSchema,
+  type LayerTimes,
+  type Points,
+  type RequestFilter,
+  type RequestsPage,
+  type RequestsQuery,
+  type Stats,
+  type TimeSpent,
+  type TraceSummary,
+  type Traffic,
 } from '@vitthas/contracts'
 import type { TimeBuckets, Window } from '@vitthas/core'
 import { slotOf } from './window'
@@ -28,45 +30,74 @@ const PAGE_SIZE = 25
 const MAX_POINTS = 20_000
 const TRACE_ID = /^[0-9a-f]{32}$/i
 
-type Selection = RequestFilter & { service?: string }
+type Selection = RequestFilter & {
+  service?: string
+  /** What the requests are split by, when they are */
+  by?: Dimension
+}
+
+/** Where each dimension is stored */
+export const COLUMNS = {
+  service: 'service',
+  route: 'route_id',
+  method: 'method',
+  code: 'status_code',
+  version: 'service_version',
+  environment: 'environment',
+  framework: 'framework',
+} as const satisfies Record<Dimension, string>
+
+/** These tell the parts of a system apart, so every call to a part counts and not only the one that came from outside. */
+const PARTS: Dimension[] = ['service', 'route', 'version', 'framework']
 
 /** Services that only run background jobs. */
-async function isWorker({ query }: ClickHouse, projectId: string, service: string) {
-  const [row] = await query
+async function workersOf({ query }: ClickHouse, projectId: string) {
+  const services = await query
     .table('service_versions')
-    .select([rawAs<boolean, 'only_jobs'>('min(is_worker)', 'only_jobs')])
+    .select(['service', rawAs<boolean, 'only_jobs'>('min(is_worker)', 'only_jobs')])
     .where('project_id', 'eq', projectId)
-    .where('service', 'eq', service)
+    .groupBy('service')
     .execute()
-  return row?.only_jobs ?? false
+  return services.filter(({ only_jobs }) => only_jobs).map(({ service }) => service)
 }
 
 /**
  * The requests that match the filters. The chart, the totals and the list all start here, so they always agree.
  *
- * Normally a request counts where it enters the system. With a service or route selected, every call to it counts, including calls from other services.
- * Background jobs are slow by nature and would hide slow HTTP requests, so they only show when selected.
+ * Normally a request counts where it enters the system. With a part of the system selected, such as a service or route, every call to it counts, including calls from other services.
+ * Background jobs are slow by nature and would hide slow HTTP requests, so they only show when selected, or when each service or route is shown on its own.
  * Health checks are fast, frequent and called by no user, so they only show with their route selected or when searching for a trace ID.
  */
 export async function selectRequests(
   clickhouse: ClickHouse,
   { id, healthCheckPaths }: CountedProject,
-  { service, route, status, q }: Selection,
+  { status, q, by, ...only }: Selection,
   { from, to }: Window,
 ) {
+  const { route } = only
   const healthChecks = !!route || TRACE_ID.test(q ?? '')
-  const jobs = !!route || (!!service && (await isWorker(clickhouse, id, service)))
+  const everyCall = PARTS.some((part) => part === by || only[part] !== undefined)
+  const jobs = !!route || by === 'route' || only.method === 'JOB'
+  const workers = everyCall && !jobs ? await workersOf(clickhouse, id) : []
   return () => {
     let rows = clickhouse.query
       .table('requests')
       .where('project_id', 'eq', id)
       .where('start_time', 'gte', instant(from))
       .where('start_time', 'lt', instant(to))
-    if (!service && !route) rows = rows.where('is_root', 'eq', true)
-    if (service) rows = rows.where('service', 'eq', service)
-    if (!jobs) rows = rows.where('method', 'neq', 'JOB')
+    if (!everyCall) rows = rows.where('is_root', 'eq', true)
+    if (!jobs)
+      rows = rows.where((is) =>
+        is.or([
+          is.fn('notEquals', 'method', is.value('JOB')),
+          ...workers.map((worker) => is.fn('equals', 'service', is.value(worker))),
+        ]),
+      )
     if (!healthChecks) rows = rows.where(isCounted(healthCheckPaths))
-    if (route) rows = rows.where('route_id', 'eq', route)
+    for (const dimension of DimensionSchema.options) {
+      const value = only[dimension]
+      if (value !== undefined) rows = rows.where(COLUMNS[dimension], 'eq', value)
+    }
     if (status === 'error') rows = rows.where('failed', 'eq', true)
     if (status === '4xx') rows = rows.where('status_code', 'gte', 400).where('status_code', 'lt', 500)
     if (status === 'ok') rows = rows.where('failed', 'eq', false).where('status_code', 'lt', 400)
@@ -113,7 +144,7 @@ export async function statsOf(rows: Rows) {
 }
 
 /** Periods without requests need a bucket too. Otherwise the chart draws a line across the silence. */
-function everyBucket<Row extends { slot: number }, Filled>(
+export function everyBucket<Row extends { slot: number }, Filled>(
   found: Row[],
   { from, bucketMs, buckets }: TimeBuckets,
   fill: (row: Row | undefined) => Filled,
@@ -125,7 +156,7 @@ function everyBucket<Row extends { slot: number }, Filled>(
   }))
 }
 
-const slot = (window: TimeBuckets) => rawAs<number, 'slot'>(slotOf('start_time', window), 'slot')
+export const slot = (window: TimeBuckets) => rawAs<number, 'slot'>(slotOf('start_time', window), 'slot')
 
 export async function bucketsOf(rows: Rows, window: TimeBuckets): Promise<Bucket[]> {
   const found = await rows()

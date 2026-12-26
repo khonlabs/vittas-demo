@@ -1,4 +1,6 @@
 import {
+  ExploreQuerySchema,
+  ExploreSchema,
   OverviewSchema,
   PointsSchema,
   RequestsPageSchema,
@@ -20,6 +22,7 @@ import type { Context } from '../context'
 import { NotFoundError } from '../errors'
 import { guards } from '../guards'
 import { deploysDuring } from '../queries/deploys'
+import { exploreOf } from '../queries/explore'
 import { overviewOf } from '../queries/overview'
 import { bucketsOf, pageOf, pointsOf, selectRequests, timeSpentOf, trafficOf } from '../queries/requests'
 import { listRoutes, routeDetailOf } from '../queries/routes'
@@ -74,6 +77,11 @@ export const telemetry = (context: Context) => {
         const window = windowOf(query.range)
         return timeSpentOf(await selectRequests(clickhouse, project, query, window), window)
       },
+    )
+    .get(
+      '/explore',
+      { project: true, query: ExploreQuerySchema, response: ExploreSchema },
+      ({ project, query }) => exploreOf(context, project, query),
     )
     .get(
       '/requests',

@@ -7,6 +7,7 @@ import { RequestCountChart } from '~/components/charts/request-count-chart'
 import { sortingInUrl } from '~/components/data-table'
 import { PageHeader } from '~/components/page'
 import { Pages } from '~/components/pages'
+import { NO_FILTERS, RequestFilters } from '~/components/request-filters'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { TraceTable } from '~/components/trace-table'
 import { Button } from '~/components/ui/button'
@@ -16,7 +17,6 @@ import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import type { RequestsSearch } from '~/lib/search'
 import { useAdvanced } from '~/lib/view'
-import { Filters } from './filters'
 
 const pageRoute = getRouteApi('/_app/requests')
 
@@ -82,7 +82,9 @@ export function RequestsPage() {
           onSelect={(period) => update({ ...NO_REGION, ...period })}
         />
       )}
-      <Filters search={search} onChange={update} />
+      <div className="mt-8 mb-4">
+        <RequestFilters search={search} onChange={update} />
+      </div>
       <div className="mb-2 flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1">
         <p ref={countRef} tabIndex={-1} aria-live="polite" className="font-medium tabular-nums outline-none">
           {count(total, 'request')}
@@ -100,10 +102,7 @@ export function RequestsPage() {
           picture={NoMatchIcon}
           title="No requests match these filters"
           action={
-            <Button
-              variant="outline"
-              onClick={() => update({ ...NO_REGION, q: undefined, status: undefined, route: undefined })}
-            >
+            <Button variant="outline" onClick={() => update({ ...NO_REGION, ...NO_FILTERS })}>
               Clear filters
             </Button>
           }

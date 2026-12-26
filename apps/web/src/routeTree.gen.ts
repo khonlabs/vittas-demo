@@ -16,6 +16,7 @@ import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
 import { Route as AppConnectRouteImport } from './routes/_app/connect'
+import { Route as AppExploreRouteImport } from './routes/_app/explore'
 import { Route as AppLogsRouteImport } from './routes/_app/logs'
 import { Route as AppPerformanceRouteImport } from './routes/_app/performance'
 import { Route as AppRequestsRouteImport } from './routes/_app/requests'
@@ -83,6 +84,11 @@ const AppAlertsRoute = AppAlertsRouteImport.update({
 const AppConnectRoute = AppConnectRouteImport.update({
   id: '/connect',
   path: '/connect',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppExploreRoute = AppExploreRouteImport.update({
+  id: '/explore',
+  path: '/explore',
   getParentRoute: () => AppRoute,
 } as any)
 const AppLogsRoute = AppLogsRouteImport.update({
@@ -268,6 +274,7 @@ export interface FileRoutesByFullPath {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/alerts': typeof AppAlertsRoute
   '/connect': typeof AppConnectRoute
+  '/explore': typeof AppExploreRoute
   '/logs': typeof AppLogsRoute
   '/performance': typeof AppPerformanceRoute
   '/requests': typeof AppRequestsRoute
@@ -310,6 +317,7 @@ export interface FileRoutesByTo {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/alerts': typeof AppAlertsRoute
   '/connect': typeof AppConnectRoute
+  '/explore': typeof AppExploreRoute
   '/logs': typeof AppLogsRoute
   '/performance': typeof AppPerformanceRoute
   '/requests': typeof AppRequestsRoute
@@ -353,6 +361,7 @@ export interface FileRoutesById {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_app/alerts': typeof AppAlertsRoute
   '/_app/connect': typeof AppConnectRoute
+  '/_app/explore': typeof AppExploreRoute
   '/_app/logs': typeof AppLogsRoute
   '/_app/performance': typeof AppPerformanceRoute
   '/_app/requests': typeof AppRequestsRoute
@@ -398,6 +407,7 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/alerts'
     | '/connect'
+    | '/explore'
     | '/logs'
     | '/performance'
     | '/requests'
@@ -440,6 +450,7 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/alerts'
     | '/connect'
+    | '/explore'
     | '/logs'
     | '/performance'
     | '/requests'
@@ -482,6 +493,7 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/_app/alerts'
     | '/_app/connect'
+    | '/_app/explore'
     | '/_app/logs'
     | '/_app/performance'
     | '/_app/requests'
@@ -577,6 +589,13 @@ declare module '@tanstack/react-router' {
       path: '/connect'
       fullPath: '/connect'
       preLoaderRoute: typeof AppConnectRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/explore': {
+      id: '/_app/explore'
+      path: '/explore'
+      fullPath: '/explore'
+      preLoaderRoute: typeof AppExploreRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/logs': {
@@ -856,6 +875,7 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 interface AppRouteChildren {
   AppAlertsRoute: typeof AppAlertsRoute
   AppConnectRoute: typeof AppConnectRoute
+  AppExploreRoute: typeof AppExploreRoute
   AppLogsRoute: typeof AppLogsRoute
   AppPerformanceRoute: typeof AppPerformanceRoute
   AppRequestsRoute: typeof AppRequestsRoute
@@ -880,6 +900,7 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAlertsRoute: AppAlertsRoute,
   AppConnectRoute: AppConnectRoute,
+  AppExploreRoute: AppExploreRoute,
   AppLogsRoute: AppLogsRoute,
   AppPerformanceRoute: AppPerformanceRoute,
   AppRequestsRoute: AppRequestsRoute,

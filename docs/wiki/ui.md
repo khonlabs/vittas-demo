@@ -35,7 +35,7 @@ Everyone picks how much they want to see with the switch at the bottom of the me
 | | Normal | Advanced |
 | --- | --- | --- |
 | For | Someone who runs a backend alone or in a small team | Someone who reads traces and percentiles every day |
-| Menu | Leaves out Errors and Metrics. An error is opened from its issue, and processor use and memory are on the performance page | Every page |
+| Menu | Leaves out Errors, Metrics and [Explore](#explore). An error is opened from its issue, and processor use and memory are on the performance page | Every page |
 | Speed | "Typical" and "Slowest 5%" | p50, p95 and p99 |
 | Where time goes | Four parts: Framework, Your code, Database, Other services | The nine layers |
 | Requests | Bars for how many, a line for how long | A dot for each request, to select an area |
@@ -45,6 +45,16 @@ Everyone picks how much they want to see with the switch at the bottom of the me
 - Most differences are in shared parts that need nothing from the page: `LayerBar`, `LayerTag` and `LayerLegend` use the parts of `slicesFor`, `useSpeedName` names a percentile, and `StatRow`, `TraceTable` and `RouteTable` pick their columns
 - `partOf` in `components/shell/nav.ts` is for a page that only Advanced has in its menu. In Normal its address still works, and the menu marks the page that shows the most useful part of it
 - Something that Normal leaves out must never be the reason that a request failed or was slow. When it leaves out a number of things, it says how many
+
+## Explore
+
+For questions that no other page answers, such as which version made one route slower. It shows one number of the requests over time, split by one of their properties, and a table with every number of each group.
+
+- What can be compared is in `MeasureSchema`, and what it can be split by in `DimensionSchema`. Every dimension is also a filter with the same name, so a click on a row leaves only that group and splits it again
+- The requests page takes the same filters from its URL, so "See requests" opens exactly the requests that a row counted. Both start at `selectRequests`, which decides what counts
+- Split by service, route, version or framework, every call counts, also one from another service. Split by anything else, a request counts once, where it enters the system
+- The chart draws the five highest, because more colors can't be told apart. The table has up to 100 groups and says how many are left out
+- To add a dimension, add it to `DimensionSchema`. The types name the places that are missing, and `RequestFilterSchema` needs it too
 
 ## Time range
 

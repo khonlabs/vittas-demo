@@ -1,14 +1,17 @@
 import { type Query, queryOptions, skipToken } from '@tanstack/react-query'
-import type {
-  AlertCondition,
-  HealthCheckSettings,
-  LogFilter,
-  Range,
-  RequestFilter,
-  SamplingPolicy,
+import {
+  type AlertCondition,
+  type HealthCheckSettings,
+  type LogFilter,
+  type Range,
+  type RequestFilter,
+  RequestFilterSchema,
+  type SamplingPolicy,
 } from '@vitthas/contracts'
 import { refreshMs } from '@vitthas/core/time-range'
 import {
+  type ExploreSearch,
+  ExploreSearchSchema,
   type LogsSearch,
   LogsSearchSchema,
   type RequestsSearch,
@@ -23,8 +26,8 @@ const keepWithin = (owner: string) => ({
     query?.queryKey[1] === owner ? previous : undefined,
 })
 
-/** Keeps only fields with a value, so the same filter always gives the same key */
-const filterOf = ({ q, status, route }: RequestFilter): RequestFilter => ({ q, status, route })
+/** Keeps only the filters of what a page has in its URL, so the same filter always gives the same key */
+const filterOf = (search: RequestFilter) => RequestFilterSchema.parse(search)
 
 /** Data of a live range is read again while its page is open. A fixed range always shows the same period. */
 export const keepUp = (range: Range) => ({ refetchInterval: refreshMs(range) })
@@ -130,6 +133,15 @@ export const queries = {
       ...keepUp(range),
       ...keepWithin(project),
     }),
+  explore: (scope: Scope, params: ExploreSearch) => {
+    const search = ExploreSearchSchema.parse(params)
+    return queryOptions({
+      queryKey: ['explore', scope.project, scope, search],
+      queryFn: () => api.explore(scope, search),
+      ...keepUp(scope.range),
+      ...keepWithin(scope.project),
+    })
+  },
   requests: (scope: Scope, params: RequestsSearch) => {
     // The route's search includes shared filters. Keep only this page's own, so the key is the same everywhere.
     const search = RequestsSearchSchema.parse(params)

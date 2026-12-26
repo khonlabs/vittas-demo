@@ -28,6 +28,12 @@ export const PerformanceIcon = draw({
   solid: 'M6 0h4v1.5H8.75V4h-1.5V1.5H6z',
   tone: 'M2.75 4.25h10.5v10H2.75z',
 })
+/** A compass. */
+export const ExploreIcon = draw({
+  line: 'M4.75 1.75h6.5l3 3v6.5l-3 3h-6.5l-3-3v-6.5z',
+  solid: 'M11.5 4.5L9.25 9.25 4.5 11.5 6.75 6.75z',
+  tone: 'M4.75 1.75h6.5l3 3v6.5l-3 3h-6.5l-3-3v-6.5z',
+})
 /** Lines of text, each with its level in front. */
 export const LogsIcon = draw({
   solid: 'M1 2h2.5v3H1zM1 6.5h2.5v3H1zM1 11h2.5v3H1z',

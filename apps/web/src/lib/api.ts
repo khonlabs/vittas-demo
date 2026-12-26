@@ -32,7 +32,7 @@ import type {
 import { app } from '~/server'
 import type { App } from '~/server/app'
 import { ApiError } from './api-error'
-import type { LogsSearch, RequestsSearch, Scope } from './search'
+import type { ExploreSearch, LogsSearch, RequestsSearch, Scope } from './search'
 
 /*
  * The only place where the UI talks to data. Rendering on the server calls the app in memory, the browser goes over HTTP.
@@ -155,6 +155,10 @@ export const api = {
   timeSpent: (scope: Scope, filter: RequestFilter) => {
     const { project, query } = scoped(scope)
     return read(project['time-spent'].get({ query: { ...query, ...filter } }))
+  },
+  explore: (scope: Scope, search: ExploreSearch) => {
+    const { project, query } = scoped(scope)
+    return read(project.explore.get({ query: { ...query, ...search } }))
   },
   requests: (scope: Scope, search: RequestsSearch) => {
     const { project, query } = scoped(scope)

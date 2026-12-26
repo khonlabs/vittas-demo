@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import type { FixedRange, Range } from '@vitthas/contracts'
+import type { FixedRange, Measure, Range, RequestFilter, Split } from '@vitthas/contracts'
 import type { Span } from '@vitthas/core'
 import { createLogger } from '@vitthas/runtime'
 import {
@@ -170,4 +170,42 @@ test('with more failed requests than dots, the dots still cover the whole period
 test('a range that makes no sense is refused', async () => {
   const { status } = await shop().overview.get({ query: { range: `${NOW}-${NOW - DAY}` } })
   expect(status).toBe(422)
+})
+
+test('explore gives each part of the system the numbers of the requests that the requests page shows for it', async () => {
+  await traffic(8, 60, 30, { service: 'api', serviceVersion: 'v1' })
+  await traffic(4, 30, 0, { service: 'api', serviceVersion: 'v2', durationMs: 900, failed: true })
+  const caller = requestSpan({ service: 'api', serviceVersion: 'v1', startMs: NOW - 40 * MINUTE })
+  const called = { traceId: caller.traceId, parentSpanId: caller.spanId, startMs: caller.startMs }
+  const job = requestSpan({ service: 'mails', layer: 'job', kind: 'consumer', startMs: NOW - 5 * MINUTE })
+  await storeTraces(db.clickhouse, project.id, [
+    [caller, requestSpan({ ...called, service: 'orders' })],
+    [job],
+  ])
+
+  const range = minutesAgo(70, 0)
+  const explore = async (query: { by?: Split; measure?: Measure } & RequestFilter) =>
+    (await shop().explore.get({ query: { range, ...query } })).data!
+  const countsBy = async (by: Split) => (await explore({ by })).groups.map(({ name, count }) => [name, count])
+
+  expect(await countsBy('service')).toEqual([
+    ['api', 13],
+    ['mails', 1],
+    ['orders', 1],
+  ])
+  // Only the calls from outside, so the call from one service to the other is not counted twice
+  expect(await countsBy('none')).toEqual([['', 13]])
+  expect(await countsBy('code')).toEqual([
+    ['200', 9],
+    ['500', 4],
+  ])
+
+  const versions = await explore({ by: 'version', measure: 'p95' })
+  expect(versions.groups[0]).toMatchObject({ name: 'v2', count: 4, errorRate: 1, p95: 900 })
+  const [slowest] = versions.lines
+  expect(slowest).toMatchObject({ name: 'v2' })
+  expect(new Set(slowest!.values)).toEqual(new Set([null, 900]))
+
+  const page = await shop().requests.get({ query: { range, version: 'v2', code: 500 } })
+  expect(page.data?.total).toBe(4)
 })

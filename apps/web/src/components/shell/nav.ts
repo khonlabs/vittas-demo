@@ -4,6 +4,7 @@ import {
   ConnectIcon,
   DeployIcon,
   ErrorIcon,
+  ExploreIcon,
   type Icon,
   IssueIcon,
   LogsIcon,
@@ -27,6 +28,7 @@ type NavTarget =
   | '/requests'
   | '/logs'
   | '/metrics'
+  | '/explore'
   | '/errors'
   | '/deploys'
   | '/alerts'
@@ -61,6 +63,7 @@ const PROJECT_NAV: NavItem[] = [
   { to: '/alerts', label: 'Alerts', Icon: AlertsIcon, pinned: true },
   { to: '/errors', label: 'Errors', Icon: ErrorIcon, partOf: '/issues' },
   { to: '/metrics', label: 'Metrics', Icon: MetricsIcon, partOf: '/performance' },
+  { to: '/explore', label: 'Explore', Icon: ExploreIcon, partOf: '/requests' },
   { to: '/connect', label: 'Connect', Icon: ConnectIcon, setup: true, adminOnly: true },
   { to: '/settings', label: 'Settings', Icon: SettingsIcon, setup: true },
 ]
