@@ -1,16 +1,16 @@
 import { useStore } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { type EmailSettings, type SmtpSettings, SmtpSettingsSchema } from '@vitthas/contracts'
+import { type EmailProvider, type EmailSettings, EmailSettingsSchema } from '@vitthas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
-import { useAppForm, validateOnSubmit } from '~/components/form'
+import { useAppForm } from '~/components/form'
 import { PageHeader, Section } from '~/components/page'
 import { SendTest } from '~/components/send-test'
 import { api } from '~/lib/api'
+import { EMAIL_PROVIDERS } from '~/lib/email-providers'
 import { queries } from '~/lib/queries'
 import { useCurrentUser } from '~/lib/session'
-
-const EMPTY: SmtpSettings = { host: '', port: 587, username: '', password: '', from: '' }
+import { CustomFields, emailForm, KeyFields, SmtpFields } from './email-fields'
 
 export function EmailSettingsPage() {
   const { saved } = useSuspenseQuery(queries.emailSettings()).data
@@ -18,10 +18,10 @@ export function EmailSettingsPage() {
     <>
       <PageHeader
         title="Email"
-        note="The server that sends alert emails. Every organization on this installation shares it."
+        note="The service that sends alert emails. Every organization on this installation shares it."
       />
       <div className="space-y-14">
-        <SmtpForm saved={saved} />
+        <EmailForm key={saved?.provider} saved={saved} />
         {saved && <TurnOffEmail />}
       </div>
     </>
@@ -38,7 +38,11 @@ function useRefreshEmail() {
     ])
 }
 
-function SmtpForm({ saved }: { saved: EmailSettings | null }) {
+/** Going back to the provider in use restores the saved values. Others start empty, with the same sender. */
+const valuesFor = (provider: EmailProvider, saved: EmailSettings | null, from: string): EmailSettings =>
+  saved?.provider === provider ? saved : { ...EMAIL_PROVIDERS[provider].initial, from }
+
+function EmailForm({ saved }: { saved: EmailSettings | null }) {
   const { email } = useCurrentUser()
   const refresh = useRefreshEmail()
   const save = useMutation({
@@ -48,61 +52,40 @@ function SmtpForm({ saved }: { saved: EmailSettings | null }) {
       toast.success('Email settings saved')
     },
   })
-  const { hasPassword = false, ...visible } = saved ?? {}
   const form = useAppForm({
-    defaultValues: { ...EMPTY, ...visible },
-    validationLogic: validateOnSubmit,
-    validators: { onDynamic: SmtpSettingsSchema },
+    ...emailForm,
+    defaultValues: saved ?? emailForm.defaultValues,
     onSubmit: ({ value, formApi }) =>
       save.mutateAsync(value).then(
-        () => formApi.reset({ ...value, password: '' }),
+        (withoutSecrets) => formApi.reset(withoutSecrets),
         () => {},
       ),
   })
   const values = useStore(form.store, (state) => state.values)
-  const smtp = SmtpSettingsSchema.safeParse(values).data
+  const { provider } = values
+  const settings = EmailSettingsSchema.safeParse(values).data
   return (
     <form.AppForm>
       <form.FormBody error={save.error} className="space-y-5">
-        <div className="grid gap-5 sm:grid-cols-[minmax(0,1fr)_9rem]">
-          <form.AppField name="host">
-            {(field) => (
-              <field.TextField
-                label="SMTP server"
-                placeholder="smtp.example.com"
-                autoComplete="off"
-                spellCheck={false}
-              />
-            )}
-          </form.AppField>
-          <form.AppField name="port">
-            {(field) => <field.NumberField label="Port" inputMode="numeric" min={1} max={65535} />}
-          </form.AppField>
-        </div>
-        <form.AppField name="username">
+        <form.AppField name="provider">
           {(field) => (
-            <field.TextField
-              label="Username"
-              autoComplete="off"
-              spellCheck={false}
-              hint="Leave empty if the server doesn't need a sign-in."
+            <field.SelectField
+              label="Provider"
+              options={EMAIL_PROVIDERS}
+              onChange={(next) => {
+                save.reset()
+                form.reset(valuesFor(next, saved, values.from), { keepDefaultValues: true })
+              }}
             />
           )}
         </form.AppField>
-        <form.AppField name="password">
-          {(field) => (
-            <field.TextField
-              label="Password"
-              type="password"
-              autoComplete="new-password"
-              hint={
-                hasPassword
-                  ? 'Leave empty to keep the saved password.'
-                  : 'Gmail needs an app password, not your account password.'
-              }
-            />
-          )}
-        </form.AppField>
+        {provider === 'smtp' ? (
+          <SmtpFields form={form} saved={saved} />
+        ) : provider === 'custom' ? (
+          <CustomFields form={form} saved={saved} />
+        ) : (
+          <KeyFields form={form} provider={provider} saved={saved} />
+        )}
         <form.AppField name="from">
           {(field) => (
             <field.TextField
@@ -118,7 +101,7 @@ function SmtpForm({ saved }: { saved: EmailSettings | null }) {
           <form.SubmitButton className="w-auto px-5">Save</form.SubmitButton>
           <SendTest
             key={JSON.stringify(values)}
-            send={smtp && (() => api.testEmailSettings(smtp))}
+            send={settings && (() => api.testEmailSettings(settings))}
             sent={`Sent to ${email}. If it isn't there, check your spam folder.`}
           />
         </div>
@@ -140,7 +123,7 @@ function TurnOffEmail() {
   return (
     <Section
       title="Turn off email"
-      note="Deletes these settings and the saved password. Rules that send email won't reach anyone until you set it up again."
+      note="Deletes these settings with the saved password or key. Rules that send email won't reach anyone until you set it up again."
     >
       <ConfirmButton
         variant="destructive"

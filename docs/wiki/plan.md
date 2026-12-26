@@ -18,7 +18,7 @@
 | Routes, errors and projects pages, error grouping with measured accuracy, reopening issues that happen again | Done, see [Error grouping](error-grouping.md) |
 | Compare before and after a deploy, detectors for latency, error rate, repeated queries and slow external services, issues page | Done, see [Issue detection](detection.md) |
 | E. AI explains issues and cites evidence, AI settings | Done, see [AI explanations](explanations.md) |
-| F. Alert rules with a preview on past data, delivery by webhook and email, SMTP settings | Done, see [Alerts](alerts.md) |
+| F. Alert rules with a preview on past data, delivery by webhook and email, settings for email services, SMTP or any HTTP API | Done, see [Alerts](alerts.md) |
 | G. [Organizations and members](decisions/0016-organizations-own-projects.md), settings pages, sample data, forgotten passwords | Done, see [First run](onboarding.md) |
 | H. SDK overhead, receiver capacity and detection on real apps measured, with tables and charts for chapter 4 | Done, see [Evaluation](evaluation.md) |
 | H. The study that compares finding a cause with Vitthas and with logs | Ready to run, needs participants |
