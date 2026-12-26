@@ -13,7 +13,7 @@ import { Segmented } from '~/components/segmented'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { count, int, ms, percent } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { useScope } from '~/lib/scope'
+import { useCanEdit, useScope } from '~/lib/scope'
 import type { RoutesSearch } from '~/lib/search'
 
 const pageRoute = getRouteApi('/_app/routes/')
@@ -96,6 +96,7 @@ const NO_ROUTES: RouteStats[] = []
 
 export function RoutesPage() {
   const scope = useScope()
+  const canEdit = useCanEdit()
   const search = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
   const { data, isPlaceholderData } = useQuery({ ...queries.routes(scope), select: splitRoutes })
@@ -145,9 +146,11 @@ export function RoutesPage() {
       {show === 'healthChecks' && (
         <p className="mb-4 max-w-[80ch] text-muted-foreground">
           Requests to these routes are kept, but not counted on other pages or by alerts for all routes.{' '}
-          <TextLink to="/settings/project" hash="health-checks">
-            Choose which paths are health checks
-          </TextLink>
+          {canEdit && (
+            <TextLink to="/settings/project" hash="health-checks">
+              Choose which paths are health checks
+            </TextLink>
+          )}
         </p>
       )}
       <p aria-live="polite" className="mb-2 text-xs text-muted-foreground tabular-nums">

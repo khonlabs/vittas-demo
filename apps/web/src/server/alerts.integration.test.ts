@@ -266,10 +266,10 @@ test('only the admin sees and changes email settings, and the password is never 
   const unreachable = await email().test.post({ ...visible, password: '' })
   expect(unreachable.error?.value).toMatchObject({ detail: expect.stringContaining("Couldn't reach") })
 
-  await db.postgres.update(schema.user).set({ isAdmin: false })
+  await db.postgres.update(schema.user).set({ isOperator: false })
   expect((await email().get()).status).toBe(403)
   expect((await email().delete()).status).toBe(403)
-  await db.postgres.update(schema.user).set({ isAdmin: true })
+  await db.postgres.update(schema.user).set({ isOperator: true })
   expect((await email().delete()).status).toBe(204)
   expect((await email().get()).data).toEqual({ saved: null })
 })

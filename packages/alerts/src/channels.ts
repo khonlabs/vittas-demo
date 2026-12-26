@@ -115,7 +115,7 @@ const CHANNELS: Record<AlertChannel, (delivery: Delivery) => Promise<void>> = {
   async email({ target, id, notice, message, smtp }) {
     if (!smtp)
       throw new DeliveryError(
-        "This system can't send email yet. The admin has to set up email in the settings first.",
+        "This system can't send email yet. The person who installed Vitthas has to set up email in the settings first.",
       )
     await sendEmail(smtp, {
       to: target,

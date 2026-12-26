@@ -1,6 +1,6 @@
 # 0016 Organizations decide who sees what
 
-Status: accepted (2026-12-25). Replaces the roles and invitations of [ADR 0007](0007-first-run-owner.md). The AI key moved from the instance to the organization in [ADR 0018](0018-organizations-bring-their-own-ai-key.md).
+Status: accepted (2026-12-25). Replaces the roles and invitations of [ADR 0007](0007-first-run-owner.md). The AI key moved from the instance to the organization in [ADR 0018](0018-organizations-bring-their-own-ai-key.md). [ADR 0027](0027-members-only-look.md) replaces the roles, and calls the admin of this page the operator.
 
 ## Context
 

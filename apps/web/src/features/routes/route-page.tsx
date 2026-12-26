@@ -11,10 +11,11 @@ import { TraceTable } from '~/components/trace-table'
 import { ms } from '~/lib/format'
 import { totalOf } from '~/lib/layers'
 import { queries } from '~/lib/queries'
-import { useScope } from '~/lib/scope'
+import { useCanEdit, useScope } from '~/lib/scope'
 
 export function RoutePage() {
   const scope = useScope()
+  const canEdit = useCanEdit()
   const { routeId } = useParams({ from: '/_app/routes/$routeId' })
   const { data, isPlaceholderData } = useQuery(queries.route(scope.project, routeId, scope.range))
   if (!data) return <PageSkeleton />
@@ -29,9 +30,11 @@ export function RoutePage() {
             {route.healthCheck && (
               <p className="mt-1">
                 This is a health check, so its requests are not counted on other pages.{' '}
-                <TextLink to="/settings/project" hash="health-checks">
-                  Change
-                </TextLink>
+                {canEdit && (
+                  <TextLink to="/settings/project" hash="health-checks">
+                    Change
+                  </TextLink>
+                )}
               </p>
             )}
           </>

@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useMatches, useMatchRoute } from '@tanstack/react-router'
 import type { Issue } from '@vitthas/contracts'
 import { queries } from '~/lib/queries'
-import { useProjectIfAny } from '~/lib/scope'
+import { useCanEdit, useProjectIfAny } from '~/lib/scope'
 import { navFor } from './nav'
 
 declare module '@tanstack/react-router' {
@@ -36,6 +36,7 @@ function useOpenIssues() {
 /** The menu items for this page, which one is open, and how many things in each need attention. */
 export function useNav() {
   const project = useShownProject()
+  const canEdit = useCanEdit()
   const matchRoute = useMatchRoute()
   const issues = useOpenIssues()
   const alerts = useQuery({
@@ -44,7 +45,7 @@ export function useNav() {
     throwOnError: false,
   })
   const counts: Partial<Record<string, number>> = { '/issues': issues.length, '/alerts': alerts.data?.count }
-  return navFor(project).map((item) => ({
+  return navFor(project, canEdit).map((item) => ({
     ...item,
     active:
       !!matchRoute({ to: item.to, fuzzy: item.to !== '/' }) ||

@@ -22,7 +22,7 @@ An installation made before version 0.1.0 used PostgreSQL 18, and PostgreSQL 19 
 
 ## AI
 
-Everything else works without it. To let AI explain the cause of an issue, an owner of the organization opens **Settings > AI**, chooses a provider and pastes an API key. Each organization connects its own, and nothing about AI goes in `.env`. The system makes a real call before it saves. [AI explanations](explanations.md) lists what is sent out.
+Everything else works without it. To let AI explain the cause of an issue, an owner or admin of the organization opens **Settings > AI**, chooses a provider and pastes an API key. Each organization connects its own, and nothing about AI goes in `.env`. The system makes a real call before it saves. [AI explanations](explanations.md) lists what is sent out.
 
 - **Claude Opus 5.6**, the default, works only for accounts that let Anthropic keep data for 30 days. Accounts with zero retention use `claude-opus-5-5` instead.
 - **A model you run yourself**: if Ollama runs on the same machine, use the address `http://host.docker.internal:11434/v1`. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0` and block port 11434 from the internet.
@@ -50,9 +50,17 @@ services:
 
 ## Organizations and members
 
-The owner of an organization adds an email at **Settings > Members**, then copies the link and sends it to that person. The link starts with the address the owner has open, so open the page with an IP address or a domain the other person can reach, not `localhost`.
+An owner or admin of an organization adds an email at **Settings > Members** and picks a role, then copies the link and sends it to that person. The link starts with the address they have open, so open the page with an IP address or a domain the other person can reach, not `localhost`.
 
-Forgotten password: the administrator creates a reset link on the members page. An administrator who forgot their own password runs this on the machine where the system is installed.
+| Role | Can do |
+| --- | --- |
+| Member | See every project, but not change anything |
+| Admin | Also change projects, alerts, API keys and settings, and manage admins and members |
+| Owner | Also delete the organization and manage other owners |
+
+Members could change things in Vitthas 0.5.0 and older. After an update they can only look, until an owner makes them an admin on the same page.
+
+Forgotten password: the person who installed Vitthas creates a reset link on the members page. If they forgot their own password, they run this on the machine where the system is installed.
 
 ```sh
 docker compose exec web bun apps/web/dist/reset-password.js you@example.com
@@ -62,7 +70,7 @@ docker compose exec web bun apps/web/dist/reset-password.js you@example.com
 
 Webhooks work right away. Paste a Slack, Discord or Google Chat URL into a rule. Messages link back to the system once `PUBLIC_URL` is set.
 
-For email, the administrator first sets up an SMTP server at **Settings > Email**.
+For email, the person who installed Vitthas first sets up an SMTP server at **Settings > Email**.
 
 - Port 465 encrypts from the start. Other ports switch to encryption after connecting (STARTTLS). Most providers use 587.
 - Gmail needs two-step verification and an app password.

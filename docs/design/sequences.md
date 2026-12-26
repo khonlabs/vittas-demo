@@ -36,15 +36,15 @@ sequenceDiagram
 
 ```mermaid
 sequenceDiagram
-  actor Owner as Organization owner
+  actor Admin as Owner or admin
   actor Friend as Friend
   participant Web as web
   participant DB as PostgreSQL
-  Owner->>Web: add the friend's email and pick a role
+  Admin->>Web: add the friend's email and pick a role
   Web->>DB: save the invitation, one row per email
   Web->>Web: sign the invitation ID with the secret to make a link
-  Web-->>Owner: the friend's row with a copy link button
-  Owner->>Friend: send the link in chat
+  Web-->>Admin: the friend's row with a copy link button
+  Admin->>Friend: send the link in chat
   Friend->>Web: open the link
   Web->>DB: if the signature is right, find an invitation that has not expired
   alt this email has no account yet

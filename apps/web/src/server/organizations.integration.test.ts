@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import type { OrganizationRole } from '@vitthas/contracts'
+import { type AlertInput, DEFAULT_SAMPLING_POLICY, type OrganizationRole } from '@vitthas/contracts'
 import { schema } from '@vitthas/postgres'
 import { createLogger } from '@vitthas/runtime'
 import { createTestDatabases, TEST_SECRET } from '@vitthas/testing'
@@ -13,6 +13,15 @@ import { createAuth } from './auth'
 const PASSWORD = 'correct-horse-battery'
 const OWNER = { name: 'Tak', email: 'tak@example.com', password: PASSWORD, organization: 'Backend' }
 
+const ALERT: AlertInput = {
+  name: 'Slow requests',
+  metric: 'p95',
+  routeId: null,
+  threshold: 500,
+  windowMinutes: 15,
+  channel: 'webhook',
+  target: 'https://hooks.example.com/services/secret',
+}
 const AI = { provider: 'anthropic', model: 'any', apiKey: 'any', baseUrl: '' } as const
 
 let db: Awaited<ReturnType<typeof createTestDatabases>>
@@ -55,6 +64,10 @@ const add = async (email: string, role: OrganizationRole = 'member') =>
   (await at(owner).invitations.post({ email, role })).data!
 const memberId = async (email: string) =>
   (await at(owner).members.get()).data!.find((member) => member.email === email)!.id
+const setRole = async (who: ReturnType<typeof visitor>, email: string, role: OrganizationRole) =>
+  at(who)
+    .members({ member: await memberId(email) })
+    .patch({ role })
 const accept = (who: ReturnType<typeof visitor>, token: string, name: string) =>
   who.post(`/invitations/${token}/accept`, { name, password: PASSWORD })
 
@@ -82,7 +95,7 @@ describe('invitations', () => {
       hasAccount: false,
     })
     expect((await accept(mali, token, 'Mali')).status).toBe(200)
-    expect(await mali.user()).toMatchObject({ name: 'Mali', email: 'mali@example.com', isAdmin: false })
+    expect(await mali.user()).toMatchObject({ name: 'Mali', email: 'mali@example.com', isOperator: false })
     expect((await mali.api().organizations.get()).data).toEqual([
       { id: backend, name: 'Backend', role: 'member' },
     ])
@@ -106,10 +119,10 @@ describe('invitations', () => {
   })
 
   test('inviting the same email again keeps the link and changes the role, and a revoked link stops working', async () => {
-    const [first, second] = [await add('ploy@example.com'), await add('ploy@example.com', 'owner')]
+    const [first, second] = [await add('ploy@example.com'), await add('ploy@example.com', 'admin')]
     expect(second.token).toBe(first.token)
     const { data: pending } = await at(owner).invitations.get()
-    expect(pending).toMatchObject([{ email: 'ploy@example.com', role: 'owner' }])
+    expect(pending).toMatchObject([{ email: 'ploy@example.com', role: 'admin' }])
     expect((await at(owner).invitations({ invitation: first.id }).delete()).status).toBe(204)
     expect((await mali.api().invitations({ token: first.token }).get()).status).toBe(410)
   })
@@ -189,8 +202,8 @@ describe('outsiders', () => {
     expect((await owner.api().projects({ project: 'secret' }).delete()).status).toBe(204)
   })
 
-  test('the admin cannot see an organization they are not in either', async () => {
-    expect(await owner.user()).toMatchObject({ isAdmin: true })
+  test('the operator cannot see an organization they are not in either', async () => {
+    expect(await owner.user()).toMatchObject({ isOperator: true })
     expect((await owner.api().projects({ project: 'mine' }).connection.get()).status).toBe(404)
     expect((await owner.api().projects.get()).data).toEqual([])
   })
@@ -205,33 +218,118 @@ describe('outsiders', () => {
 })
 
 describe('roles', () => {
-  test('a member sees the member list and creates projects, but cannot invite, change roles, remove people or edit the organization', async () => {
+  test('a member sees the data of every project, but cannot change anything in it', async () => {
+    await at(owner).projects.post({ name: 'Shop' })
+    await owner.api().projects({ project: 'shop' }).alerts.post(ALERT)
+    const shop = mali.api().projects({ project: 'shop' })
+    const seen = await Promise.all([
+      mali.api().projects.get(),
+      at(mali).summaries.get({ query: {} }),
+      shop.activity.get(),
+      shop.overview.get({ query: {} }),
+      shop.requests.get({ query: {} }),
+      shop.errors.get({ query: {} }),
+      shop.issues.get({ query: {} }),
+      shop.deploys.get({ query: {} }),
+    ])
+    expect(seen.map(({ status }) => status)).toEqual(seen.map(() => 200))
+    // Whoever has the whole URL could post to the webhook
+    expect((await shop.alerts.get()).data).toMatchObject([{ name: ALERT.name, target: 'hooks.example.com' }])
+
+    const [issue, alert, key] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
+    const refused = await Promise.all([
+      shop.patch({ name: 'x' }),
+      shop.delete(),
+      shop['api-keys'].post({ name: 'x' }),
+      shop['api-keys']({ key }).delete(),
+      shop.sampling.put(DEFAULT_SAMPLING_POLICY),
+      shop['health-checks'].put({ paths: [] }),
+      shop.errors({ fingerprint: 'any' }).patch({ status: 'resolved' }),
+      shop.issues({ issue }).patch({ status: 'resolved' }),
+      shop.issues({ issue }).explanation.post(),
+      shop.alerts.post(ALERT),
+      shop.alerts.test.post(ALERT),
+      shop.alerts({ alert }).put(ALERT),
+      shop.alerts({ alert }).patch({ enabled: false }),
+      shop.alerts({ alert }).delete(),
+    ])
+    expect(refused.map(({ status }) => status)).toEqual(refused.map(() => 403))
+  })
+
+  test('a member sees who is in the organization, but cannot change it, its people or its projects', async () => {
     const member = await memberId(OWNER.email)
     expect((await at(mali).members.get()).data?.map(({ name }) => name)).toEqual(['Tak', 'Mali', 'Nok'])
     const refused = await Promise.all([
-      at(mali).invitations.get(),
-      at(mali).invitations.post({ email: 'x@example.com', role: 'owner' }),
-      at(mali).members({ member }).patch({ role: 'member' }),
-      at(mali).members({ member }).delete(),
-      at(mali).ai.get(),
-      at(mali).ai.put(AI),
-      at(mali).ai.delete(),
       at(mali).patch({ name: 'x' }),
       at(mali).delete(),
+      at(mali).members({ member }).patch({ role: 'member' }),
+      at(mali).members({ member }).delete(),
+      at(mali).invitations.post({ email: 'x@example.com', role: 'member' }),
+      at(mali).invitations({ invitation: crypto.randomUUID() }).delete(),
+      at(mali).projects.post({ name: 'x' }),
+      at(mali)['sample-project'].post(),
+      at(mali).ai.put(AI),
+      at(mali).ai.delete(),
     ])
     expect(refused.map(({ status }) => status)).toEqual(refused.map(() => 403))
     expect((await at(visitor()).members.get()).status).toBe(401)
   })
 
-  test('a member cannot delete a project, but can delete sample data and rename projects', async () => {
-    const { data: project } = await at(mali).projects.post({ name: 'Shop' })
-    const shop = mali.api().projects({ project: project!.slug })
-    expect((await shop.delete()).status).toBe(403)
-    expect((await shop.patch({ name: 'New shop' })).status).toBe(204)
-    expect((await owner.api().projects.get()).data).toMatchObject([{ slug: 'shop', name: 'New shop' }])
-    expect((await owner.api().projects({ project: 'shop' }).delete()).status).toBe(204)
+  test('a member does not see what is only there to be changed: API keys, sampling, health checks, invitations and AI', async () => {
+    const shop = mali.api().projects({ project: 'shop' })
+    const refused = await Promise.all([
+      shop.connection.get(),
+      shop.sampling.get(),
+      shop['health-checks'].get(),
+      at(mali).invitations.get(),
+      at(mali).ai.get(),
+    ])
+    expect(refused.map(({ status }) => status)).toEqual(refused.map(() => 403))
+  })
 
-    // Two clicks at once create one set of sample data
+  test('an admin manages projects, settings and people, but cannot delete the organization', async () => {
+    await setRole(owner, 'mali@example.com', 'admin')
+    const shop = mali.api().projects({ project: 'shop' })
+    expect((await shop.patch({ name: 'New shop' })).status).toBe(204)
+    expect((await shop['api-keys'].post({ name: 'production' })).status).toBe(200)
+    expect((await shop.delete()).status).toBe(204)
+    expect((await at(mali).patch({ name: 'Backend' })).status).toBe(204)
+    expect((await at(mali).ai.get()).status).toBe(200)
+
+    const { data: invited } = await at(mali).invitations.post({ email: 'ploy@example.com', role: 'admin' })
+    expect((await at(mali).invitations.get()).data).toMatchObject([{ email: 'ploy@example.com' }])
+    expect((await at(mali).invitations({ invitation: invited!.id }).delete()).status).toBe(204)
+    expect((await setRole(mali, 'nok@example.com', 'admin')).status).toBe(204)
+    expect((await setRole(mali, 'nok@example.com', 'member')).status).toBe(204)
+
+    expect((await at(mali).delete()).status).toBe(403)
+  })
+
+  test('an admin cannot make, change, remove or invite an owner', async () => {
+    const tak = at(mali).members({ member: await memberId(OWNER.email) })
+    const statuses = [
+      (await setRole(mali, 'mali@example.com', 'owner')).status,
+      (await tak.patch({ role: 'member' })).status,
+      (await tak.delete()).status,
+      (await at(mali).invitations.post({ email: 'x@example.com', role: 'owner' })).status,
+    ]
+    expect(statuses).toEqual(statuses.map(() => 403))
+  })
+
+  test('the link of an invited owner never reaches an admin, not even one they copied before the role changed', async () => {
+    const { data: copied } = await at(mali).invitations.post({ email: 'ploy@example.com', role: 'member' })
+    const { id, token } = await add('ploy@example.com', 'owner')
+    expect(token).not.toBe(copied!.token)
+    expect((await visitor().api().invitations({ token: copied!.token }).get()).status).toBe(410)
+
+    expect((await at(mali).invitations.get()).data).toEqual([])
+    expect((await at(mali).invitations.post({ email: 'ploy@example.com', role: 'member' })).status).toBe(403)
+    expect((await at(mali).invitations({ invitation: id }).delete()).status).toBe(404)
+    expect((await visitor().api().invitations({ token }).get()).data).toMatchObject({ role: 'owner' })
+    expect((await at(owner).invitations({ invitation: id }).delete()).status).toBe(204)
+  })
+
+  test('two clicks on the sample data at once create one set', async () => {
     const [one, two] = await Promise.all([1, 2].map(() => at(mali)['sample-project'].post()))
     const samples = (await owner.api().projects.get()).data!
     expect(samples).toMatchObject([{ sample: 'preparing' }])
@@ -241,13 +339,14 @@ describe('roles', () => {
 
   test('an organization always keeps at least one owner, even when two demote each other at once', async () => {
     const [tak, malee] = [await memberId(OWNER.email), await memberId('mali@example.com')]
-    const setRole = (who: typeof owner, member: string, role: OrganizationRole) =>
-      at(who).members({ member }).patch({ role })
-    expect((await setRole(owner, tak, 'member')).status).toBe(409)
+    expect((await setRole(owner, OWNER.email, 'member')).status).toBe(409)
     expect((await at(owner).members({ member: tak }).delete()).status).toBe(409)
 
-    expect((await setRole(owner, malee, 'owner')).status).toBe(204)
-    const replies = await Promise.all([setRole(owner, malee, 'member'), setRole(mali, tak, 'member')])
+    expect((await setRole(owner, 'mali@example.com', 'owner')).status).toBe(204)
+    const replies = await Promise.all([
+      at(owner).members({ member: malee }).patch({ role: 'member' }),
+      at(mali).members({ member: tak }).patch({ role: 'member' }),
+    ])
     expect(replies.filter(({ status }) => status === 204)).toHaveLength(1)
     const { data: members } = await at(owner).members.get()
     expect(members?.filter(({ role }) => role === 'owner')).toHaveLength(1)

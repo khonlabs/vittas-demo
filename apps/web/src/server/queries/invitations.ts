@@ -1,16 +1,25 @@
 import { createHmac, timingSafeEqual } from 'node:crypto'
-import type {
-  AcceptInvitationInput,
-  CurrentUser,
-  Invitation,
-  InvitationPreview,
-  InviteInput,
+import {
+  type AcceptInvitationInput,
+  type CurrentUser,
+  type Invitation,
+  type InvitationPreview,
+  type InviteInput,
+  type OrganizationRole,
+  rolesManagedBy,
 } from '@vitthas/contracts'
 import { type Database, schema } from '@vitthas/postgres'
 import { hashPassword } from 'better-auth/crypto'
-import { and, eq, gt } from 'drizzle-orm'
+import { and, eq, gt, inArray, ne, not, or } from 'drizzle-orm'
 import type { Auth } from '../auth'
-import { AlreadyMemberError, LinkExpiredError, NotFoundError, WrongAccountError } from '../errors'
+import {
+  AlreadyMemberError,
+  LinkExpiredError,
+  NotFoundError,
+  OwnerOnlyError,
+  WrongAccountError,
+} from '../errors'
+import { checkMayManage } from './access'
 import { insertAccount, type Transaction } from './accounts'
 
 const { invitation, organization, organizationMember, user } = schema
@@ -22,7 +31,7 @@ type Stores = { postgres: Database; auth: Auth }
 
 /*
  * A link is the invitation ID followed by a signature from VITTHAS_SECRET.
- * So owners can copy the same link at any time, and nothing in the database can stand in for a link.
+ * So the same link can be copied again at any time, and nothing in the database can stand in for a link.
  */
 
 const signatureOf = (secret: string, id: Buffer) =>
@@ -52,44 +61,72 @@ const toInvitation = (
   secret: string,
 ): Invitation => ({ id, email, role, token: tokenOf(secret, id), expiresAt: expiresAt.getTime() })
 
-export async function listInvitations(
-  { postgres, auth }: Stores,
-  organizationId: string,
-): Promise<Invitation[]> {
+/** `by` is the role of the person who manages the invitations. */
+type Manager = { organizationId: string; by: OrganizationRole }
+
+/** A link gives its role to whoever opens it first, so admins never see the link of an owner. */
+const isManagedBy = ({ organizationId, by }: Manager) =>
+  and(eq(invitation.organizationId, organizationId), inArray(invitation.role, rolesManagedBy(by)))
+
+export async function listInvitations({ postgres, auth }: Stores, manager: Manager): Promise<Invitation[]> {
   const secret = await secretOf(auth)
   const rows = await postgres
     .select()
     .from(invitation)
-    .where(and(eq(invitation.organizationId, organizationId), isPending()))
+    .where(and(isManagedBy(manager), isPending()))
     .orderBy(invitation.createdAt)
   return rows.map((row) => toInvitation(row, secret))
 }
 
-type NewInvitation = InviteInput & { organizationId: string; createdBy: string }
+type NewInvitation = InviteInput & { createdBy: string }
 
-/** Inviting the same email again extends it and changes the role. A link that was already sent still works. */
+/**
+ * Inviting the same email again extends it and changes the role. A link that was already sent still works,
+ * unless the new role is owner. Admins may have copied the old link, and it must not make them one.
+ */
 export async function invite(
   { postgres, auth }: Stores,
-  { organizationId, role, createdBy, ...input }: NewInvitation,
+  { organizationId, by }: Manager,
+  { role, createdBy, ...input }: NewInvitation,
 ): Promise<Invitation> {
+  checkMayManage(role, by)
   const email = input.email.toLowerCase()
   const joined = await postgres.query.organizationMember.findFirst({
     where: { organizationId, user: { email } },
   })
   if (joined) throw new AlreadyMemberError()
   const terms = { role, createdBy, expiresAt: new Date(Date.now() + INVITATION_AGE_MS) }
-  const [created] = await postgres
-    .insert(invitation)
-    .values({ organizationId, email, ...terms })
-    .onConflictDoUpdate({ target: [invitation.organizationId, invitation.email], set: terms })
-    .returning()
-  return toInvitation(created!, await secretOf(auth))
+  const created = await postgres.transaction(async (tx) => {
+    if (role === 'owner')
+      await tx
+        .delete(invitation)
+        .where(
+          and(
+            eq(invitation.organizationId, organizationId),
+            eq(invitation.email, email),
+            ne(invitation.role, 'owner'),
+          ),
+        )
+    const [saved] = await tx
+      .insert(invitation)
+      .values({ organizationId, email, ...terms })
+      .onConflictDoUpdate({
+        target: [invitation.organizationId, invitation.email],
+        set: terms,
+        setWhere: or(isManagedBy({ organizationId, by }), not(isPending())),
+      })
+      .returning()
+    return saved
+  })
+  // An owner invited this email as an owner, and that link still works
+  if (!created) throw new OwnerOnlyError()
+  return toInvitation(created, await secretOf(auth))
 }
 
-export async function revokeInvitation(db: Database, organizationId: string, id: string) {
+export async function revokeInvitation(db: Database, manager: Manager, id: string) {
   const revoked = await db
     .delete(invitation)
-    .where(and(eq(invitation.id, id), eq(invitation.organizationId, organizationId)))
+    .where(and(eq(invitation.id, id), isManagedBy(manager)))
     .returning({ id: invitation.id })
   if (revoked.length === 0) throw new NotFoundError()
 }
@@ -144,7 +181,7 @@ export async function acceptWithNewAccount(
   })
 }
 
-/** A link belongs to the email the owner entered, so nobody else who gets it can join. */
+/** A link belongs to the email that was invited, so nobody else who gets it can join. */
 export async function acceptAs(
   { postgres, auth }: Stores,
   token: string,

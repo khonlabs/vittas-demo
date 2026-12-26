@@ -14,7 +14,7 @@ type Stores = { postgres: Database; auth: Auth }
 const identifierOf = (token: string) => `reset-password:${token}`
 
 /**
- * A link to set a new password. The admin passes it on, so it works without SMTP.
+ * A link to set a new password. The operator passes it on, so it works without SMTP.
  * A new link replaces that person's previous one.
  */
 export async function createPasswordReset(

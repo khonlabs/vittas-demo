@@ -15,10 +15,10 @@ export const healthChecks = (context: Context) => {
   const { postgres, clickhouse } = context
   return new Elysia({ name: 'health-checks', prefix: '/projects/:project/health-checks' })
     .use(guards(context))
-    .get('/', { project: true, response: HealthCheckSettingsSchema }, ({ project }) => ({
+    .get('/', { project: 'admin', response: HealthCheckSettingsSchema }, ({ project }) => ({
       paths: project.healthCheckPaths,
     }))
-    .put('/', { project: true, body: HealthCheckSettingsSchema }, async ({ project, body, status }) => {
+    .put('/', { project: 'admin', body: HealthCheckSettingsSchema }, async ({ project, body, status }) => {
       await postgres
         .update(schema.project)
         .set({ healthCheckPaths: body.paths })
@@ -27,7 +27,7 @@ export const healthChecks = (context: Context) => {
     })
     .post(
       '/preview',
-      { project: true, body: HealthCheckSettingsSchema, response: z.array(HealthCheckRouteSchema) },
+      { project: 'admin', body: HealthCheckSettingsSchema, response: z.array(HealthCheckRouteSchema) },
       ({ project, body }) =>
         healthChecksOf(
           clickhouse,

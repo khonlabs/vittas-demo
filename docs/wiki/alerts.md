@@ -56,6 +56,7 @@ Every request has a `webhook-id` header that stays the same across retries. A 2x
 
 ## Security
 
-- Any member can set a destination inside the internal network, because teams that host this themselves often have one there. So Vitthas never shows what the destination answered, only its HTTP status, and doesn't follow redirects
+- Any owner or admin can set a destination inside the internal network, because teams that host this themselves often have one there. So Vitthas never shows what the destination answered, only its HTTP status, and doesn't follow redirects
+- Members only see the host of a webhook, because whoever has the full address can post to that channel
 - The SMTP password is encrypted in the database and never sent back to the page. Leaving it empty only keeps the old one while the server and username stay the same. Otherwise the password could be sent to another server
 - With a username, the connection is always encrypted and the certificate is checked. An internal server without a sign-in can be used unencrypted

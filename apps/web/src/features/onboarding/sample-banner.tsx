@@ -7,10 +7,11 @@ import { Button, buttonVariants } from '~/components/ui/button'
 import { useCreateSample } from '~/features/projects/use-create-sample'
 import { useDeleteProject } from '~/features/projects/use-delete-project'
 import { queries } from '~/lib/queries'
-import { useProjectsIn } from '~/lib/scope'
+import { useCanEdit, useProjectsIn } from '~/lib/scope'
 
 /** Sits above every page of the sample project, so nobody takes it for a real system, and leads to connecting a real app. */
 export function SampleBanner({ project }: { project: Project }) {
+  const canEdit = useCanEdit()
   const own = useProjectsIn(project.organizationId).find(({ sample }) => !sample)
   const { data } = useQuery({ ...queries.activity(project.slug), throwOnError: false })
   const create = useCreateSample(project.organizationId)
@@ -32,27 +33,30 @@ export function SampleBanner({ project }: { project: Project }) {
         )}
       </p>
       <div className="flex flex-wrap items-center gap-1">
-        {project.name === SAMPLE_PROJECT && (
+        {canEdit && project.name === SAMPLE_PROJECT && (
           <Button size="sm" variant="ghost" disabled={busy} onClick={() => create.mutate()}>
             Create a fresh set
           </Button>
         )}
-        <ConfirmButton
-          size="sm"
-          variant="ghost"
-          disabled={busy}
-          title="Delete the sample data?"
-          description="Your own projects stay as they are, and you can create the sample data again at any time."
-          action="Delete sample data"
-          onConfirm={() => remove.mutate()}
-        >
-          Delete
-        </ConfirmButton>
-        {own ? (
+        {canEdit && (
+          <ConfirmButton
+            size="sm"
+            variant="ghost"
+            disabled={busy}
+            title="Delete the sample data?"
+            description="Your own projects stay as they are, and you can create the sample data again at any time."
+            action="Delete sample data"
+            onConfirm={() => remove.mutate()}
+          >
+            Delete
+          </ConfirmButton>
+        )}
+        {own && (
           <Link to="/" search={{ project: own.slug }} className={primary}>
             Go to {own.name}
           </Link>
-        ) : (
+        )}
+        {!own && canEdit && (
           <Link to="/projects/new" search={{ organization: project.organizationId }} className={primary}>
             Connect your app
           </Link>

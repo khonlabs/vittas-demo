@@ -13,7 +13,7 @@ import { StatusToggle } from '~/components/status-actions'
 import { count } from '~/lib/format'
 import { STATUS_LABEL } from '~/lib/issue-status'
 import { queries } from '~/lib/queries'
-import { useScope } from '~/lib/scope'
+import { useCanEdit, useScope } from '~/lib/scope'
 import { OriginBadge } from './origin-badge'
 import { useErrorStatus } from './use-error-status'
 
@@ -88,6 +88,7 @@ export function ErrorsPage() {
 
 function GroupRow({ group: g }: { group: ErrorGroup }) {
   const setStatus = useErrorStatus()
+  const canEdit = useCanEdit()
   return (
     <>
       <div className="min-w-0">
@@ -115,9 +116,11 @@ function GroupRow({ group: g }: { group: ErrorGroup }) {
           <Ago ts={g.lastSeen} />
         </p>
       </div>
-      <div className="relative w-24 text-right max-lg:hidden">
-        <StatusToggle status={g.status} name={g.type} onChange={(status) => setStatus(g, status)} />
-      </div>
+      {canEdit && (
+        <div className="relative w-24 text-right max-lg:hidden">
+          <StatusToggle status={g.status} name={g.type} onChange={(status) => setStatus(g, status)} />
+        </div>
+      )}
     </>
   )
 }

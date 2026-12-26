@@ -14,7 +14,7 @@ import { count, dateTime } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
 import { STATUS_LABEL } from '~/lib/issue-status'
 import { queries } from '~/lib/queries'
-import { useScope } from '~/lib/scope'
+import { useCanEdit, useScope } from '~/lib/scope'
 import { causeOf } from './cause'
 import { useIssueStatus } from './use-issue-status'
 
@@ -125,6 +125,7 @@ function GroupHeading({ deploy }: { deploy: Deploy | null }) {
 
 function Row({ issue }: { issue: Issue }) {
   const setStatus = useIssueStatus()
+  const canEdit = useCanEdit()
   return (
     <>
       <KindIcon kind={issue.kind} />
@@ -137,13 +138,15 @@ function Row({ issue }: { issue: Issue }) {
           {issue.reopenedAt && issue.status === 'open' && ', came back after it was resolved'}
         </p>
       </div>
-      <div className="relative shrink-0 max-md:hidden">
-        <StatusToggle
-          status={issue.status}
-          name={issue.title}
-          onChange={(status) => setStatus(issue, status)}
-        />
-      </div>
+      {canEdit && (
+        <div className="relative shrink-0 max-md:hidden">
+          <StatusToggle
+            status={issue.status}
+            name={issue.title}
+            onChange={(status) => setStatus(issue, status)}
+          />
+        </div>
+      )}
     </>
   )
 }

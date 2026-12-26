@@ -23,7 +23,7 @@ export const createAuth = (db: Database, { secret, publicUrl }: AuthOptions) =>
     },
     // Only the hash of a reset link is stored, like an API key
     verification: { storeIdentifier: 'hashed' },
-    user: { additionalFields: { isAdmin: { type: 'boolean', input: false, defaultValue: false } } },
+    user: { additionalFields: { isOperator: { type: 'boolean', input: false, defaultValue: false } } },
     advanced: {
       database: { generateId: false },
       // Browsers don't send Secure cookies over HTTP, which is how a local network first opens this
