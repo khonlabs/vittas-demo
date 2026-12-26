@@ -6,7 +6,7 @@ import {
   AlertPreviewSchema,
   AlertRuleSchema,
   AlertTargetSchema,
-  SmtpSetting,
+  EmailSetting,
 } from '@vitthas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
@@ -42,7 +42,7 @@ export const alerts = (context: Context) => {
       count: await countFiring(postgres, project.id),
     }))
     .get('/channels', { project: true, response: AlertChannelsSchema }, async () => ({
-      email: (await settings.read(SmtpSetting)) !== null,
+      email: (await settings.read(EmailSetting)) !== null,
     }))
     .post(
       '/preview',
@@ -50,10 +50,10 @@ export const alerts = (context: Context) => {
       ({ project, body }) => previewAlert(context, project, body),
     )
     .post('/test', { project: true, body: AlertTargetSchema }, async ({ project, body, status }) => {
-      const smtp = await settings.read(SmtpSetting)
+      const email = await settings.read(EmailSetting)
       await confirmDelivery(
         context,
-        sendAlert(body, crypto.randomUUID(), sampleNotice(project), { smtp, publicUrl }),
+        sendAlert(body, crypto.randomUUID(), sampleNotice(project), { email, publicUrl }),
       )
       return status(204)
     })

@@ -186,6 +186,14 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - It switches to STARTTLS by itself when the server supports it, and checks the certificate. An internal relay with a self-signed certificate therefore fails even if encryption was never asked for
 - A bad certificate has the `code` `ESOCKET`, the same as a failed connection. The real cause is in `originalCode`
 
+## Email services
+
+- Resend answers 400 as well as 401 for a wrong key, and 403 for a domain that is not verified. The same `Idempotency-Key` with another body is a 409
+- Nightmail answers 202 once an email is in its queue, so a later bounce is only visible in its own logs. The same `Idempotency-Key` with another body is a 409, and `Message-ID` can't be set
+- Brevo remembers an `idempotencyKey` for only 15 minutes, and its documentation doesn't say what a repeated request gets. Our retries go on for hours, so we send none. An email that Brevo accepted without us getting the answer arrives twice
+- Mailgun keeps US and EU domains at two addresses, and takes a form, not JSON
+- Amazon SES has no API key for its HTTP API. Every request has to be signed, so use its SMTP address
+
 ## bun check, bun lint and bun fmt
 
 The settings of `bun lint` and `bun fmt` are in `bunfig.toml`.

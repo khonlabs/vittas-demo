@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import { type AlertCondition, type AlertInput, SmtpSetting } from '@vitthas/contracts'
+import { type AlertCondition, type AlertInput, EmailSetting } from '@vitthas/contracts'
 import { schema } from '@vitthas/postgres'
 import { createLogger } from '@vitthas/runtime'
 import {
@@ -245,25 +245,26 @@ test('a test message reaches the real destination, or says why it could not be s
 test('only the admin sees and changes email settings, and the password is never returned or used with another server', async () => {
   const email = () => api().settings.email
   const input = {
+    provider: 'smtp' as const,
     host: '127.0.0.1',
     port: 1,
     username: 'dev',
     password: 'secret',
     from: 'alerts@example.com',
   }
+  const visible = { ...input, password: '' }
   expect((await email().get()).data).toEqual({ saved: null })
   expect((await alerts().channels.get()).data).toEqual({ email: false })
-  expect((await email().put({ ...input, password: '' })).status).toBe(422)
-  expect((await email().put(input)).status).toBe(204)
+  expect((await email().put(visible)).status).toBe(422)
+  expect((await email().put(input)).data).toEqual(visible)
 
-  const { password, ...visible } = input
-  expect((await email().get()).data).toEqual({ saved: { ...visible, hasPassword: true } })
+  expect((await email().get()).data).toEqual({ saved: visible })
   expect((await alerts().channels.get()).data).toEqual({ email: true })
-  expect((await email().put({ ...visible, port: 2, password: '' })).status).toBe(204)
-  expect(await db.settings.read(SmtpSetting)).toMatchObject({ port: 2, password })
-  const moved = await email().test.post({ ...visible, host: 'evil.example.com', password: '' })
+  expect((await email().put({ ...visible, port: 2 })).status).toBe(200)
+  expect(await db.settings.read(EmailSetting)).toMatchObject({ port: 2, password: 'secret' })
+  const moved = await email().test.post({ ...visible, host: 'evil.example.com' })
   expect(moved.error?.value).toMatchObject({ detail: expect.stringContaining('password') })
-  const unreachable = await email().test.post({ ...visible, password: '' })
+  const unreachable = await email().test.post(visible)
   expect(unreachable.error?.value).toMatchObject({ detail: expect.stringContaining("Couldn't reach") })
 
   await db.postgres.update(schema.user).set({ isAdmin: false })
@@ -272,4 +273,31 @@ test('only the admin sees and changes email settings, and the password is never 
   await db.postgres.update(schema.user).set({ isAdmin: true })
   expect((await email().delete()).status).toBe(204)
   expect((await email().get()).data).toEqual({ saved: null })
+})
+
+test('the key of an email service is never returned, and never goes to another service', async () => {
+  const email = () => api().settings.email
+  const from = 'alerts@example.com'
+  const resend = { provider: 'resend' as const, apiKey: 're_secret', from }
+  expect((await email().put(resend)).data).toEqual({ ...resend, apiKey: '' })
+  expect((await email().put({ ...resend, apiKey: '', from: 'other@example.com' })).status).toBe(200)
+  expect(await db.settings.read(EmailSetting)).toEqual({ ...resend, from: 'other@example.com' })
+  expect((await email().put({ provider: 'brevo', apiKey: '', from })).error?.value).toMatchObject({
+    detail: expect.stringContaining('API key'),
+  })
+
+  const custom = {
+    provider: 'custom' as const,
+    url: `${receiver.url.href}send`,
+    headers: [{ name: 'X-Key', value: 'secret' }],
+    body: '{"to":"{{to}}"}',
+    from,
+  }
+  const visible = { ...custom, headers: [{ name: 'X-Key', value: '' }] }
+  expect((await email().put(custom)).data).toEqual(visible)
+  expect((await email().get()).data).toEqual({ saved: visible })
+  expect((await email().test.post(visible)).status).toBe(204)
+  const moved = await email().test.post({ ...visible, url: 'https://evil.example.com/send' })
+  expect(moved.error?.value).toMatchObject({ detail: expect.stringContaining('X-Key') })
+  await email().delete()
 })

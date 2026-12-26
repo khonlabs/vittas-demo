@@ -5,21 +5,16 @@ import {
   type SaveAiSettingInput,
   SaveAiSettingInputSchema,
 } from '@vitthas/contracts'
-import { ExternalLink } from 'lucide-react'
-import { useId } from 'react'
 import { toast } from 'sonner'
 import { ToneBadge } from '~/components/badges'
 import { ConfirmButton } from '~/components/confirm-button'
 import { useAppForm, validateOnSubmit } from '~/components/form'
+import { KeyPageLink } from '~/components/key-page-link'
 import { PageHeader, Section } from '~/components/page'
-import { Field, FieldLabel } from '~/components/ui/field'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { AI_PROVIDERS } from '~/lib/ai-providers'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
 import { useOrganization } from '~/lib/scope'
-
-const PROVIDERS = Object.keys(AI_PROVIDERS) as AiProvider[]
 
 /** The issue page shows what is connected, so it has to reload too */
 function useConnectionChange(organizationId: string) {
@@ -134,7 +129,6 @@ function Connect({ organizationId, connected }: ConnectProps) {
     validators: { onDynamic: SaveAiSettingInputSchema },
     onSubmit: ({ value }) => save.mutateAsync(value).catch(() => {}),
   })
-  const providerId = useId()
   return (
     <Section
       title={connected ? 'Change connection' : 'Connect a provider'}
@@ -144,27 +138,14 @@ function Connect({ organizationId, connected }: ConnectProps) {
         <form.FormBody error={save.error} className="space-y-5">
           <form.AppField name="provider">
             {(field) => (
-              <Field className="gap-1.5">
-                <FieldLabel htmlFor={providerId}>Provider</FieldLabel>
-                <Select
-                  value={field.state.value}
-                  onValueChange={(next) => {
-                    save.reset()
-                    form.reset(valuesFor(next as AiProvider, connected), { keepDefaultValues: true })
-                  }}
-                >
-                  <SelectTrigger id={providerId} className="h-10! w-full">
-                    <SelectValue>{AI_PROVIDERS[field.state.value].label}</SelectValue>
-                  </SelectTrigger>
-                  <SelectContent alignItemWithTrigger={false}>
-                    {PROVIDERS.map((provider) => (
-                      <SelectItem key={provider} value={provider} className="h-9">
-                        {AI_PROVIDERS[provider].label}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-              </Field>
+              <field.SelectField
+                label="Provider"
+                options={AI_PROVIDERS}
+                onChange={(next) => {
+                  save.reset()
+                  form.reset(valuesFor(next, connected), { keepDefaultValues: true })
+                }}
+              />
             )}
           </form.AppField>
           <form.Subscribe selector={(state) => state.values.provider}>
@@ -193,14 +174,7 @@ function Connect({ organizationId, connected }: ConnectProps) {
                         placeholder={keepsKey ? 'Leave empty to keep the current key' : undefined}
                         hint={
                           keyPage ? (
-                            <a
-                              href={keyPage}
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1"
-                            >
-                              Create a key for {label} <ExternalLink className="size-3.5" aria-hidden />
-                            </a>
+                            <KeyPageLink href={keyPage}>{`Create a key for ${label}`}</KeyPageLink>
                           ) : (
                             !keepsKey && "Leave empty if your server doesn't need one"
                           )

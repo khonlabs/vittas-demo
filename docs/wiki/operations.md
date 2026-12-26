@@ -73,11 +73,31 @@ docker compose exec web bun apps/web/dist/reset-password.js you@example.com
 
 Webhooks work right away. Paste a Slack, Discord or Google Chat URL into a rule. Messages link back to the system once `PUBLIC_URL` is set.
 
-For email, the administrator first sets up an SMTP server at **Settings > Email**.
+For email, the administrator first picks a provider at **Settings > Email**. **Send a test** sends an email to the administrator, also before saving.
+
+- **Resend, Nightmail, SendGrid, Mailgun, Postmark or Brevo**: an API key, and a sender that is verified there. Mailgun also needs the domain and its region.
+- **SMTP server**: Gmail, Amazon SES or a server of your own.
+- **Another HTTP API**: any service that takes one POST request with JSON for each email.
+
+An SMTP server:
 
 - Port 465 encrypts from the start. Other ports switch to encryption after connecting (STARTTLS). Most providers use 587.
 - Gmail needs two-step verification and an app password.
 - Many cloud providers block outgoing port 25.
+
+Another HTTP API needs the address and the headers, such as `Authorization` with the value `Bearer your-api-key`. The body starts with the field names that most services use. Change them to what yours expects. For MailerSend, the address is `https://api.mailersend.com/v1/email` and the body is this.
+
+```json
+{
+  "from": { "email": "{{from}}" },
+  "to": [{ "email": "{{to}}" }],
+  "subject": "{{subject}}",
+  "text": "{{text}}",
+  "html": "{{html}}"
+}
+```
+
+`{{id}}` is also there. It stays the same when Vitthas sends an email again. Every request also has an `Idempotency-Key` header, so a service that knows it sends the email once.
 
 A webhook receiver of your own gets this request.
 

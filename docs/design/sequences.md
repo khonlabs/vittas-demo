@@ -215,7 +215,7 @@ sequenceDiagram
   participant Worker as worker
   participant CH as ClickHouse
   participant PG as PostgreSQL
-  participant Out as Webhook or SMTP
+  participant Out as Webhook or email service
   loop every 30 seconds
     Worker->>PG: read active rules and their latest incident
     Worker->>CH: the metric for every minute not evaluated yet

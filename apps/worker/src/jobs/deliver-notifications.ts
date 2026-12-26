@@ -1,5 +1,5 @@
 import { DeliveryError, SEND_TIMEOUT_MS, sendAlert } from '@vitthas/alerts'
-import { SmtpSetting, type SmtpSettings } from '@vitthas/contracts'
+import { EmailSetting, type EmailSettings } from '@vitthas/contracts'
 import { type Database, schema } from '@vitthas/postgres'
 import { and, asc, eq, exists, inArray, lte, not, or, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
@@ -66,13 +66,13 @@ type Claimed = Awaited<ReturnType<typeof claimDue>>[number]
 
 async function deliver(
   { postgres, publicUrl, log }: JobContext,
-  smtp: SmtpSettings | null,
+  email: EmailSettings | null,
   { id, attempts, notice, incident }: Claimed,
 ) {
   const finish = (result: Partial<typeof delivery.$inferInsert>) =>
     postgres.update(delivery).set(result).where(eq(delivery.id, id))
   try {
-    await sendAlert(incident.rule, id, notice, { smtp, publicUrl })
+    await sendAlert(incident.rule, id, notice, { email, publicUrl })
   } catch (error) {
     log.warn('Alert delivery failed', { deliveryId: id, attempts, error })
     const lastError =
@@ -96,7 +96,7 @@ export const deliverNotifications: Job = {
   async run(context) {
     const claimed = await claimDue(context.postgres, Date.now())
     if (claimed.length === 0) return
-    const smtp = await context.settings.read(SmtpSetting)
-    await Promise.all(claimed.map((row) => deliver(context, smtp, row)))
+    const email = await context.settings.read(EmailSetting)
+    await Promise.all(claimed.map((row) => deliver(context, email, row)))
   },
 }
