@@ -68,7 +68,6 @@ export const dimensionLabel = (dimension: string) =>
 
 /** A line keeps its color when others grow past it, because colors go by name and not by size. */
 export function lineColors(names: string[]) {
-  if (names.length === 1) return () => 'var(--foreground)'
   const order = names.toSorted()
   return (name: string) => `var(--line-${order.indexOf(name) + 1})`
 }

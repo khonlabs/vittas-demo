@@ -72,7 +72,7 @@ export function ProjectMenu() {
             const open = summaries.data?.find((s) => s.slug === p.slug)?.openErrors
             return (
               <DropdownMenuRadioItem key={p.slug} value={p.slug} closeOnClick className="gap-3 py-2">
-                <ProjectMark name={p.name} className="bg-accent text-foreground" />
+                <ProjectMark name={p.name} />
                 <span className="grid min-w-0 flex-1 leading-snug">
                   <span className="font-medium">{p.name}</span>
                   <span className="truncate text-xs text-muted-foreground">
