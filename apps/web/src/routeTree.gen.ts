@@ -18,9 +18,9 @@ import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
 import { Route as AppLogsRouteImport } from './routes/_app/logs'
 import { Route as AppOrganizationRouteImport } from './routes/_app/organization'
+import { Route as AppRequestsRouteImport } from './routes/_app/requests'
 import { Route as AppServerRouteImport } from './routes/_app/server'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
-import { Route as AppTrafficRouteImport } from './routes/_app/traffic'
 import { Route as FocusLoginRouteImport } from './routes/_focus/login'
 import { Route as FocusSetupRouteImport } from './routes/_focus/setup'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
@@ -46,6 +46,7 @@ import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.ind
 import { Route as AppSettingsApiKeysRouteImport } from './routes/_app/settings.api-keys'
 import { Route as AppSettingsConnectRouteImport } from './routes/_app/settings.connect'
 import { Route as AppSettingsProjectRouteImport } from './routes/_app/settings.project'
+import { Route as AppSettingsUsageRouteImport } from './routes/_app/settings.usage'
 import { Route as AppTracesTraceIdRouteImport } from './routes/_app/traces.$traceId'
 import { Route as FocusAssistantsAllowRouteImport } from './routes/_focus/assistants.allow'
 import { Route as FocusInviteTokenRouteImport } from './routes/_focus/invite.$token'
@@ -97,6 +98,11 @@ const AppOrganizationRoute = AppOrganizationRouteImport.update({
   path: '/organization',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRequestsRoute = AppRequestsRouteImport.update({
+  id: '/requests',
+  path: '/requests',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppServerRoute = AppServerRouteImport.update({
   id: '/server',
   path: '/server',
@@ -105,11 +111,6 @@ const AppServerRoute = AppServerRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppTrafficRoute = AppTrafficRouteImport.update({
-  id: '/traffic',
-  path: '/traffic',
   getParentRoute: () => AppRoute,
 } as any)
 const FocusLoginRoute = FocusLoginRouteImport.update({
@@ -237,6 +238,11 @@ const AppSettingsProjectRoute = AppSettingsProjectRouteImport.update({
   path: '/project',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsUsageRoute = AppSettingsUsageRouteImport.update({
+  id: '/usage',
+  path: '/usage',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppTracesTraceIdRoute = AppTracesTraceIdRouteImport.update({
   id: '/traces/$traceId',
   path: '/traces/$traceId',
@@ -282,9 +288,9 @@ export interface FileRoutesByFullPath {
   '/alerts': typeof AppAlertsRoute
   '/logs': typeof AppLogsRoute
   '/organization': typeof AppOrganizationRouteWithChildren
+  '/requests': typeof AppRequestsRoute
   '/server': typeof AppServerRouteWithChildren
   '/settings': typeof AppSettingsRouteWithChildren
-  '/traffic': typeof AppTrafficRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -302,6 +308,7 @@ export interface FileRoutesByFullPath {
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/connect': typeof AppSettingsConnectRoute
   '/settings/project': typeof AppSettingsProjectRoute
+  '/settings/usage': typeof AppSettingsUsageRoute
   '/traces/$traceId': typeof AppTracesTraceIdRoute
   '/assistants/allow': typeof FocusAssistantsAllowRoute
   '/invite/$token': typeof FocusInviteTokenRoute
@@ -324,7 +331,7 @@ export interface FileRoutesByTo {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/alerts': typeof AppAlertsRoute
   '/logs': typeof AppLogsRoute
-  '/traffic': typeof AppTrafficRoute
+  '/requests': typeof AppRequestsRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -342,6 +349,7 @@ export interface FileRoutesByTo {
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/connect': typeof AppSettingsConnectRoute
   '/settings/project': typeof AppSettingsProjectRoute
+  '/settings/usage': typeof AppSettingsUsageRoute
   '/traces/$traceId': typeof AppTracesTraceIdRoute
   '/assistants/allow': typeof FocusAssistantsAllowRoute
   '/invite/$token': typeof FocusInviteTokenRoute
@@ -368,9 +376,9 @@ export interface FileRoutesById {
   '/_app/alerts': typeof AppAlertsRoute
   '/_app/logs': typeof AppLogsRoute
   '/_app/organization': typeof AppOrganizationRouteWithChildren
+  '/_app/requests': typeof AppRequestsRoute
   '/_app/server': typeof AppServerRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteWithChildren
-  '/_app/traffic': typeof AppTrafficRoute
   '/_focus/login': typeof FocusLoginRoute
   '/_focus/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -389,6 +397,7 @@ export interface FileRoutesById {
   '/_app/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/_app/settings/connect': typeof AppSettingsConnectRoute
   '/_app/settings/project': typeof AppSettingsProjectRoute
+  '/_app/settings/usage': typeof AppSettingsUsageRoute
   '/_app/traces/$traceId': typeof AppTracesTraceIdRoute
   '/_focus/assistants/allow': typeof FocusAssistantsAllowRoute
   '/_focus/invite/$token': typeof FocusInviteTokenRoute
@@ -415,9 +424,9 @@ export interface FileRouteTypes {
     | '/alerts'
     | '/logs'
     | '/organization'
+    | '/requests'
     | '/server'
     | '/settings'
-    | '/traffic'
     | '/login'
     | '/setup'
     | '/api/$'
@@ -435,6 +444,7 @@ export interface FileRouteTypes {
     | '/settings/api-keys'
     | '/settings/connect'
     | '/settings/project'
+    | '/settings/usage'
     | '/traces/$traceId'
     | '/assistants/allow'
     | '/invite/$token'
@@ -457,7 +467,7 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/alerts'
     | '/logs'
-    | '/traffic'
+    | '/requests'
     | '/login'
     | '/setup'
     | '/api/$'
@@ -475,6 +485,7 @@ export interface FileRouteTypes {
     | '/settings/api-keys'
     | '/settings/connect'
     | '/settings/project'
+    | '/settings/usage'
     | '/traces/$traceId'
     | '/assistants/allow'
     | '/invite/$token'
@@ -500,9 +511,9 @@ export interface FileRouteTypes {
     | '/_app/alerts'
     | '/_app/logs'
     | '/_app/organization'
+    | '/_app/requests'
     | '/_app/server'
     | '/_app/settings'
-    | '/_app/traffic'
     | '/_focus/login'
     | '/_focus/setup'
     | '/api/$'
@@ -521,6 +532,7 @@ export interface FileRouteTypes {
     | '/_app/settings/api-keys'
     | '/_app/settings/connect'
     | '/_app/settings/project'
+    | '/_app/settings/usage'
     | '/_app/traces/$traceId'
     | '/_focus/assistants/allow'
     | '/_focus/invite/$token'
@@ -612,6 +624,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrganizationRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/requests': {
+      id: '/_app/requests'
+      path: '/requests'
+      fullPath: '/requests'
+      preLoaderRoute: typeof AppRequestsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/server': {
       id: '/_app/server'
       path: '/server'
@@ -624,13 +643,6 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/traffic': {
-      id: '/_app/traffic'
-      path: '/traffic'
-      fullPath: '/traffic'
-      preLoaderRoute: typeof AppTrafficRouteImport
       parentRoute: typeof AppRoute
     }
     '/_focus/login': {
@@ -808,6 +820,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsProjectRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/usage': {
+      id: '/_app/settings/usage'
+      path: '/usage'
+      fullPath: '/settings/usage'
+      preLoaderRoute: typeof AppSettingsUsageRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/traces/$traceId': {
       id: '/_app/traces/$traceId'
       path: '/traces/$traceId'
@@ -910,6 +929,7 @@ interface AppSettingsRouteChildren {
   AppSettingsApiKeysRoute: typeof AppSettingsApiKeysRoute
   AppSettingsConnectRoute: typeof AppSettingsConnectRoute
   AppSettingsProjectRoute: typeof AppSettingsProjectRoute
+  AppSettingsUsageRoute: typeof AppSettingsUsageRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
 }
 
@@ -917,6 +937,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsApiKeysRoute: AppSettingsApiKeysRoute,
   AppSettingsConnectRoute: AppSettingsConnectRoute,
   AppSettingsProjectRoute: AppSettingsProjectRoute,
+  AppSettingsUsageRoute: AppSettingsUsageRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
 }
 
@@ -929,9 +950,9 @@ interface AppRouteChildren {
   AppAlertsRoute: typeof AppAlertsRoute
   AppLogsRoute: typeof AppLogsRoute
   AppOrganizationRoute: typeof AppOrganizationRouteWithChildren
+  AppRequestsRoute: typeof AppRequestsRoute
   AppServerRoute: typeof AppServerRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
-  AppTrafficRoute: typeof AppTrafficRoute
   AppIndexRoute: typeof AppIndexRoute
   AppDeploysDeployIdRoute: typeof AppDeploysDeployIdRoute
   AppErrorsFingerprintRoute: typeof AppErrorsFingerprintRoute
@@ -950,9 +971,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppAlertsRoute: AppAlertsRoute,
   AppLogsRoute: AppLogsRoute,
   AppOrganizationRoute: AppOrganizationRouteWithChildren,
+  AppRequestsRoute: AppRequestsRoute,
   AppServerRoute: AppServerRouteWithChildren,
   AppSettingsRoute: AppSettingsRouteWithChildren,
-  AppTrafficRoute: AppTrafficRoute,
   AppIndexRoute: AppIndexRoute,
   AppDeploysDeployIdRoute: AppDeploysDeployIdRoute,
   AppErrorsFingerprintRoute: AppErrorsFingerprintRoute,

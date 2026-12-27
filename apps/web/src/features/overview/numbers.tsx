@@ -9,7 +9,7 @@ import { MEASURE_ORDER, MEASURES } from '~/lib/measures'
 import { queries } from '~/lib/queries'
 import type { Scope } from '~/lib/search'
 
-/** The numbers of the period with their shape over time. Each one opens the Traffic page on that number. */
+/** The numbers of the period with their shape over time. Each one opens the Requests page on that number. */
 export function Numbers({ scope }: { scope: Scope }) {
   const traffic = useQuery({ ...queries.traffic(scope), throwOnError: false })
   const { data: timeline } = useQuery({ ...queries.timeline(scope), throwOnError: false })
@@ -23,7 +23,7 @@ export function Numbers({ scope }: { scope: Scope }) {
           className="flex max-lg:nth-[n+3]:border-t max-lg:even:border-l lg:not-first:border-l"
         >
           <Link
-            to="/traffic"
+            to="/requests"
             search={{ measure: measure === 'count' ? undefined : measure }}
             className="flex min-w-0 flex-1 flex-col px-3 pt-4 transition-colors outline-none hover:bg-muted/60 focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset sm:px-4"
           >

@@ -7,8 +7,6 @@ type SettingsLayoutProps = { of: 'project' | 'organization'; children: ReactNode
 /** The menu only has the settings of one area. The others are somewhere else, so it is always clear who a change is for. */
 export function SettingsLayout({ of, children }: SettingsLayoutProps) {
   const { title, sections } = useSettings()[of]
-  // Someone who can't change anything here only sees why
-  if (sections.length === 0) return children
   return (
     <div className="grid gap-x-16 gap-y-8 lg:grid-cols-[11rem_minmax(0,1fr)]">
       <nav

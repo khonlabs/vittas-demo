@@ -1,4 +1,4 @@
-import type { Usage } from '@vitthas/contracts'
+import type { OrganizationUsage, Usage } from '@vitthas/contracts'
 import { monthName } from '@vitthas/core/month'
 import { BarChart } from '~/components/charts/bar-chart'
 import { bytes, count } from '~/lib/format'
@@ -7,8 +7,10 @@ const MONTHS_SHOWN = 12
 /** Below this share of the limit, its line would press every bar flat */
 const LIMIT_IN_REACH = 0.25
 
+type MonthsChartProps = { usage: Usage } & Pick<OrganizationUsage, 'limitBytes'>
+
 /** The last year, with the limit when it is close enough to matter. */
-export function MonthsChart({ usage: { months, estimatedBytes, limitBytes } }: { usage: Usage }) {
+export function MonthsChart({ usage: { months, estimatedBytes }, limitBytes }: MonthsChartProps) {
   const shown = months.slice(-MONTHS_SHOWN)
   const current = months.at(-1)!.month
   const highest = Math.max(estimatedBytes ?? 0, ...shown.map((month) => month.bytes))
