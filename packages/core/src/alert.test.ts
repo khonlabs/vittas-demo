@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { type AlertPoint, alertValue, incidentsOf } from './alert'
+import { type AlertPoint, alertValue, formatAlertValue, incidentsOf } from './alert'
 
 const MIN = 60_000
 const P95 = { metric: 'p95', threshold: 300 } as const
@@ -54,4 +54,15 @@ test('too few requests give no conclusion, unless there are enough failures to b
   expect(alertValue('errorRate', { ...quiet, failures: 6 })).toBe(100)
   expect(alertValue('errorRate', { total: 200, failures: 1, p95: 900 })).toBe(0.5)
   expect(alertValue('errorRate', { total: 0, failures: 0, p95: 0 })).toBeNull()
+})
+
+test('a failure rate has a decimal only when it says something', () => {
+  const rates = [0, 0.4, 5, 5.25, 18.4]
+  expect(rates.map((rate) => formatAlertValue('errorRate', rate))).toEqual([
+    '0%',
+    '0.4%',
+    '5%',
+    '5.3%',
+    '18%',
+  ])
 })

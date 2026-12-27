@@ -1,4 +1,6 @@
 export * from './channels'
+export * from './circumstances'
+export { composeTestEmail } from './email/compose'
 export { sendEmail } from './email/send'
 export * from './measure'
 export * from './message'

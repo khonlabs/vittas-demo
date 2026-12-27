@@ -1,21 +1,14 @@
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from 'bun:test'
-import { type AlertNotice, AlertWebhookSchema, type SmtpSettings } from '@vittas/contracts'
+import { AlertWebhookSchema, type SmtpSettings } from '@vittas/contracts'
 import { SMTPServer, type SMTPServerOptions } from 'smtp-server'
 import { sendNotice } from './channels'
 import { DeliveryError } from './post'
+import { errorOf, newErrors, noticeOf } from './test-notice'
 
 /* Sends to real HTTP and SMTP servers started by the test */
 
 const ID = '01a2ae4a-0000-7000-8000-000000000001'
-const NOTICE: AlertNotice = {
-  event: 'firing',
-  project: { slug: 'shop', name: 'Shop' },
-  test: false,
-  rule: { name: 'New ones', metric: 'newError', routeId: null, route: null, threshold: 1, windowMinutes: 15 },
-  incident: { start: 0, end: null, peak: 1 },
-  deploys: [],
-  errors: [{ title: 'Error: hi <!channel> & @everyone', fingerprint: 'f1' }],
-}
+const NOTICE = noticeOf(newErrors(errorOf({ title: 'Error: hi <!channel> & @everyone' })))
 
 let reply: () => Response
 let received: { headers: Headers; body: unknown }[] = []

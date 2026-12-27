@@ -1,6 +1,7 @@
 import type { AlertNotice, EmailSettings, UsageNotice } from '@vittas/contracts'
+import { composeEmail } from './email/compose'
 import { sendEmail } from './email/send'
-import { type AlertMessage, composeMessage, everyoneNote, toHtml, toText, toWebhook } from './message'
+import { composeMessage, everyoneNote, toText, toWebhook } from './message'
 import { DeliveryError, post } from './post'
 import { composeUsageMessage } from './usage-message'
 
@@ -37,9 +38,6 @@ export type Sender = { email: EmailSettings | null; publicUrl: string | undefine
 export type Recipient =
   { channel: 'webhook'; target: string } | { channel: 'email'; target: string; everyoneIn?: string }
 
-const compose = (notice: Notice, publicUrl: string | undefined): AlertMessage =>
-  notice.event === 'usage' ? composeUsageMessage(notice, publicUrl) : composeMessage(notice, publicUrl)
-
 /** Sends one message to one place. `id` stays the same on every attempt. Throws `DeliveryError` when it fails. */
 export async function sendNotice(
   recipient: Recipient,
@@ -47,8 +45,9 @@ export async function sendNotice(
   notice: Notice,
   { email, publicUrl }: Sender,
 ) {
-  const message = compose(notice, publicUrl)
   if (recipient.channel === 'webhook') {
+    const message =
+      notice.event === 'usage' ? composeUsageMessage(notice, publicUrl) : composeMessage(notice, publicUrl)
     const chat = CHATS[new URL(recipient.target).hostname]
     return sendWebhook(recipient.target, id, chat ? chat(toText(message)) : toWebhook(notice, message))
   }
@@ -57,13 +56,6 @@ export async function sendNotice(
       "This system can't send email yet. The person who installed Vittas has to set up email in the settings first.",
     )
   const { target, everyoneIn } = recipient
-  const about = notice.event === 'usage' ? notice.organization : notice.project
   const note = everyoneIn === undefined ? undefined : everyoneNote(everyoneIn, publicUrl)
-  await sendEmail(email, {
-    to: target,
-    id,
-    subject: `[${about.name}] ${message.title}`,
-    text: toText(message, note),
-    html: toHtml(message, note),
-  })
+  await sendEmail(email, { to: target, id, ...(await composeEmail(notice, publicUrl, note)) })
 }

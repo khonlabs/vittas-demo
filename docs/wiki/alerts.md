@@ -91,17 +91,37 @@ Tests that start and stop a real worker cover the last three rows, in `apps/work
 
 ## Message format
 
-Every receiver gets the same message: the rule's name, the project, the value above the limit, when it started, a deploy shortly before it, and a link to the page to open first. An email to everyone also says why the person got it and where to turn it off.
+Every message has the rule's name, the project, the value above the limit, when it started, a deploy shortly before it, and a link to the page to open first. A chat gets that as a few lines of text, and an [email](#the-email) shows much more. An email to everyone also says why the person got it and where to turn it off.
 
 | Destination | What is sent |
 | --- | --- |
 | `hooks.slack.com` | `{ text }` |
 | `discord.com` | `{ content }`, at most 2,000 characters, and nobody is pinged |
 | `chat.googleapis.com` | Only `{ text }`. Other fields are rejected |
-| Anywhere else | `AlertWebhookSchema` in `packages/contracts`, with `text` and separate fields |
+| Anywhere else | `AlertWebhookSchema` in `packages/contracts`, with `text` and separate fields for everything the email shows |
 | Email | Plain text and HTML, in the format of the [provider](#email-providers) |
 
 Every webhook has a `webhook-id` header that stays the same across retries. A 2xx within 15 seconds counts as delivered. Redirects are not followed.
+
+## The email
+
+It should be possible to tell what broke, and often why, without opening Vittas. So the worker saves what was going on around the incident in the `alert_notice`, and the email shows it.
+
+| Alert | What the email shows below the title |
+| --- | --- |
+| Response time | The limit, the highest value, how many requests were too slow, a chart with the part above the limit in red, deploys shortly before, the worst routes |
+| Failure rate | The same for failed requests, and the three errors behind most of them |
+| One new error | The message, route, service, version and environment, how often it happened, the lines of the app's own code, and the deploy it is blamed on |
+| Several new errors | The first five with their route, count and line of code, then how many more |
+| Uptime | Since when, how many of the latest checks failed, a strip of those checks, deploys shortly before |
+| Back to normal, or up again | The same, with how long it lasted |
+| [Monthly limit](usage.md#the-monthly-limit) | How much is used and what the month will probably end with |
+
+- `packages/alerts/src/circumstances.ts` collects these facts. The number of affected requests comes from `requests`, because per-minute stats don't know which ones were over the limit. That table has every request too, whatever the [sampling policy](sampling.md) keeps
+- The emails are React components in `packages/alerts/src/email/templates`, made with [react-email](stack-notes.md#react-email). `layout.tsx` has the parts that every email is made of, and `theme.ts` the colors of the web app for both themes. A new kind of email uses the same parts
+- An email loads nothing from the internet, because Vittas often runs where the reader can't reach it. The logo is a letter, and charts are cells of a table
+- The same notice always gives the same email. A retry that differs would be a new email for the [services](#email-providers) that compare them
+- To see one, use the test button of a destination. Its example has every part, and its links only go to pages that exist
 
 ## Email providers
 

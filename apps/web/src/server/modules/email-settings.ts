@@ -1,4 +1,4 @@
-import { sendEmail } from '@vittas/alerts'
+import { composeTestEmail, sendEmail } from '@vittas/alerts'
 import { EmailSetting, type EmailSettings, EmailSettingsSchema } from '@vittas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
@@ -78,15 +78,12 @@ export const emailSettings = (context: Context) => {
       return status(204)
     })
     .post('/test', { operator: true, body: EmailSettingsSchema }, async ({ user, body, status }) => {
-      const text = 'If you received this message, Vittas can now send alerts by email.'
       await confirmDelivery(
         context,
         sendEmail(await complete(body), {
           to: user.email,
           id: crypto.randomUUID(),
-          subject: 'Test email from Vittas',
-          text,
-          html: `<p>${text}</p>`,
+          ...(await composeTestEmail()),
         }),
       )
       return status(204)

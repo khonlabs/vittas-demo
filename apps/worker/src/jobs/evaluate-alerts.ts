@@ -1,7 +1,16 @@
-import { measureAlert, measureDown, newErrorsSince, startOfMinute } from '@vittas/alerts'
+import {
+  checksBefore,
+  deploysDuring,
+  errorsDuring,
+  measureAlert,
+  measureDown,
+  newErrorsSince,
+  startOfMinute,
+  trafficDuring,
+} from '@vittas/alerts'
 import type { AlertEvent, AlertIncident, AlertNotice } from '@vittas/contracts'
 import { type AlertPoint, incidentsOf, routeLabel, uptimeReason } from '@vittas/core'
-import { type Database, listDeployments, schema } from '@vittas/postgres'
+import { type Database, schema } from '@vittas/postgres'
 import { and, desc, eq } from 'drizzle-orm'
 import { queueDeliveries } from '../deliveries'
 import type { Job, JobContext } from '../job'
@@ -11,7 +20,6 @@ const { alertIncident, alertNotice, alertRule, project: projects } = schema
 const MINUTE = 60_000
 /** When the worker was stopped for no longer than this, it still reports what happened meanwhile */
 const CATCH_UP_MS = 3 * 60 * MINUTE
-const DEPLOYS_SHOWN = 3
 
 type Stores = Pick<JobContext, 'postgres' | 'clickhouse'>
 
@@ -66,6 +74,7 @@ export async function activeWatches(postgres: Database) {
 }
 
 type Watch = Awaited<ReturnType<typeof activeWatches>>[number]
+type Period = { from: number; to: number }
 type SavedIncident = NonNullable<Watch['last']>
 
 const toIncident = ({ startedAt, endedAt, peakValue }: SavedIncident): AlertIncident => ({
@@ -93,32 +102,56 @@ async function labelOf({ clickhouse }: Stores, projectId: string, routeId: strin
   return route ? routeLabel({ method: route.method, path: route.route }) : routeId
 }
 
-/** An address and why it counts as down, by its latest failed check */
-async function addressOf(postgres: Database, { id, url }: { id: string; url: string }) {
-  const failed = await postgres.query.uptimeResult.findFirst({
-    where: { checkId: id, up: false },
-    orderBy: { checkedAt: 'desc' },
-  })
-  return { url, reason: failed ? uptimeReason(failed) : 'No answer' }
+/** An address, why it counts as down by its latest failed check, and how the checks before the message went */
+async function addressOf(postgres: Database, { id, url }: { id: string; url: string }, to: number) {
+  const [failed, checks] = await Promise.all([
+    postgres.query.uptimeResult.findFirst({
+      where: { checkId: id, up: false },
+      orderBy: { checkedAt: 'desc' },
+    }),
+    checksBefore(postgres, id, to),
+  ])
+  return { url, reason: failed ? uptimeReason(failed) : 'No answer', checks }
+}
+
+/** The new errors of a period, or the ones behind a failure rate */
+async function errorsOf(stores: Stores, { rule: { metric, routeId }, project }: Watch, period: Period) {
+  switch (metric) {
+    case 'newError': {
+      const found = await newErrorsSince(stores.postgres, project.id, routeId, period.from)
+      const fingerprints = found.flatMap(({ fingerprint, at }) => (at < period.to ? fingerprint : []))
+      return errorsDuring(stores, project.id, { ...period, routeId, fingerprints })
+    }
+    case 'errorRate':
+      return errorsDuring(stores, project.id, { ...period, routeId })
+    case 'p95':
+    case 'down':
+      return []
+  }
 }
 
 async function noticeOf(
   stores: Stores,
-  { rule: { name, metric, routeId, threshold, windowMinutes }, project, check }: Watch,
+  watch: Watch,
   event: AlertEvent,
   incident: AlertIncident,
 ): Promise<AlertNotice> {
-  const { postgres } = stores
+  const { rule, project, check } = watch
+  const { name, metric, routeId, threshold, windowMinutes } = rule
   // The period that pushed the value over the limit starts before the moment it went over
   const from = incident.start + MINUTE - windowMinutes * MINUTE
-  const to = (incident.end ?? Date.now()) + MINUTE
-  const [route, deploys, errors, address] = await Promise.all([
+  const period = { from, to: (incident.end ?? Date.now()) + MINUTE }
+  const [route, deploys, errors, traffic, address] = await Promise.all([
     routeId && labelOf(stores, project.id, routeId),
+    // A new error names the deploy that it is blamed on
     metric === 'newError'
       ? []
-      : listDeployments(postgres, project.id, { from, to: incident.start + MINUTE, limit: DEPLOYS_SHOWN }),
-    metric === 'newError' ? newErrorsSince(postgres, project.id, routeId, from) : [],
-    check ? addressOf(postgres, check) : undefined,
+      : deploysDuring(stores.postgres, project.id, { from, to: incident.start + MINUTE }),
+    errorsOf(stores, watch, period),
+    metric === 'p95' || metric === 'errorRate'
+      ? trafficDuring(stores, project, rule, incident, period)
+      : undefined,
+    check ? addressOf(stores.postgres, check, Date.now()) : undefined,
   ])
   return {
     event,
@@ -126,8 +159,9 @@ async function noticeOf(
     project: { slug: project.slug, name: project.name },
     rule: { name, metric, routeId, route, threshold, windowMinutes },
     incident,
-    deploys: deploys.map(({ service, version, ts }) => ({ service, version, ts })),
-    errors: errors.flatMap(({ at, title, fingerprint }) => (at < to ? { title, fingerprint } : [])),
+    deploys,
+    errors,
+    traffic,
     address,
   }
 }

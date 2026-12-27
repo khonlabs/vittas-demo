@@ -12,10 +12,14 @@
     "@vittas/core": "workspace:*",
     "@vittas/postgres": "workspace:*",
     "drizzle-orm": "catalog:",
-    "nodemailer": "11.1.0"
+    "nodemailer": "11.1.0",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "react-email": "6.11.23"
   },
   "devDependencies": {
     "@types/bun": "catalog:",
+    "@types/react": "catalog:",
     "@vittas/testing": "workspace:*",
     "smtp-server": "3.23.1"
   }

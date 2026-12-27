@@ -11,17 +11,19 @@ import {
 
 export type AlertMessage = { title: string; lines: string[]; url: string | null }
 
-/** A line below the message, for only some of the people who get it */
-type Note = { text: string; url: string | null }
+/** A line below the message, for only some of the people who get it. `link` is what the address is called in an email. */
+export type Note = { text: string; link: string; url: string | null }
 
 /** One message reaches people in several places, so it uses the zone of the server (`TZ`) and names it */
-const { dateTime, time, zone } = clockIn()
+export const clock = clockIn()
+const { dateTime, time, zone } = clock
 
-const ERRORS_SHOWN = 5
+export const ERRORS_SHOWN = 5
 const TITLE_MAX = 200
 
 /** Cutting through an emoji makes text that some receivers reject */
-const cut = (text: string) => (text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX).toWellFormed()}…` : text)
+export const cut = (text: string) =>
+  text.length > TITLE_MAX ? `${text.slice(0, TITLE_MAX).toWellFormed()}…` : text
 
 /** The page to open first after getting the message */
 function pageOf({ rule: { metric, routeId }, errors }: AlertNotice): [string, Record<string, string>] {
@@ -84,6 +86,7 @@ export const composeMessage = (notice: AlertNotice, publicUrl: string | undefine
 /** Nobody asked these people, so every email says why they get it and where to stop it */
 export const everyoneNote = (organization: string, publicUrl: string | undefined): Note => ({
   text: `This goes to everyone in ${organization}. You can turn these emails off in your account.`,
+  link: 'Open your account',
   url: publicUrl ? pageLink(publicUrl, '/account', {}) : null,
 })
 
@@ -94,21 +97,6 @@ export const toText = ({ title, lines, url }: AlertMessage, note?: Note) =>
     ...(url ? [url] : []),
     ...(note ? ['', note.text, ...(note.url ? [note.url] : [])] : []),
   ].join('\n')
-
-const escapeHtml = (text: string) =>
-  text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;').replaceAll('"', '&quot;')
-
-const toLink = (url: string, text: string) =>
-  `<a href="${escapeHtml(url)}" style="color:#1d4ed8">${escapeHtml(text)}</a>`
-
-export function toHtml({ title, lines, url }: AlertMessage, note?: Note) {
-  const paragraphs = lines.map((line) => `<p style="margin:0 0 8px">${escapeHtml(line)}</p>`).join('')
-  const link = url ? `<p style="margin:20px 0 0">${toLink(url, 'Open in Vittas')}</p>` : ''
-  const footer = note
-    ? `<p style="margin:28px 0 0;font-size:13px;color:#737373">${escapeHtml(note.text)}${note.url ? ` ${toLink(note.url, 'Open your account')}` : ''}</p>`
-    : ''
-  return `<!doctype html><html lang="en"><body style="margin:0;padding:24px;font-family:sans-serif;font-size:15px;line-height:1.6;color:#111"><h1 style="margin:0 0 12px;font-size:18px;line-height:1.4">${escapeHtml(title)}</h1>${paragraphs}${link}${footer}</body></html>`
-}
 
 export const toWebhook = <Notice>(notice: Notice, message: AlertMessage) => ({
   text: toText(message),

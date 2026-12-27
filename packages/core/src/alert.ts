@@ -68,7 +68,7 @@ export const ALERT_METRIC_LABELS: Record<AlertMetric, string> = {
 
 const FORMATS: Record<AlertMetric, (value: number) => string> = {
   p95: ms,
-  errorRate: (value) => `${value.toFixed(value > 0 && value < 10 ? 1 : 0)}%`,
+  errorRate: (value) => `${Number(value.toFixed(value < 10 ? 1 : 0))}%`,
   newError: (value) => count(value, 'error'),
   down: (value) => `${value} down`,
 }
