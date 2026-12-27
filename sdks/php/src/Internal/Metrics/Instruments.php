@@ -25,8 +25,8 @@ final class Instruments
     /** A bucket is 9% wide, which fits values of every size, so nobody has to choose buckets. */
     private const SCALE = 3;
 
-    /** Enough to find a request behind a number. */
-    private const MAX_EXEMPLARS = 5;
+    /** For each series and each time metrics are sent. People look for the request behind a high value, so the highest stay. */
+    private const KEPT = 4;
 
     /** `AGGREGATION_TEMPORALITY_DELTA` of OTLP. */
     private const DELTA = 1;
@@ -114,16 +114,30 @@ final class Instruments
         } else {
             $point['zeros']++;
         }
+        $point['exemplars'] = self::withRequest($point['exemplars'], $value);
+    }
+
+    /**
+     * @param  list<Exemplar>  $kept  the highest first
+     * @return list<Exemplar>
+     */
+    private static function withRequest(array $kept, float $value): array
+    {
         $step = Entry::current()?->now();
-        if ($step !== null && count($point['exemplars']) < self::MAX_EXEMPLARS) {
-            $step->keep();
-            $point['exemplars'][] = [
-                'timeUnixNano' => (string) Clock::now(),
-                'asDouble' => $value,
-                'traceId' => $step->entry->traceId,
-                'spanId' => $step->id(),
-            ];
+        $lowest = $kept[self::KEPT - 1]['asDouble'] ?? -INF;
+        if ($step === null || $value <= $lowest) {
+            return $kept;
         }
+        $step->keep();
+        $kept[] = [
+            'timeUnixNano' => (string) Clock::now(),
+            'asDouble' => $value,
+            'traceId' => $step->entry->traceId,
+            'spanId' => $step->id(),
+        ];
+        usort($kept, static fn (array $one, array $other) => $other['asDouble'] <=> $one['asDouble']);
+
+        return array_slice($kept, 0, self::KEPT);
     }
 
     /**

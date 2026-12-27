@@ -439,6 +439,14 @@ export const phak: Scenario = {
       by: { attribute: 'booking.channel', values: ['app', 'web', 'partner'] },
     },
   ],
+  timers: [
+    {
+      service: 'queue',
+      step: 'ChannelClient->pushRates',
+      name: 'booking.rates.push.duration',
+      description: 'How long a sales channel took to accept new rates',
+    },
+  ],
   problems: [
     { kind: 'error_rate_regression', service: 'search-api', route: 'GET /search', version: 'v1.10.0' },
     { kind: 'latency_regression', service: 'booking-api', route: 'GET /bookings', version: 'v5.3.0' },

@@ -1,5 +1,12 @@
 import { expect, test } from 'bun:test'
-import { dimensionLabel, lineColors, metricFormat, metricTitle, runtimeMetricsOf } from './metrics'
+import {
+  comparedWithUsual,
+  dimensionLabel,
+  lineColors,
+  metricFormat,
+  metricTitle,
+  runtimeMetricsOf,
+} from './metrics'
 
 const show = (value: number, unit: string, name = 'shop.value') => metricFormat({ name, unit })(value)
 
@@ -49,4 +56,23 @@ test('an attribute that every app sends is written in plain words, and the other
   expect(dimensionLabel('attributes.v8js.gc.type')).toBe('Kind')
   expect(dimensionLabel('attributes.php.fpm.process.state')).toBe('State')
   expect(dimensionLabel('attributes.payment.method')).toBe('payment.method')
+})
+
+test('a process only stands out when it had clearly more to do than usual', () => {
+  const waiting = (value: number, usual: number | null) =>
+    comparedWithUsual({
+      name: 'db.client.connection.pending_requests',
+      description: '',
+      unit: '{request}',
+      attributes: {},
+      value,
+      usual,
+    })
+  expect(waiting(12, 4)).toEqual({ high: true, text: '3.0× the usual 4' })
+  expect(waiting(5, 4)).toEqual({ high: false, text: 'Usually 4' })
+  expect(waiting(1, 4)).toEqual({ high: false, text: 'Usually 4' })
+  // Nothing can be a number of times zero
+  expect(waiting(12, 0)).toEqual({ high: true, text: 'Usually 0' })
+  expect(waiting(0, 0)).toEqual({ high: false, text: 'Usually 0' })
+  expect(waiting(12, null)).toEqual({ high: false, text: '' })
 })

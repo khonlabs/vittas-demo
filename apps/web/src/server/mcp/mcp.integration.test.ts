@@ -256,7 +256,11 @@ beforeAll(async () => {
     logLine({ level: 'error', message: 'Could not read the orders', traceId, spanId: request.spanId }),
     logLine({ message: 'Server started' }),
   ])
-  await storeMetrics(db.clickhouse, project.id, [metricPoint({ value: 200_000_000 })])
+  const counted = { timeMs: request.startMs, value: 1, traceId, spanId: request.spanId }
+  await storeMetrics(db.clickhouse, project.id, [
+    metricPoint({ value: 200_000_000 }),
+    metricPoint({ metric: 'reads', unit: '', kind: 'counter', value: 1, exemplars: [counted] }),
+  ])
   const now = new Date()
   const [issue] = await db.postgres
     .insert(schema.issue)
@@ -350,18 +354,27 @@ test('after signing in and allowing it, the user sees the assistant in the list 
     ],
     omittedSteps: 0,
     logs: { total: 1, items: [{ message: 'Could not read the orders' }] },
+    measured: [{ name: 'reads', value: 1 }],
+    processes: [{ service: 'shop', readings: [{ name: 'process.memory.usage', value: 200_000_000 }] }],
   })
   expect((await app.call('search_logs', { project, level: 'warn' })).answer).toMatchObject({
     total: 1,
     items: [{ traceId, ts: expect.stringMatching(/^\d{4}-.+Z$/) }],
   })
   expect((await app.call('search_logs', { project, q: 'server' })).answer).toMatchObject({ total: 1 })
+  expect((await app.call('search_logs', { project, q: traceId })).answer).toMatchObject({ total: 1 })
   const { answer: metrics } = await app.call('list_metrics', { project })
-  expect(metrics).toMatchObject([{ kind: 'gauge', unit: 'By', value: 200_000_000 }])
+  expect(metrics).toMatchObject([
+    { kind: 'gauge', unit: 'By', value: 200_000_000 },
+    { kind: 'counter', name: 'reads' },
+  ])
   const metric = metrics[0].name
   expect((await app.call('get_metric', { project, metric })).answer).toMatchObject({
     from: expect.stringMatching(/^\d{4}-.+Z$/),
     lines: [{ value: 200_000_000 }],
+  })
+  expect((await app.call('get_metric', { project, metric: 'reads' })).answer).toMatchObject({
+    examples: [{ value: 1, request: { id: traceId, path: '/orders' } }],
   })
   const { answer: routes } = await app.call('list_routes', { project })
   const [{ id: route }] = routes.routes

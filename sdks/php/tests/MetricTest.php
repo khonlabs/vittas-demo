@@ -41,6 +41,15 @@ final class MetricTest extends AppTestCase
         self::assertGreaterThanOrEqual(84, $base ** ($first + count($point['positive']['bucketCounts'])));
     }
 
+    public function test_the_highest_values_lead_to_their_request(): void
+    {
+        self::trace('GET', '/api/metrics');
+        $point = self::metric('page.duration')['exponentialHistogram']['dataPoints'][0];
+
+        self::assertSame('6', $point['count']);
+        self::assertEquals([90, 70, 60, 40], array_column($point['exemplars'], 'asDouble'));
+    }
+
     public function test_a_value_that_goes_up_and_down_is_read_when_it_is_time(): void
     {
         self::trace('GET', '/api/health');

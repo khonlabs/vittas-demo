@@ -83,6 +83,9 @@ Route::get('/metrics', function () {
     Vitthas::counter('orders.created', '{order}', 'Orders that were paid')->add(2, ['plan' => 'pro']);
     Vitthas::histogram('email.duration', 'ms')->record(84);
     Vitthas::histogram('email.duration', 'ms')->record(12);
+    foreach ([5, 90, 20, 70, 40, 60] as $ms) {
+        Vitthas::histogram('page.duration', 'ms')->record($ms);
+    }
 
     return 'counted';
 });

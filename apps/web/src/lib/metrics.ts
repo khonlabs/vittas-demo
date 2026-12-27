@@ -1,6 +1,6 @@
-import type { MetricDetail, MetricKind, MetricSummary } from '@vitthas/contracts'
+import type { MetricDetail, MetricKind, MetricSummary, TraceMetrics } from '@vitthas/contracts'
 import { GO_METRICS, JVM_METRICS, PHP_METRICS, RUNTIME_ATTRIBUTES, RUNTIME_METRICS } from '@vitthas/semantics'
-import { bytes, decimal, ms, percent } from './format'
+import { bytes, decimal, ms, percent, times } from './format'
 
 /** What an SDK measures about the process it runs in, in the order in which it is shown. */
 const RUNTIME: Record<string, string> = {
@@ -23,10 +23,13 @@ const RUNTIME: Record<string, string> = {
 
 type Named = Pick<MetricSummary, 'name'>
 
-export const isRuntimeMetric = ({ name }: Named) => name in RUNTIME
+const isRuntimeMetric = ({ name }: Named) => name in RUNTIME
 
 export const runtimeMetricsOf = <Metric extends Named>(metrics: Metric[]) =>
   Object.keys(RUNTIME).flatMap((name) => metrics.filter((metric) => metric.name === name))
+
+export const ownMetricsOf = <Metric extends Named>(metrics: Metric[]) =>
+  metrics.filter((metric) => !isRuntimeMetric(metric))
 
 /** Metrics have no title, so all others go by the name they have in the code. */
 export const metricTitle = (name: string) => RUNTIME[name] ?? name
@@ -69,6 +72,29 @@ const DIMENSIONS: Record<string, string> = {
 
 export const dimensionLabel = (dimension: string) =>
   DIMENSIONS[dimension] ?? dimension.replace('attributes.', '')
+
+/** The values that tell one series of a metric from the others, such as "Database: shop, State: used" */
+export const attributesText = (attributes: Record<string, string>) =>
+  Object.entries(attributes)
+    .map(([name, value]) => `${dimensionLabel(`attributes.${name}`)}: ${value}`)
+    .join(', ')
+
+/** Less than this can be the difference between a quiet and a busy hour. */
+const HIGH_RATIO = 2
+
+type Reading = TraceMetrics['processes'][number]['readings'][number]
+
+/** How the process did while a request ran, compared with what is usual. A little memory or a short queue is never the reason for anything. */
+export function comparedWithUsual(reading: Reading) {
+  const { value, usual } = reading
+  if (usual === null) return { high: false, text: '' }
+  const usually = metricFormat(reading)(usual)
+  const high = value > 0 && value >= usual * HIGH_RATIO
+  return {
+    high,
+    text: high && usual > 0 ? `${times(value / usual)} the usual ${usually}` : `Usually ${usually}`,
+  }
+}
 
 /** A line keeps its color when others grow past it, because colors go by name and not by size. */
 export function lineColors(names: string[]) {

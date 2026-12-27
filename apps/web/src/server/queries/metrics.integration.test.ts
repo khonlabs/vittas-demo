@@ -1,7 +1,14 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { MetricPoint } from '@vitthas/core'
 import { schema } from '@vitthas/postgres'
-import { createTestDatabases, createTestProject, metricPoint, storeMetrics } from '@vitthas/testing'
+import {
+  createTestDatabases,
+  createTestProject,
+  metricPoint,
+  requestSpan,
+  storeMetrics,
+  storeTraces,
+} from '@vitthas/testing'
 import { listMetrics, metricOf } from './metrics'
 
 const MINUTE = 60_000
@@ -165,4 +172,50 @@ test('a short range has no holes, even though apps send their metrics only once 
   await store(...everyMinute.map((point) => ({ metric: 'pool.size', ...point })))
   const detail = await metricOf(db, project, 'pool.size', { range: `${from}-${from + 5 * MINUTE}` })
   expect(detail).toMatchObject({ bucketMs: MINUTE, lines: [{ values: Array(5).fill(100) }] })
+})
+
+test('a histogram leads to the requests with the highest values, and a counter to the latest', async () => {
+  const requests = Array.from({ length: 3 }, () => requestSpan())
+  await storeTraces(
+    db.clickhouse,
+    project,
+    requests.map((request) => [request]),
+  )
+  const [first, second, third] = requests.map(({ traceId }) => traceId) as [string, string, string]
+  const taken = (minutesAgo: number, value: number, traceId: string) => ({
+    timeMs: NOW - minutesAgo * MINUTE,
+    value,
+    traceId,
+    spanId: null,
+  })
+  const exemplars = [
+    taken(20, 90, first),
+    taken(19, 700, second),
+    taken(18, 40, third),
+    taken(17, 60, second),
+  ]
+  const expired = taken(16, 9_000, 'f'.repeat(32))
+  await store(
+    // The same measurement can come again with every point
+    { metric: 'email.duration', kind: 'histogram', timeMs: NOW - 15 * MINUTE, exemplars },
+    {
+      metric: 'email.duration',
+      kind: 'histogram',
+      timeMs: NOW - 14 * MINUTE,
+      exemplars: [...exemplars, expired],
+    },
+    { metric: 'emails.done', kind: 'counter', timeMs: NOW - 15 * MINUTE, exemplars },
+  )
+  const examplesOf = async (name: string) =>
+    (await detailOf(name))!.examples.map(({ value, request }) => [value, request.id])
+  expect(await examplesOf('email.duration')).toEqual([
+    [700, second],
+    [90, first],
+    [40, third],
+  ])
+  expect(await examplesOf('emails.done')).toEqual([
+    [60, second],
+    [40, third],
+    [90, first],
+  ])
 })

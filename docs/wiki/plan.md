@@ -23,6 +23,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | Install from one downloaded file, image for Intel and ARM, release workflow | Done, 0.1.0 is published. See the [README](../../README.md) and [Operate](operations.md) |
 | Receive OTLP, assemble traces, self time, fingerprints, write to ClickHouse | Done |
 | Receive [logs and metrics](logs-and-metrics.md), send them from the SDK, logs and metrics pages, logs in their trace | Done |
+| Logs, metrics, traces and errors [lead to each other](logs-and-metrics.md#how-they-lead-to-each-other) by trace ID | Done. Metrics need SDK 0.8.0 |
 | A. [Tail-based sampling and receiver resilience](sampling.md) | Done |
 | Overview (request count, response time, failures), requests, timeline of a trace | Done |
 | Service map with a panel for each service | Done, see [Screens and writing](ui.md#pages) |

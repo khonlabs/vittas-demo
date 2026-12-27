@@ -12,6 +12,8 @@ import testkit.Client;
 import testkit.Client.Answer;
 import testkit.Collector;
 import testkit.Log;
+import testkit.Metric;
+import testkit.Span;
 import testkit.Trace;
 
 /** What an app writes to its log and tells Vitthas by itself. */
@@ -131,6 +133,15 @@ class DeskTest {
     assertThat(vitthas.metric("tickets.opened").attributes()).containsEntry("plan", "free");
     assertThat(vitthas.metric("tickets.length").unit()).isEqualTo("{character}");
     assertThat(vitthas.metric("tickets.waiting").value()).isEqualTo(3);
+  }
+
+  @Test
+  void aMeasurementSaysWhichStepTookIt() {
+    Trace trace = desk.post("/letters", "x".repeat(4_321)).trace();
+    // The step is too short to be sent, but its measurement needs it
+    Span step = trace.find("count the letters");
+    assertThat(Collector.SHARED.exemplarOf("tickets.length", 4_321))
+        .isEqualTo(new Metric.Exemplar(step.traceId(), step.id(), 4_321));
   }
 
   @Test

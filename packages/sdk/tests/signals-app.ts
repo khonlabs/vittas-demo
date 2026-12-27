@@ -1,6 +1,7 @@
 import { tracingChannel } from 'node:diagnostics_channel'
 import { createServer } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
+import { metrics } from '@opentelemetry/api'
 import { counter, gauge, histogram, setRoute, start, startStep, traceCall } from '@vitthas/sdk'
 import { pino } from 'pino'
 
@@ -11,6 +12,8 @@ gauge('queue.length', () => 3)
 const logger = pino({ name: 'billing', redact: ['card'] })
 
 start('nestjs')
+// Belongs to no request
+emailDuration.record(5_000)
 
 /** What mysql2 announces when a pool hands out a connection. The format is the library's contract, not ours. */
 function connectMysql(_pool: object) {
@@ -47,6 +50,14 @@ const routes: Record<string, () => void | Promise<void>> = {
   '/metrics': () => {
     ordersCreated.add(2, { plan: 'pro' })
     emailDuration.record(120)
+  },
+  '/measured': () => {
+    step('EmailsService.silent', () => {})
+    step('EmailsService.send', () => {
+      for (const elapsed of [10, 900, 30, 20, 40, 50]) emailDuration.record(elapsed)
+      ordersCreated.add(1, { plan: 'pro', area: 'th' })
+      metrics.getMeter('other-library').createCounter('emails.sent').add(1)
+    })
   },
   '/garbage': async () => {
     for (let i = 0; i < 50; i++) Array.from({ length: 20_000 }, (_, n) => ({ n }))

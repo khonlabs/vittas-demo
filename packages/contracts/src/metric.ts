@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { ScopeQuerySchema } from './common'
 import { DeploySchema } from './deploy'
+import { TraceSummarySchema } from './trace'
 
 /**
  * A gauge is a value at a moment, such as memory. A counter only grows, such as orders created.
@@ -41,6 +42,20 @@ export const MetricLineSchema = z.object({
 })
 export type MetricLine = z.infer<typeof MetricLineSchema>
 
+const AttributesSchema = z.record(z.string(), z.string())
+
+/** One measurement that is part of a metric, and the request or job it was taken in */
+export const MetricExampleSchema = z.object({
+  ts: z.number(),
+  /** What was measured, or how much a counter went up */
+  value: z.number(),
+  attributes: AttributesSchema,
+  /** The step that measured it, when the app says */
+  spanId: z.string().nullable(),
+  request: TraceSummarySchema,
+})
+export type MetricExample = z.infer<typeof MetricExampleSchema>
+
 export const MetricDetailSchema = MetricSummarySchema.pick({
   name: true,
   description: true,
@@ -58,5 +73,35 @@ export const MetricDetailSchema = MetricSummarySchema.pick({
   /** How many smaller lines were left out because nobody can tell that many apart */
   hidden: z.number(),
   deploys: z.array(DeploySchema),
+  /** The highest of a histogram, or the latest of a counter. Always empty for a gauge, which is read on a timer and belongs to no request. */
+  examples: z.array(MetricExampleSchema),
 })
 export type MetricDetail = z.infer<typeof MetricDetailSchema>
+
+const MeasurementSchema = MetricSummarySchema.pick({
+  name: true,
+  description: true,
+  unit: true,
+}).extend({ attributes: AttributesSchema, value: z.number() })
+
+/** What a request measured while it ran, and what the processes that handled it measured about themselves meanwhile */
+export const TraceMetricsSchema = z.object({
+  /** In the order in which they were measured */
+  measured: z.array(
+    MeasurementSchema.extend({ service: z.string(), ts: z.number(), spanId: z.string().nullable() }),
+  ),
+  processes: z.array(
+    z.object({
+      service: z.string(),
+      instance: z.string(),
+      readings: z.array(
+        // The highest value while the request ran. It was often shorter than the time between two readings, and then it is the one right after.
+        MeasurementSchema.extend({
+          /** The median of the service in the 24 hours before. Null when it was not measured yet. */
+          usual: z.number().nullable(),
+        }),
+      ),
+    }),
+  ),
+})
+export type TraceMetrics = z.infer<typeof TraceMetricsSchema>

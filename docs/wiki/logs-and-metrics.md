@@ -1,6 +1,6 @@
 # Logs and metrics
 
-A trace shows which step of a request failed. Its logs say what the app wrote about it, and metrics say what no single request can, such as a process that runs out of memory. [ADR 0031](decisions/0031-keep-every-log-and-metric.md) has the reasons for how they are stored.
+A trace shows which step of a request failed. Its logs say what the app wrote about it, and metrics say what no single request can, such as a process that runs out of memory. [ADR 0031](decisions/0031-keep-every-log-and-metric.md) has the reasons for how they are stored, and [How they lead to each other](#how-they-lead-to-each-other) says how to get from one to the next.
 
 ## What an app sends
 
@@ -37,6 +37,8 @@ gauge('queue.length', () => queue.length)
 ```
 
 They work before the SDK has started, which the functions of OpenTelemetry don't. Without an API key they do nothing.
+
+What is counted or timed in a request [leads to that request](#how-they-lead-to-each-other), without anything more to write.
 
 ### Garbage collection
 
@@ -83,12 +85,36 @@ The size of a pool is not sent, because `postgres` doesn't tell it.
 
 Logs are text that people wrote for themselves, so a list of what may be sent, as in traces, is not possible. `packages/sdk/src/secrets.ts`, `internal/clean/secrets.go`, `Secrets.java` and `Secrets.php` take out whatever is named like a secret, such as `password`, `token` or `authorization`, in the text, in attributes and in addresses such as `postgres://user:password@db`. It cannot know a secret that has another name.
 
+## How they lead to each other
+
+Everything that was written, thrown or measured in a request has its trace ID, so each one is a click away from the others. [ADR 0038](decisions/0038-link-metrics-with-exemplars.md) has the reasons for the part about metrics.
+
+| From | To | How they are connected |
+| --- | --- | --- |
+| A log | Its request, at the step that wrote it | `trace_id` and `span_id` of the log |
+| A log | The error of that request. One in the same step comes first | `exceptions` with the same `trace_id` |
+| An error | Its latest requests, and the logs of the last one | `trace_id` of the exception |
+| An error outside a request | All logs around that time | The time |
+| A trace | Its logs and errors, and each step has its own | `trace_id` and `span_id` |
+| A trace | What its code counted or timed | The exemplars of `metric_points` |
+| A trace | How the processes that handled it did, next to what is usual | `instance` of `requests` and `metric_points`, and the time |
+| A counter or a histogram | The requests behind it | The exemplars of `metric_points` |
+
+A point of a metric is a total over many requests, so it has no trace ID of its own. OpenTelemetry has **exemplars** for that: a few single measurements that go along with a point, each with its value, trace ID and span ID.
+
+- For each series, the SDKs for JavaScript and PHP keep the 4 highest measurements since they last sent metrics, because people look for the request behind a high value. OpenTelemetry for JavaScript has no exemplars, so `packages/sdk/src/exemplars.ts` adds them. In Go and Java they come from OpenTelemetry itself, which decides which ones it keeps
+- A step that measured something is always sent, however short it was, as for a log
+- A gauge has none. It is read on a timer, and the request that changed it last didn't cause it. The process is what connects it to a request: `service.instance.id` has to be the same on traces, logs and metrics. Without it, a trace doesn't show how its process did
+- The value of a process next to a trace is the highest one while the request ran. Most requests are over before the next reading, and then it is that next one. "Usually" is the median of the service in the 24 hours before, and twice as much stands out in yellow
+- A whole trace ID in the search of the Logs page finds the logs of that request
+
 ## What the receiver does
 
 - `POST /v1/logs` and `POST /v1/metrics` work like `/v1/traces`: protobuf or JSON, compressed or not, the same key, the same [memory ceiling](sampling.md#resilience), and a batch that is sent twice counts once
 - Both are written right away and never sampled
 - A log without a severity number gets its level from the name of the severity, and is `info` without either
 - A sum that can go down, such as open connections, is stored as a gauge
+- An exemplar without a trace ID leads nowhere, so it is left out, and so are those of a gauge. IDs in JSON are hex, as OTLP says
 - Exponential histograms are merged to a scale of at most 3, because an app changes the width of its buckets while it runs. A summary only keeps its average
 - Lines and points older than 7 days or more than an hour in the future are refused, as in traces
 
@@ -109,12 +135,12 @@ Logs are text that people wrote for themselves, so a list of what may be sent, a
 
 ## On the pages
 
-- **Logs** searches the text, the level and the service. The bars above the list count what the search finds, and choosing one shows that period
-- A line opens to its attributes and error, and leads to its request, at the step that wrote it. If sampling dropped the steps, the request is still there
-- **A trace** has its logs below the timeline, with the time since the request started, and each step shows its own
-- **Metrics** lists every metric with its trend. The page of one shows it over time next to the deploys, split by service, process or attribute into at most 5 lines
+- **Logs** searches the text, the level and the service, or finds a whole trace ID. The bars above the list count what the search finds, and choosing one shows that period
+- A line opens to its attributes and error, and leads to its request, at the step that wrote it, and to the error of that request. If sampling dropped the steps, the request is still there
+- **A trace** has its logs below the timeline, with the time since the request started, then what its code measured and how its processes did. Each step shows its own logs and measurements
+- **Metrics** lists every metric with its trend. The page of one shows it over time next to the deploys, split by service, process or attribute into at most 5 lines. Below are the 10 requests with the highest values of a histogram, or the latest ones of a counter
 - **The panel of a service** on the map shows everything that its process measured about itself
-- **[AI assistants](assistants.md)** read both with `search_logs`, `list_metrics` and `get_metric`, and get the logs of a request with its trace
+- **[AI assistants](assistants.md)** read both with `search_logs`, `list_metrics` and `get_metric`, and get the logs and measurements of a request with its trace
 - **[Usage](usage.md)** says how much space they take
 
 Pages name metrics by `name` and format them by `unit`, in `apps/web/src/lib/metrics.ts`. A new metric needs no change. Only those in `RUNTIME_METRICS`, `GO_METRICS`, `JVM_METRICS` and `PHP_METRICS`, which the SDKs report, have a title there.
@@ -123,6 +149,8 @@ Pages name metrics by `name` and format them by `unit`, in `apps/web/src/lib/met
 
 - Text search reads every line of the period. 20 million lines take 1.5 seconds
 - Issues, alert rules and AI explanations come from traces and don't use logs or metrics yet
+- Exemplars are a sample. When a counter or histogram is used more than a few times between two reports, some requests don't show that they used it
+- An app that sends exemplars but drops its traces has nothing to lead to, so they are not shown
 - The event loop is checked every 20 ms, so a short delay between two checks goes unseen
 - The average of `db.client.connection.count` is only the busy connections when the app uses our SDK. Other instrumentations send the idle ones under the same name, so split it by state
 - `postgres` only tells the database and not the server, so two servers with the same database name share one line
