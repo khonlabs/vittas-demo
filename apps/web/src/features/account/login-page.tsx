@@ -3,7 +3,7 @@ import { useSearch } from '@tanstack/react-router'
 import { SignInInputSchema } from '@vitthas/contracts'
 import { CodeBlock } from '~/components/code-block'
 import { useAppForm, validateOnSubmit } from '~/components/form'
-import { PageHeader } from '~/components/page'
+import { FocusPage, PageHeader } from '~/components/page'
 import { api } from '~/lib/api'
 import { useSignedIn } from './use-signed-in'
 
@@ -23,7 +23,7 @@ export function LoginPage() {
     onSubmit: ({ value }) => signIn.mutateAsync(value).catch(() => {}),
   })
   return (
-    <div className="mx-auto w-full max-w-sm">
+    <FocusPage below={<ForgotPassword />}>
       <PageHeader title="Sign in" />
       <form.AppForm>
         <form.FormBody error={signIn.error} className="space-y-5">
@@ -36,8 +36,7 @@ export function LoginPage() {
           <form.SubmitButton>Sign in</form.SubmitButton>
         </form.FormBody>
       </form.AppForm>
-      <ForgotPassword />
-    </div>
+    </FocusPage>
   )
 }
 

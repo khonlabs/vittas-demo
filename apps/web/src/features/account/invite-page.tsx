@@ -3,7 +3,7 @@ import { Link, useParams } from '@tanstack/react-router'
 import { AcceptInvitationInputSchema, type InvitationPreview } from '@vitthas/contracts'
 import type { ReactNode } from 'react'
 import { useAppForm, validateOnSubmit } from '~/components/form'
-import { PageHeader, TextLink } from '~/components/page'
+import { FocusPage, PageHeader, TextLink } from '~/components/page'
 import { Button, buttonVariants } from '~/components/ui/button'
 import { useSignOut } from '~/hooks/use-sign-out'
 import { api } from '~/lib/api'
@@ -27,13 +27,13 @@ function Frame({ invitation, children }: { invitation: InvitationPreview; childr
   const { organization, invitedBy, role } = invitation
   const { label, can } = ROLES[role]
   return (
-    <div className="mx-auto w-full max-w-sm">
+    <FocusPage>
       <PageHeader
         title={`${invitedBy ? `${invitedBy} invited you` : 'You are invited'} to ${organization.name}`}
         note={`Vitthas shows why your backend broke. You will join as ${label.toLowerCase()} and can ${can}.`}
       />
       {children}
-    </div>
+    </FocusPage>
   )
 }
 
@@ -121,7 +121,7 @@ function OtherAccount({ token, invitation }: InviteProps) {
   const { user } = useSuspenseQuery(queries.session()).data
   const signOut = useSignOut(`/invite/${token}`)
   return (
-    <div className="mx-auto w-full max-w-sm">
+    <FocusPage>
       <PageHeader
         title={`This link is for ${invitation.email}`}
         note={`You are signed in as ${user?.email}. The link has not been used. If you sent the invitation, pass the link on to them.`}
@@ -138,6 +138,6 @@ function OtherAccount({ token, invitation }: InviteProps) {
         </Button>
         <TextLink to="/">Back to overview</TextLink>
       </div>
-    </div>
+    </FocusPage>
   )
 }
