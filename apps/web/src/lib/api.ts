@@ -26,6 +26,7 @@ import type {
   Range,
   RequestFilter,
   ResetPasswordInput,
+  Retention,
   SamplingPolicy,
   SaveAiSettingInput,
   SetupInput,
@@ -274,6 +275,8 @@ export const api = {
   finishImport: (id: string) => read(client().imports({ import: id }).finish.post()),
   importStatus: (id: string) => read(client().imports({ import: id }).get()),
   cancelImport: (id: string) => read(client().imports({ import: id }).delete()),
+  storage: () => read(client().settings.storage.get()),
+  saveRetention: (input: Retention) => read(client().settings.storage.put(input)),
 
   assistants: () => read(client().assistants.get()),
   updateAssistant: ({ id, ...input }: UpdateAssistantInput & { id: string }) =>

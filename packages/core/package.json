@@ -10,6 +10,7 @@
     "./link": "./src/link.ts",
     "./message": "./src/message.ts",
     "./month": "./src/month.ts",
+    "./retention": "./src/retention.ts",
     "./time-range": "./src/time-range.ts",
     "./usage": "./src/usage.ts"
   },

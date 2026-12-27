@@ -18,7 +18,6 @@ await postgres.close()
 
 const clickhouse = connectClickHouse(clickHouseOptions(env))
 const applied = await migrateClickHouse(clickhouse.client, join(PACKAGES, 'clickhouse/migrations'))
-await applyRetention(clickhouse.client, retentionOf(env))
 await clickhouse.close()
 
 log.info('Databases are ready', { clickhouse: applied })

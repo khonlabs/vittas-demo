@@ -38,7 +38,7 @@ What a change reaches decides where its setting lives. An area never shows the s
 | Project | `/`, `/settings` | Every page about the data of a project. Its settings are Connect, API keys and General, only for admins, and Usage | Settings in the menu |
 | Organization | `/projects`, `/organization` | All projects. Its settings are General, Members, Notifications, Usage and AI | The logo, or Organization settings in the project menu |
 | You | `/account` | Profile, your own alert emails, and AI assistants, the same in every organization | The account menu |
-| Server | `/server` | Email, and [Export and import](export-and-import.md), only for the person who installed Vitthas | The account menu |
+| Server | `/server` | Email, Storage, and [Export and import](export-and-import.md), only for the person who installed Vitthas | The account menu |
 
 - The route above the pages of an area says which one it is with `staticData: { area }`, and `useArea()` reads it. `lib/settings-sections.ts` lists the settings of each area
 - The header names the place: the organization and project, only the organization, "My account" or "Server settings". The same menu leads back to a project from everywhere

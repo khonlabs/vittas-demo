@@ -97,6 +97,17 @@ afterAll(async () => {
 test('running migrate again does nothing', async () =>
   expect(await migrateClickHouse(db.client, MIGRATIONS)).toEqual([]))
 
+test('a TTL from an older version is removed, because the worker decides what to delete', async () => {
+  await db.client.command({ query: 'ALTER TABLE spans MODIFY TTL toDateTime(start_time) + INTERVAL 30 DAY' })
+  await db.client.command({ query: `DELETE FROM schema_migrations WHERE name LIKE '0009%'` })
+  await migrateClickHouse(db.client, MIGRATIONS)
+  const tables = await db.client.query({
+    query: `SELECT name FROM system.tables WHERE database = currentDatabase() AND engine_full LIKE '% TTL %'`,
+    format: 'JSONEachRow',
+  })
+  expect(await tables.json()).toEqual([])
+})
+
 test('rows read back exactly as written', async () => {
   const [request] = await db.query
     .table('requests')

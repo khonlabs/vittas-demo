@@ -15,8 +15,6 @@ const EnvSchema = z.object({
   /** Can be set by hand. Otherwise `migrate` generates one in SECRET_FILE. */
   VITTHAS_SECRET: z.string().min(32).optional(),
   SECRET_FILE: z.string().default('/data/secret'),
-  RETENTION_DAYS: z.coerce.number().int().min(1).default(30),
-  STATS_RETENTION_DAYS: z.coerce.number().int().min(1).default(90),
 })
 export type Env = z.infer<typeof EnvSchema>
 
