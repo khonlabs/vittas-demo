@@ -346,6 +346,33 @@ func TestMetricsOfTheAppAndOfTheProcess(t *testing.T) {
 	}
 }
 
+func TestAMeasurementSaysWhichStepTookIt(t *testing.T) {
+	duration := vitthas.Histogram("email.duration", metric.WithUnit("ms"))
+	duration.Record(context.Background(), 5000)
+	trace := run(t, func(ctx context.Context) error {
+		send(ctx, duration)
+		return nil
+	})
+	// The step is too short to be sent, but its measurement needs it
+	step := trace.Find(t, "vitthas_test.send")
+	found := testkit.Wait(t, collector, func(_ []testkit.Span, _ []testkit.Log, metrics []testkit.Metric) (found []testkit.Exemplar) {
+		for _, metric := range metrics {
+			if metric.Name == "email.duration" {
+				found = append(found, metric.Exemplars...)
+			}
+		}
+		return found
+	})
+	for _, exemplar := range found {
+		testkit.Equal(t, exemplar, testkit.Exemplar{TraceID: step.TraceID, SpanID: step.ID, Value: 120})
+	}
+}
+
+func send(ctx context.Context, duration metric.Float64Histogram) {
+	defer vitthas.Trace(&ctx, nil)()
+	duration.Record(ctx, 120)
+}
+
 func TestFieldsThatBreakTheirRulesAreNamedWithoutTheirValue(t *testing.T) {
 	trace := run(t, func(ctx context.Context) error {
 		_ = parse(ctx)

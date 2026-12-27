@@ -66,6 +66,9 @@ export function pause(range: Range, now = Date.now()): FixedRange {
   return `${from}-${to}`
 }
 
+/** The half hour around a moment, to see what else went on. */
+export const around = (ts: number): FixedRange => `${ts - 15 * MINUTE}-${ts + 15 * MINUTE}`
+
 /** The live range to go on with after a fixed one: the shortest that shows at least as much. */
 export function resume(range: Range): QuickRange {
   if (isLive(range)) return range

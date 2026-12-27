@@ -62,7 +62,7 @@ describe.each(['bun', 'node'] as const)('logs and metrics on %s', (runtime) => {
       const { metrics } = await sentAfter('/metrics', { runtime })
       const find = (name: string) => metrics.findLast((metric) => metric.name === name)
       expect(find('orders.created')).toMatchObject({ value: 2, attributes: { plan: 'pro' } })
-      expect(find('email.duration')).toMatchObject({ value: 120, unit: 'ms' })
+      expect(find('email.duration')).toMatchObject({ value: 5_120, unit: 'ms' })
       expect(find('queue.length')).toMatchObject({ value: 3 })
       expect(find('process.memory.usage')!.value).toBeGreaterThan(10_000_000)
       expect(find('process.cpu.utilization')!.value).toBeWithin(0, 1.01)
@@ -70,6 +70,20 @@ describe.each(['bun', 'node'] as const)('logs and metrics on %s', (runtime) => {
       expect(find('process.memory.usage')!.resource['service.instance.id']).toMatch(/:\d+$/)
     },
   )
+
+  test.concurrent('says which step took the highest measurements, and leaves out the others', async () => {
+    const { traceId, metrics, spans } = await sentAfter('/measured', { runtime })
+    const step = spans.find((span) => span.name === 'EmailsService.send')!
+    // The step is too short to be sent, but its measurements need it. The one that measured nothing is still left out.
+    expect(spans.map((span) => span.name).toSorted()).toEqual(['EmailsService.send', 'GET /measured'])
+    const measuredBy = (name: string) =>
+      metrics.filter((metric) => metric.name === name).flatMap(({ exemplars }) => exemplars)
+    const here = { traceId, spanId: step.id }
+    expect(measuredBy('email.duration')).toEqual([900, 50, 40, 30].map((value) => ({ value, ...here })))
+    expect(measuredBy('orders.created')).toEqual([{ value: 1, ...here }])
+    expect(measuredBy('emails.sent')).toEqual([{ value: 1, ...here }])
+    expect(measuredBy('v8js.gc.duration')).toEqual([])
+  })
 
   test.concurrent(
     'sends how long each kind of garbage collection took',

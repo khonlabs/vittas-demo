@@ -6,6 +6,7 @@ const span = (spanId: string, parentSpanId: string | null, patch: Partial<Span> 
   traceId: 't1',
   spanId,
   parentSpanId,
+  instance: '',
   name: spanId,
   kind: 'internal',
   startMs: 1000,

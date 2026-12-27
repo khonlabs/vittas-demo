@@ -4,6 +4,19 @@ import type { Source } from './source'
 /** The number of measurements in each bucket of a histogram, by the highest value the bucket holds. The last one is Infinity. */
 export type Buckets = ReadonlyMap<number, number>
 
+/**
+ * One measurement that a point is made of, and the request it was taken in. OpenTelemetry calls it an exemplar.
+ * Apps keep a few for each point, because the point itself is a total that no longer knows where it came from.
+ */
+export type Exemplar = {
+  timeMs: number
+  /** What was measured, or how much a counter went up */
+  value: number
+  traceId: string
+  /** Null when the app only knew the request, not the step */
+  spanId: string | null
+}
+
 /** One data point of a metric, whether it was sent as protobuf or JSON */
 export type MetricPoint = Source & {
   metric: string
@@ -25,6 +38,8 @@ export type MetricPoint = Source & {
   count: number
   sum: number
   buckets: Buckets
+  /** Empty for a gauge that is read on a timer, which belongs to no request */
+  exemplars: Exemplar[]
 }
 
 /**

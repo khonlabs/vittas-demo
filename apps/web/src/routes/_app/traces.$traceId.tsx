@@ -7,10 +7,14 @@ import { TraceSearchSchema } from '~/lib/search'
 export const Route = createFileRoute('/_app/traces/$traceId')({
   validateSearch: TraceSearchSchema,
   loaderDeps: ({ search }) => ({ project: scopeOf(search).project }),
-  loader: ({ context: { queryClient }, params: { traceId }, deps: { project } }) => {
-    // The trace is worth showing without its logs, so they may come later or not at all
-    void queryClient.prefetchQuery(queries.traceLogs(project, traceId))
-    return queryClient.ensureQueryData(queries.trace(project, traceId))
+  loader: async ({ context: { queryClient }, params: { traceId }, deps: { project } }) => {
+    const [trace] = await Promise.all([
+      queryClient.ensureQueryData(queries.trace(project, traceId)),
+      // The trace is worth showing without its logs and metrics, so these never fail here
+      queryClient.prefetchQuery(queries.traceLogs(project, traceId)),
+      queryClient.prefetchQuery(queries.traceMetrics(project, traceId)),
+    ])
+    return trace
   },
   head: ({ loaderData }) => ({
     meta: [

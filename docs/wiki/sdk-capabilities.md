@@ -71,6 +71,7 @@ The three frameworks for Node.js share `packages/sdk` with NestJS, so a differen
 | What makes everything wait | Event loop delay | Event loop delay | Scheduling delay and goroutines | Threads |
 | Database pools | Yes | Yes | Yes | HikariCP |
 | The app's own counters, histograms and gauges | Yes | Yes | Yes | Yes |
+| What is counted or timed leads to its request, since 0.8.0 | Yes | Yes | Yes | Yes |
 
 ## Sending, privacy and safety
 

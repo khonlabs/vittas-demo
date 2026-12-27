@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
-import { getRouteApi } from '@tanstack/react-router'
+import { getRouteApi, Link } from '@tanstack/react-router'
 import type { MetricDetail } from '@vitthas/contracts'
+import { RouteName, StatusCode } from '~/components/badges'
 import { Key } from '~/components/charts/key'
 import { LineChart } from '~/components/charts/line-chart'
 import { BackLink, List, PageHeader, Section } from '~/components/page'
@@ -8,8 +9,15 @@ import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { MetricsIcon } from '~/icons'
 import { MIN } from '~/lib/duration'
-import { count, minutes } from '~/lib/format'
-import { dimensionLabel, lineColors, metricFormat, metricTitle, VALUE_LABELS } from '~/lib/metrics'
+import { count, dateTimeSec, minutes } from '~/lib/format'
+import {
+  attributesText,
+  dimensionLabel,
+  lineColors,
+  metricFormat,
+  metricTitle,
+  VALUE_LABELS,
+} from '~/lib/metrics'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 
@@ -37,6 +45,7 @@ export function MetricPage() {
       {data.lines.length > 0 ? (
         <Stale active={isPlaceholderData}>
           <Lines metric={data} />
+          <Examples {...data} />
         </Stale>
       ) : (
         <EmptyState picture={MetricsIcon} title="Not measured in this period">
@@ -129,5 +138,46 @@ function Lines({ metric }: { metric: MetricDetail }) {
         </List>
       </Section>
     </>
+  )
+}
+
+/** Where the numbers come from, one request each, so people get from a high value to the reason for it. */
+function Examples({ name, unit, kind, examples }: MetricDetail) {
+  if (examples.length === 0) return null
+  const format = metricFormat({ name, unit })
+  return (
+    <Section
+      className="mt-section"
+      title="Requests behind it"
+      note={
+        kind === 'histogram'
+          ? 'Where the highest values were measured. Open one to see what happened in it.'
+          : 'The latest ones that were counted. Open one to see what happened in it.'
+      }
+    >
+      <List>
+        {examples.map(({ ts, value, attributes, spanId, request }) => (
+          <li key={request.id} className="list-row flex items-center gap-4">
+            <span className="w-16 shrink-0">
+              <StatusCode {...request} />
+            </span>
+            <div className="min-w-0 flex-1">
+              <Link
+                to="/traces/$traceId"
+                params={{ traceId: request.id }}
+                search={{ step: spanId ?? undefined }}
+                className="row-link block truncate"
+              >
+                <RouteName method={request.method} path={request.path} />
+              </Link>
+              <p className="text-xs break-words text-muted-foreground">
+                {[dateTimeSec(ts), request.service, attributesText(attributes)].filter(Boolean).join(', ')}
+              </p>
+            </div>
+            <span className="shrink-0 font-medium tabular-nums">{format(value)}</span>
+          </li>
+        ))}
+      </List>
+    </Section>
   )
 }

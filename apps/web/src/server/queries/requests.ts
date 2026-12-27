@@ -29,7 +29,7 @@ import { previousWindow, slotOf } from './window'
 const PAGE_SIZE = 25
 /** With more than this the browser gets slower and nobody can see the difference. */
 const MAX_POINTS = 20_000
-const TRACE_ID = /^[0-9a-f]{32}$/i
+export const TRACE_ID = /^[0-9a-f]{32}$/i
 
 type Selection = RequestFilter & {
   service?: string
@@ -384,6 +384,24 @@ export const toSummary = (row: SummaryRow): TraceSummary => ({
   fingerprint: row.fingerprint || null,
   sampled: row.sampled,
 })
+
+/** One trace passes several services. Shows where the request entered the system. Traces that have expired are left out. */
+export async function tracesOf(
+  { query }: ClickHouse,
+  projectId: string,
+  ids: string[],
+): Promise<TraceSummary[]> {
+  const rows = await query
+    .table('requests')
+    .select([...SUMMARY])
+    .where('project_id', 'eq', projectId)
+    .where('trace_id', 'in', ids)
+    .orderBy('is_root', 'DESC')
+    .orderBy('start_time')
+    .execute()
+  const entryOf = Map.groupBy(rows, (row) => row.trace_id)
+  return ids.flatMap((id) => entryOf.get(id)?.slice(0, 1).map(toSummary) ?? [])
+}
 
 type Slice = Pick<RequestsQuery, 'sort' | 'order'> & { limit: number; offset?: number }
 
