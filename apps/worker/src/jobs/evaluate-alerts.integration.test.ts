@@ -366,7 +366,11 @@ test('a rule that was changed while it was firing alerts again when the new cond
   await db.postgres.update(alertIncident).set({ endedAt: now }).where(eq(alertIncident.ruleId, id))
   await evaluateAt(5)
   await deliverAt(5)
-  expect(titles().at(-1)).toContain('Response time above 600 ms')
+  // Two incidents have nothing to wait for, so their messages leave together and either can arrive first
+  expect(titles().toSorted()).toEqual([
+    'Slow checkout: Response time above 300 ms',
+    'Slow checkout: Response time above 600 ms',
+  ])
   expect(await incidents()).toMatchObject([{ endedAt: now }, { endedAt: null }])
 })
 
@@ -399,11 +403,10 @@ test('a rule for all projects watches each one on its own, also one created late
   await traffic(3, 30, 50, false, blog.id)
   for (const minute of [5, 24]) await evaluateAt(minute)
   for (const minute of [24, 24]) await deliverAt(minute)
-  expect(received.map(({ body }) => [body.project.name, body.event])).toEqual([
-    ['Blog', 'firing'],
-    ['Later', 'firing'],
-    ['Blog', 'recovered'],
-  ])
+  const told = received.map(({ body }) => `${body.project.name} ${body.event}`)
+  // The first two leave together, so either can arrive first
+  expect(told.slice(0, 2).toSorted()).toEqual(['Blog firing', 'Later firing'])
+  expect(told.slice(2)).toEqual(['Blog recovered'])
   const saved = await incidents()
   expect(saved.map(({ projectId, endedAt }) => [projectId, endedAt !== null])).toEqual([
     [blog.id, true],
