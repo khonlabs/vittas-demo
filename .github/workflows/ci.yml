@@ -58,9 +58,9 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # The oldest and the newest that it supports
-          - { spring: 3.5.16, java: 17, rabbitmq: amqp }
-          - { spring: 4.2.1, java: 25, rabbitmq: rabbitmq }
+          # The oldest that it supports is what the tests run with on their own
+          - { spring: 3.5, java: 17 }
+          - { spring: 4.2, java: 25, newer: -Dspring-boot.version=4.2.1 -Drabbitmq=rabbitmq }
     runs-on: ubuntu-latest
     timeout-minutes: 15
     services:
@@ -82,9 +82,7 @@ jobs:
         # The formatter does not run on Java 17
         if: matrix.java > 17
         run: mvn --batch-mode --no-transfer-progress --file sdks/java spotless:check
-      - run: >
-          mvn --batch-mode --no-transfer-progress --file sdks/java verify
-          -Dspring-boot.version=${{ matrix.spring }} -Drabbitmq=${{ matrix.rabbitmq }}
+      - run: mvn --batch-mode --no-transfer-progress --file sdks/java verify ${{ matrix.newer }}
 
   install:
     name: Clean install (${{ matrix.platform }})
