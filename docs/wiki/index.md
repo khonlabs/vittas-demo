@@ -23,6 +23,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Issue detection](detection.md): comparing before and after a deploy, the threshold of each detector, and measured accuracy
 - [Alerts](alerts.md): whose setting is whose, rule limits, destinations, trying a rule on past data, retries, and webhook formats
 - [Usage](usage.md): what counts as stored data, the estimate for the month, the monthly limit, and how to add a kind
+- [How long data is kept](retention.md): the days and the size limit, how much disk a request takes, and how to add a table
 - [AI explanations](explanations.md): what is sent to the AI, how we check that nothing is made up, and measured accuracy
 - [AI assistants](assistants.md): the MCP server, how Claude, ChatGPT and others connect, and how to add a tool
 - [Framework adapters](adapters.md): shared attributes, the SDK for JavaScript with its adapters, and how to add a framework
@@ -78,6 +79,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0036 The receiver is the registry for Go and Java too](decisions/0036-receiver-is-the-registry-for-go-and-java.md)
 - [0037 Alerts belong to the organization, and people only choose their own inbox](decisions/0037-alerts-belong-to-the-organization.md)
 - [0038 Link metrics to requests with exemplars and the name of the process](decisions/0038-link-metrics-with-exemplars.md)
+- [0039 The worker deletes old days, by age and by size](decisions/0039-the-worker-deletes-old-days.md)
 - [0041 The SDK for PHP sends by itself, without OpenTelemetry](decisions/0041-php-sdk-sends-by-itself.md)
 - [0042 Python installs a file from the receiver, and not a name from an index](decisions/0042-python-installs-a-file.md)
 

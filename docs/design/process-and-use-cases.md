@@ -81,8 +81,10 @@ flowchart LR
   UC26([UC26 Open a public link])
   UC27([UC27 Manage destinations])
   UC28([UC28 Turn off alert emails])
+  UC30([UC30 Choose how long data is kept])
   Operator --> UC1
   Operator --> UC16
+  Operator --> UC30
   Owner --> UC18
   Admin --> UC2
   Admin --> UC3
@@ -145,6 +147,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC26 | Open a public link | A link that has not expired and was not deleted | The page as it was when it was shared, without signing in and without attributes, names of people or anything else of the project |
 | UC27 | Manage destinations | Admin of the organization | Webhooks and addresses that every rule and the monthly limit can use. A change counts for all of them |
 | UC28 | Turn off alert emails | Member of an organization | Messages to everyone no longer reach this person. The rest of the team still gets them |
+| UC30 | Choose how long data is kept | Operator | Telemetry that is older, or above the size limit, is deleted a day at a time. The page says how much that is before it is saved |
 
 ## Status of an issue
 

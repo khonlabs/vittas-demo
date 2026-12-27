@@ -25,8 +25,6 @@ x-app: &app
     CLICKHOUSE_URL: http://clickhouse:8123
     VITTHAS_SECRET: ${VITTHAS_SECRET:-}
     PUBLIC_URL: ${PUBLIC_URL:-}
-    RETENTION_DAYS: ${RETENTION_DAYS:-}
-    STATS_RETENTION_DAYS: ${STATS_RETENTION_DAYS:-}
     TZ: ${TZ:-UTC}
   depends_on: &after-migrate
     migrate:

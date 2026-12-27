@@ -1,0 +1,118 @@
+import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
+import { selectErrorGroups, storedParts, usageByDay } from '@vitthas/clickhouse'
+import { DEFAULT_RETENTION, type StoredTable } from '@vitthas/contracts'
+import { DAY_MS, sizeOf } from '@vitthas/core'
+import { saveRetention, schema } from '@vitthas/postgres'
+import {
+  createTestDatabases,
+  exceptionIn,
+  logLine,
+  metricPoint,
+  requestSpan,
+  storeLogs,
+  storeMetrics,
+  storeTraces,
+} from '@vitthas/testing'
+import { testContext } from '../test-context'
+import { deleteOldTelemetry } from './delete-old-telemetry'
+
+const PROJECT = crypto.randomUUID()
+const NOW = Date.now()
+/** Tables with one partition a day. The counts per minute have one a week. */
+const DAILY: StoredTable[] = ['requests', 'spans', 'exceptions', 'logs', 'metric_points']
+
+let db: Awaited<ReturnType<typeof createTestDatabases>>
+
+beforeAll(async () => {
+  db = await createTestDatabases()
+})
+afterEach(async () => {
+  // Deleting rows would leave parts whose size still changes
+  for (const table of [...DAILY, 'request_stats_1m', 'error_groups'])
+    await db.clickhouse.client.command({ query: `TRUNCATE TABLE ${table}` })
+  await db.postgres.delete(schema.retention)
+})
+afterAll(() => db.drop())
+
+/** One failed request, one line in the log and one metric on each of these days */
+async function store(daysAgo: number[]) {
+  const times = daysAgo.map((ago) => NOW - ago * DAY_MS)
+  await storeTraces(
+    db.clickhouse,
+    PROJECT,
+    times.map((startMs) => [
+      requestSpan({ startMs, failed: true, exceptions: [exceptionIn(`at${startMs}`)] }),
+    ]),
+  )
+  await storeLogs(
+    db.clickhouse,
+    PROJECT,
+    times.map((timeMs) => logLine({ timeMs })),
+  )
+  await storeMetrics(
+    db.clickhouse,
+    PROJECT,
+    times.map((timeMs) => metricPoint({ timeMs })),
+  )
+}
+const run = () => deleteOldTelemetry.run(testContext(db))
+
+/** How many days ago the days are that a table still has rows of */
+async function daysIn(table: StoredTable) {
+  const parts = await storedParts(db.clickhouse)
+  return parts.filter((part) => part.table === table).map(({ from }) => Math.floor((NOW - from) / DAY_MS))
+}
+
+test('requests, errors and logs expire before metrics, and the saved days take effect without a restart', async () => {
+  await store([100, 40, 10, 0])
+  await run()
+  for (const table of ['requests', 'spans', 'exceptions', 'logs'] as const)
+    expect(await daysIn(table)).toEqual([10, 0])
+  expect(await daysIn('metric_points')).toEqual([40, 10, 0])
+
+  await saveRetention(db.postgres, { detailDays: 5, numberDays: 20, maxBytes: null })
+  await run()
+  expect(await daysIn('requests')).toEqual([0])
+  expect(await daysIn('metric_points')).toEqual([10, 0])
+})
+
+test('above the size limit, the oldest day goes from every table, and what was used stays counted', async () => {
+  await store([6, 5, 4, 0])
+  const used = await usageByDay(db.clickhouse, [PROJECT])
+  await saveRetention(db.postgres, {
+    ...DEFAULT_RETENTION,
+    maxBytes: sizeOf(await storedParts(db.clickhouse)) - 1,
+  })
+  await run()
+  for (const table of DAILY) expect(await daysIn(table)).toEqual([5, 4, 0])
+  expect(await usageByDay(db.clickhouse, [PROJECT])).toEqual(used)
+})
+
+test('today stays, also when it is larger than the limit', async () => {
+  await store([2, 0])
+  await saveRetention(db.postgres, { ...DEFAULT_RETENTION, maxBytes: 1 })
+  await run()
+  for (const table of DAILY) expect(await daysIn(table)).toEqual([0])
+})
+
+test('an error that has not happened for long is forgotten, and one that came back keeps when it began', async () => {
+  const fail = (fn: string, ago: number) =>
+    storeTraces(db.clickhouse, PROJECT, [
+      [
+        requestSpan({
+          startMs: NOW - ago * DAY_MS,
+          durationMs: 0,
+          failed: true,
+          exceptions: [exceptionIn(fn)],
+        }),
+      ],
+    ])
+  await fail('gone', 95)
+  await fail('back', 95)
+  await fail('back', 1)
+  await run()
+  const groups = await selectErrorGroups(db.clickhouse.query).where('project_id', 'eq', PROJECT).execute()
+  expect(groups.map(({ first_seen, last_seen }) => [first_seen, last_seen])).toEqual([
+    [NOW - 95 * DAY_MS, NOW - DAY_MS],
+  ])
+})

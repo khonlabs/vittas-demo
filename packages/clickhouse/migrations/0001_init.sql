@@ -1,4 +1,4 @@
--- Every duration is in milliseconds. How long data is kept (TTL) is set during migrate from RETENTION_DAYS.
+-- Every duration is in milliseconds. The worker deletes old data, see docs/wiki/retention.md.
 
 -- One row per request or job, written every time, even when sampling drops the spans
 CREATE TABLE IF NOT EXISTS requests

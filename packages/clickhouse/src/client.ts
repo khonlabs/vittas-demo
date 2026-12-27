@@ -11,6 +11,8 @@ const SETTINGS = {
   date_time_input_format: 'best_effort',
   // Text cut through an emoji makes ClickHouse reject the whole batch
   input_format_json_throw_on_bad_escape_sequence: 0,
+  // The worker asks all day long. A history of every query takes more disk than the traces of a small team, and only slow ones are worth finding.
+  log_queries_min_query_duration_ms: 1000,
 } as const
 
 // hypequery prints every SQL statement to the console by default
