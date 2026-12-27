@@ -1,6 +1,6 @@
 # 0007 The first person to open it is the owner
 
-Status: accepted (2026-12-25), except for roles and invitations, which [ADR 0016](0016-organizations-own-projects.md) replaces
+Status: accepted (2026-12-25), except for roles and invitations, which [ADR 0016](0016-organizations-own-projects.md) replaces, and for who can sign up, which [ADR 0044](0044-anyone-can-sign-up.md) replaces
 
 ## Context
 

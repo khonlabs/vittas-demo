@@ -10,7 +10,7 @@ type RouteEntry = { context: { queryClient: QueryClient }; location: ParsedLocat
 /** For `beforeLoad` of pages that need a sign-in. Comes back to the same page afterwards. */
 export async function requireUser({ context, location }: RouteEntry) {
   const { needsSetup, user } = await context.queryClient.ensureQueryData(queries.session())
-  if (needsSetup) throw redirect({ to: '/setup' })
+  if (needsSetup) throw redirect({ to: '/signup' })
   if (!user)
     throw redirect({ to: '/login', search: { next: location.href === '/' ? undefined : location.href } })
 }

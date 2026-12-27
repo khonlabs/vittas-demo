@@ -26,7 +26,7 @@ The status of each part is in the [plan](plan.md).
 | --- | --- |
 | Organization | One team. Members see all of its projects and outsiders see none. A person can be in several. See [ADR 0016](decisions/0016-organizations-own-projects.md) |
 | Owner, admin, member | Roles in one organization. Members only look. Admins also change projects, settings and people. Owners also delete the organization and manage other owners. See [ADR 0027](decisions/0027-members-only-look.md) |
-| Operator | The person who installed Vittas. Manages settings that all organizations share and creates password reset links. Screens say "the person who installed Vittas" |
+| Operator | The person who installed Vittas, by creating its first account. Manages settings that all organizations share and creates password reset links. Only their own organizations reach the private network. Screens say "the person who installed Vittas" |
 | Project | A group of services that work together. They share a set of API keys, so a trace can cross services |
 | Service | One app, by its `service.name`. Vittas finds it in traces, with no registration |
 | Service map | The services of a project and which calls which, read from traces that were kept. Includes the data stores each one uses |

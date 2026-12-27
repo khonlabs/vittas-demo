@@ -80,6 +80,7 @@ async function start(secret: string, port = 0) {
     auth,
     settings: createSettings(db.postgres, await createSealer(secret)),
     log: createLogger('test'),
+    allowSignUp: true,
     ingestEndpoint: () => '',
     mcpUrl,
   }
@@ -225,8 +226,9 @@ let issueId: string
 beforeAll(async () => {
   db = await createTestDatabases()
   web = await start(TEST_SECRET)
-  const setup = { name: 'Tak', email: 'tak@example.com', password: PASSWORD, organization: 'Backend' }
-  expect((await tak.post('/api/setup', setup)).status).toBe(200)
+  const account = { name: 'Tak', email: 'tak@example.com', password: PASSWORD }
+  expect((await tak.post('/api/sign-up', account)).status).toBe(200)
+  expect((await tak.post('/api/organizations', { name: 'Backend' })).status).toBe(200)
 
   const { project } = await createTestProject(db.postgres, 'Shop')
   const query = {

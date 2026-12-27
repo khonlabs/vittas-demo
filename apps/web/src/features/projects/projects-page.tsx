@@ -12,11 +12,21 @@ import { Button, buttonVariants } from '~/components/ui/button'
 import { InviteIcon, PlusIcon, ProjectIcon } from '~/icons'
 import { count, int, ms, percent } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { scopeSearch, useCanEdit, useOrganization, useProjectsIn, useScope } from '~/lib/scope'
+import {
+  scopeSearch,
+  useCanEdit,
+  useOrganization,
+  useOrganizationIfAny,
+  useProjectsIn,
+  useScope,
+} from '~/lib/scope'
 import { useSpeedName } from '~/lib/speeds'
+import { NoOrganization } from './no-organization'
 import { TrySample } from './try-sample'
 
-export function ProjectsPage() {
+export const ProjectsPage = () => (useOrganizationIfAny() ? <Projects /> : <NoOrganization />)
+
+function Projects() {
   const { range } = useScope()
   const organization = useOrganization()
   const canEdit = useCanEdit()

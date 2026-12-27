@@ -1,3 +1,4 @@
+import { PrivateAddressError } from '@vittas/runtime'
 import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, RetryError } from 'ai'
 
 /** The AI answered, but nothing in the answer is supported by the evidence */
@@ -29,6 +30,7 @@ function callFailure(error: APICallError) {
 /** Tells the user what to do next. Null means the failure did not come from the AI. */
 export function failureMessage(error: unknown): string | null {
   if (RetryError.isInstance(error)) return failureMessage(error.lastError)
+  if (error instanceof PrivateAddressError) return error.message
   if (APICallError.isInstance(error)) return callFailure(error)
   if (error instanceof UngroundedError)
     return 'The AI cited things that are not in the evidence, so its answer is not shown. Try again or use a stronger model.'

@@ -1,5 +1,6 @@
 import { UPTIME_DAYS } from '@vittas/core'
-import { type Database, schema } from '@vittas/postgres'
+import { type Database, ownedByOperator, schema } from '@vittas/postgres'
+import { outbound } from '@vittas/runtime'
 import { and, eq, lt } from 'drizzle-orm'
 import type { Job } from '../job'
 import { probe } from '../probe'
@@ -11,10 +12,18 @@ const KEEP_MS = UPTIME_DAYS * 24 * 60 * MINUTE
 /** Waiting for an answer costs little, but every check opens a connection of its own */
 const AT_ONCE = 50
 
-type Check = typeof uptimeCheck.$inferSelect
+const dueAt = (postgres: Database, now: Date) =>
+  postgres.query.uptimeCheck.findMany({
+    where: { nextCheckAt: { lte: now } },
+    with: { project: { columns: { organizationId: true } } },
+    orderBy: { nextCheckAt: 'asc' },
+    limit: AT_ONCE,
+  })
+type Check = Awaited<ReturnType<typeof dueAt>>[number]
 
 async function checkOne(postgres: Database, check: Check, signal: AbortSignal) {
-  const { checkedAt: startedAt, ...result } = await probe(check.url, { signal })
+  const isTrusted = await ownedByOperator(postgres, check.project.organizationId)
+  const { checkedAt: startedAt, ...result } = await probe(check.url, { signal, fetch: outbound(isTrusted) })
   const checkedAt = new Date(startedAt)
   const intervalMs = check.intervalMinutes * MINUTE
   const planned = check.nextCheckAt.getTime() + intervalMs
@@ -44,11 +53,7 @@ export const checkUptime: Job = {
   name: 'check-uptime',
   everyMs: 5_000,
   async run({ postgres, signal }) {
-    const due = await postgres.query.uptimeCheck.findMany({
-      where: { nextCheckAt: { lte: new Date() } },
-      orderBy: { nextCheckAt: 'asc' },
-      limit: AT_ONCE,
-    })
+    const due = await dueAt(postgres, new Date())
     await Promise.all(due.map((check) => checkOne(postgres, check, signal)))
   },
 }

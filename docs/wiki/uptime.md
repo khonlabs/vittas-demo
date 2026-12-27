@@ -33,5 +33,5 @@ A rule with the value `down` sends a message when an address goes down and anoth
 
 ## Security
 
-- Any owner or admin can check an address inside the internal network, as with webhooks. So Vittas shows the status and the time, never what the address answered
+- Only an organization owned by the person who installed Vittas can check an address inside the private network. For others the check fails and says so. Vittas shows the status and the time, never what the address answered. The rules are in [Alerts](alerts.md#security)
 - Everyone in the organization sees the address. One with a username and password is refused

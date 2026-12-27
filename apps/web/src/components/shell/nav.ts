@@ -36,6 +36,8 @@ export type NavItem = {
   pinned?: boolean
   /** Only in the menu of the Advanced view. Other pages show the part of it that most people need. */
   advanced?: boolean
+  /** Shown to people without an organization, so they see what they get, but it leads nowhere yet. */
+  disabled?: boolean
   /** Pages below this one that have an address of their own. */
   also?: ('/errors/$fingerprint' | '/traces/$traceId' | '/routes/$routeId')[]
 }
@@ -63,6 +65,11 @@ export const ORGANIZATION_NAV: NavItem[] = [
   { to: '/projects', label: 'Projects', Icon: ProjectsIcon, pinned: true },
   { to: '/organization', label: 'Settings', Icon: SettingsIcon, pinned: true },
 ]
+
+export const LOCKED = 'Create an organization first'
+
+/** Before someone is in an organization. */
+export const LOCKED_NAV: NavItem[] = PROJECT_NAV.map((item) => ({ ...item, disabled: true }))
 
 /** An account and the server have so few pages that all of them are in the menu. */
 export const navOf = (sections: SettingsSection[]): NavItem[] =>

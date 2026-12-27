@@ -24,10 +24,11 @@ The parts can be built at the same time because they only talk through the contr
 | Uptime checks and their results, `uptime_check` and `uptime_result` | `packages/postgres/src/schema/uptime.ts` | `web` adds a check, `worker` writes the results | `web`, and `measureDown` in `packages/alerts` |
 | What was stored, `usage_1d` and `usageByDay` | `packages/clickhouse/migrations/0004_usage.sql`, `packages/clickhouse/src/usage.ts` | A view for each telemetry table. See [Usage](usage.md#add-a-kind) | `web`, `worker` |
 | Messages about a monthly limit, `UsageNoticeSchema` and `UsageWebhookSchema` | `packages/contracts/src/usage.ts` | `worker` | The `usage_notice` table, the user's webhook |
+| Calls to an address that a user entered, `outbound`, and who may reach the private network, `ownedByOperator` | `packages/runtime/src/outbound.ts`, `packages/postgres/src/owned-by-operator.ts` | `packages/runtime`, `packages/postgres` | Webhooks, uptime checks and AI in `web` and `worker`. Never call such an address with plain `fetch` |
 | What a public link shows, `SharedContentSchema` | `packages/contracts/src/share.ts` | `web`, when someone creates the link | The shared page. Copies are up to 30 days old |
 | `listDeployments` | `packages/postgres/src/deployments.ts` | `packages/postgres` | `web`, `worker` |
 | Evidence of an issue, `EvidenceSchema` | `packages/contracts/src/issue.ts` | Detectors | Pages, AI |
-| The guards `user`, `operator`, `organization`, `project` | `apps/web/src/server/guards.ts` | `apps/web/src/server/guards.ts` | Every module of the API |
+| The guards `user`, `operator`, `organization`, `project` and `atMost` | `apps/web/src/server/guards.ts` | `apps/web/src/server/guards.ts` | Every module of the API |
 | Sample projects, `project.sample` | `packages/postgres/src/schema/project.ts` | `web` sets `preparing`, the `prepare-samples` job sets `ready` | Pages |
 | `explain` asks the AI and checks the answer against the evidence | `packages/ai/src/explain.ts` | `packages/ai` | The `explain-issues` job |
 | Requests and results of explanations, `issue_explanation` | `packages/postgres/src/schema/issue.ts` | `web` creates the request, `worker` writes the result | The issue and error pages |
@@ -40,7 +41,7 @@ The parts can be built at the same time because they only talk through the contr
 
 1. Write a module in `apps/web/src/server/modules` and add it to `app.ts`. The shapes of the request and the response are in `packages/contracts`.
 2. Write the query in `apps/web/src/server/queries`. It returns what the schema in `packages/contracts` describes.
-3. Add a test to `app.integration.test.ts` or a file next to it. Use `createTestDatabases()`, `createTestProject()`, `requestSpan()` and `storeTraces()` from `packages/testing`. `startIngest()` sends through the real receiver, and `startAiServer()` stands in for an AI provider.
+3. Add a test to `app.integration.test.ts` or a file next to it. Use `createTestApp()` and `signUp()` from `test-app.ts`, and `createTestDatabases()`, `createTestProject()`, `requestSpan()` and `storeTraces()` from `packages/testing`. `startIngest()` sends through the real receiver, and `startAiServer()` stands in for an AI provider.
 4. Look at the page with the data of `bun run seed`.
 
 ## Permissions
@@ -51,6 +52,7 @@ Put a guard on the route and nothing else has to check again.
 - `{ organization: 'member' }`, `'admin'` or `'owner'` for `/organizations/:organization/...` gives `organizationId` and `role`. It means at least that role.
 - `{ operator: true }` is for settings of the whole instance. Never use it to open the data of an organization.
 - `{ installer: true }` is `operator`, but lets everyone in while there is no account yet. Only starting an import uses it.
+- `{ atMost: 20 }` limits how often one IP address can call a route in a minute. It is for routes without signing in that send email or check a password or a code.
 - `{ user: true }` is for what belongs to one person, such as their account and their AI assistants.
 - The MCP server has no guards. Its tools find a project with `projectFor`, like the guard `project`, leave out organizations that the user didn't choose for the assistant, and only read. A tool that changes something would also have to check `isAtLeast(role, 'admin')`.
 - A query that takes the id of something else, such as an issue or a rule, always filters by `project.id` as well.
@@ -66,7 +68,7 @@ Pages hide what a member cannot do. Wrap every button that changes something in 
    - `instance`: at `/api/settings/<name>` with the guard `{ operator: true }`. Read and write through `context.settings`.
 
    Both encrypt the whole value. `GET` never returns a secret. It says whether there is one, or returns it as empty text when there always is one. A secret left empty when saving keeps the old one, but only for the same destination.
-3. Add a line to `apps/web/src/features/settings/sections.ts` with `only: 'admin'` or `only: 'operator'`, and create `routes/_app/settings.<name>.tsx` with `staticData: { worksWithoutData: true }`.
+3. Add a line to `apps/web/src/lib/settings-sections.ts` with `only: 'admin'` or `only: 'operator'`, and create `routes/_app/settings.<name>.tsx` with `staticData: { worksWithoutData: true }`.
 4. The worker reads the same value from `context.settings` in its `JobContext`. It gets `null` when nothing is set.
 
 ## Write telemetry

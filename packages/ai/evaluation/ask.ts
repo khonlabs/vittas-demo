@@ -9,7 +9,7 @@ import { ISSUES, recordingOf, saveRecording } from './corpus'
  * Only asks about issues without an answer, so it can be stopped and continued.
  */
 export async function recordAnswers(connection: AiConnection) {
-  const model = connectModel(connection)
+  const model = connectModel(connection, fetch)
   const recording = recordingOf(connection.model)
   // A self-hosted server answers one at a time
   const atOnce = connection.provider === 'compatible' ? 1 : 4

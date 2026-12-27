@@ -30,8 +30,28 @@ export class IssueNotSavedError extends HTTPError.id('issue-not-saved', 409) {
 }
 
 export class AlreadySetUpError extends HTTPError.id('already-set-up', 409) {
-  readonly detail =
-    'This system is already set up. Sign in, or ask the person who installed it for an invite link.'
+  readonly detail = 'This system is already set up. Sign in to import the file.'
+}
+
+export class SignUpClosedError extends HTTPError.id('sign-up-closed', 403) {
+  readonly detail = 'New accounts need an invite link here. Ask someone who already uses Vittas for one.'
+}
+
+export class CodeExpiredError extends HTTPError.id('code-expired', 410) {
+  readonly detail = 'This code no longer works. Ask for a new one.'
+}
+
+export class WrongCodeError extends HTTPError.id('wrong-code', 422) {
+  readonly detail = 'This is not the code we sent. Check the numbers in the email.'
+}
+
+/** Strangers see this one, so the reason is only in the log */
+export class CodeNotSentError extends HTTPError.id('code-not-sent', 422) {
+  readonly detail = "We couldn't send an email to this address. Check it, or try again later."
+}
+
+export class TooManyAttemptsError extends HTTPError.id('too-many-attempts', 429) {
+  readonly detail = 'Too many attempts. Wait a minute and try again.'
 }
 
 export class EmailTakenError extends HTTPError.id('email-taken', 409) {

@@ -5,6 +5,8 @@ import {
   DestinationsSchema,
   EmailSetting,
 } from '@vittas/contracts'
+import { ownedByOperator } from '@vittas/postgres'
+import { outbound } from '@vittas/runtime'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
@@ -25,8 +27,9 @@ export const destinations = (context: Context) => {
   const { postgres, settings, publicUrl } = context
 
   async function sendTest(organizationId: string, recipient: Recipient) {
-    const [email, project] = await Promise.all([
+    const [email, isTrusted, project] = await Promise.all([
       settings.read(EmailSetting),
+      ownedByOperator(postgres, organizationId),
       postgres.query.project.findFirst({
         where: { organizationId },
         // PostgreSQL puts nulls first here, so a real project comes before sample data
@@ -36,7 +39,11 @@ export const destinations = (context: Context) => {
     ])
     await confirmDelivery(
       context,
-      sendNotice(recipient, crypto.randomUUID(), sampleNotice(project), { email, publicUrl }),
+      sendNotice(recipient, crypto.randomUUID(), sampleNotice(project), {
+        email,
+        publicUrl,
+        fetch: outbound(isTrusted),
+      }),
     )
   }
 

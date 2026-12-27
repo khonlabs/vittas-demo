@@ -1,10 +1,17 @@
 import { join } from 'node:path'
 import { connectClickHouse } from '@vittas/clickhouse'
 import { migrateClickHouse } from '@vittas/clickhouse/migrate'
-import { connectPostgres, createProject, createSettings, type Database, schema } from '@vittas/postgres'
+import {
+  connectPostgres,
+  createOrganization,
+  createProject,
+  createSettings,
+  type Database,
+  schema,
+} from '@vittas/postgres'
 import { migratePostgres } from '@vittas/postgres/migrate'
 import { createSealer } from '@vittas/runtime'
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 
 const packages = join(import.meta.dir, '../..')
 const MIGRATIONS = {
@@ -57,10 +64,20 @@ export async function createTestDatabases({ migrations = MIGRATIONS } = {}) {
   }
 }
 
-async function createTestOrganization(postgres: Database) {
-  const [created] = await postgres.insert(schema.organization).values({ name: 'Test' }).returning()
-  await postgres.insert(schema.destination).values({ organizationId: created!.id, kind: 'everyone' })
-  return created!
+/** Owned by the operator, so it can send to servers of a test. They get no alert emails, so a test only counts the people it adds. */
+export async function createTestOrganization(postgres: Database, name = 'Test') {
+  const operator = { name: 'Operator', email: 'operator@example.com', isOperator: true }
+  const [owner] = await postgres
+    .insert(schema.user)
+    .values(operator)
+    .onConflictDoUpdate({ target: schema.user.email, set: operator })
+    .returning()
+  const created = await createOrganization(postgres, { name, ownerId: owner!.id })
+  await postgres
+    .update(schema.organizationMember)
+    .set({ alertEmails: false })
+    .where(eq(schema.organizationMember.userId, owner!.id))
+  return created
 }
 
 /** A project in the first organization. Creates the organization when the test has no users. */

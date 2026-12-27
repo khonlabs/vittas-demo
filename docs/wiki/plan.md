@@ -20,6 +20,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | --- | --- |
 | Design documents, schemas, API contracts, CI, wiki | Done |
 | One-command install, first account, projects, API keys, waiting for the first trace | Done |
+| [Sign-up](onboarding.md#people-who-sign-up) for anyone, with a confirmed address, an app to look at before the first organization, and password links by email | Done. The next release has to mention `ALLOW_SIGN_UP`, because it is open after an update. A limit on what one organization can store is not planned yet |
 | Install from one downloaded file, image for Intel and ARM, release workflow | Done, 0.1.0 is published. See the [README](../../README.md) and [Operate](operations.md) |
 | Receive OTLP, assemble traces, self time, fingerprints, write to ClickHouse | Done |
 | Receive [logs and metrics](logs-and-metrics.md), send them from the SDK, logs and metrics pages, logs in their trace | Done |

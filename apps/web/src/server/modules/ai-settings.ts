@@ -7,6 +7,8 @@ import {
   type SaveAiSettingInput,
   SaveAiSettingInputSchema,
 } from '@vittas/contracts'
+import { ownedByOperator } from '@vittas/postgres'
+import { outbound } from '@vittas/runtime'
 import { Elysia } from 'elysia'
 import type { Context } from '../context'
 import { AiConnectionError } from '../errors'
@@ -39,7 +41,8 @@ export const aiSettings = (context: Context) =>
       async ({ organizationId, body }) => {
         const store = context.settings.of(organizationId)
         const connection = connectionFrom(body, await store.read(AiSetting))
-        await checkConnection(connection).catch((error) => {
+        const isTrusted = await ownedByOperator(context.postgres, organizationId)
+        await checkConnection(connection, outbound(isTrusted)).catch((error) => {
           throw new AiConnectionError(failureMessage(error) ?? "Couldn't connect to the AI. Try again.")
         })
         await store.save(AiSetting, connection)

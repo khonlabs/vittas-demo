@@ -1,4 +1,4 @@
-import { boolean, index, snakeCase, text, uuid } from 'drizzle-orm/pg-core'
+import { boolean, index, integer, snakeCase, text, uuid } from 'drizzle-orm/pg-core'
 import { createdAt, id, time, updatedAt } from './columns'
 
 /* user, session, account and verification follow the shape that Better Auth requires */
@@ -66,3 +66,15 @@ export const verification = snakeCase.table(
   },
   (table) => [index().on(table.identifier)],
 )
+
+/**
+ * Codes that prove who reads an email address, sent before the account exists.
+ * An address has one code at most, so asking for more doesn't give more chances to guess.
+ */
+export const emailCode = snakeCase.table('email_code', {
+  email: text().primaryKey(),
+  codeHash: text().notNull(),
+  attempts: integer().notNull().default(0),
+  expiresAt: time().notNull(),
+  createdAt: createdAt(),
+})

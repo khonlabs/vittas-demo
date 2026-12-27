@@ -63,7 +63,7 @@ afterEach(async () => {
   await db.postgres.delete(alertRule)
   await db.postgres.delete(destination).where(ne(destination.kind, 'everyone'))
   await db.postgres.delete(schema.project)
-  await db.postgres.delete(schema.user)
+  await db.postgres.delete(schema.user).where(eq(schema.user.isOperator, false))
 })
 afterAll(async () => {
   await receiver.stop(true)
@@ -500,6 +500,19 @@ test('a destination that is down does not hold up what the others get', async ()
   expect(waiting.map(({ status, attempts }) => [status, attempts])).toEqual([
     ['pending', 2],
     ['pending', 0],
+  ])
+})
+
+test('a webhook next to Vittas gets nothing from an organization that the operator does not own', async () => {
+  await createRule({}, [await createWebhook()])
+  await traffic(0, 3, 900)
+  await evaluateAt(2)
+  await db.postgres.update(schema.user).set({ isOperator: false })
+  await deliverAt(2)
+  await db.postgres.update(schema.user).set({ isOperator: true })
+  expect(received).toEqual([])
+  expect(await deliveries()).toMatchObject([
+    { status: 'pending', lastError: expect.stringContaining('private network') },
   ])
 })
 

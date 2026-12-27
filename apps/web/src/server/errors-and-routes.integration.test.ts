@@ -2,18 +2,9 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
 import type { RequestFilter } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
-import { createLogger } from '@vittas/runtime'
-import {
-  createTestDatabases,
-  createTestProject,
-  exceptionIn,
-  requestSpan,
-  storeTrace,
-  TEST_SECRET,
-} from '@vittas/testing'
-import { type App, createApp } from './app'
-import { createAuth } from './auth'
-import { createIngestEndpoint } from './context'
+import { createTestDatabases, createTestProject, exceptionIn, requestSpan, storeTrace } from '@vittas/testing'
+import type { App } from './app'
+import { createTestApp, signUp } from './test-app'
 
 const MINUTE = 60_000
 const NOW = Date.now()
@@ -67,29 +58,8 @@ const saveIssue = (fingerprint: string, more: Partial<typeof schema.issue.$infer
 
 beforeAll(async () => {
   db = await createTestDatabases()
-  const auth = createAuth(db.postgres, { secret: TEST_SECRET })
-  app = createApp({
-    ...db,
-    auth,
-    log: createLogger('test'),
-    ingestEndpoint: createIngestEndpoint({ port: 4318 }),
-  })
-  const signedUp = await app.fetch(
-    new Request('http://localhost/api/setup', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', host: 'localhost', origin: 'http://localhost' },
-      body: JSON.stringify({
-        name: 'Dev',
-        email: 'dev@example.com',
-        password: 'correct-horse-battery',
-        organization: 'Dev',
-      }),
-    }),
-  )
-  cookie = signedUp.headers
-    .getSetCookie()
-    .map((value) => value.split(';')[0])
-    .join('; ')
+  app = createTestApp(db)
+  cookie = await signUp(app)
   projectId = (await createTestProject(db.postgres, 'Shop')).project.id
 })
 afterAll(() => db.drop())

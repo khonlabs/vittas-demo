@@ -19,6 +19,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - When a stream fails, whatever it had read ahead is gone. A file that is cut off therefore has to be read in small pieces, or its first entry is lost together with its end
 - An `async` function that returns a client of Eden never ends, because the client answers to `.then` like a promise
 - `Bun.Glob` doesn't support `/` inside braces
+- `fetch` has no option for the DNS lookup. To connect to an address that was checked before, put it in the URL, the name in the `host` header and in `tls.serverName`. The certificate is still checked against the name
+- `spyOn` on a `node:` module only reaches code that uses its default import, such as `dns.lookup` and not `import { lookup }`
 - `bun build` replaces `process.env.NODE_ENV` with `production` while it bundles, whatever it is when the app runs. Read it from a variable that holds `process.env` when the real value matters
 - In an executable from `bun build --compile`, `process.argv[1]` is a path such as `/$bunfs/root/server`. Reading that file works and gives the bundled code
 - `fetch` cuts a connection that is silent for 5 minutes, even with a longer `signal`. Turn that off with `timeout: false`, which the types don't know
@@ -201,6 +203,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - The signing keys of the JWT plugin are encrypted with the secret. After the secret changes, every token request fails, because the plugin still picks the old key. `usableKeys` in `mcp/oauth.ts` leaves it out
 - `requireMcpAuth` only accepts the type of an instance with `verification.storeInDatabase: true`. Without secondary storage the option changes nothing
 - An OAuth error that a client caused, such as an expired token, is logged as an error with an empty message
+- Its limit on how often someone tries only covers its own routes. `atMost` in `guards.ts` does the same for ours, with `getIP` from `@better-auth/core/utils/ip`
 - By default every signed-in user can create and edit OAuth clients. `clientPrivileges: () => false` closes that
 
 ## Drizzle v1 RC

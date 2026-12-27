@@ -3,7 +3,6 @@ import { treaty } from '@elysia/eden'
 import type { UsageLimit, UsageNotice } from '@vittas/contracts'
 import { DAY_MS, dayOf, monthOf, monthRange } from '@vittas/core'
 import { schema } from '@vittas/postgres'
-import { createLogger } from '@vittas/runtime'
 import {
   createTestDatabases,
   createTestProject,
@@ -11,10 +10,9 @@ import {
   requestSpan,
   storeTrace,
   storeUsage,
-  TEST_SECRET,
 } from '@vittas/testing'
-import { type App, createApp } from './app'
-import { createAuth } from './auth'
+import type { App } from './app'
+import { cookieOf, createTestApp, signUp } from './test-app'
 
 /* One organization that stores data and a stranger in another one, asking for the usage of a month. */
 
@@ -41,10 +39,7 @@ async function post(path: string, body: unknown, cookie = '') {
       body: JSON.stringify(body),
     }),
   )
-  return response.headers
-    .getSetCookie()
-    .map((value) => value.split(';')[0])
-    .join('; ')
+  return cookieOf(response)
 }
 const api = (cookie = owner) => treaty(app, { headers: { cookie }, parseDate: false }).api
 const addWebhook = async (name: string) =>
@@ -73,13 +68,8 @@ async function join(email: string) {
 
 beforeAll(async () => {
   db = await createTestDatabases()
-  app = createApp({
-    ...db,
-    auth: createAuth(db.postgres, { secret: TEST_SECRET }),
-    log: createLogger('test'),
-    ingestEndpoint: () => '',
-  })
-  owner = await post('/setup', {
+  app = createTestApp(db)
+  owner = await signUp(app, {
     name: 'Tak',
     email: 'tak@example.com',
     password: PASSWORD,

@@ -1,3 +1,5 @@
+import { PrivateAddressError } from '@vittas/runtime'
+
 /** Long enough for a receiver that just woke up, and shorter than Docker waits for the worker to stop */
 export const SEND_TIMEOUT_MS = 15_000
 
@@ -6,17 +8,24 @@ export class DeliveryError extends Error {
   override name = 'DeliveryError'
 }
 
-type Post = { url: string; headers: Record<string, string>; body: string | FormData }
+type Post = {
+  url: string
+  headers: Record<string, string>
+  body: string | FormData
+  /** Decides which addresses can be reached, see `outbound` */
+  fetch?: typeof fetch
+}
 
 /** Sends one POST request. `receiver` is what error messages call the other side. */
-export async function post(receiver: string, { url, headers, body }: Post) {
-  const response = await fetch(url, {
+export async function post(receiver: string, { url, headers, body, fetch: send = fetch }: Post) {
+  const response = await send(url, {
     method: 'POST',
     headers,
     body,
     redirect: 'manual',
     signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   }).catch((cause: Error) => {
+    if (cause instanceof PrivateAddressError) throw new DeliveryError(cause.message, { cause })
     throw new DeliveryError(
       cause.name === 'TimeoutError'
         ? `The ${receiver} did not answer within ${SEND_TIMEOUT_MS / 1000} seconds`

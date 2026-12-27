@@ -1,7 +1,14 @@
+import { getIP } from '@better-auth/core/utils/ip'
 import { type CurrentUser, isAtLeast, type OrganizationRole } from '@vittas/contracts'
 import { Elysia } from 'elysia'
 import type { Context } from './context'
-import { AdminOnlyError, NotFoundError, OperatorOnlyError, OwnerOnlyError } from './errors'
+import {
+  AdminOnlyError,
+  NotFoundError,
+  OperatorOnlyError,
+  OwnerOnlyError,
+  TooManyAttemptsError,
+} from './errors'
 import { isWrite } from './origin'
 import { memberOf, projectFor } from './queries/access'
 import { isSetUp } from './queries/accounts'
@@ -25,6 +32,25 @@ function requireRole(role: OrganizationRole, needed: OrganizationRole) {
 /** Checks that run before a handler. Routes declare them, such as `{ project: true }`, so handlers always get a verified value. */
 export const guards = ({ auth, postgres }: Context) =>
   new Elysia({ name: 'guards' }).macro({
+    /**
+     * How often one address may do this in a minute, for what works without an account.
+     * As with signing in, everyone shares one quota where the real IP is unknown.
+     */
+    atMost: (times: number) => {
+      let minute = 0
+      const counts = new Map<string, number>()
+      return {
+        beforeHandle({ request }) {
+          const now = Math.floor(Date.now() / 60_000)
+          if (now !== minute) counts.clear()
+          minute = now
+          const ip = getIP(request, auth.options) ?? ''
+          const count = (counts.get(ip) ?? 0) + 1
+          counts.set(ip, count)
+          if (count > times) throw new TooManyAttemptsError()
+        },
+      }
+    },
     /** Must be signed in. */
     user: {
       async derive({ request, status }) {

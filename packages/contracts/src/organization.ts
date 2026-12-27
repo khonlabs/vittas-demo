@@ -35,12 +35,6 @@ export type OrganizationInput = z.infer<typeof OrganizationInputSchema>
 
 export const CreatedOrganizationSchema = OrganizationSchema.pick({ id: true })
 
-/** The first account comes with the first organization, so it can create a project right away */
-export const SetupInputSchema = NewAccountInputSchema.extend({
-  organization: OrganizationInputSchema.shape.name,
-})
-export type SetupInput = z.infer<typeof SetupInputSchema>
-
 export const MemberSchema = CurrentUserSchema.omit({ isOperator: true }).extend({
   role: OrganizationRoleSchema,
   joinedAt: z.number(),

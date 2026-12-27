@@ -2,7 +2,6 @@ import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
 import type { Evidence, SharedContent, ShareInput } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
-import { createLogger } from '@vittas/runtime'
 import {
   createTestDatabases,
   exceptionIn,
@@ -10,11 +9,10 @@ import {
   requestSpan,
   storeLogs,
   storeTrace,
-  TEST_SECRET,
 } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
-import { type App, createApp } from './app'
-import { createAuth } from './auth'
+import type { App } from './app'
+import { cookieOf, createTestApp, signUp } from './test-app'
 
 /* An admin shares pages of a project, and a visitor without an account opens the links. */
 
@@ -31,11 +29,6 @@ let traceId: string
 let fingerprint: string
 
 const as = (cookie = '') => treaty(app, { headers: { cookie }, parseDate: false }).api
-const cookieOf = (response: Response) =>
-  response.headers
-    .getSetCookie()
-    .map((value) => value.split(';')[0])
-    .join('; ')
 const post = (path: string, body: object) =>
   app.fetch(
     new Request(`http://localhost/api${path}`, {
@@ -57,14 +50,9 @@ async function shared<K extends SharedContent['kind']>(input: ShareInput & { kin
 
 beforeAll(async () => {
   db = await createTestDatabases()
-  app = createApp({
-    ...db,
-    auth: createAuth(db.postgres, { secret: TEST_SECRET }),
-    log: createLogger('test'),
-    ingestEndpoint: () => '',
-  })
+  app = createTestApp(db)
   const account = { name: 'Tak', email: 'tak@example.com', password: PASSWORD, organization: 'Backend' }
-  admin = as(cookieOf(await post('/setup', account)))
+  admin = as(await signUp(app, account))
   const organization = (await admin.organizations.get()).data![0]!.id
   await admin.organizations({ organization }).projects.post({ name: 'Shop' })
   const project = await db.postgres.query.project.findFirst({ where: { slug: 'shop' } })

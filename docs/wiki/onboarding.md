@@ -4,14 +4,30 @@ The goal is to get from `docker compose up -d` to the first trace of your own ap
 
 ## The person who installs it
 
-1. Open `http://localhost:4319` and get a single form: name, email, password and organization name
+1. Open `http://localhost:4319` and sign up with a name, an email and a password. The first account also manages the settings of the installation
    Someone who used Vittas before can [import an export](export-and-import.md) from here instead, and then signs in with their old account
-2. Name a project, one field, or press **Try the sample data** to see first what you get
-3. Pick one of the 14 frameworks, grouped by language, or OpenTelemetry for any other app. You get an `.env` file with the real API key and the address of this machine already in it, how to install the SDK, and the code to add
-4. Call your app's API once. The page changes on its own when the trace arrives, with a button to open it. If it takes long, the page says what to check from what the system knows, such as a key that has never been used
-5. The overview suggests next steps that are not done yet, such as inviting the team and setting up alerts, which starts from [templates](alerts.md#templates). They can be hidden
+2. Name an [organization](#without-an-organization), one field
+3. Name a project, one field, or press **Try the sample data** to see first what you get
+4. Pick one of the 14 frameworks, grouped by language, or OpenTelemetry for any other app. You get an `.env` file with the real API key and the address of this machine already in it, how to install the SDK, and the code to add
+5. Call your app's API once. The page changes on its own when the trace arrives, with a button to open it. If it takes long, the page says what to check from what the system knows, such as a key that has never been used
+6. The overview suggests next steps that are not done yet, such as inviting the team and setting up alerts, which starts from [templates](alerts.md#templates). They can be hidden
 
 The steps stay at **Settings > Connect** of the project for the next app. A project whose keys were all revoked leads from there to **Settings > API keys** first, and a key that was just created is filled in when they come back.
+
+## People who sign up
+
+Everyone after the first person takes the same steps, from **Create an account** on the sign-in page. They see nobody else's organizations, and don't manage the installation.
+
+- With [email](operations.md#alerts) set up, they first enter the code that Vittas sent to their address. Nothing is saved before that, so nobody can take an address that isn't theirs. A code has 6 digits, works for 10 minutes and allows 5 tries. An address gets one email a minute at most
+- `ALLOW_SIGN_UP=false` closes this. The sign-in page then has no link, and `/signup` says to ask for an invite link. Invite links and the very first account still work
+
+The reasons are in [ADR 0044](decisions/0044-anyone-can-sign-up.md).
+
+## Without an organization
+
+Signing up leads to the form for an organization. **Do this later** opens the app as it will look, with the menu and the panels, but only what an account can do by itself works: creating an organization, **My account**, and **Server settings** for the person who installed Vittas. Everything else is grey and says that it needs an organization first. The same page appears after someone leaves or deletes their last organization.
+
+Opening any page of a project at this point leads to `/projects`, which shows the steps that are left.
 
 ## People who are invited
 

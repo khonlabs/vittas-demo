@@ -2,19 +2,16 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
 import type { AlertCondition } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
-import { createLogger } from '@vittas/runtime'
 import {
   createTestDatabases,
   createTestProject,
   exceptionIn,
   requestSpan,
   storeTraces,
-  TEST_SECRET,
 } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
-import { type App, createApp } from './app'
-import { createAuth } from './auth'
-import { createIngestEndpoint } from './context'
+import type { App } from './app'
+import { createTestApp, signUp } from './test-app'
 
 const MINUTE = 60_000
 const NOW = Date.now()
@@ -53,28 +50,8 @@ const matchedBy = async (paths: string[]) => {
 
 beforeAll(async () => {
   db = await createTestDatabases()
-  app = createApp({
-    ...db,
-    auth: createAuth(db.postgres, { secret: TEST_SECRET }),
-    log: createLogger('test'),
-    ingestEndpoint: createIngestEndpoint({ port: 4318 }),
-  })
-  const signedUp = await app.fetch(
-    new Request('http://localhost/api/setup', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json', host: 'localhost', origin: 'http://localhost' },
-      body: JSON.stringify({
-        name: 'Dev',
-        email: 'dev@example.com',
-        password: 'correct-horse-battery',
-        organization: 'Team',
-      }),
-    }),
-  )
-  cookie = signedUp.headers
-    .getSetCookie()
-    .map((value) => value.split(';')[0])
-    .join('; ')
+  app = createTestApp(db)
+  cookie = await signUp(app)
 })
 beforeEach(async () => {
   project = (await createTestProject(db.postgres, 'Shop')).project

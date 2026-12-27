@@ -29,7 +29,7 @@ In Windows PowerShell, write `curl.exe` instead of `curl`.
 
 Open <http://localhost:4319>. On a server, use its address instead of `localhost`.
 
-1. **Create your account right away.** The first person to open the page manages the settings of the whole installation.
+1. **Create your account right away, then an organization.** The first person to sign up manages the settings of the whole installation.
 2. **Name a project**, or press **Try the sample data** to look around first. The sample is a shop with a deploy that went wrong.
 3. **Connect your app** with the steps on the page.
 
@@ -80,6 +80,16 @@ TZ=Asia/Bangkok
 ```
 
 Do not edit `docker-compose.yml`, because an update replaces it. AI, email, alerts and members are set up in the web app. See [Operate](docs/wiki/operations.md).
+
+### Who can create an account
+
+Anyone who can open the web app can sign up. They only see the organizations they create or are invited to, never yours. To let in only people with an invite link, set this in `.env`.
+
+```sh
+ALLOW_SIGN_UP=false
+```
+
+If your installation is open to the internet, also set up email at **Server settings > Email**. New people then confirm their address with a code, and anyone can reset a forgotten password by themselves.
 
 ### How long data is kept
 
@@ -146,7 +156,7 @@ The panel already has a proxy, so you only tell it where to send each domain.
    | `vittas.example.com` | `web` | `3000` |
    | `ingest.example.com` | `ingest` | `4318` |
 
-4. Deploy, then open your domain and create your account right away.
+4. Deploy, then open your domain and create your account right away. Decide [who else can](#who-can-create-an-account).
 
 The web app also listens on port 4319 of the server, and the receiver on 4318. To make the domains the only way in, delete the two `ports:` lines before you deploy. To update, paste the file of the new release over the old one.
 
@@ -195,7 +205,7 @@ Start with `docker compose ps -a`. Every service must be up, except `migrate`, w
 | The app runs but no trace arrives | Copy the address and key from the **Connect** page again. A 401 means that the key is wrong or revoked |
 | Traces arrive, but no logs or metrics | The app needs version 0.5.0 of the SDK or newer. Run the install command on the **Connect** page again |
 | Signing in fails behind a proxy | `PUBLIC_URL` must be exactly the address in your browser, with `https://` |
-| You forgot your password | Run `docker compose exec web bun apps/web/dist/reset-password.js you@example.com` and open the link it prints |
+| You forgot your password | Press **Forgot your password?** when you sign in. Without email or `PUBLIC_URL`, run `docker compose exec web bun apps/web/dist/reset-password.js you@example.com` and open the link it prints |
 
 [Operate](docs/wiki/operations.md#troubleshooting) has more. If you are still stuck, [open an issue](https://github.com/khonlabs/vitthas-demo/issues) with the output of `docker compose logs`.
 
@@ -206,7 +216,7 @@ You need [Bun](https://bun.com) 1.5 and Docker.
 ```sh
 bun install
 bun run dev     # http://localhost:3000
-bun run seed    # in another terminal, after creating the first account: adds 3 sample projects
+bun run seed    # in another terminal, after creating the first account and organization: adds 3 sample projects
 ```
 
 Inside a clone, `docker compose up -d` builds the image from your code instead of pulling it. Read [AGENTS.md](AGENTS.md) for commands and coding principles, the [wiki](docs/wiki/index.md) for everything the project knows, and the [design documents](docs/design/README.md) for UML, the ER diagram and the architecture.

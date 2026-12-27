@@ -39,6 +39,7 @@ const TABLES = {
   // Links are signed with VITTAS_SECRET, and the new installation has another one
   session: LEFT_OUT,
   verification: LEFT_OUT,
+  emailCode: LEFT_OUT,
   invitation: LEFT_OUT,
   shareLink: LEFT_OUT,
 

@@ -2,10 +2,17 @@ import { setTimeout as sleep } from 'node:timers/promises'
 import type { UptimeResult } from '@vittas/contracts'
 
 const SECOND = 1000
-type ProbeOptions = { signal: AbortSignal; timeoutMs?: number; retryAfterMs?: number }
+type ProbeOptions = {
+  signal: AbortSignal
+  /** Decides which addresses can be reached, see `outbound` */
+  fetch: typeof fetch
+  timeoutMs?: number
+  retryAfterMs?: number
+}
 
 /** Problems of the connection that people can fix once they know which one it is */
 const REASONS: Record<string, string> = {
+  PRIVATE_ADDRESS: 'The address is inside the private network of Vittas',
   ECONNREFUSED: 'The server refused the connection',
   ENOTFOUND: "The domain name doesn't lead to a server",
   TooManyRedirects: 'Too many redirects',
@@ -22,7 +29,10 @@ const reasonOf = ({ name, code }: Error & { code?: unknown }, timeoutMs: number)
     : (REASONS[String(code)] ?? 'The connection failed')
 
 /** One request, as someone would make who opens the address for the first time */
-async function request(url: string, signal: AbortSignal, timeoutMs: number): Promise<UptimeResult> {
+async function request(
+  url: string,
+  { signal, fetch, timeoutMs }: Required<Omit<ProbeOptions, 'retryAfterMs'>>,
+): Promise<UptimeResult> {
   const checkedAt = Date.now()
   const startedAt = performance.now()
   try {
@@ -53,10 +63,11 @@ async function request(url: string, signal: AbortSignal, timeoutMs: number): Pro
  */
 export async function probe(
   url: string,
-  { signal, timeoutMs = 10 * SECOND, retryAfterMs = 3 * SECOND }: ProbeOptions,
+  { signal, fetch, timeoutMs = 10 * SECOND, retryAfterMs = 3 * SECOND }: ProbeOptions,
 ): Promise<UptimeResult> {
-  const first = await request(url, signal, timeoutMs)
+  const options = { signal, fetch, timeoutMs }
+  const first = await request(url, options)
   if (first.up) return first
   await sleep(retryAfterMs, null, { signal })
-  return request(url, signal, timeoutMs)
+  return request(url, options)
 }

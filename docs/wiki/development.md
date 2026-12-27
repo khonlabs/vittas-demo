@@ -5,7 +5,7 @@ You need Bun 1.5 and Docker. Only the SDKs for Go, Python, Java and PHP need mor
 ```sh
 bun install
 bun run dev     # http://localhost:3000, and the OTLP receiver on port 4318
-bun run seed    # in another terminal, after creating the first account: 3 sample systems in the first organization
+bun run seed    # in another terminal, after creating the first account and organization: 3 sample systems in it
 ```
 
 `bun run seed --live` keeps sending data, for pages that need to show data coming in. The simulated data has problems on purpose, such as an N+1 after a deploy and a new error, with the logs and metrics that such an app would send. See `packages/simulator/src/scenarios`.

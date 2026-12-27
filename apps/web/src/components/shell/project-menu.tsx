@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
+import type { Organization } from '@vittas/contracts'
 import { type ReactNode, useState } from 'react'
 import { ProjectMark } from '~/components/project-mark'
 import {
@@ -18,7 +19,7 @@ import { frameworksOf } from '~/lib/frameworks'
 import { queries } from '~/lib/queries'
 import {
   useCanEdit,
-  useOrganization,
+  useOrganizationIfAny,
   useOrganizations,
   useProjectsIn,
   useScope,
@@ -26,11 +27,18 @@ import {
 } from '~/lib/scope'
 import { useSettings } from '~/lib/settings-sections'
 
+const TRIGGER =
+  'flex h-9 min-w-0 items-center gap-2 px-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted'
+
 /** Says where you are, and switches project and organization. Open error counts show which project needs a look. */
 export function ProjectMenu() {
+  const organization = useOrganizationIfAny()
+  return organization ? <PlacesOf organization={organization} /> : <NoPlaces />
+}
+
+function PlacesOf({ organization }: { organization: Organization }) {
   const area = useArea()
   const project = useShownProject()
-  const organization = useOrganization()
   const canEdit = useCanEdit()
   const projects = useProjectsIn(organization.id)
   const others = useOrganizations().filter(({ id }) => id !== organization.id)
@@ -53,7 +61,7 @@ export function ProjectMenu() {
   }[area]
   return (
     <DropdownMenu onOpenChange={(open) => open && setOpened(true)}>
-      <DropdownMenuTrigger className="flex h-9 min-w-0 items-center gap-2 px-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted">
+      <DropdownMenuTrigger className={TRIGGER}>
         {project && (
           <span className="truncate text-muted-foreground max-md:hidden">
             {organization.name} <span className="text-axis">/</span>
@@ -115,13 +123,41 @@ export function ProjectMenu() {
             <OrganizationIcon /> <span className="truncate">{name}</span>
           </DropdownMenuItem>
         ))}
-        <DropdownMenuItem className="h-9" render={<Link to="/organizations/new" />}>
-          <PlusIcon /> Create organization
-        </DropdownMenuItem>
+        <NewOrganization />
       </DropdownMenuContent>
     </DropdownMenu>
   )
 }
+
+/** For someone who is not in an organization, so there is nothing to switch to yet. */
+function NoPlaces() {
+  const area = useArea()
+  const { account, server } = useSettings()
+  const place = { account: account.title, server: server.title, organization: NONE, project: NONE }[area]
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger className={TRIGGER}>
+        <span className="truncate font-medium">{place}</span>
+        <ChevronsIcon className="shrink-0 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
+        <Caption>{NONE}</Caption>
+        <DropdownMenuItem className="h-9" render={<Link to="/projects" />}>
+          <ProjectsIcon /> Getting started
+        </DropdownMenuItem>
+        <NewOrganization />
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+const NONE = 'No organization yet'
+
+const NewOrganization = () => (
+  <DropdownMenuItem className="h-9" render={<Link to="/organizations/new" />}>
+    <PlusIcon /> Create organization
+  </DropdownMenuItem>
+)
 
 const Caption = ({ children }: { children: ReactNode }) => (
   <p className="truncate px-2 pt-1.5 pb-1 text-xs text-muted-foreground">{children}</p>

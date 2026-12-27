@@ -1,16 +1,18 @@
-import { useMutation } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
 import { SignInInputSchema } from '@vittas/contracts'
 import { CodeBlock } from '~/components/code-block'
 import { useAppForm, validateOnSubmit } from '~/components/form'
-import { FocusPage, PageHeader } from '~/components/page'
+import { FocusPage, PageHeader, TextLink } from '~/components/page'
 import { api } from '~/lib/api'
+import { queries } from '~/lib/queries'
 import { useSignedIn } from './use-signed-in'
 
 const RESET_COMMAND = 'docker compose exec web bun apps/web/dist/reset-password.js you@example.com'
 
 export function LoginPage() {
   const { next = '/' } = useSearch({ from: '/_focus/login' })
+  const { canSignUp, emailsPasswordResets } = useSuspenseQuery(queries.session()).data
   const onSignedIn = useSignedIn()
   const signIn = useMutation({
     mutationFn: api.signIn,
@@ -23,7 +25,7 @@ export function LoginPage() {
     onSubmit: ({ value }) => signIn.mutateAsync(value).catch(() => {}),
   })
   return (
-    <FocusPage below={<ForgotPassword />}>
+    <FocusPage below={!emailsPasswordResets && <AskForPassword />}>
       <PageHeader title="Sign in" />
       <form.AppForm>
         <form.FormBody error={signIn.error} className="space-y-5">
@@ -36,13 +38,21 @@ export function LoginPage() {
           <form.SubmitButton>Sign in</form.SubmitButton>
         </form.FormBody>
       </form.AppForm>
+      <div className="mt-8 space-y-3 text-muted-foreground">
+        {canSignUp && (
+          <p>
+            New to Vittas? <TextLink to="/signup">Create an account</TextLink>
+          </p>
+        )}
+        {emailsPasswordResets && <TextLink to="/forgot-password">Forgot your password?</TextLink>}
+      </div>
     </FocusPage>
   )
 }
 
 /** Works without email. Whoever can reach the server is the real operator. */
-const ForgotPassword = () => (
-  <details className="mt-8 text-sm text-muted-foreground">
+const AskForPassword = () => (
+  <details className="mt-3 text-sm text-muted-foreground">
     <summary className="cursor-pointer font-medium underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current outline-none focus-visible:ring-2 focus-visible:ring-ring">
       Forgot your password?
     </summary>

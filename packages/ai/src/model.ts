@@ -22,9 +22,14 @@ const CHECK_TIMEOUT_MS = 50_000
 globalThis.AI_SDK_LOG_WARNINGS = false
 
 /** Bun closes a connection after 5 silent minutes, but a model on a CPU can think longer. `ANSWER_TIMEOUT_MS` is the limit instead. */
-const patientFetch = ((input, init) => fetch(input, { ...init, timeout: false })) as typeof fetch
+const patient = (send: typeof fetch) =>
+  ((input, init) => send(input, { ...init, timeout: false })) as typeof fetch
 
-export function connectModel({ provider, model, apiKey, baseUrl }: AiConnection): LanguageModel {
+/** `send` decides which addresses a self-hosted model can have, see `outbound` */
+export function connectModel(
+  { provider, model, apiKey, baseUrl }: AiConnection,
+  send: typeof fetch,
+): LanguageModel {
   const key = apiKey ?? undefined
   switch (provider) {
     case 'anthropic':
@@ -49,7 +54,7 @@ export function connectModel({ provider, model, apiKey, baseUrl }: AiConnection)
         baseURL: baseUrl ?? '',
         apiKey: key,
         supportsStructuredOutputs: true,
-        fetch: patientFetch,
+        fetch: patient(send),
       })(model)
   }
 }
@@ -73,9 +78,9 @@ export const ask = <T>(model: LanguageModel, { instructions, messages, schema, s
   })
 
 /** One real call that proves the key, the model name and schema answers all work */
-export async function checkConnection(connection: AiConnection) {
+export async function checkConnection(connection: AiConnection, send: typeof fetch) {
   const { output } = await generateText({
-    model: connectModel(connection),
+    model: connectModel(connection, send),
     prompt: 'Set ready to true',
     output: Output.object({ schema: z.object({ ready: z.boolean() }) }),
     timeout: CHECK_TIMEOUT_MS,

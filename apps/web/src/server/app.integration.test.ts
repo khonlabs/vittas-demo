@@ -4,11 +4,9 @@ import { toRows } from '@vittas/clickhouse'
 import { DEFAULT_SAMPLING_POLICY, type ProjectConnection, type SamplingPolicy } from '@vittas/contracts'
 import { assembleTrace, decideSampling, type SamplingDecision, type Span } from '@vittas/core'
 import { schema } from '@vittas/postgres'
-import { createLogger } from '@vittas/runtime'
-import { createTestDatabases, TEST_SECRET } from '@vittas/testing'
-import { type App, createApp } from './app'
-import { createAuth } from './auth'
-import { createIngestEndpoint } from './context'
+import { createTestDatabases } from '@vittas/testing'
+import type { App } from './app'
+import { cookieOf, createTestApp } from './test-app'
 
 /* Runs over HTTP against the real app and real databases. The tests follow the order of a first install. */
 
@@ -17,7 +15,6 @@ const OWNER = {
   name: 'Dev',
   email: 'Dev@Example.com',
   password: 'correct-horse-battery',
-  organization: 'Backend',
 }
 
 let db: Awaited<ReturnType<typeof createTestDatabases>>
@@ -36,47 +33,41 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
   )
 const get = (path: string) =>
   app.fetch(new Request(`${ORIGIN}/api${path}`, { headers: { cookie, host: 'vittas.lan:3000' } }))
-const cookieOf = (response: Response) =>
-  response.headers
-    .getSetCookie()
-    .map((value) => value.split(';')[0])
-    .join('; ')
 
 beforeAll(async () => {
   db = await createTestDatabases()
-  const auth = createAuth(db.postgres, { secret: TEST_SECRET })
-  app = createApp({
-    ...db,
-    auth,
-    log: createLogger('test'),
-    ingestEndpoint: createIngestEndpoint({ port: 4318 }),
-  })
+  app = createTestApp(db)
 })
 afterAll(() => db.drop())
 
 describe('first install', () => {
-  test('without any account, the web app knows to open the setup page', async () => {
-    expect((await api().session.get()).data).toEqual({ needsSetup: true, user: null })
+  test('without any account, the web app knows that the first person has to sign up', async () => {
+    expect((await api().session.get()).data).toMatchObject({ needsSetup: true, canSignUp: true, user: null })
     expect((await api().projects.get()).status).toBe(401)
   })
 
-  test('when two people submit the form at once, only one becomes the admin, with an organization ready to use', async () => {
+  test('when two people sign up first at once, only one becomes the operator', async () => {
     const responses = await Promise.all([
-      post('/setup', OWNER),
-      post('/setup', { ...OWNER, email: 'other@example.com' }),
+      post('/sign-up', OWNER),
+      post('/sign-up', { ...OWNER, email: 'other@example.com' }),
     ])
-    expect(responses.map((r) => r.status).toSorted((a, b) => a - b)).toEqual([200, 409])
-    expect(await db.postgres.$count(schema.user)).toBe(1)
-    cookie = cookieOf(responses.find((r) => r.ok)!)
-    const { data } = await api().session.get()
-    expect(data).toMatchObject({ needsSetup: false, user: { isOperator: true } })
-    const { data: organizations } = await api().organizations.get()
-    expect(organizations).toMatchObject([{ name: 'Backend', role: 'owner' }])
-    organization = organizations![0]!.id
+    expect(responses.map((r) => r.status)).toEqual([200, 200])
+    const operators = await db.postgres.query.user.findMany({ where: { isOperator: true } })
+    expect(operators).toHaveLength(1)
+    cookie = cookieOf(responses[operators[0]!.email === 'other@example.com' ? 1 : 0]!)
+    expect((await api().session.get()).data).toMatchObject({ needsSetup: false, user: { isOperator: true } })
   })
 
-  test('nobody can create an account by signing up', async () => {
-    expect((await post('/auth/sign-up/email', OWNER)).status).toBe(400)
+  test('a new account is in no organization, and can do nothing until it creates one', async () => {
+    expect((await api().organizations.get()).data).toEqual([])
+    expect((await api().projects.get()).data).toEqual([])
+    const { data } = await api().organizations.post({ name: 'Backend' })
+    expect((await api().organizations.get()).data).toMatchObject([{ name: 'Backend', role: 'owner' }])
+    organization = data!.id
+  })
+
+  test('the library behind sign-in creates no accounts, because it would skip the confirmation of the email', async () => {
+    expect((await post('/auth/sign-up/email', { ...OWNER, email: 'new@example.com' })).status).toBe(400)
     const [owner] = await db.postgres.select().from(schema.user)
     const credentials = { email: owner!.email, password: OWNER.password }
     expect((await post('/auth/sign-in/email', credentials)).status).toBe(200)

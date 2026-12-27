@@ -2,17 +2,16 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
 import { type AlertInput, DEFAULT_SAMPLING_POLICY, type OrganizationRole } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
-import { createLogger } from '@vittas/runtime'
-import { createTestDatabases, TEST_SECRET } from '@vittas/testing'
+import { createTestDatabases } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
-import { type App, createApp } from './app'
-import { createAuth } from './auth'
+import type { App } from './app'
+import { createTestApp } from './test-app'
 import { sampleNotice } from './test-message'
 
 /* Creates an organization, invites people, lets them join and manage each other, while outsiders see nothing. */
 
 const PASSWORD = 'correct-horse-battery'
-const OWNER = { name: 'Tak', email: 'tak@example.com', password: PASSWORD, organization: 'Backend' }
+const OWNER = { name: 'Tak', email: 'tak@example.com', password: PASSWORD }
 
 const ALERT: AlertInput = {
   name: 'Slow requests',
@@ -79,13 +78,9 @@ const accept = (who: ReturnType<typeof visitor>, token: string, name: string) =>
 
 beforeAll(async () => {
   db = await createTestDatabases()
-  app = createApp({
-    ...db,
-    auth: createAuth(db.postgres, { secret: TEST_SECRET }),
-    log: createLogger('test'),
-    ingestEndpoint: () => '',
-  })
-  expect((await owner.post('/setup', OWNER)).status).toBe(200)
+  app = createTestApp(db)
+  expect((await owner.post('/sign-up', OWNER)).status).toBe(200)
+  await owner.api().organizations.post({ name: 'Backend' })
   backend = (await owner.api().organizations.get()).data![0]!.id
 })
 afterAll(() => db.drop())

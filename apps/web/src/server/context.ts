@@ -20,6 +20,8 @@ export type Context = {
   auth: Auth
   settings: Settings
   log: Logger
+  /** Whether anyone can create an account. If not, people need an invite link. */
+  allowSignUp: boolean
   /** An import makes databases of its own on the same servers */
   addresses: { postgres: string; clickhouse: ClickHouseOptions }
   /** The address of the web app behind a reverse proxy. */
@@ -31,6 +33,7 @@ export type Context = {
 }
 
 const WebEnvSchema = z.object({
+  ALLOW_SIGN_UP: z.stringbool().default(true),
   /** Needed when the OTLP receiver has a different domain than the web app, such as behind a reverse proxy. */
   PUBLIC_INGEST_URL: z.url().optional(),
   INGEST_PORT: z.coerce.number().int().default(4318),
@@ -48,7 +51,7 @@ export const createIngestEndpoint =
 
 export async function connectContext(): Promise<Context> {
   const env = readEnv()
-  const { PUBLIC_INGEST_URL, INGEST_PORT, WEB_PORT } = parseEnv(WebEnvSchema)
+  const { ALLOW_SIGN_UP, PUBLIC_INGEST_URL, INGEST_PORT, WEB_PORT } = parseEnv(WebEnvSchema)
   const publicUrl = env.PUBLIC_URL
   const mcpUrl = mcpAddress({ publicUrl, port: WEB_PORT })
   const secret = await readSecret(env)
@@ -61,6 +64,7 @@ export async function connectContext(): Promise<Context> {
     auth: createAuth(postgres, { secret, publicUrl, mcpUrl }),
     settings: createSettings(postgres, await createSealer(secret)),
     log: createLogger('web'),
+    allowSignUp: ALLOW_SIGN_UP,
     publicUrl,
     mcpUrl,
     ingestEndpoint: createIngestEndpoint({ port: INGEST_PORT, publicUrl: PUBLIC_INGEST_URL }),
