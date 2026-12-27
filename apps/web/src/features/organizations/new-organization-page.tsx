@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { BackLink, PageHeader } from '~/components/page'
+import { BackLink, FocusPage, PageHeader } from '~/components/page'
 import { Button } from '~/components/ui/button'
 import { useSignOut } from '~/hooks/use-sign-out'
 import { api } from '~/lib/api'
@@ -20,7 +20,7 @@ export function NewOrganizationPage() {
     },
   })
   return (
-    <div className="mx-auto w-full max-w-sm">
+    <FocusPage>
       <PageHeader
         back={hasOther && <BackLink to="/">Back</BackLink>}
         title="Create organization"
@@ -33,7 +33,7 @@ export function NewOrganizationPage() {
         wide
       />
       {!hasOther && <NoOrganization />}
-    </div>
+    </FocusPage>
   )
 }
 

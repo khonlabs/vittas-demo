@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate, useParams } from '@tanstack/react-router'
 import { useEffect, useState } from 'react'
-import { PageHeader } from '~/components/page'
+import { FocusPage, PageHeader } from '~/components/page'
 import { Scene } from '~/components/scene'
 import { queries } from '~/lib/queries'
 
@@ -38,7 +38,7 @@ export function PreparingSamplePage() {
   }, [])
 
   return (
-    <div className="mx-auto w-full max-w-md">
+    <FocusPage className="max-w-md">
       <PageHeader
         title="Preparing the sample store"
         note="Vitthas is loading 24 hours of traces. This takes about 15 seconds."
@@ -65,6 +65,6 @@ export function PreparingSamplePage() {
           </li>
         ))}
       </ol>
-    </div>
+    </FocusPage>
   )
 }
