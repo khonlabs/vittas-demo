@@ -18,6 +18,7 @@ import type {
   InviteInput,
   IssueStatus,
   LogFilter,
+  MoveProjectInput,
   OrganizationInput,
   OrganizationRole,
   ProfileInput,
@@ -131,6 +132,8 @@ export const api = {
     read(client().organizations({ organization }).summaries.get({ query: { range } })),
   renameProject: (project: string, input: CreateProjectInput) =>
     read(client().projects({ project }).patch(input)),
+  moveProject: (project: string, input: MoveProjectInput) =>
+    read(client().projects({ project }).move.post(input)),
   deleteProject: (project: string) => read(client().projects({ project }).delete()),
   connection: (project: string) => read(client().projects({ project }).connection.get()),
   createApiKey: (project: string, input: CreateApiKeyInput) =>

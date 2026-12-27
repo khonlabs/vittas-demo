@@ -12,7 +12,7 @@ Find out why your backend broke. Vitthas receives traces, logs and metrics over 
 - **AI can explain an issue** if you connect a provider or your own model. Every claim links to its evidence
 - **Claude, ChatGPT and other assistants** can read your traces, logs, metrics and issues after you sign in and allow it. They can't change anything
 
-> This is a demo in development. The [plan](docs/wiki/plan.md) lists what works today and what is left.
+> **Vitthas is a proof of concept (POC).** We are still trying ideas, so any part of it can change, be rebuilt or go away in the next version, without backward compatibility. The [plan](docs/wiki/plan.md) lists what works today and what is left.
 
 ## Install
 
@@ -63,7 +63,7 @@ If your app runs in Docker on the same machine, `localhost` means its own contai
 
 ## Connect an AI assistant
 
-Open **Settings > AI assistants**, copy the address into Claude, ChatGPT, Grok, Gemini, Claude Code, Codex or any other app that supports MCP, then sign in, choose which of your organizations it can read, and allow it. You can change that or disconnect it at any time.
+Open **My account > AI assistants**, copy the address into Claude, ChatGPT, Grok, Gemini, Claude Code, Codex or any other app that supports MCP, then sign in, choose which of your organizations it can read, and allow it. You can change that or disconnect it at any time.
 
 Assistants on the web need [your own domain with HTTPS](#use-your-own-domain-with-https). Assistants on the machine that runs Vitthas, such as Claude Code, work right away.
 
@@ -147,16 +147,18 @@ If the panel deploys from this repository instead of a pasted file, it runs the 
 
 ## Update
 
-Run the same two commands again in the same folder. Your accounts, projects and traces stay.
+Read what changed in the [releases](https://github.com/khonlabs/vitthas-demo/releases) first. While Vitthas is a proof of concept, a new version may ask you to start over with empty data or to install a newer SDK in your apps.
+
+Then run the same two commands again in the same folder. Unless the release says otherwise, your accounts, projects and traces stay.
 
 ```sh
 curl -fLO https://github.com/khonlabs/vitthas-demo/releases/latest/download/docker-compose.yml
 docker compose up -d
 ```
 
-Apps that are connected need no change, and keep the SDK version they have. To move an app to a newer SDK, run the install command on the **Connect** page again.
+Apps that are connected keep the SDK version they have. To move an app to a newer SDK, run the install command on the **Connect** page again.
 
-[Releases](https://github.com/khonlabs/vitthas-demo/releases) lists what changed. An update cannot be undone, so make a backup first if you may want to go back.
+An update cannot be undone, so make a backup first if you may want to go back.
 
 ## Back up and restore
 

@@ -16,6 +16,8 @@ The originals that the [wiki](../wiki/index.md) summarizes. Add new files, never
 | [2026-12-26-own-ai-key.md](2026-12-26-own-ai-key.md) | Let users bring their own AI key |
 | [2026-12-26-version-from-code.md](2026-12-26-version-from-code.md) | The SDK makes the version from the code of the app when there is no commit |
 | [2026-12-27-normal-and-advanced.md](2026-12-27-normal-and-advanced.md) | A simple and an advanced view of the same data, a traffic page and a performance page |
+| [2026-12-27-proof-of-concept.md](2026-12-27-proof-of-concept.md) | The project is in POC development, so anything can change without backward compatibility |
 | [2026-12-27-redesign.md](2026-12-27-redesign.md) | Rebuild every screen: easy, beautiful, easy to share, cleaner and simpler |
+| [2026-12-27-settings.md](2026-12-27-settings.md) | A page for API keys, settings of an organization apart from your own account, deleting only empty organizations, and moving a project to another one |
 
 The thesis is a Google Doc, linked from the project instructions. When the advisors send feedback or a new PDF, add it here as a file before summarizing it in the wiki.

@@ -2,11 +2,11 @@ import { measureAlert, newErrorsSince, startOfMinute } from '@vitthas/alerts'
 import type { AlertEvent, AlertIncident, AlertNotice } from '@vitthas/contracts'
 import { type AlertPoint, incidentsOf, routeLabel } from '@vitthas/core'
 import { type Database, listDeployments, schema } from '@vitthas/postgres'
-import { desc, eq } from 'drizzle-orm'
+import { and, desc, eq } from 'drizzle-orm'
 import { queueDeliveries } from '../deliveries'
 import type { Job, JobContext } from '../job'
 
-const { alertIncident, alertNotice, alertRule } = schema
+const { alertIncident, alertNotice, alertRule, project: projects } = schema
 
 const MINUTE = 60_000
 /** When the worker was stopped for no longer than this, it still reports what happened meanwhile */
@@ -148,6 +148,13 @@ async function changesOf(stores: Stores, watch: Watch, points: AlertPoint[]): Pr
 /** The incident and its deliveries are saved together, so wherever the worker stops, no incident goes unreported */
 const saveChanges = (postgres: Database, { rule, project }: Watch, changes: Change[]) =>
   postgres.transaction(async (tx) => {
+    // The project was deleted or moved to another organization during the calculation, where nobody asked for this rule
+    const [watched] = await tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(and(eq(projects.id, project.id), eq(projects.organizationId, rule.organizationId)))
+      .for('share')
+    if (!watched) return
     const [current] = await tx
       .select({ enabled: alertRule.enabled, watchingSince: alertRule.watchingSince })
       .from(alertRule)

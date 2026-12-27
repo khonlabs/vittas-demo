@@ -3,8 +3,7 @@ import { AiSettingsPage } from '~/features/settings/ai-settings-page'
 import { queries } from '~/lib/queries'
 import { loadOrganizationId } from '~/lib/scope'
 
-export const Route = createFileRoute('/_app/settings/ai')({
-  staticData: { worksWithoutData: true },
+export const Route = createFileRoute('/_app/organization/ai')({
   loaderDeps: ({ search: { project, organization } }) => ({ project, organization }),
   loader: async ({ context: { queryClient }, deps }) =>
     queryClient.ensureQueryData(queries.aiSetting(await loadOrganizationId(queryClient, deps))),

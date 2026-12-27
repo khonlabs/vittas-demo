@@ -8,7 +8,7 @@ export function EmailMissing() {
     <p className="bg-muted px-4 py-3 text-sm">
       Vitthas can't send email yet.{' '}
       {isOperator ? (
-        <TextLink to="/settings/email">Set up email</TextLink>
+        <TextLink to="/server/email">Set up email</TextLink>
       ) : (
         'Ask the person who installed Vitthas to set up email first.'
       )}

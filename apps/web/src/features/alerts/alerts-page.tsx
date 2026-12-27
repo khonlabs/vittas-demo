@@ -28,7 +28,7 @@ export function AlertsPage() {
             {canEdit && (
               <>
                 {' '}
-                <TextLink to="/settings/notifications">Manage destinations</TextLink>
+                <TextLink to="/organization/notifications">Manage destinations</TextLink>
               </>
             )}
           </>

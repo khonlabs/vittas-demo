@@ -70,7 +70,7 @@ export const composeMessage = (notice: AlertNotice, publicUrl: string | undefine
 /** Nobody asked these people, so every email says why they get it and where to stop it */
 export const everyoneNote = (organization: string, publicUrl: string | undefined): Note => ({
   text: `This goes to everyone in ${organization}. You can turn these emails off in your account.`,
-  url: publicUrl ? pageLink(publicUrl, '/settings/account', {}) : null,
+  url: publicUrl ? pageLink(publicUrl, '/account', {}) : null,
 })
 
 export const toText = ({ title, lines, url }: AlertMessage, note?: Note) =>
