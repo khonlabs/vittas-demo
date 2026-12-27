@@ -18,7 +18,7 @@ It is the basic version on purpose. It doesn't check from several places, read t
 
 ## Choosing an address
 
-- An address on the list of [health checks](decisions/0021-hide-health-checks-when-reading.md), such as `/health`, keeps the calls out of the numbers of the project. Other addresses count as traffic when their app sends traces. The `user-agent` of a call is `Vitthas uptime check`
+- An address on the list of [health checks](decisions/0021-hide-health-checks-when-reading.md), such as `/health`, keeps the calls out of the numbers of the project. Calls to other addresses count as requests when their app sends traces. The `user-agent` of a call is `Vitthas uptime check`
 - In Docker, `localhost` is the worker itself. Use the public address, or `host.docker.internal` for an app on the same server
 
 ## Where the results are

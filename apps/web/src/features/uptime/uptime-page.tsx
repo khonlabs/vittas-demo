@@ -37,7 +37,7 @@ export function UptimePage() {
         <Section
           className={checks.length > 0 ? 'mt-section' : undefined}
           title={checks.length > 0 ? 'Check another address' : 'Check your first address'}
-          note="Use the address of a health check, such as /health, so the checks don't count as traffic."
+          note="Use the address of a health check, such as /health, so the checks don't count as requests of your users."
         >
           <AddCheck />
         </Section>

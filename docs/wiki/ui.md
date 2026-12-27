@@ -53,7 +53,7 @@ What a change reaches decides where its setting lives. An area never shows the s
 | --- | --- | --- |
 | Overview | Is everything fine, and if not, what is wrong and where? | One sentence, four numbers, the open issues and the service map |
 | Issues | What do I have to fix? | Errors and performance problems in one list, grouped by the deploy that started them |
-| Traffic | How many requests are there, how do they do, and which ones are they? | Four numbers that are also tabs, a chart of the chosen one, then routes and requests |
+| Requests | How many requests are there, how do they do, and which ones are they? | Four numbers that are also tabs, a chart of the chosen one, then routes and requests |
 | Logs | What did my apps write? | A chart to pick a time, then every line |
 | Metrics, only in Advanced | What do my apps measure about themselves? | A list with a trend for each |
 | Deploys | Did this version make something worse? | What each deploy changed, and every route before and after |
@@ -64,7 +64,7 @@ What a change reaches decides where its setting lives. An area never shows the s
 - The service map goes from the caller to the service it calls, and the strip below a card names its data stores. `map-layout.ts` places the cards, so nobody arranges them by hand. Every caller has its own place to turn, so its lines never lie on top of those of another caller. Small screens show the same cards as a list
 - Opening a service on the map shows a panel on the right and puts `open` in the URL, so the panel can be shared and the Back button closes it. The map stays usable next to it
 
-## Traffic
+## Requests
 
 Every number, chart and list on the page is about the same requests. They all start at `selectRequests`, which decides what counts, and take the same filters from the URL.
 
@@ -96,10 +96,10 @@ Everyone picks how much they want to see with the switch in the top row, or in t
 | | Normal | Advanced |
 | --- | --- | --- |
 | For | Someone who runs a backend alone or in a small team | Someone who reads traces and percentiles every day |
-| Menu | Leaves out Metrics. Processor use and memory are below the response times on Traffic | Every page |
+| Menu | Leaves out Metrics. Processor use and memory are below the response times on Requests | Every page |
 | Speed | "Typical" and "Slowest 5%" | p50, p95 and p99 |
 | Where time goes | Four parts: Framework, Your code, Database, Other services | The nine layers |
-| Traffic | One chart for the chosen number | Also answers by status, a dot for each request, and comparing by a property |
+| Requests | One chart for the chosen number | Also answers by status, a dot for each request, and comparing by a property |
 | A trace | Leaves out quick framework steps and says how many | Every step, zoom, a small picture of the whole request, attributes, and the view without an adapter |
 
 - `useAdvanced()` from `lib/view.tsx` tells which one it is. Ask it in the smallest part that differs, not once for a whole page, so the two can't drift apart

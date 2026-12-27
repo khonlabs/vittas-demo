@@ -30,7 +30,7 @@ function pageOf({ rule: { metric, routeId }, errors }: AlertNotice): [string, Re
     return [only && errors.length === 1 ? `/errors/${only.fingerprint}` : '/issues', {}]
   }
   if (metric === 'down') return ['/uptime', {}]
-  return [routeId ? `/routes/${routeId}` : '/traffic', { measure: metric }]
+  return [routeId ? `/routes/${routeId}` : '/requests', { measure: metric }]
 }
 
 function urlOf(notice: AlertNotice, publicUrl: string) {
