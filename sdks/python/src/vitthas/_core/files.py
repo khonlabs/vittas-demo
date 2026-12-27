@@ -10,6 +10,8 @@ OWN_PACKAGE = __name__.partition(".")[0]
 
 _LIBRARY_FOLDERS = ("site-packages", "dist-packages")
 _STANDARD_LIBRARY = {Path(sysconfig.get_path(name)).resolve() for name in ("stdlib", "platstdlib")}
+# Where `uvicorn` and other tools are that run an app
+_TOOLS = Path(sysconfig.get_path("scripts")).resolve()
 
 
 def is_own(module: str) -> bool:
@@ -20,7 +22,8 @@ def is_own(module: str) -> bool:
 @functools.lru_cache(maxsize=4096)
 def library_file(file: str) -> str | None:
     """Where a file is inside the folder of all libraries, or nothing when it belongs to the app."""
-    if file.startswith("<frozen "):
+    # A compiled library names the file that it was made from, which is not on this machine
+    if file.startswith("<frozen ") or file.endswith(".pyx"):
         return file
     parts = Path(file).parts
     for index in range(len(parts) - 1, -1, -1):
@@ -30,7 +33,7 @@ def library_file(file: str) -> str | None:
     for folder in _STANDARD_LIBRARY:
         if path.is_relative_to(folder):
             return f"{folder.name}/{path.relative_to(folder).as_posix()}"
-    return None
+    return f"bin/{path.name}" if path.parent == _TOOLS else None
 
 
 def is_of_app(code: CodeType) -> bool:

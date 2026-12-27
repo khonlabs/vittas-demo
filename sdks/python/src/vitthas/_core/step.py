@@ -142,12 +142,14 @@ class Step:
 
     def _start_span(self) -> Span:
         options = self.options
+        framework = self._runtime.framework
         return self._runtime.tracer.start_span(
             options.name,
             self._parent,
             options.kind or _KINDS.get(options.layer, SpanKind.INTERNAL),
             {
-                "fw.name": self._runtime.framework,
+                # The worker of a queue may have none
+                **({"fw.name": framework} if framework else {}),
                 "fw.layer": options.layer,
                 "fw.native": options.native,
                 **options.attributes,

@@ -42,7 +42,10 @@ def _database(connection: Any) -> Database:
 def _text(query: Any, cursor: Any) -> str:
     if isinstance(query, str):
         return query
-    return query.decode() if isinstance(query, bytes) else sql.as_string(query, cursor)
+    if isinstance(query, bytes):
+        return query.decode()
+    # A template string, which psycopg takes since 3.3
+    return query.as_string(cursor) if isinstance(query, sql.Composable) else sql.as_string(query, cursor)
 
 
 def _query(cursor: Any, query: Any, *_: Any, **__: Any) -> StepOptions:

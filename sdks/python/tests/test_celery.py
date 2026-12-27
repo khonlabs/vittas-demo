@@ -31,7 +31,7 @@ def worker(request: Any, collector: Collector) -> Iterator[subprocess.Popen[byte
     redis.Redis.from_url(BROKER).flushdb()
     process = subprocess.Popen(
         [
-            *(sys.executable, "-m", "celery", "-A", "apps.celery_shop", "worker"),
+            *(Path(sys.executable).parent / "celery", "-A", "apps.celery_shop", "worker"),
             *("--pool", request.param, "--concurrency", "2", "--without-gossip", "--without-mingle"),
         ],
         cwd=Path(__file__).parent,
@@ -72,6 +72,7 @@ def test_a_task_continues_the_trace_of_whoever_asked_for_it(
     brew = trace.step("apps.celery_shop.brew")
     assert brew.resource["service.name"] == "shop-worker"
     assert brew.layer == "job"
+    assert "fw.name" not in brew.attributes
     assert brew["messaging.system"] == "celery"
     assert brew["messaging.destination.name"] == "apps.celery_shop.brew"
     assert brew["celery.task.attempt"] == 1
@@ -94,7 +95,10 @@ def test_a_task_continues_the_trace_of_whoever_asked_for_it(
         assert run.failed
         assert run["error.type"] == "apps.celery_shop.OutOfStockError"
         assert run.message == "No matcha left"
-        assert "in order" in run.errors[0]["exception.stacktrace"]
+        stack = run.errors[0]["exception.stacktrace"]
+        assert "in order" in stack
+        # The tool that runs the app is no code of the app
+        assert 'File "celery"' not in stack
     assert not trace.step("apps.celery_shop.look").failed
 
 

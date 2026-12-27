@@ -226,7 +226,7 @@ def test_psycopg_shows_queries_and_every_kind_of_transaction(measure: Measure, w
 def test_a_query_that_waits_for_the_pool_says_so(measure: Measure) -> None:
     async def hold(pool: Any, get: str) -> None:
         async with getattr(pool, get)() as connection:
-            await connection.execute("SELECT pg_sleep(0.05)")
+            await connection.execute("SELECT pg_sleep(0.2)")
 
     async def with_asyncpg() -> None:
         async with asyncpg.create_pool(POSTGRES, min_size=1, max_size=1) as pool:
@@ -244,13 +244,14 @@ def test_a_query_that_waits_for_the_pool_says_so(measure: Measure) -> None:
 
         async def query() -> None:
             async with engine.connect() as connection:
-                await connection.execute(sa.text("SELECT pg_sleep(0.05)"))
+                await connection.execute(sa.text("SELECT pg_sleep(0.2)"))
 
         await asyncio.gather(query(), query())
         await engine.dispose()
 
+    # Making the first connection takes a while as well, but not this long
     for work in (with_asyncpg, with_psycopg, with_sqlalchemy):
-        waits = [step for step in measure(work).walk() if step.name == "wait for a connection" and step.ms > 40]
+        waits = [step for step in measure(work).walk() if step.name == "wait for a connection" and step.ms > 150]
         assert len(waits) == 1, work
 
 

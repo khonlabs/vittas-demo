@@ -10,8 +10,12 @@ const CAUSED = 'The above exception was the direct cause of the following except
 /** Where Python keeps its own code, and what was installed */
 const LIBRARIES = /(?:^|[\\/])(?:(?:site|dist)-packages[\\/]|(?=python3\.\d+t?[\\/]))/
 
+/** What starts a tool, such as `/srv/shop/.venv/bin/uvicorn`, and the code that a compiled library was made from */
+const NOT_WRITTEN_HERE = /(?:^|[\\/])[^\\/.]+$|\.pyx$/
+
 /** Code without a file is in `<string>` or `<frozen runpy>`. */
-const isLibrary = (file: string) => file.startsWith('<') || LIBRARIES.test(file)
+const isLibrary = (file: string) =>
+  file.startsWith('<') || LIBRARIES.test(file) || NOT_WRITTEN_HERE.test(file)
 
 const ABSOLUTE = /^(?:[\\/]|[A-Za-z]:)/
 

@@ -152,6 +152,19 @@ orders.errors.OutOfStock: oolong`),
       'lib app @ starlette/routing.py:73',
     ]))
 
+  test('a tool that runs the app and a compiled library are not the code of the app, but a template is', () =>
+    expect(
+      shown(`Traceback (most recent call last):
+  File "/srv/shop/.venv/bin/uvicorn", line 10, in <module>
+  File "/srv/shop/templates/order.html", line 3, in template
+  File "asyncpg/protocol/protocol.pyx", line 167, in prepare
+KeyError: 4`),
+    ).toEqual([
+      'lib prepare @ asyncpg/protocol/protocol.pyx:167',
+      'app template @ templates/order.html:3',
+      'lib <module> @ /srv/shop/.venv/bin/uvicorn:10',
+    ]))
+
   test('reads what the SDK sends, where the code of the app has the folders of its modules', () =>
     expect(
       shown(`Traceback (most recent call last):

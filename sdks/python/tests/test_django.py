@@ -349,7 +349,6 @@ def test_the_next_request_of_a_thread_starts_a_trace_of_its_own(apps: Apps, coll
 
 
 def test_every_message_of_a_consumer_is_a_job(apps: Apps, collector: Collector) -> None:
-    pytest.importorskip("channels")
     from apps.django_shop.consumers import Chat, OldChat
 
     for app, kind, said in ((Chat.as_asgi(), "Chat", '"hello"'), (OldChat.as_asgi(), "OldChat", "hello")):
