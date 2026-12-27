@@ -6,7 +6,7 @@ import { CountChart, type Part } from '~/components/charts/count-chart'
 import { Key } from '~/components/charts/key'
 import { LogList } from '~/components/log-list'
 import { PageHeader, TextLink } from '~/components/page'
-import { Pages } from '~/components/pages'
+import { Pagination } from '~/components/pagination'
 import { SearchInput } from '~/components/search-input'
 import { Segmented } from '~/components/segmented'
 import { PausedNote, useRowLink } from '~/components/side-panel'
@@ -162,7 +162,7 @@ export function LogsPage() {
           Try a longer time range. Apps send their logs with version 0.5.0 of the SDK or a newer one.
         </EmptyState>
       )}
-      <Pages {...data} onChange={(page) => update({ from, to, page })} />
+      <Pagination {...data} onChange={(page) => update({ from, to, page })} />
       <PausedNote />
     </RequestsInPanel>
   )

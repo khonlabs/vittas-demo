@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { missingFrom } from './missing'
+import { missingFrom } from './missing-spans'
 import type { Span } from './span'
 
 const span = (spanId: string, parentSpanId: string | null, patch: Partial<Span> = {}) =>

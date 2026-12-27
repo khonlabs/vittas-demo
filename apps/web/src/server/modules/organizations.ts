@@ -31,7 +31,7 @@ import {
   setMemberRole,
   updateMembership,
 } from '../queries/organizations'
-import { summariesOfProjects } from '../queries/summaries'
+import { summariesOfProjects } from '../queries/project-summaries'
 import { toApiKey } from './connection'
 
 const { organization } = schema

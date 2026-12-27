@@ -5,7 +5,7 @@ import { z } from 'zod'
 import type { Context } from '../context'
 import { EmailSecretRequiredError } from '../errors'
 import { guards } from '../guards'
-import { confirmDelivery } from '../test-message'
+import { confirmDelivery } from '../sample-message'
 
 function withoutSecrets(settings: EmailSettings): EmailSettings {
   switch (settings.provider) {

@@ -86,6 +86,7 @@ correctness = "error"
 "prefer-regex-literals" = "error"
 "prefer-template" = "error"
 "react/jsx-no-useless-fragment" = "error"
+"unicorn/filename-case" = ["error", { case = "kebabCase" }]
 "unicorn/no-useless-switch-case" = "error"
 "unicorn/prefer-array-index-of" = "error"
 "unicorn/prefer-date-now" = "error"

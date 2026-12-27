@@ -5,8 +5,8 @@ import { schema } from '@vittas/postgres'
 import { createTestDatabases } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import type { App } from './app'
+import { sampleNotice } from './sample-message'
 import { createTestApp } from './test-app'
-import { sampleNotice } from './test-message'
 
 /* Creates an organization, invites people, lets them join and manage each other, while outsiders see nothing. */
 

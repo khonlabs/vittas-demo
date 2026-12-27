@@ -16,4 +16,3 @@ tests
 *.md
 Dockerfile
 docker-compose*.yml
-compose.dev.yml

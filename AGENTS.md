@@ -40,6 +40,7 @@ Only the conversation with the project owner is in Thai. Their own words stay in
 | `bun lint` | Lint. Add `--fix` to fix what can be fixed |
 | `bun fmt` | Formats the code. CI runs it with `--check` |
 | `bun run docs:check` | The ER diagram matches the schemas, the package diagram matches the dependencies, and no wiki link is broken |
+| `bun run names:check` | Every file and folder has a name that works on macOS and Windows |
 | `bun run db:generate` / `bun run ch:generate` | Creates a PostgreSQL migration / ClickHouse types after a schema change |
 
 ## Structure
@@ -57,6 +58,7 @@ Only the conversation with the project owner is in Thai. Their own words stay in
 
 - TypeScript that is clear at first sight. Use what a library offers before writing your own, and don't create an abstraction with a single user
 - Fix the cause. Moving, restructuring or rewriting code is fine when it leaves a better structure. No workarounds
+- A file is named after what is in it, such as `pagination.tsx` for `Pagination`, and a test after the file it tests. Names are in kebab-case in TypeScript, which lint checks, and never differ from another one only in case
 - Data that crosses a process boundary is a Zod schema in `packages/contracts`, in one place, and its type is inferred
 - Durations are in milliseconds everywhere. Points in time in the API are epoch ms
 - Pages only know `Layer`. No condition on a framework's name in the UI

@@ -9,8 +9,8 @@ import { useAdvanced } from '~/lib/view'
 import { Grouping } from './grouping'
 import { LikelyCause } from './likely-cause'
 import { LogsBefore } from './logs-before'
-import { WhereItHappened } from './occurrences'
 import { Beginning, Fact, Story, StoryHeader } from './story'
+import { WhereItHappened } from './where-it-happened'
 
 type ErrorStoryProps = {
   detail: ErrorDetail

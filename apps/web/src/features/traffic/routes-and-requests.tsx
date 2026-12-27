@@ -27,7 +27,7 @@ const splitRoutes = (routes: RouteStats[]) => ({
   healthChecks: routes.filter(({ healthCheck }) => healthCheck),
 })
 
-type ListsProps = {
+type RoutesAndRequestsProps = {
   className?: string
   /** How many requests match the filters */
   total: number
@@ -38,7 +38,14 @@ type ListsProps = {
 }
 
 /** What the numbers are made of: the routes, or every single request. */
-export function Lists({ className, total, search, onMeasure, onList, onChange }: ListsProps) {
+export function RoutesAndRequests({
+  className,
+  total,
+  search,
+  onMeasure,
+  onList,
+  onChange,
+}: RoutesAndRequestsProps) {
   const scope = useScope()
   const { data } = useQuery({ ...queries.routes(scope, search), select: splitRoutes })
   const { by, list = 'routes' } = search

@@ -18,7 +18,7 @@ import {
   listDestinations,
   updateDestination,
 } from '../queries/destinations'
-import { confirmDelivery, sampleNotice } from '../test-message'
+import { confirmDelivery, sampleNotice } from '../sample-message'
 
 const DestinationParamsSchema = z.object({ organization: z.string(), destination: z.uuid() })
 

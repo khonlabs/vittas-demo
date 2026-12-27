@@ -1,10 +1,10 @@
 import { Button } from '~/components/ui/button'
 import { int } from '~/lib/format'
 
-type PagesProps = { total: number; page: number; pageSize: number; onChange: (page: number) => void }
+type PaginationProps = { total: number; page: number; pageSize: number; onChange: (page: number) => void }
 
 /** For a list that is too long for one page. Shows nothing when everything fits. */
-export function Pages({ total, page, pageSize, onChange }: PagesProps) {
+export function Pagination({ total, page, pageSize, onChange }: PaginationProps) {
   if (total <= pageSize) return null
   return (
     <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-4 tabular-nums">

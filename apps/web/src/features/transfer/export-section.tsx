@@ -13,7 +13,7 @@ import { Label } from '~/components/ui/label'
 import { api } from '~/lib/api'
 import { count, int } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { telemetryNote } from './contents'
+import { telemetryNote } from './telemetry-note'
 
 const NewExportSchema = ExportInputSchema.extend({ repeated: z.string() }).refine(
   ({ password, repeated }) => password === repeated,

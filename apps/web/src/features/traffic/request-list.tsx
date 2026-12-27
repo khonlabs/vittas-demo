@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { sortingInUrl } from '~/components/data-table'
-import { Pages } from '~/components/pages'
+import { Pagination } from '~/components/pagination'
 import { PausedNote, usePanel } from '~/components/side-panel'
 import { EmptyState, Stale } from '~/components/states'
 import { TraceTable } from '~/components/trace-table'
@@ -62,7 +62,12 @@ export function RequestList({ search, onChange }: RequestListProps) {
           />
         </Stale>
       )}
-      <Pages total={total} page={page} pageSize={pageSize} onChange={(next) => onChange({ page: next })} />
+      <Pagination
+        total={total}
+        page={page}
+        pageSize={pageSize}
+        onChange={(next) => onChange({ page: next })}
+      />
       <PausedNote />
     </>
   )

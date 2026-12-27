@@ -11,7 +11,7 @@ import { z } from 'zod'
 import type { Context } from '../context'
 import { guards } from '../guards'
 import { contentsOf } from '../transfer/contents'
-import { createExports, createImports } from '../transfer/running'
+import { createExports, createImports } from '../transfer/running-transfers'
 
 const ExportParamsSchema = z.object({ export: z.uuid() })
 const ImportParamsSchema = z.object({ import: z.uuid() })

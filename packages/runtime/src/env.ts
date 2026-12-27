@@ -1,7 +1,7 @@
 import { z } from 'zod'
 
 /**
- * The defaults match the databases in compose.dev.yml, so a developer machine needs no .env file.
+ * The defaults match the databases in docker-compose.dev.yml, so a developer machine needs no .env file.
  * For real use, docker-compose.yml sets everything.
  */
 const EnvSchema = z.object({

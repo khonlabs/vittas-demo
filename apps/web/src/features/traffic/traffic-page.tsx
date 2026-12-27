@@ -11,11 +11,11 @@ import type { TrafficSearch } from '~/lib/search'
 import { BreakdownChart } from './charts/breakdown-chart'
 import type { Region } from './charts/request-cloud'
 import { Filters } from './filters'
-import { Lists } from './lists'
 import { CHART_HEIGHT, MeasureCharts } from './measure-charts'
 import { MeasureTabs } from './measure-tabs'
 import { Processes } from './processes'
 import { NO_REGION, regionOf } from './region'
+import { RoutesAndRequests } from './routes-and-requests'
 
 const pageRoute = getRouteApi('/_app/requests')
 
@@ -56,7 +56,7 @@ export function TrafficPage() {
           )}
         </div>
       </Stale>
-      <Lists
+      <RoutesAndRequests
         className={cn('mt-section', search.open && 'beside-panel')}
         total={traffic.stats.count}
         search={search}

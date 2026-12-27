@@ -88,7 +88,7 @@ The simulated systems in [detection](detection.md) have steadier traffic than re
 
 ### Before and after ADR 0024
 
-The first run of this experiment found that detection blamed harmless deploys for faults of the payment provider. [ADR 0024](decisions/0024-blame-only-what-changed-with-the-deploy.md) is the answer to that, and the table above was measured after it. The raw values of the first run stay in `evaluation/results/detection-before-0024.json`.
+The first run of this experiment found that detection blamed harmless deploys for faults of the payment provider. [ADR 0024](decisions/0024-blame-only-what-changed-with-the-deploy.md) is the answer to that, and the table above was measured after it. The raw values of the first run stay in `evaluation/results/detection-before-adr-0024.json`.
 
 | | Before | After |
 | --- | --- | --- |

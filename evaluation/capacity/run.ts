@@ -27,7 +27,7 @@ const PORTS = { INGEST_PORT: '14318', CLICKHOUSE_PORT: '18123', POSTGRES_PORT: '
 const PROJECT = 'vittas-capacity'
 const ROOT = join(import.meta.dir, '../..')
 const compose = (...args: string[]) =>
-  $`docker compose --project-name ${PROJECT} --file docker-compose.yml --file docker-compose.override.yml --file evaluation/capacity/compose.yml ${args}`
+  $`docker compose --project-name ${PROJECT} --file docker-compose.yml --file docker-compose.override.yml --file evaluation/capacity/docker-compose.yml ${args}`
     .cwd(ROOT)
     .env({ ...process.env, ...PORTS })
     .quiet()

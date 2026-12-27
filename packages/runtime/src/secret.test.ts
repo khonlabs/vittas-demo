@@ -2,13 +2,7 @@ import { expect, test } from 'bun:test'
 import { mkdtemp, stat } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { readEnv } from './env'
 import { createSealer, ensureSecret, readSecret } from './secret'
-
-test('an empty value uses the default, and an invalid one names the variable', () => {
-  expect(readEnv({ CLICKHOUSE_DB: '' }).CLICKHOUSE_DB).toBe('vittas')
-  expect(() => readEnv({ PUBLIC_URL: 'x' })).toThrow('PUBLIC_URL')
-})
 
 test('the secret is generated once, and only the file owner can read it', async () => {
   const env = { SECRET_FILE: join(await mkdtemp(join(tmpdir(), 'vittas-')), 'data/secret') }

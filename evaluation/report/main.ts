@@ -28,7 +28,7 @@ const [overhead, capacity, detection, detectionBefore] = await Promise.all([
   readResults<OverheadResults>('overhead'),
   readResults<Step[]>('capacity'),
   readResults<DetectionResults>('detection'),
-  readResults<DetectionResults>('detection-before-0024'),
+  readResults<DetectionResults>('detection-before-adr-0024'),
 ])
 const reports: { charts: Record<string, string>; markdown: string }[] = [
   overheadReport(overhead),

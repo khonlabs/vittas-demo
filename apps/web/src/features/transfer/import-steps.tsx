@@ -12,8 +12,8 @@ import { FieldError } from '~/components/ui/field'
 import { SpinnerIcon } from '~/icons'
 import { api } from '~/lib/api'
 import { bytes, count, date } from '~/lib/format'
-import { telemetryNote } from './contents'
 import { importFile, openFile } from './import-file'
+import { telemetryNote } from './telemetry-note'
 
 type Opened = { file: File; preview: ImportPreview }
 type Done = Extract<ImportStatus, { state: 'done' }>

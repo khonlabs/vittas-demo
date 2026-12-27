@@ -87,7 +87,7 @@ A receiver is a webhook, an address, or one person when the message goes to ever
 | A normal stop (`docker compose stop`, an update) while sending | It waits for the result before stopping, so nothing is sent twice |
 | Killed or losing power while waiting for the answer | Sent again with the same ID and content. The destination can use the ID to drop the duplicate |
 
-Tests that start and stop a real worker cover the last three rows, in `apps/worker/src/restart.integration.test.ts`. The first row is in `jobs/alerts.integration.test.ts`.
+Tests that start and stop a real worker cover the last three rows, in `apps/worker/src/restart.integration.test.ts`. The first row is in `jobs/evaluate-alerts.integration.test.ts`.
 
 ## Message format
 
