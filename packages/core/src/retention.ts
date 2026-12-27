@@ -11,6 +11,8 @@ export const KEPT_FOR: Record<StoredTable, 'detailDays' | 'numberDays'> = {
   request_stats_1m: 'numberDays',
 }
 
+type Stored = Pick<Storage, 'parts' | 'imports'>
+
 /** Long enough to have a weekend in it, short enough to follow a change */
 const PACE_DAYS = 7
 
@@ -34,7 +36,7 @@ export const importedUntil = (imports: TelemetryImport[], days: number, now: num
  * A day that is not over always stays, so the pages never go empty while apps are sending.
  */
 export function partsToDelete(
-  { parts, imports }: Pick<Storage, 'parts' | 'imports'>,
+  { parts, imports }: Stored,
   retention: Retention,
   maxBytes: number,
   now: number,
@@ -58,11 +60,20 @@ export function partsToDelete(
 
 /**
  * How much disk the settings lead to when the coming days are like the last full ones, and how many days of requests that holds.
- * Null before the first full day. The day the first data arrived is not a full one.
+ * Null before the first full day. The day the first data arrived is not a full one, and neither is the day of an import.
  */
-export function forecastStorage(parts: StoredPart[], retention: Retention, maxBytes: number, now: number) {
+export function forecastStorage(
+  { parts, imports }: Stored,
+  retention: Retention,
+  maxBytes: number,
+  now: number,
+) {
   const today = now - (now % DAY_MS)
-  const start = Math.max(today - PACE_DAYS * DAY_MS, Math.min(...parts.map(({ to }) => to)))
+  const start = Math.max(
+    today - PACE_DAYS * DAY_MS,
+    Math.min(...parts.map(({ to }) => to)),
+    ...imports.map(({ importedAt }) => importedAt - (importedAt % DAY_MS) + DAY_MS),
+  )
   if (start >= today) return null
   const { detailDays, numberDays } = retention
   const perDay = { detailDays: 0, numberDays: 0 }

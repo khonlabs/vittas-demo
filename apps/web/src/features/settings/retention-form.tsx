@@ -138,9 +138,9 @@ type OutcomeProps = { retention: Retention; storage: Storage; unchanged: boolean
 
 /** What the settings mean in days and bytes, while they are being changed */
 function Outcome({ retention, storage, unchanged }: OutcomeProps) {
-  const { parts, disk, at } = storage
+  const { disk, at } = storage
   const limit = maxSizeOf(retention, disk)
-  const expected = forecastStorage(parts, retention, limit, at)
+  const expected = forecastStorage(storage, retention, limit, at)
   const { deletedBytes } = effectOf(retention, storage)
   return (
     <>

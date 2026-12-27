@@ -79,14 +79,27 @@ test('the forecast takes the last seven full days, without the first day and tod
     day('spans', 0, 9),
     ...days('metric_points', 20, 1, 0.1),
   ]
-  expect(forecastStorage(stored, RETENTION, 1000 * GB, NOW)).toEqual({ bytes: 69 * GB, days: 30 })
-  expect(forecastStorage([day('spans', 1), day('spans', 0)], RETENTION, 1000 * GB, NOW)).toBeNull()
-  expect(forecastStorage([], RETENTION, 1000 * GB, NOW)).toBeNull()
+  expect(forecastStorage(store(stored), RETENTION, 1000 * GB, NOW)).toEqual({ bytes: 69 * GB, days: 30 })
+  expect(forecastStorage(store([day('spans', 1), day('spans', 0)]), RETENTION, 1000 * GB, NOW)).toBeNull()
+  expect(forecastStorage(store([]), RETENTION, 1000 * GB, NOW)).toBeNull()
+})
+
+test('the forecast starts again after an import, because apps were not sending before it', () => {
+  const stored = [...days('spans', 400, 390, 50), ...days('spans', 2, 0, 2)]
+  const after = (ago: number) =>
+    forecastStorage(
+      store(stored, [{ until: NOW - 390 * DAY_MS, importedAt: NOW - ago * DAY_MS }]),
+      RETENTION,
+      1000 * GB,
+      NOW,
+    )
+  expect(after(3)).toEqual({ bytes: 60 * GB, days: 30 })
+  expect(after(0)).toBeNull()
 })
 
 test('the forecast says how many days fit when the size limit comes first', () => {
   const stored = days('spans', 10, 0, 2)
-  expect(forecastStorage(stored, RETENTION, 25 * GB, NOW)).toEqual({ bytes: 25 * GB, days: 12 })
+  expect(forecastStorage(store(stored), RETENTION, 25 * GB, NOW)).toEqual({ bytes: 25 * GB, days: 12 })
 })
 
 test('a week that is still running counts for the days it has', () => {
@@ -97,5 +110,5 @@ test('a week that is still running counts for the days it has', () => {
     bytes: 2.5 * GB,
   }
   const stored = [day('spans', 3, 1), day('spans', 2, 1), day('spans', 1, 1), day('spans', 0, 0.5), thisWeek]
-  expect(forecastStorage(stored, RETENTION, 1000 * GB, NOW)).toEqual({ bytes: 120 * GB, days: 30 })
+  expect(forecastStorage(store(stored), RETENTION, 1000 * GB, NOW)).toEqual({ bytes: 120 * GB, days: 30 })
 })

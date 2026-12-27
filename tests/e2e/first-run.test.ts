@@ -594,10 +594,10 @@ test('everything can be exported, and comes back in a new installation, also for
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.getByRole('button', { name: `${ORGANIZATION} / Shop` }).waitFor()
 
-  await page.goto(`${WEB}/traffic?list=requests`)
-  await page.getByRole('button', { name: 'Requests 8', exact: true }).waitFor()
+  await page.goto(`${WEB}/requests?list=requests`)
+  await page.getByRole('button', { name: 'All requests 8', exact: true }).waitFor()
   // For up to 30 seconds, the receiver remembers that it did not know the key
-  const more = page.getByRole('button', { name: /^Requests (?!8$)\d+$/ })
+  const more = page.getByRole('button', { name: /^All requests (?!8$)\d+$/ })
   for (const deadline = Date.now() + 60_000; !(await more.isVisible()); await Bun.sleep(1_000)) {
     if (Date.now() > deadline) throw new Error('Nothing arrived from the app after the import')
     await callWhenReady(ELYSIA, '/orders/1')

@@ -47,10 +47,11 @@ function importNote({ imports, retention, at }: Storage) {
   return ` Older data that was imported on ${date(latest)} counts from that day.`
 }
 
-function Summary({ storage: { retention, at, parts, disk } }: { storage: Storage }) {
+function Summary({ storage }: { storage: Storage }) {
+  const { retention, at, parts, disk } = storage
   const used = sizeOf(parts)
   const limit = maxSizeOf(retention, disk)
-  const expected = forecastStorage(parts, retention, limit, at)
+  const expected = forecastStorage(storage, retention, limit, at)
   const requests = parts.filter(({ table }) => table === 'requests')
   const oldest = Math.min(...requests.map(({ from }) => from))
   return (
