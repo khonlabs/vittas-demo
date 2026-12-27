@@ -70,7 +70,7 @@ function LiveToggle() {
       >
         <span
           aria-hidden
-          className={cn('size-2', live ? 'animate-pulse bg-link' : 'border border-muted-foreground')}
+          className={cn('size-2', live ? 'animate-pulse bg-good-ink' : 'border border-muted-foreground')}
         />
         {/* Both words take the room of the longer one, so nothing moves */}
         <span aria-hidden className="grid text-left max-sm:hidden">

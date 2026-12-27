@@ -7,8 +7,8 @@
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
 
 /*
- * Black, white and gray, and every hue has one job: blue for links and the place you are, red for what is broken,
- * and the colors of data. Every color of the app is here. Pages and charts only use the names.
+ * The app around the data is black, white and gray. Hues belong to the data, and each one has a single job.
+ * Every color of the app is here. Pages and charts only use the names.
  */
 :root {
   color-scheme: light;
@@ -20,7 +20,7 @@
   --foreground: #0f1419;
   --body: #3d4349;
   --muted-foreground: #656b71;
-  /* Links, the current place in a menu and the focus */
+  /* Links and the focus */
   --link: #0b62b0;
   /* Cards are a shade apart from the page, so they need no shadow */
   --card: #ffffff;
@@ -38,23 +38,35 @@
   --primary-foreground: #ffffff;
   --overlay: rgb(0 0 0 / 0.4);
 
-  /* Status, always shown with an icon and text. Only `critical` has a hue. */
+  /* Status, always shown with an icon or text: broken, worth a look, and better or healthy */
   --critical: #dc1d2a;
   --critical-ink: #b3131f;
   --critical-soft: #fdebec;
   --critical-strong: #d3182a;
-  --good-ink: #0f1419;
-  --good-soft: #f3f5f7;
-  --warn-ink: #0f1419;
-  --warn-soft: #dcdee0;
+  --good-ink: #1c6b30;
+  --good-soft: #e6f4e8;
+  --warn: #c98a00;
+  --warn-ink: #7d5200;
+  --warn-soft: #fbf0d0;
 
   /* Charts */
   --axis: #bbbec0;
   --dot: #848688;
   --bar: #9c9fa1;
 
-  /* The lines of a metric. Any two can be told apart by the color blind, and none is red or the color of a layer. */
-  --line-1: #724ed8;
+  /* What is measured about requests, the same on every page. `ok` is every amount with nothing wrong in it. */
+  --ok: #2b59bd;
+  --time-typical: #656b71;
+  --time: #1a98c0;
+  --time-worst: #0b4a5c;
+  --transfer: #a83a86;
+  --transfer-in: #5f1f4b;
+
+  /*
+   * Things with a name but no order: the lines of a chart and the mark of a project.
+   * Any two can be told apart by the color blind, and none is red or the color of a layer in Advanced.
+   */
+  --line-1: var(--ok);
   --line-2: #889e2a;
   --line-3: #bc267f;
   --line-4: #21a1c4;
@@ -69,15 +81,15 @@
   --l-middleware: #67696b;
   --l-guard: #67696b;
   --l-pipe: #67696b;
-  --l-handler: #1f6fd0;
+  --l-handler: #a050d8;
   --l-provider: #c98500;
   --l-db: #00a386;
   --l-external: #0f1419;
 
   /* One color per kind of stored data on the usage page. Errors are the red of everything that is broken. */
   --u-span: #848688;
-  --u-request: #0f1419;
-  --u-job: #7a4fd0;
+  --u-request: var(--ok);
+  --u-job: #a83a86;
   --u-log: #889e2a;
   --u-metric: #21a1c4;
 }
@@ -104,16 +116,23 @@
   --critical: #f4212e;
   --critical-ink: #ff6b74;
   --critical-soft: #351216;
-  --good-ink: #f3f5f6;
-  --good-soft: #1c2024;
-  --warn-ink: #ffffff;
-  --warn-soft: #36383a;
+  --good-ink: #7ccf7a;
+  --good-soft: #13291a;
+  --warn: #e8b931;
+  --warn-ink: #f0c550;
+  --warn-soft: #33290c;
 
   --axis: #505356;
   --dot: #7e8082;
   --bar: #616465;
 
-  --line-1: #8968f4;
+  --ok: #3667c4;
+  --time-typical: #7e8082;
+  --time: #4cc3e6;
+  --time-worst: #c4ecf7;
+  --transfer: #cf6ab6;
+  --transfer-in: #8a4a7b;
+
   --line-2: #9e9f1e;
   --line-3: #bf2a82;
   --line-4: #2ba8cb;
@@ -124,14 +143,13 @@
   --l-middleware: #a2a5a7;
   --l-guard: #a2a5a7;
   --l-pipe: #a2a5a7;
-  --l-handler: #338ced;
+  --l-handler: #b583f2;
   --l-provider: #d28e05;
   --l-db: #00a888;
   --l-external: #ffffff;
 
   --u-span: #7e8082;
-  --u-request: #e7e9ea;
-  --u-job: #9a78e8;
+  --u-job: #cf6ab6;
   --u-log: #9e9f1e;
   --u-metric: #2ba8cb;
 }
@@ -192,6 +210,10 @@
 @layer base {
   * {
     @apply border-border;
+  }
+  /* The page scrolls here. Without room kept for the scroll bar, everything moves sideways between a short page and a long one. */
+  html {
+    scrollbar-gutter: stable;
   }
   body {
     @apply bg-background font-sans text-sm leading-relaxed text-body antialiased;

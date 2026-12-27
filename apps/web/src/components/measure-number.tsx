@@ -40,14 +40,14 @@ function useNumber(
         value: percent(stats.errorRate),
         detail: `${int(Math.round(stats.errorRate * stats.count))} failed`,
         change: previous && (
-          <Change now={stats.errorRate} before={previous.errorRate} upIsBad format={percent} />
+          <Change now={stats.errorRate} before={previous.errorRate} upIs="critical" format={percent} />
         ),
       }
     case 'p95':
       return {
         value: ms(stats.p95),
         detail: `${nameOf('p95')}. ${nameOf('p50')} is ${ms(stats.p50)}`,
-        change: previous && <Change now={stats.p95} before={previous.p95} upIsBad format={ms} />,
+        change: previous && <Change now={stats.p95} before={previous.p95} upIs="warn" format={ms} />,
       }
     case 'sentBytes': {
       const { sent, received, measured } = totalTransfer(traffic)
