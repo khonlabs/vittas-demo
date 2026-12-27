@@ -17,6 +17,7 @@
 | [Health checks](decisions/0021-hide-health-checks-when-reading.md) left out of the numbers, with the paths in the project settings | Done |
 | Detect deploys from versions in traces, and accept `POST /v1/deploys` | Done |
 | B. SDK and adapters for Elysia v1, NestJS and Hono, framework choice on the first-run page | Done, see [adapters](adapters.md) |
+| B. SDKs for Express, Fastify, Koa, Go (Gin, chi, Echo, Fiber) and Spring Boot, served by the receiver | Done, see [What each SDK can do](sdk-capabilities.md). SDK 0.7.0 is not published yet |
 | [Normal and Advanced](decisions/0034-two-views-of-the-same-data.md) views of the same data, traffic and performance pages, and [Explore](ui.md#explore) for Advanced | Done, see [Screens and writing](ui.md#normal-and-advanced). [Data transfer](adapters.md#how-big-requests-and-answers-are) needs SDK 0.6.0 |
 | Errors and projects pages, error grouping with measured accuracy, reopening issues that happen again | Done, see [Error grouping](error-grouping.md) |
 | Compare before and after a deploy, detectors for latency, error rate, repeated queries and slow external services, issues page | Done, see [Issue detection](detection.md) |
@@ -31,9 +32,11 @@
 
 ## Remaining parts
 
-### B. SDK and adapters for Elysia v1, NestJS and Hono
+### B. SDKs and adapters
 
-Done. Publishing to npm is left, which needs the project owner's account. See [ADR 0014](decisions/0014-serve-sdk-from-ingest.md).
+Done for 11 frameworks. Publishing to npm is left, which needs the project owner's account. See [ADR 0014](decisions/0014-serve-sdk-from-ingest.md). Go and Java come from the receiver, see [ADR 0035](decisions/0035-receiver-is-the-registry-for-go-and-java.md).
+
+The overhead that [Evaluation](evaluation.md#sdk-overhead) measured is the one for Elysia and NestJS. The other frameworks were not measured, and neither was how accurate [error grouping](error-grouping.md#accuracy) is for Go and Java.
 
 ### C. Routes and error fingerprinting
 

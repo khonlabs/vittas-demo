@@ -18,11 +18,19 @@ Three more are optional. `fw.module` is the module or plugin a step comes from, 
 
 The SDK also sends logs and metrics, the same way for every framework. See [Logs and metrics](logs-and-metrics.md).
 
+There are three SDKs, one for each language, with the same attributes, limits and rules. This page has what they share and the one for JavaScript and TypeScript. [The SDK for Go](sdk-go.md) and [the SDK for Java](sdk-java.md) say how those two work inside. [What each SDK can do](sdk-capabilities.md) compares them, with the reasons for what is missing.
+
 The names each framework uses are in `NATIVE` in `packages/semantics/src/frameworks.ts`, shown on the Connect page.
 
 ## Two levels of connecting
 
-1. **With an adapter.** Elysia v1, NestJS 11 to 12 and Hono 4 to 5 get every step, including guards, pipes, providers and the time of each hook. The project owner chose [the first two](../sources/2026-12-25-adapter-scope.md) and then [Hono](../sources/2026-12-26-hono-adapter.md)
+1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [the other eight](../sources/2026-12-26-more-frameworks.md)
+
+   | Language | Frameworks |
+   | --- | --- |
+   | JavaScript and TypeScript | Elysia 1, NestJS 11 and 12, Hono 4 and 5, Express 4.17 and 5, Fastify 5, Koa 2.13 and 3 |
+   | Go 1.26 | Gin 1.11, chi 5.2, Echo 5.2, Fiber 3.6, and everything later with the same major version |
+   | Java 17 | Spring Boot 3.5 and 4 with Spring MVC |
 2. **Without an adapter.** An app with standard OpenTelemetry gets the layers its instrumentation reports. `packages/core/src/infer-layer.ts` reads `express.type`, `fastify.type`, `nestjs.type`, `koa.type` and others
 
 ## Usage
@@ -34,11 +42,19 @@ new Elysia().use(vitthas())
 // @vitthas/nestjs, in the root module
 @Module({ imports: [VitthasModule.forRoot()] })
 
-// @vitthas/hono, where the app is made
+// @vitthas/hono, @vitthas/express, @vitthas/fastify and @vitthas/koa, where the app is made
 const app = vitthas(new Hono())
 ```
 
-Nothing has to be passed in. The adapter reads the standard OpenTelemetry variables from `.env`, the same ones the Connect page gives to copy. The values that can be overridden are in `packages/sdk/src/options.ts`.
+```go
+r := gin.Default()
+vitthasgin.Use(r)            // before the first route
+r := vitthaschi.NewRouter()  // in place of the function of the framework, as with Echo and Fiber
+```
+
+Spring Boot needs nothing in the code, because the starter sets itself up.
+
+Nothing has to be passed in. The adapter reads the standard OpenTelemetry variables from `.env`, the same ones the Connect page gives to copy. The values that can be overridden are in `packages/sdk/src/options.ts`. Bun reads `.env` itself, Node.js with `--env-file`, and the SDKs for Go and Java read the variables of OpenTelemetry from it.
 
 ### The version of the app
 
@@ -52,7 +68,9 @@ The SDK takes the first of these that it finds, so a deploy shows up without any
 
 The third and fourth need a container or `NODE_ENV=production`, or every change on a developer's machine would look like a deploy.
 
-What the ID is made from:
+Go and Java follow the same order. The commit is the one that `go build` wrote into the executable, or that is in `git.properties`. The ID is made from the executable, or from the classes and libraries. The last one is `spring.application.version` in Java, and Go has nothing like it. `APP_ENV=production` and the profile `production` take the place of `NODE_ENV`.
+
+What the ID of a JavaScript app is made from:
 
 - JavaScript, TypeScript, `package.json` and the lockfile of the folder with the closest `package.json`, or of the whole monorepo. Without a `package.json` it is the folder of the file that was started, and an executable made with `bun build --compile` counts as one file
 - Not `node_modules`, hidden folders other than `.next` and `.output`, or anything else that an app writes while it runs. A deploy that only changes settings, SQL files or other data is not seen, and neither is code outside that folder, such as `../shared/db.ts` without a workspace
@@ -60,7 +78,7 @@ What the ID is made from:
 
 Reading happens once at the start and takes about 1 ms for a small app. An app with 1,000 more files of 4 KB started 14 ms later on Bun and 30 ms later on Node.js.
 
-NestJS finds every provider on its own. Elysia and Hono have no service classes, so users wrap theirs with `traceService(OrderService)`. Background jobs outside NestJS use `traceJob(name, run)`.
+NestJS finds every provider on its own. The other frameworks have no service classes, so users wrap theirs with `traceService(OrderService)`. Background jobs outside NestJS use `traceJob(name, run)`, queues of BullMQ `traceQueue(queue)` and GraphQL `traceGraphQL(schema)`.
 
 ## How it works inside
 
@@ -70,6 +88,9 @@ NestJS finds every provider on its own. Elysia and Hono have no service classes,
 | `packages/sdk-elysia` | Puts the functions that the app gives to Elysia inside ours, so Elysia itself runs unchanged. See [ADR 0023](decisions/0023-wrap-elysia-instead-of-trace.md) |
 | `packages/sdk-nestjs` | Wraps what NestJS runs at its central call sites, so it works with both Express and Fastify, and with every kind of handler |
 | `packages/sdk-hono` | Asks the app's router and times the functions that it finds. Nothing is added to the app |
+| `packages/sdk-express` | Times the functions in the layers of every router. Nothing is added to the app |
+| `packages/sdk-koa` | Times what the app gives to `app.use()`, and the functions of a router when the first request reaches it |
+| `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts hooks of its own before them |
 
 ### How big requests and answers are
 
@@ -77,7 +98,7 @@ The request span has `http.request.body.size` and `http.response.body.size`, the
 
 | Where the app runs | How the size of the answer is found |
 | --- | --- |
-| `node:http`, which is NestJS everywhere, and Elysia and Hono on Node.js | From the length that `node:http` works out when it sends the answer |
+| `node:http`, which is NestJS, Express, Koa and Fastify everywhere, and Elysia and Hono on Node.js | From the length that `node:http` works out when it sends the answer |
 | Elysia and Hono on Bun | From `content-length`, or by asking a copy of the answer. The copy shares the body, which takes under 1 µs for a small one and 0.5 ms for 1 MB |
 
 - The copy is only made when the whole body is certainly in memory: when the functions of an Elysia app returned plain values, and for `c.json()`, `c.text()` and `c.html()` of Hono. Copying a stream would change how the app sends it
@@ -134,9 +155,33 @@ Hono has one kind of function for everything, and its middleware calls the next 
 - A validator has no name and only tells what it checks when that is right. It is called `validator` until the first request that passes it, then `validate json` or another part
 - What a stream does while it is sent shows under the handler that started it. The stream has no step of its own, because the app can make one in any way, and timing it would mean putting it inside another
 
+### Express
+
+A router of Express is a list of layers, and each layer has one function. The adapter replaces that function where it is, so the order, the number of parameters and the handling of errors stay those of Express.
+
+- Middleware is over when it calls `next()`, because it does not get control back. So it is one step, unlike in Hono and Koa
+- A router can be added to at any time, so its layers are looked at when a request enters it. The routers inside it follow the same way
+- The pattern of a route is put together from the routers on the way to it. Before `router` 2.3, Express does not keep the path that a router was added on. The adapter makes it from the address and the parameters, by putting `:tenant` back where its value was
+- A guard that rejects a request runs before its route. The adapter then asks the router which route it would have been, or every rejected request would be without one
+- Express 4 does not wait for a `Promise`. A handler that fails that way often ends the process, and the SDK changes nothing about it
+- Functions that `app.param()` got inside a mounted app are not seen
+
+### Koa
+
+- Middleware is two steps, before and after `next()`, as in Hono
+- Koa makes the answer from `ctx.body` after all functions are done. For a large object this blocks the process, so it has a step of its own when it takes long
+- Every router keeps what `routerOf` in `koa.ts` reads. `@koa/router` and `koa-router` both do
+- Functions that `koa-compose` joined are one step, because it does not say which ones they are. An app that `koa-mount` adds needs its own `vitthas()`
+
+### Fastify
+
+- Fastify does not show which hooks and routes were added before, so `vitthas()` comes right after `fastify()`. Plugins inherit the methods that the adapter replaced, whatever their encapsulation
+- Reading the body, checking schemas and making the answer are done by Fastify itself, so their time is what lies between two functions of the app, as in Elysia
+- A rejected request says which part was wrong, because Fastify leaves it on the error
+
 ### Databases
 
-These databases show up without any setup, and so do ORMs built on them, such as Drizzle and TypeORM.
+These databases show up without any setup, and so do ORMs built on them, such as Drizzle and TypeORM. Go and Java have [their](sdk-go.md#databases) [own](sdk-java.md#databases).
 
 | How | Library and lowest version |
 | --- | --- |
@@ -144,31 +189,32 @@ These databases show up without any setup, and so do ORMs built on them, such as
 | OpenTelemetry instrumentation | `pg` |
 | Wrapping Bun's client | `Bun.sql`, `Bun.redis` |
 
-`bun:sqlite` and MongoDB don't show up yet. Their time counts in the layer that calls them. In Elysia, a service can be wrapped with `traceService()`.
+`bun:sqlite` and MongoDB don't show up yet. Their time counts in the layer that calls them. Outside NestJS, a service can be wrapped with `traceService()`.
 
 Rules that are on purpose and not obvious from the code:
 
 - Small steps that end within 1 ms, don't fail and call nothing else are not sent. This only covers providers, fields of GraphQL, param decorators, body parsing, what Elysia does itself after the handler, opening and closing a WebSocket, and middleware without a name in NestJS. Their span is only made when something needs it, because an app has far more of these than of all other steps
 - Steps go at most 100 deep. A loop that calls itself, such as polling with `setTimeout`, puts every round inside the one before it, and would fill the memory
-- An error records its deepest cause, but the stack is joined up to the app's own code. What the caller got decides whether an error is one of the app: behind a 4xx it is not, even if the error itself says nothing. Elysia and Hono hold a failed step back until the answer is known for this, and the receiver [does the same](error-grouping.md) for every framework. `RpcException`, `WsException` and `GraphQLError` are no errors of the app either
+- An error records its deepest cause, but the stack is joined up to the app's own code. What the caller got decides whether an error is one of the app: behind a 4xx it is not, even if the error itself says nothing. Every adapter except the one for NestJS holds a failed step back until the answer is known for this, and the receiver [does the same](error-grouping.md) for every framework. `RpcException`, `WsException` and `GraphQLError` are no errors of the app either
 - Outside HTTP there is no status, so a message fails when an error reaches the end and no filter for that kind of error caught it
-- Express and NestJS don't say which middleware checks permissions, so we go by its name. The `layers` option corrects it
+- Most frameworks don't say which middleware checks permissions, so we go by its name. The `layers` option corrects it
 - In an app that already sets up OpenTelemetry, the SDK only adds framework steps, and sends them where the app already sends
 
 ## Requirements
 
-- Bun comes first, and it must also run on supported Node.js versions (22.15 and later, as OpenTelemetry requires). Parts that use Bun's API have to skip themselves without Bun
-- The only dependencies are OpenTelemetry and `packages/semantics`, because it is installed in users' apps. `scripts/pack-sdk.ts` fails if any other gets in
+- In JavaScript, Bun comes first, and it must also run on supported Node.js versions (22.15 and later, as OpenTelemetry requires). Parts that use Bun's API have to skip themselves without Bun
+- The only dependencies are OpenTelemetry and `packages/semantics`, because it is installed in users' apps. `scripts/pack-sdk/javascript.ts` fails if any other gets in. The SDKs for Go and Java only need OpenTelemetry and the framework or driver that the app has anyway
 - If the SDK fails or the destination doesn't answer, the app must not slow down or break. Code that runs inside the app's calls goes through `safely()` in `packages/sdk`, so a mistake in it costs one measurement and nothing else
 - An app answers the same with and without the SDK, byte for byte, and its errors reach it as they were thrown. An error keeps its list of callers, which `chain()` in `packages/sdk` takes care of, because `.then` cuts it on Bun
 - Bodies, headers, query strings and values in SQL are never collected. `packages/sdk/src/processor.ts` only sends attributes on its list. Logs are the words of the app itself, so they are sent, without [the secrets in them](logs-and-metrics.md#secrets)
 - Every trace is sent. The SDK doesn't sample, because the receiver decides. See [ADR 0004](decisions/0004-count-every-request.md)
 - Tests with the real frameworks check the layers and order of spans on both Bun and Node.js
-- An adapter works with the oldest version that its `peerDependencies` allow. Only import what that version exports, or the app does not start
+- An adapter works with the oldest version that its `peerDependencies` allow. Only import what that version exports, or the app does not start. In Go, `go.mod` has the oldest version, and in Java the tests run with the oldest and the newest
+- What one SDK can do, the others can too, unless the language or the framework makes it impossible. Then its README says so, and [What each SDK can do](sdk-capabilities.md) has the reason
 
 ## Changing the SDK
 
-The SDK has its own version, `SDK_VERSION` in `packages/semantics/src/sdk.ts`, for both adapters together. A published version never changes, because apps lock the file by its checksum.
+The SDK has its own version, `SDK_VERSION` in `packages/semantics/src/sdk.ts`, for all adapters and languages together. Go has it in `sdks/go/internal/core/runtime.go` and the `go.mod` files, and Java in its three `pom.xml`. Packing fails when they differ. A published version never changes, because apps lock the file by its checksum.
 
 - The first change after a release raises `SDK_VERSION`. Later changes keep that number until it is published. Forgetting it fails the build of `ingest` with a message that says so. A new version of tsdown or OpenTelemetry counts as a change too, when it ends up in the package
 - `bun run sdk:keep` adds the current version to `packages/sdk/published`, right before a release. See [Release a version](development.md#release-a-version)
@@ -179,8 +225,9 @@ The reasons are in [ADR 0020](decisions/0020-keep-every-sdk-file.md).
 
 ## Adding an adapter
 
-1. Create `packages/sdk-<framework>` that calls `start()` and creates steps with `startStep()` from `packages/sdk`
-2. Write a real app in `tests/app.ts` and compare the `outline` you get from `launchTracedApp()` in `packages/testing`
-3. Add its ID to `ADAPTERS` in `packages/semantics/src/sdk.ts`. TypeScript then points to where `snippets.ts` needs example code
+1. Create `packages/sdk-<framework>` that calls `start()` and creates steps with `startStep()` from `packages/sdk`. In Go it is a module in `sdks/go` that uses `internal/core`
+2. Write a real app in `tests/app.ts` and compare the `outline` you get from `launchTracedApp()` in `packages/testing`. In Go, `internal/testkit` does the same inside a test
+3. Compare the answers of that app with and without the SDK, also for errors, streams, `HEAD` and unknown routes
+4. Add its ID to `NPM_ADAPTERS` or `GO_ADAPTERS` in `packages/semantics/src/sdk.ts`. TypeScript then points to where the Connect page needs example code, in `apps/web/src/features/connect/guides`
 
-How the SDK reaches users is in [ADR 0014](decisions/0014-serve-sdk-from-ingest.md).
+How the SDK reaches users is in [ADR 0014](decisions/0014-serve-sdk-from-ingest.md) for npm and [ADR 0035](decisions/0035-receiver-is-the-registry-for-go-and-java.md) for Go and Java.

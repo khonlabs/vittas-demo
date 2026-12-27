@@ -70,6 +70,58 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A second `.then` on the promise of `next()` cuts the list of callers off an error on Bun. Return the promise that was chained
 - Hono 5 only has ES modules. `app.mount()` became `mount()` in `hono/mount`, and `hono/bun` became the package `@hono/bun`
 
+## Express, Koa and Fastify (adapters only)
+
+- Before `router` 2.3, a layer of Express does not keep the path that it was added on, only a function that matches it
+- Express 4 ignores the `Promise` of a handler. An error in it reaches no error handler
+- `koa-router` 14 does not run what `router.use()` got when the prefix of the router has a parameter
+- `koa-compose` returns one function and does not say which ones are inside
+- Fastify calls some hooks from inside others, although they come after one another. It shows an error to the `onError` hooks after the function that threw it has settled
+- Bun does not count the size of an answer when `writeHead` got the length and `write` and `end` follow. With Fastify 5.0.0, which does that, the size is missing there
+- Elysia 2 does not answer `HEAD` for a `.get` route. Gradle asks with `HEAD` before it downloads, so the receiver has a route for it
+
+## Go
+
+- The default logger of `log/slog` writes through the package `log`, and `slog.SetDefault` makes `log` write to the new logger. Put a handler around the default one and both wait for each other without end
+- `runtime/pprof` has no function that reads the labels of the running goroutine. Other packages reach `runtime_getProfLabel` with `go:linkname`, which Go promised to keep for them
+- `database/sql` asks a driver with type assertions what it can do. A type that stands in front of one says yes to everything, so it has to answer for whatever is missing in the way that `database/sql` would have. Go 1.27 added `RowsColumnScanner`, which only a file with a build tag may name
+- A goroutine that panics ends the process without running anything else. `debug.SetCrashOutput` writes what Go prints to a second file
+- `go get` asks the servers in `GOPROXY` one after another, and with `|` between them it goes on after any error. The receiver has to come first. With the public proxy in front, the first adapter still installs, but a second one fails, because the module cache then has a list of versions without ours
+- The checksum database is asked for every public module path. `GONOSUMDB` leaves one out
+- Gin has no public way to see the functions of a request one by one. `c.Handler()` gives the last of the chain. Since 1.13, `Recovery` also calls `c.Error`
+- chi joins middleware as soon as it gets it. One that is mounted has to stay a `*chi.Mux`, or both do not agree on what a route is
+- Echo 5 puts all functions together again whenever one is added, and asks those of `Pre` last. A context keeps the logger that the app had when it was made, also when the app gets another one
+- Fiber reuses the memory of a request. A text from `c.Params()` changes after the request, so copy it. A route for all methods is copied for each one, and the copies share one list of functions
+- `conn.Config()` of pgx copies every setting. Calling it for each query costs more than the measuring
+- go-redis sends `HELLO` and other commands of its own through the hooks when it opens a connection, inside the request that needed it
+- gqlgen calls `InterceptResponse` for a query that does not fit the schema too, with an operation that is `nil`
+
+## Spring Boot
+
+- Tomcat gives a listener that was added in code a context that refuses to look at the filters. A `ServletContextInitializer` may, but Boot sorts those by type, so a plain one runs before every filter that is a bean
+- Jetty refuses `getFilterRegistrations` for listeners that were added in code, and `FilterHolder.getFilter()` is empty until the server starts
+- After an error in an asynchronous request, `isAsyncStarted()` of Tomcat throws in `requestDestroyed`
+- Tomcat writes an exception to its log after the last filter. Jetty tells listeners that a request has ended before it makes the page for an error, and before that line of its log
+- Spring Security puts its `FilterChainProxy` into another one. With Micrometer, the filters are also inside a decorator that names them by their class
+- An `ExecutorService` that is a bean makes Boot leave out its own executor, so `@Async` then runs on the threads of the scheduler
+- A client with an interceptor keeps every body in memory. A `ClientHttpRequestFactory` around the real one does not
+- `HikariDataSource.getPoolName()` is empty until the pool opens its first connection
+- Lettuce tells a listener about another exception than the one that the caller gets, and only connections that were opened after `addListener` have it
+- Kafka closes the headers of a record once it is sent, so they have to be added before
+- Spring logs an exception of a STOMP method and goes on. Without looking at the log, nobody notices
+- RabbitMQ 4 refuses a queue that is neither durable nor exclusive
+- Jackson 3 refuses a missing number for a primitive field, where Jackson 2 used 0
+- The message of a refused connection is different for every client. `Unreachable` in the SDK makes them the same
+- Boot 3.5 with the OpenTelemetry starter needs the BOM of that starter before the one of Boot, or its classes do not fit together
+- Maven and Gradle both keep a repository in the file of the app. Maven also replaces every `http` address except `localhost` with one that it blocks. A mirror in `settings.xml` with the same ID and `<blocked>false</blocked>` allows one address
+
+## OpenTelemetry for Java
+
+- `GlobalOpenTelemetry.set` throws when something was set before, and does nothing without a word under the agent
+- The agent copies the current span whenever a context is attached, and does not know a `Span` class of someone else
+- Its exporters log every failure through `java.util.logging`, and newer ones send metrics about themselves
+- Version 1.49, which Boot 3.5 has, sends with threads that keep the process alive. An app without a web server then never ends
+
 ## TanStack Start
 
 - An error from a loader that crosses from the server to the browser only keeps its `message`. `src/start.ts` registers a converter for `ApiError`

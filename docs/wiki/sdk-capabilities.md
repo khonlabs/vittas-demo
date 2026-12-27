@@ -1,0 +1,107 @@
+# What each SDK can do
+
+The project owner asked that every SDK can do at least what the one for NestJS did in version 0.6.0. This page is that comparison. Change it together with an SDK, and give a reason for whatever stays missing.
+
+- **Yes** needs nothing in the app, apart from adding the SDK
+- **One line** has to be written by the app, because the language or the framework gives no other way
+- **No** has its reason [below](#what-is-missing-and-why)
+
+The three frameworks for Node.js share `packages/sdk` with NestJS, so a difference there comes from the framework. [Framework adapters](adapters.md), [the SDK for Go](sdk-go.md) and [the SDK for Java](sdk-java.md) say how it works inside.
+
+## Setup
+
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot |
+| --- | --- | --- | --- | --- |
+| Adding it | A module | `vitthas(app)` | A call, or another way to make the app | A dependency, no code |
+| `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes, as properties |
+| Without a key: one warning, and the app runs unmeasured | Yes | Yes | Yes | Yes |
+| Adds only its steps to an app with its own OpenTelemetry | Yes | Yes | Yes | Yes, also with the agent and Micrometer Tracing |
+| Version from the commit, or from the code | Yes | Yes | Yes | Yes |
+| Machine, runtime and start of the process | Yes | Yes | Yes | Yes |
+
+## Requests and their steps
+
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot |
+| --- | --- | --- | --- | --- |
+| Route pattern, status, address, size of both bodies | Yes | Yes | Yes | Yes |
+| Route pattern when a guard rejected the request | Yes | Yes | Yes | Yes |
+| Trace continues from and to other services | Yes | Yes | Yes | Yes |
+| Middleware | One step | Two steps in Koa, before and after the rest. One in Express and Fastify | Two steps | Two steps |
+| Guards | Their own kind | By their name | By their name | By their name, and each filter of Spring Security |
+| Interceptors | Yes | Hooks of Fastify | Not a part of the frameworks | Yes |
+| Reading and checking the body | Yes, by argument | Yes | Yes. chi has no such part | Yes, by argument |
+| Fields that were rejected, with the rule and never the value | Yes | Yes | Yes | Yes |
+| Handler, and who answered instead of it | Yes | Yes | Yes | Yes |
+| Services | Yes | One line for each service | One line for each function | Yes |
+| Handlers of errors | Yes | Yes. Koa has none apart from middleware | Yes. Gin and chi have none | Yes |
+| Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part | Yes |
+| Where a step comes from | The module | The path of the router, or the plugin | The package | The package |
+
+## Beyond HTTP
+
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot |
+| --- | --- | --- | --- | --- |
+| GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes |
+| Messages of a WebSocket | Yes | One line | One line | Yes, also STOMP |
+| Queues that continue the trace | BullMQ | One line, with BullMQ | One line, with any queue that has headers | Kafka and RabbitMQ |
+| Schedules and events | Yes | One line | One line | Yes |
+| Work that goes on after the answer | Yes | Yes | One line | Yes |
+| gRPC | Yes | Not a part of the frameworks | No | No |
+
+## Errors
+
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot |
+| --- | --- | --- | --- | --- |
+| Once, at the deepest step, with the root cause | Yes | Yes | Yes | Yes |
+| Behind a 4xx it is no failure | Yes | Yes | Yes | Yes |
+| A failure although the status is 200, as in GraphQL | Yes | Yes | Yes | Yes |
+| What ends the process, and why the app did not start | Yes, before it ends | Yes, before it ends | When the app starts again | Yes, before it ends |
+| Grouped into issues by the place in the code | Yes | Yes | Yes | Yes |
+
+## Databases, logs and metrics
+
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot |
+| --- | --- | --- | --- | --- |
+| SQL without its values | `pg`, `postgres`, `mysql2`, `Bun.sql` | The same | `database/sql` and pgx, one line | Everything over JDBC |
+| Redis, only the name of the command | `ioredis`, `redis`, `Bun.redis` | The same | go-redis, one line | Lettuce |
+| Waiting for a connection | Yes | Yes | Yes | Yes |
+| Outgoing HTTP, with ids masked and no query string | Yes | Yes | Yes for the default client, one line for others | Yes for every client that is a bean |
+| Logs at the step that wrote them, without secrets | `console`, pino, the logger of NestJS | `console`, pino | `log`, `log/slog`, the logger of Echo and Fiber. One line for zap, zerolog and logrus | SLF4J with Logback or Log4j, `java.util.logging` |
+| Memory, processor, garbage collection | Yes | Yes | Yes | Yes, and the heap |
+| What makes everything wait | Event loop delay | Event loop delay | Scheduling delay and goroutines | Threads |
+| Database pools | Yes | Yes | Yes | HikariCP |
+| The app's own counters, histograms and gauges | Yes | Yes | Yes | Yes |
+
+## Sending, privacy and safety
+
+These are the same in all of them, and tests prove each one with the real frameworks.
+
+- Batches every second, compressed, with a limit on memory. The app never waits for them. One warning when the receiver stops answering, and one when it works again
+- What is still waiting is sent when the app stops. Go leaves signals to the app, so it needs `defer vitthas.Flush()`
+- Only attributes on a list are sent. Bodies, headers, query strings, values in SQL and Redis keys never are
+- Every app answers the same with and without the SDK, also for errors, streams, `HEAD` and unknown routes
+- Steps go at most 100 deep, and those that take under 1 ms and say nothing are left out
+
+## What is missing, and why
+
+**Express, Fastify and Koa**
+
+- Services need `traceService`, because these frameworks have no container that makes them. The app creates its objects itself, and nothing sees it
+- The rejected fields need the error of the validator to reach the framework. A function that catches it and answers itself hides the reason
+- Functions joined with `koa-compose` are one step, because it only returns the joined one
+
+**Go**
+
+- Services need `vitthas.Trace`, because Go can't wrap a method while the app runs. The alternatives were to rewrite the code during the build, which changes how every app is built, or to read the memory of the process from outside, which needs rights that a container doesn't have
+- An error that nobody catches is sent by the next start, because Go runs nothing after such a panic. What the app panics with inside `vitthas.Go` and `vitthas.RunJob` is sent right away
+- An error has no stack of its own. It starts where the error was returned
+- Echo 4 and Fiber 2 are not supported. Their types are different ones, so each would be one more adapter to keep, for a version that gets no new features. Echo 4 gets no more updates after 2026
+- gRPC is a server of its own next to the web framework. `vitthas.RunJob` in an interceptor measures it
+
+**Java**
+
+- Requests to Spring WebFlux, for the reason in [the SDK for Java](sdk-java.md#what-is-not-measured-and-why)
+- Methods that Spring can't replace: `final` ones and calls of a bean to itself
+- Clients that the code makes itself, such as `RestClient.create()`, because no one tells Spring about them
+- gRPC, MongoDB commands, Jedis and Kafka Streams. Repositories of Spring Data show up for any database, so the time in MongoDB has a name
+- A native image, because the SDK needs classes that are made at runtime

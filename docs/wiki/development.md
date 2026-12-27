@@ -1,6 +1,6 @@
 # Local development
 
-You need Bun 1.5 and Docker.
+You need Bun 1.5 and Docker. Only the SDKs for Go and Java need more, see [below](#the-sdks-for-go-and-java).
 
 ```sh
 bun install
@@ -21,13 +21,35 @@ The databases of `bun run dev` are called `vitthas-dev`, apart from a system ins
 | Unit | `*.test.ts` next to the code | Logic without I/O, mostly `packages/core` |
 | Integration | `*.integration.test.ts` | Queries, migrations and the API. Each file gets its own databases from `createTestDatabases()`, so files can run at the same time |
 | Real app with the SDK | `packages/sdk*/tests` | `launchTracedApp()` runs an app as its own process on Bun or Node.js and returns the steps it sent |
-| Whole system | `tests/e2e` | The first install, with the real Docker images and a real browser |
+| Go and Java | `sdks/go`, `sdks/java/tests` | `bun run test:go` and `bun run test:java`. Real apps too, with a receiver inside the test that keeps what they send |
+| Whole system | `tests/e2e` | The first install, with the real Docker images and a real browser. It needs Go, Java 21 and Maven, because it installs those SDKs as well |
 
 `bun run load-test` runs the real receiver with temporary databases, and proves that the numbers don't change with sampling and that memory has a ceiling. The latest results are in [Tail-based sampling](sampling.md). Run it again when you change `apps/ingest`.
 
 `bun run eval:fingerprint` measures how accurate error grouping is. [Error grouping](error-grouping.md) explains how to add samples. `bun run eval:regressions` measures how well routes that got worse after a deploy are found. It takes about three minutes and needs `bun run infra`. `bun run eval:explanations` measures that AI explanations don't make things up. [AI explanations](explanations.md) explains how to ask a model again.
 
 The experiments of chapter 4 are in `evaluation`. They take 16 to 45 minutes each on an idle machine. [Evaluation](evaluation.md) says when to run which.
+
+## The SDKs for Go and Java
+
+Everything else works without these tools. Without a built jar the receiver has no SDK for Java, and the build says so.
+
+| | Go | Java |
+| --- | --- | --- |
+| You need | Go 1.26 or later and [golangci-lint](https://golangci-lint.run) 2 | Java 21 or later and Maven 3.9. The SDK itself runs on Java 17, but its formatter does not |
+| Servers for the tests | `bun run infra` for PostgreSQL and Redis | Redis from `bun run infra`, and RabbitMQ with `docker run -d -p 5672:5672 rabbitmq:4-alpine`. Without them those tests are skipped, except in CI |
+| All checks | `bun run test:go`, which also runs `go vet` and the linter | `bun run test:java` |
+| Format | `gofmt` | `mvn -f sdks/java spotless:apply` |
+| With another version of a framework | `go get -modfile=/tmp/newer.mod -u ./... && go test -modfile=/tmp/newer.mod ./...` in the folder of the module, after `cp go.mod /tmp/newer.mod` and the same for `go.sum` | `bun run test:java -Dspring-boot.version=4.2.1 -Drabbitmq=rabbitmq`, where the second is the name of the starter since 4.2. `-Dserver=jetty` changes the server |
+
+To install the SDK for Java from your own receiver, build it before the receiver:
+
+```sh
+mvn -f sdks/java -pl starter -Dmaven.test.skip=true package
+bun run --cwd apps/ingest sdk
+```
+
+Go and Maven never download a version twice. An app that already has 0.7.0 keeps that file, although you changed the SDK. Remove it first, with `go clean -modcache`, which empties the whole cache, or by deleting `~/.m2/repository/io/github/khonlabs`.
 
 ## Changing a schema
 
@@ -39,7 +61,7 @@ The experiments of chapter 4 are in `evaluation`. They take 16 to 45 minutes eac
 
 Publishing is public and cannot be taken back, so ask the owner of the project first.
 
-1. Run `bun run sdk:keep`. If it adds files to `packages/sdk/published`, merge them into `main`. The workflow stops when they are missing
+1. Run `bun run sdk:keep`, which needs Java 21 and Maven. If it adds files to `packages/sdk/published`, merge them into `main`. The workflow stops when they are missing
 2. Push a tag on `main`
 
    ```sh

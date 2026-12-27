@@ -19,8 +19,9 @@ Only the conversation with the project owner is in Thai. Their own words stay in
 | `bun run seed` | Creates 3 sample systems with 24 hours of data (start `dev` and create the first account first) |
 | `bun run test` | Tests that don't need a database |
 | `bun run test:integration` | Tests with a real PostgreSQL and ClickHouse (run `bun run infra` first) |
+| `bun run test:go` / `bun run test:java` | Tests of the SDKs for Go and Java. What they need is in [Local development](docs/wiki/development.md#the-sdks-for-go-and-java) |
 | `bun run test:e2e` | Installs from scratch with Docker, then follows the screens in a browser |
-| `bun run eval:fingerprint` | Measures how accurate error grouping is. Run it whenever you change `fingerprint.ts`, `message.ts` or `stack.ts` |
+| `bun run eval:fingerprint` | Measures how accurate error grouping is. Run it whenever you change `fingerprint.ts`, `message.ts` or the `stack` folder |
 | `bun run eval:regressions` | Measures how accurate the before and after comparison is. Run it whenever you change `compare.ts`, `compare-deploy.ts` or `regressions.ts` |
 | `bun run eval:explanations` | Measures that AI explanations don't make things up, from recorded answers. Run it whenever you change `packages/ai` |
 | `bun run eval:overhead`, `eval:capacity` and `eval:detection`, then `eval:report` | Measures the SDK's overhead, what one receiver takes and detection on real apps, then builds the tables and charts of the thesis. Takes long and needs an idle machine, see [Evaluation](docs/wiki/evaluation.md) |
@@ -35,7 +36,8 @@ Only the conversation with the project owner is in Thai. Their own words stay in
 - `apps/web` is the web app and API (`src/server`), `apps/ingest` receives OTLP, `apps/worker` runs background jobs, `apps/migrate` prepares the databases
 - `packages/semantics` has attribute names and layers, `contracts` the Zod schemas of the API, `core` the trace logic without I/O
 - `packages/ai` asks a language model about the evidence, then checks that its answer made nothing up
-- `packages/sdk` is the core of the SDK that goes into users' apps, and `sdk-elysia`, `sdk-nestjs` and `sdk-hono` are its adapters
+- `packages/sdk` is the core of the SDK that goes into users' apps, and `sdk-elysia`, `sdk-nestjs`, `sdk-hono`, `sdk-express`, `sdk-fastify` and `sdk-koa` are its adapters
+- `sdks/go` and `sdks/java` are the same SDK for apps in Go and with Spring Boot. A change to what the SDK sends has to be made in all three
 - `packages/postgres`, `clickhouse`, `alerts`, `runtime`, `simulator`, `testing`
 - `evaluation` has the experiments of chapter 4 and the shop they run on. Nothing imports from it
 - [Architecture](docs/design/architecture.md) shows which package and folder may import which, what each must not contain, and where to start when adding a feature

@@ -36,15 +36,23 @@ Open <http://localhost:4319>. On a server, use its address instead of `localhost
 
 The page writes the code for you, with the address and API key already filled in.
 
-![The connect page with an .env file, the command that installs the SDK, and the code to add](docs/images/connect.png)
+![The connect page with the frameworks to choose from, grouped by language, and the .env file for the app](docs/images/connect.png)
 
 | Your app | What you do |
 | --- | --- |
 | Elysia 1 | Install the SDK and add `.use(vitthas())` before your first route |
 | NestJS 11 or 12 | Install the SDK and add `VitthasModule.forRoot()` to your root module |
 | Hono 4 or 5 | Install the SDK and make your app with `vitthas(new Hono())` |
-| Express, Koa, hapi | Install OpenTelemetry and start your app with one more flag. No code changes |
-| Any other language | Point its OpenTelemetry SDK at the address on the page, with your key in the `x-vitthas-key` header |
+| Express 4.17 or 5 | Install the SDK and make your app with `vitthas(express())` |
+| Fastify 5 | Install the SDK and make your app with `vitthas(fastify())` |
+| Koa 2.13 or 3 | Install the SDK and make your app with `vitthas(new Koa())` |
+| Gin 1.11 | Install the [SDK for Go](sdks/go/README.md) and add `vitthasgin.Use(r)` before your first route |
+| chi 5.2, Echo 5.2, Fiber 3.6 | Install the [SDK for Go](sdks/go/README.md) and make your app with its `NewRouter()` or `New()` |
+| Spring Boot 3.5 or 4 | Add the [starter](sdks/java/README.md) to your build. No code changes |
+| Other frameworks for Node.js, such as hapi | Install OpenTelemetry and start your app with one more flag. No code changes |
+| Anything else | Point its OpenTelemetry SDK at the address on the page, with your key in the `x-vitthas-key` header |
+
+Newer versions with the same first number work too.
 
 Call your API once, and the page opens your first trace.
 

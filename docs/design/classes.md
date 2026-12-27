@@ -133,7 +133,7 @@ classDiagram
 
 ## Framework adapters
 
-Every adapter turns the steps of its framework into the same set of `Layer` values. The web app only reads `Layer`, so a new framework needs no UI change.
+Every adapter turns the steps of its framework into the same set of `Layer` values. The web app only reads `Layer`, so a new framework needs no UI change. The diagram shows the SDK for JavaScript. The ones for [Go](../wiki/sdk-go.md) and [Java](../wiki/sdk-java.md) have the same parts in their own `internal/core`.
 
 ```mermaid
 classDiagram
@@ -171,12 +171,27 @@ classDiagram
   class HonoAdapter {
     +vitthas(app, options) Hono
   }
+  class ExpressAdapter {
+    +vitthas(app, options) Express
+  }
+  class FastifyAdapter {
+    +vitthas(app, options) FastifyInstance
+  }
+  class KoaAdapter {
+    +vitthas(app, options) Koa
+  }
   ElysiaAdapter ..> Runtime : starts
   NestAdapter ..> Runtime : starts
   HonoAdapter ..> Runtime : starts
+  ExpressAdapter ..> Runtime : starts
+  FastifyAdapter ..> Runtime : starts
+  KoaAdapter ..> Runtime : starts
   ElysiaAdapter ..> Step : creates
   NestAdapter ..> Step : creates
   HonoAdapter ..> Step : creates
+  ExpressAdapter ..> Step : creates
+  FastifyAdapter ..> Step : creates
+  KoaAdapter ..> Step : creates
   Step ..> StepOptions
   Runtime *-- CleaningProcessor
   CleaningProcessor --> ReportingExporter : batches spans

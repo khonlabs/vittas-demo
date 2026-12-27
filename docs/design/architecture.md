@@ -63,7 +63,7 @@ flowchart TD
   postgres --> contracts
   core --> contracts
   contracts --> semantics[packages/semantics]
-  adapters[packages/sdk-elysia, sdk-nestjs, sdk-hono] --> sdk[packages/sdk]
+  adapters[packages/sdk-elysia, sdk-nestjs, sdk-hono, sdk-express, sdk-fastify, sdk-koa] --> sdk[packages/sdk]
   sdk --> semantics
   scripts --> simulator[packages/simulator]
   simulator --> contracts
@@ -84,12 +84,21 @@ flowchart TD
 | `alerts` | Measuring alert rules, writing the message, sending webhooks and email. Used by both the preview and the real alerts | Schedules and retries, which belong to `worker` |
 | `runtime` | Reading env, the secret, logs, shutting down cleanly | Domain logic |
 | `sdk` | The core of the SDK: creating steps, recording errors, reading loggers, measuring the process, removing personal data, sending OTLP | Code for one framework, or dependencies other than OpenTelemetry |
-| `sdk-elysia`, `sdk-nestjs`, `sdk-hono` | Turning framework steps into the shared layers | Dependencies other than that framework and `sdk` |
+| `sdk-elysia`, `sdk-nestjs`, `sdk-hono`, `sdk-express`, `sdk-fastify`, `sdk-koa` | Turning framework steps into the shared layers | Dependencies other than that framework and `sdk` |
 | `testing` | Empty databases for each test file, and a launcher for real apps that use the SDK | Any use outside tests and measurements |
 | `simulator` | Creating simulated traces, logs and metrics and sending them as real OTLP | Shortcuts that write straight to the databases |
 | `evaluation` | The experiments of chapter 4: overhead, capacity, detection and time to root cause. See [Evaluation](../wiki/evaluation.md) | Anything the running system needs |
 
 `bun run docs:check` compares this diagram with every `package.json`. A new dependency between packages therefore needs an arrow here first.
+
+Two folders are not in the diagram, because they are written in other languages and share no code with the packages. They only agree with `semantics` about names:
+
+| Folder | What it has | What it must not have |
+| --- | --- | --- |
+| `sdks/go` | The SDK for Go. `internal/core` is what `sdk` is for JavaScript, and each framework or driver is a module of its own. See [The SDK for Go](../wiki/sdk-go.md) | Dependencies of one framework in the module of another |
+| `sdks/java` | The SDK for Spring Boot. `internal/core` knows nothing about Spring. See [The SDK for Java](../wiki/sdk-java.md) | Dependencies that the app has to install, other than OpenTelemetry |
+
+`scripts/pack-sdk` makes the files that install all three from the receiver.
 
 Inside `apps/web/src`, `bun lint` checks the folders:
 
