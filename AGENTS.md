@@ -4,6 +4,16 @@ Backend observability for small teams. It receives traces from OpenTelemetry and
 
 The project's memory is in [docs/wiki](docs/wiki/index.md). **Read `docs/wiki/index.md` before starting any work**, then open only the pages your work needs.
 
+## Stage: proof of concept
+
+Vitthas is in POC development. Try, tear down, redo or restructure anything, without regard for how it was before. Backward compatibility is not needed.
+
+- Choose the best design for now, not the one closest to what exists
+- Replace the old way completely. Leave no redirects, aliases, fallbacks or code that only reads old data
+- Existing code, docs and ADRs explain how things are and why. They are not a reason to keep them that way
+
+[Stage](docs/wiki/plan.md#stage) in the plan says what this means for data, SDKs and releases.
+
 ## Language
 
 **The whole system is in English**: the web app, API, alerts, AI answers, logs, code, comments, tests, docs, commits and pull requests. There is no language switch.
@@ -45,7 +55,7 @@ Only the conversation with the project owner is in Thai. Their own words stay in
 ## How we write code
 
 - TypeScript that is clear at first sight. Use what a library offers before writing your own, and don't create an abstraction with a single user
-- Fix the cause. Moving or restructuring code is fine when it leaves a better structure. No workarounds
+- Fix the cause. Moving, restructuring or rewriting code is fine when it leaves a better structure. No workarounds
 - Data that crosses a process boundary is a Zod schema in `packages/contracts`, in one place, and its type is inferred
 - Durations are in milliseconds everywhere. Points in time in the API are epoch ms
 - Pages only know `Layer`. No condition on a framework's name in the UI
