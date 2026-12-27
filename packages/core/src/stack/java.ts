@@ -12,7 +12,7 @@ const SECTION = /^(?<indent>\s*)(?:Caused by|Suppressed): /
 
 /**
  * Nothing in a frame says that its class comes from a library, so these are the packages of Java and of what backends
- * usually have.
+ * usually have. The SDK of OpenTelemetry for PHP writes its stack traces like Java, so its libraries are here too.
  */
 const LIBRARY = new RegExp(
   `^(?:${[
@@ -26,6 +26,7 @@ const LIBRARY = new RegExp(
     String.raw`io\.(?:github\.khonlabs\.vitthas|github\.resilience4j|github\.bucket4j|awspring|minio|sentry)`,
     String.raw`(?:reactor|graphql|oracle|feign|okhttp3|okio|retrofit2|redis\.clients|tools\.jackson|rx|io\.reactivex)`,
     String.raw`(?:ch\.qos\.logback|net\.bytebuddy|net\.sf|software\.amazon|liquibase|freemarker)`,
+    String.raw`(?:Illuminate|Laravel|Livewire|Symfony|Doctrine|GuzzleHttp|Psr|Monolog|League|Carbon|Predis|OpenTelemetry)`,
   ].join('|')})\\.`,
 )
 

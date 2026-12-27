@@ -1,0 +1,13 @@
+type Query {
+  order(id: ID! @eq): Order @find
+  broken: Int
+}
+
+type Mutation {
+  pay(id: ID!): Boolean!
+}
+
+type Order {
+  id: ID!
+  number: String!
+}

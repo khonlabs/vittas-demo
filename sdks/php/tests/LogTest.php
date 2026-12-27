@@ -1,0 +1,80 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Vitthas\Laravel\Tests;
+
+final class LogTest extends AppTestCase
+{
+    public function test_a_line_of_the_log_belongs_to_the_step_that_wrote_it(): void
+    {
+        [$trace] = self::trace('GET', '/api/log');
+        $lines = self::linesOf($trace->root()->traceId);
+
+        self::assertCount(1, $lines);
+        self::assertSame($trace->get('GET /api/log')->traceId, $lines[0]['line']['traceId']);
+        self::assertContains($lines[0]['line']['spanId'], array_column($trace->spans, 'id'));
+        self::assertSame('info', $lines[0]['line']['severityText']);
+        self::assertSame(9, $lines[0]['line']['severityNumber']);
+    }
+
+    public function test_secrets_in_a_line_are_hidden(): void
+    {
+        [$trace] = self::trace('GET', '/api/log');
+        [$line] = self::linesOf($trace->root()->traceId);
+
+        self::assertSame('Paid with password=[Redacted]', $line['line']['body']['stringValue']);
+        self::assertSame(
+            ['order' => 5, 'apiKey' => '[Redacted]', 'user' => '{"name":"Ann"}'],
+            $line['attributes'],
+        );
+    }
+
+    public function test_an_exception_in_the_log_has_its_stack(): void
+    {
+        [$trace] = self::trace('GET', '/api/undefined');
+        [$line] = self::linesOf($trace->root()->traceId);
+
+        self::assertSame('error', $line['line']['severityText']);
+        self::assertSame('Error', $line['attributes']['exception.type']);
+        self::assertStringContainsString("Stack trace:\n#0", $line['attributes']['exception.stacktrace']);
+    }
+
+    public function test_the_values_of_a_query_that_failed_are_not_in_the_log(): void
+    {
+        [$trace] = self::trace('GET', '/api/query/taken');
+        [$line] = self::linesOf($trace->root()->traceId);
+
+        self::assertStringContainsString('UNIQUE constraint failed', $line['line']['body']['stringValue']);
+        self::assertStringNotContainsString('me@example.com', (string) json_encode($line));
+    }
+
+    public function test_the_body_of_an_answer_that_was_not_accepted_is_not_in_the_log(): void
+    {
+        [$trace] = self::trace('GET', '/api/http/throw?base='.self::receiver()->address);
+        [$line] = self::linesOf($trace->root()->traceId);
+
+        self::assertSame('HTTP request returned status code 404', $line['line']['body']['stringValue']);
+        self::assertStringNotContainsString('the body of the answer', (string) json_encode($line));
+    }
+
+    public function test_an_app_can_keep_its_log_to_itself(): void
+    {
+        $app = self::appWith(['OTEL_LOGS_EXPORTER' => 'none', 'OTEL_METRICS_EXPORTER' => 'none']);
+        [$trace] = self::trace('GET', '/api/log', app: $app);
+
+        self::assertSame([], self::linesOf($trace->root()->traceId));
+    }
+
+    /** @return list<array{logger: string, line: array<string, mixed>, attributes: array<string, mixed>}> */
+    private static function linesOf(string $traceId): array
+    {
+        // Sent together with the trace, which has arrived
+        usleep(100_000);
+
+        return array_values(array_filter(
+            self::receiver()->lines(),
+            static fn (array $line) => ($line['line']['traceId'] ?? null) === $traceId,
+        ));
+    }
+}
