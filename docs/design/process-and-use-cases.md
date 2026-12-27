@@ -81,12 +81,12 @@ flowchart LR
   UC26([UC26 Open a public link])
   UC27([UC27 Manage destinations])
   UC28([UC28 Turn off alert emails])
-  UC29([UC29 Choose how long data is kept])
-  UC30([UC30 Export everything and import it again])
+  UC30([UC30 Choose how long data is kept])
+  UC31([UC31 Export everything and import it again])
   Operator --> UC1
   Operator --> UC16
-  Operator --> UC29
   Operator --> UC30
+  Operator --> UC31
   Owner --> UC18
   Admin --> UC2
   Admin --> UC3
@@ -149,8 +149,8 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC26 | Open a public link | A link that has not expired and was not deleted | The page as it was when it was shared, without signing in and without attributes, names of people or anything else of the project |
 | UC27 | Manage destinations | Admin of the organization | Webhooks and addresses that every rule and the monthly limit can use. A change counts for all of them |
 | UC28 | Turn off alert emails | Member of an organization | Messages to everyone no longer reach this person. The rest of the team still gets them |
-| UC29 | Choose how long data is kept | Operator | Telemetry that is older, or above the size limit, is deleted a day at a time. The page says how much that is before it is saved |
-| UC30 | Export everything and import it again | Operator, or anyone while there is no account | One encrypted file with everything. A new or newer installation continues from it. Nothing changes when the file is wrong |
+| UC30 | Choose how long data is kept | Operator | Telemetry that is older, or above the size limit, is deleted a day at a time. The page says how much that is before it is saved |
+| UC31 | Export everything and import it again | Operator, or anyone while there is no account | One encrypted file with everything. A new or newer installation continues from it. Nothing changes when the file is wrong |
 
 ## Status of an issue
 
