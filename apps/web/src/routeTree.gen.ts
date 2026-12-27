@@ -47,6 +47,7 @@ import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.ind
 import { Route as AppSettingsApiKeysRouteImport } from './routes/_app/settings.api-keys'
 import { Route as AppSettingsConnectRouteImport } from './routes/_app/settings.connect'
 import { Route as AppSettingsProjectRouteImport } from './routes/_app/settings.project'
+import { Route as AppSettingsUsageRouteImport } from './routes/_app/settings.usage'
 import { Route as AppTracesTraceIdRouteImport } from './routes/_app/traces.$traceId'
 import { Route as FocusAssistantsAllowRouteImport } from './routes/_focus/assistants.allow'
 import { Route as FocusInviteTokenRouteImport } from './routes/_focus/invite.$token'
@@ -244,6 +245,11 @@ const AppSettingsProjectRoute = AppSettingsProjectRouteImport.update({
   path: '/project',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsUsageRoute = AppSettingsUsageRouteImport.update({
+  id: '/usage',
+  path: '/usage',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppTracesTraceIdRoute = AppTracesTraceIdRouteImport.update({
   id: '/traces/$traceId',
   path: '/traces/$traceId',
@@ -310,6 +316,7 @@ export interface FileRoutesByFullPath {
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/connect': typeof AppSettingsConnectRoute
   '/settings/project': typeof AppSettingsProjectRoute
+  '/settings/usage': typeof AppSettingsUsageRoute
   '/traces/$traceId': typeof AppTracesTraceIdRoute
   '/assistants/allow': typeof FocusAssistantsAllowRoute
   '/invite/$token': typeof FocusInviteTokenRoute
@@ -351,6 +358,7 @@ export interface FileRoutesByTo {
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/connect': typeof AppSettingsConnectRoute
   '/settings/project': typeof AppSettingsProjectRoute
+  '/settings/usage': typeof AppSettingsUsageRoute
   '/traces/$traceId': typeof AppTracesTraceIdRoute
   '/assistants/allow': typeof FocusAssistantsAllowRoute
   '/invite/$token': typeof FocusInviteTokenRoute
@@ -399,6 +407,7 @@ export interface FileRoutesById {
   '/_app/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/_app/settings/connect': typeof AppSettingsConnectRoute
   '/_app/settings/project': typeof AppSettingsProjectRoute
+  '/_app/settings/usage': typeof AppSettingsUsageRoute
   '/_app/traces/$traceId': typeof AppTracesTraceIdRoute
   '/_focus/assistants/allow': typeof FocusAssistantsAllowRoute
   '/_focus/invite/$token': typeof FocusInviteTokenRoute
@@ -446,6 +455,7 @@ export interface FileRouteTypes {
     | '/settings/api-keys'
     | '/settings/connect'
     | '/settings/project'
+    | '/settings/usage'
     | '/traces/$traceId'
     | '/assistants/allow'
     | '/invite/$token'
@@ -487,6 +497,7 @@ export interface FileRouteTypes {
     | '/settings/api-keys'
     | '/settings/connect'
     | '/settings/project'
+    | '/settings/usage'
     | '/traces/$traceId'
     | '/assistants/allow'
     | '/invite/$token'
@@ -534,6 +545,7 @@ export interface FileRouteTypes {
     | '/_app/settings/api-keys'
     | '/_app/settings/connect'
     | '/_app/settings/project'
+    | '/_app/settings/usage'
     | '/_app/traces/$traceId'
     | '/_focus/assistants/allow'
     | '/_focus/invite/$token'
@@ -828,6 +840,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsProjectRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/usage': {
+      id: '/_app/settings/usage'
+      path: '/usage'
+      fullPath: '/settings/usage'
+      preLoaderRoute: typeof AppSettingsUsageRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/traces/$traceId': {
       id: '/_app/traces/$traceId'
       path: '/traces/$traceId'
@@ -932,6 +951,7 @@ interface AppSettingsRouteChildren {
   AppSettingsApiKeysRoute: typeof AppSettingsApiKeysRoute
   AppSettingsConnectRoute: typeof AppSettingsConnectRoute
   AppSettingsProjectRoute: typeof AppSettingsProjectRoute
+  AppSettingsUsageRoute: typeof AppSettingsUsageRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
 }
 
@@ -939,6 +959,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsApiKeysRoute: AppSettingsApiKeysRoute,
   AppSettingsConnectRoute: AppSettingsConnectRoute,
   AppSettingsProjectRoute: AppSettingsProjectRoute,
+  AppSettingsUsageRoute: AppSettingsUsageRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
 }
 

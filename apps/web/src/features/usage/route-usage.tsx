@@ -1,12 +1,11 @@
 import { Link } from '@tanstack/react-router'
-import type { RouteUsage, Usage, Used } from '@vitthas/contracts'
+import type { Project, RouteUsage, Usage, Used } from '@vitthas/contracts'
 import { addUp } from '@vitthas/core/usage'
 import { RouteName } from '~/components/badges'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { Section } from '~/components/page'
 import { Ratio } from '~/components/ratio'
 import { bytes, int } from '~/lib/format'
-import { useOrganization, useProjectsIn } from '~/lib/scope'
 import { shareOf } from './totals'
 import { Treemap } from './treemap'
 
@@ -62,9 +61,10 @@ const COLUMNS = column.columns([
   }),
 ])
 
+type RouteUsageSectionProps = { usage: Usage; projects: Project[]; total: Used }
+
 /** What to look at first when less has to be stored: the routes and jobs that store the most, as a map and as a list. */
-export function RouteUsageSection({ usage: { routes, noRoute }, total }: { usage: Usage; total: Used }) {
-  const projects = useProjectsIn(useOrganization().id)
+export function RouteUsageSection({ usage: { routes, noRoute }, projects, total }: RouteUsageSectionProps) {
   const several = projects.length > 1
   const rows = routes.map((route): RouteRow => ({
     ...route,
