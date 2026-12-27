@@ -219,7 +219,7 @@ The SDK has its own version, `SDK_VERSION` in `packages/semantics/src/sdk.ts`, f
 - The first change after a release raises `SDK_VERSION`. Later changes keep that number until it is published. Forgetting it fails the build of `ingest` with a message that says so. A new version of tsdown or OpenTelemetry counts as a change too, when it ends up in the package
 - `bun run sdk:keep` adds the current version to `packages/sdk/published`, right before a release. See [Release a version](development.md#release-a-version)
 - Never edit or delete a file in that folder. The release checks it against the previous tag
-- The receiver must keep accepting what older SDKs send, because apps update on their own time
+- The receiver doesn't have to accept what older SDKs send during the [proof of concept](plan.md#stage). When it stops, apps need the new version from the Connect page
 
 The reasons are in [ADR 0020](decisions/0020-keep-every-sdk-file.md).
 
