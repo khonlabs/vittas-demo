@@ -1,10 +1,10 @@
-import type { ServiceUsage, Used, UsedByKind } from '@vitthas/contracts'
+import { Link } from '@tanstack/react-router'
+import type { Project, ServiceUsage, Used, UsedByKind } from '@vitthas/contracts'
 import { createAppColumnHelper, DataTable, sortingInUrl, useAppTable } from '~/components/data-table'
 import { Section } from '~/components/page'
 import { Ratio } from '~/components/ratio'
 import { Segmented } from '~/components/segmented'
 import { bytes, int } from '~/lib/format'
-import { useOrganization, useProjectsIn } from '~/lib/scope'
 import type { UsageSearch } from '~/lib/search'
 import { USAGE_KINDS } from '~/lib/usage-kinds'
 import { KINDS, mergeKinds, shareOf, totalOf } from './totals'
@@ -14,6 +14,8 @@ type Source = {
   name: string
   /** The project of a service, when there are several */
   note?: string
+  /** The slug of a project, which has a page of its own */
+  project?: string
   kinds: UsedByKind
   size: number
   share: number
@@ -30,7 +32,17 @@ const COLUMNS = column.columns([
     enableSorting: false,
     cell: ({ row: { original: source } }) => (
       <div className="py-0.5">
-        <p className="font-medium">{source.name}</p>
+        {source.project ? (
+          <Link
+            to="/settings/usage"
+            search={(prev) => ({ month: prev.month, project: source.project, service: undefined })}
+            className="row-link font-medium"
+          >
+            {source.name}
+          </Link>
+        ) : (
+          <p className="font-medium">{source.name}</p>
+        )}
         {source.note && <p className="text-xs text-muted-foreground">{source.note}</p>}
       </div>
     ),
@@ -58,24 +70,29 @@ const COLUMNS = column.columns([
 
 type SourcesProps = {
   services: ServiceUsage[]
+  projects: Project[]
   total: Used
   search: UsageSearch
   onChange: (patch: UsageSearch) => void
 }
 
-/** Which services or projects stored the most. With one project, there is nothing to choose. */
-export function Sources({ services, total, search, onChange }: SourcesProps) {
-  const projects = useProjectsIn(useOrganization().id)
+/** Which projects or services stored the most. With one project, there is nothing to choose. */
+export function Sources({ services, projects, total, search, onChange }: SourcesProps) {
   const nameOf = (slug: string) => projects.find((project) => project.slug === slug)?.name ?? slug
   const several = projects.length > 1
-  const byProject = several && search.by === 'project'
+  const byProject = several && search.by !== 'service'
   const toSource = (source: Omit<Source, 'size' | 'share'>): Source => {
     const { bytes: size } = totalOf(source.kinds)
     return { ...source, size, share: shareOf(size, total.bytes) }
   }
   const sources = byProject
     ? [...Map.groupBy(services, ({ project }) => project)].map(([slug, parts]) =>
-        toSource({ id: slug, name: nameOf(slug), kinds: mergeKinds(parts.map(({ kinds }) => kinds)) }),
+        toSource({
+          id: slug,
+          name: nameOf(slug),
+          project: slug,
+          kinds: mergeKinds(parts.map(({ kinds }) => kinds)),
+        }),
       )
     : services.map(({ project, service, kinds }) =>
         toSource({
@@ -101,10 +118,10 @@ export function Sources({ services, total, search, onChange }: SourcesProps) {
           <Segmented
             label="Show"
             value={byProject ? 'project' : 'service'}
-            onChange={(by) => onChange({ by: by === 'project' ? by : undefined })}
+            onChange={(by) => onChange({ by: by === 'service' ? by : undefined })}
             options={[
-              { value: 'service', label: 'Services' },
               { value: 'project', label: 'Projects' },
+              { value: 'service', label: 'Services' },
             ]}
           />
         )

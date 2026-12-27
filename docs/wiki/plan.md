@@ -39,7 +39,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | E. AI explains issues and cites evidence, AI settings | Done, see [AI explanations](explanations.md) |
 | F. Alert rules with [templates](alerts.md#templates) and a preview on past data, delivery by webhook and email, settings for email services, SMTP or any HTTP API | Done, see [Alerts](alerts.md) |
 | G. [Organizations](decisions/0016-organizations-own-projects.md) with [owners, admins and members](decisions/0027-members-only-look.md), settings pages, sample data, forgotten passwords | Done, see [First run](onboarding.md) |
-| Monthly usage by project, service and route, with a limit that sends messages | Done, see [Usage](usage.md). Charging for it is not planned yet |
+| Monthly usage of an organization and of each project, by service and route, with a limit that sends messages | Done, see [Usage](usage.md). Charging for it is not planned yet |
 | [AI assistants](assistants.md) such as Claude and ChatGPT read Vitthas over MCP, after signing in with OAuth | Done. Connecting the real ChatGPT, Grok and Gemini needs a public installation |
 | H. SDK overhead, receiver capacity and detection on real apps measured, with tables and charts for chapter 4 | Done, see [Evaluation](evaluation.md) |
 | H. The study that compares finding a cause with Vitthas and with logs | Ready to run, needs participants |

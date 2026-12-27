@@ -36,7 +36,7 @@ const RouteUsageSchema = UsedSchema.extend({
 })
 export type RouteUsage = z.infer<typeof RouteUsageSchema>
 
-/** What the projects of an organization stored in one month. Projects are given by slug. */
+/** What one project, or all projects of an organization, stored in one month. Projects are given by slug. */
 export const UsageSchema = z.object({
   month: MonthSchema,
   /** The first day that was ever counted, or null */
@@ -53,9 +53,17 @@ export const UsageSchema = z.object({
   months: z.array(UsedSchema.extend({ month: MonthSchema })),
   /** What the current month will probably end with. Null for a month that is over, and before the first full day. */
   estimatedBytes: z.number().nullable(),
-  limitBytes: z.number().nullable(),
 })
 export type Usage = z.infer<typeof UsageSchema>
+
+export const OrganizationUsageSchema = UsageSchema.extend({ limitBytes: z.number().nullable() })
+export type OrganizationUsage = z.infer<typeof OrganizationUsageSchema>
+
+export const ProjectUsageSchema = UsageSchema.extend({
+  /** What the other projects of the organization stored in the same month */
+  otherProjectsBytes: z.number(),
+})
+export type ProjectUsage = z.infer<typeof ProjectUsageSchema>
 
 export const USAGE_PERCENTS = [50, 80, 90, 100] as const
 const UsagePercentSchema = z.literal(USAGE_PERCENTS)
@@ -85,7 +93,7 @@ export const UsageLimitSchema = z
   })
 export type UsageLimit = z.infer<typeof UsageLimitSchema>
 
-/** What admins see. Members see only the limit itself, in `UsageSchema`. */
+/** What admins see. Members see only the limit itself, in `OrganizationUsageSchema`. */
 export const UsageLimitStateSchema = z.object({
   limit: UsageLimitSchema.nullable(),
   channels: AlertChannelsSchema,

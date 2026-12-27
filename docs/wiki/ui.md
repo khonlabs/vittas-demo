@@ -12,7 +12,7 @@ Every page answers one question first and shows what the answer is made of below
 - React Compiler memoizes every component and hook, so don't write `useMemo`, `useCallback` or `memo`. It must not see the clock: show how long ago something happened with `<Ago>`, never with `Date.now()` in a component. See the [stack notes](stack-notes.md#react-compiler)
 - Forms use `useAppForm` with the same schema as the API, and first complain on submit
 - Tables use `useAppTable` and show themselves with `DataTable`, both in `components/data-table.tsx`. Columns are defined once, outside the component. `sortingInUrl` keeps the sorting in the URL. When the server has more rows than the page, set `manualSorting` and let the server sort, as in `TraceTable`. A cell that holds a long name takes the room that is left and cuts it, so a table never pushes its numbers off a phone. Lists whose rows are mostly text stay a `List`, and logs are always a `LogList`, on their own page and in a trace
-- Charts are our own SVG and canvas in `components/charts`. They draw tens of thousands of dots without loading another library, so we don't use ECharts. `CountChart` is for things that are counted per period, `LineChart` for values over time. Both have zero on their axis, and a period without data is a gap in a `LineChart`, not a zero. `BarChart` draws stacked bars for days or months. Only the arithmetic of the block map on the usage page comes from a library, `d3-hierarchy`
+- Charts are our own SVG and canvas in `components/charts`. They draw tens of thousands of dots without loading another library, so we don't use ECharts. `CountChart` is for things that are counted per period, `LineChart` for values over time. Both have zero on their axis, and a period without data is a gap in a `LineChart`, not a zero. `BarChart` draws stacked bars for days or months. Only the arithmetic of the block map on the usage pages comes from a library, `d3-hierarchy`
 - The timeline of a trace with more than 200 rows only renders the rows near the screen, with `useVisibleRows`. The selected row is always rendered, so the keyboard and screen readers never lose it. The search of the browser only finds rendered rows
 - The timeline of a trace is as long as its last step, because a job from a queue can run long after the request. The share of a step is still a share of the request, or of the job it ran in
 - The zoom of the timeline is two CSS variables on the tree, `--from` and `--span`, so zooming renders no row again
@@ -35,7 +35,7 @@ What a change reaches decides where its setting lives. An area never shows the s
 
 | Area | Address | Has | How people get there |
 | --- | --- | --- | --- |
-| Project | `/`, `/settings` | Every page about the data of a project. Its settings are Connect, API keys and General, only for admins | Settings in the menu |
+| Project | `/`, `/settings` | Every page about the data of a project. Its settings are Connect, API keys and General, only for admins, and Usage | Settings in the menu |
 | Organization | `/projects`, `/organization` | All projects. Its settings are General, Members, Usage and AI | The logo, or Organization settings in the project menu |
 | You | `/account` | Profile and AI assistants, the same in every organization | The account menu |
 | Server | `/server` | Email, only for the person who installed Vitthas | The account menu |
@@ -226,7 +226,7 @@ A metric with one line draws it in `--line-1`, the blue of every amount. With se
 
 ### Kinds of stored data
 
-`apps/web/src/lib/usage-kinds.ts` gives spans, requests, jobs, logs, metrics and errors a color on the [usage](usage.md) page, from the `--u-*` tokens. Requests are the blue they have on every page, jobs are pink, because violet is too close to that blue in the light theme, and errors are red like everywhere. They were checked for color blindness in the order of the stacked bars, which is the order of `UsageKindSchema`. The blocks of the map use tints of the same colors, light enough for text on top.
+`apps/web/src/lib/usage-kinds.ts` gives spans, requests, jobs, logs, metrics and errors a color on the [usage](usage.md) pages, from the `--u-*` tokens. Requests are the blue they have on every page, jobs are pink, because violet is too close to that blue in the light theme, and errors are red like everywhere. They were checked for color blindness in the order of the stacked bars, which is the order of `UsageKindSchema`. The blocks of the map use tints of the same colors, light enough for text on top.
 
 ### Icons
 

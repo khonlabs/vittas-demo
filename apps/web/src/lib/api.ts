@@ -275,6 +275,8 @@ export const api = {
 
   usage: (organization: string, month: string | undefined) =>
     read(client().organizations({ organization }).usage.get({ query: { month } })),
+  projectUsage: (project: string, month: string | undefined) =>
+    read(client().projects({ project }).usage.get({ query: { month } })),
   usageLimit: (organization: string) => read(client().organizations({ organization }).usage.limit.get()),
   saveUsageLimit: (organization: string, limit: UsageLimit) =>
     read(client().organizations({ organization }).usage.limit.put(limit)),
