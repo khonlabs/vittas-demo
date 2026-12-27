@@ -246,6 +246,11 @@ erDiagram
     bigint max_bytes
     timestamptz updated_at
   }
+  telemetry_import {
+    uuid id PK
+    timestamptz until
+    timestamptz imported_at
+  }
   job_state {
     text name PK
     timestamptz last_started_at
@@ -302,6 +307,7 @@ Rules the diagram cannot show
 - `usage_notice` is unique on `(organization_id, month, limit_bytes, percent)`, so each share of a limit is told once a month, and a changed limit starts over.
 - `setting` is unique on `(organization_id, key)`, where two `NULL`s count as equal. `organization_id` is `NULL` for a setting of the whole instance, such as email, and set for a setting of one organization, such as its AI key. Every value is encrypted before it is saved.
 - `retention` has at most one row, for the whole instance. Without it the defaults apply. It is not in `setting`, because those are lost when the secret changes. See [ADR 0039](../wiki/decisions/0039-the-worker-deletes-old-days.md).
+- `telemetry_import` has one row for each [import](../wiki/export-and-import.md). Telemetry from before `until` counts as old from `imported_at`.
 - Deleting an organization deletes its settings and monthly limit. The API refuses it while the organization has projects, although the foreign key would delete them too. Deleting a project deletes everything under it. A background job deletes the telemetry in ClickHouse. Deleting a user sets `created_by` and `resolved_by` to `NULL`.
 
 ### AI assistants
@@ -481,7 +487,6 @@ erDiagram
     String route_id
     String method
     String route
-    DateTime imported_at
   }
   requests {
     UUID project_id
@@ -531,14 +536,12 @@ erDiagram
     String runtime
     Float64 uptime_ms
     Bool uncaught
-    DateTime imported_at
   }
   error_groups {
     UUID project_id
     String fingerprint
     Tuple first
     Tuple latest
-    DateTime imported_at
   }
   request_stats_1m {
     UUID project_id
@@ -555,7 +558,6 @@ erDiagram
     UInt64 failures
     AggregateFunction duration
     Map layers
-    DateTime imported_at
   }
   service_versions {
     UUID project_id
@@ -579,7 +581,6 @@ erDiagram
     String span_id
     String message
     Map attributes
-    DateTime imported_at
   }
   metric_points {
     UUID project_id
@@ -600,7 +601,6 @@ erDiagram
     UInt64 count
     Float64 sum
     Map buckets
-    DateTime imported_at
   }
   usage_1d {
     UUID project_id
@@ -639,7 +639,5 @@ erDiagram
 Above the size limit, the oldest days go earlier. See [How long data is kept](../wiki/retention.md).
 
 `layers` is the time of everything under the request, including the services it calls. `service_layers` only counts work inside its own service. Time is in milliseconds everywhere, from the database to the screen.
-
-Retention counts from `imported_at` when that is later than the row itself. It is 1970 for everything an app sent, and only [an import](../wiki/export-and-import.md) sets it. `SELECT *` leaves it out.
 
 A log written outside a request has an empty `trace_id`. `series` stands for whatever counts on its own: one process with one set of attributes since it started. `cumulative` says that `value` or `buckets` is a total since `start_time`, so a query takes off the point before. See [ADR 0031](../wiki/decisions/0031-keep-every-log-and-metric.md).

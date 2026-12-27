@@ -16,6 +16,7 @@ const {
   organization,
   organizationMember,
   project,
+  retention,
   setting,
   user,
 } = schema
@@ -156,7 +157,11 @@ export async function adapt(
   await endUnfinishedWork(file, new Date(createdAt))
   await file.delete(organization).where(inArray(organization.id, existing))
   await file.delete(project).where(inArray(project.id, existing))
-  if (!isEmpty) await joinAccounts(stores)
+  if (!isEmpty) {
+    await joinAccounts(stores)
+    // How long data is kept is up to the person who manages this installation
+    await file.delete(retention)
+  }
   await renameSlugs(stores)
   return sealSettings(stores, secret, (await context.auth.$context).secret)
 }

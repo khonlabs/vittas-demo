@@ -122,7 +122,7 @@ export function createImports(context: Context) {
       if (current) await stop(current)
       const id = crypto.randomUUID()
       current = { id, password, status: { state: 'receiving' }, nextPart: 0 }
-      return { id, ...preview, retentionDays: context.retention.days }
+      return { id, ...preview }
     },
     /** Parts arrive in order. One that is sent again, because its answer got lost, is ignored. */
     async receive(id: string, part: number, bytes: Uint8Array) {

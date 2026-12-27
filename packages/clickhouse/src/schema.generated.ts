@@ -11,7 +11,6 @@ export interface IntrospectedSchema {
     'fingerprint': "String";
     'first': "SimpleAggregateFunction(min, Tuple(time DateTime64(3, 'UTC'), environment String, service_version String))";
     'latest': "SimpleAggregateFunction(max, Tuple(time DateTime64(3, 'UTC'), trace_id String, environment String, service_version String, service String, route_id String, method String, route String, layer String, native String, span_name String, type String, message String))";
-    'imported_at': "SimpleAggregateFunction(max, DateTime('UTC'))";
   };
   exceptions: {
     'project_id': "UUID";
@@ -36,7 +35,6 @@ export interface IntrospectedSchema {
     'runtime': "LowCardinality(String)";
     'uptime_ms': "Float64";
     'uncaught': "Bool";
-    'imported_at': "DateTime('UTC')";
   };
   logs: {
     'project_id': "UUID";
@@ -50,7 +48,6 @@ export interface IntrospectedSchema {
     'span_id': "String";
     'message': "String";
     'attributes': "Map(LowCardinality(String), String)";
-    'imported_at': "DateTime('UTC')";
   };
   metric_points: {
     'project_id': "UUID";
@@ -91,7 +88,6 @@ export interface IntrospectedSchema {
     'failures': "SimpleAggregateFunction(sum, UInt64)";
     'duration': "AggregateFunction(quantilesTDigest(0.5, 0.95, 0.99), Float64)";
     'layers': "SimpleAggregateFunction(sumMap, Map(String, Float64))";
-    'imported_at': "SimpleAggregateFunction(max, DateTime('UTC'))";
   };
   requests: {
     'project_id': "UUID";
@@ -150,7 +146,6 @@ export interface IntrospectedSchema {
     'route_id': "LowCardinality(String)";
     'method': "LowCardinality(String)";
     'route': "LowCardinality(String)";
-    'imported_at': "DateTime('UTC')";
   };
   usage_1d: {
     'project_id': "UUID";
@@ -171,7 +166,6 @@ export interface Error_groupsRecord {
   'fingerprint': string;
   'first': { time: string; environment: string; service_version: string };
   'latest': { time: string; trace_id: string; environment: string; service_version: string; service: string; route_id: string; method: string; route: string; layer: string; native: string; span_name: string; type: string; message: string };
-  'imported_at': string;
 }
 
 export interface ExceptionsRecord {
@@ -197,7 +191,6 @@ export interface ExceptionsRecord {
   'runtime': string;
   'uptime_ms': number;
   'uncaught': boolean;
-  'imported_at': string;
 }
 
 export interface LogsRecord {
@@ -212,7 +205,6 @@ export interface LogsRecord {
   'span_id': string;
   'message': string;
   'attributes': Record<string, string>;
-  'imported_at': string;
 }
 
 export interface Metric_pointsRecord {
@@ -255,7 +247,6 @@ export interface Request_stats_1mRecord {
   'failures': string;
   'duration': string;
   'layers': Record<string, number>;
-  'imported_at': string;
 }
 
 export interface RequestsRecord {
@@ -317,7 +308,6 @@ export interface SpansRecord {
   'route_id': string;
   'method': string;
   'route': string;
-  'imported_at': string;
 }
 
 export interface Usage_1dRecord {

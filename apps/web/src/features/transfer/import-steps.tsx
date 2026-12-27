@@ -113,7 +113,7 @@ function ImportOpened({ file, preview, accountsNote, onBack, children }: ImportO
       </div>
     )
 
-  const { contents, existing, createdAt, retentionDays } = preview
+  const { contents, existing, createdAt } = preview
   const isHere = (id: string) => existing.includes(id)
   const hasNew = contents.organizations.some(({ id }) => !isHere(id))
   return (
@@ -148,7 +148,7 @@ function ImportOpened({ file, preview, accountsNote, onBack, children }: ImportO
           <li>{accountsNote}</li>
           <li>
             {telemetryNote(contents)}
-            {contents.telemetry && ` They are kept for ${count(retentionDays, 'day')} from now.`}
+            {contents.telemetry && ' They are kept as long as new ones, counted from today.'}
           </li>
           <li>Alert rules start watching again. Apps that still have their API key can go on sending.</li>
         </ul>

@@ -17,6 +17,7 @@ const TABLES = {
   organization: COPIED,
   organizationMember: COPIED,
   setting: COPIED,
+  retention: COPIED,
   destination: COPIED,
   usageLimit: COPIED,
   usageLimitDestination: COPIED,
@@ -52,6 +53,9 @@ const TABLES = {
 
   // Says how the jobs of this installation are doing
   jobState: LEFT_OUT,
+
+  // The new import counts for everything in the file
+  telemetryImport: LEFT_OUT,
 } satisfies Record<TableKey, boolean>
 
 export const COPIED_TABLES: PgTable[] = (Object.keys(TABLES) as TableKey[])

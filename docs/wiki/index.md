@@ -77,9 +77,9 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0035 Fewer pages, and links that anyone can open](decisions/0035-fewer-pages-and-public-links.md)
 - [0036 The receiver is the registry for Go and Java too](decisions/0036-receiver-is-the-registry-for-go-and-java.md)
 - [0037 Alerts belong to the organization, and people only choose their own inbox](decisions/0037-alerts-belong-to-the-organization.md)
-- [0038 An export names the migrations that made its tables](decisions/0038-an-export-names-its-migrations.md)
 - [0038 Link metrics to requests with exemplars and the name of the process](decisions/0038-link-metrics-with-exemplars.md)
 - [0039 The worker deletes old days, by age and by size](decisions/0039-the-worker-deletes-old-days.md)
+- [0040 An export names the migrations that made its tables](decisions/0040-an-export-names-its-migrations.md)
 
 ## History and sources
 

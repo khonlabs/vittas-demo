@@ -43,21 +43,21 @@ export async function deleteParts({ client }: ClickHouse, parts: StoredPart[]) {
 }
 
 /**
- * Deletes groups of errors that have not happened since `before`. They are few and small, so their table has no partitions.
+ * Deletes groups of errors that last happened between these moments. They are few and small, so their table has no partitions.
  * A group can still be several rows, and only its newest one tells how old it is.
  */
-export async function deleteErrorGroups({ client }: ClickHouse, before: number) {
+export async function deleteErrorGroups({ client }: ClickHouse, period: { after: number; before: number }) {
   const old = `
     SELECT project_id, fingerprint FROM error_groups
     GROUP BY project_id, fingerprint
-    HAVING max(latest).time < fromUnixTimestamp64Milli({before: Int64})`
-  const query_params = { before }
-  const found = await client.query({ query: `${old} LIMIT 1`, query_params, format: 'JSONEachRow' })
+    HAVING max(latest).time > fromUnixTimestamp64Milli({after: Int64})
+       AND max(latest).time < fromUnixTimestamp64Milli({before: Int64})`
+  const found = await client.query({ query: `${old} LIMIT 1`, query_params: period, format: 'JSONEachRow' })
   // Deleting rows writes to the table even when there is nothing to delete
   if ((await found.json()).length === 0) return
   await client.command({
     query: `DELETE FROM error_groups WHERE (project_id, fingerprint) IN (${old})`,
-    query_params,
+    query_params: period,
   })
 }
 

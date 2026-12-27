@@ -8,4 +8,4 @@ What the project owner said on 27 December 2026. It was spoken, and this is what
 
 In English: someone who stops using Vitthas for a while exports everything, may delete Vitthas completely, and one day imports the file and goes on. Because the way data is stored keeps changing, an export probably needs a version, and something central that makes old data fit a much newer Vitthas. A better solution is welcome.
 
-[Export and import](../wiki/export-and-import.md) says how it works, and [ADR 0038](../wiki/decisions/0038-an-export-names-its-migrations.md) why.
+[Export and import](../wiki/export-and-import.md) says how it works, and [ADR 0040](../wiki/decisions/0040-an-export-names-its-migrations.md) why.

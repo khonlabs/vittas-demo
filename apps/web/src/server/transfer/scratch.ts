@@ -2,8 +2,8 @@ import { existsSync } from 'node:fs'
 import { cp, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { connectClickHouse, prepareForImport } from '@vitthas/clickhouse'
-import { applyRetention, migrateClickHouse } from '@vitthas/clickhouse/migrate'
+import { connectClickHouse, turnOffViews } from '@vitthas/clickhouse'
+import { migrateClickHouse } from '@vitthas/clickhouse/migrate'
 import type { ExportManifest } from '@vitthas/contracts'
 import { connectPostgres } from '@vitthas/postgres'
 import { migratePostgres } from '@vitthas/postgres/migrate'
@@ -74,7 +74,7 @@ export async function createScratch(context: Context, migrations: Migrations) {
   } finally {
     await rm(older, { recursive: true })
   }
-  const turnOnViews = await prepareForImport(clickhouse)
+  const turnOnViews = await turnOffViews(clickhouse)
 
   return {
     postgres,
@@ -86,7 +86,6 @@ export async function createScratch(context: Context, migrations: Migrations) {
         migratePostgres(postgres, folders.postgres),
         migrateClickHouse(clickhouse.client, folders.clickhouse),
       ])
-      await applyRetention(clickhouse.client, context.retention, { existing: true })
     },
     async drop() {
       await Promise.all([postgres.close(), clickhouse.close()])

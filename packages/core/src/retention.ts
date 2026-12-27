@@ -1,4 +1,4 @@
-import type { Disk, Retention, StoredPart, StoredTable } from '@vitthas/contracts'
+import type { Disk, Retention, Storage, StoredPart, StoredTable, TelemetryImport } from '@vitthas/contracts'
 import { DAY_MS } from './month'
 
 /** Which setting decides the age of a table */
@@ -20,17 +20,30 @@ export const sizeOf = (parts: StoredPart[]) => parts.reduce((sum, { bytes }) => 
 export const maxSizeOf = ({ maxBytes }: Retention, disk: Disk) => maxBytes ?? Math.floor(disk.totalBytes / 2)
 
 /**
+ * Everything up to this moment came from an import that is not older than `days`, so it stays however old it is.
+ * What an app sent to this installation before that moment stays with it, because both are in the same partitions.
+ */
+export const importedUntil = (imports: TelemetryImport[], days: number, now: number) =>
+  Math.max(
+    0,
+    ...imports.filter(({ importedAt }) => importedAt > now - days * DAY_MS).map(({ until }) => until),
+  )
+
+/**
  * What has to go: everything that is too old, then the oldest days of every table until the rest fits in `maxBytes`.
  * A day that is not over always stays, so the pages never go empty while apps are sending.
  */
 export function partsToDelete(
-  parts: StoredPart[],
+  { parts, imports }: Pick<Storage, 'parts' | 'imports'>,
   retention: Retention,
   maxBytes: number,
   now: number,
 ): StoredPart[] {
   const oldestFirst = parts.filter(({ to }) => to <= now).toSorted((a, b) => a.to - b.to)
-  const isTooOld = ({ table, to }: StoredPart) => to <= now - retention[KEPT_FOR[table]] * DAY_MS
+  const isTooOld = ({ table, from, to }: StoredPart) => {
+    const days = retention[KEPT_FOR[table]]
+    return to <= now - days * DAY_MS && from > importedUntil(imports, days, now)
+  }
   const deleted = oldestFirst.filter(isTooOld)
   const rest = oldestFirst.filter((part) => !isTooOld(part))
   let excess = sizeOf(parts) - sizeOf(deleted) - maxBytes

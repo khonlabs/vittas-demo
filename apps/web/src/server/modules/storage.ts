@@ -1,6 +1,6 @@
 import { diskOf, storedParts } from '@vitthas/clickhouse'
 import { RetentionSchema, StorageSchema } from '@vitthas/contracts'
-import { readRetention, saveRetention } from '@vitthas/postgres'
+import { readRetention, readTelemetryImports, saveRetention } from '@vitthas/postgres'
 import { Elysia } from 'elysia'
 import type { Context } from '../context'
 import { guards } from '../guards'
@@ -11,12 +11,13 @@ export const storage = (context: Context) => {
   return new Elysia({ name: 'storage', prefix: '/settings/storage' })
     .use(guards(context))
     .get('/', { operator: true, response: StorageSchema }, async () => {
-      const [retention, parts, disk] = await Promise.all([
+      const [retention, imports, parts, disk] = await Promise.all([
         readRetention(postgres),
+        readTelemetryImports(postgres),
         storedParts(clickhouse),
         diskOf(clickhouse),
       ])
-      return { retention, at: Date.now(), parts, disk }
+      return { retention, imports, at: Date.now(), parts, disk }
     })
     .put('/', { operator: true, body: RetentionSchema }, async ({ body, status }) => {
       await saveRetention(postgres, body)

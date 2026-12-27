@@ -1,6 +1,6 @@
 import { join } from 'node:path'
 import { connectClickHouse } from '@vitthas/clickhouse'
-import { applyRetention, migrateClickHouse } from '@vitthas/clickhouse/migrate'
+import { migrateClickHouse } from '@vitthas/clickhouse/migrate'
 import { connectPostgres, createProject, createSettings, type Database, schema } from '@vitthas/postgres'
 import { migratePostgres } from '@vitthas/postgres/migrate'
 import { createSealer } from '@vitthas/runtime'
@@ -11,7 +11,6 @@ const MIGRATIONS = {
   postgres: join(packages, 'postgres/migrations'),
   clickhouse: join(packages, 'clickhouse/migrations'),
 }
-const RETENTION = { days: 30, statsDays: 90 }
 const POSTGRES = 'postgres://vitthas:vitthas@localhost:5432'
 /** Shared by tests that sign in or open encrypted settings */
 export const TEST_SECRET = 'integration-test-secret-0123456789'
@@ -38,14 +37,12 @@ export async function createTestDatabases({ migrations = MIGRATIONS } = {}) {
     migratePostgres(postgres, migrations.postgres),
     migrateClickHouse(clickhouse.client, migrations.clickhouse),
   ])
-  await applyRetention(clickhouse.client, RETENTION)
 
   return {
     name,
     postgres,
     clickhouse,
     addresses,
-    retention: RETENTION,
     settings: createSettings(postgres, await createSealer(TEST_SECRET)),
     /** For a separate process that needs the same databases */
     env: { DATABASE_URL: addresses.postgres, CLICKHOUSE_DB: name, VITTHAS_SECRET: TEST_SECRET },

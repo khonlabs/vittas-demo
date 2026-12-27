@@ -61,25 +61,14 @@ export async function writeTelemetry({ client }: ClickHouse, table: string, rows
   stream.resume()
 }
 
-type Column = { table: string; type: string }
-
-/**
- * Makes an empty database ready for rows that are written table by table: the views must not count them a second time,
- * and every row is marked with the time of the import. Returns what turns the views on again.
- */
-export async function prepareForImport({ client }: ClickHouse) {
-  const read = async <T>(query: string) => (await client.query({ query, format: 'JSONEachRow' })).json<T>()
-  const views = await read<{ name: string }>(
-    `SELECT name FROM system.tables WHERE database = currentDatabase() AND engine = 'MaterializedView'`,
-  )
-  const columns = await read<Column>(
-    `SELECT table, type FROM system.columns WHERE database = currentDatabase() AND name = 'imported_at'`,
-  )
+/** Rows are written table by table, and a view would count them a second time. Returns what turns the views on again. */
+export async function turnOffViews({ client }: ClickHouse) {
+  const result = await client.query({
+    query: `SELECT name FROM system.tables WHERE database = currentDatabase() AND engine = 'MaterializedView'`,
+    format: 'JSONEachRow',
+  })
+  const views = await result.json<{ name: string }>()
   for (const { name } of views) await client.command({ query: `DETACH TABLE ${name}` })
-  for (const { table, type } of columns)
-    await client.command({
-      query: `ALTER TABLE ${table} MODIFY COLUMN imported_at ${type} MATERIALIZED now('UTC')`,
-    })
   return async () => {
     for (const { name } of views) await client.command({ query: `ATTACH TABLE ${name}` })
   }

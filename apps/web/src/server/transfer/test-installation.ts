@@ -1,7 +1,6 @@
 import { treaty } from '@elysia/eden'
-import { applyRetention } from '@vitthas/clickhouse/migrate'
-import { AiSetting, EmailSetting, type Evidence, type ImportStatus } from '@vitthas/contracts'
-import { createSettings, schema } from '@vitthas/postgres'
+import { AiSetting, BYTES_PER_GB, EmailSetting, type Evidence, type ImportStatus } from '@vitthas/contracts'
+import { createSettings, saveRetention, schema } from '@vitthas/postgres'
 import { createLogger, createSealer } from '@vitthas/runtime'
 import {
   createTestDatabases,
@@ -28,6 +27,7 @@ export const EMAIL = {
   apiKey: 're_secret',
   from: 'alerts@example.com',
 } as const
+export const RETENTION = { detailDays: 45, numberDays: 120, maxBytes: 20 * BYTES_PER_GB }
 
 /** Each one has its own databases and its own secret, like on another machine. */
 export async function createInstallation(options?: Parameters<typeof createTestDatabases>[0]) {
@@ -80,8 +80,6 @@ export async function createUsedInstallation(
   const installation = await createInstallation(options)
   const { db, context } = installation
   const { postgres, clickhouse } = db
-  // The data can be old here, and must not expire before it is exported
-  await applyRetention(clickhouse.client, { days: 3650, statsDays: 3650 })
 
   const cookie = await installation.setUp()
   const owner = installation.as(cookie)
@@ -93,6 +91,7 @@ export async function createUsedInstallation(
   const createdBy = user!.id
 
   await context.settings.save(EmailSetting, EMAIL)
+  await saveRetention(postgres, RETENTION)
   await context.settings
     .of(organization!.id)
     .save(AiSetting, { provider: 'openai', model: 'gpt', apiKey: 'sk-secret', baseUrl: null })

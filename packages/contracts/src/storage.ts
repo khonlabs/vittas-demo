@@ -52,9 +52,18 @@ export type StoredPart = z.infer<typeof StoredPartSchema>
 export const DiskSchema = z.object({ totalBytes: z.number(), freeBytes: z.number() })
 export type Disk = z.infer<typeof DiskSchema>
 
+/** Telemetry that came back from an export. It is as old as it was, so its age counts from the import. */
+export const TelemetryImportSchema = z.object({
+  /** Everything in the file is from before this moment. Both in epoch ms. */
+  until: z.number(),
+  importedAt: z.number(),
+})
+export type TelemetryImport = z.infer<typeof TelemetryImportSchema>
+
 /** What the person who installed Vitthas sees before changing how long data is kept */
 export const StorageSchema = z.object({
   retention: RetentionSchema,
+  imports: z.array(TelemetryImportSchema),
   /** When it was measured, in epoch ms */
   at: z.number(),
   parts: z.array(StoredPartSchema),

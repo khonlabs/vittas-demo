@@ -1,4 +1,4 @@
-# 0038 An export names the migrations that made its tables
+# 0040 An export names the migrations that made its tables
 
 Status: accepted (2026-12-27)
 

@@ -29,7 +29,7 @@ The password is required, because the file has the secret and with it every API 
 
 ## Old files in a newer version
 
-A file names the migrations that made its tables, so there is no version number to raise. The reasons are in [ADR 0038](decisions/0038-an-export-names-its-migrations.md).
+A file names the migrations that made its tables, so there is no version number to raise. The reasons are in [ADR 0040](decisions/0040-an-export-names-its-migrations.md).
 
 ```mermaid
 flowchart LR
@@ -60,7 +60,8 @@ Rules that keep this working:
 | Alert rules | Watch from the moment of the import. Incidents that were open end at the time of the export |
 | Messages that were waiting | Marked as failed, so nobody gets an alert from last year |
 | Explanations that were being written | Removed. People can ask again |
-| Age of the telemetry | Kept for the full `RETENTION_DAYS`, counted from the import. `imported_at` has that moment, or the first cleanup would delete a file that is older than 30 days |
+| Age of the telemetry | Counts from the import, or the worker would delete a file that is older than 30 days right away. `telemetry_import` has that moment. The [size limit](retention.md) still counts, and it takes the oldest days first |
+| Days and size limit for telemetry | The same as before, also on a machine with a smaller disk |
 | API keys | The same, so apps that still have them go on sending. The receiver needs up to 30 seconds to notice |
 
 Into an installation that is already in use:
@@ -69,7 +70,8 @@ Into an installation that is already in use:
 - People are the same when their email is. The account that is here keeps its name and password, and joins the organizations from the file. Nobody becomes the person who manages this installation
 - Accounts that are in no organization of the file are left out
 - A project whose address is taken gets the next free one, such as `shop-2`
-- Email settings that are here win
+- Email settings and the days that telemetry is kept stay as they are here
+- Telemetry that is here, from before the file was made, also counts as new from the import. Both are in the same partitions
 
 ## Limits
 

@@ -3,7 +3,7 @@ import { cp, mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EmailSetting, type ExportManifest } from '@vitthas/contracts'
-import { createApiKey, hashToken, schema } from '@vitthas/postgres'
+import { createApiKey, hashToken, readRetention, saveRetention, schema } from '@vitthas/postgres'
 import { type Entry, openArchive, sealArchive } from './archive'
 import {
   createInstallation,
@@ -14,6 +14,7 @@ import {
   open,
   OWNER,
   PASSWORD,
+  RETENTION,
   telemetryRows,
   upload,
 } from './test-installation'
@@ -74,6 +75,7 @@ test('an installation that is in use keeps what it has and gets the rest', async
   const [own] = (await mine.organizations.get()).data!
   await mine.organizations({ organization: own!.id }).projects.post({ name: 'Shop' })
   await used.context.settings.save(EmailSetting, { ...EMAIL, apiKey: 're_here' })
+  await saveRetention(used.db.postgres, { ...RETENTION, detailDays: 7 })
 
   const { file } = await download(old.as(old.cookie))
   expect(await upload(mine, file)).toMatchObject({ state: 'done' })
@@ -92,6 +94,7 @@ test('an installation that is in use keeps what it has and gets the rest', async
   const [rule] = await used.db.postgres.select().from(schema.alertRule)
   expect(rule!.createdBy).toBe(users.find(({ email }) => email === OWNER.email)!.id)
   expect(await used.context.settings.read(EmailSetting)).toMatchObject({ apiKey: 're_here' })
+  expect(await readRetention(used.db.postgres)).toEqual({ ...RETENTION, detailDays: 7 })
 })
 
 test('without telemetry, the file has the rest and apps can go on sending with their API key', async () => {

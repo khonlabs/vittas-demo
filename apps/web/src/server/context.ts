@@ -1,5 +1,4 @@
 import { type ClickHouse, type ClickHouseOptions, connectClickHouse } from '@vitthas/clickhouse'
-import type { Retention } from '@vitthas/clickhouse/migrate'
 import { connectPostgres, createSettings, type Database, type Settings } from '@vitthas/postgres'
 import {
   clickHouseOptions,
@@ -9,7 +8,6 @@ import {
   parseEnv,
   readEnv,
   readSecret,
-  retentionOf,
 } from '@vitthas/runtime'
 import { z } from 'zod'
 import { type Auth, createAuth } from './auth'
@@ -24,8 +22,6 @@ export type Context = {
   log: Logger
   /** An import makes databases of its own on the same servers */
   addresses: { postgres: string; clickhouse: ClickHouseOptions }
-  /** How long telemetry is kept */
-  retention: Retention
   /** The address of the web app behind a reverse proxy. */
   publicUrl?: string
   /** Where AI assistants connect. Missing when this system has no address that OAuth can use. */
@@ -62,7 +58,6 @@ export async function connectContext(): Promise<Context> {
     postgres,
     clickhouse: connectClickHouse(addresses.clickhouse),
     addresses,
-    retention: retentionOf(env),
     auth: createAuth(postgres, { secret, publicUrl, mcpUrl }),
     settings: createSettings(postgres, await createSealer(secret)),
     log: createLogger('web'),

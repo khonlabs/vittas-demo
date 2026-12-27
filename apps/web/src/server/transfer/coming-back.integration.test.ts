@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { TELEMETRY_TABLES } from '@vitthas/clickhouse'
 import { AiSetting, EmailSetting } from '@vitthas/contracts'
+import { partsToDelete } from '@vitthas/core'
 import { schema } from '@vitthas/postgres'
 import { requestSpan, storeTraces } from '@vitthas/testing'
 import { getTableName } from 'drizzle-orm'
@@ -52,7 +53,6 @@ test('before importing, the page says what is in the file', async () => {
   const { data } = await open(fresh.as(), file)
   expect(data).toMatchObject({
     existing: [],
-    retentionDays: 30,
     contents: {
       accounts: 1,
       organizations: [{ name: 'Backend', projects: [{ name: 'Shop' }] }],
@@ -89,19 +89,14 @@ test.each([...TELEMETRY_TABLES])('every row of %s is the same', async (table) =>
   expect(after).toEqual(before)
 })
 
-test('old traces are kept for the whole retention, counted from the import', async () => {
-  for (const table of ['requests', 'spans', 'logs', 'metric_points', 'request_stats_1m', 'error_groups'])
-    await fresh.db.clickhouse.client.command({ query: `OPTIMIZE TABLE ${table} FINAL` })
+test('old traces are there, and their age counts from the import', async () => {
   const { data } = await client.projects({ project: 'shop' }).traces({ trace: old.traceId }).get()
   expect(data!.spans).toHaveLength(2)
-
-  const rows = await fresh.db.clickhouse.client.query({
-    query: `SELECT toUnixTimestamp(min(delete_ttl_info_min)) * 1000 AS expires FROM system.parts
-            WHERE database = currentDatabase() AND active AND table IN ('requests', 'spans', 'exceptions', 'logs')`,
-    format: 'JSONEachRow',
-  })
-  const [{ expires }] = await rows.json<{ expires: number }>()
-  expect(expires).toBeGreaterThan(Date.now() + 29 * DAY)
+  const { data: storage } = await client.settings.storage.get()
+  const kept = (now: number) =>
+    storage!.parts.length - partsToDelete(storage!, storage!.retention, Number.POSITIVE_INFINITY, now).length
+  expect(kept(Date.now() + 44 * DAY)).toBe(storage!.parts.length)
+  expect(kept(Date.now() + 121 * DAY)).toBe(0)
 })
 
 test('saved passwords and keys work with the secret of the new installation', async () => {
@@ -130,6 +125,7 @@ test('importing the same file again adds nothing', async () => {
   expect(await upload(client, file)).toEqual({ state: 'done', lostSettings: 0 })
   expect(await telemetryRows(fresh, 'requests')).toHaveLength(2)
   expect((await client.projects.get()).data).toHaveLength(1)
+  expect((await client.settings.storage.get()).data!.imports).toHaveLength(1)
 })
 
 test('after the first account, only the operator can import', async () => {

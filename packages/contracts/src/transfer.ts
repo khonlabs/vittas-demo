@@ -61,8 +61,6 @@ export const ImportPreviewSchema = z.object({
   contents: ExportContentsSchema,
   /** IDs of the organizations and projects that are here already. They stay as they are. */
   existing: z.array(z.uuid()),
-  /** How many days imported telemetry is kept, counted from the import */
-  retentionDays: z.number(),
 })
 export type ImportPreview = z.infer<typeof ImportPreviewSchema>
 
