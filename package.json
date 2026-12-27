@@ -67,6 +67,7 @@
     "study:grade": "bun evaluation/root-cause/grade.ts",
     "eval:explanations": "bun packages/ai/evaluation/explanations.ts",
     "sdk:keep": "bun scripts/pack-sdk/main.ts --keep",
+    "export:keep": "bun apps/web/src/server/transfer/keep-export.ts",
     "docs:check": "bun scripts/docs-check.ts",
     "db:generate": "bun run --filter @vitthas/postgres generate",
     "ch:generate": "bun run --filter @vitthas/clickhouse generate"

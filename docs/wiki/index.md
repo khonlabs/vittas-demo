@@ -33,6 +33,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 ## Running it for real
 
 - [README](../../README.md): the guide to self-hosting, from the first command to backups
+- [Export and import](export-and-import.md): the file, how an old one fits a newer version, and what an import changes
 - [Operate](operations.md): what is behind that guide, plus AI, members, alerts and troubleshooting
 - [Stack notes](stack-notes.md): library behavior that has cost us time
 
@@ -75,6 +76,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0035 Fewer pages, and links that anyone can open](decisions/0035-fewer-pages-and-public-links.md)
 - [0036 The receiver is the registry for Go and Java too](decisions/0036-receiver-is-the-registry-for-go-and-java.md)
 - [0037 Alerts belong to the organization, and people only choose their own inbox](decisions/0037-alerts-belong-to-the-organization.md)
+- [0038 An export names the migrations that made its tables](decisions/0038-an-export-names-its-migrations.md)
 
 ## History and sources
 

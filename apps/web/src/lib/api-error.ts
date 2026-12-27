@@ -25,6 +25,9 @@ export const isExpired = (error: unknown) => hasStatus(error, 410)
 /** A part that this person's role may not open */
 export const isForbidden = (error: unknown): error is ApiError => hasStatus(error, 403)
 
+/** A reverse proxy refuses requests of this size */
+export const isTooLarge = (error: unknown) => hasStatus(error, 413)
+
 /** Retrying can only help when the problem is temporary */
 export const isTemporary = (error: unknown) =>
   !(error instanceof ApiError) || error.status === 0 || error.status >= 500

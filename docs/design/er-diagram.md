@@ -473,6 +473,7 @@ erDiagram
     String route_id
     String method
     String route
+    DateTime imported_at
   }
   requests {
     UUID project_id
@@ -497,6 +498,7 @@ erDiagram
     String sample_reason
     Nullable request_bytes
     Nullable response_bytes
+    DateTime imported_at
   }
   exceptions {
     UUID project_id
@@ -521,12 +523,14 @@ erDiagram
     String runtime
     Float64 uptime_ms
     Bool uncaught
+    DateTime imported_at
   }
   error_groups {
     UUID project_id
     String fingerprint
     Tuple first
     Tuple latest
+    DateTime imported_at
   }
   request_stats_1m {
     UUID project_id
@@ -543,6 +547,7 @@ erDiagram
     UInt64 failures
     AggregateFunction duration
     Map layers
+    DateTime imported_at
   }
   service_versions {
     UUID project_id
@@ -566,6 +571,7 @@ erDiagram
     String span_id
     String message
     Map attributes
+    DateTime imported_at
   }
   metric_points {
     UUID project_id
@@ -586,6 +592,7 @@ erDiagram
     UInt64 count
     Float64 sum
     Map buckets
+    DateTime imported_at
   }
   usage_1d {
     UUID project_id
@@ -622,5 +629,7 @@ erDiagram
 | `usage_1d` | What one route of one service stored on one day, for each kind of data | Materialized views of `requests`, `spans`, `exceptions`, `logs` and `metric_points` | `project_id, day, kind, service, route_id, method, route` | Never deleted |
 
 `layers` is the time of everything under the request, including the services it calls. `service_layers` only counts work inside its own service. Time is in milliseconds everywhere, from the database to the screen.
+
+Retention counts from `imported_at` when that is later than the row itself. It is 1970 for everything an app sent, and only [an import](../wiki/export-and-import.md) sets it. `SELECT *` leaves it out.
 
 A log written outside a request has an empty `trace_id`. `series` stands for whatever counts on its own: one process with one set of attributes since it started. `cumulative` says that `value` or `buckets` is a total since `start_time`, so a query takes off the point before. See [ADR 0031](../wiki/decisions/0031-keep-every-log-and-metric.md).

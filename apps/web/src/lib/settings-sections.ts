@@ -10,6 +10,7 @@ import {
   MembersIcon,
   OrganizationIcon,
   ProjectIcon,
+  TransferIcon,
   UsageIcon,
 } from '~/icons'
 import type { Area } from './area'
@@ -28,6 +29,7 @@ export type SettingsTarget =
   | '/account'
   | '/account/assistants'
   | '/server/email'
+  | '/server/transfer'
 
 export type SettingsSection = {
   to: SettingsTarget
@@ -74,7 +76,10 @@ const SETTINGS: Record<Area, SettingsGroup> = {
   },
   server: {
     title: 'Server settings',
-    sections: [{ to: '/server/email', label: 'Email', Icon: EmailIcon, only: 'operator' }],
+    sections: [
+      { to: '/server/email', label: 'Email', Icon: EmailIcon, only: 'operator' },
+      { to: '/server/transfer', label: 'Export and import', Icon: TransferIcon, only: 'operator' },
+    ],
   },
 }
 

@@ -8,6 +8,7 @@ export { bytes, count, int, minutes, ms, percent } from '@vitthas/core/format'
 
 export const time = (ts: number) => viewerClock().time(ts)
 export const day = (ts: number) => viewerClock().day(ts)
+export const date = (ts: number) => viewerClock().date(ts)
 export const dateTime = (ts: number) => viewerClock().dateTime(ts)
 export const dateTimeSec = (ts: number) => viewerClock().dateTimeSec(ts)
 export const span = (from: number, to: number) => viewerClock().span(from, to)

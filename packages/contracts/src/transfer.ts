@@ -48,9 +48,6 @@ export const ExportStatusSchema = z.object({
 })
 export type ExportStatus = z.infer<typeof ExportStatusSchema>
 
-/** A file goes up in parts, because reverse proxies refuse or cut off long uploads */
-export const IMPORT_PART_BYTES = 8 * 1024 * 1024
-
 /** Enough of the file to read its manifest */
 export const OpenImportInputSchema = z.object({
   password: z.string().min(1, 'Enter the password of the file'),

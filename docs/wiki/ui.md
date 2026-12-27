@@ -5,7 +5,7 @@ Every page answers one question first and shows what the answer is made of below
 ## Structure
 
 - `apps/web/src/routes/_app`: every page that needs a sign-in. The project, time range and service are always in the URL, read with `useScope()`. The project tells which organization it is, read with `useOrganization()`. `organization` is only in the URL while an organization has no project
-- `apps/web/src/routes/_focus`: pages that do one thing at a time without a menu: setup, signing in, accepting an invitation, creating an organization or a project
+- `apps/web/src/routes/_focus`: pages that do one thing at a time without a menu: setup, importing an export, signing in, accepting an invitation, creating an organization or a project
 - `apps/web/src/routes/share.$token.tsx`: the only page that opens without signing in and shows data. See [Sharing](#sharing)
 - `apps/web/src/features/<topic>`: the pages and parts of one topic. Shared parts are in `components`
 - `apps/web/src/lib/queries.ts`: every TanStack Query query. Keys are `[kind, project slug or organization ID, ...]`
@@ -37,7 +37,7 @@ What a change reaches decides where its setting lives. An area never shows the s
 | Project | `/`, `/settings` | Every page about the data of a project. Its settings are Connect, API keys and General, only for admins | Settings in the menu |
 | Organization | `/projects`, `/organization` | All projects. Its settings are General, Members, Notifications, Usage and AI | The logo, or Organization settings in the project menu |
 | You | `/account` | Profile, your own alert emails, and AI assistants, the same in every organization | The account menu |
-| Server | `/server` | Email, only for the person who installed Vitthas | The account menu |
+| Server | `/server` | Email, and [Export and import](export-and-import.md), only for the person who installed Vitthas | The account menu |
 
 - The route above the pages of an area says which one it is with `staticData: { area }`, and `useArea()` reads it. `lib/settings-sections.ts` lists the settings of each area
 - The header names the place: the organization and project, only the organization, "My account" or "Server settings". The same menu leads back to a project from everywhere
@@ -281,5 +281,6 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | Connect (the page that connects an app) | Connection, Integration |
 | My account, Organization settings, Server settings | Preferences, Workspace, Instance settings |
 | public link | share link, shareable URL, guest access |
+| Export, import (of everything) | backup and restore, migrate, dump |
 | Response time (of many requests) | latency |
 | Typical, Slowest 5% (in Normal) | median, percentile |

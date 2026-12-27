@@ -206,6 +206,10 @@ export const EmailIcon = draw({
   line: 'M1.25 2.75h13.5v10.5H1.25zM1.5 3.25L8 8.75l6.5-5.5',
   tone: 'M1.25 2.75h13.5v10.5H1.25z',
 })
+export const TransferIcon = draw({
+  line: 'M4.5 14.5V2M1.25 5.25L4.5 2l3.25 3.25M11.5 1.5V14M8.25 10.75L11.5 14l3.25-3.25',
+  tone: 'M3 6h3v8.5H3zM10 1.5h3V10h-3z',
+})
 export const WebhookIcon = draw({
   solid: 'M5.75 1h4.5v4.5h-4.5z',
   line: 'M7 5.5L4 10.5M9 5.5l3 5M5.5 12.75h5',

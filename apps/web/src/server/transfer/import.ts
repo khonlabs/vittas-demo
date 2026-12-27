@@ -36,11 +36,24 @@ async function existingIn({ postgres }: Context, { organizations }: ExportConten
   return found.flat().map(({ id }) => id)
 }
 
+/** In small pieces, because the end of a part of a file is an error, and one takes everything with it that was not read yet */
+function inPieces(bytes: Uint8Array) {
+  let at = 0
+  return new ReadableStream<Uint8Array>({
+    pull(controller) {
+      const end = at + 64 * 1024
+      controller.enqueue(bytes.slice(at, end))
+      at = end
+      if (at >= bytes.length) controller.close()
+    },
+  })
+}
+
 /** Reads what is in a file from its first part */
 export async function previewOf(context: Context, password: string, start: Uint8Array) {
   if (!Buffer.from(start).toString('latin1', 0, AGE_HEADER.length).startsWith(AGE_HEADER))
     throw new NotAnExportError()
-  const entries = await openArchive(password, new Blob([start.slice()]).stream()).catch(() => {
+  const entries = await openArchive(password, inPieces(start)).catch(() => {
     throw new ExportPasswordError()
   })
   const { createdAt, contents } = await readManifest(entries)

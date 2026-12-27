@@ -14,7 +14,7 @@ import { NewerExportError } from '../errors'
 type Migrations = ExportManifest['migrations']
 
 /** The build moves this file, but `packages` is in the same place above it in the repository and in the image */
-function findMigrations(from = import.meta.dirname): { postgres: string; clickhouse: string } {
+export function findMigrations(from = import.meta.dirname): { postgres: string; clickhouse: string } {
   const packages = join(from, 'packages')
   if (!existsSync(join(packages, 'postgres/migrations'))) return findMigrations(join(from, '..'))
   return {

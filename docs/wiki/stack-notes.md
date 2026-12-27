@@ -15,6 +15,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - On Bun, a `.then`, `.catch` or `.finally` removes every async caller from the error's stack. Awaiting inside an async function keeps them. On Node.js it is the other way round: `.then` keeps them without adding a line of its own. The SDK does one on Bun and the other on Node.js
 - Bun stacks have no class names and leave out functions that end with `return other()`. Messages differ from Node.js too, such as `undefined is not an object (evaluating 'a.b')`
 - `toMatchObject` in `bun test` accepts any `Date` for a `Date`, so a wrong time passes. Compare times on their own with `toEqual`
+- `ReadableStream.from` works, but the types of the DOM don't have it, so shared code creates a `ReadableStream`
+- When a stream fails, whatever it had read ahead is gone. A file that is cut off therefore has to be read in small pieces, or its first entry is lost together with its end
+- An `async` function that returns a client of Eden never ends, because the client answers to `.then` like a promise
 - `Bun.Glob` doesn't support `/` inside braces
 - `bun build` replaces `process.env.NODE_ENV` with `production` while it bundles, whatever it is when the app runs. Read it from a variable that holds `process.env` when the real value matters
 - In an executable from `bun build --compile`, `process.argv[1]` is a path such as `/$bunfs/root/server`. Reading that file works and gives the bundled code
@@ -150,6 +153,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 ## TanStack Form
 
+- A field for a file has no `value`, only `onChange`. The browser does not let a page choose a file
 - `isDefaultValue` compares with the values from when the form last changed. New `defaultValues` alone don't update it, so a form that stays open after saving calls `formApi.reset(value)`
 
 ## Better Auth
@@ -172,6 +176,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `defaultNow()` uses the database clock. To compare with the time of the process, insert `new Date()` yourself, or a new row can seem to be in the future
 - `drizzle-kit generate` asks whether something was renamed or created. Without a terminal it ends with `missing_hints`. Answer with `--hints '<json>'` as the message says
 - `.array().$type<T[]>()` gives a list of lists, because `$type` replaces the type of the members. Write `integer().$type<T>().array()`
+- The migrator runs every migration of the folder that is not in the table yet, by name and not by time, so a folder with only some of them makes an older schema
 - A condition whose value is `undefined` makes the query fail and is not skipped. Add it with `...(value && { value })` or `value ?? EmptyFilter`
 
 ## AI SDK 7
@@ -202,6 +207,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `quantileTDigestResample` returns `null` for periods without data when read as JSON, which gives the trend of every route in one query
 - The `configs` section of `docker-compose.yml` lowers the memory use of ClickHouse and turns off its system logs, to fit a small machine
 - Compose does not recreate a container when only the `content` of a config changes. The ClickHouse config is therefore also a label of the service, because a changed label does recreate it
+- `ALTER TABLE a.t ATTACH PARTITION ALL FROM b.t` copies no data and does not run the views on `a.t`. Both tables need the same columns, keys and partitions, but defaults may differ
+- A `MATERIALIZED` column is left out of `SELECT *`, `byteSize(*)` and `INSERT` without a list of columns
+- `JSONEachRow` keeps everything when it goes out and in again, also states of aggregate functions. Only `nan` and `inf` need `output_format_json_quote_denormals: 1`, or they become `null`
+- When a query fails after its first rows, the answer is still 200, and the error is at the end of the rows. The header `x-clickhouse-exception-tag` has the text to look for
 - With both `build` and `image`, Compose pulls the image before it thinks of building. `docker-compose.override.yml` sets `pull_policy: build`, so a clone always runs its own code
 
 ## dagre

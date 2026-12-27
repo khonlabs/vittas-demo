@@ -21,6 +21,7 @@ import { Route as AppOrganizationRouteImport } from './routes/_app/organization'
 import { Route as AppServerRouteImport } from './routes/_app/server'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppTrafficRouteImport } from './routes/_app/traffic'
+import { Route as FocusImportRouteImport } from './routes/_focus/import'
 import { Route as FocusLoginRouteImport } from './routes/_focus/login'
 import { Route as FocusSetupRouteImport } from './routes/_focus/setup'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
@@ -43,6 +44,7 @@ import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects.ind
 import { Route as AppRoutesRouteIdRouteImport } from './routes/_app/routes.$routeId'
 import { Route as AppServerIndexRouteImport } from './routes/_app/server.index'
 import { Route as AppServerEmailRouteImport } from './routes/_app/server.email'
+import { Route as AppServerTransferRouteImport } from './routes/_app/server.transfer'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
 import { Route as AppSettingsApiKeysRouteImport } from './routes/_app/settings.api-keys'
 import { Route as AppSettingsConnectRouteImport } from './routes/_app/settings.connect'
@@ -112,6 +114,11 @@ const AppTrafficRoute = AppTrafficRouteImport.update({
   id: '/traffic',
   path: '/traffic',
   getParentRoute: () => AppRoute,
+} as any)
+const FocusImportRoute = FocusImportRouteImport.update({
+  id: '/import',
+  path: '/import',
+  getParentRoute: () => FocusRoute,
 } as any)
 const FocusLoginRoute = FocusLoginRouteImport.update({
   id: '/login',
@@ -224,6 +231,11 @@ const AppServerEmailRoute = AppServerEmailRouteImport.update({
   path: '/email',
   getParentRoute: () => AppServerRoute,
 } as any)
+const AppServerTransferRoute = AppServerTransferRouteImport.update({
+  id: '/transfer',
+  path: '/transfer',
+  getParentRoute: () => AppServerRoute,
+} as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -292,6 +304,7 @@ export interface FileRoutesByFullPath {
   '/server': typeof AppServerRouteWithChildren
   '/settings': typeof AppSettingsRouteWithChildren
   '/traffic': typeof AppTrafficRoute
+  '/import': typeof FocusImportRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -307,6 +320,7 @@ export interface FileRoutesByFullPath {
   '/organization/usage': typeof AppOrganizationUsageRoute
   '/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/server/email': typeof AppServerEmailRoute
+  '/server/transfer': typeof AppServerTransferRoute
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/connect': typeof AppSettingsConnectRoute
   '/settings/project': typeof AppSettingsProjectRoute
@@ -333,6 +347,7 @@ export interface FileRoutesByTo {
   '/alerts': typeof AppAlertsRoute
   '/logs': typeof AppLogsRoute
   '/traffic': typeof AppTrafficRoute
+  '/import': typeof FocusImportRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -348,6 +363,7 @@ export interface FileRoutesByTo {
   '/organization/usage': typeof AppOrganizationUsageRoute
   '/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/server/email': typeof AppServerEmailRoute
+  '/server/transfer': typeof AppServerTransferRoute
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/connect': typeof AppSettingsConnectRoute
   '/settings/project': typeof AppSettingsProjectRoute
@@ -380,6 +396,7 @@ export interface FileRoutesById {
   '/_app/server': typeof AppServerRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/traffic': typeof AppTrafficRoute
+  '/_focus/import': typeof FocusImportRoute
   '/_focus/login': typeof FocusLoginRoute
   '/_focus/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -396,6 +413,7 @@ export interface FileRoutesById {
   '/_app/organization/usage': typeof AppOrganizationUsageRoute
   '/_app/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/_app/server/email': typeof AppServerEmailRoute
+  '/_app/server/transfer': typeof AppServerTransferRoute
   '/_app/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/_app/settings/connect': typeof AppSettingsConnectRoute
   '/_app/settings/project': typeof AppSettingsProjectRoute
@@ -428,6 +446,7 @@ export interface FileRouteTypes {
     | '/server'
     | '/settings'
     | '/traffic'
+    | '/import'
     | '/login'
     | '/setup'
     | '/api/$'
@@ -443,6 +462,7 @@ export interface FileRouteTypes {
     | '/organization/usage'
     | '/routes/$routeId'
     | '/server/email'
+    | '/server/transfer'
     | '/settings/api-keys'
     | '/settings/connect'
     | '/settings/project'
@@ -469,6 +489,7 @@ export interface FileRouteTypes {
     | '/alerts'
     | '/logs'
     | '/traffic'
+    | '/import'
     | '/login'
     | '/setup'
     | '/api/$'
@@ -484,6 +505,7 @@ export interface FileRouteTypes {
     | '/organization/usage'
     | '/routes/$routeId'
     | '/server/email'
+    | '/server/transfer'
     | '/settings/api-keys'
     | '/settings/connect'
     | '/settings/project'
@@ -515,6 +537,7 @@ export interface FileRouteTypes {
     | '/_app/server'
     | '/_app/settings'
     | '/_app/traffic'
+    | '/_focus/import'
     | '/_focus/login'
     | '/_focus/setup'
     | '/api/$'
@@ -531,6 +554,7 @@ export interface FileRouteTypes {
     | '/_app/organization/usage'
     | '/_app/routes/$routeId'
     | '/_app/server/email'
+    | '/_app/server/transfer'
     | '/_app/settings/api-keys'
     | '/_app/settings/connect'
     | '/_app/settings/project'
@@ -645,6 +669,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/traffic'
       preLoaderRoute: typeof AppTrafficRouteImport
       parentRoute: typeof AppRoute
+    }
+    '/_focus/import': {
+      id: '/_focus/import'
+      path: '/import'
+      fullPath: '/import'
+      preLoaderRoute: typeof FocusImportRouteImport
+      parentRoute: typeof FocusRoute
     }
     '/_focus/login': {
       id: '/_focus/login'
@@ -800,6 +831,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppServerEmailRouteImport
       parentRoute: typeof AppServerRoute
     }
+    '/_app/server/transfer': {
+      id: '/_app/server/transfer'
+      path: '/transfer'
+      fullPath: '/server/transfer'
+      preLoaderRoute: typeof AppServerTransferRouteImport
+      parentRoute: typeof AppServerRoute
+    }
     '/_app/settings/': {
       id: '/_app/settings/'
       path: '/'
@@ -916,11 +954,13 @@ const AppOrganizationRouteWithChildren = AppOrganizationRoute._addFileChildren(
 
 interface AppServerRouteChildren {
   AppServerEmailRoute: typeof AppServerEmailRoute
+  AppServerTransferRoute: typeof AppServerTransferRoute
   AppServerIndexRoute: typeof AppServerIndexRoute
 }
 
 const AppServerRouteChildren: AppServerRouteChildren = {
   AppServerEmailRoute: AppServerEmailRoute,
+  AppServerTransferRoute: AppServerTransferRoute,
   AppServerIndexRoute: AppServerIndexRoute,
 }
 
@@ -991,6 +1031,7 @@ const AppRouteChildren: AppRouteChildren = {
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 interface FocusRouteChildren {
+  FocusImportRoute: typeof FocusImportRoute
   FocusLoginRoute: typeof FocusLoginRoute
   FocusSetupRoute: typeof FocusSetupRoute
   FocusAssistantsAllowRoute: typeof FocusAssistantsAllowRoute
@@ -1002,6 +1043,7 @@ interface FocusRouteChildren {
 }
 
 const FocusRouteChildren: FocusRouteChildren = {
+  FocusImportRoute: FocusImportRoute,
   FocusLoginRoute: FocusLoginRoute,
   FocusSetupRoute: FocusSetupRoute,
   FocusAssistantsAllowRoute: FocusAssistantsAllowRoute,

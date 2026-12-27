@@ -137,9 +137,26 @@ An admin of an organization sets a monthly limit at **Organization settings > Us
 
 ## Backups
 
-PostgreSQL has everything that people entered or that Vitthas concluded. The dump works while the system runs. The secret encrypts passwords and API keys inside it. Without the same secret, everyone signs in again, and email and AI must be set up again. The restore starts PostgreSQL alone, because `migrate` would create the tables first and the dump would then fail.
+The [export](export-and-import.md) in the README has everything, but someone has to press the button. For a backup that a script makes every night, dump PostgreSQL. It has everything that people entered or that Vitthas concluded. On Windows, use Git Bash or WSL, because PowerShell can damage the files.
 
-Telemetry lives in the `vitthas_clickhouse` volume, and the README leaves it out because it expires. After a restore, old issues open without their traces, and the usage page starts to count again.
+```sh
+docker compose exec -T postgres pg_dump -U vitthas vitthas > vitthas.sql
+docker compose exec -T web cat /data/secret > vitthas.secret
+```
+
+To restore, put both files in an empty folder on the new machine and run this there.
+
+```sh
+curl -fLO https://github.com/khonlabs/vitthas-demo/releases/latest/download/docker-compose.yml
+echo "VITTHAS_SECRET=$(cat vitthas.secret)" >> .env
+docker compose up -d --wait postgres
+docker compose exec -T postgres psql -q -U vitthas vitthas < vitthas.sql
+docker compose up -d
+```
+
+The dump works while the system runs. The secret encrypts passwords and API keys inside it. Without the same secret, everyone signs in again, and email and AI must be set up again. The restore starts PostgreSQL alone, because `migrate` would create the tables first and the dump would then fail.
+
+Telemetry lives in the `vitthas_clickhouse` volume, and this backup leaves it out because it expires. After a restore, old issues open without their traces, and the usage page starts to count again.
 
 ## Troubleshooting
 

@@ -281,6 +281,14 @@ export const queries = {
     }),
 
   emailSettings: () => queryOptions({ queryKey: ['email-settings'], queryFn: api.emailSettings }),
+  exportContents: () => queryOptions({ queryKey: ['export-contents'], queryFn: api.exportContents }),
+  exportStatus: (id: string) =>
+    queryOptions({
+      queryKey: ['export-status', id],
+      queryFn: () => api.exportStatus(id),
+      refetchInterval: ({ state: { data } }) =>
+        data?.state === 'done' || data?.state === 'failed' ? false : 1000,
+    }),
   aiSetting: (organization: string) =>
     queryOptions({ queryKey: ['ai-setting', organization], queryFn: () => api.aiSetting(organization) }),
 

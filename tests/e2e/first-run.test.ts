@@ -562,3 +562,44 @@ test('after stopping and starting everything, the data is still there and nobody
   await page.goto(`${WEB}/traffic?list=requests`)
   await page.getByRole('button', { name: 'Requests 8', exact: true }).waitFor()
 })
+
+test('everything can be exported, and comes back in a new installation, also for apps that kept their API key', async () => {
+  const PASSWORD = 'a password for the file'
+  await page.goto(`${WEB}/server/transfer`)
+  await page.waitForLoadState('networkidle')
+  await page.getByLabel('Password for the file').fill(PASSWORD)
+  await page.getByLabel('Password again').fill(PASSWORD)
+  const downloading = page.waitForEvent('download')
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const download = await downloading
+  await page.getByText('Vitthas has sent the whole file').waitFor()
+  const file = join(INSTALLATION, download.suggestedFilename())
+  await download.saveAs(file)
+
+  await compose('down', '--volumes')
+  await start()
+  await page.goto(WEB)
+  await page.getByRole('heading', { name: 'Welcome to Vitthas' }).waitFor()
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('link', { name: 'Import an export' }).click()
+  await page.getByLabel('File', { exact: true }).setInputFiles(file)
+  await page.getByLabel('Password of the file').fill(PASSWORD)
+  await page.getByRole('button', { name: 'See what is inside' }).click()
+  await page.getByText(ORGANIZATION, { exact: true }).waitFor()
+  await page.getByRole('button', { name: 'Import', exact: true }).click()
+  await page.getByText('Everything is back').waitFor()
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByLabel('Email').fill(OWNER.email)
+  await page.getByLabel('Password').fill(OWNER.password)
+  await page.getByRole('button', { name: 'Sign in' }).click()
+  await page.getByRole('button', { name: `${ORGANIZATION} / Shop` }).waitFor()
+
+  await page.goto(`${WEB}/traffic?list=requests`)
+  await page.getByRole('button', { name: 'Requests 8', exact: true }).waitFor()
+  // For up to 30 seconds, the receiver remembers that it did not know the key
+  const more = page.getByRole('button', { name: /^Requests (?!8$)\d+$/ })
+  for (const deadline = Date.now() + 60_000; !(await more.isVisible()); await Bun.sleep(1_000)) {
+    if (Date.now() > deadline) throw new Error('Nothing arrived from the app after the import')
+    await callWhenReady(ELYSIA, '/orders/1')
+  }
+})

@@ -49,6 +49,7 @@ Put a guard on the route and nothing else has to check again.
 - `{ project: true }` for `/projects/:project/...` gives `project` and `role`. People outside the organization get a 404. Members can only read, so everything but a `GET` needs an admin. `{ project: 'admin' }` also keeps members from reading, for things such as API keys.
 - `{ organization: 'member' }`, `'admin'` or `'owner'` for `/organizations/:organization/...` gives `organizationId` and `role`. It means at least that role.
 - `{ operator: true }` is for settings of the whole instance. Never use it to open the data of an organization.
+- `{ installer: true }` is `operator`, but lets everyone in while there is no account yet. Only starting an import uses it.
 - `{ user: true }` is for what belongs to one person, such as their account and their AI assistants.
 - The MCP server has no guards. Its tools find a project with `projectFor`, like the guard `project`, leave out organizations that the user didn't choose for the assistant, and only read. A tool that changes something would also have to check `isAtLeast(role, 'admin')`.
 - A query that takes the id of something else, such as an issue or a rule, always filters by `project.id` as well.

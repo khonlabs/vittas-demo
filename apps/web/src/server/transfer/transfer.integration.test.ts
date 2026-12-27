@@ -2,7 +2,7 @@ import { expect, setDefaultTimeout, test } from 'bun:test'
 import { cp, mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { EmailSetting } from '@vitthas/contracts'
+import { EmailSetting, type ExportManifest } from '@vitthas/contracts'
 import { createApiKey, hashToken, schema } from '@vitthas/postgres'
 import { type Entry, openArchive, sealArchive } from './archive'
 import {
@@ -34,6 +34,23 @@ async function seal(entries: Entry[]) {
     })(),
   )
   return new Response(file).bytes()
+}
+
+const manifestWith = ({
+  migrations = { postgres: [], clickhouse: [] },
+  contents = {},
+}: {
+  migrations?: ExportManifest['migrations']
+  contents?: Partial<ExportManifest['contents']>
+}): Entry => {
+  const manifest: ExportManifest = {
+    format: 1,
+    createdAt: Date.now(),
+    migrations,
+    secret: '',
+    contents: { organizations: [], accounts: 0, telemetry: null, ...contents },
+  }
+  return { name: 'manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest)) }
 }
 
 test('an installation that is in use keeps what it has and gets the rest', async () => {
@@ -147,16 +164,20 @@ test('an import that is canceled or left behind makes room for the next one', as
   expect(await upload(fresh.as(), file)).toMatchObject({ state: 'done' })
 })
 
-test('a file from a newer version is refused with what to do about it', async () => {
-  const manifest = {
-    format: 1,
-    createdAt: Date.now(),
-    migrations: { postgres: ['20990101000000_future'], clickhouse: [] },
-    secret: '',
-    contents: { organizations: [], accounts: 0, telemetry: null },
-  }
+test('the first part of a file is enough to see what is inside', async () => {
+  await using fresh = await createInstallation()
+  const projects = Array.from({ length: 5000 }, (_, n) => ({ id: crypto.randomUUID(), name: `Project ${n}` }))
   const file = await seal([
-    { name: 'manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest)) },
+    manifestWith({ contents: { organizations: [{ id: crypto.randomUUID(), name: 'Backend', projects }] } }),
+    { name: 'postgres/user/00001.jsonl.zst', bytes: crypto.getRandomValues(new Uint8Array(2 * 1024 * 1024)) },
+  ])
+  const { data } = await open(fresh.as(), file)
+  expect(data!.contents.organizations[0]!.projects).toEqual(projects)
+})
+
+test('a file from a newer version is refused with what to do about it', async () => {
+  const file = await seal([
+    manifestWith({ migrations: { postgres: ['20990101000000_future'], clickhouse: [] } }),
   ])
   await using fresh = await createInstallation()
   const { error } = await open(fresh.as(), file)
@@ -165,14 +186,13 @@ test('a file from a newer version is refused with what to do about it', async ()
   expect(other?.value).toMatchObject({ detail: expect.stringContaining('not an export') })
 })
 
-test.skipIf(
-  !(await Bun.file(FIXTURES)
-    .stat()
-    .catch(() => null)),
-)('every kept file can still be imported', async () => {
-  for (const name of await readdir(FIXTURES)) {
-    const file = await Bun.file(join(FIXTURES, name)).bytes()
-    await using fresh = await createInstallation()
-    expect(await upload(fresh.as(), file)).toEqual({ state: 'done', lostSettings: 0 })
-  }
+test.each(await readdir(FIXTURES))('%s, kept from an older version, can still be imported', async (name) => {
+  const file = await Bun.file(join(FIXTURES, name)).bytes()
+  await using fresh = await createInstallation()
+  expect(await upload(fresh.as(), file)).toEqual({ state: 'done', lostSettings: 0 })
+
+  const [project] = (await fresh.as(await fresh.signIn(OWNER)).projects.get()).data!
+  expect(project).toMatchObject({ name: 'Shop' })
+  // A migration may drop the rest
+  expect(await telemetryRows(fresh, 'requests')).not.toBeEmpty()
 })
