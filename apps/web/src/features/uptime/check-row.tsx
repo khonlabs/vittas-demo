@@ -48,6 +48,7 @@ export function CheckRow({ check }: { check: UptimeCheck }) {
         <SparkLine
           values={slots.map((slot) => slot.durationMs)}
           label={`Response time of ${name} over the last 24 hours`}
+          color="var(--time)"
         />
       </div>
       <div className="flex items-center gap-6 max-md:order-last max-md:w-full">
@@ -105,7 +106,7 @@ function Strip({ slots, name }: { slots: UptimeSlot[]; name: string }) {
                 ? 'h-px bg-(--axis)'
                 : slot.failed > 0
                   ? 'h-full bg-critical'
-                  : 'h-1/2 bg-(--dot)',
+                  : 'h-1/2 bg-good-ink',
             )}
           />
         </span>
