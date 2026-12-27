@@ -92,3 +92,17 @@ export class NotDeliveredError extends HTTPError.id('not-delivered', 422) {
     super()
   }
 }
+
+export class DestinationGoneError extends HTTPError.id('destination-gone', 409) {
+  readonly detail = 'One of the destinations was deleted meanwhile. Reload the page and choose again.'
+}
+
+/** A rule without a destination would keep watching and tell nobody */
+export class DestinationNeededError extends HTTPError.id('destination-needed', 409) {
+  readonly detail: string
+  constructor([first, ...others]: string[]) {
+    super()
+    const rest = others.length > 0 ? ` The same goes for ${others.length} more.` : ''
+    this.detail = `${first} only sends here. Give it another destination first.${rest}`
+  }
+}

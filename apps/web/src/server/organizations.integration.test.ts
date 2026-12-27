@@ -19,9 +19,14 @@ const ALERT: AlertInput = {
   routeId: null,
   threshold: 500,
   windowMinutes: 15,
-  channel: 'webhook',
-  target: 'https://hooks.example.com/services/secret',
+  allProjects: true,
+  destinations: [],
 }
+const WEBHOOK = {
+  kind: 'webhook',
+  name: '#backend',
+  target: 'https://hooks.example.com/services/secret',
+} as const
 const AI = { provider: 'anthropic', model: 'any', apiKey: 'any', baseUrl: '' } as const
 
 let db: Awaited<ReturnType<typeof createTestDatabases>>
@@ -97,7 +102,7 @@ describe('invitations', () => {
     expect((await accept(mali, token, 'Mali')).status).toBe(200)
     expect(await mali.user()).toMatchObject({ name: 'Mali', email: 'mali@example.com', isOperator: false })
     expect((await mali.api().organizations.get()).data).toEqual([
-      { id: backend, name: 'Backend', role: 'member' },
+      { id: backend, name: 'Backend', role: 'member', alertEmails: true },
     ])
     expect((await at(owner).invitations.get()).data).toEqual([])
   })
@@ -195,6 +200,9 @@ describe('outsiders', () => {
       backendAs.ai.get(),
       backendAs.ai.put(AI),
       backendAs.ai.delete(),
+      backendAs.destinations.get(),
+      backendAs.destinations.post(WEBHOOK),
+      backendAs.membership.patch({ alertEmails: false }),
       backendAs.patch({ name: 'x' }),
       backendAs.delete(),
     ])
@@ -220,7 +228,9 @@ describe('outsiders', () => {
 describe('roles', () => {
   test('a member sees the data of every project, but cannot change anything in it', async () => {
     await at(owner).projects.post({ name: 'Shop' })
-    await owner.api().projects({ project: 'shop' }).alerts.post(ALERT)
+    const { data: webhook } = await at(owner).destinations.post(WEBHOOK)
+    const rule = { ...ALERT, destinations: [webhook!.id] }
+    expect((await owner.api().projects({ project: 'shop' }).alerts.post(rule)).status).toBe(204)
     const shop = mali.api().projects({ project: 'shop' })
     const seen = await Promise.all([
       mali.api().projects.get(),
@@ -233,8 +243,10 @@ describe('roles', () => {
       shop.deploys.get({ query: {} }),
     ])
     expect(seen.map(({ status }) => status)).toEqual(seen.map(() => 200))
-    // Whoever has the whole URL could post to the webhook
-    expect((await shop.alerts.get()).data).toMatchObject([{ name: ALERT.name, target: 'hooks.example.com' }])
+    // Whoever has the URL could post to the webhook
+    const { data: rules } = await shop.alerts.get()
+    expect(rules).toMatchObject([{ name: ALERT.name, destinations: [{ name: '#backend' }] }])
+    expect(JSON.stringify(rules)).not.toContain('secret')
 
     const [issue, alert, key] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
     const refused = await Promise.all([
@@ -247,9 +259,8 @@ describe('roles', () => {
       shop.errors({ fingerprint: 'any' }).patch({ status: 'resolved' }),
       shop.issues({ issue }).patch({ status: 'resolved' }),
       shop.issues({ issue }).explanation.post(),
-      shop.alerts.post(ALERT),
-      shop.alerts.test.post(ALERT),
-      shop.alerts({ alert }).put(ALERT),
+      shop.alerts.post(rule),
+      shop.alerts({ alert }).put(rule),
       shop.alerts({ alert }).patch({ enabled: false }),
       shop.alerts({ alert }).delete(),
     ])
@@ -257,7 +268,7 @@ describe('roles', () => {
   })
 
   test('a member sees who is in the organization, but cannot change it, its people or its projects', async () => {
-    const member = await memberId(OWNER.email)
+    const [member, destination] = [await memberId(OWNER.email), crypto.randomUUID()]
     expect((await at(mali).members.get()).data?.map(({ name }) => name)).toEqual(['Tak', 'Mali', 'Nok'])
     const refused = await Promise.all([
       at(mali).patch({ name: 'x' }),
@@ -270,21 +281,36 @@ describe('roles', () => {
       at(mali)['sample-project'].post(),
       at(mali).ai.put(AI),
       at(mali).ai.delete(),
+      at(mali).destinations.post(WEBHOOK),
+      at(mali).destinations.test.post(WEBHOOK),
+      at(mali).destinations({ destination }).put(WEBHOOK),
+      at(mali).destinations({ destination }).test.post(),
+      at(mali).destinations({ destination }).delete(),
     ])
     expect(refused.map(({ status }) => status)).toEqual(refused.map(() => 403))
     expect((await at(visitor()).members.get()).status).toBe(401)
   })
 
-  test('a member does not see what is only there to be changed: API keys, sampling, health checks, invitations and AI', async () => {
+  test('a member does not see what is only there to be changed: API keys, sampling, health checks, invitations, destinations and AI', async () => {
     const shop = mali.api().projects({ project: 'shop' })
     const refused = await Promise.all([
       shop.connection.get(),
       shop.sampling.get(),
       shop['health-checks'].get(),
       at(mali).invitations.get(),
+      at(mali).destinations.get(),
       at(mali).ai.get(),
     ])
     expect(refused.map(({ status }) => status)).toEqual(refused.map(() => 403))
+  })
+
+  test('everyone turns the alert emails of an organization off for themselves, whatever their role is', async () => {
+    expect((await at(mali).membership.patch({ alertEmails: false })).status).toBe(204)
+    expect((await mali.api().organizations.get()).data).toMatchObject([{ id: backend, alertEmails: false }])
+    expect((await owner.api().organizations.get()).data).toMatchObject([{ id: backend, alertEmails: true }])
+    const { data } = await at(owner).destinations.get()
+    expect(data!.people).toEqual({ total: 3, reached: 2 })
+    expect((await at(visitor()).membership.patch({ alertEmails: false })).status).toBe(401)
   })
 
   test('an admin manages projects, settings and people, but cannot delete the organization', async () => {

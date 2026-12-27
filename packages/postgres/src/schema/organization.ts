@@ -1,5 +1,5 @@
 import { OrganizationRoleSchema } from '@vitthas/contracts'
-import { index, pgEnum, primaryKey, snakeCase, text, unique, uuid } from 'drizzle-orm/pg-core'
+import { boolean, index, pgEnum, primaryKey, snakeCase, text, unique, uuid } from 'drizzle-orm/pg-core'
 import { user } from './account'
 import { createdAt, id, time, updatedAt } from './columns'
 
@@ -26,6 +26,8 @@ export const organizationMember = snakeCase.table(
       .notNull()
       .references(() => user.id, { onDelete: 'cascade' }),
     role: organizationRole().notNull(),
+    /** Everyone decides for themselves whether they get the messages that go to everyone */
+    alertEmails: boolean().notNull().default(true),
     createdAt: createdAt(),
   },
   (table) => [primaryKey({ columns: [table.organizationId, table.userId] }), index().on(table.userId)],
