@@ -56,6 +56,7 @@ Go and Maven never download a version twice. An app that already has 0.7.0 keeps
 - PostgreSQL: edit `packages/postgres/src/schema`, then `bun run db:generate`. If it asks whether something was renamed or created and there is no prompt to answer, see [stack notes](stack-notes.md)
 - ClickHouse: add the next SQL file in `packages/clickhouse/migrations`, then `bun run migrate` and `bun run ch:generate`
 - Update the [ER diagram](../design/er-diagram.md) to match, then run `bun run docs:check`
+- A migration may drop old data during the [proof of concept](plan.md#stage), so choose the schema that fits best now
 
 ## Release a version
 
