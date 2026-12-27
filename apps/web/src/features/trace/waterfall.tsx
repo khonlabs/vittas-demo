@@ -96,6 +96,7 @@ export function Waterfall({
     requestAnimationFrame(() => document.getElementById(rowId(row))?.scrollIntoView({ block: 'nearest' }))
   }
 
+  const zoomed = isZoomed(view, total)
   const onKeyDown = (e: KeyboardEvent) => {
     const row = selected
     if (e.metaKey || e.ctrlKey || e.altKey) return
@@ -111,11 +112,13 @@ export function Waterfall({
       ArrowLeft: () => (expandable && open ? toggle(row.key) : toParent()),
       Enter: () => (advanced ? zoomTo(row) : onInspect(row.key)),
       ' ': () => onInspect(row.key),
-      Escape: () => setView([0, total]),
+      ...(zoomed && { Escape: () => setView([0, total]) }),
     }
     const action = actionsByKey[e.key]
     if (!action) return
     e.preventDefault()
+    // Or the first Escape would also close the panel around the timeline
+    e.stopPropagation()
     action()
   }
 
@@ -138,7 +141,6 @@ export function Waterfall({
     return () => tree.removeEventListener('wheel', onWheel)
   }, [total, advanced])
 
-  const zoomed = isZoomed(view, total)
   return (
     <Section aria-label="Timeline" title="Timeline" note={note} actions={actions}>
       {advanced && (

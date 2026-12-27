@@ -1,8 +1,10 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import type { BreakdownMeasure, Dimension } from '@vittas/contracts'
+import { cn } from 'cn'
 import { PageHeader } from '~/components/page'
 import { PageSkeleton, Stale } from '~/components/states'
+import { RequestsInPanel } from '~/features/trace/requests-in-panel'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import type { TrafficSearch } from '~/lib/search'
@@ -41,7 +43,7 @@ export function TrafficPage() {
     update({ ...(list !== 'requests' && FROM_THE_TOP), ...NO_REGION, ...region, list: 'requests' })
   const chart = { selected: regionOf(search), onSelect: showRequests }
   return (
-    <>
+    <RequestsInPanel>
       <PageHeader title="Requests" />
       <Filters search={search} onChange={update} />
       <Stale active={isPlaceholderData}>
@@ -55,7 +57,7 @@ export function TrafficPage() {
         </div>
       </Stale>
       <Lists
-        className="mt-section"
+        className={cn('mt-section', search.open && 'beside-panel')}
         total={traffic.stats.count}
         search={search}
         onMeasure={showMeasure}
@@ -63,7 +65,7 @@ export function TrafficPage() {
         onChange={update}
       />
       {measure === 'p95' && <Processes scope={scope} />}
-    </>
+    </RequestsInPanel>
   )
 }
 

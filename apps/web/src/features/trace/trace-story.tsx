@@ -1,5 +1,5 @@
 import type { TraceDetail, TraceLogs as Logs, TraceMetrics as Metrics } from '@vittas/contracts'
-import { type ReactNode, useState } from 'react'
+import { type ReactNode, useRef, useState } from 'react'
 import { RouteName, StatusCode } from '~/components/badges'
 import { LayerBar, LayerLegend } from '~/components/layers'
 import { BackLink, PageHeader, Section, TextLink } from '~/components/page'
@@ -7,9 +7,9 @@ import { Segmented } from '~/components/segmented'
 import { EmptyState } from '~/components/states'
 import { Button } from '~/components/ui/button'
 import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from '~/components/ui/drawer'
-import { useMediaQuery } from '~/hooks/use-media-query'
 import { RequestsIcon } from '~/icons'
 import { count, dateTime, ms, times } from '~/lib/format'
+import { useInPanel } from '~/lib/in-panel'
 import { slicesFor } from '~/lib/layers'
 import {
   allRows,
@@ -51,14 +51,14 @@ type TraceStoryProps = {
 export function TraceStory({ detail, logs, metrics, step, actions, whenNotKept }: TraceStoryProps) {
   const kept = detail.spans.length > 0
   return (
-    <>
+    <div className="@container">
       <TraceHeader {...detail} actions={actions} />
       {kept ? (
         <TraceExplorer detail={detail} logs={logs} metrics={metrics} step={step} />
       ) : (
         <SummaryOnly detail={detail} logs={logs} metrics={metrics} whenNotKept={whenNotKept} />
       )}
-    </>
+    </div>
   )
 }
 
@@ -73,7 +73,7 @@ function TraceHeader({ trace, routeP50, actions }: TraceDetail & { actions?: Rea
       }
       title={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <RouteName method={trace.method} path={trace.path} className="text-2xl whitespace-normal" />
+          <RouteName method={trace.method} path={trace.path} className="text-[1em] whitespace-normal" />
           <StatusCode {...trace} />
         </span>
       }
@@ -142,11 +142,13 @@ function TraceExplorer({ detail: data, logs, metrics, step }: TraceExplorerProps
   const [focusId, setFocusId] = useState<string>()
   const focus = plain ? undefined : slicesFor(advanced).find(({ id }) => id === focusId)
 
-  const wide = useMediaQuery('(min-width: 80rem)', true)
+  const panel = useInPanel()
+  const aside = useRef<HTMLElement>(null)
   const [drawerOpen, setDrawerOpen] = useState(false)
   const inspect = (key: string) => {
     setSelectedKey(key)
-    if (!wide) setDrawerOpen(true)
+    // Without room next to the timeline, the details open over it
+    if (!aside.current?.checkVisibility()) setDrawerOpen(true)
   }
 
   const detail = (
@@ -172,7 +174,7 @@ function TraceExplorer({ detail: data, logs, metrics, step }: TraceExplorerProps
         onInspect={inspect}
       />
       <LayerBreakdown layers={trace.layers} active={!plain} focus={focus?.id} onFocus={setFocusId} />
-      <div className="grid items-start gap-6 xl:grid-cols-[minmax(0,1fr)_22rem]">
+      <div className="grid items-start gap-6 @6xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Waterfall
           spans={shown}
           total={total}
@@ -209,27 +211,27 @@ function TraceExplorer({ detail: data, logs, metrics, step }: TraceExplorerProps
           }
         />
         <aside
+          ref={aside}
           aria-label="Details of the selected step"
-          className="sticky top-15 max-h-[calc(100dvh-5rem)] surface-card overflow-y-auto border max-xl:hidden"
+          className="sticky top-15 max-h-[calc(100dvh-5rem)] surface-card overflow-y-auto border @max-6xl:hidden"
         >
           {detail}
         </aside>
       </div>
       {logs && <TraceLogs trace={trace} logs={logs} onShowStep={inspect} />}
       {metrics && <TraceMetrics trace={trace} metrics={metrics} onShowStep={inspect} />}
-      {!wide && (
-        <Drawer open={drawerOpen} onOpenChange={setDrawerOpen} showSwipeHandle>
-          <DrawerContent>
-            <DrawerTitle className="sr-only">Step details</DrawerTitle>
-            <div className="overflow-y-auto">{detail}</div>
-            <div className="border-t p-3">
-              <DrawerClose render={<Button variant="outline" size="lg" className="w-full" />}>
-                Close
-              </DrawerClose>
-            </div>
-          </DrawerContent>
-        </Drawer>
-      )}
+      {/* In a panel it stays inside, so the list next to it can still be used */}
+      <Drawer open={drawerOpen} onOpenChange={setDrawerOpen} modal={!panel} showSwipeHandle>
+        <DrawerContent container={panel}>
+          <DrawerTitle className="sr-only">Step details</DrawerTitle>
+          <div className="overflow-y-auto">{detail}</div>
+          <div className="border-t p-3">
+            <DrawerClose render={<Button variant="outline" size="lg" className="w-full" />}>
+              Close
+            </DrawerClose>
+          </div>
+        </DrawerContent>
+      </Drawer>
     </>
   )
 }

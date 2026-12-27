@@ -5,6 +5,8 @@
 @import "@fontsource-variable/anuphan";
 
 @custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+/* The row that is open in the panel next to its list, see `useRowLink` */
+@custom-variant in-the-panel (&:has(.row-link[aria-current="true"]));
 
 /*
  * The app around the data is black, white and gray. Hues belong to the data, and each one has a single job.
@@ -14,6 +16,10 @@
   color-scheme: light;
   /* Every corner is square. Toasts read this one. */
   --radius: 0;
+  /* How wide a panel with details is, next to the page */
+  --side-panel: 36rem;
+  /* The space between two sections. A panel has less, so more of it shows without scrolling. */
+  --section: 3.5rem;
 
   --background: #fafafa;
   /* Text has three shades: titles and values, sentences, and notes. The eye finds the first without reading the rest. */
@@ -165,7 +171,7 @@
   --text-sm: 0.8125rem;
   --text-xs--line-height: 1.5;
   /* The space between two sections of a page. Inside a section nothing is this far apart, so space alone shows what belongs together. */
-  --spacing-section: 3.5rem;
+  --spacing-section: var(--section);
   --animate-chase: chase 1s linear infinite;
   @keyframes chase {
     from {
@@ -278,6 +284,17 @@
   }
 }
 
+/*
+ * Keeps a list clear of an open panel. Only for lists whose rows keep their height, or the row under the pointer would move.
+ * The column of the page is in the middle of the window, and 40rem is half of it. `--room-right` is what the list
+ * already keeps free at its right.
+ */
+@utility beside-panel {
+  @variant xl {
+    padding-right: max(0px, var(--side-panel) + 40rem - 50vw - var(--room-right, 0px));
+  }
+}
+
 /* A raised surface. Charts inside it have to know, see `--surface`. */
 @utility surface-card {
   --surface: var(--card);
@@ -298,6 +315,13 @@
   transition: background-color 150ms;
   &:has(.row-link):hover {
     background-color: color-mix(in oklab, var(--muted) 60%, transparent);
+  }
+  @variant in-the-panel {
+    &,
+    &:hover {
+      background-color: var(--accent);
+      box-shadow: inset 2px 0 var(--foreground);
+    }
   }
 }
 

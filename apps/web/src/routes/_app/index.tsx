@@ -3,11 +3,11 @@ import { OverviewPage } from '~/features/overview/overview-page'
 import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'
-import { OverviewSearchSchema } from '~/lib/search'
+import { PanelSearchSchema } from '~/lib/search'
 
 export const Route = createFileRoute('/_app/')({
   staticData: { scope: { range: true, service: true } },
-  validateSearch: OverviewSearchSchema,
+  validateSearch: PanelSearchSchema,
   loaderDeps: ({ search }) => scopeOf(search),
   loader: ({ context: { queryClient }, deps, cause }) =>
     awaitOnEnter(

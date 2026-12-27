@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { Overview } from '@vittas/contracts'
 import { frameworkLabel } from '@vittas/semantics'
-import { type ReactNode, useRef, useState } from 'react'
+import { type ReactNode, useState } from 'react'
 import { Ago } from '~/components/ago'
 import { RouteName } from '~/components/badges'
 import { SparkLine } from '~/components/charts/spark'
@@ -10,10 +10,11 @@ import { IssueList } from '~/components/issue-list'
 import { LayerBar, SliceTag } from '~/components/layers'
 import { List, Section, TextLink } from '~/components/page'
 import { Segmented } from '~/components/segmented'
+import { SidePanel } from '~/components/side-panel'
 import { EmptyState, SectionError } from '~/components/states'
 import { RequestStatsRow } from '~/components/stats'
 import { buttonVariants } from '~/components/ui/button'
-import { Sheet, SheetContent, SheetDescription, SheetTitle } from '~/components/ui/sheet'
+import { SheetDescription, SheetTitle } from '~/components/ui/sheet'
 import { Skeleton } from '~/components/ui/skeleton'
 import { DeployIcon, QuietIcon } from '~/icons'
 import { storeLabel } from '~/lib/data-stores'
@@ -45,67 +46,46 @@ type ServicePanelProps = { scope: Scope; service?: string; onClose: () => void }
 /** One service in detail, next to the map. The map stays usable, so another service is one click away. */
 export function ServicePanel({ scope, service, onClose }: ServicePanelProps) {
   const known = useProject().services.find(({ id }) => id === service)
-  // Keeps its content while it slides out
-  const [last, setLast] = useState(known)
-  if (known && known !== last) setLast(known)
   const [tab, setTab] = useState<Tab>('summary')
-  const title = useRef<HTMLHeadingElement>(null)
   return (
-    <Sheet
-      open={known !== undefined}
-      onOpenChange={(open) => !open && onClose()}
-      modal={false}
-      disablePointerDismissal
-    >
-      <SheetContent
-        overlay={false}
-        initialFocus={title}
-        className="gap-0 data-[side=right]:w-full data-[side=right]:sm:max-w-xl"
-      >
-        {last && (
-          <>
-            <div className="flex items-start gap-3 px-5 pt-4 pr-14 pb-3">
-              <ServiceIcon kind={last.kind} />
-              <div className="min-w-0 flex-1">
-                <SheetTitle
-                  ref={title}
-                  tabIndex={-1}
-                  className="truncate text-lg leading-tight font-semibold outline-none"
-                >
-                  {last.id}
-                </SheetTitle>
-                <SheetDescription>{frameworkLabel(last.framework)}</SheetDescription>
-              </div>
-              <Link
-                to="/logs"
-                search={{ service: last.id }}
-                className={buttonVariants({ variant: 'outline', size: 'sm' })}
-              >
-                Logs
-              </Link>
-              <Link
-                to="/requests"
-                search={{ service: last.id }}
-                className={buttonVariants({ variant: 'outline', size: 'sm' })}
-              >
-                Requests
-              </Link>
+    <SidePanel item={known} onClose={onClose}>
+      {(last) => (
+        <>
+          <div className="flex items-start gap-3 px-5 pt-4 pr-14 pb-3">
+            <ServiceIcon kind={last.kind} />
+            <div className="min-w-0 flex-1">
+              <SheetTitle className="truncate text-lg leading-tight font-semibold">{last.id}</SheetTitle>
+              <SheetDescription>{frameworkLabel(last.framework)}</SheetDescription>
             </div>
-            <Segmented
-              label="Show"
-              look="tabs"
-              className="px-2"
-              value={tab}
-              onChange={setTab}
-              options={TABS.map((value) => ({ value, label: LABELS[value] }))}
-            />
-            <div className="flex-1 overflow-y-auto p-5">
-              <Content tab={tab} scope={{ ...scope, service: last.id }} />
-            </div>
-          </>
-        )}
-      </SheetContent>
-    </Sheet>
+            <Link
+              to="/logs"
+              search={{ service: last.id }}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              Logs
+            </Link>
+            <Link
+              to="/requests"
+              search={{ service: last.id }}
+              className={buttonVariants({ variant: 'outline', size: 'sm' })}
+            >
+              Requests
+            </Link>
+          </div>
+          <Segmented
+            label="Show"
+            look="tabs"
+            className="px-2"
+            value={tab}
+            onChange={setTab}
+            options={TABS.map((value) => ({ value, label: LABELS[value] }))}
+          />
+          <div className="flex-1 overflow-y-auto p-5">
+            <Content tab={tab} scope={{ ...scope, service: last.id }} />
+          </div>
+        </>
+      )}
+    </SidePanel>
   )
 }
 

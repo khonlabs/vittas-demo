@@ -1,7 +1,9 @@
-import { createLink } from '@tanstack/react-router'
+import { Dialog } from '@base-ui/react/dialog'
+import { createLink, useLocation, useRouter } from '@tanstack/react-router'
 import { cn } from 'cn'
-import type { ComponentProps, ReactNode } from 'react'
+import type { ComponentProps, MouseEvent, ReactNode } from 'react'
 import { ChevronLeftIcon } from '~/icons'
+import { useInPanel } from '~/lib/in-panel'
 import { useIsShared } from '~/lib/shared-view'
 
 const TextAnchor = ({ className, children, ...props }: ComponentProps<'a'>) => (
@@ -32,10 +34,22 @@ export const ActionLink = createLink((props: ComponentProps<'a'>) =>
   useIsShared() ? null : <TextAnchor {...props} />,
 )
 
-export const BackLink = createLink(({ className, children, ...props }: ComponentProps<'a'>) =>
-  useIsShared() ? null : (
+/** Leads to the list. Coming from the panel of a list, it goes back to that one, with its filters, its rows and the panel. */
+export const BackLink = createLink(({ className, children, ...props }: ComponentProps<'a'>) => {
+  const { history } = useRouter()
+  const fromPanel = useLocation({ select: ({ state }) => state.fromPanel })
+  const back = {
+    onClick: (event: MouseEvent) => {
+      event.preventDefault()
+      history.back()
+    },
+  }
+  const inPanel = useInPanel()
+  if (useIsShared() || inPanel) return null
+  return (
     <a
       {...props}
+      {...(fromPanel && back)}
       className={cn(
         'group/back -ml-1 mb-3 inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground',
         className,
@@ -44,8 +58,26 @@ export const BackLink = createLink(({ className, children, ...props }: Component
       <ChevronLeftIcon className="transition-transform group-hover/back:-translate-x-0.5" />
       {children}
     </a>
-  ),
-)
+  )
+})
+
+/** What a page is about. In a panel it is smaller, and names the panel for screen readers. */
+export function PageTitle({ children }: { children: ReactNode }) {
+  const inPanel = useInPanel()
+  const title = (
+    <h1
+      tabIndex={-1}
+      className={cn(
+        inPanel ? 'text-lg' : 'text-2xl',
+        // After the size, which would bring its own line height
+        'leading-tight font-semibold tracking-tight break-words outline-none',
+      )}
+    >
+      {children}
+    </h1>
+  )
+  return inPanel ? <Dialog.Title render={title} /> : title
+}
 
 type PageHeaderProps = {
   title: ReactNode
@@ -57,16 +89,11 @@ type PageHeaderProps = {
 
 export function PageHeader({ title, note, back, actions }: PageHeaderProps) {
   return (
-    <header className="mb-10">
+    <header className={useInPanel() ? 'mb-section' : 'mb-10'}>
       {back}
       <div className="flex flex-wrap items-start justify-between gap-x-6 gap-y-3">
         <div className="min-w-0">
-          <h1
-            tabIndex={-1}
-            className="text-2xl leading-tight font-semibold tracking-tight break-words outline-none"
-          >
-            {title}
-          </h1>
+          <PageTitle>{title}</PageTitle>
           {note && <div className="mt-2 max-w-[80ch] text-pretty text-muted-foreground">{note}</div>}
         </div>
         {actions && <div className="flex items-center gap-2 max-sm:w-full sm:shrink-0">{actions}</div>}

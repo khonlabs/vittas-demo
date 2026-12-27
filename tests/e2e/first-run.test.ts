@@ -202,6 +202,9 @@ async function callWhenReady({ port }: UserApp, path: string) {
   throw new Error('The test app did not start')
 }
 
+/** What opened next to a list, with the list still there */
+const panel = () => page.getByRole('dialog')
+
 /** The receiver waits for a trace to complete before writing it, so the list of requests stays empty for a few seconds */
 async function openLatestTrace({ name }: UserApp, filter = '') {
   const link = page.getByRole('link', { name: /\/orders\/(:id|{id}|<int:id>)/ }).first()
@@ -211,7 +214,10 @@ async function openLatestTrace({ name }: UserApp, filter = '') {
       () => true,
       () => false,
     )
-    if (found) return link.click()
+    if (!found) continue
+    await page.waitForLoadState('networkidle')
+    await link.click()
+    return panel().getByRole('link', { name: 'Open full page' }).click()
   }
   throw new Error(`No trace from ${name}`)
 }
@@ -278,13 +284,39 @@ test('a failed request shows the error and the line of code', async () => {
   expect(await page.getByRole('complementary').innerText()).toContain('src/index.ts')
 })
 
+test('requests open next to their list, which waits until the panel closes, even after a visit to the full page', async () => {
+  // The shortest range is read again every 10 seconds
+  await page.goto(`${WEB}/requests?list=requests&range=5m&service=${ELYSIA.name}`)
+  await page.waitForLoadState('networkidle')
+  const rows = page.locator('table').getByRole('link', { name: '/orders/:id' })
+  const before = await rows.count()
+  await rows.first().click()
+  await panel().getByRole('heading', { name: 'GET /orders/:id', level: 1 }).waitFor()
+  const first = page.url()
+  await rows.last().click()
+  await page.waitForURL((url) => url.href !== first)
+
+  await callWhenReady(ELYSIA, '/orders/1')
+  await panel().getByRole('link', { name: 'Open full page' }).click()
+  await page.getByRole('button', { name: 'Share' }).waitFor()
+  // Long enough for the trace to be written, and for the list to read it
+  await Bun.sleep(15_000)
+  await page.getByRole('main').getByRole('link', { name: 'Requests' }).click()
+  await panel().waitFor()
+  expect(await rows.count()).toBe(before)
+
+  await page.goBack()
+  await panel().waitFor({ state: 'detached' })
+  await rows.nth(before).waitFor()
+}, 60_000)
+
 test('what the app writes to its log leads to the request, and its memory shows without any setup', async () => {
   await page.goto(`${WEB}/logs`)
   await page.waitForLoadState('networkidle')
-  await page.getByText('Found order 1').click()
+  await page.getByText('Found order 1').first().click()
   await page.getByRole('link', { name: 'Open the request that wrote this' }).click()
-  await page.getByRole('heading', { name: 'GET /orders/:id', level: 1 }).waitFor()
-  await page.getByRole('list', { name: 'Logs of this request' }).getByText('Found order 1').waitFor()
+  await panel().getByRole('heading', { name: 'GET /orders/:id', level: 1 }).waitFor()
+  await panel().getByRole('list', { name: 'Logs of this request' }).getByText('Found order 1').waitFor()
 
   await page.goto(`${WEB}/metrics`)
   // Metrics are sent every 30 seconds, and the page updates on its own
@@ -397,7 +429,7 @@ test('AI on the same machine explains an error, every claim opens its evidence, 
   expect(await page.getByText('redis-cache').count()).toBe(0)
 
   await page.getByRole('button', { name: 'Evidence: TypeError' }).first().click()
-  await page.getByRole('dialog').getByText('src/index.ts').waitFor()
+  await panel().last().getByText('src/index.ts').first().waitFor()
   await page.keyboard.press('Escape')
 })
 
@@ -405,6 +437,7 @@ test('a public link shows one error to someone without an account, until it is d
   await page.goto(`${WEB}/issues`)
   await page.waitForLoadState('networkidle')
   await page.getByRole('link', { name: 'TypeError' }).click()
+  await panel().getByRole('link', { name: 'Open full page' }).click()
   await page.getByRole('button', { name: 'Share' }).click()
   await page.getByRole('menuitem', { name: 'Create a public link' }).click()
   const dialog = page.getByRole('dialog')

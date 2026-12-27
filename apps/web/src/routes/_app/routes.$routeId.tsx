@@ -3,11 +3,11 @@ import { RoutePage } from '~/features/traffic/route-page'
 import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'
-import { MeasureSearchSchema } from '~/lib/search'
+import { MeasureSearchSchema, RequestPanelSearchSchema } from '~/lib/search'
 
 export const Route = createFileRoute('/_app/routes/$routeId')({
   staticData: { scope: { range: true } },
-  validateSearch: MeasureSearchSchema,
+  validateSearch: MeasureSearchSchema.extend(RequestPanelSearchSchema.shape),
   loaderDeps: ({ search }) => ({ ...scopeOf(search), service: 'all' }),
   loader: async ({ context: { queryClient }, params: { routeId }, deps, cause }) => {
     const projects = await queryClient.ensureQueryData(queries.projects())

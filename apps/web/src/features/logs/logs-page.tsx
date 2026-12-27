@@ -9,11 +9,13 @@ import { PageHeader, TextLink } from '~/components/page'
 import { Pages } from '~/components/pages'
 import { SearchInput } from '~/components/search-input'
 import { Segmented } from '~/components/segmented'
+import { PausedNote, useRowLink } from '~/components/side-panel'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Button } from '~/components/ui/button'
+import { RequestsInPanel } from '~/features/trace/requests-in-panel'
 import { CloseIcon, LogsIcon, NoMatchIcon } from '~/icons'
 import { count, dateTimeSec, span } from '~/lib/format'
-import { queries } from '~/lib/queries'
+import { heldWhile, queries } from '~/lib/queries'
 import { useCanEdit, useProject, useScope } from '~/lib/scope'
 import type { LogsSearch } from '~/lib/search'
 
@@ -36,10 +38,13 @@ const LEVELS: { value: LogLevel | 'all'; label: string }[] = [
 const when = ({ ts }: Log) => dateTimeSec(ts)
 
 /** From a line to the rest of what is known about its request. */
-const Links = ({ traceId, spanId, requestError }: Page['items'][number]) =>
-  traceId && (
+function Links({ traceId, spanId, requestError }: Page['items'][number]) {
+  const rowLink = useRowLink()
+  if (!traceId) return null
+  const step = spanId ?? undefined
+  return (
     <p className="flex flex-wrap gap-x-6 gap-y-2">
-      <TextLink to="/traces/$traceId" params={{ traceId }} search={{ step: spanId ?? undefined }}>
+      <TextLink to="/traces/$traceId" params={{ traceId }} search={{ step }} {...rowLink(traceId, step)}>
         Open the request that wrote this
       </TextLink>
       {requestError && (
@@ -49,6 +54,7 @@ const Links = ({ traceId, spanId, requestError }: Page['items'][number]) =>
       )}
     </p>
   )
+}
 
 export function LogsPage() {
   const scope = useScope()
@@ -56,7 +62,7 @@ export function LogsPage() {
   const { services } = useProject()
   const search = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
-  const { data, isPlaceholderData } = useQuery(queries.logs(scope, search))
+  const { data, isPlaceholderData } = useQuery({ ...queries.logs(scope, search), ...heldWhile(search.open) })
   const volume = useQuery(queries.logVolume(scope, search))
   if (!data || !volume.data) return <PageSkeleton />
 
@@ -71,7 +77,7 @@ export function LogsPage() {
   const selected = from !== undefined && to !== undefined ? { from, to } : undefined
   const clear = { q: undefined, level: undefined, from: undefined, to: undefined }
   return (
-    <>
+    <RequestsInPanel>
       <PageHeader title="Logs" note="What your apps wrote, the newest first." />
       <div>
         <p className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
@@ -132,7 +138,7 @@ export function LogsPage() {
             label="Logs"
             when={when}
             hideService={services.length === 1 || scope.service !== 'all'}
-            actions={Links}
+            actions={(log) => <Links {...log} />}
           />
         </Stale>
       ) : q || level || selected ? (
@@ -157,6 +163,7 @@ export function LogsPage() {
         </EmptyState>
       )}
       <Pages {...data} onChange={(page) => update({ from, to, page })} />
-    </>
+      <PausedNote />
+    </RequestsInPanel>
   )
 }

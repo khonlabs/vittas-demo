@@ -80,6 +80,10 @@ export const SignOutIcon = draw({
 export const OpenOutsideIcon = draw({
   line: 'M6.5 2.75H1.75v11.5h11.5V9.5M9.5 1.75h4.75V6.5M14 2L7.25 8.75',
 })
+/** Makes a small view of something the whole page. */
+export const ExpandIcon = draw({
+  line: 'M9.5 1.75h4.75V6.5M14 2L9.25 6.75M6.5 14.25H1.75V9.5M2 14l4.75-4.75',
+})
 export const PlayIcon = draw({ solid: 'M3.5 1.5L14 8 3.5 14.5z' })
 export const PauseIcon = draw({ solid: 'M3 2h3.5v12H3zM9.5 2H13v12H9.5z' })
 /** Shows all of it again after zooming in. */

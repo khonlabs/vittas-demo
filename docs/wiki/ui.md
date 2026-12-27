@@ -62,7 +62,28 @@ What a change reaches decides where its setting lives. An area never shows the s
 
 - The page of an issue and that of an error are the same story: the likely cause, where it broke, what led to it and examples. `features/issues/story.tsx` has its parts, and the facts are in a column at the side
 - The service map goes from the caller to the service it calls, and the strip below a card names its data stores. `map-layout.ts` places the cards, so nobody arranges them by hand. Every caller has its own place to turn, so its lines never lie on top of those of another caller. Small screens show the same cards as a list
-- Opening a service on the map shows a panel on the right and puts `open` in the URL, so the panel can be shared and the Back button closes it. The map stays usable next to it
+- Rows of the lists open in a panel at the right, see [The panel](#the-panel)
+
+## The panel
+
+A click on a row shows everything about it in a panel at the right, next to the list. People compare requests by going from one to the next, and a page of its own made them lose their place each time, because a live list had moved on when they came back.
+
+| Opens in the panel | Leads to its page |
+| --- | --- |
+| A request, on Requests and on the pages of a route, an error, a metric, and logs | A route and a metric. They are places with charts and lists of their own, not something to look at in passing |
+| An error or another issue, on Issues | An issue on the overview, which has only a few |
+| A deploy, on Deploys | Everything inside a panel. A panel never opens another one |
+| A service, on the map of the overview | |
+
+- **Open full page** at the top shows the same as a page. A click for a new tab on the row does so too, because the link of a row always has the address of the page
+- The list stands still while the panel is open, also after a visit to the full page. `heldWhile(open)` in `lib/queries.ts` does that, and `PausedNote` says so. What people change themselves, such as resolving an issue, still shows
+- The way back from the full page goes to the list as it was, with its filters, its rows, its scroll position and the panel. `BackLink` knows from the state `fromPanel` that it can
+- The panel is `open` in the URL, and the step of a request is `step`, so what someone sees can be shared. However many rows were opened, the Back button closes the panel. So does Escape, and the focus returns to the row
+- The page next to it stays usable. The open row is lit through `aria-current`, and a row must never move when the panel opens or closes, or the next click lands on another one. So a list gets out of the way with `beside-panel`, which only works for rows that keep their height. Text that would wrap is cut to one line there
+- A page and its panel show the same component, such as `RequestDetails`. It is laid out by its own width, with container queries (`@container`, `@4xl:`), not by that of the window. `useInPanel()` tells the few parts that differ: the title is smaller, and the way back and Share are left out
+- What opens inside the panel stays inside it, such as the details of a step
+
+To give another list a panel, extend the search of its route with `PanelSearchSchema`, wrap the page in `ListWithPanel`, spread `useRowLink()` on the link of each row, and add `heldWhile(open)` to the query.
 
 ## Requests
 
@@ -70,6 +91,7 @@ Every number, chart and list on the page is about the same requests. They all st
 
 - The four numbers choose what the chart shows: requests, failure rate, response time or data transfer. `MEASURES` in `lib/measures.ts` describes them
 - Picking a part of the chart lists the requests in it. A click on a route opens its page, which has the same four numbers
+- The status filter goes from good to bad: All, OK, Failed. 4xx is last, because it is the mistake of the caller and few people need it
 - "Between services" has the routes that only other services call. The numbers above count a request once, where it enters the system, so these are not in them. Selecting a service counts every call to it, and then they are in the first list
 - Advanced can compare by route, service, version, status, method, environment or framework, for questions such as which version made one route slower. `DimensionSchema` has them, and each one is also a filter with the same name, so a click on a row leaves only that group. To add one, add it there. The types name the places that are missing, and `RequestFilterSchema` needs it too
 - The chart of a comparison draws the five highest, because more colors can't be told apart. The table has up to 100 groups and says how many are left out
@@ -155,7 +177,7 @@ Few steps that are clearly different, so the space alone shows what belongs toge
 | A heading and its content, the edge of a panel and what is in it | 16 px |
 | Columns, parts of one section | 24 to 32 px |
 | The page header and the content | 40 px |
-| Sections of a page | 56 px: `space-y-section`, `mt-section` or `gap-y-section` |
+| Sections of a page | 56 px, and 32 px in a panel: `space-y-section`, `mt-section` or `gap-y-section` |
 
 Sentences are at most 80 characters wide (`max-w-[80ch]`), because lines of a monospaced font get long quickly. `PageHeader` and `Section` in `components/page.tsx` have these spaces already.
 

@@ -12,6 +12,7 @@ import {
 import { useCopy } from '~/hooks/use-copy'
 import { useCopyLink } from '~/hooks/use-copy-link'
 import { CopyIcon, type Icon, LinkIcon, OpenOutsideIcon, ShareIcon } from '~/icons'
+import { useInPanel } from '~/lib/in-panel'
 import { useCanEdit } from '~/lib/scope'
 import { PublicLinkDialog } from './public-link-dialog'
 
@@ -21,13 +22,15 @@ type ShareMenuProps = {
   toMarkdown: (url: string) => string
 }
 
-/** Every way to show this page to someone else. */
+/** Every way to show this page to someone else. A panel has none, but its full page does. */
 export function ShareMenu({ page, toMarkdown }: ShareMenuProps) {
   const router = useRouter()
   const canEdit = useCanEdit()
   const { copyLink } = useCopyLink()
   const { copy } = useCopy()
   const [publishing, setPublishing] = useState(false)
+  // The address there is the one of the list
+  if (useInPanel()) return null
 
   const copyMarkdown = async () => {
     const url = new URL(router.state.location.href, window.location.origin).href

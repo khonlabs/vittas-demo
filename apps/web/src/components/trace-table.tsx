@@ -3,6 +3,7 @@ import type { TraceSummary } from '@vittas/contracts'
 import { RouteName, StatusCode, statusLabel } from '~/components/badges'
 import { createAppColumnHelper, DataTable, type sortingInUrl, useAppTable } from '~/components/data-table'
 import { LayerBar, MostTime } from '~/components/layers'
+import { useRowLink } from '~/components/side-panel'
 import { dateTimeSec, ms } from '~/lib/format'
 import { useView } from '~/lib/view'
 
@@ -12,17 +13,23 @@ const when = (t: TraceSummary) => dateTimeSec(t.ts)
 const status = column.display({
   id: 'status',
   header: 'Status',
-  cell: ({ row: { original: t } }) => (
+  cell: ({ row: { original } }) => <RequestLink trace={original} />,
+})
+
+function RequestLink({ trace: t }: { trace: TraceSummary }) {
+  const rowLink = useRowLink()
+  return (
     <Link
       to="/traces/$traceId"
       params={{ traceId: t.id }}
       aria-label={`${t.method} ${t.path}, status ${statusLabel(t)}, took ${ms(t.duration)}, ${when(t)}`}
       className="row-link"
+      {...rowLink(t.id)}
     >
       <StatusCode {...t} />
     </Link>
-  ),
-})
+  )
+}
 
 const route = column.display({
   id: 'route',
@@ -45,24 +52,26 @@ const time = (className?: string) =>
     cell: ({ row: { original: t } }) => <span className="text-xs text-muted-foreground">{when(t)}</span>,
   })
 
-const layers = column.display({
-  id: 'layers',
-  header: 'Time by layer',
-  meta: { className: 'min-w-56 pl-6 max-md:hidden' },
-  cell: ({ row: { original: t } }) => (
-    // Above the row's click area, so the times can be hovered
-    <div className="relative">
-      <LayerBar layers={t.layers} />
-    </div>
-  ),
-})
+const layers = (className: string) =>
+  column.display({
+    id: 'layers',
+    header: 'Time by layer',
+    meta: { className: `min-w-56 pl-6 ${className}` },
+    cell: ({ row: { original: t } }) => (
+      // Above the row's click area, so the times can be hovered
+      <div className="relative">
+        <LayerBar layers={t.layers} />
+      </div>
+    ),
+  })
 
-const mostTime = column.display({
-  id: 'mostTime',
-  header: 'Most time in',
-  meta: { className: 'pl-6 max-md:hidden' },
-  cell: ({ row: { original: t } }) => <MostTime layers={t.layers} />,
-})
+const mostTime = (className: string) =>
+  column.display({
+    id: 'mostTime',
+    header: 'Most time in',
+    meta: { className: `pl-6 ${className}` },
+    cell: ({ row: { original: t } }) => <MostTime layers={t.layers} />,
+  })
 
 const duration = column.accessor('duration', {
   header: 'Duration',
@@ -70,14 +79,14 @@ const duration = column.accessor('duration', {
   cell: (cell) => <span className="font-medium">{ms(cell.getValue())}</span>,
 })
 
-/** On a phone the time moves below the route, so the path has room. */
+/** On a phone the time moves below the route, so the path has room. Next to a panel, where the time went makes room. */
 const COLUMNS = {
-  normal: column.columns([status, route, time('max-sm:hidden'), mostTime, duration]),
-  advanced: column.columns([status, route, time('max-sm:hidden'), layers, duration]),
+  normal: column.columns([status, route, time('max-sm:hidden'), mostTime('@max-2xl:hidden'), duration]),
+  advanced: column.columns([status, route, time('max-sm:hidden'), layers('@max-2xl:hidden'), duration]),
 }
 const COLUMNS_OF_ONE_ROUTE = {
-  normal: column.columns([status, time(), mostTime, duration]),
-  advanced: column.columns([status, time(), layers, duration]),
+  normal: column.columns([status, time(), mostTime('@max-lg:hidden'), duration]),
+  advanced: column.columns([status, time(), layers('@max-lg:hidden'), duration]),
 }
 
 type TraceTableProps = {
@@ -89,7 +98,7 @@ type TraceTableProps = {
   sorting?: ReturnType<typeof sortingInUrl>
 }
 
-/** Requests in a table, with where their time went. Click a row to open its trace. */
+/** Requests in a table, with where their time went. Click a row to open it. */
 export function TraceTable({ label, traces, hideRoute, sorting }: TraceTableProps) {
   const { view } = useView()
   const table = useAppTable({
@@ -102,5 +111,9 @@ export function TraceTable({ label, traces, hideRoute, sorting }: TraceTableProp
     state: { sorting: sorting?.sorting ?? [] },
     onSortingChange: sorting?.onSortingChange,
   })
-  return <DataTable table={table} label={label} />
+  return (
+    <div className="@container">
+      <DataTable table={table} label={label} />
+    </div>
+  )
 }

@@ -144,7 +144,7 @@ function Explained({ content, evidence, model, createdAt }: IssueExplanation) {
         <Prose text={summary.text} />
         <Citations ids={summary.evidence} evidence={evidence} />
       </p>
-      <div className="mt-6 grid gap-x-10 gap-y-6 lg:grid-cols-2">
+      <div className="mt-6 grid gap-x-10 gap-y-6 @4xl:grid-cols-2">
         <Part title="Why it happens">{list(claims)}</Part>
         <div className="space-y-6">
           {nextSteps.length > 0 && <Part title="What to do next">{list(nextSteps)}</Part>}

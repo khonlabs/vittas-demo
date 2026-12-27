@@ -49,8 +49,8 @@ export function Filters({ search, onChange }: FiltersProps) {
         options={[
           { value: 'all', label: 'All' },
           { value: 'ok', label: 'OK' },
-          { value: '4xx', label: '4xx' },
           { value: 'error', label: 'Failed' },
+          { value: '4xx', label: '4xx' },
         ]}
       />
       {PICKED.map((dimension) => {

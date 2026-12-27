@@ -1,7 +1,11 @@
 export const pageHeading = () => document.querySelector<HTMLElement>('#main h1')
 
 /** Gives focus a place when the clicked button disappears or the page changes. Otherwise keyboard users start Tab over. */
-export const focusHeading = () => pageHeading()?.focus({ preventScroll: true })
+export function focusHeading(button?: HTMLElement) {
+  const panel = button?.closest('[role="dialog"]')
+  const heading = panel ? panel.querySelector<HTMLElement>('h1') : pageHeading()
+  heading?.focus({ preventScroll: true })
+}
 
 /** A row that changed status leaves the list, so focus moves to its neighbor. */
 export function focusNeighbour(button: HTMLElement) {

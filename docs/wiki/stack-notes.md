@@ -273,6 +273,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 - `navigator.clipboard` only exists over HTTPS and on `localhost`, so people who open the app by IP don't have it. Every copy button uses `useCopy`, which has a fallback
 - `scroll-initial-target` opens a row of tabs that scrolls with the current one in view. Chromium ignores the `scroll-margin` of that tab, so the space next to it comes from `scroll-padding` on the row
+- An element with `contain: layout` holds what is `position: fixed` in it. That is how the details of a step stay inside the panel of a request, although a drawer is made for the whole window
+- `cn` drops a `leading-*` that comes before a `text-*` size, because the size brings its own line height. Write the size first
 
 ## Docker
 

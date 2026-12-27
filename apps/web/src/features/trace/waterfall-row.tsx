@@ -94,8 +94,8 @@ export function WaterfallRow(props: WaterfallRowProps) {
         )}
         {threw && <IssueIcon className="ml-1.5 text-critical-ink" />}
         <span className="ml-auto shrink-0 px-2 text-xs text-muted-foreground max-sm:hidden">
-          {/* The icon already tells the layer, so a step that enters a service has room for its own name */}
-          {service || (!plain && slice.label)}
+          {/* The icon already tells the layer, so a step that enters a service has room for its own name, and so do all in a panel */}
+          {service || (!plain && <span className="@max-2xl:hidden">{slice.label}</span>)}
         </span>
       </div>
       <div className="relative overflow-hidden max-sm:col-span-2 max-sm:row-start-2 max-sm:mx-2 max-sm:mb-1.5 max-sm:h-3.5">

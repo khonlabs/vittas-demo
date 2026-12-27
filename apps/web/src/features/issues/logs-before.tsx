@@ -2,10 +2,12 @@ import type { ErrorDetail } from '@vittas/contracts'
 import { around } from '@vittas/core/time-range'
 import { LogList } from '~/components/log-list'
 import { ActionLink, Section } from '~/components/page'
+import { useRowLink } from '~/components/side-panel'
 import { ms } from '~/lib/format'
 
 /** What the app wrote until the latest time it happened, so people see how it got there. Many apps write nothing. */
 export function LogsBefore({ group, logsBefore: logs, traces }: ErrorDetail) {
+  const rowLink = useRowLink()
   if (logs.length === 0) return null
   const inRequest = group.routeId !== ''
   return (
@@ -19,7 +21,7 @@ export function LogsBefore({ group, logsBefore: logs, traces }: ErrorDetail) {
       actions={
         inRequest ? (
           traces[0] && (
-            <ActionLink to="/traces/$traceId" params={{ traceId: traces[0].id }}>
+            <ActionLink to="/traces/$traceId" params={{ traceId: traces[0].id }} {...rowLink(traces[0].id)}>
               Open this request
             </ActionLink>
           )

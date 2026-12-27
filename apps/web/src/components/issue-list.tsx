@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { Ago } from '~/components/ago'
 import { SparkBars } from '~/components/charts/spark'
 import { List, TextLink } from '~/components/page'
+import { useRowLink, useRowsOfPanel } from '~/components/side-panel'
 import { StatusToggle } from '~/components/status-actions'
 import { useIssueStatus } from '~/hooks/use-issue-status'
 import { count, dateTime } from '~/lib/format'
@@ -17,7 +18,7 @@ import { useAdvanced } from '~/lib/view'
 
 /** Issues, each with what is known about it at a glance. Click a row to read its whole story. */
 export const IssueList = ({ issues }: { issues: Issue[] }) => (
-  <List>
+  <List className="@container">
     {issues.map((issue) => (
       <li key={issue.id} className="list-row flex items-start gap-3">
         <Row issue={issue} />
@@ -50,10 +51,10 @@ const groupsOf = (issues: Issue[]): Group[] =>
     .sort((a, b) => (b.deploy?.ts ?? 0) - (a.deploy?.ts ?? 0))
 
 const GroupHeading = ({ deploy }: { deploy: Deploy | null }) => (
-  <h3 className="mb-2 flex flex-wrap items-baseline gap-x-3 text-xs">
+  <h3 className="mb-2 flex flex-wrap items-baseline gap-x-3 text-xs xl:flex-nowrap">
     {deploy ? (
       <>
-        <span className="text-muted-foreground">
+        <span className="shrink-0 text-muted-foreground">
           Started after{' '}
           <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
             {deploy.service} {deploy.version}
@@ -76,18 +77,23 @@ function Row({ issue }: { issue: Issue }) {
   const cause = causeOf(issue, useAdvanced())
   const { label, Icon } = KINDS[issue.kind]
   const { impact, trend } = useImpact(issue)
+  // Next to a panel the list gets narrower, and no row may move because of it
+  const oneLine = useRowsOfPanel() !== null
   return (
     <>
       <Icon className={cn('mt-0.5 size-4 shrink-0', issueColor(issue))} />
       <div className="min-w-0 flex-1">
-        <IssueLink issue={issue} className="line-clamp-3 font-medium break-words" />
+        <IssueLink
+          issue={issue}
+          className={cn('line-clamp-3 font-medium break-words', oneLine && 'xl:line-clamp-1')}
+        />
         {cause && <p className="truncate text-xs">{cause}</p>}
         {impact && (
           <p className="text-xs text-muted-foreground md:hidden">
             <span className="font-medium text-foreground">{impact.value}</span> {impact.note}
           </p>
         )}
-        <p className="text-xs text-muted-foreground">
+        <p className={cn('text-xs text-muted-foreground', oneLine && 'xl:truncate')}>
           {label} in {issue.service}, last seen <Ago ts={issue.lastSeen} />
           {issue.reopenedAt && issue.status === 'open' && (
             <span className="font-medium">, came back after it was resolved</span>
@@ -95,7 +101,7 @@ function Row({ issue }: { issue: Issue }) {
         </p>
       </div>
       {trend && (
-        <div className="shrink-0 max-lg:hidden">
+        <div className="shrink-0 @max-4xl:hidden">
           <SparkBars values={trend} label="Count per hour over the last 24 hours" />
         </div>
       )}
@@ -118,13 +124,14 @@ function Row({ issue }: { issue: Issue }) {
 
 /** Errors have an address of their own, which is known before the worker makes an issue of them. */
 function IssueLink({ issue, className }: { issue: Issue; className?: string }) {
-  const style = cn('row-link', className)
+  const rowLink = useRowLink()
+  const props = { className: cn('row-link', className), ...rowLink(issue.id) }
   return issue.kind === 'error' ? (
-    <Link to="/errors/$fingerprint" params={{ fingerprint: issue.fingerprint }} className={style}>
+    <Link to="/errors/$fingerprint" params={{ fingerprint: issue.fingerprint }} {...props}>
       {issue.title}
     </Link>
   ) : (
-    <Link to="/issues/$issueId" params={{ issueId: issue.id }} className={style}>
+    <Link to="/issues/$issueId" params={{ issueId: issue.id }} {...props}>
       {issue.title}
     </Link>
   )

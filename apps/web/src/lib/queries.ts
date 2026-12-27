@@ -17,6 +17,7 @@ import {
   type Scope,
 } from '~/lib/search'
 import { api, type Breakdown } from './api'
+import { HOUR } from './duration'
 
 /** Keeps showing the current data when a filter changes, but never data from another project or organization */
 const keepWithin = (owner: string) => ({
@@ -29,6 +30,15 @@ const filterOf = (search: RequestFilter) => RequestFilterSchema.parse(search)
 
 /** Data of a live range is read again while its page is open. A fixed range always shows the same period. */
 export const keepUp = (range: Range) => ({ refetchInterval: refreshMs(range) })
+
+/**
+ * For a list with one of its rows open in the panel. The rows stay where they are, also after a visit to the full page,
+ * until the panel closes. Changes that people make themselves still show.
+ */
+export const heldWhile = (open: string | undefined) =>
+  open === undefined
+    ? {}
+    : { refetchInterval: false as const, staleTime: Number.POSITIVE_INFINITY, gcTime: HOUR }
 
 /** Same interval as the worker evaluates rules */
 const ALERTS_REFRESH_MS = 30_000

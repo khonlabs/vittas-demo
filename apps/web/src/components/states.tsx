@@ -108,6 +108,17 @@ export function SectionError({ query }: { query: Pick<UseQueryResult, 'error' | 
   )
 }
 
+type LoadedProps<T> = {
+  query: Pick<UseQueryResult<T>, 'data' | 'error' | 'refetch' | 'isFetching'>
+  children: (data: T) => ReactNode
+}
+
+/** A part that waits for its own data. Its query needs `throwOnError: false`, so the page around it stays when that fails. */
+export function Loaded<T>({ query, children }: LoadedProps<T>) {
+  if (query.data !== undefined) return children(query.data)
+  return query.error ? <SectionError query={query} /> : <PageSkeleton />
+}
+
 /** Page outline while waiting for data. Appears after a short delay so fast data does not flicker. */
 export function PageSkeleton() {
   return (

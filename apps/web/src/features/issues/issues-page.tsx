@@ -7,6 +7,7 @@ import {
   type IssueStatus,
   IssueStatusSchema,
 } from '@vittas/contracts'
+import { cn } from 'cn'
 import { IssueGroups } from '~/components/issue-list'
 import { PageHeader } from '~/components/page'
 import { SearchInput } from '~/components/search-input'
@@ -18,9 +19,10 @@ import { NoMatchIcon } from '~/icons'
 import { count } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
 import { STATUS_ICON, STATUS_LABEL } from '~/lib/issue-status'
-import { queries } from '~/lib/queries'
+import { heldWhile, queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import type { IssuesSearch } from '~/lib/search'
+import { IssuesInPanel } from './issues-in-panel'
 
 const pageRoute = getRouteApi('/_app/issues/')
 
@@ -46,7 +48,10 @@ export function IssuesPage() {
   const { project, service } = useScope()
   const search = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
-  const { data, isPlaceholderData } = useQuery(queries.issues(project, service))
+  const { data, isPlaceholderData } = useQuery({
+    ...queries.issues(project, service),
+    ...heldWhile(search.open),
+  })
   if (!data) return <PageSkeleton />
 
   const { status = 'open', kind, q } = search
@@ -58,7 +63,7 @@ export function IssuesPage() {
   const shown = found[status] ?? []
   const filtered = kind !== undefined || Boolean(q?.trim())
   return (
-    <>
+    <IssuesInPanel>
       <PageHeader
         title={open.length ? count(open.length, 'open issue') : EMPTY.open.title}
         note={fromDeploy > 0 && `${fromDeploy} of them started after a deploy.`}
@@ -90,7 +95,7 @@ export function IssuesPage() {
           ),
         }))}
       />
-      <Stale active={isPlaceholderData} className="mt-6">
+      <Stale active={isPlaceholderData} className={cn('mt-6', search.open && 'beside-panel')}>
         {shown.length > 0 ? (
           <>
             <h2 className="sr-only">{STATUS_LABEL[status]} issues</h2>
@@ -112,7 +117,7 @@ export function IssuesPage() {
           </EmptyState>
         )}
       </Stale>
-    </>
+    </IssuesInPanel>
   )
 }
 
