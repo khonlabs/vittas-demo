@@ -217,7 +217,9 @@ async function openLatestTrace({ name }: UserApp, filter = '') {
     if (!found) continue
     await page.waitForLoadState('networkidle')
     await link.click()
-    return panel().getByRole('link', { name: 'Open full page' }).click()
+    await panel().getByRole('link', { name: 'Open full page' }).click()
+    // The panel has the same steps without the names of their layers, and stays until the full page is ready
+    return panel().waitFor({ state: 'detached' })
   }
   throw new Error(`No trace from ${name}`)
 }
