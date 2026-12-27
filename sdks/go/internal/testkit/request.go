@@ -2,6 +2,7 @@ package testkit
 
 import (
 	"crypto/rand"
+	"fmt"
 	"io"
 	"net/http"
 	"strings"
@@ -51,6 +52,22 @@ func (c *Collector) Send(t *testing.T, method, address, body string, headers ...
 	}
 	answer.Trace = c.Trace(t, id)
 	return answer
+}
+
+// AnswerOf gives all of an answer as text, to compare an app with the same one without the SDK.
+func AnswerOf(address, method, path, body string) string {
+	request, err := http.NewRequest(method, address+path, strings.NewReader(body))
+	must(err)
+	request.Header.Set("Content-Type", "application/json")
+	request.Header.Set("Authorization", "admin")
+	response, err := http.DefaultTransport.RoundTrip(request)
+	if err != nil {
+		return "no answer"
+	}
+	defer response.Body.Close()
+	text, _ := io.ReadAll(response.Body)
+	response.Header.Del("Date")
+	return fmt.Sprintln(response.StatusCode, response.Header, string(text))
 }
 
 // Equal compares, and shows both when they differ.

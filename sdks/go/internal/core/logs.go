@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
+	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log"
-	"go.opentelemetry.io/otel/log/global"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	"go.opentelemetry.io/otel/trace"
 
@@ -65,7 +65,7 @@ func (l logLine) send(ctx context.Context) {
 	if l.err != nil {
 		record.AddAttributes((&failure{err: l.err, stack: callers()}).describe()...)
 	}
-	global.GetLoggerProvider().Logger(l.logger).Emit(ctx, record)
+	otel.GetLoggerProvider().Logger(l.logger).Emit(ctx, record)
 }
 
 // Every line passes here, also those of loggers that send to OpenTelemetry themselves

@@ -21,7 +21,7 @@ func Meter() metric.Meter { return otel.Meter(Scope, metric.WithInstrumentationV
 func Counter(name string, options ...metric.Float64CounterOption) metric.Float64Counter {
 	counter, err := Meter().Float64Counter(name, options...)
 	if err != nil {
-		warn("Cannot make the counter %s: %v", name, err)
+		Warn("Cannot make the counter %s: %v", name, err)
 		return noop.Float64Counter{}
 	}
 	return counter
@@ -31,7 +31,7 @@ func Counter(name string, options ...metric.Float64CounterOption) metric.Float64
 func Histogram(name string, options ...metric.Float64HistogramOption) metric.Float64Histogram {
 	histogram, err := Meter().Float64Histogram(name, options...)
 	if err != nil {
-		warn("Cannot make the histogram %s: %v", name, err)
+		Warn("Cannot make the histogram %s: %v", name, err)
 		return noop.Float64Histogram{}
 	}
 	return histogram
@@ -45,7 +45,7 @@ func Gauge(name string, read func() float64, options ...metric.Float64Observable
 		return nil
 	}))
 	if _, err := Meter().Float64ObservableGauge(name, options...); err != nil {
-		warn("Cannot make the gauge %s: %v", name, err)
+		Warn("Cannot make the gauge %s: %v", name, err)
 	}
 }
 

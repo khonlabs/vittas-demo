@@ -55,7 +55,7 @@ var (
 	_ driver.StmtExecContext    = (*tracedStmt)(nil)
 	_ driver.StmtQueryContext   = (*tracedStmt)(nil)
 	_ driver.NamedValueChecker  = (*tracedStmt)(nil)
-	_ driver.ColumnConverter    = (*tracedStmt)(nil)
+	_ driver.ColumnConverter    = (*tracedStmt)(nil) //nolint:staticcheck // Old drivers still have it
 )
 
 // Unwrap gives the connection of the driver, for code that needs it inside of `sql.Conn.Raw`.

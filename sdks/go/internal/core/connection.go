@@ -71,7 +71,7 @@ func (c *connection) report(signal signal, err error, status int) {
 		problem := c.explain(signal, status)
 		c.problems[signal] = problem
 		if !wasFailing {
-			warn("%s", problem.message)
+			Warn("%s", problem.message)
 		}
 		return
 	}
@@ -81,7 +81,7 @@ func (c *connection) report(signal signal, err error, status int) {
 		}
 	}
 	if wasFailing && len(c.problems) == 0 {
-		warn("Sending data works again")
+		Warn("Sending data works again")
 	}
 }
 

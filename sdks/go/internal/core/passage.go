@@ -18,8 +18,8 @@ type Passage struct {
 	// The rest belongs to the lock of the request
 	step  *Step
 	state state
-	// An error of the functions behind this one, which passes through it on the way out
-	passing error
+	// What went wrong in the functions behind this one, which passes through it on the way out
+	passing *failure
 }
 
 type state int
@@ -32,23 +32,21 @@ const (
 
 // Enter starts a function of the chain. It becomes a sibling of the function that called it, not a child.
 // The context stays the same, unless something else has put a span into it.
-func Enter(ctx context.Context, options StepOptions) (_ context.Context, passage *Passage) {
-	defer safely()
-	request, _ := ctx.Value(requestKey{}).(*HTTPRequest)
-	if request == nil {
+func (r *HTTPRequest) Enter(ctx context.Context, options StepOptions) (_ context.Context, passage *Passage) {
+	if r == nil {
 		return ctx, nil
 	}
+	defer safely()
 	around := currentSpan(ctx)
 	span, isStep := around.(stepSpan)
-	isMoved := isStep && span.step == request.now()
-	if isStep {
-		around = stepSpan{step: request.step}
+	isMoved := isStep && span.step == r.now()
+	if isStep || around == nil {
+		around = stepSpan{step: r.step}
 	}
-	step := newStep(ctx, request.step.runtime, options, request.step, around)
-	passage = &Passage{request: request, options: options, step: step}
-	request.enter(passage)
+	passage = &Passage{request: r, options: options, step: newStep(ctx, r.step.runtime, options, r.step, around)}
+	r.enter(passage)
 	if !isMoved {
-		ctx = step.within(ctx)
+		ctx = passage.step.within(ctx)
 	}
 	return ctx, passage
 }
@@ -101,12 +99,9 @@ func (p *Passage) Leave(err error, answered bool) {
 func (p *Passage) end(problem *failure, answered bool) {
 	p.request.mutex.Lock()
 	defer p.request.mutex.Unlock()
-	var passing error
-	if problem != nil {
-		passing = problem.err
-		if p.passing != nil && isSame(passing, p.passing) {
-			problem = nil
-		}
+	passing := problem
+	if p.passing.isBehind(problem) {
+		problem = nil
 	}
 	// Who answered the request is worth knowing, however fast it was
 	if p.state == beforeNext && answered {
@@ -126,6 +121,15 @@ func (p *Passage) end(problem *failure, answered bool) {
 		p.outer.passing = passing
 		p.outer.goOn()
 	}
+}
+
+// Says whether an error that a function returned is this one, which it got from a function behind it
+func (f *failure) isBehind(returned *failure) bool {
+	if f == nil || returned == nil {
+		return false
+	}
+	// A function that caught a panic often makes an error of its own from it
+	return f.panicked && !returned.panicked || isSame(returned.err, f.err)
 }
 
 // Catch goes after `defer` around the function. It ends a function that panicked, and lets the panic go on to the app.

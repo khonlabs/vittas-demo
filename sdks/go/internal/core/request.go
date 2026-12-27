@@ -47,6 +47,21 @@ type HTTPRequest struct {
 	mutex sync.Mutex
 	// The function that runs now
 	current *Passage
+	// See TakeErrors
+	taken int
+}
+
+// TakeErrors is for a framework that collects errors in a list, such as Gin. Given how many there are now,
+// it says how many of them belong to functions that ended before.
+func (r *HTTPRequest) TakeErrors(count int) (before int) {
+	if r == nil {
+		return count
+	}
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	before = min(r.taken, count)
+	r.taken = count
+	return before
 }
 
 func (r *HTTPRequest) now() *Step {
@@ -165,6 +180,19 @@ func (a Answer) sent(method string) int64 {
 // Crash ends a request that got no answer, because no function of the app caught the panic.
 func (r *HTTPRequest) Crash(route string) {
 	r.End(Answer{Route: route, Status: 500, Size: -1})
+}
+
+// Upgrades says whether the caller wants to go on with another protocol, such as WebSocket.
+func Upgrades(request *http.Request) bool { return request.Header.Get("Upgrade") != "" }
+
+// Upgraded ends a request whose connection goes on with another protocol. A WebSocket can stay open for hours,
+// which says nothing about how fast the app answers.
+func (r *HTTPRequest) Upgraded(route string) {
+	if r == nil {
+		return
+	}
+	r.now().End(nil)
+	r.End(Answer{Route: route, Status: http.StatusSwitchingProtocols, Size: -1})
 }
 
 // SendContext gives the headers that let whoever receives them continue the trace of the context.

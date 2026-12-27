@@ -9,7 +9,7 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 )
 
-// StepKey finds the step that work in a context belongs to.
+// StepKey finds what work in a context belongs to: a step, or a request that moves on from one step to the next.
 // It is text because a `*gin.Context` and a `fiber.Ctx` are contexts too, and only text finds what was put in them.
 const StepKey = "vitthas.step"
 
@@ -47,7 +47,7 @@ func (c *stepContext) Value(key any) any {
 	return c.Context.Value(key)
 }
 
-// The functions that a request passes through all get the same context, so it moves on from one step to the next
+// The functions that a request passes through all get the same context, and each of them is another step
 type requestContext struct {
 	context.Context
 	request *HTTPRequest
@@ -57,20 +57,29 @@ type requestKey struct{}
 
 func (c *requestContext) Value(key any) any {
 	switch key {
-	case StepKey:
-		return c.request.now()
+	case StepKey, requestKey{}:
+		return c.request
 	case spanKey:
 		return stepSpan{step: c.request.now()}
-	case requestKey{}:
-		return c.request
 	}
 	return c.Context.Value(key)
 }
 
+// RequestIn gives the request that a context belongs to, if it is measured.
+func RequestIn(ctx context.Context) *HTTPRequest {
+	request, _ := ctx.Value(requestKey{}).(*HTTPRequest)
+	return request
+}
+
 // The step that work in this context belongs to
 func enclosing(ctx context.Context) *Step {
-	step, _ := ctx.Value(StepKey).(*Step)
-	return step
+	switch found := ctx.Value(StepKey).(type) {
+	case *Step:
+		return found
+	case *HTTPRequest:
+		return found.now()
+	}
+	return nil
 }
 
 // The span that new work in this context goes under

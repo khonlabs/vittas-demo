@@ -44,6 +44,10 @@ type Span struct {
 // Layer is the kind of step.
 func (s Span) Layer() string { return s.Attributes["fw.layer"] }
 
+func (s Span) isEntry() bool {
+	return s.Layer() == "request" && s.Attributes["fw.native"] == "HTTP request" || s.Layer() == "job"
+}
+
 // Log is one line of a log.
 type Log struct {
 	TraceID, SpanID, Level, Message, Logger string
@@ -232,7 +236,7 @@ func (c *Collector) Trace(t *testing.T, id string) Trace {
 		for _, span := range spans {
 			if span.TraceID == id {
 				trace = append(trace, span)
-				isDone = isDone || span.Layer() == "request" || span.Layer() == "job"
+				isDone = isDone || span.isEntry()
 			}
 		}
 		if !isDone {
@@ -240,6 +244,19 @@ func (c *Collector) Trace(t *testing.T, id string) Trace {
 		}
 		return trace
 	})
+}
+
+// Step gives a step that can end after its request.
+func (c *Collector) Step(t *testing.T, traceID, name string) Span {
+	t.Helper()
+	return Wait(t, c, func(spans []Span, _ []Log, _ []Metric) (found []Span) {
+		for _, span := range spans {
+			if span.TraceID == traceID && span.Name == name {
+				found = append(found, span)
+			}
+		}
+		return found
+	})[0]
 }
 
 // Logs gives the lines that `matches` picks.
@@ -309,6 +326,11 @@ func (trace Trace) Find(t *testing.T, name string) Span {
 	}
 	t.Fatalf("no span is called %q in\n%s", name, trace.Outline())
 	return Span{}
+}
+
+// Entry gives the request or job itself.
+func (trace Trace) Entry() Span {
+	return trace[slices.IndexFunc(trace, Span.isEntry)]
 }
 
 // Exceptions gives every error of the trace, as `span: type: message`.

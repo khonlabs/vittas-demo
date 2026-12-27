@@ -17,6 +17,7 @@ const (
 // Layer is what kind of step something is. Every framework has the same ones.
 type Layer string
 
+// The layers, from the outside of a request to the inside.
 const (
 	Request    Layer = "request"
 	Job        Layer = "job"

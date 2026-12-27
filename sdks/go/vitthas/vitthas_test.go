@@ -174,9 +174,7 @@ func TestWorkInTheBackgroundStaysInTheTrace(t *testing.T) {
 }
 
 func TestSpansOfTheAppStayInOrder(t *testing.T) {
-	trace := run(t, func(ctx context.Context) error {
-		return outer(ctx)
-	})
+	trace := run(t, outer)
 	testkit.Equal(t, trace.Outline(), "job receipts\n  provider vitthas_test.outer\n    own step")
 	testkit.Equal(t, trace.Find(t, "own step").Attributes["order.id"], "7")
 }
@@ -237,9 +235,7 @@ func TestARequestThatGotNoAnswerFails(t *testing.T) {
 }
 
 func TestLinesOfTheLogBelongToTheirStep(t *testing.T) {
-	trace := run(t, func(ctx context.Context) error {
-		return write(ctx)
-	})
+	trace := run(t, write)
 	step := trace.Find(t, "vitthas_test.write")
 	lines := collector.Logs(t, func(line testkit.Log) bool { return line.TraceID == step.TraceID })
 	testkit.Equal(t, len(lines), 1)

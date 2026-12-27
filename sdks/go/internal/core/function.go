@@ -14,8 +14,10 @@ import (
 type Function struct {
 	// Name is such as `orders.Handler.Get`. Empty for a function that has none of its own.
 	Name string
-	File string
-	Line int
+	// Package is the whole path of its package, when that is certain.
+	Package string
+	File    string
+	Line    int
 	// The full name, as in a stack
 	path     string
 	isMethod bool
@@ -40,8 +42,8 @@ func caller(skip int) *Function {
 		return known.(*Function)
 	}
 	frame, _ := runtime.CallersFrames(address[:]).Next()
-	function := &Function{File: frame.File, Line: frame.Line, path: frame.Function}
-	function.Name, function.isMethod = shortName(frame.Function)
+	function := &Function{File: frame.File, Line: frame.Line}
+	function.read(frame.Function)
 	functions.Store(address[0], function)
 	return function
 }
@@ -52,9 +54,8 @@ func functionAt(address uintptr) *Function {
 	}
 	function := &Function{}
 	if found := runtime.FuncForPC(address); found != nil {
-		function.path = found.Name()
 		function.File, function.Line = found.FileLine(found.Entry())
-		function.Name, function.isMethod = shortName(function.path)
+		function.read(found.Name())
 	}
 	functions.Store(address, function)
 	return function
@@ -64,14 +65,18 @@ var (
 	typeArguments = regexp.MustCompile(`\[[^\[\]]*\]`)
 	// What the compiler adds for a function without a name, and for a method that is used as a value
 	generated = regexp.MustCompile(`^(?:func|gowrap|deferwrap)?\d+$|^func\d+(?:-range\d+)?$`)
+	// `RateLimitWithConfig(...)` and `RateLimit()` often return the same function
+	variant      = regexp.MustCompile(`With(?:Config|Options|Writer|Formatter)$`)
+	majorVersion = regexp.MustCompile(`/v\d+$`)
 )
 
 // Turns `example.com/shop/orders.(*Handler).Get-fm` into `orders.Handler.Get`, the way people write it in code
-func shortName(full string) (name string, isMethod bool) {
+func (f *Function) read(full string) {
+	f.path = full
 	for typeArguments.MatchString(full) {
 		full = typeArguments.ReplaceAllString(full, "")
 	}
-	_, last := path.Split(strings.TrimSuffix(full, "-fm"))
+	folder, last := path.Split(strings.TrimSuffix(full, "-fm"))
 	parts := strings.Split(last, ".")
 	isClosure := false
 	for len(parts) > 1 && generated.MatchString(parts[len(parts)-1]) {
@@ -79,25 +84,35 @@ func shortName(full string) (name string, isMethod bool) {
 		isClosure = true
 	}
 	if len(parts) == 1 {
-		return "", false
+		return
 	}
-	receiver := len(parts) > 2 && strings.HasPrefix(parts[len(parts)-2], "(")
+	hasReceiver := len(parts) > 2 && strings.HasPrefix(parts[len(parts)-2], "(")
 	for index, part := range parts {
 		parts[index] = strings.TrimLeft(strings.TrimSuffix(part, ")"), "(*")
 	}
 	own := parts[len(parts)-1]
 	switch {
 	case isClosure && isSetup(own):
-		return "", false
-	case isClosure && receiver:
-		return parts[len(parts)-2] + "." + own, true
 	case isClosure:
-		// The package is not certain, because the compiler can move the function that made this one into another package
-		return own, false
-	case parts[0] == "main":
-		return strings.Join(parts[1:], "."), len(parts) > 2
+		// Its package is not certain, because the compiler can move the function that made this one into another package
+		f.Name = variant.ReplaceAllString(own, "")
+		if hasReceiver {
+			f.Name, f.isMethod = parts[len(parts)-2]+"."+own, true
+		}
+	default:
+		f.Package, f.isMethod = folder+parts[0], len(parts) > 2
+		if parts[0] == "main" {
+			parts = parts[1:]
+		} else {
+			parts[0] = lastOf(f.Package)
+		}
+		f.Name = strings.Join(parts, ".")
 	}
-	return strings.Join(parts, "."), len(parts) > 2
+}
+
+// The name in a path, such as `chi` in `github.com/go-chi/chi/v5`
+func lastOf(packagePath string) string {
+	return path.Base(majorVersion.ReplaceAllString(packagePath, ""))
 }
 
 var (

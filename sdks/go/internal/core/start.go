@@ -14,7 +14,6 @@ import (
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
-	"go.opentelemetry.io/otel/log/global"
 	"go.opentelemetry.io/otel/propagation"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
@@ -102,7 +101,7 @@ func (d *destination) sendLogs() (outlet, error) {
 		sdklog.WithExportMaxBatchSize(maxBatch), sdklog.WithExportTimeout(exportTimeout))
 	provider := sdklog.NewLoggerProvider(sdklog.WithResource(d.resource),
 		sdklog.WithAttributeValueLengthLimit(maxValueLength), sdklog.WithProcessor(logCleaner{batches}))
-	global.SetLoggerProvider(provider)
+	otel.SetLoggerProvider(provider)
 	return outlet{route, provider.ForceFlush}, nil
 }
 
@@ -157,7 +156,7 @@ func isUnset(provider trace.TracerProvider) bool {
 
 func (d *destination) start(framework string) error {
 	if !isUnset(otel.GetTracerProvider()) {
-		warn("This app already sets up OpenTelemetry, so only framework steps are added and sent the way you configured")
+		Warn("This app already sets up OpenTelemetry, so only framework steps are added and sent the way you configured")
 		provider := otel.GetTracerProvider()
 		running.Store(&Runtime{framework: framework, tracer: tracerOf(provider), layers: d.options.Layers, flush: func() {
 			if own, ok := provider.(interface{ ForceFlush(context.Context) error }); ok {
@@ -231,13 +230,13 @@ func Start(framework string, given ...Options) {
 	if key == "" {
 		if !strings.HasSuffix(os.Args[0], ".test") {
 			warnWithoutKey.Do(func() {
-				warn("No API key is set, so nothing is sent. Set the variables from the Connect page, or put them into .env")
+				Warn("No API key is set, so nothing is sent. Set the variables from the Connect page, or put them into .env")
 			})
 		}
 		return
 	}
 	if err := connect(framework, key, options, env); err != nil {
-		warn("Could not start. Your app keeps running without sending anything: %v", err)
+		Warn("Could not start. Your app keeps running without sending anything: %v", err)
 	}
 }
 

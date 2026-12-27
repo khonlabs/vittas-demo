@@ -4,8 +4,6 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path"
-	"regexp"
 	"runtime"
 	"runtime/debug"
 	"strings"
@@ -17,15 +15,13 @@ import (
 
 var processStartedAt = time.Now()
 
-var majorVersion = regexp.MustCompile(`/v\d+$`)
-
-// The last part of the module, such as `shop` in `example.com/shop/v2`
+// Such as `shop` for the module `example.com/shop/v2`
 func moduleName() string {
 	info, ok := debug.ReadBuildInfo()
 	if !ok || info.Main.Path == "" || info.Main.Path == "command-line-arguments" {
 		return ""
 	}
-	return path.Base(majorVersion.ReplaceAllString(info.Main.Path, ""))
+	return lastOf(info.Main.Path)
 }
 
 // The attributes of the app in the format of OpenTelemetry, as in `service.version=1.2.0,team=shop`

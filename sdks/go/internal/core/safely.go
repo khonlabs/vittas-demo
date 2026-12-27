@@ -7,8 +7,8 @@ import (
 	"sync"
 )
 
-// Messages to the developer, only for things they have to act on. They are about Vitthas, not about the app.
-func warn(format string, values ...any) {
+// Warn tells the developer about something that they have to act on. It is about Vitthas, not about the app.
+func Warn(format string, values ...any) {
 	fmt.Fprintf(os.Stderr, "[vitthas] "+format+"\n", values...)
 }
 
@@ -19,7 +19,7 @@ var warnOnce sync.Once
 func safely() {
 	if mistake := recover(); mistake != nil {
 		warnOnce.Do(func() {
-			warn("Could not measure a step. Your app keeps working as usual. Please report this: %v\n%s", mistake, debug.Stack())
+			Warn("Could not measure a step. Your app keeps working as usual. Please report this: %v\n%s", mistake, debug.Stack())
 		})
 	}
 }
