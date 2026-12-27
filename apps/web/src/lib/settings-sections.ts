@@ -16,6 +16,7 @@ import { useCurrentUser } from './session'
 type SettingsTarget =
   | '/settings/connect'
   | '/settings/project'
+  | '/settings/project-usage'
   | '/settings/usage'
   | '/settings/organization'
   | '/settings/members'
@@ -46,6 +47,7 @@ const GROUPS: SettingsGroup[] = [
     sections: [
       { to: '/settings/connect', label: 'Connect', Icon: ConnectIcon, only: 'admin', needsProject: true },
       { to: '/settings/project', label: 'General', Icon: ProjectIcon, only: 'admin', needsProject: true },
+      { to: '/settings/project-usage', label: 'Usage', Icon: UsageIcon, needsProject: true },
     ],
   },
   {

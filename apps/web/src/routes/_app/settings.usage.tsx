@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { UsagePage } from '~/features/usage/usage-page'
+import { OrganizationUsagePage } from '~/features/usage/organization-usage-page'
 import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
 import { loadCanEdit, loadOrganizationId } from '~/lib/scope'
@@ -22,5 +22,5 @@ export const Route = createFileRoute('/_app/settings/usage')({
     )
   },
   head: () => ({ meta: [{ title: 'Usage | Vitthas' }] }),
-  component: UsagePage,
+  component: OrganizationUsagePage,
 })
