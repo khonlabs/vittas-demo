@@ -109,7 +109,7 @@ const Answered = ({ name, allowed }: { name: string; allowed: boolean }) => (
           : 'You can close this page.'
       }
     />
-    {allowed && <TextLink to="/settings/assistants">See your AI assistants</TextLink>}
+    {allowed && <TextLink to="/account/assistants">See your AI assistants</TextLink>}
   </div>
 )
 

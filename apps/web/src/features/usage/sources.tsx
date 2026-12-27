@@ -34,7 +34,7 @@ const COLUMNS = column.columns([
       <div className="py-0.5">
         {source.project ? (
           <Link
-            to="/settings/project-usage"
+            to="/settings/usage"
             search={(prev) => ({ month: prev.month, project: source.project, service: undefined })}
             className="row-link font-medium"
           >

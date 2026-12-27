@@ -13,7 +13,7 @@ import { Summary } from './summary'
 import { kindsOf, shareOf, totalOf } from './totals'
 import { UsageReport } from './usage-report'
 
-const pageRoute = getRouteApi('/_app/settings/project-usage')
+const pageRoute = getRouteApi('/_app/settings/usage')
 
 /** How much one project stores in a month, and how much of the organization that is. */
 export function ProjectUsagePage() {
@@ -43,7 +43,7 @@ export function ProjectUsagePage() {
           {hasOthers && (
             <Stat label="Share of total" value={percent(shareOf(total.bytes, organizationBytes))}>
               Of{' '}
-              <TextLink to="/settings/usage" search={{ month: search.month }}>
+              <TextLink to="/organization/usage" search={{ month: search.month }}>
                 {bytes(organizationBytes)} in all projects
               </TextLink>
             </Stat>

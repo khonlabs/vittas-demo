@@ -14,7 +14,7 @@ import { Summary } from './summary'
 import { isRunning, kindsOf, totalOf } from './totals'
 import { UsageReport } from './usage-report'
 
-const pageRoute = getRouteApi('/_app/settings/usage')
+const pageRoute = getRouteApi('/_app/organization/usage')
 
 /** How much all projects of an organization store in a month, and how close that is to its limit. */
 export function OrganizationUsagePage() {

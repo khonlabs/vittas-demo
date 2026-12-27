@@ -4,8 +4,8 @@ Usage says how much is stored in a month, what that consists of, and where it co
 
 | Page | Counts | Only there |
 | --- | --- | --- |
-| Usage of the organization (`/settings/usage`) | Every project together. Each project in its list leads to the page of that project | The monthly limit |
-| Usage of a project (`/settings/project-usage`) | One project | Its share of what the organization stored |
+| Usage of the organization (`/organization/usage`) | Every project together. Each project in its list leads to the page of that project | The monthly limit |
+| Usage of a project (`/settings/usage`) | One project | Its share of what the organization stored |
 
 Both are the same `UsageReport` in `features/usage`, and the API adds both up with `usageOf`. They prepare for billing, but nothing is charged. The reasons for how it counts are in [ADR 0030](decisions/0030-count-usage-when-it-arrives.md).
 

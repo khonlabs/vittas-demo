@@ -4,10 +4,7 @@ import { loadCanEdit } from '~/lib/scope'
 export const Route = createFileRoute('/_app/settings/')({
   beforeLoad: async ({ context: { queryClient }, search }) => {
     const canEdit = await loadCanEdit(queryClient, search)
-    throw redirect({
-      to: search.project && canEdit ? '/settings/connect' : '/settings/organization',
-      search,
-      replace: true,
-    })
+    // Usage is the only one that members can open
+    throw redirect({ to: canEdit ? '/settings/connect' : '/settings/usage', search, replace: true })
   },
 })

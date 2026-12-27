@@ -3,8 +3,7 @@ import { MembersPage } from '~/features/settings/members-page'
 import { queries } from '~/lib/queries'
 import { loadCanEdit, loadOrganizationId } from '~/lib/scope'
 
-export const Route = createFileRoute('/_app/settings/members')({
-  staticData: { worksWithoutData: true },
+export const Route = createFileRoute('/_app/organization/members')({
   loaderDeps: ({ search: { project, organization } }) => ({ project, organization }),
   loader: async ({ context: { queryClient }, deps }) => {
     const [id, canEdit] = await Promise.all([

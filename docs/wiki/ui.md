@@ -22,11 +22,30 @@ Every page answers one question first and shows what the answer is made of below
 Two rows on top and one column below them. There is no sidebar, so the page has the whole width, and there are few enough pages for one row.
 
 - The first row says where you are: the project menu, search, the view and the account. The second row has the pages, and the filters of the one that is open. It stays in place while the page scrolls
+- Every page belongs to one [area](#areas), and the header and the menu only show that one
+- The document is what scrolls, and `html` always keeps room for the scroll bar (`scrollbar-gutter`), so nothing moves sideways between a short page and a long one
 - `components/shell/nav.ts` has the menu. A page belongs in it when people look for it by name. A page about one thing, such as a route or an error, marks its list in the menu with `also`, and its `BackLink` leads there
-- A route's `staticData` tells the shell what it needs: `scope` for the filters, `worksWithoutData` for pages that open before the first trace, and `wholeOrganization` for pages about every project, which leave the current project out of the menu
+- A route's `staticData` tells the shell what it needs: `scope` for the filters, `worksWithoutData` for pages of a project that open before its first trace, and `area` for pages that are not about one project
 - `components/shell/range-picker.tsx` is the one place to choose the time, for every page with `scope`. See [Time range](#time-range)
 - Below 1024 px, a bar at the bottom has the four `pinned` pages, and the rest is behind Menu. Rows stack their lines instead of getting narrower
-- Setting up happens in Settings: connecting an app, usage, people, AI and email. `lib/settings-sections.ts` groups them by what a change reaches: the project, the organization, you, or the whole server
+
+### Areas
+
+What a change reaches decides where its setting lives. An area never shows the settings of another one, so nobody changes something for a whole team while they think it is only for them. That matters most for people in several organizations.
+
+| Area | Address | Has | How people get there |
+| --- | --- | --- | --- |
+| Project | `/`, `/settings` | Every page about the data of a project. Its settings are Connect, API keys and General, only for admins, and Usage | Settings in the menu |
+| Organization | `/projects`, `/organization` | All projects. Its settings are General, Members, Usage and AI | The logo, or Organization settings in the project menu |
+| You | `/account` | Profile and AI assistants, the same in every organization | The account menu |
+| Server | `/server` | Email, only for the person who installed Vitthas | The account menu |
+
+- The route above the pages of an area says which one it is with `staticData: { area }`, and `useArea()` reads it. `lib/settings-sections.ts` lists the settings of each area
+- The header names the place: the organization and project, only the organization, "My account" or "Server settings". The same menu leads back to a project from everywhere
+- Switching organization on a page about an organization opens the same page of the other one
+- API keys have a page of their own, and Connect leads there when the project has none. A new key stays in memory until people leave the settings of the project, so Connect can fill it into the steps
+- An organization can only be deleted once it has no projects. Until then its settings list the projects that are left, to move or delete, instead of a button
+- A project moves to another organization in its General settings. The person has to be an owner or admin of both, and the page only offers the organizations where they are. Sample data can't move, because each organization creates its own
 
 ## Pages
 
@@ -260,6 +279,7 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | process (one running copy of a service) | instance, pod, replica |
 | AI assistant (Claude, ChatGPT and others that connect to Vitthas) | client, agent, connector, app |
 | Connect (the page that connects an app) | Connection, Integration |
+| My account, Organization settings, Server settings | Preferences, Workspace, Instance settings |
 | public link | share link, shareable URL, guest access |
 | Response time (of many requests) | latency |
 | Typical, Slowest 5% (in Normal) | median, percentile |

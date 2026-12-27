@@ -30,7 +30,7 @@ The parts can be built at the same time because they only talk through the contr
 | `explain` asks the AI and checks the answer against the evidence | `packages/ai/src/explain.ts` | `packages/ai` | The `explain-issues` job |
 | Requests and results of explanations, `issue_explanation` | `packages/postgres/src/schema/issue.ts` | `web` creates the request, `worker` writes the result | The issue and error pages |
 | Settings of the instance and of organizations, `createSettings` | `packages/postgres/src/settings.ts` | The settings pages | `web`, `worker` |
-| The AI connection of an organization, `AiSetting` | `packages/contracts/src/ai-setting.ts` | `/settings/ai` | `web`, `worker` |
+| The AI connection of an organization, `AiSetting` | `packages/contracts/src/ai-setting.ts` | `/organization/ai` | `web`, `worker` |
 | The tools at `/mcp` | `apps/web/src/server/mcp/tools.ts` | `apps/web/src/server/mcp` | AI assistants. They read names and descriptions again each time, so a tool can change. See [AI assistants](assistants.md) |
 | The API of the web app | `packages/contracts` and `apps/web/src/server` | `apps/web/src/server` | `apps/web/src/lib/api.ts` |
 
@@ -75,6 +75,8 @@ Pages hide what a member cannot do. Wrap every button that changes something in 
 - A job can run again without repeating its effect, because the worker may stop halfway.
 - Do not keep a cursor on the time of the data. It would skip traces that arrive late or are sent afterwards. Read the recent window again and upsert.
 - There is one worker, and a job never runs twice at the same time.
-- Deleting a project or an organization only deletes it from PostgreSQL. The `remove-deleted-telemetry` job deletes the telemetry within about ten minutes, because the app may keep sending for a while.
+- An organization can only be deleted once it has no projects. The API answers 409 until then.
+- Moving a project to another organization only changes `project.organization_id`. Its slug and the hashes of its API keys are unique in the whole instance, so links and apps keep working. Everything about an organization, such as its usage, limit and AI key, is looked up through the projects it has now, so don't store the organization next to the data of a project.
+- Deleting a project only deletes it from PostgreSQL. The `remove-deleted-telemetry` job deletes the telemetry within about ten minutes, because the app may keep sending for a while.
 - A job that waits a long time passes `context.signal` to whatever it waits for. Otherwise `worker` cannot stop in the time Docker gives it.
 - One call of `saveIssues` never has the same project and fingerprint twice. PostgreSQL would reject the whole batch.

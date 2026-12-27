@@ -71,7 +71,7 @@ const NoProjects = ({ organization }: { organization: Organization }) => (
             size="lg"
             className="px-4"
             nativeButton={false}
-            render={<Link to="/settings/members" />}
+            render={<Link to="/organization/members" />}
           >
             <InviteIcon /> Invite people
           </Button>
