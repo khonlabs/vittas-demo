@@ -132,6 +132,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A `TypeError` names the file and line of the caller in its message, so the same mistake would be another issue on every server and after every edit
 - Since PHP 8.4, the name of a closure has the path and line where it is written. The name of a class without a name always had
 - Composer asks for HTTPS even on `localhost`, unless `secure-http` is `false`. It completes an address that starts with `/` only in `mirrors`, not in `dist.url`, which since 2.11 has to be a full address. In a mirror, `%version%` is the one that Composer made of it, such as `0.8.0.0`, and `%prettyVersion%` the one that people see
+- `fpm_get_status()` ends the process with a crash when another one holds the list of the pool. On PHP 8.3.6 of Ubuntu 24.04, 391 of 400 requests that called it, 8 at a time, had no answer. PHP fixed it in three steps, the last in 8.4.28 and 8.5.13, and 8.2 and 8.3 did not get that one. Its numbers of active and idle processes are also wrong for a moment, while the state of each process in the list is right
 - `curl_share_init_persistent`, new in PHP 8.5, keeps a connection open from one request of PHP-FPM to the next
 
 ## TanStack Start

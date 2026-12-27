@@ -54,6 +54,17 @@ final class Process
         throw new RuntimeException("Nothing listens on port {$port}. ".$this->log());
     }
 
+    public function waitForLog(string $text): void
+    {
+        for ($tries = 0; $tries < 200; $tries++) {
+            if (str_contains($this->log(), $text)) {
+                return;
+            }
+            usleep(25_000);
+        }
+        throw new RuntimeException("The program never wrote \"{$text}\". ".$this->log());
+    }
+
     public function log(): string
     {
         return (string) file_get_contents($this->log);

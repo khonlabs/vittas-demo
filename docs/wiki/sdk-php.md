@@ -46,6 +46,7 @@ The SDK does not add its steps to it, unlike in the other languages, for the rea
 ## What is not measured, and why
 
 - **Methods of the app's own classes without the extension.** PHP can't put anything around a method while it runs
+- **How busy PHP-FPM is, before PHP 8.4.28 and 8.5.13.** Only `fpm_get_status()` knows it, and in older versions it can end the process with a crash when several requests ask at the same time. The name of the pool and its processes come from `/proc` in every version
 - **Ticks and concurrent tasks of Octane.** They run in processes that no request belongs to
 - **Reverb**, the server for WebSockets. It is a program of its own, and the app hears from it only through events
 - The rest is in the [README](../../sdks/php/README.md#what-it-does-not-measure)
