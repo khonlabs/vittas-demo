@@ -6,11 +6,11 @@ import {
   param,
 } from '@vitthas/clickhouse'
 import type { AlertCondition } from '@vitthas/contracts'
-import { type AlertPoint, alertValue } from '@vitthas/core'
+import { type AlertPoint, alertValue, downAt, UPTIME_STALE_MS } from '@vitthas/core'
 import { type Database, schema } from '@vitthas/postgres'
-import { and, eq, gte, or } from 'drizzle-orm'
+import { and, asc, eq, gte, lt, or } from 'drizzle-orm'
 
-const { issue } = schema
+const { issue, uptimeCheck, uptimeResult } = schema
 
 const MINUTE = 60_000
 
@@ -104,6 +104,34 @@ export async function newErrorsSince(
     .sort((a, b) => a.at - b.at)
 }
 
+/** Whether each address of a project was down at each moment, by the ID of its check. An address that was never checked is not in it. */
+export async function measureDown(
+  postgres: Database,
+  projectId: string,
+  range: Moments,
+  checkId?: string,
+): Promise<Map<string, AlertPoint[]>> {
+  const rows = await postgres
+    .select({ checkId: uptimeResult.checkId, checkedAt: uptimeResult.checkedAt, up: uptimeResult.up })
+    .from(uptimeResult)
+    .innerJoin(uptimeCheck, eq(uptimeCheck.id, uptimeResult.checkId))
+    .where(
+      and(
+        eq(uptimeCheck.projectId, projectId),
+        checkId === undefined ? undefined : eq(uptimeCheck.id, checkId),
+        gte(uptimeResult.checkedAt, new Date(range.from - UPTIME_STALE_MS)),
+        lt(uptimeResult.checkedAt, new Date(range.to + MINUTE)),
+      ),
+    )
+    .orderBy(asc(uptimeResult.checkedAt))
+  const moments = momentsOf(range)
+  const results = Map.groupBy(
+    rows.map((row) => ({ ...row, checkedAt: row.checkedAt.getTime() })),
+    (row) => row.checkId,
+  )
+  return new Map([...results].map(([id, own]) => [id, downAt(moments, own)]))
+}
+
 /** The value of a rule at each moment, oldest first */
 export async function measureAlert(
   { clickhouse, postgres }: AlertStores,
@@ -113,6 +141,13 @@ export async function measureAlert(
 ): Promise<AlertPoint[]> {
   const { metric, routeId, windowMinutes } = condition
   const moments = momentsOf(range)
+  if (metric === 'down') {
+    const addresses = [...(await measureDown(postgres, project.id, range)).values()]
+    return moments.map((ts, index) => {
+      const known = addresses.flatMap((points) => points[index]!.value ?? [])
+      return { ts, value: known.length > 0 ? known.filter((down) => down === 1).length : null }
+    })
+  }
   if (metric === 'newError') {
     const windowMs = windowMinutes * MINUTE
     const errors = await newErrorsSince(postgres, project.id, routeId, range.from + MINUTE - windowMs)

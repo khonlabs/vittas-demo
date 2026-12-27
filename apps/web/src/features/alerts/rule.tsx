@@ -45,6 +45,8 @@ export function Rule({ rule }: { rule: AlertRule }) {
             <RouteName method={route.method} path={route.path} />
           ) : rule.routeId ? (
             'This route has no requests anymore'
+          ) : rule.metric === 'down' ? (
+            'Every address'
           ) : (
             'All routes'
           )}
@@ -66,7 +68,9 @@ export function Rule({ rule }: { rule: AlertRule }) {
           <RuleStatus rule={rule} />
           <span className="text-xs text-muted-foreground tabular-nums">
             {rule.current === null
-              ? 'Too few requests in this window'
+              ? rule.metric === 'down'
+                ? 'No address was checked lately'
+                : 'Too few requests in this window'
               : `Now ${formatAlertValue(rule.metric, rule.current)}`}
           </span>
         </div>
@@ -117,10 +121,13 @@ function Incidents({ rule: { incidents, metric } }: { rule: AlertRule }) {
   const rest = incidents.length - INCIDENTS_SHOWN
   return (
     <ul className="mt-1 flex flex-wrap gap-x-5 text-xs tabular-nums">
-      {incidents.slice(0, INCIDENTS_SHOWN).map((i) => (
-        <li key={i.start}>
+      {incidents.slice(0, INCIDENTS_SHOWN).map((i, index) => (
+        // Two addresses can go down in the same minute
+        <li key={`${i.start}-${index}`}>
           {i.end ? `${dateTime(i.start)} to ${time(i.end)}` : `Since ${dateTime(i.start)}`}{' '}
-          <span className="text-muted-foreground">highest {formatAlertValue(metric, i.peak)}</span>
+          {metric !== 'down' && (
+            <span className="text-muted-foreground">highest {formatAlertValue(metric, i.peak)}</span>
+          )}
         </li>
       ))}
       {rest > 0 && <li className="text-muted-foreground">and {rest} more</li>}

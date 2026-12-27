@@ -57,6 +57,7 @@ What a change reaches decides where its setting lives. An area never shows the s
 | Logs | What did my apps write? | A chart to pick a time, then every line |
 | Metrics, only in Advanced | What do my apps measure about themselves? | A list with a trend for each |
 | Deploys | Did this version make something worse? | What each deploy changed, and every route before and after |
+| Uptime | Can people reach it? | Every address with its last 24 hours, and the form to add one |
 | Alerts | Who hears about it, and when? | Rules on past data, and templates |
 
 - The page of an issue and that of an error are the same story: the likely cause, where it broke, what led to it and examples. `features/issues/story.tsx` has its parts, and the facts are in a column at the side
@@ -203,7 +204,7 @@ We left out their cut corners, metal gradients and text that fades in, because t
 | --- | --- | --- |
 | Red, `--critical*` | Something fails | Errors, a rise in failures, 5xx |
 | Yellow, `--warn*` | It works, but is worth a look | Slower routes, a response time that went up, repeated queries, warnings, 4xx |
-| Green, `--good-*` | Healthy, or better than before | A service without issues, a faster route, a failure rate that went down, Live |
+| Green, `--good-*` | Healthy, or better than before | A service without issues, an address that is up, a faster route, a failure rate that went down, Live |
 | Blue, `--ok` | An amount with nothing wrong in it | Requests, 2xx, logs that are neither errors nor warnings, a metric, the number an alert watches |
 | Cyan, `--time*` | How long requests take | Every response time over time and in bars. Typical is gray, and the slowest 1% goes further from the background |
 | Pink, `--transfer*` | How much data was sent and received | Data transfer |
@@ -288,6 +289,8 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | Resolve, Reopen, Ignore | Mark as resolved, Close, Restore |
 | failed request, failure rate | error request, error rate |
 | limit (of an alert rule, or for a month) | threshold, quota |
+| up, down (of an address) | online, offline, healthy |
+| address (that Vitthas checks) | URL, endpoint, monitor |
 | firing, back to normal | triggered, recovered |
 | template (of an alert rule) | preset, default rule |
 | destination (where messages go), everyone (each member by email) | channel, target, contact point, recipient |

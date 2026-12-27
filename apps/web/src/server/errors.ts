@@ -42,6 +42,10 @@ export class AlreadyMemberError extends HTTPError.id('already-member', 409) {
   readonly detail = 'The person with this email is already in the organization.'
 }
 
+export class AlreadyCheckedError extends HTTPError.id('already-checked', 409) {
+  readonly detail = 'This project already checks that address.'
+}
+
 export class LastOwnerError extends HTTPError.id('last-owner', 409) {
   readonly detail = 'An organization needs at least one owner. Make someone else an owner first.'
 }

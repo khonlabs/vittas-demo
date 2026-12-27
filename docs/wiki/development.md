@@ -19,7 +19,7 @@ The databases of `bun run dev` are called `vitthas-dev`, apart from a system ins
 | Kind | Where | Use it for |
 | --- | --- | --- |
 | Unit | `*.test.ts` next to the code | Logic without I/O, mostly `packages/core` |
-| Integration | `*.integration.test.ts` | Queries, migrations and the API. Each file gets its own databases from `createTestDatabases()`, so files can run at the same time |
+| Integration | `*.integration.test.ts` | Queries, migrations and the API. Each file gets its own databases from `createTestDatabases()`, so files can run at the same time. Creating and migrating them takes under a second, but can go over the 5 seconds that Bun allows a hook when the disk is slow, so the script allows 30 |
 | Real app with the SDK | `packages/sdk*/tests` | `launchTracedApp()` runs an app as its own process on Bun or Node.js and returns the steps it sent |
 | Go, Python, Java and PHP | `sdks/go`, `sdks/python/tests`, `sdks/java/tests`, `sdks/php/tests` | `bun run test:go`, `bun run test:python`, `bun run test:java` and `bun run test:php`. Real apps too, with a receiver inside the test that keeps what they send |
 | Whole system | `tests/e2e` | The first install, with the real Docker images and a real browser. It needs Go, uv, Java 21 with Maven and PHP 8.3 with Composer, because it installs those SDKs as well |

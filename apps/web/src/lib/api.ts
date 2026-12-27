@@ -32,6 +32,7 @@ import type {
   ShareInput,
   SignInInput,
   UpdateAssistantInput,
+  UptimeCheckInput,
   UsageLimit,
 } from '@vitthas/contracts'
 import { app } from '~/server'
@@ -232,6 +233,12 @@ export const api = {
   deploys: (project: string, service: string) =>
     read(client().projects({ project }).deploys.get(serviceQuery(service))),
   deploy: (project: string, deploy: string) => read(client().projects({ project }).deploys({ deploy }).get()),
+
+  uptime: (project: string) => read(client().projects({ project }).uptime.get()),
+  addUptimeCheck: (project: string, input: UptimeCheckInput) =>
+    read(client().projects({ project }).uptime.post(input)),
+  deleteUptimeCheck: (project: string, check: string) =>
+    read(client().projects({ project }).uptime({ check }).delete()),
 
   alerts: (project: string) => read(client().projects({ project }).alerts.get()),
   firingAlerts: (project: string) => read(client().projects({ project }).alerts.firing.get()),

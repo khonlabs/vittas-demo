@@ -122,6 +122,17 @@ classDiagram
     +Date endedAt
     +float peakValue
   }
+  class UptimeCheck {
+    +string url
+    +int intervalMinutes
+    +Date downSince
+  }
+  class UptimeResult {
+    +Date checkedAt
+    +boolean up
+    +int statusCode
+    +float durationMs
+  }
   User "1" --> "*" Membership
   Organization "1" *-- "1..*" Membership
   Organization "1" *-- "*" Invitation
@@ -134,6 +145,7 @@ classDiagram
   Organization "1" *-- "1..*" Destination
   AlertRule "*" --> "0..1" Project : watches one or all
   AlertRule "*" --> "1..*" Destination : sends to
+  Project "1" *-- "*" UptimeCheck
   Project "1" o-- "*" RequestSummary
   RequestSummary "1" o-- "*" Span
   RequestSummary "1" o-- "*" ExceptionRecord
@@ -146,6 +158,8 @@ classDiagram
   Issue "1" *-- "*" Explanation
   AlertRule "1" *-- "*" AlertIncident
   Project "1" *-- "*" AlertIncident
+  UptimeCheck "1" *-- "*" UptimeResult
+  AlertIncident "*" --> "0..1" UptimeCheck : about
 ```
 
 ## Framework adapters

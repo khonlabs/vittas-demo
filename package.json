@@ -53,7 +53,7 @@
     "build": "bun run --filter './apps/*' build",
     "check": "bun check apps packages scripts evaluation",
     "test": "bun test packages apps evaluation --path-ignore-patterns '**/*.integration.test.ts'",
-    "test:integration": "bun test integration",
+    "test:integration": "bun test integration --timeout 30000",
     "test:go": "bun scripts/test-go.ts",
     "test:python": "bun scripts/test-python.ts",
     "test:java": "mvn --file sdks/java verify",

@@ -3,15 +3,16 @@ import { describeCondition } from '@vitthas/core/alert'
 import { ToneBadge } from '~/components/badges'
 import { List } from '~/components/page'
 import { SheetTrigger } from '~/components/ui/sheet'
-import { ErrorIcon, type Icon, MoreFailuresIcon, PlusIcon, SlowerIcon } from '~/icons'
+import { ErrorIcon, type Icon, MoreFailuresIcon, PlusIcon, SlowerIcon, UptimeIcon } from '~/icons'
 import { newRule } from './rule-sheet'
 import type { AlertTemplate } from './templates'
 
-/** The same as on the issues that these rules lead to */
+/** The same as on the pages that these rules lead to */
 const ICONS: Record<AlertMetric, Icon> = {
   p95: SlowerIcon,
   errorRate: MoreFailuresIcon,
   newError: ErrorIcon,
+  down: UptimeIcon,
 }
 
 /** Ready-made rules. Choosing one opens the form with everything filled in but the destination. */

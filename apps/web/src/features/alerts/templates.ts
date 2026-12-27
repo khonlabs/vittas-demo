@@ -27,6 +27,11 @@ export const ALERT_TEMPLATES: AlertTemplate[] = [
     recommended: true,
   },
   {
+    rule: { name: 'App is down', metric: 'down', threshold: 1, windowMinutes: 15 },
+    why: 'Nobody can reach it, and an app that is down sends no errors. Add its address on the Uptime page first.',
+    recommended: true,
+  },
+  {
     rule: { name: 'Major outage', metric: 'errorRate', threshold: 25, windowMinutes: 15 },
     why: 'A large part of the app is down. Send it where someone looks right away.',
     recommended: false,

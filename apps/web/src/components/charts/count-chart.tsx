@@ -24,6 +24,8 @@ type CountChartProps<B extends Bucket> = {
   noun?: string
   /** For amounts that aren't a number of things, such as time. */
   format?: (amount: number) => string
+  /** The axis goes up to at least this. Half a request doesn't exist, so an axis of counts has room for two. */
+  axisTo?: number
   /** From the top of the bar down. Together they are the whole count. */
   parts?: Part<B>[]
   selected?: Period
@@ -41,6 +43,7 @@ export function CountChart<B extends Bucket>({
   height = 200,
   noun = 'time',
   format,
+  axisTo = format ? 0 : 2,
   parts = WHOLE,
   selected,
   onSelect,
@@ -49,9 +52,7 @@ export function CountChart<B extends Bucket>({
   const [hover, setHover] = useState<number | null>(null)
   const from = buckets[0].ts
   const to = from + bucketMs * buckets.length
-  const highest = niceMax(Math.max(...buckets.map((b) => b.count)))
-  // Half a request doesn't exist, so an axis of counts has room for two
-  const max = format ? highest : Math.max(2, highest)
+  const max = Math.max(axisTo, niceMax(Math.max(...buckets.map((b) => b.count))))
   const amount = (n: number) => (format ? format(n) : count(n, noun))
   const top = plotTop(deploys)
   const bottom = height - TIMES_HEIGHT

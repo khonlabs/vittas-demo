@@ -2,7 +2,7 @@ import { z } from 'zod'
 import { DeploySchema } from './deploy'
 import { DeliverySchema, DestinationIdsSchema, DestinationSchema } from './destination'
 
-export const AlertMetricSchema = z.enum(['p95', 'errorRate', 'newError'])
+export const AlertMetricSchema = z.enum(['p95', 'errorRate', 'newError', 'down'])
 export type AlertMetric = z.infer<typeof AlertMetricSchema>
 
 export const AlertEventSchema = z.enum(['firing', 'recovered'])
@@ -16,7 +16,7 @@ export const AlertConditionSchema = z.object({
   metric: AlertMetricSchema,
   /** Null means every route */
   routeId: z.string().nullable(),
-  /** ms for p95, percent for errorRate, a number of errors for newError */
+  /** ms for p95, percent for errorRate, a number of errors for newError. Always 1 for down, because every address alerts on its own. */
   threshold: z.number({ error: 'Enter the limit as a number' }).positive('The limit must be above 0'),
   windowMinutes: z.literal(ALERT_WINDOWS),
 })
@@ -36,6 +36,10 @@ export const AlertInputSchema = AlertConditionSchema.extend({
   .refine(({ metric, threshold }) => metric !== 'errorRate' || threshold <= 100, {
     path: ['threshold'],
     error: 'The failure rate cannot be above 100%',
+  })
+  .refine(({ metric, threshold, routeId }) => metric !== 'down' || (threshold === 1 && routeId === null), {
+    path: ['metric'],
+    error: 'A rule about uptime has no limit and no route',
   })
   .refine(({ allProjects, routeId }) => !allProjects || routeId === null, {
     path: ['routeId'],
@@ -58,6 +62,7 @@ export type AlertDelivery = z.infer<typeof AlertDeliverySchema>
 /**
  * Values over the last 24 hours, for the chart.
  * p95 and errorRate are what the rule sees at `ts`. newError is the count in the period that starts at `ts` and lasts windowMinutes.
+ * down is how many addresses were down at `ts`.
  */
 const AlertSeriesSchema = z.array(z.object({ ts: z.number(), value: z.number().nullable() }))
 
@@ -68,7 +73,7 @@ export const AlertRuleSchema = AlertConditionSchema.extend({
   allProjects: z.boolean(),
   destinations: z.array(DestinationSchema),
   enabled: z.boolean(),
-  /** The latest value. Null means too few requests to evaluate. */
+  /** The latest value. Null means too few requests to evaluate, or no address that was checked. */
   current: z.number().nullable(),
   firing: z.boolean(),
   /** Incidents that really alerted in the last 24 hours, newest first */
@@ -105,6 +110,8 @@ export const AlertNoticeSchema = z.object({
   deploys: z.array(DeploySchema.pick({ service: true, version: true, ts: true })),
   /** The new errors this message is about. Only for newError rules. */
   errors: z.array(z.object({ title: z.string(), fingerprint: z.string() })),
+  /** The address this message is about and why it counts as down. Only for down rules. */
+  address: z.object({ url: z.string(), reason: z.string() }).optional(),
 })
 export type AlertNotice = z.infer<typeof AlertNoticeSchema>
 
