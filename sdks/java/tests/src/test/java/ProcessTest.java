@@ -75,6 +75,21 @@ class ProcessTest {
   }
 
   @Test
+  void hasTheVersionOfTheBuildOnTheMachineOfADeveloper() {
+    try (Program kiosk =
+        new Program(
+            KioskApp.class,
+            KEY,
+            here(),
+            "--spring.profiles.active=local",
+            "--spring.application.version=2.4.0")) {
+      assertThat(kiosk.client().get("/").trace().entry().app())
+          .containsEntry("service.version", "2.4.0")
+          .containsEntry("deployment.environment.name", "local");
+    }
+  }
+
+  @Test
   void letsAnAppEndThatHasNothingLeftToDo() {
     try (Program kiosk =
         new Program(KioskApp.class, KEY, here(), "--spring.main.web-application-type=none")) {
