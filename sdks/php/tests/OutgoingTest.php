@@ -1,0 +1,73 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Vitthas\Laravel\Tests;
+
+final class OutgoingTest extends AppTestCase
+{
+    public function test_a_call_to_another_service_is_a_step_and_carries_the_trace(): void
+    {
+        [$trace, $answer] = self::trace('GET', '/api/http/ok?base='.self::receiver()->address);
+        $call = $trace->get('GET '.self::host().'/users/:id');
+
+        self::assertSame(3, $call->kind);
+        self::assertSame(200, $call->attribute('http.response.status_code'));
+        self::assertSame(
+            "00-{$call->traceId}-{$call->id}-01",
+            json_decode($answer->body, true)['traceparent'],
+        );
+        self::assertStringNotContainsString('token', (string) json_encode($trace->spans));
+    }
+
+    public function test_calls_that_run_at_the_same_time_are_next_to_each_other(): void
+    {
+        [$trace] = self::trace('GET', '/api/http/pool?base='.self::receiver()->address);
+
+        self::assertSame(
+            $trace->get('GET '.self::host().'/a')->parentId,
+            $trace->get('GET '.self::host().'/b')->parentId,
+        );
+    }
+
+    public function test_a_call_that_the_other_service_fails_has_failed_without_an_exception(): void
+    {
+        [$trace, $answer] = self::trace('GET', '/api/http/error?base='.self::receiver()->address);
+
+        self::assertSame('503', $answer->body);
+        self::assertTrue($trace->get('GET '.self::host().'/status/:id')->hasFailed);
+        self::assertSame([], $trace->exceptions());
+    }
+
+    public function test_the_body_of_an_answer_is_not_in_the_exception(): void
+    {
+        [$trace] = self::trace('GET', '/api/http/throw?base='.self::receiver()->address);
+
+        self::assertSame(
+            'HTTP request returned status code 404',
+            $trace->exceptions()[0]->exception['exception.message'],
+        );
+    }
+
+    public function test_a_service_that_can_not_be_reached_is_an_error_of_the_call(): void
+    {
+        [$trace] = self::trace('GET', '/api/http/down');
+
+        self::assertSame(['GET 127.0.0.1:9/'], array_column($trace->exceptions(), 'name'));
+        self::assertStringContainsString('cURL error 7', $trace->exceptions()[0]->exception['exception.message']);
+    }
+
+    public function test_an_email_is_a_step_without_its_addresses(): void
+    {
+        [$trace] = self::trace('GET', '/api/sync');
+
+        self::assertSame('SendReceipt', $trace->parentOf('send Receipt')?->name);
+        self::assertSame('external', $trace->get('send Receipt')->attribute('fw.layer'));
+        self::assertStringNotContainsString('me@example.com', (string) json_encode($trace->spans));
+    }
+
+    private static function host(): string
+    {
+        return str_replace('http://', '', self::receiver()->address);
+    }
+}

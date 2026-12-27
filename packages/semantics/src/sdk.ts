@@ -4,7 +4,7 @@ import type { KnownFramework } from './frameworks'
  * The version of the SDK that the Connect page installs. It has nothing to do with the version of Vitthas.
  * Raise it with the first change after a release. Packing the SDK fails if a published version changes.
  */
-export const SDK_VERSION = '0.7.0'
+export const SDK_VERSION = '0.8.0'
 
 /** Frameworks whose adapter is an npm package */
 export const NPM_ADAPTERS = [
@@ -24,7 +24,12 @@ export const GO_ADAPTERS = ['gin', 'echo', 'fiber', 'chi'] as const satisfies Kn
 export type GoAdapter = (typeof GO_ADAPTERS)[number]
 
 /** Frameworks with a Vitthas adapter. The others use standard OpenTelemetry. */
-export const ADAPTERS = [...NPM_ADAPTERS, ...GO_ADAPTERS, 'spring'] as const satisfies KnownFramework[]
+export const ADAPTERS = [
+  ...NPM_ADAPTERS,
+  ...GO_ADAPTERS,
+  'spring',
+  'laravel',
+] as const satisfies KnownFramework[]
 
 export type Adapter = (typeof ADAPTERS)[number]
 
@@ -38,6 +43,9 @@ export const goPackage = (adapter: GoAdapter) => `${GO_MODULE}/vitthas${adapter}
 /** The coordinates of the SDK for Spring Boot in a Maven repository */
 export const MAVEN_GROUP = 'io.github.khonlabs'
 export const MAVEN_ARTIFACT = 'vitthas-spring-boot-starter'
+
+/** The SDK for Laravel in a repository of Composer */
+export const COMPOSER_PACKAGE = 'vitthas/laravel'
 
 /** Starts the version of an app that does not say which commit it runs. The rest is made from its code, as in `build a1b2c3d`. */
 export const BUILD_PREFIX = 'build '

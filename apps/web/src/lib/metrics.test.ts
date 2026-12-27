@@ -31,6 +31,7 @@ test('what every app measures has a title and an order in any language, and ever
     'orders.created',
     'jvm.gc.duration',
     'process.memory.usage',
+    'php.fpm.queue.length',
     'v8js.gc.duration',
   ]
   expect(runtimeMetricsOf(sent.map((name) => ({ name }))).map(({ name }) => metricTitle(name))).toEqual([
@@ -38,6 +39,7 @@ test('what every app measures has a title and an order in any language, and ever
     'Garbage collection',
     'Garbage collection',
     'Goroutines',
+    'Waiting for a process',
     'Database connections',
   ])
   expect(metricTitle('orders.created')).toBe('orders.created')
@@ -45,5 +47,6 @@ test('what every app measures has a title and an order in any language, and ever
 
 test('an attribute that every app sends is written in plain words, and the others as the app named them', () => {
   expect(dimensionLabel('attributes.v8js.gc.type')).toBe('Kind')
+  expect(dimensionLabel('attributes.php.fpm.process.state')).toBe('State')
   expect(dimensionLabel('attributes.payment.method')).toBe('payment.method')
 })

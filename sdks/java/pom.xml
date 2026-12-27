@@ -4,7 +4,7 @@
 
   <groupId>io.github.khonlabs</groupId>
   <artifactId>vitthas-java</artifactId>
-  <version>0.7.0</version>
+  <version>0.8.0</version>
   <packaging>pom</packaging>
   <name>Vitthas SDK for Java</name>
 

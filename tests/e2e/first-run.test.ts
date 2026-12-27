@@ -123,6 +123,11 @@ const OTHERS: [string, UserApp, string[]][] = [
     },
     ['OrderController.find', 'OrderService.find'],
   ],
+  [
+    'Laravel',
+    { name: 'laravel', port: 4917, choice: 'Laravel', launch: 'php -S 0.0.0.0:4917 -t public' },
+    ['RequireUser', 'OrderController@show'],
+  ],
 ]
 
 const codeBlock = (title: string) => page.getByRole('figure', { name: title })

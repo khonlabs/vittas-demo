@@ -84,6 +84,40 @@ jobs:
         run: mvn --batch-mode --no-transfer-progress --file sdks/java spotless:check
       - run: mvn --batch-mode --no-transfer-progress --file sdks/java verify ${{ matrix.newer }}
 
+  php:
+    name: PHP SDK (Laravel ${{ matrix.laravel }}, PHP ${{ matrix.php }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Laravel 12.0 itself does not start with a newer console of Symfony
+          - laravel: "12.0"
+            php: "8.2"
+            install: update --with laravel/framework:12.0.0 --with symfony/console:~7.3.0
+          - { laravel: "13", php: "8.5", install: install }
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: sdks/php
+    steps:
+      - uses: actions/checkout@v7
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: opentelemetry, pdo_sqlite, redis
+          tools: composer
+          coverage: none
+      - name: The programs that some of the tests need
+        run: |
+          sudo apt-get update --quiet
+          sudo apt-get install --yes --quiet redis-server php${{ matrix.php }}-fpm
+          # Most apps do not have it, so only the tests that are about it turn it on
+          sudo phpdismod -v ${{ matrix.php }} opentelemetry
+      - run: composer ${{ matrix.install }} --no-interaction --no-progress
+      - run: composer lint
+      - run: composer test -- --fail-on-skipped
+
   install:
     name: Clean install (${{ matrix.platform }})
     strategy:
@@ -97,7 +131,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
-      # It also installs the SDK in an app with Gin and in one with Spring Boot
+      # It also installs the SDK in an app with Gin, in one with Spring Boot and in one with Laravel
       - uses: actions/setup-go@v7
         with:
           go-version: stable
@@ -106,6 +140,10 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: "8.4"
+          tools: composer
       - run: bun install --cwd tests/e2e --frozen-lockfile
       - run: bun run --cwd tests/e2e playwright install --with-deps --only-shell chromium
       - run: bun run test:e2e

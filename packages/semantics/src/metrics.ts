@@ -24,7 +24,7 @@ export const RUNTIME_METRICS = {
   },
 } as const
 
-/** What the SDKs for Go and Java measure in place of the event loop and `v8js`. Units and descriptions are in their code. */
+/** What the SDKs for Go, Java and PHP measure in place of the event loop and `v8js`. Units and descriptions are in their code. */
 export const GO_METRICS = {
   garbageCollection: 'go.gc.pause.duration',
   schedulingDelay: 'go.schedule.duration.p99',
@@ -35,6 +35,11 @@ export const JVM_METRICS = {
   garbageCollection: 'jvm.gc.duration',
   threads: 'jvm.thread.count',
 } as const
+export const PHP_METRICS = {
+  garbageCollection: 'php.gc.duration',
+  processes: 'php.fpm.process.count',
+  requestQueue: 'php.fpm.queue.length',
+} as const
 
 export type RuntimeMetric = (typeof RUNTIME_METRICS)[keyof typeof RUNTIME_METRICS]
 
@@ -44,6 +49,8 @@ export const RUNTIME_ATTRIBUTES = {
   collection: 'v8js.gc.type',
   /** The same for Java, in the words of its collector, such as `end of minor GC` */
   jvmCollection: 'jvm.gc.action',
+  /** Whether a process of PHP-FPM is `active` or `idle` */
+  processState: 'php.fpm.process.state',
   pool: 'db.client.connection.pool.name',
   connectionState: 'db.client.connection.state',
 } as const
