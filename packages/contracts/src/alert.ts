@@ -37,6 +37,10 @@ export const AlertInputSchema = AlertConditionSchema.extend({
     path: ['threshold'],
     error: 'The failure rate cannot be above 100%',
   })
+  .refine(({ metric, threshold, routeId }) => metric !== 'down' || (threshold === 1 && routeId === null), {
+    path: ['metric'],
+    error: 'A rule about uptime has no limit and no route',
+  })
   .refine(({ allProjects, routeId }) => !allProjects || routeId === null, {
     path: ['routeId'],
     error: 'A route belongs to one project, so a rule for all projects watches all routes',

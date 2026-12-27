@@ -28,6 +28,7 @@ export function RuleChart({
         bucketMs={series[1]!.ts - series[0]!.ts}
         label="Addresses that were down in the last 24 hours"
         format={(value) => formatAlertValue(metric, value)}
+        axisTo={2}
         height={height}
       />
     )
