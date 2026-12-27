@@ -1,6 +1,17 @@
 # Alerts
 
-People set rules per project. The worker evaluates them every 30 seconds and sends messages by webhook or email. The reasons for how it delivers are in [ADR 0015](decisions/0015-deliver-alerts-at-least-once.md), and what the installer has to set is in [Installing and operating](operations.md).
+Admins set rules for the whole organization. The worker evaluates them every 30 seconds and sends messages by webhook or email. Why alerts belong to the team is in [ADR 0037](decisions/0037-alerts-belong-to-the-organization.md), the reasons for how they are delivered are in [ADR 0015](decisions/0015-deliver-alerts-at-least-once.md), and what the installer has to set is in [Installing and operating](operations.md).
+
+## Whose setting it is
+
+| Setting | Counts for | Who changes it | Where |
+| --- | --- | --- | --- |
+| Rule for all projects | Every project, also ones created later, but not sample data | Admins | Alerts, in any project |
+| Rule for one project | That project, all routes or one | Admins | Alerts, in that project |
+| [Destination](#destinations) | Every rule and monthly limit that uses it | Admins | Organization settings, Notifications |
+| Emails that go to everyone | Only your own inbox, for each organization | Each person | My account |
+
+A rule for all projects watches each one on its own, with its own incident and its own message (`alert_incident` has the project). The worker finds the projects in `activeWatches`, and the page of a project in `listAlerts`. Turning such a rule off or changing it counts in every project.
 
 ## Rules
 
@@ -16,11 +27,25 @@ People set rules per project. The worker evaluates them every 30 seconds and sen
 - Too little data doesn't mean all is well, so it neither opens nor closes an incident. After 3 hours without data the incident closes quietly, without saying that things are back to normal
 - `newError` can't go back to normal. When it ends, another message is only sent if other new errors appeared after the first one
 - A rule starts watching when it is created, turned on again or given a new condition (`watching_since`). Turning it off or changing its condition ends an open incident right away and drops messages that haven't arrived. If the new condition is still broken, a new message comes with the next evaluation
-- Changing only the name or destination doesn't disturb an incident, and a waiting message goes to the new destination right away
+- Changing only the name or the destinations doesn't disturb an incident. A waiting message to a place that was taken away is dropped
+- A project that moves to another organization takes its own rules along. They start watching over and send to everyone there, because the old destinations belong to the old team. Rules for all projects of the old organization stop watching it
+
+## Destinations
+
+| Kind | Goes to | Name |
+| --- | --- | --- |
+| `everyone` | Each member by email, at their address of that moment | The name of the organization. Every organization has exactly one |
+| `webhook` | One URL | Given by the admin, such as `#backend` |
+| `email` | One address, such as a shared inbox | The address |
+
+- Rules and the monthly limit choose from the same list with `components/destination-picker.tsx`, which can also add one without leaving the form
+- A rule needs at least one destination. The last one of a rule can't be deleted, and the answer names the rule
+- Everyone and email need [email](operations.md#alerts) to be set up for the server. Until then the form offers webhooks and says why
+- The test of everyone goes only to the person who presses it
 
 ## Templates
 
-No rule is on by default, because only people know where a message should go. Instead, the alerts page offers templates in `apps/web/src/features/alerts/templates.ts`. A template fills in the whole form except the destination, and a new rule starts with the destination of the latest one.
+No rule is on by default, because only people know where a message should go. Instead, the alerts page offers templates in `apps/web/src/features/alerts/templates.ts`. A template fills in the whole form except the destinations. A new rule starts with those of the latest one, or with everyone. It is for all projects, unless the project has sample data.
 
 | Template | Condition over 15 minutes | For |
 | --- | --- | --- |
@@ -43,12 +68,14 @@ Evaluating one rule every minute over 24 hours takes about 0.2 seconds at 5,000 
 
 ## Delivery
 
-Messages about a [monthly limit](usage.md#the-monthly-limit) wait in `usage_notice` instead, and take the same way from step 2 on.
+Messages about a [monthly limit](usage.md#the-monthly-limit) start in `usage_notice` instead of `alert_notice`, and share everything after that.
 
-1. An incident and its row in `notification_delivery` are saved in one transaction, together with the facts of that moment in `notice`. Every retry sends the same message
+1. An incident, its `alert_notice` with the facts of that moment, and a row in `delivery` for each receiver are saved in one transaction. Every retry sends the same message
 2. `deliver-notifications` picks up what is due every 5 seconds, reserves it for 30 seconds, then sends it
-3. If sending fails, it tries again after 10 seconds, then doubles the wait up to 30 minutes, for 12 tries over more than 2 hours. After that the rule page says that the message didn't arrive and why
-4. A message that things are back to normal always waits until the first message is done
+3. If sending fails, it tries again after 10 seconds, then doubles the wait up to 30 minutes, for 12 tries over more than 2 hours. After that the rule page says where the message didn't arrive and why
+4. A message that things are back to normal waits until the first message to the same receiver is done
+
+A receiver is a webhook, an address, or one person when the message goes to everyone. Each has its own ID and retries, so one that is down holds nobody else up. Someone who left the organization or turned their emails off gets nothing that is still waiting.
 
 | When the worker stops | Result |
 | --- | --- |
@@ -61,7 +88,7 @@ Tests that start and stop a real worker cover the last three rows, in `apps/work
 
 ## Message format
 
-Every channel gets the same message: the rule's name, the value above the limit, when it started, a deploy shortly before it, and a link to the page to open first.
+Every receiver gets the same message: the rule's name, the project, the value above the limit, when it started, a deploy shortly before it, and a link to the page to open first. An email to everyone also says why the person got it and where to turn it off.
 
 | Destination | What is sent |
 | --- | --- |
@@ -92,7 +119,8 @@ When a service refuses, people see the HTTP status and the reason the service gi
 ## Security
 
 - Any owner or admin can set a destination inside the internal network, because teams that host this themselves often have one there. So Vitthas never shows what the destination answered, only its HTTP status, and doesn't follow redirects
-- Members only see the host of a webhook, because whoever has the full address can post to that channel
+- Members only see the name of a destination, because whoever has the address of a webhook can post to that channel. The list of destinations is only for admins
+- Everyone gets an email of their own, so nobody sees the addresses of others
 - The password, API key and header values of the email settings are encrypted in the database and never sent back to the page. Leaving one empty only keeps the old one while it goes to the same place: the same provider, the same SMTP server and username, or the same origin of a custom address. Otherwise it could be sent to another server
 - A custom address can use `http` and point into the internal network, as with webhooks. Only the person who installed Vitthas can set it
 - With a username, the connection to an SMTP server is always encrypted and the certificate is checked. An internal server without a sign-in can be used unencrypted

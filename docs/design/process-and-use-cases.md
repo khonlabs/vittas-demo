@@ -31,8 +31,8 @@ flowchart TD
 | --- | --- |
 | Operator | The person who installed Vitthas and created the first account. Manages the settings every organization shares and helps people who forgot their password |
 | Owner | Deletes the organization and decides who else owns it. Whoever creates an organization owns it |
-| Admin | Manages an organization: its people, projects, API keys, alert rules, issues, AI key and monthly limit |
-| Member | Anyone in the organization who only needs to look. Reads the data of every project, and changes nothing |
+| Admin | Manages an organization: its people, projects, API keys, alert rules and their destinations, issues, AI key and monthly limit |
+| Member | Anyone in the organization who only needs to look. Reads the data of every project, and changes nothing but whether alert emails reach them |
 | Invitee | Someone with an invitation link, with or without an account |
 | App with adapter | Sends traces, logs and metrics with the API key of a project |
 | CI/CD | Reports deploys with their commit and author |
@@ -79,6 +79,8 @@ flowchart LR
   UC24([UC24 Follow a metric])
   UC25([UC25 Share an issue or a request])
   UC26([UC26 Open a public link])
+  UC27([UC27 Manage destinations])
+  UC28([UC28 Turn off alert emails])
   Operator --> UC1
   Operator --> UC16
   Owner --> UC18
@@ -92,6 +94,7 @@ flowchart LR
   Admin --> UC17
   Admin --> UC22
   Admin --> UC25
+  Admin --> UC27
   Member --> UC6
   Member --> UC7
   Member --> UC8
@@ -99,6 +102,7 @@ flowchart LR
   Member --> UC21
   Member --> UC23
   Member --> UC24
+  Member --> UC28
   Invitee --> UC15
   Reader --> UC26
   App --> UC5
@@ -123,7 +127,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC8 | Compare before and after a deploy | Enough requests on both sides | Which routes got worse, and which layer is the cause |
 | UC9 | Handle detected issues | An issue was detected | The issue is resolved or ignored. A resolved one opens again when it comes back |
 | UC10 | Ask AI for an explanation | An admin connected an AI key for the organization | Every statement cites evidence that the user can open. Statements without evidence are not shown |
-| UC11 | Set alert rules | A project | A webhook or an email when a value crosses its limit |
+| UC11 | Set alert rules | Admin of the organization | The rule watches one project or all of them. The chosen destinations, such as everyone in the organization, hear about it when a value crosses its limit |
 | UC12 | Tune sampling | A project | The effect on past traffic is shown before saving |
 | UC13 | Report a deploy | An API key | Traces are linked to a commit. Without a report, Vitthas detects the deploy from `service.version` |
 | UC14 | Create an organization | Signed in | A new organization that its creator owns and nobody else sees |
@@ -134,11 +138,13 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC19 | Connect an AI assistant | An assistant that supports MCP. On the web it needs an installation with HTTPS that is open to the internet | The member chose one or more of their organizations. The assistant is listed in their account, where they can change the choice or disconnect it at any time |
 | UC20 | Read issues and traces for a member | The member allowed the assistant | Only the organizations that member chose and is still in, checked on every request. The assistant changes nothing |
 | UC21 | See the monthly usage | Member of an organization that stored something | How much was stored, of what kind, and by which project, service and route |
-| UC22 | Set a monthly limit | Admin of the organization | A webhook or an email when a chosen share of the limit is reached. Data is still received above it |
+| UC22 | Set a monthly limit | Admin of the organization | A message to the chosen destinations when a chosen share of the limit is reached. Data is still received above it |
 | UC23 | Search logs | Logs in the chosen time range | Every line with a text or a level, whatever sampling kept. A line written during a request leads to the step that wrote it |
 | UC24 | Follow a metric | Metrics in the chosen time range | Memory, processor use, garbage collection, database connections and the numbers an app counts itself, over time next to the deploys, split by service, process or attribute |
 | UC25 | Share an issue or a request | Admin of the organization. Members can copy the link for their team, or the page as Markdown | A public link to a copy of the page. It works for 30 days, and an admin can delete it before that |
 | UC26 | Open a public link | A link that has not expired and was not deleted | The page as it was when it was shared, without signing in and without attributes, names of people or anything else of the project |
+| UC27 | Manage destinations | Admin of the organization | Webhooks and addresses that every rule and the monthly limit can use. A change counts for all of them |
+| UC28 | Turn off alert emails | Member of an organization | Messages to everyone no longer reach this person. The rest of the team still gets them |
 
 ## Status of an issue
 

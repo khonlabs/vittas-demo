@@ -114,7 +114,7 @@ Start at the place in the second column. The checks then point to every other pl
 | --- | --- | --- |
 | A detector | A file in `apps/worker/src/detect`, listed in `jobs/detect-issues.ts` | Types, once its kind is in `IssueKindSchema` |
 | A kind of evidence | `EvidenceSchema` in `packages/contracts` | Types and `switch-exhaustiveness-check` in lint |
-| An alert channel | `AlertChannelSchema` and `AlertTargetSchema` in `packages/contracts` | Types |
+| A kind of alert destination | `DestinationKindSchema` and `DestinationInputSchema` in `packages/contracts` | Types |
 | An alert metric | `AlertMetricSchema` in `packages/contracts` | Types. A metric that doesn't come from per-minute stats, like `newError`, is measured on its own in `packages/alerts` |
 | An alert template | `ALERT_TEMPLATES` in `apps/web/src/features/alerts/templates.ts` | Nothing. See [Alerts](../wiki/alerts.md#templates) |
 | An AI provider | `AiProviderSchema` in `packages/contracts` | Types |
