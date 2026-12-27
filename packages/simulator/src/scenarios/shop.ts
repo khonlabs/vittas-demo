@@ -594,6 +594,14 @@ export const talad: Scenario = {
       by: { attribute: 'payment.method', values: ['promptpay', 'card', 'transfer', 'cash'] },
     },
   ],
+  timers: [
+    {
+      service: 'orders-api',
+      step: 'PaymentsClient.charge',
+      name: 'shop.payment.duration',
+      description: 'How long the payment provider took',
+    },
+  ],
   problems: [
     { kind: 'latency_regression', service: 'orders-api', route: 'GET /orders', version: 'v2.14.0' },
     { kind: 'repeated_query', service: 'orders-api', route: 'GET /orders', version: 'v2.14.0' },

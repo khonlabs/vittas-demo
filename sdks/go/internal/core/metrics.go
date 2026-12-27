@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
+	"go.opentelemetry.io/otel/sdk/metric/exemplar"
 )
 
 // Meter makes the metrics of the app. Ones that were made before the SDK started work once it has.
@@ -48,6 +49,16 @@ func Gauge(name string, read func() float64, options ...metric.Float64Observable
 	if _, err := Meter().Float64ObservableGauge(name, options...); err != nil {
 		Warn("Cannot make the gauge %s: %v", name, err)
 	}
+}
+
+// OpenTelemetry sends a few of the measurements that this allows next to each total, with the step that took them.
+// The step is worth showing, however short it was.
+func fromRequest(ctx context.Context) bool {
+	if !exemplar.TraceBasedFilter(ctx) {
+		return false
+	}
+	keepEnclosing(ctx)
+	return true
 }
 
 // Metrics are sent every 30 seconds. A pool that is only looked at that often hides a rush of a few seconds.

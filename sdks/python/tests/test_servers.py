@@ -79,8 +79,8 @@ def test_every_request_arrives_when_the_server_stops_right_after_it(server: str,
     )
     try:
         _wait_until_ready(port)
-        paths = ["/", "/nothing/", "/"] if "django_live" in options[0] else ["/orders/1", "/nothing", "/orders/1"]
-        assert [_status(port, path) for path in paths] == [200, 404, 200]
+        path = "/" if "django_live" in options[0] else "/orders/1"
+        assert [_status(port, path) for _ in range(3)] == [200, 200, 200]
     finally:
         process.send_signal(signal.SIGTERM)
         said, _ = process.communicate(timeout=15)

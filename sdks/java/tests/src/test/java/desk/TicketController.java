@@ -42,6 +42,12 @@ class TicketController {
     return "opened";
   }
 
+  @PostMapping("/letters")
+  String letters(@RequestBody String text) {
+    Vitthas.trace("count the letters", () -> LENGTH.record(text.length()));
+    return "counted";
+  }
+
   @PostMapping("/log")
   String log(@RequestBody String text) {
     LOG.warn(text);

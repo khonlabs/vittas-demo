@@ -1,6 +1,7 @@
 import { type ClickHouse, compiled, param } from '@vitthas/clickhouse'
 import type {
   MetricDetail,
+  MetricExample,
   MetricKind,
   MetricLine,
   MetricQuery,
@@ -10,6 +11,7 @@ import type {
 import { quantileOf, type TimeBuckets, windowOf } from '@vitthas/core'
 import type { Database } from '@vitthas/postgres'
 import { deploysDuring } from './deploys'
+import { tracesOf } from './requests'
 
 /**
  * A counter only says something next to its previous point, so read a little more than the range.
@@ -274,6 +276,54 @@ async function describe(
   return { kind, unit, description, dimensions }
 }
 
+/** Enough to see what the requests have in common */
+const EXAMPLES = 10
+
+type ExampleRow = {
+  ts: number
+  value: number
+  attributes: Record<string, string>
+  trace_id: string
+  span_id: string
+}
+
+/** Measurements whose request is still known. An app can send the same one again with every point, and it only counts once. */
+async function examplesOf(
+  clickhouse: ClickHouse,
+  projectId: string,
+  metric: string,
+  service: string,
+  { from, to }: TimeBuckets,
+): Promise<MetricExample[]> {
+  const rows = await clickhouse.query.query<ExampleRow>(compiled`
+    SELECT toUnixTimestamp64Milli(e.time) AS ts, e.value AS value, attributes, e.trace_id AS trace_id, e.span_id AS span_id
+    FROM metric_points ARRAY JOIN exemplars AS e
+    WHERE project_id = ${param('UUID', projectId)}
+      AND metric = ${metric}
+      AND (${service} = '' OR service = ${service})
+      AND time >= fromUnixTimestamp64Milli(${param('Int64', from)})
+      AND time < fromUnixTimestamp64Milli(${param('Int64', to + LOOKBACK_MS)})
+      AND e.time >= fromUnixTimestamp64Milli(${param('Int64', from)})
+      AND e.time < fromUnixTimestamp64Milli(${param('Int64', to)})
+    ORDER BY if(kind = 'histogram', value, 0) DESC, ts DESC
+    LIMIT 1 BY trace_id
+    LIMIT ${2 * EXAMPLES}
+  `)
+  if (rows.length === 0) return []
+  const requests = await tracesOf(
+    clickhouse,
+    projectId,
+    rows.map((row) => row.trace_id),
+  )
+  const requestOf = new Map(requests.map((request) => [request.id, request]))
+  return rows
+    .flatMap(({ ts, value, attributes, trace_id, span_id }) => {
+      const request = requestOf.get(trace_id)
+      return request ? { ts, value, attributes, spanId: span_id || null, request } : []
+    })
+    .slice(0, EXAMPLES)
+}
+
 export async function metricOf(
   { clickhouse, postgres }: { clickhouse: ClickHouse; postgres: Database },
   projectId: string,
@@ -287,9 +337,10 @@ export async function metricOf(
   const known = requested === 'none' || (requested && dimensions.includes(requested))
   // The average memory of two different services describes neither of them
   const by = known ? requested : dimensions.includes('service') ? 'service' : 'none'
-  const [rows, deploys] = await Promise.all([
+  const [rows, deploys, examples] = await Promise.all([
     talliesOf(clickhouse, projectId, { service, metric: name, by, limit: MAX_LINES }, window),
     deploysDuring(postgres, projectId, window, service),
+    examplesOf(clickhouse, projectId, name, service ?? '', window),
   ])
   const hasBuckets = rows.some((row) => Object.keys(row.buckets).length > 0)
   const lines =
@@ -305,5 +356,6 @@ export async function metricOf(
     lines,
     hidden: Math.max(0, (rows[0]?.lines ?? 0) - MAX_LINES),
     deploys,
+    examples,
   }
 }

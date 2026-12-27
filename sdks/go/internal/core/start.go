@@ -118,7 +118,8 @@ func (d *destination) sendMetrics() (outlet, error) {
 	}
 	reader := sdkmetric.NewPeriodicReader(metricExporter{exporter, route},
 		sdkmetric.WithInterval(metricsInterval), sdkmetric.WithTimeout(exportTimeout))
-	provider := sdkmetric.NewMeterProvider(sdkmetric.WithResource(d.resource), sdkmetric.WithReader(reader))
+	provider := sdkmetric.NewMeterProvider(sdkmetric.WithResource(d.resource), sdkmetric.WithReader(reader),
+		sdkmetric.WithExemplarFilter(fromRequest))
 	otel.SetMeterProvider(provider)
 	return outlet{route, provider.ForceFlush}, nil
 }

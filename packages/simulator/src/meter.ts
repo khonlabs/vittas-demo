@@ -17,7 +17,11 @@ export type SimPoint = {
   since?: number
   /** Only for a histogram */
   buckets?: Buckets
+  /** Only for what was counted or timed in a request */
+  exemplars?: SimExemplar[]
 }
+/** A single measurement and the step that took it */
+export type SimExemplar = { ts: number; value: number; traceId: string; spanId: string }
 /** `counts` has one more, for everything above the highest bound */
 export type Buckets = { bounds: number[]; counts: number[] }
 
@@ -30,20 +34,27 @@ const COLLECTIONS = [
   { type: 'major', perMinute: 2, seconds: 0.012 },
 ]
 const COLLECTION_BOUNDS_S = [0.0005, 0.001, 0.0025, 0.005, 0.01, 0.025, 0.05, 0.1]
+/** What OpenTelemetry uses for a histogram that says nothing else */
+const TIMER_BOUNDS_MS = [5, 10, 25, 50, 75, 100, 250, 500, 750, 1000, 2500, 5000, 7500, 10_000]
+/** As many as the SDK keeps for each series and reading */
+const MAX_EXEMPLARS = 4
 
 const POOL_SIZE = 10
 
 /** What a histogram holds after measuring these as well */
-function withMeasured(measured: number[], before?: SimPoint) {
+function withMeasured(bounds: number[], measured: number[], before?: SimPoint) {
   // The last bucket holds everything above the highest bound
-  const limits = [...COLLECTION_BOUNDS_S, Number.POSITIVE_INFINITY]
+  const limits = [...bounds, Number.POSITIVE_INFINITY]
   const counts = before?.buckets?.counts.slice() ?? limits.map(() => 0)
   for (const value of measured) counts[limits.findIndex((limit) => value <= limit)]!++
   return {
     value: measured.reduce((sum, value) => sum + value, before?.value ?? 0),
-    buckets: { bounds: COLLECTION_BOUNDS_S, counts },
+    buckets: { bounds, counts },
   }
 }
+
+const highest = (exemplars: SimExemplar[]) =>
+  exemplars.toSorted((a, b) => b.value - a.value).slice(0, MAX_EXEMPLARS)
 
 /** The same trace always counts for the same value, and earlier values are more common. */
 function pickValue({ id }: SimTrace, values: string[]) {
@@ -66,7 +77,7 @@ export function createMeter(scenario: Scenario) {
   function addUp(
     service: string,
     metric: Pick<SimPoint, 'name' | 'unit' | 'description' | 'ts' | 'attributes'>,
-    after: (before?: SimPoint) => Pick<SimPoint, 'value' | 'buckets'>,
+    after: (before?: SimPoint) => Pick<SimPoint, 'value' | 'buckets' | 'exemplars'>,
   ) {
     const { version, startedAt } = processAt(scenario, service, metric.ts)
     const key = JSON.stringify([metric.name, service, version, metric.attributes])
@@ -74,13 +85,22 @@ export function createMeter(scenario: Scenario) {
   }
 
   function count(trace: SimTrace) {
-    for (const { node, start, failed } of trace.spans) {
+    for (const { id: spanId, node, start, duration, failed } of trace.spans) {
+      const exemplar = (value: number) => ({ ts: start + duration, value, traceId: trace.id, spanId })
       if (node.attributes?.['db.system.name'] === 'postgresql') poolUsers.add(node.service)
       for (const { service, step, by, ...metric } of scenario.counters) {
         if (failed || service !== node.service || step !== node.name) continue
         const attributes = { [by.attribute]: pickValue(trace, by.values) }
         addUp(service, { ...metric, ts: start, attributes }, (before) => ({
           value: (before?.value ?? 0) + 1,
+          exemplars: highest([...(before?.exemplars ?? []), exemplar(1)]),
+        }))
+      }
+      for (const { service, step, ...metric } of scenario.timers) {
+        if (service !== node.service || step !== node.name) continue
+        addUp(service, { ...metric, unit: 'ms', ts: start }, (before) => ({
+          ...withMeasured(TIMER_BOUNDS_MS, [duration], before),
+          exemplars: highest([...(before?.exemplars ?? []), exemplar(duration)]),
         }))
       }
     }
@@ -92,7 +112,7 @@ export function createMeter(scenario: Scenario) {
       const measured = Array.from({ length: times }, () => around(r, seconds, 0.6))
       const attributes = { [RUNTIME_ATTRIBUTES.collection]: type }
       addUp(service, { ...RUNTIME_METRICS.garbageCollection, ts, attributes }, (before) =>
-        withMeasured(measured, before),
+        withMeasured(COLLECTION_BOUNDS_S, measured, before),
       )
     }
   }
@@ -116,7 +136,7 @@ export function createMeter(scenario: Scenario) {
       value: around(r, 0.001 + 0.008 * busy, 0.4),
     }
     if (!poolUsers.has(service)) return [...everywhere, eventLoop]
-    const wanted = around(r, 1 + 6 * busy, 0.25)
+    const wanted = Math.round(around(r, 1 + 6 * busy, 0.25))
     const pool = { [RUNTIME_ATTRIBUTES.pool]: `postgres:5432/${service}` }
     return [
       ...everywhere,
@@ -142,10 +162,13 @@ export function createMeter(scenario: Scenario) {
     const running = [...totals.values()].filter(
       ({ service, version }) => version === processAt(scenario, service, ts).version,
     )
-    return [
+    const points = [
       ...services.flatMap((service, i) => gauges(service, ts, i)),
       ...running.map((total) => ({ ...total, ts })),
     ]
+    // The totals go on, but a measurement is only sent once
+    for (const total of totals.values()) total.exemplars = []
+    return points
   }
 
   return {
