@@ -59,8 +59,8 @@ export function ServiceMap({ scope, open }: ServiceMapProps) {
         <div
           className={cn(
             'dot-grid overflow-x-auto p-4 md:p-6',
-            // Room to scroll a card out from under the panel, which is this wide
-            open && 'xl:scroll-pr-[37.5rem] xl:pr-[37.5rem]',
+            // Room to scroll a card out from under the panel
+            open && 'xl:scroll-pr-[calc(var(--side-panel)+1.5rem)] xl:pr-[calc(var(--side-panel)+1.5rem)]',
           )}
         >
           <div

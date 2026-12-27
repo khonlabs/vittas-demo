@@ -22,23 +22,23 @@ type StatusProps = { status: IssueStatus; onChange: (status: IssueStatus) => voi
 
 /** The status buttons on a detail page. */
 export function StatusActions({ status, onChange }: StatusProps) {
-  const change = (next: IssueStatus) => {
+  const change = (next: IssueStatus) => (event: MouseEvent<HTMLElement>) => {
     // These buttons are about to be replaced
-    focusHeading()
+    focusHeading(event.currentTarget)
     onChange(next)
   }
   if (status !== 'open')
     return (
-      <Button variant="outline" size="lg" onClick={() => change('open')}>
+      <Button variant="outline" size="lg" onClick={change('open')}>
         <AgainIcon /> Reopen
       </Button>
     )
   return (
     <>
-      <Button variant="outline" size="lg" onClick={() => change('ignored')}>
+      <Button variant="outline" size="lg" onClick={change('ignored')}>
         <IgnoreIcon /> Ignore
       </Button>
-      <Button size="lg" onClick={() => change('resolved')}>
+      <Button size="lg" onClick={change('resolved')}>
         <CheckIcon /> Resolve
       </Button>
     </>

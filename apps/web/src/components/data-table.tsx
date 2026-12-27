@@ -111,7 +111,7 @@ export function DataTable<Row extends RowData>({ table, label, height }: DataTab
             // Only a row that leads somewhere reacts to the pointer
             <TableRow
               key={row.id}
-              className="relative hover:bg-transparent has-[.row-link]:hover:bg-muted/60"
+              className="relative hover:bg-transparent has-[.row-link]:hover:bg-muted/60 in-the-panel:bg-accent in-the-panel:shadow-[inset_2px_0_var(--foreground)] in-the-panel:hover:bg-accent"
             >
               {row.getAllCells().map((cell) => {
                 const { align, className } = cell.column.columnDef.meta ?? {}

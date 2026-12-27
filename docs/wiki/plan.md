@@ -27,6 +27,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | A. [Tail-based sampling and receiver resilience](sampling.md) | Done |
 | Overview (request count, response time, failures), requests, timeline of a trace | Done |
 | Service map with a panel for each service | Done, see [Screens and writing](ui.md#pages) |
+| Requests, issues and deploys open [in a panel](ui.md#the-panel) next to their list, which stands still meanwhile | Done |
 | Our own icons, and Lottie scenes for waiting and empty pages | Done, see [Screens and writing](ui.md#icons) |
 | Time range from 5 minutes to 30 days or any period, live or paused | Done, see [Screens and writing](ui.md#time-range) |
 | [Health checks](decisions/0021-hide-health-checks-when-reading.md) left out of the numbers, with the paths in the project settings | Done |

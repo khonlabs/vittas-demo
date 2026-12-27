@@ -4,11 +4,11 @@ import { metricTitle } from '~/lib/metrics'
 import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'
-import { MetricSearchSchema } from '~/lib/search'
+import { MetricSearchSchema, RequestPanelSearchSchema } from '~/lib/search'
 
 export const Route = createFileRoute('/_app/metrics/$metric')({
   staticData: { scope: { range: true, service: true } },
-  validateSearch: MetricSearchSchema,
+  validateSearch: MetricSearchSchema.extend(RequestPanelSearchSchema.shape),
   loaderDeps: ({ search }) => ({ scope: scopeOf(search), by: search.by }),
   loader: ({ context: { queryClient }, params: { metric }, deps: { scope, by }, cause }) =>
     awaitOnEnter(cause, queryClient.ensureQueryData(queries.metric(scope, metric, by))),

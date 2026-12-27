@@ -26,8 +26,8 @@ export const ScopeSearchSchema = z.object({
 })
 export type ScopeSearch = z.infer<typeof ScopeSearchSchema>
 
-export const OverviewSearchSchema = z.object({
-  /** The service whose panel is open. Unlike `service`, it filters nothing. */
+/** What the panel next to a list shows. It filters nothing. On the overview it is a service, otherwise an ID. */
+export const PanelSearchSchema = z.object({
   open: z.string().optional().catch(undefined),
 })
 
@@ -95,6 +95,9 @@ export const TraceSearchSchema = z.object({
   /** The span to show first, such as the one that wrote a log */
   step: z.string().optional().catch(undefined),
 })
+
+/** For a page whose requests open in a panel. */
+export const RequestPanelSearchSchema = PanelSearchSchema.extend(TraceSearchSchema.shape)
 
 export const MetricsSearchSchema = z.object({
   q: z.string().optional().catch(undefined),

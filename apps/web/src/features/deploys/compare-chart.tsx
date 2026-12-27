@@ -7,7 +7,8 @@ import { ChangeBadge } from '~/components/route-change'
 import { count, int, ms, percent } from '~/lib/format'
 import { LATENCY_TICKS, log } from '~/lib/scale'
 
-const GRID = 'grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 lg:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_12rem]'
+const GRID =
+  'grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_12rem]'
 
 /** p95 before and after for each route on one log axis. The longer the line, the bigger the change. */
 export function CompareChart({ routes }: { routes: RouteCompare[] }) {
@@ -17,7 +18,7 @@ export function CompareChart({ routes }: { routes: RouteCompare[] }) {
   const ticks = LATENCY_TICKS.filter((t) => t > domain[0] && t < domain[1])
   return (
     <div>
-      <div className={cn(GRID, 'h-6 px-3 text-xs text-muted-foreground tabular-nums max-lg:hidden')}>
+      <div className={cn(GRID, 'h-6 px-3 text-xs text-muted-foreground tabular-nums @max-4xl:hidden')}>
         <span>Route</span>
         <div className="relative">
           {ticks.map((t) => (
@@ -41,8 +42,8 @@ export function CompareChart({ routes }: { routes: RouteCompare[] }) {
             </div>
             <div
               className={cn(
-                'relative h-9 max-lg:col-span-2 max-lg:row-start-2 max-lg:mx-14',
-                r.verdict === 'unsure' && 'max-lg:hidden',
+                'relative h-9 @max-4xl:col-span-2 @max-4xl:row-start-2 @max-4xl:mx-14',
+                r.verdict === 'unsure' && '@max-4xl:hidden',
               )}
             >
               {ticks.map((t) => (

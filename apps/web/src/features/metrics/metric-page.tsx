@@ -1,12 +1,15 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
 import type { MetricDetail } from '@vittas/contracts'
+import { cn } from 'cn'
 import { RouteName, StatusCode } from '~/components/badges'
 import { Key } from '~/components/charts/key'
 import { LineChart } from '~/components/charts/line-chart'
 import { BackLink, List, PageHeader, Section } from '~/components/page'
+import { usePanel, useRowLink } from '~/components/side-panel'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { RequestsInPanel } from '~/features/trace/requests-in-panel'
 import { MetricsIcon } from '~/icons'
 import { MIN } from '~/lib/duration'
 import { count, dateTimeSec, minutes } from '~/lib/format'
@@ -18,7 +21,7 @@ import {
   metricTitle,
   VALUE_LABELS,
 } from '~/lib/metrics'
-import { queries } from '~/lib/queries'
+import { heldWhile, queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 
 const pageRoute = getRouteApi('/_app/metrics/$metric')
@@ -29,13 +32,13 @@ const showsPercentiles = ({ kind, by }: MetricDetail) => kind === 'histogram' &&
 export function MetricPage() {
   const scope = useScope()
   const { metric } = pageRoute.useParams()
-  const { by } = pageRoute.useSearch()
-  const { data, isPlaceholderData } = useQuery(queries.metric(scope, metric, by))
+  const { by, open } = pageRoute.useSearch()
+  const { data, isPlaceholderData } = useQuery({ ...queries.metric(scope, metric, by), ...heldWhile(open) })
   if (!data) return <PageSkeleton />
 
   const title = metricTitle(metric)
   return (
-    <>
+    <RequestsInPanel>
       <PageHeader
         back={<BackLink to="/metrics">Metrics</BackLink>}
         title={title}
@@ -52,7 +55,7 @@ export function MetricPage() {
           Try a longer time range, or check that the service is running.
         </EmptyState>
       )}
-    </>
+    </RequestsInPanel>
   )
 }
 
@@ -143,6 +146,8 @@ function Lines({ metric }: { metric: MetricDetail }) {
 
 /** Where the numbers come from, one request each, so people get from a high value to the reason for it. */
 function Examples({ name, unit, kind, examples }: MetricDetail) {
+  const { open } = usePanel()
+  const rowLink = useRowLink()
   if (examples.length === 0) return null
   const format = metricFormat({ name, unit })
   return (
@@ -155,7 +160,7 @@ function Examples({ name, unit, kind, examples }: MetricDetail) {
           : 'The latest ones that were counted. Open one to see what happened in it.'
       }
     >
-      <List>
+      <List className={cn(open && 'beside-panel')}>
         {examples.map(({ ts, value, attributes, spanId, request }) => (
           <li key={request.id} className="list-row flex items-center gap-4">
             <span className="w-16 shrink-0">
@@ -167,10 +172,11 @@ function Examples({ name, unit, kind, examples }: MetricDetail) {
                 params={{ traceId: request.id }}
                 search={{ step: spanId ?? undefined }}
                 className="row-link block truncate"
+                {...rowLink(request.id, spanId ?? undefined)}
               >
                 <RouteName method={request.method} path={request.path} />
               </Link>
-              <p className="text-xs break-words text-muted-foreground">
+              <p className="text-xs break-words text-muted-foreground xl:truncate">
                 {[dateTimeSec(ts), request.service, attributesText(attributes)].filter(Boolean).join(', ')}
               </p>
             </div>

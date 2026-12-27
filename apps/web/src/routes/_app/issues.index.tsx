@@ -3,11 +3,11 @@ import { IssuesPage } from '~/features/issues/issues-page'
 import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'
-import { IssuesSearchSchema } from '~/lib/search'
+import { IssuesSearchSchema, PanelSearchSchema } from '~/lib/search'
 
 export const Route = createFileRoute('/_app/issues/')({
   staticData: { scope: { service: true } },
-  validateSearch: IssuesSearchSchema,
+  validateSearch: IssuesSearchSchema.extend(PanelSearchSchema.shape),
   loaderDeps: ({ search }) => scopeOf(search),
   loader: ({ context, deps, cause }) =>
     awaitOnEnter(

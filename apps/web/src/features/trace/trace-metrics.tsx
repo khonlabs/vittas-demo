@@ -95,12 +95,12 @@ type ProcessProps = Pick<TraceMetricsProps, 'trace'> & Metrics['processes'][numb
 function Process({ trace, service, instance, readings }: ProcessProps) {
   const sameName = Map.groupBy(readings, ({ name }) => name)
   return (
-    <li className="list-row grid gap-x-6 gap-y-4 lg:grid-cols-[12rem_minmax(0,1fr)]">
+    <li className="list-row grid gap-x-6 gap-y-4 @4xl:grid-cols-[12rem_minmax(0,1fr)]">
       <div className="min-w-0">
         <h3 className="font-medium break-words">{service}</h3>
         <p className="text-xs break-words text-muted-foreground">{instance}</p>
       </div>
-      <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-xs sm:grid-cols-3 xl:grid-cols-5">
+      <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-xs @lg:grid-cols-3 @6xl:grid-cols-5">
         {[...runtimeMetricsOf(readings), ...ownMetricsOf(readings)].map((reading) => {
           const { high, text } = comparedWithUsual(reading)
           const attributes = attributesText(reading.attributes)

@@ -5,6 +5,7 @@ import { PLOT_LEFT, plotTop, TimeAxis, TIMES_HEIGHT, ValueAxis } from '~/compone
 import { DeployMarkers } from '~/components/charts/deploy-markers'
 import type { Period } from '~/components/charts/pick-time'
 import { Tip } from '~/components/charts/tip'
+import { useRowsOfPanel } from '~/components/side-panel'
 import { useWidth } from '~/hooks/use-width'
 import { count, dateTimeSec, int, ms, span } from '~/lib/format'
 import { type Domain, LATENCY_DOMAIN, LATENCY_TICKS, linear, linePath, log, niceMax } from '~/lib/scale'
@@ -34,7 +35,7 @@ type RequestCloudProps = {
 
 /**
  * Each dot is one request. The vertical axis is response time on a log scale, with request counts below on the same time axis.
- * Click a dot to open its trace, or drag to select the requests in an area.
+ * Click a dot to open its request, or drag to select the requests in an area.
  */
 export function RequestCloud({
   points,
@@ -46,6 +47,7 @@ export function RequestCloud({
   onSelectRegion,
 }: RequestCloudProps) {
   const navigate = useNavigate()
+  const rows = useRowsOfPanel()
   const [ref, width] = useWidth<HTMLDivElement>(900)
   const from = buckets[0].ts
   const to = from + bucketMs * buckets.length
@@ -116,7 +118,10 @@ export function RequestCloud({
       return
     }
     const hit = origin && nearest(locate(e))
-    if (points && hit != null) void navigate({ to: '/traces/$traceId', params: { traceId: points.id[hit] } })
+    if (!points || hit == null) return
+    const traceId = points.id[hit]
+    if (rows) rows.show(traceId)
+    else void navigate({ to: '/traces/$traceId', params: { traceId } })
   }
 
   const rect = draft ?? (region && toRect(region, x.at, y.at))

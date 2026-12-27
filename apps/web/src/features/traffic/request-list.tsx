@@ -1,13 +1,14 @@
 import { useQuery } from '@tanstack/react-query'
 import { sortingInUrl } from '~/components/data-table'
 import { Pages } from '~/components/pages'
+import { PausedNote, usePanel } from '~/components/side-panel'
 import { EmptyState, Stale } from '~/components/states'
 import { TraceTable } from '~/components/trace-table'
 import { Button } from '~/components/ui/button'
 import { Skeleton } from '~/components/ui/skeleton'
 import { CloseIcon, NoMatchIcon } from '~/icons'
 import { count } from '~/lib/format'
-import { queries } from '~/lib/queries'
+import { heldWhile, queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import type { RequestsSearch, TrafficSearch } from '~/lib/search'
 import { NO_FILTERS } from './filters'
@@ -19,7 +20,10 @@ type RequestListProps = { search: TrafficSearch; onChange: (patch: RequestsSearc
 /** Every request that matches the filters, or only those in the part of the chart that was picked. */
 export function RequestList({ search, onChange }: RequestListProps) {
   const requests = requestsIn(search)
-  const { data, isPlaceholderData } = useQuery(queries.requests(useScope(), requests))
+  const { data, isPlaceholderData } = useQuery({
+    ...queries.requests(useScope(), requests),
+    ...heldWhile(usePanel().open),
+  })
   if (!data) return <Skeleton className="h-64" />
   const { total, page, pageSize, items } = data
   const region = regionOf(search)
@@ -59,6 +63,7 @@ export function RequestList({ search, onChange }: RequestListProps) {
         </Stale>
       )}
       <Pages total={total} page={page} pageSize={pageSize} onChange={(next) => onChange({ page: next })} />
+      <PausedNote />
     </>
   )
 }

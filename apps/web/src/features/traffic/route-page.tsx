@@ -1,13 +1,16 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
+import { cn } from 'cn'
 import { RouteName, ServiceTag } from '~/components/badges'
 import { LayerBar, LayerLegend } from '~/components/layers'
 import { BackLink, PageHeader, Section, TextLink } from '~/components/page'
+import { PausedNote } from '~/components/side-panel'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { TraceTable } from '~/components/trace-table'
+import { RequestsInPanel } from '~/features/trace/requests-in-panel'
 import { ms } from '~/lib/format'
 import { totalOf } from '~/lib/layers'
-import { queries } from '~/lib/queries'
+import { heldWhile, queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 import { MeasureCharts } from './measure-charts'
 import { MeasureTabs } from './measure-tabs'
@@ -17,89 +20,97 @@ const pageRoute = getRouteApi('/_app/routes/$routeId')
 export function RoutePage() {
   const { project, range } = useScope()
   const { routeId } = pageRoute.useParams()
-  const { measure = 'count' } = pageRoute.useSearch()
+  const { measure = 'count', open } = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
   // Its calls count wherever they come from
   const scope = { project, range, service: 'all' }
   const filter = { route: routeId }
-  const { data, isPlaceholderData } = useQuery(queries.route(project, routeId, range))
+  const { data, isPlaceholderData } = useQuery({
+    ...queries.route(project, routeId, range),
+    ...heldWhile(open),
+  })
   const { data: traffic } = useQuery(queries.traffic(scope, filter))
   if (!data || !traffic) return <PageSkeleton />
   const { route, slowest, failed } = data
   const requests = { ...filter, list: 'requests', service: undefined } as const
   return (
-    <Stale active={isPlaceholderData}>
-      <PageHeader
-        back={<BackLink to="/requests">Requests</BackLink>}
-        title={<RouteName method={route.method} path={route.path} className="text-2xl whitespace-normal" />}
-        note={
-          <>
-            <ServiceTag service={route.service} />
-            {route.healthCheck && <HealthCheckNote />}
-          </>
-        }
-      />
-      <MeasureTabs
-        traffic={traffic}
-        value={measure}
-        onChange={(next) =>
-          navigate({
-            search: (prev) => ({ ...prev, measure: next === 'count' ? undefined : next }),
-            replace: true,
-            resetScroll: false,
-          })
-        }
-      />
-      <div className="mt-6">
-        <MeasureCharts
-          scope={scope}
-          filter={filter}
-          measure={measure}
-          traffic={traffic}
-          onSelect={(region) => navigate({ to: '/requests', search: { ...requests, ...region, measure } })}
-        />
-      </div>
-      {route.count > 0 && (
-        <Section
-          className="mt-section"
-          title="Where the time goes"
-          note={`${ms(totalOf(route.layers))} per request on average, across every service it passes through.`}
-        >
-          <LayerBar layers={route.layers} className="h-6" />
-          <div className="mt-2">
-            <LayerLegend of={[route.layers]} />
-          </div>
-        </Section>
-      )}
-      <div className="mt-section grid gap-x-10 gap-y-section xl:grid-cols-2">
-        <Section
-          title="Slowest"
-          actions={
-            <TextLink to="/requests" search={{ ...requests, sort: 'duration' }}>
-              View all
-            </TextLink>
+    <RequestsInPanel>
+      <Stale active={isPlaceholderData}>
+        <PageHeader
+          back={<BackLink to="/requests">Requests</BackLink>}
+          title={
+            <RouteName method={route.method} path={route.path} className="text-[1em] whitespace-normal" />
           }
-        >
-          <TraceTable label="Slowest requests" traces={slowest} hideRoute />
-        </Section>
-        <Section
-          title="Latest failures"
-          actions={
-            failed.length > 0 && (
-              <TextLink to="/requests" search={{ ...requests, status: 'error' }}>
+          note={
+            <>
+              <ServiceTag service={route.service} />
+              {route.healthCheck && <HealthCheckNote />}
+            </>
+          }
+        />
+        <MeasureTabs
+          traffic={traffic}
+          value={measure}
+          onChange={(next) =>
+            navigate({
+              search: (prev) => ({ ...prev, measure: next === 'count' ? undefined : next }),
+              replace: true,
+              resetScroll: false,
+            })
+          }
+        />
+        <div className="mt-6">
+          <MeasureCharts
+            scope={scope}
+            filter={filter}
+            measure={measure}
+            traffic={traffic}
+            onSelect={(region) => navigate({ to: '/requests', search: { ...requests, ...region, measure } })}
+          />
+        </div>
+        {route.count > 0 && (
+          <Section
+            className="mt-section"
+            title="Where the time goes"
+            note={`${ms(totalOf(route.layers))} per request on average, across every service it passes through.`}
+          >
+            <LayerBar layers={route.layers} className="h-6" />
+            <div className="mt-2">
+              <LayerLegend of={[route.layers]} />
+            </div>
+          </Section>
+        )}
+        <div className={cn('mt-section grid gap-x-10 gap-y-section xl:grid-cols-2', open && 'beside-panel')}>
+          <Section
+            title="Slowest"
+            actions={
+              <TextLink to="/requests" search={{ ...requests, sort: 'duration' }}>
                 View all
               </TextLink>
-            )
-          }
-        >
-          {failed.length ? (
-            <TraceTable label="Latest failures" traces={failed} hideRoute />
-          ) : (
-            <EmptyState picture="ok" title="No failed requests in this period" />
-          )}
-        </Section>
-      </div>
-    </Stale>
+            }
+          >
+            <TraceTable label="Slowest requests" traces={slowest} hideRoute />
+          </Section>
+          <Section
+            title="Latest failures"
+            actions={
+              failed.length > 0 && (
+                <TextLink to="/requests" search={{ ...requests, status: 'error' }}>
+                  View all
+                </TextLink>
+              )
+            }
+          >
+            {failed.length ? (
+              <TraceTable label="Latest failures" traces={failed} hideRoute />
+            ) : (
+              <EmptyState picture="ok" title="No failed requests in this period" />
+            )}
+          </Section>
+        </div>
+        <PausedNote />
+      </Stale>
+    </RequestsInPanel>
   )
 }
 

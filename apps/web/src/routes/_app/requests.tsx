@@ -4,11 +4,11 @@ import { TrafficPage } from '~/features/traffic/traffic-page'
 import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'
-import { TrafficSearchSchema } from '~/lib/search'
+import { RequestPanelSearchSchema, TrafficSearchSchema } from '~/lib/search'
 
 export const Route = createFileRoute('/_app/requests')({
   staticData: { scope: { range: true, service: true } },
-  validateSearch: TrafficSearchSchema,
+  validateSearch: TrafficSearchSchema.extend(RequestPanelSearchSchema.shape),
   loaderDeps: ({ search }) => ({ scope: scopeOf(search), search: TrafficSearchSchema.parse(search) }),
   loader: ({ context: { queryClient }, deps: { scope, search }, cause }) => {
     const { by, measure = 'count', list } = search

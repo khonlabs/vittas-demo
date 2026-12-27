@@ -18,17 +18,17 @@ export function Impact({ detail }: { detail: DeployDetail }) {
       <ToneBadge tone="neutral">{isInconclusive(detail) ? 'Too few requests' : 'No impact found'}</ToneBadge>
     )
   return (
-    <ul className="space-y-1.5">
+    <ul className="min-w-0 space-y-1.5">
       {changed.map((r) => (
-        <li key={r.routeId} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <li key={r.routeId} className="flex flex-wrap items-center gap-x-2 gap-y-1 xl:flex-nowrap">
           <ChangeBadge route={r} />
-          <RouteName method={r.method} path={r.path} />
+          <RouteName method={r.method} path={r.path} className="truncate" />
         </li>
       ))}
       {newErrors.map((e) => (
-        <li key={e.fingerprint} className="flex flex-wrap items-center gap-x-2 gap-y-1">
+        <li key={e.fingerprint} className="flex flex-wrap items-center gap-x-2 gap-y-1 xl:flex-nowrap">
           <ToneBadge tone="critical">New error</ToneBadge>
-          <span className="font-medium break-all">{e.type}</span>
+          <span className="font-medium break-all xl:truncate">{e.type}</span>
         </li>
       ))}
     </ul>
