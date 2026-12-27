@@ -555,8 +555,11 @@ test('a forgotten password can be reset with a command on the server', async () 
 })
 
 test('after stopping and starting everything, the data is still there and nobody has to sign in again', async () => {
+  const everyRequest = `${WEB}/requests?list=requests`
+  await page.goto(everyRequest)
+  const [count] = /\d+$/.exec(await page.getByRole('button', { name: /^All requests [1-9]/ }).innerText())!
   await compose('down')
   await start()
-  await page.goto(`${WEB}/requests?list=requests`)
-  await page.getByRole('button', { name: 'All requests 8', exact: true }).waitFor()
+  await page.goto(everyRequest)
+  await page.getByRole('button', { name: `All requests ${count}`, exact: true }).waitFor()
 })
