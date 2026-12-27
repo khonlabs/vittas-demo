@@ -17,7 +17,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Screens and writing](ui.md): which page answers what, sharing, how it looks, the states every part needs, and the words we use
 - [First run](onboarding.md): what new and invited users see, the sample data, and rules that keep it easy
 - [Tail-based sampling and the receiver](sampling.md): which traces are kept, how the receiver survives failures, and load test results
-- [Logs and metrics](logs-and-metrics.md): what the SDK sends, how counters are added up, and how to add your own numbers
+- [Logs and metrics](logs-and-metrics.md): what the SDK sends, how logs, metrics, traces and errors lead to each other, how counters are added up, and how to add your own numbers
 - [Error grouping](error-grouping.md): fingerprint rules, measured accuracy, and reopening issues
 - [Evaluation](evaluation.md): SDK overhead, what one receiver can take, detection on real apps, and the study against logs
 - [Issue detection](detection.md): comparing before and after a deploy, the threshold of each detector, and measured accuracy
@@ -74,6 +74,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0034 Two views of the same data](decisions/0034-two-views-of-the-same-data.md)
 - [0035 Fewer pages, and links that anyone can open](decisions/0035-fewer-pages-and-public-links.md)
 - [0036 The receiver is the registry for Go and Java too](decisions/0036-receiver-is-the-registry-for-go-and-java.md)
+- [0038 Link metrics to requests with exemplars and the name of the process](decisions/0038-link-metrics-with-exemplars.md)
 
 ## History and sources
 

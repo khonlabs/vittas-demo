@@ -5,7 +5,7 @@ Find out why your backend broke. Vitthas receives traces, logs and metrics over 
 ![The overview says that POST /orders fails 16% of requests and GET /orders is 5.4 times slower since the last deploy. Below it are the number of requests, how many failed, how long they took and how much data was sent, then the issues that need attention](docs/images/overview.png)
 
 - **Every step has a name from your code**: middleware, guards, pipes, handlers, services, queries and calls to other services
-- **Logs are next to the request that wrote them**, and searchable on their own. Metrics show memory, processor use, database connections and any number that your app counts
+- **Logs are next to the request that wrote them**, and searchable on their own. Metrics show memory, processor use, database connections and any number that your app counts, and lead to the requests behind them
 - **Problems are found for you** and tied to the deploy that started them: new errors, slower routes, repeated queries
 - **Share what you found** as a link, as Markdown for an issue tracker, or as a public link that opens without an account
 - **Alerts** go to Slack, Discord, Google Chat, your own webhook or email
