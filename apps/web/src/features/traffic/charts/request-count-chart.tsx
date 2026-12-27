@@ -9,7 +9,7 @@ import type { RequestChartProps } from './props'
 
 const PARTS: Part<Bucket>[] = [
   { label: 'Failed', color: 'var(--critical)', of: ({ errors }) => errors },
-  { label: 'OK', color: 'var(--bar)', of: ({ count, errors }) => count - errors },
+  { label: 'OK', color: 'var(--ok)', of: ({ count, errors }) => count - errors },
 ]
 
 /** How many requests came in, and how many of them failed. */

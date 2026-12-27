@@ -51,7 +51,11 @@ const Measured = ({ metric }: { metric: MetricSummary }) => (
     className="-mx-2 flex items-center gap-4 px-2 py-1.5 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
   >
     <span className="flex-1 text-xs text-muted-foreground">{metricTitle(metric.name)}</span>
-    <SparkLine values={metric.trend} label={`${metricTitle(metric.name)} of ${metric.service} over time`} />
+    <SparkLine
+      values={metric.trend}
+      color="var(--line-1)"
+      label={`${metricTitle(metric.name)} of ${metric.service} over time`}
+    />
     <span className="w-16 text-right font-medium tabular-nums">
       {metric.value === null ? 'No data' : metricFormat(metric)(metric.value)}
     </span>

@@ -8,9 +8,9 @@ type Bucket = Traffic['buckets'][number] & { count: number }
 
 const PARTS: Part<Bucket>[] = [
   { label: '5xx', color: 'var(--critical)', of: ({ answers }) => answers.serverError },
-  { label: '4xx', color: 'var(--line-5)', of: ({ answers }) => answers.clientError },
-  { label: '3xx', color: 'var(--line-4)', of: ({ answers }) => answers.redirect },
-  { label: '2xx', color: 'var(--bar)', of: ({ answers }) => answers.success },
+  { label: '4xx', color: 'var(--warn)', of: ({ answers }) => answers.clientError },
+  { label: '3xx', color: 'var(--bar)', of: ({ answers }) => answers.redirect },
+  { label: '2xx', color: 'var(--ok)', of: ({ answers }) => answers.success },
 ]
 
 type AnswersChartProps = Pick<RequestChartProps, 'height' | 'selected' | 'onSelect'> & { traffic: Traffic }
