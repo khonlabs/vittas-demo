@@ -11,6 +11,9 @@ import { addToOutput, output, root } from './output'
 const source = join(root, 'sdks/php')
 const folder = `composer/${COMPOSER_PACKAGE}`
 
+/** Where git keeps `packages/sdk/published` */
+const PUBLISHED = 'https://raw.githubusercontent.com/khonlabs/vitthas-demo/main/packages/sdk/published'
+
 /** What an app needs from the package */
 const FILES = new Glob('{src,config}/**/*.php')
 
@@ -49,7 +52,8 @@ export async function indexPhp() {
     packed.map(async (file) => {
       const content = await Bun.file(join(output, file)).bytes()
       const manifest = JSON.parse(new TextDecoder().decode(unzipSync(content)['composer.json']))
-      const dist = { type: 'zip', url: `/sdk/${file}`, shasum: Bun.SHA1.hash(content, 'hex') }
+      // Composer accepts only a full address here, and tries it after the mirror below, which is the receiver
+      const dist = { type: 'zip', url: `${PUBLISHED}/${file}`, shasum: Bun.SHA1.hash(content, 'hex') }
       return { ...manifest, dist } as { version: string }
     }),
   )
@@ -60,7 +64,7 @@ export async function indexPhp() {
     join(output, 'composer/packages.json'),
     JSON.stringify({
       packages: { [COMPOSER_PACKAGE]: Object.fromEntries(byVersion) },
-      // Composer adds the address of the server only to what is in here
+      // Only in here, Composer adds the address of the receiver by itself
       mirrors: [{ 'dist-url': '/sdk/composer/%package%/%prettyVersion%.zip', preferred: true }],
     }),
   )
