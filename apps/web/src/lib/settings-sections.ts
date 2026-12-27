@@ -20,6 +20,7 @@ export type SettingsTarget =
   | '/settings/connect'
   | '/settings/api-keys'
   | '/settings/project'
+  | '/settings/usage'
   | '/organization'
   | '/organization/members'
   | '/organization/usage'
@@ -53,6 +54,7 @@ const SETTINGS: Record<Area, SettingsGroup> = {
       { to: '/settings/connect', label: 'Connect', Icon: ConnectIcon, only: 'admin' },
       { to: '/settings/api-keys', label: 'API keys', Icon: KeyIcon, only: 'admin' },
       { to: '/settings/project', label: 'General', Icon: ProjectIcon, only: 'admin' },
+      { to: '/settings/usage', label: 'Usage', Icon: UsageIcon },
     ],
   },
   organization: {

@@ -295,6 +295,13 @@ export const queries = {
       refetchInterval: USAGE_REFRESH_MS,
       ...keepWithin(organization),
     }),
+  projectUsage: (project: string, month: string | undefined) =>
+    queryOptions({
+      queryKey: ['project-usage', project, month],
+      queryFn: () => api.projectUsage(project, month),
+      refetchInterval: USAGE_REFRESH_MS,
+      ...keepWithin(project),
+    }),
   /** Only for admins */
   usageLimit: (organization: string) =>
     queryOptions({

@@ -2,22 +2,16 @@ import { useQuery } from '@tanstack/react-query'
 import { useMatchRoute } from '@tanstack/react-router'
 import { useArea, useShownProject } from '~/lib/area'
 import { queries } from '~/lib/queries'
-import { useCanEdit, useProjectIfAny } from '~/lib/scope'
+import { useProjectIfAny } from '~/lib/scope'
 import { useSettings } from '~/lib/settings-sections'
 import { useAdvanced } from '~/lib/view'
 import { type NavItem, navOf, ORGANIZATION_NAV, PROJECT_NAV } from './nav'
 
-function useProjectNav() {
-  const canEdit = useCanEdit()
-  return PROJECT_NAV.filter(({ only }) => !only || canEdit)
-}
-
 function useAreaNav(): NavItem[] {
   const area = useArea()
-  const project = useProjectNav()
   const { account, server } = useSettings()
   return {
-    project,
+    project: PROJECT_NAV,
     organization: ORGANIZATION_NAV,
     account: navOf(account.sections),
     server: navOf(server.sections),
@@ -27,8 +21,7 @@ function useAreaNav(): NavItem[] {
 /** What the search opens: every page, also the ones that this view leaves out of the menu. */
 export function useSearchableNav() {
   const project = useProjectIfAny()
-  const projectNav = useProjectNav()
-  return project ? [...projectNav, ORGANIZATION_NAV[0]!] : ORGANIZATION_NAV
+  return project ? [...PROJECT_NAV, ORGANIZATION_NAV[0]!] : ORGANIZATION_NAV
 }
 
 /** The menu items for this page, which one is open, and how many things in each wait for someone. */

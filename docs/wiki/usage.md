@@ -1,6 +1,13 @@
 # Usage
 
-The Usage page (`/organization/usage`) says how much an organization stores in a month, what that consists of, and where it comes from. It prepares for billing, but nothing is charged. The reasons for how it counts are in [ADR 0030](decisions/0030-count-usage-when-it-arrives.md).
+Usage says how much is stored in a month, what that consists of, and where it comes from. Two pages show it, and every member can open both:
+
+| Page | Counts | Only there |
+| --- | --- | --- |
+| Usage of the organization (`/organization/usage`) | Every project together. Each project in its list leads to the page of that project | The monthly limit |
+| Usage of a project (`/settings/usage`) | One project | Its share of what the organization stored |
+
+Both are the same `UsageReport` in `features/usage`, and the API adds both up with `usageOf`. They prepare for billing, but nothing is charged. The reasons for how it counts are in [ADR 0030](decisions/0030-count-usage-when-it-arrives.md).
 
 ## What counts
 
@@ -14,7 +21,7 @@ The Usage page (`/organization/usage`) says how much an organization stores in a
 
 - The size is before compression, so it is several times what the [Storage page](retention.md) shows for the disk, and 1 GB is 1,000,000,000 bytes. Days and months are in UTC, so everyone in a team sees the same month
 - A route counts with the spans and errors of its requests, including those of a request from another service that it answered. Spans outside of any request, logs and metrics have no route and appear as "Outside of requests"
-- The same query, `usageByDay`, gives the total for the page and for the messages, so the two never disagree
+- The same query, `usageByDay`, gives the total for the pages and for the messages, so they never disagree
 
 ## The end of the month
 
