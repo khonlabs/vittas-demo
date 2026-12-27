@@ -7,7 +7,7 @@ The [README](../../README.md) is the guide for people who host Vitthas: install,
 - `docker-compose.yml` is the whole installation. It names the exact version of the image it needs, and Docker pulls that image from [GitHub Container Registry](https://github.com/khonlabs/vitthas-demo/pkgs/container/vitthas-demo). Inside a clone of the repository, `docker compose up -d` builds the source code instead. See [ADR 0019](decisions/0019-publish-one-compose-file.md).
 - It needs Docker Engine 25 and Docker Compose 2.24.4, or newer.
 - The web app is on port 4319 of the machine, next to 4318, the standard port for OpenTelemetry. It is not on 3000, because the backends people trace, Grafana, and hosting panels such as Dokploy often use that port already. Inside the container it is still 3000, and so is `bun run dev`.
-- Accounts, projects, telemetry and the secret live in Docker volumes, so an update keeps them.
+- Accounts, projects, telemetry and the secret live in Docker volumes, so an update keeps them. During the [proof of concept](plan.md#stage), a release may still ask people to start over.
 - Users keep their own changes in `.env` and `docker-compose.override.yml`. An update touches neither.
 
 ## Settings
