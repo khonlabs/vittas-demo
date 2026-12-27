@@ -43,6 +43,7 @@ import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects.ind
 import { Route as AppRoutesRouteIdRouteImport } from './routes/_app/routes.$routeId'
 import { Route as AppServerIndexRouteImport } from './routes/_app/server.index'
 import { Route as AppServerEmailRouteImport } from './routes/_app/server.email'
+import { Route as AppServerStorageRouteImport } from './routes/_app/server.storage'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
 import { Route as AppSettingsApiKeysRouteImport } from './routes/_app/settings.api-keys'
 import { Route as AppSettingsConnectRouteImport } from './routes/_app/settings.connect'
@@ -225,6 +226,11 @@ const AppServerEmailRoute = AppServerEmailRouteImport.update({
   path: '/email',
   getParentRoute: () => AppServerRoute,
 } as any)
+const AppServerStorageRoute = AppServerStorageRouteImport.update({
+  id: '/storage',
+  path: '/storage',
+  getParentRoute: () => AppServerRoute,
+} as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -313,6 +319,7 @@ export interface FileRoutesByFullPath {
   '/organization/usage': typeof AppOrganizationUsageRoute
   '/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/server/email': typeof AppServerEmailRoute
+  '/server/storage': typeof AppServerStorageRoute
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/connect': typeof AppSettingsConnectRoute
   '/settings/project': typeof AppSettingsProjectRoute
@@ -355,6 +362,7 @@ export interface FileRoutesByTo {
   '/organization/usage': typeof AppOrganizationUsageRoute
   '/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/server/email': typeof AppServerEmailRoute
+  '/server/storage': typeof AppServerStorageRoute
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/connect': typeof AppSettingsConnectRoute
   '/settings/project': typeof AppSettingsProjectRoute
@@ -404,6 +412,7 @@ export interface FileRoutesById {
   '/_app/organization/usage': typeof AppOrganizationUsageRoute
   '/_app/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/_app/server/email': typeof AppServerEmailRoute
+  '/_app/server/storage': typeof AppServerStorageRoute
   '/_app/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/_app/settings/connect': typeof AppSettingsConnectRoute
   '/_app/settings/project': typeof AppSettingsProjectRoute
@@ -452,6 +461,7 @@ export interface FileRouteTypes {
     | '/organization/usage'
     | '/routes/$routeId'
     | '/server/email'
+    | '/server/storage'
     | '/settings/api-keys'
     | '/settings/connect'
     | '/settings/project'
@@ -494,6 +504,7 @@ export interface FileRouteTypes {
     | '/organization/usage'
     | '/routes/$routeId'
     | '/server/email'
+    | '/server/storage'
     | '/settings/api-keys'
     | '/settings/connect'
     | '/settings/project'
@@ -542,6 +553,7 @@ export interface FileRouteTypes {
     | '/_app/organization/usage'
     | '/_app/routes/$routeId'
     | '/_app/server/email'
+    | '/_app/server/storage'
     | '/_app/settings/api-keys'
     | '/_app/settings/connect'
     | '/_app/settings/project'
@@ -812,6 +824,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppServerEmailRouteImport
       parentRoute: typeof AppServerRoute
     }
+    '/_app/server/storage': {
+      id: '/_app/server/storage'
+      path: '/storage'
+      fullPath: '/server/storage'
+      preLoaderRoute: typeof AppServerStorageRouteImport
+      parentRoute: typeof AppServerRoute
+    }
     '/_app/settings/': {
       id: '/_app/settings/'
       path: '/'
@@ -935,11 +954,13 @@ const AppOrganizationRouteWithChildren = AppOrganizationRoute._addFileChildren(
 
 interface AppServerRouteChildren {
   AppServerEmailRoute: typeof AppServerEmailRoute
+  AppServerStorageRoute: typeof AppServerStorageRoute
   AppServerIndexRoute: typeof AppServerIndexRoute
 }
 
 const AppServerRouteChildren: AppServerRouteChildren = {
   AppServerEmailRoute: AppServerEmailRoute,
+  AppServerStorageRoute: AppServerStorageRoute,
   AppServerIndexRoute: AppServerIndexRoute,
 }
 
