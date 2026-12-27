@@ -1,16 +1,12 @@
 import { z } from 'zod'
 import { DeploySchema } from './deploy'
+import { DeliverySchema, DestinationIdsSchema, DestinationSchema } from './destination'
 
 export const AlertMetricSchema = z.enum(['p95', 'errorRate', 'newError'])
 export type AlertMetric = z.infer<typeof AlertMetricSchema>
 
-export const AlertChannelSchema = z.enum(['webhook', 'email'])
-export type AlertChannel = z.infer<typeof AlertChannelSchema>
-
 export const AlertEventSchema = z.enum(['firing', 'recovered'])
 export type AlertEvent = z.infer<typeof AlertEventSchema>
-
-export const DeliveryStatusSchema = z.enum(['pending', 'sent', 'failed'])
 
 /** Length of the period to evaluate, in minutes */
 export const ALERT_WINDOWS = [15, 30, 60] as const
@@ -26,35 +22,25 @@ export const AlertConditionSchema = z.object({
 })
 export type AlertCondition = z.infer<typeof AlertConditionSchema>
 
-/** Where alerts are sent */
-export const AlertTargetSchema = z.discriminatedUnion('channel', [
-  z.object({
-    channel: z.literal('webhook'),
-    target: z
-      .string()
-      .trim()
-      .max(2000, 'The URL is longer than 2,000 characters')
-      .pipe(z.url({ protocol: /^https?$/, error: 'Enter the full URL, such as https://example.com/hook' })),
-  }),
-  z.object({
-    channel: z.literal('email'),
-    target: z.string().trim().pipe(z.email('Enter a valid email, such as dev@example.com')),
-  }),
-])
-export type AlertTarget = z.infer<typeof AlertTargetSchema>
-
+/** A rule belongs to the organization, so everyone in it sees the same rules */
 export const AlertInputSchema = AlertConditionSchema.extend({
   name: z
     .string()
     .trim()
     .min(3, 'The name needs at least 3 characters')
     .max(60, 'The name is longer than 60 characters'),
+  /** Watches every project of the organization on its own, also the ones created later. Otherwise only the project it is created in. */
+  allProjects: z.boolean(),
+  destinations: DestinationIdsSchema.min(1, 'Choose at least one'),
 })
   .refine(({ metric, threshold }) => metric !== 'errorRate' || threshold <= 100, {
     path: ['threshold'],
     error: 'The failure rate cannot be above 100%',
   })
-  .and(AlertTargetSchema)
+  .refine(({ allProjects, routeId }) => !allProjects || routeId === null, {
+    path: ['routeId'],
+    error: 'A route belongs to one project, so a rule for all projects watches all routes',
+  })
 export type AlertInput = z.infer<typeof AlertInputSchema>
 
 export const AlertIncidentSchema = z.object({
@@ -65,18 +51,7 @@ export const AlertIncidentSchema = z.object({
 })
 export type AlertIncident = z.infer<typeof AlertIncidentSchema>
 
-/** How a message went. Users need to know when the system sent one that never arrived. */
-export const DeliverySchema = z.object({
-  status: DeliveryStatusSchema,
-  sentAt: z.number().nullable(),
-  /** When the next attempt is due. Set only while a delivery has failed and is still being retried. */
-  nextAttemptAt: z.number().nullable(),
-  /** Why the latest attempt failed */
-  error: z.string().nullable(),
-})
-export type Delivery = z.infer<typeof DeliverySchema>
-
-/** The latest delivery of the rule */
+/** The latest message of the rule in one project */
 export const AlertDeliverySchema = DeliverySchema.extend({ event: AlertEventSchema })
 export type AlertDelivery = z.infer<typeof AlertDeliverySchema>
 
@@ -86,11 +61,12 @@ export type AlertDelivery = z.infer<typeof AlertDeliverySchema>
  */
 const AlertSeriesSchema = z.array(z.object({ ts: z.number(), value: z.number().nullable() }))
 
+/** A rule, with how it does in one project */
 export const AlertRuleSchema = AlertConditionSchema.extend({
   id: z.string(),
   name: z.string(),
-  channel: AlertChannelSchema,
-  target: z.string(),
+  allProjects: z.boolean(),
+  destinations: z.array(DestinationSchema),
   enabled: z.boolean(),
   /** The latest value. Null means too few requests to evaluate. */
   current: z.number().nullable(),
@@ -112,9 +88,6 @@ export const AlertPreviewSchema = AlertRuleSchema.pick({
   condition: AlertConditionSchema,
 })
 export type AlertPreview = z.infer<typeof AlertPreviewSchema>
-
-/** Channels this system can send to. Webhooks always work, email needs its settings first. */
-export const AlertChannelsSchema = z.object({ email: z.boolean() })
 
 /** The facts of one alert, stored when it happened, so every retry sends the same message */
 export const AlertNoticeSchema = z.object({

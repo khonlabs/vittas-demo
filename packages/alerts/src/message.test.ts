@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import type { AlertNotice } from '@vitthas/contracts'
-import { composeMessage, toHtml, toText } from './message'
+import { composeMessage, everyoneNote, toHtml, toText } from './message'
 
 const AT = Date.UTC(2026, 11, 25, 7, 2)
 const MIN = 60_000
@@ -79,4 +79,15 @@ test('error text cannot inject HTML into the email', () => {
   const html = toHtml(composeMessage(notice(newErrors('Error: <img src=x onerror=alert(1)>')), undefined))
   expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
   expect(html).not.toContain('<img')
+})
+
+test('an email to everyone ends with why this person gets it and where to turn it off', () => {
+  const note = everyoneNote('Shop & Co', 'https://vitthas.example.com')
+  const message = composeMessage(notice(), undefined)
+  expect(toText(message, note).split('\n').slice(-3)).toEqual([
+    '',
+    'This goes to everyone in Shop & Co. You can turn these emails off in your account.',
+    'https://vitthas.example.com/account',
+  ])
+  expect(toHtml(message, note)).toContain('everyone in Shop &amp; Co.')
 })

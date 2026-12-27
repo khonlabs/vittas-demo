@@ -9,7 +9,12 @@ const { organization, organizationMember, user } = schema
 
 export const listOrganizations = (db: Database, userId: string): Promise<Organization[]> =>
   db
-    .select({ id: organization.id, name: organization.name, role: organizationMember.role })
+    .select({
+      id: organization.id,
+      name: organization.name,
+      role: organizationMember.role,
+      alertEmails: organizationMember.alertEmails,
+    })
     .from(organizationMember)
     .innerJoin(organization, eq(organization.id, organizationMember.organizationId))
     .where(eq(organizationMember.userId, userId))

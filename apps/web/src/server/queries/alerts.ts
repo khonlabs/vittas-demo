@@ -3,10 +3,15 @@ import type { CountedProject } from '@vitthas/clickhouse'
 import type { AlertCondition, AlertInput, AlertPreview, AlertRule } from '@vitthas/contracts'
 import { incidentsOf } from '@vitthas/core'
 import { type Database, schema } from '@vitthas/postgres'
-import { and, eq, inArray, isNull } from 'drizzle-orm'
-import { toDelivery } from './delivery'
+import { and, eq, inArray, isNull, notInArray, or } from 'drizzle-orm'
+import { NotFoundError } from '../errors'
+import type { Transaction } from './accounts'
+import { toDelivery, WITH_DELIVERIES } from './delivery'
+import { checkDestinations, toDestination, WITH_NAME } from './destinations'
 
-const { alertIncident, alertRule, notificationDelivery } = schema
+const { alertIncident, alertNotice, alertRule, alertRuleDestination, delivery } = schema
+
+type Project = typeof schema.project.$inferSelect
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -61,145 +66,156 @@ export async function previewAlert(
   return { condition, ...chart, incidents, firing: incidents[0]?.end === null }
 }
 
-/** The project's rules, newest first, with past values and the incidents that were really alerted. */
+/**
+ * The rules that watch a project, newest first, with its past values and the incidents that were really alerted.
+ * A rule for all projects leaves out sample data, see `activeWatches` in the worker.
+ */
 export async function listAlerts(
   stores: AlertStores,
-  project: CountedProject,
+  project: Project,
   now = Date.now(),
 ): Promise<AlertRule[]> {
   const rules = await stores.postgres.query.alertRule.findMany({
-    where: { projectId: project.id },
+    where: {
+      organizationId: project.organizationId,
+      OR: [{ projectId: project.id }, ...(project.sample ? [] : [{ projectId: { isNull: true as const } }])],
+    },
     orderBy: { createdAt: 'desc' },
     with: {
+      destinations: { ...WITH_NAME, orderBy: { kind: 'asc', createdAt: 'asc' } },
       incidents: {
-        where: { OR: [{ endedAt: { isNull: true } }, { endedAt: { gte: new Date(now - DAY) } }] },
+        where: {
+          projectId: project.id,
+          OR: [{ endedAt: { isNull: true } }, { endedAt: { gte: new Date(now - DAY) } }],
+        },
         orderBy: { startedAt: 'desc' },
-        with: { deliveries: { orderBy: { createdAt: 'desc' }, limit: 1 } },
+        with: { notices: { orderBy: { createdAt: 'desc' }, limit: 1, with: WITH_DELIVERIES } },
       },
     },
   })
   return Promise.all(
-    rules.map(
-      async ({
+    rules.map(async ({ id, name, metric, routeId, threshold, windowMinutes, enabled, ...rule }) => {
+      const condition = { metric, routeId, threshold, windowMinutes }
+      const [latest] = rule.incidents.flatMap((incident) => incident.notices)
+      return {
         id,
         name,
-        metric,
-        routeId,
-        threshold,
-        windowMinutes,
-        channel,
-        target,
+        ...condition,
+        allProjects: rule.projectId === null,
+        destinations: rule.destinations.map(toDestination),
         enabled,
-        incidents,
-      }) => {
-        const condition = { metric, routeId, threshold, windowMinutes }
-        const [delivery] = incidents.flatMap((incident) => incident.deliveries)
-        return {
-          id,
-          name,
-          ...condition,
-          channel,
-          target,
-          enabled,
-          ...(await chartOf(stores, project, condition, now)),
-          firing: incidents.some((incident) => incident.endedAt === null),
-          incidents: incidents.map(({ startedAt, endedAt, peakValue }) => ({
-            start: startedAt.getTime(),
-            end: endedAt?.getTime() ?? null,
-            peak: peakValue,
-          })),
-          delivery: delivery ? { event: delivery.event, ...toDelivery(delivery) } : null,
-        }
-      },
-    ),
+        ...(await chartOf(stores, project, condition, now)),
+        firing: rule.incidents.some((incident) => incident.endedAt === null),
+        incidents: rule.incidents.map(({ startedAt, endedAt, peakValue }) => ({
+          start: startedAt.getTime(),
+          end: endedAt?.getTime() ?? null,
+          peak: peakValue,
+        })),
+        delivery: latest ? { event: latest.event, ...toDelivery(latest.deliveries) } : null,
+      }
+    }),
   )
 }
 
-/** The number of rules firing. Every page shows it in the menu, so this doesn't compute charts. */
-export async function countFiring(postgres: Database, projectId: string) {
-  const rows = await postgres
-    .select({ id: alertIncident.id })
-    .from(alertIncident)
-    .innerJoin(alertRule, eq(alertRule.id, alertIncident.ruleId))
-    .where(and(eq(alertRule.projectId, projectId), isNull(alertIncident.endedAt)))
-  return rows.length
-}
+/** The number of rules firing in a project. Every page shows it in the menu, so this doesn't compute charts. */
+export const countFiring = (postgres: Database, projectId: string) =>
+  postgres.$count(alertIncident, and(eq(alertIncident.projectId, projectId), isNull(alertIncident.endedAt)))
 
-export const createAlert = (postgres: Database, projectId: string, userId: string, input: AlertInput) =>
-  postgres.insert(alertRule).values({ ...input, projectId, createdBy: userId })
-
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
-
+/** The incidents of a rule, in every project it watches. */
 const incidentsOfRule = (tx: Transaction, ruleId: string) =>
   tx.select({ id: alertIncident.id }).from(alertIncident).where(eq(alertIncident.ruleId, ruleId))
 
+const waitingFor = (tx: Transaction, ruleId: string) =>
+  and(
+    eq(delivery.status, 'pending'),
+    inArray(
+      delivery.alertNoticeId,
+      tx
+        .select({ id: alertNotice.id })
+        .from(alertNotice)
+        .where(inArray(alertNotice.incidentId, incidentsOfRule(tx, ruleId))),
+    ),
+  )
+
 /** The old condition no longer applies, so open incidents end now and unsent messages are dropped. */
 async function stopWatching(tx: Transaction, ruleId: string) {
-  await tx
-    .delete(notificationDelivery)
-    .where(
-      and(
-        eq(notificationDelivery.status, 'pending'),
-        inArray(notificationDelivery.incidentId, incidentsOfRule(tx, ruleId)),
-      ),
-    )
+  await tx.delete(delivery).where(waitingFor(tx, ruleId))
   await tx
     .update(alertIncident)
     .set({ endedAt: new Date() })
     .where(and(eq(alertIncident.ruleId, ruleId), isNull(alertIncident.endedAt)))
 }
 
-/** Turns a rule on or off. Returns `false` when the project has no such rule. */
-export const setAlertEnabled = (postgres: Database, projectId: string, id: string, enabled: boolean) =>
+/** Replaces where a rule sends. Messages that still wait for a place that was taken away are dropped. */
+async function saveDestinations(tx: Transaction, organizationId: string, ruleId: string, ids: string[]) {
+  await checkDestinations(tx, organizationId, ids)
+  await tx.delete(alertRuleDestination).where(eq(alertRuleDestination.ruleId, ruleId))
+  await tx
+    .insert(alertRuleDestination)
+    .values([...new Set(ids)].map((destinationId) => ({ ruleId, destinationId })))
+  await tx.delete(delivery).where(and(waitingFor(tx, ruleId), notInArray(delivery.destinationId, ids)))
+}
+
+export const createAlert = (
+  postgres: Database,
+  { id: projectId, organizationId }: Project,
+  userId: string,
+  { allProjects, destinations, ...input }: AlertInput,
+) =>
+  postgres.transaction(async (tx) => {
+    const [created] = await tx
+      .insert(alertRule)
+      .values({ ...input, organizationId, projectId: allProjects ? null : projectId, createdBy: userId })
+      .returning({ id: alertRule.id })
+    await saveDestinations(tx, organizationId, created!.id, destinations)
+  })
+
+/** A rule can be changed from every project it watches, but not from another one. */
+const watches = ({ id: projectId, organizationId }: Project, id: string) =>
+  and(
+    eq(alertRule.id, id),
+    eq(alertRule.organizationId, organizationId),
+    or(isNull(alertRule.projectId), eq(alertRule.projectId, projectId)),
+  )
+
+/** Turns a rule on or off, in every project it watches. */
+export const setAlertEnabled = (postgres: Database, project: Project, id: string, enabled: boolean) =>
   postgres.transaction(async (tx) => {
     const [rule] = await tx
       .update(alertRule)
       .set({ enabled, ...(enabled && { watchingSince: new Date() }) })
-      .where(and(eq(alertRule.id, id), eq(alertRule.projectId, projectId)))
+      .where(watches(project, id))
       .returning({ id: alertRule.id })
-    if (rule && !enabled) await stopWatching(tx, id)
-    return !!rule
+    if (!rule) throw new NotFoundError()
+    if (!enabled) await stopWatching(tx, id)
   })
 
-const CONDITION = ['metric', 'routeId', 'threshold', 'windowMinutes'] as const
+const CONDITION = ['projectId', 'metric', 'routeId', 'threshold', 'windowMinutes'] as const
 
-/**
- * Updates a rule. Returns `false` when the project has no such rule.
- * Changing the condition starts watching over. The name and destination can change without disturbing an open incident.
- */
-export const updateAlert = (postgres: Database, projectId: string, id: string, input: AlertInput) =>
+/** Updates a rule. Another condition or project starts watching over. The name and destinations can change without disturbing an open incident. */
+export const updateAlert = (
+  postgres: Database,
+  project: Project,
+  id: string,
+  { allProjects, destinations, ...input }: AlertInput,
+) =>
   postgres.transaction(async (tx) => {
-    const [saved] = await tx
-      .select()
-      .from(alertRule)
-      .where(and(eq(alertRule.id, id), eq(alertRule.projectId, projectId)))
-      .for('update')
-    if (!saved) return false
-    const now = new Date()
-    const conditionChanged = CONDITION.some((key) => saved[key] !== input[key])
+    const [saved] = await tx.select().from(alertRule).where(watches(project, id)).for('update')
+    if (!saved) throw new NotFoundError()
+    const changed = { ...input, projectId: allProjects ? null : project.id }
+    const conditionChanged = CONDITION.some((key) => saved[key] !== changed[key])
     await tx
       .update(alertRule)
-      .set({ ...input, ...(conditionChanged && { watchingSince: now }) })
+      .set({ ...changed, ...(conditionChanged && { watchingSince: new Date() }) })
       .where(eq(alertRule.id, id))
     if (conditionChanged) await stopWatching(tx, id)
-    // People usually change the destination because delivery failed, so don't wait for the old one's next retry
-    else if (saved.channel !== input.channel || saved.target !== input.target)
-      await tx
-        .update(notificationDelivery)
-        .set({ attempts: 0, nextAttemptAt: now, lastError: null })
-        .where(
-          and(
-            eq(notificationDelivery.status, 'pending'),
-            inArray(notificationDelivery.incidentId, incidentsOfRule(tx, id)),
-          ),
-        )
-    return true
+    await saveDestinations(tx, project.organizationId, id, destinations)
   })
 
-export async function deleteAlert(postgres: Database, projectId: string, id: string) {
-  const deleted = await postgres
+export async function deleteAlert(postgres: Database, project: Project, id: string) {
+  const [deleted] = await postgres
     .delete(alertRule)
-    .where(and(eq(alertRule.id, id), eq(alertRule.projectId, projectId)))
+    .where(watches(project, id))
     .returning({ id: alertRule.id })
-  return deleted.length > 0
+  if (!deleted) throw new NotFoundError()
 }
