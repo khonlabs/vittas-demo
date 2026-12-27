@@ -471,6 +471,7 @@ erDiagram
     String sample_reason
     Nullable request_bytes
     Nullable response_bytes
+    String instance
   }
   exceptions {
     UUID project_id

@@ -2,13 +2,12 @@ import { context, logs, metrics, propagation, trace } from '@opentelemetry/api'
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
 import { W3CTraceContextPropagator } from '@opentelemetry/core'
 import { OTLPLogExporter } from '@opentelemetry/exporter-logs-otlp-http'
-import { OTLPMetricExporter } from '@opentelemetry/exporter-metrics-otlp-http'
 import { OTLPTraceExporter } from '@opentelemetry/exporter-trace-otlp-http'
 import { CompressionAlgorithm } from '@opentelemetry/otlp-exporter-base'
 import { type ISerializer, JsonLogsSerializer, JsonTraceSerializer } from '@opentelemetry/otlp-transformer'
 import type { Resource } from '@opentelemetry/resources'
 import { BatchLogRecordProcessor, LoggerProvider, type ReadableLogRecord } from '@opentelemetry/sdk-logs'
-import { MeterProvider, PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
+import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
 import {
   AlwaysOnSampler,
   BatchSpanProcessor,
@@ -17,6 +16,7 @@ import {
 } from '@opentelemetry/sdk-trace'
 import { API_KEY_HEADER, type KnownFramework } from '@vitthas/semantics'
 import { Connection, ReportingExporter, type SignalName } from './connection'
+import { Exemplars, LinkingMeterProvider, LinkingMetricExporter } from './exemplars'
 import { instrumentLibraries } from './instrumentations'
 import { captureLoggers } from './loggers'
 import { CleaningLogProcessor } from './logs'
@@ -144,14 +144,15 @@ function sendLogs(destination: Destination): Outlet {
 }
 
 function sendMetrics(destination: Destination): Outlet {
-  const inner = new OTLPMetricExporter(exporterSettings('metrics', destination))
+  const exemplars = new Exemplars()
+  const inner = new LinkingMetricExporter(exporterSettings('metrics', destination), exemplars)
   const exporter = new ReportingExporter('metrics', inner, destination.connection)
   const reader = new PeriodicExportingMetricReader({
     exporter,
     exportIntervalMillis: METRICS_INTERVAL_MS,
     exportTimeoutMillis: EXPORT_TIMEOUT_MS,
   })
-  const provider = new MeterProvider({ resource: destination.resource, readers: [reader] })
+  const provider = new LinkingMeterProvider({ resource: destination.resource, readers: [reader] }, exemplars)
   metrics.setGlobalMeterProvider(provider)
   measureRuntime()
   return { flush: flushOf(provider, exporter) }

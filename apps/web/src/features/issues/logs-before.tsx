@@ -1,4 +1,5 @@
 import type { ErrorDetail } from '@vitthas/contracts'
+import { around } from '@vitthas/core/time-range'
 import { LogList } from '~/components/log-list'
 import { ActionLink, Section } from '~/components/page'
 import { ms } from '~/lib/format'
@@ -16,10 +17,15 @@ export function LogsBefore({ group, logsBefore: logs, traces }: ErrorDetail) {
           : `What ${group.service} wrote in the minute before the latest time`
       }
       actions={
-        inRequest &&
-        traces[0] && (
-          <ActionLink to="/traces/$traceId" params={{ traceId: traces[0].id }}>
-            Open this request
+        inRequest ? (
+          traces[0] && (
+            <ActionLink to="/traces/$traceId" params={{ traceId: traces[0].id }}>
+              Open this request
+            </ActionLink>
+          )
+        ) : (
+          <ActionLink to="/logs" search={{ range: around(group.lastSeen) }}>
+            Open all logs around that time
           </ActionLink>
         )
       }

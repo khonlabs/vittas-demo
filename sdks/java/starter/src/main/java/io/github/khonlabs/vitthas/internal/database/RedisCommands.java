@@ -10,6 +10,7 @@ import io.lettuce.core.event.command.CommandFailedEvent;
 import io.lettuce.core.event.command.CommandListener;
 import io.lettuce.core.event.command.CommandStartedEvent;
 import io.lettuce.core.event.command.CommandSucceededEvent;
+import io.lettuce.core.protocol.RedisCommand;
 
 /**
  * Makes a step of each command. Only its name is sent, because a key often has the ID of a user in
@@ -30,7 +31,7 @@ final class RedisCommands implements CommandListener {
   public void commandStarted(CommandStartedEvent event) {
     Safely.run(() -> {
       Pipeline before = last.get();
-      if (before != null && before.join()) {
+      if (before != null && before.join(event.getCommand())) {
         event.getContext().put(STEP, before);
         return;
       }
@@ -40,7 +41,7 @@ final class RedisCommands implements CommandListener {
         last.remove();
         return;
       }
-      Pipeline alone = new Pipeline(step, Step.current());
+      Pipeline alone = new Pipeline(step, Step.current(), event.getCommand());
       last.set(alone);
       event.getContext().put(STEP, alone);
     });
@@ -70,6 +71,7 @@ final class RedisCommands implements CommandListener {
 
     private final Step step;
     private Step around;
+    private RedisCommand<?, ?, ?> latest;
     private int size = 1;
     private int unanswered = 1;
     private Throwable failure;
@@ -77,16 +79,21 @@ final class RedisCommands implements CommandListener {
     /**
      * @param around the step that sends the commands
      */
-    Pipeline(Step step, Step around) {
+    Pipeline(Step step, Step around, RedisCommand<?, ?, ?> first) {
       this.step = step;
       this.around = around;
+      this.latest = first;
     }
 
-    /** Says no when it has ended, or the thread works on something else now. */
-    synchronized boolean join() {
-      if (unanswered == 0 || around != Step.current()) {
+    /**
+     * Says no when every command has its answer, or the thread works on something else now. The app
+     * gets an answer a moment before the listener hears of it, so the command has to say it itself.
+     */
+    synchronized boolean join(RedisCommand<?, ?, ?> next) {
+      if (unanswered == 0 || latest.isDone() || around != Step.current()) {
         return false;
       }
+      latest = next;
       size++;
       unanswered++;
       return true;
@@ -104,6 +111,7 @@ final class RedisCommands implements CommandListener {
       step.end(failure == null ? null : Failure.elsewhere(failure));
       // A thread of a pool remembers its last command for a long time
       around = null;
+      latest = null;
     }
   }
 }

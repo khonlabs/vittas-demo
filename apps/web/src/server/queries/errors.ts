@@ -1,12 +1,12 @@
 import { type ClickHouse, epochMs, rawAs, selectErrorGroups } from '@vitthas/clickhouse'
-import type { ErrorDetail, ErrorGroup, IssueStatus, TraceSummary } from '@vitthas/contracts'
+import type { ErrorDetail, ErrorGroup, IssueStatus } from '@vitthas/contracts'
 import { groupingOf, routeLabel, type TimeBuckets, windowOf } from '@vitthas/core'
 import { type Database, listDeployments, schema } from '@vitthas/postgres'
 import { isLayer } from '@vitthas/semantics'
 import { and, eq, inArray, ne } from 'drizzle-orm'
 import { logsBefore } from './logs'
 import { occurrencesOf, requestsWith } from './occurrences'
-import { SUMMARY, toSummary } from './requests'
+import { tracesOf } from './requests'
 import { slotOf } from './window'
 
 const { issue } = schema
@@ -95,20 +95,6 @@ async function groupsOf(
 
 export const listErrors = (stores: Stores, projectId: string, service?: string) =>
   groupsOf(stores, projectId, { service })
-
-/** One trace passes several services. Shows where the request entered the system. */
-async function tracesOf({ query }: ClickHouse, projectId: string, ids: string[]): Promise<TraceSummary[]> {
-  const rows = await query
-    .table('requests')
-    .select([...SUMMARY])
-    .where('project_id', 'eq', projectId)
-    .where('trace_id', 'in', ids)
-    .orderBy('is_root', 'DESC')
-    .orderBy('start_time')
-    .execute()
-  const entryOf = Map.groupBy(rows, (row) => row.trace_id)
-  return ids.flatMap((id) => entryOf.get(id)?.slice(0, 1).map(toSummary) ?? [])
-}
 
 export async function errorDetailOf(
   stores: Stores,

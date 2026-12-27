@@ -1,4 +1,4 @@
-import type { TraceDetail, TraceLogs as Logs } from '@vitthas/contracts'
+import type { TraceDetail, TraceLogs as Logs, TraceMetrics as Metrics } from '@vitthas/contracts'
 import { type ReactNode, useState } from 'react'
 import { RouteName, StatusCode } from '~/components/badges'
 import { LayerBar, LayerLegend } from '~/components/layers'
@@ -27,6 +27,7 @@ import { Findings } from './findings'
 import { LayerBreakdown } from './layer-breakdown'
 import { StepDetail } from './span-detail'
 import { TraceLogs } from './trace-logs'
+import { TraceMetrics } from './trace-metrics'
 import { Waterfall } from './waterfall'
 import { spanOf } from './waterfall-row'
 
@@ -37,6 +38,8 @@ type TraceStoryProps = {
   detail: TraceDetail
   /** Missing until they are read. */
   logs?: Logs
+  /** Missing until they are read, and on a shared page. */
+  metrics?: Metrics
   /** The span to show first. */
   step?: string
   actions?: ReactNode
@@ -45,15 +48,15 @@ type TraceStoryProps = {
 }
 
 /** One request from start to end: what went wrong, where the time went, and every step it took. */
-export function TraceStory({ detail, logs, step, actions, whenNotKept }: TraceStoryProps) {
+export function TraceStory({ detail, logs, metrics, step, actions, whenNotKept }: TraceStoryProps) {
   const kept = detail.spans.length > 0
   return (
     <>
       <TraceHeader {...detail} actions={actions} />
       {kept ? (
-        <TraceExplorer detail={detail} logs={logs} step={step} />
+        <TraceExplorer detail={detail} logs={logs} metrics={metrics} step={step} />
       ) : (
-        <SummaryOnly detail={detail} logs={logs} whenNotKept={whenNotKept} />
+        <SummaryOnly detail={detail} logs={logs} metrics={metrics} whenNotKept={whenNotKept} />
       )}
     </>
   )
@@ -94,8 +97,9 @@ function TraceHeader({ trace, routeP50, actions }: TraceDetail & { actions?: Rea
 function SummaryOnly({
   detail: { trace },
   logs,
+  metrics,
   whenNotKept,
-}: Pick<TraceStoryProps, 'detail' | 'logs' | 'whenNotKept'>) {
+}: Omit<TraceStoryProps, 'step' | 'actions'>) {
   return (
     <>
       <Section title="Where the time goes">
@@ -106,11 +110,14 @@ function SummaryOnly({
         Its steps were not kept by your sampling settings, or they have expired.
       </EmptyState>
       {logs && <TraceLogs trace={trace} logs={logs} />}
+      {metrics && <TraceMetrics trace={trace} metrics={metrics} />}
     </>
   )
 }
 
-function TraceExplorer({ detail: data, logs, step }: Pick<TraceStoryProps, 'detail' | 'logs' | 'step'>) {
+type TraceExplorerProps = Omit<TraceStoryProps, 'actions' | 'whenNotKept'>
+
+function TraceExplorer({ detail: data, logs, metrics, step }: TraceExplorerProps) {
   const traceView = useUi((s) => s.traceView)
   const setTraceView = useUi((s) => s.setTraceView)
   const { trace, spans, deploy, routeP50 } = data
@@ -143,7 +150,14 @@ function TraceExplorer({ detail: data, logs, step }: Pick<TraceStoryProps, 'deta
   }
 
   const detail = (
-    <StepDetail row={selected} total={total} within={within} plain={plain} logs={logs?.items ?? []} />
+    <StepDetail
+      row={selected}
+      total={total}
+      within={within}
+      plain={plain}
+      logs={logs?.items ?? []}
+      measured={metrics?.measured ?? []}
+    />
   )
 
   return (
@@ -202,6 +216,7 @@ function TraceExplorer({ detail: data, logs, step }: Pick<TraceStoryProps, 'deta
         </aside>
       </div>
       {logs && <TraceLogs trace={trace} logs={logs} onShowStep={inspect} />}
+      {metrics && <TraceMetrics trace={trace} metrics={metrics} onShowStep={inspect} />}
       {!wide && (
         <Drawer open={drawerOpen} onOpenChange={setDrawerOpen} showSwipeHandle>
           <DrawerContent>

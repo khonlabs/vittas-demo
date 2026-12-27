@@ -82,7 +82,7 @@ class ChatTest {
 
   @Test
   void showsCommandsOfRedisWithoutTheirKeys() {
-    Trace trace = chat.post("/rooms/1/visits", "").trace();
+    Trace trace = chat.post("/rooms/1/visits", "").traceWith("INCR");
     assertThat(trace.outline())
         .isEqualTo(
             """
@@ -110,8 +110,16 @@ class ChatTest {
   }
 
   @Test
+  void showsEachCommandOfRedisThatWaitedForTheOneBefore() {
+    // The app gets an answer a moment before the SDK does, so it takes many to notice
+    String rooms = Collections.nCopies(500, "1").toString();
+    Trace trace = chat.post("/visits/one-by-one", rooms).traceWith("INCR");
+    assertThat(trace.spans()).filteredOn(span -> span.name().startsWith("PIPELINE")).isEmpty();
+  }
+
+  @Test
   void saysWhyRedisRefusedACommand() {
-    Trace trace = chat.post("/rooms/1/confusion", "").trace();
+    Trace trace = chat.post("/rooms/1/confusion", "").traceWith("LPUSH");
     assertThat(trace.find("LPUSH").hasFailed()).isTrue();
     assertThat(trace.exceptions())
         .hasSize(1)

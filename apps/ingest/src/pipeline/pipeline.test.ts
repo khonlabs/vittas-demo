@@ -10,6 +10,7 @@ const span = (trace: string, id: number, parent: number | null, patch: Partial<S
   traceId: trace.repeat(32),
   spanId: idOf(id),
   parentSpanId: parent === null ? null : idOf(parent),
+  instance: '',
   name: 'GET /',
   kind: parent === null ? 'server' : 'internal',
   startMs: 0,
@@ -151,6 +152,7 @@ test('logs are kept even when sampling drops their trace, and logs and metrics c
       [5, 1],
       [Number.POSITIVE_INFINITY, 2],
     ]),
+    exemplars: [{ timeMs: 0, value: 12, traceId: 'a'.repeat(32), spanId: null }],
   }
   pipeline.acceptSpans('p', [span('a', 1, null)])
   pipeline.acceptLogs('p', [log('Paying')])
@@ -158,7 +160,15 @@ test('logs are kept even when sampling drops their trace, and logs and metrics c
   await settle()
   expect(written.spans).toEqual([])
   expect(written.logs).toMatchObject([{ message: 'Paying', trace_id: 'a'.repeat(32) }])
-  expect(written.metric_points).toMatchObject([{ count: '3', buckets: { '5': '1', inf: '2' } }])
+  expect(written.metric_points).toMatchObject([
+    {
+      count: '3',
+      buckets: { '5': '1', inf: '2' },
+      'exemplars.value': [12],
+      'exemplars.trace_id': ['a'.repeat(32)],
+      'exemplars.span_id': [''],
+    },
+  ])
 
   setOnline(false)
   pipeline.acceptLogs('p', [log('x'.repeat(30_000))])

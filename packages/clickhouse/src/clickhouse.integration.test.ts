@@ -22,6 +22,7 @@ const root: Span = {
   traceId: 'a'.repeat(32),
   spanId: 'b'.repeat(16),
   parentSpanId: null,
+  instance: 'shop-1',
   name: 'GET /orders',
   kind: 'server',
   startMs: Date.now() - 60_000 + 0.25,
@@ -267,7 +268,15 @@ describe('usage', () => {
     const line = { ...source, timeMs, level: 'info', logger: '', message: 'Order created' } as const
     await db.insert('logs', toLogRows(OTHER, [{ ...line, traceId: root.traceId, spanId: root.spanId }]))
     const point = { ...source, timeMs, metric: 'queue.length', description: '', unit: '', instance: '' }
-    const value = { cumulative: false, startMs: 0, value: 3, count: 0, sum: 0, buckets: new Map() }
+    const value = {
+      cumulative: false,
+      startMs: 0,
+      value: 3,
+      count: 0,
+      sum: 0,
+      buckets: new Map(),
+      exemplars: [],
+    }
     await db.insert('metric_points', toMetricRows(OTHER, [{ ...point, ...value, kind: 'gauge' }]))
     expect(await usageOf(OTHER)).toMatchObject([
       { day: today(), kind: 'log', service: 'shop', route: '', records: 1 },

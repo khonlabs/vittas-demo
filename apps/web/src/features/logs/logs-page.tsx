@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import type { Log, LogVolume } from '@vitthas/contracts'
+import type { Log, LogsPage as Page, LogVolume } from '@vitthas/contracts'
 import type { LogLevel } from '@vitthas/semantics'
 import { CountChart, type Part } from '~/components/charts/count-chart'
 import { Key } from '~/components/charts/key'
@@ -35,11 +35,19 @@ const LEVELS: { value: LogLevel | 'all'; label: string }[] = [
 
 const when = ({ ts }: Log) => dateTimeSec(ts)
 
-const RequestLink = ({ traceId, spanId }: Log) =>
+/** From a line to the rest of what is known about its request. */
+const Links = ({ traceId, spanId, requestError }: Page['items'][number]) =>
   traceId && (
-    <TextLink to="/traces/$traceId" params={{ traceId }} search={{ step: spanId ?? undefined }}>
-      Open the request that wrote this
-    </TextLink>
+    <p className="flex flex-wrap gap-x-6 gap-y-2">
+      <TextLink to="/traces/$traceId" params={{ traceId }} search={{ step: spanId ?? undefined }}>
+        Open the request that wrote this
+      </TextLink>
+      {requestError && (
+        <TextLink to="/errors/$fingerprint" params={{ fingerprint: requestError.fingerprint }}>
+          Open the {requestError.type} in that request
+        </TextLink>
+      )}
+    </p>
   )
 
 export function LogsPage() {
@@ -87,7 +95,7 @@ export function LogsPage() {
       <div className="mt-8 mb-4 flex flex-wrap items-center gap-2">
         <SearchInput
           label="Search logs"
-          placeholder="Text, value or logger"
+          placeholder="Text, value or trace ID"
           className="w-full sm:w-72"
           value={q ?? ''}
           onChange={(next) => update({ q: next || undefined })}
@@ -124,7 +132,7 @@ export function LogsPage() {
             label="Logs"
             when={when}
             hideService={services.length === 1 || scope.service !== 'all'}
-            actions={RequestLink}
+            actions={Links}
           />
         </Stale>
       ) : q || level || selected ? (

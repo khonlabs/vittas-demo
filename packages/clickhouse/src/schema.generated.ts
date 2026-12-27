@@ -68,6 +68,10 @@ export interface IntrospectedSchema {
     'count': "UInt64";
     'sum': "Float64";
     'buckets': "Map(LowCardinality(String), UInt64)";
+    'exemplars.time': "Array(DateTime64(3, 'UTC'))";
+    'exemplars.value': "Array(Float64)";
+    'exemplars.trace_id': "Array(String)";
+    'exemplars.span_id': "Array(String)";
   };
   request_stats_1m: {
     'project_id': "UUID";
@@ -108,6 +112,7 @@ export interface IntrospectedSchema {
     'sample_reason': "LowCardinality(String)";
     'request_bytes': "Nullable(UInt64)";
     'response_bytes': "Nullable(UInt64)";
+    'instance': "LowCardinality(String)";
   };
   service_versions: {
     'project_id': "UUID";
@@ -221,6 +226,10 @@ export interface Metric_pointsRecord {
   'count': string;
   'sum': number;
   'buckets': Record<string, string>;
+  'exemplars.time': Array<string>;
+  'exemplars.value': Array<number>;
+  'exemplars.trace_id': Array<string>;
+  'exemplars.span_id': Array<string>;
 }
 
 export interface Request_stats_1mRecord {
@@ -263,6 +272,7 @@ export interface RequestsRecord {
   'sample_reason': string;
   'request_bytes': string | null;
   'response_bytes': string | null;
+  'instance': string;
 }
 
 export interface Service_versionsRecord {

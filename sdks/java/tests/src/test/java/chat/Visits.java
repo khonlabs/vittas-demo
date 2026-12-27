@@ -17,6 +17,11 @@ class Visits {
     return redis.opsForValue().increment("vitthas-test:visits:" + room);
   }
 
+  /** Waits for the answer to each one before it sends the next. */
+  List<Long> addEach(List<String> rooms) {
+    return rooms.stream().map(this::add).toList();
+  }
+
   /** Sends all of them at once. */
   List<Object> addAll(List<String> rooms) {
     return redis.executePipelined(

@@ -534,6 +534,14 @@ export const kapao: Scenario = {
       by: { attribute: 'transfer.to', values: ['wallet', 'promptpay', 'bank'] },
     },
   ],
+  timers: [
+    {
+      service: 'wallet-api',
+      step: 'KycService.verify',
+      name: 'wallet.identity_check.duration',
+      description: 'How long checking an ID card took',
+    },
+  ],
   problems: [
     { kind: 'latency_regression', service: 'risk-engine', route: 'POST /v1/transfers', version: 'v4.6.0' },
     {

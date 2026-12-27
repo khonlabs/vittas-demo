@@ -7,10 +7,12 @@ import type {
   StackFrame,
   TraceDetail,
   TraceLogs,
+  TraceMetrics,
 } from '@vitthas/contracts'
 import { count, int, ms, percent } from '@vitthas/core/format'
 import { batchedQuery } from './batched-query'
 import { KINDS } from './issue-kinds'
+import { attributesText, comparedWithUsual, metricFormat, metricTitle } from './metrics'
 import { mainSteps, type Row, sumDuration, toRows } from './span-tree'
 
 /*
@@ -151,9 +153,19 @@ function stepLine(row: Row) {
   return `${'  '.repeat(row.depth)}- \`${sql ?? span.name}\` ${time}${failed}`
 }
 
+type Measured = Pick<TraceMetrics['measured'][number], 'name' | 'unit' | 'attributes' | 'value'>
+
+function measuredLine(item: Measured) {
+  const attributes = attributesText(item.attributes)
+  return `${metricTitle(item.name)}${attributes && ` (${attributes})`}: ${metricFormat(item)(item.value)}`
+}
+
+/** What a page has next to the trace itself. Either can still be missing when someone copies the page. */
+type Signals = { logs?: TraceLogs; metrics?: TraceMetrics }
+
 export function traceMarkdown(
   { trace, spans, routeP50 }: TraceDetail,
-  logs: TraceLogs | undefined,
+  { logs, metrics }: Signals,
   url: string,
 ) {
   const { method, path, status, failed, duration, service, version, ts } = trace
@@ -176,6 +188,17 @@ export function traceMarkdown(
     section(
       'Logs',
       logLines(logs?.items ?? [], (log) => ms(Math.max(0, log.ts - ts))),
+    ),
+    section('Measured in this request', bullets((metrics?.measured ?? []).map(measuredLine))),
+    ...(metrics?.processes ?? []).map(({ service, readings }) =>
+      section(
+        `The process of ${service} at that time`,
+        bullets(
+          readings.map((reading) =>
+            [measuredLine(reading), comparedWithUsual(reading).text].filter(Boolean).join('. '),
+          ),
+        ),
+      ),
     ),
     link(url),
   ])
