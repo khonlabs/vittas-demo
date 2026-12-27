@@ -6,16 +6,18 @@ import { PageHeader, Section } from '~/components/page'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
 import { useCurrentUser } from '~/lib/session'
+import { AlertEmails } from './alert-emails'
 
 export function AccountPage() {
   return (
     <>
       <PageHeader
-        title="My account"
+        title="Profile"
         note="Your name as your team sees it, the email you sign in with, and your password."
       />
       <div className="space-y-section">
         <Profile />
+        <AlertEmails />
         <ChangePassword />
       </div>
     </>
@@ -43,7 +45,7 @@ function Profile() {
     onSubmit: ({ value }) => save.mutateAsync(value).catch(() => {}),
   })
   return (
-    <Section title="Profile">
+    <Section title="Name and email">
       <form.AppForm>
         <form.FormBody error={save.error} className="max-w-xl space-y-5">
           <form.AppField name="name">

@@ -22,7 +22,7 @@ An installation made before version 0.1.0 used PostgreSQL 18, and PostgreSQL 19 
 
 ## AI
 
-Everything else works without it. To let AI explain the cause of an issue, an owner or admin of the organization opens **Settings > AI**, chooses a provider and pastes an API key. Each organization connects its own, and nothing about AI goes in `.env`. The system makes a real call before it saves. [AI explanations](explanations.md) lists what is sent out.
+Everything else works without it. To let AI explain the cause of an issue, an owner or admin of the organization opens **Organization settings > AI**, chooses a provider and pastes an API key. Each organization connects its own, and nothing about AI goes in `.env`. The system makes a real call before it saves. [AI explanations](explanations.md) lists what is sent out.
 
 - **Claude Opus 5.6**, the default, works only for accounts that let Anthropic keep data for 30 days. Accounts with zero retention use `claude-opus-5-5` instead.
 - **A model you run yourself**: if Ollama runs on the same machine, use the address `http://host.docker.internal:11434/v1`. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0` and block port 11434 from the internet.
@@ -30,7 +30,7 @@ Everything else works without it. To let AI explain the cause of an issue, an ow
 
 ## AI assistants
 
-Each person connects their own assistant at **Settings > AI assistants**, which shows the address and the steps, and chooses which of their organizations it can read. The address comes from `PUBLIC_URL`.
+Each person connects their own assistant at **My account > AI assistants**, which shows the address and the steps, and chooses which of their organizations it can read. The address comes from `PUBLIC_URL`.
 
 - With `https://` in `PUBLIC_URL`, every assistant can connect. Claude, ChatGPT, Grok and Gemini call it from the internet, so a firewall or a VPN in front of it keeps them out.
 - Without `PUBLIC_URL`, only assistants on the machine that runs Vitthas can connect, at `http://localhost:4319/mcp`.
@@ -61,13 +61,15 @@ services:
 
 ## Organizations and members
 
-An owner or admin of an organization adds an email at **Settings > Members** and picks a role, then copies the link and sends it to that person. The link starts with the address they have open, so open the page with an IP address or a domain the other person can reach, not `localhost`.
+An owner or admin of an organization opens **Organization settings** in the project menu, adds an email at **Members** and picks a role, then copies the link and sends it to that person. The link starts with the address they have open, so open the page with an IP address or a domain the other person can reach, not `localhost`.
 
 | Role | Can do |
 | --- | --- |
 | Member | See every project, but not change anything |
 | Admin | Also change projects, alerts, API keys and settings, and manage admins and members |
-| Owner | Also delete the organization and manage other owners |
+| Owner | Also delete the organization, once it has no projects, and manage other owners |
+
+To move a project to another organization, open **Settings > General** of the project. It takes an owner or admin of both organizations. The apps need no change, because its API keys and data go with it, and people who are only in the old organization lose access. Its alert rules go with it too, and send to everyone in the new organization until someone picks other destinations.
 
 Members could change things in Vitthas 0.5.0 and older. After an update they can only look, until an owner makes them an admin on the same page.
 
@@ -79,9 +81,11 @@ docker compose exec web bun apps/web/dist/reset-password.js you@example.com
 
 ## Alerts
 
-Webhooks work right away. Paste a Slack, Discord or Google Chat URL into a rule. Messages link back to the system once `PUBLIC_URL` is set.
+Webhooks work right away. An admin adds a Slack, Discord or Google Chat URL as a destination at **Organization settings > Notifications**, or while creating a rule. Every rule of the organization can then send there. Messages link back to the system once `PUBLIC_URL` is set.
 
-For email, the person who installed Vitthas first picks a provider at **Settings > Email**. **Send a test** sends an email to them, also before saving.
+With email set up, a rule can also send to everyone in the organization. Each person can turn these emails off for themselves in **My account**. An organization with many people sends one email for each of them, so check the limits of your email service.
+
+For email, the person who installed Vitthas first picks a provider at **Server settings > Email**, in the account menu. **Send a test** sends an email to them, also before saving.
 
 - **Resend, Nightmail, SendGrid, Mailgun, Postmark or Brevo**: an API key, and a sender that is verified there. Mailgun also needs the domain and its region.
 - **SMTP server**: Gmail, Amazon SES or a server of your own.
@@ -129,7 +133,7 @@ webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
 
 Answer with a 2xx status within 15 seconds. Otherwise the system sends it again with the same `webhook-id`, so remember the ids you have handled. `event` is `recovered` when the value is back to normal, and `test` is `true` when the request comes from the test button.
 
-An admin of an organization sets a monthly limit at **Settings > Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vitthas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project.
+An admin of an organization sets a monthly limit at **Organization settings > Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vitthas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project.
 
 ## Backups
 
@@ -141,7 +145,7 @@ Telemetry lives in the `vitthas_clickhouse` volume, and the README leaves it out
 
 The README has the problems of a first installation. These come up later. `docker compose logs web ingest worker` prints one JSON object per event.
 
-- An alert does not arrive: the alerts page shows the reason under the target of the rule. If it says the rule cannot be evaluated yet, there were too few requests in that window. A target or mail server on the same machine needs `host.docker.internal` instead of `localhost`.
+- An alert does not arrive: the alerts page shows the reason under the destinations of the rule. If it says the rule cannot be evaluated yet, there were too few requests in that window. A destination or mail server on the same machine needs `host.docker.internal` instead of `localhost`.
 - `ingest` warns that it cannot write to ClickHouse: the data is still in memory and will be written when ClickHouse returns. Do not restart `ingest` in the meantime.
 - `ingest` warns that it is full: ClickHouse was down for long or cannot keep up. Apps get a 503 and retry by themselves. If this happens often while the database is healthy, raise `INGEST_MEMORY_MB`.
 - An AI assistant can't connect: open `https://your-domain/.well-known/oauth-protected-resource/mcp` from outside of your network. It has to answer with JSON whose `resource` is exactly the address you entered. A login page of the proxy, such as Cloudflare Access, also keeps assistants out.

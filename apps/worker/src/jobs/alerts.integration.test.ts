@@ -296,6 +296,20 @@ test.each([
   expect(await incidents()).toEqual([])
 })
 
+test('a project that moves to another organization while being evaluated no longer alerts the old one', async () => {
+  await createRule({ projectId: null })
+  await traffic(0, 3, 900)
+  at(2)
+  const [watch] = await activeWatches(db.postgres)
+  const [other] = await db.postgres.insert(schema.organization).values({ name: 'Other' }).returning()
+  await db.postgres
+    .update(schema.project)
+    .set({ organizationId: other!.id })
+    .where(eq(schema.project.id, project.id))
+  await evaluateWatch(context, watch!, Date.now())
+  expect(await incidents()).toEqual([])
+})
+
 test('a rule for all projects watches each one on its own, also one created later, but not the sample data', async () => {
   const other = async (name: string) => (await createTestProject(db.postgres, name)).project
   const blog = await other('Blog')

@@ -17,7 +17,7 @@ import {
 } from '~/components/ui/dialog'
 import { Switch } from '~/components/ui/switch'
 import { DeleteIcon, EditIcon } from '~/icons'
-import { ALERT_CHANNELS } from '~/lib/alert-channels'
+import { DESTINATION_ICONS } from '~/lib/destinations'
 import { pageHeading } from '~/lib/focus'
 import { dateTime, time } from '~/lib/format'
 import { useCanEdit, useProject } from '~/lib/scope'
@@ -32,7 +32,6 @@ const EVENTS = { firing: 'alert', recovered: 'recovery message' }
 export function Rule({ rule }: { rule: AlertRule }) {
   const canEdit = useCanEdit()
   const route = useProject().routes.find((r) => r.id === rule.routeId)
-  const { Icon: ChannelIcon } = ALERT_CHANNELS[rule.channel]
   return (
     <article className="grid gap-x-12 gap-y-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="flex min-w-0 flex-col">
@@ -49,11 +48,19 @@ export function Rule({ rule }: { rule: AlertRule }) {
           ) : (
             'All routes'
           )}
+          {rule.allProjects && ' of all projects'}
         </p>
-        <p className="mt-1 flex items-center gap-1.5 text-xs break-all text-muted-foreground">
-          <ChannelIcon className="size-3.5" />
-          {rule.target}
-        </p>
+        <ul aria-label="Sends to" className="mt-2 space-y-1 text-xs text-muted-foreground">
+          {rule.destinations.map(({ id, kind, name }) => {
+            const KindIcon = DESTINATION_ICONS[kind]
+            return (
+              <li key={id} className="flex items-start gap-1.5">
+                <KindIcon className="mt-px size-3.5" />
+                <span className="min-w-0 break-words">{name}</span>
+              </li>
+            )
+          })}
+        </ul>
         {rule.delivery && <DeliveryNote delivery={rule.delivery} what={EVENTS[rule.delivery.event]} />}
         <div className="mt-3 flex items-center gap-3 lg:mt-auto lg:pt-4">
           <RuleStatus rule={rule} />
@@ -80,8 +87,8 @@ function RuleActions({ rule }: { rule: AlertRule }) {
     <div className="flex items-center gap-1">
       <Switch
         checked={rule.enabled}
-        aria-label={`Turn on ${rule.name}`}
-        onCheckedChange={(enabled) => toggle.mutate({ id: rule.id, enabled })}
+        aria-label={`Turn on ${rule.name}${rule.allProjects ? ' in all projects' : ''}`}
+        onCheckedChange={(enabled) => toggle.mutate({ rule, enabled })}
       />
       <EditRuleSheet
         rule={rule}
@@ -144,7 +151,11 @@ function DeleteRule({ rule }: { rule: AlertRule }) {
       <DialogContent finalFocus={() => (confirmed.current ? pageHeading() : true)}>
         <DialogHeader>
           <DialogTitle>Delete {rule.name}?</DialogTitle>
-          <DialogDescription>This rule will stop alerting. This can't be undone.</DialogDescription>
+          <DialogDescription>
+            {rule.allProjects
+              ? "This rule will stop alerting in all projects. This can't be undone."
+              : "This rule will stop alerting. This can't be undone."}
+          </DialogDescription>
         </DialogHeader>
         <DialogFooter>
           <DialogClose render={<Button variant="outline" size="lg" />}>Cancel</DialogClose>

@@ -106,6 +106,11 @@ classDiagram
     +int windowMinutes
     +boolean enabled
   }
+  class Destination {
+    +DestinationKind kind
+    +string name
+    +string target
+  }
   class AlertIncident {
     +Date startedAt
     +Date endedAt
@@ -130,7 +135,10 @@ classDiagram
   Project "1" *-- "1" SamplingPolicy
   Project "1" *-- "*" Deployment
   Project "1" *-- "*" Issue
-  Project "1" *-- "*" AlertRule
+  Organization "1" *-- "*" AlertRule
+  Organization "1" *-- "1..*" Destination
+  AlertRule "*" --> "0..1" Project : watches one or all
+  AlertRule "*" --> "1..*" Destination : sends to
   Project "1" *-- "*" UptimeCheck
   Project "1" o-- "*" RequestSummary
   RequestSummary "1" o-- "*" Span
@@ -141,6 +149,7 @@ classDiagram
   Issue "*" --> "0..1" Deployment : suspect
   Issue "1" *-- "*" Explanation
   AlertRule "1" *-- "*" AlertIncident
+  Project "1" *-- "*" AlertIncident
   UptimeCheck "1" *-- "*" UptimeResult
   AlertIncident "*" --> "0..1" UptimeCheck : about
 ```

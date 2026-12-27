@@ -8,7 +8,7 @@ Find out why your backend broke. Vitthas receives traces, logs and metrics over 
 - **Logs are next to the request that wrote them**, and searchable on their own. Metrics show memory, processor use, database connections and any number that your app counts
 - **Problems are found for you** and tied to the deploy that started them: new errors, slower routes, repeated queries
 - **Share what you found** as a link, as Markdown for an issue tracker, or as a public link that opens without an account
-- **Alerts** go to Slack, Discord, Google Chat, your own webhook or email
+- **Alerts** go to Slack, Discord, Google Chat, your own webhook, or everyone in the team by email
 - **AI can explain an issue** if you connect a provider or your own model. Every claim links to its evidence
 - **Claude, ChatGPT and other assistants** can read your traces, logs, metrics and issues after you sign in and allow it. They can't change anything
 
@@ -63,7 +63,7 @@ If your app runs in Docker on the same machine, `localhost` means its own contai
 
 ## Connect an AI assistant
 
-Open **Settings > AI assistants**, copy the address into Claude, ChatGPT, Grok, Gemini, Claude Code, Codex or any other app that supports MCP, then sign in, choose which of your organizations it can read, and allow it. You can change that or disconnect it at any time.
+Open **My account > AI assistants**, copy the address into Claude, ChatGPT, Grok, Gemini, Claude Code, Codex or any other app that supports MCP, then sign in, choose which of your organizations it can read, and allow it. You can change that or disconnect it at any time.
 
 Assistants on the web need [your own domain with HTTPS](#use-your-own-domain-with-https). Assistants on the machine that runs Vitthas, such as Claude Code, work right away.
 

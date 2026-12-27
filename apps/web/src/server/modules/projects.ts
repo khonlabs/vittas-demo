@@ -1,4 +1,9 @@
-import { ProjectActivitySchema, ProjectSchema, RenameProjectInputSchema } from '@vitthas/contracts'
+import {
+  MoveProjectInputSchema,
+  ProjectActivitySchema,
+  ProjectSchema,
+  RenameProjectInputSchema,
+} from '@vitthas/contracts'
 import { schema } from '@vitthas/postgres'
 import { eq } from 'drizzle-orm'
 import { Elysia } from 'elysia'
@@ -6,7 +11,7 @@ import { z } from 'zod'
 import type { Context } from '../context'
 import { guards } from '../guards'
 import { activityOf } from '../queries/catalog'
-import { listProjects } from '../queries/projects'
+import { listProjects, moveProject } from '../queries/projects'
 
 export const projects = (context: Context) =>
   new Elysia({ name: 'projects', prefix: '/projects' })
@@ -21,6 +26,14 @@ export const projects = (context: Context) =>
       { project: true, body: RenameProjectInputSchema },
       async ({ project, body, status }) => {
         await context.postgres.update(schema.project).set(body).where(eq(schema.project.id, project.id))
+        return status(204)
+      },
+    )
+    .post(
+      '/:project/move',
+      { project: true, body: MoveProjectInputSchema },
+      async ({ project, user, body, status }) => {
+        await moveProject(context.postgres, project, { to: body.organizationId, by: user.id })
         return status(204)
       },
     )

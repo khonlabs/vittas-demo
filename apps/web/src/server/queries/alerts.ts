@@ -134,11 +134,15 @@ export async function listAlerts(
 export const countFiring = (postgres: Database, projectId: string) =>
   postgres.$count(alertIncident, and(eq(alertIncident.projectId, projectId), isNull(alertIncident.endedAt)))
 
-/** The incidents of a rule, in every project it watches. */
-const incidentsOfRule = (tx: Transaction, ruleId: string) =>
-  tx.select({ id: alertIncident.id }).from(alertIncident).where(eq(alertIncident.ruleId, ruleId))
+/** The incidents of a rule in every project it watches, or everything that happened in one project. */
+type Incidents = { ruleId: string } | { projectId: string }
 
-const waitingFor = (tx: Transaction, ruleId: string) =>
+const isOneOf = (incidents: Incidents) =>
+  'ruleId' in incidents
+    ? eq(alertIncident.ruleId, incidents.ruleId)
+    : eq(alertIncident.projectId, incidents.projectId)
+
+const waitingFor = (tx: Transaction, incidents: Incidents) =>
   and(
     eq(delivery.status, 'pending'),
     inArray(
@@ -146,17 +150,18 @@ const waitingFor = (tx: Transaction, ruleId: string) =>
       tx
         .select({ id: alertNotice.id })
         .from(alertNotice)
-        .where(inArray(alertNotice.incidentId, incidentsOfRule(tx, ruleId))),
+        .innerJoin(alertIncident, eq(alertIncident.id, alertNotice.incidentId))
+        .where(isOneOf(incidents)),
     ),
   )
 
-/** The old condition no longer applies, so open incidents end now and unsent messages are dropped. */
-async function stopWatching(tx: Transaction, ruleId: string) {
-  await tx.delete(delivery).where(waitingFor(tx, ruleId))
+/** What was watched no longer applies, so open incidents end now and unsent messages are dropped. */
+async function stopWatching(tx: Transaction, incidents: Incidents) {
+  await tx.delete(delivery).where(waitingFor(tx, incidents))
   await tx
     .update(alertIncident)
     .set({ endedAt: new Date() })
-    .where(and(eq(alertIncident.ruleId, ruleId), isNull(alertIncident.endedAt)))
+    .where(and(isOneOf(incidents), isNull(alertIncident.endedAt)))
 }
 
 /** Replaces where a rule sends. Messages that still wait for a place that was taken away are dropped. */
@@ -166,7 +171,7 @@ async function saveDestinations(tx: Transaction, organizationId: string, ruleId:
   await tx
     .insert(alertRuleDestination)
     .values([...new Set(ids)].map((destinationId) => ({ ruleId, destinationId })))
-  await tx.delete(delivery).where(and(waitingFor(tx, ruleId), notInArray(delivery.destinationId, ids)))
+  await tx.delete(delivery).where(and(waitingFor(tx, { ruleId }), notInArray(delivery.destinationId, ids)))
 }
 
 export const createAlert = (
@@ -200,7 +205,7 @@ export const setAlertEnabled = (postgres: Database, project: Project, id: string
       .where(watches(project, id))
       .returning({ id: alertRule.id })
     if (!rule) throw new NotFoundError()
-    if (!enabled) await stopWatching(tx, id)
+    if (!enabled) await stopWatching(tx, { ruleId: id })
   })
 
 const CONDITION = ['projectId', 'metric', 'routeId', 'threshold', 'windowMinutes'] as const
@@ -221,7 +226,7 @@ export const updateAlert = (
       .update(alertRule)
       .set({ ...changed, ...(conditionChanged && { watchingSince: new Date() }) })
       .where(eq(alertRule.id, id))
-    if (conditionChanged) await stopWatching(tx, id)
+    if (conditionChanged) await stopWatching(tx, { ruleId: id })
     await saveDestinations(tx, project.organizationId, id, destinations)
   })
 
@@ -231,4 +236,31 @@ export async function deleteAlert(postgres: Database, project: Project, id: stri
     .where(watches(project, id))
     .returning({ id: alertRule.id })
   if (!deleted) throw new NotFoundError()
+}
+
+/**
+ * Takes the rules of a project along when it moves to another organization. The places they sent to belong to the old team,
+ * so from now on they send to everyone in the new one. Watching starts over, because the new team has not heard of anything yet.
+ */
+export async function moveAlerts(tx: Transaction, projectId: string, to: string) {
+  await stopWatching(tx, { projectId })
+  const everyone = await tx.query.destination.findFirst({
+    where: { organizationId: to, kind: 'everyone' },
+    columns: { id: true },
+  })
+  const moved = await tx
+    .update(alertRule)
+    .set({ organizationId: to, watchingSince: new Date() })
+    .where(eq(alertRule.projectId, projectId))
+    .returning({ ruleId: alertRule.id })
+  if (moved.length === 0) return
+  await tx.delete(alertRuleDestination).where(
+    inArray(
+      alertRuleDestination.ruleId,
+      moved.map(({ ruleId }) => ruleId),
+    ),
+  )
+  await tx
+    .insert(alertRuleDestination)
+    .values(moved.map(({ ruleId }) => ({ ruleId, destinationId: everyone!.id })))
 }

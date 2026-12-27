@@ -213,6 +213,8 @@ function FormBody({
   const form = useFormContext()
   const onSubmit = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault()
+    // A dialog can have a form of its own and be opened from this one. React would submit both.
+    event.stopPropagation()
     const element = event.currentTarget
     void form.handleSubmit().then(() => element.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus())
   }
