@@ -118,7 +118,7 @@ webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
 
 {
   "text": "Slow product page: Response time above 300 ms\n...",
-  "url": "https://vitthas.example.com/traffic?project=shop&measure=p95",
+  "url": "https://vitthas.example.com/requests?project=shop&measure=p95",
   "event": "firing",
   "test": false,
   "project": { "slug": "shop", "name": "Shop" },

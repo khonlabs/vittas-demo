@@ -15,7 +15,7 @@ import { MeasureTabs } from './measure-tabs'
 import { Processes } from './processes'
 import { NO_REGION, regionOf } from './region'
 
-const pageRoute = getRouteApi('/_app/traffic')
+const pageRoute = getRouteApi('/_app/requests')
 
 /** The order of a list belongs to that list, and so does the page someone was on. */
 const FROM_THE_TOP = { sort: undefined, order: undefined, page: undefined }
@@ -42,7 +42,7 @@ export function TrafficPage() {
   const chart = { selected: regionOf(search), onSelect: showRequests }
   return (
     <>
-      <PageHeader title="Traffic" />
+      <PageHeader title="Requests" />
       <Filters search={search} onChange={update} />
       <Stale active={isPlaceholderData}>
         <MeasureTabs traffic={traffic} value={measure} onChange={showMeasure} />

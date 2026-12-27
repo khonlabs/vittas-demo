@@ -8,7 +8,7 @@ export function HealthChecksNote({ count: total, failures }: Overview['healthChe
   return (
     <p className="mt-3 text-xs text-muted-foreground tabular-nums">
       Leaves out{' '}
-      <TextLink to="/traffic" search={{ list: 'healthChecks' }}>
+      <TextLink to="/requests" search={{ list: 'healthChecks' }}>
         {count(total, 'health check')}
       </TextLink>
       {failures > 0 && (

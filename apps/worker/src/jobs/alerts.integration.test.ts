@@ -129,7 +129,7 @@ test('going over the limit alerts once and recovering alerts once more, however 
     rule: { metric: 'p95', route: null },
     incident: { start: START + 10 * MINUTE, end: null },
     deploys: [{ service: 'shop', version: '1.1.0' }],
-    url: `https://vitthas.example.com/traffic?project=${project.slug}&measure=p95`,
+    url: `https://vitthas.example.com/requests?project=${project.slug}&measure=p95`,
   })
 
   await traffic(14, 45, 50)
