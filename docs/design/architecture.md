@@ -95,7 +95,7 @@ Inside `apps/web/src`, `bun lint` checks the folders:
 
 - `server` knows nothing about the rest of the web app. The web app reaches it only through `lib/api.ts` and the routes that hand over a request: `api.$.ts`, `mcp.ts` and `[.]well-known.$.ts`
 - `routes` import `features`, and `features` import `components`, `hooks`, `icons`, `lib` and `stores`. Never the other way round
-- `connect`, `explanation`, `organizations` and `projects` are features that other features may use, so they import no other feature
+- `connect`, `explanation`, `organizations`, `projects` and `share` are features that other features may use, so they import no other feature
 
 ## Adding a feature
 

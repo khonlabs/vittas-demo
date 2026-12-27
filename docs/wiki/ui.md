@@ -1,16 +1,17 @@
 # Screens and writing
 
-The pages grew out of the earlier demo and keep the patterns that passed its UX and accessibility review.
+Every page answers one question first and shows what the answer is made of below it. The reasons for the pages there are, and for public links, are in [ADR 0035](decisions/0035-fewer-pages-and-public-links.md).
 
 ## Structure
 
 - `apps/web/src/routes/_app`: every page that needs a sign-in. The project, time range and service are always in the URL, read with `useScope()`. The project tells which organization it is, read with `useOrganization()`. `organization` is only in the URL while an organization has no project
 - `apps/web/src/routes/_focus`: pages that do one thing at a time without a menu: setup, signing in, accepting an invitation, creating an organization or a project
+- `apps/web/src/routes/share.$token.tsx`: the only page that opens without signing in and shows data. See [Sharing](#sharing)
 - `apps/web/src/features/<topic>`: the pages and parts of one topic. Shared parts are in `components`
 - `apps/web/src/lib/queries.ts`: every TanStack Query query. Keys are `[kind, project slug or organization ID, ...]`
 - React Compiler memoizes every component and hook, so don't write `useMemo`, `useCallback` or `memo`. It must not see the clock: show how long ago something happened with `<Ago>`, never with `Date.now()` in a component. See the [stack notes](stack-notes.md#react-compiler)
 - Forms use `useAppForm` with the same schema as the API, and first complain on submit
-- Tables use `useAppTable` and show themselves with `DataTable`, both in `components/data-table.tsx`. Columns are defined once, outside the component. `sortingInUrl` keeps the sorting in the URL. When the server has more rows than the page, set `manualSorting` and let the server sort, as in `TraceTable`. Lists whose rows are mostly text stay a `List`, and logs are always a `LogList`, on their own page and in a trace
+- Tables use `useAppTable` and show themselves with `DataTable`, both in `components/data-table.tsx`. Columns are defined once, outside the component. `sortingInUrl` keeps the sorting in the URL. When the server has more rows than the page, set `manualSorting` and let the server sort, as in `TraceTable`. A cell that holds a long name takes the room that is left and cuts it, so a table never pushes its numbers off a phone. Lists whose rows are mostly text stay a `List`, and logs are always a `LogList`, on their own page and in a trace
 - Charts are our own SVG and canvas in `components/charts`. They draw tens of thousands of dots without loading another library, so we don't use ECharts. `CountChart` is for things that are counted per period, `LineChart` for values over time. Both have zero on their axis, and a period without data is a gap in a `LineChart`, not a zero. `BarChart` draws stacked bars for days or months. Only the arithmetic of the block map on the usage page comes from a library, `d3-hierarchy`
 - The timeline of a trace with more than 200 rows only renders the rows near the screen, with `useVisibleRows`. The selected row is always rendered, so the keyboard and screen readers never lose it. The search of the browser only finds rendered rows
 - The timeline of a trace is as long as its last step, because a job from a queue can run long after the request. The share of a step is still a share of the request, or of the job it ran in
@@ -18,43 +19,73 @@ The pages grew out of the earlier demo and keep the patterns that passed its UX 
 
 ## Layout
 
-The layout follows the dashboards of Railway and Vercel: one sidebar that stays, a thin bar on top, and the system drawn as a map.
+Two rows on top and one column below them. There is no sidebar, so the page has the whole width, and there are few enough pages for one row.
 
-- The sidebar holds everything that moves between pages: the project menu, search, the pages of the project and its services. A service there opens on the overview. The top bar only has breadcrumbs and the filters of the page
-- A route's `staticData` tells the shell what it needs: `scope` for the filters, `crumb` for the name of a page below a menu item, and `wholeOrganization` for pages about every project, which leave the current project out of the menu and the breadcrumbs
-- Breadcrumbs lead back up, so only `_focus` pages, which have no top bar, use `BackLink`
+- The first row says where you are: the project menu, search, the view and the account. The second row has the pages, and the filters of the one that is open. It stays in place while the page scrolls
+- `components/shell/nav.ts` has the menu. A page belongs in it when people look for it by name. A page about one thing, such as a route or an error, marks its list in the menu with `also`, and its `BackLink` leads there
+- A route's `staticData` tells the shell what it needs: `scope` for the filters, `worksWithoutData` for pages that open before the first trace, and `wholeOrganization` for pages about every project, which leave the current project out of the menu
 - `components/shell/range-picker.tsx` is the one place to choose the time, for every page with `scope`. See [Time range](#time-range)
-- The overview goes from what is wrong to where: one sentence, the four numbers, the open issues, the charts and then the service map. Lines go from the caller to the service it calls, and the strip below a card names its data stores. `map-layout.ts` places the cards, so nobody arranges them by hand. Every caller has its own place to turn, so its lines never lie on top of those of another caller. Small screens show the same cards as a list
+- Below 1024 px, a bar at the bottom has the four `pinned` pages, and the rest is behind Menu. Rows stack their lines instead of getting narrower
+- Setting up happens in Settings: connecting an app, usage, people, AI and email. `lib/settings-sections.ts` groups them by what a change reaches: the project, the organization, you, or the whole server
+
+## Pages
+
+| Page | Answers | What is on it |
+| --- | --- | --- |
+| Overview | Is everything fine, and if not, what is wrong and where? | One sentence, four numbers, the open issues and the service map |
+| Issues | What do I have to fix? | Errors and performance problems in one list, grouped by the deploy that started them |
+| Traffic | How many requests are there, how do they do, and which ones are they? | Four numbers that are also tabs, a chart of the chosen one, then routes and requests |
+| Logs | What did my apps write? | A chart to pick a time, then every line |
+| Metrics, only in Advanced | What do my apps measure about themselves? | A list with a trend for each |
+| Deploys | Did this version make something worse? | What each deploy changed, and every route before and after |
+| Alerts | Who hears about it, and when? | Rules on past data, and templates |
+
+- The page of an issue and that of an error are the same story: the likely cause, where it broke, what led to it and examples. `features/issues/story.tsx` has its parts, and the facts are in a column at the side
+- The service map goes from the caller to the service it calls, and the strip below a card names its data stores. `map-layout.ts` places the cards, so nobody arranges them by hand. Every caller has its own place to turn, so its lines never lie on top of those of another caller. Small screens show the same cards as a list
 - Opening a service on the map shows a panel on the right and puts `open` in the URL, so the panel can be shared and the Back button closes it. The map stays usable next to it
-- Below 1024 px, a floating bar at the bottom has the four `pinned` pages of `components/shell/nav.ts`. The rest is behind Menu
+
+## Traffic
+
+Every number, chart and list on the page is about the same requests. They all start at `selectRequests`, which decides what counts, and take the same filters from the URL.
+
+- The four numbers choose what the chart shows: requests, failure rate, response time or data transfer. `MEASURES` in `lib/measures.ts` describes them
+- Picking a part of the chart lists the requests in it. A click on a route opens its page, which has the same four numbers
+- "Between services" has the routes that only other services call. The numbers above count a request once, where it enters the system, so these are not in them. Selecting a service counts every call to it, and then they are in the first list
+- Advanced can compare by route, service, version, status, method, environment or framework, for questions such as which version made one route slower. `DimensionSchema` has them, and each one is also a filter with the same name, so a click on a row leaves only that group. To add one, add it there. The types name the places that are missing, and `RequestFilterSchema` needs it too
+- The chart of a comparison draws the five highest, because more colors can't be told apart. The table has up to 100 groups and says how many are left out
+
+## Sharing
+
+An issue, an error and a request have a Share button with three ways to show them to someone else.
+
+| Way | For | What they get |
+| --- | --- | --- |
+| Copy link | People in the organization | The same page, after signing in |
+| Copy as Markdown | An issue tracker, a chat or an AI assistant | The facts as text, from `lib/markdown.ts`. Times are in UTC, because nobody knows who will read it |
+| Create a public link | Anyone, such as a contractor or the maker of a library | A copy of the page, for 30 days |
+
+- A public link shows a copy that is made when the link is, so nothing that happens later can be seen through it. The copy leaves out attributes, names of people and machines, other requests, and everything else in the project. `server/queries/shares.ts` decides what goes in
+- The dialog says what will be public before it is. Admins create and delete links, and all that work are listed in the settings of the project
+- The shared page is the normal page inside `SharedView`. `TextLink` turns into plain text there, and `ActionLink` and `BackLink` disappear, so use those for every link on a page that can be shared
+- To make another page shareable, add its content to `SharedContentSchema`. The types name the rest
 
 ## Normal and Advanced
 
-Everyone picks how much they want to see with the switch at the bottom of the menu. Both views show the same data, and pages open in Normal. The reasons are in [ADR 0034](decisions/0034-two-views-of-the-same-data.md).
+Everyone picks how much they want to see with the switch in the top row, or in the menu on a phone. Both views show the same data, and pages open in Normal. The reasons are in [ADR 0034](decisions/0034-two-views-of-the-same-data.md).
 
 | | Normal | Advanced |
 | --- | --- | --- |
 | For | Someone who runs a backend alone or in a small team | Someone who reads traces and percentiles every day |
-| Menu | Leaves out Errors, Metrics and [Explore](#explore). An error is opened from its issue, and processor use and memory are on the performance page | Every page |
+| Menu | Leaves out Metrics. Processor use and memory are below the response times on Traffic | Every page |
 | Speed | "Typical" and "Slowest 5%" | p50, p95 and p99 |
 | Where time goes | Four parts: Framework, Your code, Database, Other services | The nine layers |
-| Requests | Bars for how many, a line for how long | A dot for each request, to select an area |
+| Traffic | One chart for the chosen number | Also answers by status, a dot for each request, and comparing by a property |
 | A trace | Leaves out quick framework steps and says how many | Every step, zoom, a small picture of the whole request, attributes, and the view without an adapter |
 
 - `useAdvanced()` from `lib/view.tsx` tells which one it is. Ask it in the smallest part that differs, not once for a whole page, so the two can't drift apart
-- Most differences are in shared parts that need nothing from the page: `LayerBar`, `LayerTag` and `LayerLegend` use the parts of `slicesFor`, `useSpeedName` names a percentile, and `StatRow`, `TraceTable` and `RouteTable` pick their columns
-- `partOf` in `components/shell/nav.ts` is for a page that only Advanced has in its menu. In Normal its address still works, and the menu marks the page that shows the most useful part of it
+- Most differences are in shared parts that need nothing from the page: `LayerBar`, `LayerTag` and `LayerLegend` use the parts of `slicesFor`, `useSpeedName` names a percentile, and `TraceTable` and `RouteTable` pick their columns
+- An address works in both views. When someone in Normal opens a page that only Advanced has in its menu, the menu shows it for as long as it is open
 - Something that Normal leaves out must never be the reason that a request failed or was slow. When it leaves out a number of things, it says how many
-
-## Explore
-
-For questions that no other page answers, such as which version made one route slower. It shows one number of the requests over time, split by one of their properties, and a table with every number of each group.
-
-- What can be compared is in `MeasureSchema`, and what it can be split by in `DimensionSchema`. Every dimension is also a filter with the same name, so a click on a row leaves only that group and splits it again
-- The requests page takes the same filters from its URL, so "See requests" opens exactly the requests that a row counted. Both start at `selectRequests`, which decides what counts
-- Split by service, route, version or framework, every call counts, also one from another service. Split by anything else, a request counts once, where it enters the system
-- The chart draws the five highest, because more colors can't be told apart. The table has up to 100 groups and says how many are left out
-- To add a dimension, add it to `DimensionSchema`. The types name the places that are missing, and `RequestFilterSchema` needs it too
 
 ## Time range
 
@@ -73,19 +104,20 @@ For questions that no other page answers, such as which version made one route s
 
 ## Look
 
-Black, white and gray, with a hue only where it has a job. Dark is the default. Light and the system setting are in the account menu. The shades, the link color and the spacing follow what makes the text-heavy pages of PlanetScale easy to read, see [What we took from PlanetScale](#what-we-took-from-planetscale).
+Black, white and gray, with a hue only where it has a job. Dark is the default. Light and the system setting are in the account menu. The shades, the link color and the spacing follow what makes the text-heavy pages of PlanetScale easy to read, see [What we took from other products](#what-we-took-from-other-products).
 
 - Every color is a token in `apps/web/src/styles.css`, for both themes. Pages and charts only use the names, so a new look is a change in one file
 - Every hue has one job. Blue (`--link`) is for links, the mark of the current place in a menu and the focus. Red always means that something is broken. Three [layers](#layers) and the [lines](#lines) of a chart with several have a color of their own. The blue of handlers only fills bars and swatches, and the blue of links is only in text and thin marks, so they don't get mixed up. Buttons and selected things stay gray. Success and warnings differ by icon and shade. To give them a hue again, change `--good-*` and `--warn-*`
 - Text has three shades. `foreground` is for titles and values, `body` for sentences and is what text has by default, and `muted-foreground` for notes and labels. `font-medium` and `font-semibold` bring `foreground` with them, so weight and shade always go together
 - Text needs a contrast of 4.5 on its own background, and the borders of fields need 3. The border of an outlined button (`--border-button`) is lighter, because its words already say that it is a button. A list with a button in every row stays quiet that way
-- The page is never pure black. A card is one step lighter than the page, and a menu one step lighter than a card, so surfaces differ before their borders do
-- Nothing has a shadow. Menus, tooltips and panels have a clearer border (`--input`) than cards, and dialogs dim the page behind them (`--overlay`)
+- The page is never pure black. A panel is one step lighter than the page, and a menu one step lighter than a panel, so surfaces differ before their borders do
+- Nothing has a shadow. Menus, tooltips and panels have a clearer border (`--input`) than panels, and dialogs dim the page behind them (`--overlay`)
 - The components are the Lyra style of shadcn/ui (`base-lyra` in `components.json`), and everything is square: no round corners, no dots that are circles, and lines on the map turn at right angles. The theme has no radius and no shadow, so `rounded-lg` and `shadow-md` do nothing. Leave out `rounded-full` and `rounded-[...]`, which still work. Lyra keeps its switch round, ours is square
-- Text is JetBrains Mono, the font of Lyra, with Anuphan for Thai. It is wide, so there are two sizes for text: 13 px (`text-sm`, the default) and 12 px (`text-xs`) for notes, tables and controls. Titles are `text-xl` and `text-base`. Fields have 16 px on small screens, because Safari on iPhones zooms in on anything smaller
+- Text is JetBrains Mono, the font of Lyra, with Anuphan for Thai. It is wide, so there are two sizes for text: 13 px (`text-sm`, the default) and 12 px (`text-xs`) for notes, tables and controls. The title of a page is `text-2xl` and that of a section `text-base`. Fields have 16 px on small screens, because Safari on iPhones zooms in on anything smaller
 - Links in text are blue and underlined, because color alone can't set them apart for everyone. A row that is a link as a whole keeps its title in `foreground`, so a list doesn't turn blue
-- Content sits on cards (`--card`) with a thin border, a shade off the page. A list is one card with lines between its rows, made with `List`. Dots in the background (`dot-grid`) mean a map of services
-- The main action of a page is the one solid button. The others are outlined
+- Content sits right on the page, between thin lines. The title of a `Section` runs on as a line to the edge, rows of a `List` have a line between them, and numbers next to each other share theirs. Only one thing that stands on its own gets a `Panel`, such as the details of a step or an explanation. Dots in the background (`dot-grid`) mean a map of services
+- The line that matters is the one that is lit. The place an error was thrown, the selected step and the open page in a menu have a background and a 2 px bar at one edge. The bar is red only where something broke. Never light two rows of one list
+- The main action of a page is the one solid button. The others are outlined, and a page that only shows things has none
 - Nothing makes people wait for an animation. A page, a chart, a number or a row is in its final place at once, so there is no animation library and no page transition. What is left is short and in CSS: colors when something is pointed at, and menus, dialogs and side panels that open. [Scenes](#scenes) only play where there is no data yet
 - `Segmented` has two looks: `tabs` chooses what the list below shows, and `buttons` is for filters and settings
 - The logo is a V made of a trace: the spans on its left step down, each one inside the last. `BrandMark` takes the color of the text around it. The icons of the browser tab are in `apps/web/src/assets`. `favicon.svg` follows the theme of the browser, and the two PNG files are pictures of its light version, so make them again when it changes. Keep horizontal edges on even numbers of the 32 by 32 grid, so they stay sharp at 16 px
@@ -94,19 +126,24 @@ The README shows three pages in `docs/images`. Take them again when these pages 
 
 ### Spacing
 
-Few steps that are clearly different, so the space alone shows what belongs together. Before adding a border or a card, try one step more space.
+Few steps that are clearly different, so the space alone shows what belongs together. Before adding a border or a panel, try one step more space.
 
 | Between | Space |
 | --- | --- |
 | A label and its value, a title and its note | 4 to 6 px |
 | Things of one group, such as buttons or the parts of a row | 8 to 12 px |
-| A heading and its content, the edge of a card and what is in it | 16 px |
-| Cards of one group, columns, the page header and the content | 24 to 32 px |
-| Sections of a page | 48 px: `space-y-section`, `mt-section` or `gap-y-section` |
+| A heading and its content, the edge of a panel and what is in it | 16 px |
+| Columns, parts of one section | 24 to 32 px |
+| The page header and the content | 40 px |
+| Sections of a page | 56 px: `space-y-section`, `mt-section` or `gap-y-section` |
 
 Sentences are at most 80 characters wide (`max-w-[80ch]`), because lines of a monospaced font get long quickly. `PageHeader` and `Section` in `components/page.tsx` have these spaces already.
 
-### What we took from PlanetScale
+### What we took from other products
+
+Principles only. No layout, text or picture of ours comes from them.
+
+#### PlanetScale
 
 Looked at in December 2026: their public website and what its designer [says about it](https://anthonyhobday.com/sideprojects/interviews/jason-long). We have not seen their dashboard behind the sign-in.
 
@@ -116,7 +153,30 @@ Looked at in December 2026: their public website and what its designer [says abo
 | Black headings, dark gray text (`#414141`) and gray notes (`#737373`) on off-white | The same three steps in both themes |
 | Blue is only for links, orange only for the main action and the bar next to the title | Blue for links and the current place. The main action stays the one solid button, because orange is too close to our red and amber |
 | 24 px between paragraphs and 48 to 60 px between sections | The steps in [Spacing](#spacing) |
-| Solid lines for what matters, dashed or pale ones for the rest | Fields have the clearest border, then buttons, then cards. Empty places are dashed |
+| Solid lines for what matters, dashed or pale ones for the rest | Fields have the clearest border, then buttons, then panels. Empty places are dashed |
+
+#### Better Auth
+
+Looked at in December 2026: the public website, also in black and white.
+
+| They | We |
+| --- | --- |
+| Thin lines and the cells of a grid in place of cards with a gap between them | `Section`, `List` and `Stats` share their lines, and `Panel` is the exception |
+| The product explains itself with what it makes, not with illustrations | Signing in shows a trace next to the form, as the app draws it |
+| Everything a developer needs next can be copied: a command, a prompt, Markdown | [Sharing](#sharing) |
+| Short text, and titles that state the result | The title of a page is a sentence with a number in it when something is wrong |
+
+#### evlog
+
+Looked at in December 2026: the public website of a logger, also square and in a monospaced font.
+
+| They | We |
+| --- | --- |
+| In a block of output, one line is lit and has a bar at its edge | The line that matters is lit, see [Look](#look) |
+| One request keeps its name and number wherever it appears | An issue has the same title, number and icon in every list, on its page, in the copied text and behind a public link |
+| On a phone, columns become lines below each other | Issues, deploys and steps stack, and their title gets the whole width |
+
+We left out their cut corners, metal gradients and text that fades in, because they decorate and make people wait.
 
 ### Layers
 
@@ -168,6 +228,7 @@ Six small Lottie animations in `apps/web/src/animations/scenes.ts` make the mome
 | The whole page failed to load | `PageError` shows the `detail` from the API |
 | One part failed to load | `SectionError`, and the rest keeps working. Use `throwOnError: false` |
 | No trace yet | `_app.tsx` shows the connection steps, except on routes with `worksWithoutData` |
+| Opened with a public link | No menu, no actions and no links to the rest, with `useIsShared` |
 
 ## Writing
 
@@ -186,7 +247,7 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | Say | Not |
 | --- | --- |
 | Open, Resolved, Ignored | Active, Closed, Muted |
-| Mark as resolved, Reopen, Ignore | Close, Restore |
+| Resolve, Reopen, Ignore | Mark as resolved, Close, Restore |
 | failed request, failure rate | error request, error rate |
 | limit (of an alert rule, or for a month) | threshold, quota |
 | firing, back to normal | triggered, recovered |
@@ -199,4 +260,6 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | process (one running copy of a service) | instance, pod, replica |
 | AI assistant (Claude, ChatGPT and others that connect to Vitthas) | client, agent, connector, app |
 | Connect (the page that connects an app) | Connection, Integration |
+| public link | share link, shareable URL, guest access |
+| Response time (of many requests) | latency |
 | Typical, Slowest 5% (in Normal) | median, percentile |

@@ -10,15 +10,16 @@
 | Receive OTLP, assemble traces, self time, fingerprints, write to ClickHouse | Done |
 | Receive [logs and metrics](logs-and-metrics.md), send them from the SDK, logs and metrics pages, logs in their trace | Done |
 | A. [Tail-based sampling and receiver resilience](sampling.md) | Done |
-| Overview (request count, latency, errors), requests, trace waterfall | Done |
-| Service map with a panel for each service, layout after Railway and Vercel | Done, see [Screens and writing](ui.md#layout) |
+| Overview (request count, response time, failures), requests, timeline of a trace | Done |
+| Service map with a panel for each service | Done, see [Screens and writing](ui.md#pages) |
 | Our own icons, and Lottie scenes for waiting and empty pages | Done, see [Screens and writing](ui.md#icons) |
 | Time range from 5 minutes to 30 days or any period, live or paused | Done, see [Screens and writing](ui.md#time-range) |
 | [Health checks](decisions/0021-hide-health-checks-when-reading.md) left out of the numbers, with the paths in the project settings | Done |
 | Detect deploys from versions in traces, and accept `POST /v1/deploys` | Done |
 | B. SDK and adapters for Elysia v1, NestJS and Hono, framework choice on the first-run page | Done, see [adapters](adapters.md) |
-| [Normal and Advanced](decisions/0034-two-views-of-the-same-data.md) views of the same data, traffic and performance pages, and [Explore](ui.md#explore) for Advanced | Done, see [Screens and writing](ui.md#normal-and-advanced). [Data transfer](adapters.md#how-big-requests-and-answers-are) needs SDK 0.6.0 |
-| Errors and projects pages, error grouping with measured accuracy, reopening issues that happen again | Done, see [Error grouping](error-grouping.md) |
+| [Normal and Advanced](decisions/0034-two-views-of-the-same-data.md) views of the same data, and one [Traffic](ui.md#traffic) page for everything about requests | Done, see [Screens and writing](ui.md#normal-and-advanced). [Data transfer](adapters.md#how-big-requests-and-answers-are) needs SDK 0.6.0 |
+| Every screen rebuilt with [fewer pages](decisions/0035-fewer-pages-and-public-links.md), and [sharing](ui.md#sharing) as a link, as Markdown or in public | Done |
+| Error grouping with measured accuracy, reopening issues that happen again | Done, see [Error grouping](error-grouping.md) |
 | Compare before and after a deploy, detectors for latency, error rate, repeated queries and slow external services, issues page | Done, see [Issue detection](detection.md) |
 | E. AI explains issues and cites evidence, AI settings | Done, see [AI explanations](explanations.md) |
 | F. Alert rules with [templates](alerts.md#templates) and a preview on past data, delivery by webhook and email, settings for email services, SMTP or any HTTP API | Done, see [Alerts](alerts.md) |

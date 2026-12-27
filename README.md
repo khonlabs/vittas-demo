@@ -2,11 +2,12 @@
 
 Find out why your backend broke. Vitthas receives traces, logs and metrics over OpenTelemetry and shows which step of your framework took the time, which errors keep coming back, and which deploy made things worse. You host it yourself, so your data stays on your machine.
 
-![The overview says that POST /orders fails 16% of requests and GET /orders is 5.4 times slower since the last deploy. Below it are the number of requests, how many failed and how long they took, then the open issues](docs/images/overview.png)
+![The overview says that POST /orders fails 16% of requests and GET /orders is 5.4 times slower since the last deploy. Below it are the number of requests, how many failed, how long they took and how much data was sent, then the issues that need attention](docs/images/overview.png)
 
 - **Every step has a name from your code**: middleware, guards, pipes, handlers, services, queries and calls to other services
 - **Logs are next to the request that wrote them**, and searchable on their own. Metrics show memory, processor use, database connections and any number that your app counts
 - **Problems are found for you** and tied to the deploy that started them: new errors, slower routes, repeated queries
+- **Share what you found** as a link, as Markdown for an issue tracker, or as a public link that opens without an account
 - **Alerts** go to Slack, Discord, Google Chat, your own webhook or email
 - **AI can explain an issue** if you connect a provider or your own model. Every claim links to its evidence
 - **Claude, ChatGPT and other assistants** can read your traces, logs, metrics and issues after you sign in and allow it. They can't change anything

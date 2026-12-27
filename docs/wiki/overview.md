@@ -7,6 +7,7 @@ Vitthas tells small teams without DevOps why their backend broke. It knows the s
 - **Works right away.** One command installs it. An app with only standard OpenTelemetry can connect, and an adapter adds more detail.
 - **Answers before data.** Every page starts with a measured conclusion, then gives the charts and lists to check it.
 - **Numbers you can trust.** They always count every request, no matter how many traces sampling keeps. Health checks are the only ones left out, and pages say how many.
+- **Easy to pass on.** What Vitthas found can be sent as a link, as text or in public, because the person who has to fix it is often someone else.
 - **Say so when we don't know.** Too little data, or something not computed yet, must never look like all is well.
 
 ## Where the Deep Tech is
@@ -41,3 +42,4 @@ The status of each part is in the [plan](plan.md).
 | Metric | A number that an app reports again and again. A counter only adds up, a gauge goes up and down, and a histogram holds the spread of many measurements |
 | Process | One running copy of a service. Each one has its own memory and counts on its own |
 | Issue | Something wrong that Vitthas found, with evidence. Covers grouped errors and performance problems |
+| Public link | Opens a copy of one issue, error or request without signing in, for 30 days. See [Sharing](ui.md#sharing) |
