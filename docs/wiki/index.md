@@ -2,10 +2,12 @@
 
 The project's memory, for people and LLMs. Read this page first, then open only the pages your work needs. The rules for keeping it up to date are in [AGENTS.md](../../AGENTS.md).
 
+**Vitthas is in POC development.** Anything on these pages can be changed, torn down or redone, and backward compatibility is not needed. See [Stage](plan.md#stage).
+
 ## Start here
 
 - [Product overview](overview.md): what it does, for whom, and where each goal lives in the system
-- [Plan](plan.md): what is done, what is left, and what depends on what
+- [Plan](plan.md): the stage we are in, what is done, what is left, and what depends on what
 - [Local development](development.md): run the system, add simulated data, write tests
 
 ## Design
