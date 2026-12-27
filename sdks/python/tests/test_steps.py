@@ -1,0 +1,198 @@
+"""How steps, exceptions and jobs are described."""
+
+import time
+from collections.abc import Callable
+from typing import Any
+
+import pytest
+from collector import Collector, Span
+
+from vitthas import counter, flush, gauge, headers, histogram, job, record_error, start, trace
+
+
+class OrderMissingError(Exception):
+    pass
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _started(collector: Collector) -> None:
+    start(
+        service="shop",
+        version="1.2.0",
+        environment="test",
+        endpoint=collector.endpoint,
+        api_key="key",
+    )
+
+
+@pytest.fixture
+def measure(collector: Collector) -> Callable[[Callable[[], Any]], Span]:
+    """Does the work in a job, and gives its trace."""
+
+    def run(work: Callable[[], Any]) -> Span:
+        flush()
+        collector.clear()
+        try:
+            with job("work"):
+                work()
+        except Exception:
+            pass
+        flush()
+        (found,) = collector.traces()
+        return found
+
+    return run
+
+
+Measure = Callable[[Callable[[], Any]], Span]
+
+
+@trace
+class Orders:
+    def read(self, order: int) -> None:
+        time.sleep(0.025)
+
+    def find(self, order: int) -> None:
+        self._look_up(order)
+
+    def _look_up(self, order: int) -> None:
+        try:
+            {}[order]
+        except KeyError as error:
+            raise OrderMissingError(f"Order {order} does not exist, password=hunter2") from error
+
+    @staticmethod
+    def count() -> int:
+        time.sleep(0.025)
+        return 1
+
+    @classmethod
+    def make(cls) -> "Orders":
+        time.sleep(0.025)
+        return cls()
+
+
+def test_every_public_method_of_a_class_is_a_step(measure: Measure) -> None:
+    def work() -> None:
+        Orders().read(1)
+        assert Orders.count() == 1
+        assert isinstance(Orders.make(), Orders)
+
+    request = measure(work)
+    assert [step.name for step in request.children] == ["Orders.read", "Orders.count", "Orders.make"]
+    assert request.step("Orders.read")["fw.module"] == "test_steps"
+    assert request.step("Orders.read").layer == "provider"
+
+
+def test_steps_that_did_nothing_are_left_out(measure: Measure) -> None:
+    @trace
+    def quick() -> None: ...
+
+    @trace
+    def calls_something() -> None:
+        quick()
+        with trace("the slow part"):
+            time.sleep(0.025)
+
+    assert measure(calls_something).tree() == (
+        "work [job: job]\n  calls_something [provider: service function]\n"
+        "    the slow part [provider: service function]"
+    )
+
+
+def test_an_exception_is_recorded_once_with_what_caused_it(measure: Measure) -> None:
+    @trace
+    def show() -> None:
+        Orders().find(4)
+
+    request = measure(show)
+    (error,) = [error for step in request.walk() for error in step.errors]
+    assert request.step("Orders.find").errors == [error]
+    assert error["exception.type"] == "KeyError"
+    assert "hunter2" not in str(request)
+    assert all(step.failed for step in request.walk())
+    assert "_look_up" in error["exception.stacktrace"]
+    assert "vitthas/" not in error["exception.stacktrace"]
+
+
+def test_an_exception_that_the_app_dealt_with_is_not_a_failure(measure: Measure) -> None:
+    def work() -> None:
+        with pytest.raises(OrderMissingError):
+            Orders().find(4)
+
+    request = measure(work)
+    assert not request.failed
+    assert not request.step("Orders.find").failed
+    assert request.step("Orders.find")["error.type"]
+
+
+def test_a_job_can_say_that_it_failed_without_raising(measure: Measure) -> None:
+    def work() -> None:
+        try:
+            Orders().find(4)
+        except OrderMissingError as error:
+            record_error(error)
+
+    request = measure(work)
+    assert request.failed
+    assert len([error for step in request.walk() for error in step.errors]) == 1
+
+
+def test_a_job_continues_the_trace_of_the_message(measure: Measure, collector: Collector) -> None:
+    sent: dict[str, str] = {}
+    request = measure(lambda: sent.update(headers()))
+    flush()
+    collector.clear()
+    with job("receipts", headers=sent):
+        pass
+    flush()
+    (receipt,) = collector.spans
+    assert (receipt.trace, receipt.parent) == (request.trace, request.id)
+
+
+def test_a_job_that_waited_too_long_gets_its_own_trace(measure: Measure, collector: Collector) -> None:
+    sent: dict[str, str] = {}
+    request = measure(lambda: sent.update(headers()))
+    sent["vitthas-sent-at"] = str(int(time.time() * 1000) - 61_000)
+    with job("receipts", headers=sent):
+        pass
+    flush()
+    assert collector.spans[-1].trace != request.trace
+
+
+def test_a_function_that_calls_itself_stops_adding_steps(measure: Measure) -> None:
+    @trace
+    def dig(depth: int) -> None:
+        if depth:
+            dig(depth - 1)
+        else:
+            time.sleep(0.025)
+
+    assert len(list(measure(lambda: dig(300)).walk())) == 101
+
+
+def test_the_app_and_its_process_are_described(measure: Measure) -> None:
+    about = measure(lambda: None).resource
+    assert about["service.name"] == "shop"
+    assert about["service.version"] == "1.2.0"
+    assert about["deployment.environment.name"] == "test"
+    assert about["process.runtime.name"] == "cpython"
+    assert {"host.name", "service.instance.id", "process.creation.time"} <= about.keys()
+
+
+def test_metrics_of_the_app_and_of_the_process(collector: Collector) -> None:
+    collector.clear()
+    with job("work"):
+        counter("orders", description="Orders that were made").add(2, {"tea": "oolong"})
+        histogram("weight", unit="g").record(50)
+    gauge("queue", lambda: 7)
+    flush()
+
+    def names() -> set[str]:
+        found = {name for name, *_ in collector.metrics}
+        return found if "queue" in found else set()
+
+    assert {"orders", "weight", "queue"} <= collector.wait_for(names)
+    (about, point) = next((about, point) for name, about, point, _ in collector.metrics if name == "orders")
+    assert about == {"tea": "oolong"}
+    assert point.as_int or point.as_double == 2

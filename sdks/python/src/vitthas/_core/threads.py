@@ -1,0 +1,86 @@
+"""Lets work that a request hands to a thread stay a part of its trace. Python starts a thread without any context."""
+
+import functools
+import threading
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from typing import Any
+
+from opentelemetry.context import Context, attach, get_current
+
+from .files import is_of_app
+from .functions import patch
+from .safely import safely
+from .step import current_step
+
+
+class _Carried:
+    """Runs a function in the trace that it was made in. Only the trace is carried. What else the app keeps for a
+    context does not reach a thread, and it has to stay like that."""
+
+    __slots__ = ("_context", "_work")
+
+    def __init__(self, work: Callable[..., Any], context: Context) -> None:
+        self._work = work
+        self._context = context
+
+    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+        outer = get_current()
+        attach(self._context)
+        try:
+            return self._work(*args, **kwargs)
+        finally:
+            attach(outer)
+
+
+@safely
+def _carry(work: Callable[..., Any]) -> Callable[..., Any] | None:
+    return None if current_step() is None else _Carried(work, get_current())
+
+
+def _submit(original: Any) -> Any:
+    def submit(self: ThreadPoolExecutor, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any:
+        return original(self, _carry(fn) or fn, *args, **kwargs)
+
+    return submit
+
+
+def _is_work_of_app(thread: threading.Thread) -> bool:
+    """A library can start a thread that stays for as long as the app runs, when the first request needs it.
+    It would belong to that request forever."""
+    work: Any = type(thread).run
+    if work is threading.Thread.run:
+        work = getattr(thread, "_target", None)
+    elif isinstance(thread, threading.Timer):
+        work = thread.function
+    while isinstance(work, functools.partial):
+        work = work.func
+    code = getattr(work, "__code__", None)
+    return code is not None and is_of_app(code)
+
+
+@safely
+def _follow(thread: threading.Thread) -> None:
+    if current_step() is None or not _is_work_of_app(thread):
+        return
+    work = _Carried(thread.run, get_current())
+
+    def run() -> None:
+        # Otherwise the thread would hold on to itself
+        del thread.run
+        work()
+
+    thread.run = run  # type: ignore[method-assign]
+
+
+def _start(original: Any) -> Any:
+    def start(self: threading.Thread) -> None:
+        _follow(self)
+        original(self)
+
+    return start
+
+
+def follow_threads() -> None:
+    patch(ThreadPoolExecutor, "submit", _submit)
+    patch(threading.Thread, "start", _start)

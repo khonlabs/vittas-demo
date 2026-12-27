@@ -12,3 +12,9 @@ dist
 # The repository is public, and these are the answers of real people
 /evaluation/root-cause/sessions
 target
+# What Python and its tools leave behind
+__pycache__
+.venv
+.mypy_cache
+.pytest_cache
+.ruff_cache

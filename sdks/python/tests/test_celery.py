@@ -1,0 +1,109 @@
+"""What Vitthas gets from Celery, with real workers. They need the Redis of `bun run infra`."""
+
+import os
+import signal
+import subprocess
+import sys
+from collections.abc import Callable, Iterator
+from pathlib import Path
+from typing import Any
+
+import pytest
+import redis
+from collector import Collector, Span
+
+from vitthas import flush, job, start
+
+BROKER = f"redis://{os.environ.get('REDIS_ADDRESS', '127.0.0.1:6379')}/5"
+
+
+@pytest.fixture(scope="module")
+def shop(collector: Collector) -> Any:
+    start(service="shop", endpoint=collector.endpoint, api_key="key")
+    os.environ["SHOP_BROKER"] = BROKER
+    from apps import celery_shop
+
+    return celery_shop
+
+
+@pytest.fixture(params=["solo", "prefork", "threads"])
+def worker(request: Any, collector: Collector) -> Iterator[subprocess.Popen[bytes]]:
+    redis.Redis.from_url(BROKER).flushdb()
+    process = subprocess.Popen(
+        [
+            *(sys.executable, "-m", "celery", "-A", "apps.celery_shop", "worker"),
+            *("--pool", request.param, "--concurrency", "2", "--without-gossip", "--without-mingle"),
+        ],
+        cwd=Path(__file__).parent,
+        env={
+            **os.environ,
+            "SHOP_BROKER": BROKER,
+            "OTEL_EXPORTER_OTLP_HEADERS": "x-vitthas-key=key",
+            "OTEL_EXPORTER_OTLP_ENDPOINT": collector.endpoint,
+        },
+    )
+    yield process
+    process.send_signal(signal.SIGTERM)
+    process.wait(20)
+
+
+def _tasks(collector: Collector, name: str, count: int = 1) -> Callable[[], list[Span]]:
+    def find() -> list[Span]:
+        found = [span for span in collector.spans if span.name == name and span.kind == "consumer"]
+        return found if len(found) >= count else []
+
+    return find
+
+
+def test_a_task_continues_the_trace_of_whoever_asked_for_it(
+    shop: Any, collector: Collector, worker: subprocess.Popen[bytes]
+) -> None:
+    collector.clear()
+    with job("work"):
+        shop.brew.delay("oolong")
+        shop.order.delay("matcha")
+        shop.look.delay("sencha")
+    flush()
+    collector.wait_for(_tasks(collector, "serve the tea"), timeout=12)
+    collector.wait_for(_tasks(collector, "apps.celery_shop.order", count=2), timeout=12)
+    collector.wait_for(_tasks(collector, "apps.celery_shop.look"), timeout=12)
+    (trace,) = collector.traces()
+
+    brew = trace.step("apps.celery_shop.brew")
+    assert brew.resource["service.name"] == "shop-worker"
+    assert brew.layer == "job"
+    assert brew["messaging.system"] == "celery"
+    assert brew["messaging.destination.name"] == "apps.celery_shop.brew"
+    assert brew["celery.task.attempt"] == 1
+    assert brew["celery.task.waited_ms"] >= 0
+    assert "oolong" not in str(trace)
+
+    sent = trace.step("send apps.celery_shop.brew")
+    assert (sent.layer, sent.kind, sent["fw.native"]) == ("external", "producer", "Celery task")
+    assert brew.parent == sent.id
+    # How the queue keeps its messages does not matter
+    assert not any(step.layer == "db" for step in trace.walk())
+    assert brew.step("serve the tea").parent == brew.step("send serve the tea").id
+
+    line = collector.wait_for(lambda: [line for line in collector.lines if line.message == "Brewing"])[0]
+    assert (line.trace, line.span) == (trace.trace, brew.id)
+
+    runs = sorted(_tasks(collector, "apps.celery_shop.order")(), key=lambda run: run["celery.task.attempt"])
+    assert [run["celery.task.attempt"] for run in runs] == [1, 2]
+    for run in runs:
+        assert run.failed
+        assert run["error.type"] == "apps.celery_shop.OutOfStockError"
+        assert run.message == "No matcha left"
+        assert "in order" in run.errors[0]["exception.stacktrace"]
+    assert not trace.step("apps.celery_shop.look").failed
+
+
+def test_a_task_that_runs_right_away_is_a_part_of_the_request(shop: Any, collector: Collector) -> None:
+    collector.clear()
+    shop.app.conf.task_always_eager = True
+    with job("work"):
+        shop.serve.delay("oolong")
+    shop.app.conf.task_always_eager = False
+    flush()
+    (trace,) = collector.traces()
+    assert [(step.name, step.layer) for step in trace.children] == [("serve the tea", "job")]
