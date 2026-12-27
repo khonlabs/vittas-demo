@@ -18,9 +18,9 @@ import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
 import { Route as AppLogsRouteImport } from './routes/_app/logs'
 import { Route as AppOrganizationRouteImport } from './routes/_app/organization'
+import { Route as AppRequestsRouteImport } from './routes/_app/requests'
 import { Route as AppServerRouteImport } from './routes/_app/server'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
-import { Route as AppTrafficRouteImport } from './routes/_app/traffic'
 import { Route as FocusLoginRouteImport } from './routes/_focus/login'
 import { Route as FocusSetupRouteImport } from './routes/_focus/setup'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
@@ -99,6 +99,11 @@ const AppOrganizationRoute = AppOrganizationRouteImport.update({
   path: '/organization',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRequestsRoute = AppRequestsRouteImport.update({
+  id: '/requests',
+  path: '/requests',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppServerRoute = AppServerRouteImport.update({
   id: '/server',
   path: '/server',
@@ -107,11 +112,6 @@ const AppServerRoute = AppServerRouteImport.update({
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppTrafficRoute = AppTrafficRouteImport.update({
-  id: '/traffic',
-  path: '/traffic',
   getParentRoute: () => AppRoute,
 } as any)
 const FocusLoginRoute = FocusLoginRouteImport.update({
@@ -295,9 +295,9 @@ export interface FileRoutesByFullPath {
   '/alerts': typeof AppAlertsRoute
   '/logs': typeof AppLogsRoute
   '/organization': typeof AppOrganizationRouteWithChildren
+  '/requests': typeof AppRequestsRoute
   '/server': typeof AppServerRouteWithChildren
   '/settings': typeof AppSettingsRouteWithChildren
-  '/traffic': typeof AppTrafficRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -339,7 +339,7 @@ export interface FileRoutesByTo {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/alerts': typeof AppAlertsRoute
   '/logs': typeof AppLogsRoute
-  '/traffic': typeof AppTrafficRoute
+  '/requests': typeof AppRequestsRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -385,9 +385,9 @@ export interface FileRoutesById {
   '/_app/alerts': typeof AppAlertsRoute
   '/_app/logs': typeof AppLogsRoute
   '/_app/organization': typeof AppOrganizationRouteWithChildren
+  '/_app/requests': typeof AppRequestsRoute
   '/_app/server': typeof AppServerRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteWithChildren
-  '/_app/traffic': typeof AppTrafficRoute
   '/_focus/login': typeof FocusLoginRoute
   '/_focus/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -434,9 +434,9 @@ export interface FileRouteTypes {
     | '/alerts'
     | '/logs'
     | '/organization'
+    | '/requests'
     | '/server'
     | '/settings'
-    | '/traffic'
     | '/login'
     | '/setup'
     | '/api/$'
@@ -478,7 +478,7 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/alerts'
     | '/logs'
-    | '/traffic'
+    | '/requests'
     | '/login'
     | '/setup'
     | '/api/$'
@@ -523,9 +523,9 @@ export interface FileRouteTypes {
     | '/_app/alerts'
     | '/_app/logs'
     | '/_app/organization'
+    | '/_app/requests'
     | '/_app/server'
     | '/_app/settings'
-    | '/_app/traffic'
     | '/_focus/login'
     | '/_focus/setup'
     | '/api/$'
@@ -637,6 +637,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrganizationRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/requests': {
+      id: '/_app/requests'
+      path: '/requests'
+      fullPath: '/requests'
+      preLoaderRoute: typeof AppRequestsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/server': {
       id: '/_app/server'
       path: '/server'
@@ -649,13 +656,6 @@ declare module '@tanstack/react-router' {
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/traffic': {
-      id: '/_app/traffic'
-      path: '/traffic'
-      fullPath: '/traffic'
-      preLoaderRoute: typeof AppTrafficRouteImport
       parentRoute: typeof AppRoute
     }
     '/_focus/login': {
@@ -972,9 +972,9 @@ interface AppRouteChildren {
   AppAlertsRoute: typeof AppAlertsRoute
   AppLogsRoute: typeof AppLogsRoute
   AppOrganizationRoute: typeof AppOrganizationRouteWithChildren
+  AppRequestsRoute: typeof AppRequestsRoute
   AppServerRoute: typeof AppServerRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
-  AppTrafficRoute: typeof AppTrafficRoute
   AppIndexRoute: typeof AppIndexRoute
   AppDeploysDeployIdRoute: typeof AppDeploysDeployIdRoute
   AppErrorsFingerprintRoute: typeof AppErrorsFingerprintRoute
@@ -993,9 +993,9 @@ const AppRouteChildren: AppRouteChildren = {
   AppAlertsRoute: AppAlertsRoute,
   AppLogsRoute: AppLogsRoute,
   AppOrganizationRoute: AppOrganizationRouteWithChildren,
+  AppRequestsRoute: AppRequestsRoute,
   AppServerRoute: AppServerRouteWithChildren,
   AppSettingsRoute: AppSettingsRouteWithChildren,
-  AppTrafficRoute: AppTrafficRoute,
   AppIndexRoute: AppIndexRoute,
   AppDeploysDeployIdRoute: AppDeploysDeployIdRoute,
   AppErrorsFingerprintRoute: AppErrorsFingerprintRoute,
