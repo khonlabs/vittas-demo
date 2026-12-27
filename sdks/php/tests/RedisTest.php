@@ -19,6 +19,6 @@ final class RedisTest extends AppTestCase
         self::assertSame('ann', $answer->body);
         self::assertSame('redis', $trace->get('GET')->attribute('db.system.name'));
         self::assertSame('db', $trace->get('SET')->attribute('fw.layer'));
-        self::assertStringNotContainsString('12345', (string) json_encode($trace->spans));
+        self::assertStringNotContainsString('user:', (string) json_encode($trace->spans));
     }
 }
