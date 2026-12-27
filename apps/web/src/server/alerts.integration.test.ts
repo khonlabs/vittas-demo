@@ -483,3 +483,34 @@ test('the key of an email service is never returned, and never goes to another s
   expect(moved.error?.value).toMatchObject({ detail: expect.stringContaining('X-Key') })
   await email().delete()
 })
+
+test('trying a rule about uptime counts every address that was down on its own', async () => {
+  const downBetween = async (path: string, from: number, to: number) => {
+    const [check] = await db.postgres
+      .insert(schema.uptimeCheck)
+      .values({ projectId: project.id, url: `https://shop.example.com${path}`, intervalMinutes: 5 })
+      .returning()
+    await db.postgres.insert(schema.uptimeResult).values(
+      Array.from({ length: 25 }, (_, i) => 120 - i * 5).map((ago) => ({
+        checkId: check!.id,
+        checkedAt: new Date(THIS_MINUTE - ago * MINUTE),
+        up: ago > from || ago <= to,
+      })),
+    )
+  }
+  const down: AlertCondition = { ...P95, metric: 'down', threshold: 1 }
+  expect((await alerts().preview.post(down)).data).toMatchObject({ current: null, incidents: [] })
+  await downBetween('/api', 60, 30)
+  await downBetween('/shop', 40, 0)
+  await downBetween('/admin', 5, -1)
+
+  const { data } = await alerts().preview.post(down)
+  expect(data).toMatchObject({ current: 1, firing: true })
+  expect(data!.incidents).toEqual([
+    { start: THIS_MINUTE - 5 * MINUTE, end: null, peak: 1 },
+    { start: THIS_MINUTE - 40 * MINUTE, end: null, peak: 1 },
+    { start: THIS_MINUTE - 60 * MINUTE, end: THIS_MINUTE - 30 * MINUTE, peak: 1 },
+  ])
+  // Both are down at the same time for a while
+  expect(Math.max(...data!.series.map(({ value }) => value ?? 0))).toBe(2)
+})

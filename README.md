@@ -169,7 +169,7 @@ An update cannot be undone, so [export everything](#export-and-import) first if 
 
 Take everything with you when you stop using Vitthas for a while, or move it to another machine.
 
-1. Open **Server settings > Export and import** in the account menu, choose a password and press **Export**. You get one encrypted file with accounts, projects, settings, issues, alert rules, traces, logs and metrics
+1. Open **Server settings > Export and import** in the account menu, choose a password and press **Export**. You get one encrypted file with accounts, projects, settings, issues, uptime checks, alert rules, traces, logs and metrics
 2. Remove Vitthas if you like, see below
 3. Later, [install it](#install) again, in the same or a newer version, and choose **Import an export** on the first page. Everyone signs in with their old password, and apps that still have their API key go on sending
 

@@ -12,6 +12,7 @@
     "./month": "./src/month.ts",
     "./retention": "./src/retention.ts",
     "./time-range": "./src/time-range.ts",
+    "./uptime": "./src/uptime.ts",
     "./usage": "./src/usage.ts"
   },
   "dependencies": {

@@ -21,7 +21,7 @@ The password is required, because the file has the secret and with it every API 
 
 | In the file | Left out, and why |
 | --- | --- |
-| Accounts with their passwords, organizations, members, projects, API keys, settings, deploys, issues, explanations, alert rules, destinations, incidents, the monthly limit | Sessions, open invitations, links for a new password and public links. They are signed with the secret, and a new installation has another one |
+| Accounts with their passwords, organizations, members, projects, API keys, settings, deploys, issues, explanations, uptime checks with their results, alert rules, destinations, incidents, the monthly limit | Sessions, open invitations, links for a new password and public links. They are signed with the secret, and a new installation has another one |
 | Every table of ClickHouse, unless telemetry is turned off for the export | AI assistants and their access. They are connected to the address of one installation |
 | | What the jobs of the worker remember about themselves |
 
@@ -58,6 +58,7 @@ Rules that keep this working:
 | --- | --- |
 | Settings | Encrypted again with the secret of this installation. If the old secret had changed before the export, the page says how many could not be read |
 | Alert rules | Watch from the moment of the import. Incidents that were open end at the time of the export |
+| Uptime checks | Run at once. An address that was down counts as down from the first check that fails, not from before the export |
 | Messages that were waiting | Marked as failed, so nobody gets an alert from last year |
 | Explanations that were being written | Removed. People can ask again |
 | Age of the telemetry | Counts from the import, or the worker would delete a file that is older than 30 days right away. `telemetry_import` has that moment. The [size limit](retention.md) still counts, and it takes the oldest days first |

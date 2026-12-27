@@ -207,9 +207,27 @@ export async function createUsedInstallation(
     })
     .returning()
   await postgres.insert(schema.alertRuleDestination).values({ ruleId: rule!.id, destinationId: hook!.id })
+  const [check] = await postgres
+    .insert(schema.uptimeCheck)
+    .values({
+      projectId,
+      url: 'https://shop.example.com/health',
+      intervalMinutes: 5,
+      nextCheckAt: new Date(at),
+      downSince: new Date(at),
+      createdBy,
+    })
+    .returning()
+  await postgres.insert(schema.uptimeResult).values([
+    { checkId: check!.id, checkedAt: new Date(at - 300_000), up: true, statusCode: 200, durationMs: 1 / 3 },
+    { checkId: check!.id, checkedAt: new Date(at), up: false, error: 'No answer within 10 seconds' },
+  ])
   const [incident] = await postgres
     .insert(schema.alertIncident)
-    .values({ ruleId: rule!.id, projectId, startedAt: new Date(at), peakValue: 50 })
+    .values([
+      { ruleId: rule!.id, projectId, startedAt: new Date(at), peakValue: 50 },
+      { ruleId: rule!.id, projectId, checkId: check!.id, startedAt: new Date(at), peakValue: 1 },
+    ])
     .returning()
   const [alertNotice] = await postgres
     .insert(schema.alertNotice)

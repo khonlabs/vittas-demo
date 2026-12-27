@@ -81,6 +81,7 @@ flowchart LR
   UC26([UC26 Open a public link])
   UC27([UC27 Manage destinations])
   UC28([UC28 Turn off alert emails])
+  UC29([UC29 Check whether an address is up])
   UC30([UC30 Choose how long data is kept])
   UC31([UC31 Export everything and import it again])
   Operator --> UC1
@@ -99,6 +100,7 @@ flowchart LR
   Admin --> UC22
   Admin --> UC25
   Admin --> UC27
+  Admin --> UC29
   Member --> UC6
   Member --> UC7
   Member --> UC8
@@ -149,6 +151,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC26 | Open a public link | A link that has not expired and was not deleted | The page as it was when it was shared, without signing in and without attributes, names of people or anything else of the project |
 | UC27 | Manage destinations | Admin of the organization | Webhooks and addresses that every rule and the monthly limit can use. A change counts for all of them |
 | UC28 | Turn off alert emails | Member of an organization | Messages to everyone no longer reach this person. The rest of the team still gets them |
+| UC29 | Check whether an address is up | Admin of the organization, and an address that the server of Vitthas can reach | It is called every 1, 5 or 15 minutes. The page shows how long it was up, and a rule can send a message when it is down |
 | UC30 | Choose how long data is kept | Operator | Telemetry that is older, or above the size limit, is deleted a day at a time. The page says how much that is before it is saved |
 | UC31 | Export everything and import it again | Operator, or anyone while there is no account | One encrypted file with everything. A new or newer installation continues from it. Nothing changes when the file is wrong |
 

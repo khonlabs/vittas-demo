@@ -28,6 +28,8 @@ const TABLES = {
   deployment: COPIED,
   issue: COPIED,
   issueExplanation: COPIED,
+  uptimeCheck: COPIED,
+  uptimeResult: COPIED,
   alertRule: COPIED,
   alertRuleDestination: COPIED,
   alertIncident: COPIED,

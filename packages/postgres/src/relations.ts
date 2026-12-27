@@ -47,6 +47,11 @@ export const relations = defineRelations(schema, (r) => ({
     issues: r.many.issue({ from: r.project.id, to: r.issue.projectId }),
     alertRules: r.many.alertRule({ from: r.project.id, to: r.alertRule.projectId }),
     shareLinks: r.many.shareLink({ from: r.project.id, to: r.shareLink.projectId }),
+    uptimeChecks: r.many.uptimeCheck({ from: r.project.id, to: r.uptimeCheck.projectId }),
+  },
+  uptimeCheck: {
+    project: r.one.project({ from: r.uptimeCheck.projectId, to: r.project.id, optional: false }),
+    results: r.many.uptimeResult({ from: r.uptimeCheck.id, to: r.uptimeResult.checkId }),
   },
   shareLink: {
     project: r.one.project({ from: r.shareLink.projectId, to: r.project.id, optional: false }),

@@ -4,7 +4,7 @@ import { AiSetting, EmailSetting } from '@vitthas/contracts'
 import { partsToDelete } from '@vitthas/core'
 import { schema } from '@vitthas/postgres'
 import { requestSpan, storeTraces } from '@vitthas/testing'
-import { getTableName } from 'drizzle-orm'
+import { getTableName, isNull } from 'drizzle-orm'
 import { COPIED_TABLES } from './tables'
 import {
   type Client,
@@ -69,7 +69,7 @@ test('without an account, the import works and everyone signs in as before', asy
 })
 
 /** Changed on purpose, see the next tests */
-const CHANGED = ['setting', 'alert_rule', 'alert_incident', 'delivery']
+const CHANGED = ['setting', 'uptime_check', 'alert_rule', 'alert_incident', 'delivery']
 
 test.each(COPIED_TABLES.map((table) => [getTableName(table), table] as const))(
   'every row of %s is the same',
@@ -109,8 +109,10 @@ test('nothing that was going on during the export is sent or asked again', async
   const { postgres } = fresh.db
   const [rule] = await postgres.select().from(schema.alertRule)
   expect(rule!.watchingSince.getTime()).toBeGreaterThan(Date.now() - 60_000)
-  const [incident] = await postgres.select().from(schema.alertIncident)
-  expect(incident!.endedAt).not.toBeNull()
+  const [check] = await postgres.select().from(schema.uptimeCheck)
+  expect(check!.downSince).toBeNull()
+  expect(await postgres.$count(schema.alertIncident)).toBe(2)
+  expect(await postgres.$count(schema.alertIncident, isNull(schema.alertIncident.endedAt))).toBe(0)
   const deliveries = await postgres.select().from(schema.delivery)
   expect(deliveries).toHaveLength(2)
   for (const { status, lastError } of deliveries) {

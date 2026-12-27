@@ -34,7 +34,7 @@ export function ExportSection() {
   return (
     <Section
       title="Export"
-      note="Everything in this installation as one file: accounts, organizations, projects, settings, issues, alert rules and what your apps sent."
+      note="Everything in this installation as one file: accounts, organizations, projects, settings, issues, uptime checks, alert rules and what your apps sent."
     >
       {start.data ? (
         <ExportProgress id={start.data.id} onAgain={start.reset} />

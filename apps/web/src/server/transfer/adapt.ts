@@ -18,6 +18,7 @@ const {
   project,
   retention,
   setting,
+  uptimeCheck,
   user,
 } = schema
 
@@ -34,6 +35,8 @@ async function endUnfinishedWork(file: Scratch['postgres'], exportedAt: Date) {
     .set({ endedAt: sql`greatest(${alertIncident.startedAt}, ${exportedAt.toISOString()}::timestamptz)` })
     .where(isNull(alertIncident.endedAt))
   await file.update(alertRule).set({ watchingSince: new Date() })
+  // Nobody knows if an address that was down stayed down. The first check starts a new outage if it still is.
+  await file.update(uptimeCheck).set({ downSince: null })
   await file.delete(issueExplanation).where(eq(issueExplanation.status, 'pending'))
 }
 

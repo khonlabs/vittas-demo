@@ -33,6 +33,10 @@ export const keepUp = (range: Range) => ({ refetchInterval: refreshMs(range) })
 /** Same interval as the worker evaluates rules */
 const ALERTS_REFRESH_MS = 30_000
 
+const UPTIME_REFRESH_MS = 30_000
+/** The worker looks for new addresses every 5 seconds, and people wait for the first answer */
+const UPTIME_FIRST_MS = 2_000
+
 /** Same interval as the worker checks the monthly limit. Storage grows just as slowly. */
 const USAGE_REFRESH_MS = 60_000
 
@@ -238,6 +242,14 @@ export const queries = {
     }),
   deploy: (project: string, id: string) =>
     queryOptions({ queryKey: ['deploys', project, 'detail', id], queryFn: () => api.deploy(project, id) }),
+
+  uptime: (project: string) =>
+    queryOptions({
+      queryKey: ['uptime', project],
+      queryFn: () => api.uptime(project),
+      refetchInterval: ({ state }) =>
+        state.data?.some((check) => !check.latest) ? UPTIME_FIRST_MS : UPTIME_REFRESH_MS,
+    }),
 
   alerts: (project: string) =>
     queryOptions({
