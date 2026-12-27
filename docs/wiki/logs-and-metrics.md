@@ -4,7 +4,7 @@ A trace shows which step of a request failed. Its logs say what the app wrote ab
 
 ## What an app sends
 
-Every app with the SDK sends these without any setup. This is what the SDK for JavaScript does, on Bun and on Node.js. [Go and Java](#go-and-java) send the same with other names where the runtime is different.
+Every app with the SDK sends these without any setup. This is what the SDK for JavaScript does, on Bun and on Node.js. [Go, Java and PHP](#go-java-and-php) send the same with other names where the runtime is different.
 
 | What | How it is seen | Code |
 | --- | --- | --- |
@@ -65,22 +65,23 @@ A query that waits for a free connection looks slow in a trace, although the dat
 
 The size of a pool is not sent, because `postgres` doesn't tell it.
 
-### Go and Java
+### Go, Java and PHP
 
-| | Go | Java |
-| --- | --- | --- |
-| Loggers | `log`, `log/slog`, and the loggers of Echo and Fiber. zap, zerolog and logrus with `vitthas.LogWriter` | Logback and Log4j, so also SLF4J and `java.util.logging` |
-| Garbage collection | `go.gc.pause.duration`, how long the whole app stood still | `jvm.gc.duration`, split by `jvm.gc.action`. The part of a collection that runs next to the app is left out |
-| What makes requests wait | `go.schedule.duration.p99`, how long a goroutine that is ready waits for a processor, and `go.goroutine.count` | `jvm.thread.count` |
-| Memory | `process.memory.usage` is what Go got from the system and did not give back | `process.memory.usage`, and `jvm.memory.used` for the heap |
-| Pools | `database/sql`, pgx and go-redis, from their own statistics | HikariCP |
+| | Go | Java | PHP |
+| --- | --- | --- | --- |
+| Loggers | `log`, `log/slog`, and the loggers of Echo and Fiber. zap, zerolog and logrus with `vitthas.LogWriter` | Logback and Log4j, so also SLF4J and `java.util.logging` | Every channel of Laravel, from its event |
+| Garbage collection | `go.gc.pause.duration`, how long the whole app stood still | `jvm.gc.duration`, split by `jvm.gc.action`. The part of a collection that runs next to the app is left out | `php.gc.duration`, all of one request together, since PHP 8.3 |
+| What makes requests wait | `go.schedule.duration.p99`, how long a goroutine that is ready waits for a processor, and `go.goroutine.count` | `jvm.thread.count` | `php.fpm.queue.length`, and `php.fpm.process.count`, split by `php.fpm.process.state` |
+| Memory | `process.memory.usage` is what Go got from the system and did not give back | `process.memory.usage`, and `jvm.memory.used` for the heap | `process.memory.usage` is what all processes of the pool hold, without what they share |
+| Pools | `database/sql`, pgx and go-redis, from their own statistics | HikariCP | PHP has none |
 
 - The names and units come from the conventions of OpenTelemetry where they have one
 - `vitthas.Counter` and the others in Go, and `Vitthas.counter` in Java, work before the SDK has started too
+- PHP starts from zero with every request, so it sends how much was added and never a total. One process of a pool measures the whole pool every 30 seconds
 
 ### Secrets
 
-Logs are text that people wrote for themselves, so a list of what may be sent, as in traces, is not possible. `packages/sdk/src/secrets.ts`, `internal/clean/secrets.go` and `Secrets.java` take out whatever is named like a secret, such as `password`, `token` or `authorization`, in the text, in attributes and in addresses such as `postgres://user:password@db`. It cannot know a secret that has another name.
+Logs are text that people wrote for themselves, so a list of what may be sent, as in traces, is not possible. `packages/sdk/src/secrets.ts`, `internal/clean/secrets.go`, `Secrets.java` and `Secrets.php` take out whatever is named like a secret, such as `password`, `token` or `authorization`, in the text, in attributes and in addresses such as `postgres://user:password@db`. It cannot know a secret that has another name.
 
 ## What the receiver does
 
@@ -116,7 +117,7 @@ Logs are text that people wrote for themselves, so a list of what may be sent, a
 - **[AI assistants](assistants.md)** read both with `search_logs`, `list_metrics` and `get_metric`, and get the logs of a request with its trace
 - **[Usage](usage.md)** says how much space they take
 
-Pages name metrics by `name` and format them by `unit`, in `apps/web/src/lib/metrics.ts`. A new metric needs no change. Only those in `RUNTIME_METRICS`, `GO_METRICS` and `JVM_METRICS`, which the SDKs report, have a title there.
+Pages name metrics by `name` and format them by `unit`, in `apps/web/src/lib/metrics.ts`. A new metric needs no change. Only those in `RUNTIME_METRICS`, `GO_METRICS`, `JVM_METRICS` and `PHP_METRICS`, which the SDKs report, have a title there.
 
 ## Limits
 

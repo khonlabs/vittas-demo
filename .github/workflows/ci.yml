@@ -105,7 +105,7 @@ jobs:
       - uses: shivammathur/setup-php@v2
         with:
           php-version: ${{ matrix.php }}
-          extensions: opentelemetry, pdo_sqlite, redis
+          extensions: opentelemetry, pcntl, pdo_mysql, pdo_sqlite, redis
           tools: composer
           coverage: none
       - name: The programs that some of the tests need
@@ -115,7 +115,9 @@ jobs:
           # Most apps do not have it, so only the tests that are about it turn it on
           sudo phpdismod -v ${{ matrix.php }} opentelemetry
       - run: composer ${{ matrix.install }} --no-interaction --no-progress
-      - run: composer lint
+      # Its types are those of the newest version. Laravel 12.0 does not know one event that the SDK listens to
+      - if: matrix.laravel == '13'
+        run: composer lint
       - run: composer test -- --fail-on-skipped
 
   install:

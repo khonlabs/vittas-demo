@@ -1,0 +1,51 @@
+# The SDK for PHP
+
+`sdks/php` is a package for Laravel 12 and 13. It has what `packages/sdk` and `packages/sdk-nestjs` have for NestJS, with the same attributes and the same rules. [Framework adapters](adapters.md) explains those, and this page has what is different in PHP. How to use it is in its [README](../../sdks/php/README.md).
+
+| Folder in `src/Internal` | Job |
+| --- | --- |
+| `Core` | Requests and jobs with their steps, errors, stacks, and what belongs to the app |
+| `Clean`, `Send` | Removes personal data, reads the settings, finds the version, sends OTLP |
+| `Web` | Requests, middleware, controllers, views, Livewire, Lighthouse, Octane |
+| `Work` | Jobs of a queue, commands, the schedule |
+| `Database`, `Outgoing`, `Service` | Queries and Redis, HTTP and email, the app's own classes |
+| `Logs`, `Metrics` | The log of Laravel, the process and its pool, the app's own numbers |
+
+The class `Vitthas` is all that an app may call. `tests/app` is a shop that the tests run with PHP's own server, PHP-FPM, Octane and queue workers, on the oldest and the newest Laravel.
+
+## How it works
+
+PHP starts the app again for every request, so starting has to be cheap and nothing can be kept for the next one. [ADR 0037](decisions/0037-php-sdk-sends-by-itself.md) has the reasons why it does without OpenTelemetry.
+
+- **Laravel finds the service provider by itself.** It watches from `register()` on, so the time that other packages take to start is a part of "boot the app". That step starts when PHP got the request, before any code ran
+- **Laravel says most things with events**: queries, jobs, commands, logs, email. Where it only tells the end, as for Redis, the step starts as long before as the event says
+- **What it doesn't say is measured by standing in for an object** with `extend`: the two dispatchers that call controllers and closures, and the engine that renders views. An object that the app put there itself is left alone
+- **Middleware is a list that Laravel reads for each request.** The SDK puts a function of its own in front of each one and behind the last. They only watch, and are gone from the list before the first one runs, so the middleware gets the same objects and Laravel finds the list that it knows
+- **A failed query has no event.** The SDK remembers the call that is open, and an exception of the right kind that passes, or the next step, ends it. When the app caught the exception, only its general type is known
+- **Everything is sent after the answer**, in one request for each kind of data. Shutting down also happens after `exit`, a fatal error and a caller that has left
+- **A process that lives longer** sends less often: a queue worker at most once a second between jobs, and a long command every 5 seconds. Octane sends after each answer
+- **What the processes have to tell each other is in three small files** in `storage/framework/cache`: that the receiver does not answer, which version the code has, and when the pool was last measured. Without them, every request would find out by itself
+
+With PHP 8.5, the connection to the receiver stays open from one request to the next. Behind HTTPS this saves about 1 ms of CPU for each request.
+
+## Overhead
+
+One run by hand on 4 cores, with PHP-FPM 8.3, OPcache, cached settings and routes, and a receiver on the same machine. The answer is what the caller waits for. CPU is everything, also what happens after the answer.
+
+| Request | Without | With the SDK | And the extension |
+| --- | --- | --- | --- |
+| Nothing but JSON | 3.1 ms, 3.1 ms CPU | 3.5 ms, 3.8 ms CPU | 4.1 ms, 4.5 ms CPU |
+| A guard, Redis and 3 queries on PostgreSQL | 21.9 ms, 12.5 ms CPU | 23.8 ms, 14.8 ms CPU | 24.3 ms, 15.2 ms CPU |
+
+`eval:overhead` does not include PHP yet, so these are not numbers for the thesis.
+
+## Apps with their own OpenTelemetry
+
+The SDK does not add its steps to it, unlike in the other languages, for the reason in [ADR 0037](decisions/0037-php-sdk-sends-by-itself.md#consequences). Such an app sends to Vitthas with what it has. Then the names of its stack traces are read too, because the SDK of OpenTelemetry writes them the way Java does.
+
+## What is not measured, and why
+
+- **Methods of the app's own classes without the extension.** PHP can't put anything around a method while it runs
+- **Ticks and concurrent tasks of Octane.** They run in processes that no request belongs to
+- **Reverb**, the server for WebSockets. It is a program of its own, and the app hears from it only through events
+- The rest is in the [README](../../sdks/php/README.md#what-it-does-not-measure)

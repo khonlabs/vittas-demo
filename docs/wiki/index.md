@@ -28,6 +28,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Framework adapters](adapters.md): shared attributes, the SDK for JavaScript with its adapters, and how to add a framework
 - [The SDK for Go](sdk-go.md): Gin, chi, Echo and Fiber, and how it gets around what Go does not allow
 - [The SDK for Java](sdk-java.md): Spring Boot, and why WebFlux is left out
+- [The SDK for PHP](sdk-php.md): Laravel, and how it copes with an app that starts again for every request
 - [What each SDK can do](sdk-capabilities.md): every SDK next to the one for NestJS, with the reasons for what is missing
 
 ## Running it for real
@@ -74,6 +75,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0034 Two views of the same data](decisions/0034-two-views-of-the-same-data.md)
 - [0035 Fewer pages, and links that anyone can open](decisions/0035-fewer-pages-and-public-links.md)
 - [0036 The receiver is the registry for Go and Java too](decisions/0036-receiver-is-the-registry-for-go-and-java.md)
+- [0037 The SDK for PHP sends by itself, without OpenTelemetry](decisions/0037-php-sdk-sends-by-itself.md)
 
 ## History and sources
 

@@ -6,77 +6,77 @@ The project owner asked that every SDK can do at least what the one for NestJS d
 - **One line** has to be written by the app, because the language or the framework gives no other way
 - **No** has its reason [below](#what-is-missing-and-why)
 
-The three frameworks for Node.js share `packages/sdk` with NestJS, so a difference there comes from the framework. [Framework adapters](adapters.md), [the SDK for Go](sdk-go.md) and [the SDK for Java](sdk-java.md) say how it works inside.
+The three frameworks for Node.js share `packages/sdk` with NestJS, so a difference there comes from the framework. [Framework adapters](adapters.md), [the SDK for Go](sdk-go.md), [the SDK for Java](sdk-java.md) and [the SDK for PHP](sdk-php.md) say how it works inside.
 
 ## Setup
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot |
-| --- | --- | --- | --- | --- |
-| Adding it | A module | `vitthas(app)` | A call, or another way to make the app | A dependency, no code |
-| `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes, as properties |
-| Without a key: one warning, and the app runs unmeasured | Yes | Yes | Yes | Yes |
-| Adds only its steps to an app with its own OpenTelemetry | Yes | Yes | Yes | Yes, also with the agent and Micrometer Tracing |
-| Version from the commit, or from the code | Yes | Yes | Yes | Yes |
-| Machine, runtime and start of the process | Yes | Yes | Yes | Yes |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot | Laravel |
+| --- | --- | --- | --- | --- | --- |
+| Adding it | A module | `vitthas(app)` | A call, or another way to make the app | A dependency, no code | A package, no code |
+| `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes, as properties | Yes, as `config/vitthas.php` |
+| Without a key: one warning, and the app runs unmeasured | Yes | Yes | Yes | Yes | Yes |
+| Adds only its steps to an app with its own OpenTelemetry | Yes | Yes | Yes | Yes, also with the agent and Micrometer Tracing | No |
+| Version from the commit, or from the code | Yes | Yes | Yes | Yes | Yes |
+| Machine, runtime and start of the process | Yes | Yes | Yes | Yes | Yes, without the start |
 
 ## Requests and their steps
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot |
-| --- | --- | --- | --- | --- |
-| Route pattern, status, address, size of both bodies | Yes | Yes | Yes | Yes |
-| Route pattern when a guard rejected the request | Yes | Yes | Yes | Yes |
-| Trace continues from and to other services | Yes | Yes | Yes | Yes |
-| Middleware | One step | Two steps in Koa, before and after the rest. One in Express and Fastify | Two steps | Two steps |
-| Guards | Their own kind | By their name | By their name | By their name, and each filter of Spring Security |
-| Interceptors | Yes | Hooks of Fastify | Not a part of the frameworks | Yes |
-| Reading and checking the body | Yes, by argument | Yes | Yes. chi has no such part | Yes, by argument |
-| Fields that were rejected, with the rule and never the value | Yes | Yes | Yes | Yes |
-| Handler, and who answered instead of it | Yes | Yes | Yes | Yes |
-| Services | Yes | One line for each service | One line for each function | Yes |
-| Handlers of errors | Yes | Yes. Koa has none apart from middleware | Yes. Gin and chi have none | Yes |
-| Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part | Yes |
-| Where a step comes from | The module | The path of the router, or the plugin | The package | The package |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot | Laravel |
+| --- | --- | --- | --- | --- | --- |
+| Route pattern, status, address, size of both bodies | Yes | Yes | Yes | Yes | Yes |
+| Route pattern when a guard rejected the request | Yes | Yes | Yes | Yes | Yes |
+| Trace continues from and to other services | Yes | Yes | Yes | Yes | Yes |
+| Middleware | One step | Two steps in Koa, before and after the rest. One in Express and Fastify | Two steps | Two steps | Two steps |
+| Guards | Their own kind | By their name | By their name | By their name, and each filter of Spring Security | By their name |
+| Interceptors | Yes | Hooks of Fastify | Not a part of the frameworks | Yes | Not a part of the framework |
+| Reading and checking the body | Yes, by argument | Yes | Yes. chi has no such part | Yes, by argument | Yes, by form request |
+| Fields that were rejected, with the rule and never the value | Yes | Yes | Yes | Yes | Yes |
+| Handler, and who answered instead of it | Yes | Yes | Yes | Yes | Yes |
+| Services | Yes | One line for each service | One line for each function | Yes | Yes with a PHP extension, or one line for each piece of work |
+| Handlers of errors | Yes | Yes. Koa has none apart from middleware | Yes. Gin and chi have none | Yes | No |
+| Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part | Yes | Views, with the queries in them, and sending a stream |
+| Where a step comes from | The module | The path of the router, or the plugin | The package | The package | The namespace |
 
 ## Beyond HTTP
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot |
-| --- | --- | --- | --- | --- |
-| GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes |
-| Messages of a WebSocket | Yes | One line | One line | Yes, also STOMP |
-| Queues that continue the trace | BullMQ | One line, with BullMQ | One line, with any queue that has headers | Kafka and RabbitMQ |
-| Schedules and events | Yes | One line | One line | Yes |
-| Work that goes on after the answer | Yes | Yes | One line | Yes |
-| gRPC | Yes | Not a part of the frameworks | No | No |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot | Laravel |
+| --- | --- | --- | --- | --- | --- |
+| GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes | Yes with Lighthouse, and resolvers with the extension |
+| Messages of a WebSocket | Yes | One line | One line | Yes, also STOMP | No |
+| Queues that continue the trace | BullMQ | One line, with BullMQ | One line, with any queue that has headers | Kafka and RabbitMQ | Every driver of Laravel. One line for others |
+| Schedules and events | Yes | One line | One line | Yes | Schedules and commands. Listeners with the extension |
+| Work that goes on after the answer | Yes | Yes | One line | Yes | Yes |
+| gRPC | Yes | Not a part of the frameworks | No | No | Not a part of the framework |
 
 ## Errors
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot |
-| --- | --- | --- | --- | --- |
-| Once, at the deepest step, with the root cause | Yes | Yes | Yes | Yes |
-| Behind a 4xx it is no failure | Yes | Yes | Yes | Yes |
-| A failure although the status is 200, as in GraphQL | Yes | Yes | Yes | Yes |
-| What ends the process, and why the app did not start | Yes, before it ends | Yes, before it ends | When the app starts again | Yes, before it ends |
-| Grouped into issues by the place in the code | Yes | Yes | Yes | Yes |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot | Laravel |
+| --- | --- | --- | --- | --- | --- |
+| Once, at the deepest step, with the root cause | Yes | Yes | Yes | Yes | Yes |
+| Behind a 4xx it is no failure | Yes | Yes | Yes | Yes | Yes |
+| A failure although the status is 200, as in GraphQL | Yes | Yes | Yes | Yes | Yes, also what the app gives to `report()` |
+| What ends the process, and why the app did not start | Yes, before it ends | Yes, before it ends | When the app starts again | Yes, before it ends | Yes, before it ends |
+| Grouped into issues by the place in the code | Yes | Yes | Yes | Yes | Yes |
 
 ## Databases, logs and metrics
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot |
-| --- | --- | --- | --- | --- |
-| SQL without its values | `pg`, `postgres`, `mysql2`, `Bun.sql` | The same | `database/sql` and pgx, one line | Everything over JDBC |
-| Redis, only the name of the command | `ioredis`, `redis`, `Bun.redis` | The same | go-redis, one line | Lettuce |
-| Waiting for a connection | Yes | Yes | Yes | Yes |
-| Outgoing HTTP, with ids masked and no query string | Yes | Yes | Yes for the default client, one line for others | Yes for every client that is a bean |
-| Logs at the step that wrote them, without secrets | `console`, pino, the logger of NestJS | `console`, pino | `log`, `log/slog`, the logger of Echo and Fiber. One line for zap, zerolog and logrus | SLF4J with Logback or Log4j, `java.util.logging` |
-| Memory, processor, garbage collection | Yes | Yes | Yes | Yes, and the heap |
-| What makes everything wait | Event loop delay | Event loop delay | Scheduling delay and goroutines | Threads |
-| Database pools | Yes | Yes | Yes | HikariCP |
-| The app's own counters, histograms and gauges | Yes | Yes | Yes | Yes |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | Spring Boot | Laravel |
+| --- | --- | --- | --- | --- | --- |
+| SQL without its values | `pg`, `postgres`, `mysql2`, `Bun.sql` | The same | `database/sql` and pgx, one line | Everything over JDBC | Everything over Eloquent and `DB` |
+| Redis, only the name of the command | `ioredis`, `redis`, `Bun.redis` | The same | go-redis, one line | Lettuce | phpredis and Predis |
+| Waiting for a connection | Yes | Yes | Yes | Yes | Opening it, because PHP has no pools |
+| Outgoing HTTP, with ids masked and no query string | Yes | Yes | Yes for the default client, one line for others | Yes for every client that is a bean | Yes for `Http`, one line for other clients of Guzzle |
+| Logs at the step that wrote them, without secrets | `console`, pino, the logger of NestJS | `console`, pino | `log`, `log/slog`, the logger of Echo and Fiber. One line for zap, zerolog and logrus | SLF4J with Logback or Log4j, `java.util.logging` | Every channel of Laravel |
+| Memory, processor, garbage collection | Yes | Yes | Yes | Yes, and the heap | Yes. Garbage collection since PHP 8.3 |
+| What makes everything wait | Event loop delay | Event loop delay | Scheduling delay and goroutines | Threads | Processes of PHP-FPM, and requests that wait for one |
+| Database pools | Yes | Yes | Yes | HikariCP | PHP has none |
+| The app's own counters, histograms and gauges | Yes | Yes | Yes | Yes | Yes |
 
 ## Sending, privacy and safety
 
 These are the same in all of them, and tests prove each one with the real frameworks.
 
-- Batches every second, compressed, with a limit on memory. The app never waits for them. One warning when the receiver stops answering, and one when it works again
+- Batches every second, compressed, with a limit on memory. The app never waits for them. PHP forgets everything after a request, so there it is one batch for each request, after the answer. One warning when the receiver stops answering, and one when it works again
 - What is still waiting is sent when the app stops. Go leaves signals to the app, so it needs `defer vitthas.Flush()`
 - Only attributes on a list are sent. Bodies, headers, query strings, values in SQL and Redis keys never are
 - Every app answers the same with and without the SDK, also for errors, streams, `HEAD` and unknown routes
@@ -105,3 +105,12 @@ These are the same in all of them, and tests prove each one with the real framew
 - Clients that the code makes itself, such as `RestClient.create()`, because no one tells Spring about them
 - gRPC, MongoDB commands, Jedis and Kafka Streams. Repositories of Spring Data show up for any database, so the time in MongoDB has a name
 - A native image, because the SDK needs classes that are made at runtime
+
+**PHP**
+
+- Services need the PHP extension `opentelemetry`, or `Vitthas::trace` around the work. PHP can't wrap a method while the app runs. A class that stands in for the service would break `final` classes and calls of a class to itself
+- An app with its own OpenTelemetry sends with that alone. The SDK writes OTLP itself, because starting OpenTelemetry for every request takes several times as long as everything else it does. See [ADR 0037](decisions/0037-php-sdk-sends-by-itself.md)
+- Handlers of exceptions are functions in a private list of Laravel, and nothing tells when one runs. The exception, its step and the answer are there
+- Messages of a WebSocket go to Reverb, a server of its own next to the app
+- When an app catches an exception of the database itself, only its general type is known, because Laravel has no event for a failed query
+- When the process started says nothing in PHP-FPM, where a pool of processes takes the requests and counts as one
