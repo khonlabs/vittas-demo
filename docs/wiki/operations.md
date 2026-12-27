@@ -69,7 +69,7 @@ An owner or admin of an organization opens **Organization settings** in the proj
 | Admin | Also change projects, alerts, API keys and settings, and manage admins and members |
 | Owner | Also delete the organization, once it has no projects, and manage other owners |
 
-To move a project to another organization, open **Settings > General** of the project. It takes an owner or admin of both organizations. The apps need no change, because its API keys, data and alert rules go with it, and people who are only in the old organization lose access.
+To move a project to another organization, open **Settings > General** of the project. It takes an owner or admin of both organizations. The apps need no change, because its API keys and data go with it, and people who are only in the old organization lose access. Its alert rules go with it too, and send to everyone in the new organization until someone picks other destinations.
 
 Members could change things in Vitthas 0.5.0 and older. After an update they can only look, until an owner makes them an admin on the same page.
 
@@ -81,7 +81,9 @@ docker compose exec web bun apps/web/dist/reset-password.js you@example.com
 
 ## Alerts
 
-Webhooks work right away. Paste a Slack, Discord or Google Chat URL into a rule. Messages link back to the system once `PUBLIC_URL` is set.
+Webhooks work right away. An admin adds a Slack, Discord or Google Chat URL as a destination at **Organization settings > Notifications**, or while creating a rule. Every rule of the organization can then send there. Messages link back to the system once `PUBLIC_URL` is set.
+
+With email set up, a rule can also send to everyone in the organization. Each person can turn these emails off for themselves in **My account**. An organization with many people sends one email for each of them, so check the limits of your email service.
 
 For email, the person who installed Vitthas first picks a provider at **Server settings > Email**, in the account menu. **Send a test** sends an email to them, also before saving.
 
@@ -143,7 +145,7 @@ Telemetry lives in the `vitthas_clickhouse` volume, and the README leaves it out
 
 The README has the problems of a first installation. These come up later. `docker compose logs web ingest worker` prints one JSON object per event.
 
-- An alert does not arrive: the alerts page shows the reason under the target of the rule. If it says the rule cannot be evaluated yet, there were too few requests in that window. A target or mail server on the same machine needs `host.docker.internal` instead of `localhost`.
+- An alert does not arrive: the alerts page shows the reason under the destinations of the rule. If it says the rule cannot be evaluated yet, there were too few requests in that window. A destination or mail server on the same machine needs `host.docker.internal` instead of `localhost`.
 - `ingest` warns that it cannot write to ClickHouse: the data is still in memory and will be written when ClickHouse returns. Do not restart `ingest` in the meantime.
 - `ingest` warns that it is full: ClickHouse was down for long or cannot keep up. Apps get a 503 and retry by themselves. If this happens often while the database is healthy, raise `INGEST_MEMORY_MB`.
 - An AI assistant can't connect: open `https://your-domain/.well-known/oauth-protected-resource/mcp` from outside of your network. It has to answer with JSON whose `resource` is exactly the address you entered. A login page of the proxy, such as Cloudflare Access, also keeps assistants out.

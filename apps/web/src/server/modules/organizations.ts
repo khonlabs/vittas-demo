@@ -7,6 +7,7 @@ import {
   InviteInputSchema,
   isAtLeast,
   MemberSchema,
+  MembershipInputSchema,
   OrganizationInputSchema,
   OrganizationSchema,
   ProjectSummarySchema,
@@ -28,6 +29,7 @@ import {
   listOrganizations,
   removeMember,
   setMemberRole,
+  updateMembership,
 } from '../queries/organizations'
 import { summariesOfProjects } from '../queries/summaries'
 import { toApiKey } from './connection'
@@ -66,6 +68,14 @@ export const organizations = (context: Context) => {
       return status(204)
     })
 
+    .patch(
+      '/:organization/membership',
+      { organization: 'member', body: MembershipInputSchema },
+      async ({ organizationId, user, body, status }) => {
+        await updateMembership(postgres, { organizationId, userId: user.id }, body)
+        return status(204)
+      },
+    )
     .get(
       '/:organization/members',
       { organization: 'member', response: z.array(MemberSchema) },

@@ -7,6 +7,7 @@ import { createTestDatabases, TEST_SECRET } from '@vitthas/testing'
 import { eq } from 'drizzle-orm'
 import { type App, createApp } from './app'
 import { createAuth } from './auth'
+import { sampleNotice } from './test-message'
 
 /* Creates an organization, invites people, lets them join and manage each other, while outsiders see nothing. */
 
@@ -19,9 +20,14 @@ const ALERT: AlertInput = {
   routeId: null,
   threshold: 500,
   windowMinutes: 15,
-  channel: 'webhook',
-  target: 'https://hooks.example.com/services/secret',
+  allProjects: true,
+  destinations: [],
 }
+const WEBHOOK = {
+  kind: 'webhook',
+  name: '#backend',
+  target: 'https://hooks.example.com/services/secret',
+} as const
 const AI = { provider: 'anthropic', model: 'any', apiKey: 'any', baseUrl: '' } as const
 
 let db: Awaited<ReturnType<typeof createTestDatabases>>
@@ -97,7 +103,7 @@ describe('invitations', () => {
     expect((await accept(mali, token, 'Mali')).status).toBe(200)
     expect(await mali.user()).toMatchObject({ name: 'Mali', email: 'mali@example.com', isOperator: false })
     expect((await mali.api().organizations.get()).data).toEqual([
-      { id: backend, name: 'Backend', role: 'member' },
+      { id: backend, name: 'Backend', role: 'member', alertEmails: true },
     ])
     expect((await at(owner).invitations.get()).data).toEqual([])
   })
@@ -196,6 +202,9 @@ describe('outsiders', () => {
       backendAs.ai.get(),
       backendAs.ai.put(AI),
       backendAs.ai.delete(),
+      backendAs.destinations.get(),
+      backendAs.destinations.post(WEBHOOK),
+      backendAs.membership.patch({ alertEmails: false }),
       backendAs.patch({ name: 'x' }),
       backendAs.delete(),
     ])
@@ -221,7 +230,9 @@ describe('outsiders', () => {
 describe('roles', () => {
   test('a member sees the data of every project, but cannot change anything in it', async () => {
     await at(owner).projects.post({ name: 'Shop' })
-    await owner.api().projects({ project: 'shop' }).alerts.post(ALERT)
+    const { data: webhook } = await at(owner).destinations.post(WEBHOOK)
+    const rule = { ...ALERT, destinations: [webhook!.id] }
+    expect((await owner.api().projects({ project: 'shop' }).alerts.post(rule)).status).toBe(204)
     const shop = mali.api().projects({ project: 'shop' })
     const seen = await Promise.all([
       mali.api().projects.get(),
@@ -234,8 +245,10 @@ describe('roles', () => {
       shop.deploys.get({ query: {} }),
     ])
     expect(seen.map(({ status }) => status)).toEqual(seen.map(() => 200))
-    // Whoever has the whole URL could post to the webhook
-    expect((await shop.alerts.get()).data).toMatchObject([{ name: ALERT.name, target: 'hooks.example.com' }])
+    // Whoever has the URL could post to the webhook
+    const { data: rules } = await shop.alerts.get()
+    expect(rules).toMatchObject([{ name: ALERT.name, destinations: [{ name: '#backend' }] }])
+    expect(JSON.stringify(rules)).not.toContain('secret')
 
     const [issue, alert, key] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
     const refused = await Promise.all([
@@ -249,9 +262,8 @@ describe('roles', () => {
       shop.errors({ fingerprint: 'any' }).patch({ status: 'resolved' }),
       shop.issues({ issue }).patch({ status: 'resolved' }),
       shop.issues({ issue }).explanation.post(),
-      shop.alerts.post(ALERT),
-      shop.alerts.test.post(ALERT),
-      shop.alerts({ alert }).put(ALERT),
+      shop.alerts.post(rule),
+      shop.alerts({ alert }).put(rule),
       shop.alerts({ alert }).patch({ enabled: false }),
       shop.alerts({ alert }).delete(),
     ])
@@ -259,7 +271,7 @@ describe('roles', () => {
   })
 
   test('a member sees who is in the organization, but cannot change it, its people or its projects', async () => {
-    const member = await memberId(OWNER.email)
+    const [member, destination] = [await memberId(OWNER.email), crypto.randomUUID()]
     expect((await at(mali).members.get()).data?.map(({ name }) => name)).toEqual(['Tak', 'Mali', 'Nok'])
     const refused = await Promise.all([
       at(mali).patch({ name: 'x' }),
@@ -272,21 +284,36 @@ describe('roles', () => {
       at(mali)['sample-project'].post(),
       at(mali).ai.put(AI),
       at(mali).ai.delete(),
+      at(mali).destinations.post(WEBHOOK),
+      at(mali).destinations.test.post(WEBHOOK),
+      at(mali).destinations({ destination }).put(WEBHOOK),
+      at(mali).destinations({ destination }).test.post(),
+      at(mali).destinations({ destination }).delete(),
     ])
     expect(refused.map(({ status }) => status)).toEqual(refused.map(() => 403))
     expect((await at(visitor()).members.get()).status).toBe(401)
   })
 
-  test('a member does not see what is only there to be changed: API keys, sampling, health checks, invitations and AI', async () => {
+  test('a member does not see what is only there to be changed: API keys, sampling, health checks, invitations, destinations and AI', async () => {
     const shop = mali.api().projects({ project: 'shop' })
     const refused = await Promise.all([
       shop.connection.get(),
       shop.sampling.get(),
       shop['health-checks'].get(),
       at(mali).invitations.get(),
+      at(mali).destinations.get(),
       at(mali).ai.get(),
     ])
     expect(refused.map(({ status }) => status)).toEqual(refused.map(() => 403))
+  })
+
+  test('everyone turns the alert emails of an organization off for themselves, whatever their role is', async () => {
+    expect((await at(mali).membership.patch({ alertEmails: false })).status).toBe(204)
+    expect((await mali.api().organizations.get()).data).toMatchObject([{ id: backend, alertEmails: false }])
+    expect((await owner.api().organizations.get()).data).toMatchObject([{ id: backend, alertEmails: true }])
+    const { data } = await at(owner).destinations.get()
+    expect(data!.people).toEqual({ total: 3, reached: 2 })
+    expect((await at(visitor()).membership.patch({ alertEmails: false })).status).toBe(401)
   })
 
   test('an admin manages projects, settings and people, but cannot delete the organization', async () => {
@@ -328,24 +355,20 @@ describe('roles', () => {
     expect((await owner.api().organizations.get()).data?.map(({ name }) => name)).not.toContain('Old team')
   })
 
-  test('a project moves to another organization with its keys and alert rules, and people of the old one lose it', async () => {
+  test('a project moves to another organization with its keys, and people of the old one lose it', async () => {
     const { data: created } = await owner.api().organizations.post({ name: 'New team' })
     const to = created!.id
     await at(owner).projects.post({ name: 'Billing' })
     const billing = (who: ReturnType<typeof visitor>) => who.api().projects({ project: 'billing' })
-    await billing(owner).alerts.post(ALERT)
-    const kept = async () => [
-      (await billing(owner).connection.get()).data?.apiKeys,
-      (await billing(owner).alerts.get()).data?.map(({ id, target }) => [id, target]),
-    ]
-    const before = await kept()
+    const keys = async () => (await billing(owner).connection.get()).data!.apiKeys
+    const before = await keys()
     expect((await billing(mali).activity.get()).status).toBe(200)
 
     // Mali is an admin here, but the new organization is not theirs
     expect((await billing(mali).move.post({ organizationId: to })).status).toBe(404)
     expect((await billing(owner).move.post({ organizationId: to })).status).toBe(204)
     expect((await billing(mali).activity.get()).status).toBe(404)
-    expect(await kept()).toEqual(before)
+    expect(await keys()).toEqual(before)
     const { data: projects } = await owner.api().projects.get()
     expect(projects?.find(({ slug }) => slug === 'billing')).toMatchObject({ organizationId: to })
 
@@ -364,6 +387,49 @@ describe('roles', () => {
     expect((await search.delete()).status).toBe(204)
     expect((await billing(owner).delete()).status).toBe(204)
     expect((await at(owner, to).delete()).status).toBe(204)
+  })
+
+  test('alert rules of a moved project send to everyone in the new organization, and the old team hears nothing more', async () => {
+    const { data: created } = await owner.api().organizations.post({ name: 'New team' })
+    const { data: webhook } = await at(owner).destinations.post(WEBHOOK)
+    const { data: billing } = await at(owner).projects.post({ name: 'Billing' })
+    const { alerts, move } = owner.api().projects({ project: billing!.slug })
+    const rule = { ...ALERT, destinations: [webhook!.id] }
+    await alerts.post({ ...rule, name: 'Everywhere' })
+    await alerts.post({ ...rule, name: 'Slow billing', allProjects: false })
+    // Both are firing, and their messages are still on the way
+    const { id: projectId } = (await db.postgres.query.project.findFirst({ where: { slug: billing!.slug } }))!
+    for (const { id: ruleId } of (await alerts.get()).data!) {
+      const [incident] = await db.postgres
+        .insert(schema.alertIncident)
+        .values({ ruleId, projectId, startedAt: new Date(), peakValue: 900 })
+        .returning()
+      const [notice] = await db.postgres
+        .insert(schema.alertNotice)
+        .values({ incidentId: incident!.id, event: 'firing', notice: sampleNotice() })
+        .returning()
+      await db.postgres
+        .insert(schema.delivery)
+        .values({ alertNoticeId: notice!.id, destinationId: webhook!.id })
+    }
+
+    expect((await move.post({ organizationId: created!.id })).status).toBe(204)
+    expect((await alerts.get()).data).toMatchObject([
+      {
+        name: 'Slow billing',
+        firing: false,
+        destinations: [{ kind: 'everyone', name: 'Everyone in New team' }],
+      },
+    ])
+    expect(await db.postgres.$count(schema.delivery)).toBe(0)
+    expect((await at(owner).destinations.get()).data!.destinations).toContainEqual(
+      expect.objectContaining({ id: webhook!.id, rules: [expect.objectContaining({ name: 'Everywhere' })] }),
+    )
+
+    expect((await owner.api().projects({ project: billing!.slug }).delete()).status).toBe(204)
+    expect((await at(owner, created!.id).delete()).status).toBe(204)
+    await db.postgres.delete(schema.alertRule)
+    await at(owner).destinations({ destination: webhook!.id }).delete()
   })
 
   test('sample data stays where it is, because each organization can create its own', async () => {

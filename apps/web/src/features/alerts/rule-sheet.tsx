@@ -55,6 +55,7 @@ export function EditRuleSheet({ rule, trigger }: { rule: AlertRule; trigger: Rea
         <SheetHeader className="p-5">
           <SheetTitle className="text-lg font-semibold">Edit rule</SheetTitle>
           <SheetDescription>
+            {rule.allProjects && 'This rule is for all projects, so a change counts in each of them. '}
             If you change the condition, watching starts over when you save.
           </SheetDescription>
         </SheetHeader>

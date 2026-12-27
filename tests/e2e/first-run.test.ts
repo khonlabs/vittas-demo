@@ -287,7 +287,7 @@ test('what the app writes to its log leads to the request, and its memory shows 
   await page.getByRole('img', { name: 'Memory over time' }).waitFor()
 }, 90_000)
 
-test('a rule made from a template only needs a destination, and alerts a real one on the same machine', async () => {
+test('a rule made from a template only needs a destination, watches every project, and alerts a real one on the same machine', async () => {
   const received: { test: boolean; errors: { title: string }[] }[] = []
   using receiver = Bun.serve({
     port: 4920,
@@ -299,13 +299,20 @@ test('a rule made from a template only needs a destination, and alerts a real on
   await page.goto(`${WEB}/alerts`)
   await page.waitForLoadState('networkidle')
   await page.getByRole('button', { name: 'New error', exact: true }).click()
-  const form = page.getByRole('dialog')
-  await form.getByLabel('Webhook URL').fill(`http://host.docker.internal:${receiver.port}`)
-  await form.getByRole('button', { name: 'Send a test' }).click()
-  await form.getByText('Sent. Check that it arrived.').waitFor()
+  const form = page.getByRole('dialog', { name: 'Create rule' })
+  await form.getByRole('button', { name: 'Add a destination' }).click()
+  const added = page.getByRole('dialog', { name: 'Add a destination' })
+  await added.getByLabel('Name', { exact: true }).fill('#backend')
+  await added.getByLabel('Webhook URL').fill(`http://host.docker.internal:${receiver.port}`)
+  await added.getByRole('button', { name: 'Send a test' }).click()
+  await added.getByText('Sent. Check that it arrived.').waitFor()
   expect(received).toMatchObject([{ test: true }])
+  await added.getByRole('button', { name: 'Add destination' }).click()
 
+  // The new destination is chosen already
+  await form.getByRole('checkbox', { name: /#backend/, checked: true }).waitFor()
   await form.getByRole('button', { name: 'Create rule' }).click()
+  await page.getByRole('article').getByText('All routes of all projects').waitFor()
   // The page updates on its own. Wait for the worker to evaluate once and the page to refresh once.
   await page
     .getByRole('article')

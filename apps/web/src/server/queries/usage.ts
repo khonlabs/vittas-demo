@@ -11,11 +11,12 @@ import {
 } from '@vitthas/contracts'
 import { daysIn, estimateMonth, monthOf, monthsBetween, usageOfMonth } from '@vitthas/core'
 import { type Database, schema } from '@vitthas/postgres'
-import { and, eq, ne } from 'drizzle-orm'
+import { and, eq, exists, inArray, ne, notInArray } from 'drizzle-orm'
 import type { Context } from '../context'
-import { toDelivery } from './delivery'
+import { toDelivery, WITH_DELIVERIES } from './delivery'
+import { checkDestinations } from './destinations'
 
-const { usageLimit, usageNotice } = schema
+const { delivery, usageLimit, usageLimitDestination, usageNotice } = schema
 
 /** Enough for the block map and its table. The page shows the rest as one block. */
 const ROUTES_SHOWN = 100
@@ -152,51 +153,66 @@ export async function projectUsage(
   return { ...usage, otherProjectsBytes: usageOfMonth(otherDays, usage.month).bytes }
 }
 
-export async function readUsageLimit(
-  db: Database,
-  organizationId: string,
-): Promise<Pick<UsageLimitState, 'limit' | 'delivery'>> {
-  const saved = await db.query.usageLimit.findFirst({ where: { organizationId } })
+export async function readUsageLimit(db: Database, organizationId: string): Promise<UsageLimitState> {
+  const saved = await db.query.usageLimit.findFirst({
+    where: { organizationId },
+    with: { destinations: { columns: { id: true } } },
+  })
   if (!saved) return { limit: null, delivery: null }
-  const { limitBytes, percents, channel, target } = saved
-  const notice = await db.query.usageNotice.findFirst({
+  const { limitBytes, percents, destinations } = saved
+  const latest = await db.query.usageNotice.findFirst({
     where: { organizationId, limitBytes },
     orderBy: { createdAt: 'desc' },
+    with: WITH_DELIVERIES,
   })
   return {
-    limit: {
-      limitBytes,
-      percents,
-      ...(channel && target ? { channel, target } : { channel: 'none', target: '' }),
-    },
-    delivery: notice ? { percent: notice.percent, ...toDelivery(notice) } : null,
+    limit: { limitBytes, percents, destinations: destinations.map(({ id }) => id) },
+    delivery: latest ? { percent: latest.percent, ...toDelivery(latest.deliveries) } : null,
   }
 }
 
 export const saveUsageLimit = (
   db: Database,
   organizationId: string,
-  { limitBytes, percents, channel, target }: UsageLimit,
+  { limitBytes, percents, destinations }: UsageLimit,
 ) =>
   db.transaction(async (tx) => {
-    const values = {
-      limitBytes,
-      percents,
-      channel: channel === 'none' ? null : channel,
-      target: channel === 'none' ? null : target,
-    }
+    await checkDestinations(tx, organizationId, destinations)
     await tx
       .insert(usageLimit)
-      .values({ organizationId, ...values })
-      .onConflictDoUpdate({ target: usageLimit.organizationId, set: values })
-    // Messages that still wait are about the old limit, or nobody wants them any more
+      .values({ organizationId, limitBytes, percents })
+      .onConflictDoUpdate({ target: usageLimit.organizationId, set: { limitBytes, percents } })
+    await tx.delete(usageLimitDestination).where(eq(usageLimitDestination.organizationId, organizationId))
+    if (destinations.length > 0)
+      await tx
+        .insert(usageLimitDestination)
+        .values([...new Set(destinations)].map((destinationId) => ({ organizationId, destinationId })))
+
+    const isWaiting = and(eq(delivery.usageNoticeId, usageNotice.id), eq(delivery.status, 'pending'))
+    // Messages that still wait are about the old limit
     await tx
       .delete(usageNotice)
       .where(
         and(
           eq(usageNotice.organizationId, organizationId),
-          eq(usageNotice.status, 'pending'),
-          channel === 'none' ? undefined : ne(usageNotice.limitBytes, limitBytes),
+          ne(usageNotice.limitBytes, limitBytes),
+          exists(tx.select({ id: delivery.id }).from(delivery).where(isWaiting)),
+        ),
+      )
+    // Or for a place that nobody wants them at any more
+    await tx
+      .delete(delivery)
+      .where(
+        and(
+          eq(delivery.status, 'pending'),
+          notInArray(delivery.destinationId, destinations),
+          inArray(
+            delivery.usageNoticeId,
+            tx
+              .select({ id: usageNotice.id })
+              .from(usageNotice)
+              .where(eq(usageNotice.organizationId, organizationId)),
+          ),
         ),
       )
   })

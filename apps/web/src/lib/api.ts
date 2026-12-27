@@ -6,12 +6,12 @@ import type {
   AcceptInvitationInput,
   AlertCondition,
   AlertInput,
-  AlertTarget,
   AssistantAnswerInput,
   BreakdownMeasure,
   ChangePasswordInput,
   CreateApiKeyInput,
   CreateProjectInput,
+  DestinationInput,
   Dimension,
   EmailSettings,
   HealthCheckSettings,
@@ -109,6 +109,8 @@ export const api = {
   createOrganization: (input: OrganizationInput) => read(client().organizations.post(input)),
   renameOrganization: (organization: string, input: OrganizationInput) =>
     read(client().organizations({ organization }).patch(input)),
+  setAlertEmails: (organization: string, alertEmails: boolean) =>
+    read(client().organizations({ organization }).membership.patch({ alertEmails })),
   deleteOrganization: (organization: string) => read(client().organizations({ organization }).delete()),
   members: (organization: string) => read(client().organizations({ organization }).members.get()),
   setMemberRole: (organization: string, member: string, role: OrganizationRole) =>
@@ -232,9 +234,6 @@ export const api = {
 
   alerts: (project: string) => read(client().projects({ project }).alerts.get()),
   firingAlerts: (project: string) => read(client().projects({ project }).alerts.firing.get()),
-  alertChannels: (project: string) => read(client().projects({ project }).alerts.channels.get()),
-  testAlert: (project: string, target: AlertTarget) =>
-    read(client().projects({ project }).alerts.test.post(target)),
   previewAlert: (project: string, condition: AlertCondition) =>
     read(client().projects({ project }).alerts.preview.post(condition)),
   createAlert: (project: string, input: AlertInput) =>
@@ -284,6 +283,17 @@ export const api = {
     read(client().organizations({ organization }).usage.limit.put(limit)),
   removeUsageLimit: (organization: string) =>
     read(client().organizations({ organization }).usage.limit.delete()),
-  testUsageLimit: (organization: string, target: AlertTarget) =>
-    read(client().organizations({ organization }).usage.limit.test.post(target)),
+
+  destinations: (organization: string) => read(client().organizations({ organization }).destinations.get()),
+  addDestination: (organization: string, input: DestinationInput) =>
+    read(client().organizations({ organization }).destinations.post(input)),
+  updateDestination: (organization: string, destination: string, input: DestinationInput) =>
+    read(client().organizations({ organization }).destinations({ destination }).put(input)),
+  deleteDestination: (organization: string, destination: string) =>
+    read(client().organizations({ organization }).destinations({ destination }).delete()),
+  /** Before it is saved */
+  testDestination: (organization: string, input: DestinationInput) =>
+    read(client().organizations({ organization }).destinations.test.post(input)),
+  testSavedDestination: (organization: string, destination: string) =>
+    read(client().organizations({ organization }).destinations({ destination }).test.post()),
 }

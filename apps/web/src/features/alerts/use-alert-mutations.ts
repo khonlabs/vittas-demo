@@ -3,17 +3,22 @@ import type { AlertInput, AlertRule } from '@vitthas/contracts'
 import { toast } from 'sonner'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
-import { useScope } from '~/lib/scope'
+import { useOrganization, useScope } from '~/lib/scope'
 
 /** Creates a rule, or updates one when `id` is given. */
 export function useSaveAlert(id: string | undefined, onSaved: () => void) {
   const { project } = useScope()
   const client = useQueryClient()
+  const { id: organization } = useOrganization()
   return useMutation({
     mutationFn: (input: AlertInput) =>
       id ? api.updateAlert(project, id, input) : api.createAlert(project, input),
     onSuccess: async (_data, input) => {
-      await client.invalidateQueries({ queryKey: ['alerts', project] })
+      await Promise.all([
+        // A rule for all projects also changes the page of the others
+        client.invalidateQueries({ queryKey: ['alerts'] }),
+        client.invalidateQueries({ queryKey: ['destinations', organization] }),
+      ])
       toast.success(id ? `Saved ${input.name}` : `Created ${input.name}`)
       onSaved()
     },
@@ -25,8 +30,9 @@ export function useSaveAlert(id: string | undefined, onSaved: () => void) {
 function useOptimisticRules<T>(
   save: (project: string, value: T) => Promise<unknown>,
   apply: (rules: AlertRule[], value: T) => AlertRule[],
-  done?: string,
+  done: (value: T) => string | undefined,
 ) {
+  const { id: organization } = useOrganization()
   const { project } = useScope()
   const client = useQueryClient()
   const { queryKey } = queries.alerts(project)
@@ -38,22 +44,38 @@ function useOptimisticRules<T>(
       client.setQueryData(queryKey, (rules) => rules && apply(rules, value))
       return { previous }
     },
-    onSuccess: () => done && toast.success(done),
+    onSuccess: (_data, value) => {
+      const message = done(value)
+      if (message) toast.success(message)
+    },
     onError: (error, _value, context) => {
       client.setQueryData(queryKey, context?.previous)
       toast.error(error.message)
     },
-    // The count in the menu changes too
-    onSettled: () => client.invalidateQueries({ queryKey: ['alerts', project] }),
+    // The count in the menu changes too, and other projects when the rule is for all of them
+    onSettled: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ['alerts'] }),
+        client.invalidateQueries({ queryKey: ['destinations', organization] }),
+      ]),
   })
 }
 
+type Toggle = { rule: AlertRule; enabled: boolean }
+
 export const useToggleAlert = () =>
-  useOptimisticRules<{ id: string; enabled: boolean }>(
-    (project, { id, enabled }) => api.toggleAlert(project, id, enabled),
-    (rules, { id, enabled }) =>
-      rules.map((r) => (r.id === id ? { ...r, enabled, firing: enabled && r.firing } : r)),
+  useOptimisticRules<Toggle>(
+    (project, { rule, enabled }) => api.toggleAlert(project, rule.id, enabled),
+    (rules, { rule, enabled }) =>
+      rules.map((r) => (r.id === rule.id ? { ...r, enabled, firing: enabled && r.firing } : r)),
+    // The switch already shows it for this project
+    ({ rule, enabled }) =>
+      rule.allProjects ? `Turned ${enabled ? 'on' : 'off'} ${rule.name} in all projects` : undefined,
   )
 
 export const useDeleteAlert = () =>
-  useOptimisticRules<string>(api.deleteAlert, (rules, id) => rules.filter((r) => r.id !== id), 'Rule deleted')
+  useOptimisticRules<string>(
+    api.deleteAlert,
+    (rules, id) => rules.filter((r) => r.id !== id),
+    () => 'Rule deleted',
+  )

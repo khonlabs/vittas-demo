@@ -5,7 +5,7 @@ import { createTestDatabases, createTestProject, requestSpan, storeTraces } from
 
 /* Stops a real worker halfway, then starts a new one on the same databases */
 
-const { jobState, notificationDelivery } = schema
+const { alertRule, alertRuleDestination, delivery: deliveries, destination, jobState } = schema
 
 let db: Awaited<ReturnType<typeof createTestDatabases>>
 let workers: Bun.Subprocess[]
@@ -44,7 +44,7 @@ async function until<T>(check: () => T | Promise<T>): Promise<NonNullable<T>> {
   throw new Error('Waited too long')
 }
 
-const delivery = async () => (await db.postgres.select().from(notificationDelivery))[0]
+const delivery = async () => (await db.postgres.select().from(deliveries))[0]
 const sent = () => until(async () => (await delivery())?.status === 'sent')
 
 /** A worker that just started has checked every pending delivery at least once */
@@ -69,15 +69,23 @@ beforeEach(async () => {
     project.id,
     Array.from({ length: 50 }, () => [requestSpan({ startMs: Date.now() - 1000, failed: true })]),
   )
-  await db.postgres.insert(schema.alertRule).values({
-    projectId: project.id,
-    name: 'Failing often',
-    metric: 'errorRate',
-    threshold: 5,
-    windowMinutes: 15,
-    channel: 'webhook',
-    target: receiver.url.href,
-  })
+  const { id: projectId, organizationId } = project
+  const [rule] = await db.postgres
+    .insert(alertRule)
+    .values({
+      organizationId,
+      projectId,
+      name: 'Failing often',
+      metric: 'errorRate',
+      threshold: 5,
+      windowMinutes: 15,
+    })
+    .returning()
+  const [webhook] = await db.postgres
+    .insert(destination)
+    .values({ organizationId, kind: 'webhook', name: '#backend', target: receiver.url.href })
+    .returning()
+  await db.postgres.insert(alertRuleDestination).values({ ruleId: rule!.id, destinationId: webhook!.id })
 })
 afterEach(async () => {
   for (const worker of workers) worker.kill('SIGKILL')
@@ -130,7 +138,7 @@ test('killed while waiting for the answer, it sends again with the same id and b
   await checkedAfter(restarted)
   // Not sent again until the old worker has certainly stopped
   expect(received).toHaveLength(1)
-  await db.postgres.update(notificationDelivery).set({ nextAttemptAt: new Date() })
+  await db.postgres.update(deliveries).set({ nextAttemptAt: new Date() })
   await sent()
   expect(received).toHaveLength(2)
   expect(received[1]).toEqual(received[0]!)

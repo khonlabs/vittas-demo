@@ -9,7 +9,7 @@ import { testContext } from '../test-context'
 import { deliverNotifications } from './deliver-notifications'
 import { watchUsageLimits } from './watch-usage-limits'
 
-const { project, usageLimit, usageNotice } = schema
+const { delivery, destination, project, usageLimit, usageLimitDestination } = schema
 
 const GB = 1_000_000_000
 
@@ -18,6 +18,8 @@ let context: JobContext
 let shop: { id: string; organizationId: string }
 let received: { id: string; body: z.infer<typeof UsageWebhookSchema> }[]
 let status: number
+/** The webhook that the organization sends to */
+let room: string
 
 const receiver = Bun.serve({
   port: 0,
@@ -34,6 +36,11 @@ beforeAll(async () => {
 })
 beforeEach(async () => {
   shop = (await createTestProject(db.postgres, 'Shop')).project
+  const [webhook] = await db.postgres
+    .insert(destination)
+    .values({ organizationId: shop.organizationId, kind: 'webhook', name: '#ops', target: receiver.url.href })
+    .returning()
+  room = webhook!.id
   received = []
   status = 200
 })
@@ -41,28 +48,26 @@ afterEach(async () => {
   setSystemTime()
   await db.postgres.delete(usageLimit)
   await db.postgres.delete(project)
+  await db.postgres.delete(destination).where(eq(destination.id, room))
 })
 afterAll(async () => {
   await receiver.stop(true)
   await db.drop()
 })
 
-const setLimit = (patch: Partial<typeof usageLimit.$inferInsert> = {}) => {
-  const values = {
-    organizationId: shop.organizationId,
-    limitBytes: 10 * GB,
-    percents: [50, 80, 100] as const,
-    channel: 'webhook' as const,
-    target: receiver.url.href,
-    ...patch,
-  }
-  return db.postgres
+/** `told` is whether the limit has somewhere to send to */
+async function setLimit({ limitBytes = 10 * GB, told = true } = {}) {
+  const { organizationId } = shop
+  const values = { limitBytes, percents: [50, 80, 100] as (50 | 80 | 100)[] }
+  await db.postgres
     .insert(usageLimit)
-    .values({ ...values, percents: [...values.percents] })
-    .onConflictDoUpdate({
-      target: usageLimit.organizationId,
-      set: { ...values, percents: [...values.percents] },
-    })
+    .values({ organizationId, ...values })
+    .onConflictDoUpdate({ target: usageLimit.organizationId, set: values })
+  if (told)
+    await db.postgres
+      .insert(usageLimitDestination)
+      .values({ organizationId, destinationId: room })
+      .onConflictDoNothing()
 }
 const store = (day: string, gigabytes: number, projectId = shop.id) =>
   storeUsage(db.clickhouse, projectId, [{ day, bytes: gigabytes * GB }])
@@ -107,9 +112,9 @@ test('each share of the limit is told once a month, over all projects together',
   expect(told().at(-1)).toEqual(['2026-12', 50])
 })
 
-test('a changed limit starts over, and without a channel nothing is sent', async () => {
+test('a changed limit starts over, and without a destination nothing is sent', async () => {
   await store('2026-11-02', 9)
-  await setLimit({ channel: null, target: null })
+  await setLimit({ told: false })
   await round('2026-11-03T00:00')
   expect(told()).toEqual([])
   await setLimit()
@@ -129,7 +134,7 @@ test('when the receiver is down the same message is sent again later, and the re
   await round('2026-11-03T00:00:00')
   await round('2026-11-03T00:00:05')
   expect(received).toHaveLength(1)
-  expect(await db.postgres.select().from(usageNotice)).toMatchObject([
+  expect(await db.postgres.select().from(delivery)).toMatchObject([
     { status: 'pending', attempts: 1, lastError: 'The destination answered HTTP 503' },
   ])
   status = 200
@@ -139,7 +144,7 @@ test('when the receiver is down the same message is sent again later, and the re
   await round('2026-11-03T01:00:00')
   expect(received).toHaveLength(2)
   expect(received[1]).toEqual(received[0]!)
-  expect(await db.postgres.select().from(usageNotice)).toMatchObject([{ status: 'sent', attempts: 2 }])
+  expect(await db.postgres.select().from(delivery)).toMatchObject([{ status: 'sent', attempts: 2 }])
 })
 
 test('removing the limit also removes a message that still waits', async () => {

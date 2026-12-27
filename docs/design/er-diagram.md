@@ -59,6 +59,7 @@ erDiagram
     uuid organization_id PK, FK
     uuid user_id PK, FK
     organization_role role
+    boolean alert_emails
     timestamptz created_at
   }
   invitation {
@@ -147,34 +148,56 @@ erDiagram
     timestamptz created_at
     timestamptz completed_at
   }
+  destination {
+    uuid id PK
+    uuid organization_id FK
+    destination_kind kind
+    text name
+    text target
+    uuid created_by FK
+    timestamptz created_at
+    timestamptz updated_at
+  }
   alert_rule {
     uuid id PK
+    uuid organization_id FK
     uuid project_id FK
     text name
     alert_metric metric
     text route_id
     double threshold
     integer window_minutes
-    alert_channel channel
-    text target
     boolean enabled
     timestamptz watching_since
     uuid created_by FK
     timestamptz created_at
     timestamptz updated_at
   }
+  alert_rule_destination {
+    uuid rule_id PK, FK
+    uuid destination_id PK, FK
+  }
   alert_incident {
     uuid id PK
     uuid rule_id FK
+    uuid project_id FK
     timestamptz started_at
     timestamptz ended_at
     double peak_value
   }
-  notification_delivery {
+  alert_notice {
     uuid id PK
     uuid incident_id FK
-    notification_event event
+    alert_event event
     jsonb notice
+    timestamptz created_at
+  }
+  delivery {
+    uuid id PK
+    uuid alert_notice_id FK
+    uuid usage_notice_id FK
+    uuid destination_id FK
+    uuid user_id FK
     delivery_status status
     integer attempts
     timestamptz next_attempt_at
@@ -195,9 +218,11 @@ erDiagram
     uuid organization_id PK, FK
     bigint limit_bytes
     integer_array percents
-    alert_channel channel
-    text target
     timestamptz updated_at
+  }
+  usage_limit_destination {
+    uuid organization_id PK, FK
+    uuid destination_id PK, FK
   }
   usage_notice {
     uuid id PK
@@ -206,11 +231,6 @@ erDiagram
     bigint limit_bytes
     integer percent
     jsonb notice
-    delivery_status status
-    integer attempts
-    timestamptz next_attempt_at
-    text last_error
-    timestamptz sent_at
     timestamptz created_at
   }
   setting {
@@ -235,17 +255,28 @@ erDiagram
   organization ||--o{ project : owns
   organization |o--o{ setting : has
   organization ||--o| usage_limit : sets
-  usage_limit ||--o{ usage_notice : sends
+  organization ||--|{ destination : has
+  organization ||--o{ alert_rule : has
+  usage_limit ||--o{ usage_notice : tells
+  usage_limit ||--o{ usage_limit_destination : sends_to
+  destination ||--o{ usage_limit_destination : used_by
+  usage_notice |o--o{ delivery : sent_as
   project ||--o{ api_key : has
   project ||--|| sampling_policy : has
   project ||--o{ deployment : has
   project ||--o{ issue : has
-  project ||--o{ alert_rule : has
+  project |o--o{ alert_rule : watched_by
+  project ||--o{ alert_incident : has
   project ||--o{ share_link : has
   deployment |o--o{ issue : suspected_in
   issue ||--o{ issue_explanation : has
   alert_rule ||--o{ alert_incident : opens
-  alert_incident ||--o{ notification_delivery : sends
+  alert_rule ||--|{ alert_rule_destination : sends_to
+  destination ||--o{ alert_rule_destination : used_by
+  alert_incident ||--o{ alert_notice : tells
+  alert_notice |o--o{ delivery : sent_as
+  destination ||--o{ delivery : gets
+  user |o--o{ delivery : gets
 ```
 
 Rules the diagram cannot show
@@ -256,8 +287,11 @@ Rules the diagram cannot show
 - Only one person has `user.is_operator`: the first account of the instance.
 - `deployment` is unique on `(project_id, service, environment, version)`, so a report from CI fills in the row that Vitthas detected by itself.
 - `issue` is unique on `(project_id, fingerprint)`.
-- An alert rule has at most one open `alert_incident` (a partial unique index where `ended_at IS NULL`).
-- `notification_delivery.notice` has the facts of the moment. Every retry sends the same message, even after the rule or the project was renamed.
+- `alert_rule.project_id` is `NULL` for a rule that watches every project of the organization except sample data.
+- An alert rule has at most one open `alert_incident` in each project (a partial unique index where `ended_at IS NULL`).
+- Every organization has exactly one `destination` of the kind `everyone`. It has no `name` or `target`, because the addresses are those of the members at that moment.
+- A `delivery` is about either an `alert_notice` or a `usage_notice` (a check constraint). `user_id` is only set when the message goes to everyone, with one row for each person.
+- The `notice` of `alert_notice` and `usage_notice` has the facts of the moment. Every retry sends the same message, even after the rule or the project was renamed.
 - `usage_notice` is unique on `(organization_id, month, limit_bytes, percent)`, so each share of a limit is told once a month, and a changed limit starts over.
 - `setting` is unique on `(organization_id, key)`, where two `NULL`s count as equal. `organization_id` is `NULL` for a setting of the whole instance, such as email, and set for a setting of one organization, such as its AI key. Every value is encrypted before it is saved.
 - Deleting an organization deletes its settings and monthly limit. The API refuses it while the organization has projects, although the foreign key would delete them too. Deleting a project deletes everything under it. A background job deletes the telemetry in ClickHouse. Deleting a user sets `created_by` and `resolved_by` to `NULL`.

@@ -1,4 +1,4 @@
-import type { Member, Organization, OrganizationRole } from '@vitthas/contracts'
+import type { Member, MembershipInput, Organization, OrganizationRole } from '@vitthas/contracts'
 import { type Database, schema } from '@vitthas/postgres'
 import { and, eq } from 'drizzle-orm'
 import { LastOwnerError, NotFoundError, OrganizationHasProjectsError } from '../errors'
@@ -9,7 +9,12 @@ const { organization, organizationMember, project, user } = schema
 
 export const listOrganizations = (db: Database, userId: string): Promise<Organization[]> =>
   db
-    .select({ id: organization.id, name: organization.name, role: organizationMember.role })
+    .select({
+      id: organization.id,
+      name: organization.name,
+      role: organizationMember.role,
+      alertEmails: organizationMember.alertEmails,
+    })
     .from(organizationMember)
     .innerJoin(organization, eq(organization.id, organizationMember.organizationId))
     .where(eq(organizationMember.userId, userId))
@@ -44,7 +49,7 @@ export async function listMembers(db: Database, organizationId: string): Promise
 /** `by` is the role of the person who makes the change. */
 type Change = { organizationId: string; userId: string; by: OrganizationRole }
 
-const isMembership = ({ organizationId, userId }: Change) =>
+const isMembership = ({ organizationId, userId }: Omit<Change, 'by'>) =>
   and(eq(organizationMember.organizationId, organizationId), eq(organizationMember.userId, userId))
 
 /**
@@ -79,3 +84,7 @@ export async function setMemberRole(db: Database, change: Change, role: Organiza
     tx.update(organizationMember).set({ role }).where(isMembership(change)),
   )
 }
+
+/** What people decide for themselves, so every member can change their own. */
+export const updateMembership = (db: Database, own: Omit<Change, 'by'>, input: MembershipInput) =>
+  db.update(organizationMember).set(input).where(isMembership(own))

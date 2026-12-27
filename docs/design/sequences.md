@@ -242,16 +242,17 @@ sequenceDiagram
   participant PG as PostgreSQL
   participant Out as Webhook or email service
   loop every 30 seconds
-    Worker->>PG: read active rules and their latest incident
-    Worker->>CH: the metric for every minute not evaluated yet
+    Worker->>PG: read active rules, the projects each one watches, and the latest incidents
+    Worker->>CH: the metric of each project for every minute not evaluated yet
     alt above the limit and no open incident
-      Worker->>PG: open an incident and queue a message in one transaction
+      Worker->>PG: open an incident and queue a message for each receiver in one transaction
     else below the limit for 5 minutes
-      Worker->>PG: close the incident and queue a message in one transaction
+      Worker->>PG: close the incident and queue a message for each receiver in one transaction
     end
   end
   loop every 5 seconds
     Worker->>PG: reserve messages that are due for 30 seconds
+    Note over Worker,PG: A message to someone who left or turned the emails off is dropped
     Worker->>Out: send the message with a fixed ID
     alt delivered
       Worker->>PG: save when it was sent
