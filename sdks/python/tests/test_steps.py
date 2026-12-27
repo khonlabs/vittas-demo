@@ -196,3 +196,26 @@ def test_metrics_of_the_app_and_of_the_process(collector: Collector) -> None:
     (about, point) = next((about, point) for name, about, point, _ in collector.metrics if name == "orders")
     assert about == {"tea": "oolong"}
     assert point.as_int or point.as_double == 2
+
+
+def test_a_metric_leads_to_what_was_measured_in_it(collector: Collector) -> None:
+    def points(metric: str) -> list[Any]:
+        return [point for name, _, point, _ in collector.metrics if name == metric and point.exemplars]
+
+    flush()
+    collector.clear()
+    for grams in (10, 60, 200):
+        with job(f"pack {grams} g"):
+            counter("packed").add(1)
+            histogram("packed.weight", unit="g").record(grams)
+    flush()
+    (packed,), (weight,) = collector.wait_for(lambda: points("packed")), points("packed.weight")
+    traces = {trace.trace: trace for trace in collector.traces()}
+    assert {example.trace_id.hex() for example in packed.exemplars} == traces.keys()
+    for example in weight.exemplars:
+        trace = traces[example.trace_id.hex()]
+        assert trace.name == f"pack {example.as_double or example.as_int:g} g"
+        assert trace.id == example.span_id.hex()
+    # A trace leads to how its process did
+    (_, _, _, process) = collector.metrics[0]
+    assert {trace.resource["service.instance.id"] for trace in traces.values()} == {process["service.instance.id"]}

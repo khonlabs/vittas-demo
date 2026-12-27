@@ -1,6 +1,7 @@
 """Starts the SDK: sending traces, logs and metrics, and the steps that are the same for every framework."""
 
 import atexit
+import functools
 import logging
 import threading
 from collections.abc import Callable
@@ -10,8 +11,9 @@ from urllib.parse import urlsplit
 from opentelemetry import metrics, propagate, trace
 from opentelemetry.exporter.otlp.proto.http import Compression
 from opentelemetry.exporter.otlp.proto.http.metric_exporter import OTLPMetricExporter
-from opentelemetry.sdk.metrics import MeterProvider
+from opentelemetry.sdk.metrics import Counter, MeterProvider, SimpleFixedSizeExemplarReservoir
 from opentelemetry.sdk.metrics.export import PeriodicExportingMetricReader
+from opentelemetry.sdk.metrics.view import View
 from opentelemetry.sdk.trace import TracerProvider
 from opentelemetry.sdk.trace.export import BatchSpanProcessor
 from opentelemetry.sdk.trace.sampling import ALWAYS_ON
@@ -41,6 +43,11 @@ _MAX_QUEUE = 8_192
 _MAX_BATCH = 2_048
 # Often enough to see a short peak, and rare enough to cost nothing
 _METRICS_INTERVAL_MS = 30_000
+# Vitthas leads from a counter to the requests behind it, and on its own OpenTelemetry remembers only one of them
+_COUNTED = View(
+    instrument_type=Counter,
+    exemplar_reservoir_factory=lambda _: functools.partial(SimpleFixedSizeExemplarReservoir, size=4),
+)
 # How much longer the app may take to exit in order to send the last data
 _EXIT_TIMEOUT = 2.0
 
@@ -118,7 +125,7 @@ class _Destination:
         reader = PeriodicExportingMetricReader(
             exporter, export_interval_millis=_METRICS_INTERVAL_MS, export_timeout_millis=EXPORT_TIMEOUT * 1000
         )
-        provider = MeterProvider([reader], resource=self.resource, shutdown_on_exit=False)
+        provider = MeterProvider([reader], resource=self.resource, shutdown_on_exit=False, views=[_COUNTED])
         metrics.set_meter_provider(provider)
         process.measure_process()
         pools.measure_pools()

@@ -52,6 +52,25 @@ jobs:
       - run: bun run infra
       - run: bun run test:go
 
+  python:
+    name: Python SDK (${{ matrix.versions }} versions)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { versions: newest }
+          - { versions: oldest, option: --oldest }
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - uses: astral-sh/setup-uv@v7
+        with:
+          cache-dependency-glob: sdks/python/uv.lock
+      - run: bun run infra
+      - run: bun run test:python ${{ matrix.option }}
+
   java:
     name: Java SDK (Spring Boot ${{ matrix.spring }}, Java ${{ matrix.java }})
     strategy:
@@ -97,7 +116,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
-      # It also installs the SDK in an app with Gin and in one with Spring Boot
+      # It also installs the SDK in apps with Gin, Spring Boot, FastAPI and Django
       - uses: actions/setup-go@v7
         with:
           go-version: stable
@@ -106,6 +125,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: astral-sh/setup-uv@v7
       - run: bun install --cwd tests/e2e --frozen-lockfile
       - run: bun run --cwd tests/e2e playwright install --with-deps --only-shell chromium
       - run: bun run test:e2e
