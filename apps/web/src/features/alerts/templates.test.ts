@@ -6,7 +6,7 @@ const namesFor = (...rules: Parameters<typeof unusedTemplates>[0]) =>
   unusedTemplates(rules).map(({ rule }) => rule.name)
 
 test.each(ALERT_TEMPLATES)('$rule.name only needs a destination to become a rule', ({ rule }) => {
-  const input = { ...rule, routeId: null, allProjects: true, destinations: [crypto.randomUUID()] }
+  const input = { ...rule, allProjects: true, routeId: null, destinations: [crypto.randomUUID()] }
   expect(AlertInputSchema.safeParse(input).error).toBeUndefined()
 })
 
