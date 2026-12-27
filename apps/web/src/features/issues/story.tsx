@@ -4,7 +4,7 @@ import type { ReactNode } from 'react'
 import { BackLink, TextLink } from '~/components/page'
 import { StatusBadge } from '~/components/status-actions'
 import { dateTime, time } from '~/lib/format'
-import { KINDS } from '~/lib/issue-kinds'
+import { issueColor, KINDS } from '~/lib/issue-kinds'
 
 type StoryHeaderProps = {
   kind: IssueKind
@@ -26,9 +26,9 @@ export function StoryHeader({ kind, status, title, message, children, actions }:
       <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
         <div className="min-w-0 flex-1 basis-96">
           <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
-            <Icon className={cn('size-4', kind === 'error' && 'text-critical-ink')} />
+            <Icon className={cn('size-4', issueColor({ kind, status }))} />
             {label}
-            <StatusBadge status={status} />
+            <StatusBadge status={status} kind={kind} />
           </p>
           <h1
             tabIndex={-1}

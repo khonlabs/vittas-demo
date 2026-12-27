@@ -1,4 +1,5 @@
 import type { BreakdownMeasure } from '@vitthas/contracts'
+import { cn } from 'cn'
 import { MEASURES } from '~/lib/measures'
 
 type MeterProps = {
@@ -11,7 +12,7 @@ type MeterProps = {
 export const Meter = ({ measure, share }: MeterProps) => (
   <span
     aria-hidden
-    className="block h-2 min-w-px"
+    className={cn('block h-2', share > 0 && 'min-w-px')}
     style={{ width: `${share * 100}%`, background: MEASURES[measure].color }}
   />
 )

@@ -2,7 +2,7 @@
 
 Find out why your backend broke. Vitthas receives traces, logs and metrics over OpenTelemetry and shows which step of your framework took the time, which errors keep coming back, and which deploy made things worse. You host it yourself, so your data stays on your machine.
 
-![The overview says that POST /orders fails 16% of requests and GET /orders is 5.4 times slower since the last deploy. Below it are the number of requests, how many failed, how long they took and how much data was sent, then the issues that need attention](docs/images/overview.png)
+![The overview says that POST /orders fails 18% of requests and GET /orders is 5.9 times slower since the last deploy. Below it are the number of requests, how many failed, how long they took and how much data was sent, then the issues that need attention](docs/images/overview.png)
 
 - **Every step has a name from your code**: middleware, guards, pipes, handlers, services, queries and calls to other services
 - **Logs are next to the request that wrote them**, and searchable on their own. Metrics show memory, processor use, database connections and any number that your app counts

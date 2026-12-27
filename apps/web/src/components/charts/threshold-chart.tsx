@@ -59,7 +59,7 @@ export function ThresholdChart({ series, threshold, format, height = 116 }: Thre
         <line x1={PAD.left} x2={width - PAD.right} y1={y.at(0)} y2={y.at(0)} stroke="var(--axis)" />
         <TimeAxis domain={domain} x={x.at} width={width} height={height} />
         <g fill="none" strokeWidth={1.75} strokeLinejoin="bevel" strokeLinecap="square">
-          <path d={line} stroke="var(--dot)" />
+          <path d={line} stroke="var(--ok)" />
           <path d={line} stroke="var(--critical)" strokeWidth={2.25} clipPath={`url(#${id}-over)`} />
         </g>
         <line
@@ -88,7 +88,7 @@ export function ThresholdChart({ series, threshold, format, height = 116 }: Thre
             y={y.at(marked.value) - 4}
             width={8}
             height={8}
-            fill={marked.value > threshold ? 'var(--critical)' : 'var(--foreground)'}
+            fill={marked.value > threshold ? 'var(--critical)' : 'var(--ok)'}
             stroke="var(--surface)"
             strokeWidth={2}
           />

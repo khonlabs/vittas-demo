@@ -77,8 +77,7 @@ function Dumbbell({
 }) {
   const [a, b] = [at(before.p95), at(after.p95)]
   const moved = verdict === 'slower' || verdict === 'faster'
-  const color =
-    verdict === 'slower' ? 'var(--critical)' : verdict === 'faster' ? 'var(--good-ink)' : 'var(--dot)'
+  const color = verdict === 'slower' ? 'var(--warn)' : verdict === 'faster' ? 'var(--good-ink)' : 'var(--dot)'
   const right = b >= a
   return (
     <div
