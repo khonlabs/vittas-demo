@@ -6,6 +6,7 @@ import { byImpact, describeChange } from '~/components/route-change'
 import { count, dateTime, duringRange, percent } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import type { Scope } from '~/lib/search'
+import { describeOutage } from '~/lib/uptime'
 
 const PHRASES = 2
 
@@ -21,9 +22,23 @@ export function Headline({ scope, stats }: { scope: Scope; stats: Stats }) {
   })
   const { data: alerts } = useQuery({ ...queries.firingAlerts(project), throwOnError: false })
   const { data: issues } = useQuery({ ...queries.issues(project, service), throwOnError: false })
+  const { data: checks } = useQuery({ ...queries.uptime(project), throwOnError: false })
+  const outage = describeOutage(checks ?? [])
   const firing = alerts?.count ?? 0
   const alerting = firing > 0 && <TextLink to="/alerts">{count(firing, 'alert')} firing</TextLink>
 
+  // The app can't say anything worse about itself than that nobody reaches it
+  if (outage)
+    return (
+      <PageHeader
+        title={outage}
+        note={
+          <>
+            <TextLink to="/uptime">See when it started</TextLink>. {alerting}
+          </>
+        }
+      />
+    )
   if (insights?.length) {
     const rest = insights.length - PHRASES
     return (

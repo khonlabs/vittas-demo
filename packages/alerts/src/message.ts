@@ -1,5 +1,13 @@
 import type { AlertNotice } from '@vitthas/contracts'
-import { clockIn, count, describeCondition, describeLimit, formatAlertValue, pageLink } from '@vitthas/core'
+import {
+  clockIn,
+  count,
+  describeCondition,
+  describeLimit,
+  formatAlertValue,
+  pageLink,
+  uptimeName,
+} from '@vitthas/core'
 
 export type AlertMessage = { title: string; lines: string[]; url: string | null }
 
@@ -21,6 +29,7 @@ function pageOf({ rule: { metric, routeId }, errors }: AlertNotice): [string, Re
     const [only] = errors
     return [only && errors.length === 1 ? `/errors/${only.fingerprint}` : '/issues', {}]
   }
+  if (metric === 'down') return ['/uptime', {}]
   return [routeId ? `/routes/${routeId}` : '/requests', { measure: metric }]
 }
 
@@ -29,7 +38,8 @@ function urlOf(notice: AlertNotice, publicUrl: string) {
   return pageLink(publicUrl, path, { project: notice.project.slug, ...search })
 }
 
-function headlineOf({ event, rule, errors }: AlertNotice) {
+function headlineOf({ event, rule, errors, address }: AlertNotice) {
+  if (address) return `${cut(uptimeName(address.url))} is ${event === 'firing' ? 'down' : 'up again'}`
   if (rule.metric === 'newError')
     return event === 'firing'
       ? count(errors.length, 'new error')
@@ -37,7 +47,7 @@ function headlineOf({ event, rule, errors }: AlertNotice) {
   return event === 'firing' ? describeLimit(rule) : 'back to normal'
 }
 
-function detailsOf({ event, rule, incident: { start, end, peak }, deploys, errors }: AlertNotice) {
+function detailsOf({ event, rule, incident: { start, end, peak }, deploys, errors, address }: AlertNotice) {
   if (rule.metric === 'newError') {
     const rest = errors.length - ERRORS_SHOWN
     return [
@@ -50,10 +60,11 @@ function detailsOf({ event, rule, incident: { start, end, peak }, deploys, error
     end === null
       ? `since ${dateTime(start)} ${zone(start)}`
       : `from ${dateTime(start)} to ${dateTime(end)} ${zone(end)}`
-  if (event === 'recovered') return [`Above the limit ${period}. ${highest}`]
+  if (event === 'recovered')
+    return [address ? `It was down ${period}.` : `Above the limit ${period}. ${highest}`]
   return [
-    `${describeCondition(rule)}, ${period}. ${highest}`,
-    ...(end === null ? [] : ['It is back to normal now.']),
+    address ? `${address.reason}, ${period}.` : `${describeCondition(rule)}, ${period}. ${highest}`,
+    ...(end === null ? [] : [address ? 'It is up again now.' : 'It is back to normal now.']),
     ...deploys.map(
       ({ service, version, ts }) => `${service} ${version} was deployed before that, at ${time(ts)}.`,
     ),
@@ -63,7 +74,10 @@ function detailsOf({ event, rule, incident: { start, end, peak }, deploys, error
 /** The same text on every channel. The first line has to make sense in a phone notification. */
 export const composeMessage = (notice: AlertNotice, publicUrl: string | undefined): AlertMessage => ({
   title: `${notice.test ? 'Test: ' : ''}${notice.rule.name}: ${headlineOf(notice)}`,
-  lines: [`${notice.project.name}, ${notice.rule.route ?? 'all routes'}`, ...detailsOf(notice)],
+  lines: [
+    notice.address ? notice.project.name : `${notice.project.name}, ${notice.rule.route ?? 'all routes'}`,
+    ...detailsOf(notice),
+  ],
   url: publicUrl ? urlOf(notice, publicUrl) : null,
 })
 

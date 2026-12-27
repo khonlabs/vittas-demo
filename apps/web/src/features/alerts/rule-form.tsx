@@ -28,8 +28,10 @@ import { TemplateSelect } from './template-select'
 import type { AlertTemplate } from './templates'
 import { useSaveAlert } from './use-alert-mutations'
 
-/** The limit field for each metric. */
-const THRESHOLDS: Record<AlertMetric, { label: string; unit: string; suggested: number; hint?: string }> = {
+type Limit = { label: string; unit: string; suggested: number; hint?: string }
+
+/** The limit field for each metric. An address is down or not, so it has no limit to choose. */
+const THRESHOLDS: Record<AlertMetric, Limit | null> = {
   p95: {
     label: 'Slower than',
     unit: 'ms',
@@ -38,14 +40,17 @@ const THRESHOLDS: Record<AlertMetric, { label: string; unit: string; suggested: 
   },
   errorRate: { label: 'Failing more than', unit: '%', suggested: 5 },
   newError: { label: 'At least', unit: 'errors', suggested: 1 },
+  down: null,
 }
+
+const suggestedLimit = (metric: AlertMetric) => THRESHOLDS[metric]?.suggested ?? 1
 
 const INITIAL: AlertInput = {
   name: '',
   metric: 'p95',
   allProjects: false,
   routeId: null,
-  threshold: THRESHOLDS.p95.suggested,
+  threshold: suggestedLimit('p95'),
   windowMinutes: 15,
   destinations: [],
 }
@@ -113,7 +118,10 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
           <form.AppField
             name="metric"
             listeners={{
-              onChange: ({ value }) => form.setFieldValue('threshold', THRESHOLDS[value].suggested),
+              onChange: ({ value }) => {
+                form.setFieldValue('threshold', suggestedLimit(value))
+                if (value === 'down') form.setFieldValue('routeId', null)
+              },
             }}
           >
             {(field) => (
@@ -127,6 +135,11 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
                     label: ALERT_METRIC_LABELS[value],
                   }))}
                 />
+                {field.state.value === 'down' && (
+                  <FieldDescription>
+                    Alerts for each address on the Uptime page that is down, and again once it is up.
+                  </FieldDescription>
+                )}
               </Choice>
             )}
           </form.AppField>
@@ -155,7 +168,7 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
               )}
             </form.AppField>
           )}
-          {!values.allProjects && (
+          {!values.allProjects && threshold && (
             <form.AppField name="routeId">
               {(field) => (
                 <Field className="gap-1.5">
@@ -171,31 +184,35 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
               )}
             </form.AppField>
           )}
-          <div className="grid gap-5">
-            <form.AppField name="threshold">
-              {(field) => (
-                <field.NumberField
-                  label={threshold.label}
-                  unit={threshold.unit}
-                  hint={threshold.hint}
-                  min={0}
-                />
-              )}
-            </form.AppField>
-            <form.AppField name="windowMinutes">
-              {(field) => (
-                <Choice label="Over">
-                  <Segmented
-                    label="Window length"
-                    value={String(field.state.value)}
-                    onChange={(value) => field.handleChange(ALERT_WINDOWS.find((m) => String(m) === value)!)}
-                    options={ALERT_WINDOWS.map((m) => ({ value: String(m), label: minutes(m) }))}
-                    className="h-10 [&_button]:h-9 [&_button]:px-1!"
+          {threshold && (
+            <div className="grid gap-5">
+              <form.AppField name="threshold">
+                {(field) => (
+                  <field.NumberField
+                    label={threshold.label}
+                    unit={threshold.unit}
+                    hint={threshold.hint}
+                    min={0}
                   />
-                </Choice>
-              )}
-            </form.AppField>
-          </div>
+                )}
+              </form.AppField>
+              <form.AppField name="windowMinutes">
+                {(field) => (
+                  <Choice label="Over">
+                    <Segmented
+                      label="Window length"
+                      value={String(field.state.value)}
+                      onChange={(value) =>
+                        field.handleChange(ALERT_WINDOWS.find((m) => String(m) === value)!)
+                      }
+                      options={ALERT_WINDOWS.map((m) => ({ value: String(m), label: minutes(m) }))}
+                      className="h-10 [&_button]:h-9 [&_button]:px-1!"
+                    />
+                  </Choice>
+                )}
+              </form.AppField>
+            </div>
+          )}
           <form.AppField name="destinations">
             {(field) => (
               <DestinationPicker

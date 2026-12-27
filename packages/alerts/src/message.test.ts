@@ -91,3 +91,28 @@ test('an email to everyone ends with why this person gets it and where to turn i
   ])
   expect(toHtml(message, note)).toContain('everyone in Shop &amp; Co.')
 })
+
+test('an address that is down is named in the first line, with the reason and a link to the uptime page', () => {
+  const down: Partial<AlertNotice> = {
+    rule: { name: 'Site', metric: 'down', routeId: null, route: null, threshold: 1, windowMinutes: 15 },
+    incident: { start: AT, end: null, peak: 1 },
+    address: { url: 'https://shop.example.com/health', reason: 'HTTP 503' },
+  }
+  expect(text(down, 'https://vitthas.example.com')).toBe(
+    [
+      'Site: shop.example.com/health is down',
+      'Talad Shop',
+      'HTTP 503, since 25 Dec 07:02 UTC.',
+      'catalog-api 2.4.0 was deployed before that, at 06:57.',
+      'https://vitthas.example.com/uptime?project=talad-shop',
+    ].join('\n'),
+  )
+  const incident = { start: AT, end: AT + 23 * MIN, peak: 1 }
+  expect(text({ ...down, event: 'recovered', incident })).toBe(
+    [
+      'Site: shop.example.com/health is up again',
+      'Talad Shop',
+      'It was down from 25 Dec 07:02 to 25 Dec 07:25 UTC.',
+    ].join('\n'),
+  )
+})

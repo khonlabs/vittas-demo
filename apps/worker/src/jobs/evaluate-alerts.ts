@@ -1,6 +1,6 @@
-import { measureAlert, newErrorsSince, startOfMinute } from '@vitthas/alerts'
+import { measureAlert, measureDown, newErrorsSince, startOfMinute } from '@vitthas/alerts'
 import type { AlertEvent, AlertIncident, AlertNotice } from '@vitthas/contracts'
-import { type AlertPoint, incidentsOf, routeLabel } from '@vitthas/core'
+import { type AlertPoint, incidentsOf, routeLabel, uptimeReason } from '@vitthas/core'
 import { type Database, listDeployments, schema } from '@vitthas/postgres'
 import { and, desc, eq } from 'drizzle-orm'
 import { queueDeliveries } from '../deliveries'
@@ -15,36 +15,53 @@ const DEPLOYS_SHOWN = 3
 
 type Stores = Pick<JobContext, 'postgres' | 'clickhouse'>
 
-const PROJECT = { id: true, slug: true, name: true, healthCheckPaths: true } as const
+const PROJECT = {
+  columns: { id: true, slug: true, name: true, healthCheckPaths: true },
+  with: { uptimeChecks: { columns: { id: true, url: true } } },
+} as const
 
 const enabledRules = (postgres: Database) =>
   postgres.query.alertRule.findMany({
     where: { enabled: true },
     with: {
-      project: { columns: PROJECT },
+      project: PROJECT,
       organization: {
         columns: {},
         // Sample data breaks on purpose, so a rule for all projects would wake up the team for nothing
-        with: { projects: { columns: PROJECT, where: { sample: { isNull: true } } } },
+        with: { projects: { ...PROJECT, where: { sample: { isNull: true } } } },
       },
     },
   })
 
 const latestIncidents = (postgres: Database) =>
   postgres
-    .selectDistinctOn([alertIncident.ruleId, alertIncident.projectId])
+    .selectDistinctOn([alertIncident.ruleId, alertIncident.projectId, alertIncident.checkId])
     .from(alertIncident)
-    .orderBy(alertIncident.ruleId, alertIncident.projectId, desc(alertIncident.startedAt))
+    .orderBy(
+      alertIncident.ruleId,
+      alertIncident.projectId,
+      alertIncident.checkId,
+      desc(alertIncident.startedAt),
+    )
 
-/** Every enabled rule in every project it watches. Each project has its own incidents. */
+/**
+ * Every enabled rule in every project it watches. Each project has its own incidents.
+ * A rule about uptime watches every address on its own, so one that is already down doesn't hide the next one.
+ */
 export async function activeWatches(postgres: Database) {
   const [rules, incidents] = await Promise.all([enabledRules(postgres), latestIncidents(postgres)])
   return rules.flatMap(({ project, organization, ...rule }) =>
-    (project ? [project] : organization.projects).map((watched) => ({
-      rule,
-      project: watched,
-      last: incidents.find(({ ruleId, projectId }) => ruleId === rule.id && projectId === watched.id),
-    })),
+    (project ? [project] : organization.projects).flatMap(({ uptimeChecks, ...watched }) =>
+      (rule.metric === 'down' ? uptimeChecks : [null]).map((check) => ({
+        rule,
+        project: watched,
+        check,
+        last: incidents.find(
+          ({ ruleId, projectId, checkId }) =>
+            ruleId === rule.id && projectId === watched.id && checkId === (check?.id ?? null),
+        ),
+      })),
+    ),
   )
 }
 
@@ -76,9 +93,18 @@ async function labelOf({ clickhouse }: Stores, projectId: string, routeId: strin
   return route ? routeLabel({ method: route.method, path: route.route }) : routeId
 }
 
+/** An address and why it counts as down, by its latest failed check */
+async function addressOf(postgres: Database, { id, url }: { id: string; url: string }) {
+  const failed = await postgres.query.uptimeResult.findFirst({
+    where: { checkId: id, up: false },
+    orderBy: { checkedAt: 'desc' },
+  })
+  return { url, reason: failed ? uptimeReason(failed) : 'No answer' }
+}
+
 async function noticeOf(
   stores: Stores,
-  { rule: { name, metric, routeId, threshold, windowMinutes }, project }: Watch,
+  { rule: { name, metric, routeId, threshold, windowMinutes }, project, check }: Watch,
   event: AlertEvent,
   incident: AlertIncident,
 ): Promise<AlertNotice> {
@@ -86,12 +112,13 @@ async function noticeOf(
   // The period that pushed the value over the limit starts before the moment it went over
   const from = incident.start + MINUTE - windowMinutes * MINUTE
   const to = (incident.end ?? Date.now()) + MINUTE
-  const [route, deploys, errors] = await Promise.all([
+  const [route, deploys, errors, address] = await Promise.all([
     routeId && labelOf(stores, project.id, routeId),
     metric === 'newError'
       ? []
       : listDeployments(postgres, project.id, { from, to: incident.start + MINUTE, limit: DEPLOYS_SHOWN }),
     metric === 'newError' ? newErrorsSince(postgres, project.id, routeId, from) : [],
+    check ? addressOf(postgres, check) : undefined,
   ])
   return {
     event,
@@ -101,6 +128,7 @@ async function noticeOf(
     incident,
     deploys: deploys.map(({ service, version, ts }) => ({ service, version, ts })),
     errors: errors.flatMap(({ at, title, fingerprint }) => (at < to ? { title, fingerprint } : [])),
+    address,
   }
 }
 
@@ -147,7 +175,7 @@ async function changesOf(stores: Stores, watch: Watch, points: AlertPoint[]): Pr
 }
 
 /** The incident and its deliveries are saved together, so wherever the worker stops, no incident goes unreported */
-const saveChanges = (postgres: Database, { rule, project }: Watch, changes: Change[]) =>
+const saveChanges = (postgres: Database, { rule, project, check }: Watch, changes: Change[]) =>
   postgres.transaction(async (tx) => {
     // The project was deleted or moved to another organization during the calculation, where nobody asked for this rule
     const [watched] = await tx
@@ -173,7 +201,7 @@ const saveChanges = (postgres: Database, { rule, project }: Watch, changes: Chan
         ? await tx.update(alertIncident).set(values).where(eq(alertIncident.id, id)).returning()
         : await tx
             .insert(alertIncident)
-            .values({ ruleId: rule.id, projectId: project.id, ...values })
+            .values({ ruleId: rule.id, projectId: project.id, checkId: check?.id, ...values })
             .returning()
       if (!notice) continue
       const [told] = await tx
@@ -185,11 +213,14 @@ const saveChanges = (postgres: Database, { rule, project }: Watch, changes: Chan
   })
 
 export async function evaluateWatch(stores: Stores, watch: Watch, now: number) {
-  const { rule, project } = watch
+  const { rule, project, check } = watch
   const to = startOfMinute(now)
   const from = Math.max(to - CATCH_UP_MS, undecidedFrom(watch))
   if (from > to) return
-  const points = await measureAlert(stores, project, rule, { from, to, stepMinutes: 1 })
+  const range = { from, to, stepMinutes: 1 }
+  const points = check
+    ? ((await measureDown(stores.postgres, project.id, range, check.id)).get(check.id) ?? [])
+    : await measureAlert(stores, project, rule, range)
   const changes = await changesOf(stores, watch, points)
   if (changes.length > 0) await saveChanges(stores.postgres, watch, changes)
 }

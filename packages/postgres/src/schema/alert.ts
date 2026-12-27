@@ -24,6 +24,7 @@ import { createdAt, id, time, updatedAt } from './columns'
 import { destination } from './destination'
 import { organization } from './organization'
 import { project } from './project'
+import { uptimeCheck } from './uptime'
 
 export const alertMetric = pgEnum('alert_metric', AlertMetricSchema.enum)
 
@@ -76,6 +77,8 @@ export const alertIncident = snakeCase.table(
     projectId: uuid()
       .notNull()
       .references(() => project.id, { onDelete: 'cascade' }),
+    /** The address that was down. Null for every other metric. */
+    checkId: uuid().references(() => uptimeCheck.id, { onDelete: 'cascade' }),
     startedAt: time().notNull(),
     endedAt: time(),
     peakValue: doublePrecision().notNull(),
@@ -83,9 +86,13 @@ export const alertIncident = snakeCase.table(
   (table) => [
     index().on(table.ruleId, table.projectId, table.startedAt),
     index().on(table.projectId),
-    // A rule can have only one open incident at a time in a project
+    index().on(table.checkId),
+    // A rule can have only one open incident at a time in a project, or for each address
     uniqueIndex('alert_incident_open')
       .on(table.ruleId, table.projectId)
+      .where(sql`${table.endedAt} is null and ${table.checkId} is null`),
+    uniqueIndex('alert_incident_open_check')
+      .on(table.ruleId, table.checkId)
       .where(sql`${table.endedAt} is null`),
   ],
 )

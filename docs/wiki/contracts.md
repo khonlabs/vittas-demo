@@ -21,6 +21,7 @@ The parts can be built at the same time because they only talk through the contr
 | `measureAlert` and `incidentsOf`, the value and the incidents of a rule | `packages/alerts/src/measure.ts`, `packages/core/src/alert.ts` | `packages/alerts`, `packages/core` | `web` to look back, `worker` to send alerts |
 | Alert messages, `AlertNoticeSchema` and `AlertWebhookSchema` | `packages/contracts/src/alert.ts` | `worker` | The `alert_notice` table, the user's webhook |
 | Where messages go, `destination`, and `queueDeliveries` with a row in `delivery` for each receiver | `packages/postgres/src/schema/destination.ts`, `apps/worker/src/deliveries.ts` | `web` for destinations, `worker` for deliveries | Alert rules, the monthly limit, the `deliver-notifications` job |
+| Uptime checks and their results, `uptime_check` and `uptime_result` | `packages/postgres/src/schema/uptime.ts` | `web` adds a check, `worker` writes the results | `web`, and `measureDown` in `packages/alerts` |
 | What was stored, `usage_1d` and `usageByDay` | `packages/clickhouse/migrations/0004_usage.sql`, `packages/clickhouse/src/usage.ts` | A view for each telemetry table. See [Usage](usage.md#add-a-kind) | `web`, `worker` |
 | Messages about a monthly limit, `UsageNoticeSchema` and `UsageWebhookSchema` | `packages/contracts/src/usage.ts` | `worker` | The `usage_notice` table, the user's webhook |
 | What a public link shows, `SharedContentSchema` | `packages/contracts/src/share.ts` | `web`, when someone creates the link | The shared page. Copies are up to 30 days old |

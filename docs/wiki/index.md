@@ -22,6 +22,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Evaluation](evaluation.md): SDK overhead, what one receiver can take, detection on real apps, and the study against logs
 - [Issue detection](detection.md): comparing before and after a deploy, the threshold of each detector, and measured accuracy
 - [Alerts](alerts.md): whose setting is whose, rule limits, destinations, trying a rule on past data, retries, and webhook formats
+- [Uptime](uptime.md): what counts as up, what it can't tell, and where the results are
 - [Usage](usage.md): what counts as stored data, the estimate for the month, the monthly limit, and how to add a kind
 - [How long data is kept](retention.md): the days and the size limit, how much disk a request takes, and how to add a table
 - [AI explanations](explanations.md): what is sent to the AI, how we check that nothing is made up, and measured accuracy

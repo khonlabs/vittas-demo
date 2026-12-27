@@ -20,6 +20,7 @@ flowchart LR
   Worker --> CH
   Worker -->|sample project| Ingest
   Worker --> Out[Webhook / Email service / AI provider]
+  Worker -->|uptime checks| Address[Addresses to check]
 ```
 
 | Process | Job | If it stops |
@@ -27,7 +28,7 @@ flowchart LR
 | `migrate` | Creates the secret the first time, migrates both databases, then exits | The other processes don't start |
 | `web` | Web app, query API, MCP server for AI assistants, user accounts, organizations and permissions | Data is still received and alerts still sent |
 | `ingest` | Receives traces, logs and metrics over OTLP, assembles traces, decides sampling, writes to ClickHouse | The SDK retries on its own, and the web app still shows existing data |
-| `worker` | Detects deploys and issues, evaluates alert rules, watches monthly limits, calls the AI, fills in sample data, deletes telemetry that is old or of deleted projects, forgets unused AI assistants | Every job can run again, so the next run picks up where it left off, including explanations that were asked for |
+| `worker` | Detects deploys and issues, checks whether addresses are up, evaluates alert rules, watches monthly limits, calls the AI, fills in sample data, deletes telemetry that is old or of deleted projects, forgets unused AI assistants | Every job can run again, so the next run picks up where it left off, including explanations that were asked for |
 
 The databases have no ports open outside the Docker network. If one of them is down for a while, `ingest` still receives data. See [ADR 0012](../wiki/decisions/0012-hold-until-written.md).
 
@@ -116,7 +117,7 @@ Start at the place in the second column. The checks then point to every other pl
 | A detector | A file in `apps/worker/src/detect`, listed in `jobs/detect-issues.ts` | Types, once its kind is in `IssueKindSchema` |
 | A kind of evidence | `EvidenceSchema` in `packages/contracts` | Types and `switch-exhaustiveness-check` in lint |
 | A kind of alert destination | `DestinationKindSchema` and `DestinationInputSchema` in `packages/contracts` | Types |
-| An alert metric | `AlertMetricSchema` in `packages/contracts` | Types. A metric that doesn't come from per-minute stats, like `newError`, is measured on its own in `packages/alerts` |
+| An alert metric | `AlertMetricSchema` in `packages/contracts` | Types. A metric that doesn't come from per-minute stats, like `newError` or `down`, is measured on its own in `packages/alerts` |
 | An alert template | `ALERT_TEMPLATES` in `apps/web/src/features/alerts/templates.ts` | Nothing. See [Alerts](../wiki/alerts.md#templates) |
 | An AI provider | `AiProviderSchema` in `packages/contracts` | Types |
 | An email provider | `EmailSettingsSchema` in `packages/contracts` | Types. They lead to its request in `packages/alerts/src/email` and its fields on the page |

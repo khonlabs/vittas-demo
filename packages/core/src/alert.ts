@@ -15,7 +15,7 @@ export const RECOVER_AFTER_MS = 5 * 60_000
 type WindowStats = { total: number; failures: number; p95: number }
 
 export function alertValue(
-  metric: Exclude<AlertMetric, 'newError'>,
+  metric: Exclude<AlertMetric, 'newError' | 'down'>,
   { total, failures, p95 }: WindowStats,
 ): number | null {
   switch (metric) {
@@ -28,9 +28,9 @@ export function alertValue(
 
 type Limit = Pick<AlertCondition, 'metric' | 'threshold'>
 
-/** New errors count from the limit up, other values have to go above it */
+/** What is counted alerts from the limit up, other values have to go above it */
 export const isBreached = ({ metric, threshold }: Limit, value: number) =>
-  metric === 'newError' ? value >= threshold : value > threshold
+  metric === 'newError' || metric === 'down' ? value >= threshold : value > threshold
 
 /**
  * When a rule should alert. The preview page and the worker share this, so the count users see before creating a rule is what they will really get.
@@ -63,21 +63,28 @@ export const ALERT_METRIC_LABELS: Record<AlertMetric, string> = {
   p95: 'Response time',
   errorRate: 'Failure rate',
   newError: 'New errors',
+  down: 'Uptime',
 }
 
 const FORMATS: Record<AlertMetric, (value: number) => string> = {
   p95: ms,
   errorRate: (value) => `${value.toFixed(value > 0 && value < 10 ? 1 : 0)}%`,
   newError: (value) => count(value, 'error'),
+  down: (value) => `${value} down`,
 }
 export const formatAlertValue = (metric: AlertMetric, value: number) => FORMATS[metric](value)
 
 /** Such as "Response time above 300 ms" */
-export const describeLimit = ({ metric, threshold }: Limit) =>
-  metric === 'newError'
+export function describeLimit({ metric, threshold }: Limit) {
+  if (metric === 'down') return 'An address is down'
+  return metric === 'newError'
     ? `${count(threshold, 'new error')} or more`
     : `${ALERT_METRIC_LABELS[metric]} above ${formatAlertValue(metric, threshold)}`
+}
 
 /** Such as "Response time above 300 ms over 15 minutes" */
 export const describeCondition = (condition: Limit & Pick<AlertCondition, 'windowMinutes'>) =>
-  `${describeLimit(condition)} over ${minutes(condition.windowMinutes)}`
+  // An address is down or not, whatever it was before
+  condition.metric === 'down'
+    ? describeLimit(condition)
+    : `${describeLimit(condition)} over ${minutes(condition.windowMinutes)}`
