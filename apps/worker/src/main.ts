@@ -11,6 +11,7 @@ import {
 } from '@vitthas/runtime'
 import { z } from 'zod'
 import { checkUptime } from './jobs/check-uptime'
+import { deleteOldTelemetry } from './jobs/delete-old-telemetry'
 import { deliverNotifications } from './jobs/deliver-notifications'
 import { detectDeployments } from './jobs/detect-deployments'
 import { detectIssues } from './jobs/detect-issues'
@@ -45,6 +46,7 @@ const jobs = [
   explainIssues,
   prepareSamples(INGEST_URL),
   removeDeletedTelemetry,
+  deleteOldTelemetry,
   forgetUnusedAssistants,
   forgetExpiredShares,
 ]

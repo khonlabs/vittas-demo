@@ -258,6 +258,13 @@ erDiagram
     text value
     timestamptz updated_at
   }
+  retention {
+    boolean id PK
+    integer detail_days
+    integer number_days
+    bigint max_bytes
+    timestamptz updated_at
+  }
   job_state {
     text name PK
     timestamptz last_started_at
@@ -316,6 +323,7 @@ Rules the diagram cannot show
 - The `notice` of `alert_notice` and `usage_notice` has the facts of the moment. Every retry sends the same message, even after the rule or the project was renamed.
 - `usage_notice` is unique on `(organization_id, month, limit_bytes, percent)`, so each share of a limit is told once a month, and a changed limit starts over.
 - `setting` is unique on `(organization_id, key)`, where two `NULL`s count as equal. `organization_id` is `NULL` for a setting of the whole instance, such as email, and set for a setting of one organization, such as its AI key. Every value is encrypted before it is saved.
+- `retention` has at most one row, for the whole instance. Without it the defaults apply. It is not in `setting`, because those are lost when the secret changes. See [ADR 0039](../wiki/decisions/0039-the-worker-deletes-old-days.md).
 - Deleting an organization deletes its settings and monthly limit. The API refuses it while the organization has projects, although the foreign key would delete them too. Deleting a project deletes everything under it. A background job deletes the telemetry in ClickHouse. Deleting a user sets `created_by` and `resolved_by` to `NULL`.
 
 ### AI assistants
@@ -638,11 +646,13 @@ erDiagram
 | `spans` | One span | Only for traces chosen to be kept | `project_id, trace_id, start_time` | 30 days |
 | `exceptions` | One error | Every time | `project_id, fingerprint, time` | 30 days |
 | `logs` | One line that an app wrote to its log | Every time, also when its trace is not kept | `project_id, time` | 30 days |
-| `metric_points` | One value that a process reported for a metric | Every time | `project_id, metric, series, time` | 30 days |
+| `metric_points` | One value that a process reported for a metric | Every time | `project_id, metric, series, time` | 90 days |
 | `error_groups` | One group of errors, with the details of the first and the latest one | Materialized view of `exceptions` | `project_id, fingerprint` | 90 days after the latest one |
 | `request_stats_1m` | One minute of one route in one version | Materialized view of `requests` | `project_id, route_id, minute` | 90 days |
 | `service_versions` | One version of a service | Materialized view of `requests` | `project_id, service, environment, service_version` | Never deleted |
 | `usage_1d` | What one route of one service stored on one day, for each kind of data | Materialized views of `requests`, `spans`, `exceptions`, `logs` and `metric_points` | `project_id, day, kind, service, route_id, method, route` | Never deleted |
+
+Above the size limit, the oldest days go earlier. See [How long data is kept](../wiki/retention.md).
 
 `layers` is the time of everything under the request, including the services it calls. `service_layers` only counts work inside its own service. Time is in milliseconds everywhere, from the database to the screen.
 

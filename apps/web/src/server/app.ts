@@ -20,6 +20,7 @@ import { organizations } from './modules/organizations'
 import { projects } from './modules/projects'
 import { sampling } from './modules/sampling'
 import { shares } from './modules/shares'
+import { storage } from './modules/storage'
 import { telemetry } from './modules/telemetry'
 import { uptime } from './modules/uptime'
 import { usage } from './modules/usage'
@@ -64,6 +65,7 @@ export const createApp = (context: Context) =>
     .use(uptime(context))
     .use(alerts(context))
     .use(emailSettings(context))
+    .use(storage(context))
     .use(assistants(context))
 
 export type App = ReturnType<typeof createApp>

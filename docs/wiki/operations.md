@@ -14,6 +14,12 @@ The [README](../../README.md) is the guide for people who host Vitthas: install,
 
 [.env.example](../../.env.example) is the only list of settings. `bun run docs:check` fails when it differs from the variables in `docker-compose.yml`. Every release has a copy called `env.example`, because GitHub renames files that start with a dot.
 
+## Disk
+
+The person who installed Vitthas sees at **Server settings > Storage** what takes the space, how far back it goes and what is free, and chooses how many days and how many GB to keep. By default that is 30 days, and at most half of the disk. [How long data is kept](retention.md) has the rules and the size of a request.
+
+A disk that is completely full can also keep ClickHouse from deleting, because it writes a little for that. Free some space first, for example with `docker image prune`, then lower the limit.
+
 ## Update
 
 `migrate` upgrades the databases before any other service starts. Migrations only go forward. To install a specific version, download the file from its [release](https://github.com/khonlabs/vitthas-demo/releases). `docker compose images web` shows the version you run.
@@ -133,7 +139,7 @@ webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
 
 Answer with a 2xx status within 15 seconds. Otherwise the system sends it again with the same `webhook-id`, so remember the ids you have handled. `event` is `recovered` when the value is back to normal, and `test` is `true` when the request comes from the test button.
 
-An admin of an organization sets a monthly limit at **Organization settings > Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vitthas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project.
+An admin of an organization sets a monthly limit at **Organization settings > Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vitthas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project, or [fewer days](#disk).
 
 ## Backups
 

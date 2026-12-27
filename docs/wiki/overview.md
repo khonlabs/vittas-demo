@@ -35,6 +35,7 @@ The status of each part is in the [plan](plan.md).
 | Uptime check | A call that Vitthas makes to an address on a schedule, to see whether it is up. A health check comes from another machine and is only received. See [Uptime](uptime.md) |
 | Usage | What a project or a whole organization stores in a month: its spans, requests, jobs, logs, metrics and errors, and their size before compression. See [Usage](usage.md) |
 | Monthly limit | How much an organization wants to store in a month. Vitthas warns when it gets close, and never stops receiving data |
+| Storage | How long this installation keeps telemetry and how much disk that takes, after compression. See [How long data is kept](retention.md) |
 | AI assistant | An app such as Claude or ChatGPT that a person connected, so it can read Vitthas for them. Not the AI that explains issues inside Vitthas. See [AI assistants](assistants.md) |
 | Layer | A shared step that every framework maps to, such as `guard`, `handler` or `db` |
 | Native name | What a framework itself calls that step, such as `beforeHandle` |

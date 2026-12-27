@@ -37,7 +37,7 @@ const UPTIME_REFRESH_MS = 30_000
 /** The worker looks for new addresses every 5 seconds, and people wait for the first answer */
 const UPTIME_FIRST_MS = 2_000
 
-/** Same interval as the worker checks the monthly limit */
+/** Same interval as the worker checks the monthly limit. Storage grows just as slowly. */
 const USAGE_REFRESH_MS = 60_000
 
 /** AI takes from a few seconds to several minutes */
@@ -299,6 +299,8 @@ export const queries = {
     }),
 
   emailSettings: () => queryOptions({ queryKey: ['email-settings'], queryFn: api.emailSettings }),
+  storage: () =>
+    queryOptions({ queryKey: ['storage'], queryFn: api.storage, refetchInterval: USAGE_REFRESH_MS }),
   aiSetting: (organization: string) =>
     queryOptions({ queryKey: ['ai-setting', organization], queryFn: () => api.aiSetting(organization) }),
 

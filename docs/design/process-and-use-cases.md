@@ -82,8 +82,10 @@ flowchart LR
   UC27([UC27 Manage destinations])
   UC28([UC28 Turn off alert emails])
   UC29([UC29 Check whether an address is up])
+  UC30([UC30 Choose how long data is kept])
   Operator --> UC1
   Operator --> UC16
+  Operator --> UC30
   Owner --> UC18
   Admin --> UC2
   Admin --> UC3
@@ -148,6 +150,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC27 | Manage destinations | Admin of the organization | Webhooks and addresses that every rule and the monthly limit can use. A change counts for all of them |
 | UC28 | Turn off alert emails | Member of an organization | Messages to everyone no longer reach this person. The rest of the team still gets them |
 | UC29 | Check whether an address is up | Admin of the organization, and an address that the server of Vitthas can reach | It is called every 1, 5 or 15 minutes. The page shows how long it was up, and a rule can send a message when it is down |
+| UC30 | Choose how long data is kept | Operator | Telemetry that is older, or above the size limit, is deleted a day at a time. The page says how much that is before it is saved |
 
 ## Status of an issue
 

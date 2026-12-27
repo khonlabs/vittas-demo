@@ -17,10 +17,7 @@ await migratePostgres(postgres, join(PACKAGES, 'postgres/migrations'))
 await postgres.close()
 
 const clickhouse = connectClickHouse(clickHouseOptions(env))
-const applied = await migrateClickHouse(clickhouse.client, join(PACKAGES, 'clickhouse/migrations'), {
-  days: env.RETENTION_DAYS,
-  statsDays: env.STATS_RETENTION_DAYS,
-})
+const applied = await migrateClickHouse(clickhouse.client, join(PACKAGES, 'clickhouse/migrations'))
 await clickhouse.close()
 
 log.info('Databases are ready', { clickhouse: applied })

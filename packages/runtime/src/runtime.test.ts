@@ -6,8 +6,8 @@ import { readEnv } from './env'
 import { createSealer, ensureSecret, readSecret } from './secret'
 
 test('an empty value uses the default, and an invalid one names the variable', () => {
-  expect(readEnv({ RETENTION_DAYS: '' }).RETENTION_DAYS).toBe(30)
-  expect(() => readEnv({ RETENTION_DAYS: 'x' })).toThrow('RETENTION_DAYS')
+  expect(readEnv({ CLICKHOUSE_DB: '' }).CLICKHOUSE_DB).toBe('vitthas')
+  expect(() => readEnv({ PUBLIC_URL: 'x' })).toThrow('PUBLIC_URL')
 })
 
 test('the secret is generated once, and only the file owner can read it', async () => {

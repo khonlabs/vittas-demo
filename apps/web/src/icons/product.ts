@@ -206,6 +206,12 @@ export const UsageIcon = draw({
   solid: 'M1 10h4v5H1zM6 7h4v8H6zM11 4h4v11h-4z',
   tone: 'M1 1h4v8H1zM6 1h4v5H6zM11 1h4v2h-4z',
 })
+/** Drives on top of each other, the lowest one full. */
+export const StorageIcon = draw({
+  line: 'M1.75 1.75h12.5v3.5H1.75zM1.75 6.25h12.5v3.5H1.75z',
+  solid: 'M1 11h14v4H1z',
+  tone: 'M1.75 1.75h12.5v3.5H1.75zM1.75 6.25h12.5v3.5H1.75z',
+})
 export const EmailIcon = draw({
   line: 'M1.25 2.75h13.5v10.5H1.25zM1.5 3.25L8 8.75l6.5-5.5',
   tone: 'M1.25 2.75h13.5v10.5H1.25z',

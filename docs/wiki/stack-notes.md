@@ -212,6 +212,11 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A materialized view with `byteSize(*)` counts a new column right away, but no column of its table can be dropped while the view exists (`ALTER_OF_COLUMN_IS_FORBIDDEN`). Drop the view, then the column, and create the view again in one migration
 - `intDiv` rounds negative values toward zero, so data from before the range lands in the first bucket. Use `slotOf` in `queries/window.ts`
 - `quantileTDigestResample` returns `null` for periods without data when read as JSON, which gives the trend of every route in one query
+- A changed TTL does not reach data that is already stored, unless `materialize_ttl_after_modify` rewrites every part. Each part keeps the date it got when it was written. We drop partitions ourselves, see [ADR 0039](decisions/0039-the-worker-deletes-old-days.md)
+- `ALTER TABLE ... REMOVE TTL` fails on a table without a TTL, so `0009_retention_by_worker.sql` sets one first
+- It refuses to drop a partition above 50 GB, unless the statement has `max_partition_size_to_drop: 0`
+- Dropped data stays on the disk for 8 more minutes (`old_parts_lifetime`), but `active` in `system.parts` is off at once. Count only active parts, or the size limit deletes too much
+- `system.query_log` gets two rows for every query. The worker alone fills 70 MB a day with them, so `log_queries_min_query_duration_ms` in our client leaves out queries under a second
 - The `configs` section of `docker-compose.yml` lowers the memory use of ClickHouse and turns off its system logs, to fit a small machine
 - Compose does not recreate a container when only the `content` of a config changes. The ClickHouse config is therefore also a label of the service, because a changed label does recreate it
 - With both `build` and `image`, Compose pulls the image before it thinks of building. `docker-compose.override.yml` sets `pull_policy: build`, so a clone always runs its own code
