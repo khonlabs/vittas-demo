@@ -1,9 +1,9 @@
 import { join } from 'node:path'
 import { connectClickHouse } from '@vitthas/clickhouse'
-import { migrateClickHouse } from '@vitthas/clickhouse/migrate'
+import { applyRetention, migrateClickHouse } from '@vitthas/clickhouse/migrate'
 import { connectPostgres } from '@vitthas/postgres'
 import { migratePostgres } from '@vitthas/postgres/migrate'
-import { clickHouseOptions, createLogger, ensureSecret, readEnv } from '@vitthas/runtime'
+import { clickHouseOptions, createLogger, ensureSecret, readEnv, retentionOf } from '@vitthas/runtime'
 
 /** The same place in the repository and in the Docker image */
 const PACKAGES = join(import.meta.dir, '../../../packages')
@@ -17,10 +17,8 @@ await migratePostgres(postgres, join(PACKAGES, 'postgres/migrations'))
 await postgres.close()
 
 const clickhouse = connectClickHouse(clickHouseOptions(env))
-const applied = await migrateClickHouse(clickhouse.client, join(PACKAGES, 'clickhouse/migrations'), {
-  days: env.RETENTION_DAYS,
-  statsDays: env.STATS_RETENTION_DAYS,
-})
+const applied = await migrateClickHouse(clickhouse.client, join(PACKAGES, 'clickhouse/migrations'))
+await applyRetention(clickhouse.client, retentionOf(env))
 await clickhouse.close()
 
 log.info('Databases are ready', { clickhouse: applied })

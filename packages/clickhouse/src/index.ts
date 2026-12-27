@@ -11,6 +11,7 @@ export {
 export * from './error-groups'
 export * from './expressions'
 export * from './health-checks'
+export * from './move-telemetry'
 export * from './remove-telemetry'
 export * from './rows'
 export type * from './schema.generated'

@@ -7,18 +7,20 @@ import type {
   SpansRecord,
 } from './schema.generated'
 
+/** A row as it is written. ClickHouse works out the other columns itself. */
+type Written<Row> = Omit<Row, 'imported_at' | 'series'>
+
 /** What one assembled trace becomes */
 export type TraceRows = {
-  requests: RequestsRecord[]
-  spans: SpansRecord[]
-  exceptions: ExceptionsRecord[]
+  requests: Written<RequestsRecord>[]
+  spans: Written<SpansRecord>[]
+  exceptions: Written<ExceptionsRecord>[]
 }
 
 /** Every table that received data goes into */
 export type TelemetryRows = TraceRows & {
-  logs: LogsRecord[]
-  /** ClickHouse works out `series` itself */
-  metric_points: Omit<Metric_pointsRecord, 'series'>[]
+  logs: Written<LogsRecord>[]
+  metric_points: Written<Metric_pointsRecord>[]
 }
 
 const isoMillis = (ms: number) => new Date(ms).toISOString()

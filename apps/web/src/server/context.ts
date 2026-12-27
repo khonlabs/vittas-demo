@@ -1,4 +1,5 @@
-import { type ClickHouse, connectClickHouse } from '@vitthas/clickhouse'
+import { type ClickHouse, type ClickHouseOptions, connectClickHouse } from '@vitthas/clickhouse'
+import type { Retention } from '@vitthas/clickhouse/migrate'
 import { connectPostgres, createSettings, type Database, type Settings } from '@vitthas/postgres'
 import {
   clickHouseOptions,
@@ -8,6 +9,7 @@ import {
   parseEnv,
   readEnv,
   readSecret,
+  retentionOf,
 } from '@vitthas/runtime'
 import { z } from 'zod'
 import { type Auth, createAuth } from './auth'
@@ -20,6 +22,10 @@ export type Context = {
   auth: Auth
   settings: Settings
   log: Logger
+  /** An import makes databases of its own on the same servers */
+  addresses: { postgres: string; clickhouse: ClickHouseOptions }
+  /** How long telemetry is kept */
+  retention: Retention
   /** The address of the web app behind a reverse proxy. */
   publicUrl?: string
   /** Where AI assistants connect. Missing when this system has no address that OAuth can use. */
@@ -50,10 +56,13 @@ export async function connectContext(): Promise<Context> {
   const publicUrl = env.PUBLIC_URL
   const mcpUrl = mcpAddress({ publicUrl, port: WEB_PORT })
   const secret = await readSecret(env)
-  const postgres = connectPostgres(env.DATABASE_URL)
+  const addresses = { postgres: env.DATABASE_URL, clickhouse: clickHouseOptions(env) }
+  const postgres = connectPostgres(addresses.postgres)
   return {
     postgres,
-    clickhouse: connectClickHouse(clickHouseOptions(env)),
+    clickhouse: connectClickHouse(addresses.clickhouse),
+    addresses,
+    retention: retentionOf(env),
     auth: createAuth(postgres, { secret, publicUrl, mcpUrl }),
     settings: createSettings(postgres, await createSealer(secret)),
     log: createLogger('web'),

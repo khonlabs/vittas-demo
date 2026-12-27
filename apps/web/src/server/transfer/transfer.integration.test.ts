@@ -1,0 +1,178 @@
+import { expect, setDefaultTimeout, test } from 'bun:test'
+import { cp, mkdtemp, readdir } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { EmailSetting } from '@vitthas/contracts'
+import { createApiKey, hashToken, schema } from '@vitthas/postgres'
+import { type Entry, openArchive, sealArchive } from './archive'
+import {
+  createInstallation,
+  createUsedInstallation,
+  DAY,
+  download,
+  EMAIL,
+  open,
+  OWNER,
+  PASSWORD,
+  telemetryRows,
+  upload,
+} from './test-installation'
+
+/* Files and installations that are not as simple as a new installation with a file of the same version. */
+
+setDefaultTimeout(60_000)
+
+const PACKAGES = join(import.meta.dir, '../../../../../packages')
+const FIXTURES = join(import.meta.dir, 'fixtures')
+const DAMAGED = { detail: expect.stringContaining('missing or was changed') }
+
+async function seal(entries: Entry[]) {
+  const file = await sealArchive(
+    PASSWORD,
+    (async function* () {
+      yield* entries
+    })(),
+  )
+  return new Response(file).bytes()
+}
+
+test('an installation that is in use keeps what it has and gets the rest', async () => {
+  await using old = await createUsedInstallation(Date.now() - DAY)
+  const [friend] = await old.db.postgres
+    .insert(schema.user)
+    .values({ name: 'Mali', email: 'mali@example.com', isOperator: true })
+    .returning()
+  const [stranger] = await old.db.postgres
+    .insert(schema.user)
+    .values({ name: 'Left', email: 'left@example.com' })
+    .returning()
+  await old.db.postgres
+    .insert(schema.organizationMember)
+    .values({ organizationId: old.organizationId, userId: friend!.id, role: 'member' })
+
+  await using used = await createInstallation()
+  const mine = used.as(
+    await used.setUp({ ...OWNER, name: 'Tak here', password: 'the password used here' }, 'New'),
+  )
+  const [own] = (await mine.organizations.get()).data!
+  await mine.organizations({ organization: own!.id }).projects.post({ name: 'Shop' })
+  await used.context.settings.save(EmailSetting, { ...EMAIL, apiKey: 're_here' })
+
+  const { file } = await download(old.as(old.cookie))
+  expect(await upload(mine, file)).toMatchObject({ state: 'done' })
+
+  const users = await used.db.postgres.select().from(schema.user).orderBy(schema.user.email)
+  expect(users.map(({ email, name, isOperator }) => ({ email, name, isOperator }))).toEqual([
+    { email: 'mali@example.com', name: 'Mali', isOperator: false },
+    { email: 'tak@example.com', name: 'Tak here', isOperator: true },
+  ])
+  expect(users.map(({ id }) => id)).not.toContain(stranger!.id)
+  expect(await used.signIn(OWNER)).toBe('')
+  expect((await mine.projects.get()).data!.map(({ slug }) => slug).toSorted()).toEqual(['shop', 'shop-2'])
+  expect(
+    (await mine.organizations.get()).data!.map(({ name, role }) => `${name}: ${role}`).toSorted(),
+  ).toEqual(['Backend: owner', 'New: owner'])
+  const [rule] = await used.db.postgres.select().from(schema.alertRule)
+  expect(rule!.createdBy).toBe(users.find(({ email }) => email === OWNER.email)!.id)
+  expect(await used.context.settings.read(EmailSetting)).toMatchObject({ apiKey: 're_here' })
+})
+
+test('without telemetry, the file has the rest and apps can go on sending with their API key', async () => {
+  await using old = await createUsedInstallation(Date.now())
+  const { secret } = await createApiKey(old.db.postgres, { projectId: old.projectId, name: 'App' })
+  const { file } = await download(old.as(old.cookie), { telemetry: false })
+  await using fresh = await createInstallation()
+  expect(await upload(fresh.as(), file)).toMatchObject({ state: 'done' })
+  const keys = await fresh.db.postgres.select().from(schema.apiKey)
+  expect(keys.map(({ keyHash }) => keyHash)).toContain(hashToken(secret))
+  expect(await telemetryRows(fresh, 'requests')).toBeEmpty()
+})
+
+test('a file from an older version is brought up to date by the migrations that came after it', async () => {
+  const older = await mkdtemp(join(tmpdir(), 'vitthas-older-'))
+  const without = ['20261226234537_share_link', '0007_request_sizes.sql']
+  for (const store of ['postgres', 'clickhouse'])
+    await cp(join(PACKAGES, store, 'migrations'), join(older, store), {
+      recursive: true,
+      filter: (source) => !without.some((name) => source.endsWith(name)),
+    })
+  await using old = await createUsedInstallation(Date.now(), {
+    migrations: { postgres: join(older, 'postgres'), clickhouse: join(older, 'clickhouse') },
+  })
+  const { file } = await download(old.as(old.cookie))
+  await using fresh = await createInstallation()
+  expect(await upload(fresh.as(), file)).toMatchObject({ state: 'done' })
+  expect(await fresh.db.postgres.$count(schema.shareLink)).toBe(0)
+  expect((await telemetryRows(fresh, 'requests'))[0]).toMatchObject({ request_bytes: null })
+})
+
+test('a file that is damaged anywhere changes nothing', async () => {
+  await using old = await createUsedInstallation(Date.now())
+  const { file } = await download(old.as(old.cookie))
+  await using fresh = await createInstallation()
+  expect((await open(fresh.as(), file.subarray(0, -1000))).error?.value).toMatchObject(DAMAGED)
+
+  // Large enough that its end is not in the part that is read before the import
+  const messages = crypto.getRandomValues(new Uint8Array(3 * 1024 * 1024)).toBase64()
+  const log = { project_id: old.projectId, time: '2026-01-01 00:00:00', level: 'info', message: messages }
+  const large = await seal([
+    ...(await Array.fromAsync(await openArchive(PASSWORD, new Blob([file.slice()]).stream()))),
+    {
+      name: `clickhouse/${old.projectId}/logs/00002.jsonl.zst`,
+      bytes: await Bun.zstdCompress(JSON.stringify(log)),
+    },
+  ])
+  expect(await upload(fresh.as(), large.subarray(0, -1000))).toEqual({ state: 'failed', ...DAMAGED })
+  expect((await fresh.as().session.get()).data!.needsSetup).toBe(true)
+  expect(await telemetryRows(fresh, 'requests')).toBeEmpty()
+
+  expect(await upload(fresh.as(), large)).toMatchObject({ state: 'done' })
+  expect(await telemetryRows(fresh, 'logs')).toHaveLength(4)
+})
+
+test('an import that is canceled or left behind makes room for the next one', async () => {
+  await using old = await createUsedInstallation(Date.now())
+  const { file } = await download(old.as(old.cookie))
+  await using fresh = await createInstallation()
+  const start = async () => {
+    const { data } = await open(fresh.as(), file)
+    const running = fresh.as().imports({ import: data!.id })
+    await running.parts({ part: 0 }).put({ bytes: new File([file.slice(0, 1000)], 'part') })
+    return () => running.get()
+  }
+  const first = await start()
+  const second = await start()
+  expect((await first()).status).toBe(410)
+  expect((await second()).data).toEqual({ state: 'receiving' })
+  expect(await upload(fresh.as(), file)).toMatchObject({ state: 'done' })
+})
+
+test('a file from a newer version is refused with what to do about it', async () => {
+  const manifest = {
+    format: 1,
+    createdAt: Date.now(),
+    migrations: { postgres: ['20990101000000_future'], clickhouse: [] },
+    secret: '',
+    contents: { organizations: [], accounts: 0, telemetry: null },
+  }
+  const file = await seal([
+    { name: 'manifest.json', bytes: new TextEncoder().encode(JSON.stringify(manifest)) },
+  ])
+  await using fresh = await createInstallation()
+  const { error } = await open(fresh.as(), file)
+  expect(error?.value).toMatchObject({ detail: expect.stringContaining('newer version') })
+  const { error: other } = await open(fresh.as(), new TextEncoder().encode('PK zip file'))
+  expect(other?.value).toMatchObject({ detail: expect.stringContaining('not an export') })
+})
+
+test.skipIf(
+  !(await Bun.file(FIXTURES)
+    .stat()
+    .catch(() => null)),
+)('every kept file can still be imported', async () => {
+  for (const name of await readdir(FIXTURES)) {
+    const file = await Bun.file(join(FIXTURES, name)).bytes()
+    await using fresh = await createInstallation()
+    expect(await upload(fresh.as(), file)).toEqual({ state: 'done', lostSettings: 0 })
+  }
+})

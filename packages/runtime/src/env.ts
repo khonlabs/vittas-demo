@@ -42,3 +42,5 @@ export const clickHouseOptions = (env: Env) => ({
   password: env.CLICKHOUSE_PASSWORD,
   database: env.CLICKHOUSE_DB,
 })
+
+export const retentionOf = (env: Env) => ({ days: env.RETENTION_DAYS, statsDays: env.STATS_RETENTION_DAYS })
