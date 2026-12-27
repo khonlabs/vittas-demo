@@ -26,7 +26,7 @@ final class Receiver
         $port = Process::freePort();
         $this->address = "http://127.0.0.1:{$port}";
         $this->process = new Process(
-            [PHP_BINARY, '-S', "127.0.0.1:{$port}", __DIR__.'/receiver.php'],
+            [PHP_BINARY, '-S', "127.0.0.1:{$port}", __DIR__.'/server.php'],
             ['RECEIVED' => $this->folder, 'PHP_CLI_SERVER_WORKERS' => '4'],
         );
         $this->process->waitForPort($port);
