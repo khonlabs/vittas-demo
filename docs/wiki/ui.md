@@ -23,6 +23,7 @@ Two rows on top and one column below them. There is no sidebar, so the page has 
 
 - The first row says where you are: the project menu, search, the view and the account. The second row has the pages, and the filters of the one that is open. It stays in place while the page scrolls
 - Every page belongs to one [area](#areas), and the header and the menu only show that one
+- The document is what scrolls, and `html` always keeps room for the scroll bar (`scrollbar-gutter`), so nothing moves sideways between a short page and a long one
 - `components/shell/nav.ts` has the menu. A page belongs in it when people look for it by name. A page about one thing, such as a route or an error, marks its list in the menu with `also`, and its `BackLink` leads there
 - A route's `staticData` tells the shell what it needs: `scope` for the filters, `worksWithoutData` for pages of a project that open before its first trace, and `area` for pages that are not about one project
 - `components/shell/range-picker.tsx` is the one place to choose the time, for every page with `scope`. See [Time range](#time-range)
