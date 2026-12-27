@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
+import type { RequestFilter } from '@vitthas/contracts'
 import { schema } from '@vitthas/postgres'
 import { createLogger } from '@vitthas/runtime'
 import {
@@ -200,6 +201,35 @@ describe('route', () => {
     expect(detail.data?.failed.map((trace) => trace.ts)).toEqual(
       [5, 60, 90].map((minutesAgo) => NOW - minutesAgo * MINUTE - 100),
     )
+  })
+
+  test('a route that only other services call is told apart, unless its service is selected', async () => {
+    const internalIn = async (query: { service?: string }) => {
+      const { data } = await shop().routes.get({ query: { range: '6h', ...query } })
+      return data!.filter((route) => route.internal).map((route) => route.service)
+    }
+    expect(await internalIn({})).toEqual(['orders'])
+    expect(await internalIn({ service: 'orders' })).toEqual([])
+  })
+
+  test('a filter changes the numbers, the chart and the routes in the same way', async () => {
+    const countsOf = async (filter: RequestFilter) => {
+      const query = { range: '6h' as const, ...filter }
+      const [traffic, routes] = await Promise.all([
+        shop().traffic.get({ query }),
+        shop().routes.get({ query }),
+      ])
+      const charted = traffic.data!.buckets.flatMap(({ answers }) => Object.values(answers))
+      return {
+        total: traffic.data!.stats.count,
+        charted: charted.reduce((sum, n) => sum + n, 0),
+        gateway: routes.data!.find((route) => route.service === 'gateway')?.count ?? 0,
+      }
+    }
+    expect(await countsOf({})).toEqual({ total: 4, charted: 4, gateway: 4 })
+    expect(await countsOf({ status: 'error' })).toEqual({ total: 3, charted: 3, gateway: 3 })
+    expect(await countsOf({ q: '/orders' })).toEqual({ total: 4, charted: 4, gateway: 4 })
+    expect(await countsOf({ q: '/nothing' })).toEqual({ total: 0, charted: 0, gateway: 0 })
   })
 
   test('a route that went quiet still opens, and one that never existed gives a 404', async () => {

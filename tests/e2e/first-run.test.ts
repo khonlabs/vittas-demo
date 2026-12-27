@@ -130,11 +130,11 @@ async function callWhenReady({ port }: UserApp, path: string) {
   throw new Error('The test app did not start')
 }
 
-/** The receiver waits for a trace to complete before writing it, so the requests page stays empty for a few seconds */
-async function openLatestTrace({ name }: UserApp, status = 'all') {
+/** The receiver waits for a trace to complete before writing it, so the list of requests stays empty for a few seconds */
+async function openLatestTrace({ name }: UserApp, filter = '') {
   const link = page.getByRole('link', { name: '/orders/:id' }).first()
   for (const deadline = Date.now() + 20_000; Date.now() < deadline;) {
-    await page.goto(`${WEB}/requests?service=${name}&status=${status}`)
+    await page.goto(`${WEB}/traffic?list=requests&service=${name}${filter}`)
     const found = await link.waitFor({ timeout: 2_000 }).then(
       () => true,
       () => false,
@@ -194,14 +194,14 @@ test('an Elysia app that follows the page sends a trace, the page leads to it, a
   const steps = await page.getByRole('tree').innerText()
   expect(steps).toContain('requireUser')
   expect(steps).toContain('handler')
-  await page.getByRole('button', { name: `Shop ${ORGANIZATION}` }).click()
+  await page.getByRole('button', { name: `${ORGANIZATION} / Shop` }).click()
   await page.getByRole('menuitemradio', { name: 'Shop Elysia' }).waitFor()
   await page.keyboard.press('Escape')
 })
 
 test('a failed request shows the error and the line of code', async () => {
   expect((await callWhenReady(ELYSIA, '/orders/0')).status).toBe(500)
-  await openLatestTrace(ELYSIA, 'error')
+  await openLatestTrace(ELYSIA, '&status=error')
   await page.getByRole('heading', { name: 'TypeError' }).waitFor()
   expect(await page.getByRole('complementary').innerText()).toContain('src/index.ts')
 })
@@ -254,7 +254,7 @@ test('a rule made from a template only needs a destination, and alerts a real on
 test.each(OTHERS)(
   'a %s app connects from the connect page and shows its own steps',
   async (_, app, steps) => {
-    await page.goto(`${WEB}/connect`)
+    await page.goto(`${WEB}/settings/connect`)
     await page.waitForLoadState('networkidle')
     await followGuide(app)
     expect((await callWhenReady(app, '/orders/1')).status).toBe(200)
@@ -278,7 +278,7 @@ test('AI on the same machine explains an error, every claim opens its evidence, 
   await page.getByRole('button', { name: 'Test and save' }).click()
   await page.getByText('Connected', { exact: true }).waitFor()
 
-  await page.goto(`${WEB}/errors`)
+  await page.goto(`${WEB}/issues`)
   await page.waitForLoadState('networkidle')
   await page.getByRole('link', { name: 'TypeError' }).click()
   await page.getByRole('button', { name: 'Explain this issue' }).click()
@@ -290,8 +290,30 @@ test('AI on the same machine explains an error, every claim opens its evidence, 
   await page.keyboard.press('Escape')
 })
 
+test('a public link shows one error to someone without an account, until it is deleted', async () => {
+  await page.goto(`${WEB}/issues`)
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('link', { name: 'TypeError' }).click()
+  await page.getByRole('button', { name: 'Share' }).click()
+  await page.getByRole('menuitem', { name: 'Create a public link' }).click()
+  const dialog = page.getByRole('dialog')
+  await dialog.getByRole('button', { name: 'Create public link' }).click()
+  const link = await dialog.getByRole('status').getByRole('code').innerText()
+
+  await friend.goto(link)
+  await friend.getByRole('heading', { name: 'TypeError', level: 1 }).waitFor()
+  await friend.getByText('src/index.ts').first().waitFor()
+  expect(await friend.getByRole('navigation').count()).toBe(0)
+
+  await dialog.getByRole('link', { name: 'Public links' }).click()
+  await page.getByRole('button', { name: 'Delete the link to TypeError' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete link' }).click()
+  await page.getByText('No page of this project is public').waitFor()
+  expect((await friend.goto(link))?.status()).toBe(404)
+})
+
 test('a resolved error reopens on its own when it happens again', async () => {
-  await page.goto(`${WEB}/errors`)
+  await page.goto(`${WEB}/issues`)
   await page.waitForLoadState('networkidle')
   await page.getByRole('link', { name: 'TypeError' }).click()
   await page.getByRole('button', { name: 'Resolve', exact: true }).click()
@@ -300,9 +322,9 @@ test('a resolved error reopens on its own when it happens again', async () => {
   await callWhenReady(ELYSIA, '/orders/0')
   // Wait for the trace to complete and for one more worker run
   await Bun.sleep(25_000)
-  await page.goto(`${WEB}/errors`)
+  await page.goto(`${WEB}/issues`)
   await page.getByText('Came back').waitFor()
-  await page.getByText('2 times').waitFor()
+  await page.getByText('2 times').filter({ visible: true }).waitFor()
 })
 
 test('adding an email gives a link, and a friend opens it, creates an account and sees the projects', async () => {
@@ -322,7 +344,7 @@ test('adding an email gives a link, and a friend opens it, creates an account an
   await friend.getByLabel('Name', { exact: true }).fill(FRIEND.name)
   await friend.getByLabel('Password').fill(FRIEND.password)
   await friend.getByRole('button', { name: 'Create account and join' }).click()
-  await friend.getByRole('button', { name: `Shop ${ORGANIZATION}` }).waitFor()
+  await friend.getByRole('button', { name: `${ORGANIZATION} / Shop` }).waitFor()
 })
 
 test('an AI assistant can read the projects after the friend signs in and allows it', async () => {
@@ -411,15 +433,16 @@ test('a new organization can try the sample data, outsiders cannot see it, and i
   await friend.getByLabel('Organization name').fill('Mali Studio')
   await friend.getByRole('button', { name: 'Create organization' }).click()
   await friend.getByRole('button', { name: 'Try the sample data' }).click()
-  const banner = friend.getByRole('complementary', { name: 'Sample data' })
-  await banner.waitFor({ timeout: 60_000 })
+  const sampleData = friend.getByRole('button', { name: 'Sample data', exact: true })
+  await sampleData.waitFor({ timeout: 60_000 })
   await friend.getByRole('link', { name: 'POST /orders failures rose' }).click()
   await friend.getByRole('link', { name: 'Open example trace' }).first().waitFor()
 
   const sample = new URL(friend.url()).searchParams.get('project')
   expect((await page.request.get(`${WEB}/api/projects/${sample}/overview?range=6h`)).status()).toBe(404)
 
-  await banner.getByRole('button', { name: 'Delete' }).click()
+  await sampleData.click()
+  await friend.getByRole('button', { name: 'Delete', exact: true }).click()
   await friend.getByRole('button', { name: 'Delete sample data' }).click()
   await friend.getByRole('heading', { name: 'Mali Studio has no projects yet' }).waitFor()
 }, 90_000)
@@ -432,12 +455,12 @@ test('a forgotten password can be reset with a command on the server', async () 
   await friend.waitForLoadState('networkidle')
   await friend.getByLabel('New password').fill('brand-new-password')
   await friend.getByRole('button', { name: 'Save and sign in' }).click()
-  await friend.getByRole('button', { name: `Shop ${ORGANIZATION}` }).waitFor()
+  await friend.getByRole('button', { name: `${ORGANIZATION} / Shop` }).waitFor()
 })
 
 test('after stopping and starting everything, the data is still there and nobody has to sign in again', async () => {
   await compose('down')
   await start()
-  await page.goto(`${WEB}/requests`)
+  await page.goto(`${WEB}/traffic?list=requests`)
   await page.getByText('6 requests').waitFor()
 })
