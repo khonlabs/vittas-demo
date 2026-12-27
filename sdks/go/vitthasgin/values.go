@@ -67,7 +67,7 @@ func (b bodyBinding) BindBody(body []byte, target any) error {
 
 type uriBinding struct{ binding.BindingUri }
 
-//nolint:revive // The interface of Gin has this name
+//nolint:revive,staticcheck // The interface of Gin has this name
 func (b uriBinding) BindUri(values map[string][]string, target any) error {
 	return core.Measure(context.Background(), core.Binding(target, "params", "ShouldBindUri"), func() error {
 		return b.BindingUri.BindUri(values, target)

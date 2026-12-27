@@ -91,6 +91,13 @@ func (f *Function) read(full string) {
 		parts[index] = strings.TrimLeft(strings.TrimSuffix(part, ")"), "(*")
 	}
 	own := parts[len(parts)-1]
+	// Echo makes the middleware `CORS` with `middleware.CORSConfig.ToMiddleware`
+	if own == "ToMiddleware" && len(parts) > 2 {
+		own = strings.TrimSuffix(parts[len(parts)-2], "Config")
+		if own == "" {
+			own = parts[0]
+		}
+	}
 	switch {
 	case isClosure && isSetup(own):
 	case isClosure:
