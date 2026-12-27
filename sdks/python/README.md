@@ -49,12 +49,15 @@ Python has no container that makes your services, so mark the ones that you want
 ```python
 from vitthas import trace
 
-@trace
-class OrderService:          # every public method
-    def create(self, order): ...
 
 @trace
-def price_of(order): ...     # one function
+class OrderService:  # every public method
+    def create(self, order): ...
+
+
+@trace
+def price_of(order): ...  # one function
+
 
 with trace("render the invoice"):
     ...
@@ -104,10 +107,12 @@ Anything else that runs on its own, such as a schedule, a management command or 
 ```python
 from vitthas import headers, job
 
+
 @job("nightly report")
 def send_report(): ...
 
-queue.send(body, headers=headers())           # where you send a message
+
+queue.send(body, headers=headers())  # where you send a message
 
 with job("receipts", headers=message.headers):  # where you handle it
     ...
