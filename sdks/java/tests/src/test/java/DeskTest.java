@@ -1,10 +1,12 @@
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import desk.DeskApp;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.util.ClassUtils;
 import testkit.Apps;
 import testkit.Client;
 import testkit.Client.Answer;
@@ -73,6 +75,15 @@ class DeskTest {
   }
 
   @Test
+  void showsWhatTomcatSaysAboutAnException() {
+    // Jetty only does so after it has said that the request ended
+    assumeTrue(ClassUtils.isPresent("org.apache.catalina.startup.Tomcat", null));
+    Log line = logOf(desk.get("/loud"));
+    assertThat(line.severity()).isIn("error", "warn");
+    assertThat(line.attributes()).containsEntry("exception.message", "The desk is on fire");
+  }
+
+  @Test
   void countsAnErrorThatTheAppCaughtOnlyWhenTheAnswerFailed() {
     Trace failed = desk.get("/caught?status=503").trace();
     assertThat(failed.exceptions()).containsExactly("TicketController.caught: The drawer is stuck");
@@ -135,8 +146,7 @@ class DeskTest {
 
   @Test
   void saysWhichAppAndProcessTheDataIsFrom() {
-    desk.get("/invoice").trace();
-    assertThat(Collector.SHARED.resource)
+    assertThat(desk.get("/invoice").trace().entry().app())
         .containsEntry("service.name", "shop")
         .containsEntry("service.version", "1.2.3")
         .containsEntry("fw.name", "spring")

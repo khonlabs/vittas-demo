@@ -27,7 +27,9 @@ public final class Program implements AutoCloseable {
       Pattern.compile(
           "test-classes|vitthas-spring-boot-starter"
               + "|(logback|jackson|micrometer|opentelemetry|tomcat|jetty)-.+"
-              + "|slf4j-api|snakeyaml|jspecify|commons-logging|jakarta\\.(annotation|servlet)-api"
+              + "|slf4j-api|snakeyaml|jspecify|commons-logging"
+              // Jetty does not start without the last one when its WebSockets are there
+              + "|jakarta\\.(annotation|servlet|websocket(-client)?)-api"
               + "|spring-(core|jcl|beans|context|expression|aop|web|webmvc)"
               + "|spring-boot(-(autoconfigure|jackson|http-converter|servlet|webmvc|web-server|tomcat"
               + "|jetty))?");

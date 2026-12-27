@@ -1,5 +1,6 @@
 package shop;
 
+import io.github.khonlabs.vitthas.Vitthas;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -12,6 +13,9 @@ import org.springframework.web.reactive.function.client.WebClient;
 
 @Service
 class Warehouse {
+
+  /** Spring does not know this one. */
+  private static final HttpClient OWN = Vitthas.trace(HttpClient.newHttpClient());
 
   private final ApplicationContext app;
   private final RestClient made;
@@ -43,7 +47,8 @@ class Warehouse {
       case "bean" -> bean.get().uri(address).retrieve().body(String.class);
       case "template" -> template.getForObject(address, String.class);
       case "reactive" -> reactive.get().uri(address).retrieve().bodyToMono(String.class).block();
-      case "java" -> java(address);
+      case "java" -> ask(java, address);
+      case "own" -> ask(OWN, address);
       case "async" ->
           java.sendAsync(
                   HttpRequest.newBuilder(URI.create(address)).build(), BodyHandlers.ofString())
@@ -53,9 +58,10 @@ class Warehouse {
     };
   }
 
-  private String java(String address) {
+  private static String ask(HttpClient client, String address) {
     try {
-      return java.send(HttpRequest.newBuilder(URI.create(address)).build(), BodyHandlers.ofString())
+      return client
+          .send(HttpRequest.newBuilder(URI.create(address)).build(), BodyHandlers.ofString())
           .body();
     } catch (Exception thrown) {
       throw new IllegalStateException(thrown);

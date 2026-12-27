@@ -11,6 +11,16 @@
   <artifactId>vitthas-spring-boot-starter</artifactId>
   <name>Vitthas for Spring Boot</name>
   <description>Sends traces, logs and metrics of a Spring Boot app to Vitthas</description>
+  <url>https://github.com/khonlabs/vitthas-demo</url>
+  <licenses>
+    <license>
+      <name>MIT</name>
+      <url>https://opensource.org/license/mit</url>
+    </license>
+  </licenses>
+  <scm>
+    <url>https://github.com/khonlabs/vitthas-demo</url>
+  </scm>
 
   <dependencyManagement>
     <dependencies>
@@ -142,16 +152,61 @@
   </dependencies>
 
   <build>
+    <resources>
+      <resource>
+        <directory>src/main/resources</directory>
+      </resource>
+      <resource>
+        <directory>../../..</directory>
+        <includes>
+          <include>LICENSE</include>
+        </includes>
+        <targetPath>META-INF</targetPath>
+      </resource>
+    </resources>
     <plugins>
       <plugin>
         <artifactId>maven-jar-plugin</artifactId>
         <configuration>
           <archive>
+            <!-- It names a parent that apps cannot get -->
+            <addMavenDescriptor>false</addMavenDescriptor>
             <manifest>
               <addDefaultImplementationEntries>true</addDefaultImplementationEntries>
             </manifest>
           </archive>
         </configuration>
+      </plugin>
+      <plugin>
+        <artifactId>maven-source-plugin</artifactId>
+        <version>3.5.0</version>
+        <executions>
+          <execution>
+            <goals>
+              <goal>jar-no-fork</goal>
+            </goals>
+          </execution>
+        </executions>
+      </plugin>
+      <!-- Apps get a POM with only what they need, so its parent does not have to be published -->
+      <plugin>
+        <groupId>org.codehaus.mojo</groupId>
+        <artifactId>flatten-maven-plugin</artifactId>
+        <version>1.10.1</version>
+        <configuration>
+          <flattenMode>oss</flattenMode>
+          <outputDirectory>${project.build.directory}</outputDirectory>
+          <flattenedPomFilename>published-pom.xml</flattenedPomFilename>
+          <updatePomFile>false</updatePomFile>
+        </configuration>
+        <executions>
+          <execution>
+            <phase>process-resources</phase>
+            <goals>
+              <goal>flatten</goal>
+            </goals>
+          </execution>
+        </executions>
       </plugin>
     </plugins>
   </build>

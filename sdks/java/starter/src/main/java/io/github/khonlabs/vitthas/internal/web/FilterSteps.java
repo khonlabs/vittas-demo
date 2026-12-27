@@ -35,7 +35,8 @@ final class FilterSteps implements ServletContextInitializer, Ordered {
   private static final Pattern TRIVIAL =
       Pattern.compile(
           "(?:Ordered)?(?:CharacterEncoding|FormContent|HiddenHttpMethod|RequestContext)Filter"
-              + "|WsFilter|ServerHttpObservationFilter|WebMvcTelemetryProducingFilter");
+              + "|WsFilter|ServerHttpObservationFilter|WebMvcTelemetryProducingFilter"
+              + "|OpenTelemetryHandlerMappingFilter");
 
   private final WebNames names;
   private final Routes routes;

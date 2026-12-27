@@ -38,7 +38,13 @@ class SameAnswersTest {
             "/download",
             "/half",
             "/view",
-            "/forward")) {
+            "/forward",
+            "/purchases/nobody@example.com",
+            "/stock/bean/7",
+            "/stock/template/7",
+            "/stock/reactive/7",
+            "/stock/java/7",
+            "/stock/closed/7")) {
       ask(answers, shop, "GET", path, "");
       ask(answers, shop, "HEAD", path, "");
       ask(answers, shop, "OPTIONS", path, "");
@@ -52,6 +58,7 @@ class SameAnswersTest {
     ask(answers, shop, "PUT", "/orders/7", ORDER, "X-Version", "2");
     ask(answers, shop, "PUT", "/orders/7", ORDER);
     ask(answers, shop, "DELETE", "/orders/7", "");
+    ask(answers, shop, "POST", "/purchases?email=nobody@example.com&amount=0", "");
     return answers;
   }
 
@@ -67,11 +74,11 @@ class SameAnswersTest {
         describe(shop.send(method, path, body, headers)));
   }
 
-  /** Everything but the time. */
+  /** Everything but the time and the port. */
   private static String describe(Client.Answer answer) {
     Map<String, List<String>> headers = new TreeMap<>(answer.headers());
     headers.remove("date");
-    String body = answer.body().replaceAll("\"timestamp\":\"[^\"]*\"", "");
+    String body = answer.body().replaceAll("\"timestamp\":\"[^\"]*\"|(?<=localhost):\\d+", "");
     return answer.status() + " " + headers + " " + body;
   }
 

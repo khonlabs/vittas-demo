@@ -17,10 +17,12 @@ import java.net.InetSocketAddress;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 
@@ -33,9 +35,6 @@ public final class Collector {
   public final List<Span> spans = new CopyOnWriteArrayList<>();
   public final List<Log> logs = new CopyOnWriteArrayList<>();
   public final List<Metric> metrics = new CopyOnWriteArrayList<>();
-
-  /** What the SDK says about the app. */
-  public final Map<String, String> resource = new TreeMap<>();
 
   /** The headers of the last request of the SDK. */
   public final Map<String, List<String>> headers = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
@@ -76,14 +75,15 @@ public final class Collector {
     request
         .getResourceSpansList()
         .forEach(app -> {
-          resource.putAll(read(app.getResource().getAttributesList()));
-          app.getScopeSpansList()
-              .forEach(
-                  scope -> scope.getSpansList().stream().map(Collector::read).forEach(spans::add));
+          Map<String, String> resource = read(app.getResource().getAttributesList());
+          app.getScopeSpansList().stream()
+              .flatMap(scope -> scope.getSpansList().stream())
+              .map(span -> read(span, resource))
+              .forEach(spans::add);
         });
   }
 
-  private static Span read(io.opentelemetry.proto.trace.v1.Span span) {
+  private static Span read(io.opentelemetry.proto.trace.v1.Span span, Map<String, String> app) {
     return new Span(
         hex(span.getTraceId()),
         hex(span.getSpanId()),
@@ -95,7 +95,8 @@ public final class Collector {
         read(span.getAttributesList()),
         span.getStatus().getCodeValue() == 2,
         span.getStatus().getMessage(),
-        span.getEventsList().stream().map(event -> read(event.getAttributesList())).toList());
+        span.getEventsList().stream().map(event -> read(event.getAttributesList())).toList(),
+        app);
   }
 
   private void read(ExportLogsServiceRequest request) {
@@ -164,17 +165,16 @@ public final class Collector {
     return HexFormat.of().formatHex(id.toByteArray());
   }
 
-  /** The trace of a request or job, once it has ended. */
+  /** The trace of a request or job, once it has ended and so has every request inside it. */
   public Trace trace(String id) {
     List<Span> found =
         await(
             "the trace " + id,
             () -> {
-              List<Span> all = spans.stream().filter(span -> span.traceId().equals(id)).toList();
-              boolean hasEnded =
-                  all.stream()
-                      .anyMatch(span -> span.isEntry() || span.parentId().equals(Client.CALLER));
-              return hasEnded ? all : List.of();
+              List<Span> all = matching(spans, span -> span.traceId().equals(id));
+              Set<String> known = all.stream().map(Span::id).collect(Collectors.toSet());
+              known.addAll(Set.of("", Client.CALLER));
+              return known.containsAll(all.stream().map(Span::parentId).toList()) ? all : List.of();
             });
     return new Trace(found);
   }

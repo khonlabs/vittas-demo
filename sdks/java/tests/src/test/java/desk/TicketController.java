@@ -55,6 +55,12 @@ class TicketController {
     return "done";
   }
 
+  /** Nothing in the app catches it, so the server writes about it to the log. */
+  @GetMapping("/loud")
+  String loud() {
+    throw new IllegalStateException("The desk is on fire");
+  }
+
   /** Answers by itself, without letting Spring see the exception. */
   @GetMapping("/caught")
   ResponseEntity<String> caught(@RequestParam int status) {

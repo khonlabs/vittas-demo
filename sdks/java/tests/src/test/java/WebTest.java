@@ -82,8 +82,8 @@ class WebTest {
 
   @Test
   void leavesTheQueryOut() {
-    Trace trace = shop.get("/orders?page=3&token=abc").trace();
-    assertThat(trace.toString()).doesNotContain("abc").doesNotContain("page=3");
+    Trace trace = shop.get("/orders?page=3&token=secret").trace();
+    assertThat(trace.toString()).doesNotContain("secret").doesNotContain("page=3");
   }
 
   @Test

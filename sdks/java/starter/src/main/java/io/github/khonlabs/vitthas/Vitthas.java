@@ -6,7 +6,9 @@ import io.github.khonlabs.vitthas.internal.core.Propagation;
 import io.github.khonlabs.vitthas.internal.core.Step;
 import io.github.khonlabs.vitthas.internal.core.StepOptions;
 import io.github.khonlabs.vitthas.internal.metrics.Instruments;
+import io.github.khonlabs.vitthas.internal.outgoing.TracedHttpClient;
 import io.github.khonlabs.vitthas.internal.send.Sdk;
+import java.net.http.HttpClient;
 import java.util.Map;
 import java.util.function.DoubleSupplier;
 
@@ -84,6 +86,14 @@ public final class Vitthas {
    */
   public static Runnable wrap(Runnable task) {
     return Step.contextNow().wrap(task);
+  }
+
+  /**
+   * Measures the requests of a client that is no bean, as in {@code
+   * Vitthas.trace(HttpClient.newHttpClient())}. Those of beans are measured already.
+   */
+  public static HttpClient trace(HttpClient client) {
+    return TracedHttpClient.of(client);
   }
 
   /** Counts something that happens in the app. */

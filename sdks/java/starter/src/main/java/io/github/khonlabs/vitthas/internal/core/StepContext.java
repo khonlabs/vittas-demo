@@ -29,7 +29,7 @@ final class StepContext extends LayeredContext {
     if (key == STEP) {
       return step;
     }
-    return key == SpanKey.KEY ? step.asSpan : null;
+    return key == SpanKey.KEY ? step.forOthers() : null;
   }
 
   /** The step that work in a context belongs to, or nothing outside of a request or job. */

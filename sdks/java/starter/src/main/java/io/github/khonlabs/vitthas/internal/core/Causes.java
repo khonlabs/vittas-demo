@@ -42,7 +42,14 @@ public final class Causes {
 
   static Throwable rootOf(Throwable thrown) {
     List<Throwable> chain = of(thrown);
-    return chain.get(chain.size() - 1);
+    Throwable root = chain.get(chain.size() - 1);
+    for (Throwable cause : chain) {
+      // What Java met below it, such as a closed channel, says less
+      if (Unreachable.isIt(cause)) {
+        root = cause;
+      }
+    }
+    return root;
   }
 
   public static boolean any(Throwable thrown, Predicate<Throwable> test) {

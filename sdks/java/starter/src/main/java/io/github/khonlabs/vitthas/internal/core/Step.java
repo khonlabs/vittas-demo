@@ -91,7 +91,8 @@ public final class Step {
       return NONE;
     }
     Clock clock = around == null ? Clock.start() : around.clock;
-    Step step = new Step(tracing, options, around, Context.root().with(current), clock);
+    Span parent = around == null || around.isBelow(current) ? current : around.forOthers();
+    Step step = new Step(tracing, options, around, Context.root().with(parent), clock);
     // Spans that others start inside can reach us only when the SDK set up OpenTelemetry itself
     if (!options.isLazy() || !tracing.ownsSpans()) {
       step.keep();
@@ -148,6 +149,31 @@ public final class Step {
     T run() throws E;
   }
 
+  /**
+   * What OpenTelemetry gets for the current span while this step runs. An app that uses it by
+   * itself gets the span itself, because its agent does not know the one that stands for a step.
+   */
+  Span forOthers() {
+    return tracing.ownsSpans() ? asSpan : span();
+  }
+
+  /**
+   * Whether the app made this span by itself, somewhere inside the step. The agent also gives the
+   * span of a step that this one is in.
+   */
+  boolean isBelow(Span current) {
+    if (current instanceof StepSpan) {
+      return false;
+    }
+    String id = current.getSpanContext().getSpanId();
+    for (Step step = this; step != null && !tracing.ownsSpans(); step = step.around) {
+      if (step.span().getSpanContext().getSpanId().equals(id)) {
+        return false;
+      }
+    }
+    return true;
+  }
+
   /** Says whether this thread works on a request or job, so that a step can start. */
   public static boolean isInside() {
     Span current = Span.fromContextOrNull(Context.current());
@@ -189,6 +215,16 @@ public final class Step {
 
   Entry entry() {
     return entry;
+  }
+
+  /** The server that the step calls, such as {@code db:5432}, or nothing. */
+  String server() {
+    if (layer() != Layer.EXTERNAL && layer() != Layer.DB) {
+      return null;
+    }
+    String host = options.attributes().get(Names.SERVER);
+    Long port = options.attributes().get(Names.PORT);
+    return host == null || port == null ? host : host + ":" + port;
   }
 
   /** Most lazy steps are never sent, so the span is made when something first needs it. */

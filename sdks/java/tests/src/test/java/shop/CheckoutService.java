@@ -30,6 +30,9 @@ class CheckoutService {
     LOG.info("Placing an order of {} for {}", prices.priceOf(amount), email);
     Purchase purchase = purchases.save(new Purchase(email, amount));
     receipts.send(email);
+    // Lets the receipt start before the transaction ends, so the steps always come in the same
+    // order
+    Slow.work();
     return purchase;
   }
 

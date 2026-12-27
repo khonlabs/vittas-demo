@@ -106,13 +106,26 @@ public final class Sdk {
       return false;
     }
     try {
-      if (others != null) {
-        join(others);
+      if (others != null || hasAgent()) {
+        join(others == null ? GlobalOpenTelemetry.get() : others);
         return false;
       }
       return Tracing.running() == null && connect();
     } catch (Throwable mistake) {
       Safely.warn("Could not start. Your app keeps running without sending anything: " + mistake);
+      return false;
+    }
+  }
+
+  /** The agent of OpenTelemetry measures an app from outside, so no bean tells about it. */
+  private static boolean hasAgent() {
+    try {
+      Class.forName(
+          "io.opentelemetry.javaagent.OpenTelemetryAgent",
+          false,
+          ClassLoader.getSystemClassLoader());
+      return true;
+    } catch (ClassNotFoundException missing) {
       return false;
     }
   }

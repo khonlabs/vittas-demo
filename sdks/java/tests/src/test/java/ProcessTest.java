@@ -130,7 +130,7 @@ class ProcessTest {
           .filteredOn(span -> span.parentId().equals(own.id()))
           .extracting(Span::name)
           .contains("KioskController.hello");
-      assertThat(Collector.SHARED.resource).containsEntry("service.name", "set-by-the-app");
+      assertThat(own.app()).containsEntry("service.name", "set-by-the-app");
       assertThat(kiosk.count("This app already sets up OpenTelemetry")).isEqualTo(1);
     }
   }

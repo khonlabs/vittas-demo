@@ -50,7 +50,7 @@ public final class Uncaught {
               .setAttribute(Names.UNCAUGHT, true)
               .setAttribute(Names.ERROR_TYPE, Failure.typeOf(thrown))
               .startSpan();
-      span.setStatus(StatusCode.ERROR, Failure.messageOf(thrown));
+      span.setStatus(StatusCode.ERROR, Failure.messageOf(thrown, null));
       span.addEvent("exception", Failure.describe(thrown));
       span.end();
     });

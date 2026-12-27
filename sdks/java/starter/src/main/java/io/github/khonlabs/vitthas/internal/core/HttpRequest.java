@@ -108,7 +108,7 @@ public final class HttpRequest {
     Context context = Context.current();
     Span around = Span.fromContextOrNull(context);
     // The app can put a span of its own around some of the steps
-    boolean isWithinApp = around != null && !(around instanceof StepSpan);
+    boolean isWithinApp = around != null && now().isBelow(around);
     Step step = Step.start(isWithinApp ? context : root.contextIn(Context.root()), options);
     now(step == Step.NONE ? null : step);
     return step;

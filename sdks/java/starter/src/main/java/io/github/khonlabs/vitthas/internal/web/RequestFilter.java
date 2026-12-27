@@ -5,6 +5,7 @@ import io.github.khonlabs.vitthas.internal.core.Tracing;
 import io.opentelemetry.context.Scope;
 import jakarta.servlet.AsyncEvent;
 import jakarta.servlet.AsyncListener;
+import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
@@ -38,10 +39,15 @@ record RequestFilter(Routes routes, boolean isLate) implements Filter {
       chain.doFilter(request, response);
       return;
     }
-    try (Scope ignored = exchange.activate()) {
-      chain.doFilter(request, exchange.count((HttpServletResponse) response));
+    try {
+      try (Scope ignored = exchange.activate()) {
+        chain.doFilter(request, exchange.count((HttpServletResponse) response));
+      }
     } catch (Throwable thrown) {
       exchange.escaped(thrown);
+      if (!isLate && request.getDispatcherType() == DispatcherType.REQUEST) {
+        Safely.run(() -> Aftermath.begin(exchange));
+      }
       throw thrown;
     } finally {
       Safely.run(() -> leave(request, exchange));

@@ -41,7 +41,8 @@ class OutgoingTest {
     "template,RestTemplate",
     "reactive,WebClient",
     "java,HttpClient",
-    "async,HttpClient"
+    "async,HttpClient",
+    "own,HttpClient"
   })
   void letsTheOtherServiceContinueTheTrace(String client, String nativeName) {
     Answer answer = shop.get("/stock/" + client + "/7781");
@@ -78,5 +79,6 @@ class OutgoingTest {
     assertThat(asked.hasFailed()).isTrue();
     assertThat(asked.exceptions()).hasSize(1);
     assertThat(asked.get("error.type")).isEqualTo("java.net.ConnectException");
+    assertThat(asked.message()).isEqualTo("Connection refused: localhost:1");
   }
 }

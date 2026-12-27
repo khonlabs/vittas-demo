@@ -34,18 +34,22 @@ public record Failure(Throwable thrown, BooleanSupplier isAnswer, boolean isElse
     if (!isFailure(step.layer(), outcome)) {
       return;
     }
-    span.setStatus(StatusCode.ERROR, messageOf(thrown));
+    span.setStatus(StatusCode.ERROR, messageOf(thrown, step.server()));
     if (step.entry() == null || step.entry().isNew(this)) {
-      span.addEvent("exception", describe(thrown));
+      span.addEvent("exception", describe(thrown, step.server()));
     }
+  }
+
+  public static Attributes describe(Throwable thrown) {
+    return describe(thrown, null);
   }
 
   /**
    * Describes the root cause, because the exceptions around it only say which libraries it passed.
    */
-  public static Attributes describe(Throwable thrown) {
+  private static Attributes describe(Throwable thrown, String server) {
     String type = typeOf(thrown);
-    String message = messageOf(thrown);
+    String message = messageOf(thrown, server);
     StringBuilder stack = new StringBuilder(type).append(": ").append(message);
     Causes.stackOf(thrown).forEach(frame -> stack.append("\n\tat ").append(frame));
     return Attributes.of(
@@ -93,9 +97,11 @@ public record Failure(Throwable thrown, BooleanSupplier isAnswer, boolean isElse
   }
 
   /** The message is code of the app, which can fail as well. */
-  static String messageOf(Throwable thrown) {
+  static String messageOf(Throwable thrown, String server) {
     try {
-      String message = Causes.rootOf(thrown).getMessage();
+      Throwable root = Causes.rootOf(thrown);
+      String message =
+          Unreachable.isIt(root) ? Unreachable.describe(thrown, root, server) : root.getMessage();
       return message == null ? "" : Address.cleanMessage(message);
     } catch (Throwable mistake) {
       return "The exception could not say what it is";

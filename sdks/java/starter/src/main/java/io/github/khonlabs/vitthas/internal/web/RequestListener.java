@@ -15,6 +15,7 @@ record RequestListener(Routes routes) implements ServletRequestListener {
 
   @Override
   public void requestInitialized(ServletRequestEvent event) {
+    Aftermath.end();
     Tracing tracing = Tracing.running();
     if (tracing != null
         && tracing.ownsSpans()
@@ -25,6 +26,7 @@ record RequestListener(Routes routes) implements ServletRequestListener {
 
   @Override
   public void requestDestroyed(ServletRequestEvent event) {
+    Aftermath.end();
     ServletRequest request = event.getServletRequest();
     Exchange exchange = Exchange.of(request);
     Safely.run(() -> {
