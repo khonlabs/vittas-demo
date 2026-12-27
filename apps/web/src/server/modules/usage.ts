@@ -3,33 +3,43 @@ import {
   AlertTargetSchema,
   EmailSetting,
   MonthSchema,
+  OrganizationUsageSchema,
+  ProjectUsageSchema,
   UsageLimitSchema,
   UsageLimitStateSchema,
-  UsageSchema,
 } from '@vitthas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
 import { guards } from '../guards'
-import { readUsageLimit, removeUsageLimit, saveUsageLimit, usageOf } from '../queries/usage'
+import {
+  organizationUsage,
+  projectUsage,
+  readUsageLimit,
+  removeUsageLimit,
+  saveUsageLimit,
+} from '../queries/usage'
 import { confirmDelivery, sampleUsageNotice } from '../test-message'
 
-/** How much an organization stores in a month, and the limit it set itself. The worker sends the messages. */
+const UsageQuerySchema = z.object({ month: MonthSchema.optional() })
+
+/** How much a project or a whole organization stores in a month, and the limit an organization set itself. The worker sends the messages. */
 export const usage = (context: Context) => {
   const { postgres, settings, publicUrl } = context
-  return new Elysia({ name: 'usage', prefix: '/organizations/:organization/usage' })
+  return new Elysia({ name: 'usage' })
     .use(guards(context))
     .get(
-      '/',
-      {
-        organization: 'member',
-        query: z.object({ month: MonthSchema.optional() }),
-        response: UsageSchema,
-      },
-      ({ organizationId, query }) => usageOf(context, organizationId, query.month),
+      '/projects/:project/usage',
+      { project: true, query: UsageQuerySchema, response: ProjectUsageSchema },
+      ({ project, query }) => projectUsage(context, project, query.month),
     )
     .get(
-      '/limit',
+      '/organizations/:organization/usage',
+      { organization: 'member', query: UsageQuerySchema, response: OrganizationUsageSchema },
+      ({ organizationId, query }) => organizationUsage(context, organizationId, query.month),
+    )
+    .get(
+      '/organizations/:organization/usage/limit',
       { organization: 'admin', response: UsageLimitStateSchema },
       async ({ organizationId }) => ({
         ...(await readUsageLimit(postgres, organizationId)),
@@ -37,19 +47,23 @@ export const usage = (context: Context) => {
       }),
     )
     .put(
-      '/limit',
+      '/organizations/:organization/usage/limit',
       { organization: 'admin', body: UsageLimitSchema },
       async ({ organizationId, body, status }) => {
         await saveUsageLimit(postgres, organizationId, body)
         return status(204)
       },
     )
-    .delete('/limit', { organization: 'admin' }, async ({ organizationId, status }) => {
-      await removeUsageLimit(postgres, organizationId)
-      return status(204)
-    })
+    .delete(
+      '/organizations/:organization/usage/limit',
+      { organization: 'admin' },
+      async ({ organizationId, status }) => {
+        await removeUsageLimit(postgres, organizationId)
+        return status(204)
+      },
+    )
     .post(
-      '/limit/test',
+      '/organizations/:organization/usage/limit/test',
       { organization: 'admin', body: AlertTargetSchema },
       async ({ organizationId, body, status }) => {
         const [organization, email] = await Promise.all([

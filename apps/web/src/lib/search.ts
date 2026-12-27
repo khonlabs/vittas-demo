@@ -116,7 +116,8 @@ export type IssuesSearch = z.infer<typeof IssuesSearchSchema>
 export const UsageSearchSchema = z.object({
   /** Missing for the current month */
   month: MonthSchema.optional().catch(undefined),
-  by: z.literal('project').optional().catch(undefined),
+  /** Missing for projects, and for the usage of one project, which only has services */
+  by: z.literal('service').optional().catch(undefined),
   sort: z
     .enum([...UsageKindSchema.options, 'size'])
     .optional()

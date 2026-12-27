@@ -56,6 +56,8 @@ async function post(path: string, body: unknown, cookie = '') {
 const api = (cookie = owner) => treaty(app, { headers: { cookie }, parseDate: false }).api
 const usage = (cookie = owner, organization = team) => api(cookie).organizations({ organization }).usage
 const read = async (month?: string) => (await usage().get({ query: { month } })).data!
+const usageOfProject = (slug: string, month?: string, cookie = owner) =>
+  api(cookie).projects({ project: slug }).usage.get({ query: { month } })
 
 const LIMIT: UsageLimit = {
   limitBytes: 10 * GB,
@@ -185,6 +187,43 @@ test('the same service name in two projects stays apart, and the largest route c
     [second.slug, '/large'],
     [project.slug, '/small'],
   ])
+})
+
+test('the usage of one project leaves out the others, and says how much they stored that month', async () => {
+  const { project: second } = await createTestProject(db.postgres, 'Blog')
+  const route = { route_id: 'r1', method: 'GET', route: '/orders' }
+  await storeUsage(db.clickhouse, project.id, [
+    { day: '2026-02-10', bytes: 10, ...route },
+    { day: '2026-03-10', bytes: 20 },
+  ])
+  await storeUsage(db.clickhouse, second.id, [
+    { day: '2026-01-10', bytes: 500 },
+    { day: '2026-02-10', bytes: 90, ...route },
+  ])
+  const { data: february } = await usageOfProject(project.slug, '2026-02')
+  expect(february).toMatchObject({
+    since: '2026-02-10',
+    services: [{ project: project.slug, kinds: { span: { records: 1, bytes: 10 } } }],
+    routes: [{ project: project.slug, id: 'r1', bytes: 10 }],
+    noRoute: { bytes: 0 },
+    otherProjectsBytes: 90,
+  })
+  expect(february!.months.slice(0, 2)).toEqual([
+    { month: '2026-02', records: 1, bytes: 10 },
+    { month: '2026-03', records: 1, bytes: 20 },
+  ])
+  expect((await usageOfProject(project.slug, '2026-03')).data?.otherProjectsBytes).toBe(0)
+})
+
+test('members see the usage of a project, and outsiders get the same answer as for one that does not exist', async () => {
+  const somchai = await join('somchai@example.com')
+  expect((await usageOfProject(project.slug, undefined, somchai)).data?.since).toBeNull()
+  const { data: other } = await api(somchai).organizations.post({ name: 'Elsewhere' })
+  const { data: hidden } = await api(somchai)
+    .organizations({ organization: other!.id })
+    .projects.post({ name: 'Hidden' })
+  expect((await usageOfProject(hidden!.slug, undefined, somchai)).status).toBe(200)
+  expect((await usageOfProject(hidden!.slug)).status).toBe(404)
 })
 
 test('the current month has an estimate once there is a full day to go by', async () => {

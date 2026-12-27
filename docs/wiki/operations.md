@@ -137,7 +137,7 @@ An admin of an organization sets a monthly limit at **Organization settings > Us
 
 PostgreSQL has everything that people entered or that Vitthas concluded. The dump works while the system runs. The secret encrypts passwords and API keys inside it. Without the same secret, everyone signs in again, and email and AI must be set up again. The restore starts PostgreSQL alone, because `migrate` would create the tables first and the dump would then fail.
 
-Telemetry lives in the `vitthas_clickhouse` volume, and the README leaves it out because it expires. After a restore, old issues open without their traces, and the usage page starts to count again.
+Telemetry lives in the `vitthas_clickhouse` volume, and the README leaves it out because it expires. After a restore, old issues open without their traces, and the usage pages start to count again.
 
 ## Troubleshooting
 
