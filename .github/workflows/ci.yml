@@ -108,10 +108,10 @@ jobs:
           extensions: opentelemetry, pcntl, pdo_mysql, pdo_sqlite, redis
           tools: composer
           coverage: none
-      - name: The programs that some of the tests need
+      - name: Redis for the tests that need it. PHP-FPM is there already
         run: |
           sudo apt-get update --quiet
-          sudo apt-get install --yes --quiet redis-server php${{ matrix.php }}-fpm
+          sudo apt-get install --yes --quiet redis-server
           # Most apps do not have it, so only the tests that are about it turn it on
           sudo phpdismod -v ${{ matrix.php }} opentelemetry
       - run: composer ${{ matrix.install }} --no-interaction --no-progress
