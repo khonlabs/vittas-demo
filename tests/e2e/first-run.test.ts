@@ -561,18 +561,25 @@ test('a forgotten password can be reset with a command on the server', async () 
   await friend.getByRole('button', { name: `${ORGANIZATION} / Shop` }).waitFor()
 })
 
+/** Opens the list of every request, and returns how many there are */
+async function countRequests() {
+  await page.goto(`${WEB}/requests?list=requests`)
+  const button = page.getByRole('button', { name: /^All requests [1-9]/ })
+  await button.waitFor()
+  const [count] = /\d+$/.exec(await button.innerText())!
+  return Number(count)
+}
+
 test('after stopping and starting everything, the data is still there and nobody has to sign in again', async () => {
-  const everyRequest = `${WEB}/requests?list=requests`
-  await page.goto(everyRequest)
-  const [count] = /\d+$/.exec(await page.getByRole('button', { name: /^All requests [1-9]/ }).innerText())!
+  const before = await countRequests()
   await compose('down')
   await start()
-  await page.goto(everyRequest)
-  await page.getByRole('button', { name: `All requests ${count}`, exact: true }).waitFor()
+  expect(await countRequests()).toBe(before)
 })
 
 test('everything can be exported, and comes back in a new installation, also for apps that kept their API key', async () => {
   const PASSWORD = 'a password for the file'
+  const before = await countRequests()
   await page.goto(`${WEB}/server/transfer`)
   await page.waitForLoadState('networkidle')
   await page.getByLabel('Password for the file').fill(PASSWORD)
@@ -602,11 +609,9 @@ test('everything can be exported, and comes back in a new installation, also for
   await page.getByRole('button', { name: 'Sign in' }).click()
   await page.getByRole('button', { name: `${ORGANIZATION} / Shop` }).waitFor()
 
-  await page.goto(`${WEB}/requests?list=requests`)
-  await page.getByRole('button', { name: 'All requests 8', exact: true }).waitFor()
+  expect(await countRequests()).toBe(before)
   // For up to 30 seconds, the receiver remembers that it did not know the key
-  const more = page.getByRole('button', { name: /^All requests (?!8$)\d+$/ })
-  for (const deadline = Date.now() + 60_000; !(await more.isVisible()); await Bun.sleep(1_000)) {
+  for (const deadline = Date.now() + 60_000; (await countRequests()) === before; await Bun.sleep(1_000)) {
     if (Date.now() > deadline) throw new Error('Nothing arrived from the app after the import')
     await callWhenReady(ELYSIA, '/orders/1')
   }
