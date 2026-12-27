@@ -11,6 +11,7 @@ export const requestSpan = ({ attributes, ...overrides }: Partial<Span> = {}): S
   traceId: hex(32),
   spanId: hex(16),
   parentSpanId: null,
+  instance: 'shop-1',
   name: 'GET /orders',
   kind: 'server',
   startMs: Date.now() - 60_000,
@@ -105,6 +106,7 @@ export const metricPoint = (overrides: Partial<MetricPoint> = {}): MetricPoint =
   count: 0,
   sum: 0,
   buckets: new Map(),
+  exemplars: [],
   ...overrides,
 })
 

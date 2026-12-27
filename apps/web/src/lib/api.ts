@@ -186,6 +186,8 @@ export const api = {
   trace: (project: string, trace: string) => read(client().projects({ project }).traces({ trace }).get()),
   traceLogs: (project: string, trace: string) =>
     read(client().projects({ project }).traces({ trace }).logs.get()),
+  traceMetrics: (project: string, trace: string) =>
+    read(client().projects({ project }).traces({ trace }).metrics.get()),
 
   logs: (scope: Scope, search: LogsSearch) => {
     const { project, query } = scoped(scope)

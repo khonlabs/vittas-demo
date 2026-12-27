@@ -7,7 +7,7 @@ import { PageHeader, TextLink } from '~/components/page'
 import { SearchInput } from '~/components/search-input'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { MetricsIcon } from '~/icons'
-import { isRuntimeMetric, metricFormat, metricTitle, runtimeMetricsOf, VALUE_LABELS } from '~/lib/metrics'
+import { metricFormat, metricTitle, ownMetricsOf, runtimeMetricsOf, VALUE_LABELS } from '~/lib/metrics'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 
@@ -64,10 +64,7 @@ const COLUMNS = column.columns([
 ])
 
 /** What the app counts itself comes first, because someone chose to count it. */
-const ownFirst = (metrics: MetricSummary[]) => [
-  ...metrics.filter((metric) => !isRuntimeMetric(metric)),
-  ...runtimeMetricsOf(metrics),
-]
+const ownFirst = (metrics: MetricSummary[]) => [...ownMetricsOf(metrics), ...runtimeMetricsOf(metrics)]
 
 /** The table keeps its rows until it gets a new list, so this has to be the same one every time. */
 const NO_METRICS: MetricSummary[] = []

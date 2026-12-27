@@ -11,6 +11,7 @@ import { decoder, hex } from './decode'
 import { ExportTraceServiceRequestSchema } from './gen/opentelemetry/proto/collector/trace/v1/trace_service_pb'
 import {
   cleanAttributes,
+  instanceOf,
   isAcceptedTime,
   MAX_STACK,
   MAX_VALUE,
@@ -130,6 +131,7 @@ export const normalizeTraces = normalizer((resource, span: OtlpSpan, now): Span 
     traceId: span.traceId,
     spanId: span.spanId,
     parentSpanId: SPAN_ID.test(span.parentSpanId) ? span.parentSpanId : null,
+    instance: instanceOf(resource),
     name: span.name.slice(0, MAX_VALUE),
     kind,
     startMs,

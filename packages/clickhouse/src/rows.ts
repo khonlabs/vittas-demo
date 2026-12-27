@@ -58,6 +58,7 @@ export function toRows(projectId: string, trace: AssembledTrace, sampling: Sampl
       ...ids,
       ...serviceOf(request.entry),
       span_id: request.entry.spanId,
+      instance: request.entry.instance,
       start_time: isoMillis(request.entry.startMs),
       duration_ms: request.entry.durationMs,
       is_root: request.isRoot,
@@ -147,4 +148,8 @@ export const toMetricRows = (projectId: string, points: MetricPoint[]): Telemetr
         String(count),
       ]),
     ),
+    'exemplars.time': point.exemplars.map(({ timeMs }) => isoMillis(timeMs)),
+    'exemplars.value': point.exemplars.map(({ value }) => value),
+    'exemplars.trace_id': point.exemplars.map(({ traceId }) => traceId),
+    'exemplars.span_id': point.exemplars.map(({ spanId }) => spanId ?? ''),
   }))

@@ -498,7 +498,7 @@ erDiagram
     String sample_reason
     Nullable request_bytes
     Nullable response_bytes
-    DateTime imported_at
+    String instance
   }
   exceptions {
     UUID project_id
