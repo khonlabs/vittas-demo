@@ -5,3 +5,6 @@ io.github.khonlabs.vitthas.internal.service.ServiceAutoConfiguration
 io.github.khonlabs.vitthas.internal.database.DatabaseAutoConfiguration
 io.github.khonlabs.vitthas.internal.outgoing.OutgoingAutoConfiguration
 io.github.khonlabs.vitthas.internal.service.ThreadAutoConfiguration
+io.github.khonlabs.vitthas.internal.messaging.MessagingAutoConfiguration
+io.github.khonlabs.vitthas.internal.graphql.GraphQlAutoConfiguration
+io.github.khonlabs.vitthas.internal.socket.SocketAutoConfiguration

@@ -19,7 +19,6 @@ final class AppBeans {
   /** Each of them has a step of its own, or only sets up the app. */
   private static final List<String> OTHER_ROLES =
       List.of(
-          "org.springframework.stereotype.Controller",
           "org.springframework.web.bind.annotation.ControllerAdvice",
           "org.springframework.boot.context.properties.ConfigurationProperties",
           "org.aspectj.lang.annotation.Aspect");
@@ -39,8 +38,14 @@ final class AppBeans {
           .filter(Objects::nonNull)
           .toList();
 
-  private static final String CONFIGURATION =
-      "org.springframework.context.annotation.Configuration";
+  /**
+   * Their other methods are only for Spring, such as those that make beans, or have a step already.
+   */
+  private static final List<String> ONLY_TRIGGERS =
+      List.of(
+          "org.springframework.context.annotation.Configuration",
+          "org.springframework.stereotype.Controller");
+
   private static final String COMPONENT = "org.springframework.stereotype.Component";
 
   private final BeanFactory beans;
@@ -66,6 +71,7 @@ final class AppBeans {
     MergedAnnotations annotations = annotationsOf(type);
     return (isInApp(type) || annotations.isPresent(COMPONENT))
         && OTHER_ROLES.stream().noneMatch(annotations::isPresent)
+        && (!hasOnlyTriggers(annotations) || Trigger.isIn(type))
         && Proxies.isReplaceable(type);
   }
 
@@ -74,9 +80,12 @@ final class AppBeans {
         || method.getDeclaringClass() == Object.class) {
       return false;
     }
-    // Methods that make beans are only for Spring, but a small app can have a schedule there too
     Class<?> type = Classes.writtenBy(given);
-    return !annotationsOf(type).isPresent(CONFIGURATION) || Trigger.of(method, type) != null;
+    return !hasOnlyTriggers(annotationsOf(type)) || Trigger.of(method, type) != null;
+  }
+
+  private static boolean hasOnlyTriggers(MergedAnnotations annotations) {
+    return ONLY_TRIGGERS.stream().anyMatch(annotations::isPresent);
   }
 
   private static MergedAnnotations annotationsOf(Class<?> type) {

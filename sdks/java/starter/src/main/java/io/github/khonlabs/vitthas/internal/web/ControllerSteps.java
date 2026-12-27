@@ -64,7 +64,10 @@ final class ControllerSteps {
         exchange -> {
           WebAsyncManager async = WebAsyncUtils.getAsyncManager(request);
           if (!async.hasConcurrentResult()) {
-            exchange.beginHandler(describe(handler));
+            // What Spring Boot itself makes of functions, such as the one that serves GraphQL
+            if (!(handler instanceof HandlerFunction && Classes.isFramework(handler.getClass()))) {
+              exchange.beginHandler(describe(handler));
+            }
           } else if (!(async.getConcurrentResult() instanceof Throwable)) {
             // The controller has worked on another thread since, and is done now
             exchange.endHandler(null);

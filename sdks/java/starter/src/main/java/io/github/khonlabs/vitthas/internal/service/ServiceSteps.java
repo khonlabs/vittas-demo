@@ -45,8 +45,13 @@ final class ServiceSteps extends StaticMethodMatcherPointcutAdvisor {
     Class<?> type = AopUtils.getTargetClass(call.getThis());
     MethodClassKey key = new MethodClassKey(call.getMethod(), type);
     Work work = known.computeIfAbsent(key, unknown -> describe(call.getMethod(), type));
-    boolean isAsked = work.job() == null || Step.isInside();
-    return isAsked ? Step.measure(work.step(), call::proceed) : Job.run(work.job(), call::proceed);
+    if (work.job() == null || Step.isInside()) {
+      return Step.measure(work.step(), call::proceed);
+    }
+    // A job that is not named after the method shows which one it was with a step
+    return work.job().name().equals(work.step().name())
+        ? Job.run(work.job(), call::proceed)
+        : Job.run(work.job(), () -> Step.measure(work.step(), call::proceed));
   }
 
   private static Work describe(Method method, Class<?> type) {
@@ -57,7 +62,9 @@ final class ServiceSteps extends StaticMethodMatcherPointcutAdvisor {
             ? StepOptions.of(name, Layer.HANDLER, trigger.annotation())
             : StepOptions.of(name, Layer.PROVIDER, "@Service bean").lazy();
     StepOptions job =
-        trigger == null ? null : StepOptions.of(name, Layer.JOB, trigger.annotation());
+        trigger == null
+            ? null
+            : StepOptions.of(trigger.jobName(name, method, type), Layer.JOB, trigger.annotation());
     return new Work(Classes.inPackage(step, type), job);
   }
 }

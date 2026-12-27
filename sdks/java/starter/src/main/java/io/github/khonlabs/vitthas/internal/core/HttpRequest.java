@@ -159,7 +159,9 @@ public final class HttpRequest {
 
   private void describe(Answer answer) {
     if (answer.route() != null) {
-      root.rename(method + " " + answer.route());
+      if (!root.entry().isDescribed()) {
+        root.rename(method + " " + answer.route());
+      }
       root.describe(Names.ROUTE, answer.route());
     }
     // Nobody got the error page that the app made for a caller who was gone

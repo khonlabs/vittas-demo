@@ -180,6 +180,9 @@ public final class Collector {
   public Trace traceWith(String id, String lastStep) {
     await(
         lastStep, () -> matching(spans, s -> s.traceId().equals(id) && s.name().equals(lastStep)));
+    await(
+        "the request",
+        () -> matching(spans, s -> s.traceId().equals(id) && s.parentId().equals(Client.CALLER)));
     return trace(id);
   }
 

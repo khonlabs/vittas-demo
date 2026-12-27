@@ -1,8 +1,10 @@
 package io.github.khonlabs.vitthas.internal.core;
 
+import io.opentelemetry.api.common.Attributes;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
 
 /**
  * The request or job that steps belong to. Whether an exception in one of them is a failure depends
@@ -11,7 +13,13 @@ import java.util.function.Consumer;
  */
 final class Entry {
 
+  private Step root;
+
+  /** The app said what the request is, which tells more than its URL. */
+  private boolean isDescribed;
+
   private List<Consumer<Outcome>> waiting = new ArrayList<>();
+  private List<Consumer<Outcome>> last = new ArrayList<>();
   private boolean hasEnded;
 
   /**
@@ -24,6 +32,20 @@ final class Entry {
 
   synchronized boolean hasEnded() {
     return hasEnded;
+  }
+
+  synchronized void begin(Step step) {
+    root = step;
+  }
+
+  synchronized boolean isDescribed() {
+    return isDescribed;
+  }
+
+  synchronized void describe(String name, Attributes attributes) {
+    isDescribed = true;
+    root.rename(name);
+    root.span().setAllAttributes(attributes);
   }
 
   synchronized void fail(Failure failure) {
@@ -44,23 +66,37 @@ final class Entry {
     return !hasEnded;
   }
 
+  /** The same, but after all the others. */
+  synchronized boolean whenAllDecided(Consumer<Outcome> work) {
+    if (!hasEnded) {
+      last.add(work);
+    }
+    return !hasEnded;
+  }
+
   /** Work that failed first goes first, so an exception is recorded in the deepest step. */
   void decide(Outcome outcome) {
     List<Consumer<Outcome>> ready;
     synchronized (this) {
-      ready = waiting;
+      ready = Stream.concat(waiting.stream(), last.stream()).toList();
       waiting = List.of();
+      last = List.of();
       hasEnded = true;
     }
     ready.forEach(work -> Safely.run(() -> work.accept(outcome)));
   }
 
   /** Says whether this exception is a new event, and remembers it. */
-  synchronized boolean isNew(Throwable thrown) {
-    if (recorded.stream().anyMatch(known -> Causes.isSame(thrown, known))) {
-      return false;
+  synchronized boolean isNew(Failure failure) {
+    Throwable thrown = failure.thrown();
+    boolean isKnown =
+        recorded.stream()
+            .anyMatch(known ->
+                Causes.isSame(thrown, known)
+                    || failure.isElsewhere() && Causes.isAlike(thrown, known));
+    if (!isKnown) {
+      recorded.add(thrown);
     }
-    recorded.add(thrown);
-    return true;
+    return !isKnown;
   }
 }

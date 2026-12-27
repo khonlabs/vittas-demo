@@ -1,5 +1,6 @@
 package io.github.khonlabs.vitthas.internal.outgoing;
 
+import io.github.khonlabs.vitthas.internal.core.Failure;
 import io.github.khonlabs.vitthas.internal.core.Library;
 import io.github.khonlabs.vitthas.internal.core.Outgoing;
 import io.github.khonlabs.vitthas.internal.core.Propagation;
@@ -81,7 +82,7 @@ public final class TracedHttpClient extends HttpClient {
       if (response != null) {
         Outgoing.answered(step, response.statusCode());
       }
-      step.end(thrown);
+      step.end(thrown == null ? null : Failure.elsewhere(thrown));
     });
     return answer;
   }

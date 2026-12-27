@@ -16,7 +16,7 @@ public record Trace(List<Span> spans) {
    */
   private static final Pattern OF_SPRING =
       Pattern.compile(
-          "write response|wait for a connection|.+ \\((path|query)\\)|BasicErrorController\\.error"
+          "write response|wait for a connection|.+ \\((path|query|body)\\)|BasicErrorController\\.error"
               + "|DefaultHandlerExceptionResolver|ResourceHttpRequestHandler"
               + "|OpenEntityManagerInViewInterceptor( after next\\(\\))?");
 

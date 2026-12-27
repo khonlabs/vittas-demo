@@ -2,6 +2,7 @@ package io.github.khonlabs.vitthas.internal.core;
 
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
+import java.util.concurrent.CompletionStage;
 import java.util.function.UnaryOperator;
 
 /**
@@ -9,7 +10,13 @@ import java.util.function.UnaryOperator;
  */
 public final class Job {
 
-  private Job() {}
+  private final Step step;
+  private final Scope scope;
+
+  private Job(Step step) {
+    this.step = step;
+    this.scope = step.activate();
+  }
 
   /** Runs a job that nobody asked for, such as one of a schedule. */
   public static <T, E extends Throwable> T run(StepOptions options, Step.Work<T, E> work) throws E {
@@ -21,15 +28,25 @@ public final class Job {
    */
   public static <T, E extends Throwable> T run(
       StepOptions options, UnaryOperator<String> headers, Step.Work<T, E> work) throws E {
-    Step step = Safely.get(() -> start(options, headers), Step.NONE);
-    try (Scope ignored = step.activate()) {
+    Job job = begin(options, headers);
+    try {
       T result = work.run();
-      Safely.run(() -> end(step));
+      if (result instanceof CompletionStage<?> promise) {
+        job.leave();
+        promise.whenComplete((value, thrown) -> job.finish(thrown));
+      } else {
+        job.end(null);
+      }
       return result;
     } catch (Throwable thrown) {
-      Safely.run(() -> fail(step, Failure.of(thrown)));
+      job.end(thrown);
       throw thrown;
     }
+  }
+
+  /** Starts a job that work on this thread belongs to, until it ends on the same thread. */
+  public static Job begin(StepOptions options, UnaryOperator<String> headers) {
+    return Safely.get(() -> new Job(start(options, headers)), new Job(Step.NONE));
   }
 
   private static Step start(StepOptions options, UnaryOperator<String> headers) {
@@ -41,23 +58,31 @@ public final class Job {
     return Step.startEntry(tracing, options, parent);
   }
 
-  private static void end(Step step) {
+  /**
+   * @param thrown why the job failed, or nothing
+   */
+  public void end(Throwable thrown) {
+    leave();
+    finish(thrown);
+  }
+
+  private void leave() {
+    Safely.run(scope::close);
+  }
+
+  private void finish(Throwable thrown) {
     if (step == Step.NONE) {
       return;
     }
-    Failure hidden = step.entry().hiddenFailure();
-    if (hidden != null) {
-      fail(step, hidden);
-      return;
-    }
-    step.entry().decide(Outcome.SUCCEEDED);
-    step.end();
-  }
-
-  private static void fail(Step step, Failure failure) {
-    if (step != Step.NONE) {
-      step.end(failure);
-      step.entry().decide(Outcome.FAILED);
-    }
+    Safely.run(() -> {
+      Failure failure = thrown == null ? step.entry().hiddenFailure() : Failure.of(thrown);
+      if (failure == null) {
+        step.entry().decide(Outcome.SUCCEEDED);
+        step.end();
+      } else {
+        step.end(failure);
+        step.entry().decide(Outcome.FAILED);
+      }
+    });
   }
 }

@@ -34,6 +34,6 @@ public final class Library {
   public static <T, E extends Throwable> T measure(
       Supplier<StepOptions> options, Step.Work<T, E> work) throws E {
     Step step = start(options);
-    return step == Step.NONE ? work.run() : step.run(work);
+    return step == Step.NONE ? work.run() : step.run(work, Failure::of);
   }
 }

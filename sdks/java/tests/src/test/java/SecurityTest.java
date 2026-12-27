@@ -23,8 +23,8 @@ class SecurityTest {
 
   @BeforeAll
   static void start() {
-    app = Apps.measured(BankApp.class);
-    plain = Apps.plain(BankApp.class);
+    app = Apps.measured(BankApp.class, Apps.WITH_LOGIN);
+    plain = Apps.plain(BankApp.class, Apps.WITH_LOGIN);
     bank = Apps.clientOf(app);
     // The first request loads many classes, which makes filters slow that do nothing
     bank.get("/account", "Authorization", "MANAGER");

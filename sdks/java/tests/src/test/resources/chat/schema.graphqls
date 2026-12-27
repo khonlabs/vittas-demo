@@ -1,0 +1,15 @@
+type Query {
+  rooms: [Room!]!
+  room(id: ID!): Room
+  broken: Room
+}
+
+type Mutation {
+  open(name: String!): Room
+}
+
+type Room {
+  id: ID!
+  name: String!
+  guests: [String!]!
+}

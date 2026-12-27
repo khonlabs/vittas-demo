@@ -42,5 +42,11 @@ public final class Names {
   public static final AttributeKey<String> OPERATION = stringKey("db.operation.name");
   public static final AttributeKey<String> QUERY = stringKey("db.query.text");
 
+  public static final AttributeKey<String> MESSAGING_SYSTEM = stringKey("messaging.system");
+  public static final AttributeKey<String> DESTINATION = stringKey("messaging.destination.name");
+
+  public static final AttributeKey<String> GRAPHQL_TYPE = stringKey("graphql.operation.type");
+  public static final AttributeKey<String> GRAPHQL_NAME = stringKey("graphql.operation.name");
+
   private Names() {}
 }

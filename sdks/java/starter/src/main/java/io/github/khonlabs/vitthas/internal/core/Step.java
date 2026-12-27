@@ -1,11 +1,13 @@
 package io.github.khonlabs.vitthas.internal.core;
 
 import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
 import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 
 /** One part of a request or job. */
 public final class Step {
@@ -103,6 +105,7 @@ public final class Step {
    */
   static Step startEntry(Tracing tracing, StepOptions options, Context parent) {
     Step step = new Step(tracing, options, null, new Entry(), parent, Clock.start());
+    step.entry.begin(step);
     step.isKept = true;
     step.span();
     return step;
@@ -111,6 +114,7 @@ public final class Step {
   /** The request that the app measures by itself, which the steps of the SDK go under. */
   static Step foreignEntry(Tracing tracing, StepOptions options, Span span) {
     Step step = new Step(tracing, options, null, new Entry(), Context.root(), Clock.start());
+    step.entry.begin(step);
     step.isKept = true;
     step.span = span;
     return step;
@@ -118,17 +122,22 @@ public final class Step {
 
   /** Measures work that runs on this thread from its start to its end. */
   public static <T, E extends Throwable> T measure(StepOptions options, Work<T, E> work) throws E {
-    return start(options).run(work);
+    return start(options).run(work, Failure::of);
   }
 
-  /** Runs the work of this step, and ends it. */
-  <T, E extends Throwable> T run(Work<T, E> work) throws E {
+  /**
+   * Runs the work of this step on this thread, and ends it.
+   *
+   * @param judge says what an exception of the work means
+   */
+  public <T, E extends Throwable> T run(Work<T, E> work, Function<Throwable, Failure> judge)
+      throws E {
     try (Scope ignored = activate()) {
       T result = work.run();
-      endWith(result);
+      endWith(result, judge);
       return result;
     } catch (Throwable thrown) {
-      end(thrown);
+      end(judge.apply(thrown));
       throw thrown;
     }
   }
@@ -190,7 +199,7 @@ public final class Step {
               .tracer()
               .spanBuilder(options.name())
               .setParent(parent)
-              .setSpanKind(options.layer().kind)
+              .setSpanKind(options.kind())
               .setStartTimestamp(startedAt, TimeUnit.NANOSECONDS)
               .setAttribute(Names.FRAMEWORK, tracing.framework())
               .setAttribute(Names.LAYER, options.layer().id())
@@ -279,12 +288,27 @@ public final class Step {
   }
 
   /** Ends the step when its result is there, which can be long after the method returned it. */
-  private void endWith(Object result) {
+  private void endWith(Object result, Function<Throwable, Failure> judge) {
     if (this == NONE || !(result instanceof CompletionStage<?> promise)) {
       end();
       return;
     }
-    Safely.run(() -> promise.whenComplete((value, thrown) -> end(thrown)));
+    Safely.run(() ->
+        promise.whenComplete((value, thrown) -> end(thrown == null ? null : judge.apply(thrown))));
+  }
+
+  /** Says what the request or job is about, when its URL does not tell. */
+  public void describeEntry(String name, Attributes attributes) {
+    if (entry != null) {
+      Safely.run(() -> entry.describe(name, attributes));
+    }
+  }
+
+  /** Says why the request or job failed, although its answer looks fine. */
+  public void failEntry(Throwable thrown) {
+    if (entry != null) {
+      entry.fail(Failure.of(thrown));
+    }
   }
 
   /** Ends the step together with its request or job, if nothing has ended it before. */
@@ -330,7 +354,12 @@ public final class Step {
   }
 
   private void fail(Failure failure) {
-    if (entry == null || !entry.whenDecided(outcome -> decide(failure, outcome))) {
+    boolean isWaiting =
+        entry != null
+            && (failure.isElsewhere()
+                ? entry.whenAllDecided(outcome -> decide(failure, outcome))
+                : entry.whenDecided(outcome -> decide(failure, outcome)));
+    if (!isWaiting) {
       decide(failure, Outcome.UNKNOWN);
     }
   }

@@ -4,6 +4,7 @@ import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
@@ -53,6 +54,14 @@ public final class Causes {
     return any(one, cause -> cause == other) || any(other, cause -> cause == one);
   }
 
+  /** A library can make an exception again for the thread that waits for it. */
+  static boolean isAlike(Throwable one, Throwable other) {
+    Throwable root = rootOf(one);
+    Throwable otherRoot = rootOf(other);
+    return root.getClass() == otherRoot.getClass()
+        && Objects.equals(root.getMessage(), otherRoot.getMessage());
+  }
+
   /** The code that databases give an error, such as {@code 23505}. Empty for other exceptions. */
   static String sqlStateOf(Throwable thrown) {
     for (Throwable cause : of(thrown)) {
@@ -71,12 +80,22 @@ public final class Causes {
     Set<StackTraceElement> stack = new LinkedHashSet<>();
     List<Throwable> chain = of(thrown);
     for (int index = chain.size() - 1; index >= 0; index--) {
-      for (StackTraceElement frame : chain.get(index).getStackTrace()) {
-        if (!NOISE.matcher(frame.getClassName()).find()) {
-          stack.add(frame);
+      addTo(stack, chain.get(index));
+      for (Throwable note : chain.get(index).getSuppressed()) {
+        // How Reactor says who waited for an exception from another thread
+        if (String.valueOf(note.getMessage()).startsWith("#block terminated")) {
+          addTo(stack, note);
         }
       }
     }
     return stack;
+  }
+
+  private static void addTo(Set<StackTraceElement> stack, Throwable thrown) {
+    for (StackTraceElement frame : thrown.getStackTrace()) {
+      if (!NOISE.matcher(frame.getClassName()).find()) {
+        stack.add(frame);
+      }
+    }
   }
 }

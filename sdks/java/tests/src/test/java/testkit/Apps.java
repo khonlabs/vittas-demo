@@ -9,6 +9,21 @@ import org.springframework.core.env.Environment;
 /** Starts apps with and without the SDK. */
 public final class Apps {
 
+  /**
+   * Most of the apps need no password, although Spring Security is there for the tests of the bank.
+   * Spring Boot 4 has other names for the same.
+   */
+  private static final String WITHOUT_LOGIN =
+      "spring.autoconfigure.exclude="
+          + "org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration,"
+          + "org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration,"
+          + "org.springframework.boot.security.autoconfigure.SecurityAutoConfiguration,"
+          + "org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration,"
+          + "org.springframework.boot.security.autoconfigure.web.servlet.ServletWebSecurityAutoConfiguration";
+
+  /** Makes an app keep what {@link #WITHOUT_LOGIN} leaves out. */
+  public static final String WITH_LOGIN = "spring.autoconfigure.exclude=";
+
   private Apps() {}
 
   /** Starts an app that sends to the {@link Collector}. */
@@ -29,11 +44,12 @@ public final class Apps {
 
   private static ConfigurableApplicationContext start(
       Class<?> app, String[] properties, String... more) {
-    List<String> all = new ArrayList<>(List.of(properties));
-    all.addAll(List.of(more));
+    List<String> all = new ArrayList<>(List.of(more));
+    all.add(WITHOUT_LOGIN);
     all.add("server.port=0");
     all.add("spring.main.banner-mode=off");
     all.add("logging.threshold.console=off");
+    all.addAll(List.of(properties));
     return new SpringApplicationBuilder(app).properties(all.toArray(String[]::new)).run();
   }
 

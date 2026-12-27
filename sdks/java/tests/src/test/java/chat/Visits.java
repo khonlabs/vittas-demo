@@ -1,0 +1,37 @@
+package chat;
+
+import java.util.List;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.stereotype.Service;
+
+@Service
+class Visits {
+
+  private final StringRedisTemplate redis;
+
+  Visits(StringRedisTemplate redis) {
+    this.redis = redis;
+  }
+
+  Long add(String room) {
+    return redis.opsForValue().increment("vitthas-test:visits:" + room);
+  }
+
+  /** Sends all of them at once. */
+  List<Object> addAll(List<String> rooms) {
+    return redis.executePipelined(
+        (org.springframework.data.redis.core.RedisCallback<Object>)
+            connection -> {
+              for (String room : rooms) {
+                connection.stringCommands().incr(("vitthas-test:visits:" + room).getBytes());
+              }
+              return null;
+            });
+  }
+
+  /** Redis refuses it, because the value is a number. */
+  Long confuse(String room) {
+    add(room);
+    return redis.opsForList().leftPush("vitthas-test:visits:" + room, "Ann");
+  }
+}

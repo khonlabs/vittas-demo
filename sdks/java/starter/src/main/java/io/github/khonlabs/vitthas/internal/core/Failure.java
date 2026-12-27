@@ -4,21 +4,28 @@ import io.github.khonlabs.vitthas.internal.clean.Address;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
+import java.util.function.BooleanSupplier;
 
 /**
  * An exception that a step ended with.
  *
- * @param isAnswer it was made for telling the caller what is wrong, over a protocol without a
- *     status
+ * @param isAnswer whether it told the caller what is wrong, over a protocol without a status. Only
+ *     asked when the request has ended.
+ * @param isElsewhere it comes from a thread of a library, so its stack does not show the code of
+ *     the app. The step that waited for the library knows more, and records it if there is one.
  */
-public record Failure(Throwable thrown, boolean isAnswer) {
+public record Failure(Throwable thrown, BooleanSupplier isAnswer, boolean isElsewhere) {
 
   public static Failure of(Throwable thrown) {
-    return new Failure(thrown, false);
+    return new Failure(thrown, () -> false, false);
   }
 
-  public static Failure answering(Throwable thrown) {
-    return new Failure(thrown, true);
+  public static Failure unless(BooleanSupplier isAnswer, Throwable thrown) {
+    return new Failure(thrown, isAnswer, false);
+  }
+
+  public static Failure elsewhere(Throwable thrown) {
+    return new Failure(thrown, () -> false, true);
   }
 
   void record(Step step, Outcome outcome) {
@@ -28,7 +35,7 @@ public record Failure(Throwable thrown, boolean isAnswer) {
       return;
     }
     span.setStatus(StatusCode.ERROR, messageOf(thrown));
-    if (step.entry() == null || step.entry().isNew(thrown)) {
+    if (step.entry() == null || step.entry().isNew(this)) {
       span.addEvent("exception", describe(thrown));
     }
   }
@@ -52,7 +59,7 @@ public record Failure(Throwable thrown, boolean isAnswer) {
    * Whether it was expected shows in what the app made of it.
    */
   private boolean isFailure(Layer layer, Outcome outcome) {
-    if (isAnswer || outcome == Outcome.ABANDONED && isDisconnected(thrown)) {
+    if (isAnswer.getAsBoolean() || outcome == Outcome.ABANDONED && isDisconnected(thrown)) {
       return false;
     }
     return switch (layer) {

@@ -1,5 +1,6 @@
 package io.github.khonlabs.vitthas.internal.outgoing;
 
+import io.github.khonlabs.vitthas.internal.core.Failure;
 import io.github.khonlabs.vitthas.internal.core.Library;
 import io.github.khonlabs.vitthas.internal.core.Outgoing;
 import io.github.khonlabs.vitthas.internal.core.Propagation;
@@ -29,7 +30,7 @@ final class WebClientSteps implements BeanPostProcessor {
                 .build();
         return next.exchange(sent)
             .map(response -> untilRead(response, step))
-            .doOnError(step::end)
+            .doOnError(thrown -> step.end(Failure.elsewhere(thrown)))
             .doOnCancel(step::end);
       };
 
