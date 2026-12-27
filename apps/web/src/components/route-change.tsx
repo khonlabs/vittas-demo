@@ -7,9 +7,9 @@ import { totalOf } from '~/lib/layers'
 type Verdict = RouteCompare['verdict']
 
 /** order: what hurts users more comes first. */
-const VERDICT: Record<Verdict, { tone: Tone; order: number }> = {
+export const VERDICT: Record<Verdict, { tone: Tone; order: number }> = {
   errors: { tone: 'critical', order: 0 },
-  slower: { tone: 'critical', order: 1 },
+  slower: { tone: 'warn', order: 1 },
   faster: { tone: 'good', order: 2 },
   same: { tone: 'neutral', order: 3 },
   unsure: { tone: 'neutral', order: 4 },

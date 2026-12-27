@@ -123,10 +123,10 @@ Everyone picks how much they want to see with the switch in the top row, or in t
 
 ## Look
 
-Black, white and gray, with a hue only where it has a job. Dark is the default. Light and the system setting are in the account menu. The shades, the link color and the spacing follow what makes the text-heavy pages of PlanetScale easy to read, see [What we took from other products](#what-we-took-from-other-products).
+The app around the data is black, white and gray, and the data has color. The page, the menus and the buttons stay quiet. The charts, the services and the projects don't, so Vitthas is pleasant to look at when everything is fine, and what broke still stands out. Dark is the default. Light and the system setting are in the account menu. The shades, the link color and the spacing follow what makes the text-heavy pages of PlanetScale easy to read, see [What we took from other products](#what-we-took-from-other-products).
 
 - Every color is a token in `apps/web/src/styles.css`, for both themes. Pages and charts only use the names, so a new look is a change in one file
-- Every hue has one job. Blue (`--link`) is for links, the mark of the current place in a menu and the focus. Red always means that something is broken. Three [layers](#layers) and the [lines](#lines) of a chart with several have a color of their own. The blue of handlers only fills bars and swatches, and the blue of links is only in text and thin marks, so they don't get mixed up. Buttons and selected things stay gray. Success and warnings differ by icon and shade. To give them a hue again, change `--good-*` and `--warn-*`
+- A hue is for data, a status, a link (`--link`) or the focus, and each has one job, see [Color](#color). Buttons, tabs and the mark of the open page stay black, white and gray
 - Text has three shades. `foreground` is for titles and values, `body` for sentences and is what text has by default, and `muted-foreground` for notes and labels. `font-medium` and `font-semibold` bring `foreground` with them, so weight and shade always go together
 - Text needs a contrast of 4.5 on its own background, and the borders of fields need 3. The border of an outlined button (`--border-button`) is lighter, because its words already say that it is a button. A list with a button in every row stays quiet that way
 - The page is never pure black. A panel is one step lighter than the page, and a menu one step lighter than a panel, so surfaces differ before their borders do
@@ -170,7 +170,7 @@ Looked at in December 2026: their public website and what its designer [says abo
 | --- | --- |
 | One size of monospaced text. Headings differ by shade, weight and an underline | Two sizes and three shades of text |
 | Black headings, dark gray text (`#414141`) and gray notes (`#737373`) on off-white | The same three steps in both themes |
-| Blue is only for links, orange only for the main action and the bar next to the title | Blue for links and the current place. The main action stays the one solid button, because orange is too close to our red and amber |
+| Blue is only for links, orange only for the main action and the bar next to the title | Blue for links. The main action stays the one solid button in black or white, because orange is too close to our red and yellow |
 | 24 px between paragraphs and 48 to 60 px between sections | The steps in [Spacing](#spacing) |
 | Solid lines for what matters, dashed or pale ones for the rest | Fields have the clearest border, then buttons, then panels. Empty places are dashed |
 
@@ -197,17 +197,36 @@ Looked at in December 2026: the public website of a logger, also square and in a
 
 We left out their cut corners, metal gradients and text that fades in, because they decorate and make people wait.
 
+### Color
+
+| Color | Job | Where |
+| --- | --- | --- |
+| Red, `--critical*` | Something fails | Errors, a rise in failures, 5xx |
+| Yellow, `--warn*` | It works, but is worth a look | Slower routes, a response time that went up, repeated queries, warnings, 4xx |
+| Green, `--good-*` | Healthy, or better than before | A service without issues, a faster route, a failure rate that went down, Live |
+| Blue, `--ok` | An amount with nothing wrong in it | Requests, 2xx, logs that are neither errors nor warnings, a metric, the number an alert watches |
+| Cyan, `--time*` | How long requests take | Every response time over time and in bars. Typical is gray, and the slowest 1% goes further from the background |
+| Pink, `--transfer*` | How much data was sent and received | Data transfer |
+| Five, `--line-*` | Things with a name but no order. The first is the same blue | [Lines](#lines) of a chart, the mark of a project |
+
+- [Layers](#layers) and [kinds of stored data](#kinds-of-stored-data) have colors of their own, always with a key next to them
+- What is measured has the same color in its number, chart, trend and bars. `MEASURES` in `lib/measures.ts` and `lib/speeds.ts` have them
+- `broken` in `lib/issue-kinds.ts` decides if a kind of issue is red or yellow, and its icon, badge and service on the map all follow it
+- The mark of a project gets its color from its name, so it is the same for everyone and in every list
+- A color never says something alone. A status has an icon or words, a chart has a key, and red and green differ in shape too, because some people can't tell them apart
+- Check a new color for color blindness against every color it can be next to, in both themes. The fill of a chart needs a contrast of 3 on the page
+
 ### Layers
 
-`apps/web/src/lib/layers.ts` gives each layer a fill and an icon. The work of the app itself has a hue: blue for handlers, amber for providers and teal for the database. The layers around it are gray, and stripes or dots tell those apart. The three hues were checked for color blindness in both themes, so check them again before you change one. Normal adds the layers together into four parts, and there other services are brown (`--line-5`), because stripes can't be told apart in the thin bars of a chart. The four were checked for color blindness too. Bars are never the only way to read a layer: names and times are next to them or in the tooltip. In the timeline, a step that enters a service shows the name of the service in place of its layer, a hollow bar waits for the steps inside it, a filled bar is a step's own work, and a red outline is where an error was thrown.
+`apps/web/src/lib/layers.ts` gives each layer a fill and an icon. The work of the app itself has a hue: violet for handlers, amber for providers and teal for the database. The layers around it are gray, and stripes or dots tell those apart. The three hues were checked for color blindness in both themes, so check them again before you change one. Normal adds the layers together into four parts, and there other services are brown (`--line-5`), because stripes can't be told apart in the thin bars of a chart. The four were checked for color blindness too. Bars are never the only way to read a layer: names and times are next to them or in the tooltip. In the timeline, a step that enters a service shows the name of the service in place of its layer, a hollow bar waits for the steps inside it, a filled bar is a step's own work, and a red outline is where an error was thrown.
 
 ### Lines
 
-A chart with one line draws it in the color of text. With several, up to 5, each gets one of `--line-1` to `--line-5`, by the order of the names and not of the values, so a line keeps its color when another one overtakes it. The five were checked for color blindness next to each other in both themes, and none is red. Their names are always in the key below the chart.
+A metric with one line draws it in `--line-1`, the blue of every amount. With several, up to 5, each gets one of `--line-1` to `--line-5`, by the order of the names and not of the values, so a line keeps its color when another one overtakes it. The five were checked for color blindness next to each other in both themes, and none is red. Their names are always in the key below the chart.
 
 ### Kinds of stored data
 
-`apps/web/src/lib/usage-kinds.ts` gives spans, requests, jobs, logs, metrics and errors a color on the [usage](usage.md) pages, from the `--u-*` tokens. Jobs are violet, because blue, amber and teal belong to layers, and errors are red like everywhere. They were checked for color blindness in the order of the stacked bars, which is the order of `UsageKindSchema`. The blocks of the map use tints of the same colors, light enough for text on top.
+`apps/web/src/lib/usage-kinds.ts` gives spans, requests, jobs, logs, metrics and errors a color on the [usage](usage.md) pages, from the `--u-*` tokens. Requests are the blue they have on every page, jobs are pink, because violet is too close to that blue in the light theme, and errors are red like everywhere. They were checked for color blindness in the order of the stacked bars, which is the order of `UsageKindSchema`. The blocks of the map use tints of the same colors, light enough for text on top.
 
 ### Icons
 

@@ -226,7 +226,7 @@ function VolumeBars({
     const ok = h(b.count - b.errors)
     return (
       <g key={b.ts}>
-        {ok > 0 && <rect x={left} y={bottom - ok} width={w} height={ok} fill="var(--bar)" />}
+        {ok > 0 && <rect x={left} y={bottom - ok} width={w} height={ok} fill="var(--ok)" />}
         {failed > 0 && (
           <rect x={left} y={bottom - ok - 1 - failed} width={w} height={failed} fill="var(--critical)" />
         )}
@@ -244,7 +244,7 @@ function P95Line({ buckets, bucketMs, x, y, width, height }: P95LineProps) {
     <svg width={width} height={height} aria-hidden className="pointer-events-none absolute inset-0 text-xs">
       <g fill="none" strokeLinejoin="bevel" strokeLinecap="square">
         <path d={d} stroke="var(--surface)" strokeWidth={5} opacity={0.8} />
-        <path d={d} stroke="var(--foreground)" strokeWidth={1.75} />
+        <path d={d} stroke="var(--time)" strokeWidth={1.75} />
       </g>
       {last && (
         <text

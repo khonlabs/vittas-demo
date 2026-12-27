@@ -127,7 +127,7 @@ const ok = scene({
   frames: 100,
   layers: [
     line(
-      'stroke-foreground',
+      'stroke-good-ink',
       [
         [72, 49],
         [81, 58],
@@ -135,7 +135,7 @@ const ok = scene({
       ],
       { width: 5, drawn: { 0: 0, 40: 0, 75: 100 } },
     ),
-    line('stroke-foreground', square(60, 24, 48), {
+    line('stroke-good-ink', square(60, 24, 48), {
       closed: true,
       width: 3,
       from: [84, 48],

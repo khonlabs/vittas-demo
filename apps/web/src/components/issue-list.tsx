@@ -10,7 +10,7 @@ import { useIssueStatus } from '~/hooks/use-issue-status'
 import { count, dateTime } from '~/lib/format'
 import { causeOf } from '~/lib/issue-cause'
 import { impactOf } from '~/lib/issue-impact'
-import { KINDS } from '~/lib/issue-kinds'
+import { issueColor, KINDS } from '~/lib/issue-kinds'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 import { useAdvanced } from '~/lib/view'
@@ -78,12 +78,7 @@ function Row({ issue }: { issue: Issue }) {
   const { impact, trend } = useImpact(issue)
   return (
     <>
-      <Icon
-        className={cn(
-          'mt-0.5 size-4 shrink-0 text-muted-foreground',
-          issue.kind === 'error' && issue.status === 'open' && 'text-critical-ink',
-        )}
-      />
+      <Icon className={cn('mt-0.5 size-4 shrink-0', issueColor(issue))} />
       <div className="min-w-0 flex-1">
         <IssueLink issue={issue} className="line-clamp-3 font-medium break-words" />
         {cause && <p className="truncate text-xs">{cause}</p>}
