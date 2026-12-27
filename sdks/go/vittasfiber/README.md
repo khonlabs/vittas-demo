@@ -5,7 +5,7 @@ Sends every step of a [Fiber](https://gofiber.io) 3.6 or later app to Vittas: mi
 ```go
 import (
 	"github.com/gofiber/fiber/v3"
-	"github.com/khonlabs/vitthas-demo/sdks/go/vittasfiber"
+	"github.com/khonlabs/vittas-demo/sdks/go/vittasfiber"
 )
 
 func main() {

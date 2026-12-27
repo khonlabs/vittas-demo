@@ -8,7 +8,7 @@ import (
 	"github.com/gofiber/fiber/v3/client"
 	"github.com/valyala/fasthttp"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
 )
 
 // TraceClient measures the requests that a client of fasthttp sends, and gives the client back. Call it before its first request.

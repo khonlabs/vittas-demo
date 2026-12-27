@@ -1,6 +1,6 @@
 [project]
 name = "vittas"
-version = "0.9.0"
+version = "0.10.0"
 description = "Sends every step of a FastAPI or Django app to Vittas"
 readme = "README.md"
 license = "MIT"

@@ -3,7 +3,7 @@
 Measures the commands that a Go app sends with [go-redis](https://github.com/redis/go-redis) 9.10 or later, and how busy its pool is.
 
 ```go
-import "github.com/khonlabs/vitthas-demo/sdks/go/vittasredis"
+import "github.com/khonlabs/vittas-demo/sdks/go/vittasredis"
 
 rdb := vittasredis.Trace(redis.NewClient(&redis.Options{Addr: "localhost:6379"}))
 ```

@@ -9,9 +9,9 @@ import (
 
 const (
 	// Version is the version of the SDK. Every module of the SDK has the same one.
-	Version = "0.9.0"
+	Version = "0.10.0"
 	// Scope is the name of the tracer that makes the spans of the SDK.
-	Scope = "github.com/khonlabs/vitthas-demo/sdks/go"
+	Scope = "github.com/khonlabs/vittas-demo/sdks/go"
 )
 
 // Layer is what kind of step something is. Every framework has the same ones.

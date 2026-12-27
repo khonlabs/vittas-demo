@@ -49,7 +49,7 @@ mvn -f sdks/java -pl starter -Dmaven.test.skip=true package
 bun run --cwd apps/ingest sdk
 ```
 
-Go, Maven and Composer never download a version twice. An app that already has 0.9.0 keeps that file, although you changed the SDK. Remove it first, with `go clean -modcache`, which empties the whole cache, by deleting `~/.m2/repository/io/github/khonlabs`, or with `composer clear-cache` and then `composer.lock` and `vendor/vittas` of the app.
+Go, Maven and Composer never download a version twice. An app that already has 0.10.0 keeps that file, although you changed the SDK. Remove it first, with `go clean -modcache`, which empties the whole cache, by deleting `~/.m2/repository/io/github/khonlabs`, or with `composer clear-cache` and then `composer.lock` and `vendor/vittas` of the app.
 
 ## Changing a schema
 

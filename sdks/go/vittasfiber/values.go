@@ -8,7 +8,7 @@ import (
 
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
 )
 
 // What reads a request and writes an answer is in the settings of the app. Most of these functions get no context,

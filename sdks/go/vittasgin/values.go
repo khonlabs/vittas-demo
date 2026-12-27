@@ -10,7 +10,7 @@ import (
 	"github.com/gin-gonic/gin/codec/json"
 	"github.com/gin-gonic/gin/render"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
 )
 
 // What reads a request and writes an answer is in variables of Gin that an app may replace. `c.BindJSON` and `c.ShouldBindJSON`

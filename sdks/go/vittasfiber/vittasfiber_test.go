@@ -26,9 +26,9 @@ import (
 	"github.com/gofiber/fiber/v3/middleware/static"
 	"github.com/gofiber/fiber/v3/middleware/timeout"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/testkit"
-	"github.com/khonlabs/vitthas-demo/sdks/go/vittas"
-	"github.com/khonlabs/vitthas-demo/sdks/go/vittasfiber"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/testkit"
+	"github.com/khonlabs/vittas-demo/sdks/go/vittas"
+	"github.com/khonlabs/vittas-demo/sdks/go/vittasfiber"
 )
 
 var (

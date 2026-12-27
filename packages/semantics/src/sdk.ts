@@ -4,7 +4,7 @@ import type { KnownFramework } from './frameworks'
  * The version of the SDK that the Connect page installs. It has nothing to do with the version of Vittas.
  * Raise it with the first change after a release. Packing the SDK fails if a published version changes.
  */
-export const SDK_VERSION = '0.9.0'
+export const SDK_VERSION = '0.10.0'
 
 /** Frameworks whose adapter is an npm package */
 export const NPM_ADAPTERS = [
@@ -43,7 +43,7 @@ export type Adapter = (typeof ADAPTERS)[number]
 export const sdkFile = (adapter: NpmAdapter) => `vittas-${adapter}-${SDK_VERSION}.tgz`
 
 /** The module of the SDK for Go. Each adapter is a module inside it. */
-export const GO_MODULE = 'github.com/khonlabs/vitthas-demo/sdks/go'
+export const GO_MODULE = 'github.com/khonlabs/vittas-demo/sdks/go'
 export const goPackage = (adapter: GoAdapter) => `${GO_MODULE}/vittas${adapter}`
 
 /** The coordinates of the SDK for Spring Boot in a Maven repository */

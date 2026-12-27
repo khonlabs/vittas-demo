@@ -12,9 +12,9 @@ import (
 	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/testkit"
-	"github.com/khonlabs/vitthas-demo/sdks/go/vittas"
-	"github.com/khonlabs/vitthas-demo/sdks/go/vittaspgx"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/testkit"
+	"github.com/khonlabs/vittas-demo/sdks/go/vittas"
+	"github.com/khonlabs/vittas-demo/sdks/go/vittaspgx"
 )
 
 // The database of `bun run infra`

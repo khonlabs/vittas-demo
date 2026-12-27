@@ -11,7 +11,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/clean"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/clean"
 )
 
 type transport struct{ next http.RoundTripper }

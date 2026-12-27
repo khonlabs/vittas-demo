@@ -17,9 +17,9 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/testkit"
-	"github.com/khonlabs/vitthas-demo/sdks/go/vittas"
-	"github.com/khonlabs/vitthas-demo/sdks/go/vittasgin"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/testkit"
+	"github.com/khonlabs/vittas-demo/sdks/go/vittas"
+	"github.com/khonlabs/vittas-demo/sdks/go/vittasgin"
 )
 
 var (
@@ -178,7 +178,7 @@ request GET /orders/:id
 	}
 	handler := answer.Trace.Find(t, "vittasgin_test.Orders.Get")
 	testkit.Equal(t, handler.Attributes["fw.native"], "handler func")
-	testkit.Equal(t, handler.Attributes["fw.module"], "github.com/khonlabs/vitthas-demo/sdks/go/vittasgin_test")
+	testkit.Equal(t, handler.Attributes["fw.module"], "github.com/khonlabs/vittas-demo/sdks/go/vittasgin_test")
 	line := collector.Logs(t, func(line testkit.Log) bool {
 		return line.Message == "loading order 7" && line.TraceID == request.TraceID
 	})[0]

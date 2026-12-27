@@ -8,7 +8,7 @@ import (
 
 	fiberlog "github.com/gofiber/fiber/v3/log"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
 )
 
 // Fiber has a logger of its own, which writes through one of the package `log` that is not the default one.

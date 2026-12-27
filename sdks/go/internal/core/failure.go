@@ -12,7 +12,7 @@ import (
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/clean"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/clean"
 )
 
 // An error that a step ended with

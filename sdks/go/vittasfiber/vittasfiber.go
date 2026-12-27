@@ -4,8 +4,8 @@ package vittasfiber
 import (
 	"github.com/gofiber/fiber/v3"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/core"
-	"github.com/khonlabs/vitthas-demo/sdks/go/vittas"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-demo/sdks/go/vittas"
 )
 
 // New takes the place of `fiber.New`. It sends every step of the app to Vittas, with its logs and metrics.

@@ -22,8 +22,8 @@ import (
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/testkit"
-	"github.com/khonlabs/vitthas-demo/sdks/go/vittas"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/testkit"
+	"github.com/khonlabs/vittas-demo/sdks/go/vittas"
 )
 
 var (

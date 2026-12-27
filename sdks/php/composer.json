@@ -9,7 +9,7 @@
     "vittas"
   ],
   "type": "library",
-  "homepage": "https://github.com/khonlabs/vitthas-demo/tree/main/sdks/php",
+  "homepage": "https://github.com/khonlabs/vittas-demo/tree/main/sdks/php",
   "license": "MIT",
   "require": {
     "php": "^8.2",

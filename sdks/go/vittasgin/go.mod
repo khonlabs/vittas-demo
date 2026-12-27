@@ -1,10 +1,10 @@
-module github.com/khonlabs/vitthas-demo/sdks/go/vittasgin
+module github.com/khonlabs/vittas-demo/sdks/go/vittasgin
 
 go 1.26.0
 
 require (
 	github.com/gin-gonic/gin v1.11.0
-	github.com/khonlabs/vitthas-demo/sdks/go v0.9.0
+	github.com/khonlabs/vittas-demo/sdks/go v0.10.0
 )
 
 require (
@@ -65,4 +65,4 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-replace github.com/khonlabs/vitthas-demo/sdks/go => ../
+replace github.com/khonlabs/vittas-demo/sdks/go => ../

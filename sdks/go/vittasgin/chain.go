@@ -8,7 +8,7 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
 )
 
 var names = core.Names{Middleware: "gin.HandlerFunc", Guard: "auth HandlerFunc", Handler: "handler func"}

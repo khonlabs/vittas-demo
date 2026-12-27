@@ -15,7 +15,7 @@ import (
 
 	"go.opentelemetry.io/otel/attribute"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/clean"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/clean"
 )
 
 // Lets the logger of the app write a line as usual, then sends it

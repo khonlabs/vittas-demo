@@ -4,8 +4,8 @@ package vittasecho
 import (
 	"github.com/labstack/echo/v5"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/core"
-	"github.com/khonlabs/vitthas-demo/sdks/go/vittas"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-demo/sdks/go/vittas"
 )
 
 // New takes the place of `echo.New`. It sends every step of the app to Vittas, with its logs and metrics.

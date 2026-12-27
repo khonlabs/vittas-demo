@@ -20,9 +20,9 @@ import (
 	"github.com/labstack/echo/v5"
 	"github.com/labstack/echo/v5/middleware"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/testkit"
-	"github.com/khonlabs/vitthas-demo/sdks/go/vittas"
-	"github.com/khonlabs/vitthas-demo/sdks/go/vittasecho"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/testkit"
+	"github.com/khonlabs/vittas-demo/sdks/go/vittas"
+	"github.com/khonlabs/vittas-demo/sdks/go/vittasecho"
 )
 
 var (

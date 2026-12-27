@@ -8,7 +8,7 @@ import (
 	"database/sql"
 	"database/sql/driver"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
 )
 
 // Open does what `sql.Open` does, and measures every query of the result.

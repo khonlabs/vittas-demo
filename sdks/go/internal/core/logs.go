@@ -12,7 +12,7 @@ import (
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/khonlabs/vitthas-demo/sdks/go/internal/clean"
+	"github.com/khonlabs/vittas-demo/sdks/go/internal/clean"
 )
 
 const (

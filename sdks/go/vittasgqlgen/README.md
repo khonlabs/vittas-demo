@@ -3,7 +3,7 @@
 Measures the resolvers of a GraphQL server that [gqlgen](https://gqlgen.com) 0.17.86 or later made. Use it together with the package for your web framework.
 
 ```go
-import "github.com/khonlabs/vitthas-demo/sdks/go/vittasgqlgen"
+import "github.com/khonlabs/vittas-demo/sdks/go/vittasgqlgen"
 
 server := handler.New(graph.NewExecutableSchema(config))
 server.Use(vittasgqlgen.Tracer{})
