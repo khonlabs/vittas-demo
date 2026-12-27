@@ -1,6 +1,6 @@
 import { cp, mkdir, open } from 'node:fs/promises'
 import { join } from 'node:path'
-import { ADAPTERS, sdkFile } from '@vitthas/semantics'
+import { sdkFile } from '@vitthas/semantics'
 import { $ } from 'bun'
 import type { startShopDatabase } from './database'
 import type { Change, Service } from './incidents'
@@ -8,6 +8,9 @@ import { startProviders } from './providers'
 import { createRepository, SERVICES } from './repository'
 
 const ROOT = join(import.meta.dir, '../..')
+
+/** What the services of the shop are made with */
+const ADAPTERS = ['elysia', 'nestjs'] as const
 
 /** Installs once in the parent folder, so every shop inside shares the same libraries. The SDK comes from the files users get. */
 export async function installShop(work: string) {

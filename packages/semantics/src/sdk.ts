@@ -6,8 +6,8 @@ import type { KnownFramework } from './frameworks'
  */
 export const SDK_VERSION = '0.7.0'
 
-/** Frameworks with a Vitthas adapter. The others use standard OpenTelemetry. */
-export const ADAPTERS = [
+/** Frameworks whose adapter is an npm package */
+export const NPM_ADAPTERS = [
   'elysia',
   'nestjs',
   'hono',
@@ -16,13 +16,24 @@ export const ADAPTERS = [
   'koa',
 ] as const satisfies KnownFramework[]
 
+export type NpmAdapter = (typeof NPM_ADAPTERS)[number]
+
+/** Frameworks whose adapter is a Go module */
+export const GO_ADAPTERS = ['gin', 'echo', 'fiber', 'chi'] as const satisfies KnownFramework[]
+
+export type GoAdapter = (typeof GO_ADAPTERS)[number]
+
+/** Frameworks with a Vitthas adapter. The others use standard OpenTelemetry. */
+export const ADAPTERS = [...NPM_ADAPTERS, ...GO_ADAPTERS, 'spring'] as const satisfies KnownFramework[]
+
 export type Adapter = (typeof ADAPTERS)[number]
 
 /** The trace receiver serves this file at `/sdk/<file name>`, next to the files of every older version */
-export const sdkFile = (adapter: Adapter) => `vitthas-${adapter}-${SDK_VERSION}.tgz`
+export const sdkFile = (adapter: NpmAdapter) => `vitthas-${adapter}-${SDK_VERSION}.tgz`
 
-/** The module of the SDK for Go. Each adapter is a module inside it, such as `<module>/vitthasgin`. */
+/** The module of the SDK for Go. Each adapter is a module inside it. */
 export const GO_MODULE = 'github.com/khonlabs/vitthas-demo/sdks/go'
+export const goPackage = (adapter: GoAdapter) => `${GO_MODULE}/vitthas${adapter}`
 
 /** The coordinates of the SDK for Spring Boot in a Maven repository */
 export const MAVEN_GROUP = 'io.github.khonlabs'

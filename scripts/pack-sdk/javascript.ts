@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type Adapter, ADAPTERS, SDK_VERSION, sdkFile } from '@vitthas/semantics'
+import { NPM_ADAPTERS, type NpmAdapter, SDK_VERSION, sdkFile } from '@vitthas/semantics'
 import { $ } from 'bun'
 import { build } from 'tsdown'
 import workspace from '../../package.json'
@@ -24,7 +24,7 @@ const exportsOf = (extension: 'mjs' | 'cjs', types: 'd.mts' | 'd.cts') => ({
 })
 
 /** The same as what would go to npm, and can be installed right away */
-async function pack(framework: Adapter) {
+async function pack(framework: NpmAdapter) {
   const source = join(root, 'packages', `sdk-${framework}`)
   const { name, license, dependencies, peerDependencies } = await Bun.file(
     join(source, 'package.json'),
@@ -77,4 +77,4 @@ async function pack(framework: Adapter) {
   }
 }
 
-export const packJavaScript = () => Promise.all(ADAPTERS.map(pack))
+export const packJavaScript = () => Promise.all(NPM_ADAPTERS.map(pack))

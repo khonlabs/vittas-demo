@@ -138,7 +138,7 @@ export const NATIVE: Record<KnownFramework, Record<Stage, string> & { http: stri
     pipe: '@Valid @RequestBody',
     handler: '@RestController method',
     provider: '@Service bean',
-    db: 'Spring Data JPA',
+    db: 'JDBC',
     http: 'RestClient',
   },
   koa: {

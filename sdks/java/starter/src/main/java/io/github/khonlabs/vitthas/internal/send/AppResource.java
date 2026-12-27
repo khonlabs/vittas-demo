@@ -38,10 +38,9 @@ final class AppResource {
     set(values, "fw.name", framework);
     // Last, because finding the version can mean reading every class. Only when nobody says it.
     if (!values.containsKey(VERSION)) {
-      set(
-          values,
-          VERSION,
-          DeployedVersion.find(settings.property(), values.getOrDefault(ENVIRONMENT, "")));
+      String deployed =
+          DeployedVersion.find(settings.property(), values.getOrDefault(ENVIRONMENT, ""));
+      set(values, VERSION, deployed.isEmpty() ? settings.applicationVersion() : deployed);
     }
     AttributesBuilder attributes = Attributes.builder();
     values.forEach((name, value) -> {

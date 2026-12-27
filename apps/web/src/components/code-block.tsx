@@ -1,7 +1,7 @@
 import { cn } from 'cn'
 import { CopyButton } from '~/components/copy-button'
 
-const TOKEN = /((?:^|\s)#.*$)|('[^'\n]*'|"[^"\n]*")/gm
+const TOKEN = /((?:^|\s)(?:#|\/\/|<!--).*$)|('[^'\n]*'|"[^"\n]*")/gm
 
 /** Sets quoted text and comments apart from code, so the values to change are easy to spot. */
 function tokens(code: string) {

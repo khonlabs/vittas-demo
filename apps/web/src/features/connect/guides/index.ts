@@ -1,0 +1,38 @@
+import type { Setup } from '../snippets'
+import { goGuide } from './go'
+import { npmGuide } from './npm'
+import { springGuide } from './spring'
+import type { GuideStep } from './step'
+
+export type { GuideStep, Snippet } from './step'
+
+const AUTO = '@opentelemetry/auto-instrumentations-node'
+
+const STANDARD: GuideStep = {
+  title: 'Install OpenTelemetry and start your app',
+  note: "Works with hapi and most other frameworks for Node.js without code changes. For other languages, use the same .env values with that language's SDK.",
+  snippets: [
+    {
+      title: 'Terminal',
+      code: `bun add @opentelemetry/api ${AUTO}
+bun --preload ${AUTO}/register app.js`,
+    },
+  ],
+}
+
+/** What to do with the app after setting the variables, for the framework that people chose. */
+export function guideFor(setup: Setup, endpoint: string): GuideStep[] {
+  switch (setup) {
+    case 'standard':
+      return [STANDARD]
+    case 'gin':
+    case 'echo':
+    case 'fiber':
+    case 'chi':
+      return goGuide(setup, endpoint)
+    case 'spring':
+      return springGuide(endpoint)
+    default:
+      return npmGuide(setup, endpoint)
+  }
+}

@@ -11,7 +11,7 @@ import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { ADAPTERS, SDK_VERSION, sdkFile } from '@vitthas/semantics'
+import { SDK_VERSION, sdkFile } from '@vitthas/semantics'
 import { $ } from 'bun'
 import { saveResults } from '../lib/results'
 import { shuffled } from '../lib/statistics'
@@ -42,6 +42,9 @@ const rounds = Number(values.rounds)
 const directory = import.meta.dir
 const payload = 'user-1'
 const TOKEN = `${payload}.${createHmac('sha256', 'overhead-evaluation').update(payload).digest('base64url')}`
+
+/** What the measured apps are made with */
+const ADAPTERS = ['elysia', 'nestjs'] as const
 
 const imageOf = (runtime: 'bun' | 'node') => `vitthas-overhead:${runtime}`
 

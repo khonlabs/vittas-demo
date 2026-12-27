@@ -124,6 +124,11 @@ public record Settings(UnaryOperator<String> property, List<String> profiles) {
     return first("spring.application.name");
   }
 
+  /** Spring Boot reads it from the jar, and it is the version in the build file. */
+  String applicationVersion() {
+    return first("spring.application.version");
+  }
+
   String version() {
     return first("vitthas.version");
   }

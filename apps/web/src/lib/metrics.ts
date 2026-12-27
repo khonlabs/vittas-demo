@@ -1,13 +1,19 @@
 import type { MetricDetail, MetricKind, MetricSummary } from '@vitthas/contracts'
-import { RUNTIME_ATTRIBUTES, RUNTIME_METRICS } from '@vitthas/semantics'
+import { GO_METRICS, JVM_METRICS, RUNTIME_ATTRIBUTES, RUNTIME_METRICS } from '@vitthas/semantics'
 import { bytes, decimal, ms, percent } from './format'
 
-/** What every app measures about its own process, in the order in which it is shown. */
+/** What an SDK measures about the process it runs in, in the order in which it is shown. */
 const RUNTIME: Record<string, string> = {
   [RUNTIME_METRICS.memory.name]: 'Memory',
+  [JVM_METRICS.heap]: 'Heap in use',
   [RUNTIME_METRICS.garbageCollection.name]: 'Garbage collection',
+  [GO_METRICS.garbageCollection]: 'Garbage collection',
+  [JVM_METRICS.garbageCollection]: 'Garbage collection',
   [RUNTIME_METRICS.cpu.name]: 'Processor use',
   [RUNTIME_METRICS.eventLoopDelay.name]: 'Event loop delay',
+  [GO_METRICS.schedulingDelay]: 'Scheduling delay',
+  [GO_METRICS.goroutines]: 'Goroutines',
+  [JVM_METRICS.threads]: 'Threads',
   [RUNTIME_METRICS.connections.name]: 'Database connections',
   [RUNTIME_METRICS.connectionQueue.name]: 'Waiting for a connection',
 }
@@ -52,6 +58,7 @@ const DIMENSIONS: Record<string, string> = {
   service: 'Service',
   instance: 'Process',
   [`attributes.${RUNTIME_ATTRIBUTES.collection}`]: 'Kind',
+  [`attributes.${RUNTIME_ATTRIBUTES.jvmCollection}`]: 'Kind',
   [`attributes.${RUNTIME_ATTRIBUTES.pool}`]: 'Database',
   [`attributes.${RUNTIME_ATTRIBUTES.connectionState}`]: 'State',
 }

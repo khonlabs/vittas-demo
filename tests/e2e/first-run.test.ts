@@ -65,8 +65,12 @@ type UserApp = {
   port: number
   /** The option on the connect page */
   choice: string
-  /** The file the page says to edit. The code from the page goes above the existing code. */
+  /** The file the page says to edit */
   edits?: string
+  /** What the user makes of the code on the page and the code of that file. Without it, the code from the page goes on top. */
+  merge?: (code: string, existing: string) => string
+  /** Compiles the app after the edit */
+  build?: string
   /** Not on the page when it is the app's usual command */
   launch?: string
 }
@@ -89,13 +93,44 @@ const OTHERS: [string, UserApp, string[]][] = [
     { name: 'hono', port: 4914, choice: 'Hono', edits: 'src/index.ts', launch: 'bun src/index.ts' },
     ['requireUser', 'handler'],
   ],
-  ['Express', { name: 'express', port: 4913, choice: 'Other' }, ['requireUser', '/orders/:id']],
+  ['Express', { name: 'express', port: 4913, choice: 'OpenTelemetry' }, ['requireUser', '/orders/:id']],
+  [
+    'Gin',
+    {
+      name: 'gin',
+      port: 4915,
+      choice: 'Gin',
+      edits: 'main.go',
+      merge: (code) => `package main\n\n${code.replace(/\/\/ Your middleware.*/, 'serve(r)')}`,
+      build: 'go build -o shop .',
+      launch: './shop',
+    },
+    ['requireUser', 'findOrder'],
+  ],
+  [
+    'Spring Boot',
+    {
+      name: 'spring',
+      port: 4916,
+      choice: 'Spring Boot',
+      edits: 'pom.xml',
+      merge: (code, existing) => {
+        const [repositories, dependency] = code.split(/<!--.*-->/)
+        return existing.replace('</dependencies>', `${dependency}</dependencies>${repositories}`)
+      },
+      build: 'mvn --batch-mode --quiet package',
+      launch: 'java -jar target/shop.jar',
+    },
+    ['OrderController.find', 'OrderService.find'],
+  ],
 ]
 
-const codeOf = (title: string) => page.getByRole('figure', { name: title }).locator('pre').innerText()
+const codeBlock = (title: string) => page.getByRole('figure', { name: title })
+const codeOf = (title: string) => codeBlock(title).locator('pre').innerText()
+const hasCode = async (title: string) => (await codeBlock(title).count()) > 0
 
 /** Follows the connect page with an app that doesn't know Vitthas. It only uses the text on the page, so a wrong instruction fails the test. */
-async function followGuide({ name, port, choice, edits, launch }: UserApp) {
+async function followGuide({ name, port, choice, edits, merge, build, launch }: UserApp) {
   const directory = await mkdtemp(join(tmpdir(), `vitthas-e2e-${name}-`))
   await cp(join(import.meta.dir, 'apps', name), directory, { recursive: true })
   await page.getByRole('button', { name: choice, exact: true }).click()
@@ -105,20 +140,30 @@ async function followGuide({ name, port, choice, edits, launch }: UserApp) {
   if (edits) {
     const file = Bun.file(join(directory, edits))
     const existing = (await file.exists()) ? await file.text() : ''
-    await file.write(`${await codeOf(edits)}\n${existing}`)
+    const code = await codeOf(edits)
+    await file.write(merge ? merge(code, existing) : `${code}\n${existing}`)
   }
 
   const run = (command: string) =>
-    Bun.spawn(command.split(' '), {
+    Bun.spawn(['sh', '-c', `exec ${command}`], {
       cwd: directory,
-      // Bun has loaded this test's own `.env`, but the app may only get values from its own file
-      env: { PATH: process.env.PATH, HOME: process.env.HOME, PORT: String(port) },
+      env: {
+        // Bun has loaded this test's own `.env`, but the app may only get values from its own file
+        PATH: process.env.PATH,
+        HOME: process.env.HOME,
+        PORT: String(port),
+        // The page changes the settings of Go, and those of the person who runs this test have to stay
+        GOENV: join(directory, 'go.env'),
+      },
       stdout: 'ignore',
       stderr: 'inherit',
     })
-  const [install, lastCommand] = (await codeOf('Terminal')).split('\n')
-  expect(await run(install!).exited).toBe(0)
-  running.push(run(launch ?? lastCommand!))
+  const commands = (await hasCode('Terminal')) ? (await codeOf('Terminal')).split('\n') : []
+  const start = launch ?? commands.pop()!
+  for (const command of build ? [...commands, build] : commands) {
+    expect(await run(command).exited).toBe(0)
+  }
+  running.push(run(start))
 }
 
 /** An app takes a few seconds to start and refuses connections until then */
@@ -132,7 +177,7 @@ async function callWhenReady({ port }: UserApp, path: string) {
 
 /** The receiver waits for a trace to complete before writing it, so the requests page stays empty for a few seconds */
 async function openLatestTrace({ name }: UserApp, status = 'all') {
-  const link = page.getByRole('link', { name: '/orders/:id' }).first()
+  const link = page.getByRole('link', { name: /\/orders\/(:id|{id})/ }).first()
   for (const deadline = Date.now() + 20_000; Date.now() < deadline;) {
     await page.goto(`${WEB}/requests?service=${name}&status=${status}`)
     const found = await link.waitFor({ timeout: 2_000 }).then(
@@ -439,5 +484,5 @@ test('after stopping and starting everything, the data is still there and nobody
   await compose('down')
   await start()
   await page.goto(`${WEB}/requests`)
-  await page.getByText('6 requests').waitFor()
+  await page.getByText('8 requests').waitFor()
 })

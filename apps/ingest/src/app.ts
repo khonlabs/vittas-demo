@@ -96,6 +96,7 @@ export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: D
     }
   }
 
+  /** Also answers HEAD, because Gradle asks that way first. Elysia only does so for a route that says it. */
   const findSdkFile = async (path: string) => {
     const file = SDK_FILE.test(path) ? Bun.file(join(sdkDirectory, path)) : null
     return (await file?.exists()) ? new Response(file) : new Response(null, { status: 404 })
@@ -109,7 +110,6 @@ export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: D
     })
     .get('/health', () => ({ status: 'ok' }))
     .get('/sdk/*', ({ params }) => findSdkFile(params['*']))
-    // Gradle asks this way whether there is a file. Elysia answers it only when told to.
     .head('/sdk/*', ({ params }) => findSdkFile(params['*']))
     .post('/v1/traces', { parse: 'none' }, receive(traces, pipeline.acceptSpans))
     .post('/v1/logs', { parse: 'none' }, receive(logs, pipeline.acceptLogs))

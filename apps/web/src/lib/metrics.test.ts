@@ -24,11 +24,20 @@ test('a line keeps its color when another one gets the highest value', () => {
   for (const name of ['orders-api', 'gateway', 'worker']) expect(after(name)).toBe(before(name))
 })
 
-test('what every app measures has a title and an order, and everything else goes by its own name', () => {
-  const sent = ['db.client.connection.count', 'orders.created', 'process.memory.usage', 'v8js.gc.duration']
+test('what every app measures has a title and an order in any language, and everything else goes by its own name', () => {
+  const sent = [
+    'go.goroutine.count',
+    'db.client.connection.count',
+    'orders.created',
+    'jvm.gc.duration',
+    'process.memory.usage',
+    'v8js.gc.duration',
+  ]
   expect(runtimeMetricsOf(sent.map((name) => ({ name }))).map(({ name }) => metricTitle(name))).toEqual([
     'Memory',
     'Garbage collection',
+    'Garbage collection',
+    'Goroutines',
     'Database connections',
   ])
   expect(metricTitle('orders.created')).toBe('orders.created')

@@ -24,12 +24,26 @@ export const RUNTIME_METRICS = {
   },
 } as const
 
+/** What the SDKs for Go and Java measure in place of the event loop and `v8js`. Units and descriptions are in their code. */
+export const GO_METRICS = {
+  garbageCollection: 'go.gc.pause.duration',
+  schedulingDelay: 'go.schedule.duration.p99',
+  goroutines: 'go.goroutine.count',
+} as const
+export const JVM_METRICS = {
+  heap: 'jvm.memory.used',
+  garbageCollection: 'jvm.gc.duration',
+  threads: 'jvm.thread.count',
+} as const
+
 export type RuntimeMetric = (typeof RUNTIME_METRICS)[keyof typeof RUNTIME_METRICS]
 
 /** What these metrics are measured apart for */
 export const RUNTIME_ATTRIBUTES = {
   /** Whether a collection was `minor`, which is short, or `major`, which goes through all memory */
   collection: 'v8js.gc.type',
+  /** The same for Java, in the words of its collector, such as `end of minor GC` */
+  jvmCollection: 'jvm.gc.action',
   pool: 'db.client.connection.pool.name',
   connectionState: 'db.client.connection.state',
 } as const

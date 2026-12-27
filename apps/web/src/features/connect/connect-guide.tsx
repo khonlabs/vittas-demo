@@ -1,8 +1,9 @@
-import { type Adapter, ADAPTERS, FRAMEWORKS } from '@vitthas/semantics'
 import { type ReactNode, useState } from 'react'
 import { CodeBlock } from '~/components/code-block'
 import { Segmented } from '~/components/segmented'
-import { adapterGuide, envFile, isLocal, type Setup, STANDARD_COMMANDS } from './snippets'
+import { FrameworkPicker } from './framework-picker'
+import { guideFor, type GuideStep, type Snippet } from './guides'
+import { envFile, isLocal, type Setup } from './snippets'
 
 type ConnectGuideProps = {
   endpoint: string
@@ -12,17 +13,12 @@ type ConnectGuideProps = {
   children?: ReactNode
 }
 
-const SETUPS: { value: Setup; label: string }[] = [
-  ...ADAPTERS.map((value) => ({ value, label: FRAMEWORKS[value].label })),
-  { value: 'standard', label: 'Other' },
-]
-
 /** The steps to connect an app to a project. `children` is the last step, which differs per page. */
 export function ConnectGuide({ endpoint, apiKey, keyHelp, children }: ConnectGuideProps) {
   const [setup, setSetup] = useState<Setup>('elysia')
   return (
     <div className="space-y-8">
-      <Segmented label="Your app's framework" value={setup} options={SETUPS} onChange={setSetup} />
+      <FrameworkPicker value={setup} onChange={setSetup} />
       <ol className="space-y-8 [counter-reset:step]">
         <Step
           title="Add this to your app's .env file"
@@ -37,38 +33,45 @@ export function ConnectGuide({ endpoint, apiKey, keyHelp, children }: ConnectGui
           <CodeBlock title=".env" code={envFile(setup, { endpoint, apiKey })} />
           {keyHelp}
         </Step>
-        {setup === 'standard' ? <StandardSteps /> : <AdapterSteps adapter={setup} endpoint={endpoint} />}
+        {guideFor(setup, endpoint).map(({ title, note, snippets }) => (
+          <Step key={`${setup} ${title}`} title={title} note={note}>
+            {Array.isArray(snippets) ? (
+              <Snippets of={snippets} />
+            ) : (
+              <ChosenSnippets title={title} of={snippets} />
+            )}
+          </Step>
+        ))}
         {children}
       </ol>
     </div>
   )
 }
 
-function AdapterSteps({ adapter, endpoint }: { adapter: Adapter; endpoint: string }) {
-  const { install, title, note, file, code } = adapterGuide(adapter, endpoint)
+const Snippets = ({ of }: { of: Snippet[] }) => (
+  <div className="space-y-3">
+    {of.map((snippet) => (
+      <CodeBlock key={snippet.title} {...snippet} />
+    ))}
+  </div>
+)
+
+type ChosenSnippetsProps = { title: string; of: Exclude<GuideStep['snippets'], Snippet[]> }
+
+function ChosenSnippets({ title, of }: ChosenSnippetsProps) {
+  const names = Object.keys(of)
+  const [name, setName] = useState(names[0]!)
   return (
     <>
-      <Step
-        title="Install the SDK"
-        note="On Node.js, use npm install and start your app with node --env-file=.env."
-      >
-        <CodeBlock title="Terminal" code={install} />
-      </Step>
-      <Step title={title} note={note}>
-        <CodeBlock title={file} code={code} />
-      </Step>
+      <Segmented
+        label={title}
+        value={name}
+        options={names.map((value) => ({ value, label: value }))}
+        onChange={setName}
+        className="mb-3"
+      />
+      <Snippets of={of[name]!} />
     </>
-  )
-}
-
-function StandardSteps() {
-  return (
-    <Step
-      title="Install OpenTelemetry and start your app"
-      note="Works with Express, Koa and hapi without code changes. For other languages, use the same .env values with that language's SDK."
-    >
-      <CodeBlock title="Terminal" code={STANDARD_COMMANDS} />
-    </Step>
   )
 }
 
