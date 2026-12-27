@@ -75,6 +75,7 @@ function Row({ issue }: { issue: Issue }) {
   const canEdit = useCanEdit()
   const cause = causeOf(issue, useAdvanced())
   const { label, Icon } = KINDS[issue.kind]
+  const { impact, trend } = useImpact(issue)
   return (
     <>
       <Icon
@@ -84,8 +85,13 @@ function Row({ issue }: { issue: Issue }) {
         )}
       />
       <div className="min-w-0 flex-1">
-        <IssueLink issue={issue} className="line-clamp-2 font-medium break-words" />
+        <IssueLink issue={issue} className="line-clamp-3 font-medium break-words" />
         {cause && <p className="truncate text-xs">{cause}</p>}
+        {impact && (
+          <p className="text-xs text-muted-foreground md:hidden">
+            <span className="font-medium text-foreground">{impact.value}</span> {impact.note}
+          </p>
+        )}
         <p className="text-xs text-muted-foreground">
           {label} in {issue.service}, last seen <Ago ts={issue.lastSeen} />
           {issue.reopenedAt && issue.status === 'open' && (
@@ -93,7 +99,17 @@ function Row({ issue }: { issue: Issue }) {
           )}
         </p>
       </div>
-      <Impact issue={issue} />
+      {trend && (
+        <div className="shrink-0 max-lg:hidden">
+          <SparkBars values={trend} label="Count per hour over the last 24 hours" />
+        </div>
+      )}
+      {impact && (
+        <div className="w-36 shrink-0 text-right tabular-nums max-md:hidden">
+          <p className="font-medium">{impact.value}</p>
+          <p className="text-xs text-muted-foreground">{impact.note}</p>
+        </div>
+      )}
       {canEdit && (
         <StatusToggle
           status={issue.status}
@@ -120,7 +136,7 @@ function IssueLink({ issue, className }: { issue: Issue; className?: string }) {
 }
 
 /** How bad an issue is, so people can tell which one to open first. */
-function Impact({ issue }: { issue: Issue }) {
+function useImpact(issue: Issue) {
   const { project } = useScope()
   const { data: error } = useQuery({
     ...queries.errors(project),
@@ -128,19 +144,7 @@ function Impact({ issue }: { issue: Issue }) {
     enabled: issue.kind === 'error',
     throwOnError: false,
   })
-  const impact = error ? { value: count(error.count, 'time'), note: 'in 24 hours' } : impactOf(issue)
-  if (!impact) return null
-  return (
-    <div className="flex shrink-0 items-center gap-6">
-      {error && (
-        <div className="max-lg:hidden">
-          <SparkBars values={error.trend} label="Count per hour over the last 24 hours" />
-        </div>
-      )}
-      <div className="text-right tabular-nums md:w-36">
-        <p className="font-medium">{impact.value}</p>
-        <p className="text-xs text-muted-foreground max-md:hidden">{impact.note}</p>
-      </div>
-    </div>
-  )
+  return error
+    ? { impact: { value: count(error.count, 'time'), note: 'in 24 hours' }, trend: error.trend }
+    : { impact: impactOf(issue) }
 }

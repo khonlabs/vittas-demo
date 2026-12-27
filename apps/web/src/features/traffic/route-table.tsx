@@ -25,12 +25,18 @@ const column = createAppColumnHelper<Row>()
 const route = column.display({
   id: 'route',
   header: 'Route',
+  // Takes the room that is left, so a long path is cut before a number is
+  meta: { className: 'max-lg:w-full max-lg:max-w-0' },
   cell: ({ row: { original } }) => (
     <>
-      <Link to="/routes/$routeId" params={{ routeId: original.id }} className="row-link">
+      <Link
+        to="/routes/$routeId"
+        params={{ routeId: original.id }}
+        className="row-link max-lg:block max-lg:truncate"
+      >
         <RouteName method={original.method} path={original.path} />
       </Link>
-      <p className="text-xs text-muted-foreground">
+      <p className="truncate text-xs text-muted-foreground">
         <ServiceTag service={original.service} />
       </p>
     </>
@@ -39,6 +45,7 @@ const route = column.display({
 
 const meter = column.display({
   id: 'meter',
+  header: () => <span className="sr-only">Compared with the highest</span>,
   meta: { className: 'w-full min-w-24 max-lg:hidden' },
   cell: ({ row: { original } }) => <Meter {...original} />,
 })

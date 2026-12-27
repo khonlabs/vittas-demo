@@ -66,7 +66,7 @@ export function LogsPage() {
     <>
       <PageHeader title="Logs" note="What your apps wrote, the newest first." />
       <div>
-        <p className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+        <p className="mb-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
           {PARTS.map(({ label, color }) => (
             <Key key={label} color={color}>
               {label}

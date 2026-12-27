@@ -96,7 +96,7 @@ export function MetricsPage() {
           <SearchInput
             label="Filter metrics"
             placeholder="Filter by name or service"
-            className="w-64"
+            className="w-64 max-sm:w-full"
             value={search.q ?? ''}
             onChange={(next) =>
               navigate({ search: (prev) => ({ ...prev, q: next || undefined }), replace: true })

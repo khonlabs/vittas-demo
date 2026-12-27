@@ -15,7 +15,7 @@ type ScopeControlsProps = { range?: boolean; service?: boolean }
 
 /** What every page with numbers is filtered by. */
 export const ScopeControls = ({ range, service }: ScopeControlsProps) => (
-  <div className="flex shrink-0 items-center gap-1.5 max-lg:w-full">
+  <search aria-label="Filters" className="flex shrink-0 items-center gap-1.5 max-lg:w-full">
     {service && <ServiceSelect />}
     {range && (
       <>
@@ -24,7 +24,7 @@ export const ScopeControls = ({ range, service }: ScopeControlsProps) => (
         <CopyView />
       </>
     )}
-  </div>
+  </search>
 )
 
 function ServiceSelect() {

@@ -102,7 +102,7 @@ function BlockContent({ route, label, bytes: size, width, height }: BlockContent
     <>
       {lines > 0 && <span className="block truncate font-medium">{route ? route.path : label}</span>}
       {lines > 1 && <span className="block truncate tabular-nums">{bytes(size)}</span>}
-      {lines > 2 && route && <span className="block truncate text-muted-foreground">{route.service}</span>}
+      {lines > 2 && route && <span className="block truncate opacity-90">{route.service}</span>}
     </>
   )
   if (!route)

@@ -17,10 +17,10 @@ export const SharedLayout = ({ page: { project, createdAt, expiresAt }, children
         <p className="flex items-center gap-2.5 font-semibold">
           <BrandMark /> Vitthas
         </p>
-        <p className="min-w-0 flex-1 text-xs text-muted-foreground">
+        <p className="min-w-0 flex-1 text-xs text-muted-foreground max-sm:order-last max-sm:basis-full">
           A copy from {project}, made on {dateTime(createdAt)}. Works until {day(expiresAt)}.
         </p>
-        <ViewSwitch className="h-8" />
+        <ViewSwitch className="h-8 max-sm:ml-auto" />
       </div>
     </header>
     <main className="page-column pt-8 pb-24 lg:pt-10">{children}</main>

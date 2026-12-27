@@ -9,11 +9,11 @@ const LOOKS = {
     item: 'h-full px-2.5! aria-pressed:font-medium',
     marker: 'inset-0 bg-card ring-1 ring-border dark:bg-border',
   },
-  /** For what the list below shows. The line runs as wide as the list. */
+  /** For what the list below shows. The line runs as wide as the list, and on a phone the tabs scroll. */
   tabs: {
-    group: 'h-10 w-full gap-6 border-b',
+    group: 'h-10 w-full justify-start gap-6 overflow-x-auto border-b [scrollbar-width:none] max-sm:gap-4',
     item: 'h-10 flex-none! px-0! text-sm! hover:text-foreground! aria-pressed:font-medium',
-    marker: 'inset-x-0 -bottom-px h-0.5 bg-primary',
+    marker: 'inset-x-0 bottom-0 h-0.5 bg-primary',
   },
 }
 

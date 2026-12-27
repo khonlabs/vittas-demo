@@ -39,7 +39,7 @@ export function StoryHeader({ kind, status, title, message, children, actions }:
           {message && <p className="mt-2 text-base break-words text-foreground">{message}</p>}
           <div className="mt-3 max-w-[80ch] text-pretty text-muted-foreground">{children}</div>
         </div>
-        {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0">{actions}</div>}
       </div>
     </header>
   )

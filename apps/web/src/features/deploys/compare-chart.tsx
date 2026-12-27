@@ -39,7 +39,12 @@ export function CompareChart({ routes }: { routes: RouteCompare[] }) {
                 {int(r.before.count)} and {count(r.after.count, 'request')}
               </p>
             </div>
-            <div className="relative h-9 max-lg:col-span-2 max-lg:row-start-2 max-lg:mx-14">
+            <div
+              className={cn(
+                'relative h-9 max-lg:col-span-2 max-lg:row-start-2 max-lg:mx-14',
+                r.verdict === 'unsure' && 'max-lg:hidden',
+              )}
+            >
               {ticks.map((t) => (
                 <span
                   key={t}

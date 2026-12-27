@@ -33,7 +33,7 @@ export function StatusActions({ status, onChange }: StatusProps) {
         <IgnoreIcon /> Ignore
       </Button>
       <Button size="lg" onClick={() => change('resolved')}>
-        <CheckIcon /> Mark as resolved
+        <CheckIcon /> Resolve
       </Button>
     </>
   )
@@ -52,7 +52,7 @@ export function StatusToggle({ status, name, onChange }: StatusProps & { name: s
       size="icon-lg"
       // Above the link that covers the row
       className="relative -my-1 shrink-0 text-muted-foreground hover:text-foreground"
-      title={isOpen ? 'Mark as resolved' : 'Reopen'}
+      title={isOpen ? 'Resolve' : 'Reopen'}
       aria-label={isOpen ? `Resolve ${name}` : `Reopen ${name}`}
       onClick={change}
     >

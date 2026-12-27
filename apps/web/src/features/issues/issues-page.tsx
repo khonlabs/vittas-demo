@@ -92,7 +92,10 @@ export function IssuesPage() {
       />
       <Stale active={isPlaceholderData} className="mt-6">
         {shown.length > 0 ? (
-          <IssueGroups issues={shown} />
+          <>
+            <h2 className="sr-only">{STATUS_LABEL[status]} issues</h2>
+            <IssueGroups issues={shown} />
+          </>
         ) : filtered ? (
           <EmptyState
             picture={NoMatchIcon}

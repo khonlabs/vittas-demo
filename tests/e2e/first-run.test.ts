@@ -294,7 +294,7 @@ test('a resolved error reopens on its own when it happens again', async () => {
   await page.goto(`${WEB}/errors`)
   await page.waitForLoadState('networkidle')
   await page.getByRole('link', { name: 'TypeError' }).click()
-  await page.getByRole('button', { name: 'Mark as resolved' }).click()
+  await page.getByRole('button', { name: 'Resolve', exact: true }).click()
   await page.getByText('TypeError: Resolved').waitFor()
 
   await callWhenReady(ELYSIA, '/orders/0')
