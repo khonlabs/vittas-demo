@@ -1,4 +1,4 @@
-# 0037 The worker deletes old days, by age and by size
+# 0039 The worker deletes old days, by age and by size
 
 Status: accepted (2026-12-27), changes how [ADR 0005](0005-clickhouse-schema.md) deletes old data
 

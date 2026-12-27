@@ -75,7 +75,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0034 Two views of the same data](decisions/0034-two-views-of-the-same-data.md)
 - [0035 Fewer pages, and links that anyone can open](decisions/0035-fewer-pages-and-public-links.md)
 - [0036 The receiver is the registry for Go and Java too](decisions/0036-receiver-is-the-registry-for-go-and-java.md)
-- [0037 The worker deletes old days, by age and by size](decisions/0037-the-worker-deletes-old-days.md)
+- [0039 The worker deletes old days, by age and by size](decisions/0039-the-worker-deletes-old-days.md)
 
 ## History and sources
 
