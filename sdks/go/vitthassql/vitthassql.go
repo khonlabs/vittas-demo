@@ -7,7 +7,6 @@ import (
 	"context"
 	"database/sql"
 	"database/sql/driver"
-	"time"
 
 	"github.com/khonlabs/vitthas-demo/sdks/go/internal/core"
 )
@@ -36,10 +35,12 @@ func OpenDB(connector driver.Connector) *sql.DB {
 	return open(connector, describe(connector.Driver(), ""))
 }
 
-func open(connector driver.Connector, database database) *sql.DB {
-	traced := &tracedConnector{Connector: connector, database: database}
-	db := sql.OpenDB(traced)
-	watch(db, traced)
+func open(connector driver.Connector, database core.Database) *sql.DB {
+	db := sql.OpenDB(&tracedConnector{connector, database})
+	core.WatchPool(database.PoolName(), db, func(db *sql.DB) core.PoolUse {
+		stats := db.Stats()
+		return core.PoolUse{Used: stats.InUse, Waited: stats.WaitDuration}
+	})
 	return db
 }
 
@@ -60,15 +61,3 @@ func (c simpleConnector) Connect(context.Context) (driver.Conn, error) {
 	return c.driver.Open(c.dataSourceName)
 }
 func (c simpleConnector) Driver() driver.Driver { return c.driver }
-
-// `database/sql` counts how long queries have waited for a connection, but not how many wait right now.
-// The time that they waited in a second, all together, is how many of them were waiting on average.
-func watch(db *sql.DB, connector *tracedConnector) {
-	last, at := db.Stats(), time.Now()
-	core.WatchPool(connector.database.poolName(), func() (core.PoolUse, bool) {
-		stats, now := db.Stats(), time.Now()
-		waited := (stats.WaitDuration - last.WaitDuration).Seconds() / now.Sub(at).Seconds()
-		last, at = stats, now
-		return core.PoolUse{Used: float64(stats.InUse), Waiting: waited}, !connector.isClosed.Load()
-	})
-}

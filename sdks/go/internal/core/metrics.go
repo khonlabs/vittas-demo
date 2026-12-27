@@ -7,6 +7,7 @@ import (
 	"slices"
 	"sync"
 	"time"
+	"weak"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
@@ -161,33 +162,55 @@ func (d *distribution) each(report func(float64)) {
 	}
 }
 
-// PoolUse is what a pool of connections is doing right now.
+// PoolUse is what a pool of connections says about itself.
 type PoolUse struct {
 	// Used connections run a query or belong to a transaction
-	Used float64
-	// Waiting is how many queries and transactions can't go on until a connection is free
-	Waiting float64
+	Used int
+	// Waited is how long queries have waited for a free connection since the pool was made, all together
+	Waited time.Duration
 }
 
 type poolMeter struct {
 	mutex sync.Mutex
-	known []watchedPool
-	sums  map[string]PoolUse
+	known []*watchedPool
+	sums  map[string]poolAverage
 	looks float64
 }
 
+// `waiting` is how many queries and transactions can't go on until a connection is free
+type poolAverage struct{ used, waiting float64 }
+
 type watchedPool struct {
 	name string
-	read func() (use PoolUse, isOpen bool)
+	// Nothing when the app has let go of the pool
+	read func() (use PoolUse, exists bool)
+	last PoolUse
+	at   time.Time
 }
 
-var pools = &poolMeter{sums: map[string]PoolUse{}}
+var pools = &poolMeter{sums: map[string]poolAverage{}}
 
-// WatchPool measures a pool until `read` says that it is closed. Pools with the same name are added up.
-func WatchPool(name string, read func() (use PoolUse, isOpen bool)) {
+// WatchPool measures a pool for as long as the app has it. Pools with the same name are added up.
+func WatchPool[Pool any](name string, pool *Pool, read func(*Pool) PoolUse) {
+	pointer := weak.Make(pool)
 	pools.mutex.Lock()
 	defer pools.mutex.Unlock()
-	pools.known = append(pools.known, watchedPool{name, read})
+	pools.known = append(pools.known, &watchedPool{name: name, last: read(pool), at: time.Now(), read: func() (PoolUse, bool) {
+		if pool := pointer.Value(); pool != nil {
+			return read(pool), true
+		}
+		return PoolUse{}, false
+	}})
+}
+
+// Pools count how long queries have waited, but not how many wait right now.
+// The time that they waited in a second, all together, is how many of them were waiting on average.
+func (p *watchedPool) look() (average poolAverage, exists bool) {
+	use, exists := p.read()
+	now := time.Now()
+	average = poolAverage{used: float64(use.Used), waiting: (use.Waited - p.last.Waited).Seconds() / now.Sub(p.at).Seconds()}
+	p.last, p.at = use, now
+	return average, exists
 }
 
 func (m *poolMeter) look() {
@@ -195,26 +218,26 @@ func (m *poolMeter) look() {
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
 	m.looks++
-	m.known = slices.DeleteFunc(m.known, func(pool watchedPool) bool {
-		use, isOpen := pool.read()
-		if isOpen {
+	m.known = slices.DeleteFunc(m.known, func(pool *watchedPool) bool {
+		average, exists := pool.look()
+		if exists {
 			sum := m.sums[pool.name]
-			m.sums[pool.name] = PoolUse{Used: sum.Used + use.Used, Waiting: sum.Waiting + use.Waiting}
+			m.sums[pool.name] = poolAverage{sum.used + average.used, sum.waiting + average.waiting}
 		}
-		return !isOpen
+		return !exists
 	})
 }
 
 // The average of each pool since the last time this was called
-func (m *poolMeter) averages() map[string]PoolUse {
+func (m *poolMeter) averages() map[string]poolAverage {
 	m.look()
 	m.mutex.Lock()
 	defer m.mutex.Unlock()
-	averages := map[string]PoolUse{}
+	averages := map[string]poolAverage{}
 	for name, sum := range m.sums {
-		averages[name] = PoolUse{Used: sum.Used / m.looks, Waiting: sum.Waiting / m.looks}
+		averages[name] = poolAverage{sum.used / m.looks, sum.waiting / m.looks}
 	}
-	m.sums, m.looks = map[string]PoolUse{}, 0
+	m.sums, m.looks = map[string]poolAverage{}, 0
 	return averages
 }
 
@@ -228,9 +251,9 @@ func measurePools() {
 	_, _ = Meter().RegisterCallback(func(_ context.Context, observer metric.Observer) error {
 		for name, use := range pools.averages() {
 			pool := attribute.String("db.client.connection.pool.name", name)
-			observer.ObserveFloat64(connections, use.Used,
+			observer.ObserveFloat64(connections, use.used,
 				metric.WithAttributes(pool, attribute.String("db.client.connection.state", "used")))
-			observer.ObserveFloat64(queue, use.Waiting, metric.WithAttributes(pool))
+			observer.ObserveFloat64(queue, use.waiting, metric.WithAttributes(pool))
 		}
 		return nil
 	}, connections, queue)

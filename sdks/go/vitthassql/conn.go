@@ -5,20 +5,18 @@ import (
 	"database/sql"
 	"database/sql/driver"
 	"errors"
-	"sync/atomic"
 
 	"github.com/khonlabs/vitthas-demo/sdks/go/internal/core"
 )
 
 type tracedConnector struct {
 	driver.Connector
-	database database
-	isClosed atomic.Bool
+	database core.Database
 }
 
 // Opening a connection is only worth showing when a query had to wait for it
 func (c *tracedConnector) Connect(ctx context.Context) (driver.Conn, error) {
-	ctx, step := core.StartStep(ctx, c.database.step("connect", true))
+	ctx, step := core.StartStep(ctx, c.database.Lazy("connect"))
 	connection, err := c.Connector.Connect(ctx)
 	step.End(err)
 	if err != nil {
@@ -29,7 +27,6 @@ func (c *tracedConnector) Connect(ctx context.Context) (driver.Conn, error) {
 
 // The whole database calls this when it is closed
 func (c *tracedConnector) Close() error {
-	c.isClosed.Store(true)
 	if closer, ok := c.Connector.(interface{ Close() error }); ok {
 		return closer.Close()
 	}
@@ -40,7 +37,7 @@ func (c *tracedConnector) Close() error {
 // This one says yes to everything, and answers for a driver that can't in the way that `database/sql` would have.
 type tracedConn struct {
 	driver.Conn
-	database database
+	database core.Database
 }
 
 var (
@@ -83,7 +80,7 @@ func (c *tracedConn) ExecContext(ctx context.Context, query string, args []drive
 	if !isModern && !isOld {
 		return nil, driver.ErrSkip
 	}
-	ctx, step := core.StartStep(ctx, c.database.query(query))
+	ctx, step := core.StartStep(ctx, c.database.Query(query))
 	result, err := callOld(ctx, args, func(values []driver.Value) (driver.Result, error) {
 		if isModern {
 			return conn.ExecContext(ctx, query, args)
@@ -100,7 +97,7 @@ func (c *tracedConn) QueryContext(ctx context.Context, query string, args []driv
 	if !isModern && !isOld {
 		return nil, driver.ErrSkip
 	}
-	ctx, step := core.StartStep(ctx, c.database.query(query))
+	ctx, step := core.StartStep(ctx, c.database.Query(query))
 	rows, err := callOld(ctx, args, func(values []driver.Value) (driver.Rows, error) {
 		if isModern {
 			return conn.QueryContext(ctx, query, args)
@@ -134,10 +131,7 @@ func callOld[T any](ctx context.Context, args []driver.NamedValue, call func([]d
 }
 
 func (c *tracedConn) PrepareContext(ctx context.Context, query string) (driver.Stmt, error) {
-	options := c.database.query(query)
-	options.Name = "prepare " + options.Name
-	options.Lazy = true
-	ctx, step := core.StartStep(ctx, options)
+	ctx, step := core.StartStep(ctx, c.database.Prepare(query))
 	statement, err := c.prepare(ctx, query)
 	end(step, err)
 	if err != nil {
@@ -159,7 +153,7 @@ func (c *tracedConn) prepare(ctx context.Context, query string) (driver.Stmt, er
 }
 
 func (c *tracedConn) BeginTx(ctx context.Context, options driver.TxOptions) (driver.Tx, error) {
-	inside, step := core.StartStep(ctx, c.database.step("BEGIN", false))
+	inside, step := core.StartStep(ctx, c.database.Step("BEGIN"))
 	tx, err := c.begin(inside, options)
 	end(step, err)
 	if err != nil {
@@ -208,14 +202,14 @@ func (c *tracedConn) CheckNamedValue(value *driver.NamedValue) error {
 type tracedTx struct {
 	driver.Tx
 	ctx      context.Context
-	database database
+	database core.Database
 }
 
 func (t *tracedTx) Commit() error   { return t.end("COMMIT", t.Tx.Commit) }
 func (t *tracedTx) Rollback() error { return t.end("ROLLBACK", t.Tx.Rollback) }
 
 func (t *tracedTx) end(name string, finish func() error) error {
-	_, step := core.StartStep(t.ctx, t.database.step(name, false))
+	_, step := core.StartStep(t.ctx, t.database.Step(name))
 	err := finish()
 	end(step, err)
 	return err
@@ -229,7 +223,7 @@ type tracedStmt struct {
 
 func (s *tracedStmt) ExecContext(ctx context.Context, args []driver.NamedValue) (driver.Result, error) {
 	statement, isModern := s.Stmt.(driver.StmtExecContext)
-	ctx, step := core.StartStep(ctx, s.conn.database.query(s.query))
+	ctx, step := core.StartStep(ctx, s.conn.database.Query(s.query))
 	result, err := callOld(ctx, args, func(values []driver.Value) (driver.Result, error) {
 		if isModern {
 			return statement.ExecContext(ctx, args)
@@ -242,7 +236,7 @@ func (s *tracedStmt) ExecContext(ctx context.Context, args []driver.NamedValue) 
 
 func (s *tracedStmt) QueryContext(ctx context.Context, args []driver.NamedValue) (driver.Rows, error) {
 	statement, isModern := s.Stmt.(driver.StmtQueryContext)
-	ctx, step := core.StartStep(ctx, s.conn.database.query(s.query))
+	ctx, step := core.StartStep(ctx, s.conn.database.Query(s.query))
 	rows, err := callOld(ctx, args, func(values []driver.Value) (driver.Rows, error) {
 		if isModern {
 			return statement.QueryContext(ctx, args)
