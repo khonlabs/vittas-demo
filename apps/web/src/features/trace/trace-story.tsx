@@ -67,7 +67,7 @@ function TraceHeader({ trace, routeP50, actions }: TraceDetail & { actions?: Rea
   return (
     <PageHeader
       back={
-        <BackLink to="/traffic" search={{ list: 'requests' }}>
+        <BackLink to="/requests" search={{ list: 'requests' }}>
           Requests
         </BackLink>
       }

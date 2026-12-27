@@ -16,7 +16,7 @@ type NavTarget =
   | '/'
   | '/projects'
   | '/issues'
-  | '/traffic'
+  | '/requests'
   | '/logs'
   | '/metrics'
   | '/deploys'
@@ -42,8 +42,8 @@ export const PROJECT_NAV: NavItem[] = [
   { to: '/', label: 'Overview', Icon: OverviewIcon, pinned: true, exact: true },
   { to: '/issues', label: 'Issues', Icon: IssueIcon, pinned: true, also: ['/errors/$fingerprint'] },
   {
-    to: '/traffic',
-    label: 'Traffic',
+    to: '/requests',
+    label: 'Requests',
     Icon: TrafficIcon,
     pinned: true,
     also: ['/traces/$traceId', '/routes/$routeId'],

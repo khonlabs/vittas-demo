@@ -30,7 +30,7 @@ export function RoutePage() {
   return (
     <Stale active={isPlaceholderData}>
       <PageHeader
-        back={<BackLink to="/traffic">Traffic</BackLink>}
+        back={<BackLink to="/requests">Requests</BackLink>}
         title={<RouteName method={route.method} path={route.path} className="text-2xl whitespace-normal" />}
         note={
           <>
@@ -56,7 +56,7 @@ export function RoutePage() {
           filter={filter}
           measure={measure}
           traffic={traffic}
-          onSelect={(region) => navigate({ to: '/traffic', search: { ...requests, ...region, measure } })}
+          onSelect={(region) => navigate({ to: '/requests', search: { ...requests, ...region, measure } })}
         />
       </div>
       {route.count > 0 && (
@@ -75,7 +75,7 @@ export function RoutePage() {
         <Section
           title="Slowest"
           actions={
-            <TextLink to="/traffic" search={{ ...requests, sort: 'duration' }}>
+            <TextLink to="/requests" search={{ ...requests, sort: 'duration' }}>
               View all
             </TextLink>
           }
@@ -86,7 +86,7 @@ export function RoutePage() {
           title="Latest failures"
           actions={
             failed.length > 0 && (
-              <TextLink to="/traffic" search={{ ...requests, status: 'error' }}>
+              <TextLink to="/requests" search={{ ...requests, status: 'error' }}>
                 View all
               </TextLink>
             )
