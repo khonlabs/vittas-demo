@@ -101,6 +101,16 @@ describe('groupingOf', () => {
     'Failed to connect to db.internal:5432',
     'Knex: Timeout acquiring a connection. The pool is probably full.',
     'Reached the max retries per request limit (which is 20).',
+    'dial tcp 10.0.3.11:5432: connect: connection refused',
+    'dial tcp: lookup db.internal on 127.0.0.11:53: no such host',
+    'Get "http://stock:8080/items/7": dial tcp 10.0.3.12:8080: i/o timeout',
+    'failed to connect to `user=shop database=shop`: 10.0.3.11:5432 (db): dial error: timeout',
+    'redis: connection pool timeout',
+    'HikariPool-1 - Connection is not available, request timed out after 30000ms (total=10, active=10)',
+    'Connection refused: db:5432',
+    'Unknown host: db.internal',
+    'FATAL: sorry, too many clients already',
+    'Communications link failure',
   ])('no connection to be had is one issue across functions and routes: %s', (message) => {
     const list = 'OrdersService.list (/srv/app/src/orders/orders.service.ts:9:1)'
     expect(of(at(create), message, 'POST /orders', 'Error')).toBe(
@@ -128,31 +138,4 @@ describe('groupingOf', () => {
     const chunk = (hash: string) => of(at(`listOrders (/app/dist/server/orders-${hash}.js:3:1)`))
     expect(chunk('Dk3f_9aZ')).toBe(chunk('BxQ81mPt'))
   })
-})
-
-describe('parseStack', () => {
-  test('tells app code apart from libraries', () => {
-    const frames = parseStack(`TypeError: Cannot read properties of undefined
-    at OrdersService.create [as handler] (/srv/app/src/orders/orders.service.ts:41:17)
-    at async file:///srv/app/dist/main.js:31:12
-    at Layer.handle (/srv/app/node_modules/express/lib/router/layer.js:95:5)
-    at Elysia.handle (node_modules/elysia/dist/index.mjs:1043:7)
-    at Array.map (<anonymous>)
-    at async node:internal/process/task_queues:95:5`)
-    expect(frames.map((f) => [f.fn, f.file, f.inApp])).toEqual([
-      ['OrdersService.create', 'src/orders/orders.service.ts', true],
-      ['<anonymous>', 'dist/main.js', true],
-      ['Layer.handle', 'express/lib/router/layer.js', false],
-      ['Elysia.handle', 'elysia/dist/index.mjs', false],
-      ['<anonymous>', 'node:internal/process/task_queues', false],
-    ])
-  })
-
-  test('an app without a src folder keeps only the last folder', () =>
-    expect(parseStack('    at main (file:///home/dev/shop/server.js:3:1)')[0]).toEqual({
-      fn: 'main',
-      file: 'shop/server.js',
-      line: 3,
-      inApp: true,
-    }))
 })

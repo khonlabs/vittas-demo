@@ -1,0 +1,134 @@
+import { describe, expect, test } from 'bun:test'
+import { parseStack } from '.'
+
+const shown = (stacktrace: string) =>
+  parseStack(stacktrace).map(
+    ({ fn, file, line, inApp }) => `${inApp ? 'app' : 'lib'} ${fn} @ ${file}:${line}`,
+  )
+
+describe('JavaScript', () => {
+  test('tells app code apart from libraries', () =>
+    expect(
+      shown(`TypeError: Cannot read properties of undefined
+    at OrdersService.create [as handler] (/srv/app/src/orders/orders.service.ts:41:17)
+    at async file:///srv/app/dist/main.js:31:12
+    at Layer.handle (/srv/app/node_modules/express/lib/router/layer.js:95:5)
+    at Elysia.handle (node_modules/elysia/dist/index.mjs:1043:7)
+    at Array.map (<anonymous>)
+    at async node:internal/process/task_queues:95:5`),
+    ).toEqual([
+      'app OrdersService.create @ src/orders/orders.service.ts:41',
+      'app <anonymous> @ dist/main.js:31',
+      'lib Layer.handle @ express/lib/router/layer.js:95',
+      'lib Elysia.handle @ elysia/dist/index.mjs:1043',
+      'lib <anonymous> @ node:internal/process/task_queues:95',
+    ]))
+
+  test('an app without a src folder keeps only the last folder', () =>
+    expect(shown('    at main (file:///home/dev/shop/server.js:3:1)')).toEqual([
+      'app main @ shop/server.js:3',
+    ]))
+
+  test('a folder with parentheses is not taken for Java', () =>
+    expect(shown('    at /srv/shop/(cart)/page.js:3:1')).toEqual(['app <anonymous> @ (cart)/page.js:3']))
+})
+
+describe('Go', () => {
+  test('names the function with its package, and the file from the top of the repository', () =>
+    expect(
+      shown(`stock is empty
+github.com/acme/shop/internal/orders.(*Service).Create(...)
+	/build/internal/orders/service.go:41
+github.com/acme/shop.Open(...)
+	/build/shop.go:5
+main.main.func1(...)
+	/build/cmd/server/main.go:12
+github.com/gin-gonic/gin.(*Context).Next(...)
+	/root/go/pkg/mod/github.com/gin-gonic/gin@v1.13.0/context.go:192
+net/http.HandlerFunc.ServeHTTP(...)
+	/usr/local/go/src/net/http/server.go:2322`),
+    ).toEqual([
+      'app orders.(*Service).Create @ internal/orders/service.go:41',
+      'app shop.Open @ shop.go:5',
+      'app main.main @ server/main.go:12',
+      'lib gin.(*Context).Next @ github.com/gin-gonic/gin/context.go:192',
+      'lib http.HandlerFunc.ServeHTTP @ net/http/server.go:2322',
+    ]))
+
+  test('reads what Go itself prints, from a build that leaves out the path of the machine', () =>
+    expect(
+      shown(`goroutine 18 [running]:
+runtime/debug.Stack()
+	runtime/debug/stack.go:26 +0x5e
+panic({0x6f3e20?, 0xc0000140d8?})
+	runtime/panic.go:785 +0x132
+shop/orders.(*Service).Find(0xc000012345, {0x7f8a10, 0xc0000a}, 0x7)
+	shop/orders/service.go:17 +0x1d
+github.com/go-chi/chi/v5.(*Mux).ServeHTTP(0xc0000d2000, {0x7f, 0x0}, 0x1)
+	github.com/go-chi/chi/v5@v5.5.0/mux.go:73 +0x30
+created by shop/jobs.Start in goroutine 1
+	shop/jobs/worker.go:9 +0x4f`),
+    ).toEqual([
+      'lib debug.Stack @ runtime/debug/stack.go:26',
+      'lib panic @ runtime/panic.go:785',
+      'app orders.(*Service).Find @ shop/orders/service.go:17',
+      'lib chi.(*Mux).ServeHTTP @ github.com/go-chi/chi/v5/mux.go:73',
+      'app jobs.Start @ shop/jobs/worker.go:9',
+    ]))
+})
+
+describe('Java', () => {
+  test('names the class without its package, which says where the file is', () =>
+    expect(
+      shown(`java.lang.IllegalStateException: Out of stock
+	at com.acme.shop.OrderService.place(OrderService.java:41)
+	at app//com.acme.shop.Orders$Cart.total(Orders.kt:12)
+	at org.springframework.web.servlet.DispatcherServlet.doDispatch(DispatcherServlet.java:1089)
+	at java.base/java.lang.Thread.run(Thread.java:1583)
+	at jdk.internal.reflect.GeneratedMethodAccessor12.invoke(Unknown Source)`),
+    ).toEqual([
+      'app OrderService.place @ com/acme/shop/OrderService.java:41',
+      'app Orders.Cart.total @ com/acme/shop/Orders.kt:12',
+      'lib DispatcherServlet.doDispatch @ org/springframework/web/servlet/DispatcherServlet.java:1089',
+      'lib Thread.run @ java/lang/Thread.java:1583',
+      'lib GeneratedMethodAccessor12.invoke @ jdk/internal/reflect/Unknown Source:0',
+    ]))
+
+  test('starts with the exception that caused the others', () =>
+    expect(
+      shown(`com.acme.shop.CheckoutException: Could not place the order
+	at com.acme.shop.Checkout.place(Checkout.java:20)
+	at com.acme.shop.CheckoutController.place(CheckoutController.java:9)
+	Suppressed: java.io.IOException: Could not close
+		at com.acme.shop.Printer.close(Printer.java:5)
+	Caused by: java.lang.Error: Inside of it
+		at com.acme.shop.Printer.cut(Printer.java:7)
+Caused by: java.lang.IllegalStateException: Out of stock
+	at com.acme.shop.Stock.take(Stock.java:33)
+	... 2 more`),
+    ).toEqual([
+      'app Stock.take @ com/acme/shop/Stock.java:33',
+      'app Checkout.place @ com/acme/shop/Checkout.java:20',
+      'app CheckoutController.place @ com/acme/shop/CheckoutController.java:9',
+    ]))
+
+  test('a lambda, an anonymous class and a proxy count as the code that they are in', () =>
+    expect(
+      shown(`	at shop.Orders.lambda$place$3(Orders.java:7)
+	at shop.Orders$2.run(Orders.java:8)
+	at shop.Orders$Cart$1.run(Orders.java:9)
+	at shop.Orders.total$lambda$0(Orders.kt:10)
+	at shop.Orders$$SpringCGLIB$$0.place(<generated>)
+	at Main.main(Main.java:3)`),
+    ).toEqual([
+      'app Orders.place @ shop/Orders.java:7',
+      'app Orders.run @ shop/Orders.java:8',
+      'app Orders.Cart.run @ shop/Orders.java:9',
+      'app Orders.total @ shop/Orders.kt:10',
+      'lib Orders.place @ shop/<generated>:0',
+      'app Main.main @ Main.java:3',
+    ]))
+})
+
+test('text that is no stack trace has no frames', () =>
+  expect(parseStack('It broke\nlook at the log')).toEqual([]))

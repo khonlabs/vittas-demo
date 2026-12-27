@@ -26,15 +26,24 @@ const NO_CONNECTION = new RegExp(
     // pg and pg-pool
     'timeout exceeded when trying to connect$',
     'Connection terminated (?:unexpectedly|due to connection timeout)$',
-    // PostgreSQL and MySQL
-    'sorry, too many clients already$',
-    'remaining connection slots are reserved for ',
-    'the database system is (?:starting up|shutting down|in recovery mode)$',
-    'terminating connection due to administrator command$',
+    // PostgreSQL, which Java's driver puts a word before, and MySQL
+    '(?:FATAL: )?sorry, too many clients already$',
+    '(?:FATAL: )?remaining connection slots are reserved for ',
+    '(?:FATAL: )?the database system is (?:starting up|shutting down|in recovery mode)$',
+    '(?:FATAL: )?terminating connection due to administrator command$',
     'Too many connections$',
     // Knex and ioredis
     'Knex: Timeout acquiring a connection',
     'Reached the max retries per request limit ',
+    // Go, whose HTTP client says the address first, then pgx and go-redis
+    String.raw`(?:\w+ "[^"]*": )?dial (?:tcp|udp|unix)[: ]`,
+    'failed to connect to `',
+    'redis: connection pool timeout$',
+    // Java, as its SDK completes the message with the address, then HikariCP and the driver of MySQL
+    '(?:Connection refused|Connect timed out|HTTP connect timed out|No route to host|Could not connect)',
+    String.raw`Unknown host: \S`,
+    String.raw`\S+ - Connection is not available, request timed out after `,
+    String.raw`Communications link failure\b`,
   ].join('|')})`,
 )
 
