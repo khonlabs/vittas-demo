@@ -8,8 +8,8 @@ import io.github.khonlabs.vitthas.internal.core.StepOptions;
 import io.github.khonlabs.vitthas.internal.spring.Classes;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
-import java.lang.reflect.Method;
 import java.util.List;
+import java.util.Objects;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.Ordered;
 import org.springframework.web.context.request.NativeWebRequest;
@@ -28,9 +28,6 @@ final class ErrorSteps implements HandlerExceptionResolver, Ordered {
 
   /** Which method of the app made the answer. Spring only tells when that method returns. */
   private static final String ANSWERED_BY = ErrorSteps.class.getName() + ".answeredBy";
-
-  private static final StepOptions HANDLE =
-      StepOptions.of("@ExceptionHandler", Layer.MIDDLEWARE, "@ExceptionHandler method").lazy();
 
   private final ControllerSteps controllers;
 
@@ -65,7 +62,16 @@ final class ErrorSteps implements HandlerExceptionResolver, Ordered {
         known.stream().<HandlerExceptionResolver>map(Traced::new).toList());
   }
 
-  private record Traced(HandlerExceptionResolver resolver) implements HandlerExceptionResolver {
+  private record Traced(HandlerExceptionResolver resolver, StepOptions options)
+      implements HandlerExceptionResolver {
+
+    Traced(HandlerExceptionResolver resolver) {
+      this(
+          resolver,
+          StepOptions.of(
+                  Classes.nameOf(resolver.getClass()), Layer.MIDDLEWARE, "@ExceptionHandler method")
+              .lazy());
+    }
 
     @Override
     public ModelAndView resolveException(
@@ -77,7 +83,7 @@ final class ErrorSteps implements HandlerExceptionResolver, Ordered {
       if (exchange == null) {
         return resolver.resolveException(request, response, handler, thrown);
       }
-      Step step = exchange.begin(HANDLE);
+      Step step = exchange.begin(options);
       ModelAndView answer = resolver.resolveException(request, response, handler, thrown);
       Safely.run(() -> {
         if (answer != null) {
@@ -90,16 +96,13 @@ final class ErrorSteps implements HandlerExceptionResolver, Ordered {
 
     private void describe(Step step, HttpServletRequest request) {
       Class<?> type = resolver.getClass();
-      String name = Classes.nameOf(type);
       if (request.getAttribute(ANSWERED_BY) instanceof MethodParameter answer) {
         request.removeAttribute(ANSWERED_BY);
-        Method method = answer.getMethod();
         type = answer.getContainingClass();
-        name = method == null ? name : Classes.nameOf(type, method);
+        step.rename(Classes.nameOf(type, Objects.requireNonNull(answer.getMethod())));
       }
       // What Spring itself answers is the same for every app
       if (!Classes.isFramework(type)) {
-        step.rename(name);
         step.describe(Names.MODULE, type.getPackageName());
         step.keep();
       }

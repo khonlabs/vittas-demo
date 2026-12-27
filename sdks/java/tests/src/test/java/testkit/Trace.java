@@ -1,0 +1,62 @@
+package testkit;
+
+import java.util.ArrayList;
+import java.util.Comparator;
+import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
+
+/** Every span of one request or job. */
+public record Trace(List<Span> spans) {
+
+  public Span entry() {
+    return spans.stream()
+        .filter(span -> spans.stream().noneMatch(other -> other.id().equals(span.parentId())))
+        .findFirst()
+        .orElseThrow();
+  }
+
+  public Span find(String name) {
+    return spans.stream()
+        .filter(span -> span.name().equals(name))
+        .findFirst()
+        .orElseThrow(() -> new AssertionError("No step \"" + name + "\" in\n" + outline()));
+  }
+
+  public boolean has(String name) {
+    return spans.stream().anyMatch(span -> span.name().equals(name));
+  }
+
+  /** Every exception with the step that has it, such as {@code OrderService.find: It is gone}. */
+  public List<String> exceptions() {
+    return spans.stream()
+        .flatMap(span ->
+            span.exceptions().stream()
+                .map(thrown -> span.name() + ": " + thrown.get("exception.message")))
+        .toList();
+  }
+
+  /** Leaves out steps that are only sent when they took a while, which depends on the machine. */
+  public Trace without(String... names) {
+    return new Trace(spans.stream().filter(span -> !List.of(names).contains(span.name())).toList());
+  }
+
+  /** The steps the way the app shows them, one per line and indented by what they are in. */
+  public String outline() {
+    Map<String, List<Span>> children =
+        spans.stream()
+            .sorted(Comparator.comparingLong(Span::start))
+            .collect(Collectors.groupingBy(Span::parentId));
+    List<String> lines = new ArrayList<>();
+    write(entry(), "", children, lines);
+    return String.join("\n", lines);
+  }
+
+  private static void write(
+      Span span, String indent, Map<String, List<Span>> children, List<String> lines) {
+    lines.add(indent + span.layer() + " " + span.name());
+    children
+        .getOrDefault(span.id(), List.of())
+        .forEach(child -> write(child, indent + "  ", children, lines));
+  }
+}

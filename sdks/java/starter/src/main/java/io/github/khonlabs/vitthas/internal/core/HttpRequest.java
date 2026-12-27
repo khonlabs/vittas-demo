@@ -130,7 +130,10 @@ public final class HttpRequest {
 
   /** Ends the request, and decides about every exception inside it. */
   public void end(Answer answer) {
-    now().end();
+    Step open = now();
+    if (open != root) {
+      open.end();
+    }
     Outcome outcome = answer.hasLeft() ? Outcome.ABANDONED : Outcome.of(answer.status());
     Failure hidden = root.entry().hiddenFailure();
     if (hidden != null && outcome == Outcome.SUCCEEDED) {

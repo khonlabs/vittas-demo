@@ -10,6 +10,7 @@ import jakarta.servlet.ServletRequest;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.web.context.request.NativeWebRequest;
+import org.springframework.web.util.WebUtils;
 
 /**
  * One request and what the app made of it so far. It lives in an attribute of the request, because
@@ -110,7 +111,9 @@ final class Exchange {
     if (response == null) {
       response = given;
     }
-    return new CountedResponse(given, this);
+    // Work that goes on elsewhere, on another thread or route, takes the same object along
+    boolean isCounted = WebUtils.getNativeResponse(given, CountedResponse.class) != null;
+    return isCounted ? given : new CountedResponse(given, this);
   }
 
   void wrote(long size) {
@@ -130,6 +133,8 @@ final class Exchange {
   }
 
   void beginHandler(StepOptions options) {
+    // One controller can pass the request on to another one
+    endHandler(null);
     handlerOptions = options;
     resumeHandler();
   }
@@ -171,6 +176,10 @@ final class Exchange {
   void escaped(Throwable failure) {
     thrown = failure;
     hasEscaped = true;
+  }
+
+  boolean hasEnded() {
+    return hasEnded;
   }
 
   /** Ends the request. The servers say so in different ways, and some say it twice. */

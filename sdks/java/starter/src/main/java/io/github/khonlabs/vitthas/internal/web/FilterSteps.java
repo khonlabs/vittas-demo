@@ -1,6 +1,7 @@
 package io.github.khonlabs.vitthas.internal.web;
 
 import io.github.khonlabs.vitthas.internal.core.Safely;
+import io.github.khonlabs.vitthas.internal.spring.Classes;
 import io.github.khonlabs.vitthas.internal.spring.Fields;
 import jakarta.servlet.DispatcherType;
 import jakarta.servlet.Filter;
@@ -10,6 +11,9 @@ import jakarta.servlet.ServletContextEvent;
 import jakarta.servlet.ServletContextListener;
 import java.lang.reflect.Method;
 import java.util.EnumSet;
+import java.util.HashMap;
+import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.springframework.boot.web.servlet.ServletContextInitializer;
 import org.springframework.core.Ordered;
@@ -24,6 +28,12 @@ import org.springframework.util.ReflectionUtils;
  * app can still inject it.
  */
 final class FilterSteps implements ServletContextInitializer, Ordered {
+
+  /** Every app has these, and none of them does anything worth a step. */
+  private static final Pattern TRIVIAL =
+      Pattern.compile(
+          "(?:Ordered)?(?:CharacterEncoding|FormContent|HiddenHttpMethod|RequestContext)Filter"
+              + "|WsFilter");
 
   private final WebNames names;
   private final Routes routes;
@@ -67,24 +77,43 @@ final class FilterSteps implements ServletContextInitializer, Ordered {
 
     @Override
     public void contextInitialized(ServletContextEvent event) {
-      Safely.run(() -> context.getFilterRegistrations().forEach(FilterSteps.this::trace));
+      Safely.run(() -> holdersIn(context).forEach(FilterSteps.this::trace));
     }
   }
 
-  private void trace(String name, FilterRegistration registration) {
-    // Tomcat, and then Jetty
-    Stream.of("filterDef", "this$0")
-        .map(field -> Fields.read(registration, field, Object.class))
-        .filter(holder -> holder != null && call(holder, "getFilter") instanceof Filter)
-        .findFirst()
-        .ifPresent(holder -> swap(name, holder, (Filter) call(holder, "getFilter")));
+  /** What the server keeps each filter in. */
+  private static Map<String, Object> holdersIn(ServletContext context) {
+    Map<String, Object> holders = new HashMap<>();
+    Object jetty = call(context, "getContext", "getServletContextHandler", "getServletHandler");
+    if (jetty != null && call(jetty, "getFilters") instanceof Object[] all) {
+      Stream.of(all).forEach(holder -> holders.put((String) call(holder, "getName"), holder));
+      return holders;
+    }
+    context
+        .getFilterRegistrations()
+        .forEach((name, registration) -> {
+          Object tomcat = Fields.read(registration, "filterDef", Object.class);
+          if (tomcat != null) {
+            holders.put(name, tomcat);
+          }
+        });
+    return holders;
   }
 
-  private void swap(String name, Object holder, Filter filter) {
+  private void trace(String name, Object holder) {
+    // Jetty only gives it back this way before it has started
+    Object found = call(holder, "getInstance");
+    if (!((found == null ? call(holder, "getFilter") : found) instanceof Filter filter)) {
+      return;
+    }
     // Spring Security measures its own filters, and this one only leads to them
     boolean isDoor =
         filter.getClass().getName().equals("org.springframework.web.filter.DelegatingFilterProxy");
-    if (isDoor || filter instanceof RequestFilter || filter instanceof TracedFilter) {
+    boolean isTrivial =
+        Classes.isFramework(filter.getClass())
+            && TRIVIAL.matcher(filter.getClass().getSimpleName()).matches();
+    boolean isOwn = filter instanceof RequestFilter || filter instanceof TracedFilter;
+    if (isDoor || isTrivial || isOwn) {
       return;
     }
     Method setter = ReflectionUtils.findMethod(holder.getClass(), "setFilter", Filter.class);
@@ -96,8 +125,17 @@ final class FilterSteps implements ServletContextInitializer, Ordered {
     }
   }
 
-  private static Object call(Object target, String name) {
-    Method method = ReflectionUtils.findMethod(target.getClass(), name);
-    return method == null ? null : ReflectionUtils.invokeMethod(method, target);
+  /** Calls each method on what the one before it gave. */
+  private static Object call(Object target, String... names) {
+    Object result = target;
+    for (String name : names) {
+      Method method = ReflectionUtils.findMethod(result.getClass(), name);
+      boolean canCall = method != null && method.trySetAccessible();
+      result = canCall ? ReflectionUtils.invokeMethod(method, result) : null;
+      if (result == null) {
+        return null;
+      }
+    }
+    return result;
   }
 }
