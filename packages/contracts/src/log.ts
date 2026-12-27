@@ -6,7 +6,7 @@ export const LogLevelSchema = z.enum(LOG_LEVELS)
 
 /** Filters shared by the chart and the list, so both always show the same logs */
 export const LogFilterSchema = z.object({
-  /** Looks in the message, the attribute values and the logger name */
+  /** Looks in the message, the attribute values and the logger name. A whole trace ID finds the logs of that request. */
   q: z.string().trim().max(200).optional(),
   /** This level and everything more serious */
   level: LogLevelSchema.optional(),
@@ -40,11 +40,15 @@ export const LogSchema = z.object({
 })
 export type Log = z.infer<typeof LogSchema>
 
+/** An error that was thrown in the request that wrote a log */
+export const LogErrorSchema = z.object({ fingerprint: z.string(), type: z.string() })
+export type LogError = z.infer<typeof LogErrorSchema>
+
 export const LogsPageSchema = z.object({
   total: z.number(),
   page: z.number(),
   pageSize: z.number(),
-  items: z.array(LogSchema),
+  items: z.array(LogSchema.extend({ requestError: LogErrorSchema.nullable() })),
 })
 export type LogsPage = z.infer<typeof LogsPageSchema>
 

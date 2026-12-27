@@ -59,6 +59,14 @@ type Metric struct {
 	Name, Unit string
 	Value      float64
 	Attributes Attributes
+	// Exemplars are single values with the step that measured them.
+	Exemplars []Exemplar
+}
+
+// Exemplar is one value that a metric was made of.
+type Exemplar struct {
+	TraceID, SpanID string
+	Value           float64
 }
 
 // Collector is a receiver inside the test process. It answers 401 for a wrong key, like the real one.
@@ -199,11 +207,20 @@ func (c *Collector) readMetrics(body []byte) {
 func (c *Collector) readMetric(metric *metrics.Metric) {
 	points := slices.Concat(metric.GetGauge().GetDataPoints(), metric.GetSum().GetDataPoints())
 	for _, point := range points {
-		c.metrics = append(c.metrics, Metric{metric.Name, metric.Unit, point.GetAsDouble() + float64(point.GetAsInt()), read(point.Attributes)})
+		c.metrics = append(c.metrics, Metric{metric.Name, metric.Unit, point.GetAsDouble() + float64(point.GetAsInt()),
+			read(point.Attributes), readExemplars(point.Exemplars)})
 	}
 	for _, point := range metric.GetHistogram().GetDataPoints() {
-		c.metrics = append(c.metrics, Metric{metric.Name, metric.Unit, float64(point.Count), read(point.Attributes)})
+		c.metrics = append(c.metrics, Metric{metric.Name, metric.Unit, float64(point.Count),
+			read(point.Attributes), readExemplars(point.Exemplars)})
 	}
+}
+
+func readExemplars(sent []*metrics.Exemplar) (exemplars []Exemplar) {
+	for _, one := range sent {
+		exemplars = append(exemplars, Exemplar{hex(one.TraceId), hex(one.SpanId), one.GetAsDouble() + float64(one.GetAsInt())})
+	}
+	return exemplars
 }
 
 func must(err error) {

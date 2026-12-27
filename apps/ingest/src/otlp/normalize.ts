@@ -37,6 +37,13 @@ export const sourceOf = (resource: Attributes): Source => ({
     resource['deployment.environment.name'] || resource['deployment.environment'] || UNNAMED_ENVIRONMENT,
 })
 
+/** Tells the processes of one service apart, by the first name that is known. Traces and metrics have to agree on it. */
+export const instanceOf = (resource: Attributes) =>
+  resource['service.instance.id'] ||
+  resource['k8s.pod.name'] ||
+  resource['container.id'] ||
+  [resource['host.name'], resource['process.pid']].filter(Boolean).join(':')
+
 /** The process that sent this, as it was at a moment */
 export function processOf(resource: Attributes, atMs: number): Process {
   const { 'process.runtime.name': name = '', 'process.runtime.version': version = '' } = resource

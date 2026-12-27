@@ -38,6 +38,7 @@ export type CollectedMetric = {
   attributes: Attributes
   /** The sum of a histogram */
   value: number
+  exemplars: { value: number; traceId: string; spanId: string }[]
   resource: Attributes
 }
 
@@ -76,7 +77,13 @@ type EncodedLog = {
   attributes?: Encoded
 }
 type EncodedPoints = {
-  dataPoints: { attributes?: Encoded; asInt?: number; asDouble?: number; sum?: number }[]
+  dataPoints: {
+    attributes?: Encoded
+    asInt?: number
+    asDouble?: number
+    sum?: number
+    exemplars?: { asDouble: number; traceId: string; spanId: string }[]
+  }[]
 }
 type EncodedMetric = {
   name: string
@@ -140,6 +147,11 @@ const decodeMetrics = (payload: MetricsPayload): CollectedMetric[] =>
           unit,
           attributes: decode(point.attributes),
           value: Number(point.asInt ?? point.asDouble ?? point.sum),
+          exemplars: (point.exemplars ?? []).map(({ asDouble, traceId, spanId }) => ({
+            value: asDouble,
+            traceId,
+            spanId,
+          })),
           resource: decode(resource.attributes),
         })),
       ),

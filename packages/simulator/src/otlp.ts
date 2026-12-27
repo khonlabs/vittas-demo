@@ -19,10 +19,14 @@ const nano = (ms: number) => String(BigInt(Math.round(ms * 1000)) * 1000n)
 
 /** One resource for each service and version, the way each process sends its own data */
 function byProcess<Item extends { service: string; version: string }>(items: Item[]) {
-  const groups = Map.groupBy(items, ({ service, version }) => JSON.stringify([service, version]))
-  return [...groups.values()].map((own) => ({
+  const groups = Map.groupBy(items, ({ service, version }) => `${service}-${version}`)
+  return [...groups].map(([instance, own]) => ({
     resource: {
-      attributes: attributesOf({ 'service.name': own[0]!.service, 'service.version': own[0]!.version }),
+      attributes: attributesOf({
+        'service.name': own[0]!.service,
+        'service.version': own[0]!.version,
+        'service.instance.id': instance,
+      }),
     },
     own,
   }))
@@ -156,10 +160,16 @@ const toOtlpHistogram = (sum: number, { bounds, counts }: Buckets) => ({
 
 function toOtlpMetric(points: SimPoint[], shift: number) {
   const { name, unit, description, since, buckets } = points[0]!
-  const dataPoints = points.map(({ ts, value, attributes = {}, since, buckets }) => ({
+  const dataPoints = points.map(({ ts, value, attributes = {}, since, buckets, exemplars = [] }) => ({
     timeUnixNano: nano(ts + shift),
     startTimeUnixNano: since === undefined ? undefined : nano(since + shift),
     attributes: attributesOf(attributes),
+    exemplars: exemplars.map((exemplar) => ({
+      timeUnixNano: nano(exemplar.ts + shift),
+      asDouble: exemplar.value,
+      traceId: exemplar.traceId,
+      spanId: exemplar.spanId,
+    })),
     ...(buckets ? toOtlpHistogram(value, buckets) : { asDouble: value }),
   }))
   const totals = { dataPoints, aggregationTemporality: CUMULATIVE }

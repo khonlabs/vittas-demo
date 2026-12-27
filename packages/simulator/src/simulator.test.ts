@@ -28,7 +28,7 @@ describe.each(SCENARIOS.map((s) => [s.name, s] as const))('%s', (_, scenario) =>
     }
   })
 
-  test('every kind of log and every counter comes from a step that happens', () => {
+  test('every kind of log, every counter and every timer comes from a step that happens', () => {
     const written = new Set(
       traces.flatMap((t) => logsOf(scenario, t)).map((log) => `${log.logger} ${log.level}`),
     )
@@ -38,7 +38,7 @@ describe.each(SCENARIOS.map((s) => [s.name, s] as const))('%s', (_, scenario) =>
         .measure(traces, SCENARIO_NOW)
         .map(({ name }) => name),
     )
-    for (const { name } of scenario.counters) expect(measured).toContain(name)
+    for (const { name } of [...scenario.counters, ...scenario.timers]) expect(measured).toContain(name)
   })
 
   test('a request that failed has a log with its error, on the step that threw it', () => {
@@ -88,6 +88,24 @@ test('a counter adds up until its service is deployed, then starts again from ze
   expect(before.at(-1)!).toMatchObject({ version: 'v2.13.4', since: SCENARIO_START })
   expect(after[0]!).toMatchObject({ version: 'v2.14.0', since: deploy.ts })
   expect(after[0]!.value).toBeLessThan(before.at(-1)!.value)
+})
+
+test('the slowest measurement of a timer leads to the step that took that long, and is sent once', () => {
+  const shop = SCENARIOS.find(({ id }) => id === 'talad-shop')!
+  const generator = createGenerator(shop)
+  const traces = generator.times(SCENARIO_START, SCENARIO_NOW, 500).map((ts) => generator.trace(ts))
+  const steps = traces.flatMap(({ id, spans }) =>
+    spans.map((span) => ({ traceId: id, spanId: span.id, value: span.duration, name: span.node.name })),
+  )
+  const slowest = steps
+    .filter(({ name }) => name === 'PaymentsClient.charge')
+    .reduce((a, b) => (b.value > a.value ? b : a))
+  const sent = createMeter(shop)
+    .measure(traces, SCENARIO_NOW)
+    .filter(({ name }) => name === 'shop.payment.duration')
+    .flatMap(({ exemplars }) => exemplars!)
+  const { name: _, ...expected } = slowest
+  expect(sent.filter(({ spanId }) => spanId === slowest.spanId)).toEqual([expect.objectContaining(expected)])
 })
 
 test('services with the SDK report garbage collection, and their connections once they made a query', () => {

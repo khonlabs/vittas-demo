@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { Deploy, ErrorDetail, Issue, Span, TraceDetail } from '@vitthas/contracts'
+import type { Deploy, ErrorDetail, Issue, Span, TraceDetail, TraceMetrics } from '@vitthas/contracts'
 import { errorMarkdown, issueMarkdown, traceMarkdown } from './markdown'
 
 const URL = 'https://vitthas.example.com/page'
@@ -155,37 +155,38 @@ test('an issue comes with its measurements and the query that would fix it', () 
   expect(text).not.toContain('Likely cause')
 })
 
-test('a request shows its steps as a tree, with the error and repeated queries as one line', () => {
-  const detail: TraceDetail = {
-    trace: {
-      id: 't1',
-      routeId: 'r1',
-      method: 'GET',
-      path: '/orders',
-      service: 'shop',
-      version: '1.4.0',
-      ts: NOON,
-      duration: 80,
-      status: 500,
+const TRACE: TraceDetail = {
+  trace: {
+    id: 't1',
+    routeId: 'r1',
+    method: 'GET',
+    path: '/orders',
+    service: 'shop',
+    version: '1.4.0',
+    ts: NOON,
+    duration: 80,
+    status: 500,
+    failed: true,
+    layers: {},
+    fingerprint: 'f1',
+    sampled: true,
+  },
+  spans: [
+    span('GET /orders', null, { layer: 'request', duration: 80, failed: true }),
+    span('OrdersService.list', 'GET /orders', {
       failed: true,
-      layers: {},
-      fingerprint: 'f1',
-      sampled: true,
-    },
-    spans: [
-      span('GET /orders', null, { layer: 'request', duration: 80, failed: true }),
-      span('OrdersService.list', 'GET /orders', {
-        failed: true,
-        error: { type: 'TypeError', message: 'boom', stack: [], fingerprint: 'f1' },
-      }),
-      ...Array.from({ length: 6 }, (_, i) =>
-        span(`q${i}`, 'OrdersService.list', { layer: 'db', attributes: { 'db.query.text': 'SELECT 1' } }),
-      ),
-    ],
-    deploy: null,
-    routeP50: 40,
-  }
-  const text = traceMarkdown(detail, undefined, URL)
+      error: { type: 'TypeError', message: 'boom', stack: [], fingerprint: 'f1' },
+    }),
+    ...Array.from({ length: 6 }, (_, i) =>
+      span(`q${i}`, 'OrdersService.list', { layer: 'db', attributes: { 'db.query.text': 'SELECT 1' } }),
+    ),
+  ],
+  deploy: null,
+  routeP50: 40,
+}
+
+test('a request shows its steps as a tree, with the error and repeated queries as one line', () => {
+  const text = traceMarkdown(TRACE, {}, URL)
   expect(text).toContain('- Answered 500 in 80 ms. This route usually takes 40 ms.')
   expect(text).toContain('## TypeError\n\n> boom\n\nThrown in `OrdersService.list`')
   expect(text).toContain(
@@ -196,6 +197,43 @@ test('a request shows its steps as a tree, with the error and repeated queries a
     ].join('\n'),
   )
   expect(text).not.toContain('## Logs')
+  expect(text).not.toContain('## Measured')
+})
+
+test('a request comes with what it measured and how its process did', () => {
+  const metrics: TraceMetrics = {
+    measured: [
+      {
+        name: 'email.duration',
+        description: '',
+        unit: 'ms',
+        service: 'shop',
+        ts: NOON,
+        spanId: null,
+        attributes: { template: 'receipt' },
+        value: 1200,
+      },
+    ],
+    processes: [
+      {
+        service: 'shop',
+        instance: 'shop-1',
+        readings: [
+          {
+            name: 'process.memory.usage',
+            description: '',
+            unit: 'By',
+            attributes: {},
+            value: 900_000_000,
+            usual: 300_000_000,
+          },
+        ],
+      },
+    ],
+  }
+  const text = traceMarkdown(TRACE, { metrics }, URL)
+  expect(text).toContain('## Measured in this request\n\n- email.duration (template: receipt): 1.20 s')
+  expect(text).toContain('## The process of shop at that time\n\n- Memory: 900 MB. 3.0× the usual 300 MB')
 })
 
 test('text of the app that has a code fence in it cannot end the one around it', () => {

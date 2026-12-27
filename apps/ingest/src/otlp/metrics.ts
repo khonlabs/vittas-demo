@@ -1,7 +1,7 @@
 import { fromJson, type JsonValue } from '@bufbuild/protobuf'
-import type { Buckets, MetricPoint } from '@vitthas/core'
+import type { Buckets, Exemplar, MetricPoint } from '@vitthas/core'
 import { type Attributes, protobufAttributes } from './attributes'
-import { decoder } from './decode'
+import { decoder, hex } from './decode'
 import {
   type ExportMetricsServiceRequest,
   ExportMetricsServiceRequestSchema,
@@ -10,12 +10,23 @@ import type { KeyValue } from './gen/opentelemetry/proto/common/v1/common_pb'
 import {
   AggregationTemporality,
   DataPointFlags,
+  type Exemplar as OtlpExemplar,
   type ExponentialHistogramDataPoint,
   type HistogramDataPoint,
   type Metric,
   type NumberDataPoint,
 } from './gen/opentelemetry/proto/metrics/v1/metrics_pb'
-import { cleanAttributes, isAcceptedTime, MAX_VALUE, nanoToMs, normalizer, sourceOf } from './normalize'
+import {
+  cleanAttributes,
+  instanceOf,
+  isAcceptedTime,
+  MAX_VALUE,
+  nanoToMs,
+  normalizer,
+  sourceOf,
+  SPAN_ID,
+  TRACE_ID,
+} from './normalize'
 
 /** The five kinds of OTLP data mean three things to us, see `MetricKindSchema` */
 type Reading = Pick<MetricPoint, 'kind' | 'cumulative' | 'value' | 'count' | 'sum' | 'buckets'>
@@ -26,11 +37,12 @@ type OtlpPoint = Reading & {
   startNano: bigint
   timeNano: bigint
   attributes: Attributes
+  exemplars: Exemplar[]
 }
 
 const NO_BUCKETS: Buckets = new Map()
 
-const numberOf = ({ value }: NumberDataPoint) => Number(value.value ?? 0)
+const numberOf = ({ value }: NumberDataPoint | OtlpExemplar) => Number(value.value ?? 0)
 const single = (kind: 'gauge' | 'counter', value: number, cumulative = false): Reading => ({
   kind,
   cumulative,
@@ -78,9 +90,33 @@ function exponentialBuckets(point: ExponentialHistogramDataPoint): Buckets {
   return buckets
 }
 
-type DataPoint = { startTimeUnixNano: bigint; timeUnixNano: bigint; flags: number; attributes: KeyValue[] }
+type DataPoint = {
+  startTimeUnixNano: bigint
+  timeUnixNano: bigint
+  flags: number
+  attributes: KeyValue[]
+  /** A summary has none */
+  exemplars?: OtlpExemplar[]
+}
 
-function pointsOf({ name, description, unit, data }: Metric): OtlpPoint[] {
+type ReadId = (bytes: Uint8Array) => string
+
+/** One without a trace leads nowhere */
+const exemplarsOf = (exemplars: OtlpExemplar[], idOf: ReadId): Exemplar[] =>
+  exemplars.flatMap((exemplar) => {
+    const traceId = idOf(exemplar.traceId)
+    const spanId = idOf(exemplar.spanId)
+    const value = numberOf(exemplar)
+    if (!TRACE_ID.test(traceId) || !Number.isFinite(value)) return []
+    return {
+      timeMs: nanoToMs(exemplar.timeUnixNano),
+      value,
+      traceId,
+      spanId: SPAN_ID.test(spanId) ? spanId : null,
+    }
+  })
+
+function pointsOf({ name, description, unit, data }: Metric, idOf: ReadId): OtlpPoint[] {
   const read = <Point extends DataPoint>(points: Point[], readingOf: (point: Point) => Reading) =>
     points
       // Says that a series ended, which is not a measurement
@@ -92,6 +128,7 @@ function pointsOf({ name, description, unit, data }: Metric): OtlpPoint[] {
         startNano: point.startTimeUnixNano,
         timeNano: point.timeUnixNano,
         attributes: protobufAttributes(point.attributes),
+        exemplars: exemplarsOf(point.exemplars ?? [], idOf),
         ...readingOf(point),
       }))
   const cumulative =
@@ -121,23 +158,24 @@ function pointsOf({ name, description, unit, data }: Metric): OtlpPoint[] {
   }
 }
 
-const pointsByResource = ({ resourceMetrics }: ExportMetricsServiceRequest) =>
+const pointsByResource = ({ resourceMetrics }: ExportMetricsServiceRequest, idOf: ReadId) =>
   resourceMetrics.map(({ resource, scopeMetrics }) => ({
     resource: protobufAttributes(resource?.attributes),
-    items: scopeMetrics.flatMap(({ metrics }) => metrics.flatMap(pointsOf)),
+    items: scopeMetrics.flatMap(({ metrics }) => metrics.flatMap((metric) => pointsOf(metric, idOf))),
   }))
 
-/** Metrics have no ids that matter, so the standard protobuf JSON can read them too */
-export const decodeMetrics = decoder(ExportMetricsServiceRequestSchema, pointsByResource, (json: JsonValue) =>
-  pointsByResource(fromJson(ExportMetricsServiceRequestSchema, json, { ignoreUnknownFields: true })),
-)
+/** OTLP writes ids as hex, but the standard protobuf JSON takes them for base64. Writing them as base64 again gives back the hex. */
+const hexInJson: ReadId = (bytes) => Buffer.from(bytes).toString('base64').toLowerCase()
 
-/** The first one that is known tells processes of the same service apart */
-const instanceOf = (resource: Attributes) =>
-  resource['service.instance.id'] ||
-  resource['k8s.pod.name'] ||
-  resource['container.id'] ||
-  [resource['host.name'], resource['process.pid']].filter(Boolean).join(':')
+export const decodeMetrics = decoder(
+  ExportMetricsServiceRequestSchema,
+  (request) => pointsByResource(request, hex),
+  (json: JsonValue) =>
+    pointsByResource(
+      fromJson(ExportMetricsServiceRequestSchema, json, { ignoreUnknownFields: true }),
+      hexInJson,
+    ),
+)
 
 /** Series are told apart by their attributes, so the same attributes in another order must stay the same series */
 const sorted = (attributes: Attributes): Attributes =>
@@ -166,5 +204,8 @@ export const normalizeMetrics = normalizer((resource, point: OtlpPoint, now): Me
     count: point.count,
     sum: point.sum,
     buckets: point.buckets,
+    // A gauge is the state of the whole process, so the request that changed it last didn't cause it
+    exemplars:
+      point.kind === 'gauge' ? [] : point.exemplars.filter(({ timeMs }) => isAcceptedTime(timeMs, now)),
   }
 })

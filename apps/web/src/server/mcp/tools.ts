@@ -23,6 +23,7 @@ import { listProjects } from '../queries/projects'
 import { pageOf, selectRequests } from '../queries/requests'
 import { listRoutes, routeDetailOf } from '../queries/routes'
 import { traceOf } from '../queries/trace'
+import { traceMetricsOf } from '../queries/trace-metrics'
 import { toText } from './answer'
 import { outlineOf } from './outline'
 import { PeriodSchema } from './period'
@@ -251,7 +252,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'Get trace',
       description:
-        'Where the time of one request went: every step in order, with its layer, duration, own time (`self`), query and error, then what the app wrote to its log meanwhile. `routeP50` is the usual duration of the same route.',
+        'Where the time of one request went: every step in order, with its layer, duration, own time (`self`), query and error, then what the app wrote to its log meanwhile. `measured` is what its code counted or timed in this request. `processes` is what each process that handled it reported about itself at that time, such as memory and processor use, with the usual value of its service. `routeP50` is the usual duration of the same route.',
       input: z.object({
         project,
         trace: z.string().describe('The `id` of a request, or a `traceId` from evidence'),
@@ -259,9 +260,10 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     },
     async (input) => {
       const { id } = await open(input.project)
-      const [trace, logs] = await Promise.all([
+      const [trace, logs, metrics] = await Promise.all([
         traceOf(context, id, input.trace),
         traceLogsOf(clickhouse, id, input.trace),
+        traceMetricsOf(clickhouse, id, input.trace),
       ])
       if (!trace) throw missing('trace', 'search_requests')
       const { spans, trace: request, ...detail } = trace
@@ -270,6 +272,8 @@ export function registerTools(server: McpServer, context: Context, { userId, org
         ...detail,
         ...outlineOf(spans),
         logs: { total: logs.total, items: logs.items.slice(0, LISTED) },
+        measured: metrics.measured.slice(0, LISTED),
+        processes: metrics.processes,
         url: linkTo(`/traces/${request.id}`, input.project),
       }
     },
@@ -285,7 +289,9 @@ export function registerTools(server: McpServer, context: Context, { userId, org
         project,
         range,
         service,
-        q: LogFilterSchema.shape.q.describe('Text in the message, the attributes or the name of the logger'),
+        q: LogFilterSchema.shape.q.describe(
+          'Text in the message, the attributes or the name of the logger, or a whole trace id',
+        ),
         level: LogFilterSchema.shape.level.describe('This level and everything more serious'),
         page,
       }),
@@ -316,7 +322,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'Get metric',
       description:
-        'One metric over time. `values` has one value for each period of `bucketMs`, starting at `from`, and null where nothing was measured. The deploys of that time are there too.',
+        'One metric over time. `values` has one value for each period of `bucketMs`, starting at `from`, and null where nothing was measured. The deploys of that time are there too. `examples` are single measurements and the request each was taken in, which get_trace opens: the highest ones of a histogram, or the latest ones of a counter.',
       input: z.object({
         project,
         range,

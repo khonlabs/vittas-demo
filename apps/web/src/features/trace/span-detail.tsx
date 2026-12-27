@@ -1,4 +1,4 @@
-import type { Log, Span } from '@vitthas/contracts'
+import type { Log, Span, TraceMetrics } from '@vitthas/contracts'
 import { frameworkLabel } from '@vitthas/semantics'
 import type { ReactNode } from 'react'
 import { LayerIcon } from '~/components/layers'
@@ -6,6 +6,7 @@ import { LogLevelText } from '~/components/log-list'
 import { StackTrace } from '~/components/stack-trace'
 import { count, ms, percent } from '~/lib/format'
 import { sliceOf } from '~/lib/layers'
+import { attributesText, metricFormat, metricTitle } from '~/lib/metrics'
 import { type Row, sumDuration } from '~/lib/span-tree'
 import { useAdvanced } from '~/lib/view'
 
@@ -16,8 +17,9 @@ type StepDetailProps = {
   /** How long the request took, or the queued job that the step ran in. */
   within: number
   plain: boolean
-  /** Of the whole trace. */
+  /** Both of the whole trace. */
   logs: Log[]
+  measured: TraceMetrics['measured']
 }
 
 /** A stream can go on for long after the answer, and then it is not a share of the request. */
@@ -36,7 +38,7 @@ function RepeatDetail({
   total,
   within,
   plain,
-}: { spans: Span[] } & Omit<StepDetailProps, 'row' | 'logs'>) {
+}: { spans: Span[] } & Omit<StepDetailProps, 'row' | 'logs' | 'measured'>) {
   const [first] = spans
   const sum = sumDuration(spans)
   return (
@@ -59,9 +61,12 @@ function RepeatDetail({
   )
 }
 
-function SpanDetail({ span, total, within, plain, logs }: { span: Span } & Omit<StepDetailProps, 'row'>) {
+type SpanDetailProps = { span: Span } & Omit<StepDetailProps, 'row'>
+
+function SpanDetail({ span, total, within, plain, logs, measured }: SpanDetailProps) {
   const advanced = useAdvanced()
   const written = logs.filter(({ spanId }) => spanId === span.id)
+  const taken = measured.filter(({ spanId }) => spanId === span.id)
   const sql = span.attributes['db.query.text']
   const attributes = Object.entries(span.attributes).filter(
     ([key]) => key !== 'db.query.text' && !(plain && key.startsWith('fw.')),
@@ -99,6 +104,25 @@ function SpanDetail({ span, total, within, plain, logs }: { span: Span } & Omit<
               </li>
             ))}
           </ul>
+        </Block>
+      )}
+      {taken.length > 0 && (
+        <Block title="Measured in this step">
+          <dl className="space-y-1.5 text-xs">
+            {taken.map((measurement, i) => (
+              <div key={i} className="flex justify-between gap-4">
+                <dt className="min-w-0 break-words">
+                  {metricTitle(measurement.name)}
+                  <span className="block text-muted-foreground">
+                    {attributesText(measurement.attributes)}
+                  </span>
+                </dt>
+                <dd className="shrink-0 font-medium tabular-nums">
+                  {metricFormat(measurement)(measurement.value)}
+                </dd>
+              </div>
+            ))}
+          </dl>
         </Block>
       )}
       {advanced && (

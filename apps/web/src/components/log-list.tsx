@@ -34,19 +34,19 @@ function keysOf(logs: Log[]) {
   })
 }
 
-type LogListProps = {
-  logs: Log[]
+type LogListProps<Line extends Log> = {
+  logs: Line[]
   label: string
   /** When a line was written, such as the time of day, or how far into the request. */
   when: (log: Log) => string
   /** Leaves out the service when they are all from the same one. */
   hideService?: boolean
   /** Where to go from here, shown in an open line. */
-  actions?: (log: Log) => ReactNode
+  actions?: (log: Line) => ReactNode
 }
 
 /** What apps wrote to their log, one line each. Click a line to see the values and the error that came with it. */
-export function LogList({ logs, label, when, hideService, actions }: LogListProps) {
+export function LogList<Line extends Log>({ logs, label, when, hideService, actions }: LogListProps<Line>) {
   const keys = keysOf(logs)
   return (
     <List aria-label={label}>

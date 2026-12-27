@@ -158,6 +158,12 @@ export const queries = {
       queryFn: () => api.traceLogs(project, id),
       throwOnError: false,
     }),
+  traceMetrics: (project: string, id: string) =>
+    queryOptions({
+      queryKey: ['trace-metrics', project, id],
+      queryFn: () => api.traceMetrics(project, id),
+      throwOnError: false,
+    }),
 
   logs: (scope: Scope, params: LogsSearch) => {
     const search = LogsSearchSchema.parse(params)
