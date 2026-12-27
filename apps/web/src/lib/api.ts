@@ -24,6 +24,7 @@ import type {
   Range,
   RequestFilter,
   ResetPasswordInput,
+  Retention,
   SamplingPolicy,
   SaveAiSettingInput,
   SetupInput,
@@ -257,6 +258,9 @@ export const api = {
   saveEmailSettings: (input: EmailSettings) => read(client().settings.email.put(input)),
   removeEmailSettings: () => read(client().settings.email.delete()),
   testEmailSettings: (input: EmailSettings) => read(client().settings.email.test.post(input)),
+
+  storage: () => read(client().settings.storage.get()),
+  saveRetention: (input: Retention) => read(client().settings.storage.put(input)),
 
   assistants: () => read(client().assistants.get()),
   updateAssistant: ({ id, ...input }: UpdateAssistantInput & { id: string }) =>

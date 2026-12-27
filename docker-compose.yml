@@ -27,6 +27,7 @@ x-app: &app
     PUBLIC_URL: ${PUBLIC_URL:-}
     RETENTION_DAYS: ${RETENTION_DAYS:-}
     STATS_RETENTION_DAYS: ${STATS_RETENTION_DAYS:-}
+    MAX_STORAGE_GB: ${MAX_STORAGE_GB:-}
     TZ: ${TZ:-UTC}
   depends_on: &after-migrate
     migrate:

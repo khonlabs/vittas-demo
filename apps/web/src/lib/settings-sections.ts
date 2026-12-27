@@ -8,6 +8,7 @@ import {
   MembersIcon,
   OrganizationIcon,
   ProjectIcon,
+  StorageIcon,
   UsageIcon,
 } from '~/icons'
 import { useCanEdit, useProjectIfAny } from './scope'
@@ -21,6 +22,7 @@ type SettingsTarget =
   | '/settings/members'
   | '/settings/account'
   | '/settings/assistants'
+  | '/settings/storage'
   | '/settings/email'
   | '/settings/ai'
 
@@ -66,7 +68,10 @@ const GROUPS: SettingsGroup[] = [
   },
   {
     title: 'This server',
-    sections: [{ to: '/settings/email', label: 'Email', Icon: EmailIcon, only: 'operator' }],
+    sections: [
+      { to: '/settings/storage', label: 'Storage', Icon: StorageIcon, only: 'operator' },
+      { to: '/settings/email', label: 'Email', Icon: EmailIcon, only: 'operator' },
+    ],
   },
 ]
 

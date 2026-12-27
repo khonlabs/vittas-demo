@@ -1,0 +1,65 @@
+import { z } from 'zod'
+import { BYTES_PER_GB } from './usage'
+
+const DaysSchema = z
+  .int({ error: 'Enter a whole number of days' })
+  .min(1, 'Keep at least 1 day')
+  .max(3650, 'Keep at most 3,650 days')
+
+/** How long telemetry is kept, and how much disk it may use. Every project shares it, because they share the tables. */
+export const RetentionSchema = z
+  .object({
+    /** For what people open one by one: requests, traces, errors and logs */
+    detailDays: DaysSchema,
+    /** For what charts and alerts are made of: metrics, and requests counted per minute */
+    numberDays: DaysSchema,
+    /** Null for half of the disk */
+    maxBytes: z
+      .int({ error: 'Enter the size as a number' })
+      .min(BYTES_PER_GB, 'The size must be at least 1 GB')
+      .nullable(),
+  })
+  .refine(({ detailDays, numberDays }) => numberDays >= detailDays, {
+    path: ['numberDays'],
+    error: 'Keep these at least as long as the requests they belong to',
+  })
+export type Retention = z.infer<typeof RetentionSchema>
+
+export const DEFAULT_RETENTION: Retention = { detailDays: 30, numberDays: 90, maxBytes: null }
+
+/** The tables of telemetry that are deleted by age. A new one needs its name here. */
+export const StoredTableSchema = z.enum([
+  'spans',
+  'requests',
+  'logs',
+  'exceptions',
+  'metric_points',
+  'request_stats_1m',
+])
+export type StoredTable = z.infer<typeof StoredTableSchema>
+
+/** What one table has of one day, or of one week. It can only be deleted as a whole. */
+export const StoredPartSchema = z.object({
+  table: StoredTableSchema,
+  /** Both in epoch ms, at midnight in UTC */
+  from: z.number(),
+  to: z.number(),
+  /** On the disk, after compression */
+  bytes: z.number(),
+})
+export type StoredPart = z.infer<typeof StoredPartSchema>
+
+export const DiskSchema = z.object({ totalBytes: z.number(), freeBytes: z.number() })
+export type Disk = z.infer<typeof DiskSchema>
+
+/** What the person who installed Vitthas sees before changing how long data is kept */
+export const StorageSchema = z.object({
+  retention: RetentionSchema,
+  /** The settings that are set in .env, so the page can't change them */
+  fixed: z.array(z.enum(['detailDays', 'numberDays', 'maxBytes'])),
+  /** When it was measured, in epoch ms */
+  at: z.number(),
+  parts: z.array(StoredPartSchema),
+  disk: DiskSchema,
+})
+export type Storage = z.infer<typeof StorageSchema>

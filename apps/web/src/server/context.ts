@@ -1,9 +1,11 @@
 import { type ClickHouse, connectClickHouse } from '@vitthas/clickhouse'
+import type { Retention } from '@vitthas/contracts'
 import { connectPostgres, createSettings, type Database, type Settings } from '@vitthas/postgres'
 import {
   clickHouseOptions,
   createLogger,
   createSealer,
+  fixedRetention,
   type Logger,
   parseEnv,
   readEnv,
@@ -20,6 +22,8 @@ export type Context = {
   auth: Auth
   settings: Settings
   log: Logger
+  /** The part of the retention that .env sets, which the web app can only show */
+  fixedRetention?: Partial<Retention>
   /** The address of the web app behind a reverse proxy. */
   publicUrl?: string
   /** Where AI assistants connect. Missing when this system has no address that OAuth can use. */
@@ -57,6 +61,7 @@ export async function connectContext(): Promise<Context> {
     auth: createAuth(postgres, { secret, publicUrl, mcpUrl }),
     settings: createSettings(postgres, await createSealer(secret)),
     log: createLogger('web'),
+    fixedRetention: fixedRetention(env),
     publicUrl,
     mcpUrl,
     ingestEndpoint: createIngestEndpoint({ port: INGEST_PORT, publicUrl: PUBLIC_INGEST_URL }),

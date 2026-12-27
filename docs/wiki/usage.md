@@ -12,7 +12,7 @@ The Usage page (`/settings/usage`) says how much an organization stores in a mon
 | Metric | One value that a process reported for one metric. An app with nothing but the three metrics of its process adds 6 a minute | Always |
 | Error | One recorded exception | Always |
 
-- The size is before compression, and 1 GB is 1,000,000,000 bytes. Days and months are in UTC, so everyone in a team sees the same month
+- The size is before compression, so it is several times what the [Storage page](retention.md) shows for the disk, and 1 GB is 1,000,000,000 bytes. Days and months are in UTC, so everyone in a team sees the same month
 - A route counts with the spans and errors of its requests, including those of a request from another service that it answered. Spans outside of any request, logs and metrics have no route and appear as "Outside of requests"
 - The same query, `usageByDay`, gives the total for the page and for the messages, so the two never disagree
 
@@ -30,7 +30,7 @@ Admins set one limit for all projects together. It never stops data from being r
 
 ## Add a kind
 
-A new telemetry table has to count too. The job that deletes the data of deleted projects also finds them through `usage_1d`.
+A new telemetry table has to count too, and it has to be [deleted when it is old](retention.md#add-a-table). The job that deletes the data of deleted projects also finds them through `usage_1d`.
 
 1. Add a materialized view to `usage_1d` in the migration that creates the table. Copy one from `0004_usage.sql`, or from `0005_logs_and_metrics.sql` when the data has no route
 2. Add the kind to `UsageKindSchema`. Types then point to its label and color in `apps/web/src/lib/usage-kinds.ts`

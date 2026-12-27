@@ -29,10 +29,7 @@ export async function createTestDatabases() {
   const clickhouse = connectClickHouse({ ...CLICKHOUSE, database: name })
   await Promise.all([
     migratePostgres(postgres, join(packages, 'postgres/migrations')),
-    migrateClickHouse(clickhouse.client, join(packages, 'clickhouse/migrations'), {
-      days: 30,
-      statsDays: 90,
-    }),
+    migrateClickHouse(clickhouse.client, join(packages, 'clickhouse/migrations')),
   ])
 
   return {

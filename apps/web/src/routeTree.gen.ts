@@ -40,6 +40,7 @@ import { Route as AppSettingsEmailRouteImport } from './routes/_app/settings.ema
 import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings.members'
 import { Route as AppSettingsOrganizationRouteImport } from './routes/_app/settings.organization'
 import { Route as AppSettingsProjectRouteImport } from './routes/_app/settings.project'
+import { Route as AppSettingsStorageRouteImport } from './routes/_app/settings.storage'
 import { Route as AppSettingsUsageRouteImport } from './routes/_app/settings.usage'
 import { Route as AppTracesTraceIdRouteImport } from './routes/_app/traces.$traceId'
 import { Route as FocusAssistantsAllowRouteImport } from './routes/_focus/assistants.allow'
@@ -202,6 +203,11 @@ const AppSettingsProjectRoute = AppSettingsProjectRouteImport.update({
   path: '/project',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsStorageRoute = AppSettingsStorageRouteImport.update({
+  id: '/storage',
+  path: '/storage',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
 const AppSettingsUsageRoute = AppSettingsUsageRouteImport.update({
   id: '/usage',
   path: '/usage',
@@ -269,6 +275,7 @@ export interface FileRoutesByFullPath {
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/project': typeof AppSettingsProjectRoute
+  '/settings/storage': typeof AppSettingsStorageRoute
   '/settings/usage': typeof AppSettingsUsageRoute
   '/traces/$traceId': typeof AppTracesTraceIdRoute
   '/assistants/allow': typeof FocusAssistantsAllowRoute
@@ -307,6 +314,7 @@ export interface FileRoutesByTo {
   '/settings/members': typeof AppSettingsMembersRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/project': typeof AppSettingsProjectRoute
+  '/settings/storage': typeof AppSettingsStorageRoute
   '/settings/usage': typeof AppSettingsUsageRoute
   '/traces/$traceId': typeof AppTracesTraceIdRoute
   '/assistants/allow': typeof FocusAssistantsAllowRoute
@@ -349,6 +357,7 @@ export interface FileRoutesById {
   '/_app/settings/members': typeof AppSettingsMembersRoute
   '/_app/settings/organization': typeof AppSettingsOrganizationRoute
   '/_app/settings/project': typeof AppSettingsProjectRoute
+  '/_app/settings/storage': typeof AppSettingsStorageRoute
   '/_app/settings/usage': typeof AppSettingsUsageRoute
   '/_app/traces/$traceId': typeof AppTracesTraceIdRoute
   '/_focus/assistants/allow': typeof FocusAssistantsAllowRoute
@@ -390,6 +399,7 @@ export interface FileRouteTypes {
     | '/settings/members'
     | '/settings/organization'
     | '/settings/project'
+    | '/settings/storage'
     | '/settings/usage'
     | '/traces/$traceId'
     | '/assistants/allow'
@@ -428,6 +438,7 @@ export interface FileRouteTypes {
     | '/settings/members'
     | '/settings/organization'
     | '/settings/project'
+    | '/settings/storage'
     | '/settings/usage'
     | '/traces/$traceId'
     | '/assistants/allow'
@@ -469,6 +480,7 @@ export interface FileRouteTypes {
     | '/_app/settings/members'
     | '/_app/settings/organization'
     | '/_app/settings/project'
+    | '/_app/settings/storage'
     | '/_app/settings/usage'
     | '/_app/traces/$traceId'
     | '/_focus/assistants/allow'
@@ -712,6 +724,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsProjectRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/storage': {
+      id: '/_app/settings/storage'
+      path: '/storage'
+      fullPath: '/settings/storage'
+      preLoaderRoute: typeof AppSettingsStorageRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/usage': {
       id: '/_app/settings/usage'
       path: '/usage'
@@ -780,6 +799,7 @@ interface AppSettingsRouteChildren {
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
   AppSettingsOrganizationRoute: typeof AppSettingsOrganizationRoute
   AppSettingsProjectRoute: typeof AppSettingsProjectRoute
+  AppSettingsStorageRoute: typeof AppSettingsStorageRoute
   AppSettingsUsageRoute: typeof AppSettingsUsageRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
 }
@@ -793,6 +813,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsMembersRoute: AppSettingsMembersRoute,
   AppSettingsOrganizationRoute: AppSettingsOrganizationRoute,
   AppSettingsProjectRoute: AppSettingsProjectRoute,
+  AppSettingsStorageRoute: AppSettingsStorageRoute,
   AppSettingsUsageRoute: AppSettingsUsageRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
 }

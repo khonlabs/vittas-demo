@@ -69,14 +69,18 @@ Assistants on the web need [your own domain with HTTPS](#use-your-own-domain-wit
 
 ## Change a setting
 
-Everything works without settings. [.env.example](.env.example) lists all of them with their defaults, such as ports and how many days to keep data. Put the ones you need in a file called `.env` next to `docker-compose.yml`, then run `docker compose up -d` again.
+Everything works without settings. [.env.example](.env.example) lists all of them with their defaults, such as ports. Put the ones you need in a file called `.env` next to `docker-compose.yml`, then run `docker compose up -d` again.
 
 ```sh
 WEB_PORT=8080
-RETENTION_DAYS=14
+TZ=Asia/Bangkok
 ```
 
 Do not edit `docker-compose.yml`, because an update replaces it. AI, email, alerts and members are set up in the web app. See [Operate](docs/wiki/operations.md).
+
+### How long data is kept
+
+Requests, traces, errors and logs stay for 30 days and metrics for 90, and together they never take more than half of the disk. Above that, the oldest days are deleted first. A million requests a day with all of their traces take about 14 GB. **Settings > Storage** shows what is used and changes all of it.
 
 ## Use your own domain with HTTPS
 

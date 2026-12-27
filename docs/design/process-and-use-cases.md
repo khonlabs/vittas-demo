@@ -79,8 +79,10 @@ flowchart LR
   UC24([UC24 Follow a metric])
   UC25([UC25 Share an issue or a request])
   UC26([UC26 Open a public link])
+  UC27([UC27 Choose how long data is kept])
   Operator --> UC1
   Operator --> UC16
+  Operator --> UC27
   Owner --> UC18
   Admin --> UC2
   Admin --> UC3
@@ -139,6 +141,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC24 | Follow a metric | Metrics in the chosen time range | Memory, processor use, garbage collection, database connections and the numbers an app counts itself, over time next to the deploys, split by service, process or attribute |
 | UC25 | Share an issue or a request | Admin of the organization. Members can copy the link for their team, or the page as Markdown | A public link to a copy of the page. It works for 30 days, and an admin can delete it before that |
 | UC26 | Open a public link | A link that has not expired and was not deleted | The page as it was when it was shared, without signing in and without attributes, names of people or anything else of the project |
+| UC27 | Choose how long data is kept | Operator | Telemetry that is older, or above the size limit, is deleted a day at a time. The page says how much that is before it is saved |
 
 ## Status of an issue
 

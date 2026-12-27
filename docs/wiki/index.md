@@ -21,6 +21,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Issue detection](detection.md): comparing before and after a deploy, the threshold of each detector, and measured accuracy
 - [Alerts](alerts.md): rule thresholds, trying a rule on past data, retries, and webhook formats
 - [Usage](usage.md): what counts as stored data, the estimate for the month, the monthly limit, and how to add a kind
+- [How long data is kept](retention.md): the days and the size limit, how much disk a request takes, and how to add a table
 - [AI explanations](explanations.md): what is sent to the AI, how we check that nothing is made up, and measured accuracy
 - [AI assistants](assistants.md): the MCP server, how Claude, ChatGPT and others connect, and how to add a tool
 - [Framework adapters](adapters.md): shared attributes, the SDK for JavaScript with its adapters, and how to add a framework
@@ -72,6 +73,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0034 Two views of the same data](decisions/0034-two-views-of-the-same-data.md)
 - [0035 Fewer pages, and links that anyone can open](decisions/0035-fewer-pages-and-public-links.md)
 - [0036 The receiver is the registry for Go and Java too](decisions/0036-receiver-is-the-registry-for-go-and-java.md)
+- [0037 The worker deletes old days, by age and by size](decisions/0037-the-worker-deletes-old-days.md)
 
 ## History and sources
 

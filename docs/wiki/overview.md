@@ -34,6 +34,7 @@ The status of each part is in the [plan](plan.md).
 | Health check | A request from a machine that only asks whether a service is up. Kept, but not counted with the other requests. Each project lists its paths. See [ADR 0021](decisions/0021-hide-health-checks-when-reading.md) |
 | Usage | What an organization stores in a month: its spans, requests, jobs, logs, metrics and errors, and their size before compression. See [Usage](usage.md) |
 | Monthly limit | How much an organization wants to store in a month. Vitthas warns when it gets close, and never stops receiving data |
+| Storage | How long this installation keeps telemetry and how much disk that takes, after compression. See [How long data is kept](retention.md) |
 | AI assistant | An app such as Claude or ChatGPT that a person connected, so it can read Vitthas for them. Not the AI that explains issues inside Vitthas. See [AI assistants](assistants.md) |
 | Layer | A shared step that every framework maps to, such as `guard`, `handler` or `db` |
 | Native name | What a framework itself calls that step, such as `beforeHandle` |
