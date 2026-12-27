@@ -24,6 +24,21 @@ func traceValues(e *echo.Echo) {
 	if e.Renderer != nil {
 		e.Renderer = renderer{e.Renderer}
 	}
+	if e.HTTPErrorHandler != nil {
+		e.HTTPErrorHandler = traceErrorHandler(e.HTTPErrorHandler)
+	}
+}
+
+func traceErrorHandler(handle echo.HTTPErrorHandler) echo.HTTPErrorHandler {
+	options := core.AnsweringErrors(core.Describe(handle))
+	// Every app has this one, and it only writes a short text
+	options.Lazy = options.Lazy || options.Name == "DefaultHTTPErrorHandler"
+	return func(c *echo.Context, err error) {
+		_ = core.Measure(c.Request().Context(), options, func() error {
+			handle(c, err)
+			return nil
+		})
+	}
 }
 
 // Echo has a logger of its own, which does not write to the default one of the package `log/slog`

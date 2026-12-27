@@ -99,6 +99,11 @@ func RequireUser(role string) echo.MiddlewareFunc {
 	}
 }
 
+func AnswerErrors(c *echo.Context, err error) {
+	c.Response().Header().Set("X-Failed", "yes")
+	echo.DefaultHTTPErrorHandler(false)(c, err)
+}
+
 type slowJSON struct{}
 
 func (slowJSON) MarshalJSON() ([]byte, error) {
@@ -113,6 +118,7 @@ func newApp() http.Handler {
 	e.Pre(middleware.RemoveTrailingSlash())
 	e.Use(middleware.Recover(), middleware.CORS("*"))
 	e.Validator = Rules{validator.New()}
+	e.HTTPErrorHandler = AnswerErrors
 	e.Renderer = &echo.TemplateRenderer{Template: template.Must(template.New("page").Funcs(template.FuncMap{"wait": func() string {
 		time.Sleep(2 * time.Millisecond)
 		return "Hello"
@@ -254,7 +260,8 @@ request GET /own/error
   middleware Recover
   middleware CORS
   middleware middleware on /own/error
-  handler GET /own/error`))
+  handler GET /own/error
+  middleware vitthasecho_test.AnswerErrors`))
 }
 
 func TestAWebSocketIsMeasuredUntilItIsOpen(t *testing.T) {

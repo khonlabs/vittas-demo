@@ -32,6 +32,12 @@ func (n Names) Last(function *Function, method, route string) StepOptions {
 		Function: function, Attributes: function.module()}
 }
 
+// AnsweringErrors describes a function that makes the answer after another one has failed.
+func AnsweringErrors(function *Function) StepOptions {
+	return StepOptions{Name: firstOf(function.Name, "error handler"), Layer: Middleware, Native: "error handler",
+		Function: function, Attributes: function.module(), Lazy: function.Name == ""}
+}
+
 // The package of the function, which is what groups code in Go
 func (f *Function) module() []attribute.KeyValue {
 	if f.Package == "" || f.Package == "main" {

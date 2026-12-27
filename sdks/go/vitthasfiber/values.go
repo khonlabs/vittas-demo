@@ -11,7 +11,7 @@ import (
 	"github.com/khonlabs/vitthas-demo/sdks/go/internal/core"
 )
 
-// What reads a request and writes an answer is in the settings of the app. None of these functions gets a context,
+// What reads a request and writes an answer is in the settings of the app. Most of these functions get no context,
 // so their steps belong to the request on their goroutine.
 func traceValues(config fiber.Config) fiber.Config {
 	if config.JSONDecoder == nil {
@@ -33,6 +33,12 @@ func traceValues(config fiber.Config) fiber.Config {
 	}
 	if config.Views != nil {
 		config.Views = views{config.Views}
+	}
+	if handle := config.ErrorHandler; handle != nil {
+		options := core.AnsweringErrors(core.Describe(handle))
+		config.ErrorHandler = func(c fiber.Ctx, err error) error {
+			return core.Measure(c.Context(), options, func() error { return handle(c, err) })
+		}
 	}
 	return config
 }

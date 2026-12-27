@@ -121,6 +121,11 @@ func RequireUser(role string) fiber.Handler {
 	}
 }
 
+func AnswerErrors(c fiber.Ctx, err error) error {
+	c.Set("X-Failed", "yes")
+	return fiber.DefaultErrorHandler(c, err)
+}
+
 type slowJSON struct{}
 
 func (slowJSON) MarshalJSON() ([]byte, error) {
@@ -130,7 +135,7 @@ func (slowJSON) MarshalJSON() ([]byte, error) {
 
 func newApp() *fiber.App {
 	orders := &Orders{}
-	app := vitthasfiber.New(fiber.Config{StructValidator: Rules{validator.New()}, Views: Pages{}, BodyLimit: 1000})
+	app := vitthasfiber.New(fiber.Config{StructValidator: Rules{validator.New()}, Views: Pages{}, ErrorHandler: AnswerErrors, BodyLimit: 1000})
 	app.Use(recover.New(), cors.New())
 	app.Get("/", func(c fiber.Ctx) error { return c.SendString("Hello") })
 	app.Get("/page", func(c fiber.Ctx) error { return c.Render("page", nil) })
@@ -283,7 +288,8 @@ request GET /own/error
   middleware recover
   middleware cors
   middleware middleware on /own
-  handler GET /own/error`))
+  handler GET /own/error
+  middleware vitthasfiber_test.AnswerErrors`))
 }
 
 func TestTheAnswerIsAStepWhenItIsLarge(t *testing.T) {
