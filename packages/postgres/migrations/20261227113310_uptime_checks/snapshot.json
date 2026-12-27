@@ -1,0 +1,508 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1a5c1275-117b-4041-83c5-5c2917e33669",
+  "prevIds": [
+    "27c60cde-149d-4cf7-a25d-74b21a77f482"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "uptime_check"
+      ],
+      "writes": [
+        "s|tbl|public.uptime_check",
+        "n|tbl|public.uptime_check",
+        "e|tbl|public.uptime_check",
+        "n|rel|public.uptime_check",
+        "n|type|public.uptime_check",
+        "n|rel|public.uptime_check_pkey",
+        "n|rel|public.uptime_check_project_id_url_unique"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "uptime_result"
+      ],
+      "writes": [
+        "s|tbl|public.uptime_result",
+        "n|tbl|public.uptime_result",
+        "e|tbl|public.uptime_result",
+        "n|rel|public.uptime_result",
+        "n|type|public.uptime_result",
+        "n|rel|public.uptime_result_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "uptime_check",
+        "uptime_check_next_check_at_index"
+      ],
+      "writes": [
+        "s|idx|public.uptime_check_next_check_at_index",
+        "n|idx|public.uptime_check_next_check_at_index",
+        "e|idx|public.uptime_check_next_check_at_index",
+        "n|rel|public.uptime_check_next_check_at_index"
+      ],
+      "reads": [
+        "n|tbl|public.uptime_check",
+        "n|sch|public",
+        "n|col|public.uptime_check.next_check_at"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "uptime_check"
+      ],
+      "writes": [
+        "s|fk|public.uptime_check.uptime_check_project_id_project_id_fkey",
+        "n|fk|public.uptime_check.uptime_check_project_id_project_id_fkey",
+        "e|fk|public.uptime_check.uptime_check_project_id_project_id_fkey",
+        "n|con|public.uptime_check.uptime_check_project_id_project_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.uptime_check",
+        "n|sch|public",
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|col|public.uptime_check.project_id",
+        "n|col|public.project.id",
+        "e|uniqueness|public.project.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "uptime_check"
+      ],
+      "writes": [
+        "s|fk|public.uptime_check.uptime_check_created_by_user_id_fkey",
+        "n|fk|public.uptime_check.uptime_check_created_by_user_id_fkey",
+        "e|fk|public.uptime_check.uptime_check_created_by_user_id_fkey",
+        "n|con|public.uptime_check.uptime_check_created_by_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.uptime_check",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.uptime_check.created_by",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "uptime_result"
+      ],
+      "writes": [
+        "s|fk|public.uptime_result.uptime_result_check_id_uptime_check_id_fkey",
+        "n|fk|public.uptime_result.uptime_result_check_id_uptime_check_id_fkey",
+        "e|fk|public.uptime_result.uptime_result_check_id_uptime_check_id_fkey",
+        "n|con|public.uptime_result.uptime_result_check_id_uptime_check_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.uptime_result",
+        "n|sch|public",
+        "n|tbl|public.uptime_check",
+        "n|sch|public",
+        "n|col|public.uptime_result.check_id",
+        "n|col|public.uptime_check.id",
+        "e|uniqueness|public.uptime_check.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "uptime_check",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "uptime_result",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "project_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "url",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "interval_minutes",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "next_check_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "down_since",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_result",
+        "name": "check_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_result",
+        "name": "checked_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_result",
+        "name": "up",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_result",
+        "name": "status_code",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_result",
+        "name": "duration_ms",
+        "type": "double precision",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_result",
+        "name": "error",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "uptime_check_next_check_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "next_check_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "uptime_check_project_id_project_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "project",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "uptime_check_created_by_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "created_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_result",
+        "name": "uptime_result_check_id_uptime_check_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "check_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "uptime_check",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_result",
+        "name": "uptime_result_pkey",
+        "columns": [
+          "check_id",
+          "checked_at"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "uptime_check_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "uptime_check",
+        "name": "uptime_check_project_id_url_unique",
+        "nameExplicit": false,
+        "columns": [
+          "project_id",
+          "url"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    }
+  ]
+}

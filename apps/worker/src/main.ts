@@ -10,6 +10,7 @@ import {
   readSecret,
 } from '@vitthas/runtime'
 import { z } from 'zod'
+import { checkUptime } from './jobs/check-uptime'
 import { deliverNotifications } from './jobs/deliver-notifications'
 import { detectDeployments } from './jobs/detect-deployments'
 import { detectIssues } from './jobs/detect-issues'
@@ -37,6 +38,7 @@ const jobs = [
   detectDeployments,
   groupErrors,
   detectIssues,
+  checkUptime,
   evaluateAlerts,
   watchUsageLimits,
   deliverNotifications,

@@ -10,6 +10,7 @@ import {
   ProjectsIcon,
   SettingsIcon,
   TrafficIcon,
+  UptimeIcon,
 } from '~/icons'
 
 type NavTarget =
@@ -20,6 +21,7 @@ type NavTarget =
   | '/logs'
   | '/metrics'
   | '/deploys'
+  | '/uptime'
   | '/alerts'
   | '/settings'
   | '/settings/organization'
@@ -49,6 +51,7 @@ const PROJECT_NAV: NavItem[] = [
   { to: '/logs', label: 'Logs', Icon: LogsIcon, pinned: true },
   { to: '/metrics', label: 'Metrics', Icon: MetricsIcon, advanced: true },
   { to: '/deploys', label: 'Deploys', Icon: DeployIcon },
+  { to: '/uptime', label: 'Uptime', Icon: UptimeIcon },
   { to: '/alerts', label: 'Alerts', Icon: AlertsIcon },
   { to: '/settings', label: 'Settings', Icon: SettingsIcon },
 ]

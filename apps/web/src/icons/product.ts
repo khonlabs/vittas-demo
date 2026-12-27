@@ -56,6 +56,10 @@ export const DeployIcon = draw({
   solid: 'M8 .5l3 3.75V11H5V4.25zM7 5.5v2h2v-2z',
   tone: 'M4 7.5v4L1.5 13.5v-3.25zM12 7.5v4l2.5 2v-3.25zM6 12h4l-2 3.75z',
 })
+/** A pulse. */
+export const UptimeIcon = draw({
+  line: 'M0 9h3.5L6 3l4 10 2.5-4H16',
+})
 export const AlertsIcon = draw({
   line: 'M5.75 2.75h4.5L12.25 5v4.25l1.5 2H2.25l1.5-2V5z',
   solid: 'M7.25.5h1.5V2h-1.5zM6 13h4v1.75H6z',

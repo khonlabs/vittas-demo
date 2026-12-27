@@ -1,0 +1,46 @@
+import { useSuspenseQuery } from '@tanstack/react-query'
+import { List, PageHeader, Section } from '~/components/page'
+import { EmptyState } from '~/components/states'
+import { UptimeIcon } from '~/icons'
+import { queries } from '~/lib/queries'
+import { useCanEdit, useScope } from '~/lib/scope'
+import { describeOutage } from '~/lib/uptime'
+import { AddCheck } from './add-check'
+import { CheckRow } from './check-row'
+
+/** Can people reach it? Everything else in Vitthas comes from the app, which says nothing once it is down. */
+export function UptimePage() {
+  const { project } = useScope()
+  const canEdit = useCanEdit()
+  const { data: checks } = useSuspenseQuery(queries.uptime(project))
+  const known = checks.some((check) => check.latest)
+  return (
+    <>
+      <PageHeader
+        title={describeOutage(checks) ?? (known ? 'Every address is up' : 'Uptime')}
+        note="Vitthas calls each address from the server it runs on, and keeps whether it answered and how long that took."
+      />
+      {checks.length > 0 && (
+        <List>
+          {checks.map((check) => (
+            <CheckRow key={check.id} check={check} />
+          ))}
+        </List>
+      )}
+      {checks.length === 0 && !canEdit && (
+        <EmptyState picture={UptimeIcon} title="No addresses yet">
+          You will see them here once an owner or admin adds one.
+        </EmptyState>
+      )}
+      {canEdit && (
+        <Section
+          className={checks.length > 0 ? 'mt-section' : undefined}
+          title={checks.length > 0 ? 'Check another address' : 'Check your first address'}
+          note="Use the address of a health check, such as /health, so the checks don't count as traffic."
+        >
+          <AddCheck />
+        </Section>
+      )}
+    </>
+  )
+}

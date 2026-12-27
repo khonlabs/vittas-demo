@@ -18,6 +18,7 @@ import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
 import { Route as AppLogsRouteImport } from './routes/_app/logs'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppTrafficRouteImport } from './routes/_app/traffic'
+import { Route as AppUptimeRouteImport } from './routes/_app/uptime'
 import { Route as FocusLoginRouteImport } from './routes/_focus/login'
 import { Route as FocusSetupRouteImport } from './routes/_focus/setup'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
@@ -90,6 +91,11 @@ const AppSettingsRoute = AppSettingsRouteImport.update({
 const AppTrafficRoute = AppTrafficRouteImport.update({
   id: '/traffic',
   path: '/traffic',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppUptimeRoute = AppUptimeRouteImport.update({
+  id: '/uptime',
+  path: '/uptime',
   getParentRoute: () => AppRoute,
 } as any)
 const FocusLoginRoute = FocusLoginRouteImport.update({
@@ -252,6 +258,7 @@ export interface FileRoutesByFullPath {
   '/logs': typeof AppLogsRoute
   '/settings': typeof AppSettingsRouteWithChildren
   '/traffic': typeof AppTrafficRoute
+  '/uptime': typeof AppUptimeRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -290,6 +297,7 @@ export interface FileRoutesByTo {
   '/alerts': typeof AppAlertsRoute
   '/logs': typeof AppLogsRoute
   '/traffic': typeof AppTrafficRoute
+  '/uptime': typeof AppUptimeRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -331,6 +339,7 @@ export interface FileRoutesById {
   '/_app/logs': typeof AppLogsRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/traffic': typeof AppTrafficRoute
+  '/_app/uptime': typeof AppUptimeRoute
   '/_focus/login': typeof FocusLoginRoute
   '/_focus/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -373,6 +382,7 @@ export interface FileRouteTypes {
     | '/logs'
     | '/settings'
     | '/traffic'
+    | '/uptime'
     | '/login'
     | '/setup'
     | '/api/$'
@@ -411,6 +421,7 @@ export interface FileRouteTypes {
     | '/alerts'
     | '/logs'
     | '/traffic'
+    | '/uptime'
     | '/login'
     | '/setup'
     | '/api/$'
@@ -451,6 +462,7 @@ export interface FileRouteTypes {
     | '/_app/logs'
     | '/_app/settings'
     | '/_app/traffic'
+    | '/_app/uptime'
     | '/_focus/login'
     | '/_focus/setup'
     | '/api/$'
@@ -556,6 +568,13 @@ declare module '@tanstack/react-router' {
       path: '/traffic'
       fullPath: '/traffic'
       preLoaderRoute: typeof AppTrafficRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/uptime': {
+      id: '/_app/uptime'
+      path: '/uptime'
+      fullPath: '/uptime'
+      preLoaderRoute: typeof AppUptimeRouteImport
       parentRoute: typeof AppRoute
     }
     '/_focus/login': {
@@ -806,6 +825,7 @@ interface AppRouteChildren {
   AppLogsRoute: typeof AppLogsRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppTrafficRoute: typeof AppTrafficRoute
+  AppUptimeRoute: typeof AppUptimeRoute
   AppIndexRoute: typeof AppIndexRoute
   AppDeploysDeployIdRoute: typeof AppDeploysDeployIdRoute
   AppErrorsFingerprintRoute: typeof AppErrorsFingerprintRoute
@@ -824,6 +844,7 @@ const AppRouteChildren: AppRouteChildren = {
   AppLogsRoute: AppLogsRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppTrafficRoute: AppTrafficRoute,
+  AppUptimeRoute: AppUptimeRoute,
   AppIndexRoute: AppIndexRoute,
   AppDeploysDeployIdRoute: AppDeploysDeployIdRoute,
   AppErrorsFingerprintRoute: AppErrorsFingerprintRoute,
