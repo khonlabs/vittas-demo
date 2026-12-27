@@ -12,6 +12,7 @@
     "@vitthas/simulator": "workspace:*",
     "@vitthas/testing": "workspace:*",
     "drizzle-orm": "catalog:",
+    "fflate": "^0.8.4",
     "tsdown": "^0.23.12"
   },
   "devDependencies": {

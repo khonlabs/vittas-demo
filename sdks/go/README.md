@@ -26,8 +26,8 @@ The SDK reads the address and API key from the variables of the Connect page, or
 Your Vitthas server has the packages itself, so tell Go where they are:
 
 ```sh
-go env -w GOPROXY=http://localhost:4318/sdk/go,https://proxy.golang.org,direct
-go env -w GONOSUMDB=github.com/khonlabs
+go env -w "GOPROXY=http://localhost:4318/sdk/go|https://proxy.golang.org,direct"
+go env -w GONOSUMDB=github.com/khonlabs/vitthas-demo
 go get github.com/khonlabs/vitthas-demo/sdks/go/vitthasgin@v0.7.0
 ```
 

@@ -34,16 +34,19 @@ type Dependencies = {
   keys: Pick<KeyResolver, 'resolve'>
   pipeline: Pick<Pipeline, 'accepting' | 'acceptSpans' | 'acceptLogs' | 'acceptMetrics'>
   reportDeploy: (projectId: string, input: ReportDeployInput) => Promise<void>
-  /** Folder of the files made by `scripts/pack-sdk.ts` */
+  /** Folder of the files made by `scripts/pack-sdk`, which are all public */
   sdkDirectory: string
   log: Logger
 }
 
 /**
  * Serves the SDK from the same place that receives data, so it installs without an account or a registry.
+ * Bun and npm get a file, `go` finds a module proxy at `/sdk/go`, and Maven and Gradle a repository at `/sdk/maven`.
  * Older versions stay available, because an app installs the exact file it has locked.
+ *
+ * No part of a path may start with a dot, so nothing outside of the folder can be read.
  */
-const SDK_FILE = /^vitthas-[a-z]+-\d+\.\d+\.\d+\.tgz$/
+const SDK_FILE = /^(?:(?!\.)[\w@.-]+\/)*(?!\.)[\w@.-]+$/
 
 const formatOf = (headers: Headers): OtlpFormat =>
   headers.get('content-type')?.includes('json') ? 'json' : 'protobuf'
@@ -93,6 +96,11 @@ export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: D
     }
   }
 
+  const findSdkFile = async (path: string) => {
+    const file = SDK_FILE.test(path) ? Bun.file(join(sdkDirectory, path)) : null
+    return (await file?.exists()) ? new Response(file) : new Response(null, { status: 404 })
+  }
+
   return new Elysia()
     .onError(Error, ({ error }) => {
       if (error instanceof HTTPError || error instanceof ElysiaError) return
@@ -100,11 +108,9 @@ export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: D
       return problem(500)
     })
     .get('/health', () => ({ status: 'ok' }))
-    .get('/sdk/:file', async ({ params, status }) => {
-      if (!SDK_FILE.test(params.file)) return status(404)
-      const file = Bun.file(join(sdkDirectory, params.file))
-      return (await file.exists()) ? new Response(file) : status(404)
-    })
+    .get('/sdk/*', ({ params }) => findSdkFile(params['*']))
+    // Gradle asks this way whether there is a file. Elysia answers it only when told to.
+    .head('/sdk/*', ({ params }) => findSdkFile(params['*']))
     .post('/v1/traces', { parse: 'none' }, receive(traces, pipeline.acceptSpans))
     .post('/v1/logs', { parse: 'none' }, receive(logs, pipeline.acceptLogs))
     .post('/v1/metrics', { parse: 'none' }, receive(metrics, pipeline.acceptMetrics))

@@ -6,7 +6,7 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import { DEFAULT_SAMPLING_POLICY, type ReportDeployInput } from '@vitthas/contracts'
 import type { Log, MetricPoint, Span } from '@vitthas/core'
 import { createLogger } from '@vitthas/runtime'
-import { API_KEY_HEADER, sdkFile } from '@vitthas/semantics'
+import { API_KEY_HEADER, GO_MODULE, MAVEN_ARTIFACT, sdkFile } from '@vitthas/semantics'
 import { createApp } from './app'
 import {
   ExportLogsServiceRequestSchema,
@@ -545,17 +545,43 @@ describe('POST /v1/deploys', () => {
   })
 })
 
-test('serves the SDK in every published version and no other file, without an API key', async () => {
-  const sdkDirectory = await mkdtemp(join(tmpdir(), 'vitthas-sdk-'))
-  await Promise.all([
-    Bun.write(join(sdkDirectory, sdkFile('elysia')), 'current'),
-    Bun.write(join(sdkDirectory, 'vitthas-elysia-0.0.1.tgz'), 'older'),
-    Bun.write(join(sdkDirectory, 'secret.tgz'), 'secret'),
-  ])
-  const { app } = setup({ sdkDirectory })
-  const get = async (file: string) => app.fetch(new Request(`http://localhost/sdk/${file}`))
-  expect(await (await get(sdkFile('elysia'))).text()).toBe('current')
-  expect(await (await get('vitthas-elysia-0.0.1.tgz')).text()).toBe('older')
-  const refused = await Promise.all(['vitthas-elysia-0.0.2.tgz', 'secret.tgz', '..%2Fsecret.tgz'].map(get))
-  expect(refused.map(({ status }) => status)).toEqual([404, 404, 404])
+test('serves the SDK for every language and in every published version, without an API key', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'vitthas-sdk-'))
+  const files = [
+    sdkFile('elysia'),
+    'vitthas-elysia-0.0.1.tgz',
+    `go/${GO_MODULE}/vitthasgin/@v/list`,
+    `maven/io/github/khonlabs/${MAVEN_ARTIFACT}/maven-metadata.xml`,
+  ]
+  await Promise.all(files.map((file) => Bun.write(join(folder, 'sdk', file), `content of ${file}`)))
+  const { app } = setup({ sdkDirectory: join(folder, 'sdk') })
+  for (const file of files) {
+    const address = `http://localhost/sdk/${file}`
+    expect(await (await app.fetch(new Request(address))).text()).toBe(`content of ${file}`)
+    expect((await app.fetch(new Request(address, { method: 'HEAD' }))).status).toBe(200)
+  }
+})
+
+test('serves nothing that is not a file of the SDK', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'vitthas-sdk-'))
+  await Bun.write(join(folder, 'secret'), 'secret')
+  await Bun.write(join(folder, 'sdk/.env'), 'secret')
+  await Bun.write(join(folder, 'sdk/go/list'), 'v0.0.1')
+  const { app } = setup({ sdkDirectory: join(folder, 'sdk') })
+  const paths = [
+    'vitthas-elysia-0.0.2.tgz',
+    '',
+    'go',
+    'go/',
+    '.env',
+    '..%2Fsecret',
+    'go/..%2F..%2Fsecret',
+    'go%2F%2E%2E%2F%2E%2E%2Fsecret',
+    '..%5Csecret',
+    '%252E%252E%2Fsecret',
+  ]
+  for (const path of paths) {
+    const answer = await app.fetch(new Request(`http://localhost/sdk/${path}`))
+    expect({ path, status: answer.status }).toEqual({ path, status: 404 })
+  }
 })

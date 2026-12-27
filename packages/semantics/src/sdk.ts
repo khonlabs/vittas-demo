@@ -21,5 +21,12 @@ export type Adapter = (typeof ADAPTERS)[number]
 /** The trace receiver serves this file at `/sdk/<file name>`, next to the files of every older version */
 export const sdkFile = (adapter: Adapter) => `vitthas-${adapter}-${SDK_VERSION}.tgz`
 
+/** The module of the SDK for Go. Each adapter is a module inside it, such as `<module>/vitthasgin`. */
+export const GO_MODULE = 'github.com/khonlabs/vitthas-demo/sdks/go'
+
+/** The coordinates of the SDK for Spring Boot in a Maven repository */
+export const MAVEN_GROUP = 'io.github.khonlabs'
+export const MAVEN_ARTIFACT = 'vitthas-spring-boot-starter'
+
 /** Starts the version of an app that does not say which commit it runs. The rest is made from its code, as in `build a1b2c3d`. */
 export const BUILD_PREFIX = 'build '
