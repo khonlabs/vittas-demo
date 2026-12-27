@@ -1,0 +1,164 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"runtime"
+	"strings"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/trace"
+
+	"github.com/khonlabs/vitthas-demo/sdks/go/internal/clean"
+)
+
+// An error that a step ended with
+type failure struct {
+	err   error
+	stack []uintptr
+	// The function that returned it, when it is not on the stack any more
+	function *Function
+	panicked bool
+}
+
+// What a function panicked with does not have to be an error
+type panicValue struct{ value any }
+
+func (p panicValue) Error() string { return fmt.Sprint(p.value) }
+
+func newPanic(value any) *failure {
+	err, ok := value.(error)
+	if !ok {
+		err = panicValue{value}
+	}
+	return &failure{err: err, stack: callers(), panicked: true}
+}
+
+func (f *failure) record(step *Step, outcome outcome) {
+	span := step.Span()
+	span.SetAttributes(attribute.String("error.type", typeOf(f.err)))
+	if !f.isFailure(step.options.Layer, outcome) {
+		if invalid := invalidFields(f.err); invalid != "" {
+			span.SetAttributes(attribute.String("fw.invalid", invalid))
+		}
+		return
+	}
+	span.SetStatus(codes.Error, messageOf(f.err))
+	if step.entry.isNew(f.err) {
+		f.addEvent(span)
+	}
+}
+
+func (f *failure) addEvent(span trace.Span) {
+	span.AddEvent("exception", trace.WithAttributes(f.describe()...))
+}
+
+func (f *failure) describe() []attribute.KeyValue {
+	kind, message := typeOf(f.err), messageOf(f.err)
+	stack := f.stack
+	for _, err := range causes(f.err) {
+		if made := stackOf(err); len(made) > 0 {
+			stack = made
+		}
+	}
+	return []attribute.KeyValue{
+		attribute.String("exception.type", kind),
+		attribute.String("exception.message", message),
+		attribute.String("exception.stacktrace", kind+": "+message+describeStack(stack, f.function)),
+	}
+}
+
+// Go returns errors for things that are expected too, such as an order that does not exist.
+// Whether it was expected shows in what the app made of it.
+func (f *failure) isFailure(layer Layer, outcome outcome) bool {
+	switch {
+	case f.panicked:
+		return true
+	case outcome == abandoned && errors.Is(f.err, context.Canceled):
+		return false
+	case layer == External:
+		return true
+	case layer == DB:
+		// Such as an email address that is already taken
+		return outcome != rejected || !isConstraint(f.err)
+	case layer == Provider:
+		return outcome == failed || outcome == unknown
+	default:
+		return outcome != rejected
+	}
+}
+
+// Databases that follow the SQL standard number their errors, and 23 is for data that breaks a rule of a table
+func isConstraint(err error) bool { return strings.HasPrefix(sqlState(err), "23") }
+
+func sqlState(err error) string {
+	var failed interface{ SQLState() string }
+	if errors.As(err, &failed) {
+		return failed.SQLState()
+	}
+	return ""
+}
+
+// From the error that the app sees to the root cause
+func causes(err error) []error {
+	const enough = 32
+	chain := []error{err}
+	for len(chain) < enough {
+		switch wrapped := err.(type) {
+		case interface{ Unwrap() error }:
+			err = wrapped.Unwrap()
+		case interface{ Unwrap() []error }:
+			err = nil
+			if all := wrapped.Unwrap(); len(all) > 0 {
+				err = all[0]
+			}
+		default:
+			return chain
+		}
+		if err == nil {
+			return chain
+		}
+		chain = append(chain, err)
+	}
+	return chain
+}
+
+// Types that only hold a text or another error
+var generic = map[string]bool{
+	"errors.errorString": true, "errors.joinError": true, "fmt.wrapError": true, "fmt.wrapErrors": true,
+	"errors.fundamental": true, "errors.withStack": true, "errors.withMessage": true, "errors.Error": true,
+}
+
+// The type of the root cause, because the errors around it only add words. Go calls an error without a type of its own `error`.
+func typeOf(err error) string {
+	if state := sqlState(err); state != "" {
+		return state
+	}
+	chain := causes(err)
+	for index := len(chain) - 1; index >= 0; index-- {
+		switch cause := chain[index].(type) {
+		case panicValue:
+			return "panic"
+		case runtime.Error:
+			return "runtime.Error"
+		default:
+			if name := strings.TrimLeft(reflect.TypeOf(cause).String(), "*"); !generic[name] {
+				return name
+			}
+		}
+	}
+	return "error"
+}
+
+// In Go, the text of an error holds the text of every error inside it
+func messageOf(err error) (text string) {
+	defer func() {
+		if recover() != nil {
+			text = "The error could not say what it is"
+		}
+	}()
+	return clean.Message(err.Error())
+}

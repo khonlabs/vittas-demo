@@ -1,0 +1,175 @@
+package core
+
+import (
+	"context"
+	"errors"
+	"net"
+	"net/http"
+	"strconv"
+	"sync"
+
+	"go.opentelemetry.io/otel"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+)
+
+// Incoming is what is known about an HTTP request before the app has seen it.
+type Incoming struct {
+	Method string
+	Scheme string
+	// Host is what the caller asked for, such as `localhost:3000`.
+	Host string
+	Path string
+	// Size of the body, or less than 0 when it is not known.
+	Size    int64
+	Headers propagation.TextMapCarrier
+}
+
+// Answer is what the app made of a request.
+type Answer struct {
+	// Route is the pattern, such as `/orders/{id}`. Without it every id would become its own route.
+	Route  string
+	Status int
+	// Size of the body, or less than 0 when it is not known.
+	Size int64
+}
+
+// HTTPRequest is one request that the app received.
+type HTTPRequest struct {
+	ctx    context.Context
+	method string
+	step   *Step
+	// The app measures its requests with OpenTelemetry by itself
+	isForeign bool
+	goroutine goroutine
+
+	mutex sync.Mutex
+	// The function that runs now
+	current *Passage
+}
+
+func (r *HTTPRequest) now() *Step {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	if r.current == nil {
+		return r.step
+	}
+	return r.current.step
+}
+
+// StartRequest starts the span that all steps of a request go under.
+func StartRequest(ctx context.Context, incoming Incoming) (_ context.Context, request *HTTPRequest) {
+	defer safely()
+	runtime := running.Load()
+	if runtime == nil {
+		return ctx, nil
+	}
+	if runtime.firstRequest != nil {
+		runtime.firstRequest()
+	}
+	around, parent := enclosing(ctx), currentSpan(ctx)
+	options := StepOptions{Name: incoming.Method, Layer: Request, Native: "HTTP request", Attributes: incoming.describe()}
+	request = &HTTPRequest{ctx: ctx, method: incoming.Method}
+	step := &Step{runtime: runtime, options: options, entry: &entry{}, kept: true}
+	if parent != nil && !runtime.ownsProvider {
+		request.isForeign = true
+		step.span = parent
+	} else {
+		// An app can send a request to itself, from a step that is too short to be sent on its own
+		around.Keep()
+		step.begin(propagation.TraceContext{}.Extract(ctx, incoming.Headers))
+	}
+	request.step = step
+	ctx, request.goroutine = occupy(&requestContext{ctx, request})
+	return ctx, request
+}
+
+// FromHTTP reads a request of `net/http`.
+func FromHTTP(request *http.Request) Incoming {
+	scheme := "http"
+	if request.TLS != nil {
+		scheme = "https"
+	}
+	return Incoming{Method: request.Method, Scheme: scheme, Host: request.Host, Path: request.URL.Path,
+		Size: request.ContentLength, Headers: propagation.HeaderCarrier(request.Header)}
+}
+
+func (i Incoming) describe() []attribute.KeyValue {
+	attributes := []attribute.KeyValue{
+		attribute.String("http.request.method", i.Method),
+		attribute.String("url.path", i.Path),
+		attribute.String("url.scheme", i.Scheme),
+	}
+	if i.Host != "" {
+		host, port, err := net.SplitHostPort(i.Host)
+		if err != nil {
+			host = i.Host
+		}
+		attributes = append(attributes, attribute.String("server.address", host))
+		if number, err := strconv.Atoi(port); err == nil {
+			attributes = append(attributes, attribute.Int("server.port", number))
+		}
+	}
+	if i.Size >= 0 {
+		attributes = append(attributes, attribute.Int64("http.request.body.size", i.Size))
+	}
+	return attributes
+}
+
+// End ends the request, and decides about every error inside it.
+func (r *HTTPRequest) End(answer Answer) {
+	if r == nil {
+		return
+	}
+	defer safely()
+	r.goroutine.leave()
+	result := outcomeOf(answer.Status)
+	hasLeft := errors.Is(r.ctx.Err(), context.Canceled) && result == failed
+	if hasLeft {
+		result = abandoned
+	}
+	if reported := r.step.reported; reported != nil {
+		reported.record(r.step, result)
+	}
+	r.step.entry.decide(result)
+	if r.isForeign {
+		return
+	}
+	span := r.step.span
+	if answer.Route != "" {
+		span.SetName(r.method + " " + answer.Route)
+		span.SetAttributes(attribute.String("http.route", answer.Route))
+	}
+	// Nobody got the error page that the app made for a caller who was gone
+	if !hasLeft {
+		span.SetAttributes(attribute.Int("http.response.status_code", answer.Status))
+		if size := answer.sent(r.method); size >= 0 {
+			span.SetAttributes(attribute.Int64("http.response.body.size", size))
+		}
+	}
+	if result == failed {
+		span.SetStatus(codes.Error, "")
+	}
+	r.step.finish(false)
+}
+
+// An answer to HEAD tells how long the body would be, and leaves it out
+func (a Answer) sent(method string) int64 {
+	if method == "HEAD" {
+		return 0
+	}
+	return a.Size
+}
+
+// Crash ends a request that got no answer, because no function of the app caught the panic.
+func (r *HTTPRequest) Crash(route string) {
+	r.End(Answer{Route: route, Status: 500, Size: -1})
+}
+
+// SendContext gives the headers that let whoever receives them continue the trace of the context.
+func SendContext(ctx context.Context, headers propagation.TextMapCarrier) {
+	if ctx = WithTrace(ctx); currentSpan(ctx) != nil {
+		otel.GetTextMapPropagator().Inject(ctx, headers)
+	}
+}

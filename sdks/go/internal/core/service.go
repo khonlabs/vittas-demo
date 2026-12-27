@@ -1,0 +1,157 @@
+package core
+
+import (
+	"context"
+	"time"
+
+	"go.opentelemetry.io/otel/propagation"
+)
+
+// TraceCaller measures the function that calls it until the function that it returns is called.
+func TraceCaller(ctx *context.Context, err *error) (end func()) {
+	end = func() {}
+	defer safely()
+	if !Started() || ctx == nil || *ctx == nil {
+		return end
+	}
+	// Skips `runtime.Callers`, this function and the public one that calls it
+	function := caller(3)
+	native := "service function"
+	if function.isMethod {
+		native = "service method"
+	}
+	inside, step := StartStep(*ctx, StepOptions{Name: function.Name, Layer: Provider, Native: native, Lazy: true})
+	if step == nil {
+		return end
+	}
+	inside, goroutine := occupy(inside)
+	*ctx = inside
+	return func() {
+		goroutine.leave()
+		if value := recover(); value != nil {
+			step.panicked(value)
+			panic(value)
+		}
+		if err == nil {
+			step.End(nil)
+		} else {
+			step.End(*err)
+		}
+	}
+}
+
+// Only for a function that `defer` calls. The panic itself goes on afterwards.
+func (s *Step) panicked(value any) {
+	defer safely()
+	s.fail(newPanic(value))
+}
+
+// RecordError says what went wrong, for a handler that answers by itself instead of returning the error.
+func RecordError(ctx context.Context, err error) {
+	defer safely()
+	step := enclosing(WithTrace(ctx))
+	if step == nil || err == nil {
+		return
+	}
+	step.mutex.Lock()
+	defer step.mutex.Unlock()
+	step.reported = &failure{err: err, stack: callers()}
+}
+
+// Go runs work that the caller does not wait for, such as sending an email after the answer.
+func Go(ctx context.Context, name string, run func(context.Context)) {
+	inside, step := StartStep(context.WithoutCancel(ctx), StepOptions{Name: name, Layer: Provider, Native: "goroutine"})
+	go func() {
+		inside, goroutine := occupy(inside)
+		defer func() {
+			goroutine.leave()
+			if value := recover(); value != nil {
+				step.panicked(value)
+				// Nothing catches this, so the process ends
+				Flush()
+				panic(value)
+			}
+			step.End(nil)
+		}()
+		run(inside)
+	}()
+}
+
+// BackgroundJob says what a job is and who asked for it.
+type BackgroundJob struct {
+	// Name is the name of the queue or the schedule, such as `receipts`.
+	Name string
+	// Headers carry the trace of the request that asked for this job, as `Headers` gave them. Without them, the job gets its own trace.
+	Headers map[string]string
+	// SentAt is when the job was put into its queue.
+	SentAt time.Time
+}
+
+// A trace with a longer gap in the middle says little about either end, so the job gets a trace of its own
+const maxWait = time.Minute
+
+func (j BackgroundJob) parent() context.Context {
+	if len(j.Headers) == 0 || !j.SentAt.IsZero() && time.Since(j.SentAt) > maxWait {
+		return context.Background()
+	}
+	return propagation.TraceContext{}.Extract(context.Background(), propagation.MapCarrier(j.Headers))
+}
+
+// Headers gives what a message has to carry so that whoever handles it continues this trace. Empty outside of one.
+func Headers(ctx context.Context) map[string]string {
+	headers := propagation.MapCarrier{}
+	SendContext(ctx, headers)
+	return headers
+}
+
+// RunJob runs one background job, such as a message of a queue or a run of a schedule.
+func RunJob(ctx context.Context, job BackgroundJob, run func(context.Context) error) (err error) {
+	inside, step := startJob(ctx, job)
+	if step == nil {
+		return run(ctx)
+	}
+	inside, goroutine := occupy(inside)
+	returned := false
+	defer func() {
+		goroutine.leave()
+		if returned {
+			step.endJob(err)
+			return
+		}
+		value := recover()
+		if value == nil {
+			// `runtime.Goexit` ends the goroutine without a panic
+			step.endJob(nil)
+			return
+		}
+		step.panicked(value)
+		step.entry.decide(failed)
+		// Nothing may catch this, and then the process ends
+		Flush()
+		panic(value)
+	}()
+	err = run(inside)
+	returned = true
+	return err
+}
+
+func startJob(ctx context.Context, job BackgroundJob) (_ context.Context, step *Step) {
+	defer safely()
+	runtime := running.Load()
+	if runtime == nil {
+		return ctx, nil
+	}
+	step = &Step{runtime: runtime, entry: &entry{}, kept: true,
+		options: StepOptions{Name: job.Name, Layer: Job, Native: "job"}}
+	step.begin(job.parent())
+	return step.within(ctx), step
+}
+
+func (s *Step) endJob(err error) {
+	defer safely()
+	if err == nil {
+		s.entry.decide(succeeded)
+	}
+	s.End(err)
+	s.entry.decide(failed)
+}

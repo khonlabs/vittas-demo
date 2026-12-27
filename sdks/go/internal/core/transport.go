@@ -1,0 +1,105 @@
+package core
+
+import (
+	"io"
+	"net/http"
+	"net/url"
+	"strconv"
+
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/propagation"
+
+	"github.com/khonlabs/vitthas-demo/sdks/go/internal/clean"
+)
+
+type transport struct{ next http.RoundTripper }
+
+// Transport measures the requests that an HTTP client sends. `next` is what sends them, and may be nil.
+func Transport(next http.RoundTripper) http.RoundTripper {
+	if _, isKnown := next.(*transport); isKnown {
+		return next
+	}
+	return &transport{next}
+}
+
+// `http.Get` and the others like it use this client. An app that gave it a transport wants that one.
+func traceDefaultClient() {
+	if http.DefaultClient.Transport == nil {
+		http.DefaultClient.Transport = Transport(nil)
+	}
+}
+
+func (t *transport) RoundTrip(request *http.Request) (*http.Response, error) {
+	next := t.next
+	if next == nil {
+		// Read each time, because an app can replace it at any moment
+		next = http.DefaultTransport
+	}
+	ctx, step := StartStep(request.Context(), describeOutgoing(request.Method, request.URL, "net/http client"))
+	if step == nil {
+		return next.RoundTrip(request)
+	}
+	// A transport must not change the request that it was given
+	sent := request.Clone(ctx)
+	SendContext(ctx, propagation.HeaderCarrier(sent.Header))
+	response, err := next.RoundTrip(sent)
+	if err != nil {
+		step.End(err)
+		return response, err
+	}
+	step.answered(response.StatusCode)
+	if response.Body == nil || response.StatusCode == http.StatusSwitchingProtocols {
+		step.End(nil)
+		return response, nil
+	}
+	// An app that forgets to close a body would lose the step
+	step.EndWithEntry()
+	response.Body = &watchedBody{response.Body, step}
+	return response, nil
+}
+
+func describeOutgoing(method string, address *url.URL, native string) StepOptions {
+	if method == "" {
+		method = http.MethodGet
+	}
+	described := clean.URL(address)
+	attributes := []attribute.KeyValue{
+		attribute.String("http.request.method", method),
+		attribute.String("url.full", described.URL),
+		attribute.String("server.address", address.Hostname()),
+	}
+	if port, err := strconv.Atoi(address.Port()); err == nil {
+		attributes = append(attributes, attribute.Int("server.port", port))
+	}
+	return StepOptions{Name: method + " " + described.Target, Layer: External, Native: native, Attributes: attributes}
+}
+
+func (s *Step) answered(status int) {
+	s.Describe(attribute.Int("http.response.status_code", status))
+	if status >= 400 {
+		s.Describe(attribute.String("error.type", strconv.Itoa(status)))
+		s.Span().SetStatus(codes.Error, "")
+	}
+}
+
+// The answer has arrived when its body was read, not when it started
+type watchedBody struct {
+	io.ReadCloser
+	step *Step
+}
+
+func (b *watchedBody) Read(into []byte) (int, error) {
+	count, err := b.ReadCloser.Read(into)
+	if err == io.EOF {
+		b.step.End(nil)
+	} else if err != nil {
+		b.step.End(err)
+	}
+	return count, err
+}
+
+func (b *watchedBody) Close() error {
+	b.step.End(nil)
+	return b.ReadCloser.Close()
+}
