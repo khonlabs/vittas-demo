@@ -1,0 +1,2397 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "ef6b173a-8430-4b59-965f-6690fe6eb6b5",
+  "prevIds": [
+    "27c60cde-149d-4cf7-a25d-74b21a77f482"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "alert_event"
+      ],
+      "writes": [
+        "s|enum|public.alert_event",
+        "n|enum|public.alert_event",
+        "e|enum|public.alert_event",
+        "n|type|public.alert_event"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "destination_kind"
+      ],
+      "writes": [
+        "s|enum|public.destination_kind",
+        "n|enum|public.destination_kind",
+        "e|enum|public.destination_kind",
+        "n|type|public.destination_kind"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "alert_notice"
+      ],
+      "writes": [
+        "s|tbl|public.alert_notice",
+        "n|tbl|public.alert_notice",
+        "e|tbl|public.alert_notice",
+        "n|rel|public.alert_notice",
+        "n|type|public.alert_notice",
+        "n|rel|public.alert_notice_pkey",
+        "n|rel|public.alert_notice_incident_id_event_unique"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.alert_event"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "alert_rule_destination"
+      ],
+      "writes": [
+        "s|tbl|public.alert_rule_destination",
+        "n|tbl|public.alert_rule_destination",
+        "e|tbl|public.alert_rule_destination",
+        "n|rel|public.alert_rule_destination",
+        "n|type|public.alert_rule_destination",
+        "n|rel|public.alert_rule_destination_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "delivery"
+      ],
+      "writes": [
+        "s|tbl|public.delivery",
+        "n|tbl|public.delivery",
+        "e|tbl|public.delivery",
+        "n|rel|public.delivery",
+        "n|type|public.delivery",
+        "n|rel|public.delivery_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.delivery_status"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "destination"
+      ],
+      "writes": [
+        "s|tbl|public.destination",
+        "n|tbl|public.destination",
+        "e|tbl|public.destination",
+        "n|rel|public.destination",
+        "n|type|public.destination",
+        "n|rel|public.destination_pkey"
+      ],
+      "reads": [
+        "n|sch|public",
+        "n|enum|public.destination_kind"
+      ]
+    },
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "usage_limit_destination"
+      ],
+      "writes": [
+        "s|tbl|public.usage_limit_destination",
+        "n|tbl|public.usage_limit_destination",
+        "e|tbl|public.usage_limit_destination",
+        "n|rel|public.usage_limit_destination",
+        "n|type|public.usage_limit_destination",
+        "n|rel|public.usage_limit_destination_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "notification_delivery"
+      ],
+      "writes": [
+        "s|tbl|public.notification_delivery",
+        "n|tbl|public.notification_delivery",
+        "e|tbl|public.notification_delivery",
+        "n|rel|public.notification_delivery",
+        "n|type|public.notification_delivery"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "alert_incident",
+        "alert_incident_rule_id_started_at_index"
+      ],
+      "writes": [
+        "s|idx|public.alert_incident_rule_id_started_at_index",
+        "n|idx|public.alert_incident_rule_id_started_at_index",
+        "e|idx|public.alert_incident_rule_id_started_at_index",
+        "n|rel|public.alert_incident_rule_id_started_at_index"
+      ],
+      "reads": [
+        "e|tbl|public.alert_incident",
+        "n|sch|public",
+        "e|col|public.alert_incident.rule_id",
+        "e|col|public.alert_incident.started_at"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "drop_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "usage_notice",
+        "usage_notice_status_next_attempt_at_index"
+      ],
+      "writes": [
+        "s|idx|public.usage_notice_status_next_attempt_at_index",
+        "n|idx|public.usage_notice_status_next_attempt_at_index",
+        "e|idx|public.usage_notice_status_next_attempt_at_index",
+        "n|rel|public.usage_notice_status_next_attempt_at_index"
+      ],
+      "reads": [
+        "e|tbl|public.usage_notice",
+        "n|sch|public",
+        "e|col|public.usage_notice.status",
+        "e|col|public.usage_notice.next_attempt_at"
+      ],
+      "sharedWrites": []
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "alert_incident",
+        "project_id"
+      ],
+      "writes": [
+        "s|col|public.alert_incident.project_id",
+        "n|col|public.alert_incident.project_id",
+        "e|col|public.alert_incident.project_id"
+      ],
+      "reads": [
+        "n|tbl|public.alert_incident",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "alert_rule",
+        "organization_id"
+      ],
+      "writes": [
+        "s|col|public.alert_rule.organization_id",
+        "n|col|public.alert_rule.organization_id",
+        "e|col|public.alert_rule.organization_id"
+      ],
+      "reads": [
+        "n|tbl|public.alert_rule",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "organization_member",
+        "alert_emails"
+      ],
+      "writes": [
+        "s|col|public.organization_member.alert_emails",
+        "n|col|public.organization_member.alert_emails",
+        "e|col|public.organization_member.alert_emails"
+      ],
+      "reads": [
+        "n|tbl|public.organization_member",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "alert_rule",
+        "channel"
+      ],
+      "writes": [
+        "s|col|public.alert_rule.channel",
+        "n|col|public.alert_rule.channel",
+        "e|col|public.alert_rule.channel"
+      ],
+      "reads": [
+        "n|tbl|public.alert_rule",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "alert_rule",
+        "target"
+      ],
+      "writes": [
+        "s|col|public.alert_rule.target",
+        "n|col|public.alert_rule.target",
+        "e|col|public.alert_rule.target"
+      ],
+      "reads": [
+        "n|tbl|public.alert_rule",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "usage_limit",
+        "channel"
+      ],
+      "writes": [
+        "s|col|public.usage_limit.channel",
+        "n|col|public.usage_limit.channel",
+        "e|col|public.usage_limit.channel"
+      ],
+      "reads": [
+        "n|tbl|public.usage_limit",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "usage_limit",
+        "target"
+      ],
+      "writes": [
+        "s|col|public.usage_limit.target",
+        "n|col|public.usage_limit.target",
+        "e|col|public.usage_limit.target"
+      ],
+      "reads": [
+        "n|tbl|public.usage_limit",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "usage_notice",
+        "status"
+      ],
+      "writes": [
+        "s|col|public.usage_notice.status",
+        "n|col|public.usage_notice.status",
+        "e|col|public.usage_notice.status"
+      ],
+      "reads": [
+        "n|tbl|public.usage_notice",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "usage_notice",
+        "attempts"
+      ],
+      "writes": [
+        "s|col|public.usage_notice.attempts",
+        "n|col|public.usage_notice.attempts",
+        "e|col|public.usage_notice.attempts"
+      ],
+      "reads": [
+        "n|tbl|public.usage_notice",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "usage_notice",
+        "next_attempt_at"
+      ],
+      "writes": [
+        "s|col|public.usage_notice.next_attempt_at",
+        "n|col|public.usage_notice.next_attempt_at",
+        "e|col|public.usage_notice.next_attempt_at"
+      ],
+      "reads": [
+        "n|tbl|public.usage_notice",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "usage_notice",
+        "last_error"
+      ],
+      "writes": [
+        "s|col|public.usage_notice.last_error",
+        "n|col|public.usage_notice.last_error",
+        "e|col|public.usage_notice.last_error"
+      ],
+      "reads": [
+        "n|tbl|public.usage_notice",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "usage_notice",
+        "sent_at"
+      ],
+      "writes": [
+        "s|col|public.usage_notice.sent_at",
+        "n|col|public.usage_notice.sent_at",
+        "e|col|public.usage_notice.sent_at"
+      ],
+      "reads": [
+        "n|tbl|public.usage_notice",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "alter_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "alert_rule",
+        "project_id"
+      ],
+      "writes": [
+        "s|colprop|public.alert_rule.project_id.notNull"
+      ],
+      "reads": [
+        "n|tbl|public.alert_rule",
+        "n|sch|public",
+        "n|col|public.alert_rule.project_id"
+      ],
+      "sqlHash": "47d32931b80ea182"
+    },
+    {
+      "statementType": "recreate_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "alert_incident",
+        "alert_incident_open"
+      ],
+      "writes": [
+        "s|idx|public.alert_incident_open",
+        "n|idx|public.alert_incident_open",
+        "e|idx|public.alert_incident_open",
+        "n|rel|public.alert_incident_open"
+      ],
+      "reads": [
+        "n|tbl|public.alert_incident",
+        "n|sch|public",
+        "n|col|public.alert_incident.rule_id",
+        "n|col|public.alert_incident.project_id"
+      ],
+      "sharedWrites": [],
+      "sqlHash": "0170bfd70c1fe026"
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "alert_incident",
+        "alert_incident_rule_id_project_id_started_at_index"
+      ],
+      "writes": [
+        "s|idx|public.alert_incident_rule_id_project_id_started_at_index",
+        "n|idx|public.alert_incident_rule_id_project_id_started_at_index",
+        "e|idx|public.alert_incident_rule_id_project_id_started_at_index",
+        "n|rel|public.alert_incident_rule_id_project_id_started_at_index"
+      ],
+      "reads": [
+        "n|tbl|public.alert_incident",
+        "n|sch|public",
+        "n|col|public.alert_incident.rule_id",
+        "n|col|public.alert_incident.project_id",
+        "n|col|public.alert_incident.started_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "alert_incident",
+        "alert_incident_project_id_index"
+      ],
+      "writes": [
+        "s|idx|public.alert_incident_project_id_index",
+        "n|idx|public.alert_incident_project_id_index",
+        "e|idx|public.alert_incident_project_id_index",
+        "n|rel|public.alert_incident_project_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.alert_incident",
+        "n|sch|public",
+        "n|col|public.alert_incident.project_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "alert_rule",
+        "alert_rule_organization_id_index"
+      ],
+      "writes": [
+        "s|idx|public.alert_rule_organization_id_index",
+        "n|idx|public.alert_rule_organization_id_index",
+        "e|idx|public.alert_rule_organization_id_index",
+        "n|rel|public.alert_rule_organization_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.alert_rule",
+        "n|sch|public",
+        "n|col|public.alert_rule.organization_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "alert_rule_destination",
+        "alert_rule_destination_destination_id_index"
+      ],
+      "writes": [
+        "s|idx|public.alert_rule_destination_destination_id_index",
+        "n|idx|public.alert_rule_destination_destination_id_index",
+        "e|idx|public.alert_rule_destination_destination_id_index",
+        "n|rel|public.alert_rule_destination_destination_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.alert_rule_destination",
+        "n|sch|public",
+        "n|col|public.alert_rule_destination.destination_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "delivery",
+        "delivery_status_next_attempt_at_index"
+      ],
+      "writes": [
+        "s|idx|public.delivery_status_next_attempt_at_index",
+        "n|idx|public.delivery_status_next_attempt_at_index",
+        "e|idx|public.delivery_status_next_attempt_at_index",
+        "n|rel|public.delivery_status_next_attempt_at_index"
+      ],
+      "reads": [
+        "n|tbl|public.delivery",
+        "n|sch|public",
+        "n|col|public.delivery.status",
+        "n|col|public.delivery.next_attempt_at"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "delivery",
+        "delivery_alert_notice_id_index"
+      ],
+      "writes": [
+        "s|idx|public.delivery_alert_notice_id_index",
+        "n|idx|public.delivery_alert_notice_id_index",
+        "e|idx|public.delivery_alert_notice_id_index",
+        "n|rel|public.delivery_alert_notice_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.delivery",
+        "n|sch|public",
+        "n|col|public.delivery.alert_notice_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "delivery",
+        "delivery_usage_notice_id_index"
+      ],
+      "writes": [
+        "s|idx|public.delivery_usage_notice_id_index",
+        "n|idx|public.delivery_usage_notice_id_index",
+        "e|idx|public.delivery_usage_notice_id_index",
+        "n|rel|public.delivery_usage_notice_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.delivery",
+        "n|sch|public",
+        "n|col|public.delivery.usage_notice_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "delivery",
+        "delivery_destination_id_index"
+      ],
+      "writes": [
+        "s|idx|public.delivery_destination_id_index",
+        "n|idx|public.delivery_destination_id_index",
+        "e|idx|public.delivery_destination_id_index",
+        "n|rel|public.delivery_destination_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.delivery",
+        "n|sch|public",
+        "n|col|public.delivery.destination_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "delivery",
+        "delivery_user_id_index"
+      ],
+      "writes": [
+        "s|idx|public.delivery_user_id_index",
+        "n|idx|public.delivery_user_id_index",
+        "e|idx|public.delivery_user_id_index",
+        "n|rel|public.delivery_user_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.delivery",
+        "n|sch|public",
+        "n|col|public.delivery.user_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "destination",
+        "destination_organization_id_index"
+      ],
+      "writes": [
+        "s|idx|public.destination_organization_id_index",
+        "n|idx|public.destination_organization_id_index",
+        "e|idx|public.destination_organization_id_index",
+        "n|rel|public.destination_organization_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.destination",
+        "n|sch|public",
+        "n|col|public.destination.organization_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "destination",
+        "destination_everyone"
+      ],
+      "writes": [
+        "s|idx|public.destination_everyone",
+        "n|idx|public.destination_everyone",
+        "e|idx|public.destination_everyone",
+        "n|rel|public.destination_everyone"
+      ],
+      "reads": [
+        "n|tbl|public.destination",
+        "n|sch|public",
+        "n|col|public.destination.organization_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "usage_limit_destination",
+        "usage_limit_destination_destination_id_index"
+      ],
+      "writes": [
+        "s|idx|public.usage_limit_destination_destination_id_index",
+        "n|idx|public.usage_limit_destination_destination_id_index",
+        "e|idx|public.usage_limit_destination_destination_id_index",
+        "n|rel|public.usage_limit_destination_destination_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.usage_limit_destination",
+        "n|sch|public",
+        "n|col|public.usage_limit_destination.destination_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "alert_incident"
+      ],
+      "writes": [
+        "s|fk|public.alert_incident.alert_incident_project_id_project_id_fkey",
+        "n|fk|public.alert_incident.alert_incident_project_id_project_id_fkey",
+        "e|fk|public.alert_incident.alert_incident_project_id_project_id_fkey",
+        "n|con|public.alert_incident.alert_incident_project_id_project_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.alert_incident",
+        "n|sch|public",
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|col|public.alert_incident.project_id",
+        "n|col|public.project.id",
+        "e|uniqueness|public.project.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "alert_notice"
+      ],
+      "writes": [
+        "s|fk|public.alert_notice.alert_notice_incident_id_alert_incident_id_fkey",
+        "n|fk|public.alert_notice.alert_notice_incident_id_alert_incident_id_fkey",
+        "e|fk|public.alert_notice.alert_notice_incident_id_alert_incident_id_fkey",
+        "n|con|public.alert_notice.alert_notice_incident_id_alert_incident_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.alert_notice",
+        "n|sch|public",
+        "n|tbl|public.alert_incident",
+        "n|sch|public",
+        "n|col|public.alert_notice.incident_id",
+        "n|col|public.alert_incident.id",
+        "e|uniqueness|public.alert_incident.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "alert_rule"
+      ],
+      "writes": [
+        "s|fk|public.alert_rule.alert_rule_organization_id_organization_id_fkey",
+        "n|fk|public.alert_rule.alert_rule_organization_id_organization_id_fkey",
+        "e|fk|public.alert_rule.alert_rule_organization_id_organization_id_fkey",
+        "n|con|public.alert_rule.alert_rule_organization_id_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.alert_rule",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.alert_rule.organization_id",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "alert_rule_destination"
+      ],
+      "writes": [
+        "s|fk|public.alert_rule_destination.alert_rule_destination_rule_id_alert_rule_id_fkey",
+        "n|fk|public.alert_rule_destination.alert_rule_destination_rule_id_alert_rule_id_fkey",
+        "e|fk|public.alert_rule_destination.alert_rule_destination_rule_id_alert_rule_id_fkey",
+        "n|con|public.alert_rule_destination.alert_rule_destination_rule_id_alert_rule_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.alert_rule_destination",
+        "n|sch|public",
+        "n|tbl|public.alert_rule",
+        "n|sch|public",
+        "n|col|public.alert_rule_destination.rule_id",
+        "n|col|public.alert_rule.id",
+        "e|uniqueness|public.alert_rule.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "alert_rule_destination"
+      ],
+      "writes": [
+        "s|fk|public.alert_rule_destination.alert_rule_destination_destination_id_destination_id_fkey",
+        "n|fk|public.alert_rule_destination.alert_rule_destination_destination_id_destination_id_fkey",
+        "e|fk|public.alert_rule_destination.alert_rule_destination_destination_id_destination_id_fkey",
+        "n|con|public.alert_rule_destination.alert_rule_destination_destination_id_destination_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.alert_rule_destination",
+        "n|sch|public",
+        "n|tbl|public.destination",
+        "n|sch|public",
+        "n|col|public.alert_rule_destination.destination_id",
+        "n|col|public.destination.id",
+        "e|uniqueness|public.destination.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "delivery"
+      ],
+      "writes": [
+        "s|fk|public.delivery.delivery_alert_notice_id_alert_notice_id_fkey",
+        "n|fk|public.delivery.delivery_alert_notice_id_alert_notice_id_fkey",
+        "e|fk|public.delivery.delivery_alert_notice_id_alert_notice_id_fkey",
+        "n|con|public.delivery.delivery_alert_notice_id_alert_notice_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.delivery",
+        "n|sch|public",
+        "n|tbl|public.alert_notice",
+        "n|sch|public",
+        "n|col|public.delivery.alert_notice_id",
+        "n|col|public.alert_notice.id",
+        "e|uniqueness|public.alert_notice.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "delivery"
+      ],
+      "writes": [
+        "s|fk|public.delivery.delivery_usage_notice_id_usage_notice_id_fkey",
+        "n|fk|public.delivery.delivery_usage_notice_id_usage_notice_id_fkey",
+        "e|fk|public.delivery.delivery_usage_notice_id_usage_notice_id_fkey",
+        "n|con|public.delivery.delivery_usage_notice_id_usage_notice_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.delivery",
+        "n|sch|public",
+        "n|tbl|public.usage_notice",
+        "n|sch|public",
+        "n|col|public.delivery.usage_notice_id",
+        "n|col|public.usage_notice.id",
+        "e|uniqueness|public.usage_notice.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "delivery"
+      ],
+      "writes": [
+        "s|fk|public.delivery.delivery_destination_id_destination_id_fkey",
+        "n|fk|public.delivery.delivery_destination_id_destination_id_fkey",
+        "e|fk|public.delivery.delivery_destination_id_destination_id_fkey",
+        "n|con|public.delivery.delivery_destination_id_destination_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.delivery",
+        "n|sch|public",
+        "n|tbl|public.destination",
+        "n|sch|public",
+        "n|col|public.delivery.destination_id",
+        "n|col|public.destination.id",
+        "e|uniqueness|public.destination.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "delivery"
+      ],
+      "writes": [
+        "s|fk|public.delivery.delivery_user_id_user_id_fkey",
+        "n|fk|public.delivery.delivery_user_id_user_id_fkey",
+        "e|fk|public.delivery.delivery_user_id_user_id_fkey",
+        "n|con|public.delivery.delivery_user_id_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.delivery",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.delivery.user_id",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "destination"
+      ],
+      "writes": [
+        "s|fk|public.destination.destination_organization_id_organization_id_fkey",
+        "n|fk|public.destination.destination_organization_id_organization_id_fkey",
+        "e|fk|public.destination.destination_organization_id_organization_id_fkey",
+        "n|con|public.destination.destination_organization_id_organization_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.destination",
+        "n|sch|public",
+        "n|tbl|public.organization",
+        "n|sch|public",
+        "n|col|public.destination.organization_id",
+        "n|col|public.organization.id",
+        "e|uniqueness|public.organization.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "destination"
+      ],
+      "writes": [
+        "s|fk|public.destination.destination_created_by_user_id_fkey",
+        "n|fk|public.destination.destination_created_by_user_id_fkey",
+        "e|fk|public.destination.destination_created_by_user_id_fkey",
+        "n|con|public.destination.destination_created_by_user_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.destination",
+        "n|sch|public",
+        "n|tbl|public.user",
+        "n|sch|public",
+        "n|col|public.destination.created_by",
+        "n|col|public.user.id",
+        "e|uniqueness|public.user.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "usage_limit_destination"
+      ],
+      "writes": [
+        "s|fk|public.usage_limit_destination.usage_limit_destination_ZfcO7GDRU0RW_fkey",
+        "n|fk|public.usage_limit_destination.usage_limit_destination_ZfcO7GDRU0RW_fkey",
+        "e|fk|public.usage_limit_destination.usage_limit_destination_ZfcO7GDRU0RW_fkey",
+        "n|con|public.usage_limit_destination.usage_limit_destination_ZfcO7GDRU0RW_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.usage_limit_destination",
+        "n|sch|public",
+        "n|tbl|public.usage_limit",
+        "n|sch|public",
+        "n|col|public.usage_limit_destination.organization_id",
+        "n|col|public.usage_limit.organization_id",
+        "e|uniqueness|public.usage_limit.organization_id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "usage_limit_destination"
+      ],
+      "writes": [
+        "s|fk|public.usage_limit_destination.usage_limit_destination_destination_id_destination_id_fkey",
+        "n|fk|public.usage_limit_destination.usage_limit_destination_destination_id_destination_id_fkey",
+        "e|fk|public.usage_limit_destination.usage_limit_destination_destination_id_destination_id_fkey",
+        "n|con|public.usage_limit_destination.usage_limit_destination_destination_id_destination_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.usage_limit_destination",
+        "n|sch|public",
+        "n|tbl|public.destination",
+        "n|sch|public",
+        "n|col|public.usage_limit_destination.destination_id",
+        "n|col|public.destination.id",
+        "e|uniqueness|public.destination.id"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "alert_channel"
+      ],
+      "writes": [
+        "s|enum|public.alert_channel",
+        "n|enum|public.alert_channel",
+        "e|enum|public.alert_channel",
+        "n|type|public.alert_channel"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "notification_event"
+      ],
+      "writes": [
+        "s|enum|public.notification_event",
+        "n|enum|public.notification_event",
+        "e|enum|public.notification_event",
+        "n|type|public.notification_event"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "alert_notice",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "alert_rule_destination",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "delivery",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "destination",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "usage_limit_destination",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "alert_event",
+        "values": [
+          "firing",
+          "recovered"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "destination_kind",
+        "values": [
+          "everyone",
+          "webhook",
+          "email"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_incident",
+        "name": "project_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_notice",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_notice",
+        "name": "incident_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_notice",
+        "name": "event",
+        "type": "alert_event",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_notice",
+        "name": "notice",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_notice",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_rule",
+        "name": "organization_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_rule_destination",
+        "name": "rule_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_rule_destination",
+        "name": "destination_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "alert_notice_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "usage_notice_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "destination_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "user_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "status",
+        "type": "delivery_status",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": "'pending'",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "attempts",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "0",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "next_attempt_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "last_error",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "sent_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "uuidv7()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "organization_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "kind",
+        "type": "destination_kind",
+        "typeSchema": "public",
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "name",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "target",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "created_by",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "updated_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "organization_member",
+        "name": "alert_emails",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "true",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "usage_limit_destination",
+        "name": "organization_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "usage_limit_destination",
+        "name": "destination_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_incident",
+        "name": "alert_incident_rule_id_project_id_started_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "rule_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "started_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_incident",
+        "name": "alert_incident_project_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_rule",
+        "name": "alert_rule_organization_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_rule_destination",
+        "name": "alert_rule_destination_destination_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "destination_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "delivery_status_next_attempt_at_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "status",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "next_attempt_at",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "delivery_alert_notice_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "alert_notice_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "delivery_usage_notice_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "usage_notice_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "delivery_destination_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "destination_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "delivery_user_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "user_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "destination_organization_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "destination_everyone",
+        "nameExplicit": true,
+        "columns": [
+          {
+            "value": "organization_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": true,
+        "where": "\"kind\" = 'everyone'",
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "usage_limit_destination",
+        "name": "usage_limit_destination_destination_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "destination_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_incident",
+        "name": "alert_incident_project_id_project_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "project",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_notice",
+        "name": "alert_notice_incident_id_alert_incident_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "incident_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "alert_incident",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_rule",
+        "name": "alert_rule_organization_id_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organization_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_rule_destination",
+        "name": "alert_rule_destination_rule_id_alert_rule_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "rule_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "alert_rule",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_rule_destination",
+        "name": "alert_rule_destination_destination_id_destination_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "destination_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "destination",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "delivery_alert_notice_id_alert_notice_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "alert_notice_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "alert_notice",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "delivery_usage_notice_id_usage_notice_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "usage_notice_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "usage_notice",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "delivery_destination_id_destination_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "destination_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "destination",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "delivery_user_id_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "user_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "destination_organization_id_organization_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organization_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "organization",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "destination_created_by_user_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "created_by"
+        ],
+        "schemaTo": "public",
+        "tableTo": "user",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "SET NULL",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "usage_limit_destination",
+        "name": "usage_limit_destination_ZfcO7GDRU0RW_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "organization_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "usage_limit",
+        "columnsTo": [
+          "organization_id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "usage_limit_destination",
+        "name": "usage_limit_destination_destination_id_destination_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "destination_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "destination",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_rule_destination",
+        "name": "alert_rule_destination_pkey",
+        "columns": [
+          "rule_id",
+          "destination_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "usage_limit_destination",
+        "name": "usage_limit_destination_pkey",
+        "columns": [
+          "organization_id",
+          "destination_id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_notice",
+        "name": "alert_notice_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "delivery_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "destination",
+        "name": "destination_pkey",
+        "columns": [
+          "id"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_notice",
+        "name": "alert_notice_incident_id_event_unique",
+        "nameExplicit": false,
+        "columns": [
+          "incident_id",
+          "event"
+        ],
+        "nullsNotDistinct": false,
+        "entityType": "uniques"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "delivery",
+        "name": "delivery_of_one_notice",
+        "value": "num_nonnulls(\"alert_notice_id\", \"usage_notice_id\") = 1",
+        "entityType": "checks"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "tables\u0000[\"public\",\"notification_delivery\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"alert_channel\"]"
+    },
+    {
+      "op": "drop",
+      "key": "enums\u0000[\"public\",\"notification_event\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"alert_rule\",\"channel\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"alert_rule\",\"target\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"notification_delivery\",\"id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"notification_delivery\",\"incident_id\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"notification_delivery\",\"event\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"notification_delivery\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"notification_delivery\",\"attempts\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"notification_delivery\",\"next_attempt_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"notification_delivery\",\"last_error\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"notification_delivery\",\"sent_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"notification_delivery\",\"created_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"notification_delivery\",\"notice\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"usage_limit\",\"channel\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"usage_limit\",\"target\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"usage_notice\",\"status\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"usage_notice\",\"attempts\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"usage_notice\",\"next_attempt_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"usage_notice\",\"last_error\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"usage_notice\",\"sent_at\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"alert_incident_rule_id_started_at_index\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"notification_delivery_incident_id_index\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"notification_delivery_status_next_attempt_at_index\"]"
+    },
+    {
+      "op": "drop",
+      "key": "indexes\u0000[\"public\",\"usage_notice_status_next_attempt_at_index\"]"
+    },
+    {
+      "op": "drop",
+      "key": "fks\u0000[\"public\",\"notification_delivery\",\"notification_delivery_incident_id_alert_incident_id_fkey\"]"
+    },
+    {
+      "op": "drop",
+      "key": "pks\u0000[\"public\",\"notification_delivery\",\"notification_delivery_pkey\"]"
+    },
+    {
+      "op": "alter",
+      "key": "columns\u0000[\"public\",\"alert_rule\",\"project_id\"]",
+      "set": {
+        "notNull": false
+      }
+    },
+    {
+      "op": "alter",
+      "key": "indexes\u0000[\"public\",\"alert_incident_open\"]",
+      "set": {
+        "columns": [
+          {
+            "value": "rule_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ]
+      }
+    }
+  ]
+}

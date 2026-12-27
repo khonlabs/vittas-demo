@@ -1,6 +1,6 @@
-import type { AlertChannel, AlertNotice, EmailSettings, UsageNotice } from '@vitthas/contracts'
+import type { AlertNotice, EmailSettings, UsageNotice } from '@vitthas/contracts'
 import { sendEmail } from './email/send'
-import { type AlertMessage, composeMessage, toHtml, toText, toWebhook } from './message'
+import { type AlertMessage, composeMessage, everyoneNote, toHtml, toText, toWebhook } from './message'
 import { DeliveryError, post } from './post'
 import { composeUsageMessage } from './usage-message'
 
@@ -30,68 +30,40 @@ async function sendWebhook(url: string, id: string, body: unknown) {
   if (!response.ok) throw new DeliveryError(`The destination answered HTTP ${response.status}`)
 }
 
-type Delivery = {
-  target: string
-  id: string
-  /** The project or organization it is about, which starts the subject of an email */
-  about: string
-  notice: AlertNotice | UsageNotice
-  message: AlertMessage
-  email: EmailSettings | null
-}
-
-/** A new channel needs an entry here, or the type check fails */
-const CHANNELS: Record<AlertChannel, (delivery: Delivery) => Promise<void>> = {
-  async webhook({ target, id, notice, message }) {
-    const chat = CHATS[new URL(target).hostname]
-    await sendWebhook(target, id, chat ? chat(toText(message)) : toWebhook(notice, message))
-  },
-  async email({ target, id, about, message, email }) {
-    if (!email)
-      throw new DeliveryError(
-        "This system can't send email yet. The person who installed Vitthas has to set up email in the settings first.",
-      )
-    await sendEmail(email, {
-      to: target,
-      id,
-      subject: `[${about}] ${message.title}`,
-      text: toText(message),
-      html: toHtml(message),
-    })
-  },
-}
-
-export type Recipient = { channel: AlertChannel; target: string }
+export type Notice = AlertNotice | UsageNotice
 export type Sender = { email: EmailSettings | null; publicUrl: string | undefined }
 
-/** Sends one alert to the receiver of a rule. Throws `DeliveryError` when it fails. */
-export const sendAlert = (
-  { channel, target }: Recipient,
-  id: string,
-  notice: AlertNotice,
-  { email, publicUrl }: Sender,
-) =>
-  CHANNELS[channel]({
-    target,
-    id,
-    about: notice.project.name,
-    notice,
-    message: composeMessage(notice, publicUrl),
-    email,
-  })
+/** Where one message goes. `everyoneIn` names the organization when this person gets it only because it goes to everyone there. */
+export type Recipient =
+  { channel: 'webhook'; target: string } | { channel: 'email'; target: string; everyoneIn?: string }
 
-/** Says how much of the monthly limit is used. Throws `DeliveryError` when it fails. */
-export const sendUsageNotice = (
-  { channel, target }: Recipient,
+const compose = (notice: Notice, publicUrl: string | undefined): AlertMessage =>
+  notice.event === 'usage' ? composeUsageMessage(notice, publicUrl) : composeMessage(notice, publicUrl)
+
+/** Sends one message to one place. `id` stays the same on every attempt. Throws `DeliveryError` when it fails. */
+export async function sendNotice(
+  recipient: Recipient,
   id: string,
-  notice: UsageNotice,
+  notice: Notice,
   { email, publicUrl }: Sender,
-) =>
-  CHANNELS[channel]({
-    target,
+) {
+  const message = compose(notice, publicUrl)
+  if (recipient.channel === 'webhook') {
+    const chat = CHATS[new URL(recipient.target).hostname]
+    return sendWebhook(recipient.target, id, chat ? chat(toText(message)) : toWebhook(notice, message))
+  }
+  if (!email)
+    throw new DeliveryError(
+      "This system can't send email yet. The person who installed Vitthas has to set up email in the settings first.",
+    )
+  const { target, everyoneIn } = recipient
+  const about = notice.event === 'usage' ? notice.organization : notice.project
+  const note = everyoneIn === undefined ? undefined : everyoneNote(everyoneIn, publicUrl)
+  await sendEmail(email, {
+    to: target,
     id,
-    about: notice.organization.name,
-    notice,
-    message: composeUsageMessage(notice, publicUrl),
-    email,
+    subject: `[${about.name}] ${message.title}`,
+    text: toText(message, note),
+    html: toHtml(message, note),
   })
+}

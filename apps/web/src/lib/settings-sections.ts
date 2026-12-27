@@ -1,6 +1,7 @@
 import {
   AccountIcon,
   AiIcon,
+  AlertsIcon,
   AssistantIcon,
   ConnectIcon,
   EmailIcon,
@@ -22,6 +23,7 @@ export type SettingsTarget =
   | '/settings/usage'
   | '/organization'
   | '/organization/members'
+  | '/organization/notifications'
   | '/organization/usage'
   | '/organization/ai'
   | '/account'
@@ -60,6 +62,7 @@ const SETTINGS: Record<Area, SettingsGroup> = {
     sections: [
       { to: '/organization', label: 'General', Icon: OrganizationIcon },
       { to: '/organization/members', label: 'Members', Icon: MembersIcon },
+      { to: '/organization/notifications', label: 'Notifications', Icon: AlertsIcon, only: 'admin' },
       { to: '/organization/usage', label: 'Usage', Icon: UsageIcon },
       { to: '/organization/ai', label: 'AI', Icon: AiIcon, only: 'admin' },
     ],

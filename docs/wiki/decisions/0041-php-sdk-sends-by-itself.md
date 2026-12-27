@@ -1,4 +1,4 @@
-# 0037 The SDK for PHP sends by itself, without OpenTelemetry
+# 0041 The SDK for PHP sends by itself, without OpenTelemetry
 
 Status: accepted (2026-12-27). Extends [ADR 0036](0036-receiver-is-the-registry-for-go-and-java.md) to PHP
 

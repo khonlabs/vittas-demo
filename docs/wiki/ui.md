@@ -36,8 +36,8 @@ What a change reaches decides where its setting lives. An area never shows the s
 | Area | Address | Has | How people get there |
 | --- | --- | --- | --- |
 | Project | `/`, `/settings` | Every page about the data of a project. Its settings are Connect, API keys and General, only for admins, and Usage | Settings in the menu |
-| Organization | `/projects`, `/organization` | All projects. Its settings are General, Members, Usage and AI | The logo, or Organization settings in the project menu |
-| You | `/account` | Profile and AI assistants, the same in every organization | The account menu |
+| Organization | `/projects`, `/organization` | All projects. Its settings are General, Members, Notifications, Usage and AI | The logo, or Organization settings in the project menu |
+| You | `/account` | Profile, your own alert emails, and AI assistants, the same in every organization | The account menu |
 | Server | `/server` | Email, only for the person who installed Vitthas | The account menu |
 
 - The route above the pages of an area says which one it is with `staticData: { area }`, and `useArea()` reads it. `lib/settings-sections.ts` lists the settings of each area
@@ -290,6 +290,7 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | limit (of an alert rule, or for a month) | threshold, quota |
 | firing, back to normal | triggered, recovered |
 | template (of an alert rule) | preset, default rule |
+| destination (where messages go), everyone (each member by email) | channel, target, contact point, recipient |
 | evidence | proof, facts |
 | sign in, sign out | log in, log out |
 | sample data | demo data, example data |

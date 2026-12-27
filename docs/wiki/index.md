@@ -21,7 +21,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Error grouping](error-grouping.md): fingerprint rules, measured accuracy, and reopening issues
 - [Evaluation](evaluation.md): SDK overhead, what one receiver can take, detection on real apps, and the study against logs
 - [Issue detection](detection.md): comparing before and after a deploy, the threshold of each detector, and measured accuracy
-- [Alerts](alerts.md): rule thresholds, trying a rule on past data, retries, and webhook formats
+- [Alerts](alerts.md): whose setting is whose, rule limits, destinations, trying a rule on past data, retries, and webhook formats
 - [Usage](usage.md): what counts as stored data, the estimate for the month, the monthly limit, and how to add a kind
 - [AI explanations](explanations.md): what is sent to the AI, how we check that nothing is made up, and measured accuracy
 - [AI assistants](assistants.md): the MCP server, how Claude, ChatGPT and others connect, and how to add a tool
@@ -75,8 +75,9 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0034 Two views of the same data](decisions/0034-two-views-of-the-same-data.md)
 - [0035 Fewer pages, and links that anyone can open](decisions/0035-fewer-pages-and-public-links.md)
 - [0036 The receiver is the registry for Go and Java too](decisions/0036-receiver-is-the-registry-for-go-and-java.md)
-- [0037 The SDK for PHP sends by itself, without OpenTelemetry](decisions/0037-php-sdk-sends-by-itself.md)
+- [0037 Alerts belong to the organization, and people only choose their own inbox](decisions/0037-alerts-belong-to-the-organization.md)
 - [0038 Link metrics to requests with exemplars and the name of the process](decisions/0038-link-metrics-with-exemplars.md)
+- [0041 The SDK for PHP sends by itself, without OpenTelemetry](decisions/0041-php-sdk-sends-by-itself.md)
 
 ## History and sources
 

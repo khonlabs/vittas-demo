@@ -110,7 +110,7 @@ These are the same in all of them, and tests prove each one with the real framew
 **PHP**
 
 - Services need the PHP extension `opentelemetry`, or `Vitthas::trace` around the work. PHP can't wrap a method while the app runs. A class that stands in for the service would break `final` classes and calls of a class to itself
-- An app with its own OpenTelemetry sends with that alone. The SDK writes OTLP itself, because starting OpenTelemetry for every request takes several times as long as everything else it does. See [ADR 0037](decisions/0037-php-sdk-sends-by-itself.md)
+- An app with its own OpenTelemetry sends with that alone. The SDK writes OTLP itself, because starting OpenTelemetry for every request takes several times as long as everything else it does. See [ADR 0041](decisions/0041-php-sdk-sends-by-itself.md)
 - Handlers of exceptions are functions in a private list of Laravel, and nothing tells when one runs. The exception, its step and the answer are there
 - Messages of a WebSocket go to Reverb, a server of its own next to the app
 - When an app catches an exception of the database itself, only its general type is known, because Laravel has no event for a failed query

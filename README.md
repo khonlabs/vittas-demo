@@ -8,7 +8,7 @@ Find out why your backend broke. Vitthas receives traces, logs and metrics over 
 - **Logs are next to the request that wrote them**, and searchable on their own. Metrics show memory, processor use, database connections and any number that your app counts, and lead to the requests behind them
 - **Problems are found for you** and tied to the deploy that started them: new errors, slower routes, repeated queries
 - **Share what you found** as a link, as Markdown for an issue tracker, or as a public link that opens without an account
-- **Alerts** go to Slack, Discord, Google Chat, your own webhook or email
+- **Alerts** go to Slack, Discord, Google Chat, your own webhook, or everyone in the team by email
 - **AI can explain an issue** if you connect a provider or your own model. Every claim links to its evidence
 - **Claude, ChatGPT and other assistants** can read your traces, logs, metrics and issues after you sign in and allow it. They can't change anything
 

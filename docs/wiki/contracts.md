@@ -19,7 +19,8 @@ The parts can be built at the same time because they only talk through the contr
 | Which requests are health checks, `isCounted`, `isHealthCheck` and `healthChecksOf` | `packages/clickhouse/src/health-checks.ts` | The settings page of the project, in `project.health_check_paths` | Every query in `web`, `worker` and `packages/alerts` that counts requests |
 | `Detector` | `apps/worker/src/detect/finding.ts` | `apps/worker/src/detect` | `detect-issues` |
 | `measureAlert` and `incidentsOf`, the value and the incidents of a rule | `packages/alerts/src/measure.ts`, `packages/core/src/alert.ts` | `packages/alerts`, `packages/core` | `web` to look back, `worker` to send alerts |
-| Alert messages, `AlertNoticeSchema` and `AlertWebhookSchema` | `packages/contracts/src/alert.ts` | `worker` | The `notification_delivery` table, the user's webhook |
+| Alert messages, `AlertNoticeSchema` and `AlertWebhookSchema` | `packages/contracts/src/alert.ts` | `worker` | The `alert_notice` table, the user's webhook |
+| Where messages go, `destination`, and `queueDeliveries` with a row in `delivery` for each receiver | `packages/postgres/src/schema/destination.ts`, `apps/worker/src/deliveries.ts` | `web` for destinations, `worker` for deliveries | Alert rules, the monthly limit, the `deliver-notifications` job |
 | What was stored, `usage_1d` and `usageByDay` | `packages/clickhouse/migrations/0004_usage.sql`, `packages/clickhouse/src/usage.ts` | A view for each telemetry table. See [Usage](usage.md#add-a-kind) | `web`, `worker` |
 | Messages about a monthly limit, `UsageNoticeSchema` and `UsageWebhookSchema` | `packages/contracts/src/usage.ts` | `worker` | The `usage_notice` table, the user's webhook |
 | What a public link shows, `SharedContentSchema` | `packages/contracts/src/share.ts` | `web`, when someone creates the link | The shared page. Copies are up to 30 days old |
@@ -51,7 +52,7 @@ Put a guard on the route and nothing else has to check again.
 - `{ user: true }` is for what belongs to one person, such as their account and their AI assistants.
 - The MCP server has no guards. Its tools find a project with `projectFor`, like the guard `project`, leave out organizations that the user didn't choose for the assistant, and only read. A tool that changes something would also have to check `isAtLeast(role, 'admin')`.
 - A query that takes the id of something else, such as an issue or a rule, always filters by `project.id` as well.
-- A `GET` must not send members a secret. Alerts, for example, only give them the host of a webhook.
+- A `GET` must not send members a secret. Alerts, for example, only give them the name of a destination, and the list with the addresses is for admins.
 
 Pages hide what a member cannot do. Wrap every button that changes something in `useCanEdit()` from `apps/web/src/lib/scope.ts`. The reasons are in [ADR 0027](decisions/0027-members-only-look.md).
 
@@ -76,7 +77,7 @@ Pages hide what a member cannot do. Wrap every button that changes something in 
 - Do not keep a cursor on the time of the data. It would skip traces that arrive late or are sent afterwards. Read the recent window again and upsert.
 - There is one worker, and a job never runs twice at the same time.
 - An organization can only be deleted once it has no projects. The API answers 409 until then.
-- Moving a project to another organization only changes `project.organization_id`. Its slug and the hashes of its API keys are unique in the whole instance, so links and apps keep working. Everything about an organization, such as its usage, limit and AI key, is looked up through the projects it has now, so don't store the organization next to the data of a project.
+- Moving a project to another organization changes `project.organization_id` and its alert rules, in `moveAlerts`. Its slug and the hashes of its API keys are unique in the whole instance, so links and apps keep working. Everything about an organization, such as its usage, limit and AI key, is looked up through the projects it has now, so don't store the organization next to the data of a project. Alert rules do, because one can watch every project.
 - Deleting a project only deletes it from PostgreSQL. The `remove-deleted-telemetry` job deletes the telemetry within about ten minutes, because the app may keep sending for a while.
 - A job that waits a long time passes `context.signal` to whatever it waits for. Otherwise `worker` cannot stop in the time Docker gives it.
 - One call of `saveIssues` never has the same project and fingerprint twice. PostgreSQL would reject the whole batch.

@@ -23,6 +23,8 @@ export const OrganizationSchema = z.object({
   name: z.string(),
   /** The role of the person asking */
   role: OrganizationRoleSchema,
+  /** Whether the person asking gets the alerts that go to everyone */
+  alertEmails: z.boolean(),
 })
 export type Organization = z.infer<typeof OrganizationSchema>
 
@@ -44,6 +46,10 @@ export const MemberSchema = CurrentUserSchema.omit({ isOperator: true }).extend(
   joinedAt: z.number(),
 })
 export type Member = z.infer<typeof MemberSchema>
+
+/** What people decide about their own membership, whatever their role is */
+export const MembershipInputSchema = OrganizationSchema.pick({ alertEmails: true })
+export type MembershipInput = z.infer<typeof MembershipInputSchema>
 
 export const UpdateMemberInputSchema = z.object({ role: OrganizationRoleSchema })
 

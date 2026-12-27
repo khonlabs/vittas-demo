@@ -69,7 +69,7 @@ function MoveTo({ others, from, project }: MoveToProps) {
         className="h-10 px-5"
         disabled={move.isPending}
         title={`Move ${project.name} to ${to.name}?`}
-        description={`Everyone in ${to.name} can see it from then on. People who are only in ${from.name} lose access right away. Its past usage then counts for ${to.name}.`}
+        description={`Everyone in ${to.name} can see it from then on. People who are only in ${from.name} lose access right away. Its alert rules send to everyone in ${to.name} until you choose other destinations. Its past usage then counts for ${to.name}.`}
         action="Move project"
         onConfirm={() => move.mutate()}
       >

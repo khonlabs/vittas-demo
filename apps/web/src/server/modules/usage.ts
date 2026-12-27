@@ -1,7 +1,4 @@
-import { sendUsageNotice } from '@vitthas/alerts'
 import {
-  AlertTargetSchema,
-  EmailSetting,
   MonthSchema,
   OrganizationUsageSchema,
   ProjectUsageSchema,
@@ -19,13 +16,12 @@ import {
   removeUsageLimit,
   saveUsageLimit,
 } from '../queries/usage'
-import { confirmDelivery, sampleUsageNotice } from '../test-message'
 
 const UsageQuerySchema = z.object({ month: MonthSchema.optional() })
 
 /** How much a project or a whole organization stores in a month, and the limit an organization set itself. The worker sends the messages. */
 export const usage = (context: Context) => {
-  const { postgres, settings, publicUrl } = context
+  const { postgres } = context
   return new Elysia({ name: 'usage' })
     .use(guards(context))
     .get(
@@ -41,10 +37,7 @@ export const usage = (context: Context) => {
     .get(
       '/organizations/:organization/usage/limit',
       { organization: 'admin', response: UsageLimitStateSchema },
-      async ({ organizationId }) => ({
-        ...(await readUsageLimit(postgres, organizationId)),
-        channels: { email: (await settings.read(EmailSetting)) !== null },
-      }),
+      ({ organizationId }) => readUsageLimit(postgres, organizationId),
     )
     .put(
       '/organizations/:organization/usage/limit',
@@ -59,24 +52,6 @@ export const usage = (context: Context) => {
       { organization: 'admin' },
       async ({ organizationId, status }) => {
         await removeUsageLimit(postgres, organizationId)
-        return status(204)
-      },
-    )
-    .post(
-      '/organizations/:organization/usage/limit/test',
-      { organization: 'admin', body: AlertTargetSchema },
-      async ({ organizationId, body, status }) => {
-        const [organization, email] = await Promise.all([
-          postgres.query.organization.findFirst({
-            where: { id: organizationId },
-            columns: { id: true, name: true },
-          }),
-          settings.read(EmailSetting),
-        ])
-        await confirmDelivery(
-          context,
-          sendUsageNotice(body, crypto.randomUUID(), sampleUsageNotice(organization!), { email, publicUrl }),
-        )
         return status(204)
       },
     )

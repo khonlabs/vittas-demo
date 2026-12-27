@@ -1,13 +1,14 @@
 import { usageByDay } from '@vitthas/clickhouse'
 import { estimateMonth, monthOf, reachedPercent, usageOfMonth } from '@vitthas/core'
 import { type Database, schema } from '@vitthas/postgres'
+import { queueDeliveries } from '../deliveries'
 import type { Job } from '../job'
 
 const { usageNotice } = schema
 
 const limitsToWatch = (postgres: Database) =>
   postgres.query.usageLimit.findMany({
-    where: { channel: { isNotNull: true } },
+    where: { destinations: true },
     with: {
       organization: {
         columns: { id: true, name: true },
@@ -40,26 +41,34 @@ export const watchUsageLimits: Job = {
       })
       if (told) continue
       const estimatedBytes = estimateMonth(days, now)
-      await postgres
-        .insert(usageNotice)
-        .values({
-          organizationId: organization.id,
-          month,
-          limitBytes,
-          percent,
-          nextAttemptAt: new Date(now),
-          notice: {
-            event: 'usage',
-            test: false,
-            organization: about,
+      await postgres.transaction(async (tx) => {
+        const [told] = await tx
+          .insert(usageNotice)
+          .values({
+            organizationId: organization.id,
             month,
-            percent,
-            usedBytes,
             limitBytes,
-            estimatedBytes,
-          },
-        })
-        .onConflictDoNothing()
+            percent,
+            notice: {
+              event: 'usage',
+              test: false,
+              organization: about,
+              month,
+              percent,
+              usedBytes,
+              limitBytes,
+              estimatedBytes,
+            },
+          })
+          .onConflictDoNothing()
+          .returning({ id: usageNotice.id })
+        if (told)
+          await queueDeliveries(
+            tx,
+            { usageNoticeId: told.id, organizationId: organization.id },
+            new Date(now),
+          )
+      })
     }
   },
 }

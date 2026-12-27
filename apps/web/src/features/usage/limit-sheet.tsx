@@ -1,6 +1,6 @@
 import { useStore } from '@tanstack/react-form'
+import { useQuery } from '@tanstack/react-query'
 import {
-  AlertTargetSchema,
   BYTES_PER_GB,
   USAGE_PERCENTS,
   type UsageLimit,
@@ -9,10 +9,8 @@ import {
 } from '@vitthas/contracts'
 import { type ReactElement, useState } from 'react'
 import { DeliveryNote } from '~/components/delivery-note'
-import { EmailMissing } from '~/components/email-missing'
+import { defaultDestinations, DestinationPicker } from '~/components/destination-picker'
 import { Choice, useAppForm, validateOnSubmit } from '~/components/form'
-import { Segmented } from '~/components/segmented'
-import { SendTest } from '~/components/send-test'
 import { Button } from '~/components/ui/button'
 import {
   Sheet,
@@ -24,23 +22,9 @@ import {
   SheetTrigger,
 } from '~/components/ui/sheet'
 import { ToggleGroup, ToggleGroupItem } from '~/components/ui/toggle-group'
-import { ALERT_CHANNELS } from '~/lib/alert-channels'
-import { api } from '~/lib/api'
+import { queries } from '~/lib/queries'
 import { useOrganization } from '~/lib/scope'
 import { useUsageLimit } from './use-usage-limit'
-
-const INITIAL: UsageLimit = {
-  limitBytes: 10 * BYTES_PER_GB,
-  percents: [80, 100],
-  channel: 'webhook',
-  target: '',
-}
-
-const CHANNELS: { value: UsageLimit['channel']; label: string }[] = [
-  { value: 'webhook', label: ALERT_CHANNELS.webhook.label },
-  { value: 'email', label: ALERT_CHANNELS.email.label },
-  { value: 'none', label: 'No messages' },
-]
 
 /** The button that opens the form for the monthly limit. */
 export function LimitSheet({ state, trigger }: { state: UsageLimitState; trigger: ReactElement }) {
@@ -63,18 +47,23 @@ export function LimitSheet({ state, trigger }: { state: UsageLimitState; trigger
 }
 
 function LimitForm({ state, onDone }: { state: UsageLimitState; onDone: () => void }) {
-  const { limit, delivery, channels } = state
+  const { limit, delivery } = state
   const { id: organization } = useOrganization()
   const { save, remove } = useUsageLimit(organization, onDone)
+  const { data: found } = useQuery({ ...queries.destinations(organization), throwOnError: false })
   const form = useAppForm({
-    defaultValues: limit ?? INITIAL,
+    defaultValues:
+      limit ??
+      ({
+        limitBytes: 10 * BYTES_PER_GB,
+        percents: [80, 100],
+        destinations: defaultDestinations(found),
+      } satisfies UsageLimit as UsageLimit),
     validationLogic: validateOnSubmit,
     validators: { onDynamic: UsageLimitSchema },
     onSubmit: ({ value }) => save.mutateAsync(value).catch(() => {}),
   })
-  const { channel, target } = useStore(form.store, ({ values }) => values)
-  const testTarget = AlertTargetSchema.safeParse({ channel, target }).data
-  const emailMissing = channel === 'email' && !channels.email
+  const tells = useStore(form.store, ({ values }) => values.destinations.length > 0)
   return (
     <form.AppForm>
       <form.FormBody className="flex min-h-0 flex-1 flex-col">
@@ -84,22 +73,17 @@ function LimitForm({ state, onDone }: { state: UsageLimitState; onDone: () => vo
               <field.NumberField label="Limit" unit="GB" perUnit={BYTES_PER_GB} min={0} step="any" />
             )}
           </form.AppField>
-          <form.AppField
-            name="channel"
-            listeners={{ onChange: () => form.setFieldValue('target', '', { dontUpdateMeta: true }) }}
-          >
+          <form.AppField name="destinations">
             {(field) => (
-              <Choice label="Send by">
-                <Segmented
-                  label="Channel"
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  options={CHANNELS}
-                />
-              </Choice>
+              <DestinationPicker
+                label="Send messages to"
+                value={field.state.value}
+                onChange={field.handleChange}
+                error={field.state.meta.errors[0]?.message}
+              />
             )}
           </form.AppField>
-          {channel !== 'none' && (
+          {tells && (
             <form.AppField name="percents">
               {(field) => (
                 <Choice label="Send a message at" error={field.state.meta.errors[0]?.message}>
@@ -127,21 +111,6 @@ function LimitForm({ state, onDone }: { state: UsageLimitState; onDone: () => vo
               )}
             </form.AppField>
           )}
-          {channel !== 'none' &&
-            (emailMissing ? (
-              <EmailMissing />
-            ) : (
-              <>
-                <form.AppField name="target">
-                  {(field) => <field.TextField {...ALERT_CHANNELS[channel].target} autoComplete="off" />}
-                </form.AppField>
-                <SendTest
-                  key={target}
-                  send={testTarget && (() => api.testUsageLimit(organization, testTarget))}
-                  sent="Sent. Check that it arrived."
-                />
-              </>
-            ))}
           {delivery && <DeliveryNote delivery={delivery} what={`message about ${delivery.percent}%`} />}
         </div>
         <SheetFooter className="flex-row border-t px-5">
@@ -161,7 +130,7 @@ function LimitForm({ state, onDone }: { state: UsageLimitState; onDone: () => vo
           <Button type="button" variant="ghost" size="lg" className="ml-auto" onClick={onDone}>
             Cancel
           </Button>
-          <Button type="submit" size="lg" focusableWhenDisabled disabled={save.isPending || emailMissing}>
+          <Button type="submit" size="lg" focusableWhenDisabled disabled={save.isPending}>
             Save
           </Button>
         </SheetFooter>

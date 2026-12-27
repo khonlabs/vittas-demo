@@ -15,7 +15,7 @@ The class `Vitthas` is all that an app may call. `tests/app` is a shop that the 
 
 ## How it works
 
-PHP starts the app again for every request, so starting has to be cheap and nothing can be kept for the next one. [ADR 0037](decisions/0037-php-sdk-sends-by-itself.md) has the reasons why it does without OpenTelemetry.
+PHP starts the app again for every request, so starting has to be cheap and nothing can be kept for the next one. [ADR 0041](decisions/0041-php-sdk-sends-by-itself.md) has the reasons why it does without OpenTelemetry.
 
 - **Laravel finds the service provider by itself.** It watches from `register()` on, so the time that other packages take to start is a part of "boot the app". That step starts when PHP got the request, before any code ran
 - **Laravel says most things with events**: queries, jobs, commands, logs, email. Where it only tells the end, as for Redis, the step starts as long before as the event says
@@ -41,7 +41,7 @@ One run by hand on 4 cores, with PHP-FPM 8.3, OPcache, cached settings and route
 
 ## Apps with their own OpenTelemetry
 
-The SDK does not add its steps to it, unlike in the other languages, for the reason in [ADR 0037](decisions/0037-php-sdk-sends-by-itself.md#consequences). Such an app sends to Vitthas with what it has. Then the names of its stack traces are read too, because the SDK of OpenTelemetry writes them the way Java does.
+The SDK does not add its steps to it, unlike in the other languages, for the reason in [ADR 0041](decisions/0041-php-sdk-sends-by-itself.md#consequences). Such an app sends to Vitthas with what it has. Then the names of its stack traces are read too, because the SDK of OpenTelemetry writes them the way Java does.
 
 ## What is not measured, and why
 
