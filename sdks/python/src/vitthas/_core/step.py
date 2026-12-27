@@ -1,0 +1,414 @@
+"""One part of a request or job.
+
+Most steps are too short to be worth sending. A lazy one is only sent when it took a millisecond, failed, or something
+ran inside it, so its span is not made before one of these is known."""
+
+import os
+import threading
+import time
+from collections.abc import Mapping
+from dataclasses import dataclass, field, replace
+from types import TracebackType
+from typing import Any, Literal
+
+from opentelemetry import trace
+from opentelemetry.context import Context, attach, create_key, get_current
+from opentelemetry.trace import Span, SpanContext, SpanKind, Status, StatusCode
+from opentelemetry.util.types import AttributeValue
+
+from .entry import Entry, Outcome
+from .failure import Failure
+from .layer import Layer
+from .runtime import Runtime, running
+from .safely import report_mistake, safely
+
+# Work that ends faster than this and calls nothing else does not help explain a slow request
+_NOTABLE_NS = 1_000_000
+# Work that starts itself again and again, such as polling, puts every round inside the one before it.
+# Without an end, the first request that started it would keep every round in memory for as long as the app runs.
+_MAX_DEPTH = 100
+
+_KINDS: dict[Layer, SpanKind] = {
+    "request": SpanKind.SERVER,
+    "job": SpanKind.CONSUMER,
+    "db": SpanKind.CLIENT,
+    "external": SpanKind.CLIENT,
+}
+# A client that uses another client would show the same work twice
+_CLIENTS = {"db", "external"}
+
+
+@dataclass(frozen=True, slots=True)
+class StepOptions:
+    """What a step is. Most can be made once and used for every request."""
+
+    name: str
+    layer: Layer
+    # What the framework calls this step
+    native: str
+    attributes: Mapping[str, AttributeValue] = field(default_factory=dict)
+    is_lazy: bool = False
+    # Only for a step whose layer does not say it
+    kind: SpanKind | None = None
+    # Where the step goes to, such as `db:5432`, for the message of a connection that was refused
+    server: str | None = None
+    # Exceptions that are a normal way for this work to end
+    expected: tuple[type[BaseException], ...] = ()
+
+    def lazy(self) -> "StepOptions":
+        return replace(self, is_lazy=True)
+
+    def named(self, name: str) -> "StepOptions":
+        return replace(self, name=name)
+
+
+STEP = create_key("vitthas-step")
+# Where OpenTelemetry looks for the span that work belongs to
+(_SPAN,) = trace.set_span_in_context(trace.INVALID_SPAN, Context())
+# Protects what threads change together, for much shorter than a lock of its own would take to make for each step
+_lock = threading.Lock()
+
+
+def _renew_lock() -> None:
+    """A copy of the process has no threads, so nobody would open a lock that one of them held."""
+    global _lock
+    _lock = threading.Lock()
+
+
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_renew_lock)
+
+
+class Step:
+    __slots__ = (
+        "_around",
+        "_depth",
+        "_ended_at",
+        "_failure",
+        "_has_ended",
+        "_is_kept",
+        "_is_undecided",
+        "_parent",
+        "_runtime",
+        "_span",
+        "_started_at",
+        "_ticks",
+        "entry",
+        "options",
+    )
+
+    def __init__(
+        self,
+        runtime: Runtime,
+        options: StepOptions,
+        *,
+        entry: Entry | None = None,
+        around: "Step | None" = None,
+        parent: Context,
+        started_at: int | None = None,
+    ) -> None:
+        self._runtime = runtime
+        self.options = options
+        self.entry = entry
+        self._around = around
+        self._depth: int = around._depth + 1 if around else 0
+        self._parent = parent
+        # The clock of the machine can jump, so the time that passes is counted apart
+        self._ticks = time.perf_counter_ns()
+        now = time.time_ns()
+        self._started_at = now if started_at is None else started_at
+        self._ticks -= now - self._started_at
+        self._span: Span | None = None
+        self._is_kept = False
+        self._has_ended = False
+        self._ended_at = 0
+        # It failed, and nobody knows yet what the caller got for it
+        self._is_undecided = False
+        # What the app said about it with `record_error`
+        self._failure: Failure | None = None
+
+    @property
+    def has_ended(self) -> bool:
+        return self._has_ended
+
+    @property
+    def span(self) -> Span:
+        """Most lazy steps are never sent, so the span is made when something first needs it."""
+        if self._span is None:
+            span = self._start_span()
+            with _lock:
+                self._span = self._span or span
+        return self._span
+
+    def _start_span(self) -> Span:
+        options = self.options
+        framework = self._runtime.framework
+        return self._runtime.tracer.start_span(
+            options.name,
+            self._parent,
+            options.kind or _KINDS.get(options.layer, SpanKind.INTERNAL),
+            {
+                # The worker of a queue may have none
+                **({"fw.name": framework} if framework else {}),
+                "fw.layer": options.layer,
+                "fw.native": options.native,
+                **options.attributes,
+            },
+            start_time=self._started_at,
+        )
+
+    def adopt(self, span: Span) -> None:
+        """Lets a span that something else made stand for this step."""
+        self._span = span
+        self._is_kept = True
+
+    def context(self, within: Context) -> Context:
+        """The context of work inside this step."""
+        return Context({**within, _SPAN: StepSpan(self), STEP: self})
+
+    def keep(self) -> None:
+        """Makes sure that the step is sent, however short it was, because something ran inside it.
+        It may already have ended when work it left behind starts."""
+        with _lock:
+            if self._is_kept:
+                return
+            self._is_kept = True
+            is_ready = self._has_ended and not self._is_undecided
+        if self._around:
+            self._around.keep()
+        if is_ready:
+            self._send()
+
+    def _send(self) -> None:
+        self.span.end(self._ended_at)
+
+    def report(self, failure: Failure) -> None:
+        """Remembers what went wrong, for work that answers by itself instead of raising the exception."""
+        self._failure = failure
+
+    def reported(self) -> Failure | None:
+        return self._failure
+
+    @safely
+    def end(self, error: BaseException | None = None) -> None:
+        """An exception waits until it is known what the caller got for it."""
+        if isinstance(error, self.options.expected):
+            error = None
+        failure = self._failure if error is None else self.failure_of(error)
+        if failure is None:
+            self._finish()
+        else:
+            self.fail(failure)
+
+    def failure_of(self, error: BaseException, *, is_answer: bool = False) -> Failure:
+        return Failure(error, self.options.server, is_answer=is_answer)
+
+    def end_with_entry(self) -> None:
+        """Ends the step together with its request or job, if nothing has ended it before."""
+        if self.entry is not None:
+            self.entry.when_decided(lambda _: self.end())
+
+    @safely
+    def end_quietly(self) -> None:
+        """Ends the step after someone else has said how it went."""
+        self._finish()
+
+    def discard(self) -> None:
+        """For work that turned out to be none, so the step is never sent."""
+        self._has_ended = True
+
+    def _finish(self, *, is_undecided: bool = False) -> bool:
+        """Says whether this was the first time."""
+        ended_at = self._started_at + max(time.perf_counter_ns() - self._ticks, 0)
+        with _lock:
+            if self._has_ended:
+                return False
+            self._has_ended, self._is_undecided, self._ended_at = True, is_undecided, ended_at
+            is_kept = self._is_kept
+        if is_undecided:
+            return True
+        if is_kept:
+            self._send()
+        elif ended_at - self._started_at >= _NOTABLE_NS:
+            self.keep()
+        return True
+
+    def fail(self, failure: Failure) -> None:
+        if not self._finish(is_undecided=True):
+            return
+
+        def record(outcome: Outcome) -> None:
+            try:
+                failure.record(self.span, self.options.layer, outcome, self.entry)
+            finally:
+                # Also when describing the exception goes wrong
+                self._decide()
+
+        if self.entry is None or not self.entry.when_decided(record):
+            record(Outcome.UNKNOWN)
+
+    def _decide(self) -> None:
+        with _lock:
+            self._is_undecided = False
+            is_kept = self._is_kept
+        if is_kept:
+            self._send()
+        else:
+            self.keep()
+
+
+class StepSpan(Span):
+    """Stands for the span of a step until someone needs it. The step itself decides when it ends."""
+
+    __slots__ = ("step",)
+
+    def __init__(self, step: Step) -> None:
+        self.step = step
+
+    def get_span_context(self) -> SpanContext:
+        # Whoever asks for the ID can send it elsewhere, and then the span has to exist
+        self.step.keep()
+        return self.step.span.get_span_context()
+
+    def is_recording(self) -> bool:
+        return True
+
+    def end(self, end_time: int | None = None) -> None:
+        pass
+
+    def set_attributes(self, attributes: Mapping[str, AttributeValue]) -> None:
+        self.step.span.set_attributes(attributes)
+
+    def set_attribute(self, key: str, value: AttributeValue) -> None:
+        self.step.span.set_attribute(key, value)
+
+    def add_event(self, name: str, attributes: Mapping[str, Any] | None = None, timestamp: int | None = None) -> None:
+        self.step.span.add_event(name, attributes, timestamp)
+
+    def add_link(self, context: SpanContext, attributes: Mapping[str, Any] | None = None) -> None:
+        self.step.span.add_link(context, attributes)
+
+    def update_name(self, name: str) -> None:
+        self.step.span.update_name(name)
+
+    def set_status(self, status: Status | StatusCode, description: str | None = None) -> None:
+        self.step.span.set_status(status, description)
+
+    def record_exception(
+        self,
+        exception: BaseException,
+        attributes: Mapping[str, Any] | None = None,
+        timestamp: int | None = None,
+        escaped: bool = False,
+    ) -> None:
+        self.step.span.record_exception(exception, attributes, timestamp, escaped)
+
+
+def current_step(context: Context | None = None) -> Step | None:
+    """The step that work in this context belongs to."""
+    return (get_current() if context is None else context).get(STEP)  # type: ignore[return-value]
+
+
+def _is_part_of(options: StepOptions, around: Step) -> bool:
+    """Says whether a client only does the work of the one around it. A queue can be a database as well."""
+    is_same_kind = around.options.layer == options.layer or around.options.kind is SpanKind.PRODUCER
+    return options.layer in _CLIENTS and is_same_kind
+
+
+def start_step(options: StepOptions, context: Context, started_at: int | None = None) -> Step | None:
+    """Starts a step inside the request or job of the context. Outside of one there is nothing to measure."""
+    runtime = running()
+    if runtime is None:
+        return None
+    around = current_step(context)
+    # The trace of another service is not a request of this one
+    if around is None and not trace.get_current_span(context).is_recording():
+        return None
+    if around is not None and (around._depth >= _MAX_DEPTH or (_is_part_of(options, around) and not around.has_ended)):
+        return None
+    step = Step(
+        runtime,
+        options,
+        entry=around.entry if around else None,
+        around=around,
+        parent=context,
+        started_at=started_at,
+    )
+    # Spans that others start inside can reach us only when the SDK set up OpenTelemetry itself
+    if not (options.is_lazy and runtime.owns_provider):
+        step.span  # noqa: B018
+        step.keep()
+    return step
+
+
+class measure:  # noqa: N801
+    """Makes a step of the work inside `with`. The step is nothing outside of a request or job.
+
+    A class, because `contextlib` takes several times longer and adds itself to every stack trace."""
+
+    __slots__ = ("_options", "_outer", "step")
+
+    def __init__(self, options: StepOptions | None) -> None:
+        # There are none when something went wrong while they were made
+        self._options = options
+        self.step: Step | None = None
+
+    def __enter__(self) -> Step | None:
+        try:
+            self._outer = get_current()
+            if self._options is not None:
+                self.step = start_step(self._options, self._outer)
+            if self.step is not None:
+                attach(self.step.context(self._outer))
+        except Exception:
+            report_mistake()
+        return self.step
+
+    def __exit__(
+        self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None
+    ) -> Literal[False]:
+        if self.step is not None:
+            # Not `detach`, which complains when a generator goes on in another context
+            attach(self._outer)
+            self.step.end(error)
+        return False
+
+
+class measure_turns:  # noqa: N801
+    """One step of work that takes turns with whoever uses it, such as an answer that is made in parts.
+    Each turn runs inside `with`, and `end` says that there are no more."""
+
+    __slots__ = ("_has_started", "_is_always_ended", "_options", "_outer", "step")
+
+    def __init__(self, options: StepOptions | None, *, is_always_ended: bool = False) -> None:
+        self._options = options
+        # Whether `end` is called even when the caller leaves in the middle. If not, the end of the request ends it.
+        self._is_always_ended = is_always_ended
+        self.step: Step | None = None
+        self._has_started = False
+
+    def __enter__(self) -> Step | None:
+        try:
+            self._outer = get_current()
+            if not self._has_started:
+                self._has_started = True
+                if self._options is not None:
+                    self.step = start_step(self._options, self._outer)
+                if self.step is not None and not self._is_always_ended:
+                    self.step.end_with_entry()
+            if self.step is not None:
+                attach(self.step.context(self._outer))
+        except Exception:
+            report_mistake()
+        return self.step
+
+    def __exit__(
+        self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None
+    ) -> Literal[False]:
+        if self.step is not None:
+            attach(self._outer)
+        return False
+
+    def end(self, error: BaseException | None = None) -> None:
+        if self.step is not None:
+            self.step.end(error)

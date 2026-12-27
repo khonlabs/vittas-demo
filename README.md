@@ -49,6 +49,8 @@ The page writes the code for you, with the address and API key already filled in
 | Koa 2.13 or 3 | Install the SDK and make your app with `vitthas(new Koa())` |
 | Gin 1.11 | Install the [SDK for Go](sdks/go/README.md) and add `vitthasgin.Use(r)` before your first route |
 | chi 5.2, Echo 5.2, Fiber 3.6 | Install the [SDK for Go](sdks/go/README.md) and make your app with its `NewRouter()` or `New()` |
+| FastAPI 0.115 | Install the [SDK for Python](sdks/python/README.md) and make your app with `vitthas(FastAPI())` |
+| Django 5.2, also with REST Framework or Ninja | Install the [SDK for Python](sdks/python/README.md) and add `vitthas.django` to `INSTALLED_APPS` |
 | Spring Boot 3.5 or 4 | Add the [starter](sdks/java/README.md) to your build. No code changes |
 | Laravel 12 or 13 | Install the [package](sdks/php/README.md) with Composer. No code changes |
 | Other frameworks for Node.js, such as hapi | Install OpenTelemetry and start your app with one more flag. No code changes |

@@ -16,6 +16,7 @@ OTEL_RESOURCE_ATTRIBUTES=service.version=1.0.0`
 const IN_PRODUCTION = {
   TypeScript: 'NODE_ENV=production',
   Go: 'APP_ENV=production',
+  Python: 'APP_ENV=production',
   Java: 'the profile production',
   PHP: 'APP_ENV=production',
 }

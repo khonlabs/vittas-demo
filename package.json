@@ -55,6 +55,7 @@
     "test": "bun test packages apps evaluation --path-ignore-patterns '**/*.integration.test.ts'",
     "test:integration": "bun test integration --timeout 30000",
     "test:go": "bun scripts/test-go.ts",
+    "test:python": "bun scripts/test-python.ts",
     "test:java": "mvn --file sdks/java verify",
     "test:php": "composer --working-dir=sdks/php lint && composer --working-dir=sdks/php test",
     "test:e2e": "docker compose build && bun install --cwd tests/e2e --frozen-lockfile && bun run --cwd tests/e2e test",

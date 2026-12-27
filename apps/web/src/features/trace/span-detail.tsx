@@ -79,8 +79,9 @@ function SpanDetail({ span, total, within, plain, logs, measured }: SpanDetailPr
           <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             <LayerIcon layer={span.layer} />
             {sliceOf(span.layer, advanced).label}
-            {/* Only for steps where the adapter gives the framework's own name */}
-            {advanced && span.native && `, ${span.native} in ${frameworkLabel(span.framework)}`}
+            {/* Only for steps where the adapter gives the framework's own name. A worker may have no framework. */}
+            {advanced && span.native && `, ${span.native}`}
+            {advanced && span.native && span.framework && ` in ${frameworkLabel(span.framework)}`}
           </p>
         )}
         <Timing span={span} total={total} within={within} />

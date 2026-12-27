@@ -41,8 +41,8 @@ type Dependencies = {
 
 /**
  * Serves the SDK from the same place that receives data, so it installs without an account or a registry.
- * Bun and npm get a file, `go` finds a module proxy at `/sdk/go`, Maven and Gradle a repository at `/sdk/maven`,
- * and Composer one at `/sdk/composer`.
+ * Bun, npm, uv and pip get a file, `go` finds a module proxy at `/sdk/go`, Maven and Gradle a repository at
+ * `/sdk/maven`, and Composer one at `/sdk/composer`.
  * Older versions stay available, because an app installs the exact file it has locked.
  *
  * No part of a path may start with a dot, so nothing outside of the folder can be read.

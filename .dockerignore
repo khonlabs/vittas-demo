@@ -3,6 +3,9 @@
 **/node_modules
 **/dist
 **/target
+**/__pycache__
+**/.venv
+**/.*_cache
 **/vendor
 **/.tanstack
 **/.env*

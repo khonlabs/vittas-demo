@@ -4,7 +4,7 @@ A trace shows which step of a request failed. Its logs say what the app wrote ab
 
 ## What an app sends
 
-Every app with the SDK sends these without any setup. This is what the SDK for JavaScript does, on Bun and on Node.js. [Go, Java and PHP](#go-java-and-php) send the same with other names where the runtime is different.
+Every app with the SDK sends these without any setup. This is what the SDK for JavaScript does, on Bun and on Node.js. [The other languages](#go-python-java-and-php) send the same with other names where the runtime is different.
 
 | What | How it is seen | Code |
 | --- | --- | --- |
@@ -67,23 +67,23 @@ A query that waits for a free connection looks slow in a trace, although the dat
 
 The size of a pool is not sent, because `postgres` doesn't tell it.
 
-### Go, Java and PHP
+### Go, Python, Java and PHP
 
-| | Go | Java | PHP |
-| --- | --- | --- | --- |
-| Loggers | `log`, `log/slog`, and the loggers of Echo and Fiber. zap, zerolog and logrus with `vitthas.LogWriter` | Logback and Log4j, so also SLF4J and `java.util.logging` | Every channel of Laravel, from its event |
-| Garbage collection | `go.gc.pause.duration`, how long the whole app stood still | `jvm.gc.duration`, split by `jvm.gc.action`. The part of a collection that runs next to the app is left out | `php.gc.duration`, all of one request together, since PHP 8.3 |
-| What makes requests wait | `go.schedule.duration.p99`, how long a goroutine that is ready waits for a processor, and `go.goroutine.count` | `jvm.thread.count` | `php.fpm.queue.length`, and `php.fpm.process.count`, split by `php.fpm.process.state` |
-| Memory | `process.memory.usage` is what Go got from the system and did not give back | `process.memory.usage`, and `jvm.memory.used` for the heap | `process.memory.usage` is what all processes of the pool hold, without what they share |
-| Pools | `database/sql`, pgx and go-redis, from their own statistics | HikariCP | PHP has none |
+| | Go | Python | Java | PHP |
+| --- | --- | --- | --- | --- |
+| Loggers | `log`, `log/slog`, and the loggers of Echo and Fiber. zap, zerolog and logrus with `vitthas.LogWriter` | `logging`, loguru and structlog. Lines that the settings of the app leave out are not sent | Logback and Log4j, so also SLF4J and `java.util.logging` | Every channel of Laravel, from its event |
+| Garbage collection | `go.gc.pause.duration`, how long the whole app stood still | `cpython.gc.duration`, split by `cpython.gc.generation`. The app stands still for all of it | `jvm.gc.duration`, split by `jvm.gc.action`. The part of a collection that runs next to the app is left out | `php.gc.duration`, all of one request together, since PHP 8.3 |
+| What makes requests wait | `go.schedule.duration.p99`, how long a goroutine that is ready waits for a processor, and `go.goroutine.count` | `asyncio.eventloop.delay.p99`, how late the event loop is, and `process.thread.count` | `jvm.thread.count` | `php.fpm.queue.length`, and `php.fpm.process.count`, split by `php.fpm.process.state` |
+| Memory | `process.memory.usage` is what Go got from the system and did not give back | `process.memory.usage` | `process.memory.usage`, and `jvm.memory.used` for the heap | `process.memory.usage` is what all processes of the pool hold, without what they share |
+| Pools | `database/sql`, pgx and go-redis, from their own statistics | SQLAlchemy, asyncpg and `psycopg_pool`, which Django can use too | HikariCP | PHP has none |
 
 - The names and units come from the conventions of OpenTelemetry where they have one
-- `vitthas.Counter` and the others in Go, and `Vitthas.counter` in Java, work before the SDK has started too
+- `vitthas.Counter` and the others in Go, `counter` in Python and `Vitthas.counter` in Java work before the SDK has started too
 - PHP starts from zero with every request, so it sends how much was added and never a total. One process of a pool measures the whole pool every 30 seconds
 
 ### Secrets
 
-Logs are text that people wrote for themselves, so a list of what may be sent, as in traces, is not possible. `packages/sdk/src/secrets.ts`, `internal/clean/secrets.go`, `Secrets.java` and `Secrets.php` take out whatever is named like a secret, such as `password`, `token` or `authorization`, in the text, in attributes and in addresses such as `postgres://user:password@db`. It cannot know a secret that has another name.
+Logs are text that people wrote for themselves, so a list of what may be sent, as in traces, is not possible. `packages/sdk/src/secrets.ts`, `internal/clean/secrets.go`, `_core/clean.py`, `Secrets.java` and `Secrets.php` take out whatever is named like a secret, such as `password`, `token` or `authorization`, in the text, in attributes and in addresses such as `postgres://user:password@db`. It cannot know a secret that has another name.
 
 ## How they lead to each other
 
@@ -102,7 +102,7 @@ Everything that was written, thrown or measured in a request has its trace ID, s
 
 A point of a metric is a total over many requests, so it has no trace ID of its own. OpenTelemetry has **exemplars** for that: a few single measurements that go along with a point, each with its value, trace ID and span ID.
 
-- For each series, the SDKs for JavaScript and PHP keep the 4 highest measurements since they last sent metrics, because people look for the request behind a high value. OpenTelemetry for JavaScript has no exemplars, so `packages/sdk/src/exemplars.ts` adds them. In Go and Java they come from OpenTelemetry itself, which decides which ones it keeps
+- For each series, the SDKs for JavaScript and PHP keep the 4 highest measurements since they last sent metrics, because people look for the request behind a high value. OpenTelemetry for JavaScript has no exemplars, so `packages/sdk/src/exemplars.ts` adds them. In Go, Python and Java they come from OpenTelemetry itself, which decides which ones it keeps. In Python it would keep one for each counter, so the SDK asks for 4
 - A step that measured something is always sent, however short it was, as for a log
 - A gauge has none. It is read on a timer, and the request that changed it last didn't cause it. The process is what connects it to a request: `service.instance.id` has to be the same on traces, logs and metrics. Without it, a trace doesn't show how its process did
 - The value of a process next to a trace is the highest one while the request ran. Most requests are over before the next reading, and then it is that next one. "Usually" is the median of the service in the 24 hours before, and twice as much stands out in yellow
@@ -143,7 +143,7 @@ A point of a metric is a total over many requests, so it has no trace ID of its 
 - **[AI assistants](assistants.md)** read both with `search_logs`, `list_metrics` and `get_metric`, and get the logs and measurements of a request with its trace
 - **[Usage](usage.md)** says how much space they take
 
-Pages name metrics by `name` and format them by `unit`, in `apps/web/src/lib/metrics.ts`. A new metric needs no change. Only those in `RUNTIME_METRICS`, `GO_METRICS`, `JVM_METRICS` and `PHP_METRICS`, which the SDKs report, have a title there.
+Pages name metrics by `name` and format them by `unit`, in `apps/web/src/lib/metrics.ts`. A new metric needs no change. Only those in `RUNTIME_METRICS`, `GO_METRICS`, `PYTHON_METRICS`, `JVM_METRICS` and `PHP_METRICS`, which the SDKs report, have a title there.
 
 ## Limits
 

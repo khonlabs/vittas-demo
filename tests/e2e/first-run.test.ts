@@ -124,6 +124,28 @@ const OTHERS: [string, UserApp, string[]][] = [
     ['OrderController.find', 'OrderService.find'],
   ],
   [
+    'FastAPI',
+    {
+      name: 'fastapi',
+      port: 4918,
+      choice: 'FastAPI',
+      edits: 'main.py',
+      launch: 'uv run uvicorn main:app --port $PORT',
+    },
+    ['require_user', 'find_order'],
+  ],
+  [
+    'Django',
+    {
+      name: 'django',
+      port: 4919,
+      choice: 'Django',
+      edits: 'settings.py',
+      launch: 'uv run python manage.py runserver $PORT --noreload',
+    },
+    ['require_user', 'find_order'],
+  ],
+  [
     'Laravel',
     { name: 'laravel', port: 4917, choice: 'Laravel', launch: 'php -S 0.0.0.0:4917 -t public' },
     ['RequireUser', 'OrderController@show'],
@@ -182,7 +204,7 @@ async function callWhenReady({ port }: UserApp, path: string) {
 
 /** The receiver waits for a trace to complete before writing it, so the list of requests stays empty for a few seconds */
 async function openLatestTrace({ name }: UserApp, filter = '') {
-  const link = page.getByRole('link', { name: /\/orders\/(:id|{id})/ }).first()
+  const link = page.getByRole('link', { name: /\/orders\/(:id|{id}|<int:id>)/ }).first()
   for (const deadline = Date.now() + 20_000; Date.now() < deadline;) {
     await page.goto(`${WEB}/requests?list=requests&service=${name}${filter}`)
     const found = await link.waitFor({ timeout: 2_000 }).then(
