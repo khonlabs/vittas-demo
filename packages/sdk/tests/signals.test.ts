@@ -88,13 +88,15 @@ describe.each(['bun', 'node'] as const)('logs and metrics on %s', (runtime) => {
   test.concurrent(
     'sends how long each kind of garbage collection took',
     async () => {
-      const { metrics } = await sentAfter('/garbage', { runtime })
+      const env = { NODE_OPTIONS: '--expose-gc' }
+      const { metrics } = await sentAfter('/garbage', { runtime, env })
       const collections = metrics.filter((metric) => metric.name === 'v8js.gc.duration')
-      const minor = collections.find(({ attributes }) => attributes['v8js.gc.type'] === 'minor')
+      const kinds = collections.map(({ attributes }) => attributes['v8js.gc.type'])
+      expect(kinds).toContain('minor')
+      expect(['minor', 'major', 'incremental', 'weakcb']).toContainValues(kinds)
+      const minor = collections[kinds.indexOf('minor')]!
       expect(minor).toMatchObject({ unit: 's' })
-      expect(minor!.value).toBeWithin(0, 5)
-      const kinds = new Set(collections.map(({ attributes }) => attributes['v8js.gc.type']))
-      expect(['minor', 'major', 'incremental', 'weakcb']).toContainValues([...kinds])
+      expect(minor.value).toBeWithin(0, 5)
     },
     // The app needs a second and a half, and more when other tests keep the machine busy
     15_000,

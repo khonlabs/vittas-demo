@@ -300,6 +300,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A logger without a name is sent as `unknown`
 - On Bun, `performance.eventLoopUtilization()` is always 0. `monitorEventLoopDelay` works on both
 - A `PerformanceObserver` on Bun knows no `gc` entries. `v8.GCProfiler` works since 1.4, with `cost` in microseconds. Import `v8` as a whole, because an older Bun refuses to start an app that imports a name it doesn't have
+- V8 may free all garbage in one major collection and do no minor one, and `gc({ type: 'minor' })` becomes a major one while a marking is under way. A test that needs a minor one calls `gc()` first. Both need `--expose-gc`, which Bun ignores
 - The function of an `InstrumentationNodeModuleDefinition` has to return the module. Without it, whoever loads the module later gets `undefined`, while an app that had already loaded it still works
 - pino reports its lines on the channel `tracing:pino_asJson:end` since 9.10. Older versions can only be read by replacing their stream
 - The console transport of winston writes to the terminal without `console`, so its lines are only sent with `@opentelemetry/winston-transport`

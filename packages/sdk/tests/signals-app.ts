@@ -61,6 +61,10 @@ const routes: Record<string, () => void | Promise<void>> = {
   },
   '/garbage': async () => {
     for (let i = 0; i < 50; i++) Array.from({ length: 20_000 }, (_, n) => ({ n }))
+    // V8 may free all of that in one major collection, so ask Node.js for one of each kind. The major one comes first, because
+    // a minor one becomes major while V8 is still busy with that. Bun cannot be asked, and does minor ones by itself.
+    globalThis.gc?.()
+    globalThis.gc?.({ type: 'minor' })
     // Bun is asked once a second
     await sleep(1_100)
   },
