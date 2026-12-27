@@ -33,7 +33,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | Detect deploys from versions in traces, and accept `POST /v1/deploys` | Done |
 | B. SDK and adapters for Elysia v1, NestJS and Hono, framework choice on the first-run page | Done, see [adapters](adapters.md) |
 | B. SDKs for Express, Fastify, Koa, Go (Gin, chi, Echo, Fiber) and Spring Boot, served by the receiver | Done, see [What each SDK can do](sdk-capabilities.md). Needs SDK 0.7.0 |
-| B. SDK for Laravel on PHP, served by the receiver | Done, see [The SDK for PHP](sdk-php.md). Needs SDK 0.8.0, which is not published yet |
+| B. SDK for Laravel on PHP, served by the receiver | Done, see [The SDK for PHP](sdk-php.md). Needs SDK 0.8.0 |
 | B. [SDK for Python](sdk-python.md) with FastAPI and Django | Done. Needs SDK 0.8.0 |
 | [Normal and Advanced](decisions/0034-two-views-of-the-same-data.md) views of the same data, and one [Requests](ui.md#requests) page for everything about requests | Done, see [Screens and writing](ui.md#normal-and-advanced). [Data transfer](adapters.md#how-big-requests-and-answers-are) needs SDK 0.6.0 |
 | Every screen rebuilt with [fewer pages](decisions/0035-fewer-pages-and-public-links.md), and [sharing](ui.md#sharing) as a link, as Markdown or in public | Done |
