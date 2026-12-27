@@ -18,7 +18,7 @@ function pageOf({ rule: { metric, routeId }, errors }: AlertNotice): [string, Re
     const [only] = errors
     return [only && errors.length === 1 ? `/errors/${only.fingerprint}` : '/issues', {}]
   }
-  return [routeId ? `/routes/${routeId}` : '/traffic', { measure: metric }]
+  return [routeId ? `/routes/${routeId}` : '/requests', { measure: metric }]
 }
 
 function urlOf(notice: AlertNotice, publicUrl: string) {

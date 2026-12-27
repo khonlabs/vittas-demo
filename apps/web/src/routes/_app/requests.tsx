@@ -6,7 +6,7 @@ import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'
 import { TrafficSearchSchema } from '~/lib/search'
 
-export const Route = createFileRoute('/_app/traffic')({
+export const Route = createFileRoute('/_app/requests')({
   staticData: { scope: { range: true, service: true } },
   validateSearch: TrafficSearchSchema,
   loaderDeps: ({ search }) => ({ scope: scopeOf(search), search: TrafficSearchSchema.parse(search) }),
@@ -24,6 +24,6 @@ export const Route = createFileRoute('/_app/traffic')({
         : []),
     )
   },
-  head: () => ({ meta: [{ title: 'Traffic | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Requests | Vitthas' }] }),
   component: TrafficPage,
 })

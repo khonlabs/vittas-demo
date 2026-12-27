@@ -58,7 +58,7 @@ export function incidentsOf(points: AlertPoint[], limit: Limit, open?: AlertInci
   return incidents
 }
 
-/** The same names as on the traffic page */
+/** The same names as on the Requests page */
 export const ALERT_METRIC_LABELS: Record<AlertMetric, string> = {
   p95: 'Response time',
   errorRate: 'Failure rate',
