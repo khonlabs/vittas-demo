@@ -22,7 +22,7 @@ test('the message says how much is used, where it is going, and that nothing is 
       '8.1 GB of 10 GB stored.',
       'At this rate the month ends with about 12.4 GB.',
       'Vitthas keeps receiving data, also above the limit.',
-      'https://vitthas.example.com/settings/usage?organization=01a2ae4a-0000-7000-8000-000000000001&month=2026-12',
+      'https://vitthas.example.com/organization/usage?organization=01a2ae4a-0000-7000-8000-000000000001&month=2026-12',
     ].join('\n'),
   )
 })

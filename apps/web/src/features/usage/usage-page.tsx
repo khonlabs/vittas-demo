@@ -20,7 +20,7 @@ import { Sources } from './sources'
 import { Summary } from './summary'
 import { mergeKinds, totalOf } from './totals'
 
-const pageRoute = getRouteApi('/_app/settings/usage')
+const pageRoute = getRouteApi('/_app/organization/usage')
 
 /** How much an organization stores in a month, what it consists of and where it comes from. */
 export function UsagePage() {

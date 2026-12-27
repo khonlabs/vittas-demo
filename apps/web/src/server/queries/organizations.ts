@@ -1,11 +1,11 @@
 import type { Member, Organization, OrganizationRole } from '@vitthas/contracts'
 import { type Database, schema } from '@vitthas/postgres'
 import { and, eq } from 'drizzle-orm'
-import { LastOwnerError, NotFoundError } from '../errors'
+import { LastOwnerError, NotFoundError, OrganizationHasProjectsError } from '../errors'
 import { checkMayManage } from './access'
 import type { Transaction } from './accounts'
 
-const { organization, organizationMember, user } = schema
+const { organization, organizationMember, project, user } = schema
 
 export const listOrganizations = (db: Database, userId: string): Promise<Organization[]> =>
   db
@@ -14,6 +14,18 @@ export const listOrganizations = (db: Database, userId: string): Promise<Organiz
     .innerJoin(organization, eq(organization.id, organizationMember.organizationId))
     .where(eq(organizationMember.userId, userId))
     .orderBy(organizationMember.createdAt)
+
+/**
+ * Only deletes an organization without projects, so nobody loses their data by deleting something above it.
+ * Locks the organization's row, so a project created at the same moment is counted or refused, and never deleted with it.
+ */
+export const deleteOrganization = (db: Database, organizationId: string) =>
+  db.transaction(async (tx) => {
+    await tx.select().from(organization).where(eq(organization.id, organizationId)).for('update')
+    if (await tx.$count(project, eq(project.organizationId, organizationId)))
+      throw new OrganizationHasProjectsError()
+    await tx.delete(organization).where(eq(organization.id, organizationId))
+  })
 
 export async function listMembers(db: Database, organizationId: string): Promise<Member[]> {
   const rows = await db

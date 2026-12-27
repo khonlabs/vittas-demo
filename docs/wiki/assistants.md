@@ -32,11 +32,11 @@ The sequence is drawn in the [design documents](../design/sequences.md#an-ai-ass
 | The page that asks, and the settings page | `apps/web/src/features/assistants` |
 | Forgetting assistants that nobody used for 30 days | The `forget-unused-assistants` job |
 
-An access token lasts one hour and is renewed without the user. Disconnecting in **Settings > AI assistants** works at once, because the endpoint looks for the consent on every request.
+An access token lasts one hour and is renewed without the user. Disconnecting in **My account > AI assistants** works at once, because the endpoint looks for the consent on every request.
 
 ### Which organizations it reads
 
-- The user ticks one or more of their organizations when they allow the assistant, and changes them later in **Settings > AI assistants**. Both use `OrganizationChoice`, and a change also works at once
+- The user ticks one or more of their organizations when they allow the assistant, and changes them later in **My account > AI assistants**. Both use `OrganizationChoice`, and a change also works at once
 - `assistant_organization` has one row for each organization of a connection. It points to the membership, so leaving an organization deletes the row
 - An organization that the user creates or joins later is not added by itself. The instructions of the server tell the model so, and it tells the user
 

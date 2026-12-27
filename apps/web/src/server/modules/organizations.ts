@@ -22,7 +22,13 @@ import type { Context } from '../context'
 import { AdminOnlyError } from '../errors'
 import { guards } from '../guards'
 import { invite, listInvitations, revokeInvitation } from '../queries/invitations'
-import { listMembers, listOrganizations, removeMember, setMemberRole } from '../queries/organizations'
+import {
+  deleteOrganization,
+  listMembers,
+  listOrganizations,
+  removeMember,
+  setMemberRole,
+} from '../queries/organizations'
 import { summariesOfProjects } from '../queries/summaries'
 import { toApiKey } from './connection'
 
@@ -56,7 +62,7 @@ export const organizations = (context: Context) => {
       },
     )
     .delete('/:organization', { organization: 'owner' }, async ({ organizationId, status }) => {
-      await postgres.delete(organization).where(eq(organization.id, organizationId))
+      await deleteOrganization(postgres, organizationId)
       return status(204)
     })
 

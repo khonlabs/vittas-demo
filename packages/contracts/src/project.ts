@@ -42,6 +42,10 @@ export type CreateProjectInput = z.infer<typeof CreateProjectInputSchema>
 
 export const RenameProjectInputSchema = CreateProjectInputSchema
 
+/** The organization that gets the project. The person who moves it must be able to create projects there. */
+export const MoveProjectInputSchema = ProjectSchema.pick({ organizationId: true })
+export type MoveProjectInput = z.infer<typeof MoveProjectInputSchema>
+
 export const ApiKeySchema = z.object({
   id: z.string(),
   name: z.string(),

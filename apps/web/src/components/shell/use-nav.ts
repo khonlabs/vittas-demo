@@ -1,28 +1,39 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMatches, useMatchRoute } from '@tanstack/react-router'
+import { useMatchRoute } from '@tanstack/react-router'
+import { useArea, useShownProject } from '~/lib/area'
 import { queries } from '~/lib/queries'
-import { useProjectIfAny } from '~/lib/scope'
+import { useCanEdit, useProjectIfAny } from '~/lib/scope'
+import { useSettings } from '~/lib/settings-sections'
 import { useAdvanced } from '~/lib/view'
-import { navFor } from './nav'
+import { type NavItem, navOf, ORGANIZATION_NAV, PROJECT_NAV } from './nav'
 
-declare module '@tanstack/react-router' {
-  interface StaticDataRouteOption {
-    /** Pages about every project of the organization. The menu then leaves the current project out. */
-    wholeOrganization?: boolean
-  }
+function useProjectNav() {
+  const canEdit = useCanEdit()
+  return PROJECT_NAV.filter(({ only }) => !only || canEdit)
 }
 
-/** The project this page is about, if it is about one. */
-export function useShownProject() {
+function useAreaNav(): NavItem[] {
+  const area = useArea()
+  const project = useProjectNav()
+  const { account, server } = useSettings()
+  return {
+    project,
+    organization: ORGANIZATION_NAV,
+    account: navOf(account.sections),
+    server: navOf(server.sections),
+  }[area]
+}
+
+/** What the search opens: every page, also the ones that this view leaves out of the menu. */
+export function useSearchableNav() {
   const project = useProjectIfAny()
-  const wholeOrganization = useMatches({
-    select: (matches) => matches.at(-1)?.staticData.wholeOrganization ?? false,
-  })
-  return wholeOrganization ? undefined : project
+  const projectNav = useProjectNav()
+  return project ? [...projectNav, ORGANIZATION_NAV[0]!] : ORGANIZATION_NAV
 }
 
 /** The menu items for this page, which one is open, and how many things in each wait for someone. */
 export function useNav() {
+  const nav = useAreaNav()
   const project = useShownProject()
   const advanced = useAdvanced()
   const matchRoute = useMatchRoute()
@@ -35,13 +46,11 @@ export function useNav() {
     '/alerts': alerts.data?.count,
   }
   return (
-    navFor(project)
+    nav
       .map((item) => ({
         ...item,
         active:
-          !!matchRoute({ to: item.to, fuzzy: item.to !== '/' }) ||
-          !!item.also?.some((to) => matchRoute({ to })) ||
-          (item.to === '/settings/organization' && !!matchRoute({ to: '/settings', fuzzy: true })),
+          !!matchRoute({ to: item.to, fuzzy: !item.exact }) || !!item.also?.some((to) => matchRoute({ to })),
         count: counts[item.to] ?? 0,
         // An open issue is work to do. A firing alert is happening now.
         urgent: item.to === '/alerts',

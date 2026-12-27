@@ -39,7 +39,7 @@ The text in the evidence comes from the user's app, so an outsider can put instr
 
 Anthropic, OpenAI, Google, and any server with an API like OpenAI's, such as Ollama or vLLM. All of them are called through the AI SDK in `packages/ai/src/model.ts`.
 
-Each organization brings its own key. Its owners and admins connect a provider at `/settings/ai`, which makes a real call before it saves. The key is encrypted in the database and never goes back to the page. They see which provider and model the evidence goes to before they ask for an explanation. Members only read the answers. Other organizations, including those of the person who installed Vitthas, cannot see or use the connection. [ADR 0018](decisions/0018-organizations-bring-their-own-ai-key.md) has the reasons, and [Operations](operations.md#ai) explains how to use Ollama.
+Each organization brings its own key. Its owners and admins connect a provider at `/organization/ai`, which makes a real call before it saves. The key is encrypted in the database and never goes back to the page. They see which provider and model the evidence goes to before they ask for an explanation. Members only read the answers. Other organizations, including those of the person who installed Vitthas, cannot see or use the connection. [ADR 0018](decisions/0018-organizations-bring-their-own-ai-key.md) has the reasons, and [Operations](operations.md#ai) explains how to use Ollama.
 
 To add a provider, add a value to `AiProviderSchema`, a `case` in `connectModel` and an entry in `apps/web/src/lib/ai-providers.ts`. Forgetting one of them fails the type check.
 

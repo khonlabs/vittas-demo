@@ -311,8 +311,40 @@ test.each(OTHERS)(
   },
 )
 
+test('a project without an API key leads to creating one, and the steps then have it filled in', async () => {
+  await page.goto(`${WEB}/projects/new`)
+  await page.waitForLoadState('networkidle')
+  await page.getByLabel('Project name').fill('Payments')
+  await page.getByRole('button', { name: 'Create project' }).click()
+  await page.getByText('Waiting for the first trace').waitFor()
+
+  await page.goto(`${WEB}/settings/api-keys?project=payments`)
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: 'Revoke First key' }).click()
+  await page.getByRole('dialog').getByRole('button', { name: 'Revoke key' }).click()
+  await page.getByRole('heading', { name: 'No API keys yet' }).waitFor()
+
+  await page.getByRole('link', { name: 'Connect', exact: true }).click()
+  await page.getByRole('heading', { name: 'Create an API key first' }).waitFor()
+  expect(await codeOf('.env')).toContain('vt_YOUR_API_KEY')
+  await page.getByRole('link', { name: 'Create an API key' }).click()
+  await page.getByLabel('Name', { exact: true }).fill('production')
+  await page.getByRole('button', { name: 'Create key' }).click()
+  const secret = await page.getByRole('status').getByRole('code').innerText()
+  await page.getByRole('link', { name: 'Connect an app' }).click()
+  await page.getByRole('heading', { name: 'Connect an app' }).waitFor()
+  expect(await codeOf('.env')).toContain(`x-vitthas-key=${secret}`)
+
+  await page.goto(`${WEB}/settings/project?project=payments`)
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('button', { name: 'Delete project' }).click()
+  await page.getByLabel('Type Payments to confirm').fill('Payments')
+  await page.getByRole('dialog').getByRole('button', { name: 'Delete project' }).click()
+  await page.getByRole('button', { name: `${ORGANIZATION} / Shop` }).waitFor()
+})
+
 test('AI on the same machine explains an error, every claim opens its evidence, and a made-up claim is hidden', async () => {
-  await page.goto(`${WEB}/settings/ai`)
+  await page.goto(`${WEB}/organization/ai`)
   await page.waitForLoadState('networkidle')
   await page.getByLabel('Provider').click()
   await page.getByRole('option', { name: 'Self-hosted model' }).click()
@@ -373,7 +405,7 @@ test('a resolved error reopens on its own when it happens again', async () => {
 })
 
 test('adding an email gives a link, and a friend opens it, creates an account and sees the projects', async () => {
-  await page.goto(`${WEB}/settings/members`)
+  await page.goto(`${WEB}/organization/members`)
   await page.waitForLoadState('networkidle')
   const copy = page.getByRole('button', { name: `Copy invite link for ${FRIEND.email}` })
   expect(await copy.count()).toBe(0)
@@ -444,7 +476,7 @@ test('an AI assistant can read the projects after the friend signs in and allows
     })
   expect(await (await listProjects()).text()).toContain('Shop')
 
-  await friend.goto(`${WEB}/settings/assistants`)
+  await friend.goto(`${WEB}/account/assistants`)
   await friend.waitForLoadState('networkidle')
   await friend.getByRole('button', { name: 'Disconnect Test assistant' }).click()
   await friend.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click()
@@ -461,7 +493,7 @@ test('an invited friend can look but not change anything, until the owner makes 
   expect(await friend.getByText('Not watched yet').count()).toBe(0)
   expect(await friend.getByRole('link', { name: 'Connect' }).count()).toBe(0)
 
-  await page.goto(`${WEB}/settings/members`)
+  await page.goto(`${WEB}/organization/members`)
   await page.waitForLoadState('networkidle')
   await page.getByLabel(`Role of ${FRIEND.name}`).click()
   await page.getByRole('option', { name: 'Admin' }).click()
@@ -472,7 +504,7 @@ test('an invited friend can look but not change anything, until the owner makes 
   await create.waitFor()
 })
 
-test('a new organization can try the sample data, outsiders cannot see it, and it can be deleted', async () => {
+test('a new organization can try the sample data, outsiders cannot see it, and both can be deleted in that order', async () => {
   await friend.goto(`${WEB}/organizations/new`)
   await friend.waitForLoadState('networkidle')
   await friend.getByLabel('Organization name').fill('Mali Studio')
@@ -486,10 +518,24 @@ test('a new organization can try the sample data, outsiders cannot see it, and i
   const sample = new URL(friend.url()).searchParams.get('project')
   expect((await page.request.get(`${WEB}/api/projects/${sample}/overview?range=6h`)).status()).toBe(404)
 
+  await friend.getByRole('button', { name: /^Mali Studio/ }).click()
+  await friend.getByRole('menuitem', { name: 'Organization settings' }).click()
+  await friend.getByText('Move or delete its project first').waitFor()
+  expect(await friend.getByRole('button', { name: 'Delete organization' }).count()).toBe(0)
+
+  await friend.goto(`${WEB}/?project=${sample}`)
+  await friend.waitForLoadState('networkidle')
   await sampleData.click()
   await friend.getByRole('button', { name: 'Delete', exact: true }).click()
   await friend.getByRole('button', { name: 'Delete sample data' }).click()
   await friend.getByRole('heading', { name: 'Mali Studio has no projects yet' }).waitFor()
+  await friend.waitForLoadState('networkidle')
+
+  await friend.getByRole('link', { name: 'Settings', exact: true }).click()
+  await friend.getByRole('button', { name: 'Delete organization' }).click()
+  await friend.getByLabel('Type Mali Studio to confirm').fill('Mali Studio')
+  await friend.getByRole('dialog').getByRole('button', { name: 'Delete organization' }).click()
+  await friend.getByRole('button', { name: `${ORGANIZATION} / Shop` }).waitFor()
 }, 90_000)
 
 test('a forgotten password can be reset with a command on the server', async () => {
