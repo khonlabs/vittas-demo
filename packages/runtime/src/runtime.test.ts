@@ -6,12 +6,12 @@ import { readEnv } from './env'
 import { createSealer, ensureSecret, readSecret } from './secret'
 
 test('an empty value uses the default, and an invalid one names the variable', () => {
-  expect(readEnv({ CLICKHOUSE_DB: '' }).CLICKHOUSE_DB).toBe('vitthas')
+  expect(readEnv({ CLICKHOUSE_DB: '' }).CLICKHOUSE_DB).toBe('vittas')
   expect(() => readEnv({ PUBLIC_URL: 'x' })).toThrow('PUBLIC_URL')
 })
 
 test('the secret is generated once, and only the file owner can read it', async () => {
-  const env = { SECRET_FILE: join(await mkdtemp(join(tmpdir(), 'vitthas-')), 'data/secret') }
+  const env = { SECRET_FILE: join(await mkdtemp(join(tmpdir(), 'vittas-')), 'data/secret') }
   await expect(readSecret(env)).rejects.toThrow('migrate')
   await Promise.all([ensureSecret(env), ensureSecret(env)])
   const first = await readSecret(env)

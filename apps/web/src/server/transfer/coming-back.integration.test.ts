@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
-import { TELEMETRY_TABLES } from '@vitthas/clickhouse'
-import { AiSetting, EmailSetting } from '@vitthas/contracts'
-import { partsToDelete } from '@vitthas/core'
-import { schema } from '@vitthas/postgres'
-import { requestSpan, storeTraces } from '@vitthas/testing'
+import { TELEMETRY_TABLES } from '@vittas/clickhouse'
+import { AiSetting, EmailSetting } from '@vittas/contracts'
+import { partsToDelete } from '@vittas/core'
+import { schema } from '@vittas/postgres'
+import { requestSpan, storeTraces } from '@vittas/testing'
 import { getTableName, isNull } from 'drizzle-orm'
 import { COPIED_TABLES } from './tables'
 import {
@@ -21,7 +21,7 @@ import {
   upload,
 } from './test-installation'
 
-/* Someone exports everything, removes Vitthas, and imports the file into a new installation long after that. */
+/* Someone exports everything, removes Vittas, and imports the file into a new installation long after that. */
 
 setDefaultTimeout(60_000)
 

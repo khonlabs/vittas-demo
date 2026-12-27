@@ -35,7 +35,7 @@ func (c *connection) explain(signal signal, status int) problem {
 	switch {
 	case status == 0:
 		return problem{everything: true, message: fmt.Sprintf(
-			"Cannot send data to %s. Check that Vitthas is running and the address is right. Your app keeps working as usual.", c.target)}
+			"Cannot send data to %s. Check that Vittas is running and the address is right. Your app keeps working as usual.", c.target)}
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		return problem{everything: true,
 			message: "The API key is wrong or has been revoked. Find the key on your project's Connect page."}

@@ -1,7 +1,7 @@
 <?php
 
 /*
- * Stands for the receiver of Vitthas, and for another service that the app calls.
+ * Stands for the receiver of Vittas, and for another service that the app calls.
  * Keeps what it gets in the folder RECEIVED, one file for each request.
  */
 
@@ -15,7 +15,7 @@ if (str_starts_with($path, '/v1/')) {
     // Several processes receive at the same time
     $file = sprintf('%s/%s-%s-%s', $folder, basename($path), hrtime(true), getmypid());
     file_put_contents("{$file}.part", json_encode([
-        'key' => $_SERVER['HTTP_X_VITTHAS_KEY'] ?? null,
+        'key' => $_SERVER['HTTP_X_VITTAS_KEY'] ?? null,
         'status' => $status,
         'body' => json_decode($isGzip ? gzdecode($body) : $body, true),
     ]));

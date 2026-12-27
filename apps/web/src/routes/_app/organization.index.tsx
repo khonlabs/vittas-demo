@@ -7,6 +7,6 @@ export const Route = createFileRoute('/_app/organization/')({
   loaderDeps: ({ search: { project, organization } }) => ({ project, organization }),
   loader: async ({ context: { queryClient }, deps }) =>
     queryClient.ensureQueryData(queries.members(await loadOrganizationId(queryClient, deps))),
-  head: () => ({ meta: [{ title: 'Organization settings | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Organization settings | Vittas' }] }),
   component: OrganizationSettingsPage,
 })

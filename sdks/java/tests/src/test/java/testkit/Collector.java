@@ -3,7 +3,7 @@ package testkit;
 import com.google.protobuf.ByteString;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
-import io.github.khonlabs.vitthas.Vitthas;
+import io.github.khonlabs.vittas.Vittas;
 import io.opentelemetry.proto.collector.logs.v1.ExportLogsServiceRequest;
 import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest;
 import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest;
@@ -27,7 +27,7 @@ import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import java.util.zip.GZIPInputStream;
 
-/** Takes the place of the receiver of Vitthas, and remembers what it got. */
+/** Takes the place of the receiver of Vittas, and remembers what it got. */
 public final class Collector {
 
   /** The SDK starts once in a process, so every test shares one. */
@@ -242,7 +242,7 @@ public final class Collector {
   private static <T> List<T> await(String what, Supplier<List<T>> find) {
     long deadline = System.nanoTime() + 10_000_000_000L;
     while (System.nanoTime() < deadline) {
-      Vitthas.flush();
+      Vittas.flush();
       List<T> found = find.get();
       if (!found.isEmpty()) {
         return found;

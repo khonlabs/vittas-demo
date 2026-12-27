@@ -2,15 +2,15 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Web;
+namespace Vittas\Laravel\Internal\Web;
 
 use Illuminate\Contracts\Foundation\Application;
 use Laravel\Octane\Events\RequestReceived;
 use Laravel\Octane\Events\RequestTerminated;
 use Laravel\Octane\Events\WorkerErrorOccurred;
 use Laravel\Octane\Events\WorkerStopping;
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Send\Sdk;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Send\Sdk;
 
 /** With Octane, one process of PHP answers many requests, and each has a copy of the app. */
 final class OctaneSteps

@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { schema } from '@vitthas/postgres'
-import { createTestDatabases, createTestProject } from '@vitthas/testing'
+import { schema } from '@vittas/postgres'
+import { createTestDatabases, createTestProject } from '@vittas/testing'
 import { testContext } from '../test-context'
 import { checkUptime } from './check-uptime'
 

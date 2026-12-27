@@ -1,4 +1,4 @@
-import type { Layer, Span } from '@vitthas/contracts'
+import type { Layer, Span } from '@vittas/contracts'
 import { cn } from 'cn'
 import {
   type CSSProperties,

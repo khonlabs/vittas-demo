@@ -1,4 +1,4 @@
-import type { Layer } from '@vitthas/semantics'
+import type { Layer } from '@vittas/semantics'
 
 /** Layers of functions that run before the handler */
 export type RequestLayer = Extract<Layer, 'middleware' | 'guard' | 'pipe'>
@@ -14,8 +14,8 @@ export type Runtime = {
 }
 
 /** An app may load the SDK as both ESM and CommonJS. The two copies have to share the same state. */
-const KEY = Symbol.for('vitthas.runtime')
-const WAITING = Symbol.for('vitthas.waiting')
+const KEY = Symbol.for('vittas.runtime')
+const WAITING = Symbol.for('vittas.waiting')
 const shared = globalThis as { [KEY]?: Runtime; [WAITING]?: (() => void)[] }
 
 export const getRuntime = () => shared[KEY]

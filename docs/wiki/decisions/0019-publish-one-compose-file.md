@@ -19,7 +19,7 @@ Installing used to mean cloning the repository and building the image. The targe
 
 - The file and the image always match. A new service, volume or variable reaches everyone who updates.
 - Users must keep their settings in `.env`, because an update replaces `docker-compose.yml`.
-- The volumes belong to the project name `vitthas`, not to a folder. Two installations on one machine need different values of `COMPOSE_PROJECT_NAME`.
+- The volumes belong to the project name `vittas`, not to a folder. Two installations on one machine need different values of `COMPOSE_PROJECT_NAME`.
 - The databases are pinned to exact versions in the same file, so a release has been tested with the databases it starts. A new major version of PostgreSQL cannot open the data of the older one. The first release after 0.1.0 that moves to one must also bring an upgrade path.
 - The build output is plain JavaScript. It is built once and copied into both images, without emulation. A dependency with native code would end this.
 - PostgreSQL and ClickHouse still come from Docker Hub, which needs no account.

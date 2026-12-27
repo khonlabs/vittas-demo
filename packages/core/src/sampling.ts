@@ -1,4 +1,4 @@
-import type { SampleReason, SamplingPolicy } from '@vitthas/contracts'
+import type { SampleReason, SamplingPolicy } from '@vittas/contracts'
 import type { AssembledTrace } from './assemble'
 
 /** `reason` says why it was kept. Null means only the request summary is kept. */

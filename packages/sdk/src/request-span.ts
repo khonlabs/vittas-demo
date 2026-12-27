@@ -9,7 +9,7 @@ import {
   trace,
 } from '@opentelemetry/api'
 import { deleteRPCMetadata, getRPCMetadata, type RPCMetadata } from '@opentelemetry/core'
-import { FW, SDK_VERSION } from '@vitthas/semantics'
+import { FW, SDK_VERSION } from '@vittas/semantics'
 import { answeredSize, receivedSize } from './body-size'
 import { now } from './clock'
 import { recordFailure } from './failure'

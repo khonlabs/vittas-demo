@@ -1,4 +1,4 @@
-"""What Vitthas gets from each kind of request to a FastAPI app."""
+"""What Vittas gets from each kind of request to a FastAPI app."""
 
 import asyncio
 import logging
@@ -11,8 +11,8 @@ from asgi import Answer, ask, talk
 from collector import Collector, Span
 from compare import assert_same_answers
 
-from vitthas import flush
-from vitthas.fastapi import vitthas
+from vittas import flush
+from vittas.fastapi import vittas
 
 JSON = {"content-type": "application/json"}
 # What every request of the shop goes through
@@ -27,7 +27,7 @@ Trace = Callable[..., Span]
 @pytest.fixture(scope="module")
 def app(collector: Collector) -> Iterator[Any]:
     logging.getLogger("shop").setLevel(logging.INFO)
-    yield vitthas(
+    yield vittas(
         make_app(), service="shop", endpoint=collector.endpoint, api_key="key", layers={"get_service": "provider"}
     )
 
@@ -142,7 +142,7 @@ POST /orders [request: HTTP request] !
         "OrderService.place",
         "Orders.reserve",
     ]
-    assert "vitthas" not in error["exception.stacktrace"]
+    assert "vittas" not in error["exception.stacktrace"]
 
 
 def test_an_exception_that_the_app_answers_with_a_4xx_is_no_failure(trace: Trace) -> None:

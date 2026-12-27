@@ -6,7 +6,7 @@ import {
   type UsageLimit,
   UsageLimitSchema,
   type UsageLimitState,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { type ReactElement, useState } from 'react'
 import { DeliveryNote } from '~/components/delivery-note'
 import { defaultDestinations, DestinationPicker } from '~/components/destination-picker'
@@ -36,7 +36,7 @@ export function LimitSheet({ state, trigger }: { state: UsageLimitState; trigger
         <SheetHeader className="p-5">
           <SheetTitle className="text-lg font-semibold">Monthly limit</SheetTitle>
           <SheetDescription>
-            How much all projects together should store in a month. Vitthas tells you when it gets close, and
+            How much all projects together should store in a month. Vittas tells you when it gets close, and
             keeps receiving data above it.
           </SheetDescription>
         </SheetHeader>

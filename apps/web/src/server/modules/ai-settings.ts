@@ -1,4 +1,4 @@
-import { checkConnection, failureMessage } from '@vitthas/ai'
+import { checkConnection, failureMessage } from '@vittas/ai'
 import {
   type AiConnection,
   AiSetting,
@@ -6,7 +6,7 @@ import {
   AiSettingViewSchema,
   type SaveAiSettingInput,
   SaveAiSettingInputSchema,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { Elysia } from 'elysia'
 import type { Context } from '../context'
 import { AiConnectionError } from '../errors'

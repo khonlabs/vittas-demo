@@ -7,7 +7,7 @@ import {
   isCounted,
   quantile,
   rawAs,
-} from '@vitthas/clickhouse'
+} from '@vittas/clickhouse'
 import {
   type Bucket,
   type ComparedStats,
@@ -22,8 +22,8 @@ import {
   type TimeSpent,
   type TraceSummary,
   type Traffic,
-} from '@vitthas/contracts'
-import type { TimeBuckets, Window } from '@vitthas/core'
+} from '@vittas/contracts'
+import type { TimeBuckets, Window } from '@vittas/core'
 import { previousWindow, slotOf } from './window'
 
 const PAGE_SIZE = 25

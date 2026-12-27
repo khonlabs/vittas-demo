@@ -1,9 +1,4 @@
-import {
-  type AlertCondition,
-  AlertEventSchema,
-  AlertMetricSchema,
-  type AlertNotice,
-} from '@vitthas/contracts'
+import { type AlertCondition, AlertEventSchema, AlertMetricSchema, type AlertNotice } from '@vittas/contracts'
 import { sql } from 'drizzle-orm'
 import {
   boolean,

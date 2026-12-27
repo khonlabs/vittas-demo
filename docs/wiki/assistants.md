@@ -1,8 +1,8 @@
 # AI assistants
 
-People connect Claude, ChatGPT or another assistant to Vitthas and ask why their backend broke. The assistant connects over the Model Context Protocol (MCP) and reads for its user, in the organizations that this user chose. The reasons are in [ADR 0029](decisions/0029-ai-assistants-connect-with-oauth.md) and [ADR 0032](decisions/0032-people-choose-what-an-assistant-reads.md).
+People connect Claude, ChatGPT or another assistant to Vittas and ask why their backend broke. The assistant connects over the Model Context Protocol (MCP) and reads for its user, in the organizations that this user chose. The reasons are in [ADR 0029](decisions/0029-ai-assistants-connect-with-oauth.md) and [ADR 0032](decisions/0032-people-choose-what-an-assistant-reads.md).
 
-This is not the AI that explains an issue inside Vitthas. That one gets only evidence and has its own page, [AI explanations](explanations.md).
+This is not the AI that explains an issue inside Vittas. That one gets only evidence and has its own page, [AI explanations](explanations.md).
 
 ## Which assistants can connect
 
@@ -43,9 +43,9 @@ An access token lasts one hour and is renewed without the user. Disconnecting in
 ## Add a tool
 
 1. Add it to `registerTools` in `mcp/tools.ts`. Get the project with `open`, which refuses people outside of the organization and organizations that the user didn't choose, and call a query from `server/queries`.
-2. Write the description for a model that has never seen Vitthas: what it returns, when to use it, and which tool comes next. Throw a `ToolError` for what the model can fix by itself, such as an unknown project.
+2. Write the description for a model that has never seen Vittas: what it returns, when to use it, and which tool comes next. Throw a `ToolError` for what the model can fix by itself, such as an unknown project.
 3. It must only read. A tool that changes something needs a new decision first, see ADR 0029. It also has to check the role of the user.
 4. Never return a secret, such as the URL of a webhook. The answer goes to another company.
 5. Call it in `mcp/mcp.integration.test.ts`, which connects with a real MCP client.
 
-To try it with a real assistant, run `bun run dev` and `bun run seed`, then `claude mcp add --transport http vitthas http://localhost:3000/mcp`.
+To try it with a real assistant, run `bun run dev` and `bun run seed`, then `claude mcp add --transport http vittas http://localhost:3000/mcp`.

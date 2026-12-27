@@ -1,6 +1,6 @@
 import { useStore } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { type DestinationInput, DestinationInputSchema, type ManagedDestination } from '@vitthas/contracts'
+import { type DestinationInput, DestinationInputSchema, type ManagedDestination } from '@vittas/contracts'
 import { type ReactElement, useState } from 'react'
 import { toast } from 'sonner'
 import { EmailMissing } from '~/components/email-missing'

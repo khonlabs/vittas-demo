@@ -7,7 +7,7 @@ from typing import Any
 import pytest
 from collector import Collector, Span
 
-from vitthas import counter, flush, gauge, headers, histogram, job, record_error, start, trace
+from vittas import counter, flush, gauge, headers, histogram, job, record_error, start, trace
 
 
 class OrderMissingError(Exception):
@@ -112,7 +112,7 @@ def test_an_exception_is_recorded_once_with_what_caused_it(measure: Measure) -> 
     assert "hunter2" not in str(request)
     assert all(step.failed for step in request.walk())
     assert "_look_up" in error["exception.stacktrace"]
-    assert "vitthas/" not in error["exception.stacktrace"]
+    assert "vittas/" not in error["exception.stacktrace"]
 
 
 def test_an_exception_that_the_app_dealt_with_is_not_a_failure(measure: Measure) -> None:
@@ -153,7 +153,7 @@ def test_a_job_continues_the_trace_of_the_message(measure: Measure, collector: C
 def test_a_job_that_waited_too_long_gets_its_own_trace(measure: Measure, collector: Collector) -> None:
     sent: dict[str, str] = {}
     request = measure(lambda: sent.update(headers()))
-    sent["vitthas-sent-at"] = str(int(time.time() * 1000) - 61_000)
+    sent["vittas-sent-at"] = str(int(time.time() * 1000) - 61_000)
     with job("receipts", headers=sent):
         pass
     flush()

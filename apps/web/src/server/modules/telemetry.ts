@@ -14,8 +14,8 @@ import {
   TimeSpentSchema,
   TraceDetailSchema,
   TrafficSchema,
-} from '@vitthas/contracts'
-import { windowOf } from '@vitthas/core'
+} from '@vittas/contracts'
+import { windowOf } from '@vittas/core'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'

@@ -5,14 +5,14 @@ namespace App\Services;
 use App\Exceptions\OutOfStock;
 use App\Models\Order;
 use Illuminate\Support\Facades\DB;
-use Vitthas\Laravel\Vitthas;
+use Vittas\Laravel\Vittas;
 
 final class OrderService
 {
     /** @param  array<string, mixed>  $input */
     public function place(array $input): Order
     {
-        return Vitthas::trace('place the order', fn () => DB::transaction(function () use ($input) {
+        return Vittas::trace('place the order', fn () => DB::transaction(function () use ($input) {
             if ($input['number'] === 'sold-out') {
                 throw new OutOfStock('Only 3 left');
             }

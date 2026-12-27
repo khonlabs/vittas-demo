@@ -1,7 +1,7 @@
 import 'reflect-metadata'
 import { type ArgumentsHost, Catch, HttpException, Module } from '@nestjs/common'
 import { BaseExceptionFilter, HttpAdapterHost, NestFactory } from '@nestjs/core'
-import { VitthasModule } from '@vitthas/nestjs'
+import { VittasModule } from '@vittas/nestjs'
 import type { NextFunction, Request, Response } from 'express'
 import { log, REQUEST_ID, withRequestId } from '../../shared/log'
 import { CatalogClient } from './catalog.client'
@@ -35,7 +35,7 @@ class ErrorLog extends BaseExceptionFilter {
 }
 
 @Module({
-  imports: [VitthasModule.forRoot()],
+  imports: [VittasModule.forRoot()],
   controllers: [OrdersController],
   providers: [OrdersService, CatalogClient, PaymentsClient],
 })

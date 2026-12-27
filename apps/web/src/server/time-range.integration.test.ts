@@ -1,15 +1,15 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import type { BreakdownMeasure, Dimension, FixedRange, Range } from '@vitthas/contracts'
-import type { Span } from '@vitthas/core'
-import { createLogger } from '@vitthas/runtime'
+import type { BreakdownMeasure, Dimension, FixedRange, Range } from '@vittas/contracts'
+import type { Span } from '@vittas/core'
+import { createLogger } from '@vittas/runtime'
 import {
   createTestDatabases,
   createTestProject,
   requestSpan,
   storeTraces,
   TEST_SECRET,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { type App, createApp } from './app'
 import { createAuth } from './auth'
 import { createIngestEndpoint } from './context'

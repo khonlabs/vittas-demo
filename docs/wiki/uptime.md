@@ -1,6 +1,6 @@
 # Uptime
 
-Vitthas calls the addresses of a project on a schedule and keeps whether each one answered and how long that took. Everything else in Vitthas comes from the app, which says nothing once it is down.
+Vittas calls the addresses of a project on a schedule and keeps whether each one answered and how long that took. Everything else in Vittas comes from the app, which says nothing once it is down.
 
 It is the basic version on purpose. It doesn't check from several places, read the content of a page or have a public status page.
 
@@ -13,12 +13,12 @@ It is the basic version on purpose. It doesn't check from several places, read t
 
 ## What it can't tell
 
-- The only place that calls is the server that runs Vitthas. When its own network fails, every address looks down
-- When Vitthas runs on the same server as the app, both go down together and nobody is told. Put Vitthas somewhere else, or have a service outside check that one server
+- The only place that calls is the server that runs Vittas. When its own network fails, every address looks down
+- When Vittas runs on the same server as the app, both go down together and nobody is told. Put Vittas somewhere else, or have a service outside check that one server
 
 ## Choosing an address
 
-- An address on the list of [health checks](decisions/0021-hide-health-checks-when-reading.md), such as `/health`, keeps the calls out of the numbers of the project. Calls to other addresses count as requests when their app sends traces. The `user-agent` of a call is `Vitthas uptime check`
+- An address on the list of [health checks](decisions/0021-hide-health-checks-when-reading.md), such as `/health`, keeps the calls out of the numbers of the project. Calls to other addresses count as requests when their app sends traces. The `user-agent` of a call is `Vittas uptime check`
 - In Docker, `localhost` is the worker itself. Use the public address, or `host.docker.internal` for an app on the same server
 
 ## Where the results are
@@ -33,5 +33,5 @@ A rule with the value `down` sends a message when an address goes down and anoth
 
 ## Security
 
-- Any owner or admin can check an address inside the internal network, as with webhooks. So Vitthas shows the status and the time, never what the address answered
+- Any owner or admin can check an address inside the internal network, as with webhooks. So Vittas shows the status and the time, never what the address answered
 - Everyone in the organization sees the address. One with a username and password is refused

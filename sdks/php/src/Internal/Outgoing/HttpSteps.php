@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Outgoing;
+namespace Vittas\Laravel\Internal\Outgoing;
 
 use Closure;
 use GuzzleHttp\Promise\Create;
@@ -12,13 +12,13 @@ use Illuminate\Http\Client\Factory;
 use Psr\Http\Message\RequestInterface;
 use Psr\Http\Message\ResponseInterface;
 use Throwable;
-use Vitthas\Laravel\Internal\Clean\Address;
-use Vitthas\Laravel\Internal\Core\Kind;
-use Vitthas\Laravel\Internal\Core\Layer;
-use Vitthas\Laravel\Internal\Core\Names;
-use Vitthas\Laravel\Internal\Core\Parentage;
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Core\Step;
+use Vittas\Laravel\Internal\Clean\Address;
+use Vittas\Laravel\Internal\Core\Kind;
+use Vittas\Laravel\Internal\Core\Layer;
+use Vittas\Laravel\Internal\Core\Names;
+use Vittas\Laravel\Internal\Core\Parentage;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Step;
 
 /** Requests that the app sends to other services, which can continue the trace. */
 final class HttpSteps

@@ -1,5 +1,5 @@
-import { type ClickHouse, compiled, param } from '@vitthas/clickhouse'
-import type { TraceMetrics } from '@vitthas/contracts'
+import { type ClickHouse, compiled, param } from '@vittas/clickhouse'
+import type { TraceMetrics } from '@vittas/contracts'
 
 /** Apps send their metrics once or twice a minute, so a reading that covers the request is never further away */
 const NEARBY_MS = 2 * 60_000

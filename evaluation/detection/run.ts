@@ -13,9 +13,9 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { schema } from '@vitthas/postgres'
-import { API_KEY_HEADER } from '@vitthas/semantics'
-import { createTestDatabases, createTestProject, startIngest } from '@vitthas/testing'
+import { schema } from '@vittas/postgres'
+import { API_KEY_HEADER } from '@vittas/semantics'
+import { createTestDatabases, createTestProject, startIngest } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import { startShopDatabase } from '../incidents/database'
 import { type Incident, INCIDENTS } from '../incidents/incidents'
@@ -44,7 +44,7 @@ const worker = Bun.spawn(['bun', join(import.meta.dir, '../../apps/worker/src/ma
   stdout: 'ignore',
 })
 const recorder = startRecorder(ingest.endpoint)
-const work = await mkdtemp(join(tmpdir(), 'vitthas-detection-'))
+const work = await mkdtemp(join(tmpdir(), 'vittas-detection-'))
 await installShop(work)
 const database = await startShopDatabase(join(import.meta.dir, '../shop/database.sql'))
 

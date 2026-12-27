@@ -38,7 +38,7 @@ What a change reaches decides where its setting lives. An area never shows the s
 | Project | `/`, `/settings` | Every page about the data of a project. Its settings are Connect, API keys and General, only for admins, and Usage | Settings in the menu |
 | Organization | `/projects`, `/organization` | All projects. Its settings are General, Members, Notifications, Usage and AI | The logo, or Organization settings in the project menu |
 | You | `/account` | Profile, your own alert emails, and AI assistants, the same in every organization | The account menu |
-| Server | `/server` | Email, Storage, and [Export and import](export-and-import.md), only for the person who installed Vitthas | The account menu |
+| Server | `/server` | Email, Storage, and [Export and import](export-and-import.md), only for the person who installed Vittas | The account menu |
 
 - The route above the pages of an area says which one it is with `staticData: { area }`, and `useArea()` reads it. `lib/settings-sections.ts` lists the settings of each area
 - The header names the place: the organization and project, only the organization, "My account" or "Server settings". The same menu leads back to a project from everywhere
@@ -124,7 +124,7 @@ Everyone picks how much they want to see with the switch in the top row, or in t
 
 ## Look
 
-The app around the data is black, white and gray, and the data has color. The page, the menus and the buttons stay quiet. The charts, the services and the projects don't, so Vitthas is pleasant to look at when everything is fine, and what broke still stands out. Dark is the default. Light and the system setting are in the account menu. The shades, the link color and the spacing follow what makes the text-heavy pages of PlanetScale easy to read, see [What we took from other products](#what-we-took-from-other-products).
+The app around the data is black, white and gray, and the data has color. The page, the menus and the buttons stay quiet. The charts, the services and the projects don't, so Vittas is pleasant to look at when everything is fine, and what broke still stands out. Dark is the default. Light and the system setting are in the account menu. The shades, the link color and the spacing follow what makes the text-heavy pages of PlanetScale easy to read, see [What we took from other products](#what-we-took-from-other-products).
 
 - Every color is a token in `apps/web/src/styles.css`, for both themes. Pages and charts only use the names, so a new look is a change in one file
 - A hue is for data, a status, a link (`--link`) or the focus, and each has one job, see [Color](#color). Buttons, tabs and the mark of the open page stay black, white and gray
@@ -233,7 +233,7 @@ A metric with one line draws it in `--line-1`, the blue of every amount. With se
 
 `apps/web/src/icons` has every icon, drawn by us. Import them from `~/icons`. We don't use an icon package, because its icons can't say what a guard or a repeated query is, and their round ends don't fit the square look.
 
-- `product.ts` has the things Vitthas shows and `interface.ts` the signs and actions. Each icon is named after what it means, not what it looks like, and one thing has the same icon on every page
+- `product.ts` has the things Vittas shows and `interface.ts` the signs and actions. Each icon is named after what it means, not what it looks like, and one thing has the same icon on every page
 - A new icon is one `draw({ line, solid, tone })` on a grid of 16 by 16. `solid` has the main shapes, `line` strokes of 1.5 px and `tone` paler shapes behind them, which fill up when the link or button around them is pointed at or selected. Use edges on whole numbers, straight lines and square ends, and look at it at 16 px in both themes
 - An icon has the color of the text around it, is 16 px unless a class says otherwise and is hidden from screen readers. A button with only an icon needs an `aria-label`
 - An icon helps to find a thing again, so put it next to the name of the thing: in menus, on facts (`Fact`), on issues (`KindIcon`) and on layers (`LayerIcon`).
@@ -290,7 +290,7 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | failed request, failure rate | error request, error rate |
 | limit (of an alert rule, or for a month) | threshold, quota |
 | up, down (of an address) | online, offline, healthy |
-| address (that Vitthas checks) | URL, endpoint, monitor |
+| address (that Vittas checks) | URL, endpoint, monitor |
 | firing, back to normal | triggered, recovered |
 | template (of an alert rule) | preset, default rule |
 | destination (where messages go), everyone (each member by email) | channel, target, contact point, recipient |
@@ -300,7 +300,7 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | log (one line), logs | log entry, record, event |
 | processor use | CPU utilization |
 | process (one running copy of a service) | instance, pod, replica |
-| AI assistant (Claude, ChatGPT and others that connect to Vitthas) | client, agent, connector, app |
+| AI assistant (Claude, ChatGPT and others that connect to Vittas) | client, agent, connector, app |
 | Connect (the page that connects an app) | Connection, Integration |
 | My account, Organization settings, Server settings | Preferences, Workspace, Instance settings |
 | public link | share link, shareable URL, guest access |

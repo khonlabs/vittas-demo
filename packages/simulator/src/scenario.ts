@@ -1,5 +1,5 @@
-import type { IssueKind } from '@vitthas/contracts'
-import type { KnownFramework, Layer, LogLevel } from '@vitthas/semantics'
+import type { IssueKind } from '@vittas/contracts'
+import type { KnownFramework, Layer, LogLevel } from '@vittas/semantics'
 import type { Rng } from './random'
 
 export type Frame = { fn: string; file: string; line: number }

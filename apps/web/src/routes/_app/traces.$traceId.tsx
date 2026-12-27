@@ -17,9 +17,7 @@ export const Route = createFileRoute('/_app/traces/$traceId')({
     return trace
   },
   head: ({ loaderData }) => ({
-    meta: [
-      { title: loaderData ? `${loaderData.trace.method} ${loaderData.trace.path} | Vitthas` : 'Vitthas' },
-    ],
+    meta: [{ title: loaderData ? `${loaderData.trace.method} ${loaderData.trace.path} | Vittas` : 'Vittas' }],
   }),
   // Selection and zoom state belong to one trace
   remountDeps: ({ params }) => params,

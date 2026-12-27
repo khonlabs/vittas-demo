@@ -4,7 +4,7 @@ import {
   ExplanationStatusSchema,
   IssueKindSchema,
   IssueStatusSchema,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { sql } from 'drizzle-orm'
 import {
   index,

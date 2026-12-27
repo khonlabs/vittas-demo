@@ -3,7 +3,7 @@ import { z } from 'zod'
 /** How often an address can be checked, in minutes */
 export const UPTIME_INTERVALS = [1, 5, 15] as const
 
-/** An address that Vitthas calls on its own, to see whether it answers */
+/** An address that Vittas calls on its own, to see whether it answers */
 export const UptimeCheckInputSchema = z.object({
   url: z
     .string()

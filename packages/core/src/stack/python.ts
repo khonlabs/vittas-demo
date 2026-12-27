@@ -1,4 +1,4 @@
-import type { StackFrame } from '@vitthas/contracts'
+import type { StackFrame } from '@vittas/contracts'
 
 /** `File "/srv/shop/orders/service.py", line 41, in OrderService.create`. In a group of exceptions, `|` comes before it. */
 const FRAME = /^[\s|+]*File "(?<file>[^"]+)", line (?<line>\d+), in (?<name>.+)$/

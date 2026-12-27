@@ -11,7 +11,7 @@ import { startAiServer } from '../../packages/testing/src/ai-server'
  */
 
 /** Users have this one file and nothing else from the repository, so the test starts it in an empty folder */
-const INSTALLATION = await mkdtemp(join(tmpdir(), 'vitthas-e2e-'))
+const INSTALLATION = await mkdtemp(join(tmpdir(), 'vittas-e2e-'))
 await cp(join(import.meta.dir, '../../docker-compose.yml'), join(INSTALLATION, 'docker-compose.yml'))
 
 const WEB = 'http://localhost:3910'
@@ -21,7 +21,7 @@ const ORGANIZATION = 'Team'
 const FRIEND = { name: 'Mali', email: 'mali@example.com', password: 'another-horse-battery' }
 
 const compose = async (...args: string[]) => {
-  const run = Bun.spawn(['docker', 'compose', '--project-name', 'vitthas-e2e', ...args], {
+  const run = Bun.spawn(['docker', 'compose', '--project-name', 'vittas-e2e', ...args], {
     cwd: INSTALLATION,
     env: { ...process.env, WEB_PORT: new URL(WEB).port, INGEST_PORT: new URL(INGEST).port },
     stdout: 'pipe',
@@ -156,9 +156,9 @@ const codeBlock = (title: string) => page.getByRole('figure', { name: title })
 const codeOf = (title: string) => codeBlock(title).locator('pre').innerText()
 const hasCode = async (title: string) => (await codeBlock(title).count()) > 0
 
-/** Follows the connect page with an app that doesn't know Vitthas. It only uses the text on the page, so a wrong instruction fails the test. */
+/** Follows the connect page with an app that doesn't know Vittas. It only uses the text on the page, so a wrong instruction fails the test. */
 async function followGuide({ name, port, choice, edits, merge, build, launch }: UserApp) {
-  const directory = await mkdtemp(join(tmpdir(), `vitthas-e2e-${name}-`))
+  const directory = await mkdtemp(join(tmpdir(), `vittas-e2e-${name}-`))
   await cp(join(import.meta.dir, 'apps', name), directory, { recursive: true })
   await page.getByRole('button', { name: choice, exact: true }).click()
   const env = await codeOf('.env')
@@ -238,7 +238,7 @@ afterAll(async () => {
 
 test('the first person sets up an account and an organization on one page, then creates a project', async () => {
   await page.goto(WEB)
-  await page.getByRole('heading', { name: 'Welcome to Vitthas' }).waitFor()
+  await page.getByRole('heading', { name: 'Welcome to Vittas' }).waitFor()
   await page.waitForLoadState('networkidle')
   await page.getByLabel('Name', { exact: true }).fill(OWNER.name)
   await page.getByLabel('Email').fill(OWNER.email)
@@ -253,7 +253,7 @@ test('the first person sets up an account and an organization on one page, then 
 })
 
 test('an Elysia app that follows the page sends a trace, the page leads to it, and Advanced shows its layers', async () => {
-  apiKey = /x-vitthas-key=(\S+)/.exec(await codeOf('.env'))![1]!
+  apiKey = /x-vittas-key=(\S+)/.exec(await codeOf('.env'))![1]!
   await followGuide(ELYSIA)
   expect((await callWhenReady(ELYSIA, '/orders/1')).status).toBe(200)
 
@@ -367,7 +367,7 @@ test('a project without an API key leads to creating one, and the steps then hav
   const secret = await page.getByRole('status').getByRole('code').innerText()
   await page.getByRole('link', { name: 'Connect an app' }).click()
   await page.getByRole('heading', { name: 'Connect an app' }).waitFor()
-  expect(await codeOf('.env')).toContain(`x-vitthas-key=${secret}`)
+  expect(await codeOf('.env')).toContain(`x-vittas-key=${secret}`)
 
   await page.goto(`${WEB}/settings/project?project=payments`)
   await page.waitForLoadState('networkidle')
@@ -483,7 +483,7 @@ test('an AI assistant can read the projects after the friend signs in and allows
   const pkce = { code_challenge, code_challenge_method: 'S256', response_type: 'code' }
   await friend.goto(`${metadata.authorization_endpoint}?${new URLSearchParams({ ...request, ...pkce })}`)
   await friend.waitForLoadState('networkidle')
-  await friend.getByRole('heading', { name: 'Allow Test assistant to read Vitthas?' }).waitFor()
+  await friend.getByRole('heading', { name: 'Allow Test assistant to read Vittas?' }).waitFor()
   await friend.getByRole('button', { name: 'Allow', exact: true }).click()
   await friend.waitForURL(`${redirect_uri}*`)
   const code = new URL(friend.url()).searchParams.get('code')!
@@ -609,14 +609,14 @@ test('everything can be exported, and comes back in a new installation, also for
   const downloading = page.waitForEvent('download')
   await page.getByRole('button', { name: 'Export', exact: true }).click()
   const download = await downloading
-  await page.getByText('Vitthas has sent the whole file').waitFor()
+  await page.getByText('Vittas has sent the whole file').waitFor()
   const file = join(INSTALLATION, download.suggestedFilename())
   await download.saveAs(file)
 
   await compose('down', '--volumes')
   await start()
   await page.goto(WEB)
-  await page.getByRole('heading', { name: 'Welcome to Vitthas' }).waitFor()
+  await page.getByRole('heading', { name: 'Welcome to Vittas' }).waitFor()
   await page.waitForLoadState('networkidle')
   await page.getByRole('link', { name: 'Import an export' }).click()
   await page.getByLabel('File', { exact: true }).setInputFiles(file)

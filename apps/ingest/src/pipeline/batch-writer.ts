@@ -1,6 +1,6 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { type ClickHouse, isInvalidData, type TelemetryRows } from '@vitthas/clickhouse'
-import type { Logger } from '@vitthas/runtime'
+import { type ClickHouse, isInvalidData, type TelemetryRows } from '@vittas/clickhouse'
+import type { Logger } from '@vittas/runtime'
 import { approximateBytes } from './byte-size'
 
 /** Some of the tables. A trace fills three of them, and logs and metrics one each. */

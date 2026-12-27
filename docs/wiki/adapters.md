@@ -38,25 +38,25 @@ The names each framework uses are in `NATIVE` in `packages/semantics/src/framewo
 ## Usage
 
 ```ts
-// @vitthas/elysia, before the first route
-new Elysia().use(vitthas())
+// @vittas/elysia, before the first route
+new Elysia().use(vittas())
 
-// @vitthas/nestjs, in the root module
-@Module({ imports: [VitthasModule.forRoot()] })
+// @vittas/nestjs, in the root module
+@Module({ imports: [VittasModule.forRoot()] })
 
-// @vitthas/hono, @vitthas/express, @vitthas/fastify and @vitthas/koa, where the app is made
-const app = vitthas(new Hono())
+// @vittas/hono, @vittas/express, @vittas/fastify and @vittas/koa, where the app is made
+const app = vittas(new Hono())
 ```
 
 ```go
 r := gin.Default()
-vitthasgin.Use(r)            // before the first route
-r := vitthaschi.NewRouter()  // in place of the function of the framework, as with Echo and Fiber
+vittasgin.Use(r)            // before the first route
+r := vittaschi.NewRouter()  // in place of the function of the framework, as with Echo and Fiber
 ```
 
 ```python
-app = vitthas(FastAPI())                 # from vitthas.fastapi
-INSTALLED_APPS = ["vitthas.django", ...]  # in the settings of Django
+app = vittas(FastAPI())                 # from vittas.fastapi
+INSTALLED_APPS = ["vittas.django", ...]  # in the settings of Django
 ```
 
 Spring Boot and Laravel need nothing in the code, because the starter and the package set themselves up.
@@ -126,7 +126,7 @@ An error that no code catches ends the process, and what was waiting to be sent 
 
 - The error gets a span of its own with `fw.uncaught`, under the step that threw it or the request that started the work. The receiver counts it once, and never as a request or job
 - While the process exits with a code other than 0, `send-now.ts` sends the last 512 spans and 512 logs that are not on their way yet. That also covers an app that gives up with `process.exit(1)`. It takes about 70 ms on Node.js and 15 ms on Bun, and never more than the 2 seconds of a normal exit. The reasons are in [ADR 0033](decisions/0033-send-while-the-process-ends.md)
-- NestJS catches what goes wrong while the app starts and ends the process itself, so `startup.ts` in `packages/sdk-nestjs` listens there. A module that fails while it is loaded is only seen when `VitthasModule.forRoot()` comes before it in `imports`
+- NestJS catches what goes wrong while the app starts and ends the process itself, so `startup.ts` in `packages/sdk-nestjs` listens there. A module that fails while it is loaded is only seen when `VittasModule.forRoot()` comes before it in `imports`
 - A request that was still running is not sent, because it never ended. Its error shows as outside a request
 - Nothing is sent when the process is killed, such as by the system when memory runs out
 
@@ -186,11 +186,11 @@ A router of Express is a list of layers, and each layer has one function. The ad
 - Middleware is two steps, before and after `next()`, as in Hono
 - Koa makes the answer from `ctx.body` after all functions are done. For a large object this blocks the process, so it has a step of its own when it takes long
 - Every router keeps what `routerOf` in `koa.ts` reads. `@koa/router` and `koa-router` both do
-- Functions that `koa-compose` joined are one step, because it does not say which ones they are. An app that `koa-mount` adds needs its own `vitthas()`
+- Functions that `koa-compose` joined are one step, because it does not say which ones they are. An app that `koa-mount` adds needs its own `vittas()`
 
 ### Fastify
 
-- Fastify does not show which hooks and routes were added before, so `vitthas()` comes right after `fastify()`. Plugins inherit the methods that the adapter replaced, whatever their encapsulation
+- Fastify does not show which hooks and routes were added before, so `vittas()` comes right after `fastify()`. Plugins inherit the methods that the adapter replaced, whatever their encapsulation
 - Reading the body, checking schemas and making the answer are done by Fastify itself, so their time is what lies between two functions of the app, as in Elysia
 - A rejected request says which part was wrong, because Fastify leaves it on the error
 

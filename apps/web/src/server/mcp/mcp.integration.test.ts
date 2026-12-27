@@ -9,9 +9,9 @@ import {
   StreamableHTTPClientTransport,
   UnauthorizedError,
 } from '@modelcontextprotocol/client'
-import type { AssistantRequest, Assistants } from '@vitthas/contracts'
-import { createOrganization, createProject, createSettings, schema } from '@vitthas/postgres'
-import { createLogger, createSealer } from '@vitthas/runtime'
+import type { AssistantRequest, Assistants } from '@vittas/contracts'
+import { createOrganization, createProject, createSettings, schema } from '@vittas/postgres'
+import { createLogger, createSealer } from '@vittas/runtime'
 import {
   createTestDatabases,
   createTestProject,
@@ -23,7 +23,7 @@ import {
   storeMetrics,
   storeTrace,
   TEST_SECRET,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import { createApp } from '../app'
 import { createAuth } from '../auth'
@@ -62,7 +62,7 @@ let db: Awaited<ReturnType<typeof createTestDatabases>>
 let web: ReturnType<typeof Bun.serve>
 let mcpUrl: string
 
-/** Vitthas as a whole, on a real port. The addresses in OAuth have to be the ones that the client really reaches. */
+/** Vittas as a whole, on a real port. The addresses in OAuth have to be the ones that the client really reaches. */
 async function start(secret: string, port = 0) {
   let answer = (_: Request): Promise<Response> | Response => new Response(null, { status: 503 })
   const server = Bun.serve({ port, fetch: (request) => answer(request) })
@@ -108,7 +108,7 @@ function person() {
     return response
   }
   const get = (url: string) => send('GET', url)
-  /** Follows redirects inside of Vitthas until a page opens. */
+  /** Follows redirects inside of Vittas until a page opens. */
   const open = async (url: string | URL): Promise<URL> => {
     const response = await get(String(url))
     const location = new URL(response.headers.get('location') ?? '', url)

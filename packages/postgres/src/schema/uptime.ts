@@ -1,4 +1,4 @@
-import type { UptimeCheckInput } from '@vitthas/contracts'
+import type { UptimeCheckInput } from '@vittas/contracts'
 import {
   boolean,
   doublePrecision,

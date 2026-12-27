@@ -9,7 +9,7 @@
  * After changing `prompt.ts`, delete the files in `answers` before asking again.
  */
 import { parseArgs } from 'node:util'
-import { AiProviderSchema } from '@vitthas/contracts'
+import { AiProviderSchema } from '@vittas/contracts'
 import { recordAnswers } from './ask'
 import { ISSUES, type Recording, recordings } from './corpus'
 import { answeredIn, caughtBy, CHECKS, fabricate, FABRICATIONS } from './score'

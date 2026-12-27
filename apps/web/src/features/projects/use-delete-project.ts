@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import type { Project } from '@vitthas/contracts'
+import type { Project } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { api } from '~/lib/api'
 

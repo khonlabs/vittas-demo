@@ -1,5 +1,5 @@
-import { inferFramework, inferLayer, type RawException, type Span, type SpanKind } from '@vitthas/core'
-import { FW } from '@vitthas/semantics'
+import { inferFramework, inferLayer, type RawException, type Span, type SpanKind } from '@vittas/core'
+import { FW } from '@vittas/semantics'
 import {
   type Attributes,
   jsonAttributes,

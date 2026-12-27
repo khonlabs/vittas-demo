@@ -1,5 +1,5 @@
 {
-  "name": "@vitthas/testing",
+  "name": "@vittas/testing",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -8,11 +8,11 @@
     "./traced-app": "./src/traced-app.ts"
   },
   "dependencies": {
-    "@vitthas/clickhouse": "workspace:*",
-    "@vitthas/core": "workspace:*",
-    "@vitthas/postgres": "workspace:*",
-    "@vitthas/runtime": "workspace:*",
-    "@vitthas/semantics": "workspace:*",
+    "@vittas/clickhouse": "workspace:*",
+    "@vittas/core": "workspace:*",
+    "@vittas/postgres": "workspace:*",
+    "@vittas/runtime": "workspace:*",
+    "@vittas/semantics": "workspace:*",
     "drizzle-orm": "catalog:"
   },
   "devDependencies": {

@@ -1,5 +1,5 @@
 import { createFileRoute, redirect } from '@tanstack/react-router'
-import { isAtLeast } from '@vitthas/contracts'
+import { isAtLeast } from '@vittas/contracts'
 import { z } from 'zod'
 import { NewProjectPage } from '~/features/onboarding/new-project-page'
 import { queries } from '~/lib/queries'
@@ -21,6 +21,6 @@ export const Route = createFileRoute('/_focus/projects/new')({
     if (!isAtLeast(chosen.role, 'admin'))
       throw redirect({ to: '/projects', search: { organization: chosen.id }, replace: true })
   },
-  head: () => ({ meta: [{ title: 'Create project | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Create project | Vittas' }] }),
   component: NewProjectPage,
 })

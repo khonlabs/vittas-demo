@@ -160,7 +160,7 @@ class WebTest {
         .isEqualTo("java.lang.RuntimeException");
     assertThat(controller.exceptions().get(0).get("exception.stacktrace"))
         .startsWith("java.lang.RuntimeException: No paper\n\tat shop.OrderController.get(")
-        .doesNotContain("vitthas.internal")
+        .doesNotContain("vittas.internal")
         .doesNotContain("java.lang.reflect");
     assertThat(trace.entry().hasFailed()).isTrue();
     assertThat(trace.entry().get("http.response.status_code")).isEqualTo("500");

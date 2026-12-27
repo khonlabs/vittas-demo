@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { type AssembledTrace, assembleTrace, dayOf, type Span } from '@vitthas/core'
+import { type AssembledTrace, assembleTrace, dayOf, type Span } from '@vittas/core'
 import { connectClickHouse, isInvalidData } from './client'
 import { selectErrorGroups } from './error-groups'
 import { migrateClickHouse } from './migrate'
@@ -10,7 +10,7 @@ import { storedBytes, storedRecords, usageByDay } from './usage'
 
 /* Needs the databases from `bun run infra`. Uses its own database, so your development data is not touched. */
 
-const OPTIONS = { url: 'http://localhost:8123', username: 'vitthas', password: 'vitthas' }
+const OPTIONS = { url: 'http://localhost:8123', username: 'vittas', password: 'vittas' }
 const DATABASE = `test_${crypto.randomUUID().replaceAll('-', '')}`
 const PROJECT = '0197b1a0-0000-7000-8000-000000000001'
 const MIGRATIONS = join(import.meta.dir, '../migrations')
@@ -233,7 +233,7 @@ describe('usage', () => {
   afterEach(() => removeTelemetry(db, [OTHER]))
 
   test('counts every request, job, error and span on the day it arrives, for the route it belongs to', async () => {
-    // Happened days ago, such as data that waited in the app while Vitthas was down
+    // Happened days ago, such as data that waited in the app while Vittas was down
     await store({ startMs: Date.now() - 5 * 86_400_000 }).write()
     const job = { service: 'mailer', kind: 'consumer', layer: 'job', name: 'send' } as const
     await store({ ...job, exceptions: [], attributes: {} }).write()

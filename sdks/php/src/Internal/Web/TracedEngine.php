@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Web;
+namespace Vittas\Laravel\Internal\Web;
 
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\View\Engine;
 use Illuminate\View\Engines\CompilerEngine;
 use Illuminate\View\Engines\EngineResolver;
 use Throwable;
-use Vitthas\Laravel\Internal\Core\Code;
-use Vitthas\Laravel\Internal\Core\Layer;
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Core\Step;
+use Vittas\Laravel\Internal\Core\Code;
+use Vittas\Laravel\Internal\Core\Layer;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Step;
 
 /**
  * Measures each Blade view around the engine that renders it, which is the one of Laravel or of Livewire.

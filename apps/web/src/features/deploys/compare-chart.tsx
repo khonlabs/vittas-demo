@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { RouteCompare } from '@vitthas/contracts'
+import type { RouteCompare } from '@vittas/contracts'
 import { cn } from 'cn'
 import { RouteName } from '~/components/badges'
 import { List } from '~/components/page'

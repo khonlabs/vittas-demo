@@ -1,7 +1,7 @@
 import { Readable } from 'node:stream'
 import { bodyParser } from '@koa/bodyparser'
 import Router from '@koa/router'
-import { traceService, vitthas } from '@vitthas/koa'
+import { traceService, vittas } from '@vittas/koa'
 import type Koa from 'koa'
 import type { Context, Next } from 'koa'
 import mount from 'koa-mount'
@@ -51,7 +51,7 @@ const validate = (schema: z.ZodType) =>
     return next()
   }
 
-const app = vitthas(new Application())
+const app = vittas(new Application())
 app.silent = true
 
 app.use(async function toJson(ctx, next) {
@@ -147,7 +147,7 @@ comments.get('/comments/:comment', (ctx) => {
 router.use('/posts/:post', comments.routes())
 
 /** An app of its own, which is hidden behind one function */
-const reports = vitthas(new Application())
+const reports = vittas(new Application())
 reports.use(async function getReport(ctx) {
   await wait(2)
   ctx.body = `report ${ctx.path}`

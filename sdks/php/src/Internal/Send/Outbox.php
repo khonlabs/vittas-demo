@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Send;
+namespace Vittas\Laravel\Internal\Send;
 
 use Closure;
-use Vitthas\Laravel\Internal\Core\Step;
+use Vittas\Laravel\Internal\Core\Step;
 
 /** What was measured and not sent yet. */
 final class Outbox

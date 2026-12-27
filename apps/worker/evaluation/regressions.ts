@@ -4,12 +4,12 @@
  *
  *   bun run eval:regressions
  */
-import { compareDeploy, type CountedProject, sampleRoutes, sidesOf } from '@vitthas/clickhouse'
-import type { Deploy } from '@vitthas/contracts'
-import { COMPARE_MS, type CompareWindow, routeLabel, type Sample } from '@vitthas/core'
-import { listDeployments } from '@vitthas/postgres'
-import { type Scenario, SCENARIOS, simulate } from '@vitthas/simulator'
-import { createTestDatabases, createTestProject, startIngest } from '@vitthas/testing'
+import { compareDeploy, type CountedProject, sampleRoutes, sidesOf } from '@vittas/clickhouse'
+import type { Deploy } from '@vittas/contracts'
+import { COMPARE_MS, type CompareWindow, routeLabel, type Sample } from '@vittas/core'
+import { listDeployments } from '@vittas/postgres'
+import { type Scenario, SCENARIOS, simulate } from '@vittas/simulator'
+import { createTestDatabases, createTestProject, startIngest } from '@vittas/testing'
 import { findIssues } from '../src/jobs/detect-issues'
 
 const DAYS = 10
@@ -90,7 +90,7 @@ const threshold = (rule: Rule) => async (project: CountedProject) => {
   return (await Promise.all(deploys.map((deploy) => thresholdClaims(project, deploy, rule)))).flat()
 }
 
-async function vitthas(project: CountedProject) {
+async function vittas(project: CountedProject) {
   const findings = await findIssues(db, project, NOW)
   return findings.flatMap(({ kind, suspect, evidence }): Claim[] => {
     const metric = evidence.find((item) => item.type === 'metric')
@@ -104,7 +104,7 @@ const METHODS = {
   'Limit, by time only': threshold({ minimum: 1, byVersion: false }),
   'Limit, by time only, at least 20 requests': threshold({ minimum: 20, byVersion: false }),
   'Limit, by the version that ran, at least 20 requests': threshold({ minimum: 20, byVersion: true }),
-  '**Vitthas**': vitthas,
+  '**Vittas**': vittas,
 }
 
 const keyOf = ({ kind, service, version, route }: Claim) => [kind, service, version, route].join(' ')

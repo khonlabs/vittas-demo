@@ -1,6 +1,6 @@
-import { type ClickHouse, instant } from '@vitthas/clickhouse'
-import type { Deploy } from '@vitthas/contracts'
-import { judgeErrors, type Share } from '@vitthas/core'
+import { type ClickHouse, instant } from '@vittas/clickhouse'
+import type { Deploy } from '@vittas/contracts'
+import { judgeErrors, type Share } from '@vittas/core'
 
 const DAY = 24 * 60 * 60_000
 

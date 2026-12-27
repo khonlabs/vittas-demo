@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Metrics;
+namespace Vittas\Laravel\Internal\Metrics;
 
-use Vitthas\Laravel\Internal\Core\Entry;
-use Vitthas\Laravel\Internal\Send\Shared;
+use Vittas\Laravel\Internal\Core\Entry;
+use Vittas\Laravel\Internal\Send\Shared;
 
 /**
  * What a slow request cannot tell about itself, because PHP as a whole is short of something.

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests;
+namespace Vittas\Laravel\Tests;
 
 final class ErrorTest extends AppTestCase
 {
@@ -24,7 +24,7 @@ final class ErrorTest extends AppTestCase
         self::assertStringEndsWith(' in app/Services/OrderService.php:28', $lines[0]);
         self::assertSame('Stack trace:', $lines[1]);
         self::assertSame('#0 app/Http/Controllers/OrderController.php(28): App\Services\OrderService->charge()', $lines[2]);
-        self::assertStringNotContainsString('Vitthas\Laravel', implode("\n", $lines));
+        self::assertStringNotContainsString('Vittas\Laravel', implode("\n", $lines));
     }
 
     public function test_a_stack_has_only_the_middleware_and_not_what_laravel_puts_between_them(): void

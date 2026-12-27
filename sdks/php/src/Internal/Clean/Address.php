@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Clean;
+namespace Vittas\Laravel\Internal\Clean;
 
 /** What is left of a URL without its query, its user and the ids in its path. */
 final class Address

@@ -2,25 +2,25 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Work;
+namespace Vittas\Laravel\Internal\Work;
 
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Queue\Events\JobQueueing;
 use Illuminate\Queue\Queue;
-use Vitthas\Laravel\Internal\Core\Entry;
-use Vitthas\Laravel\Internal\Core\Kind;
-use Vitthas\Laravel\Internal\Core\Layer;
-use Vitthas\Laravel\Internal\Core\Names;
-use Vitthas\Laravel\Internal\Core\Parentage;
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Core\Step;
+use Vittas\Laravel\Internal\Core\Entry;
+use Vittas\Laravel\Internal\Core\Kind;
+use Vittas\Laravel\Internal\Core\Layer;
+use Vittas\Laravel\Internal\Core\Names;
+use Vittas\Laravel\Internal\Core\Parentage;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Step;
 
 /** Jobs that the app puts into a queue. Each one carries the trace with it. */
 final class QueueSteps
 {
     /** What the SDK adds to the payload of a job. */
-    public const KEY = 'vitthas';
+    public const KEY = 'vittas';
 
     /** These run the job in the same process, so it needs nothing to find its trace. */
     public const HERE = ['sync', 'deferred', 'background', 'null', 'failover'];

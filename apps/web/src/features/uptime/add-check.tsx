@@ -1,4 +1,4 @@
-import { UPTIME_INTERVALS, type UptimeCheckInput, UptimeCheckInputSchema } from '@vitthas/contracts'
+import { UPTIME_INTERVALS, type UptimeCheckInput, UptimeCheckInputSchema } from '@vittas/contracts'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { Segmented } from '~/components/segmented'
 import { useAddCheck } from './use-uptime-mutations'

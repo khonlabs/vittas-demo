@@ -1,5 +1,5 @@
-import { type Usage, UsageKindSchema, type UsedByKind } from '@vitthas/contracts'
-import { addUp } from '@vitthas/core/usage'
+import { type Usage, UsageKindSchema, type UsedByKind } from '@vittas/contracts'
+import { addUp } from '@vittas/core/usage'
 
 export const KINDS = UsageKindSchema.options
 

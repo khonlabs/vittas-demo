@@ -3,7 +3,7 @@ import { parseStack } from '../src/stack'
 import type { Occurrence } from './score'
 
 /** The method the system uses */
-export const vitthas = ({ app, type, message, stacktrace, route }: Occurrence) =>
+export const vittas = ({ app, type, message, stacktrace, route }: Occurrence) =>
   fingerprintOf(app, groupingOf({ type, message, stack: parseStack(stacktrace), route }))
 
 const appFrames = (stacktrace: string, count: number) =>
@@ -20,5 +20,5 @@ export const STRATEGIES: Record<string, (occurrence: Occurrence) => string> = {
   'Type and every app frame': ({ type, stacktrace }) =>
     [type, ...appFrames(stacktrace, Number.POSITIVE_INFINITY)].join('\n'),
   'Type and top app frame': ({ type, stacktrace }) => [type, ...appFrames(stacktrace, 1)].join('\n'),
-  Vitthas: vitthas,
+  Vittas: vittas,
 }

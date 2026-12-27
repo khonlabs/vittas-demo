@@ -2,7 +2,7 @@ import { type Context, trace } from '@opentelemetry/api'
 import type { Step } from './step'
 
 /** An app may load the SDK as both ESM and CommonJS, and a step of one copy can be inside a step of the other */
-const STEP = Symbol.for('vitthas.step')
+const STEP = Symbol.for('vittas.step')
 
 /** OpenTelemetry does not export the key of the current span, so ask which one it reads */
 let SPAN: symbol | undefined

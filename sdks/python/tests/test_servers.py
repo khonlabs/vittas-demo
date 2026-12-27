@@ -71,7 +71,7 @@ def test_every_request_arrives_when_the_server_stops_right_after_it(server: str,
         env={
             "PATH": os.environ["PATH"],
             "OTEL_EXPORTER_OTLP_ENDPOINT": collector.endpoint,
-            "OTEL_EXPORTER_OTLP_HEADERS": "x-vitthas-key=key",
+            "OTEL_EXPORTER_OTLP_HEADERS": "x-vittas-key=key",
         },
         stdout=subprocess.PIPE,
         stderr=subprocess.STDOUT,
@@ -85,4 +85,4 @@ def test_every_request_arrives_when_the_server_stops_right_after_it(server: str,
         process.send_signal(signal.SIGTERM)
         said, _ = process.communicate(timeout=15)
     assert len(collector.traces()) == 3, said
-    assert "[vitthas]" not in said
+    assert "[vittas]" not in said

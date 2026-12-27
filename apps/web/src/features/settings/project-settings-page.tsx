@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { type Project, RenameProjectInputSchema } from '@vitthas/contracts'
+import { type Project, RenameProjectInputSchema } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
 import { useAppForm, validateOnSubmit } from '~/components/form'

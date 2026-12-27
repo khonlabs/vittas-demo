@@ -1,4 +1,4 @@
-import type { Points } from '@vitthas/contracts'
+import type { Points } from '@vittas/contracts'
 import { useLayoutEffect, useRef } from 'react'
 import { useIsDark } from '~/hooks/use-is-dark'
 

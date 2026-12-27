@@ -1,13 +1,13 @@
-# @vitthas/nestjs
+# @vittas/nestjs
 
-Sends every step of a [NestJS](https://nestjs.com) 11 or 12 app to Vitthas: middleware, guards, interceptors, pipes, exception filters, controllers, providers, database queries and outgoing requests. Also sends its logs and metrics. Works with Express and Fastify, on Bun and on Node.js 22.15 or later.
+Sends every step of a [NestJS](https://nestjs.com) 11 or 12 app to Vittas: middleware, guards, interceptors, pipes, exception filters, controllers, providers, database queries and outgoing requests. Also sends its logs and metrics. Works with Express and Fastify, on Bun and on Node.js 22.15 or later.
 
 ```ts
 import { Module } from '@nestjs/common'
-import { VitthasModule } from '@vitthas/nestjs'
+import { VittasModule } from '@vittas/nestjs'
 
 @Module({
-  imports: [VitthasModule.forRoot()],
+  imports: [VittasModule.forRoot()],
 })
 export class AppModule {}
 ```
@@ -31,18 +31,18 @@ When `ValidationPipe` rejects a request, the pipe says which fields were wrong a
 
 ## Logs
 
-What your app writes with the logger of NestJS, `console` and [pino](https://getpino.io) 9.10 or later shows up in Vitthas, at the step of the request that wrote it. Your terminal looks the same as before.
+What your app writes with the logger of NestJS, `console` and [pino](https://getpino.io) 9.10 or later shows up in Vittas, at the step of the request that wrote it. Your terminal looks the same as before.
 
 Other loggers need their own OpenTelemetry transport, such as `@opentelemetry/winston-transport` for winston. It sends through this SDK, without an address or a key.
 
-To send no logs, use `VitthasModule.forRoot({ logs: false })` or set `OTEL_LOGS_EXPORTER=none`.
+To send no logs, use `VittasModule.forRoot({ logs: false })` or set `OTEL_LOGS_EXPORTER=none`.
 
 ## Metrics
 
 The memory, processor use and event loop delay of your app are sent every 30 seconds. Add your own numbers to them:
 
 ```ts
-import { counter, gauge, histogram } from '@vitthas/nestjs'
+import { counter, gauge, histogram } from '@vittas/nestjs'
 
 const ordersCreated = counter('orders.created', { description: 'Orders that were paid' })
 const emailDuration = histogram('email.duration', { unit: 'ms' })
@@ -54,11 +54,11 @@ emailDuration.record(84)
 
 What you send with a number, such as `plan`, splits it into one line for each value. Use only what has a few possible values, never the ID of a user or an order.
 
-To send no metrics, use `VitthasModule.forRoot({ metrics: false })` or set `OTEL_METRICS_EXPORTER=none`.
+To send no metrics, use `VittasModule.forRoot({ metrics: false })` or set `OTEL_METRICS_EXPORTER=none`.
 
 ## The version of your app
 
-Vitthas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself:
+Vittas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself:
 
 - On Coolify, Railway, Render and Heroku, and in an app that runs from a git checkout, the version is the commit
 - Anywhere else it is an ID made from the files of your app, such as `build a1b2c3d`. It changes with your JavaScript, TypeScript, `package.json` or lockfile. A deploy that only changes something else, such as `.env`, does not count as a new version
@@ -71,7 +71,7 @@ This works in a container or with `NODE_ENV=production`, so what you change on y
 
 ## When your app crashes
 
-An error that nothing catches is sent before the process ends, with the last logs and steps. Your app still ends the way it does without the SDK. So is an error that keeps the app from starting, as long as `VitthasModule.forRoot()` is the first of the `imports`.
+An error that nothing catches is sent before the process ends, with the last logs and steps. Your app still ends the way it does without the SDK. So is an error that keeps the app from starting, as long as `VittasModule.forRoot()` is the first of the `imports`.
 
 Errors also say on which machine they happened, on which version of Node.js or Bun, and how long the app had been running.
 

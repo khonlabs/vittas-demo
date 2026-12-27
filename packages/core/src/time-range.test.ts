@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { QuickRangeSchema } from '@vitthas/contracts'
+import { QuickRangeSchema } from '@vittas/contracts'
 import { pause, refreshMs, resume, windowOf } from './time-range'
 
 const MINUTE = 60_000

@@ -1,5 +1,5 @@
-import { API_KEY_HEADER } from '@vitthas/semantics'
-import { createGenerator, SCENARIO_NOW, SCENARIOS, toOtlpTraces } from '@vitthas/simulator'
+import { API_KEY_HEADER } from '@vittas/semantics'
+import { createGenerator, SCENARIO_NOW, SCENARIOS, toOtlpTraces } from '@vittas/simulator'
 
 const scenario = SCENARIOS[0]!
 /** A normal SDK batches spans and sends every 5 seconds, so services can arrive this far apart */

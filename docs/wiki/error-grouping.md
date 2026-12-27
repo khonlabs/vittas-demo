@@ -65,10 +65,10 @@ The method was tuned on the Express app only, then measured for the first time o
 | Exact stack trace | 88.6% | 20.2% | 32.9% |
 | Type and all app frames | 88.4% | 79.4% | 83.7% |
 | Type and the top app frame | 85.7% | 93.7% | 89.5% |
-| Vitthas before tuning | 92.7% | 66.4% | 77.4% |
-| **Vitthas** | **94.4%** | **87.7%** | **90.9%** |
+| Vittas before tuning | 92.7% | 66.4% | 77.4% |
+| **Vittas** | **94.4%** | **87.7%** | **90.9%** |
 
-This table is from Node.js. On Bun, the Vitthas method gets the same numbers in every column without any extra tuning. Including the app used for tuning, it gets 96.9%, 91.2% and 93.9% on both runtimes.
+This table is from Node.js. On Bun, the Vittas method gets the same numbers in every column without any extra tuning. Including the app used for tuning, it gets 96.9%, 91.2% and 93.9% on both runtimes.
 
 The numbers count pairs of errors. Precision is the share of pairs we grouped that really have the same cause. Recall is the share of pairs with the same cause that we grouped. `accuracy.test.ts` keeps the numbers from getting worse.
 

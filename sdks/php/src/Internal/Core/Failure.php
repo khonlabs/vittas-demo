@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Core;
+namespace Vittas\Laravel\Internal\Core;
 
 use Illuminate\Validation\ValidationException;
 use Throwable;
-use Vitthas\Laravel\Internal\Clean\Message;
+use Vittas\Laravel\Internal\Clean\Message;
 use WeakMap;
 
 /** What an exception is about, without the exception itself. */

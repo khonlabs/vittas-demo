@@ -28,7 +28,7 @@ describe('the address for sending data', () => {
 
 test('finds the API key in code or in the OpenTelemetry headers', () => {
   expect(apiKeyOf({ apiKey: 'k' }, {})).toBe('k')
-  expect(apiKeyOf({}, { OTEL_EXPORTER_OTLP_HEADERS: 'a=b, X-Vitthas-Key=vt_1' })).toBe('vt_1')
+  expect(apiKeyOf({}, { OTEL_EXPORTER_OTLP_HEADERS: 'a=b, X-Vittas-Key=vt_1' })).toBe('vt_1')
   expect(apiKeyOf({ apiKey: '' }, { OTEL_EXPORTER_OTLP_HEADERS: 'a=b' })).toBeUndefined()
 })
 

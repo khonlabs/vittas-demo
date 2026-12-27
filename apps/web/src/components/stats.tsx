@@ -1,4 +1,4 @@
-import type { Stats as RequestStats } from '@vitthas/contracts'
+import type { Stats as RequestStats } from '@vittas/contracts'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import { ArrowDownIcon, ArrowUpIcon } from '~/icons'

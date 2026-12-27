@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests\Unit;
+namespace Vittas\Laravel\Tests\Unit;
 
 use PHPUnit\Framework\Attributes\TestWith;
 use PHPUnit\Framework\TestCase;
-use Vitthas\Laravel\Internal\Metrics\FpmPool;
+use Vittas\Laravel\Internal\Metrics\FpmPool;
 
 final class FpmPoolTest extends TestCase
 {

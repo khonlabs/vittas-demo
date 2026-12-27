@@ -1,4 +1,4 @@
-from vitthas import trace
+from vittas import trace
 
 from .models import Order
 

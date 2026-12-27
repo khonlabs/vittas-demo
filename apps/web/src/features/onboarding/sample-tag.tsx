@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { type Project, SAMPLE_PROJECT } from '@vitthas/contracts'
+import { type Project, SAMPLE_PROJECT } from '@vittas/contracts'
 import { Ago } from '~/components/ago'
 import { ConfirmButton } from '~/components/confirm-button'
 import { Button, buttonVariants } from '~/components/ui/button'

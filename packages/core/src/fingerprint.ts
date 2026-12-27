@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import type { Grouping, StackFrame } from '@vitthas/contracts'
+import type { Grouping, StackFrame } from '@vittas/contracts'
 import { normalizeMessage } from './message'
 
 export const shortHash = (parts: string[]) =>

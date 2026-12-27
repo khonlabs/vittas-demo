@@ -2,20 +2,20 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Web;
+namespace Vittas\Laravel\Internal\Web;
 
 use Illuminate\Routing\Middleware\SubstituteBindings;
-use Vitthas\Laravel\Internal\Core\Code;
-use Vitthas\Laravel\Internal\Core\Layer;
-use Vitthas\Laravel\Internal\Core\Names;
-use Vitthas\Laravel\Internal\Core\Step;
-use Vitthas\Laravel\Internal\Send\Settings;
+use Vittas\Laravel\Internal\Core\Code;
+use Vittas\Laravel\Internal\Core\Layer;
+use Vittas\Laravel\Internal\Core\Names;
+use Vittas\Laravel\Internal\Core\Step;
+use Vittas\Laravel\Internal\Send\Settings;
 
 /**
  * Describes the middleware that a request passes through.
  *
  * Laravel uses the same kind of class for everything, and does not say which one checks permissions,
- * so the name decides. A wrong guess can be corrected with `layers` in `config/vitthas.php`.
+ * so the name decides. A wrong guess can be corrected with `layers` in `config/vittas.php`.
  */
 final class MiddlewareNames
 {

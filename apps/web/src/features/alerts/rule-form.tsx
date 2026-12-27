@@ -8,8 +8,8 @@ import {
   type AlertMetric,
   AlertMetricSchema,
   type AlertRule,
-} from '@vitthas/contracts'
-import { ALERT_METRIC_LABELS } from '@vitthas/core/alert'
+} from '@vittas/contracts'
+import { ALERT_METRIC_LABELS } from '@vittas/core/alert'
 import { useId } from 'react'
 import { defaultDestinations, DestinationPicker } from '~/components/destination-picker'
 import { Choice, useAppForm, validateOnSubmit } from '~/components/form'

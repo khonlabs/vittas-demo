@@ -1,4 +1,4 @@
-import type { AiConnection } from '@vitthas/contracts'
+import type { AiConnection } from '@vittas/contracts'
 import { factsOf } from '../src/facts'
 import { ask, connectModel } from '../src/model'
 import { answerSchema, INSTRUCTIONS, questionOf } from '../src/prompt'

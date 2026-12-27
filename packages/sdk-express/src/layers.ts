@@ -10,7 +10,7 @@ import {
   type Step,
   traceMiddleware,
   wrapFunction,
-} from '@vitthas/sdk'
+} from '@vittas/sdk'
 import { describeErrorHandler, describeFunction, describeParam } from './describe'
 import {
   type ErrorHandler,

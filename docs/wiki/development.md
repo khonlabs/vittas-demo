@@ -10,9 +10,9 @@ bun run seed    # in another terminal, after creating the first account: 3 sampl
 
 `bun run seed --live` keeps sending data, for pages that need to show data coming in. The simulated data has problems on purpose, such as an N+1 after a deploy and a new error, with the logs and metrics that such an app would send. See `packages/simulator/src/scenarios`.
 
-`bun run infra` also starts a Redis, only for the tests of the SDK with BullMQ. Vitthas itself does not use it.
+`bun run infra` also starts a Redis, only for the tests of the SDK with BullMQ. Vittas itself does not use it.
 
-The databases of `bun run dev` are called `vitthas-dev`, apart from a system installed with `docker-compose.yml`. Start over with `docker compose -p vitthas-dev down --volumes`.
+The databases of `bun run dev` are called `vittas-dev`, apart from a system installed with `docker-compose.yml`. Start over with `docker compose -p vittas-dev down --volumes`.
 
 ## Tests
 
@@ -49,7 +49,7 @@ mvn -f sdks/java -pl starter -Dmaven.test.skip=true package
 bun run --cwd apps/ingest sdk
 ```
 
-Go, Maven and Composer never download a version twice. An app that already has 0.8.0 keeps that file, although you changed the SDK. Remove it first, with `go clean -modcache`, which empties the whole cache, by deleting `~/.m2/repository/io/github/khonlabs`, or with `composer clear-cache` and then `composer.lock` and `vendor/vitthas` of the app.
+Go, Maven and Composer never download a version twice. An app that already has 0.9.0 keeps that file, although you changed the SDK. Remove it first, with `go clean -modcache`, which empties the whole cache, by deleting `~/.m2/repository/io/github/khonlabs`, or with `composer clear-cache` and then `composer.lock` and `vendor/vittas` of the app.
 
 ## Changing a schema
 

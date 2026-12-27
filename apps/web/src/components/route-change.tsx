@@ -1,4 +1,4 @@
-import type { RouteCompare } from '@vitthas/contracts'
+import type { RouteCompare } from '@vittas/contracts'
 import { type Tone, ToneBadge } from '~/components/badges'
 import { LayerBar } from '~/components/layers'
 import { ms, percent, times } from '~/lib/format'

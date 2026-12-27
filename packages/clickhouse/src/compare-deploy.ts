@@ -1,5 +1,5 @@
-import type { Deploy } from '@vitthas/contracts'
-import { type CompareWindow, compareWindows, isWorse } from '@vitthas/core'
+import type { Deploy } from '@vittas/contracts'
+import { type CompareWindow, compareWindows, isWorse } from '@vittas/core'
 import type { ClickHouse } from './client'
 import { compareSides, type DeployTarget, type Filter, type RouteImpact, sidesOf } from './compare-sides'
 import { type CountedProject, healthChecksOf } from './health-checks'

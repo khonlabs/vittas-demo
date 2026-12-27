@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import type { Evidence } from '@vitthas/contracts'
-import type { Span } from '@vitthas/core'
-import { schema } from '@vitthas/postgres'
-import { createLogger } from '@vitthas/runtime'
+import type { Evidence } from '@vittas/contracts'
+import type { Span } from '@vittas/core'
+import { schema } from '@vittas/postgres'
+import { createLogger } from '@vittas/runtime'
 import {
   createTestDatabases,
   createTestProject,
@@ -11,7 +11,7 @@ import {
   requestSpan,
   storeTraces,
   TEST_SECRET,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { type App, createApp } from './app'
 import { createAuth } from './auth'
 import { createIngestEndpoint } from './context'
@@ -75,7 +75,7 @@ beforeAll(async () => {
     ingestEndpoint: createIngestEndpoint({ port: 4318 }),
   })
   const owner = await app.fetch(
-    new Request('http://vitthas.lan/api/setup', {
+    new Request('http://vittas.lan/api/setup', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({

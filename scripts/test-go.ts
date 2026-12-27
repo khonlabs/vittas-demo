@@ -10,7 +10,7 @@ const sdk = join(import.meta.dir, '../sdks/go')
 const modules = (await Array.fromAsync(new Glob('**/go.mod').scan(sdk))).map(dirname).toSorted()
 
 for (const module of modules) {
-  console.log(`\n${module === '.' ? 'vitthas' : module}`)
+  console.log(`\n${module === '.' ? 'vittas' : module}`)
   const folder = join(sdk, module)
   await $`go vet ./...`.cwd(folder)
   await $`golangci-lint run`.cwd(folder)

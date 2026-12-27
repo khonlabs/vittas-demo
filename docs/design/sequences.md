@@ -215,12 +215,12 @@ sequenceDiagram
   participant Assistant as AI assistant
   participant Web as web
   participant PG as PostgreSQL
-  Dev->>Assistant: add the MCP address of Vitthas
+  Dev->>Assistant: add the MCP address of Vittas
   Assistant->>Web: POST /mcp without a token
   Web-->>Assistant: 401 with the address of the description
   Assistant->>Web: read how to ask for access
   Assistant->>Web: introduce itself with its own document, or register
-  Assistant->>Dev: open the sign-in page of Vitthas in the browser
+  Assistant->>Dev: open the sign-in page of Vittas in the browser
   Dev->>Web: sign in, choose organizations and allow the assistant
   Web->>PG: save the consent and the organizations
   Web-->>Assistant: a code, through the browser

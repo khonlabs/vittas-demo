@@ -1,7 +1,7 @@
-import type { ClickHouse, CountedProject } from '@vitthas/clickhouse'
-import type { Insight } from '@vitthas/contracts'
-import type { Window } from '@vitthas/core'
-import { type Database, listDeployments } from '@vitthas/postgres'
+import type { ClickHouse, CountedProject } from '@vittas/clickhouse'
+import type { Insight } from '@vittas/contracts'
+import type { Window } from '@vittas/core'
+import { type Database, listDeployments } from '@vittas/postgres'
 import { EmptyFilter } from 'drizzle-orm'
 import { routesAfter } from './deploys'
 

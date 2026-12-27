@@ -6,7 +6,7 @@ Status: accepted (2026-12-26). Replaces the roles of [ADR 0016](0016-organizatio
 
 An organization had owners and members, and a member could do almost everything an owner could. They could create projects and API keys, change sampling and delete alert rules. Someone who only wants to follow the numbers got all of that too. The project owner asked for [an admin role, and members who can only look](../../sources/2026-12-26-admin-role.md).
 
-"Admin" was already the name of the person who installed Vitthas, so one word would have meant two things.
+"Admin" was already the name of the person who installed Vittas, so one word would have meant two things.
 
 ## Decision
 
@@ -20,7 +20,7 @@ An organization had owners and members, and a member could do almost everything 
 - The `project` guard refuses every request from a member that is not a read. A new route is safe without anyone thinking about roles. `{ project: 'admin' }` also refuses reading, for API keys, sampling and health checks.
 - Members see where an alert is sent, but only the host of a webhook. Whoever has the full address can post to the channel.
 - Admins never see the invitation of an owner, because its link makes whoever opens it an owner. When an invitation changes from another role to owner it gets a new link, since an admin may have copied the old one.
-- The person who installed Vitthas is the **operator** in code (`user.is_operator`) and "the person who installed Vitthas" on screens. That is a property of the account, not a role in an organization.
+- The person who installed Vittas is the **operator** in code (`user.is_operator`) and "the person who installed Vittas" on screens. That is a property of the account, not a role in an organization.
 - New invitations are for a member unless the person inviting picks another role.
 
 ## Consequences

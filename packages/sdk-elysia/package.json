@@ -1,5 +1,5 @@
 {
-  "name": "@vitthas/elysia",
+  "name": "@vittas/elysia",
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
@@ -31,9 +31,9 @@
   "devDependencies": {
     "@elysiajs/node": "^1.4.5",
     "@types/bun": "catalog:",
-    "@vitthas/sdk": "workspace:*",
-    "@vitthas/semantics": "workspace:*",
-    "@vitthas/testing": "workspace:*",
+    "@vittas/sdk": "workspace:*",
+    "@vittas/semantics": "workspace:*",
+    "@vittas/testing": "workspace:*",
     "elysia": "^1.4.34",
     "zod": "catalog:"
   }

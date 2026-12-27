@@ -9,7 +9,7 @@ import {
   RangeSchema,
   RequestStatusSchema,
   UsageKindSchema,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { z } from 'zod'
 
 /* What lives in the URL. Values that can't be read are dropped, because people edit and share links and that must not break a page. */

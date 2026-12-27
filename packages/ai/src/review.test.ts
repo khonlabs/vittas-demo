@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { Deploy, Evidence, Explanation } from '@vitthas/contracts'
+import type { Deploy, Evidence, Explanation } from '@vittas/contracts'
 import { factsOf } from './facts'
 import { review } from './review'
 

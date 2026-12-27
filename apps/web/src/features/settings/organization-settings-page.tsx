@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import type { Organization, OrganizationInput } from '@vitthas/contracts'
+import type { Organization, OrganizationInput } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
 import { List, PageHeader, Section, TextLink } from '~/components/page'

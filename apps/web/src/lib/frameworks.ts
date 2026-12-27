@@ -1,5 +1,5 @@
-import type { Project } from '@vitthas/contracts'
-import { frameworkLabel } from '@vitthas/semantics'
+import type { Project } from '@vittas/contracts'
+import { frameworkLabel } from '@vittas/semantics'
 
 /** The frameworks a project uses, without duplicates. */
 export const frameworksOf = (project: Project) =>

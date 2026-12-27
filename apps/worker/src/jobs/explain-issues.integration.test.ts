@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
-import { AiSetting, type Evidence } from '@vitthas/contracts'
-import { createProject, schema } from '@vitthas/postgres'
-import { createTestDatabases, startAiServer } from '@vitthas/testing'
+import { AiSetting, type Evidence } from '@vittas/contracts'
+import { createProject, schema } from '@vittas/postgres'
+import { createTestDatabases, startAiServer } from '@vittas/testing'
 import { testContext } from '../test-context'
 import { explainIssues } from './explain-issues'
 

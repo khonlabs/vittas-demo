@@ -1,5 +1,5 @@
-import type { PasswordReset, PasswordResetLink } from '@vitthas/contracts'
-import { createToken, type Database, schema } from '@vitthas/postgres'
+import type { PasswordReset, PasswordResetLink } from '@vittas/contracts'
+import { createToken, type Database, schema } from '@vittas/postgres'
 import { eq } from 'drizzle-orm'
 import type { Auth } from '../auth'
 import { LinkExpiredError, NotFoundError } from '../errors'

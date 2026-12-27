@@ -1,5 +1,5 @@
 import { type Span, type SpanContext, SpanStatusCode } from '@opentelemetry/api'
-import { FW } from '@vitthas/semantics'
+import { FW } from '@vittas/semantics'
 import { invalidFields } from './invalid'
 
 /** A `cause` that leads back to itself must not hang */

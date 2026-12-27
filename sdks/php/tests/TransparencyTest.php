@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests;
+namespace Vittas\Laravel\Tests;
 
 use PHPUnit\Framework\Attributes\DataProvider;
-use Vitthas\Laravel\Tests\Support\Answer;
-use Vitthas\Laravel\Tests\Support\App;
+use Vittas\Laravel\Tests\Support\Answer;
+use Vittas\Laravel\Tests\Support\App;
 
 /** The app gives the same answers as without the SDK. */
 final class TransparencyTest extends AppTestCase

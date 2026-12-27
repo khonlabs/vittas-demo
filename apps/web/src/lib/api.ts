@@ -35,7 +35,7 @@ import type {
   UpdateAssistantInput,
   UptimeCheckInput,
   UsageLimit,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { app } from '~/server'
 import type { App } from '~/server/app'
 import { ApiError } from './api-error'

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import type { MetricDetail } from '@vitthas/contracts'
+import type { MetricDetail } from '@vittas/contracts'
 import { RouteName, StatusCode } from '~/components/badges'
 import { Key } from '~/components/charts/key'
 import { LineChart } from '~/components/charts/line-chart'

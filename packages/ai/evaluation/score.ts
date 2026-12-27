@@ -1,4 +1,4 @@
-import type { Cited, Explanation } from '@vitthas/contracts'
+import type { Cited, Explanation } from '@vittas/contracts'
 import { type Facts, factsOf } from '../src/facts'
 import { type Review, review } from '../src/review'
 import { ISSUES, type Recording } from './corpus'
@@ -15,7 +15,7 @@ const isGrounded: Check = (statement, facts) =>
 
 export const CHECKS: Record<string, Check> = {
   'Cited evidence exists': citesExistingEvidence,
-  '**Vitthas**': isGrounded,
+  '**Vittas**': isGrounded,
 }
 
 const FACTS = ISSUES.map(factsOf)

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests\Support;
+namespace Vittas\Laravel\Tests\Support;
 
 use PHPUnit\Framework\Assert;
 
@@ -68,7 +68,7 @@ final class Trace
         return array_values(array_filter($this->spans, static fn (Span $span) => $span->exception !== null));
     }
 
-    /** The steps the way Vitthas shows them, such as "guard RequireUser" with two spaces for each level. */
+    /** The steps the way Vittas shows them, such as "guard RequireUser" with two spaces for each level. */
     public function draw(?Span $from = null, int $depth = 0): string
     {
         $from ??= $this->root();

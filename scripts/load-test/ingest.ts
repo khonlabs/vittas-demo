@@ -1,4 +1,4 @@
-import { startIngest } from '@vitthas/testing'
+import { startIngest } from '@vittas/testing'
 import { $ } from 'bun'
 
 const MB = 1024 * 1024

@@ -1,5 +1,5 @@
-import { epochMs } from '@vitthas/clickhouse'
-import { schema } from '@vitthas/postgres'
+import { epochMs } from '@vittas/clickhouse'
+import { schema } from '@vittas/postgres'
 import type { Job } from '../job'
 
 const { deployment, project } = schema

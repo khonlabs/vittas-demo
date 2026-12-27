@@ -25,7 +25,7 @@ Every app with the SDK sends these without any setup. This is what the SDK for J
 An app adds its own numbers with three functions of the adapter.
 
 ```ts
-import { counter, gauge, histogram } from '@vitthas/elysia'
+import { counter, gauge, histogram } from '@vittas/elysia'
 
 const ordersCreated = counter('orders.created')
 ordersCreated.add(1, { plan: 'pro' })
@@ -71,14 +71,14 @@ The size of a pool is not sent, because `postgres` doesn't tell it.
 
 | | Go | Python | Java | PHP |
 | --- | --- | --- | --- | --- |
-| Loggers | `log`, `log/slog`, and the loggers of Echo and Fiber. zap, zerolog and logrus with `vitthas.LogWriter` | `logging`, loguru and structlog. Lines that the settings of the app leave out are not sent | Logback and Log4j, so also SLF4J and `java.util.logging` | Every channel of Laravel, from its event |
+| Loggers | `log`, `log/slog`, and the loggers of Echo and Fiber. zap, zerolog and logrus with `vittas.LogWriter` | `logging`, loguru and structlog. Lines that the settings of the app leave out are not sent | Logback and Log4j, so also SLF4J and `java.util.logging` | Every channel of Laravel, from its event |
 | Garbage collection | `go.gc.pause.duration`, how long the whole app stood still | `cpython.gc.duration`, split by `cpython.gc.generation`. The app stands still for all of it | `jvm.gc.duration`, split by `jvm.gc.action`. The part of a collection that runs next to the app is left out | `php.gc.duration`, all of one request together, since PHP 8.3 |
 | What makes requests wait | `go.schedule.duration.p99`, how long a goroutine that is ready waits for a processor, and `go.goroutine.count` | `asyncio.eventloop.delay.p99`, how late the event loop is, and `process.thread.count` | `jvm.thread.count` | `php.fpm.queue.length`, and `php.fpm.process.count`, split by `php.fpm.process.state`, [since PHP 8.4.28 and 8.5.13](sdk-php.md#what-is-not-measured-and-why) |
 | Memory | `process.memory.usage` is what Go got from the system and did not give back | `process.memory.usage` | `process.memory.usage`, and `jvm.memory.used` for the heap | `process.memory.usage` is what all processes of the pool hold, without what they share |
 | Pools | `database/sql`, pgx and go-redis, from their own statistics | SQLAlchemy, asyncpg and `psycopg_pool`, which Django can use too | HikariCP | PHP has none |
 
 - The names and units come from the conventions of OpenTelemetry where they have one
-- `vitthas.Counter` and the others in Go, `counter` in Python and `Vitthas.counter` in Java work before the SDK has started too
+- `vittas.Counter` and the others in Go, `counter` in Python and `Vittas.counter` in Java work before the SDK has started too
 - PHP starts from zero with every request, so it sends how much was added and never a total. One process of a pool measures the whole pool every 30 seconds
 
 ### Secrets

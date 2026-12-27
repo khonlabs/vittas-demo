@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Explanation } from '@vitthas/contracts'
+import type { Explanation } from '@vittas/contracts'
 import type { Subject } from '../src/facts'
 import issues from './issues.json'
 

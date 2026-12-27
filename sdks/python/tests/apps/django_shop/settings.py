@@ -10,7 +10,7 @@ USE_TZ = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
 INSTALLED_APPS = [
-    *(["vitthas.django"] if "OTEL_EXPORTER_OTLP_HEADERS" in os.environ else []),
+    *(["vittas.django"] if "OTEL_EXPORTER_OTLP_HEADERS" in os.environ else []),
     "django.contrib.auth",
     "django.contrib.contenttypes",
     "django.contrib.sessions",

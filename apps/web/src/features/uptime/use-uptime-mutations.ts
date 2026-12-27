@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { UptimeCheck, UptimeCheckInput } from '@vitthas/contracts'
-import { uptimeName } from '@vitthas/core/uptime'
+import type { UptimeCheck, UptimeCheckInput } from '@vittas/contracts'
+import { uptimeName } from '@vittas/core/uptime'
 import { toast } from 'sonner'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'

@@ -1,5 +1,5 @@
 import { dirname, join, relative } from 'node:path'
-import { GO_MODULE, SDK_VERSION } from '@vitthas/semantics'
+import { GO_MODULE, SDK_VERSION } from '@vittas/semantics'
 import { Glob, semver } from 'bun'
 import { unzipSync, type Zippable, zipSync } from 'fflate'
 import { addToOutput, output, root } from './output'

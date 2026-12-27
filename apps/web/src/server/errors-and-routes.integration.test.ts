@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import type { RequestFilter } from '@vitthas/contracts'
-import { schema } from '@vitthas/postgres'
-import { createLogger } from '@vitthas/runtime'
+import type { RequestFilter } from '@vittas/contracts'
+import { schema } from '@vittas/postgres'
+import { createLogger } from '@vittas/runtime'
 import {
   createTestDatabases,
   createTestProject,
@@ -10,7 +10,7 @@ import {
   requestSpan,
   storeTrace,
   TEST_SECRET,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { type App, createApp } from './app'
 import { createAuth } from './auth'
 import { createIngestEndpoint } from './context'

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Core;
+namespace Vittas\Laravel\Internal\Core;
 
 use Closure;
 use Throwable;
@@ -10,7 +10,7 @@ use Throwable;
 /** A mistake in the SDK costs a measurement, and never the answer of the app. */
 final class Safely
 {
-    private const PREFIX = '[vitthas] ';
+    private const PREFIX = '[vittas] ';
 
     /** The same mistake can come with every request. */
     private static bool $hasWarned = false;

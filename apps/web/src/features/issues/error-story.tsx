@@ -1,4 +1,4 @@
-import type { ErrorDetail } from '@vitthas/contracts'
+import type { ErrorDetail } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { Ago } from '~/components/ago'
 import { CountChart } from '~/components/charts/count-chart'

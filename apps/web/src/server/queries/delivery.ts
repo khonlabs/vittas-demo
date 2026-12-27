@@ -1,5 +1,5 @@
-import type { Delivery } from '@vitthas/contracts'
-import type { schema } from '@vitthas/postgres'
+import type { Delivery } from '@vittas/contracts'
+import type { schema } from '@vittas/postgres'
 import { type NamedDestination, nameOf } from './destinations'
 
 type Saved = Pick<

@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests\Unit;
+namespace Vittas\Laravel\Tests\Unit;
 
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
-use Vitthas\Laravel\Internal\Clean\Sql;
+use Vittas\Laravel\Internal\Clean\Sql;
 
 final class SqlTest extends TestCase
 {

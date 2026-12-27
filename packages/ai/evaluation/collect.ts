@@ -4,8 +4,8 @@
  *   bun packages/ai/evaluation/collect.ts
  */
 import { join } from 'node:path'
-import { connectPostgres } from '@vitthas/postgres'
-import { readEnv } from '@vitthas/runtime'
+import { connectPostgres } from '@vittas/postgres'
+import { readEnv } from '@vittas/runtime'
 
 const postgres = connectPostgres(readEnv().DATABASE_URL)
 const issues = await postgres.query.issue.findMany({

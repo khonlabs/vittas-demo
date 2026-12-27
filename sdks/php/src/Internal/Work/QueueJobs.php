@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Work;
+namespace Vittas\Laravel\Internal\Work;
 
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Queue\Job;
@@ -15,12 +15,12 @@ use Illuminate\Queue\Events\Looping;
 use Illuminate\Queue\Events\WorkerStopping;
 use Illuminate\Queue\TimeoutExceededException;
 use Throwable;
-use Vitthas\Laravel\Internal\Core\Code;
-use Vitthas\Laravel\Internal\Core\Kind;
-use Vitthas\Laravel\Internal\Core\Names;
-use Vitthas\Laravel\Internal\Core\Parentage;
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Send\Sdk;
+use Vittas\Laravel\Internal\Core\Code;
+use Vittas\Laravel\Internal\Core\Kind;
+use Vittas\Laravel\Internal\Core\Names;
+use Vittas\Laravel\Internal\Core\Parentage;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Send\Sdk;
 
 /** Jobs that a worker takes from a queue. They continue the trace of the request that sent them. */
 final class QueueJobs

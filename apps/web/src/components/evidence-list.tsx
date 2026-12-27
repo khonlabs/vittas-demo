@@ -1,4 +1,4 @@
-import { type Evidence, LayerSchema } from '@vitthas/contracts'
+import { type Evidence, LayerSchema } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { Code, CodeText } from '~/components/code-text'
 import { LayerTag } from '~/components/layers'

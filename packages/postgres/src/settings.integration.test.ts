@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { createSealer } from '@vitthas/runtime'
-import { createTestDatabases } from '@vitthas/testing'
+import { createSealer } from '@vittas/runtime'
+import { createTestDatabases } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { schema } from './index'

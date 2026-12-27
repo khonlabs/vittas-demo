@@ -1,5 +1,5 @@
 {
-  "name": "vitthas",
+  "name": "vittas",
   "private": true,
   "license": "MIT",
   "type": "module",
@@ -45,9 +45,9 @@
   },
   "scripts": {
     "infra": "docker compose -f docker-compose.yml -f compose.dev.yml up -d --wait postgres clickhouse redis",
-    "migrate": "bun run --filter @vitthas/migrate start",
-    "dev": "bun run infra && VITTHAS_SECRET=local-development-secret-not-for-production bun run dev:apps",
-    "dev:apps": "bun run migrate && bun run --filter '@vitthas/{web,ingest,worker}' dev",
+    "migrate": "bun run --filter @vittas/migrate start",
+    "dev": "bun run infra && VITTAS_SECRET=local-development-secret-not-for-production bun run dev:apps",
+    "dev:apps": "bun run migrate && bun run --filter '@vittas/{web,ingest,worker}' dev",
     "seed": "bun scripts/seed.ts",
     "load-test": "bun scripts/load-test/main.ts",
     "build": "bun run --filter './apps/*' build",
@@ -71,8 +71,8 @@
     "sdk:keep": "bun scripts/pack-sdk/main.ts --keep",
     "export:keep": "bun apps/web/src/server/transfer/keep-export.ts",
     "docs:check": "bun scripts/docs-check.ts",
-    "db:generate": "bun run --filter @vitthas/postgres generate",
-    "ch:generate": "bun run --filter @vitthas/clickhouse generate"
+    "db:generate": "bun run --filter @vittas/postgres generate",
+    "ch:generate": "bun run --filter @vittas/clickhouse generate"
   },
   "devDependencies": {
     "@types/bun": "catalog:"

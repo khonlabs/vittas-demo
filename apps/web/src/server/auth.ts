@@ -1,6 +1,6 @@
 import { drizzleAdapter } from '@better-auth/drizzle-adapter/relations-v2'
-import { PASSWORD_LENGTH } from '@vitthas/contracts'
-import { type Database, schema } from '@vitthas/postgres'
+import { PASSWORD_LENGTH } from '@vittas/contracts'
+import { type Database, schema } from '@vittas/postgres'
 import { betterAuth } from 'better-auth'
 import { oauthPlugins } from './mcp/oauth'
 import { trustedOrigins } from './origin'

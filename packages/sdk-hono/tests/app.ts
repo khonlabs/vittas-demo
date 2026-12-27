@@ -1,6 +1,6 @@
 import { serve } from '@hono/node-server'
 import { zValidator } from '@hono/zod-validator'
-import { traceService, vitthas } from '@vitthas/hono'
+import { traceService, vittas } from '@vittas/hono'
 import { type Context, Hono, type Next } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
@@ -53,7 +53,7 @@ const reports = new Hono()
     throw new Error('No sales yet')
   })
 
-const app = vitthas(new Hono())
+const app = vittas(new Hono())
 
 app.use(requestId({ generator: () => 'fixed' }))
 app.onError(function toJson(error, c) {

@@ -194,22 +194,22 @@ classDiagram
     +export(spans) void
   }
   class ElysiaAdapter {
-    +vitthas(options) Elysia
+    +vittas(options) Elysia
   }
   class NestAdapter {
     +forRoot(options) DynamicModule
   }
   class HonoAdapter {
-    +vitthas(app, options) Hono
+    +vittas(app, options) Hono
   }
   class ExpressAdapter {
-    +vitthas(app, options) Express
+    +vittas(app, options) Express
   }
   class FastifyAdapter {
-    +vitthas(app, options) FastifyInstance
+    +vittas(app, options) FastifyInstance
   }
   class KoaAdapter {
-    +vitthas(app, options) Koa
+    +vittas(app, options) Koa
   }
   ElysiaAdapter ..> Runtime : starts
   NestAdapter ..> Runtime : starts

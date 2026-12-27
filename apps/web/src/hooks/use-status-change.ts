@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { IssueStatus } from '@vitthas/contracts'
+import type { IssueStatus } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { isStillSaving } from '~/lib/api-error'
 import { STATUS_LABEL } from '~/lib/issue-status'

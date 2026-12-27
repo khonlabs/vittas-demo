@@ -1,4 +1,4 @@
-import { start, startJob, traceCall } from '@vitthas/sdk'
+import { start, startJob, traceCall } from '@vittas/sdk'
 
 if (process.env.CRASH) start('hono')
 

@@ -1,5 +1,5 @@
 import { node } from '@elysiajs/node'
-import { vitthas } from '@vitthas/elysia'
+import { vittas } from '@vittas/elysia'
 import { Elysia } from 'elysia'
 
 /** An app without hooks of its own that signs its cookies. Elysia compiles both into other code than it does with the SDK. */
@@ -7,7 +7,7 @@ new Elysia({
   adapter: typeof Bun === 'undefined' ? node() : undefined,
   cookie: { secrets: 'secret', sign: ['session'] },
 })
-  .use(vitthas())
+  .use(vittas())
   .get('/', () => 'ok')
   .get(
     '/events',

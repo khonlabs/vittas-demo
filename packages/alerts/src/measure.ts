@@ -1,13 +1,7 @@
-import {
-  type ClickHouse,
-  compiled,
-  type CountedProject,
-  healthCheckPattern,
-  param,
-} from '@vitthas/clickhouse'
-import type { AlertCondition } from '@vitthas/contracts'
-import { type AlertPoint, alertValue, downAt, UPTIME_STALE_MS } from '@vitthas/core'
-import { type Database, schema } from '@vitthas/postgres'
+import { type ClickHouse, compiled, type CountedProject, healthCheckPattern, param } from '@vittas/clickhouse'
+import type { AlertCondition } from '@vittas/contracts'
+import { type AlertPoint, alertValue, downAt, UPTIME_STALE_MS } from '@vittas/core'
+import { type Database, schema } from '@vittas/postgres'
 import { and, asc, eq, gte, lt, or } from 'drizzle-orm'
 
 const { issue, uptimeCheck, uptimeResult } = schema

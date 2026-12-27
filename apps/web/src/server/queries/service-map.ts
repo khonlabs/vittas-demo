@@ -1,6 +1,6 @@
-import { type ClickHouse, compiled, param } from '@vitthas/clickhouse'
-import type { Range, ServiceMap } from '@vitthas/contracts'
-import { windowOf } from '@vitthas/core'
+import { type ClickHouse, compiled, param } from '@vittas/clickhouse'
+import type { Range, ServiceMap } from '@vittas/contracts'
+import { windowOf } from '@vittas/core'
 
 /** Requests to one route take the same few paths, so a handful of traces shows them all without reading every span. */
 const TRACES_PER_ROUTE = 20

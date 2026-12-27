@@ -1,23 +1,23 @@
-# @vitthas/elysia
+# @vittas/elysia
 
-Sends every step of an [Elysia](https://elysiajs.com) v1 app to Vitthas: hooks, guards, macros, schemas, handlers, streams, WebSocket messages, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
+Sends every step of an [Elysia](https://elysiajs.com) v1 app to Vittas: hooks, guards, macros, schemas, handlers, streams, WebSocket messages, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
 
 ```ts
-import { vitthas } from '@vitthas/elysia'
+import { vittas } from '@vittas/elysia'
 import { Elysia } from 'elysia'
 
 new Elysia()
-  .use(vitthas()) // first line, before every route
+  .use(vittas()) // first line, before every route
   .get('/', () => 'Hello')
   .listen(3000)
 ```
 
-`vitthas()` reads the address and API key from the `.env` you copied from the Connect page, so there is nothing else to fill in.
+`vittas()` reads the address and API key from the `.env` you copied from the Connect page, so there is nothing else to fill in.
 
 ## See the service layer
 
 ```ts
-import { traceService } from '@vitthas/elysia'
+import { traceService } from '@vittas/elysia'
 
 export const orders = traceService({ find, create }, 'orders') // object
 traceService(OrderService) // classes, including static methods
@@ -32,12 +32,12 @@ A step has the name of its function, so `onBeforeHandle(function checkStock() {}
 Jobs of `@elysiajs/cron` show up by themselves. Wrap others with `traceJob`.
 
 ```ts
-import { traceJob } from '@vitthas/elysia'
+import { traceJob } from '@vittas/elysia'
 
 new Worker('receipts', traceJob('receipts', async (job) => { /* ... */ }))
 ```
 
-A process without a web server calls `startVitthas()` once first.
+A process without a web server calls `startVittas()` once first.
 
 ## Databases it sees by itself
 
@@ -45,18 +45,18 @@ A process without a web server calls `startVitthas()` once first.
 
 ## Logs
 
-What your app writes with `console` and [pino](https://getpino.io) 9.10 or later shows up in Vitthas, at the step of the request that wrote it. Your terminal looks the same as before.
+What your app writes with `console` and [pino](https://getpino.io) 9.10 or later shows up in Vittas, at the step of the request that wrote it. Your terminal looks the same as before.
 
 Other loggers need their own OpenTelemetry transport, such as `@opentelemetry/winston-transport` for winston. It sends through this SDK, without an address or a key.
 
-To send no logs, use `vitthas({ logs: false })` or set `OTEL_LOGS_EXPORTER=none`.
+To send no logs, use `vittas({ logs: false })` or set `OTEL_LOGS_EXPORTER=none`.
 
 ## Metrics
 
 The memory, processor use and event loop delay of your app are sent every 30 seconds. Add your own numbers to them:
 
 ```ts
-import { counter, gauge, histogram } from '@vitthas/elysia'
+import { counter, gauge, histogram } from '@vittas/elysia'
 
 const ordersCreated = counter('orders.created', { description: 'Orders that were paid' })
 const emailDuration = histogram('email.duration', { unit: 'ms' })
@@ -68,11 +68,11 @@ emailDuration.record(84)
 
 What you send with a number, such as `plan`, splits it into one line for each value. Use only what has a few possible values, never the ID of a user or an order.
 
-To send no metrics, use `vitthas({ metrics: false })` or set `OTEL_METRICS_EXPORTER=none`.
+To send no metrics, use `vittas({ metrics: false })` or set `OTEL_METRICS_EXPORTER=none`.
 
 ## The version of your app
 
-Vitthas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself:
+Vittas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself:
 
 - On Coolify, Railway, Render and Heroku, and in an app that runs from a git checkout, the version is the commit
 - Anywhere else it is an ID made from the files of your app, such as `build a1b2c3d`. It changes with your JavaScript, TypeScript, `package.json` or lockfile. A deploy that only changes something else, such as `.env`, does not count as a new version

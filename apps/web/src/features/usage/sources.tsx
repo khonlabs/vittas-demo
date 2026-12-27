@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { Project, ServiceUsage, Used, UsedByKind } from '@vitthas/contracts'
+import type { Project, ServiceUsage, Used, UsedByKind } from '@vittas/contracts'
 import { createAppColumnHelper, DataTable, sortingInUrl, useAppTable } from '~/components/data-table'
 import { Section } from '~/components/page'
 import { Ratio } from '~/components/ratio'

@@ -12,6 +12,6 @@ export const Route = createFileRoute('/_app/metrics/$metric')({
   loaderDeps: ({ search }) => ({ scope: scopeOf(search), by: search.by }),
   loader: ({ context: { queryClient }, params: { metric }, deps: { scope, by }, cause }) =>
     awaitOnEnter(cause, queryClient.ensureQueryData(queries.metric(scope, metric, by))),
-  head: ({ params }) => ({ meta: [{ title: `${metricTitle(params.metric)} | Vitthas` }] }),
+  head: ({ params }) => ({ meta: [{ title: `${metricTitle(params.metric)} | Vittas` }] }),
   component: MetricPage,
 })

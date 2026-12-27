@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Core;
+namespace Vittas\Laravel\Internal\Core;
 
 use Throwable;
 
@@ -14,7 +14,7 @@ final class Stack
 {
     /** The SDK, and what Laravel puts between any two middleware and around a warning of PHP. */
     private const NOISE = [
-        'Vitthas\\Laravel\\',
+        'Vittas\\Laravel\\',
         'Illuminate\\Pipeline\\Pipeline',
         'Illuminate\\Foundation\\Bootstrap\\HandleExceptions',
     ];

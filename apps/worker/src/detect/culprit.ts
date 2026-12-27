@@ -8,8 +8,8 @@ import {
   rawAs,
   type RouteImpact,
   type Side,
-} from '@vitthas/clickhouse'
-import { REPEATED_QUERY_MIN, type StackFrame } from '@vitthas/contracts'
+} from '@vittas/clickhouse'
+import { REPEATED_QUERY_MIN, type StackFrame } from '@vittas/contracts'
 import { framesInApp } from './finding'
 
 /** Enough to see which step changed without reading every span of a busy route */

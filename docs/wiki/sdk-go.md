@@ -5,9 +5,9 @@
 | Part | Job |
 | --- | --- |
 | `internal/core` | Starts OpenTelemetry, creates steps, records errors, reads loggers, measures the process, sends OTLP. `internal/clean` removes personal data |
-| `vitthas` | What an app can call itself, and `vitthassql` for `database/sql` |
-| `vitthasgin`, `vitthaschi`, `vitthasecho`, `vitthasfiber` | One adapter for each framework |
-| `vitthaspgx`, `vitthasredis`, `vitthasgqlgen` | pgx, go-redis and gqlgen |
+| `vittas` | What an app can call itself, and `vittassql` for `database/sql` |
+| `vittasgin`, `vittaschi`, `vittasecho`, `vittasfiber` | One adapter for each framework |
+| `vittaspgx`, `vittasredis`, `vittasgqlgen` | pgx, go-redis and gqlgen |
 
 Each adapter is a module of its own, so an app with Gin does not download Fiber. Inside the repository `replace` points them at the code next to them, and packing removes that line.
 
@@ -15,7 +15,7 @@ Each adapter is a module of its own, so an app with Gin does not download Fiber.
 
 Go has no way to wrap a method while the app runs, and it does not tell who called what. That decides most of the SDK.
 
-- **A service says itself that it wants to be measured**, with `defer vitthas.Trace(&ctx, &err)()`. The name of the function comes from the stack. The pointers are there because the function goes on with another `ctx`, and because the error is only known when it returns
+- **A service says itself that it wants to be measured**, with `defer vittas.Trace(&ctx, &err)()`. The name of the function comes from the stack. The pointers are there because the function goes on with another `ctx`, and because the error is only known when it returns
 - **Code that passes no `ctx` on is matched by its goroutine.** `log.Println` and `db.Query` don't say which request they belong to. Go hands the labels of its profiler to every goroutine that another one starts, so each request gets empty labels whose address leads to it. They don't show in a profile. `runtime_getProfLabel` is read with `go:linkname`, which Go [promises to keep](https://go.dev/issue/67401). A version of Go that was not tested yet leaves this out, so it can never keep an app from being built. An app that sets labels itself keeps its own
 - **An error has no stack.** It starts at the function that returned the error, or where the error was made when it says so, as those of `github.com/pkg/errors` do. Its type is the one of the root cause, because the errors around it only add words
 - **Nothing runs after a panic that nobody catches.** Go can write its last words to a second file, so every process keeps one, and the next one that starts sends what it finds, under the version of the process that crashed
@@ -27,7 +27,7 @@ Middleware is two steps in all of them, before and after the functions behind it
 | Framework | How its functions get their steps |
 | --- | --- |
 | Gin | A `gin.Context` has the chain of its route in a private field. The adapter puts one that measures in its place, prepared once for each route. The field has been the same since the first version, and an app is left as it was when it is not there |
-| chi | It joins middleware as soon as it gets it, so nothing can be found afterwards. `vitthaschi.NewRouter()` is a `chi.Router` that measures each function on its way into the real one |
+| chi | It joins middleware as soon as it gets it, so nothing can be found afterwards. `vittaschi.NewRouter()` is a `chi.Router` that measures each function on its way into the real one |
 | Echo | It joins all functions again whenever the app adds one. The adapter waits for that moment, puts steps around the new ones and lets Echo start over. The binder, validator and renderer are fields of Echo, and get their steps at the first request, because the app sets them after it made the app |
 | Fiber | Its routes have a list of functions, which are replaced right before the first request, when the routes of mounted apps are in place. Text of a request is only valid until it ends, so everything that is kept is copied |
 
@@ -37,7 +37,7 @@ The name of a function decides its layer, as in Express. `Describe` in `function
 
 | Library | How it is measured |
 | --- | --- |
-| `database/sql`, with GORM, sqlx, Ent and others on top | `vitthassql` stands between it and the driver. It answers for whatever a driver can't do in the way that `database/sql` would have, so nothing changes for the app |
+| `database/sql`, with GORM, sqlx, Ent and others on top | `vittassql` stands between it and the driver. It answers for whatever a driver can't do in the way that `database/sql` would have, so nothing changes for the app |
 | pgx 5 | Its own tracer interface |
 | go-redis 9 | Its own hooks |
 
@@ -47,6 +47,6 @@ The name of a function decides its layer, as in Express. `Describe` in `function
 
 ## Sending
 
-- The SDK leaves signals to the app, because Go has no way to add to what an app does with them. `defer vitthas.Flush()` in `main` sends the last second
-- The default client of `net/http` is measured by itself. Another one gets `vitthas.Transport(nil)`
+- The SDK leaves signals to the app, because Go has no way to add to what an app does with them. `defer vittas.Flush()` in `main` sends the last second
+- The default client of `net/http` is measured by itself. Another one gets `vittas.Transport(nil)`
 - An app with its own OpenTelemetry keeps it, and gets the steps of the SDK added

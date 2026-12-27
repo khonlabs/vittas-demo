@@ -14,13 +14,13 @@ import {
   type ReadableSpan,
   TracerProvider,
 } from '@opentelemetry/sdk-trace'
-import { API_KEY_HEADER, type KnownFramework } from '@vitthas/semantics'
+import { API_KEY_HEADER, type KnownFramework } from '@vittas/semantics'
 import { Connection, ReportingExporter, type SignalName } from './connection'
 import { Exemplars, LinkingMeterProvider, LinkingMetricExporter } from './exemplars'
 import { instrumentLibraries } from './instrumentations'
 import { captureLoggers } from './loggers'
 import { CleaningLogProcessor } from './logs'
-import { apiKeyOf, endpointOf, isSent, type VitthasOptions } from './options'
+import { apiKeyOf, endpointOf, isSent, type VittasOptions } from './options'
 import { CleaningProcessor } from './processor'
 import { describeApp } from './resource'
 import { getRuntime, setRuntime } from './runtime'
@@ -63,7 +63,7 @@ function flushOnExit(flush: () => Promise<void>, flushNow: () => void) {
   }
 }
 
-type Destination = { connection: Connection; resource: Resource; options: VitthasOptions; apiKey: string }
+type Destination = { connection: Connection; resource: Resource; options: VittasOptions; apiKey: string }
 
 const exporterSettings = (signal: SignalName, { options, apiKey }: Destination) => ({
   url: endpointOf(signal, options),
@@ -158,7 +158,7 @@ function sendMetrics(destination: Destination): Outlet {
   return { flush: flushOf(provider, exporter) }
 }
 
-function startExporting(framework: KnownFramework, apiKey: string, options: VitthasOptions) {
+function startExporting(framework: KnownFramework, apiKey: string, options: VittasOptions) {
   const connection = new Connection(new URL(endpointOf('traces', options)).origin)
   const destination = { connection, resource: describeApp(framework, options), options, apiKey }
   const { ownsProvider, ...traces } = sendTraces(destination)
@@ -203,7 +203,7 @@ let warned = false
  * Starts sending traces, logs and metrics. Calling it again does nothing.
  * Measuring must never stop an app from starting, so wrong settings only cause a warning and the app runs unmeasured.
  */
-export function start(framework: KnownFramework, options: VitthasOptions = {}) {
+export function start(framework: KnownFramework, options: VittasOptions = {}) {
   if (getRuntime() || process.env.OTEL_SDK_DISABLED === 'true') return
   const apiKey = apiKeyOf(options)
   if (!apiKey) {

@@ -1,4 +1,4 @@
-import type { Evidence } from '@vitthas/contracts'
+import type { Evidence } from '@vittas/contracts'
 import { z } from 'zod'
 import type { Facts } from './facts'
 

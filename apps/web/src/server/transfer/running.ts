@@ -1,4 +1,4 @@
-import type { ExportInput, ExportStatus, ImportPreview, ImportStatus } from '@vitthas/contracts'
+import type { ExportInput, ExportStatus, ImportPreview, ImportStatus } from '@vittas/contracts'
 import { HTTPError } from 'elysia'
 import type { Context } from '../context'
 import { ImportGoneError, ImportRunningError, NotFoundError } from '../errors'

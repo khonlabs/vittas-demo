@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { ShareInput } from '@vitthas/contracts'
+import type { ShareInput } from '@vittas/contracts'
 import { TextLink } from '~/components/page'
 import { LinkToSend } from '~/components/share-link'
 import { Button } from '~/components/ui/button'

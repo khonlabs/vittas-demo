@@ -1,5 +1,5 @@
 import { dirname, join } from 'node:path'
-import { MAVEN_ARTIFACT, MAVEN_GROUP, SDK_VERSION } from '@vitthas/semantics'
+import { MAVEN_ARTIFACT, MAVEN_GROUP, SDK_VERSION } from '@vittas/semantics'
 import { $, Glob, semver } from 'bun'
 import { unzipSync } from 'fflate'
 import { addToOutput, output, root } from './output'

@@ -5,9 +5,9 @@ import {
   instant,
   isCounted,
   rawAs,
-} from '@vitthas/clickhouse'
-import type { Overview, ScopeQuery } from '@vitthas/contracts'
-import { type Window, windowOf } from '@vitthas/core'
+} from '@vittas/clickhouse'
+import type { Overview, ScopeQuery } from '@vittas/contracts'
+import { type Window, windowOf } from '@vittas/core'
 import { averageLayers, comparedStatsOf, STATS, toStats } from './requests'
 
 /** Each service counts every call to it and only its own time, not the services it calls. */

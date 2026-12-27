@@ -31,7 +31,7 @@ def run(collector: Collector, tmp_path: Path) -> App:
             env={
                 "PATH": os.environ["PATH"],
                 "OTEL_EXPORTER_OTLP_ENDPOINT": collector.endpoint,
-                "OTEL_EXPORTER_OTLP_HEADERS": "x-vitthas-key=key",
+                "OTEL_EXPORTER_OTLP_HEADERS": "x-vittas-key=key",
                 "OTEL_SERVICE_NAME": "shop",
                 **env,
             },
@@ -49,20 +49,20 @@ def run(collector: Collector, tmp_path: Path) -> App:
 
 def said(app: Any) -> list[str]:
     """What the SDK told the developer."""
-    return [line for line in app.stderr.splitlines() if line.startswith("[vitthas]")]
+    return [line for line in app.stderr.splitlines() if line.startswith("[vittas]")]
 
 
 def test_what_is_left_is_sent_when_the_app_ends(run: App, collector: Collector) -> None:
     app = run("""
-        import vitthas
-        vitthas.start()
-        with vitthas.job("work"):
+        import vittas
+        vittas.start()
+        with vittas.job("work"):
             pass
     """)
     assert (app.returncode, app.stderr) == (0, "")
     assert [span.name for span in collector.spans] == ["work"]
     headers = dict(collector.requests)["/v1/traces"]
-    assert headers["x-vitthas-key"] == "key"
+    assert headers["x-vittas-key"] == "key"
     assert headers["content-encoding"] == "gzip"
 
 
@@ -74,9 +74,9 @@ def test_what_is_left_is_sent_when_the_app_is_stopped(run: App, collector: Colle
 
     app = run(
         """
-        import time, vitthas
-        vitthas.start()
-        with vitthas.job("work"):
+        import time, vittas
+        vittas.start()
+        with vittas.job("work"):
             pass
         print("ready", flush=True)
         time.sleep(30)
@@ -89,8 +89,8 @@ def test_what_is_left_is_sent_when_the_app_is_stopped(run: App, collector: Colle
 
 def test_an_exception_that_ends_the_app_is_sent_and_still_ends_it(run: App, collector: Collector) -> None:
     app = run("""
-        import vitthas
-        vitthas.start()
+        import vittas
+        vittas.start()
         raise RuntimeError("no tea in the house")
     """)
     assert app.returncode == 1
@@ -103,13 +103,13 @@ def test_an_exception_that_ends_the_app_is_sent_and_still_ends_it(run: App, coll
 def test_without_a_key_the_app_runs_and_hears_about_it_once(run: App, collector: Collector) -> None:
     app = run(
         """
-        import vitthas
-        vitthas.start()
-        vitthas.start()
-        with vitthas.job("work"), vitthas.trace("step"):
-            print(vitthas.headers())
-        vitthas.counter("orders").add(1)
-        vitthas.flush()
+        import vittas
+        vittas.start()
+        vittas.start()
+        with vittas.job("work"), vittas.trace("step"):
+            print(vittas.headers())
+        vittas.counter("orders").add(1)
+        vittas.flush()
         """,
         OTEL_EXPORTER_OTLP_HEADERS="",
     )
@@ -120,10 +120,10 @@ def test_without_a_key_the_app_runs_and_hears_about_it_once(run: App, collector:
 
 
 def test_an_address_that_is_none_does_not_stop_the_app(run: App) -> None:
-    app = run("import vitthas; vitthas.start(); print('fine')", OTEL_EXPORTER_OTLP_ENDPOINT="nonsense")
+    app = run("import vittas; vittas.start(); print('fine')", OTEL_EXPORTER_OTLP_ENDPOINT="nonsense")
     assert (app.returncode, app.stdout) == (0, "fine\n")
     assert said(app) == [
-        '[vitthas] Could not start. Your app keeps running without sending anything: "nonsense" is not an address, '
+        '[vittas] Could not start. Your app keeps running without sending anything: "nonsense" is not an address, '
         "such as http://localhost:4318"
     ]
 
@@ -132,12 +132,12 @@ def test_an_app_ends_in_time_and_says_once_that_nobody_answers(run: App) -> None
     began = time.monotonic()
     app = run(
         """
-        import logging, vitthas
-        vitthas.start()
+        import logging, vittas
+        vittas.start()
         for _ in range(3):
-            with vitthas.job("work"):
+            with vittas.job("work"):
                 logging.getLogger("shop").warning("hello")
-            vitthas.flush()
+            vittas.flush()
         """,
         OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:1",
     )
@@ -150,14 +150,14 @@ def test_an_app_ends_in_time_and_says_once_that_nobody_answers(run: App) -> None
 def test_an_app_waits_only_once_when_nobody_answers(run: App) -> None:
     app = run(
         """
-        import time, vitthas
-        vitthas.start()
-        with vitthas.job("work"):
+        import time, vittas
+        vittas.start()
+        with vittas.job("work"):
             pass
         began = time.monotonic()
         # As servers do, which send themselves a signal after they have stopped
         for _ in range(3):
-            vitthas.flush()
+            vittas.flush()
         print(time.monotonic() - began)
         """,
         OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:9",
@@ -168,17 +168,17 @@ def test_an_app_waits_only_once_when_nobody_answers(run: App) -> None:
 
 def test_a_key_that_was_revoked_is_said_in_plain_words(run: App, collector: Collector) -> None:
     collector.status = 401
-    app = run("import vitthas; vitthas.start()\nwith vitthas.job('work'): pass")
+    app = run("import vittas; vittas.start()\nwith vittas.job('work'): pass")
     assert said(app) == [
-        "[vitthas] The API key is wrong or has been revoked. Find the key on your project's Connect page."
+        "[vittas] The API key is wrong or has been revoked. Find the key on your project's Connect page."
     ]
 
 
 def test_settings_can_come_from_a_file(run: App, collector: Collector, tmp_path: Path) -> None:
     (tmp_path / ".env").write_text("export OTEL_SERVICE_NAME='tea house'\nPASSWORD=hunter2\n")
-    run("import vitthas; vitthas.start()\nwith vitthas.job('work'): pass", OTEL_SERVICE_NAME="")
+    run("import vittas; vittas.start()\nwith vittas.job('work'): pass", OTEL_SERVICE_NAME="")
     # An empty variable is set, and says that the app has no name
-    run("import vitthas, os; os.environ.pop('OTEL_SERVICE_NAME'); vitthas.start()\nwith vitthas.job('work'): pass")
+    run("import vittas, os; os.environ.pop('OTEL_SERVICE_NAME'); vittas.start()\nwith vittas.job('work'): pass")
     assert collector.spans[-1].resource["service.name"] == "tea house"
 
 
@@ -192,9 +192,9 @@ def test_an_app_with_its_own_opentelemetry_keeps_it(run: App, collector: Collect
         provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter(formatter=lambda span: span.name + "\\n")))
         trace.set_tracer_provider(provider)
 
-        import vitthas
-        vitthas.start()
-        with vitthas.job("work"), vitthas.trace("step"):
+        import vittas
+        vittas.start()
+        with vittas.job("work"), vittas.trace("step"):
             with trace.get_tracer("shop").start_as_current_span("own"):
                 pass
     """)
@@ -206,11 +206,11 @@ def test_an_app_with_its_own_opentelemetry_keeps_it(run: App, collector: Collect
 
 def test_copies_of_the_process_send_what_they_measured(run: App, collector: Collector) -> None:
     app = run("""
-        import multiprocessing, vitthas
-        vitthas.start()
+        import multiprocessing, vittas
+        vittas.start()
 
         def work(number):
-            with vitthas.job(f"work {number}"):
+            with vittas.job(f"work {number}"):
                 pass
 
         if __name__ == "__main__":
@@ -228,6 +228,6 @@ def test_copies_of_the_process_send_what_they_measured(run: App, collector: Coll
 
 
 def test_the_tests_of_an_app_send_nothing(run: App, collector: Collector) -> None:
-    app = run("import sys, types; sys.modules['pytest'] = types.ModuleType('pytest')\nimport vitthas; vitthas.start()")
+    app = run("import sys, types; sys.modules['pytest'] = types.ModuleType('pytest')\nimport vittas; vittas.start()")
     assert (app.returncode, app.stderr) == (0, "")
     assert not collector.requests

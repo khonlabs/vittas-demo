@@ -28,14 +28,14 @@ const ROUTE_NAMES: Record<Route, string> = {
 const VARIANT_NAMES: Record<Variant, string> = {
   none: 'ไม่ใส่อะไร',
   opentelemetry: 'OpenTelemetry มาตรฐาน',
-  vitthas: 'Vitthas',
-  silent: 'Vitthas ตอนตัวรับไม่ตอบ',
+  vittas: 'Vittas',
+  silent: 'Vittas ตอนตัวรับไม่ตอบ',
 }
 /** The charts compare the three main variants. The silent collector is in the tables. */
 const CHARTED: { variant: Variant; series: Series }[] = [
   { variant: 'none', series: { name: VARIANT_NAMES.none, color: '#257de0' } },
   { variant: 'opentelemetry', series: { name: VARIANT_NAMES.opentelemetry, color: '#f47230' } },
-  { variant: 'vitthas', series: { name: VARIANT_NAMES.vitthas, color: '#00b894' } },
+  { variant: 'vittas', series: { name: VARIANT_NAMES.vittas, color: '#00b894' } },
 ]
 const INSTRUMENTED = VARIANTS.filter((variant) => variant !== 'none')
 
@@ -46,7 +46,7 @@ export function overheadReport({ data: { sdkVersion, samples } }: Measured<Overh
     table(
       ['แอป', 'งาน', VARIANT_NAMES.none, ...INSTRUMENTED.map((variant) => `${VARIANT_NAMES[variant]} เพิ่ม`)],
       rowsOf((app, route) => [
-        number(compareWithNone(samples, app, 'vitthas', read(route)).base.mean, digits),
+        number(compareWithNone(samples, app, 'vittas', read(route)).base.mean, digits),
         ...INSTRUMENTED.map((variant) =>
           interval(compareWithNone(samples, app, variant, read(route)).added, digits),
         ),
@@ -103,7 +103,7 @@ export function overheadReport({ data: { sdkVersion, samples } }: Measured<Overh
     },
     markdown: `## Overhead ของ SDK
 
-วัดแอปเดียวกันสี่แบบ คือไม่ใส่ SDK, ใส่ OpenTelemetry มาตรฐาน, ใส่ Vitthas (SDK รุ่น ${sdkVersion}) และใส่ Vitthas ตอนที่ตัวรับไม่ตอบ แต่ละแบบมีงานสี่ระดับ ตั้งแต่ตอบทันทีจนถึงธุรกรรมที่เขียน PostgreSQL แอปได้ CPU หนึ่งตัวเป็นของตัวเอง ส่วนฐานข้อมูล ตัวยิงโหลด (k6) และตัวรับใช้ CPU ที่เหลือ
+วัดแอปเดียวกันสี่แบบ คือไม่ใส่ SDK, ใส่ OpenTelemetry มาตรฐาน, ใส่ Vittas (SDK รุ่น ${sdkVersion}) และใส่ Vittas ตอนที่ตัวรับไม่ตอบ แต่ละแบบมีงานสี่ระดับ ตั้งแต่ตอบทันทีจนถึงธุรกรรมที่เขียน PostgreSQL แอปได้ CPU หนึ่งตัวเป็นของตัวเอง ส่วนฐานข้อมูล ตัวยิงโหลด (k6) และตัวรับใช้ CPU ที่เหลือ
 
 โหลดปกติคือ 400 คำขอต่อวินาที ใช้ดูเวลาตอบ โหลดสูงสุดยิงทีละงานเต็มกำลัง ใช้คิด CPU ต่อคำขอ วัด ${Math.max(...samples.map(({ round }) => round))} รอบ ทุกรอบวัดครบทุกแบบในลำดับสุ่มแล้วเทียบภายในรอบเดียวกัน ตัวเลขในวงเล็บคือช่วงความเชื่อมั่น 95% ของผลต่างที่จับคู่แล้ว มีคำขอที่ล้มเหลวหรือยิงไม่ทันรวม ${failed} คำขอ
 

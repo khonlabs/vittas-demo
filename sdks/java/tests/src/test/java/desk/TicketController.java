@@ -1,8 +1,8 @@
 package desk;
 
-import io.github.khonlabs.vitthas.Counter;
-import io.github.khonlabs.vitthas.Histogram;
-import io.github.khonlabs.vitthas.Vitthas;
+import io.github.khonlabs.vittas.Counter;
+import io.github.khonlabs.vittas.Histogram;
+import io.github.khonlabs.vittas.Vittas;
 import java.util.Map;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -20,13 +20,13 @@ class TicketController {
   private static final Logger LOG = LoggerFactory.getLogger(TicketController.class);
 
   /** Made long before the SDK starts. */
-  private static final Counter OPENED = Vitthas.counter("tickets.opened");
+  private static final Counter OPENED = Vittas.counter("tickets.opened");
 
   private static final Histogram LENGTH =
-      Vitthas.histogram("tickets.length", "{character}", "How much people write");
+      Vittas.histogram("tickets.length", "{character}", "How much people write");
 
   TicketController() {
-    Vitthas.gauge("tickets.waiting", () -> 3);
+    Vittas.gauge("tickets.waiting", () -> 3);
   }
 
   @PostMapping("/tickets")
@@ -44,7 +44,7 @@ class TicketController {
 
   @PostMapping("/letters")
   String letters(@RequestBody String text) {
-    Vitthas.trace("count the letters", () -> LENGTH.record(text.length()));
+    Vittas.trace("count the letters", () -> LENGTH.record(text.length()));
     return "counted";
   }
 
@@ -73,17 +73,17 @@ class TicketController {
     try {
       throw new IllegalStateException("The drawer is stuck");
     } catch (IllegalStateException thrown) {
-      Vitthas.recordError(thrown);
+      Vittas.recordError(thrown);
       return ResponseEntity.status(status).body("sorry");
     }
   }
 
   @GetMapping("/invoice")
   String invoice() throws InterruptedException {
-    return Vitthas.trace(
+    return Vittas.trace(
         "render the invoice",
         () -> {
-          Vitthas.trace("load the logo", () -> Thread.sleep(2));
+          Vittas.trace("load the logo", () -> Thread.sleep(2));
           return "invoice";
         });
   }
@@ -91,14 +91,14 @@ class TicketController {
   /** Sends a message through something that the SDK does not know. */
   @GetMapping("/hand-over")
   String handOver() {
-    Map<String, String> message = Vitthas.headers();
-    new Thread(() -> Vitthas.job("night shift", message, () -> LOG.info("Took over"))).start();
+    Map<String, String> message = Vittas.headers();
+    new Thread(() -> Vittas.job("night shift", message, () -> LOG.info("Took over"))).start();
     return "handed over";
   }
 
   @GetMapping("/thread")
   String thread() {
-    new Thread(Vitthas.wrap(() -> LOG.info("Still the same request"))).start();
+    new Thread(Vittas.wrap(() -> LOG.info("Still the same request"))).start();
     return "started";
   }
 }

@@ -1,4 +1,4 @@
-import type { SampleStatus } from '@vitthas/contracts'
+import type { SampleStatus } from '@vittas/contracts'
 import { and, eq, isNotNull } from 'drizzle-orm'
 import { createApiKey } from './api-key'
 import type { Database } from './client'

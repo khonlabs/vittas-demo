@@ -1,5 +1,5 @@
-import type { Deploy, LayerTimes } from '@vitthas/contracts'
-import { compareSamples, type CompareWindow, type Comparison, EMPTY_SAMPLE, type Sample } from '@vitthas/core'
+import type { Deploy, LayerTimes } from '@vittas/contracts'
+import { compareSamples, type CompareWindow, type Comparison, EMPTY_SAMPLE, type Sample } from '@vittas/core'
 import type { ClickHouse } from './client'
 import { count, epochMs, instant, rawAs } from './expressions'
 

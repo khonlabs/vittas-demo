@@ -1,0 +1,8 @@
+"""Measures a Django app, also with Django REST Framework, Django Ninja and Channels.
+
+```python
+INSTALLED_APPS = ["vittas.django", ...]
+
+# Only for what the variables of the Connect page do not say
+VITTAS = {"service": "shop"}
+```"""

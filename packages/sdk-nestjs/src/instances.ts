@@ -14,8 +14,8 @@ import {
   startStep,
   traceCall,
   wrapFunction,
-} from '@vitthas/sdk'
-import { FW, NATIVE } from '@vitthas/semantics'
+} from '@vittas/sdk'
+import { FW, NATIVE } from '@vittas/semantics'
 import { isArrowMiddleware, traceArrowMiddleware } from './middleware'
 import { classNameOf, nameOf, nameOfValue, tokenName } from './names'
 import { endWithResult } from './observable'

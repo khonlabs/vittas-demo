@@ -1,6 +1,6 @@
 package kiosk;
 
-import io.github.khonlabs.vitthas.Vitthas;
+import io.github.khonlabs.vittas.Vittas;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
@@ -21,7 +21,7 @@ public class KioskApp {
   @Bean
   ApplicationRunner sayWhereItListens(Environment environment) {
     return arguments ->
-        Vitthas.job(
+        Vittas.job(
             "opening",
             () ->
                 System.out.println("Listening on " + environment.getProperty("local.server.port")));

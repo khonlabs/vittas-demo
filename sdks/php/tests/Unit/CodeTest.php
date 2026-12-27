@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests\Unit;
+namespace Vittas\Laravel\Tests\Unit;
 
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
-use Vitthas\Laravel\Internal\Core\Code;
+use Vittas\Laravel\Internal\Core\Code;
 
 final class CodeTest extends TestCase
 {

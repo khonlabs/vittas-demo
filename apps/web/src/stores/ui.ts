@@ -30,7 +30,7 @@ export const useUi = create<UiState>()(
       setCommandOpen: (commandOpen) => set({ commandOpen }),
     }),
     {
-      name: 'vitthas-ui',
+      name: 'vittas-ui',
       // rehydrate() is called after mount, so the server's HTML matches the first render in the browser
       skipHydration: true,
       partialize: ({ theme, traceView, nextStepsHidden }) => ({

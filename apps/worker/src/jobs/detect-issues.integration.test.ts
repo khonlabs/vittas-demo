@@ -1,13 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import type { Span } from '@vitthas/core'
-import { schema } from '@vitthas/postgres'
+import type { Span } from '@vittas/core'
+import { schema } from '@vittas/postgres'
 import {
   createTestDatabases,
   createTestProject,
   exceptionIn,
   requestSpan,
   storeTraces,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import { testContext } from '../test-context'
 import { detectIssues } from './detect-issues'

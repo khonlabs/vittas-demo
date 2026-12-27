@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests\Support;
+namespace Vittas\Laravel\Tests\Support;
 
 /** What a caller of the app gets. */
 final class Answer

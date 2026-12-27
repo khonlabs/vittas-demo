@@ -1,4 +1,4 @@
-import type { UsageDay } from '@vitthas/core'
+import type { UsageDay } from '@vittas/core'
 import type { ClickHouse } from './client'
 import { rawAs } from './expressions'
 

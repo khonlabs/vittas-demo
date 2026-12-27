@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { RUNTIME_ATTRIBUTES, RUNTIME_METRICS, type RuntimeMetric } from '@vitthas/semantics'
+import { RUNTIME_ATTRIBUTES, RUNTIME_METRICS, type RuntimeMetric } from '@vittas/semantics'
 import { createGenerator } from './generate'
 import { logsOf } from './logs'
 import { createMeter } from './meter'

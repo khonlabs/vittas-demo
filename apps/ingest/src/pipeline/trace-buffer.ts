@@ -1,4 +1,4 @@
-import { type Missing, missingFrom, type Span } from '@vitthas/core'
+import { type Missing, missingFrom, type Span } from '@vittas/core'
 import { approximateBytes } from './byte-size'
 
 type Pending = {

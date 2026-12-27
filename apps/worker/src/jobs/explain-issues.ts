@@ -1,6 +1,6 @@
-import { connectModel, explain, failureMessage } from '@vitthas/ai'
-import { type AiConnection, AiSetting } from '@vitthas/contracts'
-import { type Database, schema } from '@vitthas/postgres'
+import { connectModel, explain, failureMessage } from '@vittas/ai'
+import { type AiConnection, AiSetting } from '@vittas/contracts'
+import { type Database, schema } from '@vittas/postgres'
 import { eq } from 'drizzle-orm'
 import type { Job, JobContext } from '../job'
 

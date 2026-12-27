@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { Organization } from '@vitthas/contracts'
+import type { Organization } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { List, Section } from '~/components/page'
 import { Label } from '~/components/ui/label'

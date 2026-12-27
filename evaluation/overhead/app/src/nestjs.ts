@@ -75,7 +75,7 @@ class ShopController {
 /** The variants that are not chosen must not even be loaded. Standard OpenTelemetry starts from the launch command. */
 async function start() {
   const imports =
-    process.env.TELEMETRY === 'vitthas' ? [(await import('@vitthas/nestjs')).VitthasModule.forRoot()] : []
+    process.env.TELEMETRY === 'vittas' ? [(await import('@vittas/nestjs')).VittasModule.forRoot()] : []
 
   @Module({
     imports,

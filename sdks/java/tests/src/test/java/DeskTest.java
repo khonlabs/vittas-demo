@@ -16,7 +16,7 @@ import testkit.Metric;
 import testkit.Span;
 import testkit.Trace;
 
-/** What an app writes to its log and tells Vitthas by itself. */
+/** What an app writes to its log and tells Vittas by itself. */
 class DeskTest {
 
   private static ConfigurableApplicationContext app;
@@ -24,7 +24,7 @@ class DeskTest {
 
   @BeforeAll
   static void start() {
-    app = Apps.measured(DeskApp.class, "vitthas.layers.BadgeFilter=guard");
+    app = Apps.measured(DeskApp.class, "vittas.layers.BadgeFilter=guard");
     desk = Apps.clientOf(app);
   }
 
@@ -129,10 +129,10 @@ class DeskTest {
   @Test
   void sendsMetricsThatWereMadeBeforeTheSdkStarted() {
     desk.post("/tickets", "Hello");
-    Collector vitthas = Collector.SHARED;
-    assertThat(vitthas.metric("tickets.opened").attributes()).containsEntry("plan", "free");
-    assertThat(vitthas.metric("tickets.length").unit()).isEqualTo("{character}");
-    assertThat(vitthas.metric("tickets.waiting").value()).isEqualTo(3);
+    Collector vittas = Collector.SHARED;
+    assertThat(vittas.metric("tickets.opened").attributes()).containsEntry("plan", "free");
+    assertThat(vittas.metric("tickets.length").unit()).isEqualTo("{character}");
+    assertThat(vittas.metric("tickets.waiting").value()).isEqualTo(3);
   }
 
   @Test
@@ -147,12 +147,12 @@ class DeskTest {
   @Test
   void measuresTheProcess() {
     System.gc();
-    Collector vitthas = Collector.SHARED;
-    assertThat(vitthas.metric("process.memory.usage").value()).isGreaterThan(10e6);
-    assertThat(vitthas.metric("jvm.memory.used").value()).isGreaterThan(1e6);
-    assertThat(vitthas.metric("process.cpu.utilization").value()).isBetween(0.0, 1.0);
-    assertThat(vitthas.metric("jvm.thread.count").value()).isGreaterThan(5);
-    assertThat(vitthas.metric("jvm.gc.duration").attributes()).containsKey("jvm.gc.action");
+    Collector vittas = Collector.SHARED;
+    assertThat(vittas.metric("process.memory.usage").value()).isGreaterThan(10e6);
+    assertThat(vittas.metric("jvm.memory.used").value()).isGreaterThan(1e6);
+    assertThat(vittas.metric("process.cpu.utilization").value()).isBetween(0.0, 1.0);
+    assertThat(vittas.metric("jvm.thread.count").value()).isGreaterThan(5);
+    assertThat(vittas.metric("jvm.gc.duration").attributes()).containsKey("jvm.gc.action");
   }
 
   @Test
@@ -163,6 +163,6 @@ class DeskTest {
         .containsEntry("fw.name", "spring")
         .containsEntry("process.runtime.name", "java")
         .containsKeys("service.instance.id", "process.creation.time", "host.name");
-    assertThat(Collector.SHARED.headers.get("x-vitthas-key")).containsExactly("vtk_test");
+    assertThat(Collector.SHARED.headers.get("x-vittas-key")).containsExactly("vtk_test");
   }
 }

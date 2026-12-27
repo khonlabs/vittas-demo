@@ -1,4 +1,4 @@
-import type { AlertNotice } from '@vitthas/contracts'
+import type { AlertNotice } from '@vittas/contracts'
 import {
   clockIn,
   count,
@@ -7,7 +7,7 @@ import {
   formatAlertValue,
   pageLink,
   uptimeName,
-} from '@vitthas/core'
+} from '@vittas/core'
 
 export type AlertMessage = { title: string; lines: string[]; url: string | null }
 
@@ -103,7 +103,7 @@ const toLink = (url: string, text: string) =>
 
 export function toHtml({ title, lines, url }: AlertMessage, note?: Note) {
   const paragraphs = lines.map((line) => `<p style="margin:0 0 8px">${escapeHtml(line)}</p>`).join('')
-  const link = url ? `<p style="margin:20px 0 0">${toLink(url, 'Open in Vitthas')}</p>` : ''
+  const link = url ? `<p style="margin:20px 0 0">${toLink(url, 'Open in Vittas')}</p>` : ''
   const footer = note
     ? `<p style="margin:28px 0 0;font-size:13px;color:#737373">${escapeHtml(note.text)}${note.url ? ` ${toLink(note.url, 'Open your account')}` : ''}</p>`
     : ''

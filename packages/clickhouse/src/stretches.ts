@@ -8,7 +8,7 @@ import {
   MEANINGFUL_ERROR_RATE,
   MEANINGFUL_RATIO,
   MIN_SAMPLES,
-} from '@vitthas/core'
+} from '@vittas/core'
 import type { ClickHouse } from './client'
 import {
   compareSides,

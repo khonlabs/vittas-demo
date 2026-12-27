@@ -11,7 +11,7 @@
 | `Database`, `Outgoing`, `Service` | Queries and Redis, HTTP and email, the app's own classes |
 | `Logs`, `Metrics` | The log of Laravel, the process and its pool, the app's own numbers |
 
-The class `Vitthas` is all that an app may call. `tests/app` is a shop that the tests run with PHP's own server, PHP-FPM, Octane and queue workers, on the oldest and the newest Laravel.
+The class `Vittas` is all that an app may call. `tests/app` is a shop that the tests run with PHP's own server, PHP-FPM, Octane and queue workers, on the oldest and the newest Laravel.
 
 ## How it works
 
@@ -41,7 +41,7 @@ One run by hand on 4 cores, with PHP-FPM 8.3, OPcache, cached settings and route
 
 ## Apps with their own OpenTelemetry
 
-The SDK does not add its steps to it, unlike in the other languages, for the reason in [ADR 0041](decisions/0041-php-sdk-sends-by-itself.md#consequences). Such an app sends to Vitthas with what it has. Then the names of its stack traces are read too, because the SDK of OpenTelemetry writes them the way Java does.
+The SDK does not add its steps to it, unlike in the other languages, for the reason in [ADR 0041](decisions/0041-php-sdk-sends-by-itself.md#consequences). Such an app sends to Vittas with what it has. Then the names of its stack traces are read too, because the SDK of OpenTelemetry writes them the way Java does.
 
 ## What is not measured, and why
 

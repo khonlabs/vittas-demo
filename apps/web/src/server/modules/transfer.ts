@@ -5,7 +5,7 @@ import {
   ImportPreviewSchema,
   ImportStatusSchema,
   OpenImportInputSchema,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
@@ -16,7 +16,7 @@ import { createExports, createImports } from '../transfer/running'
 const ExportParamsSchema = z.object({ export: z.uuid() })
 const ImportParamsSchema = z.object({ import: z.uuid() })
 
-const fileName = (createdAt: number) => `vitthas-${new Date(createdAt).toISOString().slice(0, 10)}.tar.age`
+const fileName = (createdAt: number) => `vittas-${new Date(createdAt).toISOString().slice(0, 10)}.tar.age`
 
 /** Everything in this installation as one file, and back. */
 export const transfer = (context: Context) => {

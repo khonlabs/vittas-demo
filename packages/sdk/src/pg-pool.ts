@@ -1,5 +1,5 @@
 import { InstrumentationBase, InstrumentationNodeModuleDefinition } from '@opentelemetry/instrumentation'
-import { SDK_VERSION } from '@vitthas/semantics'
+import { SDK_VERSION } from '@vittas/semantics'
 import { type AnyFunction, wrapFunction } from './methods'
 import { watchPool } from './pools'
 import { safely } from './safely'
@@ -30,7 +30,7 @@ function watchOnceConnected(pool: PgPool) {
 /** Finds the pools of `pg` when they are used, also in a `pg` that is loaded after the SDK has started, as TypeORM does */
 export class PgPoolInstrumentation extends InstrumentationBase {
   constructor() {
-    super('@vitthas/pg-pool', SDK_VERSION, {})
+    super('@vittas/pg-pool', SDK_VERSION, {})
   }
 
   protected init() {

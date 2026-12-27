@@ -1,6 +1,6 @@
 import { mkdir } from 'node:fs/promises'
 import { join } from 'node:path'
-import { API_KEY_HEADER } from '@vitthas/semantics'
+import { API_KEY_HEADER } from '@vittas/semantics'
 import type { Service } from '../incidents/incidents'
 import type { Played } from '../incidents/play'
 import { SERVICES } from '../incidents/repository'

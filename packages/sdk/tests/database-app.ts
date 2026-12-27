@@ -1,5 +1,5 @@
 import { createServer } from 'node:http'
-import { setRoute, start, startStep, traceCall } from '@vitthas/sdk'
+import { setRoute, start, startStep, traceCall } from '@vittas/sdk'
 import pg from 'pg'
 import postgres from 'postgres'
 

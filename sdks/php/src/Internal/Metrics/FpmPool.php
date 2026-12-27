@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Metrics;
+namespace Vittas\Laravel\Internal\Metrics;
 
 /**
  * The processes of PHP-FPM that take the requests of this app.

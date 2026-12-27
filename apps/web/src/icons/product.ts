@@ -1,6 +1,6 @@
 import { draw } from './draw'
 
-/* What Vitthas shows. Each thing has one icon, the same on every page. */
+/* What Vittas shows. Each thing has one icon, the same on every page. */
 
 /** The service map: one service calls two others. */
 export const OverviewIcon = draw({

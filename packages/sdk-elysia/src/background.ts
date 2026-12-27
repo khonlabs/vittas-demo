@@ -6,7 +6,7 @@ import {
   startJob,
   type StepOptions,
   traceCall,
-} from '@vitthas/sdk'
+} from '@vittas/sdk'
 import type { App, Route } from './app'
 import { surround } from './hooks'
 import { isIterating, trackIterator } from './stream'

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import { monthName } from '@vitthas/core/month'
+import { monthName } from '@vittas/core/month'
 import { TextLink } from '~/components/page'
 import { PageSkeleton, Stale } from '~/components/states'
 import { Stat } from '~/components/stats'

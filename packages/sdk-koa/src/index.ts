@@ -11,8 +11,8 @@ import {
   traceJob,
   traceQueue,
   traceService,
-  type VitthasOptions,
-} from '@vitthas/sdk'
+  type VittasOptions,
+} from '@vittas/sdk'
 import type { App } from './koa'
 import { traceMiddleware } from './middleware'
 import { follow, stateOf } from './request'
@@ -26,7 +26,7 @@ export {
   traceJob,
   traceQueue,
   traceService,
-  type VitthasOptions,
+  type VittasOptions,
 }
 
 function traceApp(app: App) {
@@ -64,14 +64,14 @@ function traceApp(app: App) {
 type KoaApp = { use: AnyFunction; callback: AnyFunction; middleware: unknown[] }
 
 /**
- * Sends every step of a Koa app to Vitthas, with its logs and metrics. Middleware can be added before or after it,
+ * Sends every step of a Koa app to Vittas, with its logs and metrics. Middleware can be added before or after it,
  * but call it before `app.listen()` or `app.callback()`.
  *
  * ```ts
- * const app = vitthas(new Koa())
+ * const app = vittas(new Koa())
  * ```
  */
-export function vitthas<A extends KoaApp>(app: A, options?: VitthasOptions): A {
+export function vittas<A extends KoaApp>(app: A, options?: VittasOptions): A {
   start('koa', options)
   // An app that sends no traces is left as it was
   if (getRuntime()) safely(() => traceApp(app as unknown as App))
@@ -79,4 +79,4 @@ export function vitthas<A extends KoaApp>(app: A, options?: VitthasOptions): A {
 }
 
 /** For processes without a web server, such as queue workers. Use it with `traceJob`. */
-export const startVitthas = (options?: VitthasOptions) => start('koa', options)
+export const startVittas = (options?: VittasOptions) => start('koa', options)

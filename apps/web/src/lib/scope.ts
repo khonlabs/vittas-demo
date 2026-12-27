@@ -1,7 +1,7 @@
 import { type QueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { isAtLeast } from '@vitthas/contracts'
-import { pause, resume } from '@vitthas/core/time-range'
+import { isAtLeast } from '@vittas/contracts'
+import { pause, resume } from '@vittas/core/time-range'
 import { queries } from './queries'
 import type { Scope, ScopeSearch } from './search'
 

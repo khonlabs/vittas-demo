@@ -1,4 +1,4 @@
-import { UptimeCheckInputSchema, UptimeCheckSchema } from '@vitthas/contracts'
+import { UptimeCheckInputSchema, UptimeCheckSchema } from '@vittas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'

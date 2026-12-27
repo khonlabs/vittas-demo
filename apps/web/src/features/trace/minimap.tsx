@@ -1,4 +1,4 @@
-import type { Span } from '@vitthas/contracts'
+import type { Span } from '@vittas/contracts'
 import { type PointerEvent, useRef, useState } from 'react'
 import { LAYERS } from '~/lib/layers'
 import type { Domain } from '~/lib/scale'

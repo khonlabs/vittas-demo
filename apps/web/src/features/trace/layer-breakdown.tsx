@@ -1,4 +1,4 @@
-import type { LayerTimes } from '@vitthas/contracts'
+import type { LayerTimes } from '@vittas/contracts'
 import { cn } from 'cn'
 import { SliceSwatch } from '~/components/layers'
 import { Section } from '~/components/page'

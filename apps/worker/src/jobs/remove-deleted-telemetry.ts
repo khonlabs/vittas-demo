@@ -1,5 +1,5 @@
-import { removeTelemetry } from '@vitthas/clickhouse'
-import { schema } from '@vitthas/postgres'
+import { removeTelemetry } from '@vittas/clickhouse'
+import { schema } from '@vittas/postgres'
 import type { Job } from '../job'
 
 /**

@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests;
+namespace Vittas\Laravel\Tests;
 
-use Vitthas\Laravel\Tests\Support\Process;
+use Vittas\Laravel\Tests\Support\Process;
 
 /** With a real Redis. */
 final class RedisTest extends AppTestCase

@@ -1,5 +1,5 @@
 {
-  "name": "@vitthas/fastify",
+  "name": "@vittas/fastify",
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
@@ -34,9 +34,9 @@
     "@fastify/websocket": "^11.2.0",
     "@types/bun": "catalog:",
     "@types/ejs": "^3.1.5",
-    "@vitthas/sdk": "workspace:*",
-    "@vitthas/semantics": "workspace:*",
-    "@vitthas/testing": "workspace:*",
+    "@vittas/sdk": "workspace:*",
+    "@vittas/semantics": "workspace:*",
+    "@vittas/testing": "workspace:*",
     "ejs": "^3.1.10",
     "fastify": "^5.12.10"
   }

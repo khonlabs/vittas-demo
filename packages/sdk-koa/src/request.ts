@@ -1,4 +1,4 @@
-import { failWithResponse, NOTABLE_MS, now, originalOf, safely, setRoute, startStep } from '@vitthas/sdk'
+import { failWithResponse, NOTABLE_MS, now, originalOf, safely, setRoute, startStep } from '@vittas/sdk'
 import { type App, type Context, type Layer, type Middleware, routerOf } from './koa'
 
 /** One request, from when Koa made its context until the answer is sent */

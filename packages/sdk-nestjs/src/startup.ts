@@ -1,5 +1,5 @@
 import { ExceptionHandler } from '@nestjs/core/errors/exception-handler.js'
-import { recordUncaught, replaceMethods, wrapFunction } from '@vitthas/sdk'
+import { recordUncaught, replaceMethods, wrapFunction } from '@vittas/sdk'
 
 /** NestJS catches what goes wrong while the app starts, prints it and ends the process, so it never counts as uncaught. */
 export const traceStartup = () =>

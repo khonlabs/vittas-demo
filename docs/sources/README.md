@@ -21,6 +21,7 @@ The originals that the [wiki](../wiki/index.md) summarizes. Add new files, never
 | [2026-12-27-proof-of-concept.md](2026-12-27-proof-of-concept.md) | The project is in POC development, so anything can change without backward compatibility |
 | [2026-12-27-python-sdk.md](2026-12-27-python-sdk.md) | SDKs for Python: only FastAPI and Django |
 | [2026-12-27-redesign.md](2026-12-27-redesign.md) | Rebuild every screen: easy, beautiful, easy to share, cleaner and simpler |
+| [2026-12-27-rename.md](2026-12-27-rename.md) | The product and everything in it is called Vittas, and the data of its server moves along |
 | [2026-12-27-settings.md](2026-12-27-settings.md) | A page for API keys, settings of an organization apart from your own account, deleting only empty organizations, and moving a project to another one |
 | [2026-12-27-team-alerts.md](2026-12-27-team-alerts.md) | Alerts of the organization, whose settings count for everyone in the team |
 

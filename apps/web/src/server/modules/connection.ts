@@ -3,8 +3,8 @@ import {
   CreateApiKeyInputSchema,
   CreatedApiKeySchema,
   ProjectConnectionSchema,
-} from '@vitthas/contracts'
-import { createApiKey, schema } from '@vitthas/postgres'
+} from '@vittas/contracts'
+import { createApiKey, schema } from '@vittas/postgres'
 import { and, eq, isNull } from 'drizzle-orm'
 import { Elysia } from 'elysia'
 import { z } from 'zod'

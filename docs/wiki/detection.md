@@ -80,7 +80,7 @@ Issues follow the same rules as errors, in `apps/worker/src/issues.ts`. The diff
 | Fixed thresholds, by time only | 70/70 | 32 | 1.1 | 70.9% |
 | Fixed thresholds, by time only, at least 20 requests | 70/70 | 23 | 0.8 | 77.2% |
 | Fixed thresholds, by the version that really ran, at least 20 requests | 70/70 | 23 | 0.8 | 77.2% |
-| **Vitthas** | 70/70 | 0 | 0.0 | 100.0% |
+| **Vittas** | 70/70 | 0 | 0.0 | 100.0% |
 
 Splitting by version makes no difference in this table because the simulated systems switch versions instantly. `detect-issues.integration.test.ts` covers two versions running side by side.
 

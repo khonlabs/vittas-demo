@@ -15,6 +15,6 @@ export const Route = createFileRoute('/_app/logs')({
       queryClient.ensureQueryData(queries.logs(scope, search)),
       queryClient.ensureQueryData(queries.logVolume(scope, search)),
     ),
-  head: () => ({ meta: [{ title: 'Logs | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Logs | Vittas' }] }),
   component: LogsPage,
 })

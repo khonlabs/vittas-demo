@@ -6,7 +6,7 @@ export const TransferPage = () => (
   <>
     <PageHeader
       title="Export and import"
-      note="Take everything with you when you stop using Vitthas for a while or move it to another machine, and bring it back later. A newer version can import a file from an older one."
+      note="Take everything with you when you stop using Vittas for a while or move it to another machine, and bring it back later. A newer version can import a file from an older one."
     />
     <div className="space-y-section">
       <ExportSection />

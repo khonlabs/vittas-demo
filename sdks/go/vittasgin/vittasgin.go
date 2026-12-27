@@ -1,0 +1,107 @@
+// Package vittasgin sends every step of a Gin app to Vittas: middleware, guards, binding, handlers, services, queries and outgoing requests.
+package vittasgin
+
+import (
+	"bufio"
+	"net"
+	"net/http"
+	"slices"
+	"sync"
+
+	"github.com/gin-gonic/gin"
+
+	"github.com/khonlabs/vitthas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vitthas-demo/sdks/go/vittas"
+)
+
+type tracer struct {
+	engine *gin.Engine
+	// The functions of each route, with their steps around them
+	chains sync.Map
+	// Does what has to wait until the app has set itself up
+	firstRequest func()
+}
+
+// Use sends every step of the app to Vittas, with its logs and metrics. Call it before you add routes:
+//
+//	r := gin.Default()
+//	vittasgin.Use(r)
+func Use(engine *gin.Engine, options ...vittas.Options) {
+	core.Start("gin", options...)
+	// An app that sends no traces is left as it was
+	if !core.Started() || slices.ContainsFunc(engine.Handlers, isOurs) {
+		return
+	}
+	if len(engine.Routes()) > 0 {
+		core.Warn("Routes that were added before vittasgin.Use are not measured, so call it right after gin.New or gin.Default")
+	}
+	t := &tracer{engine: engine}
+	t.firstRequest = sync.OnceFunc(t.traceViews)
+	traceValues()
+	// In front of middleware that was added before, such as the logger of `gin.Default`
+	engine.Handlers = append(gin.HandlersChain{t.serve}, engine.Handlers...)
+	// Gin puts the functions for unknown routes together here
+	engine.Use()
+}
+
+var ours = core.Describe((*tracer)(nil).serve)
+
+func isOurs(handler gin.HandlerFunc) bool { return core.Describe(handler) == ours }
+
+func (t *tracer) serve(c *gin.Context) {
+	t.firstRequest()
+	ctx := c.Request.Context()
+	// `HandleContext` starts again with the same request, and an app can be a part of another one
+	if request := core.RequestIn(ctx); request != nil {
+		t.run(c, request)
+		return
+	}
+	ctx, request := core.StartRequest(ctx, core.FromHTTP(c.Request))
+	c.Request = c.Request.WithContext(ctx)
+	// Middleware can put another writer in its place, such as one that compresses
+	writer := c.Writer
+	if core.Upgrades(c.Request) {
+		c.Writer = upgradeWriter{writer, func() { request.Upgraded(c.FullPath()) }}
+	}
+	returned := false
+	defer func() {
+		if !returned {
+			request.Crash(c.FullPath())
+		}
+	}()
+	t.run(c, request)
+	returned = true
+	request.End(core.Answer{Route: c.FullPath(), Status: writer.Status(), Size: sizeOf(c, writer)})
+}
+
+// Gin writes its own page for an unknown route after every function has returned
+func sizeOf(c *gin.Context, writer gin.ResponseWriter) int64 {
+	if !writer.Written() && c.FullPath() != "" {
+		return 0
+	}
+	return int64(writer.Size())
+}
+
+// Knows when a WebSocket takes over the connection
+type upgradeWriter struct {
+	gin.ResponseWriter
+	upgraded func()
+}
+
+func (w upgradeWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
+	connection, buffer, err := w.ResponseWriter.Hijack()
+	if err == nil {
+		w.upgraded()
+	}
+	return connection, buffer, err
+}
+
+// Unwrap is how `http.ResponseController` reaches the writer inside
+func (w upgradeWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
+
+func (t *tracer) run(c *gin.Context, request *core.HTTPRequest) {
+	// A `*gin.Context` is a context too, but by default it does not look into the one of its request
+	c.Set(core.StepKey, request)
+	t.trace(c)
+	c.Next()
+}

@@ -1,5 +1,5 @@
-import type { ErrorDetail } from '@vitthas/contracts'
-import { around } from '@vitthas/core/time-range'
+import type { ErrorDetail } from '@vittas/contracts'
+import { around } from '@vittas/core/time-range'
 import { LogList } from '~/components/log-list'
 import { ActionLink, Section } from '~/components/page'
 import { ms } from '~/lib/format'

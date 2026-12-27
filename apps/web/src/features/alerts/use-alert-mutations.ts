@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { AlertInput, AlertRule } from '@vitthas/contracts'
+import type { AlertInput, AlertRule } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'

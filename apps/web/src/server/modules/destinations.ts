@@ -1,10 +1,10 @@
-import { type Recipient, sendNotice } from '@vitthas/alerts'
+import { type Recipient, sendNotice } from '@vittas/alerts'
 import {
   DestinationInputSchema,
   DestinationSchema,
   DestinationsSchema,
   EmailSetting,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'

@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
-import type { ClickHouse, TelemetryRows } from '@vitthas/clickhouse'
-import { createLogger } from '@vitthas/runtime'
+import type { ClickHouse, TelemetryRows } from '@vittas/clickhouse'
+import { createLogger } from '@vittas/runtime'
 import { BatchWriter } from './batch-writer'
 
 const rowsOf = (id: string) =>

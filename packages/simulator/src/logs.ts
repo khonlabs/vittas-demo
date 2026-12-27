@@ -1,4 +1,4 @@
-import type { LogLevel } from '@vitthas/semantics'
+import type { LogLevel } from '@vittas/semantics'
 import type { SimTrace } from './generate'
 import { rngFrom } from './random'
 import type { Failure, Scenario } from './scenario'

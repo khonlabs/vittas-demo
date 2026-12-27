@@ -1,6 +1,6 @@
-import { type ClickHouse, count, type CountedProject, healthChecksOf, rawAs } from '@vitthas/clickhouse'
-import type { Range, RequestFilter, RouteDetail, RouteStats, TimelineQuery } from '@vitthas/contracts'
-import { type TimeBuckets, windowOf } from '@vitthas/core'
+import { type ClickHouse, count, type CountedProject, healthChecksOf, rawAs } from '@vittas/clickhouse'
+import type { Range, RequestFilter, RouteDetail, RouteStats, TimelineQuery } from '@vittas/contracts'
+import { type TimeBuckets, windowOf } from '@vittas/core'
 import {
   averageLayers,
   countsEveryCall,

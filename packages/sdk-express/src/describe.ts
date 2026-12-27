@@ -1,5 +1,5 @@
-import { layerOf, nameOf, NOTABLE_MS, type StepOptions } from '@vitthas/sdk'
-import { FW, NATIVE } from '@vitthas/semantics'
+import { layerOf, nameOf, NOTABLE_MS, type StepOptions } from '@vittas/sdk'
+import { FW, NATIVE } from '@vittas/semantics'
 import type { Layer, Request } from './express'
 import type { RequestState } from './request'
 

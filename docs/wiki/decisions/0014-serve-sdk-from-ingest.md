@@ -4,13 +4,13 @@ Status: accepted (2026-12-25), except that only the current version is served, w
 
 ## Context
 
-Users have to install an adapter in their own app. The usual way is npm, but nobody owns the name `@vitthas` there yet, and the version on npm might not match the Vitthas a user has installed.
+Users have to install an adapter in their own app. The usual way is npm, but nobody owns the name `@vittas` there yet, and the version on npm might not match the Vittas a user has installed.
 
 ## Decision
 
 - `packages/sdk` is a core that is never published. Each adapter bundles it, so users install one package. OpenTelemetry is a normal dependency, so the app and the adapter share the same one.
 - `scripts/pack-sdk.ts` creates a `.tgz` exactly like the one that would go to npm (ESM, CommonJS and types) every time `ingest` is built.
-- `ingest` serves it at `GET /sdk/vitthas-<adapter>-<version>.tgz` without an API key. The Connect page shows the command `bun add <receiver address>/sdk/...`.
+- `ingest` serves it at `GET /sdk/vittas-<adapter>-<version>.tgz` without an API key. The Connect page shows the command `bun add <receiver address>/sdk/...`.
 
 ## Consequences
 

@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
-import { ExportInputSchema, type ExportStatus } from '@vitthas/contracts'
+import { ExportInputSchema, type ExportStatus } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { z } from 'zod'
 import { CodeBlock } from '~/components/code-block'
@@ -126,22 +126,22 @@ function Status({ state, records, total }: ExportStatus): ReactNode {
     return (
       <div role="status" className="space-y-3">
         <p>
-          <strong className="font-semibold">Vitthas has sent the whole file.</strong> Once your browser has
+          <strong className="font-semibold">Vittas has sent the whole file.</strong> Once your browser has
           saved it, keep it and its password in a safe place.
         </p>
         <p>
-          To take a break from Vitthas, you can now remove it with all its data. Run this command in the
-          folder where it is installed.
+          To take a break from Vittas, you can now remove it with all its data. Run this command in the folder
+          where it is installed.
         </p>
         <CodeBlock title="Terminal" code="docker compose down --volumes" />
-        <p>To come back, install Vitthas again and choose Import an export on its first page.</p>
+        <p>To come back, install Vittas again and choose Import an export on its first page.</p>
       </div>
     )
   return (
     // Apps can send more while the file is made
     <Progress label="Downloading" ratio={total > 0 ? Math.min(records / total, 1) : 0}>
       {total > 0 && `${int(Math.min(records, total))} of ${count(total, 'record')}. `}
-      Your browser is saving the file. You can use other pages of Vitthas meanwhile.
+      Your browser is saving the file. You can use other pages of Vittas meanwhile.
     </Progress>
   )
 }

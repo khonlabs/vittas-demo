@@ -1,4 +1,4 @@
-import { ADAPTERS, FRAMEWORKS } from '@vitthas/semantics'
+import { ADAPTERS, FRAMEWORKS } from '@vittas/semantics'
 import { useId } from 'react'
 import { ToggleGroup, ToggleGroupItem } from '~/components/ui/toggle-group'
 import type { Setup } from './snippets'

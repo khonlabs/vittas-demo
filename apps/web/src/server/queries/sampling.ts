@@ -1,5 +1,5 @@
-import { type ClickHouse, compiled, param } from '@vitthas/clickhouse'
-import type { SamplingPolicy, SamplingResult } from '@vitthas/contracts'
+import { type ClickHouse, compiled, param } from '@vittas/clickhouse'
+import type { SamplingPolicy, SamplingResult } from '@vittas/contracts'
 
 /** Long enough for a full day, because traffic changes through the day. */
 const PREVIEW_MS = 24 * 60 * 60_000

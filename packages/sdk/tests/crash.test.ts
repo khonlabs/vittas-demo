@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { runTracedApp } from '@vitthas/testing/traced-app'
+import { runTracedApp } from '@vittas/testing/traced-app'
 
 const APP = `${import.meta.dir}/crash-app.ts`
 const run = (runtime: 'bun' | 'node', env: Record<string, string>) => runTracedApp(APP, { runtime, env })

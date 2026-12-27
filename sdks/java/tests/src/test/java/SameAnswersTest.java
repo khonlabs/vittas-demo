@@ -90,8 +90,8 @@ class SameAnswersTest {
         }) {
       try (ConfigurableApplicationContext plain = Apps.plain(ShopApp.class, properties);
           ConfigurableApplicationContext measured = Apps.measured(ShopApp.class, properties)) {
-        assertThat(plain.containsBean("vitthasFilters")).isFalse();
-        assertThat(measured.containsBean("vitthasFilters")).isTrue();
+        assertThat(plain.containsBean("vittasFilters")).isFalse();
+        assertThat(measured.containsBean("vittasFilters")).isTrue();
         Map<String, String> expected = askEverything(plain);
         askEverything(measured)
             .forEach((question, answer) ->

@@ -1,4 +1,4 @@
-import type { BreakdownMeasure, Traffic } from '@vitthas/contracts'
+import type { BreakdownMeasure, Traffic } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { Change } from '~/components/stats'
 import { bytes, decimal, int, ms, percent } from '~/lib/format'

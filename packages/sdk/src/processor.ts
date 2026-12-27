@@ -1,7 +1,7 @@
 import { type Context, type HrTime, type Span as ApiSpan, SpanKind, SpanStatusCode } from '@opentelemetry/api'
 import { hrTimeToMilliseconds, millisToHrTime } from '@opentelemetry/core'
 import type { ReadableSpan, Span, SpanProcessor } from '@opentelemetry/sdk-trace'
-import { FW } from '@vitthas/semantics'
+import { FW } from '@vittas/semantics'
 import { now } from './clock'
 import { recordFailure } from './failure'
 import { safely } from './safely'

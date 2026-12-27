@@ -5,7 +5,7 @@ import {
   InviteInputSchema,
   type Organization,
   rolesManagedBy,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { cn } from 'cn'
 import { toast } from 'sonner'
 import { useAppForm, validateOnSubmit } from '~/components/form'

@@ -1,5 +1,5 @@
-import type { OrganizationUsage, Usage } from '@vitthas/contracts'
-import { monthName } from '@vitthas/core/month'
+import type { OrganizationUsage, Usage } from '@vittas/contracts'
+import { monthName } from '@vittas/core/month'
 import { BarChart } from '~/components/charts/bar-chart'
 import { bytes, count } from '~/lib/format'
 

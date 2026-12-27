@@ -1,4 +1,4 @@
-import type { BreakdownMeasure, Traffic } from '@vitthas/contracts'
+import type { BreakdownMeasure, Traffic } from '@vittas/contracts'
 import { cn } from 'cn'
 import { MeasureNumber } from '~/components/measure-number'
 import { ToggleGroup, ToggleGroupItem } from '~/components/ui/toggle-group'

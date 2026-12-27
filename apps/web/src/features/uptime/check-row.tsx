@@ -1,5 +1,5 @@
-import type { UptimeCheck, UptimeSlot } from '@vitthas/contracts'
-import { UPTIME_DAYS, uptimeName, uptimeReason } from '@vitthas/core/uptime'
+import type { UptimeCheck, UptimeSlot } from '@vittas/contracts'
+import { UPTIME_DAYS, uptimeName, uptimeReason } from '@vittas/core/uptime'
 import { cn } from 'cn'
 import { Ago } from '~/components/ago'
 import { ToneBadge } from '~/components/badges'
@@ -123,7 +123,7 @@ function DeleteCheck({ check, name }: { check: UptimeCheck; name: string }) {
       size="icon-lg"
       aria-label={`Stop checking ${name}`}
       title={`Stop checking ${name}?`}
-      description="What Vitthas knows about its uptime is deleted as well."
+      description="What Vittas knows about its uptime is deleted as well."
       action="Stop checking"
       onConfirm={() => remove.mutate(check)}
     >

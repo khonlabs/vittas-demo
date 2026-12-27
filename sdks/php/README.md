@@ -1,17 +1,17 @@
-# Vitthas for Laravel
+# Vittas for Laravel
 
-Sends every step of a [Laravel](https://laravel.com) 12 or 13 app to Vitthas: middleware, form requests, controllers, services, database queries, views, jobs, commands and outgoing requests. Also sends its logs and metrics. Needs PHP 8.2 or later. Works with PHP-FPM, Octane and `php artisan serve`.
+Sends every step of a [Laravel](https://laravel.com) 12 or 13 app to Vittas: middleware, form requests, controllers, services, database queries, views, jobs, commands and outgoing requests. Also sends its logs and metrics. Needs PHP 8.2 or later. Works with PHP-FPM, Octane and `php artisan serve`.
 
 Add the package, and your code stays as it is. The SDK reads the address and API key from the variables of the Connect page in your `.env`. When something is missing, it says so once in the log of PHP, and your app runs as usual.
 
 ## Install
 
-Your Vitthas server is the repository of the package:
+Your Vittas server is the repository of the package:
 
 ```sh
-composer config repositories.vitthas composer http://localhost:4318/sdk/composer
+composer config repositories.vittas composer http://localhost:4318/sdk/composer
 composer config secure-http false # only for an address without HTTPS
-composer require vitthas/laravel
+composer require vittas/laravel
 ```
 
 The Connect page fills in the right address. While you build an image, `localhost` is the image itself, so use `host.docker.internal` there.
@@ -35,14 +35,14 @@ install-php-extensions opentelemetry       # in an image with docker-php-extensi
 Without it, name the work yourself where it matters:
 
 ```php
-use Vitthas\Laravel\Vitthas;
+use Vittas\Laravel\Vittas;
 
-$total = Vitthas::trace('add up the order', fn () => $this->add($order));
+$total = Vittas::trace('add up the order', fn () => $this->add($order));
 ```
 
 ## Settings
 
-The variables of the Connect page are enough. To change something in code, copy the settings into your app with `php artisan vendor:publish --tag=vitthas-config`, which makes `config/vitthas.php`:
+The variables of the Connect page are enough. To change something in code, copy the settings into your app with `php artisan vendor:publish --tag=vittas-config`, which makes `config/vittas.php`:
 
 | Setting | In place of | What it does |
 | --- | --- | --- |
@@ -79,47 +79,47 @@ When a form request or `$request->validate()` rejects a request, the step says w
 ## What the package cannot find by itself
 
 ```php
-use Vitthas\Laravel\Vitthas;
+use Vittas\Laravel\Vittas;
 
 // A client that does not come from the Http facade
 $stack = HandlerStack::create();
-$stack->push(Vitthas::guzzle());
+$stack->push(Vittas::guzzle());
 
 // Messages that do not come from a queue of Laravel
-Vitthas::job('receipts', fn () => $this->send($message), $message->headers);
+Vittas::job('receipts', fn () => $this->send($message), $message->headers);
 
 // An exception that your code catches and answers by itself
 catch (PaymentFailed $e) {
-    Vitthas::recordError($e);
+    Vittas::recordError($e);
     return response('Try again later', 502);
 }
 ```
 
-A job from such a queue continues the trace of the request that sent it when the message carries `Vitthas::headers()`. What you give to `report()` counts as an error already.
+A job from such a queue continues the trace of the request that sent it when the message carries `Vittas::headers()`. What you give to `report()` counts as an error already.
 
-A command that listens for something and never ends is one trace, which stops growing after 4,096 steps. Put each message that it handles into `Vitthas::job()`.
+A command that listens for something and never ends is one trace, which stops growing after 4,096 steps. Put each message that it handles into `Vittas::job()`.
 
 ## Logs
 
-What your app writes with `Log`, `logger()` or a channel shows up in Vitthas, at the step of the request that wrote it. Your files look the same as before. Lines that your settings leave out are not sent either. What goes to `error_log()` or `echo` is no log.
+What your app writes with `Log`, `logger()` or a channel shows up in Vittas, at the step of the request that wrote it. Your files look the same as before. Lines that your settings leave out are not sent either. What goes to `error_log()` or `echo` is no log.
 
 ## Metrics
 
 The memory and processor use of your app are sent every 30 seconds, and how long PHP took to free memory since PHP 8.3. With PHP-FPM you also see how many processes are busy and how many requests wait for one, from PHP 8.4.28 and 8.5.13 on. Older versions can crash when they are asked for it, so the SDK doesn't. Add your own numbers to them:
 
 ```php
-Vitthas::counter('orders.created', '{order}')->add(1, ['plan' => 'pro']);
-Vitthas::histogram('email.duration', 'ms')->record(84);
+Vittas::counter('orders.created', '{order}')->add(1, ['plan' => 'pro']);
+Vittas::histogram('email.duration', 'ms')->record(84);
 
 // In boot() of a service provider
-Vitthas::gauge('queue.length', fn () => Queue::size());
+Vittas::gauge('queue.length', fn () => Queue::size());
 ```
 
 What you send with a number, such as `plan`, splits it into one line for each value. Use only what has a few possible values, never the ID of a user or an order.
 
 ## The version of your app
 
-Vitthas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself: the version is the commit that Coolify, Railway, Render or Heroku deployed, the one that git has checked out on your server, or the one that Deployer wrote down. Without a commit it is an ID made from your code and `composer.lock`, such as `build a1b2c3d`.
+Vittas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself: the version is the commit that Coolify, Railway, Render or Heroku deployed, the one that git has checked out on your server, or the one that Deployer wrote down. Without a commit it is an ID made from your code and `composer.lock`, such as `build a1b2c3d`.
 
 This works in a container or with `APP_ENV=production`, so what you change on your own machine is not a deploy. To name a version yourself, set `OTEL_RESOURCE_ATTRIBUTES=service.version=...` with every deploy.
 
@@ -133,11 +133,11 @@ What PHP cannot go on from, such as a request that needs more memory than it may
 
 ## What it costs
 
-A request has its answer before anything is sent. Until then the SDK takes about 0.4 ms for a short request and 2 ms for one with a guard, Redis and three queries, on the machine where that one took 22 ms. Sending keeps the process of PHP busy for about 1 ms more, and at most two seconds when Vitthas does not answer. Then only one request in a while tries again.
+A request has its answer before anything is sent. Until then the SDK takes about 0.4 ms for a short request and 2 ms for one with a guard, Redis and three queries, on the machine where that one took 22 ms. Sending keeps the process of PHP busy for about 1 ms more, and at most two seconds when Vittas does not answer. Then only one request in a while tries again.
 
 ## What it does not measure
 
-- **An app with its own OpenTelemetry.** The SDK does not use it, so both would send the same request. Send to Vitthas with yours, or remove it and use this package, which shows more
+- **An app with its own OpenTelemetry.** The SDK does not use it, so both would send the same request. Send to Vittas with yours, or remove it and use this package, which shows more
 - Methods of your own classes without [the extension](#measure-your-services)
 - Handlers of exceptions in `bootstrap/app.php`. The exception itself is there
 - Resolvers of Lighthouse, except as methods of your classes with the extension

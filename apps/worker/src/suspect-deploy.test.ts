@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { Deploy } from '@vitthas/contracts'
+import type { Deploy } from '@vittas/contracts'
 import { cameLater, candidateOf } from './suspect-deploy'
 
 const HOUR = 60 * 60_000

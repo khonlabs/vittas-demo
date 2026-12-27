@@ -1,4 +1,4 @@
-import { SAMPLE_PROJECT } from '@vitthas/contracts'
+import { SAMPLE_PROJECT } from '@vittas/contracts'
 import type { Rng } from '../random'
 import { around, intBetween } from '../random'
 import { app, at, type ErrorDef, lib, type Node, type RouteDef, type Scenario } from '../scenario'

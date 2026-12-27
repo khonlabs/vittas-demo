@@ -8,7 +8,7 @@ import {
   readValues,
   replaceMethods,
   wrapFunction,
-} from '@vitthas/sdk'
+} from '@vittas/sdk'
 
 const LEVELS: Record<NestLogLevel, LogLevel> = {
   verbose: 'trace',

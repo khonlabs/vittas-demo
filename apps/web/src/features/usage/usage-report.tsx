@@ -1,5 +1,5 @@
-import type { Project, Usage } from '@vitthas/contracts'
-import { dayName, monthName, monthOf, monthRange } from '@vitthas/core/month'
+import type { Project, Usage } from '@vittas/contracts'
+import { dayName, monthName, monthOf, monthRange } from '@vittas/core/month'
 import type { ReactNode } from 'react'
 import { PageHeader, Section } from '~/components/page'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'

@@ -68,7 +68,7 @@ jobs:
           images: ${{ env.IMAGE }}
           tags: type=semver,pattern={{version}}
           labels: |
-            org.opencontainers.image.title=Vitthas
+            org.opencontainers.image.title=Vittas
             org.opencontainers.image.description=Find out why your backend broke
       - uses: docker/build-push-action@v7
         with:

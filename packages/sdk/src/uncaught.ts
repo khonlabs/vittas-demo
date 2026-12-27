@@ -1,5 +1,5 @@
 import { context, trace } from '@opentelemetry/api'
-import { FW, SDK_VERSION } from '@vitthas/semantics'
+import { FW, SDK_VERSION } from '@vittas/semantics'
 import { now } from './clock'
 import { recordEscaped, stepThatThrew } from './failure'
 import { getRuntime } from './runtime'

@@ -1,5 +1,5 @@
-import { API_KEY_HEADER } from '@vitthas/semantics'
-import { createGenerator, SCENARIO_NOW, SCENARIOS, toOtlpTraces } from '@vitthas/simulator'
+import { API_KEY_HEADER } from '@vittas/semantics'
+import { createGenerator, SCENARIO_NOW, SCENARIOS, toOtlpTraces } from '@vittas/simulator'
 
 declare const self: Worker
 

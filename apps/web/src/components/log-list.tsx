@@ -1,5 +1,5 @@
-import type { Log } from '@vitthas/contracts'
-import type { LogLevel } from '@vitthas/semantics'
+import type { Log } from '@vittas/contracts'
+import type { LogLevel } from '@vittas/semantics'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import { CodeText } from '~/components/code-text'

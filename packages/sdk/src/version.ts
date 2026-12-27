@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { BUILD_PREFIX } from '@vitthas/semantics'
+import { BUILD_PREFIX } from '@vittas/semantics'
 import { ancestors, codeHash } from './code-hash'
 
 type App = {

@@ -40,7 +40,7 @@ export function NextSteps() {
             to="/settings/connect"
             icon={DeployIcon}
             title="Compare your next deploy"
-            note="The Vitthas SDK notices new code by itself. With standard OpenTelemetry, set the version as the Connect page says."
+            note="The Vittas SDK notices new code by itself. With standard OpenTelemetry, set the version as the Connect page says."
           />
         )}
         {unwatched && (

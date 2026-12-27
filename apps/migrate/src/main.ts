@@ -1,9 +1,9 @@
 import { join } from 'node:path'
-import { connectClickHouse } from '@vitthas/clickhouse'
-import { migrateClickHouse } from '@vitthas/clickhouse/migrate'
-import { connectPostgres } from '@vitthas/postgres'
-import { migratePostgres } from '@vitthas/postgres/migrate'
-import { clickHouseOptions, createLogger, ensureSecret, readEnv } from '@vitthas/runtime'
+import { connectClickHouse } from '@vittas/clickhouse'
+import { migrateClickHouse } from '@vittas/clickhouse/migrate'
+import { connectPostgres } from '@vittas/postgres'
+import { migratePostgres } from '@vittas/postgres/migrate'
+import { clickHouseOptions, createLogger, ensureSecret, readEnv } from '@vittas/runtime'
 
 /** The same place in the repository and in the Docker image */
 const PACKAGES = join(import.meta.dir, '../../../packages')

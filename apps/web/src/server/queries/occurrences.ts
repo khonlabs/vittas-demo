@@ -1,5 +1,5 @@
-import { type ClickHouse, count, instant, rawAs } from '@vitthas/clickhouse'
-import type { ErrorDetail, Occurrences } from '@vitthas/contracts'
+import { type ClickHouse, count, instant, rawAs } from '@vittas/clickhouse'
+import type { ErrorDetail, Occurrences } from '@vittas/contracts'
 
 const DAY = 24 * 60 * 60_000
 /** People look for what stands out, not for a complete list */

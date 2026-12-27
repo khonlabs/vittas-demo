@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { PYTHON_PACKAGE, PYTHON_WHEEL, SDK_VERSION } from '@vitthas/semantics'
+import { PYTHON_PACKAGE, PYTHON_WHEEL, SDK_VERSION } from '@vittas/semantics'
 import { CryptoHasher, Glob, TOML } from 'bun'
 import { unzipSync, zipSync } from 'fflate'
 import { addToOutput, root } from './output'
@@ -38,7 +38,7 @@ const metadata = (project: Project, readme: string) =>
   ].join('\n')
 
 const WHEEL = `Wheel-Version: 1.0
-Generator: vitthas
+Generator: vittas
 Root-Is-Purelib: true
 Tag: py3-none-any
 `
@@ -56,7 +56,7 @@ const record = (files: Record<string, Uint8Array>) =>
 export async function packPython() {
   const { project } = TOML.parse(await read('pyproject.toml')) as { project: Project }
   const inCode = `SDK_VERSION = "${SDK_VERSION}"`
-  if (project.version !== SDK_VERSION || !(await read('src/vitthas/_version.py')).includes(inCode))
+  if (project.version !== SDK_VERSION || !(await read('src/vittas/_version.py')).includes(inCode))
     throw new Error(`Version in sdks/python is not ${SDK_VERSION} in pyproject.toml and _version.py`)
 
   const encoder = new TextEncoder()

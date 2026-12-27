@@ -1,5 +1,5 @@
-import type { UptimeCheck } from '@vitthas/contracts'
-import { uptimeName } from '@vitthas/core/uptime'
+import type { UptimeCheck } from '@vittas/contracts'
+import { uptimeName } from '@vittas/core/uptime'
 import { count } from '~/lib/format'
 
 /** Such as "api.example.com is down". Null when every address is up. */

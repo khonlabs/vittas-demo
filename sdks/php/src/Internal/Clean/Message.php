@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Clean;
+namespace Vittas\Laravel\Internal\Clean;
 
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Http\Client\HttpClientException;
 use PDOException;
 use Throwable;
 use TypeError;
-use Vitthas\Laravel\Internal\Core\Code;
+use Vittas\Laravel\Internal\Core\Code;
 
 /** What an exception says, without the data of users and without secrets. */
 final class Message

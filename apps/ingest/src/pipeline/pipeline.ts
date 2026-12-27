@@ -1,5 +1,5 @@
-import { type ClickHouse, toLogRows, toMetricRows, toRows } from '@vitthas/clickhouse'
-import type { SamplingPolicy } from '@vitthas/contracts'
+import { type ClickHouse, toLogRows, toMetricRows, toRows } from '@vittas/clickhouse'
+import type { SamplingPolicy } from '@vittas/contracts'
 import {
   assembleTrace,
   decideSampling,
@@ -7,8 +7,8 @@ import {
   type MetricPoint,
   type SamplingDecision,
   type Span,
-} from '@vitthas/core'
-import type { Logger } from '@vitthas/runtime'
+} from '@vittas/core'
+import type { Logger } from '@vittas/runtime'
 import { RecentMap } from '../recent-map'
 import { BatchWriter } from './batch-writer'
 import { type CompleteTrace, TraceBuffer, type TraceBufferOptions } from './trace-buffer'

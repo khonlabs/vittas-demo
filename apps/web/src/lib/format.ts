@@ -1,10 +1,10 @@
-import type { QuickRange, Range } from '@vitthas/contracts'
-import { count, int, ms } from '@vitthas/core/format'
-import { isLive, windowOf } from '@vitthas/core/time-range'
+import type { QuickRange, Range } from '@vittas/contracts'
+import { count, int, ms } from '@vittas/core/format'
+import { isLive, windowOf } from '@vittas/core/time-range'
 import { DAY, MIN } from './duration'
 import { viewerClock } from './time-zone'
 
-export { bytes, count, int, minutes, ms, percent } from '@vitthas/core/format'
+export { bytes, count, int, minutes, ms, percent } from '@vittas/core/format'
 
 export const time = (ts: number) => viewerClock().time(ts)
 export const day = (ts: number) => viewerClock().day(ts)

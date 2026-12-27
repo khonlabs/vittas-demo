@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests;
+namespace Vittas\Laravel\Tests;
 
-use Vitthas\Laravel\Tests\Support\App;
-use Vitthas\Laravel\Tests\Support\Receiver;
+use Vittas\Laravel\Tests\Support\App;
+use Vittas\Laravel\Tests\Support\Receiver;
 
 final class SendingTest extends AppTestCase
 {
@@ -22,7 +22,7 @@ final class SendingTest extends AppTestCase
         $answers = array_map(static fn () => $app->send('GET', '/api/health')->body, range(1, 5));
 
         self::assertSame(['{"ok":true}'], array_values(array_unique($answers)));
-        self::assertSame(1, substr_count($app->output(), '[vitthas]'), $app->output());
+        self::assertSame(1, substr_count($app->output(), '[vittas]'), $app->output());
         self::assertStringContainsString('Cannot send data to http://127.0.0.1:9', $app->output());
     }
 
@@ -40,7 +40,7 @@ final class SendingTest extends AppTestCase
 
             return str_contains($app->output(), 'Sending data works again');
         });
-        self::assertSame(2, substr_count($app->output(), '[vitthas]'), $app->output());
+        self::assertSame(2, substr_count($app->output(), '[vittas]'), $app->output());
     }
 
     public function test_an_app_without_a_key_runs_and_says_once_that_nothing_is_sent(): void
@@ -50,7 +50,7 @@ final class SendingTest extends AppTestCase
         $answer = $app->send('GET', '/api/metrics');
 
         self::assertSame('counted', $answer->body);
-        self::assertSame(1, substr_count($app->output(), '[vitthas] No API key is set'), $app->output());
+        self::assertSame(1, substr_count($app->output(), '[vittas] No API key is set'), $app->output());
     }
 
     public function test_an_app_that_turns_the_sdk_off_sends_nothing(): void
@@ -61,7 +61,7 @@ final class SendingTest extends AppTestCase
         self::assertSame('counted', $app->send('GET', '/api/metrics')->body);
         usleep(100_000);
         self::assertSame([], $receiver->requests('traces'));
-        self::assertSame('', implode('', preg_grep('/vitthas/', explode("\n", $app->output()))));
+        self::assertSame('', implode('', preg_grep('/vittas/', explode("\n", $app->output()))));
     }
 
     public function test_an_address_that_is_not_one_does_not_stop_the_app(): void

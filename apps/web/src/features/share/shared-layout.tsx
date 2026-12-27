@@ -1,4 +1,4 @@
-import type { SharedPage } from '@vitthas/contracts'
+import type { SharedPage } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { BrandMark } from '~/components/shell/brand-mark'
 import { ViewSwitch } from '~/components/shell/view-switch'
@@ -15,7 +15,7 @@ export const SharedLayout = ({ page: { project, createdAt, expiresAt }, children
     <header className="border-b">
       <div className="page-column flex min-h-13 flex-wrap items-center gap-x-4 gap-y-1 py-2">
         <p className="flex items-center gap-2.5 font-semibold">
-          <BrandMark /> Vitthas
+          <BrandMark /> Vittas
         </p>
         <p className="min-w-0 flex-1 text-xs text-muted-foreground max-sm:order-last max-sm:basis-full">
           A copy from {project}, made on {dateTime(createdAt)}. Works until {day(expiresAt)}.

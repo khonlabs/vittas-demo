@@ -3,14 +3,14 @@
 use App\Models\Order;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Schedule;
-use Vitthas\Laravel\Vitthas;
+use Vittas\Laravel\Vittas;
 
 Artisan::command('hello', fn () => $this->comment('Hello'));
 
-// Listens for messages of a broker, which carry what `Vitthas::headers()` gave
+// Listens for messages of a broker, which carry what `Vittas::headers()` gave
 Artisan::command('receipts:listen {trace}', function (string $trace): void {
     foreach (['one', 'two'] as $receipt) {
-        Vitthas::job('receipts', fn () => Order::count(), ['traceparent' => $trace, 'vitthas-sent-at' => (string) (microtime(true) * 1000)]);
+        Vittas::job('receipts', fn () => Order::count(), ['traceparent' => $trace, 'vittas-sent-at' => (string) (microtime(true) * 1000)]);
     }
 });
 Artisan::command('receipts:work', fn () => $this->call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]));

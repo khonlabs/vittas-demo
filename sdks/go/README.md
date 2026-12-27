@@ -1,34 +1,34 @@
-# Vitthas for Go
+# Vittas for Go
 
-Sends every step of a Go app to Vitthas: middleware, guards, body parsing, handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Needs Go 1.26 or later.
+Sends every step of a Go app to Vittas: middleware, guards, body parsing, handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Needs Go 1.26 or later.
 
 | Your app uses | Package |
 | --- | --- |
-| [Gin](https://gin-gonic.com) 1.11 or later | [`vitthasgin`](vitthasgin/README.md) |
-| [chi](https://go-chi.io) 5.2 or later | [`vitthaschi`](vitthaschi/README.md) |
-| [Echo](https://echo.labstack.com) 5.2 or later | [`vitthasecho`](vitthasecho/README.md) |
-| [Fiber](https://gofiber.io) 3.6 or later | [`vitthasfiber`](vitthasfiber/README.md) |
-| [pgx](https://github.com/jackc/pgx) 5.8 or later | [`vitthaspgx`](vitthaspgx/README.md) |
-| `database/sql`, and what is built on it, such as GORM, sqlx and Ent | [`vitthassql`](#databases) |
-| [go-redis](https://github.com/redis/go-redis) 9.10 or later | [`vitthasredis`](vitthasredis/README.md) |
-| [gqlgen](https://gqlgen.com) 0.17.86 or later | [`vitthasgqlgen`](vitthasgqlgen/README.md) |
+| [Gin](https://gin-gonic.com) 1.11 or later | [`vittasgin`](vittasgin/README.md) |
+| [chi](https://go-chi.io) 5.2 or later | [`vittaschi`](vittaschi/README.md) |
+| [Echo](https://echo.labstack.com) 5.2 or later | [`vittasecho`](vittasecho/README.md) |
+| [Fiber](https://gofiber.io) 3.6 or later | [`vittasfiber`](vittasfiber/README.md) |
+| [pgx](https://github.com/jackc/pgx) 5.8 or later | [`vittaspgx`](vittaspgx/README.md) |
+| `database/sql`, and what is built on it, such as GORM, sqlx and Ent | [`vittassql`](#databases) |
+| [go-redis](https://github.com/redis/go-redis) 9.10 or later | [`vittasredis`](vittasredis/README.md) |
+| [gqlgen](https://gqlgen.com) 0.17.86 or later | [`vittasgqlgen`](vittasgqlgen/README.md) |
 
-This page has what is the same for all of them. The package for your web framework starts the SDK, and everything else is in the package `vitthas`.
+This page has what is the same for all of them. The package for your web framework starts the SDK, and everything else is in the package `vittas`.
 
 ```go
-import "github.com/khonlabs/vitthas-demo/sdks/go/vitthas"
+import "github.com/khonlabs/vitthas-demo/sdks/go/vittas"
 ```
 
 The SDK reads the address and API key from the variables of the Connect page, or from the `.env` in the folder where your app runs. When something is missing, it says so once in your terminal, and your app runs as usual.
 
 ## Install
 
-Your Vitthas server has the packages itself, so tell Go where they are:
+Your Vittas server has the packages itself, so tell Go where they are:
 
 ```sh
 go env -w "GOPROXY=http://localhost:4318/sdk/go|https://proxy.golang.org,direct"
 go env -w GONOSUMDB=github.com/khonlabs/vitthas-demo
-go get github.com/khonlabs/vitthas-demo/sdks/go/vitthasgin@v0.8.0
+go get github.com/khonlabs/vitthas-demo/sdks/go/vittasgin@v0.8.0
 ```
 
 In a Dockerfile, set the same two with `ENV` before `go mod download`. The Connect page fills in the right address.
@@ -38,7 +38,7 @@ In a Dockerfile, set the same two with `ENV` before `go mod download`. The Conne
 Functions show up with the names they have in your code, such as `orders.Handler.Get`. A name such as `CheckSession` or `RequireAdmin` says that it is a guard. When the guess is wrong, say it yourself:
 
 ```go
-vitthasgin.Use(engine, vitthas.Options{Layers: map[string]vitthas.Layer{"tenant.Load": vitthas.Guard}})
+vittasgin.Use(engine, vittas.Options{Layers: map[string]vittas.Layer{"tenant.Load": vittas.Guard}})
 ```
 
 Functions without a name are only sent when they take 1 ms or longer.
@@ -47,12 +47,12 @@ Functions without a name are only sent when they take 1 ms or longer.
 
 ```go
 func (s *Service) Find(ctx context.Context, id int) (order *Order, err error) {
-	defer vitthas.Trace(&ctx, &err)()
+	defer vittas.Trace(&ctx, &err)()
 	return s.orders.Load(ctx, id)
 }
 ```
 
-The step has the name of the method, `orders.Service.Find`. It takes the place of `ctx`, so what the method calls shows up inside. A function without a named error gives `nil`: `defer vitthas.Trace(&ctx, nil)()`.
+The step has the name of the method, `orders.Service.Find`. It takes the place of `ctx`, so what the method calls shows up inside. A function without a named error gives `nil`: `defer vittas.Trace(&ctx, nil)()`.
 
 ## Errors
 
@@ -61,7 +61,7 @@ An error that a handler returns, a panic, and an error that a step ends with are
 A handler that writes the error page itself hides the reason, so say it:
 
 ```go
-vitthas.RecordError(r.Context(), err)
+vittas.RecordError(r.Context(), err)
 http.Error(w, "Could not load the order", http.StatusInternalServerError)
 ```
 
@@ -71,24 +71,24 @@ An answer with a 4xx status means that your app works correctly, so its errors d
 
 ```go
 // Goes on after the answer, and shows up in the trace of the request
-vitthas.Go(ctx, "send receipt", func(ctx context.Context) { sendReceipt(ctx, order) })
+vittas.Go(ctx, "send receipt", func(ctx context.Context) { sendReceipt(ctx, order) })
 
 // Every run is a trace of its own
 schedule := cron.New()
 schedule.AddFunc("0 * * * *", func() {
-	vitthas.RunJob(context.Background(), vitthas.Job{Name: "hourly report"}, sendReport)
+	vittas.RunJob(context.Background(), vittas.Job{Name: "hourly report"}, sendReport)
 })
 ```
 
 A message of a queue continues the trace of the request that sent it, when it carries the headers. With [Asynq](https://github.com/hibiken/asynq):
 
 ```go
-client.Enqueue(asynq.NewTaskWithHeaders("receipts", payload, vitthas.Headers(ctx)))
+client.Enqueue(asynq.NewTaskWithHeaders("receipts", payload, vittas.Headers(ctx)))
 
 mux.Use(func(next asynq.Handler) asynq.Handler {
 	return asynq.HandlerFunc(func(ctx context.Context, task *asynq.Task) error {
-		job := vitthas.Job{Name: task.Type(), Headers: task.Headers()}
-		return vitthas.RunJob(ctx, job, func(ctx context.Context) error { return next.ProcessTask(ctx, task) })
+		job := vittas.Job{Name: task.Type(), Headers: task.Headers()}
+		return vittas.RunJob(ctx, job, func(ctx context.Context) error { return next.ProcessTask(ctx, task) })
 	})
 })
 ```
@@ -99,8 +99,8 @@ An app without a web framework, such as a worker, starts the SDK itself:
 
 ```go
 func main() {
-	vitthas.Start()
-	defer vitthas.Flush()
+	vittas.Start()
+	defer vittas.Flush()
 ```
 
 ## Rejected requests
@@ -110,9 +110,9 @@ When [validator](https://github.com/go-playground/validator) rejects a request, 
 ## Databases
 
 ```go
-import "github.com/khonlabs/vitthas-demo/sdks/go/vitthassql"
+import "github.com/khonlabs/vitthas-demo/sdks/go/vittassql"
 
-db, err := vitthassql.Open("postgres", os.Getenv("DATABASE_URL")) // instead of sql.Open
+db, err := vittassql.Open("postgres", os.Getenv("DATABASE_URL")) // instead of sql.Open
 ```
 
 It gives a normal `*sql.DB`, so give it to what you use on top: `sqlx.NewDb(db, "postgres")`, `postgres.New(postgres.Config{Conn: db})` for GORM, or `entsql.OpenDB(dialect.Postgres, db)` for Ent.
@@ -122,23 +122,23 @@ It gives a normal `*sql.DB`, so give it to what you use on top: `sqlx.NewDb(db, 
 Requests of the default client of `net/http` are measured by themselves. Another client needs one line:
 
 ```go
-client := &http.Client{Transport: vitthas.Transport(nil), Timeout: 5 * time.Second}
+client := &http.Client{Transport: vittas.Transport(nil), Timeout: 5 * time.Second}
 ```
 
-They carry the trace on, so another app with Vitthas or OpenTelemetry continues it.
+They carry the trace on, so another app with Vittas or OpenTelemetry continues it.
 
 ## Logs
 
-What your app writes with `log`, `log/slog` and the logger of your framework shows up in Vitthas, at the step of the request that wrote it. Your terminal looks the same as before. A `slog` handler that is not the default one needs `vitthas.LogHandler`, and loggers that write JSON need `vitthas.LogWriter`:
+What your app writes with `log`, `log/slog` and the logger of your framework shows up in Vittas, at the step of the request that wrote it. Your terminal looks the same as before. A `slog` handler that is not the default one needs `vittas.LogHandler`, and loggers that write JSON need `vittas.LogWriter`:
 
 ```go
-logger := slog.New(vitthas.LogHandler(slog.NewJSONHandler(os.Stdout, nil)))
-logger := zerolog.New(vitthas.LogWriter(os.Stdout))
-logrus.SetOutput(vitthas.LogWriter(os.Stderr)) // with logrus.JSONFormatter
-logger := zap.New(zapcore.NewCore(encoder, zapcore.AddSync(vitthas.LogWriter(os.Stdout)), zap.InfoLevel))
+logger := slog.New(vittas.LogHandler(slog.NewJSONHandler(os.Stdout, nil)))
+logger := zerolog.New(vittas.LogWriter(os.Stdout))
+logrus.SetOutput(vittas.LogWriter(os.Stderr)) // with logrus.JSONFormatter
+logger := zap.New(zapcore.NewCore(encoder, zapcore.AddSync(vittas.LogWriter(os.Stdout)), zap.InfoLevel))
 ```
 
-To send no logs, use `vitthas.Options{WithoutLogs: true}` or set `OTEL_LOGS_EXPORTER=none`.
+To send no logs, use `vittas.Options{WithoutLogs: true}` or set `OTEL_LOGS_EXPORTER=none`.
 
 ## Metrics
 
@@ -146,11 +146,11 @@ The memory, processor use, goroutines and garbage collection of your app and how
 
 ```go
 var (
-	ordersCreated = vitthas.Counter("orders.created", metric.WithDescription("Orders that were paid"))
-	emailDuration = vitthas.Histogram("email.duration", metric.WithUnit("ms"))
+	ordersCreated = vittas.Counter("orders.created", metric.WithDescription("Orders that were paid"))
+	emailDuration = vittas.Histogram("email.duration", metric.WithUnit("ms"))
 )
 
-vitthas.Gauge("queue.length", func() float64 { return float64(queue.Len()) })
+vittas.Gauge("queue.length", func() float64 { return float64(queue.Len()) })
 
 ordersCreated.Add(ctx, 1, metric.WithAttributes(attribute.String("plan", "pro")))
 emailDuration.Record(ctx, 84)
@@ -158,26 +158,26 @@ emailDuration.Record(ctx, 84)
 
 `metric` and `attribute` are packages of `go.opentelemetry.io/otel`. What you send with a number, such as `plan`, splits it into one line for each value. Use only what has a few possible values, never the ID of a user or an order.
 
-To send no metrics, use `vitthas.Options{WithoutMetrics: true}` or set `OTEL_METRICS_EXPORTER=none`.
+To send no metrics, use `vittas.Options{WithoutMetrics: true}` or set `OTEL_METRICS_EXPORTER=none`.
 
 ## The version of your app
 
-Vitthas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself: the version is the commit that Coolify, Railway, Render or Heroku deployed, or the one that your app was built from. Without a commit it is an ID made from the executable, such as `build a1b2c3d`.
+Vittas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself: the version is the commit that Coolify, Railway, Render or Heroku deployed, or the one that your app was built from. Without a commit it is an ID made from the executable, such as `build a1b2c3d`.
 
 This works in a container or with `APP_ENV=production`, so what you change on your own machine is not a deploy. To name a version yourself, set `OTEL_RESOURCE_ATTRIBUTES=service.version=...` with every deploy.
 
 ## When your app stops or crashes
 
-Data is sent every second. End `main` with `defer vitthas.Flush()`, so that the last second is not lost when your app stops. The SDK leaves signals such as `SIGTERM` to your app.
+Data is sent every second. End `main` with `defer vittas.Flush()`, so that the last second is not lost when your app stops. The SDK leaves signals such as `SIGTERM` to your app.
 
-Go gives nobody a chance to act when a goroutine panics and nothing catches it. The SDK keeps what Go prints in a file and sends it when the app starts again, so this needs a disk that is still there after a restart. A panic inside of `vitthas.Go` and `vitthas.RunJob` is sent before the process ends.
+Go gives nobody a chance to act when a goroutine panics and nothing catches it. The SDK keeps what Go prints in a file and sends it when the app starts again, so this needs a disk that is still there after a restart. A panic inside of `vittas.Go` and `vittas.RunJob` is sent before the process ends.
 
 ## What Go cannot do
 
-- A function has to say itself that it wants to be measured, because Go has no way to wrap the methods of a type while the app runs. So the service layer needs `vitthas.Trace`
+- A function has to say itself that it wants to be measured, because Go has no way to wrap the methods of a type while the app runs. So the service layer needs `vittas.Trace`
 - Work that gets no `ctx` is matched to its request by its goroutine. This works up to Go 1.27, and not in an app that sets its own labels with `runtime/pprof`. Pass `ctx` on, and it always works
 - An app that already sets up OpenTelemetry keeps its setup. The SDK then only adds its steps to it. Remove middleware such as `otelgin` and `otelhttp` when you let this SDK do all of it, or you get every request twice
-- The SDK does not measure the server of gRPC. Use `vitthas.RunJob` in an interceptor
+- The SDK does not measure the server of gRPC. Use `vittas.RunJob` in an interceptor
 
 ## Data it never collects
 

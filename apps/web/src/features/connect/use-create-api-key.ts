@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { CreateApiKeyInput } from '@vitthas/contracts'
+import type { CreateApiKeyInput } from '@vittas/contracts'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
 

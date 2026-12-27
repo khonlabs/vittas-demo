@@ -1,5 +1,5 @@
 import { cp, rm } from 'node:fs/promises'
-import { SDK_VERSION } from '@vitthas/semantics'
+import { SDK_VERSION } from '@vittas/semantics'
 import { indexGo, packGo } from './go'
 import { buildJava, indexJava, packJava } from './java'
 import { packJavaScript } from './javascript'

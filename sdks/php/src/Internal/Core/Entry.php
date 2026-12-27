@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Core;
+namespace Vittas\Laravel\Internal\Core;
 
 use Throwable;
-use Vitthas\Laravel\Internal\Send\Outbox;
+use Vittas\Laravel\Internal\Send\Outbox;
 
 /**
  * The request or job that steps belong to.

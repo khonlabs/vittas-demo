@@ -2,27 +2,27 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Send;
+namespace Vittas\Laravel\Internal\Send;
 
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Foundation\CachesConfiguration;
 use Throwable;
-use Vitthas\Laravel\Internal\Core\Code;
-use Vitthas\Laravel\Internal\Core\Entry;
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Core\Step;
-use Vitthas\Laravel\Internal\Metrics\Instruments;
-use Vitthas\Laravel\Internal\Metrics\ProcessMetrics;
-use Vitthas\Laravel\Internal\Web\OctaneSteps;
+use Vittas\Laravel\Internal\Core\Code;
+use Vittas\Laravel\Internal\Core\Entry;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Step;
+use Vittas\Laravel\Internal\Metrics\Instruments;
+use Vittas\Laravel\Internal\Metrics\ProcessMetrics;
+use Vittas\Laravel\Internal\Web\OctaneSteps;
 
 /** Everything of the SDK that exists once in a process. */
 final class Sdk
 {
-    /** The same in every SDK of Vitthas. Packing checks it. */
-    public const VERSION = '0.8.0';
+    /** The same in every SDK of Vittas. Packing checks it. */
+    public const VERSION = '0.9.0';
 
     /** The spans and metrics that the SDK makes itself. */
-    private const SCOPE = ['name' => 'vitthas/laravel', 'version' => self::VERSION];
+    private const SCOPE = ['name' => 'vittas/laravel', 'version' => self::VERSION];
 
     /** In seconds. A command that listens for something can run for weeks. */
     private const LONG = 5;
@@ -71,7 +71,7 @@ final class Sdk
     {
         self::$running = null;
         try {
-            $values = $app->make('config')->get('vitthas');
+            $values = $app->make('config')->get('vittas');
             $settings = new Settings(is_array($values) ? $values : []);
             // Tests of an app read the same `.env`, and what they do is not what its users do
             if ($settings->isDisabled() || $app->runningUnitTests()) {

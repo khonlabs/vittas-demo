@@ -11,7 +11,7 @@ import { cp, mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { SDK_VERSION, sdkFile } from '@vitthas/semantics'
+import { SDK_VERSION, sdkFile } from '@vittas/semantics'
 import { $ } from 'bun'
 import { saveResults } from '../lib/results'
 import { shuffled } from '../lib/statistics'
@@ -46,13 +46,13 @@ const TOKEN = `${payload}.${createHmac('sha256', 'overhead-evaluation').update(p
 /** What the measured apps are made with */
 const ADAPTERS = ['elysia', 'nestjs'] as const
 
-const imageOf = (runtime: 'bun' | 'node') => `vitthas-overhead:${runtime}`
+const imageOf = (runtime: 'bun' | 'node') => `vittas-overhead:${runtime}`
 
 /** The SDK comes from the files that ingest serves, so this measures what users install. */
 async function buildImages() {
   const root = join(directory, '../..')
-  await $`bun run --filter @vitthas/ingest sdk`.cwd(root).quiet()
-  const context = await mkdtemp(join(tmpdir(), 'vitthas-overhead-'))
+  await $`bun run --filter @vittas/ingest sdk`.cwd(root).quiet()
+  const context = await mkdtemp(join(tmpdir(), 'vittas-overhead-'))
   try {
     for (const file of ['package.json', 'bun.lock', 'tsconfig.json', 'src'])
       await cp(join(directory, 'app', file), join(context, file), { recursive: true })
@@ -78,10 +78,10 @@ function launchOf(app: App, variant: Variant): [image: string, command: string[]
 const collector = startCollector()
 
 const telemetryEnv = (variant: Variant) => ({
-  TELEMETRY: variant === 'silent' ? 'vitthas' : variant,
+  TELEMETRY: variant === 'silent' ? 'vittas' : variant,
   OTEL_SERVICE_NAME: 'shop',
   OTEL_EXPORTER_OTLP_ENDPOINT: variant === 'silent' ? collector.silentUrl : collector.url,
-  OTEL_EXPORTER_OTLP_HEADERS: 'x-vitthas-key=evaluation',
+  OTEL_EXPORTER_OTLP_HEADERS: 'x-vittas-key=evaluation',
   // Both send only traces, in the same format, so only the way of collecting them differs.
   OTEL_EXPORTER_OTLP_PROTOCOL: 'http/json',
   OTEL_EXPORTER_OTLP_COMPRESSION: 'gzip',

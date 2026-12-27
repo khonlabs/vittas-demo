@@ -1,6 +1,6 @@
-import type { ExportManifest } from '@vitthas/contracts'
-import { schema } from '@vitthas/postgres'
-import { createSealer } from '@vitthas/runtime'
+import type { ExportManifest } from '@vittas/contracts'
+import { schema } from '@vittas/postgres'
+import { createSealer } from '@vittas/runtime'
 import { and, eq, getColumns, inArray, isNull, notExists, sql } from 'drizzle-orm'
 import { getTableConfig } from 'drizzle-orm/pg-core'
 import type { Context } from '../context'
@@ -28,7 +28,7 @@ type Stores = { here: Context['postgres']; file: Scratch['postgres'] }
 async function endUnfinishedWork(file: Scratch['postgres'], exportedAt: Date) {
   await file
     .update(delivery)
-    .set({ status: 'failed', lastError: 'Vitthas was exported before it could send this.' })
+    .set({ status: 'failed', lastError: 'Vittas was exported before it could send this.' })
     .where(eq(delivery.status, 'pending'))
   await file
     .update(alertIncident)

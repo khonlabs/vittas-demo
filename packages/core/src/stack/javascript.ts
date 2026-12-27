@@ -1,4 +1,4 @@
-import type { StackFrame } from '@vitthas/contracts'
+import type { StackFrame } from '@vittas/contracts'
 
 /** V8's `at fn (file:line:col)` or `at file:line:col`. The alias in `[as x]` changes with the caller, so it is dropped. */
 const FRAME = /^\s*at (?:async )?(?:(?<fn>.+?)(?: \[as [^\]]+\])? \()?(?<file>.+?):(?<line>\d+)(?::\d+)?\)?$/

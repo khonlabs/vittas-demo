@@ -1,4 +1,4 @@
-"""What Vitthas gets from a GraphQL server. Strawberry is the one that FastAPI recommends."""
+"""What Vittas gets from a GraphQL server. Strawberry is the one that FastAPI recommends."""
 
 import asyncio
 import json
@@ -14,8 +14,8 @@ from graphql import GraphQLError
 from strawberry.fastapi import GraphQLRouter
 from strawberry.permission import BasePermission
 
-from vitthas import flush, trace
-from vitthas.fastapi import vitthas
+from vittas import flush, trace
+from vittas.fastapi import vittas
 
 
 class KettleError(Exception):
@@ -84,7 +84,7 @@ def app(collector: Collector) -> Any:
     schema = strawberry.Schema(query=Query, mutation=Mutation)
     app = FastAPI()
     app.include_router(GraphQLRouter(schema), prefix="/graphql")
-    return vitthas(app, service="teas", endpoint=collector.endpoint, api_key="key")
+    return vittas(app, service="teas", endpoint=collector.endpoint, api_key="key")
 
 
 @pytest.fixture

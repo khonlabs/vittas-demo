@@ -145,7 +145,7 @@ class ServiceTest {
     // The frame of the app has to be there, below those of the driver
     assertThat(query.exceptions().get(0).get("exception.stacktrace"))
         .contains("at shop.Reports.broken(Reports.java")
-        .doesNotContain("io.github.khonlabs.vitthas")
+        .doesNotContain("io.github.khonlabs.vittas")
         .doesNotContain("SpringCGLIB");
   }
 

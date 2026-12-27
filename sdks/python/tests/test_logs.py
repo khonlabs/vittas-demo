@@ -1,4 +1,4 @@
-"""Which lines of the log Vitthas gets, and what is in them."""
+"""Which lines of the log Vittas gets, and what is in them."""
 
 import io
 import logging
@@ -9,7 +9,7 @@ import pytest
 import structlog
 from collector import Collector, Line
 
-from vitthas import flush, job, start
+from vittas import flush, job, start
 
 
 @pytest.fixture(scope="module", autouse=True)

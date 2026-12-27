@@ -8,8 +8,8 @@ import type {
   TraceDetail,
   TraceLogs,
   TraceMetrics,
-} from '@vitthas/contracts'
-import { count, int, ms, percent } from '@vitthas/core/format'
+} from '@vittas/contracts'
+import { count, int, ms, percent } from '@vittas/core/format'
 import { batchedQuery } from './batched-query'
 import { KINDS } from './issue-kinds'
 import { attributesText, comparedWithUsual, metricFormat, metricTitle } from './metrics'
@@ -41,7 +41,7 @@ const section = (title: string, ...parts: string[]) => {
 
 const page = (parts: (string | false | null | undefined)[]) => `${parts.filter(Boolean).join('\n\n')}\n`
 
-const link = (url: string) => `[Open in Vitthas](${url})`
+const link = (url: string) => `[Open in Vittas](${url})`
 
 function stackOf(frames: StackFrame[]) {
   if (frames.length === 0) return ''

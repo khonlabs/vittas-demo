@@ -1,4 +1,4 @@
-import { RUNTIME_ATTRIBUTES, RUNTIME_METRICS, type RuntimeMetric } from '@vitthas/semantics'
+import { RUNTIME_ATTRIBUTES, RUNTIME_METRICS, type RuntimeMetric } from '@vittas/semantics'
 import { onceStarted } from './metrics'
 import { safely } from './safely'
 

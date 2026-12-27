@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import type { DestinationInput, Destinations, ManagedDestination } from '@vitthas/contracts'
+import type { DestinationInput, Destinations, ManagedDestination } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
 import { DestinationDialog } from '~/components/destination-dialog'

@@ -4,7 +4,7 @@ import { DamagedExportError } from '../errors'
 
 /*
  * One export is a tar file of compressed parts, encrypted as a whole with a password.
- * Both formats are standards, so people can open it without Vitthas: `age -d export.tar.age | tar x`.
+ * Both formats are standards, so people can open it without Vittas: `age -d export.tar.age | tar x`.
  */
 
 /** scrypt needs 128 MB of memory for this, for a second. The default needs twice as much, which is a lot for a small server. */

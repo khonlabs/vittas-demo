@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Core;
+namespace Vittas\Laravel\Internal\Core;
 
-/** What part of a request or job a step is. The same names in every SDK of Vitthas. */
+/** What part of a request or job a step is. The same names in every SDK of Vittas. */
 enum Layer: string
 {
     case Request = 'request';

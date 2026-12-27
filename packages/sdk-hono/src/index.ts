@@ -12,13 +12,13 @@ import {
   traceCall,
   traceJob,
   traceService,
-  type VitthasOptions,
+  type VittasOptions,
   wrapFunction,
-} from '@vitthas/sdk'
+} from '@vittas/sdk'
 import type { App, Router } from './hono'
 import { currentRequest, RequestTrace } from './request'
 
-export { counter, flush, gauge, histogram, traceJob, traceService, type VitthasOptions }
+export { counter, flush, gauge, histogram, traceJob, traceService, type VittasOptions }
 
 /** Asks the router of the app, whichever one it is, and times what it finds */
 const traceRouter = <R extends Router>(router: R): R =>
@@ -79,13 +79,13 @@ function traceApp(app: App) {
 type HonoApp = { fetch: App['fetch']; router: { match: (method: string, path: string) => unknown } }
 
 /**
- * Sends every step of a Hono app to Vitthas, with its logs and metrics. Routes can be added before or after it.
+ * Sends every step of a Hono app to Vittas, with its logs and metrics. Routes can be added before or after it.
  *
  * ```ts
- * const app = vitthas(new Hono())
+ * const app = vittas(new Hono())
  * ```
  */
-export function vitthas<A extends HonoApp>(app: A, options?: VitthasOptions): A {
+export function vittas<A extends HonoApp>(app: A, options?: VittasOptions): A {
   start('hono', options)
   // An app that sends no traces is left as it was
   if (getRuntime()) safely(() => traceApp(app as unknown as App))
@@ -93,4 +93,4 @@ export function vitthas<A extends HonoApp>(app: A, options?: VitthasOptions): A 
 }
 
 /** For processes without a web server, such as queue workers. Use it with `traceJob`. */
-export const startVitthas = (options?: VitthasOptions) => start('hono', options)
+export const startVittas = (options?: VittasOptions) => start('hono', options)

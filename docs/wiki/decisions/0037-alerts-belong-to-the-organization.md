@@ -4,7 +4,7 @@ Status: accepted (2026-12-27). Extends [ADR 0015](0015-deliver-alerts-at-least-o
 
 ## Context
 
-The project owner asked for [alerts of the whole team](../../sources/2026-12-27-team-alerts.md), because the ones we had felt personal. Every member could see a rule, but each rule was for one project and had one address that someone typed in. A team with five projects needed the same rule five times. Hearing about it by email meant one person's address, or a shared inbox from outside of Vitthas. A new webhook had to be changed in every rule, and someone who joined later heard nothing.
+The project owner asked for [alerts of the whole team](../../sources/2026-12-27-team-alerts.md), because the ones we had felt personal. Every member could see a rule, but each rule was for one project and had one address that someone typed in. A team with five projects needed the same rule five times. Hearing about it by email meant one person's address, or a shared inbox from outside of Vittas. A new webhook had to be changed in every rule, and someone who joined later heard nothing.
 
 Other tools split this in the same places. In [Grafana](https://grafana.com/docs/grafana/latest/alerting/fundamentals/notifications/) a rule points to a contact point that others share. In [Sentry](https://docs.sentry.io/product/notifications/notification-settings/) a team sets up the alert, and each person can turn its emails off for themselves.
 

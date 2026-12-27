@@ -4,7 +4,7 @@ import { EmptyState } from '~/components/states'
 import { BrokenLinkIcon } from '~/icons'
 import { isExpired } from '~/lib/api-error'
 
-/** For loaders. An expired link is normal, so the page answers 404 and not 500, which would mean Vitthas broke. */
+/** For loaders. An expired link is normal, so the page answers 404 and not 500, which would mean Vittas broke. */
 export const notFoundWhenExpired = (error: unknown): never => {
   throw isExpired(error) ? notFound() : error
 }

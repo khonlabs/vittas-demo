@@ -1,4 +1,4 @@
-"""What Vitthas gets from the libraries that talk to PostgreSQL and Redis. They need `bun run infra`."""
+"""What Vittas gets from the libraries that talk to PostgreSQL and Redis. They need `bun run infra`."""
 
 import asyncio
 import os
@@ -17,9 +17,9 @@ from collector import Collector, Span
 from sqlalchemy.ext.asyncio import AsyncSession, create_async_engine
 from sqlalchemy.orm import DeclarativeBase, Mapped, Session, mapped_column
 
-from vitthas import flush, job, start
+from vittas import flush, job, start
 
-POSTGRES = os.environ.get("DATABASE_URL", "postgresql://vitthas:vitthas@127.0.0.1:5432/vitthas")
+POSTGRES = os.environ.get("DATABASE_URL", "postgresql://vittas:vittas@127.0.0.1:5432/vittas")
 REDIS = urlsplit(f"redis://{os.environ.get('REDIS_ADDRESS', '127.0.0.1:6379')}")
 SERVER = urlsplit(POSTGRES)
 DRIVER = POSTGRES.replace("postgresql://", "postgresql+{}://")

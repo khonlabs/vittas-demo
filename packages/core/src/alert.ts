@@ -1,4 +1,4 @@
-import type { AlertCondition, AlertIncident, AlertMetric } from '@vitthas/contracts'
+import type { AlertCondition, AlertIncident, AlertMetric } from '@vittas/contracts'
 import { count, minutes, ms } from './format'
 
 /** The value of a rule at one moment, from the preceding windowMinutes. Null means too little data to know. */

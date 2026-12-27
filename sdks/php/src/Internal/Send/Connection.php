@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Send;
+namespace Vittas\Laravel\Internal\Send;
 
-use Vitthas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Safely;
 
 /**
  * Sending to one receiver. Reports when it starts to fail and when it works again, not on every request,
@@ -90,7 +90,7 @@ final class Connection
         return match (true) {
             $status === 0 => [
                 self::EVERYTHING,
-                "Cannot send data to {$this->target}. Check that Vitthas is running and the address is right."
+                "Cannot send data to {$this->target}. Check that Vittas is running and the address is right."
                     .' Your app keeps working as usual.',
             ],
             $status === 401, $status === 403 => [

@@ -8,7 +8,7 @@ import { describeOutage } from '~/lib/uptime'
 import { AddCheck } from './add-check'
 import { CheckRow } from './check-row'
 
-/** Can people reach it? Everything else in Vitthas comes from the app, which says nothing once it is down. */
+/** Can people reach it? Everything else in Vittas comes from the app, which says nothing once it is down. */
 export function UptimePage() {
   const { project } = useScope()
   const canEdit = useCanEdit()
@@ -18,7 +18,7 @@ export function UptimePage() {
     <>
       <PageHeader
         title={describeOutage(checks) ?? (allKnown ? 'Every address is up' : 'Uptime')}
-        note="Vitthas calls each address from the server it runs on, and keeps whether it answered and how long that took."
+        note="Vittas calls each address from the server it runs on, and keeps whether it answered and how long that took."
       />
       {checks.length > 0 && (
         <List>

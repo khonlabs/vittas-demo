@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import type { Used } from '@vitthas/contracts'
-import { addUp } from '@vitthas/core/usage'
+import type { Used } from '@vittas/contracts'
+import { addUp } from '@vittas/core/usage'
 import { hierarchy, treemap, treemapBinary } from 'd3-hierarchy'
 import { useState } from 'react'
 import { RouteName } from '~/components/badges'

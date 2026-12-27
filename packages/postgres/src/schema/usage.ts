@@ -1,4 +1,4 @@
-import type { UsageNotice, UsagePercent } from '@vitthas/contracts'
+import type { UsageNotice, UsagePercent } from '@vittas/contracts'
 import { bigint, index, integer, jsonb, primaryKey, snakeCase, text, unique, uuid } from 'drizzle-orm/pg-core'
 import { createdAt, id, updatedAt } from './columns'
 import { destination } from './destination'

@@ -1,9 +1,9 @@
 import { join } from 'node:path'
-import { connectClickHouse } from '@vitthas/clickhouse'
-import { migrateClickHouse } from '@vitthas/clickhouse/migrate'
-import { connectPostgres, createProject, createSettings, type Database, schema } from '@vitthas/postgres'
-import { migratePostgres } from '@vitthas/postgres/migrate'
-import { createSealer } from '@vitthas/runtime'
+import { connectClickHouse } from '@vittas/clickhouse'
+import { migrateClickHouse } from '@vittas/clickhouse/migrate'
+import { connectPostgres, createProject, createSettings, type Database, schema } from '@vittas/postgres'
+import { migratePostgres } from '@vittas/postgres/migrate'
+import { createSealer } from '@vittas/runtime'
 import { sql } from 'drizzle-orm'
 
 const packages = join(import.meta.dir, '../..')
@@ -11,10 +11,10 @@ const MIGRATIONS = {
   postgres: join(packages, 'postgres/migrations'),
   clickhouse: join(packages, 'clickhouse/migrations'),
 }
-const POSTGRES = 'postgres://vitthas:vitthas@localhost:5432'
+const POSTGRES = 'postgres://vittas:vittas@localhost:5432'
 /** Shared by tests that sign in or open encrypted settings */
 export const TEST_SECRET = 'integration-test-secret-0123456789'
-const CLICKHOUSE = { url: 'http://localhost:8123', username: 'vitthas', password: 'vitthas' }
+const CLICKHOUSE = { url: 'http://localhost:8123', username: 'vittas', password: 'vittas' }
 
 /**
  * Real, empty databases for one integration test file. Run `bun run infra` first.
@@ -23,7 +23,7 @@ const CLICKHOUSE = { url: 'http://localhost:8123', username: 'vitthas', password
  */
 export async function createTestDatabases({ migrations = MIGRATIONS } = {}) {
   const name = `test_${crypto.randomUUID().replaceAll('-', '')}`
-  const adminPostgres = connectPostgres(`${POSTGRES}/vitthas`, { max: 1 })
+  const adminPostgres = connectPostgres(`${POSTGRES}/vittas`, { max: 1 })
   const adminClickHouse = connectClickHouse({ ...CLICKHOUSE, database: 'default' })
   await Promise.all([
     adminPostgres.execute(sql.raw(`CREATE DATABASE ${name}`)),
@@ -45,7 +45,7 @@ export async function createTestDatabases({ migrations = MIGRATIONS } = {}) {
     addresses,
     settings: createSettings(postgres, await createSealer(TEST_SECRET)),
     /** For a separate process that needs the same databases */
-    env: { DATABASE_URL: addresses.postgres, CLICKHOUSE_DB: name, VITTHAS_SECRET: TEST_SECRET },
+    env: { DATABASE_URL: addresses.postgres, CLICKHOUSE_DB: name, VITTAS_SECRET: TEST_SECRET },
     async drop() {
       await Promise.all([postgres.close(), clickhouse.close()])
       await Promise.all([

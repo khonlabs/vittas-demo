@@ -1,5 +1,5 @@
-import type { Process } from '@vitthas/contracts'
-import type { Layer } from '@vitthas/semantics'
+import type { Process } from '@vittas/contracts'
+import type { Layer } from '@vittas/semantics'
 import type { Source } from './source'
 
 export type SpanKind = 'internal' | 'server' | 'client' | 'producer' | 'consumer'

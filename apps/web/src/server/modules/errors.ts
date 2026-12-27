@@ -3,8 +3,8 @@ import {
   ErrorGroupSchema,
   ScopeQuerySchema,
   UpdateIssueStatusInputSchema,
-} from '@vitthas/contracts'
-import { schema } from '@vitthas/postgres'
+} from '@vittas/contracts'
+import { schema } from '@vittas/postgres'
 import { and, eq } from 'drizzle-orm'
 import { Elysia } from 'elysia'
 import { z } from 'zod'

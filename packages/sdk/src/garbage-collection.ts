@@ -1,7 +1,7 @@
 import { PerformanceObserver } from 'node:perf_hooks'
 // Not `{ GCProfiler }`, because a Bun without it would refuse to start the app
 import v8 from 'node:v8'
-import { RUNTIME_ATTRIBUTES, RUNTIME_METRICS } from '@vitthas/semantics'
+import { RUNTIME_ATTRIBUTES, RUNTIME_METRICS } from '@vittas/semantics'
 import { histogram } from './metrics'
 import { safely } from './safely'
 

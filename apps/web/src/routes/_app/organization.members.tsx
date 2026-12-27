@@ -15,6 +15,6 @@ export const Route = createFileRoute('/_app/organization/members')({
       canEdit && queryClient.ensureQueryData(queries.invitations(id)),
     ])
   },
-  head: () => ({ meta: [{ title: 'Members | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Members | Vittas' }] }),
   component: MembersPage,
 })

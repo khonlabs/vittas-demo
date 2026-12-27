@@ -1,8 +1,8 @@
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
-import { selectErrorGroups, storedParts, usageByDay } from '@vitthas/clickhouse'
-import { DEFAULT_RETENTION, type StoredTable } from '@vitthas/contracts'
-import { DAY_MS, sizeOf } from '@vitthas/core'
-import { saveRetention, schema } from '@vitthas/postgres'
+import { selectErrorGroups, storedParts, usageByDay } from '@vittas/clickhouse'
+import { DEFAULT_RETENTION, type StoredTable } from '@vittas/contracts'
+import { DAY_MS, sizeOf } from '@vittas/core'
+import { saveRetention, schema } from '@vittas/postgres'
 import {
   createTestDatabases,
   exceptionIn,
@@ -12,7 +12,7 @@ import {
   storeLogs,
   storeMetrics,
   storeTraces,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { testContext } from '../test-context'
 import { deleteOldTelemetry } from './delete-old-telemetry'
 

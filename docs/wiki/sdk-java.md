@@ -12,7 +12,7 @@
 | `database`, `outgoing`, `messaging`, `graphql`, `socket` | One kind of library each |
 | `logs`, `metrics` | Logback and Log4j, the process and its pools |
 
-The class `Vitthas` is all that an app may call. `tests` runs a shop with everything in it, on the oldest and the newest Spring Boot.
+The class `Vittas` is all that an app may call. `tests` runs a shop with everything in it, on the oldest and the newest Spring Boot.
 
 ## How it works
 
@@ -37,7 +37,7 @@ Without an API key no bean of the SDK exists, so tests of the app run as if the 
 
 ## Apps with their own OpenTelemetry
 
-Many Java apps have the agent, the starter of OpenTelemetry or Micrometer Tracing. The SDK sees that once every bean is ready. It then sends nothing itself and gives its steps to what the app has. The app has to send to Vitthas and keep every trace, which the [README](../../sdks/java/README.md#with-opentelemetry-or-micrometer-tracing) explains.
+Many Java apps have the agent, the starter of OpenTelemetry or Micrometer Tracing. The SDK sees that once every bean is ready. It then sends nothing itself and gives its steps to what the app has. The app has to send to Vittas and keep every trace, which the [README](../../sdks/java/README.md#with-opentelemetry-or-micrometer-tracing) explains.
 
 ## What is not measured, and why
 

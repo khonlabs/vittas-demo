@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
-import type { ErrorDetail } from '@vitthas/contracts'
+import type { ErrorDetail } from '@vittas/contracts'
 import { Section } from '~/components/page'
 import { StatusActions } from '~/components/status-actions'
 import { TraceTable } from '~/components/trace-table'

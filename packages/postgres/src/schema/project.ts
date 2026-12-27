@@ -3,7 +3,7 @@ import {
   DEFAULT_SAMPLING_POLICY,
   DeploySourceSchema,
   SampleStatusSchema,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { sql } from 'drizzle-orm'
 import {
   boolean,

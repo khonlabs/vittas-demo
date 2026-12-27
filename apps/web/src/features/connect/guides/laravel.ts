@@ -1,4 +1,4 @@
-import { COMPOSER_PACKAGE } from '@vitthas/semantics'
+import { COMPOSER_PACKAGE } from '@vittas/semantics'
 import type { GuideStep } from './step'
 
 /** Composer refuses to download without HTTPS, also from its own machine. */
@@ -13,7 +13,7 @@ export const laravelGuide = (endpoint: string): GuideStep[] => [
     snippets: [
       {
         title: 'Terminal',
-        code: `composer config repositories.vitthas composer ${endpoint}/sdk/composer
+        code: `composer config repositories.vittas composer ${endpoint}/sdk/composer
 ${endpoint.startsWith('http:') ? allowHttp : ''}composer require ${COMPOSER_PACKAGE}`,
       },
     ],
@@ -26,9 +26,9 @@ ${endpoint.startsWith('http:') ? allowHttp : ''}composer require ${COMPOSER_PACK
       Code: [
         {
           title: 'app/Services/OrderService.php',
-          code: `use Vitthas\\Laravel\\Vitthas;
+          code: `use Vittas\\Laravel\\Vittas;
 
-$total = Vitthas::trace('add up the order', fn () => $this->add($order));`,
+$total = Vittas::trace('add up the order', fn () => $this->add($order));`,
         },
       ],
     },

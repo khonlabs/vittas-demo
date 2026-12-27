@@ -4,7 +4,7 @@ import {
   type AiSettingView,
   type SaveAiSettingInput,
   SaveAiSettingInputSchema,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ToneBadge } from '~/components/badges'
 import { ConfirmButton } from '~/components/confirm-button'
@@ -160,7 +160,7 @@ function Connect({ organizationId, connected }: ConnectProps) {
                         <field.TextField
                           label="Server address"
                           autoComplete="off"
-                          hint={`Works with any server that has an OpenAI-style API. For Ollama on the same machine as Vitthas, use ${AI_PROVIDERS.compatible.baseUrl}`}
+                          hint={`Works with any server that has an OpenAI-style API. For Ollama on the same machine as Vittas, use ${AI_PROVIDERS.compatible.baseUrl}`}
                         />
                       )}
                     </form.AppField>

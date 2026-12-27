@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import type { MetricPoint } from '@vitthas/core'
-import { createTestDatabases, metricPoint, requestSpan, storeMetrics, storeTrace } from '@vitthas/testing'
+import type { MetricPoint } from '@vittas/core'
+import { createTestDatabases, metricPoint, requestSpan, storeMetrics, storeTrace } from '@vittas/testing'
 import { traceMetricsOf } from './trace-metrics'
 
 const SECOND = 1_000

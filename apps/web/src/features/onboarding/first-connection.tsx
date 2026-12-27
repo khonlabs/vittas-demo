@@ -41,11 +41,11 @@ function Troubleshooting({ endpoint, apiKey }: Pick<FirstConnectionProps, 'endpo
           arrive.
         </li>
         <li>
-          Check your app's log. Lines that start with <code className="font-mono">[vitthas]</code> say why
+          Check your app's log. Lines that start with <code className="font-mono">[vittas]</code> say why
           sending failed.
         </li>
         <li className="space-y-2">
-          <p>Run this command from the same place your app runs, to see if it can reach Vitthas.</p>
+          <p>Run this command from the same place your app runs, to see if it can reach Vittas.</p>
           <CodeBlock title="Test the connection" code={testCommand({ endpoint, apiKey })} />
           <ul className="list-disc space-y-1 pl-5 text-muted-foreground">
             <li>200 means the address and the key are right. Go back to steps 1 and 2.</li>

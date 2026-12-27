@@ -1,6 +1,6 @@
 # How long data is kept
 
-One setting for the whole installation says how long telemetry stays and how much of the disk it may use. The person who installed Vitthas changes it at **Server settings > Storage** (`/server/storage`). The reasons are in [ADR 0039](decisions/0039-the-worker-deletes-old-days.md).
+One setting for the whole installation says how long telemetry stays and how much of the disk it may use. The person who installed Vittas changes it at **Server settings > Storage** (`/server/storage`). The reasons are in [ADR 0039](decisions/0039-the-worker-deletes-old-days.md).
 
 ## What is kept for how long
 

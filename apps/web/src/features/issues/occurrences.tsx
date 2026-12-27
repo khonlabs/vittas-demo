@@ -1,5 +1,5 @@
-import type { ErrorDetail, Occurrences, Process } from '@vitthas/contracts'
-import { UNNAMED_ENVIRONMENT } from '@vitthas/semantics'
+import type { ErrorDetail, Occurrences, Process } from '@vittas/contracts'
+import { UNNAMED_ENVIRONMENT } from '@vittas/semantics'
 import type { ReactNode } from 'react'
 import { RouteName } from '~/components/badges'
 import { TextLink } from '~/components/page'

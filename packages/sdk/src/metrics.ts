@@ -1,5 +1,5 @@
 import { type Counter, type Histogram, type Meter, type MetricOptions, metrics } from '@opentelemetry/api'
-import { SDK_VERSION } from '@vitthas/semantics'
+import { SDK_VERSION } from '@vittas/semantics'
 import { whenStarted } from './runtime'
 import { safely } from './safely'
 import { SCOPE } from './step'
@@ -30,7 +30,7 @@ export function counter(name: string, options?: MetricOptions): Counter {
 }
 
 /**
- * Measures something whose size matters, such as how long an email takes to send. Vitthas shows its percentiles.
+ * Measures something whose size matters, such as how long an email takes to send. Vittas shows its percentiles.
  *
  * ```ts
  * const emailDuration = histogram('email.duration', { unit: 'ms' })

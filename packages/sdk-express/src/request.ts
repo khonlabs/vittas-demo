@@ -1,4 +1,4 @@
-import { safely, setRoute } from '@vitthas/sdk'
+import { safely, setRoute } from '@vittas/sdk'
 import { type App, type Layer, type Request, type Response, type Route, routerOf } from './express'
 import { findRoute, pathnameOf, patternOf, routeOf } from './paths'
 

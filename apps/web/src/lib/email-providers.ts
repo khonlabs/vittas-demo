@@ -1,4 +1,4 @@
-import type { EmailProvider, EmailSettingsOf } from '@vitthas/contracts'
+import type { EmailProvider, EmailSettingsOf } from '@vittas/contracts'
 
 /** The services that only need a key */
 export type KeyProvider = Exclude<EmailProvider, 'smtp' | 'custom'>

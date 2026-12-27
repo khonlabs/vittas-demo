@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import type { UsageLimit } from '@vitthas/contracts'
+import type { UsageLimit } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { api } from '~/lib/api'
 

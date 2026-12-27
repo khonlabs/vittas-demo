@@ -1,4 +1,4 @@
-import { type KnownFramework, type Layer, NATIVE, type Stage } from '@vitthas/semantics'
+import { type KnownFramework, type Layer, NATIVE, type Stage } from '@vittas/semantics'
 import type { Rng } from './random'
 import type { ErrorDef, Failure, Node } from './scenario'
 

@@ -4,6 +4,6 @@ import { queries } from '~/lib/queries'
 
 export const Route = createFileRoute('/_app/account/assistants')({
   loader: ({ context }) => context.queryClient.ensureQueryData(queries.assistants()),
-  head: () => ({ meta: [{ title: 'AI assistants | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'AI assistants | Vittas' }] }),
   component: AssistantsPage,
 })

@@ -23,10 +23,10 @@ const summaryOf = (answers: Answer[]) => ({
 export type Analysis = {
   participants: { participant: number; typicalMs: Record<Tool, number> }[]
   tools: Record<Tool, ReturnType<typeof summaryOf>>
-  /** Time with Vitthas divided by time with logs. Below 1 means faster. */
+  /** Time with Vittas divided by time with logs. Below 1 means faster. */
   timeRatio: Estimate
   p: number
-  preferVitthas: number
+  preferVittas: number
   byIncident: { incident: string; tools: Record<Tool, ReturnType<typeof summaryOf> | null> }[]
 }
 
@@ -34,9 +34,9 @@ export type Analysis = {
 export function analyze(sessions: Session[]): Analysis {
   const participants = sessions.map((session) => ({
     participant: session.participant,
-    typicalMs: { log: typicalMs(session, 'log'), vitthas: typicalMs(session, 'vitthas') },
+    typicalMs: { log: typicalMs(session, 'log'), vittas: typicalMs(session, 'vittas') },
   }))
-  const differences = participants.map(({ typicalMs: { log, vitthas } }) => Math.log(vitthas / log))
+  const differences = participants.map(({ typicalMs: { log, vittas } }) => Math.log(vittas / log))
   const { mean: center, low, high } = estimate(differences)
   const incidents = [...new Set(sessions.flatMap(({ answers }) => answers.map(({ incident }) => incident)))]
   const ofIncident = (incident: string, tool: Tool) => {
@@ -45,13 +45,13 @@ export function analyze(sessions: Session[]): Analysis {
   }
   return {
     participants,
-    tools: { log: summaryOf(answersOf(sessions, 'log')), vitthas: summaryOf(answersOf(sessions, 'vitthas')) },
+    tools: { log: summaryOf(answersOf(sessions, 'log')), vittas: summaryOf(answersOf(sessions, 'vittas')) },
     timeRatio: { mean: Math.exp(center), low: Math.exp(low), high: Math.exp(high) },
     p: wilcoxon(differences),
-    preferVitthas: sessions.filter(({ preferred }) => preferred === 'vitthas').length,
+    preferVittas: sessions.filter(({ preferred }) => preferred === 'vittas').length,
     byIncident: incidents.toSorted().map((incident) => ({
       incident,
-      tools: { log: ofIncident(incident, 'log'), vitthas: ofIncident(incident, 'vitthas') },
+      tools: { log: ofIncident(incident, 'log'), vittas: ofIncident(incident, 'vittas') },
     })),
   }
 }

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import type { SharedContent } from '@vitthas/contracts'
-import { schema } from '@vitthas/postgres'
-import { createTestDatabases, createTestProject } from '@vitthas/testing'
+import type { SharedContent } from '@vittas/contracts'
+import { schema } from '@vittas/postgres'
+import { createTestDatabases, createTestProject } from '@vittas/testing'
 import { testContext } from '../test-context'
 import { forgetExpiredShares } from './forget-expired-shares'
 

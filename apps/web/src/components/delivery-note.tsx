@@ -1,4 +1,4 @@
-import type { Delivery } from '@vitthas/contracts'
+import type { Delivery } from '@vittas/contracts'
 import { cn } from 'cn'
 import { dateTime, time } from '~/lib/format'
 

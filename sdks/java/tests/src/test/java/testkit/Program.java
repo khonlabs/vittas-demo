@@ -25,7 +25,7 @@ public final class Program implements AutoCloseable {
   /** The libraries of an app that only has the web starter, without their versions. */
   private static final Pattern BASICS =
       Pattern.compile(
-          "test-classes|vitthas-spring-boot-starter"
+          "test-classes|vittas-spring-boot-starter"
               + "|(logback|jackson|micrometer|opentelemetry|tomcat|jetty)-.+"
               + "|slf4j-api|snakeyaml|jspecify|commons-logging"
               // Jetty does not start without the last one when its WebSockets are there

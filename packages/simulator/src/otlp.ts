@@ -1,4 +1,4 @@
-import { FW, LOG_LEVELS } from '@vitthas/semantics'
+import { FW, LOG_LEVELS } from '@vittas/semantics'
 import { processAt, type SimSpan, type SimTrace } from './generate'
 import { logsOf, type SimLog } from './logs'
 import type { Buckets, SimPoint } from './meter'
@@ -7,7 +7,7 @@ import type { Failure, Scenario } from './scenario'
 const KIND = { internal: 1, server: 2, client: 3, consumer: 5 } as const
 const STATUS_ERROR = 2
 const CUMULATIVE = 2
-const SCOPE = { name: '@vitthas/simulator' }
+const SCOPE = { name: '@vittas/simulator' }
 
 const attributesOf = (values: Record<string, string | number>) =>
   Object.entries(values).map(([key, value]) => ({

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Work;
+namespace Vittas\Laravel\Internal\Work;
 
 use Illuminate\Console\Events\ScheduledTaskFailed;
 use Illuminate\Console\Events\ScheduledTaskFinished;
@@ -10,9 +10,9 @@ use Illuminate\Console\Events\ScheduledTaskStarting;
 use Illuminate\Console\Scheduling\CallbackEvent;
 use Illuminate\Console\Scheduling\Event;
 use Illuminate\Contracts\Foundation\Application;
-use Vitthas\Laravel\Internal\Core\Code;
-use Vitthas\Laravel\Internal\Core\Failure;
-use Vitthas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Code;
+use Vittas\Laravel\Internal\Core\Failure;
+use Vittas\Laravel\Internal\Core\Safely;
 
 /** Every run of what is in the schedule of the app. */
 final class ScheduleJobs

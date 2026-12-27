@@ -1,5 +1,5 @@
 import { afterAll, expect, test } from 'bun:test'
-import { startAiServer } from '@vitthas/testing'
+import { startAiServer } from '@vittas/testing'
 import { APICallError } from 'ai'
 import { failureMessage } from './failure'
 import { checkConnection } from './model'

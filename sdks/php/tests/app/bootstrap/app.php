@@ -9,13 +9,13 @@ use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
 use Illuminate\Foundation\Configuration\Middleware;
 use Illuminate\Http\Request;
-use Vitthas\Laravel\VitthasServiceProvider;
+use Vittas\Laravel\VittasServiceProvider;
 
 // The same app runs without the SDK too, to compare what it answers
 $isMeasured = getenv('WITHOUT_SDK') === false;
 
 return Application::configure(basePath: dirname(__DIR__))
-    ->withProviders([...($isMeasured ? [VitthasServiceProvider::class] : []), AppServiceProvider::class], withBootstrapProviders: false)
+    ->withProviders([...($isMeasured ? [VittasServiceProvider::class] : []), AppServiceProvider::class], withBootstrapProviders: false)
     ->withRouting(
         web: __DIR__.'/../routes/web.php',
         api: __DIR__.'/../routes/api.php',

@@ -41,7 +41,7 @@ export function PreparingSamplePage() {
     <FocusPage className="max-w-md">
       <PageHeader
         title="Preparing the sample store"
-        note="Vitthas is loading 24 hours of traces. This takes about 15 seconds."
+        note="Vittas is loading 24 hours of traces. This takes about 15 seconds."
       />
       <div className="border">
         <div className="dot-grid border-b py-8">

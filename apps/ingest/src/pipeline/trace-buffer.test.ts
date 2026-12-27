@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { Span } from '@vitthas/core'
+import type { Span } from '@vittas/core'
 import { approximateBytes } from './byte-size'
 import { type CompleteTrace, TraceBuffer } from './trace-buffer'
 

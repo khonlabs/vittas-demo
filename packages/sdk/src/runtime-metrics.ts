@@ -1,6 +1,6 @@
 import { availableParallelism } from 'node:os'
 import { monitorEventLoopDelay } from 'node:perf_hooks'
-import { RUNTIME_METRICS, type RuntimeMetric } from '@vitthas/semantics'
+import { RUNTIME_METRICS, type RuntimeMetric } from '@vittas/semantics'
 import { measureGarbageCollection } from './garbage-collection'
 import { gauge } from './metrics'
 import { measurePools } from './pools'

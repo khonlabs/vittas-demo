@@ -1,4 +1,4 @@
-import type { OrganizationUsage, UsageLimitState } from '@vitthas/contracts'
+import type { OrganizationUsage, UsageLimitState } from '@vittas/contracts'
 import { Stat } from '~/components/stats'
 import { Button } from '~/components/ui/button'
 import { bytes, percent } from '~/lib/format'

@@ -1,4 +1,4 @@
-import type { CreatedApiKey } from '@vitthas/contracts'
+import type { CreatedApiKey } from '@vittas/contracts'
 import { createContext, type ReactNode, use, useState } from 'react'
 
 type CreatedKey = [CreatedApiKey | undefined, (key: CreatedApiKey | undefined) => void]

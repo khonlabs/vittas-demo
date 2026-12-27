@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Send;
+namespace Vittas\Laravel\Internal\Send;
 
 use FilesystemIterator;
 use RecursiveCallbackFilterIterator;

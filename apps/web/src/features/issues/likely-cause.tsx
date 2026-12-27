@@ -1,4 +1,4 @@
-import type { Deploy, StackFrame } from '@vitthas/contracts'
+import type { Deploy, StackFrame } from '@vittas/contracts'
 import { ChangedFiles } from '~/components/changed-files'
 import { ActionLink, Section } from '~/components/page'
 import { dateTime } from '~/lib/format'

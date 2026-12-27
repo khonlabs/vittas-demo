@@ -1,5 +1,5 @@
 import { Graph, layout } from '@dagrejs/dagre'
-import type { ServiceMap } from '@vitthas/contracts'
+import type { ServiceMap } from '@vittas/contracts'
 
 type Point = { x: number; y: number }
 type Size = { width: number; height: number }

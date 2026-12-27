@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { createLogger, onShutdown, parseEnv } from '@vitthas/runtime'
+import { createLogger, onShutdown, parseEnv } from '@vittas/runtime'
 import { serve } from 'srvx'
 import { staticMiddleware } from 'srvx/static'
 import { z } from 'zod'

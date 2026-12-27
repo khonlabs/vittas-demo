@@ -1,6 +1,6 @@
 import { useStore } from '@tanstack/react-form'
 import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import type { SamplingPolicy, SamplingResult } from '@vitthas/contracts'
+import type { SamplingPolicy, SamplingResult } from '@vittas/contracts'
 import { cn } from 'cn'
 import { useId } from 'react'
 import { toast } from 'sonner'
@@ -60,7 +60,7 @@ export function Sampling({ project }: { project: string }) {
       id="sampling"
       className="scroll-mt-20"
       title="Choose which traces to keep"
-      note="Vitthas decides once a trace has finished. Request counts, latency and failure rates always cover every request. This only decides which traces can be opened step by step."
+      note="Vittas decides once a trace has finished. Request counts, latency and failure rates always cover every request. This only decides which traces can be opened step by step."
     >
       <div className="grid items-start gap-x-12 gap-y-8 border bg-card p-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
         <form.AppForm>

@@ -1,10 +1,10 @@
 # Operate
 
-The [README](../../README.md) is the guide for people who host Vitthas: install, settings, HTTPS, updates, backups and common problems. This page has the details behind it. Change a step there, not here, and run its commands in an empty folder before you merge.
+The [README](../../README.md) is the guide for people who host Vittas: install, settings, HTTPS, updates, backups and common problems. This page has the details behind it. Change a step there, not here, and run its commands in an empty folder before you merge.
 
 ## What an installation is
 
-- `docker-compose.yml` is the whole installation. It names the exact version of the image it needs, and Docker pulls that image from [GitHub Container Registry](https://github.com/khonlabs/vitthas-demo/pkgs/container/vitthas-demo). Inside a clone of the repository, `docker compose up -d` builds the source code instead. See [ADR 0019](decisions/0019-publish-one-compose-file.md).
+- `docker-compose.yml` is the whole installation. It names the exact version of the image it needs, and Docker pulls that image from [GitHub Container Registry](https://github.com/khonlabs/vitthas-demo/pkgs/container/vittas-demo). Inside a clone of the repository, `docker compose up -d` builds the source code instead. See [ADR 0019](decisions/0019-publish-one-compose-file.md).
 - It needs Docker Engine 25 and Docker Compose 2.24.4, or newer.
 - The web app is on port 4319 of the machine, next to 4318, the standard port for OpenTelemetry. It is not on 3000, because the backends people trace, Grafana, and hosting panels such as Dokploy often use that port already. Inside the container it is still 3000, and so is `bun run dev`.
 - Accounts, projects, telemetry and the secret live in Docker volumes, so an update keeps them. During the [proof of concept](plan.md#stage), a release may still ask people to start over.
@@ -16,13 +16,20 @@ The [README](../../README.md) is the guide for people who host Vitthas: install,
 
 ## Disk
 
-The person who installed Vitthas sees at **Server settings > Storage** what takes the space, how far back it goes and what is free, and chooses how many days and how many GB to keep. By default that is 30 days, and at most half of the disk. [How long data is kept](retention.md) has the rules and the size of a request.
+The person who installed Vittas sees at **Server settings > Storage** what takes the space, how far back it goes and what is free, and chooses how many days and how many GB to keep. By default that is 30 days, and at most half of the disk. [How long data is kept](retention.md) has the rules and the size of a request.
 
 A disk that is completely full can also keep ClickHouse from deleting, because it writes a little for that. Free some space first, for example with `docker image prune`, then lower the limit.
 
 ## Update
 
 `migrate` upgrades the databases before any other service starts. Migrations only go forward. To install a specific version, download the file from its [release](https://github.com/khonlabs/vitthas-demo/releases). `docker compose images web` shows the version you run.
+
+The product was called Vitthas up to version 0.11.0, and so are the databases of those installations. Vittas cannot open them: `migrate` fails to sign in, and nothing else starts. The data stays in its volumes, and the old `docker-compose.yml` starts it again. To move to Vittas:
+
+1. Update to 0.11.0, the last version with the old name
+2. Make a file at **Server settings > Export and import**
+3. Start Vittas as a new installation, with volumes of its own, and import the file on its first page. If `.env` has `VITTHAS_SECRET`, call it `VITTAS_SECRET`
+4. In every app, install the SDK from the **Connect** page and copy its `.env` again, both in the same deploy. The header is now `x-vittas-key`, and the API key stays the same
 
 An installation made before version 0.1.0 used PostgreSQL 18, and PostgreSQL 19 cannot open its data. Delete the old data with `docker compose down --volumes`, then start again. This removes every account, project and trace.
 
@@ -39,9 +46,9 @@ Everything else works without it. To let AI explain the cause of an issue, an ow
 Each person connects their own assistant at **My account > AI assistants**, which shows the address and the steps, and chooses which of their organizations it can read. The address comes from `PUBLIC_URL`.
 
 - With `https://` in `PUBLIC_URL`, every assistant can connect. Claude, ChatGPT, Grok and Gemini call it from the internet, so a firewall or a VPN in front of it keeps them out.
-- Without `PUBLIC_URL`, only assistants on the machine that runs Vitthas can connect, at `http://localhost:4319/mcp`.
+- Without `PUBLIC_URL`, only assistants on the machine that runs Vittas can connect, at `http://localhost:4319/mcp`.
 - With `http://` and another address, it is off, because the standard demands HTTPS.
-- After `PUBLIC_URL` changes, everyone connects their assistants again. After `VITTHAS_SECRET` changes, they stay connected.
+- After `PUBLIC_URL` changes, everyone connects their assistants again. After `VITTAS_SECRET` changes, they stay connected.
 
 The proxy has to send `/mcp`, `/.well-known` and `/api` to `web` as well. It does when the whole domain goes there.
 
@@ -77,9 +84,9 @@ An owner or admin of an organization opens **Organization settings** in the proj
 
 To move a project to another organization, open **Settings > General** of the project. It takes an owner or admin of both organizations. The apps need no change, because its API keys and data go with it, and people who are only in the old organization lose access. Its alert rules go with it too, and send to everyone in the new organization until someone picks other destinations.
 
-Members could change things in Vitthas 0.5.0 and older. After an update they can only look, until an owner makes them an admin on the same page.
+Members could change things in Vittas 0.5.0 and older. After an update they can only look, until an owner makes them an admin on the same page.
 
-Forgotten password: the person who installed Vitthas creates a reset link on the members page. If they forgot their own password, they run this on the machine where the system is installed.
+Forgotten password: the person who installed Vittas creates a reset link on the members page. If they forgot their own password, they run this on the machine where the system is installed.
 
 ```sh
 docker compose exec web bun apps/web/dist/reset-password.js you@example.com
@@ -91,7 +98,7 @@ Webhooks work right away. An admin adds a Slack, Discord or Google Chat URL as a
 
 With email set up, a rule can also send to everyone in the organization. Each person can turn these emails off for themselves in **My account**. An organization with many people sends one email for each of them, so check the limits of your email service.
 
-For email, the person who installed Vitthas first picks a provider at **Server settings > Email**, in the account menu. **Send a test** sends an email to them, also before saving.
+For email, the person who installed Vittas first picks a provider at **Server settings > Email**, in the account menu. **Send a test** sends an email to them, also before saving.
 
 - **Resend, Nightmail, SendGrid, Mailgun, Postmark or Brevo**: an API key, and a sender that is verified there. Mailgun also needs the domain and its region.
 - **SMTP server**: Gmail, Amazon SES or a server of your own.
@@ -115,7 +122,7 @@ Another HTTP API needs the address and the headers, such as `Authorization` with
 }
 ```
 
-`{{id}}` is also there. It stays the same when Vitthas sends an email again. Every request also has an `Idempotency-Key` header, so a service that knows it sends the email once.
+`{{id}}` is also there. It stays the same when Vittas sends an email again. Every request also has an `Idempotency-Key` header, so a service that knows it sends the email once.
 
 A webhook receiver of your own gets this request.
 
@@ -126,7 +133,7 @@ webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
 
 {
   "text": "Slow product page: Response time above 300 ms\n...",
-  "url": "https://vitthas.example.com/requests?project=shop&measure=p95",
+  "url": "https://vittas.example.com/requests?project=shop&measure=p95",
   "event": "firing",
   "test": false,
   "project": { "slug": "shop", "name": "Shop" },
@@ -139,30 +146,30 @@ webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
 
 Answer with a 2xx status within 15 seconds. Otherwise the system sends it again with the same `webhook-id`, so remember the ids you have handled. `event` is `recovered` when the value is back to normal, and `test` is `true` when the request comes from the test button.
 
-An admin of an organization sets a monthly limit at **Organization settings > Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vitthas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project, or [fewer days](#disk).
+An admin of an organization sets a monthly limit at **Organization settings > Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vittas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project, or [fewer days](#disk).
 
 ## Backups
 
-The [export](export-and-import.md) in the README has everything, but someone has to press the button. For a backup that a script makes every night, dump PostgreSQL. It has everything that people entered or that Vitthas concluded. On Windows, use Git Bash or WSL, because PowerShell can damage the files.
+The [export](export-and-import.md) in the README has everything, but someone has to press the button. For a backup that a script makes every night, dump PostgreSQL. It has everything that people entered or that Vittas concluded. On Windows, use Git Bash or WSL, because PowerShell can damage the files.
 
 ```sh
-docker compose exec -T postgres pg_dump -U vitthas vitthas > vitthas.sql
-docker compose exec -T web cat /data/secret > vitthas.secret
+docker compose exec -T postgres pg_dump -U vittas vittas > vittas.sql
+docker compose exec -T web cat /data/secret > vittas.secret
 ```
 
 To restore, put both files in an empty folder on the new machine and run this there.
 
 ```sh
 curl -fLO https://github.com/khonlabs/vitthas-demo/releases/latest/download/docker-compose.yml
-echo "VITTHAS_SECRET=$(cat vitthas.secret)" >> .env
+echo "VITTAS_SECRET=$(cat vittas.secret)" >> .env
 docker compose up -d --wait postgres
-docker compose exec -T postgres psql -q -U vitthas vitthas < vitthas.sql
+docker compose exec -T postgres psql -q -U vittas vittas < vittas.sql
 docker compose up -d
 ```
 
 The dump works while the system runs. The secret encrypts passwords and API keys inside it. Without the same secret, everyone signs in again, and email and AI must be set up again. The restore starts PostgreSQL alone, because `migrate` would create the tables first and the dump would then fail.
 
-Telemetry lives in the `vitthas_clickhouse` volume, and this backup leaves it out because it expires. After a restore, old issues open without their traces, and the usage pages start to count again.
+Telemetry lives in the `vittas_clickhouse` volume, and this backup leaves it out because it expires. After a restore, old issues open without their traces, and the usage pages start to count again.
 
 ## Troubleshooting
 

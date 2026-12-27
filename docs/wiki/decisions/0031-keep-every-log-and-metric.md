@@ -4,7 +4,7 @@ Status: accepted (2026-12-26)
 
 ## Context
 
-Vitthas only took traces. A trace says which step failed, but not what the app wrote about it, and it cannot say that the whole process was short of memory or that customers stopped ordering. The project owner asked for logs and metrics too.
+Vittas only took traces. A trace says which step failed, but not what the app wrote about it, and it cannot say that the whole process was short of memory or that customers stopped ordering. The project owner asked for logs and metrics too.
 
 Two questions had no obvious answer.
 
@@ -36,7 +36,7 @@ We measured the queries of the pages over 30 days of made-up data, on 4 CPUs tha
 | Turn totals into increases in the receiver | It would have to remember the last point of every series. A restart of the receiver loses that, and a batch that arrives late or twice makes numbers wrong for good |
 | Rows added up per minute, as in `request_stats_1m` | The points already come once or twice a minute, so there is nothing to add up |
 | A text index on logs | A month of searching takes 1.5 seconds without one. It can be added later without changing anything else |
-| Prometheus and Loki next to Vitthas | Two more systems to run on a small machine, and no way to go from a log to its request in one query |
+| Prometheus and Loki next to Vittas | Two more systems to run on a small machine, and no way to go from a log to its request in one query |
 
 ## Consequences
 

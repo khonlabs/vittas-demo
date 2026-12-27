@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Database;
+namespace Vittas\Laravel\Internal\Database;
 
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Redis\Events\CommandExecuted;
 use Illuminate\Redis\Events\CommandFailed;
 use Illuminate\Redis\RedisManager;
-use Vitthas\Laravel\Internal\Core\Clock;
-use Vitthas\Laravel\Internal\Core\Kind;
-use Vitthas\Laravel\Internal\Core\Layer;
-use Vitthas\Laravel\Internal\Core\Names;
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Core\Step;
+use Vittas\Laravel\Internal\Core\Clock;
+use Vittas\Laravel\Internal\Core\Kind;
+use Vittas\Laravel\Internal\Core\Layer;
+use Vittas\Laravel\Internal\Core\Names;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Step;
 
 /** Commands of Redis, only by their name. Keys often have the ID of a user in them. */
 final class RedisSteps

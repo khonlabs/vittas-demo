@@ -1,4 +1,4 @@
-import type { StackFrame } from '@vitthas/contracts'
+import type { StackFrame } from '@vittas/contracts'
 
 /** `LogicException: Out of stock in app/Services/Stock.php:28`, and the message can have more lines and the same words */
 const THROWN_AT = /^.* in (?<file>.+):(?<line>\d+)\r?\nStack trace:$/gm

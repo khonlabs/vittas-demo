@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
-import { SignInInputSchema } from '@vitthas/contracts'
+import { SignInInputSchema } from '@vittas/contracts'
 import { CodeBlock } from '~/components/code-block'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { FocusPage, PageHeader } from '~/components/page'
@@ -47,9 +47,9 @@ const ForgotPassword = () => (
       Forgot your password?
     </summary>
     <div className="mt-3 space-y-3">
-      <p>Ask the person who installed Vitthas for a link to set a new password.</p>
+      <p>Ask the person who installed Vittas for a link to set a new password.</p>
       <p>
-        If that is you, run this command in the folder where Vitthas is installed. Then open the link it
+        If that is you, run this command in the folder where Vittas is installed. Then open the link it
         prints, or send it on.
       </p>
       <CodeBlock title="Terminal" code={RESET_COMMAND} />

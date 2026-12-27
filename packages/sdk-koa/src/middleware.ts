@@ -8,7 +8,7 @@ import {
   SurroundingStep,
   traceCall,
   wrapFunction,
-} from '@vitthas/sdk'
+} from '@vittas/sdk'
 import { describeInRouter, describeMiddleware } from './describe'
 import { type App, type Context, type Layer, type Middleware, type Router, routerOf } from './koa'
 import { stateOf } from './request'

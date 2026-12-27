@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel;
+namespace Vittas\Laravel;
 
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Send\Sdk;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Send\Sdk;
 
 /** Counts something that happens in the app. */
 final class Counter

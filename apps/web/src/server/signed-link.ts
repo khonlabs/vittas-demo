@@ -10,7 +10,7 @@ type Purpose = 'invitation' | 'share'
 export type Signer = Awaited<ReturnType<typeof linkSigner>>
 
 /**
- * Makes links that open without signing in: the ID of a row, followed by a signature from VITTHAS_SECRET.
+ * Makes links that open without signing in: the ID of a row, followed by a signature from VITTAS_SECRET.
  * So the same link can be copied again at any time, and nothing in the database can stand in for a link.
  */
 export async function linkSigner(auth: Auth, purpose: Purpose) {

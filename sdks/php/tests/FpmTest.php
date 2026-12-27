@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests;
+namespace Vittas\Laravel\Tests;
 
 use hollodotme\FastCGI\Client;
 use hollodotme\FastCGI\Requests\GetRequest;
 use hollodotme\FastCGI\SocketConnections\NetworkSocket;
-use Vitthas\Laravel\Internal\Metrics\FpmPool;
-use Vitthas\Laravel\Tests\Support\App;
-use Vitthas\Laravel\Tests\Support\Process;
-use Vitthas\Laravel\Tests\Support\Receiver;
-use Vitthas\Laravel\Tests\Support\Span;
-use Vitthas\Laravel\Tests\Support\Trace;
+use Vittas\Laravel\Internal\Metrics\FpmPool;
+use Vittas\Laravel\Tests\Support\App;
+use Vittas\Laravel\Tests\Support\Process;
+use Vittas\Laravel\Tests\Support\Receiver;
+use Vittas\Laravel\Tests\Support\Span;
+use Vittas\Laravel\Tests\Support\Trace;
 
 /** With PHP-FPM, which most Laravel apps run in. */
 final class FpmTest extends AppTestCase
@@ -33,7 +33,7 @@ final class FpmTest extends AppTestCase
             $program = self::program('php-fpm'.PHP_MAJOR_VERSION.'.'.PHP_MINOR_VERSION, 'php-fpm');
             self::$app = new App(self::receiver());
             self::$port = Process::freePort();
-            self::$config = (string) tempnam(sys_get_temp_dir(), 'vitthas-fpm-');
+            self::$config = (string) tempnam(sys_get_temp_dir(), 'vittas-fpm-');
             file_put_contents(self::$config, implode("\n", [
                 '[global]',
                 'error_log = /dev/stderr',

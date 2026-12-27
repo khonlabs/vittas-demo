@@ -1,6 +1,6 @@
 import { type Context, context } from '@opentelemetry/api'
-import { failWithResponse, NOTABLE_MS, now, startStep, type Step, type StepOptions } from '@vitthas/sdk'
-import { NATIVE } from '@vitthas/semantics'
+import { failWithResponse, NOTABLE_MS, now, startStep, type Step, type StepOptions } from '@vittas/sdk'
+import { NATIVE } from '@vittas/semantics'
 import type { Reply, Request } from './fastify'
 
 type OwnWork = Pick<StepOptions, 'name' | 'layer' | 'native'>

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Core;
+namespace Vittas\Laravel\Internal\Core;
 
 use Closure;
 use ReflectionClass;
@@ -15,7 +15,7 @@ final class Code
     private static string $root = '/';
 
     /** Can be next to the app instead of in `vendor`, when Composer links to a folder. */
-    private const SDK = 'Vitthas\\Laravel\\';
+    private const SDK = 'Vittas\\Laravel\\';
 
     /** @var array<class-string, bool> */
     private static array $known = [];

@@ -6,11 +6,11 @@ export function EmailMissing() {
   const { isOperator } = useCurrentUser()
   return (
     <p className="bg-muted px-4 py-3 text-sm">
-      Vitthas can't send email yet.{' '}
+      Vittas can't send email yet.{' '}
       {isOperator ? (
         <TextLink to="/server/email">Set up email</TextLink>
       ) : (
-        'Ask the person who installed Vitthas to set up email first.'
+        'Ask the person who installed Vittas to set up email first.'
       )}
     </p>
   )

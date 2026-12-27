@@ -6,7 +6,7 @@ import {
   launchTracedApp,
   outline,
   type TracedApp,
-} from '@vitthas/testing/traced-app'
+} from '@vittas/testing/traced-app'
 
 const failures = (spans: CollectedSpan[]) =>
   spans.filter((span) => span.failed).map((span) => `${span.layer} ${span.name}`)

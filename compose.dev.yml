@@ -1,6 +1,6 @@
 # Opens the databases of docker-compose.yml for local development. Used by `bun run infra`.
-# Redis is only for the tests of the SDK. Vitthas itself does not use it.
-name: vitthas-dev
+# Redis is only for the tests of the SDK. Vittas itself does not use it.
+name: vittas-dev
 
 services:
   postgres:

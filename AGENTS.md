@@ -1,4 +1,4 @@
-# Vitthas
+# Vittas
 
 Backend observability for small teams. It receives traces from OpenTelemetry and says why the backend broke. It is a graduation project that has to work for real, and people host it themselves with Docker Compose.
 
@@ -6,7 +6,7 @@ The project's memory is in [docs/wiki](docs/wiki/index.md). **Read `docs/wiki/in
 
 ## Stage: proof of concept
 
-Vitthas is in POC development. Try, tear down, redo or restructure anything, without regard for how it was before. Backward compatibility is not needed.
+Vittas is in POC development. Try, tear down, redo or restructure anything, without regard for how it was before. Backward compatibility is not needed.
 
 - Choose the best design for now, not the one closest to what exists
 - Replace the old way completely. Leave no redirects, aliases, fallbacks or code that only reads old data

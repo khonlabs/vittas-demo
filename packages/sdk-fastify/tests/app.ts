@@ -2,7 +2,7 @@ import { Readable } from 'node:stream'
 import rateLimit from '@fastify/rate-limit'
 import view from '@fastify/view'
 import websocket from '@fastify/websocket'
-import { traceJob, traceService, vitthas } from '@vitthas/fastify'
+import { traceJob, traceService, vittas } from '@vittas/fastify'
 import ejs from 'ejs'
 import type Fastify from 'fastify'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest, HookHandlerDoneFunction } from 'fastify'
@@ -39,7 +39,7 @@ function loadCustomer(_request: FastifyRequest, _reply: FastifyReply, done: Hook
   setTimeout(done, 2)
 }
 
-const app = vitthas(fastify({ bodyLimit: 100, forceCloseConnections: true }))
+const app = vittas(fastify({ bodyLimit: 100, forceCloseConnections: true }))
 
 app.setErrorHandler(function toJson(error, _request, reply) {
   if (error instanceof OrderMissing) return reply.code(404).send({ error: error.message })

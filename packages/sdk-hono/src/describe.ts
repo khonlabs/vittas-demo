@@ -1,5 +1,5 @@
-import { layerOf, nameOf, type RequestLayer } from '@vitthas/sdk'
-import { NATIVE } from '@vitthas/semantics'
+import { layerOf, nameOf, type RequestLayer } from '@vittas/sdk'
+import { NATIVE } from '@vittas/semantics'
 import type { Handler } from './hono'
 
 const { hono: native } = NATIVE

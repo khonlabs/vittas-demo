@@ -6,9 +6,9 @@
  *
  *   bun run load-test
  */
-import type { SamplingPolicy } from '@vitthas/contracts'
-import { schema } from '@vitthas/postgres'
-import { createTestDatabases, createTestProject } from '@vitthas/testing'
+import type { SamplingPolicy } from '@vittas/contracts'
+import { schema } from '@vittas/postgres'
+import { createTestDatabases, createTestProject } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import { startMeasuredIngest } from './ingest'
 import { createSender } from './sender'
@@ -62,7 +62,7 @@ async function numbersStayTheSame() {
     BASELINES.map((baselinePercent) => newProject(`Keep ${baselinePercent}%`, { baselinePercent })),
   )
   const ingest = await startMeasuredIngest({
-    DATABASE_URL: `postgres://vitthas:vitthas@127.0.0.1:${postgres.port}/${db.name}`,
+    DATABASE_URL: `postgres://vittas:vittas@127.0.0.1:${postgres.port}/${db.name}`,
     CLICKHOUSE_URL: `http://127.0.0.1:${clickhouse.port}`,
     CLICKHOUSE_DB: db.name,
   })

@@ -1,5 +1,5 @@
-import type { NewAccountInput, ProfileInput, SetupInput } from '@vitthas/contracts'
-import { createOrganization, type Database, schema } from '@vitthas/postgres'
+import type { NewAccountInput, ProfileInput, SetupInput } from '@vittas/contracts'
+import { createOrganization, type Database, schema } from '@vittas/postgres'
 import { hashPassword } from 'better-auth/crypto'
 import { eq, sql } from 'drizzle-orm'
 import { AlreadySetUpError, EmailTakenError } from '../errors'

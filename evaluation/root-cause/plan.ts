@@ -1,4 +1,4 @@
-export type Tool = 'log' | 'vitthas'
+export type Tool = 'log' | 'vittas'
 
 export type Task = {
   incident: string
@@ -40,7 +40,7 @@ export type Assignment = Task & { tool: Tool }
  */
 export function assignmentsOf(participant: number): Assignment[] {
   const index = participant - 1
-  const order: Tool[] = index % 2 === 0 ? ['log', 'vitthas'] : ['vitthas', 'log']
+  const order: Tool[] = index % 2 === 0 ? ['log', 'vittas'] : ['vittas', 'log']
   const sets = Math.floor(index / 2) % 2 === 0 ? [TASK_SETS.A, TASK_SETS.B] : [TASK_SETS.B, TASK_SETS.A]
   const reversed = Math.floor(index / 4) % 2 === 1
   return order.flatMap((tool, i) => {

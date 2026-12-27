@@ -1,4 +1,4 @@
-import { type Database, schema } from '@vitthas/postgres'
+import { type Database, schema } from '@vittas/postgres'
 import { and, eq, inArray, isNotNull, ne, or } from 'drizzle-orm'
 
 const { alertRuleDestination, delivery, destination, organizationMember, usageLimitDestination } = schema

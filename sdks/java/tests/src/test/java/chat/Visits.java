@@ -14,7 +14,7 @@ class Visits {
   }
 
   Long add(String room) {
-    return redis.opsForValue().increment("vitthas-test:visits:" + room);
+    return redis.opsForValue().increment("vittas-test:visits:" + room);
   }
 
   /** Waits for the answer to each one before it sends the next. */
@@ -28,7 +28,7 @@ class Visits {
         (org.springframework.data.redis.core.RedisCallback<Object>)
             connection -> {
               for (String room : rooms) {
-                connection.stringCommands().incr(("vitthas-test:visits:" + room).getBytes());
+                connection.stringCommands().incr(("vittas-test:visits:" + room).getBytes());
               }
               return null;
             });
@@ -37,6 +37,6 @@ class Visits {
   /** Redis refuses it, because the value is a number. */
   Long confuse(String room) {
     add(room);
-    return redis.opsForList().leftPush("vitthas-test:visits:" + room, "Ann");
+    return redis.opsForList().leftPush("vittas-test:visits:" + room, "Ann");
   }
 }

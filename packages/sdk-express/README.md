@@ -1,19 +1,19 @@
-# @vitthas/express
+# @vittas/express
 
-Sends every step of an [Express](https://expressjs.com) 4.17 or 5 app to Vitthas: middleware, guards, body parsers, handlers, error handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
+Sends every step of an [Express](https://expressjs.com) 4.17 or 5 app to Vittas: middleware, guards, body parsers, handlers, error handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
 
 ```ts
-import { vitthas } from '@vitthas/express'
+import { vittas } from '@vittas/express'
 import express from 'express'
 
-const app = vitthas(express())
+const app = vittas(express())
 
 app.get('/', (req, res) => res.send('Hello'))
 
 app.listen(3000)
 ```
 
-`vitthas()` reads the address and API key from the `.env` you copied from the Connect page, so there is nothing else to fill in. Wrap the app that gets the requests. Routers and other apps that you add to it with `app.use()` are seen by themselves.
+`vittas()` reads the address and API key from the `.env` you copied from the Connect page, so there is nothing else to fill in. Wrap the app that gets the requests. Routers and other apps that you add to it with `app.use()` are seen by themselves.
 
 ## Names in a trace
 
@@ -23,12 +23,12 @@ Functions show up with their own names, so give your middleware one.
 app.use(function checkSession(req, res, next) { /* ... */ })
 ```
 
-A name such as `checkSession` or `requireAdmin` says that it is a guard. When the guess is wrong, say it yourself: `vitthas(express(), { layers: { checkStock: 'middleware' } })`. Functions without a name are only sent when they take 1 ms or longer.
+A name such as `checkSession` or `requireAdmin` says that it is a guard. When the guess is wrong, say it yourself: `vittas(express(), { layers: { checkStock: 'middleware' } })`. Functions without a name are only sent when they take 1 ms or longer.
 
 ## See the service layer
 
 ```ts
-import { traceService } from '@vitthas/express'
+import { traceService } from '@vittas/express'
 
 export const orders = traceService({ find, create }, 'orders') // object
 traceService(OrderService) // classes, including static methods
@@ -37,7 +37,7 @@ traceService(OrderService) // classes, including static methods
 ## Background jobs and queues
 
 ```ts
-import { traceJob, traceQueue } from '@vitthas/express'
+import { traceJob, traceQueue } from '@vittas/express'
 
 // Jobs of BullMQ continue the trace of the request that added them
 export const receipts = traceQueue(new Queue('receipts'))
@@ -46,12 +46,12 @@ new Worker('receipts', traceJob('receipts', async (job) => { /* ... */ }))
 cron.schedule('0 * * * *', traceJob('hourly report', sendReport))
 ```
 
-A process without a web server calls `startVitthas()` once first.
+A process without a web server calls `startVittas()` once first.
 
 ## GraphQL
 
 ```ts
-import { traceGraphQL } from '@vitthas/express'
+import { traceGraphQL } from '@vittas/express'
 
 const schema = traceGraphQL(makeExecutableSchema({ typeDefs, resolvers }))
 ```
@@ -70,18 +70,18 @@ This needs the error of the validator to reach Express, with `next(error)` or by
 
 ## Logs
 
-What your app writes with `console` and [pino](https://getpino.io) 9.10 or later shows up in Vitthas, at the step of the request that wrote it. Your terminal looks the same as before.
+What your app writes with `console` and [pino](https://getpino.io) 9.10 or later shows up in Vittas, at the step of the request that wrote it. Your terminal looks the same as before.
 
 Other loggers need their own OpenTelemetry transport, such as `@opentelemetry/winston-transport` for winston. It sends through this SDK, without an address or a key.
 
-To send no logs, use `vitthas(express(), { logs: false })` or set `OTEL_LOGS_EXPORTER=none`.
+To send no logs, use `vittas(express(), { logs: false })` or set `OTEL_LOGS_EXPORTER=none`.
 
 ## Metrics
 
 The memory, processor use and event loop delay of your app are sent every 30 seconds. Add your own numbers to them:
 
 ```ts
-import { counter, gauge, histogram } from '@vitthas/express'
+import { counter, gauge, histogram } from '@vittas/express'
 
 const ordersCreated = counter('orders.created', { description: 'Orders that were paid' })
 const emailDuration = histogram('email.duration', { unit: 'ms' })
@@ -93,11 +93,11 @@ emailDuration.record(84)
 
 What you send with a number, such as `plan`, splits it into one line for each value. Use only what has a few possible values, never the ID of a user or an order.
 
-To send no metrics, use `vitthas(express(), { metrics: false })` or set `OTEL_METRICS_EXPORTER=none`.
+To send no metrics, use `vittas(express(), { metrics: false })` or set `OTEL_METRICS_EXPORTER=none`.
 
 ## The version of your app
 
-Vitthas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself:
+Vittas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself:
 
 - On Coolify, Railway, Render and Heroku, and in an app that runs from a git checkout, the version is the commit
 - Anywhere else it is an ID made from the files of your app, such as `build a1b2c3d`. It changes with your JavaScript, TypeScript, `package.json` or lockfile. A deploy that only changes something else, such as `.env`, does not count as a new version

@@ -1,4 +1,4 @@
-import { OrganizationRoleSchema } from '@vitthas/contracts'
+import { OrganizationRoleSchema } from '@vittas/contracts'
 import { boolean, index, pgEnum, primaryKey, snakeCase, text, unique, uuid } from 'drizzle-orm/pg-core'
 import { user } from './account'
 import { createdAt, id, time, updatedAt } from './columns'
@@ -35,7 +35,7 @@ export const organizationMember = snakeCase.table(
 
 /**
  * Invites nobody has used yet. A used invite is deleted.
- * The link is not stored, because it is derived from `id` and VITTHAS_SECRET, so reading the database does not let anyone into the organization.
+ * The link is not stored, because it is derived from `id` and VITTAS_SECRET, so reading the database does not let anyone into the organization.
  */
 export const invitation = snakeCase.table(
   'invitation',

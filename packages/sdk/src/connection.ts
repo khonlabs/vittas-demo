@@ -20,7 +20,7 @@ function explain(error: Error | undefined, signal: SignalName, target: string): 
   if (typeof code !== 'number') {
     return {
       everything: true,
-      message: `Cannot send data to ${target}. Check that Vitthas is running and the address is right. Your app keeps working as usual.`,
+      message: `Cannot send data to ${target}. Check that Vittas is running and the address is right. Your app keeps working as usual.`,
     }
   }
   if (REJECTED_KEY.includes(code)) {

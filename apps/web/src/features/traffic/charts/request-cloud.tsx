@@ -1,5 +1,5 @@
 import { useNavigate } from '@tanstack/react-router'
-import type { Bucket, Deploy, Points } from '@vitthas/contracts'
+import type { Bucket, Deploy, Points } from '@vittas/contracts'
 import { type PointerEvent, useRef, useState } from 'react'
 import { PLOT_LEFT, plotTop, TimeAxis, TIMES_HEIGHT, ValueAxis } from '~/components/charts/axes'
 import { DeployMarkers } from '~/components/charts/deploy-markers'

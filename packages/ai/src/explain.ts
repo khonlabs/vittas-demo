@@ -1,4 +1,4 @@
-import type { Explanation } from '@vitthas/contracts'
+import type { Explanation } from '@vittas/contracts'
 import type { LanguageModel, ModelMessage } from 'ai'
 import { factsOf, type Subject } from './facts'
 import { UngroundedError } from './failure'

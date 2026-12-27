@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { Bucket } from '@vitthas/contracts'
+import type { Bucket } from '@vittas/contracts'
 import { useState } from 'react'
 import { ChartFrame } from '~/components/charts/chart-frame'
 import { Key } from '~/components/charts/key'

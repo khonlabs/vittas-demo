@@ -15,14 +15,14 @@ type Options struct {
 	Service string
 	// Endpoint is the address of the receiver, such as `http://localhost:4318`. Defaults to OTEL_EXPORTER_OTLP_ENDPOINT.
 	Endpoint string
-	// APIKey is the key of the project. Defaults to `x-vitthas-key` in OTEL_EXPORTER_OTLP_HEADERS.
+	// APIKey is the key of the project. Defaults to `x-vittas-key` in OTEL_EXPORTER_OTLP_HEADERS.
 	APIKey string
 	// Version is what runs, used to compare before and after a deploy. Defaults to OTEL_RESOURCE_ATTRIBUTES,
 	// then the commit that the host deployed or that the app was built from, then an ID made from the executable.
 	Version string
 	// Environment is such as `production`. Defaults to OTEL_RESOURCE_ATTRIBUTES, APP_ENV or GO_ENV.
 	Environment string
-	// Layers sets the layer of a middleware by its name when the SDK guesses wrong, such as `{"Tenant": vitthas.Guard}`.
+	// Layers sets the layer of a middleware by its name when the SDK guesses wrong, such as `{"Tenant": vittas.Guard}`.
 	Layers map[string]Layer
 	// WithoutLogs sends no logs. The same as OTEL_LOGS_EXPORTER=none.
 	WithoutLogs bool
@@ -31,7 +31,7 @@ type Options struct {
 }
 
 // APIKeyHeader is the header that carries the key of the project.
-const APIKeyHeader = "x-vitthas-key"
+const APIKeyHeader = "x-vittas-key"
 
 const defaultEndpoint = "http://localhost:4318"
 
@@ -71,7 +71,7 @@ func (o Options) endpointOf(signal signal, env environment) (string, error) {
 	return address.String(), nil
 }
 
-// The key of the project, whether it is set in code or in the headers of OpenTelemetry, as in `a=b,x-vitthas-key=vt_1`
+// The key of the project, whether it is set in code or in the headers of OpenTelemetry, as in `a=b,x-vittas-key=vt_1`
 func (o Options) apiKey(env environment) string {
 	if o.APIKey != "" {
 		return o.APIKey

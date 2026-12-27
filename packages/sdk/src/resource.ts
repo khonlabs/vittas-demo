@@ -5,15 +5,15 @@ import {
   envDetector,
   resourceFromAttributes,
 } from '@opentelemetry/resources'
-import { FW, type KnownFramework } from '@vitthas/semantics'
-import { packageInfo, type VitthasOptions } from './options'
+import { FW, type KnownFramework } from '@vittas/semantics'
+import { packageInfo, type VittasOptions } from './options'
 import { deployedVersion } from './version'
 
 const definedOnly = (attributes: Record<string, string | undefined>) =>
   Object.fromEntries(Object.entries(attributes).filter(([, value]) => value))
 
 /** Which app and which process the data comes from */
-export function describeApp(framework: KnownFramework, { service, version, environment }: VitthasOptions) {
+export function describeApp(framework: KnownFramework, { service, version, environment }: VittasOptions) {
   const app = packageInfo()
   const guessed = {
     'service.name': app.name,

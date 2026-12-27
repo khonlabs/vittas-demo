@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { launchTracedApp } from '@vitthas/testing/traced-app'
+import { launchTracedApp } from '@vittas/testing/traced-app'
 
 const APP = `${import.meta.dir}/app.ts`
 const count = (text: string, part: string) => text.split(part).length - 1
@@ -41,7 +41,7 @@ describe.each(['bun', 'node'] as const)('app using the SDK on %s', (runtime) => 
       const stoppedAt = performance.now()
       await app.stop('SIGTERM')
       expect(performance.now() - stoppedAt).toBeLessThan(1_000)
-      expect(count(app.logs, '[vitthas]')).toBe(1)
+      expect(count(app.logs, '[vittas]')).toBe(1)
     },
     30_000,
   )
@@ -49,7 +49,7 @@ describe.each(['bun', 'node'] as const)('app using the SDK on %s', (runtime) => 
   test.concurrent('a wrong key says to look up the key on the Connect page', async () => {
     await using app = await launchTracedApp(APP, {
       runtime,
-      env: { OTEL_EXPORTER_OTLP_HEADERS: 'x-vitthas-key=wrong' },
+      env: { OTEL_EXPORTER_OTLP_HEADERS: 'x-vittas-key=wrong' },
     })
     expect((await fetch(app.url)).status).toBe(200)
     await app.stop('SIGTERM')

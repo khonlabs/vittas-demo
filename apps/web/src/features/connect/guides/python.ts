@@ -1,28 +1,28 @@
-import { PYTHON_WHEEL, type PythonAdapter } from '@vitthas/semantics'
+import { PYTHON_WHEEL, type PythonAdapter } from '@vittas/semantics'
 import type { GuideStep } from './step'
 
 const CODE: Record<PythonAdapter, GuideStep> = {
   fastapi: {
     title: 'Wrap your app where you create it',
-    note: 'For FastAPI 0.115 and later. To see the time spent in a service, put @trace from vitthas above it.',
+    note: 'For FastAPI 0.115 and later. To see the time spent in a service, put @trace from vittas above it.',
     snippets: [
       {
         title: 'main.py',
         code: `from fastapi import FastAPI
-from vitthas.fastapi import vitthas
+from vittas.fastapi import vittas
 
-app = vitthas(FastAPI())`,
+app = vittas(FastAPI())`,
       },
     ],
   },
   django: {
     title: 'Add this to your settings',
-    note: 'For Django 5.2 and later, also with Django REST Framework or Django Ninja. To see the time spent in a service, put @trace from vitthas above it.',
+    note: 'For Django 5.2 and later, also with Django REST Framework or Django Ninja. To see the time spent in a service, put @trace from vittas above it.',
     snippets: [
       {
         title: 'settings.py',
         code: `INSTALLED_APPS = [
-    "vitthas.django",
+    "vittas.django",
     # Your apps
 ]`,
       },
@@ -41,7 +41,7 @@ export function pythonGuide(adapter: PythonAdapter, endpoint: string): GuideStep
         uv: [{ title: 'Terminal', code: `uv add ${wheel}` }],
         pip: [
           { title: 'Terminal', code: `pip install ${wheel}` },
-          { title: 'requirements.txt', code: `vitthas @ ${wheel}` },
+          { title: 'requirements.txt', code: `vittas @ ${wheel}` },
         ],
         Poetry: [{ title: 'Terminal', code: `poetry add ${wheel}` }],
       },

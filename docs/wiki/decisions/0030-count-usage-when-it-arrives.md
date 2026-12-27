@@ -4,7 +4,7 @@ Status: accepted (2026-12-26)
 
 ## Context
 
-Vitthas may charge for storage one day. Before that, a team already wants to know how much it stores in a month, and which project, service or route it comes from. Nothing kept that. Telemetry expires after 30 days, so an old month can't be added up later, and the size on disk belongs to a whole table and not to a team.
+Vittas may charge for storage one day. Before that, a team already wants to know how much it stores in a month, and which project, service or route it comes from. Nothing kept that. Telemetry expires after 30 days, so an old month can't be added up later, and the size on disk belongs to a whole table and not to a team.
 
 ## Decision
 

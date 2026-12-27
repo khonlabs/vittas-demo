@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { launchTracedApp } from '@vitthas/testing/traced-app'
+import { launchTracedApp } from '@vittas/testing/traced-app'
 
 const APP = `${import.meta.dir}/signals-app.ts`
 

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Core;
+namespace Vittas\Laravel\Internal\Core;
 
 /** Which side of a call a step is on, as OpenTelemetry numbers it. */
 enum Kind: int

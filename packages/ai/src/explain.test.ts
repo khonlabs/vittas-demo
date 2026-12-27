@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { Evidence, Explanation } from '@vitthas/contracts'
+import type { Evidence, Explanation } from '@vittas/contracts'
 import { MockLanguageModelV4 } from 'ai/test'
 import { explain } from './explain'
 import { UngroundedError } from './failure'

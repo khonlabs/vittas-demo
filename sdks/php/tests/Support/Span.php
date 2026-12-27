@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests\Support;
+namespace Vittas\Laravel\Tests\Support;
 
 /** A span as the receiver got it. */
 final class Span

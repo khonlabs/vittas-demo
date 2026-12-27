@@ -1,6 +1,6 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { useLocation, useSearch } from '@tanstack/react-router'
-import type { AssistantRequest } from '@vitthas/contracts'
+import type { AssistantRequest } from '@vittas/contracts'
 import { type ReactNode, useState } from 'react'
 import { FocusPage, PageHeader, TextLink } from '~/components/page'
 import { EmptyState } from '~/components/states'
@@ -12,7 +12,7 @@ import { queries } from '~/lib/queries'
 import { useCurrentUser } from '~/lib/session'
 import { OrganizationChoice } from './organization-choice'
 
-/** The user decides here whether an AI assistant may read Vitthas for them, and which organizations. */
+/** The user decides here whether an AI assistant may read Vittas for them, and which organizations. */
 export function AllowPage() {
   const { request } = useSearch({ from: '/_focus/assistants/allow' })
   const { data: assistant } = useSuspenseQuery(queries.assistantRequest(request))
@@ -26,7 +26,7 @@ export function AllowPage() {
   return (
     <FocusPage className="max-w-md">
       <PageHeader
-        title={`Allow ${assistant.name} to read Vitthas?`}
+        title={`Allow ${assistant.name} to read Vittas?`}
         note="It can read every project of the organizations you choose, and it can't change anything. What it reads goes to the company that runs it."
       />
       <Details assistant={assistant}>
@@ -102,7 +102,7 @@ function Caution({ assistant: { name, website, returnsTo } }: { assistant: Assis
 const Answered = ({ name, allowed }: { name: string; allowed: boolean }) => (
   <FocusPage className="max-w-md">
     <PageHeader
-      title={allowed ? `${name} can now read Vitthas` : `${name} did not get access`}
+      title={allowed ? `${name} can now read Vittas` : `${name} did not get access`}
       note={
         allowed
           ? `Go back to ${name} to ask your first question. You can close this page.`
@@ -118,7 +118,7 @@ export const RequestExpired = () => (
   <EmptyState
     picture={DisconnectedIcon}
     title={<h1>This request has expired</h1>}
-    action={<TextLink to="/">Go to Vitthas</TextLink>}
+    action={<TextLink to="/">Go to Vittas</TextLink>}
   >
     Go back to your AI assistant and connect again.
   </EmptyState>

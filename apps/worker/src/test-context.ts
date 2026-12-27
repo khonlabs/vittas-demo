@@ -1,5 +1,5 @@
-import { createLogger } from '@vitthas/runtime'
-import type { createTestDatabases } from '@vitthas/testing'
+import { createLogger } from '@vittas/runtime'
+import type { createTestDatabases } from '@vittas/testing'
 import type { JobContext } from './job'
 
 type TestDatabases = Awaited<ReturnType<typeof createTestDatabases>>

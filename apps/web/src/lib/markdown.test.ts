@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
-import type { Deploy, ErrorDetail, Issue, Span, TraceDetail, TraceMetrics } from '@vitthas/contracts'
+import type { Deploy, ErrorDetail, Issue, Span, TraceDetail, TraceMetrics } from '@vittas/contracts'
 import { errorMarkdown, issueMarkdown, traceMarkdown } from './markdown'
 
-const URL = 'https://vitthas.example.com/page'
+const URL = 'https://vittas.example.com/page'
 const NOON = Date.UTC(2026, 11, 26, 12)
 const SECOND = 1000
 
@@ -121,7 +121,7 @@ Files it changed:
 1.00 s before  WARN  Cache is cold
 \`\`\`
 
-[Open in Vitthas](${URL})
+[Open in Vittas](${URL})
 `)
 })
 

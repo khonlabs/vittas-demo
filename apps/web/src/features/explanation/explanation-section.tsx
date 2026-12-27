@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Cited, ExplanationState, IssueExplanation } from '@vitthas/contracts'
+import type { Cited, ExplanationState, IssueExplanation } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Ago } from '~/components/ago'

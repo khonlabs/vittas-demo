@@ -4,8 +4,8 @@ import {
   LogVolumeQuerySchema,
   LogVolumeSchema,
   TraceLogsSchema,
-} from '@vitthas/contracts'
-import { windowOf } from '@vitthas/core'
+} from '@vittas/contracts'
+import { windowOf } from '@vittas/core'
 import { Elysia } from 'elysia'
 import type { Context } from '../context'
 import { guards } from '../guards'

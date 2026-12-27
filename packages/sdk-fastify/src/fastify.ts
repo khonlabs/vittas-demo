@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { AnyFunction } from '@vitthas/sdk'
+import type { AnyFunction } from '@vittas/sdk'
 
 /** The parts of Fastify that the adapter uses. They are written down here, so the adapter accepts every version. */
 

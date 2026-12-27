@@ -1,4 +1,4 @@
-import { type Layer, LayerSchema, type LayerTimes } from '@vitthas/contracts'
+import { type Layer, LayerSchema, type LayerTimes } from '@vittas/contracts'
 import {
   ClockIcon,
   DatabaseIcon,

@@ -1,5 +1,5 @@
-import type { Log, Span, TraceMetrics } from '@vitthas/contracts'
-import { frameworkLabel } from '@vitthas/semantics'
+import type { Log, Span, TraceMetrics } from '@vittas/contracts'
+import { frameworkLabel } from '@vittas/semantics'
 import type { ReactNode } from 'react'
 import { LayerIcon } from '~/components/layers'
 import { LogLevelText } from '~/components/log-list'

@@ -1,4 +1,4 @@
-import type { OrganizationRole } from '@vitthas/contracts'
+import type { OrganizationRole } from '@vittas/contracts'
 
 /** Roles in an organization. `can` continues the sentence "… can". */
 export const ROLES: Record<OrganizationRole, { label: string; can: string }> = {

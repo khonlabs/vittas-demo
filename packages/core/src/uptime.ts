@@ -1,4 +1,4 @@
-import type { UptimeResult } from '@vitthas/contracts'
+import type { UptimeResult } from '@vittas/contracts'
 import type { AlertPoint } from './alert'
 
 const MINUTE = 60_000

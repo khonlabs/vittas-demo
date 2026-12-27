@@ -39,13 +39,13 @@ The text in the evidence comes from the user's app, so an outsider can put instr
 
 Anthropic, OpenAI, Google, and any server with an API like OpenAI's, such as Ollama or vLLM. All of them are called through the AI SDK in `packages/ai/src/model.ts`.
 
-Each organization brings its own key. Its owners and admins connect a provider at `/organization/ai`, which makes a real call before it saves. The key is encrypted in the database and never goes back to the page. They see which provider and model the evidence goes to before they ask for an explanation. Members only read the answers. Other organizations, including those of the person who installed Vitthas, cannot see or use the connection. [ADR 0018](decisions/0018-organizations-bring-their-own-ai-key.md) has the reasons, and [Operations](operations.md#ai) explains how to use Ollama.
+Each organization brings its own key. Its owners and admins connect a provider at `/organization/ai`, which makes a real call before it saves. The key is encrypted in the database and never goes back to the page. They see which provider and model the evidence goes to before they ask for an explanation. Members only read the answers. Other organizations, including those of the person who installed Vittas, cannot see or use the connection. [ADR 0018](decisions/0018-organizations-bring-their-own-ai-key.md) has the reasons, and [Operations](operations.md#ai) explains how to use Ollama.
 
 To add a provider, add a value to `AiProviderSchema`, a `case` in `connectModel` and an entry in `apps/web/src/lib/ai-providers.ts`. Forgetting one of them fails the type check.
 
 ## Accuracy
 
-Measured on 15 issues that Vitthas detected in the three sample systems. The only model that has answered so far is `qwen3-4b`, with 4 billion parameters, on 4 CPU cores. **Large models such as Claude, GPT and Gemini have not been measured yet.**
+Measured on 15 issues that Vittas detected in the three sample systems. The only model that has answered so far is `qwen3-4b`, with 4 billion parameters, on 4 CPU cores. **Large models such as Claude, GPT and Gemini have not been measured yet.**
 
 Its first answers, before the check:
 
@@ -59,7 +59,7 @@ Reading the six dropped statements shows what the check is for. One says that a 
 
 The model rarely invents anything, so its answers alone cannot show how good the check is. The second measurement takes correct statements, makes each one wrong in one place, and counts how many are caught. The baseline only checks that the cited evidence exists.
 
-| Made wrong with | Cases | Baseline | **Vitthas** |
+| Made wrong with | Cases | Baseline | **Vittas** |
 | --- | --- | --- | --- |
 | A number off by half | 50 | 0.0% | 100.0% |
 | Seconds instead of milliseconds | 27 | 0.0% | 100.0% |

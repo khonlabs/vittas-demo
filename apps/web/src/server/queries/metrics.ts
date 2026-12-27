@@ -1,4 +1,4 @@
-import { type ClickHouse, compiled, param } from '@vitthas/clickhouse'
+import { type ClickHouse, compiled, param } from '@vittas/clickhouse'
 import type {
   MetricDetail,
   MetricExample,
@@ -7,9 +7,9 @@ import type {
   MetricQuery,
   MetricSummary,
   Range,
-} from '@vitthas/contracts'
-import { quantileOf, type TimeBuckets, windowOf } from '@vitthas/core'
-import type { Database } from '@vitthas/postgres'
+} from '@vittas/contracts'
+import { quantileOf, type TimeBuckets, windowOf } from '@vittas/core'
+import type { Database } from '@vittas/postgres'
 import { deploysDuring } from './deploys'
 import { tracesOf } from './requests'
 

@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@vitthas/fingerprint-corpus",
+      "name": "@vittas/fingerprint-corpus",
       "devDependencies": {
         "@nestjs/common": "^12.7.6",
         "@nestjs/core": "^12.7.6",

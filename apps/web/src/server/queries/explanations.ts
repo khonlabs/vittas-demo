@@ -1,6 +1,6 @@
 import { isDeepStrictEqual } from 'node:util'
-import { AiSetting, type Evidence, type ExplanationState } from '@vitthas/contracts'
-import { schema } from '@vitthas/postgres'
+import { AiSetting, type Evidence, type ExplanationState } from '@vittas/contracts'
+import { schema } from '@vittas/postgres'
 import type { Context } from '../context'
 import { AiNotConnectedError, NotFoundError } from '../errors'
 

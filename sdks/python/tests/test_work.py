@@ -12,7 +12,7 @@ from typing import Any
 import pytest
 from collector import Collector, Span
 
-from vitthas import flush, job, start, trace
+from vittas import flush, job, start, trace
 
 person: contextvars.ContextVar[str] = contextvars.ContextVar("person", default="nobody")
 

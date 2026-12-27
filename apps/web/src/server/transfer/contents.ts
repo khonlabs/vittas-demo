@@ -1,6 +1,6 @@
-import { type ClickHouse, count, rawAs, TELEMETRY_TABLES } from '@vitthas/clickhouse'
-import type { ExportContents } from '@vitthas/contracts'
-import { type Database, schema } from '@vitthas/postgres'
+import { type ClickHouse, count, rawAs, TELEMETRY_TABLES } from '@vittas/clickhouse'
+import type { ExportContents } from '@vittas/contracts'
+import { type Database, schema } from '@vittas/postgres'
 
 type Stores = { postgres: Pick<Database, 'query' | '$count'>; clickhouse: ClickHouse }
 

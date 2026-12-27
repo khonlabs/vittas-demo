@@ -1,6 +1,6 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
-import { AcceptInvitationInputSchema, type InvitationPreview } from '@vitthas/contracts'
+import { AcceptInvitationInputSchema, type InvitationPreview } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { FocusPage, PageHeader, TextLink } from '~/components/page'
@@ -30,7 +30,7 @@ function Frame({ invitation, children }: { invitation: InvitationPreview; childr
     <FocusPage>
       <PageHeader
         title={`${invitedBy ? `${invitedBy} invited you` : 'You are invited'} to ${organization.name}`}
-        note={`Vitthas shows why your backend broke. You will join as ${label.toLowerCase()} and can ${can}.`}
+        note={`Vittas shows why your backend broke. You will join as ${label.toLowerCase()} and can ${can}.`}
       />
       {children}
     </FocusPage>

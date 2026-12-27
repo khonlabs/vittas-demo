@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
 import { functionalUpdate, type SortingState } from '@tanstack/react-table'
-import type { Breakdown, BreakdownGroup, BreakdownMeasure, Dimension } from '@vitthas/contracts'
+import type { Breakdown, BreakdownGroup, BreakdownMeasure, Dimension } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { DIMENSIONS } from '~/lib/dimensions'

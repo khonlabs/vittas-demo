@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests\Support;
+namespace Vittas\Laravel\Tests\Support;
 
 use RuntimeException;
 
@@ -22,7 +22,7 @@ final class Process
      */
     public function __construct(array $command, array $env = [], ?string $folder = null)
     {
-        $this->log = (string) tempnam(sys_get_temp_dir(), 'vitthas-log-');
+        $this->log = (string) tempnam(sys_get_temp_dir(), 'vittas-log-');
         $output = ['file', $this->log, 'a'];
         $process = proc_open($command, [['file', '/dev/null', 'r'], $output, $output], $pipes, $folder, [...getenv(), ...$env]);
         if ($process === false) {

@@ -1,4 +1,4 @@
-import { safely, startStep, type Step } from '@vitthas/sdk'
+import { safely, startStep, type Step } from '@vittas/sdk'
 
 type Method = (...args: unknown[]) => unknown
 type Iterating = { next: Method; return?: Method }

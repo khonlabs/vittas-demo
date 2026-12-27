@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Web;
+namespace Vittas\Laravel\Internal\Web;
 
 use Illuminate\Routing\CallableDispatcher;
 use Illuminate\Routing\Route;

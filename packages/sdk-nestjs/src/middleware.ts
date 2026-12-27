@@ -12,8 +12,8 @@ import {
   startStep,
   traceCall,
   traceMiddleware,
-} from '@vitthas/sdk'
-import { NATIVE } from '@vitthas/semantics'
+} from '@vittas/sdk'
+import { NATIVE } from '@vittas/semantics'
 import { wrapMethod } from './methods'
 import { classNameOf, nameOf } from './names'
 

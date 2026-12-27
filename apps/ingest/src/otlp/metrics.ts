@@ -1,5 +1,5 @@
 import { fromJson, type JsonValue } from '@bufbuild/protobuf'
-import type { Buckets, Exemplar, MetricPoint } from '@vitthas/core'
+import type { Buckets, Exemplar, MetricPoint } from '@vittas/core'
 import { type Attributes, protobufAttributes } from './attributes'
 import { decoder, hex } from './decode'
 import {

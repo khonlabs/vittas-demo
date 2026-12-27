@@ -4,13 +4,13 @@
 
   <parent>
     <groupId>io.github.khonlabs</groupId>
-    <artifactId>vitthas-java</artifactId>
-    <version>0.8.0</version>
+    <artifactId>vittas-java</artifactId>
+    <version>0.9.0</version>
   </parent>
 
-  <artifactId>vitthas-spring-boot-starter</artifactId>
-  <name>Vitthas for Spring Boot</name>
-  <description>Sends traces, logs and metrics of a Spring Boot app to Vitthas</description>
+  <artifactId>vittas-spring-boot-starter</artifactId>
+  <name>Vittas for Spring Boot</name>
+  <description>Sends traces, logs and metrics of a Spring Boot app to Vittas</description>
   <url>https://github.com/khonlabs/vitthas-demo</url>
   <licenses>
     <license>

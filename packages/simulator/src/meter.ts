@@ -1,4 +1,4 @@
-import { FRAMEWORKS, RUNTIME_ATTRIBUTES, RUNTIME_METRICS } from '@vitthas/semantics'
+import { FRAMEWORKS, RUNTIME_ATTRIBUTES, RUNTIME_METRICS } from '@vittas/semantics'
 import { load, processAt, type SimTrace } from './generate'
 import { around, rngFrom } from './random'
 import { type Scenario, SCENARIO_START } from './scenario'

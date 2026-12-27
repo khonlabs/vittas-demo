@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests\Support;
+namespace Vittas\Laravel\Tests\Support;
 
 use Illuminate\Filesystem\Filesystem;
 
@@ -26,7 +26,7 @@ final class App
      */
     public function __construct(Receiver $receiver, array $env = [], private readonly array $options = [])
     {
-        $this->storage = sys_get_temp_dir().'/vitthas-app-'.bin2hex(random_bytes(6));
+        $this->storage = sys_get_temp_dir().'/vittas-app-'.bin2hex(random_bytes(6));
         foreach (['app', 'logs', 'framework/cache/data', 'framework/sessions', 'framework/views'] as $folder) {
             mkdir("{$this->storage}/{$folder}", recursive: true);
         }
@@ -51,7 +51,7 @@ final class App
             'SESSION_DRIVER' => 'array',
             'CACHE_STORE' => 'array',
             'OTEL_EXPORTER_OTLP_ENDPOINT' => $receiver->address,
-            'OTEL_EXPORTER_OTLP_HEADERS' => 'x-vitthas-key=vt_test',
+            'OTEL_EXPORTER_OTLP_HEADERS' => 'x-vittas-key=vt_test',
             'OTEL_SERVICE_NAME' => 'shop',
         ];
         $this->artisan(['migrate', '--force'], ['OTEL_SDK_DISABLED' => 'true']);

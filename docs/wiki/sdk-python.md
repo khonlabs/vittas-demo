@@ -2,7 +2,7 @@
 
 `sdks/python` is one package with an adapter for FastAPI 0.115 and one for Django 5.2, and later versions of both. It has what `packages/sdk` and `packages/sdk-nestjs` have for NestJS, with the same attributes and the same rules. [Framework adapters](adapters.md) explains those, and this page has what is different in Python. How to use it is in its [README](../../sdks/python/README.md).
 
-| Part of `src/vitthas` | Job |
+| Part of `src/vittas` | Job |
 | --- | --- |
 | `__init__.py`, `fastapi.py`, `django` | All that an app may import |
 | `_start.py` | Puts the other parts together, once for each process |
@@ -24,7 +24,7 @@ Python can replace any function while the app runs. So everything is measured fr
 
 ### FastAPI
 
-`vitthas(app)` returns the same app, with one function around it that sees each request from the first byte to the last.
+`vittas(app)` returns the same app, with one function around it that sees each request from the first byte to the last.
 
 | Part | How it gets its step |
 | --- | --- |
@@ -36,7 +36,7 @@ Python can replace any function while the app runs. So everything is measured fr
 
 ### Django
 
-`vitthas.django` in `INSTALLED_APPS` does its work before the first request. It doesn't run for commands of Django such as `migrate`, or for the process of `runserver` that only watches files.
+`vittas.django` in `INSTALLED_APPS` does its work before the first request. It doesn't run for commands of Django such as `migrate`, or for the process of `runserver` that only watches files.
 
 | Part | How it gets its step |
 | --- | --- |

@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { launchTracedApp, type TracedApp } from '@vitthas/testing/traced-app'
+import { launchTracedApp, type TracedApp } from '@vittas/testing/traced-app'
 
-const DATABASE_URL = 'postgres://vitthas:vitthas@localhost:5432/vitthas'
+const DATABASE_URL = 'postgres://vittas:vittas@localhost:5432/vittas'
 
 /** Run `bun run infra` first */
 describe.each([
@@ -58,7 +58,7 @@ describe.each([
       expect(used!.value).toBeWithin(0.1, 1.01)
       expect(waiting!.value).toBe(used!.value)
       expect(used!.attributes).toEqual({
-        'db.client.connection.pool.name': client === 'postgres.js' ? 'vitthas' : 'localhost:5432/vitthas',
+        'db.client.connection.pool.name': client === 'postgres.js' ? 'vittas' : 'localhost:5432/vittas',
         'db.client.connection.state': 'used',
       })
     },

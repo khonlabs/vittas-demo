@@ -1,4 +1,4 @@
-import { schema } from '@vitthas/postgres'
+import { schema } from '@vittas/postgres'
 import type { PgTable } from 'drizzle-orm/pg-core'
 
 type Schema = typeof schema
@@ -36,7 +36,7 @@ const TABLES = {
   alertNotice: COPIED,
   delivery: COPIED,
 
-  // Links are signed with VITTHAS_SECRET, and the new installation has another one
+  // Links are signed with VITTAS_SECRET, and the new installation has another one
   session: LEFT_OUT,
   verification: LEFT_OUT,
   invitation: LEFT_OUT,

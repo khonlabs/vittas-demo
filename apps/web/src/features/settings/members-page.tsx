@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { type Member, type Organization, type OrganizationRole, rolesManagedBy } from '@vitthas/contracts'
+import { type Member, type Organization, type OrganizationRole, rolesManagedBy } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
 import { List, PageHeader, Section } from '~/components/page'
@@ -108,7 +108,7 @@ function Members({ organization }: { organization: Organization }) {
               ) : (
                 <span className="px-2 text-muted-foreground">{ROLES[member.role].label}</span>
               )}
-              {/* A password opens every organization that person is in, so only the person who installed Vitthas can do this */}
+              {/* A password opens every organization that person is in, so only the person who installed Vittas can do this */}
               {me.isOperator && member.id !== me.id && (
                 <Button
                   variant="ghost"

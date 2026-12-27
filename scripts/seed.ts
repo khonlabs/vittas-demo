@@ -9,9 +9,9 @@
  *   bun run seed --live          keep sending after that
  */
 import { parseArgs } from 'node:util'
-import { connectPostgres, recreateSampleProject } from '@vitthas/postgres'
-import { readEnv } from '@vitthas/runtime'
-import { SCENARIOS, simulate } from '@vitthas/simulator'
+import { connectPostgres, recreateSampleProject } from '@vittas/postgres'
+import { readEnv } from '@vittas/runtime'
+import { SCENARIOS, simulate } from '@vittas/simulator'
 
 const { values, positionals } = parseArgs({
   allowPositionals: true,

@@ -1,12 +1,12 @@
 {
-  "name": "vitthas/laravel",
-  "description": "Sends every step of a Laravel app to Vitthas, which says why the backend broke",
+  "name": "vittas/laravel",
+  "description": "Sends every step of a Laravel app to Vittas, which says why the backend broke",
   "keywords": [
     "laravel",
     "observability",
     "opentelemetry",
     "tracing",
-    "vitthas"
+    "vittas"
   ],
   "type": "library",
   "homepage": "https://github.com/khonlabs/vitthas-demo/tree/main/sdks/php",
@@ -31,13 +31,13 @@
   },
   "autoload": {
     "psr-4": {
-      "Vitthas\\Laravel\\": "src/"
+      "Vittas\\Laravel\\": "src/"
     }
   },
   "autoload-dev": {
     "psr-4": {
       "App\\": "tests/app/app/",
-      "Vitthas\\Laravel\\Tests\\": "tests/"
+      "Vittas\\Laravel\\Tests\\": "tests/"
     }
   },
   "scripts": {
@@ -50,7 +50,7 @@
   "extra": {
     "laravel": {
       "providers": [
-        "Vitthas\\Laravel\\VitthasServiceProvider"
+        "Vittas\\Laravel\\VittasServiceProvider"
       ]
     }
   },

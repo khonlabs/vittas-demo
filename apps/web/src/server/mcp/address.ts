@@ -1,4 +1,4 @@
-import { isLoopback } from '@vitthas/core/link'
+import { isLoopback } from '@vittas/core/link'
 
 type WebAddress = { publicUrl?: string; port: number }
 

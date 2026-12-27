@@ -29,7 +29,7 @@ func Counter(name string, options ...metric.Float64CounterOption) metric.Float64
 	return counter
 }
 
-// Histogram measures something whose size matters. Vitthas shows its percentiles.
+// Histogram measures something whose size matters. Vittas shows its percentiles.
 func Histogram(name string, options ...metric.Float64HistogramOption) metric.Float64Histogram {
 	histogram, err := Meter().Float64Histogram(name, options...)
 	if err != nil {

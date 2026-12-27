@@ -1,15 +1,15 @@
 import { readFileSync } from 'node:fs'
-import { API_KEY_HEADER } from '@vitthas/semantics'
+import { API_KEY_HEADER } from '@vittas/semantics'
 import type { SignalName } from './connection'
 import type { RequestLayer } from './runtime'
 
 /** Every value can come from a standard OpenTelemetry variable instead, so an app with a `.env` needs none of these */
-export type VitthasOptions = {
+export type VittasOptions = {
   /** Service name, such as `orders`. Defaults to `OTEL_SERVICE_NAME` or the name in `package.json`. */
   service?: string
   /** Address of the receiver, such as `http://localhost:4318`. Defaults to `OTEL_EXPORTER_OTLP_ENDPOINT`. */
   endpoint?: string
-  /** The project's key. Defaults to `x-vitthas-key` in `OTEL_EXPORTER_OTLP_HEADERS`. */
+  /** The project's key. Defaults to `x-vittas-key` in `OTEL_EXPORTER_OTLP_HEADERS`. */
   apiKey?: string
   /**
    * The running version, used to compare before and after a deploy.
@@ -35,7 +35,7 @@ const DEFAULT_ENDPOINT = 'http://localhost:4318'
 const SIGNAL_PATH = /\/(v1\/(traces|logs|metrics)\/?)?$/
 
 /** The full address for sending one kind of data. Accepts the base address or one that already ends with `/v1/traces`. */
-export function endpointOf(signal: SignalName, { endpoint }: VitthasOptions, env: Environment = process.env) {
+export function endpointOf(signal: SignalName, { endpoint }: VittasOptions, env: Environment = process.env) {
   const own = env[`OTEL_EXPORTER_OTLP_${signal.toUpperCase()}_ENDPOINT`]
   if (!endpoint && own) return own
   const url = new URL(
@@ -45,8 +45,8 @@ export function endpointOf(signal: SignalName, { endpoint }: VitthasOptions, env
   return url.href
 }
 
-/** The key of the project, whether it is set in code or in the headers of OpenTelemetry, as in `a=b,x-vitthas-key=vt_1` */
-export function apiKeyOf({ apiKey }: VitthasOptions, env: Environment = process.env) {
+/** The key of the project, whether it is set in code or in the headers of OpenTelemetry, as in `a=b,x-vittas-key=vt_1` */
+export function apiKeyOf({ apiKey }: VittasOptions, env: Environment = process.env) {
   if (apiKey) return apiKey
   const headers = env.OTEL_EXPORTER_OTLP_HEADERS ?? env.OTEL_EXPORTER_OTLP_TRACES_HEADERS ?? ''
   const pairs = headers.split(',').map((pair) => pair.split('='))
@@ -54,10 +54,10 @@ export function apiKeyOf({ apiKey }: VitthasOptions, env: Environment = process.
   return decodeURIComponent(value.trim()) || undefined
 }
 
-/** Traces are what Vitthas is about, so only the other two can be turned off */
+/** Traces are what Vittas is about, so only the other two can be turned off */
 export const isSent = (
   signal: Exclude<SignalName, 'traces'>,
-  options: VitthasOptions,
+  options: VittasOptions,
   env: Environment = process.env,
 ) => options[signal] !== false && env[`OTEL_${signal.toUpperCase()}_EXPORTER`] !== 'none'
 

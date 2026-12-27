@@ -1,5 +1,5 @@
 {
-  "name": "@vitthas/core",
+  "name": "@vittas/core",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -16,8 +16,8 @@
     "./usage": "./src/usage.ts"
   },
   "dependencies": {
-    "@vitthas/contracts": "workspace:*",
-    "@vitthas/semantics": "workspace:*"
+    "@vittas/contracts": "workspace:*",
+    "@vittas/semantics": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "catalog:"

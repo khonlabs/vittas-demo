@@ -1,5 +1,5 @@
 {
-  "name": "@vitthas/sdk",
+  "name": "@vittas/sdk",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -23,12 +23,12 @@
     "@opentelemetry/sdk-logs": "catalog:opentelemetry",
     "@opentelemetry/sdk-metrics": "catalog:opentelemetry",
     "@opentelemetry/sdk-trace": "catalog:opentelemetry",
-    "@vitthas/semantics": "workspace:*"
+    "@vittas/semantics": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "catalog:",
     "@types/pg": "^8.15.0",
-    "@vitthas/testing": "workspace:*",
+    "@vittas/testing": "workspace:*",
     "bullmq": "^6.9.2",
     "graphql": "^17.1.0",
     "joi": "^18.0.0",

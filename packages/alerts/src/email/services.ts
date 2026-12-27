@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto'
-import { type EmailSettingsOf, fillEmailBody } from '@vitthas/contracts'
+import { type EmailSettingsOf, fillEmailBody } from '@vittas/contracts'
 import { addressOf, type Email } from './email'
 
 /*

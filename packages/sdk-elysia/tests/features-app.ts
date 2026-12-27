@@ -1,6 +1,6 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
 import { node } from '@elysiajs/node'
-import { traceService, vitthas } from '@vitthas/elysia'
+import { traceService, vittas } from '@vittas/elysia'
 import { Elysia, sse, status, t } from 'elysia'
 import { z } from 'zod'
 
@@ -44,7 +44,7 @@ const app = new Elysia({
   adapter: typeof Bun === 'undefined' ? node() : undefined,
   ...SETTINGS[process.env.SETTING as keyof typeof SETTINGS],
 })
-  .use(vitthas())
+  .use(vittas())
   // `@elysiajs/cron` keeps its jobs like this
   .state('cron', { cleanup: { fn: () => orders.next() } })
   .use(auth)

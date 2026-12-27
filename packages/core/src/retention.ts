@@ -1,4 +1,4 @@
-import type { Disk, Retention, Storage, StoredPart, StoredTable, TelemetryImport } from '@vitthas/contracts'
+import type { Disk, Retention, Storage, StoredPart, StoredTable, TelemetryImport } from '@vittas/contracts'
 import { DAY_MS } from './month'
 
 /** Which setting decides the age of a table */

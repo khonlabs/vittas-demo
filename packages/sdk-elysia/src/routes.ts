@@ -1,4 +1,4 @@
-import { NATIVE } from '@vitthas/semantics'
+import { NATIVE } from '@vittas/semantics'
 import type { App, Route, Schemas } from './app'
 
 const INPUTS = ['body', 'headers', 'params', 'query', 'cookie']

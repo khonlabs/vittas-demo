@@ -1,7 +1,7 @@
 import 'reflect-metadata'
 import { Injectable, Module } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
-import { VitthasModule } from '@vitthas/nestjs'
+import { VittasModule } from '@vittas/nestjs'
 
 @Injectable()
 class Database {
@@ -10,7 +10,7 @@ class Database {
   }
 }
 
-@Module({ imports: [VitthasModule.forRoot()], providers: [Database] })
+@Module({ imports: [VittasModule.forRoot()], providers: [Database] })
 class AppModule {}
 
 const app = await NestFactory.create(AppModule)

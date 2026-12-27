@@ -1,5 +1,5 @@
 import { formOptions, useStore } from '@tanstack/react-form'
-import { EMAIL_FIELDS, type EmailSettings, EmailSettingsSchema } from '@vitthas/contracts'
+import { EMAIL_FIELDS, type EmailSettings, EmailSettingsSchema } from '@vittas/contracts'
 import { validateOnSubmit, withForm } from '~/components/form'
 import { KeyPageLink } from '~/components/key-page-link'
 import { Button } from '~/components/ui/button'
@@ -131,7 +131,7 @@ export const CustomFields = withForm({
               placeholder="https://api.example.com/v1/send"
               autoComplete="off"
               spellCheck={false}
-              hint="Vitthas sends one POST request here for each email."
+              hint="Vittas sends one POST request here for each email."
             />
           )}
         </form.AppField>
@@ -199,7 +199,7 @@ export const CustomFields = withForm({
               rows={8}
               autoCapitalize="off"
               spellCheck={false}
-              hint={`Change this only if your service uses other field names. Vitthas fills in ${FIELDS}`}
+              hint={`Change this only if your service uses other field names. Vittas fills in ${FIELDS}`}
             />
           )}
         </form.AppField>

@@ -1,5 +1,5 @@
 {
-  "name": "@vitthas/hono",
+  "name": "@vittas/hono",
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
@@ -32,9 +32,9 @@
     "@hono/node-server": "^2.2.0",
     "@hono/zod-validator": "^0.9.2",
     "@types/bun": "catalog:",
-    "@vitthas/sdk": "workspace:*",
-    "@vitthas/semantics": "workspace:*",
-    "@vitthas/testing": "workspace:*",
+    "@vittas/sdk": "workspace:*",
+    "@vittas/semantics": "workspace:*",
+    "@vittas/testing": "workspace:*",
     "hono": "^5.0.5",
     "zod": "catalog:"
   }

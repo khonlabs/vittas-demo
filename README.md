@@ -1,6 +1,6 @@
-# Vitthas
+# Vittas
 
-Find out why your backend broke. Vitthas receives traces, logs and metrics over OpenTelemetry and shows which step of your framework took the time, which errors keep coming back, and which deploy made things worse. You host it yourself, so your data stays on your machine.
+Find out why your backend broke. Vittas receives traces, logs and metrics over OpenTelemetry and shows which step of your framework took the time, which errors keep coming back, and which deploy made things worse. You host it yourself, so your data stays on your machine.
 
 ![The overview says that POST /orders fails 18% of requests and GET /orders is 5.9 times slower since the last deploy. Below it are the number of requests, how many failed, how long they took and how much data was sent, then the issues that need attention](docs/images/overview.png)
 
@@ -12,15 +12,15 @@ Find out why your backend broke. Vitthas receives traces, logs and metrics over 
 - **AI can explain an issue** if you connect a provider or your own model. Every claim links to its evidence
 - **Claude, ChatGPT and other assistants** can read your traces, logs, metrics and issues after you sign in and allow it. They can't change anything
 
-> **Vitthas is a proof of concept (POC).** We are still trying ideas, so any part of it can change, be rebuilt or go away in the next version, without backward compatibility. The [plan](docs/wiki/plan.md) lists what works today and what is left.
+> **Vittas is a proof of concept (POC).** We are still trying ideas, so any part of it can change, be rebuilt or go away in the next version, without backward compatibility. The [plan](docs/wiki/plan.md) lists what works today and what is left.
 
 ## Install
 
 You need [Docker](https://docs.docker.com/get-docker/) 25 or later, with Compose 2.24.4 or later, on Linux, macOS or Windows. Intel and ARM both work. There is nothing to clone or build. The images take about 1.6 GB of disk, and the system uses about 300 MB of memory while it is idle.
 
 ```sh
-mkdir vitthas
-cd vitthas
+mkdir vittas
+cd vittas
 curl -fLO https://github.com/khonlabs/vitthas-demo/releases/latest/download/docker-compose.yml
 docker compose up -d
 ```
@@ -41,20 +41,20 @@ The page writes the code for you, with the address and API key already filled in
 
 | Your app | What you do |
 | --- | --- |
-| Elysia 1 | Install the SDK and add `.use(vitthas())` before your first route |
-| NestJS 11 or 12 | Install the SDK and add `VitthasModule.forRoot()` to your root module |
-| Hono 4 or 5 | Install the SDK and make your app with `vitthas(new Hono())` |
-| Express 4.17 or 5 | Install the SDK and make your app with `vitthas(express())` |
-| Fastify 5 | Install the SDK and make your app with `vitthas(fastify())` |
-| Koa 2.13 or 3 | Install the SDK and make your app with `vitthas(new Koa())` |
-| Gin 1.11 | Install the [SDK for Go](sdks/go/README.md) and add `vitthasgin.Use(r)` before your first route |
+| Elysia 1 | Install the SDK and add `.use(vittas())` before your first route |
+| NestJS 11 or 12 | Install the SDK and add `VittasModule.forRoot()` to your root module |
+| Hono 4 or 5 | Install the SDK and make your app with `vittas(new Hono())` |
+| Express 4.17 or 5 | Install the SDK and make your app with `vittas(express())` |
+| Fastify 5 | Install the SDK and make your app with `vittas(fastify())` |
+| Koa 2.13 or 3 | Install the SDK and make your app with `vittas(new Koa())` |
+| Gin 1.11 | Install the [SDK for Go](sdks/go/README.md) and add `vittasgin.Use(r)` before your first route |
 | chi 5.2, Echo 5.2, Fiber 3.6 | Install the [SDK for Go](sdks/go/README.md) and make your app with its `NewRouter()` or `New()` |
-| FastAPI 0.115 | Install the [SDK for Python](sdks/python/README.md) and make your app with `vitthas(FastAPI())` |
-| Django 5.2, also with REST Framework or Ninja | Install the [SDK for Python](sdks/python/README.md) and add `vitthas.django` to `INSTALLED_APPS` |
+| FastAPI 0.115 | Install the [SDK for Python](sdks/python/README.md) and make your app with `vittas(FastAPI())` |
+| Django 5.2, also with REST Framework or Ninja | Install the [SDK for Python](sdks/python/README.md) and add `vittas.django` to `INSTALLED_APPS` |
 | Spring Boot 3.5 or 4 | Add the [starter](sdks/java/README.md) to your build. No code changes |
 | Laravel 12 or 13 | Install the [package](sdks/php/README.md) with Composer. No code changes |
 | Other frameworks for Node.js, such as hapi | Install OpenTelemetry and start your app with one more flag. No code changes |
-| Anything else | Point its OpenTelemetry SDK at the address on the page, with your key in the `x-vitthas-key` header |
+| Anything else | Point its OpenTelemetry SDK at the address on the page, with your key in the `x-vittas-key` header |
 
 Newer versions with the same first number work too.
 
@@ -68,7 +68,7 @@ If your app runs in Docker on the same machine, `localhost` means its own contai
 
 Open **My account > AI assistants**, copy the address into Claude, ChatGPT, Grok, Gemini, Claude Code, Codex or any other app that supports MCP, then sign in, choose which of your organizations it can read, and allow it. You can change that or disconnect it at any time.
 
-Assistants on the web need [your own domain with HTTPS](#use-your-own-domain-with-https). Assistants on the machine that runs Vitthas, such as Claude Code, work right away.
+Assistants on the web need [your own domain with HTTPS](#use-your-own-domain-with-https). Assistants on the machine that runs Vittas, such as Claude Code, work right away.
 
 ## Change a setting
 
@@ -87,14 +87,14 @@ Requests, traces, errors and logs stay for 30 days and metrics for 90, and toget
 
 ## Use your own domain with HTTPS
 
-Point two domain names at your server: one for the web app, and one that your apps send their data to. Here they are `vitthas.example.com` and `ingest.example.com`.
+Point two domain names at your server: one for the web app, and one that your apps send their data to. Here they are `vittas.example.com` and `ingest.example.com`.
 
 ### On a server of your own
 
 Open ports 80 and 443, then put the domains in `.env`.
 
 ```sh
-PUBLIC_URL=https://vitthas.example.com
+PUBLIC_URL=https://vittas.example.com
 PUBLIC_INGEST_URL=https://ingest.example.com
 ```
 
@@ -131,7 +131,7 @@ volumes:
   caddy:
 ```
 
-Run `docker compose up -d` and open `https://vitthas.example.com`. To use Nginx or another proxy you already have, see [HTTPS with another proxy](docs/wiki/operations.md#https-with-another-proxy).
+Run `docker compose up -d` and open `https://vittas.example.com`. To use Nginx or another proxy you already have, see [HTTPS with another proxy](docs/wiki/operations.md#https-with-another-proxy).
 
 ### On Dokploy, Coolify or another panel
 
@@ -139,11 +139,11 @@ The panel already has a proxy, so you only tell it where to send each domain.
 
 1. Create a Docker Compose service and paste the [docker-compose.yml of the latest release](https://github.com/khonlabs/vitthas-demo/releases/latest/download/docker-compose.yml).
 2. Add `PUBLIC_URL` and `PUBLIC_INGEST_URL` to its environment variables, as above.
-3. Add both domains with HTTPS. In Coolify, the container port goes at the end of the domain, such as `https://vitthas.example.com:3000`.
+3. Add both domains with HTTPS. In Coolify, the container port goes at the end of the domain, such as `https://vittas.example.com:3000`.
 
    | Domain | Service | Container port |
    | --- | --- | --- |
-   | `vitthas.example.com` | `web` | `3000` |
+   | `vittas.example.com` | `web` | `3000` |
    | `ingest.example.com` | `ingest` | `4318` |
 
 4. Deploy, then open your domain and create your account right away.
@@ -154,7 +154,7 @@ If the panel deploys from this repository instead of a pasted file, it runs the 
 
 ## Update
 
-Read what changed in the [releases](https://github.com/khonlabs/vitthas-demo/releases) first. While Vitthas is a proof of concept, a new version may ask you to start over with empty data or to install a newer SDK in your apps.
+Read what changed in the [releases](https://github.com/khonlabs/vitthas-demo/releases) first. While Vittas is a proof of concept, a new version may ask you to start over with empty data or to install a newer SDK in your apps.
 
 Then run the same two commands again in the same folder. Unless the release says otherwise, your accounts, projects and traces stay.
 
@@ -169,10 +169,10 @@ An update cannot be undone, so [export everything](#export-and-import) first if 
 
 ## Export and import
 
-Take everything with you when you stop using Vitthas for a while, or move it to another machine.
+Take everything with you when you stop using Vittas for a while, or move it to another machine.
 
 1. Open **Server settings > Export and import** in the account menu, choose a password and press **Export**. You get one encrypted file with accounts, projects, settings, issues, uptime checks, alert rules, traces, logs and metrics
-2. Remove Vitthas if you like, see below
+2. Remove Vittas if you like, see below
 3. Later, [install it](#install) again, in the same or a newer version, and choose **Import an export** on the first page. Everyone signs in with their old password, and apps that still have their API key go on sending
 
 The file also goes into an installation that is already in use. Nothing that is there changes. Keep the password, because nobody can open the file without it. [Export and import](docs/wiki/export-and-import.md) has the details.

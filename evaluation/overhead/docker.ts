@@ -6,9 +6,9 @@ import { containerUsage, keepOnCpus } from '../lib/containers'
 const APP_CPU = '0'
 const OTHER_CPUS = `1-${cpus().length - 1}`
 
-export const NETWORK = 'vitthas-overhead'
-const DATABASE = 'vitthas-overhead-postgres'
-const APP = 'vitthas-overhead-app'
+export const NETWORK = 'vittas-overhead'
+const DATABASE = 'vittas-overhead-postgres'
+const APP = 'vittas-overhead-app'
 const DATABASE_URL = `postgres://postgres:postgres@${DATABASE}:5432/postgres`
 
 const environment = (values: Record<string, string | number>) =>

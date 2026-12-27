@@ -10,7 +10,7 @@ import {
   startStep,
   traceCall,
   wrapFunction,
-} from '@vitthas/sdk'
+} from '@vittas/sdk'
 import { METADATA } from './metadata'
 import { endWithResult } from './observable'
 

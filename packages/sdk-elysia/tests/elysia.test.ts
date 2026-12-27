@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { connect } from 'node:net'
-import { launchTracedApp, sizesOf, type TracedApp } from '@vitthas/testing/traced-app'
+import { launchTracedApp, sizesOf, type TracedApp } from '@vittas/testing/traced-app'
 
 const HOOKS = ['  middleware requestId', '  middleware onRequest hook']
 

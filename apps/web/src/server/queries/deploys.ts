@@ -1,7 +1,7 @@
-import { type ClickHouse, compareDeploy, type CountedProject, type RouteImpact } from '@vitthas/clickhouse'
-import type { Deploy, DeployDetail, RouteCompare } from '@vitthas/contracts'
-import { COMPARE_MS, type Window } from '@vitthas/core'
-import { type Database, listDeployments } from '@vitthas/postgres'
+import { type ClickHouse, compareDeploy, type CountedProject, type RouteImpact } from '@vittas/clickhouse'
+import type { Deploy, DeployDetail, RouteCompare } from '@vittas/contracts'
+import { COMPARE_MS, type Window } from '@vittas/core'
+import { type Database, listDeployments } from '@vittas/postgres'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE

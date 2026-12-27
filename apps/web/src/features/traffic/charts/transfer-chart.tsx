@@ -1,4 +1,4 @@
-import type { Traffic } from '@vitthas/contracts'
+import type { Traffic } from '@vittas/contracts'
 import { ChartFrame } from '~/components/charts/chart-frame'
 import { CountChart, type Part } from '~/components/charts/count-chart'
 import { Key } from '~/components/charts/key'

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
-import type { ImportPreview, ImportStatus } from '@vitthas/contracts'
+import type { ImportPreview, ImportStatus } from '@vittas/contracts'
 import { type ReactNode, useState } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'

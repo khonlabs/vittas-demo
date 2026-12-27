@@ -1,8 +1,8 @@
 import { z } from 'zod'
 
 /*
- * An AI assistant is an app such as Claude or ChatGPT that reads Vitthas for one user, over MCP.
- * It is not the AI that writes explanations. Vitthas asks that one, and it has a setting of its own in `ai-setting.ts`.
+ * An AI assistant is an app such as Claude or ChatGPT that reads Vittas for one user, over MCP.
+ * It is not the AI that writes explanations. Vittas asks that one, and it has a setting of its own in `ai-setting.ts`.
  */
 
 /** What an assistant says about itself */

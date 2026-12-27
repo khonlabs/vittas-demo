@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Core;
+namespace Vittas\Laravel\Internal\Core;
 
 /** The step of another service, or of an earlier request, that a request or job goes on from. */
 final class Parentage

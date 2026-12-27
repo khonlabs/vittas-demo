@@ -1,4 +1,4 @@
-import type { RouteRef } from '@vitthas/contracts'
+import type { RouteRef } from '@vittas/contracts'
 import { cn } from 'cn'
 import { RouteName } from '~/components/badges'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'

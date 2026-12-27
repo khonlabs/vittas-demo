@@ -1,4 +1,4 @@
-import type { SmtpSettings } from '@vitthas/contracts'
+import type { SmtpSettings } from '@vittas/contracts'
 import { createTransport } from 'nodemailer'
 import { DeliveryError, SEND_TIMEOUT_MS } from '../post'
 import type { Email } from './email'

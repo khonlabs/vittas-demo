@@ -1,4 +1,4 @@
-import type { BreakdownMeasure, Traffic } from '@vitthas/contracts'
+import type { BreakdownMeasure, Traffic } from '@vittas/contracts'
 import { useAdvanced } from '~/lib/view'
 import { AnswersChart } from './charts/answers-chart'
 import { FailureRateChart } from './charts/failure-rate-chart'

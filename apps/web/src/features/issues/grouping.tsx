@@ -1,5 +1,5 @@
-import type { ErrorDetail } from '@vitthas/contracts'
-import { messageParts } from '@vitthas/core/message'
+import type { ErrorDetail } from '@vittas/contracts'
+import { messageParts } from '@vittas/core/message'
 import { Fragment } from 'react'
 import { Section } from '~/components/page'
 import { int } from '~/lib/format'

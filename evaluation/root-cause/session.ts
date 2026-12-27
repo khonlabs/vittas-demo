@@ -8,7 +8,7 @@ const RatingSchema = z.int().min(1).max(7)
 
 const AnswerSchema = z.object({
   incident: z.string(),
-  tool: z.enum(['log', 'vitthas']),
+  tool: z.enum(['log', 'vittas']),
   /** From seeing the symptom until saying they are ready to answer. */
   durationMs: z.number(),
   timedOut: z.boolean(),
@@ -32,7 +32,7 @@ const SessionSchema = z.object({
   backendYears: z.number(),
   usedTracing: z.boolean(),
   answers: z.array(AnswerSchema),
-  preferred: z.enum(['log', 'vitthas']),
+  preferred: z.enum(['log', 'vittas']),
   comment: z.string(),
 })
 export type Session = z.infer<typeof SessionSchema>

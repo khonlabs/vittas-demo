@@ -1,4 +1,4 @@
-import type { UsageKind } from '@vitthas/contracts'
+import type { UsageKind } from '@vittas/contracts'
 
 /** How each kind of stored data looks, in the order it is stacked in charts. */
 export const USAGE_KINDS: Record<UsageKind, { label: string; color: string }> = {

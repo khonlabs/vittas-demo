@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { TimeSpent } from '@vitthas/contracts'
+import type { TimeSpent } from '@vittas/contracts'
 import { ChartFrame } from '~/components/charts/chart-frame'
 import { CountChart } from '~/components/charts/count-chart'
 import { Key } from '~/components/charts/key'

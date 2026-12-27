@@ -3,8 +3,8 @@ from collections.abc import Iterator
 import pytest
 from collector import Collector
 
-from vitthas import _start
-from vitthas._core import step
+from vittas import _start
+from vittas._core import step
 
 
 @pytest.fixture(scope="session")

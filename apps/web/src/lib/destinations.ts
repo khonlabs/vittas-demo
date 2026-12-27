@@ -1,4 +1,4 @@
-import type { DestinationInput, DestinationKind, Destinations, ManagedDestination } from '@vitthas/contracts'
+import type { DestinationInput, DestinationKind, Destinations, ManagedDestination } from '@vittas/contracts'
 import { EmailIcon, type Icon, MembersIcon, WebhookIcon } from '~/icons'
 
 export const DESTINATION_ICONS: Record<DestinationKind, Icon> = {

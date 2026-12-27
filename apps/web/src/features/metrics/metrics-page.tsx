@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import type { MetricSummary } from '@vitthas/contracts'
+import type { MetricSummary } from '@vittas/contracts'
 import { SparkLine } from '~/components/charts/spark'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { PageHeader, TextLink } from '~/components/page'

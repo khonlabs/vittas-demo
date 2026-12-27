@@ -1,5 +1,5 @@
-import type { ClickHouse, CountedProject } from '@vitthas/clickhouse'
-import type { Deploy, Evidence, IssueKind, StackFrame } from '@vitthas/contracts'
+import type { ClickHouse, CountedProject } from '@vittas/clickhouse'
+import type { Deploy, Evidence, IssueKind, StackFrame } from '@vittas/contracts'
 
 /** An issue found by a detector. Whether the user has already dealt with it is not known yet. */
 export type Finding = {

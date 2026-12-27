@@ -1,5 +1,5 @@
-import type { Deploy, Log, SharedContent, SharedPage, ShareInput, ShareLink, Span } from '@vitthas/contracts'
-import { type Database, schema } from '@vitthas/postgres'
+import type { Deploy, Log, SharedContent, SharedPage, ShareInput, ShareLink, Span } from '@vittas/contracts'
+import { type Database, schema } from '@vittas/postgres'
 import { and, eq, gt } from 'drizzle-orm'
 import type { Context } from '../context'
 import { LinkExpiredError, NotFoundError } from '../errors'

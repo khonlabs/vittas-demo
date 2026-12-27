@@ -2,7 +2,7 @@ import { tracingChannel } from 'node:diagnostics_channel'
 import { createServer } from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { metrics } from '@opentelemetry/api'
-import { counter, gauge, histogram, setRoute, start, startStep, traceCall } from '@vitthas/sdk'
+import { counter, gauge, histogram, setRoute, start, startStep, traceCall } from '@vittas/sdk'
 import { pino } from 'pino'
 
 // Like a real app, whose files make their metrics and loggers while they are imported

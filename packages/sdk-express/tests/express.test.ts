@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { always, launchTracedApp, sizesOf, type TracedApp } from '@vitthas/testing/traced-app'
+import { always, launchTracedApp, sizesOf, type TracedApp } from '@vittas/testing/traced-app'
 
 const post = (body: unknown, headers = {}): RequestInit => ({
   method: 'POST',

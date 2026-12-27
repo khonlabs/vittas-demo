@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { SDK_VERSION } from '@vitthas/semantics'
+import { SDK_VERSION } from '@vittas/semantics'
 
 export const root = join(import.meta.dir, '../..')
 /** What the receiver serves at `/sdk` */

@@ -2,7 +2,7 @@ import 'reflect-metadata'
 import { BullModule, InjectQueue, Processor, WorkerHost } from '@nestjs/bullmq'
 import { Controller, Get, Inject, Injectable, Module, Param } from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
-import { VitthasModule } from '@vitthas/nestjs'
+import { VittasModule } from '@vittas/nestjs'
 import type { Job, Queue } from 'bullmq'
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -45,7 +45,7 @@ class MailController {
 
 @Module({
   imports: [
-    VitthasModule.forRoot(),
+    VittasModule.forRoot(),
     BullModule.forRoot({ connection: { url: process.env.REDIS_URL }, prefix: process.env.QUEUE_PREFIX }),
     BullModule.registerQueue({ name: 'mail' }),
   ],

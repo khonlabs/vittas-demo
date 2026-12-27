@@ -21,7 +21,7 @@ export const setting = snakeCase.table(
 
 /**
  * How long telemetry is kept. One row, which only exists once somebody changed the defaults.
- * Not a `setting`, because those are forgotten when VITTHAS_SECRET changes, and going back to the defaults here would delete data.
+ * Not a `setting`, because those are forgotten when VITTAS_SECRET changes, and going back to the defaults here would delete data.
  */
 export const retention = snakeCase.table(
   'retention',

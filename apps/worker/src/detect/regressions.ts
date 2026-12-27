@@ -1,5 +1,5 @@
-import { compareDeploy, type RouteImpact, sampleRoutes } from '@vitthas/clickhouse'
-import type { Deploy, Evidence } from '@vitthas/contracts'
+import { compareDeploy, type RouteImpact, sampleRoutes } from '@vittas/clickhouse'
+import type { Deploy, Evidence } from '@vittas/contracts'
 import {
   COMPARE_MS,
   isWorse,
@@ -11,7 +11,7 @@ import {
   type Sample,
   shortHash,
   WARM_UP_MS,
-} from '@vitthas/core'
+} from '@vittas/core'
 import { newCauses, slowerStep } from './culprit'
 import { type DetectContext, type Finding, numbered, type Window } from './finding'
 

@@ -10,7 +10,7 @@ The first install has to be as easy as possible. A default password, or editing 
 
 - While there is no account, the first page is a form to create the owner's account. It signs them in right away.
 - After that nobody can sign up. New members only come in through an invite link, and email doesn't have to be set up.
-- `migrate` creates the system's secret at random the first time and stores it in the `data` volume. `VITTHAS_SECRET` can set it instead.
+- `migrate` creates the system's secret at random the first time and stores it in the `data` volume. `VITTAS_SECRET` can set it instead.
 - Accounts and sessions use Better Auth on our own PostgreSQL tables.
 
 ## Consequences

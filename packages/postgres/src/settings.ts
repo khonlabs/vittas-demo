@@ -21,7 +21,7 @@ export function createSettings(db: Database, sealer: Sealer) {
     return {
       /**
        * null when it was never set.
-       * A value that can't be opened because VITTHAS_SECRET changed is null too, so it can be entered again.
+       * A value that can't be opened because VITTAS_SECRET changed is null too, so it can be entered again.
        */
       async read<T>({ key, schema }: Setting<T, S>): Promise<T | null> {
         const [row] = await db.select({ value: setting.value }).from(setting).where(at(key))

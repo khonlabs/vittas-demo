@@ -27,7 +27,7 @@ import {
 import { APP_INTERCEPTOR, NestFactory, Reflector } from '@nestjs/core'
 import { FastifyAdapter } from '@nestjs/platform-fastify'
 import { Interval, ScheduleModule } from '@nestjs/schedule'
-import { VitthasModule } from '@vitthas/nestjs'
+import { VittasModule } from '@vittas/nestjs'
 import { defer, delay, map, type Observable, Subject } from 'rxjs'
 import { AccountModule } from './account-module'
 
@@ -210,7 +210,7 @@ class CartController {
 }
 
 @Module({
-  imports: [VitthasModule.forRoot(), ScheduleModule.forRoot(), AccountModule],
+  imports: [VittasModule.forRoot(), ScheduleModule.forRoot(), AccountModule],
   controllers: [OrdersController, CartController],
   providers: [
     BankClient,

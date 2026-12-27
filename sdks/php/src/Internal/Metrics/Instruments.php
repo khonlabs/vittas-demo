@@ -2,13 +2,13 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Metrics;
+namespace Vittas\Laravel\Internal\Metrics;
 
 use Closure;
-use Vitthas\Laravel\Internal\Core\Clock;
-use Vitthas\Laravel\Internal\Core\Entry;
-use Vitthas\Laravel\Internal\Core\Otlp;
-use Vitthas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Clock;
+use Vittas\Laravel\Internal\Core\Entry;
+use Vittas\Laravel\Internal\Core\Otlp;
+use Vittas\Laravel\Internal\Core\Safely;
 
 /**
  * Adds up what the app counts until it is sent. Every request of PHP starts from zero, so what is sent

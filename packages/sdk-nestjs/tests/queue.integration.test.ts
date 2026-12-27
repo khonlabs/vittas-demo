@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { always, launchTracedApp, outline, type TracedApp } from '@vitthas/testing/traced-app'
+import { always, launchTracedApp, outline, type TracedApp } from '@vittas/testing/traced-app'
 
 /** Run `bun run infra` first */
 const REDIS_URL = 'redis://localhost:6379'

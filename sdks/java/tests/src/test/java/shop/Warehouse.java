@@ -1,6 +1,6 @@
 package shop;
 
-import io.github.khonlabs.vitthas.Vitthas;
+import io.github.khonlabs.vittas.Vittas;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -15,7 +15,7 @@ import org.springframework.web.reactive.function.client.WebClient;
 class Warehouse {
 
   /** Spring does not know this one. */
-  private static final HttpClient OWN = Vitthas.trace(HttpClient.newHttpClient());
+  private static final HttpClient OWN = Vittas.trace(HttpClient.newHttpClient());
 
   private final ApplicationContext app;
   private final RestClient made;

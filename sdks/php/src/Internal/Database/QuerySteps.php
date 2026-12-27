@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Database;
+namespace Vittas\Laravel\Internal\Database;
 
 use Closure;
 use Illuminate\Contracts\Foundation\Application;
@@ -14,14 +14,14 @@ use Illuminate\Database\Events\TransactionCommitting;
 use Illuminate\Database\QueryException;
 use PDOException;
 use Throwable;
-use Vitthas\Laravel\Internal\Clean\Sql;
-use Vitthas\Laravel\Internal\Core\Clock;
-use Vitthas\Laravel\Internal\Core\Entry;
-use Vitthas\Laravel\Internal\Core\Kind;
-use Vitthas\Laravel\Internal\Core\Layer;
-use Vitthas\Laravel\Internal\Core\Names;
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Core\Step;
+use Vittas\Laravel\Internal\Clean\Sql;
+use Vittas\Laravel\Internal\Core\Clock;
+use Vittas\Laravel\Internal\Core\Entry;
+use Vittas\Laravel\Internal\Core\Kind;
+use Vittas\Laravel\Internal\Core\Layer;
+use Vittas\Laravel\Internal\Core\Names;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Step;
 
 /** Queries of Eloquent, of the query builder and of `DB`, without the values in them. */
 final class QuerySteps

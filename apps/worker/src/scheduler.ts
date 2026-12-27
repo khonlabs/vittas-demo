@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { schema } from '@vitthas/postgres'
+import { schema } from '@vittas/postgres'
 import type { Job, JobContext } from './job'
 
 const { jobState } = schema

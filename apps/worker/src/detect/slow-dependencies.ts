@@ -1,5 +1,5 @@
-import { count, epochMs, instant, isCounted, rawAs } from '@vitthas/clickhouse'
-import { ms, routeLabel, shortHash, type SlowStretch, slowStretches } from '@vitthas/core'
+import { count, epochMs, instant, isCounted, rawAs } from '@vittas/clickhouse'
+import { ms, routeLabel, shortHash, type SlowStretch, slowStretches } from '@vittas/core'
 import { requestsOn, suspectDeployOf } from '../suspect-deploy'
 import { type DetectContext, type Finding, numbered, type Window } from './finding'
 

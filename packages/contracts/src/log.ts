@@ -1,4 +1,4 @@
-import { LOG_LEVELS } from '@vitthas/semantics'
+import { LOG_LEVELS } from '@vittas/semantics'
 import { z } from 'zod'
 import { ScopeQuerySchema } from './common'
 

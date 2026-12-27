@@ -7,6 +7,6 @@ export const Route = createFileRoute('/_app/organization/notifications')({
   loaderDeps: ({ search: { project, organization } }) => ({ project, organization }),
   loader: async ({ context: { queryClient }, deps }) =>
     queryClient.ensureQueryData(queries.destinations(await loadOrganizationId(queryClient, deps))),
-  head: () => ({ meta: [{ title: 'Notifications | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Notifications | Vittas' }] }),
   component: NotificationsPage,
 })

@@ -17,6 +17,6 @@ export const Route = createFileRoute('/_focus/login')({
     if (needsSetup) throw redirect({ to: '/setup' })
     if (user && !search.again) throw redirect({ href: search.next ?? '/' })
   },
-  head: () => ({ meta: [{ title: 'Sign in | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Sign in | Vittas' }] }),
   component: LoginPage,
 })

@@ -3,7 +3,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from vitthas._core.clean import clean_message, clean_sql, clean_url, hide_secrets, summarize_sql
+from vittas._core.clean import clean_message, clean_sql, clean_url, hide_secrets, summarize_sql
 
 
 @pytest.mark.parametrize(

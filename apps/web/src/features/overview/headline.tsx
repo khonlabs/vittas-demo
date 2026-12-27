@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { Insight, Stats } from '@vitthas/contracts'
+import type { Insight, Stats } from '@vittas/contracts'
 import { Fragment } from 'react'
 import { PageHeader, TextLink } from '~/components/page'
 import { byImpact, describeChange } from '~/components/route-change'

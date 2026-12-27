@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Service;
+namespace Vittas\Laravel\Internal\Service;
 
 use Illuminate\Console\Command;
 use Illuminate\Contracts\Foundation\Application;
@@ -16,11 +16,11 @@ use Illuminate\Support\ServiceProvider;
 use ReflectionClass;
 use ReflectionMethod;
 use Throwable;
-use Vitthas\Laravel\Internal\Core\Code;
-use Vitthas\Laravel\Internal\Core\Layer;
-use Vitthas\Laravel\Internal\Core\Names;
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Core\Step;
+use Vittas\Laravel\Internal\Core\Code;
+use Vittas\Laravel\Internal\Core\Layer;
+use Vittas\Laravel\Internal\Core\Names;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Step;
 
 /**
  * Measures the public methods of the app's own classes that Laravel makes, such as `OrderService`.

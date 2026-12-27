@@ -14,7 +14,7 @@ export const Route = createFileRoute('/_focus/assistants/allow')({
       queryClient.ensureQueryData(queries.organizations()),
       queryClient.ensureQueryData(queries.assistantRequest(deps.request)).catch(notFoundWhenExpired),
     ]),
-  head: () => ({ meta: [{ title: 'Allow an AI assistant | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Allow an AI assistant | Vittas' }] }),
   component: AllowPage,
   notFoundComponent: RequestExpired,
 })

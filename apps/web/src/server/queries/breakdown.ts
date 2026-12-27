@@ -1,13 +1,13 @@
-import { type ClickHouse, type CountedProject, rawAs } from '@vitthas/clickhouse'
+import { type ClickHouse, type CountedProject, rawAs } from '@vittas/clickhouse'
 import type {
   Breakdown,
   BreakdownGroup,
   BreakdownMeasure,
   BreakdownQuery,
   Dimension,
-} from '@vitthas/contracts'
-import { type TimeBuckets, windowOf } from '@vitthas/core'
-import type { Database } from '@vitthas/postgres'
+} from '@vittas/contracts'
+import { type TimeBuckets, windowOf } from '@vittas/core'
+import type { Database } from '@vittas/postgres'
 import { deploysDuring } from './deploys'
 import { COLUMNS, everyBucket, type Rows, selectRequests, SENT_BYTES, slot, STATS, toStats } from './requests'
 

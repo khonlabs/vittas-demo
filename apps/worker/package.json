@@ -1,5 +1,5 @@
 {
-  "name": "@vitthas/worker",
+  "name": "@vittas/worker",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -8,19 +8,19 @@
     "build": "bun build src/main.ts --target bun --sourcemap=linked --outdir dist"
   },
   "dependencies": {
-    "@vitthas/ai": "workspace:*",
-    "@vitthas/alerts": "workspace:*",
-    "@vitthas/clickhouse": "workspace:*",
-    "@vitthas/contracts": "workspace:*",
-    "@vitthas/core": "workspace:*",
-    "@vitthas/postgres": "workspace:*",
-    "@vitthas/runtime": "workspace:*",
-    "@vitthas/simulator": "workspace:*",
+    "@vittas/ai": "workspace:*",
+    "@vittas/alerts": "workspace:*",
+    "@vittas/clickhouse": "workspace:*",
+    "@vittas/contracts": "workspace:*",
+    "@vittas/core": "workspace:*",
+    "@vittas/postgres": "workspace:*",
+    "@vittas/runtime": "workspace:*",
+    "@vittas/simulator": "workspace:*",
     "drizzle-orm": "catalog:",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/bun": "catalog:",
-    "@vitthas/testing": "workspace:*"
+    "@vittas/testing": "workspace:*"
   }
 }

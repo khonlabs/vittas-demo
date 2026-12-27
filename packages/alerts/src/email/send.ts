@@ -1,4 +1,4 @@
-import type { EmailSettings } from '@vitthas/contracts'
+import type { EmailSettings } from '@vittas/contracts'
 import { DeliveryError, post } from '../post'
 import type { Email } from './email'
 import {
@@ -13,7 +13,7 @@ import {
 } from './services'
 import { sendBySmtp } from './smtp'
 
-const SENDER = 'Vitthas'
+const SENDER = 'Vittas'
 const REASON_MAX = 300
 
 /** Services put the reason in different places of their answer */

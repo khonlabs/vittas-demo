@@ -2,13 +2,13 @@
 
 ## Stage
 
-Vitthas is in proof of concept (POC) development. We are still finding out what the product should be, so anything can be tried, torn down, redone or restructured: features, pages, the API, the schemas, the SDKs and the structure of the code. How it was before doesn't matter, and backward compatibility is not needed. The [request](../sources/2026-12-27-proof-of-concept.md) is from the project owner.
+Vittas is in proof of concept (POC) development. We are still finding out what the product should be, so anything can be tried, torn down, redone or restructured: features, pages, the API, the schemas, the SDKs and the structure of the code. How it was before doesn't matter, and backward compatibility is not needed. The [request](../sources/2026-12-27-proof-of-concept.md) is from the project owner.
 
 - **Code**: replace the old way completely, with its tests and docs. Leave no redirects, aliases, fallbacks or code that only reads old data
 - **Decisions**: an ADR says why something is the way it is, not that it has to stay. To go another way, write a new ADR and change the status of the old one
 - **Stored data**: a migration may drop it instead of converting it
 - **SDKs**: the receiver may stop accepting what older versions send. A published file still can't change under the same version number, because the build and the release check it. Raise `SDK_VERSION` instead, as in [Changing the SDK](adapters.md#changing-the-sdk)
-- **Releases**: people can already install Vitthas. When a change makes them start over or update the SDK in their apps, say so in the title of the pull request, because the release notes are made from the titles
+- **Releases**: people can already install Vittas. When a change makes them start over or update the SDK in their apps, say so in the title of the pull request, because the release notes are made from the titles
 
 "Done" below means that it works today, not that it is final.
 
@@ -47,9 +47,9 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | [Export everything and import it again](export-and-import.md), also into a newer version | Done. An export of only one organization is not planned |
 | Monthly usage of an organization and of each project, by service and route, with a limit that sends messages | Done, see [Usage](usage.md). Charging for it is not planned yet |
 | [How long data is kept](retention.md) and how much disk it may use, on a page instead of in `.env` | Done. The next release has to mention it, see [ADR 0039](decisions/0039-the-worker-deletes-old-days.md#consequences) |
-| [AI assistants](assistants.md) such as Claude and ChatGPT read Vitthas over MCP, after signing in with OAuth | Done. Connecting the real ChatGPT, Grok and Gemini needs a public installation |
+| [AI assistants](assistants.md) such as Claude and ChatGPT read Vittas over MCP, after signing in with OAuth | Done. Connecting the real ChatGPT, Grok and Gemini needs a public installation |
 | H. SDK overhead, receiver capacity and detection on real apps measured, with tables and charts for chapter 4 | Done, see [Evaluation](evaluation.md) |
-| H. The study that compares finding a cause with Vitthas and with logs | Ready to run, needs participants |
+| H. The study that compares finding a cause with Vittas and with logs | Ready to run, needs participants |
 | Everything else | See the parts below |
 
 ## Remaining parts

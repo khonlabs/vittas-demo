@@ -40,13 +40,13 @@ export const DEVICE_CLIENTS: Client[] = [
     name: 'Claude Code',
     steps: 'Run this command, then start Claude Code and type /mcp to sign in.',
     guide: 'https://code.claude.com/docs/en/mcp',
-    command: (address) => `claude mcp add --transport http vitthas ${address}`,
+    command: (address) => `claude mcp add --transport http vittas ${address}`,
   },
   {
     name: 'Codex',
     steps: 'Run these commands. The second one opens your browser to sign in.',
     guide: 'https://developers.openai.com/codex/mcp',
-    command: (address) => `codex mcp add vitthas --url ${address}\ncodex mcp login vitthas`,
+    command: (address) => `codex mcp add vittas --url ${address}\ncodex mcp login vittas`,
   },
   {
     name: 'Cursor, VS Code and others',

@@ -1,5 +1,5 @@
-import type { OrganizationRole } from '@vitthas/contracts'
-import { type Database, schema } from '@vitthas/postgres'
+import type { OrganizationRole } from '@vittas/contracts'
+import { type Database, schema } from '@vittas/postgres'
 import { and, eq } from 'drizzle-orm'
 import { z } from 'zod'
 import { OwnerOnlyError } from '../errors'

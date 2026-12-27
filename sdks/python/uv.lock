@@ -2247,8 +2247,8 @@ wheels = [
 ]
 
 [[package]]
-name = "vitthas"
-version = "0.8.0"
+name = "vittas"
+version = "0.9.0"
 source = { editable = "." }
 dependencies = [
     { name = "opentelemetry-api" },

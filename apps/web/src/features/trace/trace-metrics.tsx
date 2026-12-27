@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import type { TraceMetrics as Metrics, TraceSummary } from '@vitthas/contracts'
-import { around } from '@vitthas/core/time-range'
+import type { TraceMetrics as Metrics, TraceSummary } from '@vittas/contracts'
+import { around } from '@vittas/core/time-range'
 import { List, Section, TextLink } from '~/components/page'
 import { Button } from '~/components/ui/button'
 import { ms } from '~/lib/format'

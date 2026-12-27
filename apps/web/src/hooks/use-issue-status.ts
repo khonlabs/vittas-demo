@@ -1,4 +1,4 @@
-import type { Issue } from '@vitthas/contracts'
+import type { Issue } from '@vittas/contracts'
 import { useStatusChange } from '~/hooks/use-status-change'
 import { api } from '~/lib/api'
 

@@ -71,7 +71,7 @@ export type UsagePercent = z.infer<typeof UsagePercentSchema>
 
 export const BYTES_PER_GB = 1_000_000_000
 
-/** How much an organization wants to store in a month. Vitthas says when it gets close, and never stops receiving data. */
+/** How much an organization wants to store in a month. Vittas says when it gets close, and never stops receiving data. */
 export const UsageLimitSchema = z
   .object({
     limitBytes: z

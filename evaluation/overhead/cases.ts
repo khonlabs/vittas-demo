@@ -2,7 +2,7 @@
 export const ROUTES = ['ping', 'product', 'order', 'create'] as const
 export type Route = (typeof ROUTES)[number]
 
-export const VARIANTS = ['none', 'opentelemetry', 'vitthas', 'silent'] as const
+export const VARIANTS = ['none', 'opentelemetry', 'vittas', 'silent'] as const
 /** silent is our SDK while the collector never answers. */
 export type Variant = (typeof VARIANTS)[number]
 

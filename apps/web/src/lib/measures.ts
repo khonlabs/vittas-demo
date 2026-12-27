@@ -1,4 +1,4 @@
-import type { BreakdownMeasure, Traffic, Transfer } from '@vitthas/contracts'
+import type { BreakdownMeasure, Traffic, Transfer } from '@vittas/contracts'
 import { bytes, int, ms, percent } from '~/lib/format'
 
 type MeasureLook = {

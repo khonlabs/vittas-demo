@@ -1,4 +1,4 @@
-import { type NpmAdapter, sdkFile } from '@vitthas/semantics'
+import { type NpmAdapter, sdkFile } from '@vittas/semantics'
 import type { GuideStep } from './step'
 
 const CODE: Record<NpmAdapter, GuideStep> = {
@@ -8,10 +8,10 @@ const CODE: Record<NpmAdapter, GuideStep> = {
     snippets: [
       {
         title: 'src/index.ts',
-        code: `import { vitthas } from '@vitthas/elysia'
+        code: `import { vittas } from '@vittas/elysia'
 import { Elysia } from 'elysia'
 
-const app = new Elysia().use(vitthas())`,
+const app = new Elysia().use(vittas())`,
       },
     ],
   },
@@ -22,10 +22,10 @@ const app = new Elysia().use(vitthas())`,
       {
         title: 'src/app.module.ts',
         code: `import { Module } from '@nestjs/common'
-import { VitthasModule } from '@vitthas/nestjs'
+import { VittasModule } from '@vittas/nestjs'
 
 @Module({
-  imports: [VitthasModule.forRoot()],
+  imports: [VittasModule.forRoot()],
 })
 export class AppModule {}`,
       },
@@ -37,10 +37,10 @@ export class AppModule {}`,
     snippets: [
       {
         title: 'src/index.ts',
-        code: `import { vitthas } from '@vitthas/hono'
+        code: `import { vittas } from '@vittas/hono'
 import { Hono } from 'hono'
 
-const app = vitthas(new Hono())`,
+const app = vittas(new Hono())`,
       },
     ],
   },
@@ -50,10 +50,10 @@ const app = vitthas(new Hono())`,
     snippets: [
       {
         title: 'src/index.ts',
-        code: `import { vitthas } from '@vitthas/express'
+        code: `import { vittas } from '@vittas/express'
 import express from 'express'
 
-const app = vitthas(express())`,
+const app = vittas(express())`,
       },
     ],
   },
@@ -63,10 +63,10 @@ const app = vitthas(express())`,
     snippets: [
       {
         title: 'src/index.ts',
-        code: `import { vitthas } from '@vitthas/fastify'
+        code: `import { vittas } from '@vittas/fastify'
 import fastify from 'fastify'
 
-const app = vitthas(fastify())`,
+const app = vittas(fastify())`,
       },
     ],
   },
@@ -76,10 +76,10 @@ const app = vitthas(fastify())`,
     snippets: [
       {
         title: 'src/index.ts',
-        code: `import { vitthas } from '@vitthas/koa'
+        code: `import { vittas } from '@vittas/koa'
 import Koa from 'koa'
 
-const app = vitthas(new Koa())`,
+const app = vittas(new Koa())`,
       },
     ],
   },

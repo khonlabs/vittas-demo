@@ -1,4 +1,4 @@
-import { chain, endWhenSettled, type Step } from '@vitthas/sdk'
+import { chain, endWhenSettled, type Step } from '@vittas/sdk'
 import { isObservable, Observable, tap } from 'rxjs'
 
 /** The work of an Observable starts when someone subscribes, not when it is created */

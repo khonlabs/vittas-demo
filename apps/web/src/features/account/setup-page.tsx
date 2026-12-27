@@ -1,5 +1,5 @@
 import { useMutation } from '@tanstack/react-query'
-import { SetupInputSchema } from '@vitthas/contracts'
+import { SetupInputSchema } from '@vittas/contracts'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { FocusPage, PageHeader, TextLink } from '~/components/page'
 import { api } from '~/lib/api'
@@ -21,7 +21,7 @@ export function SetupPage() {
   return (
     <FocusPage>
       <PageHeader
-        title="Welcome to Vitthas"
+        title="Welcome to Vittas"
         note="You are the first one here, so this account also manages the settings of this installation."
       />
       <form.AppForm>
@@ -56,7 +56,7 @@ export function SetupPage() {
         </form.FormBody>
       </form.AppForm>
       <p className="mt-8 text-muted-foreground">
-        Used Vitthas before? <TextLink to="/import">Import an export</TextLink>
+        Used Vittas before? <TextLink to="/import">Import an export</TextLink>
       </p>
     </FocusPage>
   )

@@ -1,4 +1,4 @@
-import type { StackFrame } from '@vitthas/contracts'
+import type { StackFrame } from '@vittas/contracts'
 import { cn } from 'cn'
 import { ChevronRightIcon } from '~/icons'
 import { wasChanged } from '~/lib/changed-files'

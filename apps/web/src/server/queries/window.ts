@@ -1,5 +1,5 @@
-import type { Range } from '@vitthas/contracts'
-import { type TimeBuckets, type Window, windowOf } from '@vitthas/core'
+import type { Range } from '@vittas/contracts'
+import { type TimeBuckets, type Window, windowOf } from '@vittas/core'
 
 /** The part of a range that was selected on its chart, or all of it. */
 export function selectedWindow({ range, from, to }: { range: Range } & Partial<Window>): Window {

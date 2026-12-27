@@ -2,10 +2,10 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Core;
+namespace Vittas\Laravel\Internal\Core;
 
 /**
- * Names of attributes. Those that start with `fw` are the same in every SDK of Vitthas,
+ * Names of attributes. Those that start with `fw` are the same in every SDK of Vittas,
  * and the others follow the semantic conventions of OpenTelemetry.
  */
 final class Names

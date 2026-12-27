@@ -12,9 +12,9 @@ import {
   traceJob,
   traceQueue,
   traceService,
-  type VitthasOptions,
+  type VittasOptions,
   wrapFunction,
-} from '@vitthas/sdk'
+} from '@vittas/sdk'
 import { traceAnswers } from './answers'
 import { type App, routerOf } from './express'
 import { prepare } from './layers'
@@ -29,7 +29,7 @@ export {
   traceJob,
   traceQueue,
   traceService,
-  type VitthasOptions,
+  type VittasOptions,
 }
 
 function traceApp(app: App) {
@@ -51,13 +51,13 @@ function traceApp(app: App) {
 type ExpressApp = { use: AnyFunction; render: AnyFunction; response: object }
 
 /**
- * Sends every step of an Express app to Vitthas, with its logs and metrics. Routes can be added before or after it.
+ * Sends every step of an Express app to Vittas, with its logs and metrics. Routes can be added before or after it.
  *
  * ```ts
- * const app = vitthas(express())
+ * const app = vittas(express())
  * ```
  */
-export function vitthas<A extends ExpressApp>(app: A, options?: VitthasOptions): A {
+export function vittas<A extends ExpressApp>(app: A, options?: VittasOptions): A {
   start('express', options)
   // An app that sends no traces is left as it was
   if (getRuntime()) safely(() => traceApp(app as unknown as App))
@@ -65,4 +65,4 @@ export function vitthas<A extends ExpressApp>(app: A, options?: VitthasOptions):
 }
 
 /** For processes without a web server, such as queue workers. Use it with `traceJob`. */
-export const startVitthas = (options?: VitthasOptions) => start('express', options)
+export const startVittas = (options?: VittasOptions) => start('express', options)

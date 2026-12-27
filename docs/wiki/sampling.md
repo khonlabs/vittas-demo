@@ -1,6 +1,6 @@
 # Tail-based sampling and the receiver
 
-Vitthas waits for a trace to finish, then decides whether to keep its steps. Request counts, latency and failure rates always count every request, whatever share of traces is kept.
+Vittas waits for a trace to finish, then decides whether to keep its steps. Request counts, latency and failure rates always count every request, whatever share of traces is kept.
 
 ## What is kept
 

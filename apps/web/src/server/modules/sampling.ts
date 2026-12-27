@@ -1,5 +1,5 @@
-import { SamplingPolicySchema, SamplingResultSchema } from '@vitthas/contracts'
-import { schema } from '@vitthas/postgres'
+import { SamplingPolicySchema, SamplingResultSchema } from '@vittas/contracts'
+import { schema } from '@vittas/postgres'
 import { eq } from 'drizzle-orm'
 import { Elysia } from 'elysia'
 import type { Context } from '../context'

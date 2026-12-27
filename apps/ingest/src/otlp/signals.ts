@@ -1,4 +1,4 @@
-import type { Log, MetricPoint, Span } from '@vitthas/core'
+import type { Log, MetricPoint, Span } from '@vittas/core'
 import { decodeLogs, normalizeLogs } from './logs'
 import { decodeMetrics, normalizeMetrics } from './metrics'
 import type { Normalized } from './normalize'

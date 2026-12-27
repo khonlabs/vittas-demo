@@ -1,5 +1,5 @@
 import type { PredicateExpression, PredicateLiteral } from '@hypequery/clickhouse'
-import type { HealthCheckRoute } from '@vitthas/contracts'
+import type { HealthCheckRoute } from '@vittas/contracts'
 import type { ClickHouse } from './client'
 import { instant, rawAs } from './expressions'
 

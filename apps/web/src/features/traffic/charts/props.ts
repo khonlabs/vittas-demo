@@ -1,4 +1,4 @@
-import type { RequestFilter } from '@vitthas/contracts'
+import type { RequestFilter } from '@vittas/contracts'
 import type { Scope } from '~/lib/search'
 import type { Region } from './request-cloud'
 

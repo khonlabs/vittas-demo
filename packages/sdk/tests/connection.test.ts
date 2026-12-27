@@ -47,7 +47,7 @@ function warningsAfter(...answers: [signal: SignalName, httpCode?: number | 'ok'
           ? { code: ExportResultCode.SUCCESS }
           : { code: ExportResultCode.FAILED, error: Object.assign(new Error('failed'), { code }) },
       )
-    return warn.mock.calls.map(([message]) => String(message).replace('[vitthas] ', ''))
+    return warn.mock.calls.map(([message]) => String(message).replace('[vittas] ', ''))
   } finally {
     warn.mockRestore()
   }
@@ -57,7 +57,7 @@ test('a receiver that cannot be reached is reported once, and once more when it 
   expect(
     warningsAfter(['traces'], ['logs'], ['traces'], ['metrics'], ['logs', 'ok'], ['traces', 'ok']),
   ).toEqual([
-    'Cannot send data to http://receiver. Check that Vitthas is running and the address is right. Your app keeps working as usual.',
+    'Cannot send data to http://receiver. Check that Vittas is running and the address is right. Your app keeps working as usual.',
     'Sending data works again',
   ])
 })
@@ -68,6 +68,6 @@ test('a wrong key is one problem for all data, and a receiver without logs is on
   ])
   expect(warningsAfter(['logs', 404], ['traces', 'ok'], ['logs', 404], ['traces'])).toEqual([
     'http://receiver answered HTTP 404 instead of accepting logs',
-    'Cannot send data to http://receiver. Check that Vitthas is running and the address is right. Your app keeps working as usual.',
+    'Cannot send data to http://receiver. Check that Vittas is running and the address is right. Your app keeps working as usual.',
   ])
 })

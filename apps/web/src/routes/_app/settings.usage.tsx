@@ -11,6 +11,6 @@ export const Route = createFileRoute('/_app/settings/usage')({
   loaderDeps: ({ search }) => ({ project: scopeOf(search).project, month: search.month }),
   loader: ({ context: { queryClient }, deps: { project, month }, cause }) =>
     awaitOnEnter(cause, queryClient.ensureQueryData(queries.projectUsage(project, month))),
-  head: () => ({ meta: [{ title: 'Project usage | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Project usage | Vittas' }] }),
   component: ProjectUsagePage,
 })

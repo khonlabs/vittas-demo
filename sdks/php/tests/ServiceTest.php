@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests;
+namespace Vittas\Laravel\Tests;
 
-use Vitthas\Laravel\Tests\Support\App;
+use Vittas\Laravel\Tests\Support\App;
 
 /** With the PHP extension `opentelemetry`. It is installed but not enabled, because the other tests run without it. */
 final class ServiceTest extends AppTestCase

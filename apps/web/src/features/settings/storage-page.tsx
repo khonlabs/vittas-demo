@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import type { Storage, StoredTable } from '@vitthas/contracts'
-import { DAY_MS, dayName, dayOf } from '@vitthas/core/month'
-import { forecastStorage, importedUntil, KEPT_FOR, maxSizeOf, sizeOf } from '@vitthas/core/retention'
+import type { Storage, StoredTable } from '@vittas/contracts'
+import { DAY_MS, dayName, dayOf } from '@vittas/core/month'
+import { forecastStorage, importedUntil, KEPT_FOR, maxSizeOf, sizeOf } from '@vittas/core/retention'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { PageHeader, Section } from '~/components/page'
 import { Ratio } from '~/components/ratio'
@@ -23,7 +23,7 @@ export function StoragePage() {
         <Summary storage={data} />
         <Section
           title="How much to keep"
-          note={`Vitthas checks every 10 minutes and deletes whole days, the oldest first. Today always stays. Projects, issues, settings and the monthly usage are never deleted.${importNote(data)}`}
+          note={`Vittas checks every 10 minutes and deletes whole days, the oldest first. Today always stays. Projects, issues, settings and the monthly usage are never deleted.${importNote(data)}`}
         >
           <RetentionForm storage={data} />
         </Section>

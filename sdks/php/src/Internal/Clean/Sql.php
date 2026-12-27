@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Clean;
+namespace Vittas\Laravel\Internal\Clean;
 
 /**
  * Takes the values out of a query. Laravel sends most of them apart from the query,

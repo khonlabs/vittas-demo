@@ -11,10 +11,10 @@ from opentelemetry.sdk.trace import Event, ReadableSpan
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.trace import Link, SpanContext, SpanKind, Status, StatusCode, TraceFlags, TraceState
 
-from vitthas._send.encode import encode_spans
+from vittas._send.encode import encode_spans
 
 RESOURCE = Resource({"service.name": "shop"})
-SCOPE = InstrumentationScope("vitthas", "1.0")
+SCOPE = InstrumentationScope("vittas", "1.0")
 
 
 def context(span: int = 0xAB, **about: Any) -> SpanContext:

@@ -1,4 +1,4 @@
-import type { Evidence } from '@vitthas/contracts'
+import type { Evidence } from '@vittas/contracts'
 import { Fragment } from 'react'
 import { EvidenceItem, metricLabel } from '~/components/evidence-list'
 import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover'

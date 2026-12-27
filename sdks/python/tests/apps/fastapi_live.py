@@ -1,6 +1,6 @@
 """The shop as a server runs it."""
 
 from apps.fastapi_shop import make_app
-from vitthas.fastapi import vitthas
+from vittas.fastapi import vittas
 
-app = vitthas(make_app())
+app = vittas(make_app())

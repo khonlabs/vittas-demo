@@ -5,9 +5,9 @@ import os
 
 from celery import Celery
 
-import vitthas
+import vittas
 
-vitthas.start(service="shop-worker")
+vittas.start(service="shop-worker")
 
 app = Celery("shop", broker=os.environ["SHOP_BROKER"])
 app.conf.task_ignore_result = True

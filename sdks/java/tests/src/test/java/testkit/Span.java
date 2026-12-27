@@ -4,7 +4,7 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * One span as the receiver of Vitthas gets it.
+ * One span as the receiver of Vittas gets it.
  *
  * @param app what the SDK says about the app that sent it
  */

@@ -3,7 +3,7 @@ import { createRequire } from 'node:module'
 import { context, trace } from '@opentelemetry/api'
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
 import { ConsoleSpanExporter, SimpleSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
-import { setRoute, start, startStep, traceCall } from '@vitthas/sdk'
+import { setRoute, start, startStep, traceCall } from '@vittas/sdk'
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 

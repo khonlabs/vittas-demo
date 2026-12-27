@@ -2,18 +2,18 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Work;
+namespace Vittas\Laravel\Internal\Work;
 
 use Throwable;
-use Vitthas\Laravel\Internal\Core\Code;
-use Vitthas\Laravel\Internal\Core\Entry;
-use Vitthas\Laravel\Internal\Core\Kind;
-use Vitthas\Laravel\Internal\Core\Layer;
-use Vitthas\Laravel\Internal\Core\Names;
-use Vitthas\Laravel\Internal\Core\Outcome;
-use Vitthas\Laravel\Internal\Core\Parentage;
-use Vitthas\Laravel\Internal\Core\Step;
-use Vitthas\Laravel\Internal\Send\Sdk;
+use Vittas\Laravel\Internal\Core\Code;
+use Vittas\Laravel\Internal\Core\Entry;
+use Vittas\Laravel\Internal\Core\Kind;
+use Vittas\Laravel\Internal\Core\Layer;
+use Vittas\Laravel\Internal\Core\Names;
+use Vittas\Laravel\Internal\Core\Outcome;
+use Vittas\Laravel\Internal\Core\Parentage;
+use Vittas\Laravel\Internal\Core\Step;
+use Vittas\Laravel\Internal\Send\Sdk;
 
 /**
  * Background work that no request waits for, such as a job of a queue or a run of a schedule.

@@ -1,13 +1,13 @@
-# @vitthas/koa
+# @vittas/koa
 
-Sends every step of a [Koa](https://koajs.com) 2.13 or 3 app to Vitthas: middleware, guards, body parsers, handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
+Sends every step of a [Koa](https://koajs.com) 2.13 or 3 app to Vittas: middleware, guards, body parsers, handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
 
 ```ts
 import Router from '@koa/router'
-import { vitthas } from '@vitthas/koa'
+import { vittas } from '@vittas/koa'
 import Koa from 'koa'
 
-const app = vitthas(new Koa())
+const app = vittas(new Koa())
 const router = new Router()
 
 router.get('/', (ctx) => {
@@ -18,9 +18,9 @@ app.use(router.routes())
 app.listen(3000)
 ```
 
-`vitthas()` reads the address and API key from the `.env` you copied from the Connect page, so there is nothing else to fill in. Call it before `app.listen()` or `app.callback()`.
+`vittas()` reads the address and API key from the `.env` you copied from the Connect page, so there is nothing else to fill in. Call it before `app.listen()` or `app.callback()`.
 
-Routes and handlers are seen in `@koa/router` 10 or later and `koa-router` 10 or later. With another router, all of it is one step. An app that you add with `koa-mount` is hidden from the app around it, so wrap that one with `vitthas()` too.
+Routes and handlers are seen in `@koa/router` 10 or later and `koa-router` 10 or later. With another router, all of it is one step. An app that you add with `koa-mount` is hidden from the app around it, so wrap that one with `vittas()` too.
 
 ## Names in a trace
 
@@ -30,12 +30,12 @@ Functions show up with their own names, so give your middleware one.
 app.use(async function checkSession(ctx, next) { /* ... */ })
 ```
 
-A name such as `checkSession` or `requireAdmin` says that it is a guard. When the guess is wrong, say it yourself: `vitthas(new Koa(), { layers: { checkStock: 'middleware' } })`. Functions without a name are only sent when they take 1 ms or longer. Functions that you join with `koa-compose` yourself are one step, because it hides them.
+A name such as `checkSession` or `requireAdmin` says that it is a guard. When the guess is wrong, say it yourself: `vittas(new Koa(), { layers: { checkStock: 'middleware' } })`. Functions without a name are only sent when they take 1 ms or longer. Functions that you join with `koa-compose` yourself are one step, because it hides them.
 
 ## See the service layer
 
 ```ts
-import { traceService } from '@vitthas/koa'
+import { traceService } from '@vittas/koa'
 
 export const orders = traceService({ find, create }, 'orders') // object
 traceService(OrderService) // classes, including static methods
@@ -44,7 +44,7 @@ traceService(OrderService) // classes, including static methods
 ## Background jobs and queues
 
 ```ts
-import { traceJob, traceQueue } from '@vitthas/koa'
+import { traceJob, traceQueue } from '@vittas/koa'
 
 // Jobs of BullMQ continue the trace of the request that added them
 export const receipts = traceQueue(new Queue('receipts'))
@@ -53,12 +53,12 @@ new Worker('receipts', traceJob('receipts', async (job) => { /* ... */ }))
 cron.schedule('0 * * * *', traceJob('hourly report', sendReport))
 ```
 
-A process without a web server calls `startVitthas()` once first.
+A process without a web server calls `startVittas()` once first.
 
 ## GraphQL
 
 ```ts
-import { traceGraphQL } from '@vitthas/koa'
+import { traceGraphQL } from '@vittas/koa'
 
 const schema = traceGraphQL(makeExecutableSchema({ typeDefs, resolvers }))
 ```
@@ -77,18 +77,18 @@ This needs the validator to throw its error, which the first function of your ap
 
 ## Logs
 
-What your app writes with `console` and [pino](https://getpino.io) 9.10 or later shows up in Vitthas, at the step of the request that wrote it. Your terminal looks the same as before.
+What your app writes with `console` and [pino](https://getpino.io) 9.10 or later shows up in Vittas, at the step of the request that wrote it. Your terminal looks the same as before.
 
 Other loggers need their own OpenTelemetry transport, such as `@opentelemetry/winston-transport` for winston. It sends through this SDK, without an address or a key.
 
-To send no logs, use `vitthas(new Koa(), { logs: false })` or set `OTEL_LOGS_EXPORTER=none`.
+To send no logs, use `vittas(new Koa(), { logs: false })` or set `OTEL_LOGS_EXPORTER=none`.
 
 ## Metrics
 
 The memory, processor use and event loop delay of your app are sent every 30 seconds. Add your own numbers to them:
 
 ```ts
-import { counter, gauge, histogram } from '@vitthas/koa'
+import { counter, gauge, histogram } from '@vittas/koa'
 
 const ordersCreated = counter('orders.created', { description: 'Orders that were paid' })
 const emailDuration = histogram('email.duration', { unit: 'ms' })
@@ -100,11 +100,11 @@ emailDuration.record(84)
 
 What you send with a number, such as `plan`, splits it into one line for each value. Use only what has a few possible values, never the ID of a user or an order.
 
-To send no metrics, use `vitthas(new Koa(), { metrics: false })` or set `OTEL_METRICS_EXPORTER=none`.
+To send no metrics, use `vittas(new Koa(), { metrics: false })` or set `OTEL_METRICS_EXPORTER=none`.
 
 ## The version of your app
 
-Vitthas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself:
+Vittas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself:
 
 - On Coolify, Railway, Render and Heroku, and in an app that runs from a git checkout, the version is the commit
 - Anywhere else it is an ID made from the files of your app, such as `build a1b2c3d`. It changes with your JavaScript, TypeScript, `package.json` or lockfile. A deploy that only changes something else, such as `.env`, does not count as a new version

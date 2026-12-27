@@ -1,18 +1,18 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import { toRows } from '@vitthas/clickhouse'
-import { DEFAULT_SAMPLING_POLICY, type ProjectConnection, type SamplingPolicy } from '@vitthas/contracts'
-import { assembleTrace, decideSampling, type SamplingDecision, type Span } from '@vitthas/core'
-import { schema } from '@vitthas/postgres'
-import { createLogger } from '@vitthas/runtime'
-import { createTestDatabases, TEST_SECRET } from '@vitthas/testing'
+import { toRows } from '@vittas/clickhouse'
+import { DEFAULT_SAMPLING_POLICY, type ProjectConnection, type SamplingPolicy } from '@vittas/contracts'
+import { assembleTrace, decideSampling, type SamplingDecision, type Span } from '@vittas/core'
+import { schema } from '@vittas/postgres'
+import { createLogger } from '@vittas/runtime'
+import { createTestDatabases, TEST_SECRET } from '@vittas/testing'
 import { type App, createApp } from './app'
 import { createAuth } from './auth'
 import { createIngestEndpoint } from './context'
 
 /* Runs over HTTP against the real app and real databases. The tests follow the order of a first install. */
 
-const ORIGIN = 'http://vitthas.lan:3000'
+const ORIGIN = 'http://vittas.lan:3000'
 const OWNER = {
   name: 'Dev',
   email: 'Dev@Example.com',
@@ -30,12 +30,12 @@ const post = (path: string, body: unknown, headers: Record<string, string> = {})
   app.fetch(
     new Request(`${ORIGIN}/api${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json', host: 'vitthas.lan:3000', origin: ORIGIN, ...headers },
+      headers: { 'content-type': 'application/json', host: 'vittas.lan:3000', origin: ORIGIN, ...headers },
       body: JSON.stringify(body),
     }),
   )
 const get = (path: string) =>
-  app.fetch(new Request(`${ORIGIN}/api${path}`, { headers: { cookie, host: 'vitthas.lan:3000' } }))
+  app.fetch(new Request(`${ORIGIN}/api${path}`, { headers: { cookie, host: 'vittas.lan:3000' } }))
 const cookieOf = (response: Response) =>
   response.headers
     .getSetCookie()
@@ -86,7 +86,7 @@ describe('first install', () => {
     const project = { name: 'From elsewhere' }
     const foreign = await post(`/organizations/${organization}/projects`, project, {
       cookie,
-      origin: 'http://vitthas.lan:8080',
+      origin: 'http://vittas.lan:8080',
     })
     expect([foreign.status, await foreign.json()]).toMatchObject([403, { detail: expect.any(String) }])
     expect(await db.postgres.$count(schema.project)).toBe(0)
@@ -115,7 +115,7 @@ describe('projects', () => {
     const { data: created } = await project['api-keys'].post({ name: 'production' })
     const response = await get('/projects/talad-shop/connection')
     const { endpoint, apiKeys } = (await response.json()) as ProjectConnection
-    expect(endpoint).toBe('http://vitthas.lan:4318')
+    expect(endpoint).toBe('http://vittas.lan:4318')
     expect(apiKeys.map((key) => key.name)).toEqual(['First key', 'production'])
     expect(JSON.stringify(apiKeys)).not.toContain(created!.secret)
 

@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from 'bun:test'
-import { type AlertNotice, AlertWebhookSchema, type SmtpSettings } from '@vitthas/contracts'
+import { type AlertNotice, AlertWebhookSchema, type SmtpSettings } from '@vittas/contracts'
 import { SMTPServer, type SMTPServerOptions } from 'smtp-server'
 import { sendNotice } from './channels'
 import { DeliveryError } from './post'

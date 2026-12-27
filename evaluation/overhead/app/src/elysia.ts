@@ -2,9 +2,9 @@ import { Elysia, t } from 'elysia'
 
 /** The variants that are not chosen must not even be loaded, or the baseline would carry some of the SDK's cost. */
 async function telemetry() {
-  if (process.env.TELEMETRY === 'vitthas') {
-    const { traceService, vitthas } = await import('@vitthas/elysia')
-    return { plugin: vitthas(), traceService }
+  if (process.env.TELEMETRY === 'vittas') {
+    const { traceService, vittas } = await import('@vittas/elysia')
+    return { plugin: vittas(), traceService }
   }
   const traceService = <T>(service: T) => service
   if (process.env.TELEMETRY !== 'opentelemetry') return { plugin: new Elysia(), traceService }

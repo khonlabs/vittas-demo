@@ -1,4 +1,4 @@
-import type { LogLevel } from '@vitthas/semantics'
+import type { LogLevel } from '@vittas/semantics'
 import type { Source } from './source'
 
 /** One line that an app wrote to its log, whichever logger wrote it */

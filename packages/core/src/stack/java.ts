@@ -1,4 +1,4 @@
-import type { StackFrame } from '@vitthas/contracts'
+import type { StackFrame } from '@vittas/contracts'
 
 /**
  * `at java.base/java.lang.Thread.run(Thread.java:1583)`. The class loader or module at the start does not matter, and
@@ -23,7 +23,7 @@ const LIBRARY = new RegExp(
     String.raw`com\.google\.(?:common|gson|protobuf|inject|cloud|api|auth|firebase)`,
     String.raw`com\.(?:amazonaws|stripe|twilio|auth0|nimbusds|datastax|couchbase|clickhouse)`,
     String.raw`io\.(?:netty|lettuce|micrometer|opentelemetry|grpc|undertow|jsonwebtoken|projectreactor|r2dbc|vertx)`,
-    String.raw`io\.(?:github\.khonlabs\.vitthas|github\.resilience4j|github\.bucket4j|awspring|minio|sentry)`,
+    String.raw`io\.(?:github\.khonlabs\.vittas|github\.resilience4j|github\.bucket4j|awspring|minio|sentry)`,
     String.raw`(?:reactor|graphql|oracle|feign|okhttp3|okio|retrofit2|redis\.clients|tools\.jackson|rx|io\.reactivex)`,
     String.raw`(?:ch\.qos\.logback|net\.bytebuddy|net\.sf|software\.amazon|liquibase|freemarker)`,
     String.raw`(?:Illuminate|Laravel|Livewire|Symfony|Doctrine|GuzzleHttp|Psr|Monolog|League|Carbon|Predis|OpenTelemetry)`,

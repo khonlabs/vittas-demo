@@ -1,5 +1,5 @@
-import type { Dimension } from '@vitthas/contracts'
-import { frameworkLabel } from '@vitthas/semantics'
+import type { Dimension } from '@vittas/contracts'
+import { frameworkLabel } from '@vittas/semantics'
 
 /** What the requests can be split and filtered by, in the order in which it is offered. */
 export const DIMENSIONS: Record<Dimension, string> = {

@@ -10,8 +10,8 @@ import {
   start,
   traceJob,
   traceService,
-  type VitthasOptions,
-} from '@vitthas/sdk'
+  type VittasOptions,
+} from '@vittas/sdk'
 import { traceClasses } from './classes'
 import { traceClients } from './clients'
 import { traceEnhancers } from './enhancers'
@@ -21,19 +21,19 @@ import { traceMessages } from './messages'
 import { traceHttpAdapter } from './middleware'
 import { traceStartup } from './startup'
 
-export { counter, flush, gauge, histogram, traceJob, traceService, type VitthasOptions }
+export { counter, flush, gauge, histogram, traceJob, traceService, type VittasOptions }
 
 /**
- * Sends every step of a NestJS app to Vitthas, with its logs and metrics. Add it once to the `imports` of the root module.
+ * Sends every step of a NestJS app to Vittas, with its logs and metrics. Add it once to the `imports` of the root module.
  *
  * ```ts
- * @Module({ imports: [VitthasModule.forRoot()] })
+ * @Module({ imports: [VittasModule.forRoot()] })
  * export class AppModule {}
  * ```
  */
 @Module({})
-export class VitthasModule implements OnApplicationShutdown {
-  static forRoot(options?: VitthasOptions): DynamicModule {
+export class VittasModule implements OnApplicationShutdown {
+  static forRoot(options?: VittasOptions): DynamicModule {
     start('nestjs', options)
     if (getRuntime()) {
       traceClasses()
@@ -44,7 +44,7 @@ export class VitthasModule implements OnApplicationShutdown {
       captureLogger()
       traceStartup()
     }
-    return { module: VitthasModule }
+    return { module: VittasModule }
   }
 
   constructor(@Inject(HttpAdapterHost) { httpAdapter }: HttpAdapterHost) {

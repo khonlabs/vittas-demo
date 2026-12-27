@@ -1,4 +1,4 @@
-import type { Layer, LayerTimes } from '@vitthas/contracts'
+import type { Layer, LayerTimes } from '@vittas/contracts'
 import { cn } from 'cn'
 import { Tooltip, TooltipContent, TooltipTrigger } from '~/components/ui/tooltip'
 import { ms, percent } from '~/lib/format'

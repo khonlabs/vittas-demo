@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link, useParams } from '@tanstack/react-router'
-import type { Deploy, DeployDetail, RouteCompare } from '@vitthas/contracts'
-import { BUILD_PREFIX } from '@vitthas/semantics'
+import type { Deploy, DeployDetail, RouteCompare } from '@vittas/contracts'
+import { BUILD_PREFIX } from '@vittas/semantics'
 import { RouteName, ServiceTag } from '~/components/badges'
 import { ChangedFiles } from '~/components/changed-files'
 import { LayerLegend } from '~/components/layers'
@@ -95,7 +95,7 @@ function Change({ deploy: { source, version, message, commit, filesChanged } }: 
         <p className="text-pretty text-muted-foreground">
           {version.startsWith(BUILD_PREFIX)
             ? 'The app does not say which commit it runs, so this version is an ID made from its files. To see the commit here, set service.version to it with every deploy.'
-            : 'Vitthas found this version in your traces. Report deploys from CI to also see the commit and the changed files.'}
+            : 'Vittas found this version in your traces. Report deploys from CI to also see the commit and the changed files.'}
         </p>
       ) : (
         <>

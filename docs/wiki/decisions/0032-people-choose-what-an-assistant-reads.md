@@ -16,7 +16,7 @@ An assistant read every organization of its user, and nobody could change that. 
 ## Consequences
 
 - After creating or joining an organization, people have to add it to their assistants. The assistant knows this and tells them where, when a project is missing.
-- Assistants that were connected before keep reading the organizations their user was in when Vitthas was updated.
+- Assistants that were connected before keep reading the organizations their user was in when Vittas was updated.
 - An owner still can't forbid members to connect an assistant, see ADR 0029.
 
 ## Alternatives not chosen

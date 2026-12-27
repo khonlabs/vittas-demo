@@ -2,9 +2,9 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests;
+namespace Vittas\Laravel\Tests;
 
-use Vitthas\Laravel\Tests\Support\Trace;
+use Vittas\Laravel\Tests\Support\Trace;
 
 final class CommandTest extends AppTestCase
 {

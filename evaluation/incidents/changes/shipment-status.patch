@@ -10,7 +10,7 @@
    const startedAt = performance.now()
 @@ -37,7 +38,7 @@
  @Module({
-   imports: [VitthasModule.forRoot()],
+   imports: [VittasModule.forRoot()],
    controllers: [OrdersController],
 -  providers: [OrdersService, CatalogClient, PaymentsClient],
 +  providers: [OrdersService, CatalogClient, PaymentsClient, ShippingClient],

@@ -1,4 +1,4 @@
-import type { MetricKind } from '@vitthas/contracts'
+import type { MetricKind } from '@vittas/contracts'
 import type { Source } from './source'
 
 /** The number of measurements in each bucket of a histogram, by the highest value the bucket holds. The last one is Infinity. */

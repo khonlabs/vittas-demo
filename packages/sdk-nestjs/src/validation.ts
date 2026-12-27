@@ -1,7 +1,7 @@
 import type { ArgumentMetadata, PipeTransform } from '@nestjs/common'
 import { context, createContextKey, trace } from '@opentelemetry/api'
-import { type AnyFunction, safely, wrapFunction } from '@vitthas/sdk'
-import { FW } from '@vitthas/semantics'
+import { type AnyFunction, safely, wrapFunction } from '@vittas/sdk'
+import { FW } from '@vittas/semantics'
 
 /** An error of `class-validator`, which has the value too, but that never leaves the app */
 type FieldError = { property?: string; constraints?: Record<string, string>; children?: FieldError[] }
@@ -32,7 +32,7 @@ const isFieldErrors = (value: unknown): value is FieldError[] =>
   Array.isArray(value) && value.length > 0 && value.every((error) => error?.constraints || error?.children)
 
 /** The part of the request that the pipe is checking. One pipe can check several at the same time. */
-const ARGUMENT = createContextKey('vitthas.argument')
+const ARGUMENT = createContextKey('vittas.argument')
 
 function describeInvalid(errors: unknown) {
   if (!isFieldErrors(errors)) return

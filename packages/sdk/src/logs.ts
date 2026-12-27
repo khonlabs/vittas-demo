@@ -1,6 +1,6 @@
 import { type Context, context, logs } from '@opentelemetry/api'
 import type { LogRecordProcessor, ReadableLogRecord, ReadWriteLogRecord } from '@opentelemetry/sdk-logs'
-import { LOG_LEVELS, type LogLevel } from '@vitthas/semantics'
+import { LOG_LEVELS, type LogLevel } from '@vittas/semantics'
 import { now } from './clock'
 import { exceptionOf } from './failure'
 import { isQuiet, quietly } from './quiet'

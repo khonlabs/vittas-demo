@@ -1,4 +1,4 @@
-import type { BreakdownMeasure } from '@vitthas/contracts'
+import type { BreakdownMeasure } from '@vittas/contracts'
 import { cn } from 'cn'
 import { MEASURES } from '~/lib/measures'
 

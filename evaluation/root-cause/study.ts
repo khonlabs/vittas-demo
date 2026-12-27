@@ -8,7 +8,7 @@ import { mkdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { parseArgs } from 'node:util'
-import { connectPostgres, createProject } from '@vitthas/postgres'
+import { connectPostgres, createProject } from '@vittas/postgres'
 import { isSameProblem } from '../detection/score'
 import { INCIDENTS } from '../incidents/incidents'
 import { createRepository, SERVICES } from '../incidents/repository'
@@ -22,7 +22,7 @@ const { positionals, values } = parseArgs({
   options: {
     web: { type: 'string', default: 'http://localhost:3000' },
     ingest: { type: 'string', default: 'http://localhost:4318' },
-    database: { type: 'string', default: 'postgres://vitthas:vitthas@localhost:5432/vitthas' },
+    database: { type: 'string', default: 'postgres://vittas:vittas@localhost:5432/vittas' },
   },
 })
 const participant = Number(positionals[0])
@@ -37,7 +37,7 @@ const clock = (time: number, timeZone?: string) =>
   new Date(time).toLocaleTimeString('en-GB', { timeStyle: 'short', timeZone })
 const solutionOf = (incident: string) => INCIDENTS.find(({ id }) => id === incident)!
 const postgres = connectPostgres(values.database)
-const directory = join(tmpdir(), 'vitthas-study', `P${participant}`)
+const directory = join(tmpdir(), 'vittas-study', `P${participant}`)
 
 type Prepared = Assignment & { recording: Recording; materials: string }
 
@@ -56,7 +56,7 @@ async function untilDetected(projectId: string, incident: string) {
   )
 }
 
-/** Both tools come with the code and its git history, because real developers always have them. Only logs or Vitthas differ. */
+/** Both tools come with the code and its git history, because real developers always have them. Only logs or Vittas differ. */
 async function prepare(assignment: Assignment, name: string, organizationId: string): Promise<Prepared> {
   const recording = await loadRecording(assignment.incident, Date.now())
   const { startedAt, deploys } = recording.played
@@ -87,7 +87,7 @@ const SERVICE_CHOICES = [
 
 async function run({ incident, tool, symptom, materials, recording }: Prepared, title: string) {
   const { deploys, startedAt, endedAt } = recording.played
-  console.log(`\n${title}, with ${tool === 'log' ? 'logs' : 'Vitthas'}`)
+  console.log(`\n${title}, with ${tool === 'log' ? 'logs' : 'Vittas'}`)
   await ask('Press Enter to start the clock ')
   console.log(`\n  Symptom: ${symptom}`)
   console.log(`  Data: ${materials}`)
@@ -130,15 +130,15 @@ if (!organization) throw new Error(`Open ${values.web}, create the first account
 await rm(directory, { recursive: true, force: true })
 console.log('Preparing the data, up to two minutes')
 const label = `P${participant}`
-const [practiceLog, practiceVitthas, ...tasks] = await Promise.all([
+const [practiceLog, practiceVittas, ...tasks] = await Promise.all([
   prepare({ ...PRACTICE, tool: 'log' }, `${label} practice log`, organization.id),
-  prepare({ ...PRACTICE, tool: 'vitthas' }, `${label} practice`, organization.id),
+  prepare({ ...PRACTICE, tool: 'vittas' }, `${label} practice`, organization.id),
   ...assignmentsOf(participant).map((task, i) => prepare(task, `${label} task ${i + 1}`, organization.id)),
 ])
 
 console.log(`\nTeach the tools with this incident first, without the clock: ${PRACTICE.symptom}`)
 console.log(`  log: ${practiceLog!.materials}`)
-console.log(`  Vitthas: ${practiceVitthas!.materials}\n`)
+console.log(`  Vittas: ${practiceVittas!.materials}\n`)
 const startedAt = new Date().toISOString()
 const backendYears = await askNumber('Years of backend work', 0, 50)
 const usedTracing = await askYesNo('Have you used a tracing tool such as Sentry, Datadog or Jaeger?')
@@ -154,7 +154,7 @@ await saveSession({
   answers,
   preferred: await choose('Which would you use for a real problem?', [
     { label: 'log', value: 'log' as const },
-    { label: 'Vitthas', value: 'vitthas' as const },
+    { label: 'Vittas', value: 'vittas' as const },
   ]),
   comment: (await ask('Any comments: ')) ?? '',
 })

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { Evidence } from '@vitthas/contracts'
+import type { Evidence } from '@vittas/contracts'
 import { factsOf } from './facts'
 
 const exceptionWith = (message: string): Evidence => ({

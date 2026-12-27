@@ -1,19 +1,19 @@
 # Export and import
 
-Everything in an installation as one file. It is for people who stop using Vitthas for a while and may delete it, and for moving to another machine. The person who installed Vitthas does both at **Server settings > Export and import**. On a new installation, the first page has a link to import before there is any account.
+Everything in an installation as one file. It is for people who stop using Vittas for a while and may delete it, and for moving to another machine. The person who installed Vittas does both at **Server settings > Export and import**. On a new installation, the first page has a link to import before there is any account.
 
 ## The file
 
-`vitthas-2026-12-27.tar.age` is a tar file, encrypted with a password in the format of [age](https://age-encryption.org). It opens without Vitthas:
+`vittas-2026-12-27.tar.age` is a tar file, encrypted with a password in the format of [age](https://age-encryption.org). It opens without Vittas:
 
 ```sh
-age -d vitthas-2026-12-27.tar.age | tar x
+age -d vittas-2026-12-27.tar.age | tar x
 zstd -d postgres/project/00001.jsonl.zst -c
 ```
 
 | Entry | Has |
 | --- | --- |
-| `manifest.json` | When it was made, by which migrations, the `VITTHAS_SECRET` that encrypted its settings, and what is inside. Always first, so the page can show it from the first 512 KB |
+| `manifest.json` | When it was made, by which migrations, the `VITTAS_SECRET` that encrypted its settings, and what is inside. Always first, so the page can show it from the first 512 KB |
 | `postgres/<table>/00001.jsonl.zst` | Rows as JSON lines, as PostgreSQL writes them |
 | `clickhouse/<project ID>/<table>/00001.jsonl.zst` | Telemetry of one project, in parts of 16 MB before compression |
 
@@ -39,13 +39,13 @@ flowchart LR
   Adapt --> Here[The real databases]
 ```
 
-1. `createScratch` makes `vitthas_import` in PostgreSQL and in ClickHouse, on the same servers
+1. `createScratch` makes `vittas_import` in PostgreSQL and in ClickHouse, on the same servers
 2. The rows go into tables that are exactly like the ones they came from
 3. The newer migrations run, the same ones that update an installation
 4. `adapt.ts` changes what depends on the installation, see below
 5. `moveIn` attaches the telemetry and writes the rows of PostgreSQL in one transaction
 
-If anything fails, `vitthas_import` is deleted and the installation is as it was. After a crash, `web` deletes it when it starts.
+If anything fails, `vittas_import` is deleted and the installation is as it was. After a crash, `web` deletes it when it starts.
 
 Rules that keep this working:
 

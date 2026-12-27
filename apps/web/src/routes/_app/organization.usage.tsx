@@ -20,6 +20,6 @@ export const Route = createFileRoute('/_app/organization/usage')({
       ...(canEdit ? [queryClient.prefetchQuery(queries.usageLimit(organization))] : []),
     )
   },
-  head: () => ({ meta: [{ title: 'Usage | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Usage | Vittas' }] }),
   component: OrganizationUsagePage,
 })

@@ -4,7 +4,7 @@ Status: accepted (2026-12-26)
 
 ## Context
 
-Vitthas compares requests before and after a deploy, so it needs a version that changes with every deploy. The SDK already takes the commit from hosts that tell the app about it, and from a git checkout. Other hosts, such as Dokploy, tell the app nothing, and an image usually has no `.git`. The version was then the one in `package.json`, which few teams raise, so their deploys never showed up.
+Vittas compares requests before and after a deploy, so it needs a version that changes with every deploy. The SDK already takes the commit from hosts that tell the app about it, and from a git checkout. Other hosts, such as Dokploy, tell the app nothing, and an image usually has no `.git`. The version was then the one in `package.json`, which few teams raise, so their deploys never showed up.
 
 Other products ask for setup: a plugin in the bundler, a command in the build, or a variable that changes with every deploy. Small teams without DevOps forget it, and nothing tells them.
 

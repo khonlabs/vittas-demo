@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { AlertInputSchema } from '@vitthas/contracts'
+import { AlertInputSchema } from '@vittas/contracts'
 import { ALERT_TEMPLATES, unusedTemplates } from './templates'
 
 const namesFor = (...rules: Parameters<typeof unusedTemplates>[0]) =>

@@ -2,14 +2,14 @@ import { expect, test } from 'bun:test'
 import onBun from './corpus.bun.json'
 import onNode from './corpus.node.json'
 import { scoreGrouping } from './score'
-import { vitthas } from './strategies'
+import { vittas } from './strategies'
 
 /** Slightly below the measured results, so a change that makes grouping worse shows up at once */
 test.each([
   ['Node.js', onNode],
   ['Bun', onBun],
 ])('groups real errors from %s correctly and hardly ever merges different issues', (_runtime, corpus) => {
-  const { precision, recall } = scoreGrouping(corpus, vitthas)
+  const { precision, recall } = scoreGrouping(corpus, vittas)
   expect(precision).toBeGreaterThan(0.96)
   expect(recall).toBeGreaterThan(0.9)
 })

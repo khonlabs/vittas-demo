@@ -13,6 +13,6 @@ export const Route = createFileRoute('/_app/alerts')({
     }
     await Promise.all([queryClient.ensureQueryData(queries.alerts(deps.project)), prefetchDestinations()])
   },
-  head: () => ({ meta: [{ title: 'Alerts | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Alerts | Vittas' }] }),
   component: AlertsPage,
 })

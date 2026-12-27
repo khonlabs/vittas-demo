@@ -49,7 +49,7 @@ func crashFiles(app *resource.Resource) string {
 	name, _ := app.Set().Value("service.name")
 	hash := fnv.New64a()
 	hash.Write([]byte(executable + "\x00" + name.AsString()))
-	return filepath.Join(os.TempDir(), fmt.Sprintf("vitthas-%x", hash.Sum64()))
+	return filepath.Join(os.TempDir(), fmt.Sprintf("vittas-%x", hash.Sum64()))
 }
 
 func sendCrashes(own string, send sdktrace.SpanProcessor) {

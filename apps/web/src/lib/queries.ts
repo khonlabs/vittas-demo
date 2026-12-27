@@ -7,8 +7,8 @@ import {
   type RequestFilter,
   RequestFilterSchema,
   type SamplingPolicy,
-} from '@vitthas/contracts'
-import { refreshMs } from '@vitthas/core/time-range'
+} from '@vittas/contracts'
+import { refreshMs } from '@vittas/core/time-range'
 import {
   type LogsSearch,
   LogsSearchSchema,

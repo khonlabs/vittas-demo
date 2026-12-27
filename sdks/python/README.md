@@ -1,20 +1,20 @@
-# Vitthas for Python
+# Vittas for Python
 
-Sends every step of a [FastAPI](https://fastapi.tiangolo.com) or [Django](https://www.djangoproject.com) app to Vitthas: middleware, permissions, checking the input, views, services, database queries and outgoing requests. Also sends its logs and metrics. Needs Python 3.11 or later.
+Sends every step of a [FastAPI](https://fastapi.tiangolo.com) or [Django](https://www.djangoproject.com) app to Vittas: middleware, permissions, checking the input, views, services, database queries and outgoing requests. Also sends its logs and metrics. Needs Python 3.11 or later.
 
 The SDK reads the address and API key from the variables of the Connect page, or from the `.env` in the folder where your app runs. When something is missing, it says so once in your terminal, and your app runs as usual.
 
 ## Install
 
-Your Vitthas server has the package. The Connect page fills in the right address.
+Your Vittas server has the package. The Connect page fills in the right address.
 
 ```sh
-uv add http://localhost:4318/sdk/python/vitthas-0.8.0-py3-none-any.whl
-pip install http://localhost:4318/sdk/python/vitthas-0.8.0-py3-none-any.whl
-poetry add http://localhost:4318/sdk/python/vitthas-0.8.0-py3-none-any.whl
+uv add http://localhost:4318/sdk/python/vittas-0.9.0-py3-none-any.whl
+pip install http://localhost:4318/sdk/python/vittas-0.9.0-py3-none-any.whl
+poetry add http://localhost:4318/sdk/python/vittas-0.9.0-py3-none-any.whl
 ```
 
-In a `requirements.txt`, write `vitthas @ ` before the address.
+In a `requirements.txt`, write `vittas @ ` before the address.
 
 ## FastAPI
 
@@ -22,9 +22,9 @@ For FastAPI 0.115 and later. Wrap your app where you make it:
 
 ```python
 from fastapi import FastAPI
-from vitthas.fastapi import vitthas
+from vittas.fastapi import vittas
 
-app = vitthas(FastAPI())
+app = vittas(FastAPI())
 ```
 
 You get the same app back. It works with uvicorn, gunicorn, hypercorn and granian, with several workers, and with apps that you mount in it.
@@ -35,7 +35,7 @@ For Django 5.2 and later, with WSGI and with ASGI. Add one line to your settings
 
 ```python
 INSTALLED_APPS = [
-    "vitthas.django",
+    "vittas.django",
     # Your apps
 ]
 ```
@@ -47,7 +47,7 @@ Django REST Framework, Django Ninja, Channels and the tasks of Django 6 are meas
 Python has no container that makes your services, so mark the ones that you want to see:
 
 ```python
-from vitthas import trace
+from vittas import trace
 
 
 @trace
@@ -67,7 +67,7 @@ What FastAPI gets from `Depends()` shows up without it.
 
 ## Settings
 
-The variables of the Connect page are enough. Everything can also be set in code, with `vitthas(FastAPI(), service="shop")` or `VITTHAS = {"service": "shop"}` in the settings of Django:
+The variables of the Connect page are enough. Everything can also be set in code, with `vittas(FastAPI(), service="shop")` or `VITTAS = {"service": "shop"}` in the settings of Django:
 
 | Option | In place of | What it does |
 | --- | --- | --- |
@@ -95,17 +95,17 @@ A name such as `require_user` or `TenantPermission` says that it is a guard, and
 A Celery worker of a Django project needs nothing. Any other worker starts the SDK itself, before it makes its app:
 
 ```python
-import vitthas
+import vittas
 from celery import Celery
 
-vitthas.start(service="shop-worker")
+vittas.start(service="shop-worker")
 celery = Celery("shop")
 ```
 
 Anything else that runs on its own, such as a schedule, a management command or a queue that the SDK does not know, is a job:
 
 ```python
-from vitthas import headers, job
+from vittas import headers, job
 
 
 @job("nightly report")
@@ -126,10 +126,10 @@ With Strawberry and Graphene, every operation is its own route, such as `QUERY F
 
 ## Errors
 
-An exception is sent once, at the step that raised it, with its root cause. Behind a 4xx it is no failure. When you catch one and answer by yourself, tell Vitthas:
+An exception is sent once, at the step that raised it, with its root cause. Behind a 4xx it is no failure. When you catch one and answer by yourself, tell Vittas:
 
 ```python
-from vitthas import record_error
+from vittas import record_error
 
 except PaymentError as error:
     record_error(error)
@@ -142,14 +142,14 @@ An exception that ends your app is sent, with the last logs and steps, and so is
 
 ## Logs
 
-What your app writes with `logging`, loguru or structlog shows up in Vitthas, at the step of the request that wrote it. Your terminal and your files look the same as before. Lines that your settings leave out are not sent either. `print` is no log.
+What your app writes with `logging`, loguru or structlog shows up in Vittas, at the step of the request that wrote it. Your terminal and your files look the same as before. Lines that your settings leave out are not sent either. `print` is no log.
 
 ## Metrics
 
 The memory, processor use, threads, garbage collection and event loop of your app are sent every 30 seconds, and how busy the connections of each database pool are. Add your own numbers to them:
 
 ```python
-from vitthas import counter, gauge, histogram
+from vittas import counter, gauge, histogram
 
 orders_created = counter("orders.created", unit="{order}")
 email_duration = histogram("email.duration", unit="ms")
@@ -163,7 +163,7 @@ What you send with a number, such as `plan`, splits it into one line for each va
 
 ## The version of your app
 
-Vitthas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself: the version is the commit that Coolify, Railway, Render or Heroku deployed, or the one that is checked out. Without a commit it is an ID made from your `.py` files and your lockfile, such as `build a1b2c3d`.
+Vittas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself: the version is the commit that Coolify, Railway, Render or Heroku deployed, or the one that is checked out. Without a commit it is an ID made from your `.py` files and your lockfile, such as `build a1b2c3d`.
 
 This works in a container or with `APP_ENV=production`, so what you change on your own machine is not a deploy. There, the version is the one in `pyproject.toml`. To name a version yourself, set `OTEL_RESOURCE_ATTRIBUTES=service.version=...` with every deploy.
 
@@ -177,7 +177,7 @@ This works in a container or with `APP_ENV=production`, so what you change on yo
 
 ## With your own OpenTelemetry
 
-An app that already sets up OpenTelemetry keeps its setup. The SDK then only adds its steps to it, and your setup has to send to Vitthas and keep every trace. Set yours up before Vitthas. Remove it to let this SDK do all of it, which shows more.
+An app that already sets up OpenTelemetry keeps its setup. The SDK then only adds its steps to it, and your setup has to send to Vittas and keep every trace. Set yours up before Vittas. Remove it to let this SDK do all of it, which shows more.
 
 ## Servers
 

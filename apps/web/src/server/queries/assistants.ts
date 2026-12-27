@@ -1,7 +1,7 @@
 import { verifyOAuthQueryParams } from '@better-auth/oauth-provider'
-import type { Assistant, AssistantAnswerInput, AssistantIdentity, AssistantRequest } from '@vitthas/contracts'
-import { isLoopback } from '@vitthas/core/link'
-import { type Database, schema } from '@vitthas/postgres'
+import type { Assistant, AssistantAnswerInput, AssistantIdentity, AssistantRequest } from '@vittas/contracts'
+import { isLoopback } from '@vittas/core/link'
+import { type Database, schema } from '@vittas/postgres'
 import { and, eq } from 'drizzle-orm'
 import type { Context } from '../context'
 import { AssistantRequestExpiredError, NotFoundError } from '../errors'
@@ -11,7 +11,7 @@ const { assistantOrganization, oauthAccessToken, oauthConsent, oauthRefreshToken
 
 type Client = { clientId: string; clientDiscoveryId: string | null; name: string | null }
 
-/** An assistant is confirmed when its id is the address of a document on its own website, which Vitthas has read. */
+/** An assistant is confirmed when its id is the address of a document on its own website, which Vittas has read. */
 function identityOf({ clientId, clientDiscoveryId, name }: Client): AssistantIdentity {
   const website = clientDiscoveryId ? new URL(clientId).hostname : null
   return { name: name ?? website ?? 'An app without a name', website }

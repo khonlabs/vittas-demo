@@ -9,9 +9,9 @@ import {
   type StepOptions,
   traceJob,
   traceService,
-  type VitthasOptions,
-} from '@vitthas/sdk'
-import { NATIVE } from '@vitthas/semantics'
+  type VittasOptions,
+} from '@vittas/sdk'
+import { NATIVE } from '@vittas/semantics'
 import type { AnyElysia } from 'elysia'
 import { type App, instrument, type Route, type Tracer } from './app'
 import { traceCron, traceSocket } from './background'
@@ -21,7 +21,7 @@ import { currentRequest, RequestTrace } from './request'
 import { findRoute } from './routes'
 import { isIterating, traceStream } from './stream'
 
-export { counter, flush, gauge, histogram, traceJob, traceService, type VitthasOptions }
+export { counter, flush, gauge, histogram, traceJob, traceService, type VittasOptions }
 
 /** A stream is not turned into bytes at once but part by part, in a step of its own */
 const isWhole = (value: unknown) => !isIterating(value)
@@ -32,13 +32,13 @@ function handlerNative({ method, hooks }: Route) {
 }
 
 /**
- * Sends every step of an Elysia app to Vitthas, with its logs and metrics. Put it on the first line, because it sees only the routes that follow.
+ * Sends every step of an Elysia app to Vittas, with its logs and metrics. Put it on the first line, because it sees only the routes that follow.
  *
  * ```ts
- * new Elysia().use(vitthas()).get('/', () => 'ok').listen(3000)
+ * new Elysia().use(vittas()).get('/', () => 'ok').listen(3000)
  * ```
  */
-export function vitthas(options?: VitthasOptions) {
+export function vittas(options?: VittasOptions) {
   start('elysia', options)
   return <Elysia extends AnyElysia>(elysia: Elysia): Elysia => {
     // Without a key nothing is sent, so the app is left as it was
@@ -84,4 +84,4 @@ export function vitthas(options?: VitthasOptions) {
 }
 
 /** For processes without a web server, such as queue workers. Use it with `traceJob`. */
-export const startVitthas = (options?: VitthasOptions) => start('elysia', options)
+export const startVittas = (options?: VittasOptions) => start('elysia', options)

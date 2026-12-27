@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { Destinations, ManagedDestination } from '@vitthas/contracts'
+import type { Destinations, ManagedDestination } from '@vittas/contracts'
 import { DestinationDialog } from '~/components/destination-dialog'
 import { EmailMissing } from '~/components/email-missing'
 import { Choice } from '~/components/form'

@@ -1,4 +1,4 @@
-"""What Vitthas gets from the libraries that send requests to other services."""
+"""What Vittas gets from the libraries that send requests to other services."""
 
 import asyncio
 import threading
@@ -14,7 +14,7 @@ import requests
 import urllib3
 from collector import Collector, Span
 
-from vitthas import flush, job, start
+from vittas import flush, job, start
 
 
 class Stock:
@@ -212,7 +212,7 @@ def test_a_service_that_does_not_answer_says_which_one(measure: Measure, library
     assert step.failed
     assert step.message == "Connection refused: 127.0.0.1:1"
     (error,) = step.errors
-    assert "vitthas" not in error["exception.stacktrace"]
+    assert "vittas" not in error["exception.stacktrace"]
     assert "secret" not in str(trace)
 
 

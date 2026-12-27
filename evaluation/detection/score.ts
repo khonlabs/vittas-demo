@@ -1,4 +1,4 @@
-import type { IssueKind } from '@vitthas/contracts'
+import type { IssueKind } from '@vittas/contracts'
 import type { Expected } from '../incidents/incidents'
 
 /** An issue the system had reported by the end of the run. */

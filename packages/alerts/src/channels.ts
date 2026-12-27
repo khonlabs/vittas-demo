@@ -1,4 +1,4 @@
-import type { AlertNotice, EmailSettings, UsageNotice } from '@vitthas/contracts'
+import type { AlertNotice, EmailSettings, UsageNotice } from '@vittas/contracts'
 import { sendEmail } from './email/send'
 import { type AlertMessage, composeMessage, everyoneNote, toHtml, toText, toWebhook } from './message'
 import { DeliveryError, post } from './post'
@@ -22,7 +22,7 @@ const CHATS: Record<string, (text: string) => unknown> = {
 async function sendWebhook(url: string, id: string, body: unknown) {
   const response = await post('destination', {
     url,
-    headers: { 'content-type': 'application/json', 'user-agent': 'Vitthas', 'webhook-id': id },
+    headers: { 'content-type': 'application/json', 'user-agent': 'Vittas', 'webhook-id': id },
     body: JSON.stringify(body),
   })
   await response.body?.cancel()
@@ -54,7 +54,7 @@ export async function sendNotice(
   }
   if (!email)
     throw new DeliveryError(
-      "This system can't send email yet. The person who installed Vitthas has to set up email in the settings first.",
+      "This system can't send email yet. The person who installed Vittas has to set up email in the settings first.",
     )
   const { target, everyoneIn } = recipient
   const about = notice.event === 'usage' ? notice.organization : notice.project

@@ -9,15 +9,15 @@ import {
   SurroundingStep,
   type Timed,
   traceCall,
-} from '@vitthas/sdk'
-import { FW, NATIVE } from '@vitthas/semantics'
+} from '@vittas/sdk'
+import { FW, NATIVE } from '@vittas/semantics'
 import { describe, VALIDATOR } from './describe'
 import type { Context, Handler, Match, Next, Result, Route } from './hono'
 import { traceInput } from './input'
 import { statusOf } from './status'
 import { isWhole, noteWhole } from './whole'
 
-const REQUEST = createContextKey('vitthas.hono.request')
+const REQUEST = createContextKey('vittas.hono.request')
 
 export const currentRequest = () => context.active().getValue(REQUEST) as RequestTrace | undefined
 

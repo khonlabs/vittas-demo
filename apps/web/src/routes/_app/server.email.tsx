@@ -4,6 +4,6 @@ import { queries } from '~/lib/queries'
 
 export const Route = createFileRoute('/_app/server/email')({
   loader: ({ context }) => context.queryClient.ensureQueryData(queries.emailSettings()),
-  head: () => ({ meta: [{ title: 'Email settings | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Email settings | Vittas' }] }),
   component: EmailSettingsPage,
 })

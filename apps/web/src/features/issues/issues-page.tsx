@@ -6,7 +6,7 @@ import {
   IssueKindSchema,
   type IssueStatus,
   IssueStatusSchema,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { IssueGroups } from '~/components/issue-list'
 import { PageHeader } from '~/components/page'
 import { SearchInput } from '~/components/search-input'
@@ -27,7 +27,7 @@ const pageRoute = getRouteApi('/_app/issues/')
 const EMPTY: Record<IssueStatus, { title: string; note?: string }> = {
   open: {
     title: 'No open issues',
-    note: 'Vitthas checks every minute. New errors, slower requests and repeated queries show up here.',
+    note: 'Vittas checks every minute. New errors, slower requests and repeated queries show up here.',
   },
   resolved: { title: 'No resolved issues yet' },
   ignored: { title: 'No ignored issues' },
@@ -41,7 +41,7 @@ const matches = ({ kind, q = '' }: IssuesSearch) => {
     `${issue.title} ${issue.service} ${JSON.stringify(issue.evidence)}`.toLowerCase().includes(text)
 }
 
-/** Everything Vitthas found on its own, the newest cause first. */
+/** Everything Vittas found on its own, the newest cause first. */
 export function IssuesPage() {
   const { project, service } = useScope()
   const search = pageRoute.useSearch()

@@ -25,14 +25,14 @@ const session = (participant: number, answers: Answer[]): Session => ({
   backendYears: 2,
   usedTracing: false,
   answers,
-  preferred: 'vitthas',
+  preferred: 'vittas',
   comment: '',
 })
 
 test('compares each participant with themselves as a ratio', () => {
   const { timeRatio, participants } = analyze([
-    session(1, [answer('log', 2), answer('log', 8), answer('vitthas', 2), answer('vitthas', 2)]),
-    session(2, [answer('log', 12), answer('vitthas', 6)]),
+    session(1, [answer('log', 2), answer('log', 8), answer('vittas', 2), answer('vittas', 2)]),
+    session(2, [answer('log', 12), answer('vittas', 6)]),
   ])
   expect(participants[0]!.typicalMs.log / MINUTE).toBeCloseTo(4)
   expect(timeRatio.mean).toBeCloseTo(0.5)
@@ -40,9 +40,9 @@ test('compares each participant with themselves as a ratio', () => {
 
 test('a quick wrong answer counts as the full time limit', () => {
   const { tools } = analyze([
-    session(1, [answer('log', 5), answer('vitthas', 1, { causeCorrect: false })]),
-    session(2, [answer('log', 5), answer('vitthas', 1, { deployCorrect: false })]),
+    session(1, [answer('log', 5), answer('vittas', 1, { causeCorrect: false })]),
+    session(2, [answer('log', 5), answer('vittas', 1, { deployCorrect: false })]),
   ])
-  expect(tools.vitthas).toMatchObject({ correct: 0, medianMs: TIME_LIMIT_MS })
+  expect(tools.vittas).toMatchObject({ correct: 0, medianMs: TIME_LIMIT_MS })
   expect(tools.log).toMatchObject({ correct: 2, medianMs: 5 * MINUTE })
 })

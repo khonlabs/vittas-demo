@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { AlertNotice } from '@vitthas/contracts'
+import type { AlertNotice } from '@vittas/contracts'
 import { composeMessage, everyoneNote, toHtml, toText } from './message'
 
 const AT = Date.UTC(2026, 11, 25, 7, 2)
@@ -30,13 +30,13 @@ const text = (overrides?: Partial<AlertNotice>, publicUrl?: string) =>
   toText(composeMessage(notice(overrides), publicUrl))
 
 test('the first message gives the value, the time with its zone, the deploy before it, and a link to the right page', () => {
-  expect(text({}, 'https://vitthas.example.com')).toBe(
+  expect(text({}, 'https://vittas.example.com')).toBe(
     [
       'Slow products: Response time above 300 ms',
       'Talad Shop, GET /products',
       'Response time above 300 ms over 15 minutes, since 25 Dec 07:02 UTC. Highest 512 ms.',
       'catalog-api 2.4.0 was deployed before that, at 06:57.',
-      'https://vitthas.example.com/routes/a1b2?project=talad-shop&measure=p95',
+      'https://vittas.example.com/routes/a1b2?project=talad-shop&measure=p95',
     ].join('\n'),
   )
 })
@@ -82,12 +82,12 @@ test('error text cannot inject HTML into the email', () => {
 })
 
 test('an email to everyone ends with why this person gets it and where to turn it off', () => {
-  const note = everyoneNote('Shop & Co', 'https://vitthas.example.com')
+  const note = everyoneNote('Shop & Co', 'https://vittas.example.com')
   const message = composeMessage(notice(), undefined)
   expect(toText(message, note).split('\n').slice(-3)).toEqual([
     '',
     'This goes to everyone in Shop & Co. You can turn these emails off in your account.',
-    'https://vitthas.example.com/account',
+    'https://vittas.example.com/account',
   ])
   expect(toHtml(message, note)).toContain('everyone in Shop &amp; Co.')
 })
@@ -98,13 +98,13 @@ test('an address that is down is named in the first line, with the reason and a 
     incident: { start: AT, end: null, peak: 1 },
     address: { url: 'https://shop.example.com/health', reason: 'HTTP 503' },
   }
-  expect(text(down, 'https://vitthas.example.com')).toBe(
+  expect(text(down, 'https://vittas.example.com')).toBe(
     [
       'Site: shop.example.com/health is down',
       'Talad Shop',
       'HTTP 503, since 25 Dec 07:02 UTC.',
       'catalog-api 2.4.0 was deployed before that, at 06:57.',
-      'https://vitthas.example.com/uptime?project=talad-shop',
+      'https://vittas.example.com/uptime?project=talad-shop',
     ].join('\n'),
   )
   const incident = { start: AT, end: AT + 23 * MIN, peak: 1 }

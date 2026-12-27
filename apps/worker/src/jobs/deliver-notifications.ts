@@ -5,9 +5,9 @@ import {
   SEND_TIMEOUT_MS,
   type Sender,
   sendNotice,
-} from '@vitthas/alerts'
-import { EmailSetting } from '@vitthas/contracts'
-import { type Database, schema } from '@vitthas/postgres'
+} from '@vittas/alerts'
+import { EmailSetting } from '@vittas/contracts'
+import { type Database, schema } from '@vittas/postgres'
 import { and, asc, eq, exists, inArray, lte, not, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { Job, JobContext } from '../job'

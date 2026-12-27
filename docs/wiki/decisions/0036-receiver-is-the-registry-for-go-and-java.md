@@ -15,11 +15,11 @@ The SDKs for npm come from the receiver itself, as a file behind a URL. Go and J
 
 ## Consequences
 
-- An app can be connected right after `docker compose up -d`, without internet access for the receiver, and always gets an SDK that fits its Vitthas.
+- An app can be connected right after `docker compose up -d`, without internet access for the receiver, and always gets an SDK that fits its Vittas.
 - Go has to be told about the receiver with `GOPROXY`, and to skip the public checksum database for this one module with `GONOSUMDB`. The receiver comes first and is followed by `|`, so everything else still comes from the public proxy when the receiver does not have it or is not there.
-- Maven refuses a repository without HTTPS, except on `localhost`. An app that is built in a container next to Vitthas needs a few lines in `settings.xml`. The Connect page shows them only then. Gradle needs one word.
+- Maven refuses a repository without HTTPS, except on `localhost`. An app that is built in a container next to Vittas needs a few lines in `settings.xml`. The Connect page shows them only then. Gradle needs one word.
 - A CI that builds an app has to reach the receiver, as with npm.
-- A developer of Vitthas without Java can still build everything else. The receiver then has no SDK for Java, and the build says so.
+- A developer of Vittas without Java can still build everything else. The receiver then has no SDK for Java, and the build says so.
 - Each version adds about 0.6 MB to the repository and the image.
 
 ## Alternatives not chosen

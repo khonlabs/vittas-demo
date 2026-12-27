@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import type { LogFilter } from '@vitthas/contracts'
-import { windowOf } from '@vitthas/core'
+import type { LogFilter } from '@vittas/contracts'
+import { windowOf } from '@vittas/core'
 import {
   createTestDatabases,
   exceptionIn,
@@ -8,7 +8,7 @@ import {
   requestSpan,
   storeLogs,
   storeTrace,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { logPageOf, logVolumeOf, selectLogs, traceLogsOf, withErrors } from './logs'
 
 const PROJECT = crypto.randomUUID()

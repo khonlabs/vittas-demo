@@ -1,4 +1,4 @@
-import { DEFAULT_RETENTION, type Retention, type TelemetryImport } from '@vitthas/contracts'
+import { DEFAULT_RETENTION, type Retention, type TelemetryImport } from '@vittas/contracts'
 import type { Database } from './client'
 import { retention, telemetryImport } from './schema'
 

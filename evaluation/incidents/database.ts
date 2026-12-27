@@ -2,7 +2,7 @@ import { type AddressInfo, connect, createServer } from 'node:net'
 import { Transform } from 'node:stream'
 import { $ } from 'bun'
 
-const CONTAINER = 'vitthas-evaluation-shop'
+const CONTAINER = 'vittas-evaluation-shop'
 /** Roughly what a database on another machine adds, so an N+1 costs what it costs in production. */
 const NETWORK_MS = 1
 

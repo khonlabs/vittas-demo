@@ -1,20 +1,14 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import { DEFAULT_RETENTION } from '@vitthas/contracts'
-import { DAY_MS } from '@vitthas/core'
-import { schema } from '@vitthas/postgres'
-import { createLogger } from '@vitthas/runtime'
-import {
-  createTestDatabases,
-  createTestProject,
-  requestSpan,
-  storeTrace,
-  TEST_SECRET,
-} from '@vitthas/testing'
+import { DEFAULT_RETENTION } from '@vittas/contracts'
+import { DAY_MS } from '@vittas/core'
+import { schema } from '@vittas/postgres'
+import { createLogger } from '@vittas/runtime'
+import { createTestDatabases, createTestProject, requestSpan, storeTrace, TEST_SECRET } from '@vittas/testing'
 import { type App, createApp } from './app'
 import { createAuth } from './auth'
 
-/* The person who installed Vitthas looks at the disk and chooses how long data is kept. */
+/* The person who installed Vittas looks at the disk and chooses how long data is kept. */
 
 const GB = 1_000_000_000
 
@@ -73,7 +67,7 @@ test('saves new settings, and refuses numbers that go before their requests', as
   expect((await storage().get()).data!.retention).toEqual(input)
 })
 
-test('only the person who installed Vitthas can see or change it', async () => {
+test('only the person who installed Vittas can see or change it', async () => {
   await db.postgres.update(schema.user).set({ isOperator: false })
   expect((await storage().get()).status).toBe(403)
   expect((await storage().put(DEFAULT_RETENTION)).status).toBe(403)

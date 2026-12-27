@@ -1,5 +1,5 @@
 {
-  "name": "@vitthas/migrate",
+  "name": "@vittas/migrate",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -8,9 +8,9 @@
     "build": "bun build src/main.ts --target bun --sourcemap=linked --outdir dist"
   },
   "dependencies": {
-    "@vitthas/clickhouse": "workspace:*",
-    "@vitthas/postgres": "workspace:*",
-    "@vitthas/runtime": "workspace:*"
+    "@vittas/clickhouse": "workspace:*",
+    "@vittas/postgres": "workspace:*",
+    "@vittas/runtime": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "catalog:"

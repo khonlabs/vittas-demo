@@ -1,5 +1,5 @@
-import { type ClickHouse, toLogRows, toMetricRows, toRows } from '@vitthas/clickhouse'
-import { assembleTrace, type Log, type MetricPoint, type RawException, type Span } from '@vitthas/core'
+import { type ClickHouse, toLogRows, toMetricRows, toRows } from '@vittas/clickhouse'
+import { assembleTrace, type Log, type MetricPoint, type RawException, type Span } from '@vittas/core'
 
 const hex = (length: number) => crypto.randomUUID().replaceAll('-', '').slice(0, length)
 

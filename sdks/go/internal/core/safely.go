@@ -7,9 +7,9 @@ import (
 	"sync"
 )
 
-// Warn tells the developer about something that they have to act on. It is about Vitthas, not about the app.
+// Warn tells the developer about something that they have to act on. It is about Vittas, not about the app.
 func Warn(format string, values ...any) {
-	fmt.Fprintf(os.Stderr, "[vitthas] "+format+"\n", values...)
+	fmt.Fprintf(os.Stderr, "[vittas] "+format+"\n", values...)
 }
 
 var warnOnce sync.Once

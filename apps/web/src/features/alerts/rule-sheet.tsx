@@ -1,5 +1,5 @@
 import { Dialog } from '@base-ui/react/dialog'
-import type { AlertRule } from '@vitthas/contracts'
+import type { AlertRule } from '@vittas/contracts'
 import { type ReactElement, useRef, useState } from 'react'
 import {
   Sheet,

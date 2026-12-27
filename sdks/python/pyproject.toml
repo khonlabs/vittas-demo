@@ -1,7 +1,7 @@
 [project]
-name = "vitthas"
-version = "0.8.0"
-description = "Sends every step of a FastAPI or Django app to Vitthas"
+name = "vittas"
+version = "0.9.0"
+description = "Sends every step of a FastAPI or Django app to Vittas"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.11"
@@ -80,7 +80,7 @@ ignore = ["PLW0603"]
 
 [tool.mypy]
 strict = true
-packages = ["vitthas"]
+packages = ["vittas"]
 warn_unused_ignores = false
 
 [[tool.mypy.overrides]]
@@ -90,7 +90,7 @@ ignore_missing_imports = true
 follow_imports = "skip"
 
 [[tool.mypy.overrides]]
-module = ["vitthas.django.*", "vitthas._django.*"]
+module = ["vittas.django.*", "vittas._django.*"]
 disallow_subclassing_any = false
 
 [tool.pytest.ini_options]

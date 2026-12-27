@@ -2,20 +2,20 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests\Unit;
+namespace Vittas\Laravel\Tests\Unit;
 
 use InvalidArgumentException;
 use PHPUnit\Framework\TestCase;
-use Vitthas\Laravel\Internal\Core\Layer;
-use Vitthas\Laravel\Internal\Send\Settings;
-use Vitthas\Laravel\Internal\Send\Signal;
+use Vittas\Laravel\Internal\Core\Layer;
+use Vittas\Laravel\Internal\Send\Settings;
+use Vittas\Laravel\Internal\Send\Signal;
 
 final class SettingsTest extends TestCase
 {
     public function test_the_key_is_read_from_the_headers_of_opentelemetry(): void
     {
-        self::assertSame('vt_a=b', (new Settings(['headers' => 'x-other=1, X-Vitthas-Key=vt_a%3Db']))->apiKey());
-        self::assertSame('own', (new Settings(['headers' => 'x-vitthas-key=vt', 'api_key' => 'own']))->apiKey());
+        self::assertSame('vt_a=b', (new Settings(['headers' => 'x-other=1, X-Vittas-Key=vt_a%3Db']))->apiKey());
+        self::assertSame('own', (new Settings(['headers' => 'x-vittas-key=vt', 'api_key' => 'own']))->apiKey());
         self::assertSame('', (new Settings([]))->apiKey());
     }
 

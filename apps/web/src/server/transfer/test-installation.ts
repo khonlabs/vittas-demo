@@ -1,7 +1,7 @@
 import { treaty } from '@elysia/eden'
-import { AiSetting, BYTES_PER_GB, EmailSetting, type Evidence, type ImportStatus } from '@vitthas/contracts'
-import { createSettings, saveRetention, schema } from '@vitthas/postgres'
-import { createLogger, createSealer } from '@vitthas/runtime'
+import { AiSetting, BYTES_PER_GB, EmailSetting, type Evidence, type ImportStatus } from '@vittas/contracts'
+import { createSettings, saveRetention, schema } from '@vittas/postgres'
+import { createLogger, createSealer } from '@vittas/runtime'
 import {
   createTestDatabases,
   exceptionIn,
@@ -11,7 +11,7 @@ import {
   storeLogs,
   storeMetrics,
   storeTraces,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { sql } from 'drizzle-orm'
 import type { PgTable } from 'drizzle-orm/pg-core'
 import { createApp } from '../app'

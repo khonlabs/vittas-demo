@@ -11,6 +11,6 @@ export const Route = createFileRoute('/_app/settings/project')({
       queryClient.ensureQueryData(queries.healthCheckSettings(project)),
       queryClient.ensureQueryData(queries.shares(project)),
     ]),
-  head: () => ({ meta: [{ title: 'Project settings | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Project settings | Vittas' }] }),
   component: ProjectSettingsPage,
 })

@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { isAtLeast, type Organization, type Project } from '@vitthas/contracts'
+import { isAtLeast, type Organization, type Project } from '@vittas/contracts'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'

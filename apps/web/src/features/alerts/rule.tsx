@@ -1,5 +1,5 @@
-import type { AlertRule } from '@vitthas/contracts'
-import { describeCondition, formatAlertValue } from '@vitthas/core/alert'
+import type { AlertRule } from '@vittas/contracts'
+import { describeCondition, formatAlertValue } from '@vittas/core/alert'
 import { cn } from 'cn'
 import { useRef, useState } from 'react'
 import { RouteName, ToneBadge } from '~/components/badges'

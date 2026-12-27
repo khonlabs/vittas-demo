@@ -1,6 +1,6 @@
 import { createIsomorphicFn } from '@tanstack/react-start'
 import { getCookie, getRequest } from '@tanstack/react-start/server'
-import { type Clock, clockIn } from '@vitthas/core/format'
+import { type Clock, clockIn } from '@vittas/core/format'
 
 const COOKIE = 'time-zone'
 

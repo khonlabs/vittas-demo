@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { BreakdownMeasure, RouteStats } from '@vitthas/contracts'
+import type { BreakdownMeasure, RouteStats } from '@vittas/contracts'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import { RouteName, ServiceTag } from '~/components/badges'

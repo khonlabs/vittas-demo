@@ -1,4 +1,4 @@
-import type { Breakdown } from '@vitthas/contracts'
+import type { Breakdown } from '@vittas/contracts'
 import { ChartFrame } from '~/components/charts/chart-frame'
 import { LineChart } from '~/components/charts/line-chart'
 import { DIMENSIONS } from '~/lib/dimensions'

@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel;
+namespace Vittas\Laravel;
 
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Send\Sdk;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Send\Sdk;
 
-/** Measures something whose size matters. Vitthas shows its percentiles. */
+/** Measures something whose size matters. Vittas shows its percentiles. */
 final class Histogram
 {
     /** @internal */

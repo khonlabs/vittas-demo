@@ -1,7 +1,7 @@
-import { type ClickHouse, instant, quantile, rawAs } from '@vitthas/clickhouse'
-import type { Span, TraceDetail } from '@vitthas/contracts'
-import { type Database, listDeployments } from '@vitthas/postgres'
-import { isLayer } from '@vitthas/semantics'
+import { type ClickHouse, instant, quantile, rawAs } from '@vittas/clickhouse'
+import type { Span, TraceDetail } from '@vittas/contracts'
+import { type Database, listDeployments } from '@vittas/postgres'
+import { isLayer } from '@vittas/semantics'
 import { SUMMARY, toSummary } from './requests'
 
 /** The route's median comes from this long before the request, so quiet routes still have something to compare with. */

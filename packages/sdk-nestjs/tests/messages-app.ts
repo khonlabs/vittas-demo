@@ -16,7 +16,7 @@ import {
 } from '@nestjs/microservices'
 import { WsAdapter } from '@nestjs/platform-ws'
 import { MessageBody, SubscribeMessage, WebSocketGateway, WsException } from '@nestjs/websockets'
-import { VitthasModule } from '@vitthas/nestjs'
+import { VittasModule } from '@vittas/nestjs'
 import { firstValueFrom } from 'rxjs'
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -145,7 +145,7 @@ class ChatGateway {
 
 @Module({
   imports: [
-    VitthasModule.forRoot(),
+    VittasModule.forRoot(),
     EventEmitterModule.forRoot(),
     ClientsModule.register([{ name: 'STOCK', transport: Transport.TCP, options: stock }]),
     GraphQLModule.forRoot<ApolloDriverConfig>({ driver: ApolloDriver, autoSchemaFile: true }),

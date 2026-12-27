@@ -1,4 +1,4 @@
-import type { ErrorDetail, ErrorGroup } from '@vitthas/contracts'
+import type { ErrorDetail, ErrorGroup } from '@vittas/contracts'
 import { useStatusChange } from '~/hooks/use-status-change'
 import { api } from '~/lib/api'
 

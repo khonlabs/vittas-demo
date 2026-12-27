@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests\Unit;
+namespace Vittas\Laravel\Tests\Unit;
 
 use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use RuntimeException;
 use TypeError;
-use Vitthas\Laravel\Internal\Clean\Address;
-use Vitthas\Laravel\Internal\Clean\Message;
-use Vitthas\Laravel\Internal\Clean\Secrets;
-use Vitthas\Laravel\Internal\Core\Code;
+use Vittas\Laravel\Internal\Clean\Address;
+use Vittas\Laravel\Internal\Clean\Message;
+use Vittas\Laravel\Internal\Clean\Secrets;
+use Vittas\Laravel\Internal\Core\Code;
 
 final class MessageTest extends TestCase
 {

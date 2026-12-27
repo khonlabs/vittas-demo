@@ -5,15 +5,15 @@ import { z } from 'zod'
  * For real use, docker-compose.yml sets everything.
  */
 const EnvSchema = z.object({
-  DATABASE_URL: z.url().default('postgres://vitthas:vitthas@localhost:5432/vitthas'),
+  DATABASE_URL: z.url().default('postgres://vittas:vittas@localhost:5432/vittas'),
   CLICKHOUSE_URL: z.url().default('http://localhost:8123'),
-  CLICKHOUSE_USER: z.string().default('vitthas'),
-  CLICKHOUSE_PASSWORD: z.string().default('vitthas'),
-  CLICKHOUSE_DB: z.string().default('vitthas'),
+  CLICKHOUSE_USER: z.string().default('vittas'),
+  CLICKHOUSE_PASSWORD: z.string().default('vittas'),
+  CLICKHOUSE_DB: z.string().default('vittas'),
   /** The address users open. Required behind HTTPS and used for links in alert messages. */
   PUBLIC_URL: z.url().optional(),
   /** Can be set by hand. Otherwise `migrate` generates one in SECRET_FILE. */
-  VITTHAS_SECRET: z.string().min(32).optional(),
+  VITTAS_SECRET: z.string().min(32).optional(),
   SECRET_FILE: z.string().default('/data/secret'),
 })
 export type Env = z.infer<typeof EnvSchema>

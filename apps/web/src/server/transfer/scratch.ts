@@ -2,11 +2,11 @@ import { existsSync } from 'node:fs'
 import { cp, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { connectClickHouse, turnOffViews } from '@vitthas/clickhouse'
-import { migrateClickHouse } from '@vitthas/clickhouse/migrate'
-import type { ExportManifest } from '@vitthas/contracts'
-import { connectPostgres } from '@vitthas/postgres'
-import { migratePostgres } from '@vitthas/postgres/migrate'
+import { connectClickHouse, turnOffViews } from '@vittas/clickhouse'
+import { migrateClickHouse } from '@vittas/clickhouse/migrate'
+import type { ExportManifest } from '@vittas/contracts'
+import { connectPostgres } from '@vittas/postgres'
+import { migratePostgres } from '@vittas/postgres/migrate'
 import { sql } from 'drizzle-orm'
 import type { Context } from '../context'
 import { NewerExportError } from '../errors'
@@ -62,7 +62,7 @@ export async function createScratch(context: Context, migrations: Migrations) {
   const clickhouse = connectClickHouse(addresses.clickhouse)
   const folders = findMigrations()
 
-  const older = await mkdtemp(join(tmpdir(), 'vitthas-import-'))
+  const older = await mkdtemp(join(tmpdir(), 'vittas-import-'))
   try {
     for (const store of ['postgres', 'clickhouse'] as const)
       for (const migration of migrations[store])

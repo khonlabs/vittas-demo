@@ -24,6 +24,6 @@ export const Route = createFileRoute('/_app/requests')({
         : []),
     )
   },
-  head: () => ({ meta: [{ title: 'Requests | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Requests | Vittas' }] }),
   component: TrafficPage,
 })

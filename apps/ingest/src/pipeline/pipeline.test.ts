@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
-import type { ClickHouse, TelemetryRows } from '@vitthas/clickhouse'
-import type { SamplingPolicy } from '@vitthas/contracts'
-import type { Log, MetricPoint, Span } from '@vitthas/core'
-import { createLogger } from '@vitthas/runtime'
+import type { ClickHouse, TelemetryRows } from '@vittas/clickhouse'
+import type { SamplingPolicy } from '@vittas/contracts'
+import type { Log, MetricPoint, Span } from '@vittas/core'
+import { createLogger } from '@vittas/runtime'
 import { startPipeline } from './pipeline'
 
 const idOf = (n: number) => n.toString(16).padStart(16, '0')

@@ -1,5 +1,5 @@
-import { sendEmail } from '@vitthas/alerts'
-import { EmailSetting, type EmailSettings, EmailSettingsSchema } from '@vitthas/contracts'
+import { sendEmail } from '@vittas/alerts'
+import { EmailSetting, type EmailSettings, EmailSettingsSchema } from '@vittas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
@@ -78,13 +78,13 @@ export const emailSettings = (context: Context) => {
       return status(204)
     })
     .post('/test', { operator: true, body: EmailSettingsSchema }, async ({ user, body, status }) => {
-      const text = 'If you received this message, Vitthas can now send alerts by email.'
+      const text = 'If you received this message, Vittas can now send alerts by email.'
       await confirmDelivery(
         context,
         sendEmail(await complete(body), {
           to: user.email,
           id: crypto.randomUUID(),
-          subject: 'Test email from Vitthas',
+          subject: 'Test email from Vittas',
           text,
           html: `<p>${text}</p>`,
         }),

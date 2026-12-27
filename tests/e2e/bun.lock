@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "@vitthas/e2e",
+      "name": "@vittas/e2e",
       "devDependencies": {
         "@types/bun": "^1.5.0",
         "playwright": "1.63.0",

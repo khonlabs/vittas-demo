@@ -13,7 +13,7 @@ import {
   startStep,
   traceCall,
   wrapFunction,
-} from '@vitthas/sdk'
+} from '@vittas/sdk'
 import { traceResolver } from './graphql'
 import { messageKind, METADATA } from './metadata'
 import { nameOf, nameOfPattern } from './names'

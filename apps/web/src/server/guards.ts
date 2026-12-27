@@ -1,4 +1,4 @@
-import { type CurrentUser, isAtLeast, type OrganizationRole } from '@vitthas/contracts'
+import { type CurrentUser, isAtLeast, type OrganizationRole } from '@vittas/contracts'
 import { Elysia } from 'elysia'
 import type { Context } from './context'
 import { AdminOnlyError, NotFoundError, OperatorOnlyError, OwnerOnlyError } from './errors'
@@ -32,7 +32,7 @@ export const guards = ({ auth, postgres }: Context) =>
         return user ? { user } : status(401, problemOfSignIn)
       },
     },
-    /** Must be the person who installed Vitthas. For settings that all organizations share. */
+    /** Must be the person who installed Vittas. For settings that all organizations share. */
     operator: {
       async derive({ request, status }) {
         const user = await currentUser({ auth }, request.headers)
@@ -41,7 +41,7 @@ export const guards = ({ auth, postgres }: Context) =>
         return { user }
       },
     },
-    /** Must be the person who installed Vitthas. While nobody has an account yet, that is whoever opens it. */
+    /** Must be the person who installed Vittas. While nobody has an account yet, that is whoever opens it. */
     installer: {
       async derive({ request, status }) {
         if (!(await isSetUp(postgres))) return

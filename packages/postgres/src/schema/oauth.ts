@@ -18,7 +18,7 @@ import { organizationMember } from './organization'
 
 type Json = Record<string, unknown>
 
-/** Keys that sign access tokens. The private half is encrypted with VITTHAS_SECRET. */
+/** Keys that sign access tokens. The private half is encrypted with VITTAS_SECRET. */
 export const jwks = snakeCase.table('jwks', {
   id: id(),
   publicKey: text().notNull(),
@@ -79,7 +79,7 @@ const clientId = () =>
     .notNull()
     .references(() => oauthClient.clientId, { onDelete: 'cascade' })
 
-/** What a token can be used for. Vitthas has one, its MCP address. */
+/** What a token can be used for. Vittas has one, its MCP address. */
 export const oauthResource = snakeCase.table('oauth_resource', {
   id: id(),
   identifier: text().notNull().unique(),

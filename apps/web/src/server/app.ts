@@ -42,7 +42,7 @@ export const createApp = (context: Context) =>
     })
     .use(
       openapi({
-        documentation: { info: { title: 'Vitthas API', version: '1' } },
+        documentation: { info: { title: 'Vittas API', version: '1' } },
         mapJsonSchema: { zod: z.toJSONSchema },
       }),
     )

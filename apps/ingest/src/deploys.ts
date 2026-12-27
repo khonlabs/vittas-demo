@@ -1,5 +1,5 @@
-import type { ReportDeployInput } from '@vitthas/contracts'
-import { type Database, schema } from '@vitthas/postgres'
+import type { ReportDeployInput } from '@vittas/contracts'
+import { type Database, schema } from '@vittas/postgres'
 
 const { deployment } = schema
 

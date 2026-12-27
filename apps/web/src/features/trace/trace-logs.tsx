@@ -1,4 +1,4 @@
-import type { TraceLogs as Logs, TraceSummary } from '@vitthas/contracts'
+import type { TraceLogs as Logs, TraceSummary } from '@vittas/contracts'
 import { LogList } from '~/components/log-list'
 import { Section } from '~/components/page'
 import { Button } from '~/components/ui/button'

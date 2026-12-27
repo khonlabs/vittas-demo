@@ -11,7 +11,7 @@ import (
 
 // StepKey finds what work in a context belongs to: a step, or a request that moves on from one step to the next.
 // It is text because a `*gin.Context` and a `fiber.Ctx` are contexts too, and only text finds what was put in them.
-const StepKey = "vitthas.step"
+const StepKey = "vittas.step"
 
 // OpenTelemetry does not export the key of the current span, so ask which one it reads
 var spanKey = func() any {

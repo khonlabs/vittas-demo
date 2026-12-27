@@ -1,4 +1,4 @@
-import type { Span } from '@vitthas/contracts'
+import type { Span } from '@vittas/contracts'
 
 /** More than this costs an assistant a lot to read and rarely says more. */
 const MAX_STEPS = 150

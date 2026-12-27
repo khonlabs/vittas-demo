@@ -88,7 +88,7 @@ type BackgroundJob struct {
 
 const (
 	// When a message was sent, in milliseconds since 1970
-	sentAtHeader = "vitthas-sent-at"
+	sentAtHeader = "vittas-sent-at"
 	// A trace with a longer gap in the middle says little about either end, so the job gets a trace of its own
 	maxWait = time.Minute
 )

@@ -1,4 +1,4 @@
-import type { StackFrame } from '@vitthas/contracts'
+import type { StackFrame } from '@vittas/contracts'
 
 /** Go takes two lines for a call: the function with its package, then the file. */
 const FRAME =

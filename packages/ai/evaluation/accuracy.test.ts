@@ -3,7 +3,7 @@ import { recordings } from './corpus'
 import { answeredIn, caughtBy, CHECKS, fabricate } from './score'
 
 const recorded = recordings()
-const vitthas = CHECKS['**Vitthas**']!
+const vittas = CHECKS['**Vittas**']!
 
 /** Slightly below the measured results, so a change that weakens the check shows up at once */
 test.each([
@@ -16,7 +16,7 @@ test.each([
 ])('a real answer changed to have %s is dropped', (kind, minimum) => {
   const cases = fabricate(recorded, kind)
   expect(cases.length).toBeGreaterThan(0)
-  expect(caughtBy(vitthas, cases) / cases.length).toBeGreaterThanOrEqual(minimum)
+  expect(caughtBy(vittas, cases) / cases.length).toBeGreaterThanOrEqual(minimum)
 })
 
 test.each(recorded.map((recording) => [recording.model, recording] as const))(

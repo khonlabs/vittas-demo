@@ -1,5 +1,5 @@
-import { DeployDetailSchema, InsightSchema, ScopeQuerySchema } from '@vitthas/contracts'
-import { windowOf } from '@vitthas/core'
+import { DeployDetailSchema, InsightSchema, ScopeQuerySchema } from '@vittas/contracts'
+import { windowOf } from '@vittas/core'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'

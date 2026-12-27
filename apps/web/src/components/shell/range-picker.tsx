@@ -1,5 +1,5 @@
-import { type QuickRange, QuickRangeSchema, type Range } from '@vitthas/contracts'
-import { isLive, windowOf } from '@vitthas/core/time-range'
+import { type QuickRange, QuickRangeSchema, type Range } from '@vittas/contracts'
+import { isLive, windowOf } from '@vittas/core/time-range'
 import { useState } from 'react'
 import { z } from 'zod'
 import { useAppForm, validateOnSubmit } from '~/components/form'

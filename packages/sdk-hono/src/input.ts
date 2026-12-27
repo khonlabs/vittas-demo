@@ -6,7 +6,7 @@ import {
   startStep,
   traceCall,
   wrapFunction,
-} from '@vitthas/sdk'
+} from '@vittas/sdk'
 import type { Context } from './hono'
 
 const BODY_READERS = ['json', 'text', 'arrayBuffer', 'bytes', 'blob', 'formData']

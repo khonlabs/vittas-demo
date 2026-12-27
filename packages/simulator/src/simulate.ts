@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { API_KEY_HEADER } from '@vitthas/semantics'
+import { API_KEY_HEADER } from '@vittas/semantics'
 import { createGenerator, type SimTrace } from './generate'
 import { createMeter } from './meter'
 import { toOtlpLogs, toOtlpMetrics, toOtlpTraces } from './otlp'

@@ -13,15 +13,8 @@ import { GuardsConsumer } from '@nestjs/core/guards/guards-consumer.js'
 import { ContextUtils } from '@nestjs/core/helpers/context-utils.js'
 import { InterceptorsConsumer } from '@nestjs/core/interceptors/interceptors-consumer.js'
 import { PipesConsumer } from '@nestjs/core/pipes/pipes-consumer.js'
-import {
-  type AnyFunction,
-  NOTABLE_MS,
-  replaceMethods,
-  startStep,
-  traceCall,
-  wrapFunction,
-} from '@vitthas/sdk'
-import { NATIVE } from '@vitthas/semantics'
+import { type AnyFunction, NOTABLE_MS, replaceMethods, startStep, traceCall, wrapFunction } from '@vittas/sdk'
+import { NATIVE } from '@vittas/semantics'
 import { traceConsumerMiddleware } from './middleware'
 import { nameOf } from './names'
 import { endWithReply, endWithResult, endWithStream } from './observable'

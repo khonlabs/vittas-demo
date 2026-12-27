@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Logs;
+namespace Vittas\Laravel\Internal\Logs;
 
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\QueryException;
@@ -10,14 +10,14 @@ use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Log\Logger;
 use Stringable;
 use Throwable;
-use Vitthas\Laravel\Internal\Clean\Message;
-use Vitthas\Laravel\Internal\Clean\Secrets;
-use Vitthas\Laravel\Internal\Core\Clock;
-use Vitthas\Laravel\Internal\Core\Entry;
-use Vitthas\Laravel\Internal\Core\Failure;
-use Vitthas\Laravel\Internal\Core\Otlp;
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Send\Outbox;
+use Vittas\Laravel\Internal\Clean\Message;
+use Vittas\Laravel\Internal\Clean\Secrets;
+use Vittas\Laravel\Internal\Core\Clock;
+use Vittas\Laravel\Internal\Core\Entry;
+use Vittas\Laravel\Internal\Core\Failure;
+use Vittas\Laravel\Internal\Core\Otlp;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Send\Outbox;
 
 /** What the app writes to its log, without the secrets in it. */
 final class LogLines
@@ -41,7 +41,7 @@ final class LogLines
     private const DEPTH = 20;
 
     /** What is between that code and this one. */
-    private const BETWEEN = ['Illuminate\\', 'Vitthas\\', 'Psr\\'];
+    private const BETWEEN = ['Illuminate\\', 'Vittas\\', 'Psr\\'];
 
     public static function watch(Application $app, Outbox $outbox): void
     {

@@ -14,7 +14,7 @@ import testkit.Span;
 @Execution(ExecutionMode.CONCURRENT)
 class ProcessTest {
 
-  private static final String KEY = "--OTEL_EXPORTER_OTLP_HEADERS=x-vitthas-key=vtk_test";
+  private static final String KEY = "--OTEL_EXPORTER_OTLP_HEADERS=x-vittas-key=vtk_test";
 
   private static String to(String address) {
     return "--OTEL_EXPORTER_OTLP_ENDPOINT=" + address;
@@ -33,7 +33,7 @@ class ProcessTest {
       assertThat(startup.attributes()).containsEntry("fw.uncaught", "true");
       assertThat(startup.message()).isEqualTo("There is no drawer");
       assertThat(startup.exceptions()).hasSize(1);
-      assertThat(kiosk.output()).contains("Application run failed").doesNotContain("[vitthas]");
+      assertThat(kiosk.output()).contains("Application run failed").doesNotContain("[vittas]");
       Collector.SHARED.log(line -> line.text().equals("Application run failed"));
     }
   }
@@ -70,7 +70,7 @@ class ProcessTest {
       Answer answer = kiosk.client().get("/");
       assertThat(answer.trace().outline())
           .isEqualTo("request GET /\n  handler KioskController.hello");
-      assertThat(kiosk.output()).doesNotContain("[vitthas]");
+      assertThat(kiosk.output()).doesNotContain("[vittas]");
     }
   }
 
@@ -102,7 +102,7 @@ class ProcessTest {
   void runsUnmeasuredWithoutAKeyAndSaysSoOnce() {
     try (Program kiosk = new Program(KioskApp.class, here())) {
       assertThat(kiosk.client().get("/").body()).isEqualTo("hello");
-      assertThat(kiosk.count("[vitthas] No API key is set, so nothing is sent.")).isEqualTo(1);
+      assertThat(kiosk.count("[vittas] No API key is set, so nothing is sent.")).isEqualTo(1);
     }
   }
 
@@ -121,7 +121,7 @@ class ProcessTest {
       kiosk.waitFor(Pattern.compile("Cannot send data to http://localhost:1"));
       kiosk.client().get("/");
       assertThat(kiosk.stop()).isEqualTo(143);
-      assertThat(kiosk.count("[vitthas]")).isEqualTo(1);
+      assertThat(kiosk.count("[vittas]")).isEqualTo(1);
       assertThat(kiosk.output()).doesNotContain("Failed to export");
     }
   }

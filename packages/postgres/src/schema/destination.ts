@@ -1,4 +1,4 @@
-import { DestinationKindSchema } from '@vitthas/contracts'
+import { DestinationKindSchema } from '@vittas/contracts'
 import { sql } from 'drizzle-orm'
 import { index, pgEnum, snakeCase, text, uniqueIndex, uuid } from 'drizzle-orm/pg-core'
 import { user } from './account'

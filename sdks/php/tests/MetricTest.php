@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests;
+namespace Vittas\Laravel\Tests;
 
-use Vitthas\Laravel\Tests\Support\App;
-use Vitthas\Laravel\Tests\Support\Receiver;
-use Vitthas\Laravel\Tests\Support\Span;
+use Vittas\Laravel\Tests\Support\App;
+use Vittas\Laravel\Tests\Support\Receiver;
+use Vittas\Laravel\Tests\Support\Span;
 
 final class MetricTest extends AppTestCase
 {
@@ -68,7 +68,7 @@ final class MetricTest extends AppTestCase
         self::assertCount(1, $receiver->requests('metrics'));
         self::assertGreaterThan(5_000_000, $receiver->metrics()['process.memory.usage']['gauge']['dataPoints'][0]['asDouble']);
 
-        $file = "{$app->storage}/framework/cache/vitthas-process.json";
+        $file = "{$app->storage}/framework/cache/vittas-process.json";
         $state = json_decode((string) file_get_contents($file), true);
         $state['at'] -= 31;
         file_put_contents($file, json_encode($state));

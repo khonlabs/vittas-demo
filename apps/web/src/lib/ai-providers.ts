@@ -1,4 +1,4 @@
-import type { AiProvider } from '@vitthas/contracts'
+import type { AiProvider } from '@vittas/contracts'
 
 type Provider = {
   label: string

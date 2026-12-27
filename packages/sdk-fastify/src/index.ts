@@ -12,8 +12,8 @@ import {
   traceJob,
   traceQueue,
   traceService,
-  type VitthasOptions,
-} from '@vitthas/sdk'
+  type VittasOptions,
+} from '@vittas/sdk'
 import {
   type Done,
   type Instance,
@@ -41,13 +41,13 @@ export {
   traceJob,
   traceQueue,
   traceService,
-  type VitthasOptions,
+  type VittasOptions,
 }
 
 /** These run before the hooks of the app, so they see where one kind of work ends and the next begins */
 function addOwnHooks(app: Instance) {
   const observe = (name: string, look: (request: Request, reply: Reply, value: unknown) => void) =>
-    app.addHook(name, function vitthas(request: Request, reply: Reply, ...rest: [unknown, Done] | [Done]) {
+    app.addHook(name, function vittas(request: Request, reply: Reply, ...rest: [unknown, Done] | [Done]) {
       safely(() => look(request, reply, rest[0]))
       ;(rest.at(-1) as Done)()
     })
@@ -111,14 +111,14 @@ function traceAdded(name: string, hook: AnyFunction, prefix: string): AnyFunctio
 type FastifyApp = { [Method in Exclude<keyof Instance, 'prefix'>]: AnyFunction }
 
 /**
- * Sends every step of a Fastify app to Vitthas, with its logs and metrics.
+ * Sends every step of a Fastify app to Vittas, with its logs and metrics.
  * Call it right after `fastify()`, because Fastify does not show what was added before.
  *
  * ```ts
- * const app = vitthas(fastify())
+ * const app = vittas(fastify())
  * ```
  */
-export function vitthas<A extends FastifyApp>(app: A, options?: VitthasOptions): A {
+export function vittas<A extends FastifyApp>(app: A, options?: VittasOptions): A {
   start('fastify', options)
   // An app that sends no traces is left as it was
   if (getRuntime()) safely(() => traceApp(app as unknown as Instance))
@@ -126,4 +126,4 @@ export function vitthas<A extends FastifyApp>(app: A, options?: VitthasOptions):
 }
 
 /** For processes without a web server, such as queue workers. Use it with `traceJob`. */
-export const startVitthas = (options?: VitthasOptions) => start('fastify', options)
+export const startVittas = (options?: VittasOptions) => start('fastify', options)

@@ -1,5 +1,5 @@
-import type { Destination, DestinationInput, Destinations } from '@vitthas/contracts'
-import { type Database, schema } from '@vitthas/postgres'
+import type { Destination, DestinationInput, Destinations } from '@vittas/contracts'
+import { type Database, schema } from '@vittas/postgres'
 import { and, eq, inArray } from 'drizzle-orm'
 import { DestinationGoneError, DestinationNeededError, NotFoundError } from '../errors'
 import type { Transaction } from './accounts'

@@ -22,6 +22,6 @@ export const Route = createFileRoute('/_app/routes/$routeId')({
     )
     return { title: `${route.method} ${route.path}` }
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.title ?? 'Route'} | Vitthas` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.title ?? 'Route'} | Vittas` }] }),
   component: RoutePage,
 })

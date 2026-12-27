@@ -1,4 +1,4 @@
-import { FW, isLayer, type Layer } from '@vitthas/semantics'
+import { FW, isLayer, type Layer } from '@vittas/semantics'
 import type { SpanKind } from './span'
 
 type Attributes = Record<string, string>

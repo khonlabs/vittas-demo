@@ -1,7 +1,7 @@
-import { type ClickHouse, count, instant, rawAs } from '@vitthas/clickhouse'
-import type { Log, LogError, LogFilter, LogsPage, LogVolume, TraceLogs } from '@vitthas/contracts'
-import type { TimeBuckets, Window } from '@vitthas/core'
-import { LOG_LEVELS, type LogLevel } from '@vitthas/semantics'
+import { type ClickHouse, count, instant, rawAs } from '@vittas/clickhouse'
+import type { Log, LogError, LogFilter, LogsPage, LogVolume, TraceLogs } from '@vittas/contracts'
+import type { TimeBuckets, Window } from '@vittas/core'
+import { LOG_LEVELS, type LogLevel } from '@vittas/semantics'
 import { TRACE_ID } from './requests'
 import { slotOf } from './window'
 

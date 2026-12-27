@@ -1,6 +1,6 @@
 import { useRouter } from '@tanstack/react-router'
-import { isLive, pause } from '@vitthas/core/time-range'
-import { frameworkLabel } from '@vitthas/semantics'
+import { isLive, pause } from '@vittas/core/time-range'
+import { frameworkLabel } from '@vittas/semantics'
 import { cn } from 'cn'
 import { Button } from '~/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'

@@ -6,7 +6,7 @@ import {
   type StepOptions,
   traceMiddleware,
   wrapFunction,
-} from '@vitthas/sdk'
+} from '@vittas/sdk'
 import { describeFallback, describeHandler, describeHook } from './describe'
 import { type Done, type HookName, HOOKS, type Reply, type Request, type RouteOptions } from './fastify'
 import { stateOf } from './request'

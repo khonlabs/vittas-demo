@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Work;
+namespace Vittas\Laravel\Internal\Work;
 
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
@@ -11,8 +11,8 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Console\ClosureCommand;
 use ReflectionProperty;
 use Symfony\Component\Console\Command\Command;
-use Vitthas\Laravel\Internal\Core\Code;
-use Vitthas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Code;
+use Vittas\Laravel\Internal\Core\Safely;
 
 /**
  * The Artisan commands that the app has itself, whether a schedule or a person starts them.

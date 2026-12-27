@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { Deploy } from '@vitthas/contracts'
+import type { Deploy } from '@vittas/contracts'
 import { cn } from 'cn'
 import { DeployIcon } from '~/icons'
 import { dateTime } from '~/lib/format'

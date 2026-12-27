@@ -1,13 +1,13 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test'
-import { type AlertWebhook, EmailSetting } from '@vitthas/contracts'
-import { schema } from '@vitthas/postgres'
+import { type AlertWebhook, EmailSetting } from '@vittas/contracts'
+import { schema } from '@vittas/postgres'
 import {
   createTestDatabases,
   createTestProject,
   exceptionIn,
   requestSpan,
   storeTraces,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { and, eq, ne } from 'drizzle-orm'
 import type { JobContext } from '../job'
 import { testContext } from '../test-context'
@@ -50,7 +50,7 @@ const titles = () => received.map(({ body }) => body.text.split('\n')[0])
 
 beforeAll(async () => {
   db = await createTestDatabases()
-  context = testContext(db, { publicUrl: 'https://vitthas.example.com' })
+  context = testContext(db, { publicUrl: 'https://vittas.example.com' })
 })
 beforeEach(async () => {
   project = (await createTestProject(db.postgres, 'Shop')).project
@@ -156,7 +156,7 @@ test('going over the limit alerts once and recovering alerts once more, however 
     rule: { metric: 'p95', route: null },
     incident: { start: START + 10 * MINUTE, end: null },
     deploys: [{ service: 'shop', version: '1.1.0' }],
-    url: `https://vitthas.example.com/requests?project=${project.slug}&measure=p95`,
+    url: `https://vittas.example.com/requests?project=${project.slug}&measure=p95`,
   })
 
   await traffic(14, 45, 50)
@@ -402,7 +402,7 @@ test('an alert for everyone reaches each member who wants it, and one full mailb
   const toAnn = mails.find(({ to }) => to.startsWith('ann'))!
   expect(toAnn.subject).toBe('[Shop] Slow checkout: Response time above 300 ms')
   expect(toAnn.text).toEndWith(
-    'This goes to everyone in Test. You can turn these emails off in your account.\nhttps://vitthas.example.com/account',
+    'This goes to everyone in Test. You can turn these emails off in your account.\nhttps://vittas.example.com/account',
   )
   // Each person gets a message of their own, and trying again doesn't change its id
   const [first, second] = mails.filter(({ to }) => to.startsWith('full'))

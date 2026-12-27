@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import type { BreakdownMeasure, Dimension } from '@vitthas/contracts'
+import type { BreakdownMeasure, Dimension } from '@vittas/contracts'
 import { PageHeader } from '~/components/page'
 import { PageSkeleton, Stale } from '~/components/states'
 import { queries } from '~/lib/queries'

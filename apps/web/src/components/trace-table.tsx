@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import type { TraceSummary } from '@vitthas/contracts'
+import type { TraceSummary } from '@vittas/contracts'
 import { RouteName, StatusCode, statusLabel } from '~/components/badges'
 import { createAppColumnHelper, DataTable, type sortingInUrl, useAppTable } from '~/components/data-table'
 import { LayerBar, MostTime } from '~/components/layers'

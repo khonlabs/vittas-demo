@@ -1,6 +1,6 @@
 import { useStore } from '@tanstack/react-form'
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { type EmailProvider, type EmailSettings, EmailSettingsSchema } from '@vitthas/contracts'
+import { type EmailProvider, type EmailSettings, EmailSettingsSchema } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
 import { useAppForm } from '~/components/form'

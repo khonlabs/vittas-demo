@@ -12,8 +12,8 @@ The three frameworks for Node.js share `packages/sdk` with NestJS, so a differen
 
 | | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
-| Adding it | A module | `vitthas(app)` | A call, or another way to make the app | `vitthas(FastAPI())`, or a line in `INSTALLED_APPS` | A dependency, no code | A package, no code |
-| `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes | Yes, as properties | Yes, as `config/vitthas.php` |
+| Adding it | A module | `vittas(app)` | A call, or another way to make the app | `vittas(FastAPI())`, or a line in `INSTALLED_APPS` | A dependency, no code | A package, no code |
+| `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes | Yes, as properties | Yes, as `config/vittas.php` |
 | Without a key: one warning, and the app runs unmeasured | Yes | Yes | Yes | Yes | Yes | Yes |
 | Adds only its steps to an app with its own OpenTelemetry | Yes | Yes | Yes | Yes | Yes, also with the agent and Micrometer Tracing | No |
 | Version from the commit, or from the code | Yes | Yes | Yes | Yes | Yes | Yes |
@@ -78,7 +78,7 @@ The three frameworks for Node.js share `packages/sdk` with NestJS, so a differen
 These are the same in all of them, and tests prove each one with the real frameworks.
 
 - Batches every second, compressed, with a limit on memory. The app never waits for them. PHP forgets everything after a request, so there it is one batch for each request, after the answer. One warning when the receiver stops answering, and one when it works again
-- What is still waiting is sent when the app stops. Go leaves signals to the app, so it needs `defer vitthas.Flush()`
+- What is still waiting is sent when the app stops. Go leaves signals to the app, so it needs `defer vittas.Flush()`
 - Only attributes on a list are sent. Bodies, headers, query strings, values in SQL and Redis keys never are
 - Every app answers the same with and without the SDK, also for errors, streams, `HEAD` and unknown routes
 - Steps go at most 100 deep, and those that take under 1 ms and say nothing are left out
@@ -93,11 +93,11 @@ These are the same in all of them, and tests prove each one with the real framew
 
 **Go**
 
-- Services need `vitthas.Trace`, because Go can't wrap a method while the app runs. The alternatives were to rewrite the code during the build, which changes how every app is built, or to read the memory of the process from outside, which needs rights that a container doesn't have
-- An error that nobody catches is sent by the next start, because Go runs nothing after such a panic. What the app panics with inside `vitthas.Go` and `vitthas.RunJob` is sent right away
+- Services need `vittas.Trace`, because Go can't wrap a method while the app runs. The alternatives were to rewrite the code during the build, which changes how every app is built, or to read the memory of the process from outside, which needs rights that a container doesn't have
+- An error that nobody catches is sent by the next start, because Go runs nothing after such a panic. What the app panics with inside `vittas.Go` and `vittas.RunJob` is sent right away
 - An error has no stack of its own. It starts where the error was returned
 - Echo 4 and Fiber 2 are not supported. Their types are different ones, so each would be one more adapter to keep, for a version that gets no new features. Echo 4 gets no more updates after 2026
-- gRPC is a server of its own next to the web framework. `vitthas.RunJob` in an interceptor measures it
+- gRPC is a server of its own next to the web framework. `vittas.RunJob` in an interceptor measures it
 
 **Python**
 
@@ -117,7 +117,7 @@ These are the same in all of them, and tests prove each one with the real framew
 
 **PHP**
 
-- Services need the PHP extension `opentelemetry`, or `Vitthas::trace` around the work. PHP can't wrap a method while the app runs. A class that stands in for the service would break `final` classes and calls of a class to itself
+- Services need the PHP extension `opentelemetry`, or `Vittas::trace` around the work. PHP can't wrap a method while the app runs. A class that stands in for the service would break `final` classes and calls of a class to itself
 - An app with its own OpenTelemetry sends with that alone. The SDK writes OTLP itself, because starting OpenTelemetry for every request takes several times as long as everything else it does. See [ADR 0041](decisions/0041-php-sdk-sends-by-itself.md)
 - Handlers of exceptions are functions in a private list of Laravel, and nothing tells when one runs. The exception, its step and the answer are there
 - Messages of a WebSocket go to Reverb, a server of its own next to the app

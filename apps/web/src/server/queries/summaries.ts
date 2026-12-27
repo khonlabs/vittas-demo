@@ -1,5 +1,5 @@
-import type { ProjectSummary, Range } from '@vitthas/contracts'
-import { windowOf } from '@vitthas/core'
+import type { ProjectSummary, Range } from '@vittas/contracts'
+import { windowOf } from '@vittas/core'
 import type { Context } from '../context'
 import { openErrorCounts } from './errors'
 import { insightsOf } from './insights'

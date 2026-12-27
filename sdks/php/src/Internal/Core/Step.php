@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Core;
+namespace Vittas\Laravel\Internal\Core;
 
 use Throwable;
 
@@ -29,13 +29,13 @@ final class Step
     /** It failed, and nobody knows yet what the caller got for it. */
     private bool $isUndecided = false;
 
-    /** Why it failed, as the caller of the request is told and as Vitthas shows it. */
+    /** Why it failed, as the caller of the request is told and as Vittas shows it. */
     private ?string $status = null;
 
     /** @var list<array<string, string>> */
     private array $exceptions = [];
 
-    /** @var list<Failure> what the app said about it with `Vitthas::recordError()` or `report()` */
+    /** @var list<Failure> what the app said about it with `Vittas::recordError()` or `report()` */
     private array $reported = [];
 
     /**

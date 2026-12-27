@@ -1,4 +1,4 @@
-import { type Layer, REPEATED_QUERY_MIN, type Span } from '@vitthas/contracts'
+import { type Layer, REPEATED_QUERY_MIN, type Span } from '@vittas/contracts'
 
 type Place = { key: string; depth: number /** The key of the parent row */; parent: string | null }
 

@@ -1,4 +1,4 @@
-import { DeliveryStatusSchema } from '@vitthas/contracts'
+import { DeliveryStatusSchema } from '@vittas/contracts'
 import { sql } from 'drizzle-orm'
 import { check, index, integer, pgEnum, snakeCase, text, uuid } from 'drizzle-orm/pg-core'
 import { user } from './account'

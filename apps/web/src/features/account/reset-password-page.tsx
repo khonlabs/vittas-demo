@@ -1,6 +1,6 @@
 import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
-import { ResetPasswordInputSchema } from '@vitthas/contracts'
+import { ResetPasswordInputSchema } from '@vittas/contracts'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { FocusPage, PageHeader } from '~/components/page'
 import { api } from '~/lib/api'

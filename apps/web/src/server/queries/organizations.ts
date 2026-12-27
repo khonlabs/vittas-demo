@@ -1,5 +1,5 @@
-import type { Member, MembershipInput, Organization, OrganizationRole } from '@vitthas/contracts'
-import { type Database, schema } from '@vitthas/postgres'
+import type { Member, MembershipInput, Organization, OrganizationRole } from '@vittas/contracts'
+import { type Database, schema } from '@vittas/postgres'
 import { and, eq } from 'drizzle-orm'
 import { LastOwnerError, NotFoundError, OrganizationHasProjectsError } from '../errors'
 import { checkMayManage } from './access'

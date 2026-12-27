@@ -3,21 +3,21 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { Env } from './env'
 
-type SecretEnv = Pick<Env, 'VITTHAS_SECRET' | 'SECRET_FILE'>
+type SecretEnv = Pick<Env, 'VITTAS_SECRET' | 'SECRET_FILE'>
 
 /** Reads the main secret of the system, used to sign cookies and encrypt secrets in the database */
-export async function readSecret({ VITTHAS_SECRET, SECRET_FILE }: SecretEnv) {
-  if (VITTHAS_SECRET) return VITTHAS_SECRET
+export async function readSecret({ VITTAS_SECRET, SECRET_FILE }: SecretEnv) {
+  if (VITTAS_SECRET) return VITTAS_SECRET
   try {
     return (await readFile(SECRET_FILE, 'utf8')).trim()
   } catch (cause) {
-    throw new Error(`No secret found at ${SECRET_FILE}. Run migrate first, or set VITTHAS_SECRET.`, { cause })
+    throw new Error(`No secret found at ${SECRET_FILE}. Run migrate first, or set VITTAS_SECRET.`, { cause })
   }
 }
 
 /** Generates the secret on the first install, so users do not have to. Later runs always keep it. */
 export async function ensureSecret(env: SecretEnv) {
-  if (env.VITTHAS_SECRET) return
+  if (env.VITTAS_SECRET) return
   await mkdir(dirname(env.SECRET_FILE), { recursive: true })
   try {
     // wx never overwrites an existing file, even when two start at once
@@ -39,6 +39,7 @@ export async function createSealer(secret: string) {
       name: 'HKDF',
       hash: 'SHA-256',
       salt: new Uint8Array(),
+      // Part of the key and not a name. Another value makes every saved password unreadable, also in an export.
       info: new TextEncoder().encode('vitthas/seal/v1'),
     },
     material,

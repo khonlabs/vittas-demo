@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Clean;
+namespace Vittas\Laravel\Internal\Clean;
 
 /** Hides what is named like a secret. It cannot know about a secret that has another name. */
 final class Secrets

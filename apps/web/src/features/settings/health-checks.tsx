@@ -6,7 +6,7 @@ import {
   type HealthCheckRoute,
   type HealthCheckSettings,
   HealthCheckSettingsSchema,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { toast } from 'sonner'
 import { RouteName, ServiceTag } from '~/components/badges'
 import { useAppForm, validateOnSubmit } from '~/components/form'
@@ -58,7 +58,7 @@ export function HealthChecks({ project }: { project: string }) {
       id="health-checks"
       className="scroll-mt-20"
       title="Health checks"
-      note="Docker, load balancers and uptime monitors call these paths all day. Vitthas keeps those requests but doesn't count them, so the numbers only show what your users get. You still see when a health check fails."
+      note="Docker, load balancers and uptime monitors call these paths all day. Vittas keeps those requests but doesn't count them, so the numbers only show what your users get. You still see when a health check fails."
     >
       <form.AppForm>
         <form.FormBody error={save.error} className="max-w-xl space-y-5">

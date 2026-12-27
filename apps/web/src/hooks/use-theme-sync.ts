@@ -25,4 +25,4 @@ export function useThemeSync() {
 }
 
 /** Sets the theme before the first paint, so the page doesn't flash. */
-export const themeScript = `try{var t=JSON.parse(localStorage.getItem('vitthas-ui')).state.theme;document.documentElement.dataset.theme=t==='system'?(matchMedia('${darkQuery}').matches?'dark':'light'):t}catch{}`
+export const themeScript = `try{var t=JSON.parse(localStorage.getItem('vittas-ui')).state.theme;document.documentElement.dataset.theme=t==='system'?(matchMedia('${darkQuery}').matches?'dark':'light'):t}catch{}`

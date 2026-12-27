@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import type { AssembledTrace } from '@vitthas/core'
+import type { AssembledTrace } from '@vittas/core'
 import {
   createTestDatabases,
   createTestProject,
@@ -8,7 +8,7 @@ import {
   requestSpan,
   storeLogs,
   storeTrace,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { errorDetailOf } from './errors'
 
 const MINUTE = 60_000

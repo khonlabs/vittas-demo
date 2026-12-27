@@ -1,4 +1,4 @@
-import { FixedRangeSchema, QuickRangeSchema } from '@vitthas/contracts'
+import { FixedRangeSchema, QuickRangeSchema } from '@vittas/contracts'
 import { z } from 'zod'
 
 const HELP = `${QuickRangeSchema.options.join(', ')} until now, or two dates between a minute and a year apart, such as 2026-12-26T14:00Z/2026-12-26T15:30Z`

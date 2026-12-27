@@ -1,6 +1,6 @@
 import { dirname, join } from 'node:path'
-import { inferLayer, type SpanKind } from '@vitthas/core'
-import { API_KEY_HEADER, FW } from '@vitthas/semantics'
+import { inferLayer, type SpanKind } from '@vittas/core'
+import { API_KEY_HEADER, FW } from '@vittas/semantics'
 
 type Attributes = Record<string, string>
 type Encoded = { key: string; value: Record<string, unknown> }[]
@@ -238,7 +238,7 @@ async function bundle(file: string) {
         name: 'external-libraries',
         setup: (build) =>
           void build.onResolve({ filter: /^[^./]/ }, ({ path }) =>
-            path.startsWith('@vitthas/') ? undefined : { path, external: true },
+            path.startsWith('@vittas/') ? undefined : { path, external: true },
           ),
       },
     ],

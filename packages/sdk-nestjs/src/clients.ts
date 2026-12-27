@@ -6,7 +6,7 @@ import {
   startStep,
   traceCall,
   wrapFunction,
-} from '@vitthas/sdk'
+} from '@vittas/sdk'
 import type { Observable } from 'rxjs'
 import { nameOfPattern } from './names'
 import { traceSubscription } from './observable'

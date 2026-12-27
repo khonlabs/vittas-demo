@@ -1,4 +1,4 @@
-import { LAYERS } from '@vitthas/semantics'
+import { LAYERS } from '@vittas/semantics'
 import { z } from 'zod'
 
 /*

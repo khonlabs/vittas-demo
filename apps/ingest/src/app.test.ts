@@ -3,9 +3,9 @@ import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
-import { DEFAULT_SAMPLING_POLICY, type ReportDeployInput } from '@vitthas/contracts'
-import type { Log, MetricPoint, Span } from '@vitthas/core'
-import { createLogger } from '@vitthas/runtime'
+import { DEFAULT_SAMPLING_POLICY, type ReportDeployInput } from '@vittas/contracts'
+import type { Log, MetricPoint, Span } from '@vittas/core'
+import { createLogger } from '@vittas/runtime'
 import {
   API_KEY_HEADER,
   COMPOSER_PACKAGE,
@@ -14,7 +14,7 @@ import {
   PYTHON_WHEEL,
   SDK_VERSION,
   sdkFile,
-} from '@vitthas/semantics'
+} from '@vittas/semantics'
 import { createApp } from './app'
 import {
   ExportLogsServiceRequestSchema,
@@ -632,11 +632,11 @@ describe('POST /v1/deploys', () => {
 })
 
 test('serves the SDK for every language and in every published version, without an API key', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'vitthas-sdk-'))
+  const folder = await mkdtemp(join(tmpdir(), 'vittas-sdk-'))
   const files = [
     sdkFile('elysia'),
-    'vitthas-elysia-0.0.1.tgz',
-    `go/${GO_MODULE}/vitthasgin/@v/list`,
+    'vittas-elysia-0.0.1.tgz',
+    `go/${GO_MODULE}/vittasgin/@v/list`,
     `maven/io/github/khonlabs/${MAVEN_ARTIFACT}/maven-metadata.xml`,
     `python/${PYTHON_WHEEL}`,
     'composer/packages.json',
@@ -652,13 +652,13 @@ test('serves the SDK for every language and in every published version, without 
 })
 
 test('serves nothing that is not a file of the SDK', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'vitthas-sdk-'))
+  const folder = await mkdtemp(join(tmpdir(), 'vittas-sdk-'))
   await Bun.write(join(folder, 'secret'), 'secret')
   await Bun.write(join(folder, 'sdk/.env'), 'secret')
   await Bun.write(join(folder, 'sdk/go/list'), 'v0.0.1')
   const { app } = setup({ sdkDirectory: join(folder, 'sdk') })
   const paths = [
-    'vitthas-elysia-0.0.2.tgz',
+    'vittas-elysia-0.0.2.tgz',
     '',
     'go',
     'go/',

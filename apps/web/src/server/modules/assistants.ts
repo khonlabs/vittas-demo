@@ -4,7 +4,7 @@ import {
   AssistantRequestSchema,
   AssistantsSchema,
   UpdateAssistantInputSchema,
-} from '@vitthas/contracts'
+} from '@vittas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'

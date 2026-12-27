@@ -1,5 +1,5 @@
-import type { AlertMetric } from '@vitthas/contracts'
-import { describeCondition } from '@vitthas/core/alert'
+import type { AlertMetric } from '@vittas/contracts'
+import { describeCondition } from '@vittas/core/alert'
 import { ToneBadge } from '~/components/badges'
 import { List } from '~/components/page'
 import { SheetTrigger } from '~/components/ui/sheet'

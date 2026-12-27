@@ -8,7 +8,7 @@ import {
   trace,
 } from '@opentelemetry/api'
 import { getRPCMetadata } from '@opentelemetry/core'
-import { FW, type Layer, SDK_VERSION } from '@vitthas/semantics'
+import { FW, type Layer, SDK_VERSION } from '@vittas/semantics'
 import { now } from './clock'
 import { recordFailure } from './failure'
 import { getRuntime, type Runtime } from './runtime'
@@ -32,7 +32,7 @@ export type StepOptions = {
   startedAt?: number
 }
 
-export const SCOPE = '@vitthas/sdk'
+export const SCOPE = '@vittas/sdk'
 
 const KINDS: Partial<Record<Layer, SpanKind>> = { job: SpanKind.CONSUMER, db: SpanKind.CLIENT }
 

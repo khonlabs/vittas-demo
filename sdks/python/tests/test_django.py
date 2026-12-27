@@ -1,4 +1,4 @@
-"""What Vitthas gets from each kind of request to a Django app, over WSGI and over ASGI."""
+"""What Vittas gets from each kind of request to a Django app, over WSGI and over ASGI."""
 
 import asyncio
 import logging
@@ -13,7 +13,7 @@ from asgi import ask, talk
 from collector import Collector, Span
 from compare import assert_same_answers
 
-from vitthas import flush
+from vittas import flush
 
 JSON = {"content-type": "application/json"}
 FORM = {"content-type": "application/x-www-form-urlencoded"}
@@ -30,7 +30,7 @@ Apps = dict[str, Any]
 @pytest.fixture(scope="module")
 def apps(collector: Collector) -> Apps:
     os.environ["OTEL_EXPORTER_OTLP_ENDPOINT"] = collector.endpoint
-    os.environ["OTEL_EXPORTER_OTLP_HEADERS"] = "x-vitthas-key=key"
+    os.environ["OTEL_EXPORTER_OTLP_HEADERS"] = "x-vittas-key=key"
     from apps.django_shop.make import make_app
 
     logging.getLogger("shop").setLevel(logging.INFO)
@@ -184,7 +184,7 @@ GET /orders/<int:order_id>/ [request: HTTP request] !
     # Django and the SDK are around it, and the last place in the app comes last
     assert "apps/django_shop/services.py" in stack[-2]
     assert any("apps/django_shop/views.py" in line for line in stack)
-    assert not any("vitthas/_" in line for line in stack)
+    assert not any("vittas/_" in line for line in stack)
 
 
 def test_what_the_caller_did_wrong_is_no_failure(trace: Trace) -> None:

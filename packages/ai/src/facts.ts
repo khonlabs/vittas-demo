@@ -1,5 +1,5 @@
-import type { Evidence, Issue, StackFrame } from '@vitthas/contracts'
-import { count, type MessagePart, messageParts, ms, percent } from '@vitthas/core'
+import type { Evidence, Issue, StackFrame } from '@vittas/contracts'
+import { count, type MessagePart, messageParts, ms, percent } from '@vittas/core'
 
 /** Large deploys change hundreds of files. The full list does not make the explanation better. */
 const FILES = 60

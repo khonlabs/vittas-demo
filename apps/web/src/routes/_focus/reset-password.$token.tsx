@@ -6,7 +6,7 @@ import { queries } from '~/lib/queries'
 export const Route = createFileRoute('/_focus/reset-password/$token')({
   loader: ({ context: { queryClient }, params }) =>
     queryClient.ensureQueryData(queries.passwordReset(params.token)).catch(notFoundWhenExpired),
-  head: () => ({ meta: [{ title: 'Set a new password | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Set a new password | Vittas' }] }),
   component: ResetPasswordPage,
   notFoundComponent: LinkExpired,
 })

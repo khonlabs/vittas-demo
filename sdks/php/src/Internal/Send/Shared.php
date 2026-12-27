@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Send;
+namespace Vittas\Laravel\Internal\Send;
 
 /**
  * What the processes of an app on one machine tell each other. PHP starts from nothing with every request,
@@ -17,8 +17,8 @@ final class Shared
         // Such as a container whose files can't be changed
         $isUsable = is_dir($folder) && is_writable($folder);
         $this->prefix = $isUsable
-            ? "{$folder}/vitthas-"
-            : sys_get_temp_dir().'/vitthas-'.substr(hash('sha256', $app), 0, 12).'-';
+            ? "{$folder}/vittas-"
+            : sys_get_temp_dir().'/vittas-'.substr(hash('sha256', $app), 0, 12).'-';
     }
 
     /** @return array<mixed> */

@@ -1,4 +1,4 @@
-import { isLoopback } from '@vitthas/core/link'
+import { isLoopback } from '@vittas/core/link'
 import { type ComponentProps, type ReactNode, useSyncExternalStore } from 'react'
 import { CopyButton } from '~/components/copy-button'
 
@@ -19,8 +19,8 @@ export function LocalLinkWarning() {
   if (!host || !isLoopback(host)) return null
   return (
     <p className="mt-2 text-xs text-warn-ink">
-      This link only opens on this machine, because you opened this page through {host}. Open Vitthas by the
-      IP or name of the machine it runs on, then copy the link.
+      This link only opens on this machine, because you opened this page through {host}. Open Vittas by the IP
+      or name of the machine it runs on, then copy the link.
     </p>
   )
 }

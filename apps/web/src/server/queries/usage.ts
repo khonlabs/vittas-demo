@@ -1,4 +1,4 @@
-import { type ClickHouse, rawAs, storedBytes, storedRecords, usageByDay } from '@vitthas/clickhouse'
+import { type ClickHouse, rawAs, storedBytes, storedRecords, usageByDay } from '@vittas/clickhouse'
 import {
   type OrganizationUsage,
   type ProjectUsage,
@@ -8,9 +8,9 @@ import {
   type UsageLimit,
   type UsageLimitState,
   type Used,
-} from '@vitthas/contracts'
-import { daysIn, estimateMonth, monthOf, monthsBetween, usageOfMonth } from '@vitthas/core'
-import { type Database, schema } from '@vitthas/postgres'
+} from '@vittas/contracts'
+import { daysIn, estimateMonth, monthOf, monthsBetween, usageOfMonth } from '@vittas/core'
+import { type Database, schema } from '@vittas/postgres'
 import { and, eq, exists, inArray, ne, notInArray } from 'drizzle-orm'
 import type { Context } from '../context'
 import { toDelivery, WITH_DELIVERIES } from './delivery'

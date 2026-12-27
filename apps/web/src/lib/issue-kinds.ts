@@ -1,4 +1,4 @@
-import type { IssueKind, IssueStatus } from '@vitthas/contracts'
+import type { IssueKind, IssueStatus } from '@vittas/contracts'
 import {
   ErrorIcon,
   type Icon,

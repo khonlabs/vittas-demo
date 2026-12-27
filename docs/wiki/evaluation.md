@@ -9,7 +9,7 @@ Answers objective 4: how much the SDK slows an app down, and whether users find 
 
 ## SDK overhead
 
-`bun run eval:overhead` measures the same app in four variants: no SDK, standard OpenTelemetry, Vitthas, and Vitthas while the collector never answers. It runs Elysia on Bun, NestJS on Bun and NestJS on Node.js.
+`bun run eval:overhead` measures the same app in four variants: no SDK, standard OpenTelemetry, Vittas, and Vittas while the collector never answers. It runs Elysia on Bun, NestJS on Bun and NestJS on Node.js.
 
 - There are four kinds of work: an instant answer, 1 query, 4 queries, and a transaction that writes. The database is a real PostgreSQL.
 - The app has one CPU to itself. The database, the load generator (k6) and the collector share the rest.
@@ -19,7 +19,7 @@ Answers objective 4: how much the SDK slows an app down, and whether users find 
 
 The numbers are from SDK 0.3.0, which sent only traces. The runners turn logs and metrics off for newer versions, so the numbers stay comparable. Median response time at normal load, in milliseconds. The brackets hold the 95% confidence interval of the difference. No request failed in six rounds.
 
-| App | Work | No SDK | OpenTelemetry adds | Vitthas adds |
+| App | Work | No SDK | OpenTelemetry adds | Vittas adds |
 | --- | --- | --- | --- | --- |
 | Elysia on Bun | 1 query | 0.98 | 0.28 (-0.01 to 0.58) | 0.27 (0.09 to 0.45) |
 | Elysia on Bun | 4 queries | 1.90 | 0.79 (0.21 to 1.37) | 0.80 (0.44 to 1.15) |
@@ -30,7 +30,7 @@ The numbers are from SDK 0.3.0, which sent only traces. The runners turn logs an
 
 Requests per second when the app has one full CPU, and the share left compared with no SDK. It comes from the CPU per request, because on some routes the database is full first.
 
-| App | Work | No SDK | OpenTelemetry | Vitthas |
+| App | Work | No SDK | OpenTelemetry | Vittas |
 | --- | --- | --- | --- | --- |
 | Elysia on Bun | instant answer | 63,873 | 12,070 (19%) | 22,028 (34%) |
 | Elysia on Bun | 4 queries | 5,236 | 1,723 (33%) | 1,704 (33%) |
@@ -42,7 +42,7 @@ Requests per second when the app has one full CPU, and the share left compared w
 - Users will not notice the added time. The median grows by at most 1.7 ms on every route, and the 95th percentile by 0.7 to 10 ms.
 - The CPU cost is real. Each request takes 0.03 to 0.7 ms more CPU, so an app that already runs at full CPU needs more machines. At 400 requests per second the app goes from 14 to 22% of a CPU to 29 to 42%.
 - Most of the cost is tracing itself. Standard OpenTelemetry costs nearly as much:
-  - An Elysia request takes 45% less CPU with Vitthas than with OpenTelemetry when the answer is instant, and about the same when it has queries (8% less to 1% more).
+  - An Elysia request takes 45% less CPU with Vittas than with OpenTelemetry when the answer is instant, and about the same when it has queries (8% less to 1% more).
   - A NestJS request takes 10 to 27% less when the answer is instant, and 14 to 29% more when it has queries.
 - A collector that never answers does not slow the app down further. It costs 45 to 55 MB more memory, because the spans wait to be sent.
 - Compare variants inside one run, not between runs. The machine is a virtual one in the cloud whose speed changes. The same app without an SDK was 10 to 47% slower in this run than in one four hours earlier.
@@ -104,7 +104,7 @@ The first run of this experiment found that detection blamed harmless deploys fo
 
 ## Time to root cause compared with logs
 
-There is no result yet, because it needs real people. The study is ready to run: each participant finds the cause of four problems from the same shop, two with logs and two with Vitthas, in an order that covers every combination every 8 participants. The [study guide](../../evaluation/root-cause/README.md) covers how to run it, how many people it needs, how to grade, and the calculation that was fixed before collecting data.
+There is no result yet, because it needs real people. The study is ready to run: each participant finds the cause of four problems from the same shop, two with logs and two with Vittas, in an order that covers every combination every 8 participants. The [study guide](../../evaluation/root-cause/README.md) covers how to run it, how many people it needs, how to grade, and the calculation that was fixed before collecting data.
 
 ## Limits
 

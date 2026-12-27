@@ -1,5 +1,5 @@
-import { UPTIME_DAYS } from '@vitthas/core'
-import { type Database, schema } from '@vitthas/postgres'
+import { UPTIME_DAYS } from '@vittas/core'
+import { type Database, schema } from '@vittas/postgres'
 import { and, eq, lt } from 'drizzle-orm'
 import type { Job } from '../job'
 import { probe } from '../probe'

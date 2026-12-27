@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests\Unit;
+namespace Vittas\Laravel\Tests\Unit;
 
 use Illuminate\Filesystem\Filesystem;
 use PHPUnit\Framework\TestCase;
-use Vitthas\Laravel\Internal\Send\DeployedVersion;
+use Vittas\Laravel\Internal\Send\DeployedVersion;
 
 final class DeployedVersionTest extends TestCase
 {
@@ -16,7 +16,7 @@ final class DeployedVersionTest extends TestCase
 
     protected function setUp(): void
     {
-        $this->folder = sys_get_temp_dir().'/vitthas-version-'.bin2hex(random_bytes(6));
+        $this->folder = sys_get_temp_dir().'/vittas-version-'.bin2hex(random_bytes(6));
         mkdir("{$this->folder}/app", recursive: true);
         file_put_contents("{$this->folder}/app/Order.php", '<?php // one');
     }

@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { type Layer, REPEATED_QUERY_MIN, type Span } from '@vitthas/contracts'
+import { type Layer, REPEATED_QUERY_MIN, type Span } from '@vittas/contracts'
 import {
   allRows,
   closestRow,

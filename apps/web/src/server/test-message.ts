@@ -1,5 +1,5 @@
-import { DeliveryError } from '@vitthas/alerts'
-import type { AlertNotice } from '@vitthas/contracts'
+import { DeliveryError } from '@vittas/alerts'
+import type { AlertNotice } from '@vittas/contracts'
 import type { Context } from './context'
 import { NotDeliveredError } from './errors'
 

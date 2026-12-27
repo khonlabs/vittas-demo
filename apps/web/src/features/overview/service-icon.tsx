@@ -1,4 +1,4 @@
-import type { Service } from '@vitthas/contracts'
+import type { Service } from '@vittas/contracts'
 import { cn } from 'cn'
 import { WebServiceIcon, WorkerIcon } from '~/icons'
 

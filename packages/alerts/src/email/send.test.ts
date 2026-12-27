@@ -1,5 +1,5 @@
 import { afterAll, beforeEach, expect, spyOn, test } from 'bun:test'
-import { type EmailSettings, EmailSettingsSchema } from '@vitthas/contracts'
+import { type EmailSettings, EmailSettingsSchema } from '@vittas/contracts'
 import { DeliveryError } from '../post'
 import { sendEmail } from './send'
 
@@ -67,7 +67,7 @@ test('every service gets the email in its own format, with the key where it look
   expect(resend.url).toBe('https://api.resend.com/emails')
   expect(resend.headers.get('authorization')).toBe('Bearer secret')
   expect(await resend.json()).toEqual({
-    from: `Vitthas <${FROM}>`,
+    from: `Vittas <${FROM}>`,
     to: ['dev@example.com'],
     subject: 'Slow',
     text: 'It is slow',
@@ -78,7 +78,7 @@ test('every service gets the email in its own format, with the key where it look
   expect(nightmail.url).toBe('https://nightmail.dev/v1/emails/send')
   expect(nightmail.headers.get('authorization')).toBe('Bearer secret')
   expect(await nightmail.json()).toEqual({
-    from: `Vitthas <${FROM}>`,
+    from: `Vittas <${FROM}>`,
     to: 'dev@example.com',
     subject: 'Slow',
     text: 'It is slow',
@@ -90,7 +90,7 @@ test('every service gets the email in its own format, with the key where it look
   expect(sendgrid.headers.get('authorization')).toBe('Bearer secret')
   expect(await sendgrid.json()).toEqual({
     personalizations: [{ to: [{ email: 'dev@example.com' }] }],
-    from: { email: FROM, name: 'Vitthas' },
+    from: { email: FROM, name: 'Vittas' },
     subject: 'Slow',
     content: [
       { type: 'text/plain', value: 'It is slow' },
@@ -109,7 +109,7 @@ test('every service gets the email in its own format, with the key where it look
   expect(mailgun.url).toBe('https://api.eu.mailgun.net/v3/mg.example.com/messages')
   expect(mailgun.headers.get('authorization')).toBe(`Basic ${btoa('api:secret')}`)
   expect(await formOf(mailgun)).toEqual({
-    from: `Vitthas <${FROM}>`,
+    from: `Vittas <${FROM}>`,
     to: 'dev@example.com',
     subject: 'Slow',
     text: 'It is slow',
@@ -121,7 +121,7 @@ test('every service gets the email in its own format, with the key where it look
   expect(postmark.url).toBe('https://api.postmarkapp.com/email')
   expect(postmark.headers.get('x-postmark-server-token')).toBe('secret')
   expect(await postmark.json()).toEqual({
-    From: `Vitthas <${FROM}>`,
+    From: `Vittas <${FROM}>`,
     To: 'dev@example.com',
     Subject: 'Slow',
     TextBody: 'It is slow',
@@ -133,7 +133,7 @@ test('every service gets the email in its own format, with the key where it look
   expect(brevo.url).toBe('https://api.brevo.com/v3/smtp/email')
   expect(brevo.headers.get('api-key')).toBe('secret')
   expect(await brevo.json()).toEqual({
-    sender: { email: FROM, name: 'Vitthas' },
+    sender: { email: FROM, name: 'Vittas' },
     to: [{ email: 'dev@example.com' }],
     subject: 'Slow',
     textContent: 'It is slow',

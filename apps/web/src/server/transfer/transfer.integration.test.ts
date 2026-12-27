@@ -2,8 +2,8 @@ import { expect, setDefaultTimeout, test } from 'bun:test'
 import { cp, mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { EmailSetting, type ExportManifest } from '@vitthas/contracts'
-import { createApiKey, hashToken, readRetention, saveRetention, schema } from '@vitthas/postgres'
+import { EmailSetting, type ExportManifest } from '@vittas/contracts'
+import { createApiKey, hashToken, readRetention, saveRetention, schema } from '@vittas/postgres'
 import { type Entry, openArchive, sealArchive } from './archive'
 import {
   createInstallation,
@@ -109,7 +109,7 @@ test('without telemetry, the file has the rest and apps can go on sending with t
 })
 
 test('a file from an older version is brought up to date by the migrations that came after it', async () => {
-  const older = await mkdtemp(join(tmpdir(), 'vitthas-older-'))
+  const older = await mkdtemp(join(tmpdir(), 'vittas-older-'))
   const without = ['20261226234537_share_link', '0007_request_sizes.sql']
   for (const store of ['postgres', 'clickhouse'])
     await cp(join(PACKAGES, store, 'migrations'), join(older, store), {

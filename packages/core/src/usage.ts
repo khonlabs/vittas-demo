@@ -1,4 +1,4 @@
-import type { UsagePercent, Used } from '@vitthas/contracts'
+import type { UsagePercent, Used } from '@vittas/contracts'
 import { DAY_MS, dayOf, monthOf, monthRange } from './month'
 
 /** What was stored on one day. Lists have the oldest day first, without days that stored nothing. */

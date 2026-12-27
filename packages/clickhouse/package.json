@@ -1,5 +1,5 @@
 {
-  "name": "@vitthas/clickhouse",
+  "name": "@vittas/clickhouse",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,8 +13,8 @@
   "dependencies": {
     "@clickhouse/client": "catalog:",
     "@hypequery/clickhouse": "2.16.0",
-    "@vitthas/contracts": "workspace:*",
-    "@vitthas/core": "workspace:*"
+    "@vittas/contracts": "workspace:*",
+    "@vittas/core": "workspace:*"
   },
   "devDependencies": {
     "@hypequery/cli": "1.35.0",

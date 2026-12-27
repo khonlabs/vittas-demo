@@ -1,4 +1,4 @@
-import type { IssueKind } from '@vitthas/contracts'
+import type { IssueKind } from '@vittas/contracts'
 
 export type Service = 'catalog' | 'orders'
 

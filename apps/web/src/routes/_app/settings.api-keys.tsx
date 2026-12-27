@@ -8,6 +8,6 @@ export const Route = createFileRoute('/_app/settings/api-keys')({
   loaderDeps: ({ search }) => ({ project: scopeOf(search).project }),
   loader: ({ context: { queryClient }, deps: { project } }) =>
     queryClient.ensureQueryData(queries.connection(project)),
-  head: () => ({ meta: [{ title: 'API keys | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'API keys | Vittas' }] }),
   component: ApiKeysPage,
 })

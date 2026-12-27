@@ -9,8 +9,8 @@ import {
   startStep,
   type Step,
   type StepOptions,
-} from '@vitthas/sdk'
-import { FW, NATIVE } from '@vitthas/semantics'
+} from '@vittas/sdk'
+import { FW, NATIVE } from '@vittas/semantics'
 import {
   ElysiaCustomStatusResponse,
   InvalidCookieSignature,
@@ -22,7 +22,7 @@ import type { Route } from './app'
 import { answerMismatch, invalidField } from './invalid'
 import { checksOf } from './routes'
 
-const REQUEST = createContextKey('vitthas.elysia.request')
+const REQUEST = createContextKey('vittas.elysia.request')
 
 /** The request that the running code belongs to */
 export const currentRequest = () => context.active().getValue(REQUEST) as RequestTrace | undefined

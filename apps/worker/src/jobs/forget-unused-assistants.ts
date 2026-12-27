@@ -1,4 +1,4 @@
-import { schema } from '@vitthas/postgres'
+import { schema } from '@vittas/postgres'
 import { and, lt, notExists, sql } from 'drizzle-orm'
 import type { Job } from '../job'
 

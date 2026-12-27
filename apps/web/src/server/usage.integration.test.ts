@@ -1,9 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import type { UsageLimit, UsageNotice } from '@vitthas/contracts'
-import { DAY_MS, dayOf, monthOf, monthRange } from '@vitthas/core'
-import { schema } from '@vitthas/postgres'
-import { createLogger } from '@vitthas/runtime'
+import type { UsageLimit, UsageNotice } from '@vittas/contracts'
+import { DAY_MS, dayOf, monthOf, monthRange } from '@vittas/core'
+import { schema } from '@vittas/postgres'
+import { createLogger } from '@vittas/runtime'
 import {
   createTestDatabases,
   createTestProject,
@@ -12,7 +12,7 @@ import {
   storeTrace,
   storeUsage,
   TEST_SECRET,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { type App, createApp } from './app'
 import { createAuth } from './auth'
 

@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { BreakdownMeasure, Timeline, Traffic } from '@vitthas/contracts'
+import type { BreakdownMeasure, Timeline, Traffic } from '@vittas/contracts'
 import { SparkArea } from '~/components/charts/spark'
 import { MeasureNumber } from '~/components/measure-number'
 import { SectionError } from '~/components/states'

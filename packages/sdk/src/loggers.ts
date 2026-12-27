@@ -1,6 +1,6 @@
 import { tracingChannel, type TracingChannelSubscribers } from 'node:diagnostics_channel'
 import { format, stripVTControlCharacters } from 'node:util'
-import { LOG_LEVELS, type LogLevel } from '@vitthas/semantics'
+import { LOG_LEVELS, type LogLevel } from '@vittas/semantics'
 import { captureLine, type LogLine, sendLine } from './logs'
 
 const CONSOLE = {

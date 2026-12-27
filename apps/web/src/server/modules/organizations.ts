@@ -14,8 +14,8 @@ import {
   SAMPLE_PROJECT,
   ScopeQuerySchema,
   UpdateMemberInputSchema,
-} from '@vitthas/contracts'
-import { createOrganization, createProject, recreateSampleProject, schema } from '@vitthas/postgres'
+} from '@vittas/contracts'
+import { createOrganization, createProject, recreateSampleProject, schema } from '@vittas/postgres'
 import { eq } from 'drizzle-orm'
 import { Elysia } from 'elysia'
 import { z } from 'zod'

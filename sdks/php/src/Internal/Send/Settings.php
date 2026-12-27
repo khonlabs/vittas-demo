@@ -2,17 +2,17 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Send;
+namespace Vittas\Laravel\Internal\Send;
 
 use InvalidArgumentException;
-use Vitthas\Laravel\Internal\Core\Layer;
-use Vitthas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Layer;
+use Vittas\Laravel\Internal\Core\Safely;
 
-/** What an app says about itself and where its data goes. `config/vitthas.php` says what each value is. */
+/** What an app says about itself and where its data goes. `config/vittas.php` says what each value is. */
 final class Settings
 {
     /** The header that carries the key of the project. */
-    public const API_KEY_HEADER = 'x-vitthas-key';
+    public const API_KEY_HEADER = 'x-vittas-key';
 
     private const DEFAULT_ENDPOINT = 'http://localhost:4318';
 
@@ -34,7 +34,7 @@ final class Settings
         return filter_var($this->values['disabled'] ?? false, FILTER_VALIDATE_BOOL);
     }
 
-    /** Traces are what Vitthas is about, so only the other two can be turned off. */
+    /** Traces are what Vittas is about, so only the other two can be turned off. */
     public function sends(Signal $signal): bool
     {
         return $signal === Signal::Traces

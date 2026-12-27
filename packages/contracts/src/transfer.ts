@@ -22,12 +22,12 @@ export type ExportContents = z.infer<typeof ExportContentsSchema>
 
 /** The first thing in every file. The schema of the data is not in here, because `migrations` tells how to make it again. */
 export const ExportManifestSchema = z.object({
-  /** How the file is packed. It only changes when an older Vitthas could not even open the file. */
+  /** How the file is packed. It only changes when an older Vittas could not even open the file. */
   format: z.literal(1),
   createdAt: z.number(),
   /** The version of the data: every migration that made the tables that it came from */
   migrations: z.object({ postgres: z.array(z.string()), clickhouse: z.array(z.string()) }),
-  /** The VITTHAS_SECRET that encrypted the settings in the file */
+  /** The VITTAS_SECRET that encrypted the settings in the file */
   secret: z.string(),
   contents: ExportContentsSchema,
 })

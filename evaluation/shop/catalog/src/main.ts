@@ -1,4 +1,4 @@
-import { traceService, vitthas } from '@vitthas/elysia'
+import { traceService, vittas } from '@vittas/elysia'
 import { Elysia, t } from 'elysia'
 import { log, REQUEST_ID, withRequestId } from '../../shared/log'
 import { ProductsService } from './products'
@@ -6,7 +6,7 @@ import { ProductsService } from './products'
 const products = traceService(new ProductsService())
 
 new Elysia()
-  .use(vitthas())
+  .use(vittas())
   .wrap((handle, request) => (...args: unknown[]) =>
     withRequestId(request.headers.get(REQUEST_ID) || crypto.randomUUID(), () => handle(...args)),
   )

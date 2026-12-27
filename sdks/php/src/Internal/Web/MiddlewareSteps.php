@@ -2,16 +2,16 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Web;
+namespace Vittas\Laravel\Internal\Web;
 
 use Closure;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
 use Throwable;
-use Vitthas\Laravel\Internal\Core\Entry;
-use Vitthas\Laravel\Internal\Core\Safely;
-use Vitthas\Laravel\Internal\Core\Step;
+use Vittas\Laravel\Internal\Core\Entry;
+use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Step;
 
 /**
  * Measures each middleware by putting a function before and after every one of them. The middleware itself

@@ -1,8 +1,8 @@
-# Vitthas wiki
+# Vittas wiki
 
 The project's memory, for people and LLMs. Read this page first, then open only the pages your work needs. The rules for keeping it up to date are in [AGENTS.md](../../AGENTS.md).
 
-**Vitthas is in POC development.** Anything on these pages can be changed, torn down or redone, and backward compatibility is not needed. See [Stage](plan.md#stage).
+**Vittas is in POC development.** Anything on these pages can be changed, torn down or redone, and backward compatibility is not needed. See [Stage](plan.md#stage).
 
 ## Start here
 
@@ -85,6 +85,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0040 An export names the migrations that made its tables](decisions/0040-an-export-names-its-migrations.md)
 - [0041 The SDK for PHP sends by itself, without OpenTelemetry](decisions/0041-php-sdk-sends-by-itself.md)
 - [0042 Python installs a file from the receiver, and not a name from an index](decisions/0042-python-installs-a-file.md)
+- [0043 Rename to Vittas at once](decisions/0043-rename-to-vittas-at-once.md)
 
 ## History and sources
 

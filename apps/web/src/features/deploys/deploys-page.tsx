@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { DeployDetail } from '@vitthas/contracts'
+import type { DeployDetail } from '@vittas/contracts'
 import { Ago } from '~/components/ago'
 import { List, PageHeader } from '~/components/page'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
@@ -20,7 +20,7 @@ export function DeploysPage() {
   if (!data.length)
     return (
       <EmptyState picture={DeployIcon} title="No deploys in the last 7 days">
-        Vitthas adds a deploy when it sees a new version in your traces, or when your CI reports one.
+        Vittas adds a deploy when it sees a new version in your traces, or when your CI reports one.
       </EmptyState>
     )
   const harmful = data.filter(isHarmful).length

@@ -60,7 +60,7 @@ export const TelemetryImportSchema = z.object({
 })
 export type TelemetryImport = z.infer<typeof TelemetryImportSchema>
 
-/** What the person who installed Vitthas sees before changing how long data is kept */
+/** What the person who installed Vittas sees before changing how long data is kept */
 export const StorageSchema = z.object({
   retention: RetentionSchema,
   imports: z.array(TelemetryImportSchema),

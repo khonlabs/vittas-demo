@@ -7,6 +7,6 @@ export const Route = createFileRoute('/_focus/import')({
     const { needsSetup } = await context.queryClient.ensureQueryData(queries.session())
     if (!needsSetup) throw redirect({ to: '/server/transfer' })
   },
-  head: () => ({ meta: [{ title: 'Import an export | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Import an export | Vittas' }] }),
   component: ImportPage,
 })

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { Retention, StoredPart, StoredTable, TelemetryImport } from '@vitthas/contracts'
+import type { Retention, StoredPart, StoredTable, TelemetryImport } from '@vittas/contracts'
 import { DAY_MS } from './month'
 import { forecastStorage, maxSizeOf, partsToDelete, sizeOf } from './retention'
 

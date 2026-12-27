@@ -7,7 +7,7 @@ export class NotFoundError extends HTTPError.id('not-found', 404) {
 }
 
 export class OperatorOnlyError extends HTTPError.id('operator-only', 403) {
-  readonly detail = 'Only the person who installed Vitthas can use this.'
+  readonly detail = 'Only the person who installed Vittas can use this.'
 }
 
 export class OwnerOnlyError extends HTTPError.id('owner-only', 403) {
@@ -21,7 +21,7 @@ export class AdminOnlyError extends HTTPError.id('admin-only', 403) {
 
 export class ForeignOriginError extends HTTPError.id('foreign-origin', 403) {
   readonly detail =
-    'This request came from another address, so it was blocked. If Vitthas runs behind a reverse proxy, set PUBLIC_URL to the address you open.'
+    'This request came from another address, so it was blocked. If Vittas runs behind a reverse proxy, set PUBLIC_URL to the address you open.'
 }
 
 /** The worker saves new errors as issues every few seconds, so the web app can see an error first */
@@ -109,7 +109,7 @@ export class ExportPasswordError extends HTTPError.id('export-password', 422) {
 }
 
 export class NotAnExportError extends HTTPError.id('not-an-export', 422) {
-  readonly detail = 'This is not an export from Vitthas. Its name ends with .tar.age.'
+  readonly detail = 'This is not an export from Vittas. Its name ends with .tar.age.'
 }
 
 export class DamagedExportError extends HTTPError.id('damaged-export', 422) {
@@ -119,7 +119,7 @@ export class DamagedExportError extends HTTPError.id('damaged-export', 422) {
 
 export class NewerExportError extends HTTPError.id('newer-export', 422) {
   readonly detail =
-    'This file was made by a newer version of Vitthas. Update this installation, then import the file again.'
+    'This file was made by a newer version of Vittas. Update this installation, then import the file again.'
 }
 
 export class ImportRunningError extends HTTPError.id('import-running', 409) {

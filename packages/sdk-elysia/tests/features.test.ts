@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { launchTracedApp, type TracedApp } from '@vitthas/testing/traced-app'
+import { launchTracedApp, type TracedApp } from '@vittas/testing/traced-app'
 
 const APP = `${import.meta.dir}/features-app.ts`
 const post = (body: unknown, type = 'application/json'): RequestInit => ({

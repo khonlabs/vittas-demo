@@ -4,16 +4,16 @@ Status: accepted (2026-12-26). Since [ADR 0032](0032-people-choose-what-an-assis
 
 ## Context
 
-People already ask Claude, ChatGPT and similar assistants why their backend broke, and paste what they find by hand. The project owner asked for a way to connect any of them to Vitthas as a plugin or connector, with a sign-in instead of a key.
+People already ask Claude, ChatGPT and similar assistants why their backend broke, and paste what they find by hand. The project owner asked for a way to connect any of them to Vittas as a plugin or connector, with a sign-in instead of a key.
 
-All of them can connect to a remote server that speaks the Model Context Protocol (MCP). Its authorization standard is OAuth 2.1. Every installation of Vitthas has its own address, so an assistant can't know it in advance, and nobody can register Vitthas with each company.
+All of them can connect to a remote server that speaks the Model Context Protocol (MCP). Its authorization standard is OAuth 2.1. Every installation of Vittas has its own address, so an assistant can't know it in advance, and nobody can register Vittas with each company.
 
 ## Decision
 
-- **Vitthas is its own OAuth server.** The web app already has the accounts, so it signs people in and asks them to allow the assistant. The parts come from Better Auth and the MCP SDK. The standard has many details that are easy to get wrong, and both follow it.
+- **Vittas is its own OAuth server.** The web app already has the accounts, so it signs people in and asks them to allow the assistant. The parts come from Better Auth and the MCP SDK. The standard has many details that are easy to get wrong, and both follow it.
 - **Assistants introduce themselves.** Both ways of the standard work: a document on the website of the assistant, which also confirms its name, and registering without a key, which most still use. The page that asks for access says whether the name is confirmed and where the access goes.
 - **An assistant reads as its user.** It sees the projects that the user can open, and that is checked on every request. A member who is removed from an organization is also gone from there for their assistants.
-- **Every tool only reads.** Names and messages in traces come from outside, and a text in them could try to give the model orders. With tools that only read, such a text can't change anything in Vitthas.
+- **Every tool only reads.** Names and messages in traces come from outside, and a text in them could try to give the model orders. With tools that only read, such a text can't change anything in Vittas.
 - **There is one address,** `/mcp` under `PUBLIC_URL`, or on `localhost` without it. A token only works for the exact address it was made for. It has to be HTTPS, except on the same machine, as the standard demands. Otherwise the feature is off and the settings page says why.
 - **Every assistant stays connected.** It gets a refresh token whether it asked for one or not, because many don't ask, and people would have to allow them again every hour.
 

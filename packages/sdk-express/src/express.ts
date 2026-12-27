@@ -1,5 +1,5 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import type { AnyFunction, Next } from '@vitthas/sdk'
+import type { AnyFunction, Next } from '@vittas/sdk'
 
 /**
  * The parts of Express that the adapter uses. They are written down here and not imported,

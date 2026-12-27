@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { Span } from '@vitthas/contracts'
+import type { Span } from '@vittas/contracts'
 import { mcpAddress } from './address'
 import { toText } from './answer'
 import { outlineOf } from './outline'
@@ -7,8 +7,8 @@ import { PeriodSchema } from './period'
 
 describe('the address that assistants connect to', () => {
   test('is under PUBLIC_URL, or on this machine without it', () => {
-    expect(mcpAddress({ publicUrl: 'https://vitthas.example.com', port: 3000 })).toBe(
-      'https://vitthas.example.com/mcp',
+    expect(mcpAddress({ publicUrl: 'https://vittas.example.com', port: 3000 })).toBe(
+      'https://vittas.example.com/mcp',
     )
     expect(mcpAddress({ port: 4319 })).toBe('http://localhost:4319/mcp')
   })

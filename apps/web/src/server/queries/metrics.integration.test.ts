@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import type { MetricPoint } from '@vitthas/core'
-import { schema } from '@vitthas/postgres'
+import type { MetricPoint } from '@vittas/core'
+import { schema } from '@vittas/postgres'
 import {
   createTestDatabases,
   createTestProject,
@@ -8,7 +8,7 @@ import {
   requestSpan,
   storeMetrics,
   storeTraces,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { listMetrics, metricOf } from './metrics'
 
 const MINUTE = 60_000

@@ -1,4 +1,4 @@
-import { type OrganizationInput, OrganizationInputSchema } from '@vitthas/contracts'
+import { type OrganizationInput, OrganizationInputSchema } from '@vittas/contracts'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 
 type OrganizationFormProps = {

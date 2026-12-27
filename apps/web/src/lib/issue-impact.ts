@@ -1,4 +1,4 @@
-import type { Issue } from '@vitthas/contracts'
+import type { Issue } from '@vittas/contracts'
 import { ms, percent, times } from './format'
 
 /** How much an issue hurts, in a number and what it means. Null when nothing was measured that says it. */

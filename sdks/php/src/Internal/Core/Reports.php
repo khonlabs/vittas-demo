@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Core;
+namespace Vittas\Laravel\Internal\Core;
 
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Foundation\Application;
 use Symfony\Component\Console\Exception\ExceptionInterface;
 use Throwable;
-use Vitthas\Laravel\Internal\Send\Outbox;
-use Vitthas\Laravel\Internal\Work\Commands;
+use Vittas\Laravel\Internal\Send\Outbox;
+use Vittas\Laravel\Internal\Work\Commands;
 
 /**
  * What the app and Laravel tell the exception handler. The app does so with `report()` for an exception that

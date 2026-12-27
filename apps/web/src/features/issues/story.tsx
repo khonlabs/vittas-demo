@@ -1,4 +1,4 @@
-import type { Issue, IssueKind, IssueStatus } from '@vitthas/contracts'
+import type { Issue, IssueKind, IssueStatus } from '@vittas/contracts'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import { BackLink, TextLink } from '~/components/page'

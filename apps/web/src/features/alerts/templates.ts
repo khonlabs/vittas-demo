@@ -1,4 +1,4 @@
-import type { AlertInput, AlertRule } from '@vitthas/contracts'
+import type { AlertInput, AlertRule } from '@vittas/contracts'
 
 export type AlertTemplate = {
   /** Everything but the destination. It watches every route until someone picks one. */

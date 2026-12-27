@@ -2,7 +2,7 @@ import { cimd, type CimdOptions } from '@better-auth/cimd'
 import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { mcp } from '@better-auth/mcp'
 import type { GrantType } from '@better-auth/oauth-provider'
-import type { Database } from '@vitthas/postgres'
+import type { Database } from '@vittas/postgres'
 import type { BetterAuthPlugin } from 'better-auth'
 import { createAuthMiddleware } from 'better-auth/api'
 import { symmetricDecrypt } from 'better-auth/crypto'
@@ -21,7 +21,7 @@ export const CONSENT_PATH = '/api/assistant-requests/consent'
 type GetKeys = NonNullable<NonNullable<JwtOptions['adapter']>['getJwks']>
 
 /**
- * Signing keys are encrypted with VITTHAS_SECRET. After the secret changes, the old ones can't sign anything,
+ * Signing keys are encrypted with VITTAS_SECRET. After the secret changes, the old ones can't sign anything,
  * so they are left out. Better Auth then makes a new one, and assistants get a new token by themselves.
  */
 const usableKeys =

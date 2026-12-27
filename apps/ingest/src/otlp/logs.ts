@@ -1,5 +1,5 @@
-import type { Log } from '@vitthas/core'
-import { LOG_LEVELS, type LogLevel, logLevelOf } from '@vitthas/semantics'
+import type { Log } from '@vittas/core'
+import { LOG_LEVELS, type LogLevel, logLevelOf } from '@vittas/semantics'
 import {
   type Attributes,
   jsonAttributes,

@@ -1,5 +1,5 @@
 {
-  "name": "vitthas/laravel-test-app",
+  "name": "vittas/laravel-test-app",
   "type": "project",
   "autoload": {
     "psr-4": {

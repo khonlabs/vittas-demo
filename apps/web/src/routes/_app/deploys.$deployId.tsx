@@ -11,6 +11,6 @@ export const Route = createFileRoute('/_app/deploys/$deployId')({
     )
     return { title: `${deploy.service} ${deploy.version}` }
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.title ?? 'Deploy'} | Vitthas` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.title ?? 'Deploy'} | Vittas` }] }),
   component: DeployPage,
 })

@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { rawAs } from '@vitthas/clickhouse'
-import { SAMPLE_PROJECT } from '@vitthas/contracts'
-import { recreateSampleProject, schema } from '@vitthas/postgres'
-import { SCENARIOS } from '@vitthas/simulator'
+import { rawAs } from '@vittas/clickhouse'
+import { SAMPLE_PROJECT } from '@vittas/contracts'
+import { recreateSampleProject, schema } from '@vittas/postgres'
+import { SCENARIOS } from '@vittas/simulator'
 import {
   createTestDatabases,
   createTestProject,
@@ -13,7 +13,7 @@ import {
   storeLogs,
   storeMetrics,
   storeTrace,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import { testContext } from '../test-context'
 import { prepareSamples } from './prepare-samples'

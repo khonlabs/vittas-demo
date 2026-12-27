@@ -14,7 +14,7 @@ export {
   wrapFunction,
 } from './methods'
 export { counter, gauge, histogram } from './metrics'
-export type { VitthasOptions } from './options'
+export type { VittasOptions } from './options'
 export { type Carrier, receiveContext, sendContext } from './propagation'
 export { describeQueueJob, linkQueue, traceQueue } from './queues'
 export { quietly } from './quiet'
@@ -41,4 +41,4 @@ export {
   traceCall,
 } from './step'
 export { SurroundingStep } from './surrounding-step'
-export type { LogLevel } from '@vitthas/semantics'
+export type { LogLevel } from '@vittas/semantics'

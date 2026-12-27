@@ -1,5 +1,5 @@
 import { useRouter } from '@tanstack/react-router'
-import type { ShareInput } from '@vitthas/contracts'
+import type { ShareInput } from '@vittas/contracts'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Button } from '~/components/ui/button'

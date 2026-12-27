@@ -1,4 +1,4 @@
-import type { ExportContents } from '@vitthas/contracts'
+import type { ExportContents } from '@vittas/contracts'
 import { count, date } from '~/lib/format'
 
 /** What an export has from the apps, as a sentence */

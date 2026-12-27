@@ -1,4 +1,4 @@
-import type { Overview } from '@vitthas/contracts'
+import type { Overview } from '@vittas/contracts'
 import { TextLink } from '~/components/page'
 import { count, int } from '~/lib/format'
 

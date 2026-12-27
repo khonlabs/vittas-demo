@@ -1,5 +1,5 @@
-import { connectClickHouse } from '@vitthas/clickhouse'
-import { connectPostgres, createSettings } from '@vitthas/postgres'
+import { connectClickHouse } from '@vittas/clickhouse'
+import { connectPostgres, createSettings } from '@vittas/postgres'
 import {
   clickHouseOptions,
   createLogger,
@@ -8,7 +8,7 @@ import {
   parseEnv,
   readEnv,
   readSecret,
-} from '@vitthas/runtime'
+} from '@vittas/runtime'
 import { z } from 'zod'
 import { checkUptime } from './jobs/check-uptime'
 import { deleteOldTelemetry } from './jobs/delete-old-telemetry'

@@ -19,6 +19,6 @@ export const Route = createFileRoute('/_app/issues/$issueId')({
     await context.queryClient.prefetchQuery(queries.explanation(deps.project, issue.id))
     return { title: issue.title }
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.title ?? 'Issue'} | Vitthas` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.title ?? 'Issue'} | Vittas` }] }),
   component: IssuePage,
 })

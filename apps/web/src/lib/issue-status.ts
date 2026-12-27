@@ -1,4 +1,4 @@
-import type { IssueStatus } from '@vitthas/contracts'
+import type { IssueStatus } from '@vittas/contracts'
 import { type Icon, IgnoreIcon, IssueIcon, OkIcon } from '~/icons'
 
 export const STATUS_ICON: Record<IssueStatus, Icon> = {

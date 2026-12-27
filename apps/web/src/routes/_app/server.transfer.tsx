@@ -4,6 +4,6 @@ import { queries } from '~/lib/queries'
 
 export const Route = createFileRoute('/_app/server/transfer')({
   loader: ({ context }) => context.queryClient.ensureQueryData(queries.exportContents()),
-  head: () => ({ meta: [{ title: 'Export and import | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Export and import | Vittas' }] }),
   component: TransferPage,
 })

@@ -1,4 +1,4 @@
-import type { Issue } from '@vitthas/contracts'
+import type { Issue } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { Ago } from '~/components/ago'
 import { CodeText } from '~/components/code-text'

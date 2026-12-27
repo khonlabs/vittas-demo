@@ -1,4 +1,4 @@
-import type { StackFrame } from '@vitthas/contracts'
+import type { StackFrame } from '@vittas/contracts'
 import { goFrames } from './go'
 import { javaFrames } from './java'
 import { javascriptFrames } from './javascript'

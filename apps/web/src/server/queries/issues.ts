@@ -1,5 +1,5 @@
-import type { Issue, IssueStatus } from '@vitthas/contracts'
-import { type Database, listDeployments, schema } from '@vitthas/postgres'
+import type { Issue, IssueStatus } from '@vittas/contracts'
+import { type Database, listDeployments, schema } from '@vittas/postgres'
 import { and, EmptyFilter, eq, type SQL } from 'drizzle-orm'
 
 const { issue } = schema

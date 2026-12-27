@@ -1,4 +1,4 @@
-import { type FixedRange, type QuickRange, QuickRangeSchema, type Range } from '@vitthas/contracts'
+import { type FixedRange, type QuickRange, QuickRangeSchema, type Range } from '@vittas/contracts'
 
 const SECOND = 1000
 const MINUTE = 60 * SECOND

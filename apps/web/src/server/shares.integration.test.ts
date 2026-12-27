@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import type { Evidence, SharedContent, ShareInput } from '@vitthas/contracts'
-import { schema } from '@vitthas/postgres'
-import { createLogger } from '@vitthas/runtime'
+import type { Evidence, SharedContent, ShareInput } from '@vittas/contracts'
+import { schema } from '@vittas/postgres'
+import { createLogger } from '@vittas/runtime'
 import {
   createTestDatabases,
   exceptionIn,
@@ -11,7 +11,7 @@ import {
   storeLogs,
   storeTrace,
   TEST_SECRET,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import { type App, createApp } from './app'
 import { createAuth } from './auth'

@@ -1,4 +1,4 @@
-import { traceService, vitthas } from '@vitthas/express'
+import { traceService, vittas } from '@vittas/express'
 import type Express from 'express'
 import type { ErrorRequestHandler, NextFunction, Request, Response } from 'express'
 import { z } from 'zod'
@@ -39,7 +39,7 @@ const validate = (schema: z.ZodType) =>
     next()
   }
 
-const app = vitthas(express())
+const app = vittas(express())
 
 app.engine('txt', (_, { name }: { name?: string }, done) => {
   setTimeout(() => done(null, `Hello ${name}`), 3)

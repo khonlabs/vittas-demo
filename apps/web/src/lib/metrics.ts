@@ -1,4 +1,4 @@
-import type { MetricDetail, MetricKind, MetricSummary, TraceMetrics } from '@vitthas/contracts'
+import type { MetricDetail, MetricKind, MetricSummary, TraceMetrics } from '@vittas/contracts'
 import {
   GO_METRICS,
   JVM_METRICS,
@@ -6,7 +6,7 @@ import {
   PYTHON_METRICS,
   RUNTIME_ATTRIBUTES,
   RUNTIME_METRICS,
-} from '@vitthas/semantics'
+} from '@vittas/semantics'
 import { bytes, decimal, ms, percent, times } from './format'
 
 /** What an SDK measures about the process it runs in, in the order in which it is shown. */

@@ -20,7 +20,7 @@ A rule for all projects watches each one on its own, with its own incident and i
 | `p95`, called "Response time" | It goes above the limit (ms) | At least 20 requests in the window |
 | `errorRate`, called "Failure rate" | It goes above the limit (percent) | At least 20 requests, or at least 5 failures |
 | `newError` | At least that many new errors appear | None |
-| `down`, called "Uptime" | An address that Vitthas [checks](uptime.md) is down | A check in the last 35 minutes |
+| `down`, called "Uptime" | An address that Vittas [checks](uptime.md) is down | A check in the last 35 minutes |
 
 - A window is 15, 30 or 60 minutes and moves a minute at a time. Values come from `request_stats_1m`, which counts every request, so they don't change with the [sampling policy](sampling.md)
 - A rule for all routes leaves out [health checks](decisions/0021-hide-health-checks-when-reading.md), which would keep the failure rate low while users see errors. A rule for the route of a health check works like any other
@@ -105,7 +105,7 @@ Every webhook has a `webhook-id` header that stays the same across retries. A 2x
 
 ## Email providers
 
-The person who installed Vitthas picks one for the whole installation. The reasons are in [ADR 0026](decisions/0026-send-email-over-http.md), and the request of each service is a function in `packages/alerts/src/email/services.ts`.
+The person who installed Vittas picks one for the whole installation. The reasons are in [ADR 0026](decisions/0026-send-email-over-http.md), and the request of each service is a function in `packages/alerts/src/email/services.ts`.
 
 | Provider | How a retry stays one email |
 | --- | --- |
@@ -121,9 +121,9 @@ When a service refuses, people see the HTTP status and the reason the service gi
 
 ## Security
 
-- Any owner or admin can set a destination inside the internal network, because teams that host this themselves often have one there. So Vitthas never shows what the destination answered, only its HTTP status, and doesn't follow redirects
+- Any owner or admin can set a destination inside the internal network, because teams that host this themselves often have one there. So Vittas never shows what the destination answered, only its HTTP status, and doesn't follow redirects
 - Members only see the name of a destination, because whoever has the address of a webhook can post to that channel. The list of destinations is only for admins
 - Everyone gets an email of their own, so nobody sees the addresses of others
 - The password, API key and header values of the email settings are encrypted in the database and never sent back to the page. Leaving one empty only keeps the old one while it goes to the same place: the same provider, the same SMTP server and username, or the same origin of a custom address. Otherwise it could be sent to another server
-- A custom address can use `http` and point into the internal network, as with webhooks. Only the person who installed Vitthas can set it
+- A custom address can use `http` and point into the internal network, as with webhooks. Only the person who installed Vittas can set it
 - With a username, the connection to an SMTP server is always encrypted and the certificate is checked. An internal server without a sign-in can be used unencrypted

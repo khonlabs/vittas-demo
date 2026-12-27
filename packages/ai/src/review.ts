@@ -1,4 +1,4 @@
-import type { Cited, Explanation } from '@vitthas/contracts'
+import type { Cited, Explanation } from '@vittas/contracts'
 import type { Facts } from './facts'
 import { inventedIn } from './grounding'
 

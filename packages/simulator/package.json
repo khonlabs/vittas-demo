@@ -1,5 +1,5 @@
 {
-  "name": "@vitthas/simulator",
+  "name": "@vittas/simulator",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -7,8 +7,8 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@vitthas/contracts": "workspace:*",
-    "@vitthas/semantics": "workspace:*"
+    "@vittas/contracts": "workspace:*",
+    "@vittas/semantics": "workspace:*"
   },
   "devDependencies": {
     "@types/bun": "catalog:"

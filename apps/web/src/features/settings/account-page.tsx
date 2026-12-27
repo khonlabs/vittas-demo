@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { ChangePasswordInputSchema, ProfileInputSchema } from '@vitthas/contracts'
+import { ChangePasswordInputSchema, ProfileInputSchema } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { PageHeader, Section } from '~/components/page'

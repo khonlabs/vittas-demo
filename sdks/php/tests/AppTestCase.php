@@ -2,14 +2,14 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests;
+namespace Vittas\Laravel\Tests;
 
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Process\ExecutableFinder;
-use Vitthas\Laravel\Tests\Support\Answer;
-use Vitthas\Laravel\Tests\Support\App;
-use Vitthas\Laravel\Tests\Support\Receiver;
-use Vitthas\Laravel\Tests\Support\Trace;
+use Vittas\Laravel\Tests\Support\Answer;
+use Vittas\Laravel\Tests\Support\App;
+use Vittas\Laravel\Tests\Support\Receiver;
+use Vittas\Laravel\Tests\Support\Trace;
 
 /** Sends requests to a real app, and looks at what the receiver gets. */
 abstract class AppTestCase extends TestCase

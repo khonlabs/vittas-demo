@@ -1,4 +1,4 @@
-import type { Dimension } from '@vitthas/contracts'
+import type { Dimension } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { RouteName } from '~/components/badges'
 import { dimensionValue } from '~/lib/dimensions'

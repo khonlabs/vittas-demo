@@ -1,4 +1,4 @@
-"""What Vitthas gets from Celery, with real workers. They need the Redis of `bun run infra`."""
+"""What Vittas gets from Celery, with real workers. They need the Redis of `bun run infra`."""
 
 import os
 import signal
@@ -12,7 +12,7 @@ import pytest
 import redis
 from collector import Collector, Span
 
-from vitthas import flush, job, start
+from vittas import flush, job, start
 
 BROKER = f"redis://{os.environ.get('REDIS_ADDRESS', '127.0.0.1:6379')}/5"
 
@@ -38,7 +38,7 @@ def worker(request: Any, collector: Collector) -> Iterator[subprocess.Popen[byte
         env={
             **os.environ,
             "SHOP_BROKER": BROKER,
-            "OTEL_EXPORTER_OTLP_HEADERS": "x-vitthas-key=key",
+            "OTEL_EXPORTER_OTLP_HEADERS": "x-vittas-key=key",
             "OTEL_EXPORTER_OTLP_ENDPOINT": collector.endpoint,
         },
     )

@@ -2,14 +2,14 @@
 
 ## Business process
 
-When a backend has a problem, a small team usually reads the logs of one service after another. With Vitthas they open an issue that was already detected and has its evidence attached.
+When a backend has a problem, a small team usually reads the logs of one service after another. With Vittas they open an issue that was already detected and has its evidence attached.
 
 ```mermaid
 flowchart TD
   A([The team releases a new version]) --> B[The app receives requests]
   B --> C[The adapter records framework steps as spans, reads the logs and measures the process]
   C --> D[Traces, logs and metrics are sent over OTLP]
-  D --> E[Vitthas assembles traces and counts every request]
+  D --> E[Vittas assembles traces and counts every request]
   E --> F{Keep the full trace?}
   F -->|Failed, slow or sampled| G[Store all spans]
   F -->|Ordinary| H[Store the request summary only]
@@ -29,7 +29,7 @@ flowchart TD
 
 | Actor | Role |
 | --- | --- |
-| Operator | The person who installed Vitthas and created the first account. Manages the settings every organization shares and helps people who forgot their password |
+| Operator | The person who installed Vittas and created the first account. Manages the settings every organization shares and helps people who forgot their password |
 | Owner | Deletes the organization and decides who else owns it. Whoever creates an organization owns it |
 | Admin | Manages an organization: its people, projects, API keys, alert rules and their destinations, issues, AI key and monthly limit |
 | Member | Anyone in the organization who only needs to look. Reads the data of every project, and changes nothing but whether alert emails reach them |
@@ -135,7 +135,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC10 | Ask AI for an explanation | An admin connected an AI key for the organization | Every statement cites evidence that the user can open. Statements without evidence are not shown |
 | UC11 | Set alert rules | Admin of the organization | The rule watches one project or all of them. The chosen destinations, such as everyone in the organization, hear about it when a value crosses its limit |
 | UC12 | Tune sampling | A project | The effect on past traffic is shown before saving |
-| UC13 | Report a deploy | An API key | Traces are linked to a commit. Without a report, Vitthas detects the deploy from `service.version` |
+| UC13 | Report a deploy | An API key | Traces are linked to a commit. Without a report, Vittas detects the deploy from `service.version` |
 | UC14 | Create an organization | Signed in | A new organization that its creator owns and nobody else sees |
 | UC15 | Join with an invitation link | A link that has not expired, and the invited email address | New people get an account and join in one step. People with an account press join |
 | UC16 | Set up email | Operator, with an account at an email service or an SMTP server | Every organization can send alerts by email. The key or password is encrypted |
@@ -151,7 +151,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC26 | Open a public link | A link that has not expired and was not deleted | The page as it was when it was shared, without signing in and without attributes, names of people or anything else of the project |
 | UC27 | Manage destinations | Admin of the organization | Webhooks and addresses that every rule and the monthly limit can use. A change counts for all of them |
 | UC28 | Turn off alert emails | Member of an organization | Messages to everyone no longer reach this person. The rest of the team still gets them |
-| UC29 | Check whether an address is up | Admin of the organization, and an address that the server of Vitthas can reach | It is called every 1, 5 or 15 minutes. The page shows how long it was up, and a rule can send a message when it is down |
+| UC29 | Check whether an address is up | Admin of the organization, and an address that the server of Vittas can reach | It is called every 1, 5 or 15 minutes. The page shows how long it was up, and a rule can send a message when it is down |
 | UC30 | Choose how long data is kept | Operator | Telemetry that is older, or above the size limit, is deleted a day at a time. The page says how much that is before it is saved |
 | UC31 | Export everything and import it again | Operator, or anyone while there is no account | One encrypted file with everything. A new or newer installation continues from it. Nothing changes when the file is wrong |
 

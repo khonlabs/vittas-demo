@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test'
-import { UsageWebhookSchema } from '@vitthas/contracts'
-import { schema } from '@vitthas/postgres'
-import { createTestDatabases, createTestProject, storeUsage } from '@vitthas/testing'
+import { UsageWebhookSchema } from '@vittas/contracts'
+import { schema } from '@vittas/postgres'
+import { createTestDatabases, createTestProject, storeUsage } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { JobContext } from '../job'
@@ -32,7 +32,7 @@ const receiver = Bun.serve({
 
 beforeAll(async () => {
   db = await createTestDatabases()
-  context = testContext(db, { publicUrl: 'https://vitthas.example.com' })
+  context = testContext(db, { publicUrl: 'https://vittas.example.com' })
 })
 beforeEach(async () => {
   shop = (await createTestProject(db.postgres, 'Shop')).project
@@ -94,8 +94,8 @@ test('each share of the limit is told once a month, over all projects together',
     '50% of the monthly limit is used',
     'Test, November 2026',
     '5.1 GB of 10 GB stored.',
-    'Vitthas keeps receiving data, also above the limit.',
-    `https://vitthas.example.com/organization/usage?organization=${shop.organizationId}&month=2026-11`,
+    'Vittas keeps receiving data, also above the limit.',
+    `https://vittas.example.com/organization/usage?organization=${shop.organizationId}&month=2026-11`,
   ])
 
   await store('2026-11-20', 20)

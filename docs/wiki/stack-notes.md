@@ -260,7 +260,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 ## Lottie
 
-- We play Lottie files with `lottie-web/build/player/lottie_light`, which only draws SVG and is about 47 KB compressed. The player of dotLottie is about 530 KB with its WebAssembly, which it loads from a public CDN unless told otherwise. People host Vitthas themselves, sometimes without internet
+- We play Lottie files with `lottie-web/build/player/lottie_light`, which only draws SVG and is about 47 KB compressed. The player of dotLottie is about 530 KB with its WebAssembly, which it loads from a public CDN unless told otherwise. People host Vittas themselves, sometimes without internet
 - A fill or stroke with a `cl` gets this class in the SVG, so CSS can color it. Only the SVG renderer does this
 - The player writes into the data it gets, so `player.ts` gives it a copy
 - The first layer is in front, unlike in SVG

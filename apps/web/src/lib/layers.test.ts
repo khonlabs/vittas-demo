@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { LayerSchema } from '@vitthas/contracts'
+import { LayerSchema } from '@vittas/contracts'
 import { presentSlices, slicesFor, totalOf } from './layers'
 
 test.each([true, false])(

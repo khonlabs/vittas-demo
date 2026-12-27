@@ -13,7 +13,7 @@ import { APPS, createRandom } from './samples'
 const HERE = import.meta.dir
 const WORK = join(HERE, '.work')
 const OUTPUT = join(HERE, '../../packages/core/evaluation')
-const DATABASE_URL = 'postgres://vitthas:vitthas@localhost:5432/vitthas'
+const DATABASE_URL = 'postgres://vittas:vittas@localhost:5432/vittas'
 const ROUNDS = 3
 
 type Event = { port?: number; defect?: string; route?: string } & Record<string, string>

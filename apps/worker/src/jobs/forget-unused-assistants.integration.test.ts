@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { schema } from '@vitthas/postgres'
-import { createTestDatabases } from '@vitthas/testing'
+import { schema } from '@vittas/postgres'
+import { createTestDatabases } from '@vittas/testing'
 import { testContext } from '../test-context'
 import { forgetUnusedAssistants } from './forget-unused-assistants'
 

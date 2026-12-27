@@ -1,5 +1,5 @@
-import type { LayerTimes, Process, StackFrame } from '@vitthas/contracts'
-import { FW, type Layer } from '@vitthas/semantics'
+import type { LayerTimes, Process, StackFrame } from '@vittas/contracts'
+import { FW, type Layer } from '@vittas/semantics'
 import { fingerprintOf, groupingOf } from './fingerprint'
 import { type Route, routeLabel, routeOf } from './route'
 import type { Span } from './span'

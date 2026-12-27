@@ -6,9 +6,9 @@
  */
 import { cpus } from 'node:os'
 import { join } from 'node:path'
-import { connectClickHouse } from '@vitthas/clickhouse'
-import { connectPostgres } from '@vitthas/postgres'
-import { createTestProject } from '@vitthas/testing'
+import { connectClickHouse } from '@vittas/clickhouse'
+import { connectPostgres } from '@vittas/postgres'
+import { createTestProject } from '@vittas/testing'
 import { $ } from 'bun'
 import { containerUsage, keepOnCpus } from '../lib/containers'
 import { saveResults } from '../lib/results'
@@ -24,7 +24,7 @@ const SENDER_CPUS = `2-${cpus().length - 1}`
 const MAX_LAG_MS = 15_000
 
 const PORTS = { INGEST_PORT: '14318', CLICKHOUSE_PORT: '18123', POSTGRES_PORT: '15432' }
-const PROJECT = 'vitthas-capacity'
+const PROJECT = 'vittas-capacity'
 const ROOT = join(import.meta.dir, '../..')
 const compose = (...args: string[]) =>
   $`docker compose --project-name ${PROJECT} --file docker-compose.yml --file docker-compose.override.yml --file evaluation/capacity/compose.yml ${args}`
@@ -80,12 +80,12 @@ const sum = (results: SendResult[], field: 'traces' | 'spans' | 'refused') =>
 
 async function climb(attempt: number): Promise<Step[]> {
   await compose('up', '--detach', '--wait', 'ingest')
-  const postgres = connectPostgres(`postgres://vitthas:vitthas@localhost:${PORTS.POSTGRES_PORT}/vitthas`)
+  const postgres = connectPostgres(`postgres://vittas:vittas@localhost:${PORTS.POSTGRES_PORT}/vittas`)
   const clickhouse = connectClickHouse({
     url: `http://localhost:${PORTS.CLICKHOUSE_PORT}`,
-    username: 'vitthas',
-    password: 'vitthas',
-    database: 'vitthas',
+    username: 'vittas',
+    password: 'vittas',
+    database: 'vittas',
   })
   const workers = Array.from({ length: SENDERS }, () => new Worker(new URL('./sender.ts', import.meta.url)))
   const { project, apiKey } = await createTestProject(postgres, 'Capacity')

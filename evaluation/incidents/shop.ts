@@ -1,6 +1,6 @@
 import { cp, mkdir, open } from 'node:fs/promises'
 import { join } from 'node:path'
-import { sdkFile } from '@vitthas/semantics'
+import { sdkFile } from '@vittas/semantics'
 import { $ } from 'bun'
 import type { startShopDatabase } from './database'
 import type { Change, Service } from './incidents'
@@ -14,7 +14,7 @@ const ADAPTERS = ['elysia', 'nestjs'] as const
 
 /** Installs once in the parent folder, so every shop inside shares the same libraries. The SDK comes from the files users get. */
 export async function installShop(work: string) {
-  await $`bun run --filter @vitthas/ingest sdk`.cwd(ROOT).quiet()
+  await $`bun run --filter @vittas/ingest sdk`.cwd(ROOT).quiet()
   await mkdir(join(work, 'sdk'), { recursive: true })
   for (const file of ['package.json', 'bun.lock'])
     await cp(join(ROOT, 'evaluation/shop', file), join(work, file))

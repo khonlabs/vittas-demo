@@ -1,5 +1,5 @@
-import { type ClickHouse, type ClickHouseOptions, connectClickHouse } from '@vitthas/clickhouse'
-import { connectPostgres, createSettings, type Database, type Settings } from '@vitthas/postgres'
+import { type ClickHouse, type ClickHouseOptions, connectClickHouse } from '@vittas/clickhouse'
+import { connectPostgres, createSettings, type Database, type Settings } from '@vittas/postgres'
 import {
   clickHouseOptions,
   createLogger,
@@ -8,7 +8,7 @@ import {
   parseEnv,
   readEnv,
   readSecret,
-} from '@vitthas/runtime'
+} from '@vittas/runtime'
 import { z } from 'zod'
 import { type Auth, createAuth } from './auth'
 import { mcpAddress } from './mcp/address'

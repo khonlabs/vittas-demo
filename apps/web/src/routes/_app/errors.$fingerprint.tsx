@@ -13,6 +13,6 @@ export const Route = createFileRoute('/_app/errors/$fingerprint')({
     if (issueId) await context.queryClient.prefetchQuery(queries.explanation(deps.project, issueId))
     return { title: group.type }
   },
-  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.title ?? 'Error'} | Vitthas` }] }),
+  head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.title ?? 'Error'} | Vittas` }] }),
   component: ErrorPage,
 })

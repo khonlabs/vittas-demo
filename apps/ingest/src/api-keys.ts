@@ -1,7 +1,7 @@
-import type { SamplingPolicy } from '@vitthas/contracts'
-import { DEFAULT_SAMPLING_POLICY } from '@vitthas/contracts'
-import { type Database, hashToken, schema } from '@vitthas/postgres'
-import type { Logger } from '@vitthas/runtime'
+import type { SamplingPolicy } from '@vittas/contracts'
+import { DEFAULT_SAMPLING_POLICY } from '@vittas/contracts'
+import { type Database, hashToken, schema } from '@vittas/postgres'
+import type { Logger } from '@vittas/runtime'
 import { eq } from 'drizzle-orm'
 import { RecentMap } from './recent-map'
 

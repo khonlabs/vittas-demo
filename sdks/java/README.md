@@ -1,25 +1,25 @@
-# Vitthas for Spring Boot
+# Vittas for Spring Boot
 
-Sends every step of a [Spring Boot](https://spring.io/projects/spring-boot) 3.5 or 4 app to Vitthas: filters, security, interceptors, reading and checking the body, controllers, services, repositories, database queries and outgoing requests. Also sends its logs and metrics. Needs Java 17 or later. Works with Tomcat and Jetty, and with virtual threads.
+Sends every step of a [Spring Boot](https://spring.io/projects/spring-boot) 3.5 or 4 app to Vittas: filters, security, interceptors, reading and checking the body, controllers, services, repositories, database queries and outgoing requests. Also sends its logs and metrics. Needs Java 17 or later. Works with Tomcat and Jetty, and with virtual threads.
 
 Add the starter, and your code stays as it is. The SDK reads the address and API key from the variables of the Connect page, or from the `.env` in the folder where your app runs. When something is missing, it says so once in your log, and your app runs as usual.
 
 ## Install
 
-Your Vitthas server is the repository. With Maven:
+Your Vittas server is the repository. With Maven:
 
 ```xml
 <repositories>
   <repository>
-    <id>vitthas</id>
+    <id>vittas</id>
     <url>http://localhost:4318/sdk/maven</url>
   </repository>
 </repositories>
 
 <dependency>
   <groupId>io.github.khonlabs</groupId>
-  <artifactId>vitthas-spring-boot-starter</artifactId>
-  <version>0.8.0</version>
+  <artifactId>vittas-spring-boot-starter</artifactId>
+  <version>0.9.0</version>
 </dependency>
 ```
 
@@ -35,7 +35,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.khonlabs:vitthas-spring-boot-starter:0.8.0")
+    implementation("io.github.khonlabs:vittas-spring-boot-starter:0.9.0")
 }
 ```
 
@@ -45,8 +45,8 @@ Maven refuses an address without HTTPS, except `localhost`. To use one anyway, s
 <settings>
   <mirrors>
     <mirror>
-      <id>vitthas</id>
-      <mirrorOf>vitthas</mirrorOf>
+      <id>vittas</id>
+      <mirrorOf>vittas</mirrorOf>
       <url>http://host.docker.internal:4318/sdk/maven</url>
       <blocked>false</blocked>
     </mirror>
@@ -62,18 +62,18 @@ The variables of the Connect page are enough. Everything can also be a property 
 
 | Property | In place of | What it does |
 | --- | --- | --- |
-| `vitthas.endpoint` | `OTEL_EXPORTER_OTLP_ENDPOINT` | The address of the receiver |
-| `vitthas.api-key` | `OTEL_EXPORTER_OTLP_HEADERS` | The key of the project |
-| `vitthas.service` | `OTEL_SERVICE_NAME` | The name of the service. Without both, it is `spring.application.name` |
-| `vitthas.version` | `OTEL_RESOURCE_ATTRIBUTES` | See [the version of your app](#the-version-of-your-app) |
-| `vitthas.environment` | `OTEL_RESOURCE_ATTRIBUTES` | Without both, it is a profile such as `production` or `staging` |
-| `vitthas.logs=false` | `OTEL_LOGS_EXPORTER=none` | Sends no logs |
-| `vitthas.metrics=false` | `OTEL_METRICS_EXPORTER=none` | Sends no metrics |
-| `vitthas.layers.<Name>=guard` | | Says what a filter or an interceptor is, see below |
-| `vitthas.services.enabled=false` | | Leaves your services alone |
+| `vittas.endpoint` | `OTEL_EXPORTER_OTLP_ENDPOINT` | The address of the receiver |
+| `vittas.api-key` | `OTEL_EXPORTER_OTLP_HEADERS` | The key of the project |
+| `vittas.service` | `OTEL_SERVICE_NAME` | The name of the service. Without both, it is `spring.application.name` |
+| `vittas.version` | `OTEL_RESOURCE_ATTRIBUTES` | See [the version of your app](#the-version-of-your-app) |
+| `vittas.environment` | `OTEL_RESOURCE_ATTRIBUTES` | Without both, it is a profile such as `production` or `staging` |
+| `vittas.logs=false` | `OTEL_LOGS_EXPORTER=none` | Sends no logs |
+| `vittas.metrics=false` | `OTEL_METRICS_EXPORTER=none` | Sends no metrics |
+| `vittas.layers.<Name>=guard` | | Says what a filter or an interceptor is, see below |
+| `vittas.services.enabled=false` | | Leaves your services alone |
 | | `OTEL_SDK_DISABLED=true` | Turns everything off |
 
-A name such as `RequireUserFilter` or `TenantCheckInterceptor` says that it is a guard. When the guess is wrong, say it yourself with `vitthas.layers.TenantFilter=guard`. The layers are `middleware`, `guard`, `pipe`, `handler` and `provider`.
+A name such as `RequireUserFilter` or `TenantCheckInterceptor` says that it is a guard. When the guess is wrong, say it yourself with `vittas.layers.TenantFilter=guard`. The layers are `middleware`, `guard`, `pipe`, `handler` and `provider`.
 
 In tests with `@SpringBootTest` the SDK stays off, unless the test sets a key itself.
 
@@ -94,35 +94,35 @@ When `@Valid` rejects a request, the step says which fields were wrong and which
 
 ## What the starter cannot find by itself
 
-It measures what Spring makes. For the rest there is the class `Vitthas`:
+It measures what Spring makes. For the rest there is the class `Vittas`:
 
 ```java
-import io.github.khonlabs.vitthas.Vitthas;
+import io.github.khonlabs.vittas.Vittas;
 
 // Code that is not a method of a bean, or one that a bean calls on itself
-Invoice invoice = Vitthas.trace("render the invoice", () -> renderer.render(order));
+Invoice invoice = Vittas.trace("render the invoice", () -> renderer.render(order));
 
 // A client that is not a bean
-HttpClient client = Vitthas.trace(HttpClient.newHttpClient());
+HttpClient client = Vittas.trace(HttpClient.newHttpClient());
 
 // A thread or an executor that Spring does not manage
-pool.submit(Vitthas.wrap(() -> sendReceipt(order)));
+pool.submit(Vittas.wrap(() -> sendReceipt(order)));
 
 // A schedule or a queue that Spring does not know
-Vitthas.job("nightly report", this::sendReport);
+Vittas.job("nightly report", this::sendReport);
 
 // An exception that your code catches and answers by itself
 catch (PaymentException e) {
-  Vitthas.recordError(e);
+  Vittas.recordError(e);
   return ResponseEntity.status(502).body("Try again later");
 }
 ```
 
-A job from such a queue continues the trace of the request that sent it when the message carries `Vitthas.headers()`, and `Vitthas.job(name, headers, task)` gets them back.
+A job from such a queue continues the trace of the request that sent it when the message carries `Vittas.headers()`, and `Vittas.job(name, headers, task)` gets them back.
 
 ## Logs
 
-What your app writes with SLF4J, Logback, Log4j or `java.util.logging` shows up in Vitthas, at the step of the request that wrote it. Your terminal and your files look the same as before. Lines that your settings leave out are not sent either. `System.out` is no log.
+What your app writes with SLF4J, Logback, Log4j or `java.util.logging` shows up in Vittas, at the step of the request that wrote it. Your terminal and your files look the same as before. Lines that your settings leave out are not sent either. `System.out` is no log.
 
 ## Metrics
 
@@ -130,11 +130,11 @@ The memory, heap, threads, processor use and garbage collection of your app are 
 
 ```java
 private static final Counter CREATED =
-    Vitthas.counter("orders.created", "{order}", "Orders that were paid");
+    Vittas.counter("orders.created", "{order}", "Orders that were paid");
 private static final Histogram DURATION =
-    Vitthas.histogram("email.duration", "ms", "Until the mail server took it");
+    Vittas.histogram("email.duration", "ms", "Until the mail server took it");
 
-Vitthas.gauge("queue.length", queue::size);
+Vittas.gauge("queue.length", queue::size);
 
 CREATED.add(1, Map.of("plan", "pro"));
 DURATION.record(84);
@@ -144,7 +144,7 @@ What you send with a number, such as `plan`, splits it into one line for each va
 
 ## The version of your app
 
-Vitthas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself: the version is the commit that Coolify, Railway, Render or Heroku deployed, or the one in `git.properties`, which the [plugins that Spring Boot recommends](https://docs.spring.io/spring-boot/how-to/build.html) write into your app. Without a commit it is an ID made from your classes and libraries, such as `build a1b2c3d`.
+Vittas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself: the version is the commit that Coolify, Railway, Render or Heroku deployed, or the one in `git.properties`, which the [plugins that Spring Boot recommends](https://docs.spring.io/spring-boot/how-to/build.html) write into your app. Without a commit it is an ID made from your classes and libraries, such as `build a1b2c3d`.
 
 This works in a container or with a profile named `production` or `prod`, so what you change on your own machine is not a deploy. There, the version is the one in your build file. To name a version yourself, set `OTEL_RESOURCE_ATTRIBUTES=service.version=...` with every deploy.
 
@@ -158,16 +158,16 @@ An exception that nothing catches is sent, with the last logs and steps, and so 
 
 ## With OpenTelemetry or Micrometer Tracing
 
-An app that already sends traces with the Java agent or the starter of OpenTelemetry, or with Micrometer Tracing, keeps its setup. The SDK then only adds its steps to it, and your setup has to send to Vitthas and keep every trace:
+An app that already sends traces with the Java agent or the starter of OpenTelemetry, or with Micrometer Tracing, keeps its setup. The SDK then only adds its steps to it, and your setup has to send to Vittas and keep every trace:
 
 ```properties
 # Spring Boot 3.5 with Micrometer Tracing
 management.otlp.tracing.endpoint=http://localhost:4318/v1/traces
-management.otlp.tracing.headers.x-vitthas-key=vt_YOUR_API_KEY
+management.otlp.tracing.headers.x-vittas-key=vt_YOUR_API_KEY
 
 # Spring Boot 4 with Micrometer Tracing
 management.opentelemetry.tracing.export.otlp.endpoint=http://localhost:4318/v1/traces
-management.opentelemetry.tracing.export.otlp.headers.x-vitthas-key=vt_YOUR_API_KEY
+management.opentelemetry.tracing.export.otlp.headers.x-vittas-key=vt_YOUR_API_KEY
 
 # Both. The default keeps one of ten
 management.tracing.sampling.probability=1

@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import type { Assistant } from '@vitthas/contracts'
-import { isLoopback } from '@vitthas/core/link'
+import type { Assistant } from '@vittas/contracts'
+import { isLoopback } from '@vittas/core/link'
 import { toast } from 'sonner'
 import { CodeBlock } from '~/components/code-block'
 import { ConfirmButton } from '~/components/confirm-button'
@@ -63,7 +63,7 @@ function Connected({ assistants }: { assistants: Assistant[] }) {
                 variant="outline"
                 aria-label={`Disconnect ${assistant.name}`}
                 title={`Disconnect ${assistant.name}?`}
-                description="It can't read Vitthas from now on. To use it again, connect it again from the assistant."
+                description="It can't read Vittas from now on. To use it again, connect it again from the assistant."
                 action="Disconnect"
                 onConfirm={() => disconnect.mutate(assistant)}
               >
@@ -82,12 +82,12 @@ function Connect({ address }: { address: string }) {
   const clients = local ? DEVICE_CLIENTS : [...ONLINE_CLIENTS, ...DEVICE_CLIENTS]
   return (
     <div className="space-y-6">
-      <p>Give this address to the assistant. It then opens Vitthas, where you sign in and allow it.</p>
+      <p>Give this address to the assistant. It then opens Vittas, where you sign in and allow it.</p>
       <CodeBlock title="MCP server address" code={address} />
       {local && (
         <p className="text-warn-ink">
-          Only apps on the machine that runs Vitthas can use this address. To connect Claude, ChatGPT, Grok or
-          Gemini, Vitthas needs a domain with HTTPS that is open to the internet, set in PUBLIC_URL.
+          Only apps on the machine that runs Vittas can use this address. To connect Claude, ChatGPT, Grok or
+          Gemini, Vittas needs a domain with HTTPS that is open to the internet, set in PUBLIC_URL.
         </p>
       )}
       <List>
@@ -120,7 +120,7 @@ function Connect({ address }: { address: string }) {
 /** The OAuth standard doesn't allow plain HTTP, because anyone on the way could read the access. */
 const NeedsHttps = () => (
   <p className="border border-dashed p-5">
-    Assistants only connect over HTTPS. Ask the person who installed Vitthas to give it a domain with HTTPS
-    and to set PUBLIC_URL to that address.
+    Assistants only connect over HTTPS. Ask the person who installed Vittas to give it a domain with HTTPS and
+    to set PUBLIC_URL to that address.
   </p>
 )

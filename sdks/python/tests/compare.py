@@ -6,7 +6,7 @@ import sys
 from pathlib import Path
 
 _WITH_SDK = {
-    "OTEL_EXPORTER_OTLP_HEADERS": "x-vitthas-key=key",
+    "OTEL_EXPORTER_OTLP_HEADERS": "x-vittas-key=key",
     # Nothing listens here
     "OTEL_EXPORTER_OTLP_ENDPOINT": "http://127.0.0.1:9",
 }

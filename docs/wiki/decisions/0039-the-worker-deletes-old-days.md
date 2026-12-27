@@ -13,9 +13,9 @@ Status: accepted (2026-12-27), changes how [ADR 0005](0005-clickhouse-schema.md)
 ## Decision
 
 - A job in the worker deletes whole partitions, first the ones that are too old, then the oldest days until the rest fits the size limit. No table has a TTL.
-- The setting is one row in PostgreSQL that the person who installed Vitthas changes on a page. `RETENTION_DAYS` and `STATS_RETENTION_DAYS` in `.env` are gone, so there is one place to look.
+- The setting is one row in PostgreSQL that the person who installed Vittas changes on a page. `RETENTION_DAYS` and `STATS_RETENTION_DAYS` in `.env` are gone, so there is one place to look.
 - Without a size limit of its own, telemetry gets half of the disk. That protects a small machine without anyone choosing a number, and leaves room for merges, which write a new copy of the data first.
-- The setting has a table of its own, and is not one of the encrypted settings. Those are forgotten when `VITTHAS_SECRET` changes. Here that would mean going back to 30 days, and deleting the rest.
+- The setting has a table of its own, and is not one of the encrypted settings. Those are forgotten when `VITTAS_SECRET` changes. Here that would mean going back to 30 days, and deleting the rest.
 - All projects share one setting, because they share the partitions.
 
 ## Consequences

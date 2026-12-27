@@ -1,4 +1,4 @@
-import type { OrganizationRole } from '@vitthas/contracts'
+import type { OrganizationRole } from '@vittas/contracts'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { ROLES } from '~/lib/roles'
 

@@ -2,7 +2,7 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests\Support;
+namespace Vittas\Laravel\Tests\Support;
 
 use Closure;
 use RuntimeException;
@@ -21,7 +21,7 @@ final class Receiver
 
     public function __construct()
     {
-        $this->folder = sys_get_temp_dir().'/vitthas-received-'.bin2hex(random_bytes(6));
+        $this->folder = sys_get_temp_dir().'/vittas-received-'.bin2hex(random_bytes(6));
         mkdir($this->folder);
         $port = Process::freePort();
         $this->address = "http://127.0.0.1:{$port}";

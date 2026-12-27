@@ -1,6 +1,6 @@
-import { usageByDay } from '@vitthas/clickhouse'
-import { estimateMonth, monthOf, reachedPercent, usageOfMonth } from '@vitthas/core'
-import { type Database, schema } from '@vitthas/postgres'
+import { usageByDay } from '@vittas/clickhouse'
+import { estimateMonth, monthOf, reachedPercent, usageOfMonth } from '@vittas/core'
+import { type Database, schema } from '@vittas/postgres'
 import { queueDeliveries } from '../deliveries'
 import type { Job } from '../job'
 

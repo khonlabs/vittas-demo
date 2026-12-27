@@ -1,4 +1,4 @@
-import { type AnyFunction, safely } from '@vitthas/sdk'
+import { type AnyFunction, safely } from '@vittas/sdk'
 
 /** One function that runs at a point of the lifecycle, with what Elysia notes about it */
 export type Hook = { fn: AnyFunction; checksum?: number; subType?: string }

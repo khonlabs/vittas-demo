@@ -1,4 +1,4 @@
-import { isLoopback } from '@vitthas/core/link'
+import { isLoopback } from '@vittas/core/link'
 import { toast } from 'sonner'
 import { useCopy } from './use-copy'
 
@@ -10,7 +10,7 @@ export function useCopyLink() {
     if (!(await copy(href))) return
     if (isLoopback(hostname))
       toast.warning('Link copied, but it only opens on this machine', {
-        description: `You opened Vitthas through ${hostname}. Open it by the IP or name of the machine it runs on, then copy the link again.`,
+        description: `You opened Vittas through ${hostname}. Open it by the IP or name of the machine it runs on, then copy the link again.`,
       })
     else toast.success('Link copied', { description: note })
   }

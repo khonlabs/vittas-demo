@@ -1,5 +1,5 @@
-import type { AlertCondition, AlertPreview } from '@vitthas/contracts'
-import { formatAlertValue } from '@vitthas/core/alert'
+import type { AlertCondition, AlertPreview } from '@vittas/contracts'
+import { formatAlertValue } from '@vittas/core/alert'
 import { CountChart } from '~/components/charts/count-chart'
 import { ThresholdChart } from '~/components/charts/threshold-chart'
 import { MIN } from '~/lib/duration'

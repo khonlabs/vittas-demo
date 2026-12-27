@@ -1,4 +1,4 @@
-import { type AnyFunction, originalOf } from '@vitthas/sdk'
+import { type AnyFunction, originalOf } from '@vittas/sdk'
 
 const sourceOf = (fn: AnyFunction) => Function.prototype.toString.call(originalOf(fn))
 

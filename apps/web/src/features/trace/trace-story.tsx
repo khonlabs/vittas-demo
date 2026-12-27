@@ -1,4 +1,4 @@
-import type { TraceDetail, TraceLogs as Logs, TraceMetrics as Metrics } from '@vitthas/contracts'
+import type { TraceDetail, TraceLogs as Logs, TraceMetrics as Metrics } from '@vittas/contracts'
 import { type ReactNode, useState } from 'react'
 import { RouteName, StatusCode } from '~/components/badges'
 import { LayerBar, LayerLegend } from '~/components/layers'

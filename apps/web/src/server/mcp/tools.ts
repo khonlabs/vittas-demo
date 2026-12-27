@@ -5,8 +5,8 @@ import {
   IssueStatusSchema,
   LogFilterSchema,
   RequestStatusSchema,
-} from '@vitthas/contracts'
-import { pageLink, windowOf } from '@vitthas/core'
+} from '@vittas/contracts'
+import { pageLink, windowOf } from '@vittas/core'
 import { z } from 'zod'
 import type { Context } from '../context'
 import { projectFor } from '../queries/access'
@@ -71,7 +71,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
       } catch (error) {
         const expected = error instanceof ToolError
         if (!expected) log.error('An MCP tool failed', { tool: name, error })
-        const text = expected ? error.message : 'Something went wrong in Vitthas. Try again later.'
+        const text = expected ? error.message : 'Something went wrong in Vittas. Try again later.'
         return { content: [{ type: 'text', text }], isError: true }
       }
     }
@@ -140,7 +140,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'List issues',
       description:
-        'What Vitthas found to be wrong: grouped errors, routes that got slower or fail more after a deploy, repeated queries and slow dependencies. Most recently seen first.',
+        'What Vittas found to be wrong: grouped errors, routes that got slower or fail more after a deploy, repeated queries and slow dependencies. Most recently seen first.',
       input: z.object({
         project,
         service,
@@ -161,7 +161,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'Get issue',
       description:
-        'Everything Vitthas knows about the cause of one issue: the measured evidence, the deploy it suspects and the explanation, if someone asked for one. An error also has its stack trace, messages, recent requests, the logs right before it, and for the last 24 hours how often it happened, where, and in how many requests that really failed.',
+        'Everything Vittas knows about the cause of one issue: the measured evidence, the deploy it suspects and the explanation, if someone asked for one. An error also has its stack trace, messages, recent requests, the logs right before it, and for the last 24 hours how often it happened, where, and in how many requests that really failed.',
       input: z.object({ project, issue: z.uuid().describe('The `id` from list_issues') }),
     },
     async (input) => {

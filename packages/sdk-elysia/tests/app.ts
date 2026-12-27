@@ -1,5 +1,5 @@
 import { node } from '@elysiajs/node'
-import { traceService, vitthas } from '@vitthas/elysia'
+import { traceService, vittas } from '@vittas/elysia'
 import { Elysia, status, t } from 'elysia'
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
@@ -59,7 +59,7 @@ const orders = new Elysia({ prefix: '/orders' })
   })
 
 new Elysia({ adapter: typeof Bun === 'undefined' ? node() : undefined })
-  .use(vitthas())
+  .use(vittas())
   .onRequest(function requestId({ set }) {
     set.headers['x-request-id'] = '1'
   })

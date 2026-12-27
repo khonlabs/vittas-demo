@@ -14,7 +14,7 @@ use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
-use Vitthas\Laravel\Vitthas;
+use Vittas\Laravel\Vittas;
 
 Route::get('/health', ShowHealth::class);
 Route::get('/orders/{order}', [OrderController::class, 'show'])->middleware(['timing', 'user:clerk']);
@@ -75,24 +75,24 @@ Route::get('/report', function () {
     return 'fine';
 });
 Route::get('/recorded/{status}', function (int $status) {
-    Vitthas::recordError(new RuntimeException('Handled by the app'));
+    Vittas::recordError(new RuntimeException('Handled by the app'));
 
     return response('handled', $status);
 });
 Route::get('/metrics', function () {
-    Vitthas::counter('orders.created', '{order}', 'Orders that were paid')->add(2, ['plan' => 'pro']);
-    Vitthas::histogram('email.duration', 'ms')->record(84);
-    Vitthas::histogram('email.duration', 'ms')->record(12);
+    Vittas::counter('orders.created', '{order}', 'Orders that were paid')->add(2, ['plan' => 'pro']);
+    Vittas::histogram('email.duration', 'ms')->record(84);
+    Vittas::histogram('email.duration', 'ms')->record(12);
     foreach ([5, 90, 20, 70, 40, 60] as $ms) {
-        Vitthas::histogram('page.duration', 'ms')->record($ms);
+        Vittas::histogram('page.duration', 'ms')->record($ms);
     }
 
     return 'counted';
 });
-Route::get('/headers', fn () => Vitthas::headers());
+Route::get('/headers', fn () => Vittas::headers());
 Route::get('/guzzle', function (Request $request) {
     $stack = HandlerStack::create();
-    $stack->push(Vitthas::guzzle());
+    $stack->push(Vittas::guzzle());
 
     return (string) (new Client(['handler' => $stack]))->get($request->query('base').'/own')->getBody();
 });

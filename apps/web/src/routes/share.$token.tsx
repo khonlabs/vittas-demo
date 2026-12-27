@@ -1,6 +1,6 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { createFileRoute } from '@tanstack/react-router'
-import type { SharedContent } from '@vitthas/contracts'
+import type { SharedContent } from '@vittas/contracts'
 import { notFoundWhenExpired } from '~/features/account/link-expired'
 import { ErrorStory } from '~/features/issues/error-story'
 import { IssueStory } from '~/features/issues/issue-story'
@@ -21,9 +21,9 @@ export const Route = createFileRoute('/share/$token')({
     const { title, project } = loaderData
     return {
       meta: [
-        { title: `${title} | Vitthas` },
+        { title: `${title} | Vittas` },
         { name: 'robots', content: 'noindex' },
-        { property: 'og:site_name', content: 'Vitthas' },
+        { property: 'og:site_name', content: 'Vittas' },
         { property: 'og:title', content: title },
         { property: 'og:description', content: `What went wrong in ${project}, with the evidence.` },
       ],

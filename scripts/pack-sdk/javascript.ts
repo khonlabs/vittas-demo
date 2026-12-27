@@ -1,7 +1,7 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { NPM_ADAPTERS, type NpmAdapter, SDK_VERSION, sdkFile } from '@vitthas/semantics'
+import { NPM_ADAPTERS, type NpmAdapter, SDK_VERSION, sdkFile } from '@vittas/semantics'
 import { $ } from 'bun'
 import { build } from 'tsdown'
 import workspace from '../../package.json'
@@ -29,7 +29,7 @@ async function pack(framework: NpmAdapter) {
   const { name, license, dependencies, peerDependencies } = await Bun.file(
     join(source, 'package.json'),
   ).json()
-  const staging = await mkdtemp(join(tmpdir(), 'vitthas-sdk-'))
+  const staging = await mkdtemp(join(tmpdir(), 'vittas-sdk-'))
   try {
     await build({
       cwd: source,
@@ -42,7 +42,7 @@ async function pack(framework: NpmAdapter) {
       dts: true,
       logLevel: 'warn',
       deps: {
-        alwaysBundle: /^@vitthas\//,
+        alwaysBundle: /^@vittas\//,
         // A library someone forgot to declare fails the build here instead of breaking on the user's machine
         onlyBundle: [],
         onlyImport: Object.keys({ ...dependencies, ...peerDependencies }),

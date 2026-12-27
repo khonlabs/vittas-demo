@@ -13,8 +13,8 @@ import {
   startStep,
   traceCall,
   wrapFunction,
-} from '@vitthas/sdk'
-import { FW, NATIVE } from '@vitthas/semantics'
+} from '@vittas/sdk'
+import { FW, NATIVE } from '@vittas/semantics'
 import { traceValue } from './instances'
 import { backgroundKind, METADATA } from './metadata'
 import { wrapMethod } from './methods'

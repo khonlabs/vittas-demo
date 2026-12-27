@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import { type ApiKey, CreateApiKeyInputSchema, type CreatedApiKey } from '@vitthas/contracts'
+import { type ApiKey, CreateApiKeyInputSchema, type CreatedApiKey } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { Ago } from '~/components/ago'
 import { ConfirmButton } from '~/components/confirm-button'

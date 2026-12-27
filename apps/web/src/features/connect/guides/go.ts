@@ -1,4 +1,4 @@
-import { GO_MODULE, type GoAdapter, goPackage, SDK_VERSION } from '@vitthas/semantics'
+import { GO_MODULE, type GoAdapter, goPackage, SDK_VERSION } from '@vittas/semantics'
 import type { GuideStep, Snippet } from './step'
 
 const mainFile = (packages: string[], code: string): Snippet => ({
@@ -15,7 +15,7 @@ ${code}
 })
 
 const SERVICES =
-  'To see the time spent in a method of a service, start it with defer vitthas.Trace(&ctx, &err)().'
+  'To see the time spent in a method of a service, start it with defer vittas.Trace(&ctx, &err)().'
 
 const CODE: Record<GoAdapter, GuideStep> = {
   gin: {
@@ -25,14 +25,14 @@ const CODE: Record<GoAdapter, GuideStep> = {
       mainFile(
         ['github.com/gin-gonic/gin', goPackage('gin')],
         `	r := gin.Default()
-	vitthasgin.Use(r)`,
+	vittasgin.Use(r)`,
       ),
     ],
   },
   echo: {
     title: 'Make your app with the SDK',
     note: `For Echo 5.2 and later. ${SERVICES}`,
-    snippets: [mainFile([goPackage('echo')], '	e := vitthasecho.New() // instead of echo.New()')],
+    snippets: [mainFile([goPackage('echo')], '	e := vittasecho.New() // instead of echo.New()')],
   },
   fiber: {
     title: 'Make your app with the SDK',
@@ -40,14 +40,14 @@ const CODE: Record<GoAdapter, GuideStep> = {
     snippets: [
       mainFile(
         ['github.com/gofiber/fiber/v3', goPackage('fiber')],
-        '	app := vitthasfiber.New(fiber.Config{}) // instead of fiber.New()',
+        '	app := vittasfiber.New(fiber.Config{}) // instead of fiber.New()',
       ),
     ],
   },
   chi: {
     title: 'Make every router with the SDK',
     note: `For chi 5.2 and later. ${SERVICES}`,
-    snippets: [mainFile([goPackage('chi')], '	r := vitthaschi.NewRouter() // instead of chi.NewRouter()')],
+    snippets: [mainFile([goPackage('chi')], '	r := vittaschi.NewRouter() // instead of chi.NewRouter()')],
   },
 }
 
@@ -60,23 +60,23 @@ const DATABASES: GuideStep = {
   title: 'Measure your databases',
   note: 'Run go mod tidy afterwards. GORM, sqlx and Ent use the one for database/sql.',
   snippets: {
-    pgx: connecting('vitthaspgx', 'pool, err := vitthaspgx.New(ctx, url) // instead of pgxpool.New'),
+    pgx: connecting('vittaspgx', 'pool, err := vittaspgx.New(ctx, url) // instead of pgxpool.New'),
     'database/sql': connecting(
-      'vitthassql',
-      'db, err := vitthassql.Open("postgres", url) // instead of sql.Open',
+      'vittassql',
+      'db, err := vittassql.Open("postgres", url) // instead of sql.Open',
     ),
-    'go-redis': connecting('vitthasredis', 'client := vitthasredis.Trace(redis.NewClient(options))'),
+    'go-redis': connecting('vittasredis', 'client := vittasredis.Trace(redis.NewClient(options))'),
   },
 }
 
 /**
- * Vitthas comes before the public proxy. Once Go knows a version of the SDK, it takes the word of the first proxy
+ * Vittas comes before the public proxy. Once Go knows a version of the SDK, it takes the word of the first proxy
  * that a package is not in it, and the public one has none of them.
  */
 export const goGuide = (adapter: GoAdapter, endpoint: string): GuideStep[] => [
   {
     title: 'Install the SDK',
-    note: 'Vitthas has the packages itself, and the first two lines tell Go where. In a Dockerfile, set the same two with ENV.',
+    note: 'Vittas has the packages itself, and the first two lines tell Go where. In a Dockerfile, set the same two with ENV.',
     snippets: [
       {
         title: 'Terminal',

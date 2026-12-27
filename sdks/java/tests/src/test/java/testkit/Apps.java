@@ -32,9 +32,9 @@ public final class Apps {
         app,
         properties,
         "OTEL_EXPORTER_OTLP_ENDPOINT=" + Collector.SHARED.address(),
-        "OTEL_EXPORTER_OTLP_HEADERS=x-vitthas-key=vtk_test",
-        "vitthas.service=shop",
-        "vitthas.version=1.2.3");
+        "OTEL_EXPORTER_OTLP_HEADERS=x-vittas-key=vtk_test",
+        "vittas.service=shop",
+        "vittas.version=1.2.3");
   }
 
   /** Starts the same app as if it did not have the SDK. */

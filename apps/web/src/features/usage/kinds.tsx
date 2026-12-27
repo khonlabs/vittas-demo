@@ -1,4 +1,4 @@
-import type { UsageKind, UsedByKind } from '@vitthas/contracts'
+import type { UsageKind, UsedByKind } from '@vittas/contracts'
 import { bytes, count, percent } from '~/lib/format'
 import { USAGE_KINDS } from '~/lib/usage-kinds'
 import { KINDS, shareOf, totalOf } from './totals'

@@ -1,5 +1,5 @@
 {
-  "name": "@vitthas/express",
+  "name": "@vittas/express",
   "version": "0.0.0",
   "private": true,
   "license": "MIT",
@@ -31,9 +31,9 @@
   "devDependencies": {
     "@types/bun": "catalog:",
     "@types/express": "^5.0.6",
-    "@vitthas/sdk": "workspace:*",
-    "@vitthas/semantics": "workspace:*",
-    "@vitthas/testing": "workspace:*",
+    "@vittas/sdk": "workspace:*",
+    "@vittas/semantics": "workspace:*",
+    "@vittas/testing": "workspace:*",
     "express": "^5.3.0",
     "express-4": "npm:express@^4.22.3",
     "zod": "catalog:"

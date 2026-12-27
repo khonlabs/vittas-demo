@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import type { UptimeResult } from '@vitthas/contracts'
+import type { UptimeResult } from '@vittas/contracts'
 
 const SECOND = 1000
 type ProbeOptions = { signal: AbortSignal; timeoutMs?: number; retryAfterMs?: number }
@@ -27,7 +27,7 @@ async function request(url: string, signal: AbortSignal, timeoutMs: number): Pro
   const startedAt = performance.now()
   try {
     const response = await fetch(url, {
-      headers: { 'user-agent': 'Vitthas uptime check' },
+      headers: { 'user-agent': 'Vittas uptime check' },
       // A connection left from the last check would hide problems with the domain name or the certificate
       keepalive: false,
       signal: AbortSignal.any([signal, AbortSignal.timeout(timeoutMs)]),

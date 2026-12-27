@@ -18,7 +18,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     meta: [
       { charSet: 'utf-8' },
       { name: 'viewport', content: 'width=device-width, initial-scale=1' },
-      { title: 'Vitthas' },
+      { title: 'Vittas' },
       {
         name: 'description',
         content: 'Backend observability that understands the framework you use',

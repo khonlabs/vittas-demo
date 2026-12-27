@@ -54,7 +54,7 @@ export function EmptyState({ picture: Picture, title, children, action }: EmptyS
 /** Pages in the menu replace only the content, so the user can still go elsewhere */
 export function NotFound() {
   useEffect(() => {
-    document.title = 'Page not found | Vitthas'
+    document.title = 'Page not found | Vittas'
   }, [])
   return (
     <EmptyState

@@ -1,5 +1,5 @@
-import type { UptimeCheck, UptimeCheckInput, UptimeSlot } from '@vitthas/contracts'
-import { type Database, schema } from '@vitthas/postgres'
+import type { UptimeCheck, UptimeCheckInput, UptimeSlot } from '@vittas/contracts'
+import { type Database, schema } from '@vittas/postgres'
 import { and, avg, count, eq, gte, inArray, sql } from 'drizzle-orm'
 
 const { uptimeCheck, uptimeResult } = schema

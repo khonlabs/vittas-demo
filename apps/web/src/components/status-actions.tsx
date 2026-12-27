@@ -1,4 +1,4 @@
-import type { IssueKind, IssueStatus } from '@vitthas/contracts'
+import type { IssueKind, IssueStatus } from '@vittas/contracts'
 import type { MouseEvent } from 'react'
 import { type Tone, ToneBadge } from '~/components/badges'
 import { Button } from '~/components/ui/button'

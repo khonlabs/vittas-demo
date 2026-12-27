@@ -17,7 +17,7 @@ const OUTPUT = 'src/schema.generated.ts'
 await $`hypequery --no-telemetry generate --output ${OUTPUT} --tables ${TABLES.join(',')}`.env({
   ...process.env,
   CLICKHOUSE_URL: process.env.CLICKHOUSE_URL ?? 'http://localhost:8123',
-  CLICKHOUSE_USERNAME: process.env.CLICKHOUSE_USER ?? 'vitthas',
-  CLICKHOUSE_PASSWORD: process.env.CLICKHOUSE_PASSWORD ?? 'vitthas',
-  CLICKHOUSE_DATABASE: process.env.CLICKHOUSE_DB ?? 'vitthas',
+  CLICKHOUSE_USERNAME: process.env.CLICKHOUSE_USER ?? 'vittas',
+  CLICKHOUSE_PASSWORD: process.env.CLICKHOUSE_PASSWORD ?? 'vittas',
+  CLICKHOUSE_DATABASE: process.env.CLICKHOUSE_DB ?? 'vittas',
 })

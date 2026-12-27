@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import type { SamplingPolicy } from '@vitthas/contracts'
+import type { SamplingPolicy } from '@vittas/contracts'
 import { assembleTrace } from './assemble'
 import { decideSampling, samplingPosition } from './sampling'
 import type { Span } from './span'

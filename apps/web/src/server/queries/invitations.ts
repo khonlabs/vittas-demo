@@ -6,8 +6,8 @@ import {
   type InviteInput,
   type OrganizationRole,
   rolesManagedBy,
-} from '@vitthas/contracts'
-import { type Database, schema } from '@vitthas/postgres'
+} from '@vittas/contracts'
+import { type Database, schema } from '@vittas/postgres'
 import { hashPassword } from 'better-auth/crypto'
 import { and, eq, gt, inArray, ne, not, or } from 'drizzle-orm'
 import type { Auth } from '../auth'

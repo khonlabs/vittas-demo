@@ -1,5 +1,5 @@
-import type { Layer } from '@vitthas/contracts'
-import { ADAPTERS, FRAMEWORKS, type KnownFramework, NATIVE, type Stage } from '@vitthas/semantics'
+import type { Layer } from '@vittas/contracts'
+import { ADAPTERS, FRAMEWORKS, type KnownFramework, NATIVE, type Stage } from '@vittas/semantics'
 import { useState } from 'react'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { SliceTag } from '~/components/layers'
@@ -70,7 +70,7 @@ export function Mapping() {
   return (
     <Section
       title="Different names, same layers"
-      note="Every framework names its steps differently. Vitthas maps them to one set of layers, so services on different frameworks can be compared."
+      note="Every framework names its steps differently. Vittas maps them to one set of layers, so services on different frameworks can be compared."
       actions={
         <Segmented
           label="Frameworks shown"

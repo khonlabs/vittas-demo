@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { BreakdownMeasure, RouteStats } from '@vitthas/contracts'
+import type { BreakdownMeasure, RouteStats } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { TextLink } from '~/components/page'
 import { Segmented } from '~/components/segmented'

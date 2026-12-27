@@ -211,9 +211,9 @@ def ask_fastapi(is_measured: bool) -> list[Any]:
 
     app = make_app()
     if is_measured:
-        from vitthas.fastapi import vitthas
+        from vittas.fastapi import vittas
 
-        app = vitthas(app)
+        app = vittas(app)
 
     async def all_of() -> list[Any]:
         return [*await ask_all(app, FASTAPI), *await talk_all(app)]

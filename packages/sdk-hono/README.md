@@ -1,19 +1,19 @@
-# @vitthas/hono
+# @vittas/hono
 
-Sends every step of a [Hono](https://hono.dev) 4 or 5 app to Vitthas: middleware, guards, validators, handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
+Sends every step of a [Hono](https://hono.dev) 4 or 5 app to Vittas: middleware, guards, validators, handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
 
 ```ts
-import { vitthas } from '@vitthas/hono'
+import { vittas } from '@vittas/hono'
 import { Hono } from 'hono'
 
-const app = vitthas(new Hono())
+const app = vittas(new Hono())
 
 app.get('/', (c) => c.text('Hello'))
 
 export default app
 ```
 
-`vitthas()` reads the address and API key from the `.env` you copied from the Connect page, so there is nothing else to fill in. It works with `new OpenAPIHono()` and other classes that extend `Hono` too. Wrap the app that gets the requests, not the ones you add to it with `app.route()`.
+`vittas()` reads the address and API key from the `.env` you copied from the Connect page, so there is nothing else to fill in. It works with `new OpenAPIHono()` and other classes that extend `Hono` too. Wrap the app that gets the requests, not the ones you add to it with `app.route()`.
 
 ## Names in a trace
 
@@ -23,12 +23,12 @@ Functions show up with their own names, so give your middleware one.
 app.use(async function checkSession(c, next) { /* ... */ })
 ```
 
-A name such as `checkSession` or `requireAdmin` says that it is a guard. When the guess is wrong, say it yourself: `vitthas(new Hono(), { layers: { checkStock: 'middleware' } })`.
+A name such as `checkSession` or `requireAdmin` says that it is a guard. When the guess is wrong, say it yourself: `vittas(new Hono(), { layers: { checkStock: 'middleware' } })`.
 
 ## See the service layer
 
 ```ts
-import { traceService } from '@vitthas/hono'
+import { traceService } from '@vittas/hono'
 
 export const orders = traceService({ find, create }, 'orders') // object
 traceService(OrderService) // classes, including static methods
@@ -37,7 +37,7 @@ traceService(OrderService) // classes, including static methods
 ## Background jobs and WebSocket messages
 
 ```ts
-import { traceJob } from '@vitthas/hono'
+import { traceJob } from '@vittas/hono'
 
 new Worker('receipts', traceJob('receipts', async (job) => { /* ... */ }))
 
@@ -46,7 +46,7 @@ app.get('/chat', upgradeWebSocket(() => ({
 })))
 ```
 
-A process without a web server calls `startVitthas()` once first.
+A process without a web server calls `startVittas()` once first.
 
 ## Databases it sees by itself
 
@@ -54,18 +54,18 @@ A process without a web server calls `startVitthas()` once first.
 
 ## Logs
 
-What your app writes with `console` and [pino](https://getpino.io) 9.10 or later shows up in Vitthas, at the step of the request that wrote it. Your terminal looks the same as before.
+What your app writes with `console` and [pino](https://getpino.io) 9.10 or later shows up in Vittas, at the step of the request that wrote it. Your terminal looks the same as before.
 
 Other loggers need their own OpenTelemetry transport, such as `@opentelemetry/winston-transport` for winston. It sends through this SDK, without an address or a key.
 
-To send no logs, use `vitthas(new Hono(), { logs: false })` or set `OTEL_LOGS_EXPORTER=none`.
+To send no logs, use `vittas(new Hono(), { logs: false })` or set `OTEL_LOGS_EXPORTER=none`.
 
 ## Metrics
 
 The memory, processor use and event loop delay of your app are sent every 30 seconds. Add your own numbers to them:
 
 ```ts
-import { counter, gauge, histogram } from '@vitthas/hono'
+import { counter, gauge, histogram } from '@vittas/hono'
 
 const ordersCreated = counter('orders.created', { description: 'Orders that were paid' })
 const emailDuration = histogram('email.duration', { unit: 'ms' })
@@ -77,11 +77,11 @@ emailDuration.record(84)
 
 What you send with a number, such as `plan`, splits it into one line for each value. Use only what has a few possible values, never the ID of a user or an order.
 
-To send no metrics, use `vitthas(new Hono(), { metrics: false })` or set `OTEL_METRICS_EXPORTER=none`.
+To send no metrics, use `vittas(new Hono(), { metrics: false })` or set `OTEL_METRICS_EXPORTER=none`.
 
 ## The version of your app
 
-Vitthas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself:
+Vittas compares requests before and after each deploy, so it has to know when the code is new. The SDK finds out by itself:
 
 - On Coolify, Railway, Render and Heroku, and in an app that runs from a git checkout, the version is the commit
 - Anywhere else it is an ID made from the files of your app, such as `build a1b2c3d`. It changes with your JavaScript, TypeScript, `package.json` or lockfile. A deploy that only changes something else, such as `.env`, does not count as a new version

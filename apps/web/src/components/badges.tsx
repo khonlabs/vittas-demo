@@ -1,5 +1,5 @@
-import type { TraceSummary } from '@vitthas/contracts'
-import { frameworkLabel } from '@vitthas/semantics'
+import type { TraceSummary } from '@vittas/contracts'
+import { frameworkLabel } from '@vittas/semantics'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import { Badge } from '~/components/ui/badge'

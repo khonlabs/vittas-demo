@@ -6,7 +6,7 @@
  */
 import { existsSync } from 'node:fs'
 import { dirname, join, relative, resolve } from 'node:path'
-import { schema } from '@vitthas/postgres'
+import { schema } from '@vittas/postgres'
 import { is } from 'drizzle-orm'
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core'
 

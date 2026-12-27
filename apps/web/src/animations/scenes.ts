@@ -39,7 +39,7 @@ const logo = (x: number, y: number) =>
     ),
   )
 
-/** An app that has not sent anything, and the way its first request takes to Vitthas. */
+/** An app that has not sent anything, and the way its first request takes to Vittas. */
 const waiting = scene({
   size: [168, 64],
   frames: 150,

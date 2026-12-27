@@ -2,11 +2,11 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Internal\Send;
+namespace Vittas\Laravel\Internal\Send;
 
 use Illuminate\Contracts\Foundation\Application;
-use Vitthas\Laravel\Internal\Core\Otlp;
-use Vitthas\Laravel\Internal\Metrics\FpmPool;
+use Vittas\Laravel\Internal\Core\Otlp;
+use Vittas\Laravel\Internal\Metrics\FpmPool;
 
 /** Which app and which process the data comes from. */
 final class AppResource

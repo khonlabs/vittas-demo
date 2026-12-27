@@ -1,6 +1,6 @@
-import { deleteErrorGroups, deleteParts, diskOf, storedParts } from '@vitthas/clickhouse'
-import { DAY_MS, dayOf, importedUntil, maxSizeOf, partsToDelete, sizeOf } from '@vitthas/core'
-import { readRetention, readTelemetryImports } from '@vitthas/postgres'
+import { deleteErrorGroups, deleteParts, diskOf, storedParts } from '@vittas/clickhouse'
+import { DAY_MS, dayOf, importedUntil, maxSizeOf, partsToDelete, sizeOf } from '@vittas/core'
+import { readRetention, readTelemetryImports } from '@vittas/postgres'
 import type { Job } from '../job'
 
 /**

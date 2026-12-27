@@ -16,6 +16,6 @@ export const Route = createFileRoute('/_app/issues/')({
       // How often each error happened. The list still shows when this fails.
       context.queryClient.prefetchQuery(queries.errors(deps.project)),
     ),
-  head: () => ({ meta: [{ title: 'Issues | Vitthas' }] }),
+  head: () => ({ meta: [{ title: 'Issues | Vittas' }] }),
   component: IssuesPage,
 })

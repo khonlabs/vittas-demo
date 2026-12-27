@@ -1,4 +1,4 @@
-import { MAVEN_ARTIFACT, MAVEN_GROUP, SDK_VERSION } from '@vitthas/semantics'
+import { MAVEN_ARTIFACT, MAVEN_GROUP, SDK_VERSION } from '@vittas/semantics'
 import { isLocal } from '../snippets'
 import type { GuideStep, Snippet } from './step'
 
@@ -9,8 +9,8 @@ const allowHttp = (repository: string): Snippet => ({
   <mirrors>
     <!-- Without it, Maven refuses an address without HTTPS -->
     <mirror>
-      <id>vitthas</id>
-      <mirrorOf>vitthas</mirrorOf>
+      <id>vittas</id>
+      <mirrorOf>vittas</mirrorOf>
       <url>${repository}</url>
       <blocked>false</blocked>
     </mirror>
@@ -22,7 +22,7 @@ const pom = (repository: string): Snippet => ({
   title: 'pom.xml',
   code: `<repositories>
   <repository>
-    <id>vitthas</id>
+    <id>vittas</id>
     <url>${repository}</url>
   </repository>
 </repositories>

@@ -1,5 +1,5 @@
 import type { Type } from '@nestjs/common'
-import type { AnyFunction } from '@vitthas/sdk'
+import type { AnyFunction } from '@vittas/sdk'
 
 /** Keys that NestJS decorators use to store metadata. Not every app installs these packages, so they cannot be imported. */
 export const METADATA = {

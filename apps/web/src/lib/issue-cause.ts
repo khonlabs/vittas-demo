@@ -1,4 +1,4 @@
-import { type Issue, LayerSchema } from '@vitthas/contracts'
+import { type Issue, LayerSchema } from '@vittas/contracts'
 import { percent, signedMs } from '~/lib/format'
 import { sliceOf } from '~/lib/layers'
 

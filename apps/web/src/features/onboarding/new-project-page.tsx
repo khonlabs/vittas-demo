@@ -1,6 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
-import { type CreatedProject, CreateProjectInputSchema, type Organization } from '@vitthas/contracts'
+import { type CreatedProject, CreateProjectInputSchema, type Organization } from '@vittas/contracts'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { BackLink, FocusPage, PageHeader, TextLink } from '~/components/page'
 import { TrySample } from '~/features/projects/try-sample'

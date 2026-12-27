@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { schema } from '@vitthas/postgres'
+import { schema } from '@vittas/postgres'
 import {
   createTestDatabases,
   createTestProject,
@@ -7,7 +7,7 @@ import {
   requestSpan,
   storeTrace,
   storeTraces,
-} from '@vitthas/testing'
+} from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import { testContext } from '../test-context'
 import { groupErrors } from './group-errors'

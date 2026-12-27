@@ -1,4 +1,4 @@
-import type { AssembledTrace, Log, MetricPoint, Route, SamplingDecision, Source, Span } from '@vitthas/core'
+import type { AssembledTrace, Log, MetricPoint, Route, SamplingDecision, Source, Span } from '@vittas/core'
 import type {
   ExceptionsRecord,
   LogsRecord,

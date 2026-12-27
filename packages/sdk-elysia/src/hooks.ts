@@ -6,8 +6,8 @@ import {
   safely,
   type Step,
   type StepOptions,
-} from '@vitthas/sdk'
-import { FW, NATIVE } from '@vitthas/semantics'
+} from '@vittas/sdk'
+import { FW, NATIVE } from '@vittas/semantics'
 import { ParseError } from 'elysia'
 import type { AnyHook, App, ElysiaContext, Hook, Hooks, Route } from './app'
 import { addedKeys, type HookLabel, hookLabels } from './hook-names'

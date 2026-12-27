@@ -2,12 +2,12 @@
 
 declare(strict_types=1);
 
-namespace Vitthas\Laravel\Tests;
+namespace Vittas\Laravel\Tests;
 
 use PDO;
-use Vitthas\Laravel\Tests\Support\App;
-use Vitthas\Laravel\Tests\Support\Process;
-use Vitthas\Laravel\Tests\Support\Trace;
+use Vittas\Laravel\Tests\Support\App;
+use Vittas\Laravel\Tests\Support\Process;
+use Vittas\Laravel\Tests\Support\Trace;
 
 final class QueueTest extends AppTestCase
 {

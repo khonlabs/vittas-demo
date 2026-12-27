@@ -4,16 +4,16 @@ Status: accepted (2026-12-26). Replaces the part of [ADR 0014](0014-serve-sdk-fr
 
 ## Context
 
-An app installs the SDK from a URL of its own receiver, and `bun.lock` or `package-lock.json` keeps the checksum of that file. Version 0.2.0 of Vitthas packed a different file under the same SDK version. Every app with the SDK then failed its next clean install with `Integrity check failed`, although nothing in the app had changed. Raising the version alone would have turned that into a 404, because the receiver served only the current one.
+An app installs the SDK from a URL of its own receiver, and `bun.lock` or `package-lock.json` keeps the checksum of that file. Version 0.2.0 of Vittas packed a different file under the same SDK version. Every app with the SDK then failed its next clean install with `Integrity check failed`, although nothing in the app had changed. Raising the version alone would have turned that into a 404, because the receiver served only the current one.
 
-An update of Vitthas must not touch the apps it watches.
+An update of Vittas must not touch the apps it watches.
 
 ## Decision
 
 - `packages/sdk/published` keeps the files of every published SDK version, exactly as they were served. `ingest` serves all of them next to the current one.
 - Packing the SDK compares it with the published file of the same version, and fails when they differ. So a change without a new `SDK_VERSION` fails in development and in CI, not on the machine of a user.
 - `bun run sdk:keep` adds the current version to that folder before a release. The release workflow stops when the version is missing, or when a file of an earlier release was changed or removed.
-- The SDK has its own version, apart from the version of Vitthas, so a release without SDK changes adds nothing.
+- The SDK has its own version, apart from the version of Vittas, so a release without SDK changes adds nothing.
 
 ## Consequences
 

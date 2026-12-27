@@ -1,5 +1,5 @@
-import type { LayerTimes, RouteCompare, RouteSide } from '@vitthas/contracts'
-import { LAYERS } from '@vitthas/semantics'
+import type { LayerTimes, RouteCompare, RouteSide } from '@vittas/contracts'
+import { LAYERS } from '@vittas/semantics'
 
 /** Summary numbers of a set of requests, enough to tell a real difference from another set apart from chance */
 export type Sample = {

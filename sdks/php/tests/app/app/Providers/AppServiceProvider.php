@@ -3,12 +3,12 @@
 namespace App\Providers;
 
 use Illuminate\Support\ServiceProvider;
-use Vitthas\Laravel\Vitthas;
+use Vittas\Laravel\Vittas;
 
 class AppServiceProvider extends ServiceProvider
 {
     public function boot(): void
     {
-        Vitthas::gauge('orders.waiting', static fn () => 7, '{order}');
+        Vittas::gauge('orders.waiting', static fn () => 7, '{order}');
     }
 }

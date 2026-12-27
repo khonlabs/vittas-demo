@@ -15,7 +15,7 @@ export const FW = {
 } as const
 
 /** The header the SDK uses to send the project's API key */
-export const API_KEY_HEADER = 'x-vitthas-key'
+export const API_KEY_HEADER = 'x-vittas-key'
 
 /** What an app that does not name its environment runs in */
 export const UNNAMED_ENVIRONMENT = 'default'

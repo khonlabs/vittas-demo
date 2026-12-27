@@ -1,5 +1,5 @@
-import type { Disk, StoredPart, StoredTable } from '@vitthas/contracts'
-import { DAY_MS, dayOf } from '@vitthas/core'
+import type { Disk, StoredPart, StoredTable } from '@vittas/contracts'
+import { DAY_MS, dayOf } from '@vittas/core'
 import type { ClickHouse } from './client'
 
 /** How many days one partition of each table has. It must match PARTITION BY in the migrations. */

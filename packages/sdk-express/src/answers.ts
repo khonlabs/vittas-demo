@@ -1,11 +1,4 @@
-import {
-  type AnyFunction,
-  NOTABLE_MS,
-  replaceMethods,
-  startStep,
-  traceCall,
-  wrapFunction,
-} from '@vitthas/sdk'
+import { type AnyFunction, NOTABLE_MS, replaceMethods, startStep, traceCall, wrapFunction } from '@vittas/sdk'
 import type { App } from './express'
 
 /** Turning a large object into JSON blocks every other request too, so it has its own step when it takes long */

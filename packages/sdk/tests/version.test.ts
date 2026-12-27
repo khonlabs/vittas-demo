@@ -9,7 +9,7 @@ const production = { NODE_ENV: 'production' }
 
 let root: string
 beforeAll(async () => {
-  root = await mkdtemp(join(tmpdir(), 'vitthas-version-'))
+  root = await mkdtemp(join(tmpdir(), 'vittas-version-'))
 })
 afterAll(() => rm(root, { recursive: true }))
 

@@ -1,5 +1,5 @@
-import { type ClickHouse, epochMs, instant, rawAs } from '@vitthas/clickhouse'
-import type { ProjectActivity, RouteRef, Service } from '@vitthas/contracts'
+import { type ClickHouse, epochMs, instant, rawAs } from '@vittas/clickhouse'
+import type { ProjectActivity, RouteRef, Service } from '@vittas/contracts'
 
 /** Routes that nobody has called for longer than this are left out of the list. */
 const ROUTE_AGE_MS = 7 * 24 * 60 * 60_000

@@ -1,6 +1,6 @@
 import { Link } from '@tanstack/react-router'
-import type { Project, RouteUsage, Usage, Used } from '@vitthas/contracts'
-import { addUp } from '@vitthas/core/usage'
+import type { Project, RouteUsage, Usage, Used } from '@vittas/contracts'
+import { addUp } from '@vittas/core/usage'
 import { RouteName } from '~/components/badges'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { Section } from '~/components/page'

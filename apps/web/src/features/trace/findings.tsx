@@ -1,4 +1,4 @@
-import type { Deploy, Span, TraceSummary } from '@vitthas/contracts'
+import type { Deploy, Span, TraceSummary } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { Code, CodeText } from '~/components/code-text'
 import { ActionLink } from '~/components/page'

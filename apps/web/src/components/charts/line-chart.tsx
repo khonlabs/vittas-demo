@@ -1,4 +1,4 @@
-import type { Deploy } from '@vitthas/contracts'
+import type { Deploy } from '@vittas/contracts'
 import { useState } from 'react'
 import { useWidth } from '~/hooks/use-width'
 import { span } from '~/lib/format'

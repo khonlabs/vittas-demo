@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { Deploy, Issue } from '@vitthas/contracts'
+import type { Deploy, Issue } from '@vittas/contracts'
 import { cn } from 'cn'
 import { Ago } from '~/components/ago'
 import { SparkBars } from '~/components/charts/spark'

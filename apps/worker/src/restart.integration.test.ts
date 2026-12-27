@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
-import { schema } from '@vitthas/postgres'
-import { createTestDatabases, createTestProject, requestSpan, storeTraces } from '@vitthas/testing'
+import { schema } from '@vittas/postgres'
+import { createTestDatabases, createTestProject, requestSpan, storeTraces } from '@vittas/testing'
 
 /* Stops a real worker halfway, then starts a new one on the same databases */
 
