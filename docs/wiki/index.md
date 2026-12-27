@@ -70,7 +70,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0032 People choose the organizations an assistant reads](decisions/0032-people-choose-what-an-assistant-reads.md)
 - [0033 Send the last data while the process ends](decisions/0033-send-while-the-process-ends.md)
 - [0034 Two views of the same data](decisions/0034-two-views-of-the-same-data.md)
-- [0035 The receiver is the registry for Go and Java too](decisions/0035-receiver-is-the-registry-for-go-and-java.md)
+- [0036 The receiver is the registry for Go and Java too](decisions/0036-receiver-is-the-registry-for-go-and-java.md)
 
 ## History and sources
 

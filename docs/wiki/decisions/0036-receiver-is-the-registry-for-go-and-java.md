@@ -1,4 +1,4 @@
-# 0035 The receiver is the registry for Go and Java too
+# 0036 The receiver is the registry for Go and Java too
 
 Status: accepted (2026-12-27). Extends [ADR 0014](0014-serve-sdk-from-ingest.md) and [ADR 0020](0020-keep-every-sdk-file.md) to two more languages
 

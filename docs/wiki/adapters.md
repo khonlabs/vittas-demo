@@ -230,4 +230,4 @@ The reasons are in [ADR 0020](decisions/0020-keep-every-sdk-file.md).
 3. Compare the answers of that app with and without the SDK, also for errors, streams, `HEAD` and unknown routes
 4. Add its ID to `NPM_ADAPTERS` or `GO_ADAPTERS` in `packages/semantics/src/sdk.ts`. TypeScript then points to where the Connect page needs example code, in `apps/web/src/features/connect/guides`
 
-How the SDK reaches users is in [ADR 0014](decisions/0014-serve-sdk-from-ingest.md) for npm and [ADR 0035](decisions/0035-receiver-is-the-registry-for-go-and-java.md) for Go and Java.
+How the SDK reaches users is in [ADR 0014](decisions/0014-serve-sdk-from-ingest.md) for npm and [ADR 0036](decisions/0036-receiver-is-the-registry-for-go-and-java.md) for Go and Java.

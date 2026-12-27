@@ -34,9 +34,9 @@
 
 ### B. SDKs and adapters
 
-Done for 11 frameworks. Publishing to npm is left, which needs the project owner's account. See [ADR 0014](decisions/0014-serve-sdk-from-ingest.md). Go and Java come from the receiver, see [ADR 0035](decisions/0035-receiver-is-the-registry-for-go-and-java.md).
+Done for 11 frameworks. Publishing to npm is left, which needs the project owner's account. See [ADR 0014](decisions/0014-serve-sdk-from-ingest.md). Go and Java come from the receiver, see [ADR 0036](decisions/0036-receiver-is-the-registry-for-go-and-java.md).
 
-The overhead that [Evaluation](evaluation.md#sdk-overhead) measured is the one for Elysia and NestJS. The other frameworks were not measured, and neither was how accurate [error grouping](error-grouping.md#accuracy) is for Go and Java.
+The overhead that [Evaluation](evaluation.md#sdk-overhead) measured is the one for Elysia and NestJS. The others only had one short run by hand, with 0.1 to 0.5 ms more CPU per request. `eval:overhead` has to include them before anyone quotes a number. How accurate [error grouping](error-grouping.md#accuracy) is for Go and Java was not measured.
 
 ### C. Routes and error fingerprinting
 
