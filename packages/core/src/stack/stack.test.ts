@@ -215,5 +215,57 @@ KeyError: 4`),
     ).toEqual(['app reserve @ shop/stock.py:9', 'app create @ shop/orders.py:5']))
 })
 
+describe('PHP', () => {
+  test('puts each function next to the line that ran inside it', () =>
+    expect(
+      shown(String.raw`LogicException: No answer in time in app/Services/OrderService.php:41
+Stack trace:
+#0 app/Http/Controllers/OrderController.php(28): App\Services\OrderService->charge()
+#1 vendor/laravel/framework/src/Illuminate/Routing/ControllerDispatcher.php(43): App\Http\Controllers\OrderController->pay()
+#2 vendor/laravel/framework/src/Illuminate/Foundation/helpers.php(12): Illuminate\Routing\ControllerDispatcher->dispatch()
+#3 public/index.php(20): app()
+#4 {main}`),
+    ).toEqual([
+      'app OrderService.charge @ app/Services/OrderService.php:41',
+      'app OrderController.pay @ app/Http/Controllers/OrderController.php:28',
+      'lib ControllerDispatcher.dispatch @ laravel/framework/src/Illuminate/Routing/ControllerDispatcher.php:43',
+      'lib app @ laravel/framework/src/Illuminate/Foundation/helpers.php:12',
+      'lib {main} @ public/index.php:20',
+    ]))
+
+  test('starts with the exception that caused the others, also when PHP itself printed them', () =>
+    expect(
+      shown(String.raw`LogicException: Out
+of stock in /srv/shop/app/Stock.php:7
+Stack trace:
+#0 [internal function]: App\Stock->App\{closure}(Array)
+#1 /srv/shop/app/Stock.php(9): array_map(Object(Closure), Array)
+#2 /srv/shop/app/Checkout.php(20): App\Stock::take('a (b)')
+#3 {main}
+
+Next RuntimeException: Could not place the order in /srv/shop/app/Checkout.php:22
+Stack trace:
+#0 /srv/shop/routes/web.php(5): App\Checkout->place()
+#1 {main}`),
+    ).toEqual([
+      'app <anonymous> @ app/Stock.php:7',
+      'app Stock.take @ app/Stock.php:9',
+      'app {main} @ app/Checkout.php:20',
+      'app Checkout.place @ app/Checkout.php:22',
+      'app {main} @ routes/web.php:5',
+    ]))
+
+  test('reads what the SDK of OpenTelemetry writes', () =>
+    expect(
+      shown(`LogicException: No answer
+\tat App.Services.OrderService.charge(OrderService.php:41)
+\tat Illuminate.Routing.ControllerDispatcher.dispatch(ControllerDispatcher.php:43)
+\tat {main}(index.php:20)`),
+    ).toEqual([
+      'app OrderService.charge @ App/Services/OrderService.php:41',
+      'lib ControllerDispatcher.dispatch @ Illuminate/Routing/ControllerDispatcher.php:43',
+    ]))
+})
+
 test('text that is no stack trace has no frames', () =>
   expect(parseStack('It broke\nlook at the log')).toEqual([]))

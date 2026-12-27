@@ -6,6 +6,7 @@
 **/__pycache__
 **/.venv
 **/.*_cache
+**/vendor
 **/.tanstack
 **/.env*
 **/*.log

@@ -34,6 +34,7 @@ export const ADAPTERS = [
   ...GO_ADAPTERS,
   ...PYTHON_ADAPTERS,
   'spring',
+  'laravel',
 ] as const satisfies KnownFramework[]
 
 export type Adapter = (typeof ADAPTERS)[number]
@@ -52,6 +53,9 @@ export const MAVEN_ARTIFACT = 'vitthas-spring-boot-starter'
 /** The SDK for Python, which the receiver serves at `/sdk/python/<file name>`. Its name is given by the rules of Python. */
 export const PYTHON_PACKAGE = 'vitthas'
 export const PYTHON_WHEEL = `${PYTHON_PACKAGE}-${SDK_VERSION}-py3-none-any.whl`
+
+/** The SDK for Laravel in a repository of Composer */
+export const COMPOSER_PACKAGE = 'vitthas/laravel'
 
 /** Starts the version of an app that does not say which commit it runs. The rest is made from its code, as in `build a1b2c3d`. */
 export const BUILD_PREFIX = 'build '

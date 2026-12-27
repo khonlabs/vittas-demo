@@ -2,6 +2,7 @@ import type { MetricDetail, MetricKind, MetricSummary, TraceMetrics } from '@vit
 import {
   GO_METRICS,
   JVM_METRICS,
+  PHP_METRICS,
   PYTHON_METRICS,
   RUNTIME_ATTRIBUTES,
   RUNTIME_METRICS,
@@ -16,6 +17,7 @@ const RUNTIME: Record<string, string> = {
   [GO_METRICS.garbageCollection]: 'Garbage collection',
   [JVM_METRICS.garbageCollection]: 'Garbage collection',
   [PYTHON_METRICS.garbageCollection]: 'Garbage collection',
+  [PHP_METRICS.garbageCollection]: 'Garbage collection',
   [RUNTIME_METRICS.cpu.name]: 'Processor use',
   [RUNTIME_METRICS.eventLoopDelay.name]: 'Event loop delay',
   [PYTHON_METRICS.eventLoopDelay]: 'Event loop delay',
@@ -23,6 +25,8 @@ const RUNTIME: Record<string, string> = {
   [GO_METRICS.goroutines]: 'Goroutines',
   [JVM_METRICS.threads]: 'Threads',
   [PYTHON_METRICS.threads]: 'Threads',
+  [PHP_METRICS.processes]: 'PHP processes',
+  [PHP_METRICS.requestQueue]: 'Waiting for a process',
   [RUNTIME_METRICS.connections.name]: 'Database connections',
   [RUNTIME_METRICS.connectionQueue.name]: 'Waiting for a connection',
 }
@@ -72,6 +76,7 @@ const DIMENSIONS: Record<string, string> = {
   [`attributes.${RUNTIME_ATTRIBUTES.collection}`]: 'Kind',
   [`attributes.${RUNTIME_ATTRIBUTES.jvmCollection}`]: 'Kind',
   [`attributes.${RUNTIME_ATTRIBUTES.pythonCollection}`]: 'Generation',
+  [`attributes.${RUNTIME_ATTRIBUTES.processState}`]: 'State',
   [`attributes.${RUNTIME_ATTRIBUTES.pool}`]: 'Database',
   [`attributes.${RUNTIME_ATTRIBUTES.connectionState}`]: 'State',
 }

@@ -1,0 +1,11 @@
+parameters:
+    level: 8
+    phpVersion: 80300
+    paths:
+        - config
+        - src
+    # What Laravel, PDO and PHP say in their comments is not always what they give
+    treatPhpDocTypesAsCertain: false
+    ignoreErrors:
+        # Methods of Laravel that are overridden here say no more than "array"
+        - identifier: missingType.iterableValue

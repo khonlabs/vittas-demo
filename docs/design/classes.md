@@ -150,7 +150,7 @@ classDiagram
 
 ## Framework adapters
 
-Every adapter turns the steps of its framework into the same set of `Layer` values. The web app only reads `Layer`, so a new framework needs no UI change. The diagram shows the SDK for JavaScript. The ones for [Go](../wiki/sdk-go.md), [Python](../wiki/sdk-python.md) and [Java](../wiki/sdk-java.md) have the same parts in a core of their own.
+Every adapter turns the steps of its framework into the same set of `Layer` values. The web app only reads `Layer`, so a new framework needs no UI change. The diagram shows the SDK for JavaScript. The ones for [Go](../wiki/sdk-go.md), [Python](../wiki/sdk-python.md), [Java](../wiki/sdk-java.md) and [PHP](../wiki/sdk-php.md) have the same parts in a core of their own.
 
 ```mermaid
 classDiagram

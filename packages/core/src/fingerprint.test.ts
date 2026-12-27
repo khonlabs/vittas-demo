@@ -118,6 +118,11 @@ describe('groupingOf', () => {
     'Error 111 connecting to redis:6379. Connection refused.',
     'All connection attempts failed',
     "(2003, \"Can't connect to MySQL server on 'db' ([Errno 111] Connection refused)\")",
+    'SQLSTATE[HY000] [2002] Connection refused: db:3306',
+    'SQLSTATE[08006] [7] connection to server at "10.0.3.11", port 5432 failed: Connection refused',
+    'SQLSTATE[HY000]: General error: 2006 MySQL server has gone away',
+    'php_network_getaddresses: getaddrinfo for redis failed: Name or service not known',
+    "cURL error 7: Failed to connect to stock port 8080 after 0 ms: Couldn't connect to server",
   ])('no connection to be had is one issue across functions and routes: %s', (message) => {
     const list = 'OrdersService.list (/srv/app/src/orders/orders.service.ts:9:1)'
     expect(of(at(create), message, 'POST /orders', 'Error')).toBe(

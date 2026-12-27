@@ -128,7 +128,7 @@ export const NATIVE: Record<KnownFramework, Record<Stage, string> & { http: stri
     pipe: 'FormRequest',
     handler: 'controller action',
     provider: 'service class',
-    db: 'Eloquent',
+    db: 'PDO',
     http: 'Http facade',
   },
   spring: {

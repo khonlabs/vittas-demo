@@ -18,6 +18,7 @@ const IN_PRODUCTION = {
   Go: 'APP_ENV=production',
   Python: 'APP_ENV=production',
   Java: 'the profile production',
+  PHP: 'APP_ENV=production',
 }
 
 /** The Vitthas SDK finds the version by itself, and one that nobody changes would hide it. */

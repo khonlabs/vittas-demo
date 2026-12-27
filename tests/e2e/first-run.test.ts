@@ -127,7 +127,7 @@ const OTHERS: [string, UserApp, string[]][] = [
     'FastAPI',
     {
       name: 'fastapi',
-      port: 4917,
+      port: 4918,
       choice: 'FastAPI',
       edits: 'main.py',
       launch: 'uv run uvicorn main:app --port $PORT',
@@ -138,12 +138,17 @@ const OTHERS: [string, UserApp, string[]][] = [
     'Django',
     {
       name: 'django',
-      port: 4918,
+      port: 4919,
       choice: 'Django',
       edits: 'settings.py',
       launch: 'uv run python manage.py runserver $PORT --noreload',
     },
     ['require_user', 'find_order'],
+  ],
+  [
+    'Laravel',
+    { name: 'laravel', port: 4917, choice: 'Laravel', launch: 'php -S 0.0.0.0:4917 -t public' },
+    ['RequireUser', 'OrderController@show'],
   ],
 ]
 
@@ -579,8 +584,11 @@ test('a forgotten password can be reset with a command on the server', async () 
 })
 
 test('after stopping and starting everything, the data is still there and nobody has to sign in again', async () => {
+  const everyRequest = `${WEB}/requests?list=requests`
+  await page.goto(everyRequest)
+  const [count] = /\d+$/.exec(await page.getByRole('button', { name: /^All requests [1-9]/ }).innerText())!
   await compose('down')
   await start()
-  await page.goto(`${WEB}/requests?list=requests`)
-  await page.getByRole('button', { name: 'All requests 10', exact: true }).waitFor()
+  await page.goto(everyRequest)
+  await page.getByRole('button', { name: `All requests ${count}`, exact: true }).waitFor()
 })

@@ -4,6 +4,7 @@ import { indexGo, packGo } from './go'
 import { buildJava, indexJava, packJava } from './java'
 import { packJavaScript } from './javascript'
 import { output, published } from './output'
+import { indexPhp, packPhp } from './php'
 import { packPython } from './python'
 
 /**
@@ -20,8 +21,8 @@ if (isRelease) await buildJava()
 
 await rm(output, { recursive: true, force: true })
 await cp(published, output, { recursive: true })
-await Promise.all([packJavaScript(), packGo(), packJava(), packPython()])
+await Promise.all([packJavaScript(), packGo(), packJava(), packPhp(), packPython()])
 if (isRelease) await cp(output, published, { recursive: true })
 // These change with every version, so they are made again each time
-await Promise.all([indexGo(), indexJava()])
+await Promise.all([indexGo(), indexJava(), indexPhp()])
 console.log(`SDK ${SDK_VERSION} is ready to serve from ${output}`)

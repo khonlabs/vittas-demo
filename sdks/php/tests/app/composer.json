@@ -1,0 +1,9 @@
+{
+  "name": "vitthas/laravel-test-app",
+  "type": "project",
+  "autoload": {
+    "psr-4": {
+      "App\\": "app/"
+    }
+  }
+}

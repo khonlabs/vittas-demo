@@ -6,7 +6,15 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import { DEFAULT_SAMPLING_POLICY, type ReportDeployInput } from '@vitthas/contracts'
 import type { Log, MetricPoint, Span } from '@vitthas/core'
 import { createLogger } from '@vitthas/runtime'
-import { API_KEY_HEADER, GO_MODULE, MAVEN_ARTIFACT, PYTHON_WHEEL, sdkFile } from '@vitthas/semantics'
+import {
+  API_KEY_HEADER,
+  COMPOSER_PACKAGE,
+  GO_MODULE,
+  MAVEN_ARTIFACT,
+  PYTHON_WHEEL,
+  SDK_VERSION,
+  sdkFile,
+} from '@vitthas/semantics'
 import { createApp } from './app'
 import {
   ExportLogsServiceRequestSchema,
@@ -631,6 +639,8 @@ test('serves the SDK for every language and in every published version, without 
     `go/${GO_MODULE}/vitthasgin/@v/list`,
     `maven/io/github/khonlabs/${MAVEN_ARTIFACT}/maven-metadata.xml`,
     `python/${PYTHON_WHEEL}`,
+    'composer/packages.json',
+    `composer/${COMPOSER_PACKAGE}/${SDK_VERSION}.zip`,
   ]
   await Promise.all(files.map((file) => Bun.write(join(folder, 'sdk', file), `content of ${file}`)))
   const { app } = setup({ sdkDirectory: join(folder, 'sdk') })

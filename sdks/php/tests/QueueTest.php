@@ -1,0 +1,121 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Vitthas\Laravel\Tests;
+
+use PDO;
+use Vitthas\Laravel\Tests\Support\App;
+use Vitthas\Laravel\Tests\Support\Process;
+use Vitthas\Laravel\Tests\Support\Trace;
+
+final class QueueTest extends AppTestCase
+{
+    public function test_a_job_continues_the_trace_of_the_request_that_sent_it(): void
+    {
+        [$trace] = self::sendAndWork('fine');
+        $sent = $trace->get('queue SendReceipt');
+        $job = $trace->get('SendReceipt');
+
+        self::assertSame($sent->id, $job->parentId);
+        self::assertSame('external', $sent->attribute('fw.layer'));
+        self::assertSame(4, $sent->kind);
+        self::assertSame('job', $job->attribute('fw.layer'));
+        self::assertSame(5, $job->kind);
+        self::assertSame('SendReceipt', $trace->parentOf('send Receipt')?->name);
+    }
+
+    public function test_a_job_says_which_queue_and_attempt_it_is_and_how_long_it_waited(): void
+    {
+        [$trace] = self::sendAndWork('fine');
+        $job = $trace->get('SendReceipt');
+
+        self::assertSame('default', $job->attribute('laravel.job.queue'));
+        self::assertSame(1, $job->attribute('laravel.job.attempt'));
+        self::assertGreaterThan(0, $job->attribute('laravel.job.waited_ms'));
+        self::assertSame('database', $job->attribute('messaging.system'));
+        self::assertSame('App\Jobs', $job->attribute('fw.module'));
+    }
+
+    public function test_every_attempt_of_a_job_is_a_job(): void
+    {
+        [$trace] = self::sendAndWork('broken', '--tries=2');
+        $attempts = array_values(array_filter($trace->spans, static fn ($span) => $span->name === 'SendReceipt'));
+
+        self::assertSame([1, 2], array_map(static fn ($span) => $span->attribute('laravel.job.attempt'), $attempts));
+        self::assertSame([true, true], array_column($attempts, 'hasFailed'));
+        self::assertSame('The printer is on fire', $attempts[0]->exception['exception.message']);
+        self::assertNull($attempts[1]->attribute('laravel.job.waited_ms'));
+    }
+
+    public function test_a_job_that_says_itself_that_it_failed_has_failed(): void
+    {
+        [$trace] = self::sendAndWork('given-up');
+
+        self::assertTrue($trace->get('SendReceipt')->hasFailed);
+        self::assertSame('Nobody wants this receipt', $trace->get('SendReceipt')->exception['exception.message']);
+    }
+
+    public function test_a_job_that_takes_too_long_is_sent_before_the_worker_is_stopped(): void
+    {
+        [$trace] = self::sendAndWork('slow');
+
+        self::assertGreaterThan(1_900, $trace->get('SendReceipt')->duration);
+        self::assertSame(
+            'Illuminate\Queue\TimeoutExceededException',
+            $trace->get('SendReceipt')->exception['exception.type'],
+        );
+    }
+
+    public function test_a_job_is_sent_although_laravel_can_not_store_that_it_failed(): void
+    {
+        $app = self::appWith([]);
+        (new PDO("sqlite:{$app->storage}/database.sqlite"))->exec('drop table failed_jobs');
+        [$trace] = self::sendAndWork('broken', app: $app);
+
+        self::assertTrue($trace->get('SendReceipt')->hasFailed);
+        self::assertSame(
+            ['SendReceipt', 'INSERT failed_jobs'],
+            array_column($trace->exceptions(), 'name'),
+        );
+    }
+
+    public function test_a_job_that_waits_for_the_transaction_is_measured_when_it_is_sent(): void
+    {
+        [$trace, $answer] = self::trace('GET', '/api/queue-many');
+
+        self::assertSame(200, $answer->status);
+        self::assertGreaterThanOrEqual(
+            $trace->get('COMMIT')->startedAt + $trace->get('COMMIT')->duration,
+            $trace->get('queue SendReceipt')->startedAt,
+        );
+    }
+
+    public function test_a_job_that_runs_in_the_request_is_a_step_of_it(): void
+    {
+        [$trace] = self::trace('GET', '/api/sync');
+
+        self::assertSame('provider', $trace->get('SendReceipt')->attribute('fw.layer'));
+        self::assertSame('GET /api/sync', $trace->parentOf('SendReceipt')?->name);
+    }
+
+    public function test_a_worker_with_nothing_to_do_sends_no_traces(): void
+    {
+        $app = self::appWith([]);
+        $before = count(self::receiver()->spans());
+        $worker = $app->artisan(['queue:work', '--stop-when-empty', '--sleep=0']);
+
+        self::assertSame(0, $worker->wait(), $worker->log());
+        self::assertCount($before, self::receiver()->spans());
+    }
+
+    /** @return array{Trace, Process} */
+    private static function sendAndWork(string $kind, string $option = '--tries=1', ?App $app = null): array
+    {
+        $app ??= self::app();
+        [$sent] = self::trace('GET', "/api/queue/{$kind}", app: $app);
+        $worker = $app->artisan(['queue:work', '--stop-when-empty', '--sleep=0', $option]);
+
+        return [self::receiver()->trace($sent->root()->traceId, 'SendReceipt'), $worker];
+    }
+}

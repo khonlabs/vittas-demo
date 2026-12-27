@@ -54,6 +54,13 @@ const NO_CONNECTION = new RegExp(
     'Timeout connecting to server$',
     'All connection attempts failed$',
     String.raw`\((?:1040|2002|2003), `,
+    // PDO has the number of the error in brackets when it could not connect. 08 is a lost connection and 57P a
+    // database that is stopping or starting. Then MySQL, PostgreSQL, the client of Redis and curl.
+    String.raw`SQLSTATE\[\w+\] \[\d+\] `,
+    String.raw`SQLSTATE\[(?:08|57P)\w+\]: `,
+    String.raw`SQLSTATE\[HY000\]: General error: (?:2006|2013|7 server closed|7 no connection)\b`,
+    'php_network_getaddresses: ',
+    String.raw`cURL error (?:6|7|28: (?:Connection|Resolving|Failed to connect))\b`,
   ].join('|')})`,
 )
 

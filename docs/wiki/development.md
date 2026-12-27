@@ -1,6 +1,6 @@
 # Local development
 
-You need Bun 1.5 and Docker. Only the SDKs for Go, Python and Java need more, see [below](#the-sdks-for-other-languages).
+You need Bun 1.5 and Docker. Only the SDKs for Go, Python, Java and PHP need more, see [below](#the-sdks-for-other-languages).
 
 ```sh
 bun install
@@ -21,8 +21,8 @@ The databases of `bun run dev` are called `vitthas-dev`, apart from a system ins
 | Unit | `*.test.ts` next to the code | Logic without I/O, mostly `packages/core` |
 | Integration | `*.integration.test.ts` | Queries, migrations and the API. Each file gets its own databases from `createTestDatabases()`, so files can run at the same time |
 | Real app with the SDK | `packages/sdk*/tests` | `launchTracedApp()` runs an app as its own process on Bun or Node.js and returns the steps it sent |
-| Go, Python and Java | `sdks/go`, `sdks/python/tests`, `sdks/java/tests` | `bun run test:go`, `bun run test:python` and `bun run test:java`. Real apps too, with a receiver inside the test that keeps what they send |
-| Whole system | `tests/e2e` | The first install, with the real Docker images and a real browser. It needs Go, uv, Java 21 and Maven, because it installs those SDKs as well |
+| Go, Python, Java and PHP | `sdks/go`, `sdks/python/tests`, `sdks/java/tests`, `sdks/php/tests` | `bun run test:go`, `bun run test:python`, `bun run test:java` and `bun run test:php`. Real apps too, with a receiver inside the test that keeps what they send |
+| Whole system | `tests/e2e` | The first install, with the real Docker images and a real browser. It needs Go, uv, Java 21 with Maven and PHP 8.3 with Composer, because it installs those SDKs as well |
 
 `bun run load-test` runs the real receiver with temporary databases, and proves that the numbers don't change with sampling and that memory has a ceiling. The latest results are in [Tail-based sampling](sampling.md). Run it again when you change `apps/ingest`.
 
@@ -34,13 +34,13 @@ The experiments of chapter 4 are in `evaluation`. They take 16 to 45 minutes eac
 
 Everything else works without these tools. Without a built jar the receiver has no SDK for Java, and the build says so.
 
-| | Go | Python | Java |
-| --- | --- | --- | --- |
-| You need | Go 1.26 or later and [golangci-lint](https://golangci-lint.run) 2 | [uv](https://docs.astral.sh/uv/), which also gets Python | Java 21 or later and Maven 3.9. The SDK itself runs on Java 17, but its formatter does not |
-| Servers for the tests | `bun run infra` for PostgreSQL and Redis | The same | Redis from `bun run infra`, and RabbitMQ with `docker run -d -p 5672:5672 rabbitmq:4-alpine`. Without them those tests are skipped, except in CI |
-| All checks | `bun run test:go`, which also runs `go vet` and the linter | `bun run test:python`, which also runs ruff and mypy | `bun run test:java` |
-| Format | `gofmt` | `uv run ruff format` in `sdks/python` | `mvn -f sdks/java spotless:apply` |
-| With another version of a framework | `go get -modfile=/tmp/newer.mod -u ./... && go test -modfile=/tmp/newer.mod ./...` in the folder of the module, after `cp go.mod /tmp/newer.mod` and the same for `go.sum` | `bun run test:python --oldest`, which takes the lowest versions in `pyproject.toml`. For newer ones, `uv lock --upgrade` in `sdks/python` | `bun run test:java -Dspring-boot.version=4.2.1 -Drabbitmq=rabbitmq`, where the second is the name of the starter since 4.2. `-Dserver=jetty` changes the server |
+| | Go | Python | Java | PHP |
+| --- | --- | --- | --- | --- |
+| You need | Go 1.26 or later and [golangci-lint](https://golangci-lint.run) 2 | [uv](https://docs.astral.sh/uv/), which also gets Python | Java 21 or later and Maven 3.9. The SDK itself runs on Java 17, but its formatter does not | PHP 8.3 or later with `curl`, `pdo_sqlite`, `pdo_mysql` and `pcntl`, and Composer 2. The SDK itself runs on PHP 8.2. Run `composer install --working-dir=sdks/php` first |
+| Servers for the tests | `bun run infra` for PostgreSQL and Redis | The same | Redis from `bun run infra`, and RabbitMQ with `docker run -d -p 5672:5672 rabbitmq:4-alpine`. Without them those tests are skipped, except in CI | None. The tests start `redis-server` and PHP-FPM when they are installed. Those about services need the extension `opentelemetry` in the folder for extensions, but not turned on. Without these three, a few tests are skipped, except in CI |
+| All checks | `bun run test:go`, which also runs `go vet` and the linter | `bun run test:python`, which also runs ruff and mypy | `bun run test:java` | `bun run test:php`, which also runs Pint and PHPStan |
+| Format | `gofmt` | `uv run ruff format` in `sdks/python` | `mvn -f sdks/java spotless:apply` | `sdks/php/vendor/bin/pint` |
+| With another version of a framework | `go get -modfile=/tmp/newer.mod -u ./... && go test -modfile=/tmp/newer.mod ./...` in the folder of the module, after `cp go.mod /tmp/newer.mod` and the same for `go.sum` | `bun run test:python --oldest`, which takes the lowest versions in `pyproject.toml`. For newer ones, `uv lock --upgrade` in `sdks/python` | `bun run test:java -Dspring-boot.version=4.2.1 -Drabbitmq=rabbitmq`, where the second is the name of the starter since 4.2. `-Dserver=jetty` changes the server | In a copy of the folder, `composer config policy.advisories.block false`, because old versions have known holes, and then `composer update --with laravel/framework:12.0.0 --with symfony/console:~7.3.0` |
 
 To install the SDK for Java from your own receiver, build it before the receiver:
 
@@ -49,7 +49,7 @@ mvn -f sdks/java -pl starter -Dmaven.test.skip=true package
 bun run --cwd apps/ingest sdk
 ```
 
-Go and Maven never download a version twice. An app that already has 0.7.0 keeps that file, although you changed the SDK. Remove it first, with `go clean -modcache`, which empties the whole cache, or by deleting `~/.m2/repository/io/github/khonlabs`.
+Go, Maven and Composer never download a version twice. An app that already has 0.8.0 keeps that file, although you changed the SDK. Remove it first, with `go clean -modcache`, which empties the whole cache, by deleting `~/.m2/repository/io/github/khonlabs`, or with `composer clear-cache` and then `composer.lock` and `vendor/vitthas` of the app.
 
 ## Changing a schema
 
