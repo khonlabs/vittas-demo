@@ -44,6 +44,16 @@ const NO_CONNECTION = new RegExp(
     String.raw`Unknown host: \S`,
     String.raw`\S+ - Connection is not available, request timed out after `,
     String.raw`Communications link failure\b`,
+    // Python, whose SDK completes the message in the same way, then what others send: psycopg, SQLAlchemy, redis-py,
+    // HTTPX and the drivers of MySQL
+    String.raw`(?:connection failed: )?connection to server at "`,
+    "couldn't get a connection after ",
+    String.raw`QueuePool limit of size \d+ overflow \d+ reached, `,
+    String.raw`\[Errno -?\d+\] (?:Connection refused|Connect call failed|No route to host|Name or service not known)`,
+    String.raw`Error -?\d+ connecting to `,
+    'Timeout connecting to server$',
+    'All connection attempts failed$',
+    String.raw`\((?:1040|2002|2003), `,
   ].join('|')})`,
 )
 
@@ -51,8 +61,11 @@ const NO_CONNECTION = new RegExp(
 const sourceName = (file: string) =>
   file
     .replace(/^(?:src|dist|build)\//, '')
-    .replace(/\.[cm]?[jt]sx?$/, '')
+    .replace(/\.(?:[cm]?[jt]sx?|py)$/, '')
     .replace(/-(?=[\w-]*[A-Z0-9])[\w-]{8}$/, '')
+
+/** What reading JSON fails with, in JavaScript and in Python */
+const BROKEN_DATA = new Set(['SyntaxError', 'json.decoder.JSONDecodeError'])
 
 type Failure = {
   type: string
@@ -85,8 +98,8 @@ export function groupingOf({ type, message, stack, route }: Failure): Grouping {
   if (NO_CONNECTION.test(message)) return { type, message: text, place: [], route: null }
   const { place, found } = placeOf(stack)
   const where = { place, route: found ? null : route }
-  // The message of a SyntaxError depends on the data being read, so one place in the code gives endless messages
-  const readsData = type === 'SyntaxError' && (found || route !== null)
+  // The message depends on the data being read, so one place in the code gives endless messages
+  const readsData = BROKEN_DATA.has(type) && (found || route !== null)
   return { type, message: readsData ? null : text, ...where }
 }
 

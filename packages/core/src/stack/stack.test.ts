@@ -130,5 +130,77 @@ Caused by: java.lang.IllegalStateException: Out of stock
     ]))
 })
 
+describe('Python', () => {
+  test('starts with the call that raised the exception, and drops the path of the machine', () =>
+    expect(
+      shown(`Traceback (most recent call last):
+  File "/usr/local/lib/python3.14/site-packages/starlette/routing.py", line 73, in app
+    response = await f(request)
+               ^^^^^^^^^^^^^^^^
+  File "/srv/shop/src/orders/api.py", line 12, in create_order
+    return service.create(order)
+  File "/srv/shop/src/orders/service.py", line 41, in OrderService.create
+    raise OutOfStock(order.product)
+  File "/usr/local/lib/python3.14/asyncio/tasks.py", line 507, in wait_for
+  File "<frozen importlib._bootstrap>", line 1387, in _gcd_import
+orders.errors.OutOfStock: oolong`),
+    ).toEqual([
+      'lib _gcd_import @ <frozen importlib._bootstrap>:1387',
+      'lib wait_for @ python3.14/asyncio/tasks.py:507',
+      'app OrderService.create @ orders/service.py:41',
+      'app create_order @ orders/api.py:12',
+      'lib app @ starlette/routing.py:73',
+    ]))
+
+  test('reads what the SDK sends, where the code of the app has the folders of its modules', () =>
+    expect(
+      shown(`Traceback (most recent call last):
+  File "site-packages/fastapi/routing.py", line 290, in run_endpoint_function
+  File "shop/orders/utils/stock.py", line 7, in make_app.<locals>.read_stock
+  File "shop/orders/stock.py", line 9, in Stock.count.<locals>.<listcomp>
+  File "python3.13/json/decoder.py", line 355, in JSONDecoder.raw_decode
+  File "shop/orders/stock.py", line 3, in <lambda>
+KeyError: 4`),
+    ).toEqual([
+      'app <anonymous> @ shop/orders/stock.py:3',
+      'lib JSONDecoder.raw_decode @ python3.13/json/decoder.py:355',
+      'app Stock.count @ shop/orders/stock.py:9',
+      'app read_stock @ shop/orders/utils/stock.py:7',
+      'lib run_endpoint_function @ fastapi/routing.py:290',
+    ]))
+
+  test('starts with the exception that caused the others, and not with one that was dealt with', () => {
+    const raisedIn = (name: string) =>
+      `Traceback (most recent call last):\n  File "shop/${name}.py", line 1, in ${name}\nValueError: no\n`
+    expect(
+      shown(
+        [
+          raisedIn('cache'),
+          'During handling of the above exception, another exception occurred:',
+          raisedIn('query'),
+          'The above exception was the direct cause of the following exception:',
+          raisedIn('service'),
+        ].join('\n'),
+      ),
+    ).toEqual([
+      'app query @ shop/query.py:1',
+      'app service @ shop/service.py:1',
+      'app cache @ shop/cache.py:1',
+    ])
+  })
+
+  test('reads the exceptions of a group', () =>
+    expect(
+      shown(`  + Exception Group Traceback (most recent call last):
+  |   File "shop/orders.py", line 5, in create
+  | ExceptionGroup: unhandled errors in a TaskGroup (1 sub-exception)
+  +-+---------------- 1 ----------------
+    | Traceback (most recent call last):
+    |   File "shop/stock.py", line 9, in reserve
+    | ValueError: no
+    +------------------------------------`),
+    ).toEqual(['app reserve @ shop/stock.py:9', 'app create @ shop/orders.py:5']))
+})
+
 test('text that is no stack trace has no frames', () =>
   expect(parseStack('It broke\nlook at the log')).toEqual([]))

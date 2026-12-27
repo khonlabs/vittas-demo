@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/go-chi/chi/v5 v5.2.0
 	github.com/go-chi/render v1.0.3
-	github.com/khonlabs/vitthas-demo/sdks/go v0.7.0
+	github.com/khonlabs/vitthas-demo/sdks/go v0.8.0
 )
 
 require (

@@ -24,7 +24,7 @@ export const RUNTIME_METRICS = {
   },
 } as const
 
-/** What the SDKs for Go and Java measure in place of the event loop and `v8js`. Units and descriptions are in their code. */
+/** What the SDKs for Go, Java and Python measure in place of the event loop and `v8js`. Units and descriptions are in their code. */
 export const GO_METRICS = {
   garbageCollection: 'go.gc.pause.duration',
   schedulingDelay: 'go.schedule.duration.p99',
@@ -35,6 +35,11 @@ export const JVM_METRICS = {
   garbageCollection: 'jvm.gc.duration',
   threads: 'jvm.thread.count',
 } as const
+export const PYTHON_METRICS = {
+  garbageCollection: 'cpython.gc.duration',
+  eventLoopDelay: 'asyncio.eventloop.delay.p99',
+  threads: 'process.thread.count',
+} as const
 
 export type RuntimeMetric = (typeof RUNTIME_METRICS)[keyof typeof RUNTIME_METRICS]
 
@@ -44,6 +49,8 @@ export const RUNTIME_ATTRIBUTES = {
   collection: 'v8js.gc.type',
   /** The same for Java, in the words of its collector, such as `end of minor GC` */
   jvmCollection: 'jvm.gc.action',
+  /** Python looks through all objects in generation `2`, and through new ones in the others */
+  pythonCollection: 'cpython.gc.generation',
   pool: 'db.client.connection.pool.name',
   connectionState: 'db.client.connection.state',
 } as const

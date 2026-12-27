@@ -30,6 +30,8 @@ test('what every app measures has a title and an order in any language, and ever
     'db.client.connection.count',
     'orders.created',
     'jvm.gc.duration',
+    'asyncio.eventloop.delay.p99',
+    'cpython.gc.duration',
     'process.memory.usage',
     'v8js.gc.duration',
   ]
@@ -37,6 +39,8 @@ test('what every app measures has a title and an order in any language, and ever
     'Memory',
     'Garbage collection',
     'Garbage collection',
+    'Garbage collection',
+    'Event loop delay',
     'Goroutines',
     'Database connections',
   ])

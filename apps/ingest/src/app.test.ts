@@ -6,7 +6,7 @@ import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
 import { DEFAULT_SAMPLING_POLICY, type ReportDeployInput } from '@vitthas/contracts'
 import type { Log, MetricPoint, Span } from '@vitthas/core'
 import { createLogger } from '@vitthas/runtime'
-import { API_KEY_HEADER, GO_MODULE, MAVEN_ARTIFACT, sdkFile } from '@vitthas/semantics'
+import { API_KEY_HEADER, GO_MODULE, MAVEN_ARTIFACT, PYTHON_WHEEL, sdkFile } from '@vitthas/semantics'
 import { createApp } from './app'
 import {
   ExportLogsServiceRequestSchema,
@@ -181,18 +181,23 @@ describe('POST /v1/traces', () => {
   test('an exception knows the process it happened in, as far as the app tells', async () => {
     const { received, send } = setup()
     const startedAt = new Date(Number(START / 1_000_000n) - 60_000).toISOString()
-    const told = jsonBody()
-    told.resourceSpans[0]!.resource.attributes.push(
-      attribute('host.name', 'shop-1'),
-      attribute('process.runtime.name', 'nodejs'),
-      attribute('process.runtime.version', '22.15.0'),
-      attribute('process.creation.time', startedAt),
-    )
-    await send(JSON.stringify(told))
+    const toldBy = (runtime: string, version: string) => {
+      const told = jsonBody()
+      told.resourceSpans[0]!.resource.attributes.push(
+        attribute('host.name', 'shop-1'),
+        attribute('process.runtime.name', runtime),
+        attribute('process.runtime.version', version),
+        attribute('process.creation.time', startedAt),
+      )
+      return told
+    }
+    await send(JSON.stringify(toldBy('nodejs', '22.15.0')))
+    await send(JSON.stringify(toldBy('cpython', '3.14.0')))
     await send(JSON.stringify(jsonBody({ spanId: 'c'.repeat(16) })))
-    const [known, unknown] = received.map((span) => span.exceptions[0]?.process)
+    const [known, python, unknown] = received.map((span) => span.exceptions[0]?.process)
     expect(known).toMatchObject({ host: 'shop-1', runtime: 'node 22.15.0' })
     expect(known?.uptimeMs).toBeCloseTo(60_025.5, 0)
+    expect(python?.runtime).toBe('python 3.14.0')
     expect(unknown).toEqual({ host: '', runtime: '', uptimeMs: 0 })
   })
 
@@ -552,6 +557,7 @@ test('serves the SDK for every language and in every published version, without 
     'vitthas-elysia-0.0.1.tgz',
     `go/${GO_MODULE}/vitthasgin/@v/list`,
     `maven/io/github/khonlabs/${MAVEN_ARTIFACT}/maven-metadata.xml`,
+    `python/${PYTHON_WHEEL}`,
   ]
   await Promise.all(files.map((file) => Bun.write(join(folder, 'sdk', file), `content of ${file}`)))
   const { app } = setup({ sdkDirectory: join(folder, 'sdk') })

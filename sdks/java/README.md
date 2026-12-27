@@ -19,7 +19,7 @@ Your Vitthas server is the repository. With Maven:
 <dependency>
   <groupId>io.github.khonlabs</groupId>
   <artifactId>vitthas-spring-boot-starter</artifactId>
-  <version>0.7.0</version>
+  <version>0.8.0</version>
 </dependency>
 ```
 
@@ -35,7 +35,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.khonlabs:vitthas-spring-boot-starter:0.7.0")
+    implementation("io.github.khonlabs:vitthas-spring-boot-starter:0.8.0")
 }
 ```
 

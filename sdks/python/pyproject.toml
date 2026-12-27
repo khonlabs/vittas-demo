@@ -21,7 +21,28 @@ line-length = 120
 target-version = "py311"
 
 [tool.ruff.lint]
-select = ["A", "ASYNC", "B", "C4", "E", "F", "FURB", "I", "N", "PERF", "PIE", "PLE", "PLW", "PTH", "RET", "RUF", "SIM", "T20", "UP", "W"]
+select = [
+  "A",
+  "ASYNC",
+  "B",
+  "C4",
+  "E",
+  "F",
+  "FURB",
+  "I",
+  "N",
+  "PERF",
+  "PIE",
+  "PLE",
+  "PLW",
+  "PTH",
+  "RET",
+  "RUF",
+  "SIM",
+  "T20",
+  "UP",
+  "W",
+]
 # There is one SDK in a process, so what it knows is in its modules
 ignore = ["PLW0603"]
 

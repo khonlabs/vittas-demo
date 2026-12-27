@@ -43,8 +43,8 @@ export function processOf(resource: Attributes, atMs: number): Process {
   const startedAt = Date.parse(resource['process.creation.time'] ?? '')
   return {
     host: resource['host.name'] ?? '',
-    // OpenTelemetry says `nodejs`, and everyone else says `node`
-    runtime: `${name.replace(/^nodejs$/, 'node')} ${version}`.trim(),
+    // OpenTelemetry says `nodejs` and `cpython`, and everyone else says `node` and `python`
+    runtime: `${name.replace(/^nodejs$/, 'node').replace(/^cpython$/, 'python')} ${version}`.trim(),
     uptimeMs: startedAt < atMs ? atMs - startedAt : 0,
   }
 }
