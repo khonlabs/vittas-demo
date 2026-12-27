@@ -3,8 +3,7 @@ import { OrganizationSettingsPage } from '~/features/settings/organization-setti
 import { queries } from '~/lib/queries'
 import { loadOrganizationId } from '~/lib/scope'
 
-export const Route = createFileRoute('/_app/settings/organization')({
-  staticData: { worksWithoutData: true },
+export const Route = createFileRoute('/_app/organization/')({
   loaderDeps: ({ search: { project, organization } }) => ({ project, organization }),
   loader: async ({ context: { queryClient }, deps }) =>
     queryClient.ensureQueryData(queries.members(await loadOrganizationId(queryClient, deps))),

@@ -19,11 +19,11 @@ import { time } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
 import { queries } from '~/lib/queries'
 import { useOrganizations, useProjectIfAny, useProjects, useSwitchProject } from '~/lib/scope'
-import { useSettingsSections } from '~/lib/settings-sections'
+import { useSettings } from '~/lib/settings-sections'
 import { useView } from '~/lib/view'
 import { useUi } from '~/stores/ui'
-import { searchableNav } from './nav'
 import { THEMES } from './themes'
+import { useSearchableNav } from './use-nav'
 import { VIEWS } from './view-switch'
 
 const TRACE_ID = /^[0-9a-f]{32}$/i
@@ -80,7 +80,8 @@ function Palette({ close }: { close: () => void }) {
   const issues = useQuery({ ...queries.issues(slug), ...options })
   const errors = useQuery({ ...queries.errors(slug), ...options })
   const deploys = useQuery({ ...queries.deploys(slug), ...options })
-  const settings = useSettingsSections()
+  const pages = useSearchableNav()
+  const settings = Object.values(useSettings())
   const setTheme = useUi((s) => s.setTheme)
   const { setView } = useView()
   const run = (action: () => void) => () => {
@@ -118,7 +119,7 @@ function Palette({ close }: { close: () => void }) {
           <CommandEmpty>Nothing matches “{query}”</CommandEmpty>
         )}
         <CommandGroup heading="Go to">
-          {searchableNav(project).map(({ to, label, Icon }) => (
+          {pages.map(({ to, label, Icon }) => (
             <CommandItem key={to} value={`${label} ${to}`} onSelect={run(() => navigate({ to }))}>
               <Icon /> {label}
             </CommandItem>

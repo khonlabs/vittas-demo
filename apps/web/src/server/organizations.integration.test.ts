@@ -186,6 +186,7 @@ describe('outsiders', () => {
       secret['api-keys'].post({ name: 'x' }),
       secret.patch({ name: 'x' }),
       secret.delete(),
+      secret.move.post({ organizationId: own!.id }),
       backendAs.members.get(),
       backendAs.invitations.get(),
       backendAs.invitations.post({ email: 'x@example.com', role: 'owner' }),
@@ -240,6 +241,7 @@ describe('roles', () => {
     const refused = await Promise.all([
       shop.patch({ name: 'x' }),
       shop.delete(),
+      shop.move.post({ organizationId: backend }),
       shop['api-keys'].post({ name: 'x' }),
       shop['api-keys']({ key }).delete(),
       shop.sampling.put(DEFAULT_SAMPLING_POLICY),
@@ -303,6 +305,74 @@ describe('roles', () => {
     expect((await setRole(mali, 'nok@example.com', 'member')).status).toBe(204)
 
     expect((await at(mali).delete()).status).toBe(403)
+  })
+
+  test('an organization can only be deleted once all of its projects are, and it keeps everything until then', async () => {
+    const { data: created } = await owner.api().organizations.post({ name: 'Old team' })
+    const old = at(owner, created!.id)
+    const { data: project } = await old.projects.post({ name: 'Old shop' })
+    const { data: sample } = await old['sample-project'].post()
+    const slugs = async () =>
+      (await owner.api().projects.get())
+        .data!.filter(({ organizationId }) => organizationId === created!.id)
+        .map(({ slug }) => slug)
+
+    for (const slug of [project!.slug, sample!.slug]) {
+      const refused = await old.delete()
+      expect(refused.status).toBe(409)
+      expect(refused.error?.value).toMatchObject({ detail: expect.stringContaining('still has projects') })
+      expect(await slugs()).toContain(slug)
+      expect((await owner.api().projects({ project: slug }).delete()).status).toBe(204)
+    }
+    expect((await old.delete()).status).toBe(204)
+    expect((await owner.api().organizations.get()).data?.map(({ name }) => name)).not.toContain('Old team')
+  })
+
+  test('a project moves to another organization with its keys and alert rules, and people of the old one lose it', async () => {
+    const { data: created } = await owner.api().organizations.post({ name: 'New team' })
+    const to = created!.id
+    await at(owner).projects.post({ name: 'Billing' })
+    const billing = (who: ReturnType<typeof visitor>) => who.api().projects({ project: 'billing' })
+    await billing(owner).alerts.post(ALERT)
+    const kept = async () => [
+      (await billing(owner).connection.get()).data?.apiKeys,
+      (await billing(owner).alerts.get()).data?.map(({ id, target }) => [id, target]),
+    ]
+    const before = await kept()
+    expect((await billing(mali).activity.get()).status).toBe(200)
+
+    // Mali is an admin here, but the new organization is not theirs
+    expect((await billing(mali).move.post({ organizationId: to })).status).toBe(404)
+    expect((await billing(owner).move.post({ organizationId: to })).status).toBe(204)
+    expect((await billing(mali).activity.get()).status).toBe(404)
+    expect(await kept()).toEqual(before)
+    const { data: projects } = await owner.api().projects.get()
+    expect(projects?.find(({ slug }) => slug === 'billing')).toMatchObject({ organizationId: to })
+
+    // A member of the new organization can see it, but neither take it away nor put another one there
+    const { data: invited } = await at(owner, to).invitations.post({
+      email: 'mali@example.com',
+      role: 'member',
+    })
+    await mali.api().invitations({ token: invited!.token }).join.post()
+    expect((await billing(mali).activity.get()).status).toBe(200)
+    expect((await billing(mali).move.post({ organizationId: backend })).status).toBe(403)
+    await at(mali).projects.post({ name: 'Search' })
+    const search = mali.api().projects({ project: 'search' })
+    expect((await search.move.post({ organizationId: to })).status).toBe(403)
+
+    expect((await search.delete()).status).toBe(204)
+    expect((await billing(owner).delete()).status).toBe(204)
+    expect((await at(owner, to).delete()).status).toBe(204)
+  })
+
+  test('sample data stays where it is, because each organization can create its own', async () => {
+    const { data: created } = await owner.api().organizations.post({ name: 'New team' })
+    const { data: sample } = await at(owner)['sample-project'].post()
+    const project = owner.api().projects({ project: sample!.slug })
+    expect((await project.move.post({ organizationId: created!.id })).status).toBe(409)
+    expect((await project.delete()).status).toBe(204)
+    expect((await at(owner, created!.id).delete()).status).toBe(204)
   })
 
   test('an admin cannot make, change, remove or invite an owner', async () => {

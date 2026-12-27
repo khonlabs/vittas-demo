@@ -14,14 +14,19 @@ import { Route as FocusRouteImport } from './routes/_focus'
 import { Route as McpRouteImport } from './routes/mcp'
 import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
+import { Route as AppAccountRouteImport } from './routes/_app/account'
 import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
 import { Route as AppLogsRouteImport } from './routes/_app/logs'
+import { Route as AppOrganizationRouteImport } from './routes/_app/organization'
+import { Route as AppServerRouteImport } from './routes/_app/server'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppTrafficRouteImport } from './routes/_app/traffic'
 import { Route as FocusLoginRouteImport } from './routes/_focus/login'
 import { Route as FocusSetupRouteImport } from './routes/_focus/setup'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
+import { Route as AppAccountIndexRouteImport } from './routes/_app/account.index'
+import { Route as AppAccountAssistantsRouteImport } from './routes/_app/account.assistants'
 import { Route as AppDeploysIndexRouteImport } from './routes/_app/deploys.index'
 import { Route as AppDeploysDeployIdRouteImport } from './routes/_app/deploys.$deployId'
 import { Route as AppErrorsFingerprintRouteImport } from './routes/_app/errors.$fingerprint'
@@ -29,19 +34,19 @@ import { Route as AppIssuesIndexRouteImport } from './routes/_app/issues.index'
 import { Route as AppIssuesIssueIdRouteImport } from './routes/_app/issues.$issueId'
 import { Route as AppMetricsIndexRouteImport } from './routes/_app/metrics.index'
 import { Route as AppMetricsMetricRouteImport } from './routes/_app/metrics.$metric'
+import { Route as AppOrganizationIndexRouteImport } from './routes/_app/organization.index'
+import { Route as AppOrganizationAiRouteImport } from './routes/_app/organization.ai'
+import { Route as AppOrganizationMembersRouteImport } from './routes/_app/organization.members'
+import { Route as AppOrganizationUsageRouteImport } from './routes/_app/organization.usage'
 import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects.index'
 import { Route as AppRoutesRouteIdRouteImport } from './routes/_app/routes.$routeId'
+import { Route as AppServerIndexRouteImport } from './routes/_app/server.index'
+import { Route as AppServerEmailRouteImport } from './routes/_app/server.email'
+import { Route as AppServerStorageRouteImport } from './routes/_app/server.storage'
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
-import { Route as AppSettingsAccountRouteImport } from './routes/_app/settings.account'
-import { Route as AppSettingsAiRouteImport } from './routes/_app/settings.ai'
-import { Route as AppSettingsAssistantsRouteImport } from './routes/_app/settings.assistants'
+import { Route as AppSettingsApiKeysRouteImport } from './routes/_app/settings.api-keys'
 import { Route as AppSettingsConnectRouteImport } from './routes/_app/settings.connect'
-import { Route as AppSettingsEmailRouteImport } from './routes/_app/settings.email'
-import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings.members'
-import { Route as AppSettingsOrganizationRouteImport } from './routes/_app/settings.organization'
 import { Route as AppSettingsProjectRouteImport } from './routes/_app/settings.project'
-import { Route as AppSettingsStorageRouteImport } from './routes/_app/settings.storage'
-import { Route as AppSettingsUsageRouteImport } from './routes/_app/settings.usage'
 import { Route as AppTracesTraceIdRouteImport } from './routes/_app/traces.$traceId'
 import { Route as FocusAssistantsAllowRouteImport } from './routes/_focus/assistants.allow'
 import { Route as FocusInviteTokenRouteImport } from './routes/_focus/invite.$token'
@@ -73,6 +78,11 @@ const AppIndexRoute = AppIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppRoute,
 } as any)
+const AppAccountRoute = AppAccountRouteImport.update({
+  id: '/account',
+  path: '/account',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppAlertsRoute = AppAlertsRouteImport.update({
   id: '/alerts',
   path: '/alerts',
@@ -81,6 +91,16 @@ const AppAlertsRoute = AppAlertsRouteImport.update({
 const AppLogsRoute = AppLogsRouteImport.update({
   id: '/logs',
   path: '/logs',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppOrganizationRoute = AppOrganizationRouteImport.update({
+  id: '/organization',
+  path: '/organization',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppServerRoute = AppServerRouteImport.update({
+  id: '/server',
+  path: '/server',
   getParentRoute: () => AppRoute,
 } as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
@@ -112,6 +132,16 @@ const ShareTokenRoute = ShareTokenRouteImport.update({
   id: '/share/$token',
   path: '/share/$token',
   getParentRoute: () => rootRouteImport,
+} as any)
+const AppAccountIndexRoute = AppAccountIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppAccountRoute,
+} as any)
+const AppAccountAssistantsRoute = AppAccountAssistantsRouteImport.update({
+  id: '/assistants',
+  path: '/assistants',
+  getParentRoute: () => AppAccountRoute,
 } as any)
 const AppDeploysIndexRoute = AppDeploysIndexRouteImport.update({
   id: '/deploys/',
@@ -148,6 +178,26 @@ const AppMetricsMetricRoute = AppMetricsMetricRouteImport.update({
   path: '/metrics/$metric',
   getParentRoute: () => AppRoute,
 } as any)
+const AppOrganizationIndexRoute = AppOrganizationIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppOrganizationRoute,
+} as any)
+const AppOrganizationAiRoute = AppOrganizationAiRouteImport.update({
+  id: '/ai',
+  path: '/ai',
+  getParentRoute: () => AppOrganizationRoute,
+} as any)
+const AppOrganizationMembersRoute = AppOrganizationMembersRouteImport.update({
+  id: '/members',
+  path: '/members',
+  getParentRoute: () => AppOrganizationRoute,
+} as any)
+const AppOrganizationUsageRoute = AppOrganizationUsageRouteImport.update({
+  id: '/usage',
+  path: '/usage',
+  getParentRoute: () => AppOrganizationRoute,
+} as any)
 const AppProjectsIndexRoute = AppProjectsIndexRouteImport.update({
   id: '/projects/',
   path: '/projects/',
@@ -158,24 +208,29 @@ const AppRoutesRouteIdRoute = AppRoutesRouteIdRouteImport.update({
   path: '/routes/$routeId',
   getParentRoute: () => AppRoute,
 } as any)
+const AppServerIndexRoute = AppServerIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => AppServerRoute,
+} as any)
+const AppServerEmailRoute = AppServerEmailRouteImport.update({
+  id: '/email',
+  path: '/email',
+  getParentRoute: () => AppServerRoute,
+} as any)
+const AppServerStorageRoute = AppServerStorageRouteImport.update({
+  id: '/storage',
+  path: '/storage',
+  getParentRoute: () => AppServerRoute,
+} as any)
 const AppSettingsIndexRoute = AppSettingsIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AppSettingsRoute,
 } as any)
-const AppSettingsAccountRoute = AppSettingsAccountRouteImport.update({
-  id: '/account',
-  path: '/account',
-  getParentRoute: () => AppSettingsRoute,
-} as any)
-const AppSettingsAiRoute = AppSettingsAiRouteImport.update({
-  id: '/ai',
-  path: '/ai',
-  getParentRoute: () => AppSettingsRoute,
-} as any)
-const AppSettingsAssistantsRoute = AppSettingsAssistantsRouteImport.update({
-  id: '/assistants',
-  path: '/assistants',
+const AppSettingsApiKeysRoute = AppSettingsApiKeysRouteImport.update({
+  id: '/api-keys',
+  path: '/api-keys',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsConnectRoute = AppSettingsConnectRouteImport.update({
@@ -183,34 +238,9 @@ const AppSettingsConnectRoute = AppSettingsConnectRouteImport.update({
   path: '/connect',
   getParentRoute: () => AppSettingsRoute,
 } as any)
-const AppSettingsEmailRoute = AppSettingsEmailRouteImport.update({
-  id: '/email',
-  path: '/email',
-  getParentRoute: () => AppSettingsRoute,
-} as any)
-const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
-  id: '/members',
-  path: '/members',
-  getParentRoute: () => AppSettingsRoute,
-} as any)
-const AppSettingsOrganizationRoute = AppSettingsOrganizationRouteImport.update({
-  id: '/organization',
-  path: '/organization',
-  getParentRoute: () => AppSettingsRoute,
-} as any)
 const AppSettingsProjectRoute = AppSettingsProjectRouteImport.update({
   id: '/project',
   path: '/project',
-  getParentRoute: () => AppSettingsRoute,
-} as any)
-const AppSettingsStorageRoute = AppSettingsStorageRouteImport.update({
-  id: '/storage',
-  path: '/storage',
-  getParentRoute: () => AppSettingsRoute,
-} as any)
-const AppSettingsUsageRoute = AppSettingsUsageRouteImport.update({
-  id: '/usage',
-  path: '/usage',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppTracesTraceIdRoute = AppTracesTraceIdRouteImport.update({
@@ -254,39 +284,44 @@ export interface FileRoutesByFullPath {
   '/': typeof AppIndexRoute
   '/mcp': typeof McpRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/account': typeof AppAccountRouteWithChildren
   '/alerts': typeof AppAlertsRoute
   '/logs': typeof AppLogsRoute
+  '/organization': typeof AppOrganizationRouteWithChildren
+  '/server': typeof AppServerRouteWithChildren
   '/settings': typeof AppSettingsRouteWithChildren
   '/traffic': typeof AppTrafficRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
   '/share/$token': typeof ShareTokenRoute
+  '/account/assistants': typeof AppAccountAssistantsRoute
   '/deploys/$deployId': typeof AppDeploysDeployIdRoute
   '/errors/$fingerprint': typeof AppErrorsFingerprintRoute
   '/issues/$issueId': typeof AppIssuesIssueIdRoute
   '/metrics/$metric': typeof AppMetricsMetricRoute
+  '/organization/ai': typeof AppOrganizationAiRoute
+  '/organization/members': typeof AppOrganizationMembersRoute
+  '/organization/usage': typeof AppOrganizationUsageRoute
   '/routes/$routeId': typeof AppRoutesRouteIdRoute
-  '/settings/account': typeof AppSettingsAccountRoute
-  '/settings/ai': typeof AppSettingsAiRoute
-  '/settings/assistants': typeof AppSettingsAssistantsRoute
+  '/server/email': typeof AppServerEmailRoute
+  '/server/storage': typeof AppServerStorageRoute
+  '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/connect': typeof AppSettingsConnectRoute
-  '/settings/email': typeof AppSettingsEmailRoute
-  '/settings/members': typeof AppSettingsMembersRoute
-  '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/project': typeof AppSettingsProjectRoute
-  '/settings/storage': typeof AppSettingsStorageRoute
-  '/settings/usage': typeof AppSettingsUsageRoute
   '/traces/$traceId': typeof AppTracesTraceIdRoute
   '/assistants/allow': typeof FocusAssistantsAllowRoute
   '/invite/$token': typeof FocusInviteTokenRoute
   '/organizations/new': typeof FocusOrganizationsNewRoute
   '/projects/new': typeof FocusProjectsNewRoute
   '/reset-password/$token': typeof FocusResetPasswordTokenRoute
+  '/account/': typeof AppAccountIndexRoute
   '/deploys/': typeof AppDeploysIndexRoute
   '/issues/': typeof AppIssuesIndexRoute
   '/metrics/': typeof AppMetricsIndexRoute
+  '/organization/': typeof AppOrganizationIndexRoute
   '/projects/': typeof AppProjectsIndexRoute
+  '/server/': typeof AppServerIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
   '/projects/$project/preparing': typeof FocusProjectsProjectPreparingRoute
 }
@@ -301,31 +336,33 @@ export interface FileRoutesByTo {
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
   '/share/$token': typeof ShareTokenRoute
+  '/account/assistants': typeof AppAccountAssistantsRoute
   '/deploys/$deployId': typeof AppDeploysDeployIdRoute
   '/errors/$fingerprint': typeof AppErrorsFingerprintRoute
   '/issues/$issueId': typeof AppIssuesIssueIdRoute
   '/metrics/$metric': typeof AppMetricsMetricRoute
+  '/organization/ai': typeof AppOrganizationAiRoute
+  '/organization/members': typeof AppOrganizationMembersRoute
+  '/organization/usage': typeof AppOrganizationUsageRoute
   '/routes/$routeId': typeof AppRoutesRouteIdRoute
-  '/settings/account': typeof AppSettingsAccountRoute
-  '/settings/ai': typeof AppSettingsAiRoute
-  '/settings/assistants': typeof AppSettingsAssistantsRoute
+  '/server/email': typeof AppServerEmailRoute
+  '/server/storage': typeof AppServerStorageRoute
+  '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/connect': typeof AppSettingsConnectRoute
-  '/settings/email': typeof AppSettingsEmailRoute
-  '/settings/members': typeof AppSettingsMembersRoute
-  '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/project': typeof AppSettingsProjectRoute
-  '/settings/storage': typeof AppSettingsStorageRoute
-  '/settings/usage': typeof AppSettingsUsageRoute
   '/traces/$traceId': typeof AppTracesTraceIdRoute
   '/assistants/allow': typeof FocusAssistantsAllowRoute
   '/invite/$token': typeof FocusInviteTokenRoute
   '/organizations/new': typeof FocusOrganizationsNewRoute
   '/projects/new': typeof FocusProjectsNewRoute
   '/reset-password/$token': typeof FocusResetPasswordTokenRoute
+  '/account': typeof AppAccountIndexRoute
   '/deploys': typeof AppDeploysIndexRoute
   '/issues': typeof AppIssuesIndexRoute
   '/metrics': typeof AppMetricsIndexRoute
+  '/organization': typeof AppOrganizationIndexRoute
   '/projects': typeof AppProjectsIndexRoute
+  '/server': typeof AppServerIndexRoute
   '/settings': typeof AppSettingsIndexRoute
   '/projects/$project/preparing': typeof FocusProjectsProjectPreparingRoute
 }
@@ -335,8 +372,11 @@ export interface FileRoutesById {
   '/_focus': typeof FocusRouteWithChildren
   '/mcp': typeof McpRoute
   '/.well-known/$': typeof DotwellKnownSplatRoute
+  '/_app/account': typeof AppAccountRouteWithChildren
   '/_app/alerts': typeof AppAlertsRoute
   '/_app/logs': typeof AppLogsRoute
+  '/_app/organization': typeof AppOrganizationRouteWithChildren
+  '/_app/server': typeof AppServerRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/traffic': typeof AppTrafficRoute
   '/_focus/login': typeof FocusLoginRoute
@@ -344,31 +384,33 @@ export interface FileRoutesById {
   '/api/$': typeof ApiSplatRoute
   '/share/$token': typeof ShareTokenRoute
   '/_app/': typeof AppIndexRoute
+  '/_app/account/assistants': typeof AppAccountAssistantsRoute
   '/_app/deploys/$deployId': typeof AppDeploysDeployIdRoute
   '/_app/errors/$fingerprint': typeof AppErrorsFingerprintRoute
   '/_app/issues/$issueId': typeof AppIssuesIssueIdRoute
   '/_app/metrics/$metric': typeof AppMetricsMetricRoute
+  '/_app/organization/ai': typeof AppOrganizationAiRoute
+  '/_app/organization/members': typeof AppOrganizationMembersRoute
+  '/_app/organization/usage': typeof AppOrganizationUsageRoute
   '/_app/routes/$routeId': typeof AppRoutesRouteIdRoute
-  '/_app/settings/account': typeof AppSettingsAccountRoute
-  '/_app/settings/ai': typeof AppSettingsAiRoute
-  '/_app/settings/assistants': typeof AppSettingsAssistantsRoute
+  '/_app/server/email': typeof AppServerEmailRoute
+  '/_app/server/storage': typeof AppServerStorageRoute
+  '/_app/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/_app/settings/connect': typeof AppSettingsConnectRoute
-  '/_app/settings/email': typeof AppSettingsEmailRoute
-  '/_app/settings/members': typeof AppSettingsMembersRoute
-  '/_app/settings/organization': typeof AppSettingsOrganizationRoute
   '/_app/settings/project': typeof AppSettingsProjectRoute
-  '/_app/settings/storage': typeof AppSettingsStorageRoute
-  '/_app/settings/usage': typeof AppSettingsUsageRoute
   '/_app/traces/$traceId': typeof AppTracesTraceIdRoute
   '/_focus/assistants/allow': typeof FocusAssistantsAllowRoute
   '/_focus/invite/$token': typeof FocusInviteTokenRoute
   '/_focus/organizations/new': typeof FocusOrganizationsNewRoute
   '/_focus/projects/new': typeof FocusProjectsNewRoute
   '/_focus/reset-password/$token': typeof FocusResetPasswordTokenRoute
+  '/_app/account/': typeof AppAccountIndexRoute
   '/_app/deploys/': typeof AppDeploysIndexRoute
   '/_app/issues/': typeof AppIssuesIndexRoute
   '/_app/metrics/': typeof AppMetricsIndexRoute
+  '/_app/organization/': typeof AppOrganizationIndexRoute
   '/_app/projects/': typeof AppProjectsIndexRoute
+  '/_app/server/': typeof AppServerIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
   '/_focus/projects/$project/preparing': typeof FocusProjectsProjectPreparingRoute
 }
@@ -378,39 +420,44 @@ export interface FileRouteTypes {
     | '/'
     | '/mcp'
     | '/.well-known/$'
+    | '/account'
     | '/alerts'
     | '/logs'
+    | '/organization'
+    | '/server'
     | '/settings'
     | '/traffic'
     | '/login'
     | '/setup'
     | '/api/$'
     | '/share/$token'
+    | '/account/assistants'
     | '/deploys/$deployId'
     | '/errors/$fingerprint'
     | '/issues/$issueId'
     | '/metrics/$metric'
+    | '/organization/ai'
+    | '/organization/members'
+    | '/organization/usage'
     | '/routes/$routeId'
-    | '/settings/account'
-    | '/settings/ai'
-    | '/settings/assistants'
+    | '/server/email'
+    | '/server/storage'
+    | '/settings/api-keys'
     | '/settings/connect'
-    | '/settings/email'
-    | '/settings/members'
-    | '/settings/organization'
     | '/settings/project'
-    | '/settings/storage'
-    | '/settings/usage'
     | '/traces/$traceId'
     | '/assistants/allow'
     | '/invite/$token'
     | '/organizations/new'
     | '/projects/new'
     | '/reset-password/$token'
+    | '/account/'
     | '/deploys/'
     | '/issues/'
     | '/metrics/'
+    | '/organization/'
     | '/projects/'
+    | '/server/'
     | '/settings/'
     | '/projects/$project/preparing'
   fileRoutesByTo: FileRoutesByTo
@@ -425,31 +472,33 @@ export interface FileRouteTypes {
     | '/setup'
     | '/api/$'
     | '/share/$token'
+    | '/account/assistants'
     | '/deploys/$deployId'
     | '/errors/$fingerprint'
     | '/issues/$issueId'
     | '/metrics/$metric'
+    | '/organization/ai'
+    | '/organization/members'
+    | '/organization/usage'
     | '/routes/$routeId'
-    | '/settings/account'
-    | '/settings/ai'
-    | '/settings/assistants'
+    | '/server/email'
+    | '/server/storage'
+    | '/settings/api-keys'
     | '/settings/connect'
-    | '/settings/email'
-    | '/settings/members'
-    | '/settings/organization'
     | '/settings/project'
-    | '/settings/storage'
-    | '/settings/usage'
     | '/traces/$traceId'
     | '/assistants/allow'
     | '/invite/$token'
     | '/organizations/new'
     | '/projects/new'
     | '/reset-password/$token'
+    | '/account'
     | '/deploys'
     | '/issues'
     | '/metrics'
+    | '/organization'
     | '/projects'
+    | '/server'
     | '/settings'
     | '/projects/$project/preparing'
   id:
@@ -458,8 +507,11 @@ export interface FileRouteTypes {
     | '/_focus'
     | '/mcp'
     | '/.well-known/$'
+    | '/_app/account'
     | '/_app/alerts'
     | '/_app/logs'
+    | '/_app/organization'
+    | '/_app/server'
     | '/_app/settings'
     | '/_app/traffic'
     | '/_focus/login'
@@ -467,31 +519,33 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/share/$token'
     | '/_app/'
+    | '/_app/account/assistants'
     | '/_app/deploys/$deployId'
     | '/_app/errors/$fingerprint'
     | '/_app/issues/$issueId'
     | '/_app/metrics/$metric'
+    | '/_app/organization/ai'
+    | '/_app/organization/members'
+    | '/_app/organization/usage'
     | '/_app/routes/$routeId'
-    | '/_app/settings/account'
-    | '/_app/settings/ai'
-    | '/_app/settings/assistants'
+    | '/_app/server/email'
+    | '/_app/server/storage'
+    | '/_app/settings/api-keys'
     | '/_app/settings/connect'
-    | '/_app/settings/email'
-    | '/_app/settings/members'
-    | '/_app/settings/organization'
     | '/_app/settings/project'
-    | '/_app/settings/storage'
-    | '/_app/settings/usage'
     | '/_app/traces/$traceId'
     | '/_focus/assistants/allow'
     | '/_focus/invite/$token'
     | '/_focus/organizations/new'
     | '/_focus/projects/new'
     | '/_focus/reset-password/$token'
+    | '/_app/account/'
     | '/_app/deploys/'
     | '/_app/issues/'
     | '/_app/metrics/'
+    | '/_app/organization/'
     | '/_app/projects/'
+    | '/_app/server/'
     | '/_app/settings/'
     | '/_focus/projects/$project/preparing'
   fileRoutesById: FileRoutesById
@@ -542,6 +596,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppIndexRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/account': {
+      id: '/_app/account'
+      path: '/account'
+      fullPath: '/account'
+      preLoaderRoute: typeof AppAccountRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/alerts': {
       id: '/_app/alerts'
       path: '/alerts'
@@ -554,6 +615,20 @@ declare module '@tanstack/react-router' {
       path: '/logs'
       fullPath: '/logs'
       preLoaderRoute: typeof AppLogsRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/organization': {
+      id: '/_app/organization'
+      path: '/organization'
+      fullPath: '/organization'
+      preLoaderRoute: typeof AppOrganizationRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/_app/server': {
+      id: '/_app/server'
+      path: '/server'
+      fullPath: '/server'
+      preLoaderRoute: typeof AppServerRouteImport
       parentRoute: typeof AppRoute
     }
     '/_app/settings': {
@@ -597,6 +672,20 @@ declare module '@tanstack/react-router' {
       fullPath: '/share/$token'
       preLoaderRoute: typeof ShareTokenRouteImport
       parentRoute: typeof rootRouteImport
+    }
+    '/_app/account/': {
+      id: '/_app/account/'
+      path: '/'
+      fullPath: '/account/'
+      preLoaderRoute: typeof AppAccountIndexRouteImport
+      parentRoute: typeof AppAccountRoute
+    }
+    '/_app/account/assistants': {
+      id: '/_app/account/assistants'
+      path: '/assistants'
+      fullPath: '/account/assistants'
+      preLoaderRoute: typeof AppAccountAssistantsRouteImport
+      parentRoute: typeof AppAccountRoute
     }
     '/_app/deploys/': {
       id: '/_app/deploys/'
@@ -647,6 +736,34 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppMetricsMetricRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/organization/': {
+      id: '/_app/organization/'
+      path: '/'
+      fullPath: '/organization/'
+      preLoaderRoute: typeof AppOrganizationIndexRouteImport
+      parentRoute: typeof AppOrganizationRoute
+    }
+    '/_app/organization/ai': {
+      id: '/_app/organization/ai'
+      path: '/ai'
+      fullPath: '/organization/ai'
+      preLoaderRoute: typeof AppOrganizationAiRouteImport
+      parentRoute: typeof AppOrganizationRoute
+    }
+    '/_app/organization/members': {
+      id: '/_app/organization/members'
+      path: '/members'
+      fullPath: '/organization/members'
+      preLoaderRoute: typeof AppOrganizationMembersRouteImport
+      parentRoute: typeof AppOrganizationRoute
+    }
+    '/_app/organization/usage': {
+      id: '/_app/organization/usage'
+      path: '/usage'
+      fullPath: '/organization/usage'
+      preLoaderRoute: typeof AppOrganizationUsageRouteImport
+      parentRoute: typeof AppOrganizationRoute
+    }
     '/_app/projects/': {
       id: '/_app/projects/'
       path: '/projects'
@@ -661,6 +778,27 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppRoutesRouteIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/server/': {
+      id: '/_app/server/'
+      path: '/'
+      fullPath: '/server/'
+      preLoaderRoute: typeof AppServerIndexRouteImport
+      parentRoute: typeof AppServerRoute
+    }
+    '/_app/server/email': {
+      id: '/_app/server/email'
+      path: '/email'
+      fullPath: '/server/email'
+      preLoaderRoute: typeof AppServerEmailRouteImport
+      parentRoute: typeof AppServerRoute
+    }
+    '/_app/server/storage': {
+      id: '/_app/server/storage'
+      path: '/storage'
+      fullPath: '/server/storage'
+      preLoaderRoute: typeof AppServerStorageRouteImport
+      parentRoute: typeof AppServerRoute
+    }
     '/_app/settings/': {
       id: '/_app/settings/'
       path: '/'
@@ -668,25 +806,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsIndexRouteImport
       parentRoute: typeof AppSettingsRoute
     }
-    '/_app/settings/account': {
-      id: '/_app/settings/account'
-      path: '/account'
-      fullPath: '/settings/account'
-      preLoaderRoute: typeof AppSettingsAccountRouteImport
-      parentRoute: typeof AppSettingsRoute
-    }
-    '/_app/settings/ai': {
-      id: '/_app/settings/ai'
-      path: '/ai'
-      fullPath: '/settings/ai'
-      preLoaderRoute: typeof AppSettingsAiRouteImport
-      parentRoute: typeof AppSettingsRoute
-    }
-    '/_app/settings/assistants': {
-      id: '/_app/settings/assistants'
-      path: '/assistants'
-      fullPath: '/settings/assistants'
-      preLoaderRoute: typeof AppSettingsAssistantsRouteImport
+    '/_app/settings/api-keys': {
+      id: '/_app/settings/api-keys'
+      path: '/api-keys'
+      fullPath: '/settings/api-keys'
+      preLoaderRoute: typeof AppSettingsApiKeysRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/connect': {
@@ -696,46 +820,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsConnectRouteImport
       parentRoute: typeof AppSettingsRoute
     }
-    '/_app/settings/email': {
-      id: '/_app/settings/email'
-      path: '/email'
-      fullPath: '/settings/email'
-      preLoaderRoute: typeof AppSettingsEmailRouteImport
-      parentRoute: typeof AppSettingsRoute
-    }
-    '/_app/settings/members': {
-      id: '/_app/settings/members'
-      path: '/members'
-      fullPath: '/settings/members'
-      preLoaderRoute: typeof AppSettingsMembersRouteImport
-      parentRoute: typeof AppSettingsRoute
-    }
-    '/_app/settings/organization': {
-      id: '/_app/settings/organization'
-      path: '/organization'
-      fullPath: '/settings/organization'
-      preLoaderRoute: typeof AppSettingsOrganizationRouteImport
-      parentRoute: typeof AppSettingsRoute
-    }
     '/_app/settings/project': {
       id: '/_app/settings/project'
       path: '/project'
       fullPath: '/settings/project'
       preLoaderRoute: typeof AppSettingsProjectRouteImport
-      parentRoute: typeof AppSettingsRoute
-    }
-    '/_app/settings/storage': {
-      id: '/_app/settings/storage'
-      path: '/storage'
-      fullPath: '/settings/storage'
-      preLoaderRoute: typeof AppSettingsStorageRouteImport
-      parentRoute: typeof AppSettingsRoute
-    }
-    '/_app/settings/usage': {
-      id: '/_app/settings/usage'
-      path: '/usage'
-      fullPath: '/settings/usage'
-      preLoaderRoute: typeof AppSettingsUsageRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/traces/$traceId': {
@@ -790,31 +879,65 @@ declare module '@tanstack/react-router' {
   }
 }
 
+interface AppAccountRouteChildren {
+  AppAccountAssistantsRoute: typeof AppAccountAssistantsRoute
+  AppAccountIndexRoute: typeof AppAccountIndexRoute
+}
+
+const AppAccountRouteChildren: AppAccountRouteChildren = {
+  AppAccountAssistantsRoute: AppAccountAssistantsRoute,
+  AppAccountIndexRoute: AppAccountIndexRoute,
+}
+
+const AppAccountRouteWithChildren = AppAccountRoute._addFileChildren(
+  AppAccountRouteChildren,
+)
+
+interface AppOrganizationRouteChildren {
+  AppOrganizationAiRoute: typeof AppOrganizationAiRoute
+  AppOrganizationMembersRoute: typeof AppOrganizationMembersRoute
+  AppOrganizationUsageRoute: typeof AppOrganizationUsageRoute
+  AppOrganizationIndexRoute: typeof AppOrganizationIndexRoute
+}
+
+const AppOrganizationRouteChildren: AppOrganizationRouteChildren = {
+  AppOrganizationAiRoute: AppOrganizationAiRoute,
+  AppOrganizationMembersRoute: AppOrganizationMembersRoute,
+  AppOrganizationUsageRoute: AppOrganizationUsageRoute,
+  AppOrganizationIndexRoute: AppOrganizationIndexRoute,
+}
+
+const AppOrganizationRouteWithChildren = AppOrganizationRoute._addFileChildren(
+  AppOrganizationRouteChildren,
+)
+
+interface AppServerRouteChildren {
+  AppServerEmailRoute: typeof AppServerEmailRoute
+  AppServerStorageRoute: typeof AppServerStorageRoute
+  AppServerIndexRoute: typeof AppServerIndexRoute
+}
+
+const AppServerRouteChildren: AppServerRouteChildren = {
+  AppServerEmailRoute: AppServerEmailRoute,
+  AppServerStorageRoute: AppServerStorageRoute,
+  AppServerIndexRoute: AppServerIndexRoute,
+}
+
+const AppServerRouteWithChildren = AppServerRoute._addFileChildren(
+  AppServerRouteChildren,
+)
+
 interface AppSettingsRouteChildren {
-  AppSettingsAccountRoute: typeof AppSettingsAccountRoute
-  AppSettingsAiRoute: typeof AppSettingsAiRoute
-  AppSettingsAssistantsRoute: typeof AppSettingsAssistantsRoute
+  AppSettingsApiKeysRoute: typeof AppSettingsApiKeysRoute
   AppSettingsConnectRoute: typeof AppSettingsConnectRoute
-  AppSettingsEmailRoute: typeof AppSettingsEmailRoute
-  AppSettingsMembersRoute: typeof AppSettingsMembersRoute
-  AppSettingsOrganizationRoute: typeof AppSettingsOrganizationRoute
   AppSettingsProjectRoute: typeof AppSettingsProjectRoute
-  AppSettingsStorageRoute: typeof AppSettingsStorageRoute
-  AppSettingsUsageRoute: typeof AppSettingsUsageRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
 }
 
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
-  AppSettingsAccountRoute: AppSettingsAccountRoute,
-  AppSettingsAiRoute: AppSettingsAiRoute,
-  AppSettingsAssistantsRoute: AppSettingsAssistantsRoute,
+  AppSettingsApiKeysRoute: AppSettingsApiKeysRoute,
   AppSettingsConnectRoute: AppSettingsConnectRoute,
-  AppSettingsEmailRoute: AppSettingsEmailRoute,
-  AppSettingsMembersRoute: AppSettingsMembersRoute,
-  AppSettingsOrganizationRoute: AppSettingsOrganizationRoute,
   AppSettingsProjectRoute: AppSettingsProjectRoute,
-  AppSettingsStorageRoute: AppSettingsStorageRoute,
-  AppSettingsUsageRoute: AppSettingsUsageRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,
 }
 
@@ -823,8 +946,11 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 )
 
 interface AppRouteChildren {
+  AppAccountRoute: typeof AppAccountRouteWithChildren
   AppAlertsRoute: typeof AppAlertsRoute
   AppLogsRoute: typeof AppLogsRoute
+  AppOrganizationRoute: typeof AppOrganizationRouteWithChildren
+  AppServerRoute: typeof AppServerRouteWithChildren
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
   AppTrafficRoute: typeof AppTrafficRoute
   AppIndexRoute: typeof AppIndexRoute
@@ -841,8 +967,11 @@ interface AppRouteChildren {
 }
 
 const AppRouteChildren: AppRouteChildren = {
+  AppAccountRoute: AppAccountRouteWithChildren,
   AppAlertsRoute: AppAlertsRoute,
   AppLogsRoute: AppLogsRoute,
+  AppOrganizationRoute: AppOrganizationRouteWithChildren,
+  AppServerRoute: AppServerRouteWithChildren,
   AppSettingsRoute: AppSettingsRouteWithChildren,
   AppTrafficRoute: AppTrafficRoute,
   AppIndexRoute: AppIndexRoute,

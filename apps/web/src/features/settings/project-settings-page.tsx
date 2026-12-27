@@ -9,6 +9,7 @@ import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import { HealthChecks } from './health-checks'
+import { MoveProject } from './move-project'
 import { PublicLinks } from './public-links'
 
 export function ProjectSettingsPage() {
@@ -18,12 +19,13 @@ export function ProjectSettingsPage() {
     <div key={project.id}>
       <PageHeader
         title="This project"
-        note="Its name, which requests count, what is public, and how to delete it."
+        note="Its name, which requests count, what is public, and how to move or delete it."
       />
       <div className="space-y-section">
         <RenameProject project={project} />
         <HealthChecks project={project.slug} />
         <PublicLinks project={project.slug} />
+        {!project.sample && <MoveProject project={project} />}
         <DeleteProject project={project} />
       </div>
     </div>
@@ -69,6 +71,8 @@ function DeleteProject({ project }: { project: Project }) {
   const remove = useDeleteProject(project)
   return (
     <Section
+      id="delete"
+      className="scroll-mt-20"
       title="Delete project"
       note="All of its API keys, alert rules, issues and traces are gone for good. Apps that still send data will be rejected."
     >

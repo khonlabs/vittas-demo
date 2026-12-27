@@ -5,28 +5,31 @@ import {
   ConnectIcon,
   EmailIcon,
   type Icon,
+  KeyIcon,
   MembersIcon,
   OrganizationIcon,
   ProjectIcon,
   StorageIcon,
   UsageIcon,
 } from '~/icons'
+import type { Area } from './area'
 import { useCanEdit, useProjectIfAny } from './scope'
 import { useCurrentUser } from './session'
 
-type SettingsTarget =
+export type SettingsTarget =
   | '/settings/connect'
+  | '/settings/api-keys'
   | '/settings/project'
-  | '/settings/usage'
-  | '/settings/organization'
-  | '/settings/members'
-  | '/settings/account'
-  | '/settings/assistants'
-  | '/settings/storage'
-  | '/settings/email'
-  | '/settings/ai'
+  | '/organization'
+  | '/organization/members'
+  | '/organization/usage'
+  | '/organization/ai'
+  | '/account'
+  | '/account/assistants'
+  | '/server/email'
+  | '/server/storage'
 
-type SettingsSection = {
+export type SettingsSection = {
   to: SettingsTarget
   label: string
   Icon: Icon
@@ -35,54 +38,60 @@ type SettingsSection = {
    * The API must use the matching guard as well.
    */
   only?: 'admin' | 'operator'
-  /** Has nothing to show in an organization without projects. */
-  needsProject?: boolean
 }
 
 type SettingsGroup = { title: string; sections: SettingsSection[] }
 
-/** Menu of the settings, by what a change reaches. A new page is one line here plus a `routes/_app/settings.<name>.tsx` file. */
-const GROUPS: SettingsGroup[] = [
-  {
-    title: 'Project',
+/**
+ * The settings of each area, by what a change reaches, so nobody changes something for others while they think it is only for them.
+ * A new page is one line here plus a file in `routes/_app`.
+ */
+const SETTINGS: Record<Area, SettingsGroup> = {
+  project: {
+    title: 'Project settings',
     sections: [
-      { to: '/settings/connect', label: 'Connect', Icon: ConnectIcon, only: 'admin', needsProject: true },
-      { to: '/settings/project', label: 'General', Icon: ProjectIcon, only: 'admin', needsProject: true },
+      { to: '/settings/connect', label: 'Connect', Icon: ConnectIcon, only: 'admin' },
+      { to: '/settings/api-keys', label: 'API keys', Icon: KeyIcon, only: 'admin' },
+      { to: '/settings/project', label: 'General', Icon: ProjectIcon, only: 'admin' },
     ],
   },
-  {
-    title: 'Organization',
+  organization: {
+    title: 'Organization settings',
     sections: [
-      { to: '/settings/organization', label: 'General', Icon: OrganizationIcon },
-      { to: '/settings/members', label: 'Members', Icon: MembersIcon },
-      { to: '/settings/usage', label: 'Usage', Icon: UsageIcon },
-      { to: '/settings/ai', label: 'AI', Icon: AiIcon, only: 'admin' },
+      { to: '/organization', label: 'General', Icon: OrganizationIcon },
+      { to: '/organization/members', label: 'Members', Icon: MembersIcon },
+      { to: '/organization/usage', label: 'Usage', Icon: UsageIcon },
+      { to: '/organization/ai', label: 'AI', Icon: AiIcon, only: 'admin' },
     ],
   },
-  {
-    title: 'You',
+  account: {
+    title: 'My account',
     sections: [
-      { to: '/settings/account', label: 'My account', Icon: AccountIcon },
-      { to: '/settings/assistants', label: 'AI assistants', Icon: AssistantIcon },
+      { to: '/account', label: 'Profile', Icon: AccountIcon },
+      { to: '/account/assistants', label: 'AI assistants', Icon: AssistantIcon },
     ],
   },
-  {
-    title: 'This server',
+  server: {
+    title: 'Server settings',
     sections: [
-      { to: '/settings/storage', label: 'Storage', Icon: StorageIcon, only: 'operator' },
-      { to: '/settings/email', label: 'Email', Icon: EmailIcon, only: 'operator' },
+      { to: '/server/email', label: 'Email', Icon: EmailIcon, only: 'operator' },
+      { to: '/server/storage', label: 'Storage', Icon: StorageIcon, only: 'operator' },
     ],
   },
-]
+}
 
-/** The settings that this person can open. */
-export function useSettingsSections(): SettingsGroup[] {
+/** The settings of each area that this person can open. */
+export function useSettings(): Record<Area, SettingsGroup> {
   const allowed = { admin: useCanEdit(), operator: useCurrentUser().isOperator }
   const hasProject = useProjectIfAny() !== undefined
-  return GROUPS.map(({ title, sections }) => ({
+  const open = ({ title, sections }: SettingsGroup) => ({
     title,
-    sections: sections.filter(
-      ({ only, needsProject }) => (!only || allowed[only]) && (hasProject || !needsProject),
-    ),
-  })).filter(({ sections }) => sections.length > 0)
+    sections: sections.filter(({ only }) => !only || allowed[only]),
+  })
+  return {
+    project: hasProject ? open(SETTINGS.project) : { ...SETTINGS.project, sections: [] },
+    organization: open(SETTINGS.organization),
+    account: open(SETTINGS.account),
+    server: open(SETTINGS.server),
+  }
 }
