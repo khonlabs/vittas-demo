@@ -29,6 +29,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Framework adapters](adapters.md): shared attributes, the SDK for JavaScript with its adapters, and how to add a framework
 - [The SDK for Go](sdk-go.md): Gin, chi, Echo and Fiber, and how it gets around what Go does not allow
 - [The SDK for Java](sdk-java.md): Spring Boot, and why WebFlux is left out
+- [The SDK for PHP](sdk-php.md): Laravel, and how it copes with an app that starts again for every request
 - [What each SDK can do](sdk-capabilities.md): every SDK next to the one for NestJS, with the reasons for what is missing
 
 ## Running it for real
@@ -80,6 +81,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0038 Link metrics to requests with exemplars and the name of the process](decisions/0038-link-metrics-with-exemplars.md)
 - [0039 The worker deletes old days, by age and by size](decisions/0039-the-worker-deletes-old-days.md)
 - [0040 An export names the migrations that made its tables](decisions/0040-an-export-names-its-migrations.md)
+- [0041 The SDK for PHP sends by itself, without OpenTelemetry](decisions/0041-php-sdk-sends-by-itself.md)
 
 ## History and sources
 

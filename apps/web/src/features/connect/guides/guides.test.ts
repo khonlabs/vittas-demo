@@ -22,6 +22,13 @@ test('Maven is only told to allow an address that it would refuse', () => {
   expect(titlesOf('https://vitthas.example.com')).not.toContain('~/.m2/settings.xml')
 })
 
+test('Composer is only told to allow an address without HTTPS', () => {
+  const allows = (endpoint: string) =>
+    snippetsOf('laravel', endpoint)[0]!.code.includes('composer config secure-http false')
+  expect(allows(LOCAL)).toBe(true)
+  expect(allows('https://vitthas.example.com')).toBe(false)
+})
+
 test('Gradle is only told to allow an address without HTTPS', () => {
   const allows = (endpoint: string) =>
     snippetsOf('spring', endpoint).some(({ code }) => code.includes('setAllowInsecureProtocol(true)'))

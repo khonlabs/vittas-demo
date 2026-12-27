@@ -123,6 +123,11 @@ const OTHERS: [string, UserApp, string[]][] = [
     },
     ['OrderController.find', 'OrderService.find'],
   ],
+  [
+    'Laravel',
+    { name: 'laravel', port: 4917, choice: 'Laravel', launch: 'php -S 0.0.0.0:4917 -t public' },
+    ['RequireUser', 'OrderController@show'],
+  ],
 ]
 
 const codeBlock = (title: string) => page.getByRole('figure', { name: title })
@@ -557,10 +562,13 @@ test('a forgotten password can be reset with a command on the server', async () 
 })
 
 test('after stopping and starting everything, the data is still there and nobody has to sign in again', async () => {
+  const everyRequest = `${WEB}/requests?list=requests`
+  await page.goto(everyRequest)
+  const [count] = /\d+$/.exec(await page.getByRole('button', { name: /^All requests [1-9]/ }).innerText())!
   await compose('down')
   await start()
-  await page.goto(`${WEB}/requests?list=requests`)
-  await page.getByRole('button', { name: 'All requests 8', exact: true }).waitFor()
+  await page.goto(everyRequest)
+  await page.getByRole('button', { name: `All requests ${count}`, exact: true }).waitFor()
 })
 
 test('everything can be exported, and comes back in a new installation, also for apps that kept their API key', async () => {

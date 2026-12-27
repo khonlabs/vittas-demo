@@ -24,7 +24,12 @@ export const GO_ADAPTERS = ['gin', 'echo', 'fiber', 'chi'] as const satisfies Kn
 export type GoAdapter = (typeof GO_ADAPTERS)[number]
 
 /** Frameworks with a Vitthas adapter. The others use standard OpenTelemetry. */
-export const ADAPTERS = [...NPM_ADAPTERS, ...GO_ADAPTERS, 'spring'] as const satisfies KnownFramework[]
+export const ADAPTERS = [
+  ...NPM_ADAPTERS,
+  ...GO_ADAPTERS,
+  'spring',
+  'laravel',
+] as const satisfies KnownFramework[]
 
 export type Adapter = (typeof ADAPTERS)[number]
 
@@ -38,6 +43,9 @@ export const goPackage = (adapter: GoAdapter) => `${GO_MODULE}/vitthas${adapter}
 /** The coordinates of the SDK for Spring Boot in a Maven repository */
 export const MAVEN_GROUP = 'io.github.khonlabs'
 export const MAVEN_ARTIFACT = 'vitthas-spring-boot-starter'
+
+/** The SDK for Laravel in a repository of Composer */
+export const COMPOSER_PACKAGE = 'vitthas/laravel'
 
 /** Starts the version of an app that does not say which commit it runs. The rest is made from its code, as in `build a1b2c3d`. */
 export const BUILD_PREFIX = 'build '

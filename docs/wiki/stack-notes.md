@@ -126,6 +126,17 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Its exporters log every failure through `java.util.logging`, and newer ones send metrics about themselves
 - Version 1.49, which Boot 3.5 has, sends with threads that keep the process alive. An app without a web server then never ends
 
+## Laravel and Composer
+
+- Laravel 12.0.0 does not run any command with `symfony/console` 7.4, which came out later, and `--prefer-lowest` takes a version of `guzzlehttp/promises` that breaks `Http::pool()`. So the oldest version is tested with `symfony/console` 7.3 and everything else as new as it can be
+- Middleware of a route can't be a function that is written in place, only a class, a name or a group
+- Laravel has no event for a query that failed. Version 12.0 has none for connecting again either
+- `queue:work` does not say that a job ended when it can't write to `failed_jobs`
+- A `TypeError` names the file and line of the caller in its message, so the same mistake would be another issue on every server and after every edit
+- Since PHP 8.4, the name of a closure has the path and line where it is written. The name of a class without a name always had
+- Composer asks for HTTPS even on `localhost`, unless `secure-http` is `false`. It completes an address that starts with `/` only in `mirrors`, not in `dist.url`, which since 2.11 has to be a full address. In a mirror, `%version%` is the one that Composer made of it, such as `0.8.0.0`, and `%prettyVersion%` the one that people see
+- `curl_share_init_persistent`, new in PHP 8.5, keeps a connection open from one request of PHP-FPM to the next
+
 ## TanStack Start
 
 - An error from a loader that crosses from the server to the browser only keeps its `message`. `src/start.ts` registers a converter for `ApiError`

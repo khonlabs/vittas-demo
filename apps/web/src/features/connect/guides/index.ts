@@ -1,5 +1,6 @@
 import type { Setup } from '../snippets'
 import { goGuide } from './go'
+import { laravelGuide } from './laravel'
 import { npmGuide } from './npm'
 import { springGuide } from './spring'
 import type { GuideStep } from './step'
@@ -32,6 +33,8 @@ export function guideFor(setup: Setup, endpoint: string): GuideStep[] {
       return goGuide(setup, endpoint)
     case 'spring':
       return springGuide(endpoint)
+    case 'laravel':
+      return laravelGuide(endpoint)
     default:
       return npmGuide(setup, endpoint)
   }
