@@ -110,6 +110,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A client with an interceptor keeps every body in memory. A `ClientHttpRequestFactory` around the real one does not
 - `HikariDataSource.getPoolName()` is empty until the pool opens its first connection
 - Lettuce tells a listener about another exception than the one that the caller gets, and only connections that were opened after `addListener` have it
+- Lettuce gives the app its answer before it tells a listener, so the next command of a thread can start before the listener hears that the last one ended. `isDone()` of a command is right at once
 - Kafka closes the headers of a record once it is sent, so they have to be added before
 - Spring logs an exception of a STOMP method and goes on. Without looking at the log, nobody notices
 - RabbitMQ 4 refuses a queue that is neither durable nor exclusive
