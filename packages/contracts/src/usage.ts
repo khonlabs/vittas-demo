@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { AlertChannelsSchema, AlertTargetSchema, DeliverySchema } from './alert'
+import { DeliverySchema, DestinationIdsSchema } from './destination'
 
 /** What is counted. A new kind of telemetry adds its name here and a view that writes to `usage_1d`. */
 export const UsageKindSchema = z.enum(['span', 'request', 'job', 'log', 'metric', 'error'])
@@ -72,14 +72,10 @@ export const UsageLimitSchema = z
       .max(BYTES_PER_GB * 1_000_000, 'The limit cannot be above 1,000,000 GB'),
     /** The shares of the limit that send a message */
     percents: z.array(UsagePercentSchema),
+    /** Empty when nobody wants messages */
+    destinations: DestinationIdsSchema,
   })
-  .and(
-    z.discriminatedUnion('channel', [
-      z.object({ channel: z.literal('none'), target: z.string() }),
-      ...AlertTargetSchema.options,
-    ]),
-  )
-  .refine(({ channel, percents }) => channel === 'none' || percents.length > 0, {
+  .refine(({ destinations, percents }) => destinations.length === 0 || percents.length > 0, {
     path: ['percents'],
     error: 'Choose at least one',
   })
@@ -88,7 +84,6 @@ export type UsageLimit = z.infer<typeof UsageLimitSchema>
 /** What admins see. Members see only the limit itself, in `UsageSchema`. */
 export const UsageLimitStateSchema = z.object({
   limit: UsageLimitSchema.nullable(),
-  channels: AlertChannelsSchema,
   /** The latest message about this limit */
   delivery: DeliverySchema.extend({ percent: UsagePercentSchema }).nullable(),
 })

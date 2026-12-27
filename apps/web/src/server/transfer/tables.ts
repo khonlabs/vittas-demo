@@ -17,7 +17,9 @@ const TABLES = {
   organization: COPIED,
   organizationMember: COPIED,
   setting: COPIED,
+  destination: COPIED,
   usageLimit: COPIED,
+  usageLimitDestination: COPIED,
   usageNotice: COPIED,
   project: COPIED,
   apiKey: COPIED,
@@ -26,8 +28,10 @@ const TABLES = {
   issue: COPIED,
   issueExplanation: COPIED,
   alertRule: COPIED,
+  alertRuleDestination: COPIED,
   alertIncident: COPIED,
-  notificationDelivery: COPIED,
+  alertNotice: COPIED,
+  delivery: COPIED,
 
   // Links are signed with VITTHAS_SECRET, and the new installation has another one
   session: LEFT_OUT,

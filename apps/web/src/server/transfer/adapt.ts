@@ -11,13 +11,12 @@ const {
   account,
   alertIncident,
   alertRule,
+  delivery,
   issueExplanation,
-  notificationDelivery,
   organization,
   organizationMember,
   project,
   setting,
-  usageNotice,
   user,
 } = schema
 
@@ -25,9 +24,10 @@ type Stores = { here: Context['postgres']; file: Scratch['postgres'] }
 
 /** What was going on during the export is over by now. Without this, an import would send messages about it. */
 async function endUnfinishedWork(file: Scratch['postgres'], exportedAt: Date) {
-  const unsent = { status: 'failed', lastError: 'Vitthas was exported before it could send this.' } as const
-  await file.update(notificationDelivery).set(unsent).where(eq(notificationDelivery.status, 'pending'))
-  await file.update(usageNotice).set(unsent).where(eq(usageNotice.status, 'pending'))
+  await file
+    .update(delivery)
+    .set({ status: 'failed', lastError: 'Vitthas was exported before it could send this.' })
+    .where(eq(delivery.status, 'pending'))
   await file
     .update(alertIncident)
     .set({ endedAt: sql`greatest(${alertIncident.startedAt}, ${exportedAt.toISOString()}::timestamptz)` })

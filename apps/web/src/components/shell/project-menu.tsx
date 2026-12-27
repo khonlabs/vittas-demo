@@ -11,7 +11,8 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu'
-import { ChevronsIcon, InviteIcon, OrganizationIcon, PlusIcon, ProjectsIcon } from '~/icons'
+import { ChevronsIcon, OrganizationIcon, PlusIcon, ProjectsIcon, SettingsIcon } from '~/icons'
+import { useArea, useShownProject } from '~/lib/area'
 import { count } from '~/lib/format'
 import { frameworksOf } from '~/lib/frameworks'
 import { queries } from '~/lib/queries'
@@ -23,10 +24,11 @@ import {
   useScope,
   useSwitchProject,
 } from '~/lib/scope'
-import { useShownProject } from './use-nav'
+import { useSettings } from '~/lib/settings-sections'
 
-/** Switches project and organization. Open error counts show which project needs a look. */
+/** Says where you are, and switches project and organization. Open error counts show which project needs a look. */
 export function ProjectMenu() {
+  const area = useArea()
   const project = useShownProject()
   const organization = useOrganization()
   const canEdit = useCanEdit()
@@ -41,6 +43,14 @@ export function ProjectMenu() {
     throwOnError: false,
   })
   const switchProject = useSwitchProject()
+  const settings = useSettings()
+  const place = {
+    project: project?.name,
+    organization: organization.name,
+    // These two are the same in every organization, so naming one would be misleading
+    account: settings.account.title,
+    server: settings.server.title,
+  }[area]
   return (
     <DropdownMenu onOpenChange={(open) => open && setOpened(true)}>
       <DropdownMenuTrigger className="flex h-9 min-w-0 items-center gap-2 px-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted">
@@ -49,7 +59,7 @@ export function ProjectMenu() {
             {organization.name} <span className="text-axis">/</span>
           </span>
         )}
-        <span className="truncate font-medium">{project?.name ?? organization.name}</span>
+        <span className="truncate font-medium">{place}</span>
         <ChevronsIcon className="shrink-0 text-muted-foreground" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
@@ -78,25 +88,29 @@ export function ProjectMenu() {
           <ProjectsIcon /> All projects
         </DropdownMenuItem>
         {canEdit && (
-          <>
-            <DropdownMenuItem
-              className="h-9"
-              render={<Link to="/projects/new" search={{ organization: organization.id }} />}
-            >
-              <PlusIcon /> Create project
-            </DropdownMenuItem>
-            <DropdownMenuItem className="h-9" render={<Link to="/settings/members" />}>
-              <InviteIcon /> Invite people
-            </DropdownMenuItem>
-          </>
+          <DropdownMenuItem
+            className="h-9"
+            render={<Link to="/projects/new" search={{ organization: organization.id }} />}
+          >
+            <PlusIcon /> Create project
+          </DropdownMenuItem>
         )}
+        <DropdownMenuItem className="h-9" render={<Link to="/organization" />}>
+          <SettingsIcon /> {settings.organization.title}
+        </DropdownMenuItem>
         <DropdownMenuSeparator />
         {others.length > 0 && <Caption>Switch organization</Caption>}
         {others.map(({ id, name }) => (
           <DropdownMenuItem
             key={id}
             className="h-9"
-            render={<Link to="/" search={{ organization: id, project: undefined, service: undefined }} />}
+            render={
+              <Link
+                // The same page of the other organization, when the page is about one
+                to={area === 'organization' ? '.' : '/'}
+                search={{ organization: id, project: undefined, service: undefined }}
+              />
+            }
           >
             <OrganizationIcon /> <span className="truncate">{name}</span>
           </DropdownMenuItem>

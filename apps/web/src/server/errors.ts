@@ -46,6 +46,17 @@ export class LastOwnerError extends HTTPError.id('last-owner', 409) {
   readonly detail = 'An organization needs at least one owner. Make someone else an owner first.'
 }
 
+export class OrganizationHasProjectsError extends HTTPError.id('organization-has-projects', 409) {
+  readonly detail =
+    'This organization still has projects. Move or delete all of them first, then delete the organization.'
+}
+
+/** An organization has one set of sample data at most, and creating a new one takes seconds */
+export class SampleStaysError extends HTTPError.id('sample-stays', 409) {
+  readonly detail =
+    'Sample data stays in its organization. Delete it here, and create it again in the other organization.'
+}
+
 export class WrongAccountError extends HTTPError.id('wrong-account', 403) {
   readonly detail = 'This link invites another email. Sign in with the invited email first.'
 }
@@ -65,7 +76,7 @@ export class AssistantRequestExpiredError extends HTTPError.id('assistant-reques
 
 export class AiNotConnectedError extends HTTPError.id('ai-not-connected', 409) {
   readonly detail =
-    'AI is not connected yet. An owner or admin of this organization can connect it in Settings.'
+    'AI is not connected yet. An owner or admin of this organization can connect it in its settings.'
 }
 
 /** A real connection test failed, so the message depends on the cause */
@@ -114,4 +125,18 @@ export class ImportRunningError extends HTTPError.id('import-running', 409) {
 /** The server restarted, or another import took its place */
 export class ImportGoneError extends HTTPError.id('import-gone', 410) {
   readonly detail = 'This import was stopped before it finished, and nothing was changed. Start it again.'
+}
+
+export class DestinationGoneError extends HTTPError.id('destination-gone', 409) {
+  readonly detail = 'One of the destinations was deleted meanwhile. Reload the page and choose again.'
+}
+
+/** A rule without a destination would keep watching and tell nobody */
+export class DestinationNeededError extends HTTPError.id('destination-needed', 409) {
+  readonly detail: string
+  constructor([first, ...others]: string[]) {
+    super()
+    const rest = others.length > 0 ? ` The same goes for ${others.length} more.` : ''
+    this.detail = `${first} only sends here. Give it another destination first.${rest}`
+  }
 }

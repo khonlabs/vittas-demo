@@ -2,33 +2,27 @@ import { useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
 import {
   ALERT_WINDOWS,
-  type AlertChannel,
-  AlertChannelSchema,
-  type AlertCondition,
   AlertConditionSchema,
+  type AlertInput,
   AlertInputSchema,
   type AlertMetric,
   AlertMetricSchema,
   type AlertRule,
-  AlertTargetSchema,
 } from '@vitthas/contracts'
 import { ALERT_METRIC_LABELS } from '@vitthas/core/alert'
 import { useId } from 'react'
-import { EmailMissing } from '~/components/email-missing'
+import { defaultDestinations, DestinationPicker } from '~/components/destination-picker'
 import { Choice, useAppForm, validateOnSubmit } from '~/components/form'
 import { RouteSelect } from '~/components/route-select'
 import { Segmented } from '~/components/segmented'
-import { SendTest } from '~/components/send-test'
 import { Stale } from '~/components/states'
 import { Button } from '~/components/ui/button'
-import { Field, FieldLabel } from '~/components/ui/field'
+import { Field, FieldDescription, FieldLabel } from '~/components/ui/field'
 import { SheetClose, SheetFooter } from '~/components/ui/sheet'
 import { useDebounced } from '~/hooks/use-debounced'
-import { ALERT_CHANNELS } from '~/lib/alert-channels'
-import { api } from '~/lib/api'
 import { minutes } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { useProject, useScope } from '~/lib/scope'
+import { useOrganization, useProject, useScope } from '~/lib/scope'
 import { RuleChart } from './rule-chart'
 import { TemplateSelect } from './template-select'
 import type { AlertTemplate } from './templates'
@@ -46,30 +40,24 @@ const THRESHOLDS: Record<AlertMetric, { label: string; unit: string; suggested: 
   newError: { label: 'At least', unit: 'errors', suggested: 1 },
 }
 
-const INITIAL: AlertCondition & { name: string; channel: AlertChannel; target: string } = {
+const INITIAL: AlertInput = {
   name: '',
   metric: 'p95',
+  allProjects: false,
   routeId: null,
   threshold: THRESHOLDS.p95.suggested,
   windowMinutes: 15,
-  channel: 'webhook',
-  target: '',
+  destinations: [],
 }
 
-const valuesOf = ({ name, metric, routeId, threshold, windowMinutes, channel, target }: AlertRule) => ({
+const valuesOf = ({ name, metric, allProjects, routeId, threshold, windowMinutes, ...rule }: AlertRule) => ({
   name,
   metric,
+  allProjects,
   routeId,
   threshold,
   windowMinutes,
-  channel,
-  target,
-})
-
-const newValues = (template?: AlertTemplate, latest?: AlertRule): typeof INITIAL => ({
-  ...INITIAL,
-  ...template?.rule,
-  ...(latest && { channel: latest.channel, target: latest.target }),
+  destinations: rule.destinations.map(({ id }) => id),
 })
 
 type RuleFormProps = {
@@ -84,12 +72,19 @@ type RuleFormProps = {
 
 export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
   const routeSelect = useId()
-  const { project } = useScope()
-  const { routes } = useProject()
+  const { routes, sample } = useProject()
   const save = useSaveAlert(rule?.id, onSaved)
-  const channels = useQuery({ ...queries.alertChannels(project), throwOnError: false })
+  const { data: found } = useQuery({ ...queries.destinations(useOrganization().id), throwOnError: false })
   const form = useAppForm({
-    defaultValues: rule ? valuesOf(rule) : newValues(template, latest),
+    defaultValues: rule
+      ? valuesOf(rule)
+      : {
+          ...INITIAL,
+          ...template?.rule,
+          // One rule for the whole team is less to look after, but nobody wants to hear about sample data
+          allProjects: !sample,
+          destinations: latest?.destinations.map(({ id }) => id) ?? defaultDestinations(found),
+        },
     validationLogic: validateOnSubmit,
     validators: { onDynamic: AlertInputSchema },
     onSubmit: ({ value }) => save.mutateAsync(value).catch(() => {}),
@@ -104,8 +99,6 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
   }
   const values = useStore(form.store, (state) => state.values)
   const threshold = THRESHOLDS[values.metric]
-  const target = AlertTargetSchema.safeParse(values).data
-  const emailMissing = values.channel === 'email' && channels.data?.email === false
   return (
     <form.AppForm>
       <form.FormBody className="flex min-h-0 flex-1 flex-col">
@@ -137,20 +130,47 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
               </Choice>
             )}
           </form.AppField>
-          <form.AppField name="routeId">
-            {(field) => (
-              <Field className="gap-1.5">
-                <FieldLabel htmlFor={routeSelect}>Route</FieldLabel>
-                <RouteSelect
-                  id={routeSelect}
-                  routes={routes}
-                  className="w-full"
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                />
-              </Field>
-            )}
-          </form.AppField>
+          {!sample && (
+            <form.AppField
+              name="allProjects"
+              listeners={{ onChange: () => form.setFieldValue('routeId', null) }}
+            >
+              {(field) => (
+                <Choice label="Projects">
+                  <Segmented
+                    label="Projects"
+                    value={field.state.value ? 'all' : 'one'}
+                    onChange={(value) => field.handleChange(value === 'all')}
+                    options={[
+                      { value: 'all', label: 'All projects' },
+                      { value: 'one', label: 'Only this project' },
+                    ]}
+                  />
+                  {field.state.value && (
+                    <FieldDescription>
+                      Watches each project on its own, also the ones you create later.
+                    </FieldDescription>
+                  )}
+                </Choice>
+              )}
+            </form.AppField>
+          )}
+          {!values.allProjects && (
+            <form.AppField name="routeId">
+              {(field) => (
+                <Field className="gap-1.5">
+                  <FieldLabel htmlFor={routeSelect}>Route</FieldLabel>
+                  <RouteSelect
+                    id={routeSelect}
+                    routes={routes}
+                    className="w-full"
+                    value={field.state.value}
+                    onChange={field.handleChange}
+                  />
+                </Field>
+              )}
+            </form.AppField>
+          )}
           <div className="grid gap-5">
             <form.AppField name="threshold">
               {(field) => (
@@ -176,42 +196,20 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
               )}
             </form.AppField>
           </div>
-          <form.AppField
-            name="channel"
-            listeners={{ onChange: () => form.setFieldValue('target', '', { dontUpdateMeta: true }) }}
-          >
+          <form.AppField name="destinations">
             {(field) => (
-              <Choice label="Send by">
-                <Segmented
-                  label="Channel"
-                  value={field.state.value}
-                  onChange={field.handleChange}
-                  options={AlertChannelSchema.options.map((value) => ({
-                    value,
-                    label: ALERT_CHANNELS[value].label,
-                  }))}
-                />
-              </Choice>
+              <DestinationPicker
+                label="Send to"
+                value={field.state.value}
+                onChange={field.handleChange}
+                error={field.state.meta.errors[0]?.message}
+              />
             )}
           </form.AppField>
-          {emailMissing ? (
-            <EmailMissing />
-          ) : (
-            <>
-              <form.AppField name="target">
-                {(field) => <field.TextField {...ALERT_CHANNELS[values.channel].target} autoComplete="off" />}
-              </form.AppField>
-              <SendTest
-                key={values.target}
-                send={target && (() => api.testAlert(project, target))}
-                sent="Sent. Check that it arrived."
-              />
-            </>
-          )}
         </div>
         <SheetFooter className="flex-row justify-end border-t px-5">
           <SheetClose render={<Button variant="ghost" size="lg" />}>Cancel</SheetClose>
-          <Button type="submit" size="lg" focusableWhenDisabled disabled={save.isPending || emailMissing}>
+          <Button type="submit" size="lg" focusableWhenDisabled disabled={save.isPending}>
             {rule ? 'Save' : 'Create rule'}
           </Button>
         </SheetFooter>
@@ -221,14 +219,16 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
 }
 
 /** Runs the rule on real past data while it is being edited, so people see how often it would alert before saving. */
-function Preview({ values }: { values: AlertCondition }) {
+function Preview({ values }: { values: AlertInput }) {
   const { project } = useScope()
+  const { name } = useProject()
   const condition = AlertConditionSchema.safeParse(useDebounced(values)).data
   const { data, error, isPlaceholderData } = useQuery({
     ...queries.alertPreview(project, condition),
     throwOnError: false,
   })
   const times = data?.incidents.length ?? 0
+  const when = `${values.allProjects ? `in ${name} ` : ''}in the last 24 hours`
   return (
     <div className="bg-muted p-4 [--surface:var(--muted)]">
       <p aria-live="polite" className="font-semibold">
@@ -239,8 +239,8 @@ function Preview({ values }: { values: AlertCondition }) {
             : !data
               ? 'Checking the last 24 hours'
               : times
-                ? `This rule would have alerted ${times === 1 ? 'once' : `${times} times`} in the last 24 hours`
-                : 'This rule would not have alerted in the last 24 hours'}
+                ? `This rule would have alerted ${times === 1 ? 'once' : `${times} times`} ${when}`
+                : `This rule would not have alerted ${when}`}
       </p>
       <div className="mt-2 h-[116px]">
         {condition && data && (

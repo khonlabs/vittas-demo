@@ -60,11 +60,15 @@ export async function createTestDatabases({ migrations = MIGRATIONS } = {}) {
   }
 }
 
+async function createTestOrganization(postgres: Database) {
+  const [created] = await postgres.insert(schema.organization).values({ name: 'Test' }).returning()
+  await postgres.insert(schema.destination).values({ organizationId: created!.id, kind: 'everyone' })
+  return created!
+}
+
 /** A project in the first organization. Creates the organization when the test has no users. */
 export async function createTestProject(postgres: Database, name = 'Shop') {
   const existing = await postgres.query.organization.findFirst({ orderBy: { createdAt: 'asc' } })
-  const [created] = existing
-    ? [existing]
-    : await postgres.insert(schema.organization).values({ name: 'Test' }).returning()
-  return createProject(postgres, { organizationId: created!.id, name })
+  const { id: organizationId } = existing ?? (await createTestOrganization(postgres))
+  return createProject(postgres, { organizationId, name })
 }

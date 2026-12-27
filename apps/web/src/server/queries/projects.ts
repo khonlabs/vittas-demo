@@ -1,7 +1,13 @@
 import type { ClickHouse } from '@vitthas/clickhouse'
-import type { Project } from '@vitthas/contracts'
-import type { Database } from '@vitthas/postgres'
+import { isAtLeast, type Project } from '@vitthas/contracts'
+import { type Database, schema } from '@vitthas/postgres'
+import { and, eq } from 'drizzle-orm'
+import { AdminOnlyError, NotFoundError, SampleStaysError } from '../errors'
+import { memberOf } from './access'
+import { moveAlerts } from './alerts'
 import { listCatalog } from './catalog'
+
+const { organization, project } = schema
 
 type Stores = { clickhouse: ClickHouse; postgres: Database }
 
@@ -23,4 +29,30 @@ export async function listProjects({ clickhouse, postgres }: Stores, userId: str
     sample,
     ...catalog.of(id),
   }))
+}
+
+type Moved = Pick<typeof project.$inferSelect, 'id' | 'organizationId' | 'sample'>
+
+/**
+ * Gives a project to another organization. Everything that belongs to the project goes with it, because it only knows the project.
+ * Only its alert rules also know the organization.
+ * Locks the row of the other organization, so it can't be deleted in the meantime.
+ */
+export async function moveProject(db: Database, moved: Moved, { to, by }: { to: string; by: string }) {
+  const membership = await memberOf(db, by, to)
+  if (!membership) throw new NotFoundError()
+  if (!isAtLeast(membership.role, 'admin')) throw new AdminOnlyError()
+  if (moved.sample) throw new SampleStaysError()
+  await db.transaction(async (tx) => {
+    const [open] = await tx.select().from(organization).where(eq(organization.id, to)).for('key share')
+    if (!open) throw new NotFoundError()
+    // Someone else may have moved it a moment ago, to where this person can't change it
+    const [done] = await tx
+      .update(project)
+      .set({ organizationId: to })
+      .where(and(eq(project.id, moved.id), eq(project.organizationId, moved.organizationId)))
+      .returning({ id: project.id })
+    if (!done) throw new NotFoundError()
+    await moveAlerts(tx, moved.id, to)
+  })
 }

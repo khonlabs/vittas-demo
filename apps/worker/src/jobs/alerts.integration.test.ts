@@ -1,5 +1,5 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test'
-import type { AlertWebhook } from '@vitthas/contracts'
+import { type AlertWebhook, EmailSetting } from '@vitthas/contracts'
 import { schema } from '@vitthas/postgres'
 import {
   createTestDatabases,
@@ -8,30 +8,37 @@ import {
   requestSpan,
   storeTraces,
 } from '@vitthas/testing'
-import { eq } from 'drizzle-orm'
+import { and, eq, ne } from 'drizzle-orm'
 import type { JobContext } from '../job'
 import { testContext } from '../test-context'
 import { deliverNotifications } from './deliver-notifications'
-import { enabledRules, evaluateAlerts, evaluateRule } from './evaluate-alerts'
+import { activeWatches, evaluateAlerts, evaluateWatch } from './evaluate-alerts'
 import { groupErrors } from './group-errors'
 
-const { alertIncident, alertRule, deployment, notificationDelivery } = schema
+const { alertIncident, alertRule, alertRuleDestination, deployment, destination, organizationMember } = schema
 
 const MINUTE = 60_000
 /** The start of the minute when the test began. Times in the tests are minutes from here. */
 const START = Math.floor(Date.now() / MINUTE) * MINUTE
 
 type Received = { id: string; body: AlertWebhook }
+type Mail = { to: string; subject: string; text: string; id: string }
 
 let db: Awaited<ReturnType<typeof createTestDatabases>>
 let context: JobContext
 let received: Received[]
+let mails: Mail[]
 let reply: () => Response | Promise<Response>
-let project: { id: string; slug: string }
+let project: { id: string; slug: string; organizationId: string }
 
 const receiver = Bun.serve({
   port: 0,
   async fetch(request) {
+    if (new URL(request.url).pathname === '/mail') {
+      const mail = (await request.json()) as Mail
+      mails.push(mail)
+      return new Response(null, { status: mail.to.startsWith('full@') ? 503 : 200 })
+    }
     received.push({
       id: request.headers.get('webhook-id')!,
       body: (await request.json()) as AlertWebhook,
@@ -48,11 +55,15 @@ beforeAll(async () => {
 beforeEach(async () => {
   project = (await createTestProject(db.postgres, 'Shop')).project
   received = []
+  mails = []
   reply = () => new Response('ok')
 })
 afterEach(async () => {
   setSystemTime()
-  await db.postgres.delete(schema.project).where(eq(schema.project.id, project.id))
+  await db.postgres.delete(alertRule)
+  await db.postgres.delete(destination).where(ne(destination.kind, 'everyone'))
+  await db.postgres.delete(schema.project)
+  await db.postgres.delete(schema.user)
 })
 afterAll(async () => {
   await receiver.stop(true)
@@ -61,38 +72,54 @@ afterAll(async () => {
 
 const at = (minute: number) => setSystemTime(START + minute * MINUTE + 30_000)
 
-/** A rule that starts watching at minute 0 */
-async function createRule(values: Partial<typeof alertRule.$inferInsert> = {}) {
+/** A place that the whole organization shares. Without a path, it is the room that `received` shows. */
+async function createWebhook(path = '') {
+  const [webhook] = await db.postgres
+    .insert(destination)
+    .values({
+      organizationId: project.organizationId,
+      kind: 'webhook',
+      name: '#backend',
+      target: `${receiver.url.href}${path}`,
+    })
+    .returning()
+  return webhook!.id
+}
+
+/** A rule that starts watching at minute 0. It sends to a webhook of its own unless `to` says where. */
+async function createRule(values: Partial<typeof alertRule.$inferInsert> = {}, to?: string[]) {
   const [rule] = await db.postgres
     .insert(alertRule)
     .values({
+      organizationId: project.organizationId,
       projectId: project.id,
       name: 'Slow checkout',
       metric: 'p95',
       threshold: 300,
       windowMinutes: 15,
-      channel: 'webhook',
-      target: receiver.url.href,
       watchingSince: new Date(START),
       ...values,
     })
     .returning()
+  const destinations = to ?? [await createWebhook()]
+  await db.postgres
+    .insert(alertRuleDestination)
+    .values(destinations.map((destinationId) => ({ ruleId: rule!.id, destinationId })))
   return rule!
 }
 
 /** 10 requests per minute during [from, to) */
-const traffic = (from: number, to: number, durationMs: number, failed = false) =>
+const traffic = (from: number, to: number, durationMs: number, failed = false, projectId = project.id) =>
   storeTraces(
     db.clickhouse,
-    project.id,
+    projectId,
     Array.from({ length: (to - from) * 10 }, (_, i) => [
       requestSpan({ startMs: START + from * MINUTE + i * 6_000, durationMs, failed }),
     ]),
   )
 
 const incidents = () => db.postgres.select().from(alertIncident).orderBy(alertIncident.startedAt)
-const deliveries = () =>
-  db.postgres.select().from(notificationDelivery).orderBy(notificationDelivery.createdAt)
+const deliveries = () => db.postgres.select().from(schema.delivery).orderBy(schema.delivery.createdAt)
 
 async function evaluateAt(minute: number) {
   at(minute)
@@ -263,8 +290,155 @@ test.each([
   const { id } = await createRule()
   await traffic(0, 3, 900)
   at(2)
-  const [rule] = await enabledRules(db.postgres)
+  const [watch] = await activeWatches(db.postgres)
   await db.postgres.update(alertRule).set(change).where(eq(alertRule.id, id))
-  await evaluateRule(context, rule!, Date.now())
+  await evaluateWatch(context, watch!, Date.now())
   expect(await incidents()).toEqual([])
+})
+
+test('a rule that was changed while it was firing alerts again when the new condition is broken too', async () => {
+  const { id } = await createRule()
+  await traffic(0, 8, 900)
+  await evaluateAt(2)
+  // Like the web app, which ends the incident at that very moment and not at the start of a minute
+  const now = new Date(START + 3 * MINUTE + 23_225)
+  await db.postgres.update(alertRule).set({ threshold: 600, watchingSince: now }).where(eq(alertRule.id, id))
+  await db.postgres.update(alertIncident).set({ endedAt: now }).where(eq(alertIncident.ruleId, id))
+  await evaluateAt(5)
+  await deliverAt(5)
+  expect(titles().at(-1)).toContain('Response time above 600 ms')
+  expect(await incidents()).toMatchObject([{ endedAt: now }, { endedAt: null }])
+})
+
+test('a project that moves to another organization while being evaluated no longer alerts the old one', async () => {
+  await createRule({ projectId: null })
+  await traffic(0, 3, 900)
+  at(2)
+  const [watch] = await activeWatches(db.postgres)
+  const [other] = await db.postgres.insert(schema.organization).values({ name: 'Other' }).returning()
+  await db.postgres
+    .update(schema.project)
+    .set({ organizationId: other!.id })
+    .where(eq(schema.project.id, project.id))
+  await evaluateWatch(context, watch!, Date.now())
+  expect(await incidents()).toEqual([])
+})
+
+test('a rule for all projects watches each one on its own, also one created later, but not the sample data', async () => {
+  const other = async (name: string) => (await createTestProject(db.postgres, name)).project
+  const blog = await other('Blog')
+  const sample = await other('Sample')
+  await db.postgres.update(schema.project).set({ sample: 'ready' }).where(eq(schema.project.id, sample.id))
+  await createRule({ projectId: null, name: 'Slow anywhere' })
+  for (const { id } of [blog, sample]) await traffic(0, 3, 900, false, id)
+  await traffic(0, 30, 50)
+  await evaluateAt(2)
+
+  const later = await other('Later')
+  await traffic(3, 6, 900, false, later.id)
+  await traffic(3, 30, 50, false, blog.id)
+  for (const minute of [5, 24]) await evaluateAt(minute)
+  for (const minute of [24, 24]) await deliverAt(minute)
+  expect(received.map(({ body }) => [body.project.name, body.event])).toEqual([
+    ['Blog', 'firing'],
+    ['Later', 'firing'],
+    ['Blog', 'recovered'],
+  ])
+  const saved = await incidents()
+  expect(saved.map(({ projectId, endedAt }) => [projectId, endedAt !== null])).toEqual([
+    [blog.id, true],
+    [later.id, false],
+  ])
+})
+
+/** People in the organization, each with an own address. The address tells the mail server above what to answer. */
+async function createMembers(...names: string[]) {
+  const people = await db.postgres
+    .insert(schema.user)
+    .values(names.map((name) => ({ name, email: `${name}@example.com` })))
+    .returning()
+  await db.postgres.insert(organizationMember).values(
+    people.map(({ id }) => ({
+      organizationId: project.organizationId,
+      userId: id,
+      role: 'member' as const,
+    })),
+  )
+  return people.map(({ id }) => ({
+    id,
+    is: and(eq(organizationMember.organizationId, project.organizationId), eq(organizationMember.userId, id)),
+  }))
+}
+
+const everyone = async () =>
+  (await db.postgres.query.destination.findFirst({
+    where: { organizationId: project.organizationId, kind: 'everyone' },
+  }))!.id
+
+const setUpEmail = () =>
+  db.settings.save(EmailSetting, {
+    provider: 'custom',
+    url: `${receiver.url.href}mail`,
+    headers: [],
+    body: '{"to":"{{to}}","subject":"{{subject}}","text":"{{text}}","id":"{{id}}"}',
+    from: 'alerts@example.com',
+  })
+
+test('an alert for everyone reaches each member who wants it, and one full mailbox holds nobody else up', async () => {
+  await setUpEmail()
+  const [, , quiet] = await createMembers('ann', 'full', 'quiet')
+  await db.postgres.update(organizationMember).set({ alertEmails: false }).where(quiet!.is)
+  await createRule({}, [await everyone(), await createWebhook()])
+  await traffic(0, 3, 900)
+  await evaluateAt(2)
+  for (const minute of [2, 2, 3]) await deliverAt(minute)
+
+  expect(received).toHaveLength(1)
+  expect(mails.map(({ to }) => to).toSorted()).toEqual([
+    'ann@example.com',
+    'full@example.com',
+    'full@example.com',
+  ])
+  const toAnn = mails.find(({ to }) => to.startsWith('ann'))!
+  expect(toAnn.subject).toBe('[Shop] Slow checkout: Response time above 300 ms')
+  expect(toAnn.text).toEndWith(
+    'This goes to everyone in Test. You can turn these emails off in your account.\nhttps://vitthas.example.com/account',
+  )
+  // Each person gets a message of their own, and trying again doesn't change its id
+  const [first, second] = mails.filter(({ to }) => to.startsWith('full'))
+  expect(second).toEqual(first!)
+  expect(first!.id).not.toBe(toAnn.id)
+  expect((await deliveries()).map(({ status }) => status).toSorted()).toEqual(['pending', 'sent', 'sent'])
+})
+
+test('someone who left or turned the emails off after an alert was found does not get it any more', async () => {
+  await setUpEmail()
+  const [gone, quiet] = await createMembers('gone', 'quiet', 'ann')
+  await createRule({}, [await everyone()])
+  await traffic(0, 3, 900)
+  await evaluateAt(2)
+  await db.postgres.delete(organizationMember).where(gone!.is)
+  await db.postgres.update(organizationMember).set({ alertEmails: false }).where(quiet!.is)
+  await deliverAt(2)
+  expect(mails.map(({ to }) => to)).toEqual(['ann@example.com'])
+  expect(await deliveries()).toMatchObject([{ status: 'sent' }])
+})
+
+test('a destination that is down does not hold up what the others get', async () => {
+  const down = await createWebhook('down')
+  await db.postgres.update(destination).set({ target: 'http://127.0.0.1:1/' }).where(eq(destination.id, down))
+  await createRule({}, [down, await createWebhook()])
+  await traffic(0, 3, 900)
+  await evaluateAt(2)
+  await deliverAt(2)
+  await traffic(3, 30, 50)
+  await evaluateAt(25)
+  await deliverAt(25)
+  expect(received.map(({ body }) => body.event)).toEqual(['firing', 'recovered'])
+  const waiting = (await deliveries()).filter(({ destinationId }) => destinationId === down)
+  // The closing message is not even tried before the first one is done
+  expect(waiting.map(({ status, attempts }) => [status, attempts])).toEqual([
+    ['pending', 2],
+    ['pending', 0],
+  ])
 })

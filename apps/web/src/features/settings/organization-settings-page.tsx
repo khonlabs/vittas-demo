@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-q
 import type { Organization, OrganizationInput } from '@vitthas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
-import { PageHeader, Section, TextLink } from '~/components/page'
+import { List, PageHeader, Section, TextLink } from '~/components/page'
 import { OrganizationForm } from '~/features/organizations/organization-form'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
@@ -69,7 +69,7 @@ function LeaveOrganization({ organization }: { organization: Organization }) {
         note={
           <>
             You are the only owner. Make someone else an owner on the{' '}
-            <TextLink to="/settings/members">members page</TextLink> before you leave.
+            <TextLink to="/organization/members">members page</TextLink> before you leave.
           </>
         }
       />
@@ -94,20 +94,51 @@ function LeaveOrganization({ organization }: { organization: Organization }) {
   )
 }
 
+/** One click must not take the data of several projects with it, so each one is moved or deleted on its own first. The API refuses it as well. */
 function DeleteOrganization({ organization }: { organization: Organization }) {
-  const projects = useProjectsIn(organization.id).length
+  const projects = useProjectsIn(organization.id)
   const remove = useExit(() => api.deleteOrganization(organization.id))
+  if (projects.length > 0)
+    return (
+      <Section
+        title="Delete organization"
+        note={
+          projects.length === 1
+            ? "Move or delete its project first, at the end of the project's settings."
+            : `Move or delete its ${projects.length} projects first, at the end of the settings of each.`
+        }
+      >
+        <List>
+          {projects.map(({ slug, name, sample }) => (
+            <li key={slug} className="list-row flex items-center gap-4">
+              <div className="min-w-0 flex-1">
+                <p className="truncate font-medium">{name}</p>
+                <p className="truncate text-xs text-muted-foreground">{sample ? 'Sample data' : slug}</p>
+              </div>
+              <TextLink
+                to="/settings/project"
+                search={{ project: slug, service: undefined }}
+                hash={sample ? 'delete' : 'move'}
+                aria-label={`Open the settings of ${name}`}
+              >
+                Open settings
+              </TextLink>
+            </li>
+          ))}
+        </List>
+      </Section>
+    )
   return (
     <Section
       title="Delete organization"
-      note={`${projects > 1 ? `All ${projects} projects` : 'Its project'} and their data are gone for good. The members keep their accounts.`}
+      note="It has no projects, so only its settings are lost. The members keep their accounts."
     >
       <ConfirmButton
         variant="destructive"
         size="lg"
         disabled={remove.isPending}
         title={`Delete ${organization.name}?`}
-        description="Everyone in it loses access to its projects right away. This can't be undone."
+        description="Everyone in it loses access right away. This can't be undone."
         action="Delete organization"
         typeToConfirm={organization.name}
         onConfirm={() => remove.mutate()}

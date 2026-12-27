@@ -1,6 +1,12 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import { type AlertCondition, type AlertInput, EmailSetting } from '@vitthas/contracts'
+import {
+  type AlertCondition,
+  type AlertInput,
+  type AlertNotice,
+  type DestinationInput,
+  EmailSetting,
+} from '@vitthas/contracts'
 import { schema } from '@vitthas/postgres'
 import { createLogger } from '@vitthas/runtime'
 import {
@@ -10,6 +16,7 @@ import {
   storeTraces,
   TEST_SECRET,
 } from '@vitthas/testing'
+import { eq, ne } from 'drizzle-orm'
 import { type App, createApp } from './app'
 import { createAuth } from './auth'
 import { createIngestEndpoint } from './context'
@@ -20,7 +27,11 @@ const THIS_MINUTE = Math.floor(Date.now() / MINUTE) * MINUTE
 let db: Awaited<ReturnType<typeof createTestDatabases>>
 let app: App
 let cookie = ''
-let project: { id: string; slug: string }
+let project: { id: string; slug: string; organizationId: string }
+let team: string
+/** The destination of the rules in these tests, and one that everyone has from the start */
+let room: string
+let everyone: string
 
 const received: { text: string }[] = []
 const receiver = Bun.serve({
@@ -33,6 +44,12 @@ const receiver = Bun.serve({
 
 const api = () => treaty(app, { headers: { cookie }, parseDate: false }).api
 const alerts = (slug = project.slug) => api().projects({ project: slug }).alerts
+const destinations = () => api().organizations({ organization: team }).destinations
+const webhook = (name: string, path = ''): DestinationInput => ({
+  kind: 'webhook',
+  name,
+  target: `${receiver.url.href}${path}`,
+})
 
 type Traffic = {
   from: number
@@ -57,7 +74,13 @@ function traffic({ from, to, durationMs = 50, failed = false, perMinute = 10, pa
 }
 
 const P95: AlertCondition = { metric: 'p95', routeId: null, threshold: 300, windowMinutes: 15 }
-const INPUT: AlertInput = { ...P95, name: 'Too slow', channel: 'webhook', target: receiver.url.href }
+const inputOf = (patch: Partial<AlertInput> = {}): AlertInput => ({
+  ...P95,
+  name: 'Too slow',
+  allProjects: false,
+  destinations: [room],
+  ...patch,
+})
 
 beforeAll(async () => {
   db = await createTestDatabases()
@@ -83,9 +106,14 @@ beforeAll(async () => {
     .getSetCookie()
     .map((value) => value.split(';')[0])
     .join('; ')
+  team = (await api().organizations.get()).data![0]!.id
+  everyone = (await destinations().get()).data!.destinations[0]!.id
 })
 beforeEach(async () => {
+  await db.postgres.delete(schema.alertRule)
+  await db.postgres.delete(schema.destination).where(ne(schema.destination.kind, 'everyone'))
   project = (await createTestProject(db.postgres, 'Shop')).project
+  room = (await destinations().post(webhook('#backend'))).data!.id
 })
 afterAll(async () => {
   await receiver.stop(true)
@@ -152,94 +180,247 @@ test('new errors are counted in buckets that add up to the real total', async ()
   expect(data!.incidents.map(({ peak }) => peak)).toEqual([2, 1])
 })
 
-test('a rule can be created, turned off and deleted, and turning it off ends its incident and drops unsent messages', async () => {
-  expect((await alerts().post(INPUT)).status).toBe(204)
-  const [rule] = (await alerts().get()).data!
-  expect(rule).toMatchObject({ ...INPUT, enabled: true, firing: false, incidents: [], delivery: null })
-
+/** An open incident of a rule, whose first message did not reach any destination yet. */
+async function breakIn(ruleId: string, projectId = project.id) {
   const [incident] = await db.postgres
     .insert(schema.alertIncident)
-    .values({ ruleId: rule!.id, startedAt: new Date(THIS_MINUTE - 5 * MINUTE), peakValue: 512 })
+    .values({ ruleId, projectId, startedAt: new Date(THIS_MINUTE - 5 * MINUTE), peakValue: 512 })
     .returning()
-  await db.postgres.insert(schema.notificationDelivery).values({
-    incidentId: incident!.id,
-    event: 'firing',
-    notice: {} as never,
-    lastError: 'The destination answered HTTP 500',
-  })
+  const [notice] = await db.postgres
+    .insert(schema.alertNotice)
+    .values({ incidentId: incident!.id, event: 'firing', notice: {} as AlertNotice })
+    .returning()
+  const chosen = await db.postgres.query.alertRuleDestination.findMany({ where: { ruleId } })
+  await db.postgres.insert(schema.delivery).values(
+    chosen.map(({ destinationId }) => ({
+      destinationId,
+      alertNoticeId: notice!.id,
+      attempts: 8,
+      nextAttemptAt: new Date(THIS_MINUTE + 30 * MINUTE),
+      lastError: 'The destination answered HTTP 500',
+    })),
+  )
+}
+
+/** A rule that is firing in the current project. */
+async function firingRule(patch?: Partial<AlertInput>) {
+  await alerts().post(inputOf(patch))
+  const { id } = (await alerts().get()).data![0]!
+  await breakIn(id)
+  const watchingSince = async () =>
+    (await db.postgres.query.alertRule.findFirst({ where: { id } }))!.watchingSince
+  return { id, watchingSince }
+}
+const problem = { to: '#backend', error: 'The destination answered HTTP 500' }
+
+test('a rule can be created, turned off and deleted, and turning it off ends its incident and drops unsent messages', async () => {
+  const { id } = await firingRule()
   expect((await alerts().firing.get()).data).toEqual({ count: 1 })
-  expect((await alerts().get()).data![0]).toMatchObject({
-    firing: true,
-    incidents: [{ start: THIS_MINUTE - 5 * MINUTE, end: null, peak: 512 }],
-    delivery: { status: 'pending', error: 'The destination answered HTTP 500' },
-  })
+  expect((await alerts().get()).data).toMatchObject([
+    {
+      ...P95,
+      name: 'Too slow',
+      allProjects: false,
+      destinations: [{ id: room, kind: 'webhook', name: '#backend' }],
+      enabled: true,
+      firing: true,
+      incidents: [{ start: THIS_MINUTE - 5 * MINUTE, end: null, peak: 512 }],
+      delivery: { event: 'firing', sentAt: null, problems: [problem] },
+    },
+  ])
 
   // A rule of another project can't be changed through this one
   const other = (await createTestProject(db.postgres, 'Other')).project.slug
-  expect((await alerts(other)({ alert: rule!.id }).patch({ enabled: false })).status).toBe(404)
-  expect((await alerts(other)({ alert: rule!.id }).put(INPUT)).status).toBe(404)
-  expect((await alerts(other)({ alert: rule!.id }).delete()).status).toBe(404)
+  expect((await alerts(other)({ alert: id }).patch({ enabled: false })).status).toBe(404)
+  expect((await alerts(other)({ alert: id }).put(inputOf())).status).toBe(404)
+  expect((await alerts(other)({ alert: id }).delete()).status).toBe(404)
 
-  expect((await alerts()({ alert: rule!.id }).patch({ enabled: false })).status).toBe(204)
+  expect((await alerts()({ alert: id }).patch({ enabled: false })).status).toBe(204)
   expect((await alerts().firing.get()).data).toEqual({ count: 0 })
-  expect((await alerts().get()).data![0]).toMatchObject({ enabled: false, firing: false, delivery: null })
-  expect((await alerts()({ alert: rule!.id }).delete()).status).toBe(204)
+  expect((await alerts().get()).data![0]).toMatchObject({
+    enabled: false,
+    firing: false,
+    delivery: { problems: [] },
+  })
+  expect((await alerts()({ alert: id }).delete()).status).toBe(204)
   expect((await alerts().get()).data).toEqual([])
 })
 
-/** A rule that is firing while its first message hasn't been delivered yet. */
-async function firingRule() {
-  await alerts().post(INPUT)
-  const [rule] = (await alerts().get()).data!
-  const [incident] = await db.postgres
-    .insert(schema.alertIncident)
-    .values({ ruleId: rule!.id, startedAt: new Date(THIS_MINUTE - 5 * MINUTE), peakValue: 512 })
-    .returning()
-  await db.postgres.insert(schema.notificationDelivery).values({
-    incidentId: incident!.id,
-    event: 'firing',
-    notice: {} as never,
-    attempts: 8,
-    nextAttemptAt: new Date(THIS_MINUTE + 30 * MINUTE),
-    lastError: "Couldn't reach the destination. Check the URL and the network.",
-  })
-  const watchingSince = async () =>
-    (await db.postgres.query.alertRule.findFirst({ where: { id: rule!.id } }))!.watchingSince
-  return { id: rule!.id, watchingSince }
-}
+test('a rule for all projects is seen and changed from each of them, and says how it does in that one', async () => {
+  const { id } = await firingRule({ allProjects: true })
+  const other = (await createTestProject(db.postgres, 'Other')).project
+  const sample = (await createTestProject(db.postgres, 'Sample')).project
+  await db.postgres.update(schema.project).set({ sample: 'ready' }).where(eq(schema.project.id, sample.id))
 
-test('changing the name and destination keeps the incident open and sends the waiting message to the new place', async () => {
-  const { id, watchingSince } = await firingRule()
+  expect((await alerts().get()).data).toMatchObject([{ id, allProjects: true, firing: true }])
+  expect((await alerts(other.slug).get()).data).toMatchObject([{ id, firing: false, incidents: [] }])
+  expect((await alerts(other.slug).firing.get()).data).toEqual({ count: 0 })
+  expect((await alerts(sample.slug).get()).data).toEqual([])
+
+  expect((await alerts(other.slug)({ alert: id }).patch({ enabled: false })).status).toBe(204)
+  expect((await alerts().get()).data).toMatchObject([{ enabled: false, firing: false }])
+
+  // Keeping it for one project takes it away from the others
+  expect((await alerts(other.slug)({ alert: id }).put(inputOf())).status).toBe(204)
+  expect((await alerts().get()).data).toEqual([])
+  expect((await alerts(other.slug).get()).data).toMatchObject([{ id, allProjects: false }])
+
+  const oneRoute = inputOf({ allProjects: true, routeId: 'r1' })
+  expect((await alerts().post(oneRoute)).status).toBe(422)
+})
+
+test('changing the name and destinations keeps the incident open, and only drops messages for a place that was taken away', async () => {
+  const second = (await destinations().post(webhook('#ops'))).data!.id
+  const { id, watchingSince } = await firingRule({ destinations: [room, second] })
   const before = await watchingSince()
-  const changed = { ...INPUT, name: 'New name', target: 'https://example.com/fixed' }
+  const changed = inputOf({ name: 'New name', destinations: [room, everyone] })
   expect((await alerts()({ alert: id }).put(changed)).status).toBe(204)
-  const [rule] = (await alerts().get()).data!
-  expect(rule).toMatchObject({ ...changed, firing: true, delivery: { status: 'pending', error: null } })
-  expect(rule!.delivery!.nextAttemptAt).toBeLessThanOrEqual(Date.now())
+  expect((await alerts().get()).data).toMatchObject([
+    {
+      name: 'New name',
+      firing: true,
+      destinations: [{ kind: 'everyone', name: 'Everyone in Team' }, { name: '#backend' }],
+      delivery: { problems: [problem] },
+    },
+  ])
   expect(await watchingSince()).toEqual(before)
 })
 
 test('changing the limit starts watching over and ends the old incident and its messages', async () => {
   const { id, watchingSince } = await firingRule()
   const before = await watchingSince()
-  expect((await alerts()({ alert: id }).put({ ...INPUT, threshold: 900 })).status).toBe(204)
-  expect((await alerts().get()).data![0]).toMatchObject({ threshold: 900, firing: false, delivery: null })
+  expect((await alerts()({ alert: id }).put(inputOf({ threshold: 900 }))).status).toBe(204)
+  expect((await alerts().get()).data![0]).toMatchObject({
+    threshold: 900,
+    firing: false,
+    delivery: { problems: [] },
+  })
   expect((await watchingSince()).getTime()).toBeGreaterThan(before.getTime())
 })
 
-test('a destination must be http or https, and an email must be valid', async () => {
+test('a new address for a destination counts for every rule that uses it, and waiting messages go there right away', async () => {
+  await firingRule()
+  const fixed: DestinationInput = { kind: 'webhook', name: '#alerts', target: 'https://example.com/fixed' }
+  expect((await destinations()({ destination: room }).put(fixed)).status).toBe(204)
+  const [rule] = (await alerts().get()).data!
+  expect(rule).toMatchObject({
+    firing: true,
+    destinations: [{ name: '#alerts' }],
+    delivery: { problems: [] },
+  })
+  const [waiting] = await db.postgres.select().from(schema.delivery)
+  expect(waiting).toMatchObject({ status: 'pending', attempts: 0 })
+  expect(waiting!.nextAttemptAt.getTime()).toBeLessThanOrEqual(Date.now())
+})
+
+test('a destination can only be deleted while everything that sends there has another one', async () => {
+  const second = (await destinations().post({ kind: 'email', name: '', target: 'ops@example.com' })).data!
+  expect(second).toMatchObject({ kind: 'email', name: 'ops@example.com' })
+  await alerts().post(inputOf({ destinations: [room, second.id] }))
+  await alerts().post(inputOf({ name: 'Failing', allProjects: true }))
+  expect((await destinations().get()).data).toMatchObject({
+    canEmail: false,
+    people: { total: 1, reached: 1 },
+    destinations: [
+      { id: everyone, kind: 'everyone', target: null, rules: [] },
+      {
+        id: room,
+        target: receiver.url.href,
+        rules: [
+          { name: 'Too slow', project: 'Shop' },
+          { name: 'Failing', project: null },
+        ],
+      },
+      { id: second.id, target: 'ops@example.com', rules: [{ name: 'Too slow' }], usageLimit: false },
+    ],
+  })
+
+  const refused = await destinations()({ destination: room }).delete()
+  expect(refused.error).toMatchObject({
+    status: 409,
+    value: { detail: 'The rule "Failing" only sends here. Give it another destination first.' },
+  })
+  expect((await destinations()({ destination: second.id }).delete()).status).toBe(204)
+  expect((await destinations()({ destination: everyone }).delete()).status).toBe(404)
+  expect((await alerts().get()).data!.map((rule) => rule.destinations)).toMatchObject([
+    [{ id: room }],
+    [{ id: room }],
+  ])
+})
+
+test('a rule needs a destination of its own organization', async () => {
+  expect((await alerts().post(inputOf({ destinations: [] }))).status).toBe(422)
+  const { data: other } = await api().organizations.post({ name: 'Other team' })
+  const theirs = await api().organizations({ organization: other!.id }).destinations.get()
+  const foreign = theirs.data!.destinations[0]!
+  expect(foreign.name).toBe('Everyone in Other team')
+  for (const destination of [foreign.id, crypto.randomUUID()])
+    expect((await alerts().post(inputOf({ destinations: [room, destination] }))).status).toBe(409)
+  expect((await destinations()({ destination: foreign.id }).test.post()).status).toBe(404)
+  expect((await alerts().get()).data).toEqual([])
+})
+
+test('when an alert for everyone fails, it says who did not get it', async () => {
+  await alerts().post(inputOf({ destinations: [everyone] }))
+  const [rule] = (await alerts().get()).data!
+  await breakIn(rule!.id)
+  const people = await db.postgres
+    .insert(schema.user)
+    .values(['a', 'b', 'c'].map((name) => ({ name, email: `${name}@example.com` })))
+    .returning()
+  const [first] = await db.postgres.select().from(schema.delivery)
+  const of = ({ id: userId }: { id: string }, lastError: string | null) => ({
+    destinationId: everyone,
+    alertNoticeId: first!.alertNoticeId,
+    userId,
+    lastError,
+  })
+  const [a, b, c] = people as [(typeof people)[0], (typeof people)[0], (typeof people)[0]]
+  await db.postgres.delete(schema.delivery)
+  await db.postgres
+    .insert(schema.delivery)
+    .values([of(a, 'Full'), of(b, 'No answer'), of(c, 'No answer'), { ...of(a, null), sentAt: new Date(5) }])
+  const { delivery } = (await alerts().get()).data![0]!
+  expect(delivery!.sentAt).toBe(5)
+  expect(delivery!.problems.map(({ to, error }) => [to, error])).toEqual([
+    ['a@example.com', 'Full'],
+    ['2 people', 'No answer'],
+  ])
+  await db.postgres.delete(schema.user).where(ne(schema.user.email, 'dev@example.com'))
+})
+
+test('a destination must be http or https with a name, and an email must be valid', async () => {
   for (const target of ['ftp://example.com', 'javascript:alert(1)', 'example.com'])
-    expect((await alerts().post({ ...INPUT, target })).status).toBe(422)
-  expect((await alerts().post({ ...INPUT, channel: 'email', target: 'dev' })).status).toBe(422)
+    expect((await destinations().post({ ...webhook('#x'), target })).status).toBe(422)
+  expect((await destinations().post(webhook(' '))).status).toBe(422)
+  expect((await destinations().post({ kind: 'email', name: '', target: 'dev' })).status).toBe(422)
 })
 
 test('a test message reaches the real destination, or says why it could not be sent', async () => {
-  expect((await alerts().test.post({ channel: 'webhook', target: receiver.url.href })).status).toBe(204)
+  expect((await destinations().test.post(webhook('#x'))).status).toBe(204)
   expect(received.at(-1)!.text).toStartWith('Test: ')
-  const broken = await alerts().test.post({ channel: 'webhook', target: `${receiver.url.href}broken` })
+  expect((await destinations()({ destination: room }).test.post()).status).toBe(204)
+  expect(received).toHaveLength(2)
+  const broken = await destinations().test.post(webhook('#x', 'broken'))
   expect(broken.error).toMatchObject({ status: 422, value: { detail: 'The destination answered HTTP 500' } })
-  const mail = await alerts().test.post({ channel: 'email', target: 'dev@example.com' })
+  const mail = await destinations()({ destination: everyone }).test.post()
   expect(mail.error?.value).toMatchObject({ detail: expect.stringContaining('email') })
+})
+
+test('a test for everyone only goes to the person who sends it', async () => {
+  await db.settings.save(EmailSetting, {
+    provider: 'custom',
+    url: `${receiver.url.href}mail`,
+    headers: [],
+    body: '{"to":"{{to}}","text":"{{text}}"}',
+    from: 'alerts@example.com',
+  })
+  received.length = 0
+  expect((await destinations()({ destination: everyone }).test.post()).status).toBe(204)
+  expect(received).toEqual([
+    { to: 'dev@example.com', text: expect.stringContaining('This goes to everyone in Team.') },
+  ] as never)
+  await db.settings.remove(EmailSetting)
 })
 
 test('only the operator sees and changes email settings, and the password is never returned or used with another server', async () => {
@@ -254,12 +435,13 @@ test('only the operator sees and changes email settings, and the password is nev
   }
   const visible = { ...input, password: '' }
   expect((await email().get()).data).toEqual({ saved: null })
-  expect((await alerts().channels.get()).data).toEqual({ email: false })
+  const canEmail = async () => (await destinations().get()).data!.canEmail
+  expect(await canEmail()).toBe(false)
   expect((await email().put(visible)).status).toBe(422)
   expect((await email().put(input)).data).toEqual(visible)
 
   expect((await email().get()).data).toEqual({ saved: visible })
-  expect((await alerts().channels.get()).data).toEqual({ email: true })
+  expect(await canEmail()).toBe(true)
   expect((await email().put({ ...visible, port: 2 })).status).toBe(200)
   expect(await db.settings.read(EmailSetting)).toMatchObject({ port: 2, password: 'secret' })
   const moved = await email().test.post({ ...visible, host: 'evil.example.com' })

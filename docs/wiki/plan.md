@@ -1,5 +1,19 @@
 # Plan
 
+## Stage
+
+Vitthas is in proof of concept (POC) development. We are still finding out what the product should be, so anything can be tried, torn down, redone or restructured: features, pages, the API, the schemas, the SDKs and the structure of the code. How it was before doesn't matter, and backward compatibility is not needed. The [request](../sources/2026-12-27-proof-of-concept.md) is from the project owner.
+
+- **Code**: replace the old way completely, with its tests and docs. Leave no redirects, aliases, fallbacks or code that only reads old data
+- **Decisions**: an ADR says why something is the way it is, not that it has to stay. To go another way, write a new ADR and change the status of the old one
+- **Stored data**: a migration may drop it instead of converting it
+- **SDKs**: the receiver may stop accepting what older versions send. A published file still can't change under the same version number, because the build and the release check it. Raise `SDK_VERSION` instead, as in [Changing the SDK](adapters.md#changing-the-sdk)
+- **Releases**: people can already install Vitthas. When a change makes them start over or update the SDK in their apps, say so in the title of the pull request, because the release notes are made from the titles
+
+"Done" below means that it works today, not that it is final.
+
+This stage lasts until the project owner ends it. Then update this section, the README, AGENTS.md and the pages that link here.
+
 ## Status
 
 | Part | Status |
@@ -24,6 +38,7 @@
 | Compare before and after a deploy, detectors for latency, error rate, repeated queries and slow external services, issues page | Done, see [Issue detection](detection.md) |
 | E. AI explains issues and cites evidence, AI settings | Done, see [AI explanations](explanations.md) |
 | F. Alert rules with [templates](alerts.md#templates) and a preview on past data, delivery by webhook and email, settings for email services, SMTP or any HTTP API | Done, see [Alerts](alerts.md) |
+| F. [Alerts of the whole team](decisions/0037-alerts-belong-to-the-organization.md): rules for all projects, shared destinations, email to everyone with a switch for each person | Done, see [Alerts](alerts.md#whose-setting-it-is) |
 | G. [Organizations](decisions/0016-organizations-own-projects.md) with [owners, admins and members](decisions/0027-members-only-look.md), settings pages, sample data, forgotten passwords | Done, see [First run](onboarding.md) |
 | Monthly usage by project, service and route, with a limit that sends messages | Done, see [Usage](usage.md). Charging for it is not planned yet |
 | [AI assistants](assistants.md) such as Claude and ChatGPT read Vitthas over MCP, after signing in with OAuth | Done. Connecting the real ChatGPT, Grok and Gemini needs a public installation |

@@ -100,22 +100,37 @@ export async function createUsedInstallation(
     organizationId: organization!.id,
     limitBytes: 5_000_000_000,
     percents: [80, 100],
-    channel: 'email',
-    target: OWNER.email,
   })
+  const [everyone] = await postgres.select().from(schema.destination)
+  const [hook] = await postgres
+    .insert(schema.destination)
+    .values({
+      organizationId: organization!.id,
+      kind: 'webhook',
+      name: 'On call',
+      target: 'https://hooks.example.com/secret',
+      createdBy,
+    })
+    .returning()
+  await postgres
+    .insert(schema.usageLimitDestination)
+    .values({ organizationId: organization!.id, destinationId: everyone!.id })
   const usage = { month: '2026-01', limitBytes: 5_000_000_000, percent: 80 } as const
-  await postgres.insert(schema.usageNotice).values({
-    organizationId: organization!.id,
-    ...usage,
-    notice: {
-      event: 'usage',
-      test: false,
-      organization: { id: organization!.id, name: 'Backend' },
+  const [usageNotice] = await postgres
+    .insert(schema.usageNotice)
+    .values({
+      organizationId: organization!.id,
       ...usage,
-      usedBytes: 4_100_000_000,
-      estimatedBytes: null,
-    },
-  })
+      notice: {
+        event: 'usage',
+        test: false,
+        organization: { id: organization!.id, name: 'Backend' },
+        ...usage,
+        usedBytes: 4_100_000_000,
+        estimatedBytes: null,
+      },
+    })
+    .returning()
 
   const [deployment] = await postgres
     .insert(schema.deployment)
@@ -184,32 +199,39 @@ export async function createUsedInstallation(
   const [rule] = await postgres
     .insert(schema.alertRule)
     .values({
+      organizationId: organization!.id,
       projectId,
       name: 'Too many errors',
       ...condition,
-      channel: 'webhook',
-      target: 'https://hooks.example.com/secret',
       watchingSince: new Date(at - DAY),
       createdBy,
     })
     .returning()
+  await postgres.insert(schema.alertRuleDestination).values({ ruleId: rule!.id, destinationId: hook!.id })
   const [incident] = await postgres
     .insert(schema.alertIncident)
-    .values({ ruleId: rule!.id, startedAt: new Date(at), peakValue: 50 })
+    .values({ ruleId: rule!.id, projectId, startedAt: new Date(at), peakValue: 50 })
     .returning()
-  await postgres.insert(schema.notificationDelivery).values({
-    incidentId: incident!.id,
-    event: 'firing',
-    notice: {
+  const [alertNotice] = await postgres
+    .insert(schema.alertNotice)
+    .values({
+      incidentId: incident!.id,
       event: 'firing',
-      test: false,
-      project: { slug: 'shop', name: 'Shop' },
-      rule: { ...condition, name: 'Too many errors', route: null },
-      incident: { start: at, end: null, peak: 50 },
-      deploys: [],
-      errors: [],
-    },
-  })
+      notice: {
+        event: 'firing',
+        test: false,
+        project: { slug: 'shop', name: 'Shop' },
+        rule: { ...condition, name: 'Too many errors', route: null },
+        incident: { start: at, end: null, peak: 50 },
+        deploys: [],
+        errors: [],
+      },
+    })
+    .returning()
+  await postgres.insert(schema.delivery).values([
+    { alertNoticeId: alertNotice!.id, destinationId: hook!.id },
+    { usageNoticeId: usageNotice!.id, destinationId: everyone!.id, userId: createdBy },
+  ])
 
   const failed = requestSpan({
     startMs: at - 1000.123,

@@ -16,6 +16,8 @@ export const relations = defineRelations(schema, (r) => ({
     projects: r.many.project({ from: r.organization.id, to: r.project.organizationId }),
     invitations: r.many.invitation({ from: r.organization.id, to: r.invitation.organizationId }),
     usageLimit: r.one.usageLimit({ from: r.organization.id, to: r.usageLimit.organizationId }),
+    destinations: r.many.destination({ from: r.organization.id, to: r.destination.organizationId }),
+    alertRules: r.many.alertRule({ from: r.organization.id, to: r.alertRule.organizationId }),
   },
   organizationMember: {
     organization: r.one.organization({
@@ -66,23 +68,57 @@ export const relations = defineRelations(schema, (r) => ({
   issueExplanation: {
     issue: r.one.issue({ from: r.issueExplanation.issueId, to: r.issue.id, optional: false }),
   },
+  destination: {
+    organization: r.one.organization({
+      from: r.destination.organizationId,
+      to: r.organization.id,
+      optional: false,
+    }),
+    rules: r.many.alertRule({
+      from: r.destination.id.through(r.alertRuleDestination.destinationId),
+      to: r.alertRule.id.through(r.alertRuleDestination.ruleId),
+    }),
+    usageLimits: r.many.usageLimit({
+      from: r.destination.id.through(r.usageLimitDestination.destinationId),
+      to: r.usageLimit.organizationId.through(r.usageLimitDestination.organizationId),
+    }),
+  },
   alertRule: {
-    project: r.one.project({ from: r.alertRule.projectId, to: r.project.id, optional: false }),
+    organization: r.one.organization({
+      from: r.alertRule.organizationId,
+      to: r.organization.id,
+      optional: false,
+    }),
+    /** None for a rule that watches every project */
+    project: r.one.project({ from: r.alertRule.projectId, to: r.project.id }),
+    destinations: r.many.destination({
+      from: r.alertRule.id.through(r.alertRuleDestination.ruleId),
+      to: r.destination.id.through(r.alertRuleDestination.destinationId),
+    }),
     incidents: r.many.alertIncident({ from: r.alertRule.id, to: r.alertIncident.ruleId }),
   },
   alertIncident: {
     rule: r.one.alertRule({ from: r.alertIncident.ruleId, to: r.alertRule.id, optional: false }),
-    deliveries: r.many.notificationDelivery({
-      from: r.alertIncident.id,
-      to: r.notificationDelivery.incidentId,
-    }),
+    project: r.one.project({ from: r.alertIncident.projectId, to: r.project.id, optional: false }),
+    notices: r.many.alertNotice({ from: r.alertIncident.id, to: r.alertNotice.incidentId }),
   },
-  notificationDelivery: {
+  alertNotice: {
     incident: r.one.alertIncident({
-      from: r.notificationDelivery.incidentId,
+      from: r.alertNotice.incidentId,
       to: r.alertIncident.id,
       optional: false,
     }),
+    deliveries: r.many.delivery({ from: r.alertNotice.id, to: r.delivery.alertNoticeId }),
+  },
+  delivery: {
+    alertNotice: r.one.alertNotice({ from: r.delivery.alertNoticeId, to: r.alertNotice.id }),
+    usageNotice: r.one.usageNotice({ from: r.delivery.usageNoticeId, to: r.usageNotice.id }),
+    destination: r.one.destination({
+      from: r.delivery.destinationId,
+      to: r.destination.id,
+      optional: false,
+    }),
+    user: r.one.user({ from: r.delivery.userId, to: r.user.id }),
   },
   oauthConsent: {
     client: r.one.oauthClient({
@@ -101,6 +137,10 @@ export const relations = defineRelations(schema, (r) => ({
       to: r.organization.id,
       optional: false,
     }),
+    destinations: r.many.destination({
+      from: r.usageLimit.organizationId.through(r.usageLimitDestination.organizationId),
+      to: r.destination.id.through(r.usageLimitDestination.destinationId),
+    }),
     notices: r.many.usageNotice({ from: r.usageLimit.organizationId, to: r.usageNotice.organizationId }),
   },
   usageNotice: {
@@ -109,5 +149,6 @@ export const relations = defineRelations(schema, (r) => ({
       to: r.usageLimit.organizationId,
       optional: false,
     }),
+    deliveries: r.many.delivery({ from: r.usageNotice.id, to: r.delivery.usageNoticeId }),
   },
 }))

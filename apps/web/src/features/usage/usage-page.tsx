@@ -20,7 +20,7 @@ import { Sources } from './sources'
 import { Summary } from './summary'
 import { mergeKinds, totalOf } from './totals'
 
-const pageRoute = getRouteApi('/_app/settings/usage')
+const pageRoute = getRouteApi('/_app/organization/usage')
 
 /** How much an organization stores in a month, what it consists of and where it comes from. */
 export function UsagePage() {
@@ -59,7 +59,7 @@ export function UsagePage() {
       <div className="space-y-section">
         <div>
           <Summary usage={data} total={total} limit={limit.data} />
-          {delivery?.error && (
+          {delivery && delivery.problems.length > 0 && (
             <DeliveryNote delivery={delivery} what={`message about ${delivery.percent}% of the limit`} />
           )}
         </div>

@@ -5,8 +5,7 @@ import { queries } from '~/lib/queries'
 import { loadCanEdit, loadOrganizationId } from '~/lib/scope'
 import { UsageSearchSchema } from '~/lib/search'
 
-export const Route = createFileRoute('/_app/settings/usage')({
-  staticData: { worksWithoutData: true },
+export const Route = createFileRoute('/_app/organization/usage')({
   validateSearch: UsageSearchSchema,
   loaderDeps: ({ search: { project, organization, month } }) => ({ project, organization, month }),
   loader: async ({ context: { queryClient }, deps, cause }) => {

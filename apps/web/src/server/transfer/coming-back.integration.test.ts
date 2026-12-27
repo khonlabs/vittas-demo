@@ -69,7 +69,7 @@ test('without an account, the import works and everyone signs in as before', asy
 })
 
 /** Changed on purpose, see the next tests */
-const CHANGED = ['setting', 'alert_rule', 'alert_incident', 'notification_delivery', 'usage_notice']
+const CHANGED = ['setting', 'alert_rule', 'alert_incident', 'delivery']
 
 test.each(COPIED_TABLES.map((table) => [getTableName(table), table] as const))(
   'every row of %s is the same',
@@ -116,9 +116,11 @@ test('nothing that was going on during the export is sent or asked again', async
   expect(rule!.watchingSince.getTime()).toBeGreaterThan(Date.now() - 60_000)
   const [incident] = await postgres.select().from(schema.alertIncident)
   expect(incident!.endedAt).not.toBeNull()
-  for (const table of [schema.notificationDelivery, schema.usageNotice]) {
-    const [message] = await postgres.select().from(table)
-    expect(message).toMatchObject({ status: 'failed', lastError: expect.stringContaining('exported') })
+  const deliveries = await postgres.select().from(schema.delivery)
+  expect(deliveries).toHaveLength(2)
+  for (const { status, lastError } of deliveries) {
+    expect(status).toBe('failed')
+    expect(lastError).toContain('exported')
   }
 })
 

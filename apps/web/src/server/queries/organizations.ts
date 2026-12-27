@@ -1,19 +1,36 @@
-import type { Member, Organization, OrganizationRole } from '@vitthas/contracts'
+import type { Member, MembershipInput, Organization, OrganizationRole } from '@vitthas/contracts'
 import { type Database, schema } from '@vitthas/postgres'
 import { and, eq } from 'drizzle-orm'
-import { LastOwnerError, NotFoundError } from '../errors'
+import { LastOwnerError, NotFoundError, OrganizationHasProjectsError } from '../errors'
 import { checkMayManage } from './access'
 import type { Transaction } from './accounts'
 
-const { organization, organizationMember, user } = schema
+const { organization, organizationMember, project, user } = schema
 
 export const listOrganizations = (db: Database, userId: string): Promise<Organization[]> =>
   db
-    .select({ id: organization.id, name: organization.name, role: organizationMember.role })
+    .select({
+      id: organization.id,
+      name: organization.name,
+      role: organizationMember.role,
+      alertEmails: organizationMember.alertEmails,
+    })
     .from(organizationMember)
     .innerJoin(organization, eq(organization.id, organizationMember.organizationId))
     .where(eq(organizationMember.userId, userId))
     .orderBy(organizationMember.createdAt)
+
+/**
+ * Only deletes an organization without projects, so nobody loses their data by deleting something above it.
+ * Locks the organization's row, so a project created at the same moment is counted or refused, and never deleted with it.
+ */
+export const deleteOrganization = (db: Database, organizationId: string) =>
+  db.transaction(async (tx) => {
+    await tx.select().from(organization).where(eq(organization.id, organizationId)).for('update')
+    if (await tx.$count(project, eq(project.organizationId, organizationId)))
+      throw new OrganizationHasProjectsError()
+    await tx.delete(organization).where(eq(organization.id, organizationId))
+  })
 
 export async function listMembers(db: Database, organizationId: string): Promise<Member[]> {
   const rows = await db
@@ -32,7 +49,7 @@ export async function listMembers(db: Database, organizationId: string): Promise
 /** `by` is the role of the person who makes the change. */
 type Change = { organizationId: string; userId: string; by: OrganizationRole }
 
-const isMembership = ({ organizationId, userId }: Change) =>
+const isMembership = ({ organizationId, userId }: Omit<Change, 'by'>) =>
   and(eq(organizationMember.organizationId, organizationId), eq(organizationMember.userId, userId))
 
 /**
@@ -67,3 +84,7 @@ export async function setMemberRole(db: Database, change: Change, role: Organiza
     tx.update(organizationMember).set({ role }).where(isMembership(change)),
   )
 }
+
+/** What people decide for themselves, so every member can change their own. */
+export const updateMembership = (db: Database, own: Omit<Change, 'by'>, input: MembershipInput) =>
+  db.update(organizationMember).set(input).where(isMembership(own))

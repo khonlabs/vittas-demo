@@ -85,7 +85,7 @@ const NotConnected = () => (
   <p>
     <AiIcon className="mr-2 inline-block align-[-3px]" />
     <span className="text-muted-foreground">AI can summarize the cause from the evidence.</span>{' '}
-    <TextLink to="/settings/ai">Connect AI</TextLink>
+    <TextLink to="/organization/ai">Connect AI</TextLink>
   </p>
 )
 

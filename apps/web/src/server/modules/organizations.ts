@@ -7,6 +7,7 @@ import {
   InviteInputSchema,
   isAtLeast,
   MemberSchema,
+  MembershipInputSchema,
   OrganizationInputSchema,
   OrganizationSchema,
   ProjectSummarySchema,
@@ -22,7 +23,14 @@ import type { Context } from '../context'
 import { AdminOnlyError } from '../errors'
 import { guards } from '../guards'
 import { invite, listInvitations, revokeInvitation } from '../queries/invitations'
-import { listMembers, listOrganizations, removeMember, setMemberRole } from '../queries/organizations'
+import {
+  deleteOrganization,
+  listMembers,
+  listOrganizations,
+  removeMember,
+  setMemberRole,
+  updateMembership,
+} from '../queries/organizations'
 import { summariesOfProjects } from '../queries/summaries'
 import { toApiKey } from './connection'
 
@@ -56,10 +64,18 @@ export const organizations = (context: Context) => {
       },
     )
     .delete('/:organization', { organization: 'owner' }, async ({ organizationId, status }) => {
-      await postgres.delete(organization).where(eq(organization.id, organizationId))
+      await deleteOrganization(postgres, organizationId)
       return status(204)
     })
 
+    .patch(
+      '/:organization/membership',
+      { organization: 'member', body: MembershipInputSchema },
+      async ({ organizationId, user, body, status }) => {
+        await updateMembership(postgres, { organizationId, userId: user.id }, body)
+        return status(204)
+      },
+    )
     .get(
       '/:organization/members',
       { organization: 'member', response: z.array(MemberSchema) },

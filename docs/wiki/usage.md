@@ -1,6 +1,6 @@
 # Usage
 
-The Usage page (`/settings/usage`) says how much an organization stores in a month, what that consists of, and where it comes from. It prepares for billing, but nothing is charged. The reasons for how it counts are in [ADR 0030](decisions/0030-count-usage-when-it-arrives.md).
+The Usage page (`/organization/usage`) says how much an organization stores in a month, what that consists of, and where it comes from. It prepares for billing, but nothing is charged. The reasons for how it counts are in [ADR 0030](decisions/0030-count-usage-when-it-arrives.md).
 
 ## What counts
 
@@ -26,7 +26,7 @@ Admins set one limit for all projects together. It never stops data from being r
 
 - The `watch-usage-limits` job checks every minute. When a share that they picked is reached (50, 80, 90 or 100%), it saves a message in `usage_notice`. If several are reached at once, only the highest one is sent
 - A share is told once a month. After a change of the limit it starts over, and removing the limit also removes messages that wait
-- Messages go out through the same job as alerts, with the same [retries](alerts.md#delivery) and formats. A webhook gets `UsageWebhookSchema` in `packages/contracts`
+- Messages go to the [destinations](alerts.md#destinations) that the admin picked, or nowhere without any. They go out through the same queue as alerts, with the same [retries](alerts.md#delivery) and formats. A webhook gets `UsageWebhookSchema` in `packages/contracts`
 
 ## Add a kind
 
