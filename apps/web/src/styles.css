@@ -193,6 +193,10 @@
   * {
     @apply border-border;
   }
+  /* The page scrolls here. Without room kept for the scroll bar, everything moves sideways between a short page and a long one. */
+  html {
+    scrollbar-gutter: stable;
+  }
   body {
     @apply bg-background font-sans text-sm leading-relaxed text-body antialiased;
     /* JetBrains Mono joins signs such as != and --, but code and commands have to read as they are typed */

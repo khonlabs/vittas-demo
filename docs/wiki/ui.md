@@ -22,6 +22,7 @@ Every page answers one question first and shows what the answer is made of below
 Two rows on top and one column below them. There is no sidebar, so the page has the whole width, and there are few enough pages for one row.
 
 - The first row says where you are: the project menu, search, the view and the account. The second row has the pages, and the filters of the one that is open. It stays in place while the page scrolls
+- The document is what scrolls, and `html` always keeps room for the scroll bar (`scrollbar-gutter`), so nothing moves sideways between a short page and a long one
 - `components/shell/nav.ts` has the menu. A page belongs in it when people look for it by name. A page about one thing, such as a route or an error, marks its list in the menu with `also`, and its `BackLink` leads there
 - A route's `staticData` tells the shell what it needs: `scope` for the filters, `worksWithoutData` for pages that open before the first trace, and `wholeOrganization` for pages about every project, which leave the current project out of the menu
 - `components/shell/range-picker.tsx` is the one place to choose the time, for every page with `scope`. See [Time range](#time-range)
