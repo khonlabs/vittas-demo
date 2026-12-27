@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { bytes, clockIn } from './format'
+import { bytes, clockIn, duration } from './format'
 
 const AT = Date.UTC(2026, 11, 31, 17, 5, 9)
 
@@ -58,5 +58,17 @@ test('round times follow the clock of the reader, also on the day it is moved', 
     '29 Mar 00:00',
     '29 Mar 06:00',
     '29 Mar 12:00',
+  ])
+})
+
+test('how long something lasted is in its two largest units, and never nothing', () => {
+  const minutes = [0, 23, 60, 83, 24 * 60, 51 * 60 + 5]
+  expect(minutes.map((m) => duration(m * 60_000))).toEqual([
+    '1 min',
+    '23 min',
+    '1 h',
+    '1 h 23 min',
+    '1 d',
+    '2 d 3 h',
   ])
 })

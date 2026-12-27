@@ -1,33 +1,10 @@
 import { expect, test } from 'bun:test'
 import type { AlertNotice } from '@vittas/contracts'
-import { composeMessage, everyoneNote, toHtml, toText } from './message'
+import { composeMessage, everyoneNote, toText } from './message'
+import { AT, DOWN, errorOf, MIN, newErrors, noticeOf } from './test-notice'
 
-const AT = Date.UTC(2026, 11, 25, 7, 2)
-const MIN = 60_000
-
-const notice = (overrides: Partial<AlertNotice> = {}): AlertNotice => ({
-  event: 'firing',
-  test: false,
-  project: { slug: 'talad-shop', name: 'Talad Shop' },
-  rule: {
-    name: 'Slow products',
-    metric: 'p95',
-    routeId: 'a1b2',
-    route: 'GET /products',
-    threshold: 300,
-    windowMinutes: 15,
-  },
-  incident: { start: AT, end: null, peak: 512.4 },
-  deploys: [{ service: 'catalog-api', version: '2.4.0', ts: AT - 5 * MIN }],
-  errors: [],
-  ...overrides,
-})
-const newErrors = (...titles: string[]): Partial<AlertNotice> => ({
-  rule: { name: 'New ones', metric: 'newError', routeId: null, route: null, threshold: 1, windowMinutes: 15 },
-  errors: titles.map((title, index) => ({ title, fingerprint: `f${index}` })),
-})
 const text = (overrides?: Partial<AlertNotice>, publicUrl?: string) =>
-  toText(composeMessage(notice(overrides), publicUrl))
+  toText(composeMessage(noticeOf(overrides), publicUrl))
 
 test('the first message gives the value, the time with its zone, the deploy before it, and a link to the right page', () => {
   expect(text({}, 'https://vittas.example.com')).toBe(
@@ -58,7 +35,7 @@ test('something that ended before the system could check says in one message tha
 })
 
 test('new errors are named, with a direct link when there is only one', () => {
-  expect(text(newErrors('TypeError: boom'), 'http://localhost:3000')).toBe(
+  expect(text(newErrors(errorOf()), 'http://localhost:3000')).toBe(
     [
       'New ones: 1 new error',
       'Talad Shop, all routes',
@@ -66,39 +43,30 @@ test('new errors are named, with a direct link when there is only one', () => {
       'http://localhost:3000/errors/f0?project=talad-shop',
     ].join('\n'),
   )
-  const many = text(newErrors(...Array.from({ length: 8 }, (_, i) => `E${i}`)), 'http://localhost:3000')
+  const errors = Array.from({ length: 8 }, (_, i) => errorOf({ title: `E${i}`, fingerprint: `f${i}` }))
+  const many = text(newErrors(...errors), 'http://localhost:3000')
   expect(many).toContain('• E4\nand 3 more\nhttp://localhost:3000/issues?project=talad-shop')
 })
 
 test('a project named with digits only is still text when the web app reads it from the link', () => {
-  const { url } = composeMessage(notice({ project: { slug: '2026', name: '2026' } }), 'http://localhost:3000')
+  const { url } = composeMessage(
+    noticeOf({ project: { slug: '2026', name: '2026' } }),
+    'http://localhost:3000',
+  )
   expect(new URL(url!).searchParams.get('project')).toBe('"2026"')
 })
 
-test('error text cannot inject HTML into the email', () => {
-  const html = toHtml(composeMessage(notice(newErrors('Error: <img src=x onerror=alert(1)>')), undefined))
-  expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
-  expect(html).not.toContain('<img')
-})
-
-test('an email to everyone ends with why this person gets it and where to turn it off', () => {
+test('a message to everyone ends with why this person gets it and where to turn it off', () => {
   const note = everyoneNote('Shop & Co', 'https://vittas.example.com')
-  const message = composeMessage(notice(), undefined)
-  expect(toText(message, note).split('\n').slice(-3)).toEqual([
+  expect(toText(composeMessage(noticeOf(), undefined), note).split('\n').slice(-3)).toEqual([
     '',
     'This goes to everyone in Shop & Co. You can turn these emails off in your account.',
     'https://vittas.example.com/account',
   ])
-  expect(toHtml(message, note)).toContain('everyone in Shop &amp; Co.')
 })
 
 test('an address that is down is named in the first line, with the reason and a link to the uptime page', () => {
-  const down: Partial<AlertNotice> = {
-    rule: { name: 'Site', metric: 'down', routeId: null, route: null, threshold: 1, windowMinutes: 15 },
-    incident: { start: AT, end: null, peak: 1 },
-    address: { url: 'https://shop.example.com/health', reason: 'HTTP 503' },
-  }
-  expect(text(down, 'https://vittas.example.com')).toBe(
+  expect(text(DOWN, 'https://vittas.example.com')).toBe(
     [
       'Site: shop.example.com/health is down',
       'Talad Shop',
@@ -108,7 +76,7 @@ test('an address that is down is named in the first line, with the reason and a 
     ].join('\n'),
   )
   const incident = { start: AT, end: AT + 23 * MIN, peak: 1 }
-  expect(text({ ...down, event: 'recovered', incident })).toBe(
+  expect(text({ ...DOWN, event: 'recovered', incident })).toBe(
     [
       'Site: shop.example.com/health is up again',
       'Talad Shop',

@@ -1,8 +1,8 @@
 import { count, instant, rawAs, selectErrorGroups } from '@vittas/clickhouse'
 import type { Deploy, Evidence, StackFrame } from '@vittas/contracts'
+import { errorTitle, framesInApp } from '@vittas/core'
 import { listDeployments, schema } from '@vittas/postgres'
 import { eq, min } from 'drizzle-orm'
-import { framesInApp } from '../detect/finding'
 import { type FoundIssue, saveIssues } from '../issues'
 import type { Job, JobContext } from '../job'
 import { cameLater, requestsOn, type Shares, suspectDeployOf } from '../suspect-deploy'
@@ -163,7 +163,7 @@ function issueOf(group: ErrorGroup, { total, stack, suspect }: Details): FoundIs
     projectId: group.project_id,
     kind: 'error',
     fingerprint: group.fingerprint,
-    title: message ? `${type}: ${message.split('\n')[0]}` : type,
+    title: errorTitle({ type, message }),
     service,
     routeId: route_id || null,
     evidence,

@@ -78,7 +78,6 @@ export async function newErrorsSince(
   const rows = await postgres
     .select({
       fingerprint: issue.fingerprint,
-      title: issue.title,
       firstSeenAt: issue.firstSeenAt,
       reopenedAt: issue.reopenedAt,
     })
@@ -92,8 +91,8 @@ export async function newErrorsSince(
       ),
     )
   return rows
-    .flatMap(({ firstSeenAt, reopenedAt, ...error }) =>
-      [firstSeenAt, reopenedAt].flatMap((at) => (at && at >= start ? { ...error, at: at.getTime() } : [])),
+    .flatMap(({ firstSeenAt, reopenedAt, fingerprint }) =>
+      [firstSeenAt, reopenedAt].flatMap((at) => (at && at >= start ? { fingerprint, at: at.getTime() } : [])),
     )
     .sort((a, b) => a.at - b.at)
 }

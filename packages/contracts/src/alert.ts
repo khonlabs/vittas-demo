@@ -1,6 +1,7 @@
 import { z } from 'zod'
 import { DeploySchema } from './deploy'
 import { DeliverySchema, DestinationIdsSchema, DestinationSchema } from './destination'
+import { StackFrameSchema } from './trace'
 
 export const AlertMetricSchema = z.enum(['p95', 'errorRate', 'newError', 'down'])
 export type AlertMetric = z.infer<typeof AlertMetricSchema>
@@ -94,6 +95,59 @@ export const AlertPreviewSchema = AlertRuleSchema.pick({
 })
 export type AlertPreview = z.infer<typeof AlertPreviewSchema>
 
+const AlertDeploySchema = DeploySchema.pick({
+  id: true,
+  service: true,
+  environment: true,
+  version: true,
+  previousVersion: true,
+  ts: true,
+  message: true,
+  author: true,
+})
+export type AlertDeploy = z.infer<typeof AlertDeploySchema>
+
+const AlertErrorSchema = z.object({
+  fingerprint: z.string(),
+  title: z.string(),
+  type: z.string(),
+  message: z.string(),
+  service: z.string(),
+  version: z.string(),
+  environment: z.string(),
+  /** Such as POST /orders. Null when it happened outside a request. */
+  route: z.string().nullable(),
+  /** How often it happened in the period of this message */
+  count: z.number(),
+  /** Places in the app's code, starting where it failed. Empty when the app sent no stack trace. */
+  stack: z.array(StackFrameSchema),
+  /** The deploy that probably caused it */
+  suspectDeploy: AlertDeploySchema.nullable(),
+})
+export type AlertError = z.infer<typeof AlertErrorSchema>
+
+const AlertTrafficSchema = z.object({
+  /** The value the rule sees, from before it went over the limit until this message */
+  series: AlertSeriesSchema,
+  requests: z.number(),
+  /** Requests that took longer than the limit, or that failed when the rule is about the failure rate */
+  affected: z.number(),
+  /** The routes with the most affected requests, the worst first */
+  routes: z.array(
+    z.object({
+      id: z.string(),
+      /** Such as GET /orders */
+      name: z.string(),
+      service: z.string(),
+      requests: z.number(),
+      affected: z.number(),
+      /** The same value the rule watches, for this route alone */
+      value: z.number(),
+    }),
+  ),
+})
+export type AlertTraffic = z.infer<typeof AlertTrafficSchema>
+
 /** The facts of one alert, stored when it happened, so every retry sends the same message */
 export const AlertNoticeSchema = z.object({
   event: AlertEventSchema,
@@ -107,11 +161,20 @@ export const AlertNoticeSchema = z.object({
   }),
   incident: AlertIncidentSchema,
   /** Deploys shortly before the value went over the limit */
-  deploys: z.array(DeploySchema.pick({ service: true, version: true, ts: true })),
-  /** The new errors this message is about. Only for newError rules. */
-  errors: z.array(z.object({ title: z.string(), fingerprint: z.string() })),
+  deploys: z.array(AlertDeploySchema),
+  /** The most frequent first. All the new ones for newError rules, and the ones behind the failures for errorRate rules. */
+  errors: z.array(AlertErrorSchema),
+  /** Only for p95 and errorRate rules */
+  traffic: AlertTrafficSchema.optional(),
   /** The address this message is about and why it counts as down. Only for down rules. */
-  address: z.object({ url: z.string(), reason: z.string() }).optional(),
+  address: z
+    .object({
+      url: z.string(),
+      reason: z.string(),
+      /** The latest checks, oldest first */
+      checks: z.array(z.object({ ts: z.number(), up: z.boolean() })),
+    })
+    .optional(),
 })
 export type AlertNotice = z.infer<typeof AlertNoticeSchema>
 

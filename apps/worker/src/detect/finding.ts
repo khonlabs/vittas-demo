@@ -1,5 +1,5 @@
 import type { ClickHouse, CountedProject } from '@vittas/clickhouse'
-import type { Deploy, Evidence, IssueKind, StackFrame } from '@vittas/contracts'
+import type { Deploy, Evidence, IssueKind } from '@vittas/contracts'
 
 /** An issue found by a detector. Whether the user has already dealt with it is not known yet. */
 export type Finding = {
@@ -31,12 +31,6 @@ export type DetectContext = {
 export type Window = { from: number; to: number }
 
 export type Detector = (context: DetectContext, window: Window) => Promise<Finding[]>
-
-/** Enough to see where it failed and who called it */
-const FRAMES = 5
-
-/** The part of the stack trace that the user can fix */
-export const framesInApp = (stack: StackFrame[]) => stack.filter((frame) => frame.inApp).slice(0, FRAMES)
 
 type WithoutId<T> = T extends { id: string } ? Omit<T, 'id'> : never
 

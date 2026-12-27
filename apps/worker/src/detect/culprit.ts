@@ -10,7 +10,7 @@ import {
   type Side,
 } from '@vittas/clickhouse'
 import { REPEATED_QUERY_MIN, type StackFrame } from '@vittas/contracts'
-import { framesInApp } from './finding'
+import { framesInApp } from '@vittas/core'
 
 /** Enough to see which step changed without reading every span of a busy route */
 const TRACES = 100

@@ -43,6 +43,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | E. AI explains issues and cites evidence, AI settings | Done, see [AI explanations](explanations.md) |
 | F. Alert rules with [templates](alerts.md#templates) and a preview on past data, delivery by webhook and email, settings for email services, SMTP or any HTTP API | Done, see [Alerts](alerts.md) |
 | F. [Alerts of the whole team](decisions/0037-alerts-belong-to-the-organization.md): rules for all projects, shared destinations, email to everyone with a switch for each person | Done, see [Alerts](alerts.md#whose-setting-it-is) |
+| F. [Emails that show what broke](alerts.md#the-email), with a chart, the worst routes, errors, lines of code and deploys | Done |
 | [Uptime](uptime.md) of addresses, with alerts when one is down | Done in its basic version, which checks from one place |
 | G. [Organizations](decisions/0016-organizations-own-projects.md) with [owners, admins and members](decisions/0027-members-only-look.md), settings pages, sample data, forgotten passwords | Done, see [First run](onboarding.md) |
 | [Export everything and import it again](export-and-import.md), also into a newer version | Done. An export of only one organization is not planned |

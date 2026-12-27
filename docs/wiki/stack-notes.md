@@ -317,6 +317,14 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - It switches to STARTTLS by itself when the server supports it, and checks the certificate. An internal relay with a self-signed certificate therefore fails even if encryption was never asked for
 - A bad certificate has the `code` `ESOCKET`, the same as a failed connection. The real cause is in `originalCode`
 
+## react-email
+
+- `Body` puts its background on a table cell inside it and not on `body`, and the cell doesn't get the one of `dark:`. The background of our emails is on a section of their own for that reason
+- `Tailwind` only reads `className`. The `tdClassName` of `Section` is ignored
+- `Tailwind` turns classes into inline styles, except `dark:`, which it writes into a `<style>` with a media query. Gmail ignores that query, so an email has to be readable in the light theme alone
+- A table grows with its longest word, so a long address makes the email wider than a phone. `table-fixed` on every table keeps it in
+- The package comes with a command line tool and its dependencies. The bundle of the worker only gets the components and the renderer, about 2 MB
+
 ## Email services
 
 - Resend answers 400 as well as 401 for a wrong key, and 403 for a domain that is not verified. The same `Idempotency-Key` with another body is a 409

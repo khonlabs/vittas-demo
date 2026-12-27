@@ -98,4 +98,12 @@ export function clockIn(timeZone?: string) {
 }
 export type Clock = ReturnType<typeof clockIn>
 
+/** How long something lasted, in the two largest units, such as "23 min", "1 h 5 min" or "2 d 3 h" */
+export function duration(length: number) {
+  const total = Math.max(1, Math.round(length / MINUTE))
+  const [d, h, min] = [Math.floor(total / 1440), Math.floor((total % 1440) / 60), total % 60]
+  const parts = d > 0 ? [d && `${d} d`, h && `${h} h`] : [h && `${h} h`, min && `${min} min`]
+  return parts.filter(Boolean).join(' ')
+}
+
 export const minutes = (m: number) => (m % 60 === 0 ? count(m / 60, 'hour') : count(m, 'minute'))

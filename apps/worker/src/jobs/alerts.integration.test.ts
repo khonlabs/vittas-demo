@@ -173,6 +173,57 @@ test('going over the limit alerts once and recovering alerts once more, however 
   ])
 })
 
+test('a message about slow requests has the values that led to it and the routes that were slow', async () => {
+  await createRule()
+  const search = { 'http.request.method': 'GET', 'http.route': '/search' }
+  const health = { 'http.request.method': 'GET', 'http.route': '/health' }
+  const slow = (attributes: Record<string, string>) =>
+    Array.from({ length: 5 }, (_, i) =>
+      requestSpan({ startMs: START + i * 1_000, durationMs: 900, attributes }),
+    )
+  await traffic(-30, 1, 50)
+  await storeTraces(
+    db.clickhouse,
+    project.id,
+    [...slow(search), ...slow(search), ...slow(health)].map((span) => [span]),
+  )
+  await evaluateAt(0)
+  await deliverAt(0)
+  const { series, ...counts } = received[0]!.body.traffic!
+  // 15 minutes with 10 requests each, and the 10 slow ones
+  expect(counts).toMatchObject({
+    requests: 160,
+    affected: 10,
+    routes: [{ name: 'GET /search', service: 'shop', requests: 10, affected: 10, value: 900 }],
+  })
+  expect(series).toHaveLength(30)
+  expect(series.at(-1)).toEqual({ ts: START, value: 900 })
+  expect(series.at(-2)!.value).toBe(50)
+})
+
+test('a message about failures names the errors behind them, the most frequent first', async () => {
+  await createRule({ metric: 'errorRate', threshold: 5 })
+  const failing = (fn: string, times: number) =>
+    Array.from({ length: times }, (_, i) =>
+      requestSpan({
+        startMs: START + i * 1_000,
+        failed: true,
+        exceptions: [exceptionIn(fn, `${fn} failed`)],
+      }),
+    )
+  await storeTraces(
+    db.clickhouse,
+    project.id,
+    [...failing('refund', 2), ...failing('checkout', 5)].map((span) => [span]),
+  )
+  await evaluateAt(0)
+  await deliverAt(0)
+  expect(received[0]!.body.errors).toMatchObject([
+    { title: 'TypeError: checkout failed', route: 'GET /orders', count: 5 },
+    { title: 'TypeError: refund failed', count: 2 },
+  ])
+})
+
 test('a new rule alerts about what is happening now, but not about what ended before it was created', async () => {
   await traffic(-60, -55, 900)
   await traffic(-55, 1, 50)
@@ -221,7 +272,16 @@ test('a new error alert names the error, and the closing message lists only erro
   await fail('checkout', 1)
   await evaluateAt(1)
   await deliverAt(1)
-  expect(received[0]!.body.errors).toMatchObject([{ title: 'TypeError: checkout failed' }])
+  expect(received[0]!.body.errors).toMatchObject([
+    {
+      title: 'TypeError: checkout failed',
+      service: 'shop',
+      version: '1.0.0',
+      route: 'GET /orders',
+      count: 1,
+      stack: [{ fn: 'checkout', file: 'src/orders.ts', line: 3 }],
+    },
+  ])
 
   await fail('refund', 8)
   await fail('checkout', 9)
@@ -478,7 +538,11 @@ test('every address that is down alerts on its own, once when it goes down and o
     'Site: shop.example.com/api is up again',
   ])
   expect(received[0]!.body.text).toContain('HTTP 503, since')
-  expect(received[0]!.body.address).toEqual({ url: 'https://shop.example.com/api', reason: 'HTTP 503' })
+  expect(received[0]!.body.address).toEqual({
+    url: 'https://shop.example.com/api',
+    reason: 'HTTP 503',
+    checks: [true, true, false, false].map((up, minute) => ({ ts: START + minute * MINUTE + 5_000, up })),
+  })
   expect((await incidents()).map(({ endedAt }) => endedAt?.getTime() ?? null)).toEqual([
     START + 5 * MINUTE,
     null,
