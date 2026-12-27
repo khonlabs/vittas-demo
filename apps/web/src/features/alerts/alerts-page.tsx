@@ -1,5 +1,5 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
-import { PageHeader, Section } from '~/components/page'
+import { PageHeader, Section, TextLink } from '~/components/page'
 import { EmptyState } from '~/components/states'
 import { Button } from '~/components/ui/button'
 import { SheetTrigger } from '~/components/ui/sheet'
@@ -22,7 +22,17 @@ export function AlertsPage() {
     <>
       <PageHeader
         title={firing ? `${count(firing, 'alert')} firing` : 'No alerts firing'}
-        note="Sends a webhook or an email when a value goes above its limit."
+        note={
+          <>
+            Tells your team when a value goes above its limit.
+            {canEdit && (
+              <>
+                {' '}
+                <TextLink to="/organization/notifications">Manage destinations</TextLink>
+              </>
+            )}
+          </>
+        }
         actions={
           canEdit && (
             <SheetTrigger handle={newRule} render={<Button size="lg" className="px-3.5" />}>

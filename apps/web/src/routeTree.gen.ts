@@ -37,6 +37,7 @@ import { Route as AppMetricsMetricRouteImport } from './routes/_app/metrics.$met
 import { Route as AppOrganizationIndexRouteImport } from './routes/_app/organization.index'
 import { Route as AppOrganizationAiRouteImport } from './routes/_app/organization.ai'
 import { Route as AppOrganizationMembersRouteImport } from './routes/_app/organization.members'
+import { Route as AppOrganizationNotificationsRouteImport } from './routes/_app/organization.notifications'
 import { Route as AppOrganizationUsageRouteImport } from './routes/_app/organization.usage'
 import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects.index'
 import { Route as AppRoutesRouteIdRouteImport } from './routes/_app/routes.$routeId'
@@ -194,6 +195,12 @@ const AppOrganizationMembersRoute = AppOrganizationMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => AppOrganizationRoute,
 } as any)
+const AppOrganizationNotificationsRoute =
+  AppOrganizationNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AppOrganizationRoute,
+  } as any)
 const AppOrganizationUsageRoute = AppOrganizationUsageRouteImport.update({
   id: '/usage',
   path: '/usage',
@@ -308,6 +315,7 @@ export interface FileRoutesByFullPath {
   '/metrics/$metric': typeof AppMetricsMetricRoute
   '/organization/ai': typeof AppOrganizationAiRoute
   '/organization/members': typeof AppOrganizationMembersRoute
+  '/organization/notifications': typeof AppOrganizationNotificationsRoute
   '/organization/usage': typeof AppOrganizationUsageRoute
   '/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/server/email': typeof AppServerEmailRoute
@@ -350,6 +358,7 @@ export interface FileRoutesByTo {
   '/metrics/$metric': typeof AppMetricsMetricRoute
   '/organization/ai': typeof AppOrganizationAiRoute
   '/organization/members': typeof AppOrganizationMembersRoute
+  '/organization/notifications': typeof AppOrganizationNotificationsRoute
   '/organization/usage': typeof AppOrganizationUsageRoute
   '/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/server/email': typeof AppServerEmailRoute
@@ -399,6 +408,7 @@ export interface FileRoutesById {
   '/_app/metrics/$metric': typeof AppMetricsMetricRoute
   '/_app/organization/ai': typeof AppOrganizationAiRoute
   '/_app/organization/members': typeof AppOrganizationMembersRoute
+  '/_app/organization/notifications': typeof AppOrganizationNotificationsRoute
   '/_app/organization/usage': typeof AppOrganizationUsageRoute
   '/_app/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/_app/server/email': typeof AppServerEmailRoute
@@ -447,6 +457,7 @@ export interface FileRouteTypes {
     | '/metrics/$metric'
     | '/organization/ai'
     | '/organization/members'
+    | '/organization/notifications'
     | '/organization/usage'
     | '/routes/$routeId'
     | '/server/email'
@@ -489,6 +500,7 @@ export interface FileRouteTypes {
     | '/metrics/$metric'
     | '/organization/ai'
     | '/organization/members'
+    | '/organization/notifications'
     | '/organization/usage'
     | '/routes/$routeId'
     | '/server/email'
@@ -537,6 +549,7 @@ export interface FileRouteTypes {
     | '/_app/metrics/$metric'
     | '/_app/organization/ai'
     | '/_app/organization/members'
+    | '/_app/organization/notifications'
     | '/_app/organization/usage'
     | '/_app/routes/$routeId'
     | '/_app/server/email'
@@ -769,6 +782,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrganizationMembersRouteImport
       parentRoute: typeof AppOrganizationRoute
     }
+    '/_app/organization/notifications': {
+      id: '/_app/organization/notifications'
+      path: '/notifications'
+      fullPath: '/organization/notifications'
+      preLoaderRoute: typeof AppOrganizationNotificationsRouteImport
+      parentRoute: typeof AppOrganizationRoute
+    }
     '/_app/organization/usage': {
       id: '/_app/organization/usage'
       path: '/usage'
@@ -915,6 +935,7 @@ const AppAccountRouteWithChildren = AppAccountRoute._addFileChildren(
 interface AppOrganizationRouteChildren {
   AppOrganizationAiRoute: typeof AppOrganizationAiRoute
   AppOrganizationMembersRoute: typeof AppOrganizationMembersRoute
+  AppOrganizationNotificationsRoute: typeof AppOrganizationNotificationsRoute
   AppOrganizationUsageRoute: typeof AppOrganizationUsageRoute
   AppOrganizationIndexRoute: typeof AppOrganizationIndexRoute
 }
@@ -922,6 +943,7 @@ interface AppOrganizationRouteChildren {
 const AppOrganizationRouteChildren: AppOrganizationRouteChildren = {
   AppOrganizationAiRoute: AppOrganizationAiRoute,
   AppOrganizationMembersRoute: AppOrganizationMembersRoute,
+  AppOrganizationNotificationsRoute: AppOrganizationNotificationsRoute,
   AppOrganizationUsageRoute: AppOrganizationUsageRoute,
   AppOrganizationIndexRoute: AppOrganizationIndexRoute,
 }

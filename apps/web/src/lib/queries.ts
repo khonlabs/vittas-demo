@@ -251,8 +251,6 @@ export const queries = {
       queryFn: () => api.firingAlerts(project),
       refetchInterval: ALERTS_REFRESH_MS,
     }),
-  alertChannels: (project: string) =>
-    queryOptions({ queryKey: ['alerts', project, 'channels'], queryFn: () => api.alertChannels(project) }),
   /** No condition while the form is still incomplete */
   alertPreview: (project: string, condition: AlertCondition | undefined) =>
     queryOptions({
@@ -293,6 +291,13 @@ export const queries = {
     queryOptions({ queryKey: ['storage'], queryFn: api.storage, refetchInterval: USAGE_REFRESH_MS }),
   aiSetting: (organization: string) =>
     queryOptions({ queryKey: ['ai-setting', organization], queryFn: () => api.aiSetting(organization) }),
+
+  /** Only for admins */
+  destinations: (organization: string) =>
+    queryOptions({
+      queryKey: ['destinations', organization],
+      queryFn: () => api.destinations(organization),
+    }),
 
   usage: (organization: string, month: string | undefined) =>
     queryOptions({

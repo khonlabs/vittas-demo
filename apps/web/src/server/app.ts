@@ -9,6 +9,7 @@ import { alerts } from './modules/alerts'
 import { assistants } from './modules/assistants'
 import { connection } from './modules/connection'
 import { deploys } from './modules/deploys'
+import { destinations } from './modules/destinations'
 import { emailSettings } from './modules/email-settings'
 import { errors } from './modules/errors'
 import { healthChecks } from './modules/health-checks'
@@ -48,6 +49,7 @@ export const createApp = (context: Context) =>
     .use(organizations(context))
     .use(aiSettings(context))
     .use(usage(context))
+    .use(destinations(context))
     .use(projects(context))
     .use(connection(context))
     .use(healthChecks(context))

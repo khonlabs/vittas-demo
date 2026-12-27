@@ -50,7 +50,7 @@ export function OrganizationUsagePage() {
         <Summary usage={data} total={total}>
           {isRunning(data) && <Limit usage={data} storedBytes={total.bytes} limit={limit.data} />}
         </Summary>
-        {delivery?.error && (
+        {delivery && delivery.problems.length > 0 && (
           <DeliveryNote delivery={delivery} what={`message about ${delivery.percent}% of the limit`} />
         )}
       </UsageReport>

@@ -1,14 +1,13 @@
 import { DeliveryError } from '@vitthas/alerts'
-import { type AlertNotice, BYTES_PER_GB, type UsageNotice } from '@vitthas/contracts'
-import { monthOf } from '@vitthas/core'
+import type { AlertNotice } from '@vitthas/contracts'
 import type { Context } from './context'
 import { NotDeliveredError } from './errors'
 
-/** Looks like a real message, so people know beforehand what their team will see. */
-export const sampleNotice = ({ slug, name }: { slug: string; name: string }): AlertNotice => ({
+/** Looks like a real message, so people know beforehand what their team will see. An organization may not have a project yet. */
+export const sampleNotice = (project = { slug: 'shop', name: 'Shop' }): AlertNotice => ({
   event: 'firing',
   test: true,
-  project: { slug, name },
+  project,
   rule: {
     name: 'Sample alert',
     metric: 'p95',
@@ -20,17 +19,6 @@ export const sampleNotice = ({ slug, name }: { slug: string; name: string }): Al
   incident: { start: Date.now(), end: null, peak: 512 },
   deploys: [],
   errors: [],
-})
-
-export const sampleUsageNotice = (organization: UsageNotice['organization']): UsageNotice => ({
-  event: 'usage',
-  test: true,
-  organization,
-  month: monthOf(Date.now()),
-  percent: 80,
-  usedBytes: 8.1 * BYTES_PER_GB,
-  limitBytes: 10 * BYTES_PER_GB,
-  estimatedBytes: 12.4 * BYTES_PER_GB,
 })
 
 /** Waits for the test to be delivered. If it fails, people see the same reason the worker would run into. */

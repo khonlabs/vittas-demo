@@ -4,6 +4,7 @@ import { type Database, schema } from '@vitthas/postgres'
 import { and, eq } from 'drizzle-orm'
 import { AdminOnlyError, NotFoundError, SampleStaysError } from '../errors'
 import { memberOf } from './access'
+import { moveAlerts } from './alerts'
 import { listCatalog } from './catalog'
 
 const { organization, project } = schema
@@ -34,6 +35,7 @@ type Moved = Pick<typeof project.$inferSelect, 'id' | 'organizationId' | 'sample
 
 /**
  * Gives a project to another organization. Everything that belongs to the project goes with it, because it only knows the project.
+ * Only its alert rules also know the organization.
  * Locks the row of the other organization, so it can't be deleted in the meantime.
  */
 export async function moveProject(db: Database, moved: Moved, { to, by }: { to: string; by: string }) {
@@ -51,5 +53,6 @@ export async function moveProject(db: Database, moved: Moved, { to, by }: { to: 
       .where(and(eq(project.id, moved.id), eq(project.organizationId, moved.organizationId)))
       .returning({ id: project.id })
     if (!done) throw new NotFoundError()
+    await moveAlerts(tx, moved.id, to)
   })
 }

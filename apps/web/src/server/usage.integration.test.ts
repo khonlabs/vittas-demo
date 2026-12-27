@@ -30,15 +30,8 @@ let app: App
 let owner = ''
 let team: string
 let project: { id: string; slug: string }
-
-const received: { text: string; test: boolean }[] = []
-const receiver = Bun.serve({
-  port: 0,
-  async fetch(request) {
-    received.push((await request.json()) as (typeof received)[number])
-    return new Response(null, { status: new URL(request.url).pathname === '/broken' ? 500 : 204 })
-  },
-})
+/** A destination of the organization */
+let room: string
 
 async function post(path: string, body: unknown, cookie = '') {
   const response = await app.fetch(
@@ -54,24 +47,19 @@ async function post(path: string, body: unknown, cookie = '') {
     .join('; ')
 }
 const api = (cookie = owner) => treaty(app, { headers: { cookie }, parseDate: false }).api
+const addWebhook = async (name: string) =>
+  (await api()
+    .organizations({ organization: team })
+    .destinations.post({ kind: 'webhook', name, target: 'https://example.com/hook' }))!.data!
 const usage = (cookie = owner, organization = team) => api(cookie).organizations({ organization }).usage
 const read = async (month?: string) => (await usage().get({ query: { month } })).data!
 const usageOfProject = (slug: string, month?: string, cookie = owner) =>
   api(cookie).projects({ project: slug }).usage.get({ query: { month } })
 
-const LIMIT: UsageLimit = {
+const limitOf = (patch: Partial<UsageLimit> = {}): UsageLimit => ({
   limitBytes: 10 * GB,
   percents: [80, 100],
-  channel: 'webhook',
-  target: receiver.url.href,
-}
-
-const noticeOf = (patch: Partial<typeof schema.usageNotice.$inferInsert> = {}) => ({
-  organizationId: team,
-  month: THIS_MONTH,
-  limitBytes: 10 * GB,
-  percent: 80 as const,
-  notice: {} as UsageNotice,
+  destinations: [room],
   ...patch,
 })
 
@@ -98,17 +86,14 @@ beforeAll(async () => {
     organization: 'Team',
   })
   team = (await api().organizations.get()).data![0]!.id
+  room = (await addWebhook('#ops')).id
 })
 beforeEach(async () => {
   await db.postgres.delete(schema.project)
   await usage().limit.delete()
   project = (await createTestProject(db.postgres, 'Shop')).project
-  received.length = 0
 })
-afterAll(async () => {
-  await receiver.stop(true)
-  await db.drop()
-})
+afterAll(() => db.drop())
 
 test('an organization that stored nothing has a month without data instead of an error', async () => {
   await db.postgres.delete(schema.project)
@@ -239,12 +224,11 @@ test('the current month has an estimate once there is a full day to go by', asyn
 
 test('members see the usage and the limit but only admins change it, and other organizations see nothing', async () => {
   const mali = await join('mali@example.com')
-  expect((await usage().limit.put(LIMIT)).status).toBe(204)
+  expect((await usage().limit.put(limitOf())).status).toBe(204)
   expect((await usage(mali).get({ query: {} })).data?.limitBytes).toBe(10 * GB)
   expect((await usage(mali).limit.get()).status).toBe(403)
-  expect((await usage(mali).limit.put(LIMIT)).status).toBe(403)
+  expect((await usage(mali).limit.put(limitOf())).status).toBe(403)
   expect((await usage(mali).limit.delete()).status).toBe(403)
-  expect((await usage(mali).limit.test.post(LIMIT as never)).status).toBe(403)
 
   const { data: other } = await api(mali).organizations.post({ name: 'Other' })
   expect((await usage(owner, other!.id).get({ query: {} })).status).toBe(404)
@@ -253,38 +237,60 @@ test('members see the usage and the limit but only admins change it, and other o
   expect((await usage(mali, other!.id).get({ query: {} })).data?.since).toBeNull()
 })
 
-test('a limit is read back as saved, and a limit without messages needs no address', async () => {
-  expect((await usage().limit.get()).data).toEqual({
-    limit: null,
-    delivery: null,
-    channels: { email: false },
-  })
-  await usage().limit.put(LIMIT)
-  expect((await usage().limit.get()).data?.limit).toEqual(LIMIT)
-  const quiet: UsageLimit = { limitBytes: GB, percents: [], channel: 'none', target: '' }
+test('a limit is read back as saved, and a limit without messages needs no destination', async () => {
+  expect((await usage().limit.get()).data).toEqual({ limit: null, delivery: null })
+  await usage().limit.put(limitOf())
+  expect((await usage().limit.get()).data?.limit).toEqual(limitOf())
+  const quiet: UsageLimit = { limitBytes: GB, percents: [], destinations: [] }
   await usage().limit.put(quiet)
   expect((await usage().limit.get()).data?.limit).toEqual(quiet)
-  for (const invalid of [{ percents: [] }, { target: 'nowhere' }, { limitBytes: 0 }])
-    expect((await usage().limit.put({ ...LIMIT, ...invalid } as UsageLimit)).status).toBe(422)
+  for (const invalid of [{ percents: [] }, { destinations: ['nowhere'] }, { limitBytes: 0 }])
+    expect((await usage().limit.put(limitOf(invalid))).status).toBe(422)
+  expect((await usage().limit.put(limitOf({ destinations: [crypto.randomUUID()] }))).status).toBe(409)
 })
 
+/** A message about 10 GB, on its way to the webhook. */
+async function tell(percent: 80 | 100, status: 'pending' | 'sent') {
+  const [notice] = await db.postgres
+    .insert(schema.usageNotice)
+    .values({
+      organizationId: team,
+      month: THIS_MONTH,
+      limitBytes: 10 * GB,
+      percent,
+      notice: {} as UsageNotice,
+    })
+    .returning()
+  await db.postgres.insert(schema.delivery).values({
+    usageNoticeId: notice!.id,
+    destinationId: room,
+    status,
+    ...(status === 'sent' ? { sentAt: new Date() } : { lastError: 'The destination answered HTTP 500' }),
+  })
+}
+
 test('changing the limit drops messages about the old one that still wait, but keeps what was sent', async () => {
-  await usage().limit.put(LIMIT)
-  for (const patch of [{ status: 'sent', sentAt: new Date() }, { percent: 100 }] as const)
-    await db.postgres.insert(schema.usageNotice).values(noticeOf(patch))
-  expect((await usage().limit.get()).data?.delivery).toMatchObject({ percent: 100, status: 'pending' })
-  await usage().limit.put({ ...LIMIT, target: `${receiver.url.href}new` })
+  await usage().limit.put(limitOf())
+  await tell(80, 'sent')
+  await tell(100, 'pending')
+  const { delivery } = (await usage().limit.get()).data!
+  expect(delivery).toMatchObject({ percent: 100, sentAt: null, problems: [{ to: '#ops' }] })
+  await usage().limit.put(limitOf({ percents: [100] }))
   expect(await db.postgres.$count(schema.usageNotice)).toBe(2)
-  await usage().limit.put({ ...LIMIT, limitBytes: 20 * GB })
+  await usage().limit.put(limitOf({ limitBytes: 20 * GB }))
   expect(await db.postgres.query.usageNotice.findMany()).toMatchObject([{ percent: 80 }])
   expect((await usage().limit.get()).data?.delivery).toBeNull()
 })
 
-test('the test message arrives marked as a test, and a broken address says why', async () => {
-  const target = { channel: 'webhook', target: receiver.url.href } as const
-  expect((await usage().limit.test.post(target)).status).toBe(204)
-  expect(received).toMatchObject([{ event: 'usage', test: true, organization: { name: 'Team' } }])
-  expect(received[0]!.text).toStartWith('Test: 80% of the monthly limit is used')
-  const broken = await usage().limit.test.post({ ...target, target: `${receiver.url.href}broken` })
-  expect(broken.error?.value).toMatchObject({ detail: 'The destination answered HTTP 500' })
+test('a message that still waits is dropped when its destination is taken away from the limit', async () => {
+  const { id: other } = await addWebhook('#other')
+  await usage().limit.put(limitOf())
+  await tell(80, 'pending')
+  await usage().limit.put(limitOf({ destinations: [other] }))
+  expect(await db.postgres.$count(schema.delivery)).toBe(0)
+  const organization = api().organizations({ organization: team })
+  const refused = await organization.destinations({ destination: other }).delete()
+  expect(refused.error?.value).toMatchObject({
+    detail: expect.stringContaining('The monthly limit only sends'),
+  })
 })
