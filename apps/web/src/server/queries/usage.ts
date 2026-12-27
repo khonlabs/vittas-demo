@@ -1,5 +1,7 @@
 import { type ClickHouse, rawAs, storedBytes, storedRecords, usageByDay } from '@vitthas/clickhouse'
 import {
+  type OrganizationUsage,
+  type ProjectUsage,
   type Usage,
   type UsageKind,
   UsageKindSchema,
@@ -85,22 +87,20 @@ async function partsOf({ query }: ClickHouse, slugs: Map<string, string>, month:
   }
 }
 
+type CountedProject = { id: string; slug: string }
+
 /**
- * What an organization stored in a month, which is the current one when it is not given.
+ * What these projects stored together in a month, which is the current one when it is not given.
  * Everything that was stored counts, also health checks, requests between services and sample data.
  */
-export async function usageOf(
-  { postgres, clickhouse }: Pick<Context, 'postgres' | 'clickhouse'>,
-  organizationId: string,
+async function usageOf(
+  clickhouse: ClickHouse,
+  projects: CountedProject[],
   wantedMonth: string | undefined,
-  now = Date.now(),
 ): Promise<Usage> {
+  const now = Date.now()
   const currentMonth = monthOf(now)
   const month = wantedMonth ?? currentMonth
-  const [projects, limit] = await Promise.all([
-    postgres.query.project.findMany({ where: { organizationId }, columns: { id: true, slug: true } }),
-    postgres.query.usageLimit.findFirst({ where: { organizationId }, columns: { limitBytes: true } }),
-  ])
   const slugs = new Map(projects.map(({ id, slug }) => [id, slug]))
   const [allDays, parts] = await Promise.all([
     usageByDay(clickhouse, [...slugs.keys()]),
@@ -116,8 +116,41 @@ export async function usageOf(
       ...usageOfMonth(allDays, each),
     })),
     estimatedBytes: month === currentMonth ? estimateMonth(allDays, now) : null,
-    limitBytes: limit?.limitBytes ?? null,
   }
+}
+
+type Databases = Pick<Context, 'postgres' | 'clickhouse'>
+
+const projectsIn = (db: Database, organizationId: string): Promise<CountedProject[]> =>
+  db.query.project.findMany({ where: { organizationId }, columns: { id: true, slug: true } })
+
+export async function organizationUsage(
+  { postgres, clickhouse }: Databases,
+  organizationId: string,
+  month: string | undefined,
+): Promise<OrganizationUsage> {
+  const [usage, limit] = await Promise.all([
+    projectsIn(postgres, organizationId).then((projects) => usageOf(clickhouse, projects, month)),
+    postgres.query.usageLimit.findFirst({ where: { organizationId }, columns: { limitBytes: true } }),
+  ])
+  return { ...usage, limitBytes: limit?.limitBytes ?? null }
+}
+
+export async function projectUsage(
+  { postgres, clickhouse }: Databases,
+  project: CountedProject & { organizationId: string },
+  month: string | undefined,
+): Promise<ProjectUsage> {
+  const [usage, otherDays] = await Promise.all([
+    usageOf(clickhouse, [project], month),
+    projectsIn(postgres, project.organizationId).then((projects) =>
+      usageByDay(
+        clickhouse,
+        projects.map(({ id }) => id).filter((id) => id !== project.id),
+      ),
+    ),
+  ])
+  return { ...usage, otherProjectsBytes: usageOfMonth(otherDays, usage.month).bytes }
 }
 
 export async function readUsageLimit(db: Database, organizationId: string): Promise<UsageLimitState> {

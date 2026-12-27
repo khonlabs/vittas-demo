@@ -21,8 +21,8 @@ const pageRoute = getRouteApi('/_app/logs')
 
 const PARTS: Part<LogVolume['buckets'][number]>[] = [
   { label: 'Errors', color: 'var(--critical)', of: ({ errors }) => errors },
-  { label: 'Warnings', color: 'var(--foreground)', of: ({ warnings }) => warnings },
-  { label: 'The rest', color: 'var(--bar)', of: ({ count, errors, warnings }) => count - errors - warnings },
+  { label: 'Warnings', color: 'var(--warn)', of: ({ warnings }) => warnings },
+  { label: 'The rest', color: 'var(--ok)', of: ({ count, errors, warnings }) => count - errors - warnings },
 ]
 
 /** Each level also shows everything more serious. */

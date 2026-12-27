@@ -38,12 +38,15 @@ type ChangeProps = {
   now: number
   /** In the period before, equally long. Missing when nobody knows, and then there is nothing to say. */
   before?: number
-  upIsBad?: boolean
+  /** What a rise means, when it is bad. Going down is then an improvement. */
+  upIs?: 'critical' | 'warn'
   format: (n: number) => string
 }
 
+const RISE = { critical: 'text-critical-ink', warn: 'text-warn-ink' }
+
 /** How a number compares with the period before. */
-export function Change({ now, before, upIsBad, format }: ChangeProps) {
+export function Change({ now, before, upIs, format }: ChangeProps) {
   if (before === undefined) return null
   // A rise from zero has no ratio, but it always counts as an increase
   const delta = before ? (now - before) / before : now > 0 ? 1 : 0
@@ -52,7 +55,7 @@ export function Change({ now, before, upIsBad, format }: ChangeProps) {
   const Icon = up ? ArrowUpIcon : ArrowDownIcon
   return (
     <>
-      <span className={cn('font-medium', upIsBad && up && 'text-critical-ink')}>
+      <span className={cn('font-medium', upIs && (up ? RISE[upIs] : 'text-good-ink'))}>
         <Icon className="mr-0.5 inline size-3 align-[-1px]" />
         {up ? 'Up' : 'Down'}
       </span>{' '}

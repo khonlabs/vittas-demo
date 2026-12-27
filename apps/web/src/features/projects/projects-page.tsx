@@ -6,7 +6,7 @@ import { ToneBadge } from '~/components/badges'
 import { SparkLine } from '~/components/charts/spark'
 import { PageHeader } from '~/components/page'
 import { ProjectMark } from '~/components/project-mark'
-import { describeChange } from '~/components/route-change'
+import { describeChange, VERDICT } from '~/components/route-change'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Button, buttonVariants } from '~/components/ui/button'
 import { InviteIcon, PlusIcon, ProjectIcon } from '~/icons'
@@ -125,7 +125,13 @@ function ProjectCard({ project, summary, range }: ProjectCardProps) {
             {project.sample ? 'Sample data' : project.slug}
           </p>
         </div>
-        <SparkLine values={trend} width={112} height={36} label={`p95 trend for ${project.name}`} />
+        <SparkLine
+          values={trend}
+          color="var(--time)"
+          width={112}
+          height={36}
+          label={`p95 trend for ${project.name}`}
+        />
       </div>
       <Services services={project.services} />
       <div className="flex flex-1 flex-col gap-4 p-4">
@@ -171,7 +177,7 @@ function Status({ insights: [worst, ...rest], openErrors }: Pick<ProjectSummary,
     <ul className="mt-auto flex flex-wrap gap-2">
       {worst && (
         <li className="max-w-full">
-          <ToneBadge tone="critical" className="max-w-full">
+          <ToneBadge tone={VERDICT[worst.route.verdict].tone} className="max-w-full">
             <span className="truncate">
               {worst.route.method} {worst.route.path} {describeChange(worst.route)}
               {rest.length > 0 && `, ${rest.length} more`}
@@ -180,7 +186,7 @@ function Status({ insights: [worst, ...rest], openErrors }: Pick<ProjectSummary,
         </li>
       )}
       <li>
-        <ToneBadge tone={openErrors ? 'warn' : 'good'}>
+        <ToneBadge tone={openErrors ? 'critical' : 'good'}>
           {openErrors ? count(openErrors, 'open error') : 'No open errors'}
         </ToneBadge>
       </li>

@@ -30,8 +30,6 @@ export type NavItem = {
   to: NavTarget
   label: string
   Icon: Icon
-  /** Only for people who manage the organization, because there is nothing on the page for others. */
-  only?: 'admin'
   /** Not marked for the pages below it, because they have an item of their own. */
   exact?: boolean
   /** Also in the bar at the bottom of small screens, which has room for four. */
@@ -57,7 +55,7 @@ export const PROJECT_NAV: NavItem[] = [
   { to: '/deploys', label: 'Deploys', Icon: DeployIcon },
   { to: '/uptime', label: 'Uptime', Icon: UptimeIcon },
   { to: '/alerts', label: 'Alerts', Icon: AlertsIcon },
-  { to: '/settings', label: 'Settings', Icon: SettingsIcon, only: 'admin' },
+  { to: '/settings', label: 'Settings', Icon: SettingsIcon },
 ]
 
 /** For pages about the whole organization, and all there is while it has no projects. */

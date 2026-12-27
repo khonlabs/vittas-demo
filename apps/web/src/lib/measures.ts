@@ -11,10 +11,10 @@ type MeasureLook = {
 
 /** What is known about requests over time, in the order in which every page shows it. */
 export const MEASURES: Record<BreakdownMeasure, MeasureLook> = {
-  count: { label: 'Requests', format: int, color: 'var(--bar)' },
+  count: { label: 'Requests', format: int, color: 'var(--ok)' },
   errorRate: { label: 'Failure rate', format: percent, color: 'var(--critical)' },
-  p95: { label: 'Response time', format: ms, color: 'var(--foreground)' },
-  sentBytes: { label: 'Data transfer', format: bytes, color: 'var(--line-4)' },
+  p95: { label: 'Response time', format: ms, color: 'var(--time)' },
+  sentBytes: { label: 'Data transfer', format: bytes, color: 'var(--transfer)' },
 }
 
 export const MEASURE_ORDER = Object.keys(MEASURES) as BreakdownMeasure[]
