@@ -121,7 +121,7 @@ function Process({ trace, service, instance, readings }: ProcessProps) {
               </dt>
               <dd className="mt-1 tabular-nums">
                 <span className="block text-sm font-medium">{metricFormat(reading)(reading.value)}</span>
-                <span className={high ? 'font-medium' : 'text-muted-foreground'}>{text}</span>
+                <span className={high ? 'font-medium text-warn-ink' : 'text-muted-foreground'}>{text}</span>
               </dd>
             </div>
           )

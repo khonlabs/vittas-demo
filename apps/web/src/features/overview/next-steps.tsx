@@ -53,7 +53,7 @@ export function NextSteps() {
         )}
         {alone && (
           <StepLink
-            to="/settings/members"
+            to="/organization/members"
             icon={InviteIcon}
             title="Invite your team"
             note="Add an email, then copy the link and send it in chat."

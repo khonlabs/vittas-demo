@@ -5,7 +5,7 @@ import { queries } from '~/lib/queries'
 import { loadOrganizationId, scopeOf } from '~/lib/scope'
 
 export const Route = createFileRoute('/_app/projects/')({
-  staticData: { scope: { range: true }, worksWithoutData: true, wholeOrganization: true },
+  staticData: { scope: { range: true }, area: 'organization' },
   loaderDeps: ({ search }) => ({
     project: search.project,
     organization: search.organization,

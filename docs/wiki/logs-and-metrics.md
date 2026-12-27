@@ -104,7 +104,7 @@ A point of a metric is a total over many requests, so it has no trace ID of its 
 - For each series, the SDK for JavaScript keeps the 4 highest measurements since it last sent metrics, because people look for the request behind a high value. OpenTelemetry for JavaScript has no exemplars, so `packages/sdk/src/exemplars.ts` adds them. In Go and Java they come from OpenTelemetry itself, which decides which ones it keeps
 - A step that measured something is always sent, however short it was, as for a log
 - A gauge has none. It is read on a timer, and the request that changed it last didn't cause it. The process is what connects it to a request: `service.instance.id` has to be the same on traces, logs and metrics. Without it, a trace doesn't show how its process did
-- The value of a process next to a trace is the highest one while the request ran. Most requests are over before the next reading, and then it is that next one. "Usually" is the median of the service in the 24 hours before, and twice as much stands out
+- The value of a process next to a trace is the highest one while the request ran. Most requests are over before the next reading, and then it is that next one. "Usually" is the median of the service in the 24 hours before, and twice as much stands out in yellow
 - A whole trace ID in the search of the Logs page finds the logs of that request
 
 ## What the receiver does

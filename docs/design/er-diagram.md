@@ -260,7 +260,7 @@ Rules the diagram cannot show
 - `notification_delivery.notice` has the facts of the moment. Every retry sends the same message, even after the rule or the project was renamed.
 - `usage_notice` is unique on `(organization_id, month, limit_bytes, percent)`, so each share of a limit is told once a month, and a changed limit starts over.
 - `setting` is unique on `(organization_id, key)`, where two `NULL`s count as equal. `organization_id` is `NULL` for a setting of the whole instance, such as email, and set for a setting of one organization, such as its AI key. Every value is encrypted before it is saved.
-- Deleting an organization deletes its projects, settings and monthly limit. Deleting a project deletes everything under it. A background job deletes the telemetry in ClickHouse. Deleting a user sets `created_by` and `resolved_by` to `NULL`.
+- Deleting an organization deletes its settings and monthly limit. The API refuses it while the organization has projects, although the foreign key would delete them too. Deleting a project deletes everything under it. A background job deletes the telemetry in ClickHouse. Deleting a user sets `created_by` and `resolved_by` to `NULL`.
 
 ### AI assistants
 

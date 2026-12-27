@@ -10,11 +10,11 @@ The goal is to get from `docker compose up -d` to the first trace of your own ap
 4. Call your app's API once. The page changes on its own when the trace arrives, with a button to open it. If it takes long, the page says what to check from what the system knows, such as a key that has never been used
 5. The overview suggests next steps that are not done yet, such as inviting the team and setting up alerts, which starts from [templates](alerts.md#templates). They can be hidden
 
-The steps stay at **Settings > Connect** for the next app.
+The steps stay at **Settings > Connect** of the project for the next app. A project whose keys were all revoked leads from there to **Settings > API keys** first, and a key that was just created is filled in when they come back.
 
 ## People who are invited
 
-1. An owner or admin of the organization adds an email at **Settings > Members** and picks a role, and only then does the button to copy the link appear. They send the link in chat. Email doesn't have to be set up
+1. An owner or admin of the organization adds an email at **Organization settings > Members** and picks a role, and only then does the button to copy the link appear. They send the link in chat. Email doesn't have to be set up
 2. The friend opens the link, picks a name and password, and lands on the organization's overview. An email that already has an account signs in and presses join
 3. Someone invited as a member can only look. In a project without data they see that an owner or admin has to connect an app, not the steps to do it
 

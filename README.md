@@ -2,7 +2,7 @@
 
 Find out why your backend broke. Vitthas receives traces, logs and metrics over OpenTelemetry and shows which step of your framework took the time, which errors keep coming back, and which deploy made things worse. You host it yourself, so your data stays on your machine.
 
-![The overview says that POST /orders fails 16% of requests and GET /orders is 5.4 times slower since the last deploy. Below it are the number of requests, how many failed, how long they took and how much data was sent, then the issues that need attention](docs/images/overview.png)
+![The overview says that POST /orders fails 18% of requests and GET /orders is 5.9 times slower since the last deploy. Below it are the number of requests, how many failed, how long they took and how much data was sent, then the issues that need attention](docs/images/overview.png)
 
 - **Every step has a name from your code**: middleware, guards, pipes, handlers, services, queries and calls to other services
 - **Logs are next to the request that wrote them**, and searchable on their own. Metrics show memory, processor use, database connections and any number that your app counts, and lead to the requests behind them
@@ -63,7 +63,7 @@ If your app runs in Docker on the same machine, `localhost` means its own contai
 
 ## Connect an AI assistant
 
-Open **Settings > AI assistants**, copy the address into Claude, ChatGPT, Grok, Gemini, Claude Code, Codex or any other app that supports MCP, then sign in, choose which of your organizations it can read, and allow it. You can change that or disconnect it at any time.
+Open **My account > AI assistants**, copy the address into Claude, ChatGPT, Grok, Gemini, Claude Code, Codex or any other app that supports MCP, then sign in, choose which of your organizations it can read, and allow it. You can change that or disconnect it at any time.
 
 Assistants on the web need [your own domain with HTTPS](#use-your-own-domain-with-https). Assistants on the machine that runs Vitthas, such as Claude Code, work right away.
 

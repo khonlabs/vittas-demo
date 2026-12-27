@@ -1,16 +1,14 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { CreatedApiKey } from '@vitthas/contracts'
-import { useState } from 'react'
-import { PageHeader, Section } from '~/components/page'
-import { EmptyState } from '~/components/states'
+import { PageHeader, Section, TextLink } from '~/components/page'
 import { buttonVariants } from '~/components/ui/button'
-import { ConnectIcon } from '~/icons'
+import { KeyIcon } from '~/icons'
 import { queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
-import { ApiKeys } from './api-keys'
 import { ConnectGuide } from './connect-guide'
+import { useCreatedKey } from './created-key'
 import { Mapping } from './mapping'
+import { OwnProjectFirst } from './own-project-first'
 import { Sampling } from './sampling'
 
 export function ConnectPage() {
@@ -21,9 +19,9 @@ export function ConnectPage() {
         title="Connect"
         note="Any app that uses OpenTelemetry can connect and send its traces, logs and metrics. All it needs is the address and an API key."
       />
-      {/* The new key and the values being tried out belong to one project */}
+      {/* The values being tried out belong to one project */}
       <div key={slug} className="space-y-section">
-        {sample ? <OwnProjectFirst organizationId={organizationId} /> : <Connection project={slug} />}
+        {sample ? <OwnProjectFirst organizationId={organizationId} /> : <ConnectApp project={slug} />}
         <Sampling project={slug} />
         <Mapping />
       </div>
@@ -31,36 +29,47 @@ export function ConnectPage() {
   )
 }
 
-function Connection({ project }: { project: string }) {
-  const { data } = useSuspenseQuery(queries.connection(project))
-  const [created, setCreated] = useState<CreatedApiKey>()
+function ConnectApp({ project }: { project: string }) {
+  const { endpoint, apiKeys } = useSuspenseQuery(queries.connection(project)).data
+  const [created] = useCreatedKey()
+  const hasKey = apiKeys.length > 0
   return (
-    <div className="grid items-start gap-x-12 gap-y-section xl:grid-cols-2">
-      <ApiKeys project={project} keys={data.apiKeys} created={created} onCreated={setCreated} />
+    <>
+      {!hasKey && <KeyFirst />}
       <Section title="Connect an app">
-        <ConnectGuide endpoint={data.endpoint} apiKey={created?.secret} />
+        <div className="max-w-3xl">
+          <ConnectGuide
+            endpoint={endpoint}
+            apiKey={created?.secret}
+            keyHelp={
+              hasKey &&
+              !created && (
+                <p className="mt-2 text-xs">
+                  Put in the key of this app. If you no longer have it,{' '}
+                  <TextLink to="/settings/api-keys">create another API key</TextLink>.
+                </p>
+              )
+            }
+          />
+        </div>
       </Section>
-    </div>
+    </>
   )
 }
 
-/** Real traces mixed into the sample data can't be separated again. */
-const OwnProjectFirst = ({ organizationId }: { organizationId: string }) => (
-  <div className="border border-dashed">
-    <EmptyState
-      picture={ConnectIcon}
-      title="Connect your app to its own project"
-      action={
-        <Link
-          to="/projects/new"
-          search={{ organization: organizationId }}
-          className={buttonVariants({ size: 'lg', className: 'px-4' })}
-        >
-          Create project
-        </Link>
-      }
-    >
-      This project only has sample data. Keeping them apart means it never mixes with your real traces.
-    </EmptyState>
+/** Without a key the receiver refuses everything, so the steps below can't work yet. */
+const KeyFirst = () => (
+  <div className="flex flex-wrap items-center gap-x-5 gap-y-4 border border-dashed p-5">
+    <KeyIcon className="size-6 shrink-0 text-foreground" />
+    <div className="min-w-0 flex-1 basis-64">
+      <h2 className="font-semibold">Create an API key first</h2>
+      <p className="mt-1 text-pretty text-muted-foreground">
+        This project has none, so it can't receive data. Once you create one, the steps below have it filled
+        in.
+      </p>
+    </div>
+    <Link to="/settings/api-keys" className={buttonVariants({ size: 'lg', className: 'px-4' })}>
+      Create an API key
+    </Link>
   </div>
 )

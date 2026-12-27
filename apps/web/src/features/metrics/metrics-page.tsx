@@ -43,6 +43,7 @@ const COLUMNS = column.columns([
     cell: ({ row: { original: metric } }) => (
       <SparkLine
         values={metric.trend}
+        color="var(--line-1)"
         width={160}
         label={`${metricTitle(metric.name)} of ${metric.service} over time`}
       />

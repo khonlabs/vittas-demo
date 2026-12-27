@@ -46,6 +46,17 @@ export class LastOwnerError extends HTTPError.id('last-owner', 409) {
   readonly detail = 'An organization needs at least one owner. Make someone else an owner first.'
 }
 
+export class OrganizationHasProjectsError extends HTTPError.id('organization-has-projects', 409) {
+  readonly detail =
+    'This organization still has projects. Move or delete all of them first, then delete the organization.'
+}
+
+/** An organization has one set of sample data at most, and creating a new one takes seconds */
+export class SampleStaysError extends HTTPError.id('sample-stays', 409) {
+  readonly detail =
+    'Sample data stays in its organization. Delete it here, and create it again in the other organization.'
+}
+
 export class WrongAccountError extends HTTPError.id('wrong-account', 403) {
   readonly detail = 'This link invites another email. Sign in with the invited email first.'
 }
@@ -65,7 +76,7 @@ export class AssistantRequestExpiredError extends HTTPError.id('assistant-reques
 
 export class AiNotConnectedError extends HTTPError.id('ai-not-connected', 409) {
   readonly detail =
-    'AI is not connected yet. An owner or admin of this organization can connect it in Settings.'
+    'AI is not connected yet. An owner or admin of this organization can connect it in its settings.'
 }
 
 /** A real connection test failed, so the message depends on the cause */

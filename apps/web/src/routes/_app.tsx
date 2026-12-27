@@ -2,9 +2,9 @@ import { createFileRoute, Outlet, redirect, retainSearchParams, useMatches } fro
 import { AppHeader } from '~/components/shell/app-header'
 import { BottomBar } from '~/components/shell/bottom-bar'
 import { CommandMenu } from '~/components/shell/command-menu'
-import { useShownProject } from '~/components/shell/use-nav'
 import { FirstTracePage } from '~/features/onboarding/first-trace-page'
 import { SampleTag } from '~/features/onboarding/sample-tag'
+import { useShownProject } from '~/lib/area'
 import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'
 import { ScopeSearchSchema } from '~/lib/search'
@@ -12,15 +12,15 @@ import { requireUser } from '~/lib/session'
 
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
-    /** Pages that open even before the project has received a trace. */
+    /** Pages of a project that open even before it has received a trace. */
     worksWithoutData?: boolean
   }
 }
 
-/** Organization pages open even without a project, so people can be invited first. */
-const OPENS_WITHOUT_PROJECT = /^\/(projects|settings(?!\/(project|connect)))(\/|$)/
+/** Every area but the one of a project opens without one, so people can be invited first. */
+const OPENS_WITHOUT_PROJECT = /^\/(projects|organization|account|server)(\/|$)/
 
-/** Every page that needs a sign-in, whether it shows one project's data or manages its organization. */
+/** Every page that needs a sign-in, whether it shows one project's data or manages something. */
 export const Route = createFileRoute('/_app')({
   validateSearch: ScopeSearchSchema,
   // Filters follow along to every page without links having to pass them
