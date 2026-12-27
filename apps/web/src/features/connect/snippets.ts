@@ -65,6 +65,33 @@ import { Hono } from 'hono'
 
 const app = vitthas(new Hono())`,
   },
+  express: {
+    title: 'Wrap your app where you create it',
+    note: 'For Express 4.17 and later. To see the time spent in each service, also call traceService(OrderService).',
+    file: 'src/index.ts',
+    code: `import { vitthas } from '@vitthas/express'
+import express from 'express'
+
+const app = vitthas(express())`,
+  },
+  fastify: {
+    title: 'Wrap your app before your first hook, plugin or route',
+    note: 'For Fastify 5. To see the time spent in each service, also call traceService(OrderService).',
+    file: 'src/index.ts',
+    code: `import { vitthas } from '@vitthas/fastify'
+import fastify from 'fastify'
+
+const app = vitthas(fastify())`,
+  },
+  koa: {
+    title: 'Wrap your app where you create it',
+    note: 'For Koa 2.13 and later. To see the time spent in each service, also call traceService(OrderService).',
+    file: 'src/index.ts',
+    code: `import { vitthas } from '@vitthas/koa'
+import Koa from 'koa'
+
+const app = vitthas(new Koa())`,
+  },
 }
 
 /** The receiver hands out the SDK itself, so no account or registry is needed. */

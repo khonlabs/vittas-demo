@@ -1,8 +1,9 @@
 import {
   type AnyFunction,
   chain,
-  describeEntry,
+  describeOperation,
   failEntry,
+  isResolveInfo,
   NOTABLE_MS,
   safely,
   startJob,
@@ -13,29 +14,7 @@ import {
 import { METADATA } from './metadata'
 import { endWithResult } from './observable'
 
-/** The part of `GraphQLResolveInfo` that says which operation a resolver works for */
-type ResolveInfo = {
-  fieldName: string
-  path: { prev?: unknown }
-  operation: { operation: string; name?: { value: string } }
-}
-
-const isResolveInfo = (value: unknown): value is ResolveInfo =>
-  typeof value === 'object' &&
-  value !== null &&
-  'fieldName' in value &&
-  'operation' in value &&
-  'path' in value
-
 const ROOTS = ['Query', 'Mutation', 'Subscription']
-
-/** Every operation has the same URL, so the request is known by its operation. One without a name is known by the field it asks for. */
-function describeOperation({ fieldName, path, operation }: ResolveInfo) {
-  if (path.prev) return
-  const type = operation.operation
-  const name = operation.name?.value ?? fieldName
-  describeEntry(`${type} ${name}`, { 'graphql.operation.type': type, 'graphql.operation.name': name })
-}
 
 type Resolver = {
   run: AnyFunction

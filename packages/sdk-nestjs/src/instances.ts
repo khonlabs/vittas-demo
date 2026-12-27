@@ -7,6 +7,7 @@ import { Injector } from '@nestjs/core/injector/injector.js'
 import type { InstanceWrapper } from '@nestjs/core/injector/instance-wrapper.js'
 import {
   type AnyFunction,
+  linkQueue,
   NOTABLE_MS,
   replaceMethods,
   safely,
@@ -18,7 +19,6 @@ import { FW, NATIVE } from '@vitthas/semantics'
 import { isArrowMiddleware, traceArrowMiddleware } from './middleware'
 import { classNameOf, nameOf, nameOfValue, tokenName } from './names'
 import { endWithResult } from './observable'
-import { linkQueue } from './queues'
 import { isClass, isNative, isPassedAround, isWrittenIn } from './source'
 
 const { nestjs: native } = NATIVE

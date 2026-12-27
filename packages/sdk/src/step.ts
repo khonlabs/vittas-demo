@@ -127,6 +127,13 @@ export class Step {
     else if (error !== undefined || this.#endedAt - this.#startedAt >= this.#notableMs) this.keep()
   }
 
+  /** Who answered the request is worth knowing, however fast it was */
+  endWithAnswer() {
+    if (this.#endedAt !== undefined) return
+    this.keep()
+    this.end()
+  }
+
   /** The step may already have ended when work it left behind starts, so close it with the real end time */
   keep() {
     if (!this.#notableMs) return
@@ -135,6 +142,9 @@ export class Step {
     if (this.#endedAt !== undefined) this.span.end(this.#endedAt)
   }
 }
+
+/** Ends a step that failed, once it is known what the caller got for it */
+export type EndFailed = (answeredWith?: number) => void
 
 /** Without a trace this is not inside a request, so the caller runs unmeasured */
 export function startStep(options: StepOptions): Step | undefined {

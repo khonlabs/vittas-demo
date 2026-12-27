@@ -1,5 +1,8 @@
 import { type Attributes, type Context, context, SpanKind, trace } from '@opentelemetry/api'
-import { receiveContext, sendContext, startStep } from '@vitthas/sdk'
+import { receiveContext, sendContext } from './propagation'
+import { whenStarted } from './runtime'
+import { safely } from './safely'
+import { startStep } from './step'
 
 /** The parts of a BullMQ job that say what it is, without its data */
 type Job = {
@@ -29,7 +32,7 @@ function senderOf({ opts, repeatJobKey }: Job, waitedMs: number) {
 }
 
 /** A queue is one route, and the job it carries continues the trace of the request that added it */
-export function describeQueueJob(job: Job | undefined, attributes: Attributes) {
+export function describeQueueJob(job: Job | undefined, attributes: Attributes = {}) {
   const { name, queueName, attemptsMade = 0, timestamp = Date.now(), delay = 0 } = job ?? {}
   const waitedMs = Math.max(0, Date.now() - timestamp)
   return {
@@ -44,6 +47,13 @@ export function describeQueueJob(job: Job | undefined, attributes: Attributes) {
     },
   }
 }
+
+/** What the worker of BullMQ calls its function with */
+export const isQueueJob = (value: unknown): value is Job =>
+  typeof value === 'object' &&
+  value !== null &&
+  typeof (value as Job).queueName === 'string' &&
+  typeof (value as Job).attemptsMade === 'number'
 
 /** The span that BullMQ expects, for everything it does that is not adding a job */
 const IGNORED = {
@@ -94,10 +104,22 @@ const isQueue = (value: unknown): value is Queue =>
   typeof (value as Queue).add === 'function' &&
   typeof (value as Queue).addBulk === 'function'
 
-/** Lets a queue or flow producer of BullMQ pass the current trace to the jobs it adds. An app that set this up itself keeps its own. */
+/** Lets a queue or flow producer pass the current trace to the jobs it adds. An app that set this up itself keeps its own. */
 export function linkQueue(value: unknown) {
   if (!isQueue(value)) return
   // A queue reads it from its options, and a flow producer from itself
   if (value.opts) value.opts.telemetry ??= telemetry
   value.telemetry ??= telemetry
+}
+
+/**
+ * Lets the jobs of a BullMQ queue continue the trace of the request that added them.
+ *
+ * ```ts
+ * export const receipts = traceQueue(new Queue('receipts'))
+ * ```
+ */
+export function traceQueue<T extends object>(queue: T): T {
+  whenStarted(() => safely(() => linkQueue(queue)))
+  return queue
 }

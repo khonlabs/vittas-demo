@@ -1,4 +1,4 @@
-import { layerOf, type RequestLayer } from '@vitthas/sdk'
+import { layerOf, nameOf, type RequestLayer } from '@vitthas/sdk'
 import { NATIVE } from '@vitthas/semantics'
 import type { Handler } from './hono'
 
@@ -20,7 +20,7 @@ export type Description = {
 const BUILT_IN: Record<string, RequestLayer> = { bodyLimit: 'pipe', ipRestriction: 'guard', jwk: 'guard' }
 
 /** Hono 4 gives the name `handler` to every app that is added with `app.mount()` */
-const MEANINGLESS = ['anonymous', 'handler']
+const MEANINGLESS = ['handler']
 
 /** An app with its own `onError` wraps its handlers when it becomes a part of another app, and keeps the original here */
 const COMPOSED = '__COMPOSED_HANDLER'
@@ -28,12 +28,6 @@ const COMPOSED = '__COMPOSED_HANDLER'
 function originalOf(handler: Handler): Handler {
   const { [COMPOSED]: inner } = handler as { [COMPOSED]?: Handler }
   return typeof inner === 'function' ? originalOf(inner) : handler
-}
-
-function nameOf({ name }: Handler) {
-  if (typeof name !== 'string') return ''
-  const own = name.replace(/^bound /, '')
-  return MEANINGLESS.includes(own) ? '' : own
 }
 
 /** The name of a validator until it is known what it checks */
@@ -45,7 +39,7 @@ const isValidator = (handler: Handler) =>
 
 function read(handler: Handler): Description {
   const original = originalOf(handler)
-  const own = nameOf(original)
+  const own = nameOf(original, MEANINGLESS)
   const isMiddleware = original.length > 1
   const common = { isMiddleware, answersErrors: original !== handler }
   if (isMiddleware && (!own || own === VALIDATOR) && isValidator(original))

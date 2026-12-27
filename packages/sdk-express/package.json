@@ -1,0 +1,41 @@
+{
+  "name": "@vitthas/express",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "express": "^4.17.0 || ^5.0.0"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "catalog:opentelemetry",
+    "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
+    "@opentelemetry/core": "catalog:opentelemetry",
+    "@opentelemetry/exporter-logs-otlp-http": "catalog:opentelemetry",
+    "@opentelemetry/exporter-metrics-otlp-http": "catalog:opentelemetry",
+    "@opentelemetry/exporter-trace-otlp-http": "catalog:opentelemetry",
+    "@opentelemetry/instrumentation": "catalog:opentelemetry",
+    "@opentelemetry/instrumentation-http": "catalog:opentelemetry",
+    "@opentelemetry/instrumentation-pg": "catalog:opentelemetry",
+    "@opentelemetry/instrumentation-undici": "catalog:opentelemetry",
+    "@opentelemetry/otlp-exporter-base": "catalog:opentelemetry",
+    "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
+    "@opentelemetry/resources": "catalog:opentelemetry",
+    "@opentelemetry/sdk-logs": "catalog:opentelemetry",
+    "@opentelemetry/sdk-metrics": "catalog:opentelemetry",
+    "@opentelemetry/sdk-trace": "catalog:opentelemetry"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@types/express": "^5.0.6",
+    "@vitthas/sdk": "workspace:*",
+    "@vitthas/semantics": "workspace:*",
+    "@vitthas/testing": "workspace:*",
+    "express": "^5.3.0",
+    "express-4": "npm:express@^4.22.3",
+    "zod": "catalog:"
+  }
+}

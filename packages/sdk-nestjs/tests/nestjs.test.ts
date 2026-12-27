@@ -1,6 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { launchTracedApp, runTracedApp, sizesOf, type TracedApp } from '@vitthas/testing/traced-app'
-import { always } from './by-chance'
+import { always, launchTracedApp, runTracedApp, sizesOf, type TracedApp } from '@vitthas/testing/traced-app'
 
 const CONSUMED = ['  middleware LocaleMiddleware', '  middleware requestId']
 const member: RequestInit = {

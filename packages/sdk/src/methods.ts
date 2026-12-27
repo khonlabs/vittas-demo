@@ -1,3 +1,5 @@
+import { describeQueueJob, isQueueJob } from './queues'
+import { safely } from './safely'
 import { NOTABLE_MS, startJob, startStep, traceCall } from './step'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- wraps user functions without knowing their types
@@ -92,12 +94,19 @@ export function traceService(service: object, name = (service as Class).name) {
   return service
 }
 
+/** A job of BullMQ says which request it came from, and how long it had to wait */
+const describeMessage = (message: unknown) =>
+  isQueueJob(message) ? safely(() => describeQueueJob(message)) : undefined
+
 /**
- * One background job, such as a queue message or a cron run. Every run is its own trace.
+ * One background job, such as a queue message or a cron run. Every run is its own trace,
+ * except a job of BullMQ that comes soon after the request that added it with `traceQueue`.
  *
  * ```ts
  * new Worker('receipts', traceJob('receipts', async (job) => { ... }))
  * ```
  */
 export const traceJob = <F extends AnyFunction>(name: string, run: F): F =>
-  wrapFunction(run, (call) => traceCall(startJob({ name, native: 'job' }), call))
+  wrapFunction(run, (call, [message]) =>
+    traceCall(startJob({ name, native: 'job', ...describeMessage(message) }), call),
+  )

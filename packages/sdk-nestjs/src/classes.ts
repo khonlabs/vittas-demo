@@ -5,6 +5,7 @@ import type { InstanceWrapper } from '@nestjs/core/injector/instance-wrapper.js'
 import type { Module } from '@nestjs/core/injector/module.js'
 import {
   type AnyFunction,
+  describeQueueJob,
   NOTABLE_MS,
   replaceMethods,
   safely,
@@ -19,7 +20,6 @@ import { backgroundKind, METADATA } from './metadata'
 import { wrapMethod } from './methods'
 import { classNameOf } from './names'
 import { endWithResult } from './observable'
-import { describeQueueJob } from './queues'
 
 const { nestjs: native } = NATIVE
 

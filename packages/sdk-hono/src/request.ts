@@ -1,10 +1,12 @@
 import { type Context as TraceContext, context, createContextKey } from '@opentelemetry/api'
 import {
+  type EndFailed,
   NOTABLE_MS,
   RequestSpan,
   safely,
   startStep,
   type StepOptions,
+  SurroundingStep,
   type Timed,
   traceCall,
 } from '@vitthas/sdk'
@@ -13,7 +15,6 @@ import { describe, VALIDATOR } from './describe'
 import type { Context, Handler, Match, Next, Result, Route } from './hono'
 import { traceInput } from './input'
 import { statusOf } from './status'
-import { type EndFailed, HandlerStep } from './step'
 import { isWhole, noteWhole } from './whole'
 
 const REQUEST = createContextKey('vitthas.hono.request')
@@ -33,7 +34,7 @@ export class RequestTrace implements Timed {
   /** Position of the function that has not called the next one */
   #answeredBy: number | undefined
   #hono: Context | undefined
-  #step: HandlerStep | undefined
+  #step: SurroundingStep | undefined
   #failures: EndFailed[] = []
   #done = false
 
@@ -130,7 +131,7 @@ export class RequestTrace implements Timed {
       const step = startStep(options)
       if (!step) return handler(hono, next)
       const { answersErrors } = describe(handler)
-      const own = new HandlerStep(options, step, {
+      const own = new SurroundingStep(options, step, {
         onFail: (end) => this.#fail(end),
         answeredError: () => (answersErrors ? hono.error : undefined),
       })

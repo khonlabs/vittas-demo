@@ -1,12 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import {
+  always,
   type CollectedSpan,
   freePort,
   launchTracedApp,
   outline,
   type TracedApp,
 } from '@vitthas/testing/traced-app'
-import { always } from './by-chance'
 
 const failures = (spans: CollectedSpan[]) =>
   spans.filter((span) => span.failed).map((span) => `${span.layer} ${span.name}`)

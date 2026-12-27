@@ -1,5 +1,6 @@
-import { context, trace } from '@opentelemetry/api'
+import { context, propagation, trace } from '@opentelemetry/api'
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
+import { W3CTraceContextPropagator } from '@opentelemetry/core'
 import { InMemorySpanExporter, SimpleSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
 import { CleaningProcessor } from '../src/processor'
 import { type RequestLayer, setRuntime } from '../src/runtime'
@@ -12,6 +13,7 @@ export function recordSpans(layers: Record<string, RequestLayer> = {}) {
   })
   trace.setGlobalTracerProvider(provider)
   context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable())
+  propagation.setGlobalPropagator(new W3CTraceContextPropagator())
   setRuntime({
     framework: 'test',
     ownsProvider: true,
@@ -33,6 +35,7 @@ export function recordSpans(layers: Record<string, RequestLayer> = {}) {
     stop() {
       trace.disable()
       context.disable()
+      propagation.disable()
       setRuntime(undefined)
     },
   }

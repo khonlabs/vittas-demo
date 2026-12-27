@@ -1,6 +1,7 @@
 export { now } from './clock'
 export { recordFailure } from './failure'
-export { layerOf } from './layer-of'
+export { describeOperation, isResolveInfo, type Schema, traceGraphQL } from './graphql'
+export { layerOf, nameOf } from './layer-of'
 export { readValues } from './loggers'
 export { captureLine } from './logs'
 export {
@@ -15,9 +16,10 @@ export {
 export { counter, gauge, histogram } from './metrics'
 export type { VitthasOptions } from './options'
 export { type Carrier, receiveContext, sendContext } from './propagation'
+export { describeQueueJob, linkQueue, traceQueue } from './queues'
 export { quietly } from './quiet'
 export { type Answer, RequestSpan } from './request-span'
-export { endWithResponse, type Next, setRoute, traceMiddleware } from './response'
+export { endWithResponse, failWithResponse, type Next, setRoute, traceMiddleware } from './response'
 export { getRuntime, type RequestLayer } from './runtime'
 export { safely } from './safely'
 export { flush, start } from './start'
@@ -25,6 +27,7 @@ export { recordUncaught } from './uncaught'
 export {
   chain,
   describeEntry,
+  type EndFailed,
   type EndStep,
   endWhenSettled,
   failEntry,
@@ -37,4 +40,5 @@ export {
   type Timed,
   traceCall,
 } from './step'
+export { SurroundingStep } from './surrounding-step'
 export type { LogLevel } from '@vitthas/semantics'

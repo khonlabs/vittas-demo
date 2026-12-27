@@ -1,0 +1,45 @@
+{
+  "name": "@vitthas/koa",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "peerDependencies": {
+    "koa": "^2.13.0 || ^3.0.0"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "catalog:opentelemetry",
+    "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
+    "@opentelemetry/core": "catalog:opentelemetry",
+    "@opentelemetry/exporter-logs-otlp-http": "catalog:opentelemetry",
+    "@opentelemetry/exporter-metrics-otlp-http": "catalog:opentelemetry",
+    "@opentelemetry/exporter-trace-otlp-http": "catalog:opentelemetry",
+    "@opentelemetry/instrumentation": "catalog:opentelemetry",
+    "@opentelemetry/instrumentation-http": "catalog:opentelemetry",
+    "@opentelemetry/instrumentation-pg": "catalog:opentelemetry",
+    "@opentelemetry/instrumentation-undici": "catalog:opentelemetry",
+    "@opentelemetry/otlp-exporter-base": "catalog:opentelemetry",
+    "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
+    "@opentelemetry/resources": "catalog:opentelemetry",
+    "@opentelemetry/sdk-logs": "catalog:opentelemetry",
+    "@opentelemetry/sdk-metrics": "catalog:opentelemetry",
+    "@opentelemetry/sdk-trace": "catalog:opentelemetry"
+  },
+  "devDependencies": {
+    "@koa/bodyparser": "^6.1.0",
+    "@koa/router": "^16.0.0",
+    "@types/bun": "catalog:",
+    "@types/koa": "^3.0.6",
+    "@types/koa-mount": "^4.0.5",
+    "@vitthas/sdk": "workspace:*",
+    "@vitthas/semantics": "workspace:*",
+    "@vitthas/testing": "workspace:*",
+    "koa": "^3.3.1",
+    "koa-2": "npm:koa@^2.16.4",
+    "koa-mount": "^4.2.0",
+    "zod": "catalog:"
+  }
+}

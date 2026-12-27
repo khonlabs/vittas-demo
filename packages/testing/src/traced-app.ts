@@ -203,6 +203,12 @@ export function outline(spans: CollectedSpan[]) {
   return lines(undefined, 0)
 }
 
+/** These steps are only sent when they take 1 ms or longer, so they may or may not appear */
+const BY_CHANCE = /^ +(?:pipe (?:\w+Parser|param \w+|parse body|validate request)|request write response)$/
+
+/** The steps of a trace that are there every time, however slow the machine is */
+export const always = (lines: string[]) => lines.filter((line) => !BY_CHANCE.test(line))
+
 type LaunchOptions = {
   runtime?: 'bun' | 'node'
   env?: Record<string, string>

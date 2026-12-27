@@ -1,4 +1,6 @@
 import { type Span, type SpanContext, SpanStatusCode } from '@opentelemetry/api'
+import { FW } from '@vitthas/semantics'
+import { invalidFields } from './invalid'
 
 /** A `cause` that leads back to itself must not hang */
 const MAX_CAUSES = 5
@@ -123,7 +125,11 @@ export function recordFailure(span: Span, thrown: unknown, answeredWith?: number
   const status = answeredWith ?? statusOf(thrown)
   const error = toError(thrown, status)
   span.setAttribute('error.type', thrown instanceof Error ? typeOf(thrown) : (status?.toString() ?? 'Error'))
-  if ((status ?? 500) < 500) return
+  if ((status ?? 500) < 500) {
+    const invalid = thrown instanceof Error && invalidFields((field) => readField(thrown, field))
+    if (invalid) span.setAttribute(FW.invalid, invalid)
+    return
+  }
   setFailed(span, error)
   const step = span.spanContext()
   // An object that is not an Error becomes a new one at every step, so remember what was thrown

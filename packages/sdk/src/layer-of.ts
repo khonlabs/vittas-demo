@@ -1,3 +1,4 @@
+import type { AnyFunction } from './methods'
 import { getRuntime, type RequestLayer } from './runtime'
 
 /** Names the Node.js community uses for functions that check permissions, and for functions that read or validate input */
@@ -14,4 +15,12 @@ const CONVENTIONS: [RegExp, RequestLayer][] = [
 export function layerOf(name: string, fallback: RequestLayer): RequestLayer {
   const declared = getRuntime()?.layers[name]
   return declared ?? CONVENTIONS.find(([pattern]) => pattern.test(name))?.[1] ?? fallback
+}
+
+/** The name that the app gave to a function, or an empty text. `meaningless` are names that libraries give to every function they return. */
+export function nameOf({ name }: AnyFunction, meaningless: string[] = []) {
+  // A class can have a static property with this name
+  if (typeof name !== 'string') return ''
+  const own = name.replace(/^bound /, '')
+  return own === 'anonymous' || meaningless.includes(own) ? '' : own
 }

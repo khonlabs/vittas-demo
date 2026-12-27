@@ -29,8 +29,14 @@
     "@types/bun": "catalog:",
     "@types/pg": "^8.15.0",
     "@vitthas/testing": "workspace:*",
+    "bullmq": "^6.9.2",
+    "graphql": "^17.1.0",
+    "joi": "^18.0.0",
     "pg": "^8.23.1",
     "pino": "^10.4.0",
-    "postgres": "^4.3.0"
+    "postgres": "^4.3.0",
+    "valibot": "^1.1.0",
+    "yup": "^1.7.0",
+    "zod": "catalog:"
   }
 }
