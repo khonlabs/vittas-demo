@@ -1,0 +1,2 @@
+io.github.khonlabs.vitthas.internal.spring.StartAutoConfiguration
+io.github.khonlabs.vitthas.internal.web.WebAutoConfiguration

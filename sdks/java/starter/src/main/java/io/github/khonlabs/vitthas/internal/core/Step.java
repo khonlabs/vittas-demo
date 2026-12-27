@@ -1,0 +1,331 @@
+package io.github.khonlabs.vitthas.internal.core;
+
+import io.opentelemetry.api.common.AttributeKey;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
+import java.util.concurrent.TimeUnit;
+
+/** One part of a request or job. */
+public final class Step {
+
+  /** Work outside of a request or job is not measured, and has this step. */
+  public static final Step NONE =
+      new Step(null, StepOptions.of("", Layer.PROVIDER, ""), null, null, Clock.start());
+
+  /**
+   * Work that ends faster than this and calls nothing else does not help explain a slow request.
+   */
+  private static final long NOTABLE = TimeUnit.MILLISECONDS.toNanos(1);
+
+  /**
+   * Work that starts itself again and again, such as polling, puts every round inside the one
+   * before it. Without an end, the first request that started it would keep every round in memory
+   * for as long as the app runs.
+   */
+  private static final int MAX_DEPTH = 100;
+
+  private final Tracing tracing;
+  private StepOptions options;
+  private final Step around;
+  private final Entry entry;
+  private final int depth;
+  private final Clock clock;
+  private final long startedAt;
+
+  /** What it goes under: a span that the app made with OpenTelemetry, or a trace from elsewhere. */
+  private final Context parent;
+
+  /** Stands for this step wherever OpenTelemetry looks for the current span. */
+  final StepSpan asSpan = new StepSpan(this);
+
+  private Span span;
+  private boolean isKept;
+  private boolean hasEnded;
+  private long endedAt;
+
+  /** It failed, and nobody knows yet what the caller got for it. */
+  private boolean isUndecided;
+
+  /** What the app said about it with {@code Vitthas.recordError}. */
+  private Failure reported;
+
+  private Step(Tracing tracing, StepOptions options, Step around, Context parent, Clock clock) {
+    this(tracing, options, around, around == null ? null : around.entry, parent, clock);
+  }
+
+  private Step(
+      Tracing tracing, StepOptions options, Step around, Entry entry, Context parent, Clock clock) {
+    this.tracing = tracing;
+    this.options = options;
+    this.around = around;
+    this.entry = entry;
+    this.parent = parent;
+    this.clock = clock;
+    this.depth = around == null ? 0 : around.depth + 1;
+    this.startedAt = clock.now();
+  }
+
+  /** Starts a step inside the request or job of this thread. */
+  public static Step start(StepOptions options) {
+    return Safely.get(() -> startIn(Context.current(), options), NONE);
+  }
+
+  /** Starts a step inside the request or job of a context. */
+  public static Step start(Context context, StepOptions options) {
+    return Safely.get(() -> startIn(context, options), NONE);
+  }
+
+  private static Step startIn(Context context, StepOptions options) {
+    Tracing tracing = Tracing.running();
+    Span current = Span.fromContextOrNull(context);
+    // The trace of another service is not a request of this one
+    if (tracing == null || current == null || !current.isRecording()) {
+      return NONE;
+    }
+    Step around = StepContext.stepIn(context);
+    if (around != null && around.depth == MAX_DEPTH) {
+      return NONE;
+    }
+    Clock clock = around == null ? Clock.start() : around.clock;
+    Step step = new Step(tracing, options, around, Context.root().with(current), clock);
+    // Spans that others start inside can reach us only when the SDK set up OpenTelemetry itself
+    if (!options.isLazy() || !tracing.ownsSpans()) {
+      step.keep();
+      step.span();
+    }
+    return step;
+  }
+
+  /**
+   * Starts a request or job. They are always sent, and can go on with the trace of another service.
+   */
+  static Step startEntry(Tracing tracing, StepOptions options, Context parent) {
+    Step step = new Step(tracing, options, null, new Entry(), parent, Clock.start());
+    step.isKept = true;
+    step.span();
+    return step;
+  }
+
+  /** The request that the app measures by itself, which the steps of the SDK go under. */
+  static Step foreignEntry(Tracing tracing, StepOptions options, Span span) {
+    Step step = new Step(tracing, options, null, new Entry(), Context.root(), Clock.start());
+    step.isKept = true;
+    step.span = span;
+    return step;
+  }
+
+  /** Measures work that runs on this thread from its start to its end. */
+  public static <T, E extends Throwable> T measure(StepOptions options, Work<T, E> work) throws E {
+    Step step = start(options);
+    try (Scope ignored = step.activate()) {
+      T result = work.run();
+      step.end();
+      return result;
+    } catch (Throwable thrown) {
+      step.end(thrown);
+      throw thrown;
+    }
+  }
+
+  /** Work of the app, which may throw what it wants. */
+  @FunctionalInterface
+  public interface Work<T, E extends Throwable> {
+    T run() throws E;
+  }
+
+  /** The step that work in a context belongs to. */
+  public static Step in(Context context) {
+    Step step = StepContext.stepIn(context);
+    return step == null ? NONE : step;
+  }
+
+  /** The step that this thread works on. */
+  public static Step current() {
+    return in(Context.current());
+  }
+
+  /**
+   * For work that this thread leaves to another one, and that belongs to the step of this moment.
+   */
+  public static Context contextNow() {
+    Context context = Context.current();
+    return in(context).contextIn(context);
+  }
+
+  /** Makes this the step that further work on this thread belongs to, until the scope is closed. */
+  public Scope activate() {
+    return this == NONE ? Scope.noop() : contextIn(Context.current()).makeCurrent();
+  }
+
+  /** A context whose work belongs to this step. */
+  public Context contextIn(Context context) {
+    return this == NONE ? context : new StepContext(context, this);
+  }
+
+  Layer layer() {
+    return options.layer();
+  }
+
+  Entry entry() {
+    return entry;
+  }
+
+  /** Most lazy steps are never sent, so the span is made when something first needs it. */
+  synchronized Span span() {
+    if (span == null) {
+      span =
+          tracing
+              .tracer()
+              .spanBuilder(options.name())
+              .setParent(parent)
+              .setSpanKind(options.layer().kind)
+              .setStartTimestamp(startedAt, TimeUnit.NANOSECONDS)
+              .setAttribute(Names.FRAMEWORK, tracing.framework())
+              .setAttribute(Names.LAYER, options.layer().id())
+              .setAttribute(Names.NATIVE, options.nativeName())
+              .setAllAttributes(options.attributes())
+              .startSpan();
+    }
+    return span;
+  }
+
+  /** Adds what is known only after the step has started. */
+  public <T> void describe(AttributeKey<T> name, T value) {
+    if (this != NONE) {
+      Safely.run(() -> span().setAttribute(name, value));
+    }
+  }
+
+  /** Gives the step a name that is known only after it has started. */
+  public synchronized void rename(String name) {
+    options = options.named(name);
+    if (span != null) {
+      span.updateName(name);
+    }
+  }
+
+  /**
+   * Makes sure that the step is sent, however short it was, because something ran inside it. It may
+   * already have ended when work it left behind starts.
+   */
+  public void keep() {
+    if (this == NONE) {
+      return;
+    }
+    boolean isReady;
+    synchronized (this) {
+      if (isKept) {
+        return;
+      }
+      isKept = true;
+      isReady = hasEnded && !isUndecided;
+    }
+    if (around != null) {
+      around.keep();
+    }
+    if (isReady) {
+      send();
+    }
+  }
+
+  private void send() {
+    span().end(endedAt, TimeUnit.NANOSECONDS);
+  }
+
+  /** Says what went wrong, for a step that goes on or answers by itself instead of throwing. */
+  public synchronized void report(Throwable thrown) {
+    if (this != NONE) {
+      reported = Failure.of(thrown);
+    }
+  }
+
+  synchronized Failure reported() {
+    return reported;
+  }
+
+  public void end() {
+    end((Failure) null);
+  }
+
+  /** Ends a step that failed. The exception waits until it is known what the caller got for it. */
+  public void end(Throwable thrown) {
+    end(thrown == null ? null : Failure.of(thrown));
+  }
+
+  public void end(Failure failure) {
+    if (this == NONE) {
+      return;
+    }
+    Safely.run(() -> {
+      Failure problem = failure == null ? reported() : failure;
+      if (problem == null) {
+        finish(false);
+      } else if (finish(true)) {
+        fail(problem);
+      }
+    });
+  }
+
+  /** Ends the step together with its request or job, if nothing has ended it before. */
+  public void endWithEntry() {
+    if (entry != null) {
+      entry.whenDecided(outcome -> end());
+    }
+  }
+
+  /**
+   * For work that turned out to be none, so the step is never sent. Says no when something already
+   * ran inside it.
+   */
+  public synchronized boolean discard() {
+    if (isKept) {
+      return false;
+    }
+    hasEnded = true;
+    return true;
+  }
+
+  /** Says whether this was the first time. */
+  boolean finish(boolean undecided) {
+    boolean wasKept;
+    synchronized (this) {
+      if (hasEnded) {
+        return false;
+      }
+      hasEnded = true;
+      isUndecided = undecided;
+      endedAt = clock.now();
+      wasKept = isKept;
+    }
+    if (undecided) {
+      return true;
+    }
+    if (wasKept) {
+      send();
+    } else if (endedAt - startedAt >= NOTABLE) {
+      keep();
+    }
+    return true;
+  }
+
+  private void fail(Failure failure) {
+    if (entry == null || !entry.whenDecided(outcome -> decide(failure, outcome))) {
+      decide(failure, Outcome.UNKNOWN);
+    }
+  }
+
+  private void decide(Failure failure, Outcome outcome) {
+    Safely.run(() -> failure.record(this, outcome));
+    boolean wasKept;
+    synchronized (this) {
+      isUndecided = false;
+      wasKept = isKept;
+    }
+    if (wasKept) {
+      send();
+    } else {
+      keep();
+    }
+  }
+}

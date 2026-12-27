@@ -1,0 +1,45 @@
+package io.github.khonlabs.vitthas.internal.web;
+
+import io.github.khonlabs.vitthas.internal.spring.WhenMeasured;
+import org.springframework.beans.factory.ListableBeanFactory;
+import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Conditional;
+import org.springframework.core.env.Environment;
+import org.springframework.web.servlet.DispatcherServlet;
+
+/** Measures requests to an app with Spring MVC. */
+@AutoConfiguration
+@Conditional(WhenMeasured.class)
+@ConditionalOnClass(DispatcherServlet.class)
+@ConditionalOnWebApplication(type = ConditionalOnWebApplication.Type.SERVLET)
+class WebAutoConfiguration {
+
+  private final Routes routes = new Routes();
+  private final ControllerSteps controllers = new ControllerSteps();
+  private final ErrorSteps errors = new ErrorSteps(controllers);
+
+  /** The server asks for it before it starts, and most beans do not exist yet. */
+  @Bean(autowireCandidate = false)
+  FilterSteps vitthasFilters(Environment environment) {
+    return new FilterSteps(new WebNames(environment::getProperty), routes);
+  }
+
+  @Bean(autowireCandidate = false)
+  LateRequests vitthasLateRequests() {
+    return new LateRequests(routes);
+  }
+
+  /** Not something to inject, so an app that asks for a resolver still finds only its own. */
+  @Bean(autowireCandidate = false)
+  ErrorSteps vitthasErrors() {
+    return errors;
+  }
+
+  @Bean(autowireCandidate = false)
+  WebSteps vitthasWebSteps(ListableBeanFactory beans, Environment environment) {
+    return new WebSteps(beans, new WebNames(environment::getProperty), routes, controllers, errors);
+  }
+}

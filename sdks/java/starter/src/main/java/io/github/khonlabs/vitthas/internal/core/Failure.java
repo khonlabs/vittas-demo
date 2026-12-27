@@ -1,0 +1,97 @@
+package io.github.khonlabs.vitthas.internal.core;
+
+import io.github.khonlabs.vitthas.internal.clean.Address;
+import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.StatusCode;
+
+/**
+ * An exception that a step ended with.
+ *
+ * @param isAnswer it was made for telling the caller what is wrong, over a protocol without a
+ *     status
+ */
+public record Failure(Throwable thrown, boolean isAnswer) {
+
+  public static Failure of(Throwable thrown) {
+    return new Failure(thrown, false);
+  }
+
+  public static Failure answering(Throwable thrown) {
+    return new Failure(thrown, true);
+  }
+
+  void record(Step step, Outcome outcome) {
+    Span span = step.span();
+    span.setAttribute(Names.ERROR_TYPE, typeOf(thrown));
+    if (!isFailure(step.layer(), outcome)) {
+      return;
+    }
+    span.setStatus(StatusCode.ERROR, messageOf(thrown));
+    if (step.entry() == null || step.entry().isNew(thrown)) {
+      span.addEvent("exception", describe(thrown));
+    }
+  }
+
+  /**
+   * Describes the root cause, because the exceptions around it only say which libraries it passed.
+   */
+  public static Attributes describe(Throwable thrown) {
+    String type = typeOf(thrown);
+    String message = messageOf(thrown);
+    StringBuilder stack = new StringBuilder(type).append(": ").append(message);
+    Causes.stackOf(thrown).forEach(frame -> stack.append("\n\tat ").append(frame));
+    return Attributes.of(
+        Names.EXCEPTION_TYPE, type,
+        Names.EXCEPTION_MESSAGE, message,
+        Names.EXCEPTION_STACK, stack.toString());
+  }
+
+  /**
+   * Java throws exceptions for things that are expected too, such as an order that does not exist.
+   * Whether it was expected shows in what the app made of it.
+   */
+  private boolean isFailure(Layer layer, Outcome outcome) {
+    if (isAnswer || outcome == Outcome.ABANDONED && isDisconnected(thrown)) {
+      return false;
+    }
+    return switch (layer) {
+      case EXTERNAL -> true;
+      // Such as an email address that is already taken
+      case DB -> outcome != Outcome.REJECTED || !isConstraint();
+      case PROVIDER -> outcome == Outcome.FAILED || outcome == Outcome.UNKNOWN;
+      default -> outcome != Outcome.REJECTED;
+    };
+  }
+
+  /** Databases number their errors by the SQL standard, and 23 is for data that breaks a rule. */
+  private boolean isConstraint() {
+    return Causes.sqlStateOf(thrown).startsWith("23");
+  }
+
+  /** Every server has an exception of its own for a caller who has closed the connection. */
+  public static boolean isDisconnected(Throwable thrown) {
+    return Causes.any(
+        thrown,
+        cause ->
+            switch (cause.getClass().getSimpleName()) {
+              case "ClientAbortException", "EofException", "AsyncRequestNotUsableException" -> true;
+              default -> false;
+            });
+  }
+
+  static String typeOf(Throwable thrown) {
+    String state = Causes.sqlStateOf(thrown);
+    return state.isEmpty() ? Causes.rootOf(thrown).getClass().getName() : state;
+  }
+
+  /** The message is code of the app, which can fail as well. */
+  static String messageOf(Throwable thrown) {
+    try {
+      String message = Causes.rootOf(thrown).getMessage();
+      return message == null ? "" : Address.cleanMessage(message);
+    } catch (Throwable mistake) {
+      return "The exception could not say what it is";
+    }
+  }
+}
