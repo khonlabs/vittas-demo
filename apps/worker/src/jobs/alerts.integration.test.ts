@@ -329,15 +329,13 @@ async function createMembers(...names: string[]) {
     .insert(schema.user)
     .values(names.map((name) => ({ name, email: `${name}@example.com` })))
     .returning()
-  await db.postgres
-    .insert(organizationMember)
-    .values(
-      people.map(({ id }) => ({
-        organizationId: project.organizationId,
-        userId: id,
-        role: 'member' as const,
-      })),
-    )
+  await db.postgres.insert(organizationMember).values(
+    people.map(({ id }) => ({
+      organizationId: project.organizationId,
+      userId: id,
+      role: 'member' as const,
+    })),
+  )
   return people.map(({ id }) => ({
     id,
     is: and(eq(organizationMember.organizationId, project.organizationId), eq(organizationMember.userId, id)),

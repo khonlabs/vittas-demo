@@ -1,6 +1,7 @@
 import {
   AccountIcon,
   AiIcon,
+  AlertsIcon,
   AssistantIcon,
   ConnectIcon,
   EmailIcon,
@@ -19,6 +20,7 @@ type SettingsTarget =
   | '/settings/usage'
   | '/settings/organization'
   | '/settings/members'
+  | '/settings/notifications'
   | '/settings/account'
   | '/settings/assistants'
   | '/settings/email'
@@ -53,6 +55,7 @@ const GROUPS: SettingsGroup[] = [
     sections: [
       { to: '/settings/organization', label: 'General', Icon: OrganizationIcon },
       { to: '/settings/members', label: 'Members', Icon: MembersIcon },
+      { to: '/settings/notifications', label: 'Notifications', Icon: AlertsIcon, only: 'admin' },
       { to: '/settings/usage', label: 'Usage', Icon: UsageIcon },
       { to: '/settings/ai', label: 'AI', Icon: AiIcon, only: 'admin' },
     ],

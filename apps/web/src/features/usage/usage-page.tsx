@@ -59,7 +59,7 @@ export function UsagePage() {
       <div className="space-y-section">
         <div>
           <Summary usage={data} total={total} limit={limit.data} />
-          {delivery?.error && (
+          {delivery && delivery.problems.length > 0 && (
             <DeliveryNote delivery={delivery} what={`message about ${delivery.percent}% of the limit`} />
           )}
         </div>

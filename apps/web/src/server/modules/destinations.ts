@@ -29,7 +29,8 @@ export const destinations = (context: Context) => {
       settings.read(EmailSetting),
       postgres.query.project.findFirst({
         where: { organizationId },
-        orderBy: { createdAt: 'asc' },
+        // PostgreSQL puts nulls first here, so a real project comes before sample data
+        orderBy: { sample: 'desc', createdAt: 'asc' },
         columns: { slug: true, name: true },
       }),
     ])

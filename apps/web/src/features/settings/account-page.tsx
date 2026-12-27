@@ -6,6 +6,7 @@ import { PageHeader, Section } from '~/components/page'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
 import { useCurrentUser } from '~/lib/session'
+import { AlertEmails } from './alert-emails'
 
 export function AccountPage() {
   return (
@@ -16,6 +17,7 @@ export function AccountPage() {
       />
       <div className="space-y-section">
         <Profile />
+        <AlertEmails />
         <ChangePassword />
       </div>
     </>

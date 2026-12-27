@@ -38,6 +38,7 @@ import { Route as AppSettingsAssistantsRouteImport } from './routes/_app/setting
 import { Route as AppSettingsConnectRouteImport } from './routes/_app/settings.connect'
 import { Route as AppSettingsEmailRouteImport } from './routes/_app/settings.email'
 import { Route as AppSettingsMembersRouteImport } from './routes/_app/settings.members'
+import { Route as AppSettingsNotificationsRouteImport } from './routes/_app/settings.notifications'
 import { Route as AppSettingsOrganizationRouteImport } from './routes/_app/settings.organization'
 import { Route as AppSettingsProjectRouteImport } from './routes/_app/settings.project'
 import { Route as AppSettingsUsageRouteImport } from './routes/_app/settings.usage'
@@ -192,6 +193,12 @@ const AppSettingsMembersRoute = AppSettingsMembersRouteImport.update({
   path: '/members',
   getParentRoute: () => AppSettingsRoute,
 } as any)
+const AppSettingsNotificationsRoute =
+  AppSettingsNotificationsRouteImport.update({
+    id: '/notifications',
+    path: '/notifications',
+    getParentRoute: () => AppSettingsRoute,
+  } as any)
 const AppSettingsOrganizationRoute = AppSettingsOrganizationRouteImport.update({
   id: '/organization',
   path: '/organization',
@@ -267,6 +274,7 @@ export interface FileRoutesByFullPath {
   '/settings/connect': typeof AppSettingsConnectRoute
   '/settings/email': typeof AppSettingsEmailRoute
   '/settings/members': typeof AppSettingsMembersRoute
+  '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/project': typeof AppSettingsProjectRoute
   '/settings/usage': typeof AppSettingsUsageRoute
@@ -305,6 +313,7 @@ export interface FileRoutesByTo {
   '/settings/connect': typeof AppSettingsConnectRoute
   '/settings/email': typeof AppSettingsEmailRoute
   '/settings/members': typeof AppSettingsMembersRoute
+  '/settings/notifications': typeof AppSettingsNotificationsRoute
   '/settings/organization': typeof AppSettingsOrganizationRoute
   '/settings/project': typeof AppSettingsProjectRoute
   '/settings/usage': typeof AppSettingsUsageRoute
@@ -347,6 +356,7 @@ export interface FileRoutesById {
   '/_app/settings/connect': typeof AppSettingsConnectRoute
   '/_app/settings/email': typeof AppSettingsEmailRoute
   '/_app/settings/members': typeof AppSettingsMembersRoute
+  '/_app/settings/notifications': typeof AppSettingsNotificationsRoute
   '/_app/settings/organization': typeof AppSettingsOrganizationRoute
   '/_app/settings/project': typeof AppSettingsProjectRoute
   '/_app/settings/usage': typeof AppSettingsUsageRoute
@@ -388,6 +398,7 @@ export interface FileRouteTypes {
     | '/settings/connect'
     | '/settings/email'
     | '/settings/members'
+    | '/settings/notifications'
     | '/settings/organization'
     | '/settings/project'
     | '/settings/usage'
@@ -426,6 +437,7 @@ export interface FileRouteTypes {
     | '/settings/connect'
     | '/settings/email'
     | '/settings/members'
+    | '/settings/notifications'
     | '/settings/organization'
     | '/settings/project'
     | '/settings/usage'
@@ -467,6 +479,7 @@ export interface FileRouteTypes {
     | '/_app/settings/connect'
     | '/_app/settings/email'
     | '/_app/settings/members'
+    | '/_app/settings/notifications'
     | '/_app/settings/organization'
     | '/_app/settings/project'
     | '/_app/settings/usage'
@@ -698,6 +711,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppSettingsMembersRouteImport
       parentRoute: typeof AppSettingsRoute
     }
+    '/_app/settings/notifications': {
+      id: '/_app/settings/notifications'
+      path: '/notifications'
+      fullPath: '/settings/notifications'
+      preLoaderRoute: typeof AppSettingsNotificationsRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
     '/_app/settings/organization': {
       id: '/_app/settings/organization'
       path: '/organization'
@@ -778,6 +798,7 @@ interface AppSettingsRouteChildren {
   AppSettingsConnectRoute: typeof AppSettingsConnectRoute
   AppSettingsEmailRoute: typeof AppSettingsEmailRoute
   AppSettingsMembersRoute: typeof AppSettingsMembersRoute
+  AppSettingsNotificationsRoute: typeof AppSettingsNotificationsRoute
   AppSettingsOrganizationRoute: typeof AppSettingsOrganizationRoute
   AppSettingsProjectRoute: typeof AppSettingsProjectRoute
   AppSettingsUsageRoute: typeof AppSettingsUsageRoute
@@ -791,6 +812,7 @@ const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsConnectRoute: AppSettingsConnectRoute,
   AppSettingsEmailRoute: AppSettingsEmailRoute,
   AppSettingsMembersRoute: AppSettingsMembersRoute,
+  AppSettingsNotificationsRoute: AppSettingsNotificationsRoute,
   AppSettingsOrganizationRoute: AppSettingsOrganizationRoute,
   AppSettingsProjectRoute: AppSettingsProjectRoute,
   AppSettingsUsageRoute: AppSettingsUsageRoute,

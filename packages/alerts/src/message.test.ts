@@ -87,7 +87,7 @@ test('an email to everyone ends with why this person gets it and where to turn i
   expect(toText(message, note).split('\n').slice(-3)).toEqual([
     '',
     'This goes to everyone in Shop & Co. You can turn these emails off in your account.',
-    'https://vitthas.example.com/account',
+    'https://vitthas.example.com/settings/account',
   ])
   expect(toHtml(message, note)).toContain('everyone in Shop &amp; Co.')
 })
