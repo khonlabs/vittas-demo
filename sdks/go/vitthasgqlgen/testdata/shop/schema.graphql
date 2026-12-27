@@ -1,0 +1,23 @@
+type Query {
+  orders: [Order!]!
+  order(id: ID!): Order
+  stock: Int!
+  health: String!
+}
+
+type Mutation {
+  pay(id: ID!): Order!
+}
+
+type Subscription {
+  paid: Order!
+}
+
+type Order {
+  id: ID!
+  customer: Customer!
+}
+
+type Customer {
+  name: String!
+}

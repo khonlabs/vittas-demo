@@ -1,0 +1,12 @@
+schema: [schema.graphql]
+exec:
+  filename: generated.go
+  package: shop
+model:
+  filename: models.go
+  package: shop
+models:
+  Order:
+    fields:
+      customer:
+        resolver: true

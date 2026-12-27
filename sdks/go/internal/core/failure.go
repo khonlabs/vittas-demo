@@ -22,6 +22,8 @@ type failure struct {
 	// The function that returned it, when it is not on the stack any more
 	function *Function
 	panicked bool
+	// It was made for telling the caller what is wrong, over a protocol without a status
+	isAnswer bool
 }
 
 // What a function panicked with does not have to be an error
@@ -77,6 +79,8 @@ func (f *failure) isFailure(layer Layer, outcome outcome) bool {
 	switch {
 	case f.panicked:
 		return true
+	case f.isAnswer:
+		return false
 	case outcome == abandoned && errors.Is(f.err, context.Canceled):
 		return false
 	case layer == External:

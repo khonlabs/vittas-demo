@@ -39,6 +39,31 @@ type entry struct {
 	ended   bool
 	// Errors that were recorded. The same one passes through several steps but is a single event.
 	recorded []error
+	// What went wrong although the answer says that all is well, as in GraphQL
+	hidden *failure
+}
+
+func (e *entry) hasEnded() bool {
+	if e == nil {
+		return false
+	}
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
+	return e.ended
+}
+
+func (e *entry) fail(problem *failure) {
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
+	if e.hidden == nil {
+		e.hidden = problem
+	}
+}
+
+func (e *entry) failure() *failure {
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
+	return e.hidden
 }
 
 // Does the work when it is known how the request or job ended. Says no when it already has, or when there is none.

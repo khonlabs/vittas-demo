@@ -144,10 +144,17 @@ func (r *HTTPRequest) End(answer Answer) {
 	if hasLeft {
 		result = abandoned
 	}
+	hidden := r.step.entry.failure()
+	if hidden != nil && result == succeeded {
+		result = failed
+	}
 	if reported := r.step.reported; reported != nil {
 		reported.record(r.step, result)
 	}
 	r.step.entry.decide(result)
+	if hidden != nil {
+		hidden.record(r.step, result)
+	}
 	if r.isForeign {
 		return
 	}

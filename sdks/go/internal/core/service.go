@@ -105,8 +105,12 @@ func Headers(ctx context.Context) map[string]string {
 }
 
 // RunJob runs one background job, such as a message of a queue or a run of a schedule.
-func RunJob(ctx context.Context, job BackgroundJob, run func(context.Context) error) (err error) {
-	inside, step := startJob(ctx, job)
+func RunJob(ctx context.Context, job BackgroundJob, run func(context.Context) error) error {
+	return runJob(ctx, job.parent(), StepOptions{Name: job.Name, Layer: Job, Native: "job"}, run)
+}
+
+func runJob(ctx, parent context.Context, options StepOptions, run func(context.Context) error) (err error) {
+	inside, step := startJob(ctx, parent, options)
 	if step == nil {
 		return run(ctx)
 	}
@@ -135,23 +139,28 @@ func RunJob(ctx context.Context, job BackgroundJob, run func(context.Context) er
 	return err
 }
 
-func startJob(ctx context.Context, job BackgroundJob) (_ context.Context, step *Step) {
+func startJob(ctx, parent context.Context, options StepOptions) (_ context.Context, step *Step) {
 	defer safely()
 	runtime := running.Load()
 	if runtime == nil {
 		return ctx, nil
 	}
-	step = &Step{runtime: runtime, entry: &entry{}, kept: true,
-		options: StepOptions{Name: job.Name, Layer: Job, Native: "job"}}
-	step.begin(job.parent())
+	step = &Step{runtime: runtime, entry: &entry{}, kept: true, options: options}
+	step.begin(parent)
 	return step.within(ctx), step
 }
 
 func (s *Step) endJob(err error) {
 	defer safely()
-	if err == nil {
+	hidden := s.entry.failure()
+	switch {
+	case err != nil:
+		s.End(err)
+	case hidden != nil:
+		s.end(hidden)
+	default:
 		s.entry.decide(succeeded)
+		s.End(nil)
 	}
-	s.End(err)
 	s.entry.decide(failed)
 }
