@@ -22,9 +22,9 @@ import { bytes, count } from '~/lib/format'
 import { queries } from '~/lib/queries'
 
 /** What these settings would delete from what is stored now. The worker uses the same rules. */
-function effectOf(retention: Retention, { parts, disk, at }: Storage) {
-  const deleted = partsToDelete(parts, retention, maxSizeOf(retention, disk), at)
-  const left = parts.filter((part) => part.table === 'requests' && !deleted.includes(part))
+function effectOf(retention: Retention, storage: Storage) {
+  const deleted = partsToDelete(storage, retention, maxSizeOf(retention, storage.disk), storage.at)
+  const left = storage.parts.filter((part) => part.table === 'requests' && !deleted.includes(part))
   return {
     deletedBytes: sizeOf(deleted),
     /** Null when no request is left, or there was none */
@@ -138,9 +138,9 @@ type OutcomeProps = { retention: Retention; storage: Storage; unchanged: boolean
 
 /** What the settings mean in days and bytes, while they are being changed */
 function Outcome({ retention, storage, unchanged }: OutcomeProps) {
-  const { parts, disk, at } = storage
+  const { disk, at } = storage
   const limit = maxSizeOf(retention, disk)
-  const expected = forecastStorage(parts, retention, limit, at)
+  const expected = forecastStorage(storage, retention, limit, at)
   const { deletedBytes } = effectOf(retention, storage)
   return (
     <>

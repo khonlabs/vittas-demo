@@ -72,16 +72,20 @@ public final class Collector {
     exchange.close();
   }
 
+  /**
+   * Adds everything in a message at once. A request can come before its own steps in there, and a
+   * test that found the request may look for them right away.
+   */
   private void read(ExportTraceServiceRequest request) {
-    request
-        .getResourceSpansList()
-        .forEach(app -> {
-          Map<String, String> resource = read(app.getResource().getAttributesList());
-          app.getScopeSpansList().stream()
-              .flatMap(scope -> scope.getSpansList().stream())
-              .map(span -> read(span, resource))
-              .forEach(spans::add);
-        });
+    spans.addAll(
+        request.getResourceSpansList().stream()
+            .flatMap(app -> {
+              Map<String, String> resource = read(app.getResource().getAttributesList());
+              return app.getScopeSpansList().stream()
+                  .flatMap(scope -> scope.getSpansList().stream())
+                  .map(span -> read(span, resource));
+            })
+            .toList());
   }
 
   private static Span read(io.opentelemetry.proto.trace.v1.Span span, Map<String, String> app) {

@@ -1,12 +1,12 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { Storage, StoredTable } from '@vitthas/contracts'
 import { DAY_MS, dayName, dayOf } from '@vitthas/core/month'
-import { forecastStorage, KEPT_FOR, maxSizeOf, sizeOf } from '@vitthas/core/retention'
+import { forecastStorage, importedUntil, KEPT_FOR, maxSizeOf, sizeOf } from '@vitthas/core/retention'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { PageHeader, Section } from '~/components/page'
 import { Ratio } from '~/components/ratio'
 import { Stat, Stats } from '~/components/stats'
-import { bytes, count } from '~/lib/format'
+import { bytes, count, date } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { RetentionForm } from './retention-form'
 
@@ -23,7 +23,7 @@ export function StoragePage() {
         <Summary storage={data} />
         <Section
           title="How much to keep"
-          note="Vitthas checks every 10 minutes and deletes whole days, the oldest first. Today always stays. Projects, issues, settings and the monthly usage are never deleted."
+          note={`Vitthas checks every 10 minutes and deletes whole days, the oldest first. Today always stays. Projects, issues, settings and the monthly usage are never deleted.${importNote(data)}`}
         >
           <RetentionForm storage={data} />
         </Section>
@@ -40,10 +40,18 @@ export function StoragePage() {
   )
 }
 
-function Summary({ storage: { retention, at, parts, disk } }: { storage: Storage }) {
+/** Explains why there is data that is older than the settings allow */
+function importNote({ imports, retention, at }: Storage) {
+  if (importedUntil(imports, retention.numberDays, at) === 0) return ''
+  const latest = Math.max(...imports.map(({ importedAt }) => importedAt))
+  return ` Older data that was imported on ${date(latest)} counts from that day.`
+}
+
+function Summary({ storage }: { storage: Storage }) {
+  const { retention, at, parts, disk } = storage
   const used = sizeOf(parts)
   const limit = maxSizeOf(retention, disk)
-  const expected = forecastStorage(parts, retention, limit, at)
+  const expected = forecastStorage(storage, retention, limit, at)
   const requests = parts.filter(({ table }) => table === 'requests')
   const oldest = Math.min(...requests.map(({ from }) => from))
   return (

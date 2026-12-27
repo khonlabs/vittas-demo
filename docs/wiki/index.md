@@ -37,6 +37,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 ## Running it for real
 
 - [README](../../README.md): the guide to self-hosting, from the first command to backups
+- [Export and import](export-and-import.md): the file, how an old one fits a newer version, and what an import changes
 - [Operate](operations.md): what is behind that guide, plus AI, members, alerts and troubleshooting
 - [Stack notes](stack-notes.md): library behavior that has cost us time
 
@@ -81,6 +82,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0037 Alerts belong to the organization, and people only choose their own inbox](decisions/0037-alerts-belong-to-the-organization.md)
 - [0038 Link metrics to requests with exemplars and the name of the process](decisions/0038-link-metrics-with-exemplars.md)
 - [0039 The worker deletes old days, by age and by size](decisions/0039-the-worker-deletes-old-days.md)
+- [0040 An export names the migrations that made its tables](decisions/0040-an-export-names-its-migrations.md)
 - [0041 The SDK for PHP sends by itself, without OpenTelemetry](decisions/0041-php-sdk-sends-by-itself.md)
 - [0042 Python installs a file from the receiver, and not a name from an index](decisions/0042-python-installs-a-file.md)
 

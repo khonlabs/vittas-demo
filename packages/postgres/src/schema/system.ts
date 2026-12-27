@@ -36,6 +36,14 @@ export const retention = snakeCase.table(
   (table) => [check('retention_has_one_row', sql`${table.id}`)],
 )
 
+/** Telemetry that came back from an export. Its age counts from the import, or it would be deleted right after it. */
+export const telemetryImport = snakeCase.table('telemetry_import', {
+  id: uuid().primaryKey().defaultRandom(),
+  /** When the file was made, so everything in it is from before this moment */
+  until: time().notNull(),
+  importedAt: time().notNull().defaultNow(),
+})
+
 /** The latest result of each background job, to see which one stopped or failed */
 export const jobState = snakeCase.table('job_state', {
   name: text().primaryKey(),

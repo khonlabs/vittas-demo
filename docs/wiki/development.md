@@ -56,6 +56,7 @@ Go, Maven and Composer never download a version twice. An app that already has 0
 - PostgreSQL: edit `packages/postgres/src/schema`, then `bun run db:generate`. If it asks whether something was renamed or created and there is no prompt to answer, see [stack notes](stack-notes.md)
 - ClickHouse: add the next SQL file in `packages/clickhouse/migrations`, then `bun run migrate` and `bun run ch:generate`
 - Update the [ER diagram](../design/er-diagram.md) to match, then run `bun run docs:check`
+- Never edit, rename or remove a migration that is on `main`, because [exports](export-and-import.md#old-files-in-a-newer-version) name the ones that made them
 - A migration may drop old data during the [proof of concept](plan.md#stage), so choose the schema that fits best now
 
 ## Release a version
@@ -63,7 +64,8 @@ Go, Maven and Composer never download a version twice. An app that already has 0
 Publishing is public and cannot be taken back, so ask the owner of the project first.
 
 1. Run `bun run sdk:keep`, which needs Java 21 and Maven. If it adds files to `packages/sdk/published`, merge them into `main`. The workflow stops when they are missing
-2. Push a tag on `main`
+2. Run `bun run export:keep`, which needs `bun run infra`. If it adds a file to `apps/web/src/server/transfer/fixtures`, merge it too. The workflow checks this as well
+3. Push a tag on `main`
 
    ```sh
    git tag v1.2.3

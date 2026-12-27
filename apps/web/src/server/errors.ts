@@ -104,6 +104,33 @@ export class NotDeliveredError extends HTTPError.id('not-delivered', 422) {
   }
 }
 
+export class ExportPasswordError extends HTTPError.id('export-password', 422) {
+  readonly detail = 'This password does not open the file. Use the one that was chosen for the export.'
+}
+
+export class NotAnExportError extends HTTPError.id('not-an-export', 422) {
+  readonly detail = 'This is not an export from Vitthas. Its name ends with .tar.age.'
+}
+
+export class DamagedExportError extends HTTPError.id('damaged-export', 422) {
+  readonly detail =
+    'A part of this file is missing or was changed, so nothing was imported. Try another copy of it.'
+}
+
+export class NewerExportError extends HTTPError.id('newer-export', 422) {
+  readonly detail =
+    'This file was made by a newer version of Vitthas. Update this installation, then import the file again.'
+}
+
+export class ImportRunningError extends HTTPError.id('import-running', 409) {
+  readonly detail = 'Another import is being finished. Wait a minute and try again.'
+}
+
+/** The server restarted, or another import took its place */
+export class ImportGoneError extends HTTPError.id('import-gone', 410) {
+  readonly detail = 'This import was stopped before it finished, and nothing was changed. Start it again.'
+}
+
 export class DestinationGoneError extends HTTPError.id('destination-gone', 409) {
   readonly detail = 'One of the destinations was deleted meanwhile. Reload the page and choose again.'
 }
