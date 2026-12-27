@@ -2,6 +2,7 @@
 
 import os
 import threading
+import time
 from collections.abc import Callable
 
 from vitthas._core.safely import safely
@@ -22,6 +23,8 @@ class Background:
     def _start(self) -> None:
         self._is_wanted = threading.Event()
         self._is_sent = threading.Event()
+        self._is_sent.set()
+        self._until = 0.0
         threading.Thread(target=self._run, args=(self._is_wanted, self._is_sent), name="vitthas", daemon=True).start()
 
     def _run(self, is_wanted: threading.Event, is_sent: threading.Event) -> None:
@@ -32,9 +35,13 @@ class Background:
                 is_sent.set()
             self._look()
 
-    def send(self, timeout: float) -> None:
-        """Waits until everything is sent. The work is done by the thread, because Python can start no new one while
-        it exits, and a receiver that does not answer must not hold the app for longer."""
+    def send(self, timeout: float) -> bool:
+        """Waits until everything is sent, and says whether it was. The work is done by the thread, because Python can
+        start no new one while it exits, and a receiver that does not answer must not hold the app for longer."""
+        # Servers ask more than once when they stop. If the last one waited in vain, so would this one.
+        if not self._is_sent.wait(max(self._until - time.monotonic(), 0)):
+            return False
+        self._until = time.monotonic() + timeout
         self._is_sent.clear()
         self._is_wanted.set()
-        self._is_sent.wait(timeout)
+        return self._is_sent.wait(timeout)

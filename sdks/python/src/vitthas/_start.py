@@ -136,6 +136,10 @@ class _Destination:
             if not route.is_failing():
                 flush(int(EXPORT_TIMEOUT * 1000))
 
+    def give_up(self) -> None:
+        """The app may end now, and then nobody would hear why its data is missing."""
+        self._connection.report("traces", None)
+
 
 def _has_own_provider() -> bool:
     """OpenTelemetry has a stand-in until an app sets a provider."""
@@ -178,7 +182,8 @@ def _start(framework: str, settings: Settings, name: str) -> None:
     background = Background(look=pools.look, send=destination.flush)
 
     def flush() -> None:
-        background.send(_EXIT_TIMEOUT)
+        if not background.send(_EXIT_TIMEOUT):
+            destination.give_up()
 
     run(
         Runtime(

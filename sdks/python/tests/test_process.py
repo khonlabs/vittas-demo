@@ -147,6 +147,25 @@ def test_an_app_ends_in_time_and_says_once_that_nobody_answers(run: App) -> None
     assert time.monotonic() - began < 9
 
 
+def test_an_app_waits_only_once_when_nobody_answers(run: App) -> None:
+    app = run(
+        """
+        import time, vitthas
+        vitthas.start()
+        with vitthas.job("work"):
+            pass
+        began = time.monotonic()
+        # As servers do, which send themselves a signal after they have stopped
+        for _ in range(3):
+            vitthas.flush()
+        print(time.monotonic() - began)
+        """,
+        OTEL_EXPORTER_OTLP_ENDPOINT="http://127.0.0.1:9",
+    )
+    assert float(app.stdout) < 2.5
+    assert len(said(app)) == 1
+
+
 def test_a_key_that_was_revoked_is_said_in_plain_words(run: App, collector: Collector) -> None:
     collector.status = 401
     app = run("import vitthas; vitthas.start()\nwith vitthas.job('work'): pass")
