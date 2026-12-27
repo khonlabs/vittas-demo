@@ -12,8 +12,12 @@ export type CurrentUser = z.infer<typeof CurrentUserSchema>
 
 /** What the web app needs to know before deciding which page to open */
 export const SessionSchema = z.object({
-  /** There are no accounts yet. The first person to open the page becomes the operator. */
+  /** There are no accounts yet. The first person to sign up becomes the operator. */
   needsSetup: z.boolean(),
+  /** Whether anyone can create an account. If not, people need an invite link. */
+  canSignUp: z.boolean(),
+  /** Whether someone who forgot their password can ask for a link by email. If not, the operator makes one. */
+  emailsPasswordResets: z.boolean(),
   user: CurrentUserSchema.nullable(),
 })
 export type Session = z.infer<typeof SessionSchema>
@@ -44,6 +48,25 @@ export const NewAccountInputSchema = z.object({
 })
 export type NewAccountInput = z.infer<typeof NewAccountInputSchema>
 
+export const SIGN_UP_CODE_LENGTH = 6
+
+/** `code` proves that people can read the email address. It is only needed where Vittas can send email, and a request without it sends one. */
+export const SignUpInputSchema = NewAccountInputSchema.extend({
+  code: z
+    .string()
+    .trim()
+    .length(SIGN_UP_CODE_LENGTH, `The code has ${SIGN_UP_CODE_LENGTH} digits`)
+    .optional(),
+})
+export type SignUpInput = z.infer<typeof SignUpInputSchema>
+
+/** The account is not created yet. `sent` is false when the last code is so new that no other one was sent. */
+export const SignUpCodeSchema = z.object({ sent: z.boolean() })
+export type SignUpCode = z.infer<typeof SignUpCodeSchema>
+
+export const ForgotPasswordInputSchema = NewAccountInputSchema.pick({ email: true })
+export type ForgotPasswordInput = z.infer<typeof ForgotPasswordInputSchema>
+
 export const ProfileInputSchema = NewAccountInputSchema.pick({ name: true, email: true })
 export type ProfileInput = z.infer<typeof ProfileInputSchema>
 
@@ -53,7 +76,7 @@ export const ChangePasswordInputSchema = z.object({
 })
 export type ChangePasswordInput = z.infer<typeof ChangePasswordInputSchema>
 
-/** A link the operator sends to someone who forgot their password */
+/** A link that someone who forgot their password gets by email or from the operator */
 export const PasswordResetSchema = z.object({ name: z.string(), email: z.string() })
 export type PasswordReset = z.infer<typeof PasswordResetSchema>
 

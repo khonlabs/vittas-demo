@@ -1,8 +1,7 @@
-import type { NewAccountInput, ProfileInput, SetupInput } from '@vittas/contracts'
-import { createOrganization, type Database, schema } from '@vittas/postgres'
-import { hashPassword } from 'better-auth/crypto'
+import type { NewAccountInput, ProfileInput } from '@vittas/contracts'
+import { type Database, schema } from '@vittas/postgres'
 import { eq, sql } from 'drizzle-orm'
-import { AlreadySetUpError, EmailTakenError } from '../errors'
+import { EmailTakenError } from '../errors'
 
 const { account, user } = schema
 
@@ -34,17 +33,6 @@ export async function insertAccount(tx: Transaction, { email, passwordHash, ...i
     password: passwordHash,
   })
   return created.id
-}
-
-/** The first account becomes the operator and gets an organization to start with. If two people open setup at once, only one gets it. */
-export async function setUp(db: Database, { organization, password, ...input }: SetupInput) {
-  const passwordHash = await hashPassword(password)
-  await db.transaction(async (tx) => {
-    await lockSetup(tx)
-    if (await isSetUp(tx)) throw new AlreadySetUpError()
-    const ownerId = await insertAccount(tx, { ...input, passwordHash, isOperator: true })
-    await createOrganization(tx, { name: organization, ownerId })
-  })
 }
 
 export async function updateProfile(db: Database, userId: string, { name, email }: ProfileInput) {

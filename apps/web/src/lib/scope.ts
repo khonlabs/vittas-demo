@@ -87,15 +87,21 @@ export const useProject = () => useProjectIfAny()!
 
 export const useOrganizations = () => useSuspenseQuery(queries.organizations()).data
 
-/** The organization of the current project, or the one in the URL while there is no project. */
-export function useOrganization() {
+/** For parts that also show to someone who has an account and nothing else yet, such as the menu. */
+export function useOrganizationIfAny() {
   const { organization } = useSearch({ from: '/_app' })
   const id = useProjectIfAny()?.organizationId ?? organization
-  return useOrganizations().find((o) => o.id === id)!
+  return useOrganizations().find((o) => o.id === id)
 }
 
+/** The organization of the current project, or the one in the URL while there is no project. */
+export const useOrganization = () => useOrganizationIfAny()!
+
 /** Members only look, so whatever changes something is hidden from them. The API refuses it as well. */
-export const useCanEdit = () => isAtLeast(useOrganization().role, 'admin')
+export function useCanEdit() {
+  const organization = useOrganizationIfAny()
+  return organization !== undefined && isAtLeast(organization.role, 'admin')
+}
 
 /** Like `useOrganization`, but for loaders. */
 export async function loadOrganizationId(client: QueryClient, { project, organization }: ScopeSearch) {

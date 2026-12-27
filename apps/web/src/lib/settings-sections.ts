@@ -15,7 +15,7 @@ import {
   UsageIcon,
 } from '~/icons'
 import type { Area } from './area'
-import { useCanEdit, useProjectIfAny } from './scope'
+import { useCanEdit, useOrganizationIfAny, useProjectIfAny } from './scope'
 import { useCurrentUser } from './session'
 
 export type SettingsTarget =
@@ -91,14 +91,13 @@ const SETTINGS: Record<Area, SettingsGroup> = {
 /** The settings of each area that this person can open. */
 export function useSettings(): Record<Area, SettingsGroup> {
   const allowed = { admin: useCanEdit(), operator: useCurrentUser().isOperator }
-  const hasProject = useProjectIfAny() !== undefined
-  const open = ({ title, sections }: SettingsGroup) => ({
+  const open = ({ title, sections }: SettingsGroup, exists = true) => ({
     title,
-    sections: sections.filter(({ only }) => !only || allowed[only]),
+    sections: exists ? sections.filter(({ only }) => !only || allowed[only]) : [],
   })
   return {
-    project: hasProject ? open(SETTINGS.project) : { ...SETTINGS.project, sections: [] },
-    organization: open(SETTINGS.organization),
+    project: open(SETTINGS.project, useProjectIfAny() !== undefined),
+    organization: open(SETTINGS.organization, useOrganizationIfAny() !== undefined),
     account: open(SETTINGS.account),
     server: open(SETTINGS.server),
   }

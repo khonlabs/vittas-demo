@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { AiSetting, type Evidence } from '@vittas/contracts'
 import { createProject, schema } from '@vittas/postgres'
-import { createTestDatabases, startAiServer } from '@vittas/testing'
+import { createTestDatabases, createTestOrganization, startAiServer } from '@vittas/testing'
 import { testContext } from '../test-context'
 import { explainIssues } from './explain-issues'
 
@@ -28,8 +28,8 @@ const servers: ReturnType<typeof startAiServer>[] = []
 
 /** An organization with one project and one issue. */
 async function createTeam(name: string) {
-  const [organization] = await db.postgres.insert(schema.organization).values({ name }).returning()
-  const { project } = await createProject(db.postgres, { organizationId: organization!.id, name })
+  const organization = await createTestOrganization(db.postgres, name)
+  const { project } = await createProject(db.postgres, { organizationId: organization.id, name })
   const [issue] = await db.postgres
     .insert(schema.issue)
     .values({
@@ -43,7 +43,7 @@ async function createTeam(name: string) {
       lastSeenAt: new Date(),
     })
     .returning()
-  const settings = db.settings.of(organization!.id)
+  const settings = db.settings.of(organization.id)
 
   return {
     async connect(reply: Reply) {
@@ -114,6 +114,19 @@ test('each organization is explained by its own provider', async () => {
     { status: 'ready', model: 'bank' },
   ])
   expect([forShop.requests.length, forBank.requests.length]).toEqual([1, 1])
+})
+
+test('a model next to Vittas is only asked for an organization of the operator', async () => {
+  const { requests } = await shop.connect(() => ANSWER)
+  const explanation = await shop.request()
+  await db.postgres.update(schema.user).set({ isOperator: false })
+  await run()
+  await db.postgres.update(schema.user).set({ isOperator: true })
+  expect(await explanation()).toMatchObject({
+    status: 'failed',
+    error: expect.stringContaining('private network'),
+  })
+  expect(requests).toHaveLength(0)
 })
 
 test('a request does not hang or use the key of another organization after AI is disconnected', async () => {

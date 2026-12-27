@@ -49,6 +49,13 @@ erDiagram
     timestamptz created_at
     timestamptz updated_at
   }
+  email_code {
+    text email PK
+    text code_hash
+    integer attempts
+    timestamptz expires_at
+    timestamptz created_at
+  }
   organization {
     uuid id PK
     text name
@@ -319,6 +326,7 @@ Rules the diagram cannot show
 - `invitation` is unique on `(organization_id, email)` and only has invitations nobody used yet. The link is calculated from `id` and the secret of the instance, so it is not in the database.
 - `share_link.content` is a copy of the page at the moment it was shared, so the link outlives the telemetry. The link is calculated like the one of an invitation.
 - Only one person has `user.is_operator`: the first account of the instance.
+- `email_code` belongs to no user, because there is none until the code is right. An email has one code at most, and a new one replaces it.
 - `deployment` is unique on `(project_id, service, environment, version)`, so a report from CI fills in the row that Vittas detected by itself.
 - `issue` is unique on `(project_id, fingerprint)`.
 - `alert_rule.project_id` is `NULL` for a rule that watches every project of the organization except sample data.

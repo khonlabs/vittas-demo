@@ -112,6 +112,16 @@ test('an address without an answer says why, and does not stop the other checks'
   expect((await saved(fine.id)).results).toMatchObject([{ up: true }])
 })
 
+test('an address next to Vittas is only called for an organization of the operator', async () => {
+  const { id } = await add(HEALTH)
+  await db.postgres.update(schema.user).set({ isOperator: false })
+  await round()
+  await db.postgres.update(schema.user).set({ isOperator: true })
+  expect((await saved(id)).results).toMatchObject([
+    { up: false, statusCode: null, error: 'The address is inside the private network of Vittas' },
+  ])
+})
+
 test('results are deleted after a week', async () => {
   const { id } = await add(HEALTH)
   const daysAgo = (days: number) => new Date(Date.now() - days * DAY)

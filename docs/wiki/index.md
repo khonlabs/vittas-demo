@@ -15,7 +15,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [UML and ER design documents](../design/README.md): the source of chapter 3 and its diagrams
 - [Contracts between parts](contracts.md): the agreements that let several people work at once
 - [Screens and writing](ui.md): which page answers what, sharing, how it looks, the states every part needs, and the words we use
-- [First run](onboarding.md): what new and invited users see, the sample data, and rules that keep it easy
+- [First run](onboarding.md): signing up, what new and invited users see, the app without an organization, the sample data, and rules that keep it easy
 - [Tail-based sampling and the receiver](sampling.md): which traces are kept, how the receiver survives failures, and load test results
 - [Logs and metrics](logs-and-metrics.md): what the SDK sends, how logs, metrics, traces and errors lead to each other, how counters are added up, and how to add your own numbers
 - [Error grouping](error-grouping.md): fingerprint rules, measured accuracy, and reopening issues
@@ -86,6 +86,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0041 The SDK for PHP sends by itself, without OpenTelemetry](decisions/0041-php-sdk-sends-by-itself.md)
 - [0042 Python installs a file from the receiver, and not a name from an index](decisions/0042-python-installs-a-file.md)
 - [0043 Rename to Vittas at once](decisions/0043-rename-to-vittas-at-once.md)
+- [0044 Anyone can sign up, and an account comes before an organization](decisions/0044-anyone-can-sign-up.md)
 
 ## History and sources
 

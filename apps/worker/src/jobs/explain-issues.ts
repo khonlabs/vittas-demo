@@ -1,6 +1,7 @@
 import { connectModel, explain, failureMessage } from '@vittas/ai'
 import { type AiConnection, AiSetting } from '@vittas/contracts'
-import { type Database, schema } from '@vittas/postgres'
+import { type Database, ownedByOperator, schema } from '@vittas/postgres'
+import { outbound } from '@vittas/runtime'
 import { eq } from 'drizzle-orm'
 import type { Job, JobContext } from '../job'
 
@@ -28,13 +29,14 @@ type Outcome = Partial<typeof issueExplanation.$inferInsert>
 async function askAi(
   { id, issue, evidence }: Waiting,
   connection: AiConnection,
-  { signal, log }: JobContext,
+  { postgres, signal, log }: JobContext,
 ): Promise<Outcome> {
   const { provider, model } = connection
+  const isTrusted = await ownedByOperator(postgres, issue.project.organizationId)
   const startedAt = performance.now()
   try {
     const { problems, ...explained } = await explain(
-      connectModel(connection),
+      connectModel(connection, outbound(isTrusted)),
       { ...issue, evidence },
       { signal },
     )

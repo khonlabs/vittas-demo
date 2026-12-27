@@ -17,6 +17,7 @@ import type { PgTable } from 'drizzle-orm/pg-core'
 import { createApp } from '../app'
 import { createAuth } from '../auth'
 import type { Context } from '../context'
+import { cookieOf, signUp } from '../test-app'
 
 /* Whole installations for the tests of exports, and for the files that `bun run export:keep` keeps. */
 
@@ -38,6 +39,7 @@ export async function createInstallation(options?: Parameters<typeof createTestD
     auth: createAuth(db.postgres, { secret }),
     settings: createSettings(db.postgres, await createSealer(secret)),
     log: createLogger('test'),
+    allowSignUp: true,
     ingestEndpoint: () => '',
   }
   const app = createApp(context)
@@ -50,11 +52,6 @@ export async function createInstallation(options?: Parameters<typeof createTestD
         body: JSON.stringify(body),
       }),
     )
-  const cookieOf = (response: Response) =>
-    response.headers
-      .getSetCookie()
-      .map((value) => value.split(';')[0])
-      .join('; ')
   return {
     db,
     [Symbol.asyncDispose]: db.drop,
@@ -63,8 +60,7 @@ export async function createInstallation(options?: Parameters<typeof createTestD
     /** The API as someone with this cookie sees it */
     as,
     /** Creates the first account and returns its cookie */
-    setUp: async (account = OWNER, organization = 'Backend') =>
-      cookieOf(await post('/setup', { ...account, organization })),
+    setUp: (account = OWNER, organization = 'Backend') => signUp(app, { ...account, organization }),
     /** Returns a cookie, which is empty when the email or password is wrong */
     signIn: async ({ email, password }: { email: string; password: string }) =>
       cookieOf(await post('/auth/sign-in/email', { email, password })),

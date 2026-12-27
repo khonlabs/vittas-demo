@@ -68,6 +68,7 @@ services:
     environment:
       <<: *env
       WEB_PORT: ${WEB_PORT:-4319}
+      ALLOW_SIGN_UP: ${ALLOW_SIGN_UP:-}
       PUBLIC_INGEST_URL: ${PUBLIC_INGEST_URL:-}
       INGEST_PORT: ${INGEST_PORT:-}
     healthcheck: &healthcheck

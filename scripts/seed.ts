@@ -25,7 +25,7 @@ const postgres = connectPostgres(readEnv().DATABASE_URL)
 const organization = await postgres.query.organization.findFirst({ orderBy: { createdAt: 'asc' } })
 if (!organization) {
   console.error(
-    'There is no organization yet. Open http://localhost:3000, create the first account, then run this again.',
+    'There is no organization yet. Open http://localhost:3000, create an account and an organization, then run this again.',
   )
   process.exit(1)
 }

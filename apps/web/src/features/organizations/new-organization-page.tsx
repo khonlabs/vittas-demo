@@ -1,8 +1,6 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { BackLink, FocusPage, PageHeader } from '~/components/page'
-import { Button } from '~/components/ui/button'
-import { useSignOut } from '~/hooks/use-sign-out'
+import { BackLink, FocusPage, PageHeader, TextLink } from '~/components/page'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
 import { useCurrentUser } from '~/lib/session'
@@ -16,15 +14,15 @@ export function NewOrganizationPage() {
     mutationFn: api.createOrganization,
     onSuccess: async ({ id }) => {
       await queryClient.invalidateQueries(queries.organizations())
-      await navigate({ to: '/projects', search: { organization: id } })
+      await navigate({ to: hasOther ? '/projects' : '/projects/new', search: { organization: id } })
     },
   })
   return (
     <FocusPage>
       <PageHeader
         back={hasOther && <BackLink to="/">Back</BackLink>}
-        title="Create organization"
-        note="Only the people you invite can see its projects."
+        title={hasOther ? 'Create organization' : 'Create your organization'}
+        note="It holds your projects and the people who work on them. Only the people you invite can see them."
       />
       <OrganizationForm
         action="Create organization"
@@ -37,19 +35,13 @@ export function NewOrganizationPage() {
   )
 }
 
-/** For people who were removed from their last organization, or deleted their own. */
+/** For people who just signed up, were removed from their last organization or deleted their own. */
 function NoOrganization() {
   const { email } = useCurrentUser()
-  const signOut = useSignOut()
   return (
-    <aside className="mt-10 space-y-3 border-t pt-6 text-xs text-muted-foreground">
-      <p>
-        {email} is not in any organization right now. To join someone else's, ask them for an invite link for
-        this email and open it.
-      </p>
-      <Button variant="outline" size="sm" disabled={signOut.isPending} onClick={() => signOut.mutate()}>
-        Sign out
-      </Button>
+    <aside className="mt-8 space-y-3 text-muted-foreground">
+      <p>Does your team use Vittas already? Ask them for an invite link for {email}, and open it instead.</p>
+      <TextLink to="/projects">Do this later</TextLink>
     </aside>
   )
 }

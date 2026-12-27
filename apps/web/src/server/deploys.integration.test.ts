@@ -3,18 +3,15 @@ import { treaty } from '@elysia/eden'
 import type { Evidence } from '@vittas/contracts'
 import type { Span } from '@vittas/core'
 import { schema } from '@vittas/postgres'
-import { createLogger } from '@vittas/runtime'
 import {
   createTestDatabases,
   createTestProject,
   exceptionIn,
   requestSpan,
   storeTraces,
-  TEST_SECRET,
 } from '@vittas/testing'
-import { type App, createApp } from './app'
-import { createAuth } from './auth'
-import { createIngestEndpoint } from './context'
+import type { App } from './app'
+import { createTestApp, signUp } from './test-app'
 
 /* Deploys, what got worse after them, and issues, tested through the API with real databases */
 
@@ -68,25 +65,8 @@ async function saved(issue: NewIssue) {
 
 beforeAll(async () => {
   db = await createTestDatabases()
-  app = createApp({
-    ...db,
-    auth: createAuth(db.postgres, { secret: TEST_SECRET }),
-    log: createLogger('test'),
-    ingestEndpoint: createIngestEndpoint({ port: 4318 }),
-  })
-  const owner = await app.fetch(
-    new Request('http://vittas.lan/api/setup', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({
-        name: 'Dev',
-        email: 'dev@example.com',
-        password: 'correct-horse-battery',
-        organization: 'Dev',
-      }),
-    }),
-  )
-  cookie = owner.headers.getSetCookie().join('; ')
+  app = createTestApp(db)
+  cookie = await signUp(app)
   const { project } = await createTestProject(db.postgres, 'Shop')
   projectId = project.id
   organization = project.organizationId

@@ -13,13 +13,13 @@
     "@ai-sdk/openai-compatible": "^3.0.112",
     "@vittas/contracts": "workspace:*",
     "@vittas/core": "workspace:*",
+    "@vittas/runtime": "workspace:*",
     "ai": "^7.1.20",
     "zod": "catalog:"
   },
   "devDependencies": {
     "@types/bun": "catalog:",
     "@vittas/postgres": "workspace:*",
-    "@vittas/runtime": "workspace:*",
     "@vittas/testing": "workspace:*"
   }
 }

@@ -22,13 +22,15 @@ export function BottomBar() {
       >
         {nav
           .filter((item) => item.pinned)
-          .map(({ to, label, Icon, active, count, urgent }) => (
+          .map(({ to, label, Icon, disabled, active, count, urgent }) => (
             <Link
               key={to}
               to={to}
+              disabled={disabled}
               aria-current={active ? 'page' : undefined}
               className={cn(
                 ITEM,
+                disabled && 'opacity-60',
                 active
                   ? 'font-medium after:absolute after:inset-x-3 after:-top-px after:h-0.5 after:bg-primary'
                   : 'text-muted-foreground',
@@ -50,13 +52,14 @@ export function BottomBar() {
         <DrawerContent className="lg:hidden">
           <DrawerTitle className="sr-only">Menu</DrawerTitle>
           <nav aria-label="All pages" className="p-2">
-            {nav.map(({ to, label, Icon, active, count, urgent }) => (
+            {nav.map(({ to, label, Icon, disabled, active, count, urgent }) => (
               <Link
                 key={to}
                 to={to}
+                disabled={disabled}
                 aria-current={active ? 'page' : undefined}
                 onClick={() => setMenuOpen(false)}
-                className="flex h-11 items-center gap-3 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-[current]:bg-accent aria-[current]:font-medium"
+                className="flex h-11 items-center gap-3 px-3 text-sm outline-none focus-visible:ring-2 focus-visible:ring-ring aria-disabled:opacity-60 aria-[current]:bg-accent aria-[current]:font-medium"
               >
                 <Icon /> <span className="flex-1">{label}</span>
                 {count > 0 && <CountBadge count={count} urgent={urgent} />}

@@ -47,6 +47,7 @@
       "dependencies": {
         "@base-ui/react": "^1.10.0",
         "@better-auth/cimd": "1.7.32",
+        "@better-auth/core": "1.7.32",
         "@better-auth/drizzle-adapter": "1.7.32",
         "@better-auth/mcp": "1.7.32",
         "@better-auth/oauth-provider": "1.7.32",
@@ -152,13 +153,13 @@
         "@ai-sdk/openai-compatible": "^3.0.112",
         "@vittas/contracts": "workspace:*",
         "@vittas/core": "workspace:*",
+        "@vittas/runtime": "workspace:*",
         "ai": "^7.1.20",
         "zod": "catalog:",
       },
       "devDependencies": {
         "@types/bun": "catalog:",
         "@vittas/postgres": "workspace:*",
-        "@vittas/runtime": "workspace:*",
         "@vittas/testing": "workspace:*",
       },
     },
@@ -170,6 +171,7 @@
         "@vittas/contracts": "workspace:*",
         "@vittas/core": "workspace:*",
         "@vittas/postgres": "workspace:*",
+        "@vittas/runtime": "workspace:*",
         "drizzle-orm": "catalog:",
         "nodemailer": "11.1.0",
         "react": "catalog:",
@@ -235,6 +237,7 @@
       "name": "@vittas/runtime",
       "version": "0.0.0",
       "dependencies": {
+        "ipaddr.js": "2.5.0",
         "zod": "catalog:",
       },
       "devDependencies": {
@@ -1891,7 +1894,7 @@
 
     "ip-address": ["ip-address@10.7.8", "", {}, "sha512-+8FnKCMojco38ZaIPeXH3tuGvPugGeu9qn3047/yst8m7wfd4B9H4rXTi9rD3hRTIQqYEj8EAea0MpBHR0m6Lg=="],
 
-    "ipaddr.js": ["ipaddr.js@1.9.1", "", {}, "sha512-0KI/607xoxSToH7GjN1FfSbLoU0+btTicjsQSWQlh/hZykN8KpmMf7uYwPW3R+akZ6R/w18ZlXSHBYXiYUPO3g=="],
+    "ipaddr.js": ["ipaddr.js@2.5.0", "", {}, "sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w=="],
 
     "is-callable": ["is-callable@1.2.7", "", {}, "sha512-1BC0BVFhS/p0qtw6enp8e+8OD0UrK0oFLztSjNzhcKA3WDuJxxAPXzPuPtKkjEY9UUoEWlX/8fgKeu2S8i9JTA=="],
 
@@ -2589,8 +2592,6 @@
 
     "@fastify/middie/path-to-regexp": ["path-to-regexp@9.0.1", "", {}, "sha512-chr6hUVY0v3a2i2VfLvSNuMYXG31fKOc/eTay7y1JqemLvtnHhCY7l6VoF83Q6OZOHajiEOD+P68nn5myU0R7g=="],
 
-    "@fastify/proxy-addr/ipaddr.js": ["ipaddr.js@2.5.0", "", {}, "sha512-aq+t5NAc+cS6rZQQVWC2x98CPqGtKKTMDd4Gaodv0wShnItdKg/51djkGJ1hqH+Oy0ivDftCbSLCQob8zso01w=="],
-
     "@fastify/websocket/fastify-plugin": ["fastify-plugin@6.0.1", "", {}, "sha512-4wW4RxSmvPXLrh5mgQEiu43qU3bw44N2ss4FTkTkQIbprUhE+/s43QX0j/ttcztdWK7PEkHqVthdc5GdEGDvjA=="],
 
     "@graphql-tools/schema/@graphql-tools/merge": ["@graphql-tools/merge@10.0.11", "", { "dependencies": { "@graphql-tools/utils": "^13.2.4", "tslib": "^2.4.0" }, "peerDependencies": { "graphql": "^16.0.0 || ^17.0.0" } }, "sha512-kJgLsZ1V+DqInl7FR6zi7gtOYfOyNwCFASuBKitfBXygLLpEicDSg2UzHojpsA5AC17I/jDiy07GCQptpjWLcg=="],
@@ -2758,6 +2759,8 @@
     "onetime/mimic-fn": ["mimic-fn@2.1.0", "", {}, "sha512-OqbOk5oEQeAZ8WXWydlu9HJjz9WVdEIvamMCcXmuqUYjTknH/sqsWvhQ3vgwKFRR1HpjvNBKQ37nbJgYzGqGcg=="],
 
     "prompts/kleur": ["kleur@3.0.3", "", {}, "sha512-eTIzlVOSUR+JxdDFepEYcBMtZ9Qqdef+rnzWdRZuMbOywu5tO2w2N7rqjoANZ5k9vywhL6Br1VRjUIgTQx4E8w=="],
+
+    "proxy-addr/ipaddr.js": ["ipaddr.js@1.9.1", "", {}, "sha512-0KI/607xoxSToH7GjN1FfSbLoU0+btTicjsQSWQlh/hZykN8KpmMf7uYwPW3R+akZ6R/w18ZlXSHBYXiYUPO3g=="],
 
     "restore-cursor/onetime": ["onetime@7.0.0", "", { "dependencies": { "mimic-function": "^5.0.0" } }, "sha512-VXJjc87FScF88uafS3JllDgvAm+c/Slfz06lorj2uAY34rlUu0Nt+v8wreiImcrgAjjIHp1rXpTDlLOGw29WwQ=="],
 

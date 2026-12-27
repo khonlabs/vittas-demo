@@ -22,9 +22,10 @@ import { Route as AppRequestsRouteImport } from './routes/_app/requests'
 import { Route as AppServerRouteImport } from './routes/_app/server'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
 import { Route as AppUptimeRouteImport } from './routes/_app/uptime'
+import { Route as FocusForgotPasswordRouteImport } from './routes/_focus/forgot-password'
 import { Route as FocusImportRouteImport } from './routes/_focus/import'
 import { Route as FocusLoginRouteImport } from './routes/_focus/login'
-import { Route as FocusSetupRouteImport } from './routes/_focus/setup'
+import { Route as FocusSignupRouteImport } from './routes/_focus/signup'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as AppAccountIndexRouteImport } from './routes/_app/account.index'
@@ -123,6 +124,11 @@ const AppUptimeRoute = AppUptimeRouteImport.update({
   path: '/uptime',
   getParentRoute: () => AppRoute,
 } as any)
+const FocusForgotPasswordRoute = FocusForgotPasswordRouteImport.update({
+  id: '/forgot-password',
+  path: '/forgot-password',
+  getParentRoute: () => FocusRoute,
+} as any)
 const FocusImportRoute = FocusImportRouteImport.update({
   id: '/import',
   path: '/import',
@@ -133,9 +139,9 @@ const FocusLoginRoute = FocusLoginRouteImport.update({
   path: '/login',
   getParentRoute: () => FocusRoute,
 } as any)
-const FocusSetupRoute = FocusSetupRouteImport.update({
-  id: '/setup',
-  path: '/setup',
+const FocusSignupRoute = FocusSignupRouteImport.update({
+  id: '/signup',
+  path: '/signup',
   getParentRoute: () => FocusRoute,
 } as any)
 const ApiSplatRoute = ApiSplatRouteImport.update({
@@ -323,9 +329,10 @@ export interface FileRoutesByFullPath {
   '/server': typeof AppServerRouteWithChildren
   '/settings': typeof AppSettingsRouteWithChildren
   '/uptime': typeof AppUptimeRoute
+  '/forgot-password': typeof FocusForgotPasswordRoute
   '/import': typeof FocusImportRoute
   '/login': typeof FocusLoginRoute
-  '/setup': typeof FocusSetupRoute
+  '/signup': typeof FocusSignupRoute
   '/api/$': typeof ApiSplatRoute
   '/share/$token': typeof ShareTokenRoute
   '/account/assistants': typeof AppAccountAssistantsRoute
@@ -369,9 +376,10 @@ export interface FileRoutesByTo {
   '/logs': typeof AppLogsRoute
   '/requests': typeof AppRequestsRoute
   '/uptime': typeof AppUptimeRoute
+  '/forgot-password': typeof FocusForgotPasswordRoute
   '/import': typeof FocusImportRoute
   '/login': typeof FocusLoginRoute
-  '/setup': typeof FocusSetupRoute
+  '/signup': typeof FocusSignupRoute
   '/api/$': typeof ApiSplatRoute
   '/share/$token': typeof ShareTokenRoute
   '/account/assistants': typeof AppAccountAssistantsRoute
@@ -421,9 +429,10 @@ export interface FileRoutesById {
   '/_app/server': typeof AppServerRouteWithChildren
   '/_app/settings': typeof AppSettingsRouteWithChildren
   '/_app/uptime': typeof AppUptimeRoute
+  '/_focus/forgot-password': typeof FocusForgotPasswordRoute
   '/_focus/import': typeof FocusImportRoute
   '/_focus/login': typeof FocusLoginRoute
-  '/_focus/setup': typeof FocusSetupRoute
+  '/_focus/signup': typeof FocusSignupRoute
   '/api/$': typeof ApiSplatRoute
   '/share/$token': typeof ShareTokenRoute
   '/_app/': typeof AppIndexRoute
@@ -474,9 +483,10 @@ export interface FileRouteTypes {
     | '/server'
     | '/settings'
     | '/uptime'
+    | '/forgot-password'
     | '/import'
     | '/login'
-    | '/setup'
+    | '/signup'
     | '/api/$'
     | '/share/$token'
     | '/account/assistants'
@@ -520,9 +530,10 @@ export interface FileRouteTypes {
     | '/logs'
     | '/requests'
     | '/uptime'
+    | '/forgot-password'
     | '/import'
     | '/login'
-    | '/setup'
+    | '/signup'
     | '/api/$'
     | '/share/$token'
     | '/account/assistants'
@@ -571,9 +582,10 @@ export interface FileRouteTypes {
     | '/_app/server'
     | '/_app/settings'
     | '/_app/uptime'
+    | '/_focus/forgot-password'
     | '/_focus/import'
     | '/_focus/login'
-    | '/_focus/setup'
+    | '/_focus/signup'
     | '/api/$'
     | '/share/$token'
     | '/_app/'
@@ -713,6 +725,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppUptimeRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_focus/forgot-password': {
+      id: '/_focus/forgot-password'
+      path: '/forgot-password'
+      fullPath: '/forgot-password'
+      preLoaderRoute: typeof FocusForgotPasswordRouteImport
+      parentRoute: typeof FocusRoute
+    }
     '/_focus/import': {
       id: '/_focus/import'
       path: '/import'
@@ -727,11 +746,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FocusLoginRouteImport
       parentRoute: typeof FocusRoute
     }
-    '/_focus/setup': {
-      id: '/_focus/setup'
-      path: '/setup'
-      fullPath: '/setup'
-      preLoaderRoute: typeof FocusSetupRouteImport
+    '/_focus/signup': {
+      id: '/_focus/signup'
+      path: '/signup'
+      fullPath: '/signup'
+      preLoaderRoute: typeof FocusSignupRouteImport
       parentRoute: typeof FocusRoute
     }
     '/api/$': {
@@ -1094,9 +1113,10 @@ const AppRouteChildren: AppRouteChildren = {
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
 
 interface FocusRouteChildren {
+  FocusForgotPasswordRoute: typeof FocusForgotPasswordRoute
   FocusImportRoute: typeof FocusImportRoute
   FocusLoginRoute: typeof FocusLoginRoute
-  FocusSetupRoute: typeof FocusSetupRoute
+  FocusSignupRoute: typeof FocusSignupRoute
   FocusAssistantsAllowRoute: typeof FocusAssistantsAllowRoute
   FocusInviteTokenRoute: typeof FocusInviteTokenRoute
   FocusOrganizationsNewRoute: typeof FocusOrganizationsNewRoute
@@ -1106,9 +1126,10 @@ interface FocusRouteChildren {
 }
 
 const FocusRouteChildren: FocusRouteChildren = {
+  FocusForgotPasswordRoute: FocusForgotPasswordRoute,
   FocusImportRoute: FocusImportRoute,
   FocusLoginRoute: FocusLoginRoute,
-  FocusSetupRoute: FocusSetupRoute,
+  FocusSignupRoute: FocusSignupRoute,
   FocusAssistantsAllowRoute: FocusAssistantsAllowRoute,
   FocusInviteTokenRoute: FocusInviteTokenRoute,
   FocusOrganizationsNewRoute: FocusOrganizationsNewRoute,

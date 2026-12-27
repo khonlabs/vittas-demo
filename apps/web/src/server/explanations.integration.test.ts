@@ -2,11 +2,10 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
 import { AiSetting, type Evidence, type SaveAiSettingInput } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
-import { createLogger } from '@vittas/runtime'
-import { createTestDatabases, createTestProject, startAiServer, TEST_SECRET } from '@vittas/testing'
+import { createTestDatabases, createTestProject, startAiServer } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
-import { type App, createApp } from './app'
-import { createAuth } from './auth'
+import type { App } from './app'
+import { createTestApp, signUp } from './test-app'
 
 const ADMIN = {
   name: 'Dev',
@@ -49,17 +48,8 @@ const COMPATIBLE: SaveAiSettingInput = {
 
 beforeAll(async () => {
   db = await createTestDatabases()
-  app = createApp({
-    ...db,
-    auth: createAuth(db.postgres, { secret: TEST_SECRET }),
-    log: createLogger('test'),
-    ingestEndpoint: () => '',
-  })
-  const { response } = await api().setup.post(ADMIN)
-  cookie = response.headers
-    .getSetCookie()
-    .map((value) => value.split(';')[0])
-    .join('; ')
+  app = createTestApp(db)
+  cookie = await signUp(app, ADMIN)
   organization = (await api().organizations.get()).data![0]!.id
   const { project } = await createTestProject(db.postgres, 'Shop')
   await createTestProject(db.postgres, 'Other')

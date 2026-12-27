@@ -20,11 +20,12 @@ const CHATS: Record<string, (text: string) => unknown> = {
 }
 
 /** `id` stays the same on every retry, so the receiver knows it is the same message */
-async function sendWebhook(url: string, id: string, body: unknown) {
+async function sendWebhook(url: string, id: string, body: unknown, send: typeof fetch) {
   const response = await post('destination', {
     url,
     headers: { 'content-type': 'application/json', 'user-agent': 'Vittas', 'webhook-id': id },
     body: JSON.stringify(body),
+    fetch: send,
   })
   await response.body?.cancel()
   // The response body is not shown, because the URL may point to an internal service the user should not read
@@ -32,7 +33,12 @@ async function sendWebhook(url: string, id: string, body: unknown) {
 }
 
 export type Notice = AlertNotice | UsageNotice
-export type Sender = { email: EmailSettings | null; publicUrl: string | undefined }
+export type Sender = {
+  email: EmailSettings | null
+  publicUrl: string | undefined
+  /** Decides which addresses a webhook can have, see `outbound` */
+  fetch: typeof fetch
+}
 
 /** Where one message goes. `everyoneIn` names the organization when this person gets it only because it goes to everyone there. */
 export type Recipient =
@@ -43,13 +49,13 @@ export async function sendNotice(
   recipient: Recipient,
   id: string,
   notice: Notice,
-  { email, publicUrl }: Sender,
+  { email, publicUrl, fetch }: Sender,
 ) {
   if (recipient.channel === 'webhook') {
     const message =
       notice.event === 'usage' ? composeUsageMessage(notice, publicUrl) : composeMessage(notice, publicUrl)
     const chat = CHATS[new URL(recipient.target).hostname]
-    return sendWebhook(recipient.target, id, chat ? chat(toText(message)) : toWebhook(notice, message))
+    return sendWebhook(recipient.target, id, chat ? chat(toText(message)) : toWebhook(notice, message), fetch)
   }
   if (!email)
     throw new DeliveryError(

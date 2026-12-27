@@ -18,7 +18,7 @@ export function EmailSettingsPage() {
     <>
       <PageHeader
         title="Email"
-        note="The service that sends alert emails. Every organization on this installation shares it."
+        note="The service that sends alerts, sign-up codes and password links. Every organization on this installation shares it."
       />
       <div className="space-y-section">
         <EmailForm key={saved?.provider} saved={saved} />
@@ -123,14 +123,14 @@ function TurnOffEmail() {
   return (
     <Section
       title="Turn off email"
-      note="Deletes these settings with the saved password or key. Rules that send email won't reach anyone until you set it up again."
+      note="Deletes these settings with the saved password or key. Rules that send email won't reach anyone, and nobody can reset a forgotten password by email, until you set it up again."
     >
       <ConfirmButton
         variant="destructive"
         size="lg"
         disabled={remove.isPending}
         title="Turn off email?"
-        description="Email alerts in every organization will stop arriving until you set it up again."
+        description="Email alerts in every organization will stop arriving, and nobody can reset a forgotten password by email, until you set it up again."
         action="Turn off email"
         onConfirm={() => remove.mutate()}
       >

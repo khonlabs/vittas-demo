@@ -9,6 +9,7 @@ import { useUi } from '~/stores/ui'
 import { AccountMenu } from './account-menu'
 import { BrandMark } from './brand-mark'
 import { CountBadge } from './count-badge'
+import { LOCKED } from './nav'
 import { ProjectMenu } from './project-menu'
 import { ScopeControls } from './scope-controls'
 import { useNav } from './use-nav'
@@ -88,16 +89,18 @@ function MainNav() {
       className="-ml-3 h-full min-w-0 flex-1 overflow-x-auto [scrollbar-width:none] max-lg:hidden"
     >
       <ul className="flex h-full">
-        {nav.map(({ to, label, active, count, urgent }) => (
+        {nav.map(({ to, label, disabled, active, count, urgent }) => (
           <li key={to}>
             <Link
               to={to}
+              disabled={disabled}
+              title={disabled ? LOCKED : undefined}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'relative flex h-full items-center gap-1.5 px-3 whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset',
+                'relative flex h-full items-center gap-1.5 px-3 whitespace-nowrap transition-colors outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset aria-disabled:cursor-not-allowed aria-disabled:opacity-60',
                 active
                   ? 'font-medium after:absolute after:inset-x-3 after:bottom-0 after:h-0.5 after:bg-primary'
-                  : 'text-muted-foreground hover:text-foreground',
+                  : 'text-muted-foreground not-aria-disabled:hover:text-foreground',
               )}
             >
               {label}

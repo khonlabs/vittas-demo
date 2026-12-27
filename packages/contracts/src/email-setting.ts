@@ -125,5 +125,5 @@ export type EmailSettings = z.infer<typeof EmailSettingsSchema>
 export type EmailProvider = EmailSettings['provider']
 export type EmailSettingsOf<P extends EmailProvider> = Extract<EmailSettings, { provider: P }>
 
-/** What sends alert emails, shared by the whole system */
+/** What sends emails, shared by the whole system */
 export const EmailSetting = { scope: 'instance', key: 'email', schema: EmailSettingsSchema } as const

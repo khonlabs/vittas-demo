@@ -1,26 +1,30 @@
 import {
   AcceptInvitationInputSchema,
   ChangePasswordInputSchema,
+  EmailSetting,
+  ForgotPasswordInputSchema,
   InvitationPreviewSchema,
   PasswordResetLinkSchema,
   PasswordResetSchema,
   ProfileInputSchema,
   ResetPasswordInputSchema,
   SessionSchema,
-  SetupInputSchema,
+  SignUpCodeSchema,
+  SignUpInputSchema,
 } from '@vittas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
 import { LinkExpiredError, WrongPasswordError } from '../errors'
 import { currentUser, guards } from '../guards'
-import { isSetUp, setUp, updateProfile } from '../queries/accounts'
+import { isSetUp, updateProfile } from '../queries/accounts'
 import { acceptAs, acceptWithNewAccount, previewInvitation } from '../queries/invitations'
-import { createPasswordReset, passwordResetOf } from '../queries/password-reset'
+import { createPasswordReset, emailPasswordReset, passwordResetOf } from '../queries/password-reset'
+import { signUp } from '../queries/sign-up'
 
 /** Signing in, creating accounts and editing your own account. */
 export const account = (context: Context) => {
-  const { postgres, auth } = context
+  const { postgres, auth, settings, publicUrl, allowSignUp } = context
   /** Signs the user in directly, so they don't retype the password they just chose. */
   const signIn = ({ headers }: Request, body: { email: string; password: string }) =>
     auth.api.signInEmail({ body, headers, asResponse: true })
@@ -30,13 +34,26 @@ export const account = (context: Context) => {
       .use(guards(context))
       .all('/auth/*', { parse: 'none', detail: { hide: true } }, ({ request }) => auth.handler(request))
       .get('/session', { response: SessionSchema }, async ({ request }) => {
-        const user = await currentUser(context, request.headers)
-        return { user, needsSetup: !user && !(await isSetUp(postgres)) }
+        const [user, sender] = await Promise.all([
+          currentUser(context, request.headers),
+          settings.read(EmailSetting),
+        ])
+        const needsSetup = !user && !(await isSetUp(postgres))
+        return {
+          user,
+          needsSetup,
+          canSignUp: needsSetup || allowSignUp,
+          emailsPasswordResets: sender !== null && publicUrl !== undefined,
+        }
       })
-      .post('/setup', { body: SetupInputSchema }, async ({ request, body }) => {
-        await setUp(postgres, body)
-        return signIn(request, body)
-      })
+      .post(
+        '/sign-up',
+        { atMost: 20, body: SignUpInputSchema, response: { 202: SignUpCodeSchema } },
+        async ({ request, body, status }) => {
+          const code = await signUp(context, body)
+          return code ? status(202, code) : signIn(request, body)
+        },
+      )
       .get('/invitations/:token', { response: InvitationPreviewSchema }, ({ params }) =>
         previewInvitation(context, params.token),
       )
@@ -57,6 +74,15 @@ export const account = (context: Context) => {
         '/users/:user/password-reset',
         { operator: true, params: z.object({ user: z.uuid() }), response: PasswordResetLinkSchema },
         ({ params }) => createPasswordReset(context, { id: params.user }),
+      )
+      // Says the same whether the account exists or not
+      .post(
+        '/password-resets',
+        { atMost: 10, body: ForgotPasswordInputSchema },
+        async ({ body: { email }, status }) => {
+          await emailPasswordReset(context, email)
+          return status(204)
+        },
       )
       .get('/password-resets/:token', { response: PasswordResetSchema }, ({ params }) =>
         passwordResetOf(context, params.token),

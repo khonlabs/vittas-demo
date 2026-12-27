@@ -19,10 +19,13 @@ sequenceDiagram
   User->>Web: open http://localhost:4319
   Web->>DB: is there an account yet
   DB-->>Web: no
-  Web-->>User: setup page
-  User->>Web: name, email, password and organization name
-  Web->>DB: create the account and organization in one transaction
-  Web-->>User: signed in, name a project
+  Web-->>User: sign-up page
+  User->>Web: name, email and password
+  Web->>DB: create the account of the operator, under a lock
+  Web-->>User: signed in, name an organization
+  User->>Web: organization name
+  Web->>DB: create the organization that they own
+  Web-->>User: name a project
   User->>Web: project name and framework
   Web->>DB: create the project and API key
   Web-->>User: code with the key filled in, and start waiting for a trace
@@ -31,6 +34,33 @@ sequenceDiagram
   Ingest-->>App: 200
   Web-->>User: your first trace is here, open it
 ```
+
+## Signing up
+
+```mermaid
+sequenceDiagram
+  actor Visitor as Visitor
+  participant Web as web
+  participant DB as PostgreSQL
+  participant Mail as Email service
+  Visitor->>Web: name, email and password
+  Web->>DB: is there an account yet, and does this email have one
+  alt sign-up is turned off and this is not the first account
+    Web-->>Visitor: ask for an invite link
+  else email is set up and this is not the first account
+    Web->>DB: save the hash of a code for this email
+    Web->>Mail: send the code
+    Web-->>Visitor: enter the code
+    Visitor->>Web: name, email, password and code
+    Web->>DB: count the try, then compare the code
+    Web->>DB: create the account and delete the code in one transaction
+  else
+    Web->>DB: create the account
+  end
+  Web-->>Visitor: signed in, name an organization or look around first
+```
+
+Nothing about the account is saved before the code is right, so the password is sent twice and never waits in the database.
 
 ## Inviting a friend to an organization
 

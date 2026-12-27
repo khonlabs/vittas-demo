@@ -244,15 +244,23 @@ afterAll(async () => {
   await compose('down', '--volumes')
 }, 60_000)
 
-test('the first person sets up an account and an organization on one page, then creates a project', async () => {
+test('the first person signs up and sees what an organization opens, then creates one with a project', async () => {
   await page.goto(WEB)
   await page.getByRole('heading', { name: 'Welcome to Vittas' }).waitFor()
   await page.waitForLoadState('networkidle')
   await page.getByLabel('Name', { exact: true }).fill(OWNER.name)
   await page.getByLabel('Email').fill(OWNER.email)
   await page.getByLabel('Password').fill(OWNER.password)
+  await page.getByRole('button', { name: 'Create account' }).click()
+
+  await page.getByRole('link', { name: 'Do this later' }).click()
+  await page.getByRole('heading', { name: 'Create an organization to start' }).waitFor()
+  await page.getByRole('link', { name: 'Issues', disabled: true }).waitFor()
+  await page.goto(`${WEB}/issues`)
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('link', { name: 'Create organization' }).click()
   await page.getByLabel('Organization name').fill(ORGANIZATION)
-  await page.getByRole('button', { name: 'Get started' }).click()
+  await page.getByRole('button', { name: 'Create organization' }).click()
 
   await page.getByRole('heading', { name: 'Create your first project' }).waitFor()
   await page.getByLabel('Project name').fill('Shop')

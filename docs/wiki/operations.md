@@ -38,7 +38,7 @@ An installation made before version 0.1.0 used PostgreSQL 18, and PostgreSQL 19 
 Everything else works without it. To let AI explain the cause of an issue, an owner or admin of the organization opens **Organization settings > AI**, chooses a provider and pastes an API key. Each organization connects its own, and nothing about AI goes in `.env`. The system makes a real call before it saves. [AI explanations](explanations.md) lists what is sent out.
 
 - **Claude Opus 5.6**, the default, works only for accounts that let Anthropic keep data for 30 days. Accounts with zero retention use `claude-opus-5-5` instead.
-- **A model you run yourself**: if Ollama runs on the same machine, use the address `http://host.docker.internal:11434/v1`. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0` and block port 11434 from the internet.
+- **A model you run yourself**: if Ollama runs on the same machine, use the address `http://host.docker.internal:11434/v1`. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0` and block port 11434 from the internet. Only organizations of the person who installed Vittas can use an address like this.
 - Existing explanations stay readable after you disconnect the provider.
 
 ## AI assistants
@@ -72,6 +72,24 @@ services:
     ports: !override ["127.0.0.1:4318:4318"]
 ```
 
+## Accounts
+
+Anyone who can open the web app can create an account, unless `ALLOW_SIGN_UP=false`. What new people see is in [First run](onboarding.md#people-who-sign-up). For an installation that is open to the internet:
+
+- Set up [email](#alerts). Until then nobody confirms their address, and forgotten passwords need you
+- Set `PUBLIC_URL`. The link in a password email starts with it
+- Sign-up, password emails and sign-in accept a few tries a minute from one IP address, which Vittas reads from `X-Forwarded-For`. A proxy that overwrites this header keeps people from inventing one, as Caddy and Traefik do. Without a proxy everyone shares the same few tries
+- Only organizations that you own can reach the network behind Vittas with webhooks, [uptime checks](uptime.md#security) and an AI model of their own. Everyone else only reaches public addresses
+- Nothing stops one organization from sending a lot of data. A [monthly limit](usage.md) only warns, and the [size limit](#disk) counts for all organizations together, so the oldest data of everyone goes first
+
+An address that someone changes later in **My account** is not confirmed again.
+
+Forgotten password: **Forgot your password?** on the sign-in page sends a link that works once, for 24 hours. Without email or `PUBLIC_URL`, the person who installed Vittas creates the link on the members page of an organization they share. If they forgot their own password, they run this on the machine where the system is installed.
+
+```sh
+docker compose exec web bun apps/web/dist/reset-password.js you@example.com
+```
+
 ## Organizations and members
 
 An owner or admin of an organization opens **Organization settings** in the project menu, adds an email at **Members** and picks a role, then copies the link and sends it to that person. The link starts with the address they have open, so open the page with an IP address or a domain the other person can reach, not `localhost`.
@@ -86,17 +104,11 @@ To move a project to another organization, open **Settings > General** of the pr
 
 Members could change things in Vittas 0.5.0 and older. After an update they can only look, until an owner makes them an admin on the same page.
 
-Forgotten password: the person who installed Vittas creates a reset link on the members page. If they forgot their own password, they run this on the machine where the system is installed.
-
-```sh
-docker compose exec web bun apps/web/dist/reset-password.js you@example.com
-```
-
 ## Alerts
 
 Webhooks work right away. An admin adds a Slack, Discord or Google Chat URL as a destination at **Organization settings > Notifications**, or while creating a rule. Every rule of the organization can then send there. Messages link back to the system once `PUBLIC_URL` is set.
 
-With email set up, a rule can also send to everyone in the organization. Each person can turn these emails off for themselves in **My account**. An organization with many people sends one email for each of them, so check the limits of your email service.
+With email set up, new people confirm their address, and a rule can also send to everyone in the organization. Each person can turn these emails off for themselves in **My account**. An organization with many people sends one email for each of them, so check the limits of your email service.
 
 For email, the person who installed Vittas first picks a provider at **Server settings > Email**, in the account menu. **Send a test** sends an email to them, also before saving.
 

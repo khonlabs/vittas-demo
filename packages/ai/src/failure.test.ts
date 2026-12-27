@@ -13,7 +13,7 @@ const server = startAiServer(({ model }) =>
 afterAll(() => server.stop())
 
 const connect = (model: string, baseUrl = server.baseUrl) =>
-  checkConnection({ provider: 'compatible', model, baseUrl, apiKey: 'secret' })
+  checkConnection({ provider: 'compatible', model, baseUrl, apiKey: 'secret' }, fetch)
 
 const failureOf = async (attempt: Promise<unknown>) =>
   failureMessage(

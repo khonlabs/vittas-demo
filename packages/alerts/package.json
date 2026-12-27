@@ -11,6 +11,7 @@
     "@vittas/contracts": "workspace:*",
     "@vittas/core": "workspace:*",
     "@vittas/postgres": "workspace:*",
+    "@vittas/runtime": "workspace:*",
     "drizzle-orm": "catalog:",
     "nodemailer": "11.1.0",
     "react": "catalog:",

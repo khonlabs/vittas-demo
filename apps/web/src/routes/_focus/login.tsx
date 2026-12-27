@@ -14,7 +14,7 @@ export const Route = createFileRoute('/_focus/login')({
   }),
   beforeLoad: async ({ context, search }) => {
     const { needsSetup, user } = await context.queryClient.ensureQueryData(queries.session())
-    if (needsSetup) throw redirect({ to: '/setup' })
+    if (needsSetup) throw redirect({ to: '/signup' })
     if (user && !search.again) throw redirect({ href: search.next ?? '/' })
   },
   head: () => ({ meta: [{ title: 'Sign in | Vittas' }] }),

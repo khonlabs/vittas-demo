@@ -13,6 +13,7 @@ export const Route = createFileRoute('/_app/projects/')({
   }),
   loader: async ({ context: { queryClient }, deps, cause }) => {
     const organization = await loadOrganizationId(queryClient, deps)
+    if (!organization) return
     await awaitOnEnter(cause, queryClient.ensureQueryData(queries.projectSummaries(organization, deps.range)))
   },
   head: () => ({ meta: [{ title: 'All projects | Vittas' }] }),

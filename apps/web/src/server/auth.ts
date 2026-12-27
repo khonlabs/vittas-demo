@@ -24,7 +24,7 @@ export const createAuth = (db: Database, { secret, publicUrl, mcpUrl, fetchClien
     disabledPaths: ['/token'],
     trustedOrigins: (request) => (request ? trustedOrigins(request.headers, publicUrl) : []),
     database: drizzleAdapter(db, { provider: 'pg', schema }),
-    // Accounts are created in two ways only: during setup and from an invite link
+    // `/api/sign-up` and invite links create accounts. This library would save one before its email address is confirmed.
     emailAndPassword: {
       enabled: true,
       disableSignUp: true,

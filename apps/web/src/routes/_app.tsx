@@ -19,6 +19,8 @@ declare module '@tanstack/react-router' {
 
 /** Every area but the one of a project opens without one, so people can be invited first. */
 const OPENS_WITHOUT_PROJECT = /^\/(projects|organization|account|server)(\/|$)/
+/** What an account can do on its own. `/projects` then shows how to go on. */
+const OPENS_WITHOUT_ORGANIZATION = /^\/(projects|account|server)(\/|$)/
 
 /** Every page that needs a sign-in, whether it shows one project's data or manages something. */
 export const Route = createFileRoute('/_app')({
@@ -61,12 +63,11 @@ export const Route = createFileRoute('/_app')({
           })
 
     const organization = chosen ?? organizations[0]
-    if (!organization) throw redirect({ to: '/organizations/new' })
-    const opens = OPENS_WITHOUT_PROJECT.test(location.pathname)
-    if (!opens || wanted.project || search.organization !== organization.id)
+    const opens = (organization ? OPENS_WITHOUT_PROJECT : OPENS_WITHOUT_ORGANIZATION).test(location.pathname)
+    if (!opens || wanted.project || search.organization !== organization?.id)
       throw redirect({
         to: opens ? location.pathname : '/projects',
-        search: { organization: organization.id, project: undefined, service: undefined },
+        search: { organization: organization?.id, project: undefined, service: undefined },
         replace: true,
       })
   },

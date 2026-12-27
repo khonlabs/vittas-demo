@@ -2,17 +2,18 @@ import { useQuery } from '@tanstack/react-query'
 import { useMatchRoute } from '@tanstack/react-router'
 import { useArea, useShownProject } from '~/lib/area'
 import { queries } from '~/lib/queries'
-import { useProjectIfAny } from '~/lib/scope'
+import { useOrganizationIfAny, useProjectIfAny } from '~/lib/scope'
 import { useSettings } from '~/lib/settings-sections'
 import { useAdvanced } from '~/lib/view'
-import { type NavItem, navOf, ORGANIZATION_NAV, PROJECT_NAV } from './nav'
+import { LOCKED_NAV, type NavItem, navOf, ORGANIZATION_NAV, PROJECT_NAV } from './nav'
 
 function useAreaNav(): NavItem[] {
   const area = useArea()
   const { account, server } = useSettings()
+  const hasOrganization = useOrganizationIfAny() !== undefined
   return {
     project: PROJECT_NAV,
-    organization: ORGANIZATION_NAV,
+    organization: hasOrganization ? ORGANIZATION_NAV : LOCKED_NAV,
     account: navOf(account.sections),
     server: navOf(server.sections),
   }[area]
@@ -21,6 +22,8 @@ function useAreaNav(): NavItem[] {
 /** What the search opens: every page, also the ones that this view leaves out of the menu. */
 export function useSearchableNav() {
   const project = useProjectIfAny()
+  const organization = useOrganizationIfAny()
+  if (!organization) return []
   return project ? [...PROJECT_NAV, ORGANIZATION_NAV[0]!] : ORGANIZATION_NAV
 }
 

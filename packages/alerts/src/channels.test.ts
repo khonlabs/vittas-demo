@@ -51,7 +51,7 @@ const smtpAt = ({ port }: { port: number }, username = ''): SmtpSettings => ({
 })
 
 const send = (channel: 'webhook' | 'email', target: string, email: SmtpSettings | null = null) =>
-  sendNotice({ channel, target }, ID, NOTICE, { email, publicUrl: undefined })
+  sendNotice({ channel, target }, ID, NOTICE, { email, publicUrl: undefined, fetch })
 
 beforeAll(async () => {
   plain = await startSmtp({ disabledCommands: ['STARTTLS'] })

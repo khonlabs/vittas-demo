@@ -93,7 +93,7 @@ function Palette({ close }: { close: () => void }) {
     <Command loop filter={matches}>
       <CommandInput value={query} onValueChange={setQuery} placeholder="Search or paste a trace ID" />
       <CommandList className="max-h-[min(26rem,55vh)]">
-        {id.length > 1 ? (
+        {project && id.length > 1 ? (
           <CommandGroup heading="Requests" forceMount>
             {TRACE_ID.test(id) ? (
               <CommandItem

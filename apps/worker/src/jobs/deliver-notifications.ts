@@ -7,7 +7,8 @@ import {
   sendNotice,
 } from '@vittas/alerts'
 import { EmailSetting } from '@vittas/contracts'
-import { type Database, schema } from '@vittas/postgres'
+import { type Database, ownedByOperator, schema } from '@vittas/postgres'
+import { outbound } from '@vittas/runtime'
 import { and, asc, eq, exists, inArray, lte, not, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { Job, JobContext } from '../job'
@@ -78,7 +79,7 @@ async function claim(postgres: Database, now: number) {
       destination: {
         with: {
           organization: {
-            columns: { name: true },
+            columns: { id: true, name: true },
             with: { members: { columns: { userId: true }, where: { alertEmails: true } } },
           },
         },
@@ -106,7 +107,7 @@ function recipientOf({
   }
 }
 
-async function deliver({ postgres, log }: JobContext, sender: Sender, claimed: Claimed) {
+async function deliver({ postgres, log }: JobContext, sender: Omit<Sender, 'fetch'>, claimed: Claimed) {
   const { id, attempts } = claimed
   const isThis = eq(delivery.id, id)
   const recipient = recipientOf(claimed)
@@ -115,8 +116,9 @@ async function deliver({ postgres, log }: JobContext, sender: Sender, claimed: C
     return
   }
   const notice: Notice = (claimed.alertNotice ?? claimed.usageNotice)!.notice
+  const isTrusted = await ownedByOperator(postgres, claimed.destination.organization.id)
   try {
-    await sendNotice(recipient, id, notice, sender)
+    await sendNotice(recipient, id, notice, { ...sender, fetch: outbound(isTrusted) })
   } catch (error) {
     log.warn('Message delivery failed', { deliveryId: id, attempts, error })
     const lastError =

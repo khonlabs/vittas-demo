@@ -9,7 +9,7 @@ export function ImportPage() {
   return (
     <div className="mx-auto w-full max-w-md">
       <PageHeader
-        back={<BackLink to="/setup">Start without a file</BackLink>}
+        back={<BackLink to="/signup">Start without a file</BackLink>}
         title="Import an export"
         note="Brings back everything from the file, so you can go on where you stopped."
       />

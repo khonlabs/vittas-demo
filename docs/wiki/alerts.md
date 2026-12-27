@@ -141,9 +141,10 @@ When a service refuses, people see the HTTP status and the reason the service gi
 
 ## Security
 
-- Any owner or admin can set a destination inside the internal network, because teams that host this themselves often have one there. So Vittas never shows what the destination answered, only its HTTP status, and doesn't follow redirects
+- Anyone can sign up, so only an organization owned by the person who installed Vittas can send a webhook into the private network. `outbound` in `packages/runtime` looks up the address, refuses it when it is not public, and connects to the one it looked up. [Uptime checks](uptime.md) and self-hosted AI models use the same function
+- Vittas never shows what a destination answered, only its HTTP status, and doesn't follow redirects
 - Members only see the name of a destination, because whoever has the address of a webhook can post to that channel. The list of destinations is only for admins
 - Everyone gets an email of their own, so nobody sees the addresses of others
 - The password, API key and header values of the email settings are encrypted in the database and never sent back to the page. Leaving one empty only keeps the old one while it goes to the same place: the same provider, the same SMTP server and username, or the same origin of a custom address. Otherwise it could be sent to another server
-- A custom address can use `http` and point into the internal network, as with webhooks. Only the person who installed Vittas can set it
+- A custom address of the email settings can use `http` and point into the private network. Only the person who installed Vittas can set it
 - With a username, the connection to an SMTP server is always encrypted and the certificate is checked. An internal server without a sign-in can be used unencrypted

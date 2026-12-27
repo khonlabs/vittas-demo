@@ -33,6 +33,7 @@ flowchart TD
 | Owner | Deletes the organization and decides who else owns it. Whoever creates an organization owns it |
 | Admin | Manages an organization: its people, projects, API keys, alert rules and their destinations, issues, AI key and monthly limit |
 | Member | Anyone in the organization who only needs to look. Reads the data of every project, and changes nothing but whether alert emails reach them |
+| Visitor | Someone without an account who opens the web app |
 | Invitee | Someone with an invitation link, with or without an account |
 | App with adapter | Sends traces, logs and metrics with the API key of a project |
 | CI/CD | Reports deploys with their commit and author |
@@ -47,6 +48,7 @@ flowchart LR
   Owner[Owner]
   Admin[Admin]
   Member[Member]
+  Visitor[Visitor]
   Invitee[Invitee]
   Reader[Anyone with a public link]
   App[App with adapter]
@@ -84,6 +86,8 @@ flowchart LR
   UC29([UC29 Check whether an address is up])
   UC30([UC30 Choose how long data is kept])
   UC31([UC31 Export everything and import it again])
+  UC32([UC32 Sign up])
+  UC33([UC33 Reset a forgotten password])
   Operator --> UC1
   Operator --> UC16
   Operator --> UC30
@@ -109,6 +113,8 @@ flowchart LR
   Member --> UC23
   Member --> UC24
   Member --> UC28
+  Visitor --> UC32
+  Visitor --> UC33
   Invitee --> UC15
   Reader --> UC26
   App --> UC5
@@ -123,7 +129,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 
 | Id | Use case | Before | Result |
 | --- | --- | --- | --- |
-| UC1 | Install and create the first account | `docker compose up -d` has run and there is no account yet | The account of the operator, signed in, and a first organization that it owns |
+| UC1 | Install and create the first account | `docker compose up -d` has run and there is no account yet | The account of the operator, signed in, and led to create an organization |
 | UC2 | Invite members | Admin of the organization, and the email address of the person has been added | A link for that address. It works once, for 7 days, without setting up email |
 | UC3 | Create a project and API keys | Admin of the organization | A project and a key that is shown once. The database only stores its hash |
 | UC4 | Connect an app | An API key | The page changes by itself when the first trace arrives |
@@ -136,9 +142,9 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC11 | Set alert rules | Admin of the organization | The rule watches one project or all of them. The chosen destinations, such as everyone in the organization, hear about it when a value crosses its limit |
 | UC12 | Tune sampling | A project | The effect on past traffic is shown before saving |
 | UC13 | Report a deploy | An API key | Traces are linked to a commit. Without a report, Vittas detects the deploy from `service.version` |
-| UC14 | Create an organization | Signed in | A new organization that its creator owns and nobody else sees |
+| UC14 | Create an organization | Signed in. People without one see the app, but can do little else | A new organization that its creator owns and nobody else sees |
 | UC15 | Join with an invitation link | A link that has not expired, and the invited email address | New people get an account and join in one step. People with an account press join |
-| UC16 | Set up email | Operator, with an account at an email service or an SMTP server | Every organization can send alerts by email. The key or password is encrypted |
+| UC16 | Set up email | Operator, with an account at an email service or an SMTP server | Every organization can send alerts by email, new people confirm their address, and forgotten passwords are reset by email. The key or password is encrypted |
 | UC17 | Connect an AI key | Admin of the organization | A real call was made before saving. Only this organization uses the key, which is encrypted and never shown again |
 | UC18 | Manage owners or delete the organization | Owner of the organization. To delete it, all of its projects have been deleted or moved | Someone gains or loses the owner role, and one owner always remains. Or the organization is gone |
 | UC19 | Connect an AI assistant | An assistant that supports MCP. On the web it needs an installation with HTTPS that is open to the internet | The member chose one or more of their organizations. The assistant is listed in their account, where they can change the choice or disconnect it at any time |
@@ -154,6 +160,8 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC29 | Check whether an address is up | Admin of the organization, and an address that the server of Vittas can reach | It is called every 1, 5 or 15 minutes. The page shows how long it was up, and a rule can send a message when it is down |
 | UC30 | Choose how long data is kept | Operator | Telemetry that is older, or above the size limit, is deleted a day at a time. The page says how much that is before it is saved |
 | UC31 | Export everything and import it again | Operator, or anyone while there is no account | One encrypted file with everything. A new or newer installation continues from it. Nothing changes when the file is wrong |
+| UC32 | Sign up | `ALLOW_SIGN_UP` is not `false`. With email set up, the visitor can read the email of that address | An account, signed in, that sees no organization yet |
+| UC33 | Reset a forgotten password | Email and `PUBLIC_URL` are set up | A link by email. It works once, for 24 hours |
 
 ## Status of an issue
 

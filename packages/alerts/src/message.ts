@@ -12,7 +12,7 @@ import {
 export type AlertMessage = { title: string; lines: string[]; url: string | null }
 
 /** A line below the message, for only some of the people who get it. `link` is what the address is called in an email. */
-export type Note = { text: string; link: string; url: string | null }
+export type Note = { text: string; link?: string; url?: string | null }
 
 /** One message reaches people in several places, so it uses the zone of the server (`TZ`) and names it */
 export const clock = clockIn()
