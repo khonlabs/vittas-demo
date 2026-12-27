@@ -265,6 +265,16 @@ func readLine(text string) (line logLine) {
 	return line
 }
 
+// Log sends a line of a logger that only the adapter of its framework knows.
+func Log(level, logger, message string) {
+	line := logLine{at: time.Now(), level: levelNamed(level), logger: logger, message: message}
+	line.send(context.Background())
+	if line.level == levelFatal {
+		// The process often ends as soon as the line is written
+		Flush()
+	}
+}
+
 func levelNamed(name string) level {
 	name = strings.ToLower(name)
 	switch {

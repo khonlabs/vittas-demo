@@ -91,18 +91,11 @@ func (f *Function) read(full string) {
 		parts[index] = strings.TrimLeft(strings.TrimSuffix(part, ")"), "(*")
 	}
 	own := parts[len(parts)-1]
-	// Echo makes the middleware `CORS` with `middleware.CORSConfig.ToMiddleware`
-	if own == "ToMiddleware" && len(parts) > 2 {
-		own = strings.TrimSuffix(parts[len(parts)-2], "Config")
-		if own == "" {
-			own = parts[0]
-		}
-	}
 	switch {
 	case isClosure && isSetup(own):
 	case isClosure:
 		// Its package is not certain, because the compiler can move the function that made this one into another package
-		f.Name = variant.ReplaceAllString(own, "")
+		f.Name = f.madeBy(parts)
 		if hasReceiver {
 			f.Name, f.isMethod = parts[len(parts)-2]+"."+own, true
 		}
@@ -115,6 +108,27 @@ func (f *Function) read(full string) {
 		}
 		f.Name = strings.Join(parts, ".")
 	}
+}
+
+// The name of a function that another one returned, such as `RateLimit` for what `middleware.RateLimit()` gives
+func (f *Function) madeBy(parts []string) string {
+	own := variant.ReplaceAllString(parts[len(parts)-1], "")
+	// Echo makes the middleware `CORS` with `middleware.CORSConfig.ToMiddleware`
+	if own == "ToMiddleware" && len(parts) > 2 {
+		own = strings.TrimSuffix(parts[len(parts)-2], "Config")
+	}
+	// Fiber makes all of its middleware with a function like `cors.New`
+	if own == "New" || own == "" {
+		own = folderOf(f.File)
+	}
+	return own
+}
+
+// The folder of a file, such as `cors`. The first folder of a module has its version, as in `jwt@v1.2.0` or `jwt/v3@v3.2.0`.
+func folderOf(file string) string {
+	above, folder := path.Split(path.Dir(file))
+	folder, _, _ = strings.Cut(folder, "@")
+	return lastOf(above + folder)
 }
 
 // The name in a path, such as `chi` in `github.com/go-chi/chi/v5`

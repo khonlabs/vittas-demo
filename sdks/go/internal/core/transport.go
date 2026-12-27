@@ -1,6 +1,7 @@
 package core
 
 import (
+	"context"
 	"io"
 	"net/http"
 	"net/url"
@@ -57,6 +58,30 @@ func (t *transport) RoundTrip(request *http.Request) (*http.Response, error) {
 	step.EndWithEntry()
 	response.Body = &watchedBody{response.Body, step}
 	return response, nil
+}
+
+// MeasureOutgoing is for a client that does not use `net/http`. `send` gives the status of the answer.
+func MeasureOutgoing(outgoing Outgoing, send func() (status int, err error)) error {
+	ctx, step := StartStep(outgoing.Context, describeOutgoing(outgoing.Method, outgoing.URL, outgoing.Native))
+	defer step.End(nil)
+	if step != nil {
+		SendContext(ctx, outgoing.Headers)
+	}
+	status, err := send()
+	if err == nil && step != nil {
+		step.answered(status)
+	}
+	step.End(err)
+	return err
+}
+
+// Outgoing is a request that the app is about to send.
+type Outgoing struct {
+	Context context.Context
+	Method  string
+	URL     *url.URL
+	Headers propagation.TextMapCarrier
+	Native  string
 }
 
 func describeOutgoing(method string, address *url.URL, native string) StepOptions {
