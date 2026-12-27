@@ -38,6 +38,7 @@ Two rows on top and one column below them. There is no sidebar, so the page has 
 | Logs | What did my apps write? | A chart to pick a time, then every line |
 | Metrics, only in Advanced | What do my apps measure about themselves? | A list with a trend for each |
 | Deploys | Did this version make something worse? | What each deploy changed, and every route before and after |
+| Uptime | Can people reach it? | Every address with its last 24 hours, and the form to add one |
 | Alerts | Who hears about it, and when? | Rules on past data, and templates |
 
 - The page of an issue and that of an error are the same story: the likely cause, where it broke, what led to it and examples. `features/issues/story.tsx` has its parts, and the facts are in a column at the side
@@ -250,6 +251,8 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | Resolve, Reopen, Ignore | Mark as resolved, Close, Restore |
 | failed request, failure rate | error request, error rate |
 | limit (of an alert rule, or for a month) | threshold, quota |
+| up, down (of an address) | online, offline, healthy |
+| address (that Vitthas checks) | URL, endpoint, monitor |
 | firing, back to normal | triggered, recovered |
 | template (of an alert rule) | preset, default rule |
 | evidence | proof, facts |

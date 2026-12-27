@@ -32,6 +32,7 @@ The status of each part is in the [plan](plan.md).
 | Service map | The services of a project and which calls which, read from traces that were kept. Includes the data stores each one uses |
 | Request | One entry span: an HTTP request or a job that one service received. Pages only count the ones that start a trace |
 | Health check | A request from a machine that only asks whether a service is up. Kept, but not counted with the other requests. Each project lists its paths. See [ADR 0021](decisions/0021-hide-health-checks-when-reading.md) |
+| Uptime check | A call that Vitthas makes to an address on a schedule, to see whether it is up. A health check comes from another machine and is only received. See [Uptime](uptime.md) |
 | Usage | What an organization stores in a month: its spans, requests, jobs, logs, metrics and errors, and their size before compression. See [Usage](usage.md) |
 | Monthly limit | How much an organization wants to store in a month. Vitthas warns when it gets close, and never stops receiving data |
 | AI assistant | An app such as Claude or ChatGPT that a person connected, so it can read Vitthas for them. Not the AI that explains issues inside Vitthas. See [AI assistants](assistants.md) |

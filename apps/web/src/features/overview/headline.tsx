@@ -34,7 +34,7 @@ export function Headline({ scope, stats }: { scope: Scope; stats: Stats }) {
         title={outage}
         note={
           <>
-            <TextLink to="/uptime">See since when</TextLink>. {alerting}
+            <TextLink to="/uptime">See when it started</TextLink>. {alerting}
           </>
         }
       />

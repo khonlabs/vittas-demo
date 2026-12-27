@@ -1,5 +1,5 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
-import { List, PageHeader, Section } from '~/components/page'
+import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
+import { List, PageHeader, Section, TextLink } from '~/components/page'
 import { EmptyState } from '~/components/states'
 import { UptimeIcon } from '~/icons'
 import { queries } from '~/lib/queries'
@@ -13,11 +13,11 @@ export function UptimePage() {
   const { project } = useScope()
   const canEdit = useCanEdit()
   const { data: checks } = useSuspenseQuery(queries.uptime(project))
-  const known = checks.some((check) => check.latest)
+  const allKnown = checks.length > 0 && checks.every((check) => check.latest)
   return (
     <>
       <PageHeader
-        title={describeOutage(checks) ?? (known ? 'Every address is up' : 'Uptime')}
+        title={describeOutage(checks) ?? (allKnown ? 'Every address is up' : 'Uptime')}
         note="Vitthas calls each address from the server it runs on, and keeps whether it answered and how long that took."
       />
       {checks.length > 0 && (
@@ -27,6 +27,7 @@ export function UptimePage() {
           ))}
         </List>
       )}
+      {checks.length > 0 && canEdit && <NobodyIsTold project={project} />}
       {checks.length === 0 && !canEdit && (
         <EmptyState picture={UptimeIcon} title="No addresses yet">
           You will see them here once an owner or admin adds one.
@@ -42,5 +43,17 @@ export function UptimePage() {
         </Section>
       )}
     </>
+  )
+}
+
+/** People who add an address expect a message when it goes down, but only a rule sends one. */
+function NobodyIsTold({ project }: { project: string }) {
+  const { data: rules } = useQuery({ ...queries.alerts(project), throwOnError: false })
+  if (!rules || rules.some(({ metric, enabled }) => metric === 'down' && enabled)) return null
+  return (
+    <p className="mt-4 text-muted-foreground">
+      Nobody gets a message when an address goes down.{' '}
+      <TextLink to="/alerts">Choose who does on the Alerts page</TextLink>.
+    </p>
   )
 }

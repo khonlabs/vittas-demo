@@ -92,13 +92,13 @@ async function labelOf({ clickhouse }: Stores, projectId: string, routeId: strin
   return route ? routeLabel({ method: route.method, path: route.route }) : routeId
 }
 
-/** Why an address counts as down, by its latest failed check */
-async function reasonOf(postgres: Database, checkId: string) {
+/** An address and why it counts as down, by its latest failed check */
+async function addressOf(postgres: Database, { id, url }: { id: string; url: string }) {
   const failed = await postgres.query.uptimeResult.findFirst({
-    where: { checkId, up: false },
+    where: { checkId: id, up: false },
     orderBy: { checkedAt: 'desc' },
   })
-  return failed ? uptimeReason(failed) : 'No answer'
+  return { url, reason: failed ? uptimeReason(failed) : 'No answer' }
 }
 
 async function noticeOf(
@@ -117,7 +117,7 @@ async function noticeOf(
       ? []
       : listDeployments(postgres, project.id, { from, to: incident.start + MINUTE, limit: DEPLOYS_SHOWN }),
     metric === 'newError' ? newErrorsSince(postgres, project.id, routeId, from) : [],
-    check ? { url: check.url, reason: await reasonOf(postgres, check.id) } : undefined,
+    check ? addressOf(postgres, check) : undefined,
   ])
   return {
     event,

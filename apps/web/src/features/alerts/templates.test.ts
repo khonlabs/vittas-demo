@@ -17,6 +17,7 @@ test('a project without rules is offered every template', () => {
 test('a template is no longer offered once a rule watches the same thing on every route', () => {
   expect(namesFor({ metric: 'newError', routeId: null }, { metric: 'errorRate', routeId: null })).toEqual([
     'Requests are slow',
+    'App is down',
   ])
 })
 

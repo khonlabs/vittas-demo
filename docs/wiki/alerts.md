@@ -9,12 +9,14 @@ People set rules per project. The worker evaluates them every 30 seconds and sen
 | `p95`, called "Response time" | It goes above the limit (ms) | At least 20 requests in the window |
 | `errorRate`, called "Failure rate" | It goes above the limit (percent) | At least 20 requests, or at least 5 failures |
 | `newError` | At least that many new errors appear | None |
+| `down`, called "Uptime" | An address that Vitthas [checks](uptime.md) is down | A check in the last 35 minutes |
 
 - A window is 15, 30 or 60 minutes and moves a minute at a time. Values come from `request_stats_1m`, which counts every request, so they don't change with the [sampling policy](sampling.md)
 - A rule for all routes leaves out [health checks](decisions/0021-hide-health-checks-when-reading.md), which would keep the failure rate low while users see errors. A rule for the route of a health check works like any other
 - An incident ends when the value stays below the limit for 5 minutes, so a value hovering around the limit gives a single message
 - Too little data doesn't mean all is well, so it neither opens nor closes an incident. After 3 hours without data the incident closes quietly, without saying that things are back to normal
 - `newError` can't go back to normal. When it ends, another message is only sent if other new errors appeared after the first one
+- `down` has no route, limit or window. Every address has its own incidents, so a second one that goes down is not hidden behind the first
 - A rule starts watching when it is created, turned on again or given a new condition (`watching_since`). Turning it off or changing its condition ends an open incident right away and drops messages that haven't arrived. If the new condition is still broken, a new message comes with the next evaluation
 - Changing only the name or destination doesn't disturb an incident, and a waiting message goes to the new destination right away
 
@@ -27,13 +29,14 @@ No rule is on by default, because only people know where a message should go. In
 | New error, recommended | 1 new error or more | Hearing about a bug within a minute of its first request |
 | Requests are failing, recommended | Failure rate above 5% | Errors that users are seeing right now |
 | Requests are slow, recommended | Response time above 1 second | A wait that people notice |
+| App is down, recommended | An address is down | The one problem that an app can't report itself |
 | Major outage | Failure rate above 25% | A second, louder destination |
 | Many new errors at once | 5 new errors or more | Teams that find a message for each new error too much |
 
 - The failure rate and response time are two of the four golden signals. The [guide of New Relic](https://docs.newrelic.com/docs/more-integrations/terraform/terraform-intro) alerts on both, and also at 5% failures. A message for each new error is an example in the [docs of Sentry](https://docs.sentry.io/product/new-monitors-and-alerts/alerts/best-practices)
 - The page lists the templates whose value no rule watches on all routes. A rule that is turned off counts as watching, because someone chose that. **Start from** in the form always has every template
 - A rule doesn't remember its template, so changing a template changes no rule
-- Low traffic is another golden signal, but has no template yet. An app that is down sends nothing, and [too little data](#rules) never opens an incident, so this needs a new metric first
+- Low traffic is another golden signal, but has no template. An app that is down sends nothing, and [too little data](#rules) never opens an incident, so `down` is the value that notices it
 
 ## The preview has to match what people really get
 

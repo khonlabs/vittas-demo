@@ -6,7 +6,7 @@ import { MIN } from '~/lib/duration'
 
 type RuleChartProps = { rule: AlertCondition; series: AlertPreview['series']; height?: number }
 
-/** The last 24 hours against the limit. New errors are counts, so they use bars. */
+/** The last 24 hours against the limit. What is counted uses bars. */
 export function RuleChart({
   rule: { metric, threshold, windowMinutes },
   series,
@@ -18,6 +18,16 @@ export function RuleChart({
         buckets={series.map(({ ts, value }) => ({ ts, count: value ?? 0 }))}
         bucketMs={windowMinutes * MIN}
         label="New errors in the last 24 hours"
+        height={height}
+      />
+    )
+  if (metric === 'down')
+    return (
+      <CountChart
+        buckets={series.map(({ ts, value }) => ({ ts, count: value ?? 0 }))}
+        bucketMs={series[1]!.ts - series[0]!.ts}
+        label="Addresses that were down in the last 24 hours"
+        format={(value) => formatAlertValue(metric, value)}
         height={height}
       />
     )

@@ -166,6 +166,7 @@ erDiagram
   alert_incident {
     uuid id PK
     uuid rule_id FK
+    uuid check_id FK
     timestamptz started_at
     timestamptz ended_at
     double peak_value
@@ -181,6 +182,24 @@ erDiagram
     text last_error
     timestamptz sent_at
     timestamptz created_at
+  }
+  uptime_check {
+    uuid id PK
+    uuid project_id FK
+    text url
+    integer interval_minutes
+    timestamptz next_check_at
+    timestamptz down_since
+    uuid created_by FK
+    timestamptz created_at
+  }
+  uptime_result {
+    uuid check_id PK, FK
+    timestamptz checked_at PK
+    boolean up
+    integer status_code
+    double duration_ms
+    text error
   }
   share_link {
     uuid id PK
@@ -241,10 +260,13 @@ erDiagram
   project ||--o{ deployment : has
   project ||--o{ issue : has
   project ||--o{ alert_rule : has
+  project ||--o{ uptime_check : has
   project ||--o{ share_link : has
   deployment |o--o{ issue : suspected_in
   issue ||--o{ issue_explanation : has
   alert_rule ||--o{ alert_incident : opens
+  uptime_check ||--o{ uptime_result : has
+  uptime_check |o--o{ alert_incident : is_down_in
   alert_incident ||--o{ notification_delivery : sends
 ```
 
