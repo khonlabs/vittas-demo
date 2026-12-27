@@ -9,13 +9,13 @@ import {
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu'
 import { useSignOut } from '~/hooks/use-sign-out'
-import { AccountIcon, SignOutIcon } from '~/icons'
+import { AccountIcon, SettingsIcon, SignOutIcon } from '~/icons'
 import { useCurrentUser } from '~/lib/session'
 import { type Theme, useUi } from '~/stores/ui'
 import { THEMES } from './themes'
 
 export function AccountMenu() {
-  const { name, email } = useCurrentUser()
+  const { name, email, isOperator } = useCurrentUser()
   const signOut = useSignOut()
   const theme = useUi((s) => s.theme)
   const setTheme = useUi((s) => s.setTheme)
@@ -40,9 +40,14 @@ export function AccountMenu() {
           ))}
         </DropdownMenuRadioGroup>
         <DropdownMenuSeparator />
-        <DropdownMenuItem className="h-9 gap-3 pl-3" render={<Link to="/settings/account" />}>
+        <DropdownMenuItem className="h-9 gap-3 pl-3" render={<Link to="/account" />}>
           <AccountIcon /> My account
         </DropdownMenuItem>
+        {isOperator && (
+          <DropdownMenuItem className="h-9 gap-3 pl-3" render={<Link to="/server/email" />}>
+            <SettingsIcon /> Server settings
+          </DropdownMenuItem>
+        )}
         <DropdownMenuItem
           className="h-9 gap-3 pl-3"
           disabled={signOut.isPending}

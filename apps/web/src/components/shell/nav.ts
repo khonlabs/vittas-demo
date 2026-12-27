@@ -1,4 +1,3 @@
-import type { Project } from '@vitthas/contracts'
 import {
   AlertsIcon,
   DeployIcon,
@@ -11,6 +10,7 @@ import {
   SettingsIcon,
   TrafficIcon,
 } from '~/icons'
+import type { SettingsSection, SettingsTarget } from '~/lib/settings-sections'
 
 type NavTarget =
   | '/'
@@ -22,12 +22,16 @@ type NavTarget =
   | '/deploys'
   | '/alerts'
   | '/settings'
-  | '/settings/organization'
+  | SettingsTarget
 
-type NavItem = {
+export type NavItem = {
   to: NavTarget
   label: string
   Icon: Icon
+  /** Only for people who manage the organization, because there is nothing on the page for others. */
+  only?: 'admin'
+  /** Not marked for the pages below it, because they have an item of their own. */
+  exact?: boolean
   /** Also in the bar at the bottom of small screens, which has room for four. */
   pinned?: boolean
   /** Only in the menu of the Advanced view. Other pages show the part of it that most people need. */
@@ -36,8 +40,8 @@ type NavItem = {
   also?: ('/errors/$fingerprint' | '/traces/$traceId' | '/routes/$routeId')[]
 }
 
-const PROJECT_NAV: NavItem[] = [
-  { to: '/', label: 'Overview', Icon: OverviewIcon, pinned: true },
+export const PROJECT_NAV: NavItem[] = [
+  { to: '/', label: 'Overview', Icon: OverviewIcon, pinned: true, exact: true },
   { to: '/issues', label: 'Issues', Icon: IssueIcon, pinned: true, also: ['/errors/$fingerprint'] },
   {
     to: '/requests',
@@ -50,17 +54,15 @@ const PROJECT_NAV: NavItem[] = [
   { to: '/metrics', label: 'Metrics', Icon: MetricsIcon, advanced: true },
   { to: '/deploys', label: 'Deploys', Icon: DeployIcon },
   { to: '/alerts', label: 'Alerts', Icon: AlertsIcon },
-  { to: '/settings', label: 'Settings', Icon: SettingsIcon },
+  { to: '/settings', label: 'Settings', Icon: SettingsIcon, only: 'admin' },
 ]
 
 /** For pages about the whole organization, and all there is while it has no projects. */
-const ORGANIZATION_NAV: NavItem[] = [
+export const ORGANIZATION_NAV: NavItem[] = [
   { to: '/projects', label: 'Projects', Icon: ProjectsIcon, pinned: true },
-  { to: '/settings/organization', label: 'Settings', Icon: SettingsIcon, pinned: true },
+  { to: '/organization', label: 'Settings', Icon: SettingsIcon, pinned: true },
 ]
 
-export const navFor = (project: Project | undefined) => (project ? PROJECT_NAV : ORGANIZATION_NAV)
-
-/** What the search opens: every page, also the ones that this view leaves out of the menu. */
-export const searchableNav = (project: Project | undefined) =>
-  project ? [...PROJECT_NAV, ORGANIZATION_NAV[0]] : ORGANIZATION_NAV
+/** An account and the server have so few pages that all of them are in the menu. */
+export const navOf = (sections: SettingsSection[]): NavItem[] =>
+  sections.map(({ to, label, Icon }) => ({ to, label, Icon, pinned: true, exact: true }))

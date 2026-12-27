@@ -11,7 +11,7 @@ export function AccountPage() {
   return (
     <>
       <PageHeader
-        title="My account"
+        title="Profile"
         note="Your name as your team sees it, the email you sign in with, and your password."
       />
       <div className="space-y-section">
@@ -43,7 +43,7 @@ function Profile() {
     onSubmit: ({ value }) => save.mutateAsync(value).catch(() => {}),
   })
   return (
-    <Section title="Profile">
+    <Section title="Name and email">
       <form.AppForm>
         <form.FormBody error={save.error} className="max-w-xl space-y-5">
           <form.AppField name="name">

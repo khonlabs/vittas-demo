@@ -1,6 +1,6 @@
 # Usage
 
-The Usage page (`/settings/usage`) says how much an organization stores in a month, what that consists of, and where it comes from. It prepares for billing, but nothing is charged. The reasons for how it counts are in [ADR 0030](decisions/0030-count-usage-when-it-arrives.md).
+The Usage page (`/organization/usage`) says how much an organization stores in a month, what that consists of, and where it comes from. It prepares for billing, but nothing is charged. The reasons for how it counts are in [ADR 0030](decisions/0030-count-usage-when-it-arrives.md).
 
 ## What counts
 
