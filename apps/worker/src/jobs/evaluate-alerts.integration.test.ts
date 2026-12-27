@@ -46,7 +46,7 @@ const receiver = Bun.serve({
     return reply()
   },
 })
-const titles = () => received.map(({ body }) => body.text.split('\n')[0])
+const titles = () => received.map(({ body }) => body.text.split('\n')[0]!)
 
 beforeAll(async () => {
   db = await createTestDatabases()
