@@ -83,9 +83,11 @@ flowchart LR
   UC28([UC28 Turn off alert emails])
   UC29([UC29 Check whether an address is up])
   UC30([UC30 Choose how long data is kept])
+  UC31([UC31 Export everything and import it again])
   Operator --> UC1
   Operator --> UC16
   Operator --> UC30
+  Operator --> UC31
   Owner --> UC18
   Admin --> UC2
   Admin --> UC3
@@ -151,6 +153,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC28 | Turn off alert emails | Member of an organization | Messages to everyone no longer reach this person. The rest of the team still gets them |
 | UC29 | Check whether an address is up | Admin of the organization, and an address that the server of Vitthas can reach | It is called every 1, 5 or 15 minutes. The page shows how long it was up, and a rule can send a message when it is down |
 | UC30 | Choose how long data is kept | Operator | Telemetry that is older, or above the size limit, is deleted a day at a time. The page says how much that is before it is saved |
+| UC31 | Export everything and import it again | Operator, or anyone while there is no account | One encrypted file with everything. A new or newer installation continues from it. Nothing changes when the file is wrong |
 
 ## Status of an issue
 

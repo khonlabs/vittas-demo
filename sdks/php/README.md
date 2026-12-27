@@ -105,7 +105,7 @@ What your app writes with `Log`, `logger()` or a channel shows up in Vitthas, at
 
 ## Metrics
 
-The memory and processor use of your app are sent every 30 seconds, and how long PHP took to free memory since PHP 8.3. With PHP-FPM you also see how many processes are busy and how many requests wait for one. Add your own numbers to them:
+The memory and processor use of your app are sent every 30 seconds, and how long PHP took to free memory since PHP 8.3. With PHP-FPM you also see how many processes are busy and how many requests wait for one, from PHP 8.4.28 and 8.5.13 on. Older versions can crash when they are asked for it, so the SDK doesn't. Add your own numbers to them:
 
 ```php
 Vitthas::counter('orders.created', '{order}')->add(1, ['plan' => 'pro']);

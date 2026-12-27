@@ -44,6 +44,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | F. [Alerts of the whole team](decisions/0037-alerts-belong-to-the-organization.md): rules for all projects, shared destinations, email to everyone with a switch for each person | Done, see [Alerts](alerts.md#whose-setting-it-is) |
 | [Uptime](uptime.md) of addresses, with alerts when one is down | Done in its basic version, which checks from one place |
 | G. [Organizations](decisions/0016-organizations-own-projects.md) with [owners, admins and members](decisions/0027-members-only-look.md), settings pages, sample data, forgotten passwords | Done, see [First run](onboarding.md) |
+| [Export everything and import it again](export-and-import.md), also into a newer version | Done. An export of only one organization is not planned |
 | Monthly usage of an organization and of each project, by service and route, with a limit that sends messages | Done, see [Usage](usage.md). Charging for it is not planned yet |
 | [How long data is kept](retention.md) and how much disk it may use, on a page instead of in `.env` | Done. The next release has to mention it, see [ADR 0039](decisions/0039-the-worker-deletes-old-days.md#consequences) |
 | [AI assistants](assistants.md) such as Claude and ChatGPT read Vitthas over MCP, after signing in with OAuth | Done. Connecting the real ChatGPT, Grok and Gemini needs a public installation |

@@ -55,6 +55,23 @@ function TextField({ label, hint, ...props }: FrameProps & InputProps) {
   )
 }
 
+/** The browser keeps the name of the file, so this only reports a new one. */
+function FileField({ label, hint }: FrameProps) {
+  const field = useFieldContext<File | null>()
+  return (
+    <FieldFrame label={label} hint={hint}>
+      {(control) => (
+        <Input
+          {...control}
+          type="file"
+          onChange={(event) => field.handleChange(event.target.files?.[0] ?? null)}
+          className="h-10 file:mr-3 file:h-full"
+        />
+      )}
+    </FieldFrame>
+  )
+}
+
 type NumberFieldProps = FrameProps &
   InputProps & {
     unit?: string
@@ -250,7 +267,15 @@ function SubmitButton({ disabled, className, children }: SubmitButtonProps) {
 export const { useAppForm, withForm } = createFormHook({
   fieldContext,
   formContext,
-  fieldComponents: { TextField, NumberField, TextAreaField, LinesField, SelectField, SliderField },
+  fieldComponents: {
+    TextField,
+    FileField,
+    NumberField,
+    TextAreaField,
+    LinesField,
+    SelectField,
+    SliderField,
+  },
   formComponents: { FormBody, SubmitButton },
 })
 export const validateOnSubmit = revalidateLogic()

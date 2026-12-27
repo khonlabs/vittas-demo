@@ -8,6 +8,7 @@ test('a time is written for the time zone of the reader, also across midnight', 
   expect(clockIn('Asia/Bangkok').dateTime(AT)).toBe('1 Jan 00:05')
   expect(clockIn('Asia/Kolkata').timeSec(AT)).toBe('22:35:09')
   expect(clockIn('America/New_York').day(AT)).toBe('31 Dec')
+  expect(clockIn('Asia/Bangkok').date(AT)).toBe('1 Jan 2027')
 })
 
 test('daylight saving time follows the date', () => {

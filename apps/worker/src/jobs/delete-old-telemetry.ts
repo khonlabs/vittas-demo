@@ -1,6 +1,6 @@
 import { deleteErrorGroups, deleteParts, diskOf, storedParts } from '@vitthas/clickhouse'
-import { DAY_MS, dayOf, maxSizeOf, partsToDelete, sizeOf } from '@vitthas/core'
-import { readRetention } from '@vitthas/postgres'
+import { DAY_MS, dayOf, importedUntil, maxSizeOf, partsToDelete, sizeOf } from '@vitthas/core'
+import { readRetention, readTelemetryImports } from '@vitthas/postgres'
 import type { Job } from '../job'
 
 /**
@@ -12,14 +12,18 @@ export const deleteOldTelemetry: Job = {
   everyMs: 10 * 60_000,
   async run({ postgres, clickhouse, log }) {
     const now = Date.now()
-    const [retention, parts, disk] = await Promise.all([
+    const [retention, imports, parts, disk] = await Promise.all([
       readRetention(postgres),
+      readTelemetryImports(postgres),
       storedParts(clickhouse),
       diskOf(clickhouse),
     ])
-    const old = partsToDelete(parts, retention, maxSizeOf(retention, disk), now)
+    const old = partsToDelete({ parts, imports }, retention, maxSizeOf(retention, disk), now)
     await deleteParts(clickhouse, old)
-    await deleteErrorGroups(clickhouse, now - retention.numberDays * DAY_MS)
+    await deleteErrorGroups(clickhouse, {
+      after: importedUntil(imports, retention.numberDays, now),
+      before: now - retention.numberDays * DAY_MS,
+    })
     if (old.length > 0)
       log.info('Deleted old telemetry', {
         before: dayOf(Math.max(...old.map(({ to }) => to))),

@@ -31,6 +31,7 @@ afterEach(async () => {
   for (const table of [...DAILY, 'request_stats_1m', 'error_groups'])
     await db.clickhouse.client.command({ query: `TRUNCATE TABLE ${table}` })
   await db.postgres.delete(schema.retention)
+  await db.postgres.delete(schema.telemetryImport)
 })
 afterAll(() => db.drop())
 
@@ -74,6 +75,26 @@ test('requests, errors and logs expire before metrics, and the saved days take e
   await run()
   expect(await daysIn('requests')).toEqual([0])
   expect(await daysIn('metric_points')).toEqual([10, 0])
+})
+
+test('telemetry from an import stays as long as new telemetry, however old it is', async () => {
+  await store([400, 300, 100, 0])
+  const groups = () =>
+    db.clickhouse.query
+      .table('error_groups')
+      .select(['fingerprint'])
+      .where('project_id', 'eq', PROJECT)
+      .execute()
+  await db.postgres.insert(schema.telemetryImport).values({ until: new Date(NOW - 200 * DAY_MS) })
+  await run()
+  expect(await daysIn('requests')).toEqual([400, 300, 0])
+  expect(await daysIn('metric_points')).toEqual([400, 300, 0])
+  expect(await groups()).toHaveLength(3)
+
+  await db.postgres.update(schema.telemetryImport).set({ importedAt: new Date(NOW - 91 * DAY_MS) })
+  await run()
+  expect(await daysIn('requests')).toEqual([0])
+  expect(await groups()).toHaveLength(1)
 })
 
 test('above the size limit, the oldest day goes from every table, and what was used stays counted', async () => {

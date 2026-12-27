@@ -165,28 +165,19 @@ docker compose up -d
 
 Apps that are connected keep the SDK version they have. To move an app to a newer SDK, run the install command on the **Connect** page again.
 
-An update cannot be undone, so make a backup first if you may want to go back.
+An update cannot be undone, so [export everything](#export-and-import) first if you may want to go back.
 
-## Back up and restore
+## Export and import
 
-You can do this while the system runs. On Windows, use Git Bash or WSL, because PowerShell can damage the files.
+Take everything with you when you stop using Vitthas for a while, or move it to another machine.
 
-```sh
-docker compose exec -T postgres pg_dump -U vitthas vitthas > vitthas.sql
-docker compose exec -T web cat /data/secret > vitthas.secret
-```
+1. Open **Server settings > Export and import** in the account menu, choose a password and press **Export**. You get one encrypted file with accounts, projects, settings, issues, uptime checks, alert rules, traces, logs and metrics
+2. Remove Vitthas if you like, see below
+3. Later, [install it](#install) again, in the same or a newer version, and choose **Import an export** on the first page. Everyone signs in with their old password, and apps that still have their API key go on sending
 
-`vitthas.sql` has your accounts, projects, issues and settings. `vitthas.secret` unlocks the passwords and API keys inside it, so keep both and keep them private. Traces, logs and metrics are not in the backup, because they expire anyway.
+The file also goes into an installation that is already in use. Nothing that is there changes. Keep the password, because nobody can open the file without it. [Export and import](docs/wiki/export-and-import.md) has the details.
 
-To restore, put both files in an empty folder on the new machine and run this there.
-
-```sh
-curl -fLO https://github.com/khonlabs/vitthas-demo/releases/latest/download/docker-compose.yml
-echo "VITTHAS_SECRET=$(cat vitthas.secret)" >> .env
-docker compose up -d --wait postgres
-docker compose exec -T postgres psql -q -U vitthas vitthas < vitthas.sql
-docker compose up -d
-```
+For a backup that runs every night, use a [script](docs/wiki/operations.md#backups).
 
 ## Remove
 

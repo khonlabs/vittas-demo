@@ -26,7 +26,7 @@ const UserNameSchema = z
   .max(80, 'The name is longer than 80 characters')
 
 export const PASSWORD_LENGTH = { min: 10, max: 128 } as const
-const NewPasswordSchema = z
+export const NewPasswordSchema = z
   .string()
   .min(PASSWORD_LENGTH.min, `The password needs at least ${PASSWORD_LENGTH.min} characters`)
   .max(PASSWORD_LENGTH.max, `The password is longer than ${PASSWORD_LENGTH.max} characters`)

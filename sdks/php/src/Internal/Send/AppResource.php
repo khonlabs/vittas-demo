@@ -6,6 +6,7 @@ namespace Vitthas\Laravel\Internal\Send;
 
 use Illuminate\Contracts\Foundation\Application;
 use Vitthas\Laravel\Internal\Core\Otlp;
+use Vitthas\Laravel\Internal\Metrics\FpmPool;
 
 /** Which app and which process the data comes from. */
 final class AppResource
@@ -30,7 +31,8 @@ final class AppResource
         $given = [
             'service.name' => is_string($name) ? $name : '',
             self::ENVIRONMENT => (string) $app->environment(),
-            'service.instance.id' => "{$host}:".self::process(),
+            // Each process of PHP-FPM takes a part of the requests, so the pool stands for all of them
+            'service.instance.id' => "{$host}:".(FpmPool::name() ?? getmypid()),
             'host.name' => $host,
             'process.runtime.name' => 'php',
             'process.runtime.version' => PHP_VERSION,
@@ -44,18 +46,6 @@ final class AppResource
         $values[self::VERSION] ??= self::versionOf($app->basePath(), $settings->text('commit'), $values[self::ENVIRONMENT], $shared);
 
         return Otlp::attributes(array_filter($values, static fn (string $value) => $value !== ''));
-    }
-
-    /** PHP-FPM has many processes that each take a part of the requests, so its pool stands for all of them. */
-    private static function process(): string
-    {
-        if (function_exists('fpm_get_status')) {
-            $status = fpm_get_status();
-
-            return $status === false ? 'fpm' : $status['pool'];
-        }
-
-        return (string) getmypid();
     }
 
     private static function versionOf(string $folder, string $commit, string $environment, Shared $shared): string

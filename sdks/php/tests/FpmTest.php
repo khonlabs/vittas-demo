@@ -7,6 +7,7 @@ namespace Vitthas\Laravel\Tests;
 use hollodotme\FastCGI\Client;
 use hollodotme\FastCGI\Requests\GetRequest;
 use hollodotme\FastCGI\SocketConnections\NetworkSocket;
+use Vitthas\Laravel\Internal\Metrics\FpmPool;
 use Vitthas\Laravel\Tests\Support\App;
 use Vitthas\Laravel\Tests\Support\Process;
 use Vitthas\Laravel\Tests\Support\Receiver;
@@ -16,6 +17,8 @@ use Vitthas\Laravel\Tests\Support\Trace;
 /** With PHP-FPM, which most Laravel apps run in. */
 final class FpmTest extends AppTestCase
 {
+    private const PROCESSES = 40;
+
     private static ?App $app = null;
 
     private static ?Process $server = null;
@@ -37,7 +40,7 @@ final class FpmTest extends AppTestCase
                 '[www]',
                 'listen = 127.0.0.1:'.self::$port,
                 'pm = static',
-                'pm.max_children = 2',
+                'pm.max_children = '.self::PROCESSES,
                 'clear_env = no',
             ]));
             // It wants to know who to run as, and leaves that out when a normal user starts it
@@ -45,7 +48,8 @@ final class FpmTest extends AppTestCase
                 [$program, '--nodaemonize', '--allow-to-run-as-root', '--fpm-config', self::$config],
                 self::$app->env,
             );
-            self::$server->waitForPort(self::$port);
+            // The port is open before all processes of the pool are there
+            self::$server->waitForLog('ready to handle connections');
         }
     }
 
@@ -72,34 +76,68 @@ final class FpmTest extends AppTestCase
         self::assertSame(gethostname().':www', self::ask('/api/health')->root()->resource['service.instance.id']);
     }
 
-    public function test_the_pool_says_how_busy_it_is(): void
+    public function test_the_pool_says_how_busy_it_is_unless_asking_could_crash_php(): void
     {
         self::ask('/api/health');
-        $processes = Receiver::waitFor(
-            'the processes of the pool',
-            static fn () => self::receiver()->metrics()['php.fpm.process.count'] ?? null,
+        $metrics = Receiver::waitFor(
+            'the metrics of the pool',
+            static fn () => isset(self::receiver()->metrics()['process.memory.usage']) ? self::receiver()->metrics() : null,
         );
+        if (! FpmPool::isSafeToAsk()) {
+            self::assertArrayNotHasKey('php.fpm.process.count', $metrics);
+
+            return;
+        }
         $byState = [];
-        foreach ($processes['gauge']['dataPoints'] as $point) {
+        foreach ($metrics['php.fpm.process.count']['gauge']['dataPoints'] as $point) {
             $byState[Span::read($point['attributes'])['php.fpm.process.state']] = $point['asDouble'];
         }
 
-        self::assertEquals(2, array_sum($byState));
+        self::assertEquals(self::PROCESSES, array_sum($byState));
         self::assertGreaterThanOrEqual(1, $byState['active']);
-        self::assertEquals(0, self::receiver()->metrics()['php.fpm.queue.length']['gauge']['dataPoints'][0]['asDouble']);
+        self::assertEquals(0, $metrics['php.fpm.queue.length']['gauge']['dataPoints'][0]['asDouble']);
+    }
+
+    public function test_no_process_dies_when_many_requests_end_at_the_same_time(): void
+    {
+        $client = new Client;
+        $traceIds = [];
+        foreach (range(1, 10) as $round) {
+            foreach (range(1, self::PROCESSES) as $request) {
+                $traceIds[] = $traceId = bin2hex(random_bytes(16));
+                $client->sendAsyncRequest(self::connection(), self::request('/api/health', $traceId));
+            }
+            $client->waitForResponses();
+        }
+        foreach ($traceIds as $traceId) {
+            self::receiver()->trace($traceId);
+        }
+
+        self::assertStringNotContainsString('exited on signal', (string) self::$server?->log());
     }
 
     private static function ask(string $path): Trace
     {
         $traceId = bin2hex(random_bytes(16));
+        $answer = (new Client)->sendRequest(self::connection(), self::request($path, $traceId));
+        self::assertSame('{"ok":true}', $answer->getBody(), $answer->getError().self::$server?->log());
+
+        return self::receiver()->trace($traceId);
+    }
+
+    private static function connection(): NetworkSocket
+    {
+        return new NetworkSocket('127.0.0.1', self::$port);
+    }
+
+    private static function request(string $path, string $traceId): GetRequest
+    {
         $request = new GetRequest(realpath(App::FOLDER).'/public/index.php');
         $request->setRequestUri($path);
         $request->setCustomVar('SCRIPT_NAME', '/index.php');
         $request->setCustomVar('HTTP_HOST', 'shop.example.com');
         $request->setCustomVar('HTTP_TRACEPARENT', "00-{$traceId}-00f067aa0ba902b7-01");
-        $answer = (new Client)->sendRequest(new NetworkSocket('127.0.0.1', self::$port), $request);
-        self::assertSame('{"ok":true}', $answer->getBody(), $answer->getError().self::$server?->log());
 
-        return self::receiver()->trace($traceId);
+        return $request;
     }
 }

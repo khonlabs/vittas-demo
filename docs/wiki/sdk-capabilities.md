@@ -68,7 +68,7 @@ The three frameworks for Node.js share `packages/sdk` with NestJS, so a differen
 | Outgoing HTTP, with ids masked and no query string | Yes | Yes | Yes for the default client, one line for others | Yes, with httpx, requests, urllib3 and aiohttp | Yes for every client that is a bean | Yes for `Http`, one line for other clients of Guzzle |
 | Logs at the step that wrote them, without secrets | `console`, pino, the logger of NestJS | `console`, pino | `log`, `log/slog`, the logger of Echo and Fiber. One line for zap, zerolog and logrus | `logging`, loguru, structlog | SLF4J with Logback or Log4j, `java.util.logging` | Every channel of Laravel |
 | Memory, processor, garbage collection | Yes | Yes | Yes | Yes | Yes, and the heap | Yes. Garbage collection since PHP 8.3 |
-| What makes everything wait | Event loop delay | Event loop delay | Scheduling delay and goroutines | Event loop delay and threads | Threads | Processes of PHP-FPM, and requests that wait for one |
+| What makes everything wait | Event loop delay | Event loop delay | Scheduling delay and goroutines | Event loop delay and threads | Threads | Processes of PHP-FPM, and requests that wait for one, since PHP 8.4.28 and 8.5.13 |
 | Database pools | Yes | Yes | Yes | Yes | HikariCP | PHP has none |
 | The app's own counters, histograms and gauges | Yes | Yes | Yes | Yes | Yes | Yes |
 | What is counted or timed leads to its request, since 0.8.0 | Yes | Yes | Yes | Yes | Yes | Yes |

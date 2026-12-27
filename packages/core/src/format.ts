@@ -35,6 +35,7 @@ export function clockIn(timeZone?: string) {
   const format = new Intl.DateTimeFormat('en-US', {
     timeZone,
     hourCycle: 'h23',
+    year: 'numeric',
     month: 'short',
     day: 'numeric',
     hour: '2-digit',
@@ -57,6 +58,8 @@ export function clockIn(timeZone?: string) {
     const at = read(ts)
     return `${at.day} ${at.month}`
   }
+  /** For something that can be more than a year ago */
+  const date = (ts: number) => `${day(ts)} ${read(ts).year}`
   const sinceMidnight = (ts: number) => {
     const { hour, minute } = read(ts)
     return (Number(hour) * 60 + Number(minute)) * MINUTE + (ts % MINUTE)
@@ -65,6 +68,7 @@ export function clockIn(timeZone?: string) {
     time,
     timeSec,
     day,
+    date,
     dateTime: (ts: number) => `${day(ts)} ${time(ts)}`,
     dateTimeSec: (ts: number) => `${day(ts)} ${timeSec(ts)}`,
     /** A period, such as "26 Dec 14:00–14:10", or "26 Dec 14:00 to 27 Dec 02:00" when it ends on another day. */

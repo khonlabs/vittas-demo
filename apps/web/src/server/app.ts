@@ -22,6 +22,7 @@ import { sampling } from './modules/sampling'
 import { shares } from './modules/shares'
 import { storage } from './modules/storage'
 import { telemetry } from './modules/telemetry'
+import { transfer } from './modules/transfer'
 import { uptime } from './modules/uptime'
 import { usage } from './modules/usage'
 import { isForeignWrite } from './origin'
@@ -65,6 +66,7 @@ export const createApp = (context: Context) =>
     .use(uptime(context))
     .use(alerts(context))
     .use(emailSettings(context))
+    .use(transfer(context))
     .use(storage(context))
     .use(assistants(context))
 

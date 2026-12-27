@@ -14,6 +14,7 @@ import type {
   DestinationInput,
   Dimension,
   EmailSettings,
+  ExportInput,
   HealthCheckSettings,
   InviteInput,
   IssueStatus,
@@ -270,6 +271,17 @@ export const api = {
   removeEmailSettings: () => read(client().settings.email.delete()),
   testEmailSettings: (input: EmailSettings) => read(client().settings.email.test.post(input)),
 
+  exportContents: () => read(client().exports.contents.get()),
+  startExport: (input: ExportInput) => read(client().exports.post(input)),
+  exportStatus: (id: string) => read(client().exports({ export: id }).get()),
+  /** The browser downloads this by itself, so the file never has to fit in the memory of the page */
+  exportFileUrl: (id: string) => `/api/exports/${id}/file`,
+  openImport: (password: string, start: File) => read(client().imports.post({ password, start })),
+  sendImportPart: (id: string, part: number, bytes: File) =>
+    read(client().imports({ import: id }).parts({ part }).put({ bytes })),
+  finishImport: (id: string) => read(client().imports({ import: id }).finish.post()),
+  importStatus: (id: string) => read(client().imports({ import: id }).get()),
+  cancelImport: (id: string) => read(client().imports({ import: id }).delete()),
   storage: () => read(client().settings.storage.get()),
   saveRetention: (input: Retention) => read(client().settings.storage.put(input)),
 

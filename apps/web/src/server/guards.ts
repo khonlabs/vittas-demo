@@ -4,6 +4,7 @@ import type { Context } from './context'
 import { AdminOnlyError, NotFoundError, OperatorOnlyError, OwnerOnlyError } from './errors'
 import { isWrite } from './origin'
 import { memberOf, projectFor } from './queries/access'
+import { isSetUp } from './queries/accounts'
 
 export const problemOfSignIn = { detail: 'Sign in first' } as const
 
@@ -38,6 +39,15 @@ export const guards = ({ auth, postgres }: Context) =>
         if (!user) return status(401, problemOfSignIn)
         if (!user.isOperator) throw new OperatorOnlyError()
         return { user }
+      },
+    },
+    /** Must be the person who installed Vitthas. While nobody has an account yet, that is whoever opens it. */
+    installer: {
+      async derive({ request, status }) {
+        if (!(await isSetUp(postgres))) return
+        const user = await currentUser({ auth }, request.headers)
+        if (!user) return status(401, problemOfSignIn)
+        if (!user.isOperator) throw new OperatorOnlyError()
       },
     },
     /** `:organization` must be one the user is in, with at least the role that is needed. */

@@ -8,7 +8,7 @@ import { useNav } from './use-nav'
 import { ViewSwitch } from './view-switch'
 
 const ITEM =
-  'relative flex h-14 flex-1 flex-col items-center justify-center gap-1 text-[11px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-5'
+  'relative flex h-14 flex-1 flex-col items-center justify-center gap-1 text-center text-[11px] leading-none outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset [&_svg]:size-5'
 
 /** The most used pages within reach of a thumb. The menu has all of them. */
 export function BottomBar() {

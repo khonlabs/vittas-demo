@@ -57,12 +57,12 @@ final class ProcessMetrics
             return;
         }
         $this->dueAt = $now + self::INTERVAL;
-        $pool = $isAlone || ! function_exists('fpm_get_status') ? false : fpm_get_status();
-        $processes = $pool === false ? [(int) getmypid()] : array_column($pool['procs'], 'pid');
+        $processes = FpmPool::processes();
         $this->measureMemory($processes);
         $this->measureProcessor($processes, $now);
-        if ($pool !== false) {
-            $this->measurePool($pool);
+        $load = FpmPool::load();
+        if ($load !== null) {
+            $this->measureLoad($load);
         }
         $this->instruments->readAll();
         if (! $isAlone) {
@@ -120,15 +120,15 @@ final class ProcessMetrics
         );
     }
 
-    /** @param  array<string, mixed>  $pool */
-    private function measurePool(array $pool): void
+    /** @param  array{active: int, idle: int, waiting: int}  $load */
+    private function measureLoad(array $load): void
     {
         foreach (['active', 'idle'] as $state) {
             $this->instruments->set(
                 'php.fpm.process.count',
                 '{process}',
                 'Processes that take requests',
-                (float) $pool["{$state}-processes"],
+                $load[$state],
                 ['php.fpm.process.state' => $state],
             );
         }
@@ -136,7 +136,7 @@ final class ProcessMetrics
             'php.fpm.queue.length',
             '{request}',
             'Requests that wait until a process is free',
-            (float) $pool['listen-queue'],
+            $load['waiting'],
         );
     }
 }

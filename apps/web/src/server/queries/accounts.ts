@@ -14,6 +14,9 @@ const SETUP_LOCK = 7_301
 export const isSetUp = async (db: Pick<Database, 'query'>) =>
   (await db.query.user.findFirst({ columns: { id: true } })) !== undefined
 
+/** Until the transaction ends, nobody else can become the first to set this up */
+export const lockSetup = (tx: Transaction) => tx.execute(sql`select pg_advisory_xact_lock(${SETUP_LOCK})`)
+
 type NewAccount = Omit<NewAccountInput, 'password'> & { passwordHash: string; isOperator?: boolean }
 
 /** An account that signs in with email and password. The email is lowercase because Better Auth looks it up that way. */
@@ -37,7 +40,7 @@ export async function insertAccount(tx: Transaction, { email, passwordHash, ...i
 export async function setUp(db: Database, { organization, password, ...input }: SetupInput) {
   const passwordHash = await hashPassword(password)
   await db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(${SETUP_LOCK})`)
+    await lockSetup(tx)
     if (await isSetUp(tx)) throw new AlreadySetUpError()
     const ownerId = await insertAccount(tx, { ...input, passwordHash, isOperator: true })
     await createOrganization(tx, { name: organization, ownerId })

@@ -19,7 +19,7 @@ jobs:
 
   # Apps lock the SDK they installed by its checksum. A file that changes later breaks their next clean install.
   sdk:
-    name: Check the SDK files
+    name: Check the kept files
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
@@ -39,6 +39,9 @@ jobs:
         run: |
           previous=$(git describe --tags --abbrev=0 --match 'v*' HEAD^)
           git diff --exit-code --stat --no-renames --diff-filter=MD "$previous" HEAD -- packages/sdk/published
+      # Its tables can't be made again later, and every later version has to be able to import them
+      - name: An export of this release is kept in the repository
+        run: bun run export:keep --check
 
   image:
     name: Publish the image
