@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test'
 import { selectErrorGroups, storedParts, usageByDay } from '@vitthas/clickhouse'
-import { DEFAULT_RETENTION, type Retention, type StoredTable } from '@vitthas/contracts'
+import { DEFAULT_RETENTION, type StoredTable } from '@vitthas/contracts'
 import { DAY_MS, sizeOf } from '@vitthas/core'
 import { saveRetention, schema } from '@vitthas/postgres'
 import {
@@ -55,7 +55,7 @@ async function store(daysAgo: number[]) {
     times.map((timeMs) => metricPoint({ timeMs })),
   )
 }
-const run = (fixed: Partial<Retention> = {}) => deleteOldTelemetry(fixed).run(testContext(db))
+const run = () => deleteOldTelemetry.run(testContext(db))
 
 /** How many days ago the days are that a table still has rows of */
 async function daysIn(table: StoredTable) {
@@ -93,13 +93,6 @@ test('today stays, also when it is larger than the limit', async () => {
   await saveRetention(db.postgres, { ...DEFAULT_RETENTION, maxBytes: 1 })
   await run()
   for (const table of DAILY) expect(await daysIn(table)).toEqual([0])
-})
-
-test('what .env sets wins over what was saved', async () => {
-  await store([40, 10, 0])
-  await saveRetention(db.postgres, { ...DEFAULT_RETENTION, detailDays: 5 })
-  await run({ detailDays: 60 })
-  expect(await daysIn('requests')).toEqual([40, 10, 0])
 })
 
 test('an error that has not happened for long is forgotten, and one that came back keeps when it began', async () => {

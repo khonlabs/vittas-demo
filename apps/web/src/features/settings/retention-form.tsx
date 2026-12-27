@@ -21,12 +21,6 @@ import { api } from '~/lib/api'
 import { bytes, count } from '~/lib/format'
 import { queries } from '~/lib/queries'
 
-const VARIABLES: Record<Storage['fixed'][number], string> = {
-  detailDays: 'RETENTION_DAYS',
-  numberDays: 'STATS_RETENTION_DAYS',
-  maxBytes: 'MAX_STORAGE_GB',
-}
-
 /** What these settings would delete from what is stored now. The worker uses the same rules. */
 function effectOf(retention: Retention, { parts, disk, at }: Storage) {
   const deleted = partsToDelete(parts, retention, maxSizeOf(retention, disk), at)
@@ -40,7 +34,7 @@ function effectOf(retention: Retention, { parts, disk, at }: Storage) {
 type Effect = ReturnType<typeof effectOf>
 
 export function RetentionForm({ storage }: { storage: Storage }) {
-  const { retention, fixed, disk } = storage
+  const { retention, disk } = storage
   const client = useQueryClient()
   /** Settings that delete something are only saved after a second look */
   const [asking, setAsking] = useState<Retention | null>(null)
@@ -65,9 +59,6 @@ export function RetentionForm({ storage }: { storage: Storage }) {
   const unchanged = useStore(form.store, (state) => state.isDefaultValue)
   const valid = RetentionSchema.safeParse(values).data
   const half = maxSizeOf({ ...retention, maxBytes: null }, disk)
-  const isFixed = (name: Storage['fixed'][number]) => fixed.includes(name)
-  const hintOf = (name: Storage['fixed'][number], hint: string) =>
-    isFixed(name) ? `Set by ${VARIABLES[name]} in .env, so it can't be changed here.` : hint
   return (
     <form.AppForm>
       <form.FormBody error={save.error} className="max-w-xl space-y-5">
@@ -77,8 +68,7 @@ export function RetentionForm({ storage }: { storage: Storage }) {
               label="Requests, traces, errors and logs"
               unit="days"
               min={1}
-              readOnly={isFixed('detailDays')}
-              hint={hintOf('detailDays', 'After this, a request can no longer be opened.')}
+              hint="After this, a request can no longer be opened."
             />
           )}
         </form.AppField>
@@ -88,67 +78,54 @@ export function RetentionForm({ storage }: { storage: Storage }) {
               label="Metrics and counts"
               unit="days"
               min={1}
-              readOnly={isFixed('numberDays')}
-              hint={hintOf('numberDays', 'They are much smaller, so they can stay longer.')}
+              hint="They are much smaller, so they can stay longer."
             />
           )}
         </form.AppField>
         <form.AppField name="maxBytes">
-          {(field) =>
-            isFixed('maxBytes') ? (
-              <field.NumberField
-                label="Size limit"
-                unit="GB"
-                perUnit={BYTES_PER_GB}
-                readOnly
-                hint={hintOf('maxBytes', '')}
-              />
-            ) : (
-              <>
-                <Choice label="Size limit">
-                  <Segmented
-                    label="Size limit"
-                    value={field.state.value === null ? 'half' : 'own'}
-                    onChange={(choice) =>
-                      field.handleChange(
-                        choice === 'half' ? null : Math.ceil(half / BYTES_PER_GB) * BYTES_PER_GB,
-                      )
-                    }
-                    options={[
-                      { value: 'half', label: `Half of the disk, ${bytes(half)}` },
-                      { value: 'own', label: 'My own' },
-                    ]}
-                  />
-                </Choice>
-                {field.state.value !== null && (
-                  <field.NumberField
-                    label="At most"
-                    unit="GB"
-                    perUnit={BYTES_PER_GB}
-                    min={1}
-                    step="any"
-                    hint={`The disk has ${bytes(disk.totalBytes)}. ClickHouse needs some of it free to work.`}
-                  />
-                )}
-              </>
-            )
-          }
+          {(field) => (
+            <>
+              <Choice label="Size limit">
+                <Segmented
+                  label="Size limit"
+                  value={field.state.value === null ? 'half' : 'own'}
+                  onChange={(choice) =>
+                    field.handleChange(
+                      choice === 'half' ? null : Math.ceil(half / BYTES_PER_GB) * BYTES_PER_GB,
+                    )
+                  }
+                  options={[
+                    { value: 'half', label: `Half of the disk, ${bytes(half)}` },
+                    { value: 'own', label: 'My own' },
+                  ]}
+                />
+              </Choice>
+              {field.state.value !== null && (
+                <field.NumberField
+                  label="At most"
+                  unit="GB"
+                  perUnit={BYTES_PER_GB}
+                  min={1}
+                  step="any"
+                  hint={`The disk has ${bytes(disk.totalBytes)}. ClickHouse needs some of it free to work.`}
+                />
+              )}
+            </>
+          )}
         </form.AppField>
         <p aria-live="polite" className="min-h-10 text-pretty">
           {valid && <Outcome retention={valid} storage={storage} unchanged={unchanged} />}
         </p>
-        {fixed.length < Object.keys(VARIABLES).length && (
-          <div className="flex flex-wrap items-center gap-3">
-            <form.SubmitButton disabled={unchanged || save.isPending} className="w-auto px-5">
-              Save
-            </form.SubmitButton>
-            {!unchanged && (
-              <Button variant="ghost" size="lg" onClick={() => form.reset()}>
-                Reset
-              </Button>
-            )}
-          </div>
-        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <form.SubmitButton disabled={unchanged || save.isPending} className="w-auto px-5">
+            Save
+          </form.SubmitButton>
+          {!unchanged && (
+            <Button variant="ghost" size="lg" onClick={() => form.reset()}>
+              Reset
+            </Button>
+          )}
+        </div>
       </form.FormBody>
       <Dialog open={asking !== null} onOpenChange={(open) => !open && setAsking(null)}>
         {asking && <DeleteDialog effect={effectOf(asking, storage)} onConfirm={() => save.mutate(asking)} />}

@@ -4,7 +4,6 @@ import {
   clickHouseOptions,
   createLogger,
   createSealer,
-  fixedRetention,
   onShutdown,
   parseEnv,
   readEnv,
@@ -45,7 +44,7 @@ const jobs = [
   explainIssues,
   prepareSamples(INGEST_URL),
   removeDeletedTelemetry,
-  deleteOldTelemetry(fixedRetention(env)),
+  deleteOldTelemetry,
   forgetUnusedAssistants,
   forgetExpiredShares,
 ]

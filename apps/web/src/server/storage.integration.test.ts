@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import { DEFAULT_RETENTION, type Retention } from '@vitthas/contracts'
+import { DEFAULT_RETENTION } from '@vitthas/contracts'
 import { DAY_MS } from '@vitthas/core'
 import { schema } from '@vitthas/postgres'
 import { createLogger } from '@vitthas/runtime'
@@ -11,7 +11,7 @@ import {
   storeTrace,
   TEST_SECRET,
 } from '@vitthas/testing'
-import { createApp } from './app'
+import { type App, createApp } from './app'
 import { createAuth } from './auth'
 
 /* The person who installed Vitthas looks at the disk and chooses how long data is kept. */
@@ -19,23 +19,14 @@ import { createAuth } from './auth'
 const GB = 1_000_000_000
 
 let db: Awaited<ReturnType<typeof createTestDatabases>>
+let app: App
 let cookie = ''
 
-/** The API as the installation runs it, with what its .env sets */
-const storage = (fixedRetention?: Partial<Retention>) => {
-  const app = createApp({
-    ...db,
-    auth: createAuth(db.postgres, { secret: TEST_SECRET }),
-    log: createLogger('test'),
-    ingestEndpoint: () => '',
-    fixedRetention,
-  })
-  return treaty(app, { headers: { cookie }, parseDate: false }).api.settings.storage
-}
+const storage = () => treaty(app, { headers: { cookie }, parseDate: false }).api.settings.storage
 
 beforeAll(async () => {
   db = await createTestDatabases()
-  const app = createApp({
+  app = createApp({
     ...db,
     auth: createAuth(db.postgres, { secret: TEST_SECRET }),
     log: createLogger('test'),
@@ -65,7 +56,7 @@ test('starts with the defaults, and shows what each day takes on the disk', asyn
   const { project } = await createTestProject(db.postgres)
   await storeTrace(db.clickhouse, project.id, [requestSpan({ startMs: Date.now() - 3 * DAY_MS })])
   const { data } = await storage().get()
-  expect(data).toMatchObject({ retention: DEFAULT_RETENTION, fixed: [] })
+  expect(data).toMatchObject({ retention: DEFAULT_RETENTION })
   expect(data!.disk.totalBytes).toBeGreaterThan(data!.disk.freeBytes)
   const [day] = data!.parts.filter(({ table }) => table === 'requests')
   expect(day!.to - day!.from).toBe(DAY_MS)
@@ -80,16 +71,6 @@ test('saves new settings, and refuses numbers that go before their requests', as
   expect((await storage().put({ ...input, numberDays: 7 })).status).toBe(422)
   expect((await storage().put({ ...input, maxBytes: 0 })).status).toBe(422)
   expect((await storage().get()).data!.retention).toEqual(input)
-})
-
-test('what .env sets is shown as fixed and wins over what was saved', async () => {
-  await storage().put({ detailDays: 14, numberDays: 60, maxBytes: null })
-  const { data } = await storage({ detailDays: 90 }).get()
-  // The numbers of a request stay at least as long as the request
-  expect(data).toMatchObject({
-    retention: { detailDays: 90, numberDays: 90, maxBytes: null },
-    fixed: ['detailDays'],
-  })
 })
 
 test('only the person who installed Vitthas can see or change it', async () => {

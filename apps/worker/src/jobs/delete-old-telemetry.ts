@@ -1,20 +1,19 @@
 import { deleteErrorGroups, deleteParts, diskOf, storedParts } from '@vitthas/clickhouse'
-import type { Retention } from '@vitthas/contracts'
 import { DAY_MS, dayOf, maxSizeOf, partsToDelete, sizeOf } from '@vitthas/core'
 import { readRetention } from '@vitthas/postgres'
 import type { Job } from '../job'
 
 /**
  * Deletes telemetry that is too old, and the oldest days when all of it takes more disk than allowed.
- * `fixed` is what .env sets. What was saved on the page is read every time, so a change needs no restart.
+ * The setting is read every time, so a change needs no restart.
  */
-export const deleteOldTelemetry = (fixed: Partial<Retention>): Job => ({
+export const deleteOldTelemetry: Job = {
   name: 'delete-old-telemetry',
   everyMs: 10 * 60_000,
   async run({ postgres, clickhouse, log }) {
     const now = Date.now()
     const [retention, parts, disk] = await Promise.all([
-      readRetention(postgres, fixed),
+      readRetention(postgres),
       storedParts(clickhouse),
       diskOf(clickhouse),
     ])
@@ -27,4 +26,4 @@ export const deleteOldTelemetry = (fixed: Partial<Retention>): Job => ({
         bytes: sizeOf(old),
       })
   },
-})
+}

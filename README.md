@@ -80,7 +80,7 @@ Do not edit `docker-compose.yml`, because an update replaces it. AI, email, aler
 
 ### How long data is kept
 
-Requests, traces, errors and logs stay for 30 days and metrics for 90, and together they never take more than half of the disk. Above that, the oldest days are deleted first. A million requests a day with all of their traces take about 14 GB. **Settings > Storage** shows what is used and changes all of it.
+Requests, traces, errors and logs stay for 30 days and metrics for 90, and together they take at most half of the disk. Above that, the oldest days are deleted first. A million requests a day with all of their traces take about 14 GB. **Settings > Storage** shows what is used and changes all of it.
 
 ## Use your own domain with HTTPS
 

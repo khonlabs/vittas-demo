@@ -55,8 +55,6 @@ export type Disk = z.infer<typeof DiskSchema>
 /** What the person who installed Vitthas sees before changing how long data is kept */
 export const StorageSchema = z.object({
   retention: RetentionSchema,
-  /** The settings that are set in .env, so the page can't change them */
-  fixed: z.array(z.enum(['detailDays', 'numberDays', 'maxBytes'])),
   /** When it was measured, in epoch ms */
   at: z.number(),
   parts: z.array(StoredPartSchema),

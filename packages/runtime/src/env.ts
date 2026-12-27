@@ -15,10 +15,6 @@ const EnvSchema = z.object({
   /** Can be set by hand. Otherwise `migrate` generates one in SECRET_FILE. */
   VITTHAS_SECRET: z.string().min(32).optional(),
   SECRET_FILE: z.string().default('/data/secret'),
-  /** These three can also be set in the web app. A value here wins, and the page then can't change it. */
-  RETENTION_DAYS: z.coerce.number().int().min(1).optional(),
-  STATS_RETENTION_DAYS: z.coerce.number().int().min(1).optional(),
-  MAX_STORAGE_GB: z.coerce.number().min(1).optional(),
 })
 export type Env = z.infer<typeof EnvSchema>
 
@@ -43,11 +39,4 @@ export const clickHouseOptions = (env: Env) => ({
   username: env.CLICKHOUSE_USER,
   password: env.CLICKHOUSE_PASSWORD,
   database: env.CLICKHOUSE_DB,
-})
-
-/** Only what is set, under the names of `Retention` in packages/contracts */
-export const fixedRetention = ({ RETENTION_DAYS, STATS_RETENTION_DAYS, MAX_STORAGE_GB }: Env) => ({
-  ...(RETENTION_DAYS && { detailDays: RETENTION_DAYS }),
-  ...(STATS_RETENTION_DAYS && { numberDays: STATS_RETENTION_DAYS }),
-  ...(MAX_STORAGE_GB && { maxBytes: MAX_STORAGE_GB * 1_000_000_000 }),
 })
