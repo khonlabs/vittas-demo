@@ -15,6 +15,7 @@ import { detectDeployments } from './jobs/detect-deployments'
 import { detectIssues } from './jobs/detect-issues'
 import { evaluateAlerts } from './jobs/evaluate-alerts'
 import { explainIssues } from './jobs/explain-issues'
+import { forgetExpiredShares } from './jobs/forget-expired-shares'
 import { forgetUnusedAssistants } from './jobs/forget-unused-assistants'
 import { groupErrors } from './jobs/group-errors'
 import { prepareSamples } from './jobs/prepare-samples'
@@ -43,6 +44,7 @@ const jobs = [
   prepareSamples(INGEST_URL),
   removeDeletedTelemetry,
   forgetUnusedAssistants,
+  forgetExpiredShares,
 ]
 const scheduler = startScheduler(jobs, { postgres, clickhouse, settings, log, publicUrl: env.PUBLIC_URL })
 log.info('Background jobs started', { jobs: jobs.map((job) => job.name) })

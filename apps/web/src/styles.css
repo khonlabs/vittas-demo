@@ -24,6 +24,8 @@
   --link: #0b62b0;
   /* Cards are a shade apart from the page, so they need no shadow */
   --card: #ffffff;
+  /* What is behind the marks of a chart. A chart cuts them out of it, so two that touch stay apart. */
+  --surface: var(--background);
   --grid-dot: #c3c8cc;
   --popover: #ffffff;
   --muted: #f3f5f7;
@@ -145,7 +147,7 @@
   --text-sm: 0.8125rem;
   --text-xs--line-height: 1.5;
   /* The space between two sections of a page. Inside a section nothing is this far apart, so space alone shows what belongs together. */
-  --spacing-section: 3rem;
+  --spacing-section: 3.5rem;
   --animate-chase: chase 1s linear infinite;
   @keyframes chase {
     from {
@@ -175,15 +177,6 @@
   --color-input: var(--input);
   --color-ring: var(--link);
   --color-overlay: var(--overlay);
-
-  --color-sidebar: var(--background);
-  --color-sidebar-foreground: var(--body);
-  --color-sidebar-primary: var(--primary);
-  --color-sidebar-primary-foreground: var(--primary-foreground);
-  --color-sidebar-accent: var(--accent);
-  --color-sidebar-accent-foreground: var(--foreground);
-  --color-sidebar-border: var(--border);
-  --color-sidebar-ring: var(--link);
 
   --color-axis: var(--axis);
   --color-critical: var(--critical);
@@ -252,11 +245,38 @@
   }
 }
 
+/* The header and the page share one column, so everything starts at the same edge */
+@utility page-column {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 80rem;
+  padding-inline: --spacing(4);
+  @variant sm {
+    padding-inline: --spacing(6);
+  }
+}
+
+/* A raised surface. Charts inside it have to know, see `--surface`. */
+@utility surface-card {
+  --surface: var(--card);
+  background-color: var(--card);
+}
+
 /* The dotted surface behind services */
 @utility dot-grid {
   background-image: conic-gradient(from 270deg at 2px 2px, var(--grid-dot) 90deg, transparent 0);
   background-position: center;
   background-size: 20px 20px;
+}
+
+/* A row between thin lines. It only reacts to the pointer when it leads somewhere. */
+@utility list-row {
+  position: relative;
+  padding: --spacing(3);
+  transition: background-color 150ms;
+  &:has(.row-link):hover {
+    background-color: color-mix(in oklab, var(--muted) 60%, transparent);
+  }
 }
 
 /* Rows that are clickable as a whole: the row's main link extends its click area with ::after */

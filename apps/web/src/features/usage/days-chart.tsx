@@ -1,7 +1,6 @@
 import type { Usage } from '@vitthas/contracts'
 import { dayName } from '@vitthas/core/month'
 import { BarChart } from '~/components/charts/bar-chart'
-import { Panel } from '~/components/page'
 import { bytes, count } from '~/lib/format'
 import { USAGE_KINDS } from '~/lib/usage-kinds'
 import { KindSwatch } from './kinds'
@@ -9,18 +8,16 @@ import { KINDS, totalOf } from './totals'
 
 export function DaysChart({ days }: Pick<Usage, 'days'>) {
   return (
-    <Panel className="overflow-visible p-4">
-      <BarChart
-        label="Size stored each day, by kind"
-        format={bytes}
-        bars={days.map(({ day, kinds }) => ({
-          key: day,
-          label: dayName(day),
-          parts: KINDS.map((kind) => ({ color: USAGE_KINDS[kind].color, value: kinds[kind].bytes })),
-          tip: <DayTip day={day} kinds={kinds} />,
-        }))}
-      />
-    </Panel>
+    <BarChart
+      label="Size stored each day, by kind"
+      format={bytes}
+      bars={days.map(({ day, kinds }) => ({
+        key: day,
+        label: dayName(day),
+        parts: KINDS.map((kind) => ({ color: USAGE_KINDS[kind].color, value: kinds[kind].bytes })),
+        tip: <DayTip day={day} kinds={kinds} />,
+      }))}
+    />
   )
 }
 

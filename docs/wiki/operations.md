@@ -115,8 +115,8 @@ content-type: application/json
 webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
 
 {
-  "text": "Slow product page: p95 above 300 ms\n...",
-  "url": "https://vitthas.example.com/performance?project=shop&sort=p95",
+  "text": "Slow product page: Response time above 300 ms\n...",
+  "url": "https://vitthas.example.com/traffic?project=shop&measure=p95",
   "event": "firing",
   "test": false,
   "project": { "slug": "shop", "name": "Shop" },
@@ -129,7 +129,7 @@ webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
 
 Answer with a 2xx status within 15 seconds. Otherwise the system sends it again with the same `webhook-id`, so remember the ids you have handled. `event` is `recovered` when the value is back to normal, and `test` is `true` when the request comes from the test button.
 
-An admin of an organization sets a monthly limit at **Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vitthas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project.
+An admin of an organization sets a monthly limit at **Settings > Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vitthas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project.
 
 ## Backups
 

@@ -9,16 +9,21 @@ import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import { HealthChecks } from './health-checks'
+import { PublicLinks } from './public-links'
 
 export function ProjectSettingsPage() {
   const project = useProject()
   return (
     // A half-typed name belongs to the previous project
     <div key={project.id}>
-      <PageHeader title="This project" note="Its name, which requests count, and how to delete it." />
+      <PageHeader
+        title="This project"
+        note="Its name, which requests count, what is public, and how to delete it."
+      />
       <div className="space-y-section">
         <RenameProject project={project} />
         <HealthChecks project={project.slug} />
+        <PublicLinks project={project.slug} />
         <DeleteProject project={project} />
       </div>
     </div>
@@ -43,7 +48,7 @@ function RenameProject({ project }: { project: Project }) {
   return (
     <Section title="Project name">
       <form.AppForm>
-        <form.FormBody error={rename.error} className="space-y-5">
+        <form.FormBody error={rename.error} className="max-w-xl space-y-5">
           <form.AppField name="name">
             {(field) => (
               <field.TextField

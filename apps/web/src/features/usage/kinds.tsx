@@ -1,5 +1,4 @@
 import type { UsageKind, UsedByKind } from '@vitthas/contracts'
-import { Panel } from '~/components/page'
 import { bytes, count, percent } from '~/lib/format'
 import { USAGE_KINDS } from '~/lib/usage-kinds'
 import { KINDS, shareOf, totalOf } from './totals'
@@ -13,8 +12,8 @@ export const KindSwatch = ({ kind }: { kind: UsageKind }) => (
 export function Kinds({ kinds }: { kinds: UsedByKind }) {
   const total = totalOf(kinds).bytes
   return (
-    <Panel>
-      <div className="flex gap-0.5 px-4 pt-4" aria-hidden>
+    <>
+      <div className="flex gap-0.5" aria-hidden>
         {KINDS.filter((kind) => kinds[kind].bytes > 0).map((kind) => (
           <span
             key={kind}
@@ -23,9 +22,9 @@ export function Kinds({ kinds }: { kinds: UsedByKind }) {
           />
         ))}
       </div>
-      <dl className="grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))]">
+      <dl className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(9rem,1fr))] gap-x-4 gap-y-6">
         {KINDS.map((kind) => (
-          <div key={kind} className="p-4">
+          <div key={kind}>
             <dt className="flex items-center gap-2 text-xs text-muted-foreground">
               <KindSwatch kind={kind} /> {USAGE_KINDS[kind].label}
             </dt>
@@ -38,6 +37,6 @@ export function Kinds({ kinds }: { kinds: UsedByKind }) {
           </div>
         ))}
       </dl>
-    </Panel>
+    </>
   )
 }

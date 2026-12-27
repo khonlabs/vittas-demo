@@ -16,10 +16,9 @@ const cut = (text: string) => (text.length > TITLE_MAX ? `${text.slice(0, TITLE_
 function pageOf({ rule: { metric, routeId }, errors }: AlertNotice): [string, Record<string, string>] {
   if (metric === 'newError') {
     const [only] = errors
-    return [only && errors.length === 1 ? `/errors/${only.fingerprint}` : '/errors', {}]
+    return [only && errors.length === 1 ? `/errors/${only.fingerprint}` : '/issues', {}]
   }
-  if (metric === 'errorRate') return ['/requests', { status: 'error', ...(routeId && { route: routeId }) }]
-  return routeId ? [`/routes/${routeId}`, {}] : ['/performance', { sort: 'p95' }]
+  return [routeId ? `/routes/${routeId}` : '/traffic', { measure: metric }]
 }
 
 function urlOf(notice: AlertNotice, publicUrl: string) {

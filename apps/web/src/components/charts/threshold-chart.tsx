@@ -1,7 +1,8 @@
 import { useId, useState } from 'react'
 import { useWidth } from '~/hooks/use-width'
 import { dateTime } from '~/lib/format'
-import { linear, linePath, tickLabel, timeTicks } from '~/lib/scale'
+import { linear, linePath } from '~/lib/scale'
+import { TimeAxis } from './axes'
 import { Tip } from './tip'
 
 const PAD = { left: 4, right: 4, top: 18, bottom: 22 }
@@ -31,8 +32,6 @@ export function ThresholdChart({ series, threshold, format, height = 116 }: Thre
   const x = linear(domain, PAD.left, width - PAD.right)
   const y = linear([0, max], height - PAD.bottom, PAD.top)
   const line = linePath(series.map(({ ts, value }) => (value === null ? null : [x.at(ts), y.at(value)])))
-  // The chart has no margin for a label that is centered on its edge
-  const ticks = timeTicks(domain, width).filter((t) => x.at(t) > 20 && x.at(t) < width - 20)
   const limit = y.at(threshold)
   const visible = limit >= PAD.top - 1
   // Mark the latest value when nothing is hovered
@@ -58,11 +57,7 @@ export function ThresholdChart({ series, threshold, format, height = 116 }: Thre
           </clipPath>
         </defs>
         <line x1={PAD.left} x2={width - PAD.right} y1={y.at(0)} y2={y.at(0)} stroke="var(--axis)" />
-        {ticks.map((t) => (
-          <text key={t} x={x.at(t)} y={height - 5} textAnchor="middle" fill="var(--muted-foreground)">
-            {tickLabel(t)}
-          </text>
-        ))}
+        <TimeAxis domain={domain} x={x.at} width={width} height={height} />
         <g fill="none" strokeWidth={1.75} strokeLinejoin="bevel" strokeLinecap="square">
           <path d={line} stroke="var(--dot)" />
           <path d={line} stroke="var(--critical)" strokeWidth={2.25} clipPath={`url(#${id}-over)`} />
@@ -80,7 +75,7 @@ export function ThresholdChart({ series, threshold, format, height = 116 }: Thre
           x={PAD.left}
           y={(visible ? limit : PAD.top) - 6}
           fill="var(--muted-foreground)"
-          stroke="var(--card)"
+          stroke="var(--surface)"
           strokeWidth={4}
           paintOrder="stroke"
         >
@@ -94,7 +89,7 @@ export function ThresholdChart({ series, threshold, format, height = 116 }: Thre
             width={8}
             height={8}
             fill={marked.value > threshold ? 'var(--critical)' : 'var(--foreground)'}
-            stroke="var(--card)"
+            stroke="var(--surface)"
             strokeWidth={2}
           />
         )}

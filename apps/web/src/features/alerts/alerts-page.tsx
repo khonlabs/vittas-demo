@@ -7,7 +7,7 @@ import { AlertsIcon, PlusIcon } from '~/icons'
 import { count } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
-import { RuleCard } from './rule-card'
+import { Rule } from './rule'
 import { newRule, NewRuleSheet } from './rule-sheet'
 import { TemplateList } from './template-list'
 import { unusedTemplates } from './templates'
@@ -37,10 +37,10 @@ export function AlertsPage() {
         </EmptyState>
       )}
       {data.length > 0 && (
-        <ul className="grid gap-4">
+        <ul className="divide-y border-y">
           {data.map((rule) => (
-            <li key={rule.id}>
-              <RuleCard rule={rule} />
+            <li key={rule.id} className="py-6">
+              <Rule rule={rule} />
             </li>
           ))}
         </ul>
@@ -53,7 +53,7 @@ export function AlertsPage() {
               ? 'No rule watches these on all routes. Pick a template to add one.'
               : 'Alerts that suit any backend. Pick one, then say where to send it.'
           }
-          className={data.length ? 'mt-12' : undefined}
+          className={data.length ? 'mt-section' : undefined}
         >
           <TemplateList templates={templates} />
         </Section>

@@ -42,8 +42,22 @@ export function timeTicks([from, to]: Domain, width: number, minGap = 72) {
 /** Midnight shows the day that starts, so a range of several days can be read. */
 export const tickLabel = (ts: number) => (time(ts) === '00:00' ? day(ts) : time(ts))
 
+export type Point = [x: number, y: number]
+
+/** What is below a line, down to `base`. It has the same gaps as the line. */
+export function areaPath(points: (Point | null)[], base: number) {
+  const runs: Point[][] = [[]]
+  for (const point of points)
+    if (point) runs.at(-1)!.push(point)
+    else runs.push([])
+  return runs
+    .filter((run) => run.length > 0)
+    .map((run) => `${linePath(run)}L${run.at(-1)![0].toFixed(1)},${base}L${run[0][0].toFixed(1)},${base}Z`)
+    .join('')
+}
+
 /** A line that breaks where data is missing. A lone point still shows as a dot when line caps are square. */
-export function linePath(points: ([x: number, y: number] | null)[]) {
+export function linePath(points: (Point | null)[]) {
   let drawing = false
   return points
     .map((p) => {

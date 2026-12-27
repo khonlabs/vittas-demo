@@ -1,0 +1,78 @@
+import { useQuery } from '@tanstack/react-query'
+import type { Insight, Stats } from '@vitthas/contracts'
+import { Fragment } from 'react'
+import { PageHeader, TextLink } from '~/components/page'
+import { byImpact, describeChange } from '~/components/route-change'
+import { count, dateTime, duringRange, percent } from '~/lib/format'
+import { queries } from '~/lib/queries'
+import type { Scope } from '~/lib/search'
+
+const PHRASES = 2
+
+const phrase = ({ route }: Insight) => `${route.method} ${route.path} is ${describeChange(route)}`
+
+/** One sentence on how the system is doing right now. */
+export function Headline({ scope, stats }: { scope: Scope; stats: Stats }) {
+  const { project, range, service } = scope
+  const { data: insights } = useQuery({
+    ...queries.insights(scope),
+    select: (items) => items.toSorted((a, b) => byImpact(a.route, b.route)),
+    throwOnError: false,
+  })
+  const { data: alerts } = useQuery({ ...queries.firingAlerts(project), throwOnError: false })
+  const { data: issues } = useQuery({ ...queries.issues(project, service), throwOnError: false })
+  const firing = alerts?.count ?? 0
+  const alerting = firing > 0 && <TextLink to="/alerts">{count(firing, 'alert')} firing</TextLink>
+
+  if (insights?.length) {
+    const rest = insights.length - PHRASES
+    return (
+      <PageHeader
+        title={
+          insights.slice(0, PHRASES).map(phrase).join(' and ') +
+          (rest > 0 ? `, and ${count(rest, 'more route')} got worse` : '')
+        }
+        note={
+          <>
+            Started after deploying <Deploys insights={insights} />. {alerting}
+          </>
+        }
+      />
+    )
+  }
+  const open = issues?.filter(({ status }) => status === 'open').length
+  // Not everything is known yet, so only say what was measured
+  const unknown = !insights || open === undefined
+  return (
+    <PageHeader
+      title={
+        unknown
+          ? 'Overview'
+          : open > 0
+            ? count(open, 'open issue')
+            : firing > 0
+              ? `${count(firing, 'alert')} firing`
+              : 'Everything looks fine'
+      }
+      note={
+        <>
+          {count(stats.count, 'request')} {duringRange(range)}
+          {stats.count > 0 && `, ${percent(stats.errorRate)} failed`}. {alerting}
+        </>
+      }
+    />
+  )
+}
+
+function Deploys({ insights }: { insights: Insight[] }) {
+  const deploys = [...new Map(insights.map(({ deploy }) => [deploy.id, deploy])).values()]
+  return deploys.map(({ id, service, version, ts }, i) => (
+    <Fragment key={id}>
+      {i > 0 && ' and '}
+      <TextLink to="/deploys/$deployId" params={{ deployId: id }}>
+        {service} {version}
+      </TextLink>{' '}
+      on {dateTime(ts)}
+    </Fragment>
+  ))
+}

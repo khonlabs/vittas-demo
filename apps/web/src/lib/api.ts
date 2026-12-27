@@ -8,9 +8,11 @@ import type {
   AlertInput,
   AlertTarget,
   AssistantAnswerInput,
+  BreakdownMeasure,
   ChangePasswordInput,
   CreateApiKeyInput,
   CreateProjectInput,
+  Dimension,
   EmailSettings,
   HealthCheckSettings,
   InviteInput,
@@ -25,6 +27,7 @@ import type {
   SamplingPolicy,
   SaveAiSettingInput,
   SetupInput,
+  ShareInput,
   SignInInput,
   UpdateAssistantInput,
   UsageLimit,
@@ -32,7 +35,7 @@ import type {
 import { app } from '~/server'
 import type { App } from '~/server/app'
 import { ApiError } from './api-error'
-import type { ExploreSearch, LogsSearch, RequestsSearch, Scope } from './search'
+import type { LogsSearch, RequestsSearch, Scope } from './search'
 
 /*
  * The only place where the UI talks to data. Rendering on the server calls the app in memory, the browser goes over HTTP.
@@ -79,6 +82,10 @@ const scoped = ({ project, range, service }: Scope) => ({
   project: client().projects({ project }),
   query: { range, service: service === 'all' ? undefined : service },
 })
+
+/** What to split the requests by, and which number of each part to show over time */
+export type Breakdown = { by: Dimension; measure: BreakdownMeasure; filter: RequestFilter }
+
 const serviceQuery = (service: string) => ({ query: { service: service === 'all' ? undefined : service } })
 
 export const api = {
@@ -148,25 +155,25 @@ export const api = {
     const { project, query } = scoped(scope)
     return read(project.timeline.get({ query: { ...query, ...filter } }))
   },
-  traffic: (scope: Scope) => {
+  traffic: (scope: Scope, filter: RequestFilter) => {
     const { project, query } = scoped(scope)
-    return read(project.traffic.get({ query }))
+    return read(project.traffic.get({ query: { ...query, ...filter } }))
   },
   timeSpent: (scope: Scope, filter: RequestFilter) => {
     const { project, query } = scoped(scope)
     return read(project['time-spent'].get({ query: { ...query, ...filter } }))
   },
-  explore: (scope: Scope, search: ExploreSearch) => {
+  breakdown: (scope: Scope, { by, measure, filter }: Breakdown) => {
     const { project, query } = scoped(scope)
-    return read(project.explore.get({ query: { ...query, ...search } }))
+    return read(project.breakdown.get({ query: { ...query, ...filter, by, measure } }))
   },
   requests: (scope: Scope, search: RequestsSearch) => {
     const { project, query } = scoped(scope)
     return read(project.requests.get({ query: { ...query, ...search } }))
   },
-  routes: (scope: Scope) => {
+  routes: (scope: Scope, filter: RequestFilter) => {
     const { project, query } = scoped(scope)
-    return read(project.routes.get({ query }))
+    return read(project.routes.get({ query: { ...query, ...filter } }))
   },
   route: (project: string, route: string, range: Range) =>
     read(client().projects({ project }).routes({ route }).get({ query: { range } })),
@@ -207,6 +214,12 @@ export const api = {
     read(client().projects({ project }).issues({ issue }).explanation.get()),
   requestExplanation: (project: string, issue: string) =>
     read(client().projects({ project }).issues({ issue }).explanation.post()),
+
+  shares: (project: string) => read(client().projects({ project }).shares.get()),
+  share: (project: string, input: ShareInput) => read(client().projects({ project }).shares.post(input)),
+  stopSharing: (project: string, share: string) =>
+    read(client().projects({ project }).shares({ share }).delete()),
+  sharedPage: (token: string) => read(client().shared({ token }).get()),
 
   deploys: (project: string, service: string) =>
     read(client().projects({ project }).deploys.get(serviceQuery(service))),

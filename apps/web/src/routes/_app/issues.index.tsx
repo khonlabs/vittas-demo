@@ -3,14 +3,19 @@ import { IssuesPage } from '~/features/issues/issues-page'
 import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'
-import { StatusSearchSchema } from '~/lib/search'
+import { IssuesSearchSchema } from '~/lib/search'
 
 export const Route = createFileRoute('/_app/issues/')({
   staticData: { scope: { service: true } },
-  validateSearch: StatusSearchSchema,
+  validateSearch: IssuesSearchSchema,
   loaderDeps: ({ search }) => scopeOf(search),
   loader: ({ context, deps, cause }) =>
-    awaitOnEnter(cause, context.queryClient.ensureQueryData(queries.issues(deps.project, deps.service))),
+    awaitOnEnter(
+      cause,
+      context.queryClient.ensureQueryData(queries.issues(deps.project, deps.service)),
+      // How often each error happened. The list still shows when this fails.
+      context.queryClient.prefetchQuery(queries.errors(deps.project)),
+    ),
   head: () => ({ meta: [{ title: 'Issues | Vitthas' }] }),
   component: IssuesPage,
 })

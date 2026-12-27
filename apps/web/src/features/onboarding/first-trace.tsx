@@ -24,7 +24,7 @@ export function FirstTrace({ project }: { project: string }) {
   }, [trace, queryClient])
 
   return (
-    <div role="status" className="border bg-card p-5">
+    <div role="status" className="border p-5">
       {trace ? (
         <div className="flex animate-in flex-wrap items-center justify-between gap-4 fade-in slide-in-from-bottom-1">
           <div className="flex min-w-0 flex-wrap items-center gap-x-6 gap-y-4">

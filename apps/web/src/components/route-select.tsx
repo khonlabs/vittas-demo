@@ -21,7 +21,7 @@ export function RouteSelect({ routes, value, onChange, id, className }: RouteSel
       <SelectTrigger
         id={id}
         aria-label={id ? undefined : 'Route'}
-        className={cn('h-9! max-w-full', className)}
+        className={cn('h-8! max-w-full', className)}
       >
         <SelectValue>
           {selected ? (

@@ -66,7 +66,7 @@ function EmailForm({ saved }: { saved: EmailSettings | null }) {
   const settings = EmailSettingsSchema.safeParse(values).data
   return (
     <form.AppForm>
-      <form.FormBody error={save.error} className="space-y-5">
+      <form.FormBody error={save.error} className="max-w-xl space-y-5">
         <form.AppField name="provider">
           {(field) => (
             <field.SelectField

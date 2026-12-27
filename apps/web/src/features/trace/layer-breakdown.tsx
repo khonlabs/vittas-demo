@@ -1,6 +1,7 @@
 import type { LayerTimes } from '@vitthas/contracts'
 import { cn } from 'cn'
 import { SliceSwatch } from '~/components/layers'
+import { Section } from '~/components/page'
 import { ms, percent } from '~/lib/format'
 import { presentSlices, totalOf } from '~/lib/layers'
 import { useAdvanced } from '~/lib/view'
@@ -20,11 +21,12 @@ export function LayerBreakdown({ layers, active, focus, onFocus }: LayerBreakdow
   const parts = presentSlices(layers, useAdvanced())
   const toggle = (id: string) => onFocus(focus === id ? undefined : id)
   return (
-    <section aria-label="Where the time goes" className="mb-8">
-      <h2 className="text-base leading-snug font-semibold">Where the time goes</h2>
-      <p className="mb-3 text-xs text-muted-foreground">
-        {active ? 'Click a part to highlight its steps.' : 'This comes from the framework adapter.'}
-      </p>
+    <Section
+      aria-label="Where the time goes"
+      className="mb-section"
+      title="Where the time goes"
+      note={active ? 'Click a part to highlight its steps.' : 'This comes from the framework adapter.'}
+    >
       <div aria-hidden className={cn('flex h-7 overflow-hidden', active && 'gap-0.5')}>
         {parts.map(({ slice, time }) => (
           // The legend below has the same buttons with names, so this bar is hidden from screen readers
@@ -64,6 +66,6 @@ export function LayerBreakdown({ layers, active, focus, onFocus }: LayerBreakdow
           ))}
         </ul>
       </div>
-    </section>
+    </Section>
   )
 }

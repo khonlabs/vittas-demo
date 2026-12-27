@@ -48,6 +48,7 @@ flowchart LR
   Admin[Admin]
   Member[Member]
   Invitee[Invitee]
+  Reader[Anyone with a public link]
   App[App with adapter]
   CI[CI/CD]
   AI[AI provider]
@@ -76,6 +77,8 @@ flowchart LR
   UC22([UC22 Set a monthly limit])
   UC23([UC23 Search logs])
   UC24([UC24 Follow a metric])
+  UC25([UC25 Share an issue or a request])
+  UC26([UC26 Open a public link])
   Operator --> UC1
   Operator --> UC16
   Owner --> UC18
@@ -88,6 +91,7 @@ flowchart LR
   Admin --> UC12
   Admin --> UC17
   Admin --> UC22
+  Admin --> UC25
   Member --> UC6
   Member --> UC7
   Member --> UC8
@@ -96,6 +100,7 @@ flowchart LR
   Member --> UC23
   Member --> UC24
   Invitee --> UC15
+  Reader --> UC26
   App --> UC5
   CI --> UC13
   UC10 --> AI
@@ -132,6 +137,8 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC22 | Set a monthly limit | Admin of the organization | A webhook or an email when a chosen share of the limit is reached. Data is still received above it |
 | UC23 | Search logs | Logs in the chosen time range | Every line with a text or a level, whatever sampling kept. A line written during a request leads to the step that wrote it |
 | UC24 | Follow a metric | Metrics in the chosen time range | Memory, processor use, garbage collection, database connections and the numbers an app counts itself, over time next to the deploys, split by service, process or attribute |
+| UC25 | Share an issue or a request | Admin of the organization. Members can copy the link for their team, or the page as Markdown | A public link to a copy of the page. It works for 30 days, and an admin can delete it before that |
+| UC26 | Open a public link | A link that has not expired and was not deleted | The page as it was when it was shared, without signing in and without attributes, names of people or anything else of the project |
 
 ## Status of an issue
 

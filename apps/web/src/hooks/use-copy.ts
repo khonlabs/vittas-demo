@@ -21,7 +21,7 @@ function copyWithSelection(text: string) {
   if (!copied) throw new Error('Copy failed')
 }
 
-/** Copies text and says so for a moment. */
+/** Copies text and says so for a moment. `copy` tells whether it worked. */
 export function useCopy() {
   const [copied, setCopied] = useState(false)
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined)
@@ -33,8 +33,10 @@ export function useCopy() {
       setCopied(true)
       clearTimeout(timer.current)
       timer.current = setTimeout(() => setCopied(false), 1600)
+      return true
     } catch {
       toast.error('Your browser blocked copying', { description: 'Select the text and copy it yourself.' })
+      return false
     }
   }
   return { copied, copy }

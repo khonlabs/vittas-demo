@@ -19,7 +19,7 @@ export const isSignedOut = (error: unknown) => hasStatus(error, 401)
 /** The data just arrived and the worker has not saved it yet. Retrying in a few seconds works. */
 export const isStillSaving = (error: unknown) => hasStatus(error, 409)
 
-/** A single-use link that expired or was already used */
+/** A link that expired, was already used or was turned off */
 export const isExpired = (error: unknown) => hasStatus(error, 410)
 
 /** A part that this person's role may not open */

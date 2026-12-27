@@ -1,17 +1,14 @@
 import { createFileRoute, Outlet, redirect, retainSearchParams, useMatches } from '@tanstack/react-router'
-import { AppSidebar } from '~/components/shell/app-sidebar'
+import { AppHeader } from '~/components/shell/app-header'
 import { BottomBar } from '~/components/shell/bottom-bar'
 import { CommandMenu } from '~/components/shell/command-menu'
-import { Topbar } from '~/components/shell/topbar'
 import { useShownProject } from '~/components/shell/use-nav'
-import { SidebarInset, SidebarProvider } from '~/components/ui/sidebar'
 import { FirstTracePage } from '~/features/onboarding/first-trace-page'
-import { SampleBanner } from '~/features/onboarding/sample-banner'
+import { SampleTag } from '~/features/onboarding/sample-tag'
 import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'
 import { ScopeSearchSchema } from '~/lib/search'
 import { requireUser } from '~/lib/session'
-import { useUi } from '~/stores/ui'
 
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
@@ -21,7 +18,7 @@ declare module '@tanstack/react-router' {
 }
 
 /** Organization pages open even without a project, so people can be invited first. */
-const OPENS_WITHOUT_PROJECT = /^\/(projects|usage|settings(?!\/project))(\/|$)/
+const OPENS_WITHOUT_PROJECT = /^\/(projects|settings(?!\/(project|connect)))(\/|$)/
 
 /** Every page that needs a sign-in, whether it shows one project's data or manages its organization. */
 export const Route = createFileRoute('/_app')({
@@ -77,31 +74,25 @@ export const Route = createFileRoute('/_app')({
 })
 
 function AppShell() {
-  const sidebarOpen = useUi((s) => s.sidebarOpen)
-  const setSidebarOpen = useUi((s) => s.setSidebarOpen)
   const project = useShownProject()
   const worksWithoutData = useMatches({
     select: (matches) => matches.at(-1)?.staticData.worksWithoutData ?? false,
   })
   const waiting = project?.services.length === 0 && !worksWithoutData
   return (
-    <SidebarProvider open={sidebarOpen} onOpenChange={setSidebarOpen}>
+    <>
       <a
         href="#main"
         className="sr-only z-50 bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
       >
         Skip to content
       </a>
-      <AppSidebar />
-      <SidebarInset className="min-w-0">
-        <Topbar />
-        <div id="main" className="mx-auto w-full max-w-[1440px] flex-1 px-4 pt-6 pb-28 sm:px-6 lg:pb-16">
-          {project?.sample && <SampleBanner project={project} />}
-          {waiting ? <FirstTracePage /> : <Outlet />}
-        </div>
-      </SidebarInset>
+      <AppHeader note={project?.sample && <SampleTag project={project} />} />
+      <main id="main" className="page-column pt-8 pb-28 lg:pt-10 lg:pb-24">
+        {waiting ? <FirstTracePage /> : <Outlet />}
+      </main>
       <BottomBar />
       <CommandMenu />
-    </SidebarProvider>
+    </>
   )
 }

@@ -62,7 +62,7 @@ export function WaterfallRow(props: WaterfallRowProps) {
       className={cn(
         ROW_GRID,
         'absolute inset-x-0 top-0 h-(--row) cursor-pointer overflow-hidden outline-none select-none',
-        selected ? 'bg-accent' : 'hover:bg-muted/70',
+        selected ? 'bg-accent shadow-[inset_2px_0_var(--foreground)]' : 'hover:bg-muted/70',
         dimmed && 'opacity-30',
       )}
     >

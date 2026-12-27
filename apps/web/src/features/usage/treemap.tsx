@@ -102,7 +102,7 @@ function BlockContent({ route, label, bytes: size, width, height }: BlockContent
     <>
       {lines > 0 && <span className="block truncate font-medium">{route ? route.path : label}</span>}
       {lines > 1 && <span className="block truncate tabular-nums">{bytes(size)}</span>}
-      {lines > 2 && route && <span className="block truncate text-muted-foreground">{route.service}</span>}
+      {lines > 2 && route && <span className="block truncate opacity-90">{route.service}</span>}
     </>
   )
   if (!route)
@@ -123,5 +123,5 @@ function BlockContent({ route, label, bytes: size, width, height }: BlockContent
 }
 
 /** Tints of the colors of requests and jobs, light enough for text on top. */
-const REQUEST_FILL = 'color-mix(in oklab, var(--u-request) 12%, var(--card))'
-const JOB_FILL = 'color-mix(in oklab, var(--u-job) 20%, var(--card))'
+const REQUEST_FILL = 'color-mix(in oklab, var(--u-request) 12%, var(--surface))'
+const JOB_FILL = 'color-mix(in oklab, var(--u-job) 20%, var(--surface))'

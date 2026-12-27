@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import type { FixedRange, Measure, Range, RequestFilter, Split } from '@vitthas/contracts'
+import type { BreakdownMeasure, Dimension, FixedRange, Range } from '@vitthas/contracts'
 import type { Span } from '@vitthas/core'
 import { createLogger } from '@vitthas/runtime'
 import {
@@ -172,7 +172,7 @@ test('a range that makes no sense is refused', async () => {
   expect(status).toBe(422)
 })
 
-test('explore gives each part of the system the numbers of the requests that the requests page shows for it', async () => {
+test('a breakdown gives each part of the system the numbers of the requests that the list shows for it', async () => {
   await traffic(8, 60, 30, { service: 'api', serviceVersion: 'v1' })
   await traffic(4, 30, 0, { service: 'api', serviceVersion: 'v2', durationMs: 900, failed: true })
   const caller = requestSpan({ service: 'api', serviceVersion: 'v1', startMs: NOW - 40 * MINUTE })
@@ -184,9 +184,10 @@ test('explore gives each part of the system the numbers of the requests that the
   ])
 
   const range = minutesAgo(70, 0)
-  const explore = async (query: { by?: Split; measure?: Measure } & RequestFilter) =>
-    (await shop().explore.get({ query: { range, ...query } })).data!
-  const countsBy = async (by: Split) => (await explore({ by })).groups.map(({ name, count }) => [name, count])
+  const breakdown = async (query: { by: Dimension; measure?: BreakdownMeasure }) =>
+    (await shop().breakdown.get({ query: { range, ...query } })).data!
+  const countsBy = async (by: Dimension) =>
+    (await breakdown({ by })).groups.map(({ name, count }) => [name, count])
 
   expect(await countsBy('service')).toEqual([
     ['api', 13],
@@ -194,13 +195,12 @@ test('explore gives each part of the system the numbers of the requests that the
     ['orders', 1],
   ])
   // Only the calls from outside, so the call from one service to the other is not counted twice
-  expect(await countsBy('none')).toEqual([['', 13]])
   expect(await countsBy('code')).toEqual([
     ['200', 9],
     ['500', 4],
   ])
 
-  const versions = await explore({ by: 'version', measure: 'p95' })
+  const versions = await breakdown({ by: 'version', measure: 'p95' })
   expect(versions.groups[0]).toMatchObject({ name: 'v2', count: 4, errorRate: 1, p95: 900 })
   const [slowest] = versions.lines
   expect(slowest).toMatchObject({ name: 'v2' })

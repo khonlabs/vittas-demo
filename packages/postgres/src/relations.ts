@@ -44,6 +44,11 @@ export const relations = defineRelations(schema, (r) => ({
     deployments: r.many.deployment({ from: r.project.id, to: r.deployment.projectId }),
     issues: r.many.issue({ from: r.project.id, to: r.issue.projectId }),
     alertRules: r.many.alertRule({ from: r.project.id, to: r.alertRule.projectId }),
+    shareLinks: r.many.shareLink({ from: r.project.id, to: r.shareLink.projectId }),
+  },
+  shareLink: {
+    project: r.one.project({ from: r.shareLink.projectId, to: r.project.id, optional: false }),
+    creator: r.one.user({ from: r.shareLink.createdBy, to: r.user.id }),
   },
   apiKey: {
     project: r.one.project({ from: r.apiKey.projectId, to: r.project.id, optional: false }),

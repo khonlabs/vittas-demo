@@ -6,8 +6,8 @@ People set rules per project. The worker evaluates them every 30 seconds and sen
 
 | Value | Alerts when | Data it needs |
 | --- | --- | --- |
-| `p95` | It goes above the limit (ms) | At least 20 requests in the window |
-| `errorRate` | It goes above the limit (percent) | At least 20 requests, or at least 5 failures |
+| `p95`, called "Response time" | It goes above the limit (ms) | At least 20 requests in the window |
+| `errorRate`, called "Failure rate" | It goes above the limit (percent) | At least 20 requests, or at least 5 failures |
 | `newError` | At least that many new errors appear | None |
 
 - A window is 15, 30 or 60 minutes and moves a minute at a time. Values come from `request_stats_1m`, which counts every request, so they don't change with the [sampling policy](sampling.md)
@@ -26,7 +26,7 @@ No rule is on by default, because only people know where a message should go. In
 | --- | --- | --- |
 | New error, recommended | 1 new error or more | Hearing about a bug within a minute of its first request |
 | Requests are failing, recommended | Failure rate above 5% | Errors that users are seeing right now |
-| Requests are slow, recommended | p95 above 1 second | A wait that people notice |
+| Requests are slow, recommended | Response time above 1 second | A wait that people notice |
 | Major outage | Failure rate above 25% | A second, louder destination |
 | Many new errors at once | 5 new errors or more | Teams that find a message for each new error too much |
 

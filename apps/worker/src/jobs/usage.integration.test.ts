@@ -90,7 +90,7 @@ test('each share of the limit is told once a month, over all projects together',
     'Test, November 2026',
     '5.1 GB of 10 GB stored.',
     'Vitthas keeps receiving data, also above the limit.',
-    `https://vitthas.example.com/usage?organization=${shop.organizationId}&month=2026-11`,
+    `https://vitthas.example.com/settings/usage?organization=${shop.organizationId}&month=2026-11`,
   ])
 
   await store('2026-11-20', 20)

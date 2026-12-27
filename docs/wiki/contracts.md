@@ -14,7 +14,7 @@ The parts can be built at the same time because they only talk through the contr
 | Which traces to keep, `decideSampling` | `packages/core/src/sampling.ts` | `packages/core` | `ingest`. The preview in `apps/web/src/server/queries/sampling.ts` has to use the same rules |
 | `Job` for background work | `apps/worker/src/job.ts` | `apps/worker/src/jobs` | The scheduler |
 | `saveIssues` saves issues and opens them again | `apps/worker/src/issues.ts` | Every detector | The `issue` table |
-| `setIssueStatus` when a person changes the status | `apps/web/src/server/queries/issues.ts` | `/errors`, `/issues` | The `issue` table |
+| `setIssueStatus` when a person changes the status | `apps/web/src/server/queries/issues.ts` | The pages of issues and errors | The `issue` table |
 | `compareDeploy`, the effect of a deploy on every route | `packages/clickhouse/src/compare-deploy.ts` | `packages/clickhouse` | `web`, `worker` |
 | Which requests are health checks, `isCounted`, `isHealthCheck` and `healthChecksOf` | `packages/clickhouse/src/health-checks.ts` | The settings page of the project, in `project.health_check_paths` | Every query in `web`, `worker` and `packages/alerts` that counts requests |
 | `Detector` | `apps/worker/src/detect/finding.ts` | `apps/worker/src/detect` | `detect-issues` |
@@ -22,6 +22,7 @@ The parts can be built at the same time because they only talk through the contr
 | Alert messages, `AlertNoticeSchema` and `AlertWebhookSchema` | `packages/contracts/src/alert.ts` | `worker` | The `notification_delivery` table, the user's webhook |
 | What was stored, `usage_1d` and `usageByDay` | `packages/clickhouse/migrations/0004_usage.sql`, `packages/clickhouse/src/usage.ts` | A view for each telemetry table. See [Usage](usage.md#add-a-kind) | `web`, `worker` |
 | Messages about a monthly limit, `UsageNoticeSchema` and `UsageWebhookSchema` | `packages/contracts/src/usage.ts` | `worker` | The `usage_notice` table, the user's webhook |
+| What a public link shows, `SharedContentSchema` | `packages/contracts/src/share.ts` | `web`, when someone creates the link | The shared page. Copies are up to 30 days old |
 | `listDeployments` | `packages/postgres/src/deployments.ts` | `packages/postgres` | `web`, `worker` |
 | Evidence of an issue, `EvidenceSchema` | `packages/contracts/src/issue.ts` | Detectors | Pages, AI |
 | The guards `user`, `operator`, `organization`, `project` | `apps/web/src/server/guards.ts` | `apps/web/src/server/guards.ts` | Every module of the API |

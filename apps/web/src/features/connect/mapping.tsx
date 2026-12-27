@@ -2,9 +2,10 @@ import type { Layer } from '@vitthas/contracts'
 import { ADAPTERS, FRAMEWORKS, type KnownFramework, NATIVE, type Stage } from '@vitthas/semantics'
 import { useState } from 'react'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
-import { LayerTag } from '~/components/layers'
+import { SliceTag } from '~/components/layers'
 import { Panel, Section } from '~/components/page'
 import { Segmented } from '~/components/segmented'
+import { sliceOf } from '~/lib/layers'
 import { useProject } from '~/lib/scope'
 
 const ALL = Object.keys(FRAMEWORKS) as KnownFramework[]
@@ -38,7 +39,8 @@ const COLUMNS = column.columns([
   ...MAPPED.map(({ layer, stages }) =>
     column.display({
       id: layer,
-      header: () => <LayerTag layer={layer} />,
+      // The Normal view has one name for several layers, and this table is about each of them
+      header: () => <SliceTag slice={sliceOf(layer, true)} />,
       cell: ({ row: { original: framework } }) => (
         <span className="text-xs">{nativeNames(framework.id, stages)}</span>
       ),

@@ -143,11 +143,11 @@ sequenceDiagram
       Worker->>PG: update when it was last seen
     end
   end
-  Dev->>Web: open the errors page
+  Dev->>Web: open the issues page
   Web->>CH: groups and counts of the last 24 hours
   Web->>PG: status and suspected deploy
   Web-->>Dev: open errors
-  Dev->>Web: mark as resolved
+  Dev->>Web: resolve it
   Web->>PG: status, who resolved it and when
 ```
 

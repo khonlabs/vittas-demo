@@ -8,8 +8,7 @@ import {
 } from '@vitthas/clickhouse'
 import type { Overview, ScopeQuery } from '@vitthas/contracts'
 import { type Window, windowOf } from '@vitthas/core'
-import { averageLayers, firstRequestAt, selectRequests, STATS, statsOf, toStats } from './requests'
-import { previousWindow } from './window'
+import { averageLayers, comparedStatsOf, STATS, toStats } from './requests'
 
 /** Each service counts every call to it and only its own time, not the services it calls. */
 async function servicesIn(
@@ -51,19 +50,13 @@ export async function overviewOf(
   { range, service }: ScopeQuery,
 ): Promise<Overview> {
   const now = windowOf(range)
-  const earlier = previousWindow(now)
-  const [current, before, first, services, healthChecks] = await Promise.all([
-    selectRequests(clickhouse, project, { service }, now).then(statsOf),
-    selectRequests(clickhouse, project, { service }, earlier).then(statsOf),
-    firstRequestAt(clickhouse, project.id),
+  const [compared, services, healthChecks] = await Promise.all([
+    comparedStatsOf(clickhouse, project, { service }, now),
     servicesIn(clickhouse, project, service, now),
     healthChecksOf(clickhouse, project, { ...now, service }),
   ])
-  // A period from before the app was connected, or whose first part has expired, would make every number look like a rise
-  const complete = first !== null && first <= earlier.from
   return {
-    stats: current,
-    previous: complete && before.count > 0 ? before : null,
+    ...compared,
     healthChecks: {
       count: healthChecks.reduce((sum, route) => sum + route.count, 0),
       failures: healthChecks.reduce((sum, route) => sum + route.failures, 0),

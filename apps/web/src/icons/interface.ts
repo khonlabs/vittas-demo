@@ -122,7 +122,6 @@ export const ChevronsIcon = draw({ line: 'M4.25 6L8 2.25 11.75 6M4.25 10L8 13.75
 export const EnterIcon = draw({ line: 'M13.75 2.5v6.25H3M6.5 5L2.75 8.75l3.75 3.75' })
 export const MoreIcon = draw({ solid: 'M2 7h2v2H2zM7 7h2v2H7zM12 7h2v2h-2z' })
 export const MenuIcon = draw({ line: 'M1.5 3.5h13M1.5 8h13M1.5 12.5h13' })
-export const SidebarIcon = draw({
-  line: 'M1.75 1.75h12.5v12.5H1.75zM6.25 1.75v12.5',
-  tone: 'M1.75 1.75h4.5v12.5h-4.5z',
-})
+/** Gives something to someone else. */
+export const ShareIcon = draw({ line: 'M4.5 7.25H1.75v7h12.5v-7H11.5M8 10.5V2M4.75 5L8 1.75 11.25 5' })
+export const LinkIcon = draw({ line: 'M6.5 4.25H1.75v7.5H6.5M9.5 4.25h4.75v7.5H9.5M4.75 8h6.5' })

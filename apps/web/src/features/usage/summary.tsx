@@ -1,10 +1,8 @@
 import type { Usage, UsageLimitState, Used } from '@vitthas/contracts'
 import { dayName } from '@vitthas/core/month'
 import { addUp } from '@vitthas/core/usage'
-import type { ReactNode } from 'react'
-import { Fact, Facts } from '~/components/facts'
+import { Stat, Stats } from '~/components/stats'
 import { Button } from '~/components/ui/button'
-import { AlertsIcon, ChartIcon, DatabaseIcon, TableIcon, UsageIcon } from '~/icons'
 import { bytes, int, percent } from '~/lib/format'
 import { LimitSheet } from './limit-sheet'
 import { shareOf, totalOf } from './totals'
@@ -16,41 +14,29 @@ type SummaryProps = {
   limit?: UsageLimitState
 }
 
-/** The month in four facts. The last two look ahead while it is running, and back once it is over. */
+/** The month in four numbers. The last two look ahead while it is running, and back once it is over. */
 export function Summary({ usage, total, limit }: SummaryProps) {
   const running = usage.month === usage.months.at(-1)!.month
   return (
-    <Facts>
-      <Fact label={running ? 'Stored so far' : 'Stored'} icon={DatabaseIcon}>
-        <Figure value={bytes(total.bytes)} />
-      </Fact>
-      <Fact label="Records" icon={TableIcon}>
-        <Figure value={int(total.records)} />
-      </Fact>
+    <Stats>
+      <Stat label={running ? 'Stored so far' : 'Stored'} value={bytes(total.bytes)} />
+      <Stat label="Records" value={int(total.records)} />
       {running ? (
         <>
-          <Fact label="Expected by the end of the month" icon={ChartIcon}>
-            {usage.estimatedBytes === null ? (
-              <Figure value="Not yet" note="Needs one full day of data" />
-            ) : (
-              <Figure value={bytes(usage.estimatedBytes)} note="At the current pace" />
-            )}
-          </Fact>
+          <Stat
+            label="Expected this month"
+            value={usage.estimatedBytes === null ? 'Not yet' : bytes(usage.estimatedBytes)}
+          >
+            {usage.estimatedBytes === null ? 'Needs one full day of data' : 'At the current pace'}
+          </Stat>
           <Limit usage={usage} storedBytes={total.bytes} limit={limit} />
         </>
       ) : (
         <PastDays usage={usage} />
       )}
-    </Facts>
+    </Stats>
   )
 }
-
-const Figure = ({ value, note }: { value: string; note?: ReactNode }) => (
-  <>
-    <span className="block text-xl leading-tight font-semibold">{value}</span>
-    {note && <span className="mt-0.5 block text-xs font-normal text-muted-foreground">{note}</span>}
-  </>
-)
 
 /** Days before anything was counted are not a part of the average. */
 function PastDays({ usage: { days, since } }: { usage: Usage }) {
@@ -61,12 +47,10 @@ function PastDays({ usage: { days, since } }: { usage: Usage }) {
   if (!largest) return null
   return (
     <>
-      <Fact label="Average per day" icon={ChartIcon}>
-        <Figure value={bytes(addUp(counted).bytes / counted.length)} />
-      </Fact>
-      <Fact label="Largest day" icon={UsageIcon}>
-        <Figure value={bytes(largest.bytes)} note={dayName(largest.day)} />
-      </Fact>
+      <Stat label="Average per day" value={bytes(addUp(counted).bytes / counted.length)} />
+      <Stat label="Largest day" value={bytes(largest.bytes)}>
+        {dayName(largest.day)}
+      </Stat>
     </>
   )
 }
@@ -81,12 +65,15 @@ function Limit({
   limit?: UsageLimitState
 }) {
   return (
-    <Fact label="Monthly limit" icon={AlertsIcon}>
+    <Stat
+      label="Monthly limit"
+      value={limitBytes === null ? 'None' : percent(shareOf(storedBytes, limitBytes))}
+    >
       {limitBytes === null ? (
-        <Figure value="None" note={!limit && 'An admin can set one'} />
+        !limit && 'An admin can set one'
       ) : (
         <>
-          <Figure value={`${percent(shareOf(storedBytes, limitBytes))} of ${bytes(limitBytes)}`} />
+          Used of {bytes(limitBytes)}
           <LimitBar limitBytes={limitBytes} storedBytes={storedBytes} estimatedBytes={estimatedBytes} />
         </>
       )}
@@ -100,7 +87,7 @@ function Limit({
           }
         />
       )}
-    </Fact>
+    </Stat>
   )
 }
 

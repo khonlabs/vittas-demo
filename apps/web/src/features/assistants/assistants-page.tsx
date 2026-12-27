@@ -48,7 +48,7 @@ function Connected({ assistants }: { assistants: Assistant[] }) {
     <Section title="Connected">
       <List>
         {assistants.map((assistant) => (
-          <li key={assistant.id} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3">
+          <li key={assistant.id} className="list-row flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="min-w-48 flex-1">
               <p className="truncate font-medium">{assistant.name}</p>
               <p className="break-words">Can read {namesOf(assistant).join(', ') || 'nothing'}</p>
@@ -92,7 +92,7 @@ function Connect({ address }: { address: string }) {
       )}
       <List>
         {clients.map(({ name, steps, guide, command }) => (
-          <li key={name} className="space-y-3 px-4 py-4">
+          <li key={name} className="list-row space-y-3 py-4">
             <div>
               <p className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <span className="font-medium">{name}</span>

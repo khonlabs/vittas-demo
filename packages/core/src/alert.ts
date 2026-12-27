@@ -58,8 +58,9 @@ export function incidentsOf(points: AlertPoint[], limit: Limit, open?: AlertInci
   return incidents
 }
 
+/** The same names as on the traffic page */
 export const ALERT_METRIC_LABELS: Record<AlertMetric, string> = {
-  p95: 'p95',
+  p95: 'Response time',
   errorRate: 'Failure rate',
   newError: 'New errors',
 }
@@ -71,12 +72,12 @@ const FORMATS: Record<AlertMetric, (value: number) => string> = {
 }
 export const formatAlertValue = (metric: AlertMetric, value: number) => FORMATS[metric](value)
 
-/** Such as "p95 above 300 ms" */
+/** Such as "Response time above 300 ms" */
 export const describeLimit = ({ metric, threshold }: Limit) =>
   metric === 'newError'
     ? `${count(threshold, 'new error')} or more`
     : `${ALERT_METRIC_LABELS[metric]} above ${formatAlertValue(metric, threshold)}`
 
-/** Such as "p95 above 300 ms over 15 minutes" */
+/** Such as "Response time above 300 ms over 15 minutes" */
 export const describeCondition = (condition: Limit & Pick<AlertCondition, 'windowMinutes'>) =>
   `${describeLimit(condition)} over ${minutes(condition.windowMinutes)}`

@@ -1,9 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { DeployDetail } from '@vitthas/contracts'
-import { cn } from 'cn'
 import { Ago } from '~/components/ago'
-import { PageHeader } from '~/components/page'
+import { List, PageHeader } from '~/components/page'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { DeployIcon } from '~/icons'
 import { count, day, minutes, time } from '~/lib/format'
@@ -33,58 +32,40 @@ export function DeploysPage() {
             ? `Something got worse after ${harmful} of ${count(data.length, 'deploy')}`
             : 'Nothing got worse after a deploy'
         }
-        note={`Deploys from the last 7 days, each compared over the ${minutes(data[0].windowMinutes)} before and after.`}
+        note={`The last 7 days. Each deploy is compared over the ${minutes(data[0].windowMinutes)} before and after it.`}
       />
-      <ol>
+      <List>
         {data.map((detail) => (
-          <Entry key={detail.deploy.id} detail={detail} />
+          <Row key={detail.deploy.id} detail={detail} />
         ))}
-      </ol>
+      </List>
     </Stale>
   )
 }
 
-function Entry({ detail }: { detail: DeployDetail }) {
-  const { deploy: d } = detail
+function Row({ detail }: { detail: DeployDetail }) {
+  const { id, ts, service, version, message, author, commit } = detail.deploy
   return (
-    <li className="group/entry relative grid gap-x-5 pb-4 pl-8 sm:grid-cols-[6.5rem_minmax(0,1fr)] sm:pl-0">
-      <div className="tabular-nums sm:pt-4 sm:text-right">
-        <p className="font-semibold">{time(d.ts)}</p>
-        <p className="text-xs text-muted-foreground">
-          {day(d.ts)}
-          <span className="sm:hidden">, </span>
-          <span className="sm:block">
-            <Ago ts={d.ts} />
-          </span>
-        </p>
-      </div>
-      <span
-        aria-hidden
-        className="absolute top-2 -bottom-2 left-2 w-px bg-axis group-last/entry:hidden sm:top-6 sm:left-[7.35rem] sm:-bottom-6"
-      />
-      <span
-        aria-hidden
-        className={cn(
-          'absolute top-1.5 left-[3px] size-3 ring-4 ring-background sm:top-5 sm:left-[7.02rem]',
-          isHarmful(detail) ? 'bg-critical' : 'bg-axis',
-        )}
-      />
-      <div className="relative mt-2 grid gap-x-8 gap-y-3 border bg-card p-4 transition-colors hover:bg-muted/60 sm:mt-0 sm:ml-5 lg:grid-cols-2">
-        <div className="min-w-0">
-          <Link
-            to="/deploys/$deployId"
-            params={{ deployId: d.id }}
-            className="row-link text-sm font-semibold"
-          >
-            {d.service} {d.version}
-          </Link>
-          <p className="break-words">{d.message}</p>
-          <p className="text-xs text-muted-foreground">
-            {d.author} <span className="font-mono">{d.commit}</span>
+    <li className="list-row grid gap-x-6 gap-y-3 py-4 md:grid-cols-[7rem_minmax(0,1fr)_minmax(0,1fr)]">
+      <p className="text-xs text-muted-foreground tabular-nums">
+        <Ago ts={ts} />
+        <span className="md:hidden">, </span>
+        <span className="md:block">
+          {day(ts)} {time(ts)}
+        </span>
+      </p>
+      <div className="min-w-0">
+        <Link to="/deploys/$deployId" params={{ deployId: id }} className="row-link font-medium break-words">
+          {service} {version}
+        </Link>
+        {message && <p className="mt-0.5 break-words text-muted-foreground">{message}</p>}
+        {(author || commit) && (
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            {[author, commit].filter(Boolean).join(', ')}
           </p>
-        </div>
-        <Impact detail={detail} />
+        )}
       </div>
+      <Impact detail={detail} />
     </li>
   )
 }

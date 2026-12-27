@@ -1,4 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
+import { requestsIn } from '~/features/traffic/request-search'
 import { TrafficPage } from '~/features/traffic/traffic-page'
 import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
@@ -8,15 +9,21 @@ import { TrafficSearchSchema } from '~/lib/search'
 export const Route = createFileRoute('/_app/traffic')({
   staticData: { scope: { range: true, service: true } },
   validateSearch: TrafficSearchSchema,
-  loaderDeps: ({ search }) => scopeOf(search),
-  loader: ({ context: { queryClient }, deps, cause }) =>
-    awaitOnEnter(
+  loaderDeps: ({ search }) => ({ scope: scopeOf(search), search: TrafficSearchSchema.parse(search) }),
+  loader: ({ context: { queryClient }, deps: { scope, search }, cause }) => {
+    const { by, measure = 'count', list } = search
+    return awaitOnEnter(
       cause,
-      queryClient.ensureQueryData(queries.overview(deps)),
-      queryClient.ensureQueryData(queries.traffic(deps)),
-      queryClient.ensureQueryData(queries.timeline(deps)),
-      queryClient.ensureQueryData(queries.routes(deps)),
-    ),
+      queryClient.ensureQueryData(queries.traffic(scope, search)),
+      queryClient.ensureQueryData(queries.routes(scope, search)),
+      by
+        ? queryClient.ensureQueryData(queries.breakdown(scope, { by, measure, filter: search }))
+        : queryClient.ensureQueryData(queries.timeline(scope, search)),
+      ...(list === 'requests'
+        ? [queryClient.ensureQueryData(queries.requests(scope, requestsIn(search)))]
+        : []),
+    )
+  },
   head: () => ({ meta: [{ title: 'Traffic | Vitthas' }] }),
   component: TrafficPage,
 })

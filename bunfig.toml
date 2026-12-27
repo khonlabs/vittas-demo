@@ -62,11 +62,12 @@ correctness = "error"
     { target = ["./apps/web/src/animations", "./apps/web/src/components", "./apps/web/src/hooks", "./apps/web/src/icons", "./apps/web/src/lib", "./apps/web/src/stores"], from = ["./apps/web/src/features", "./apps/web/src/routes"], message = "Shared code must not depend on a page." },
     { target = ["./apps/web/src/animations", "./apps/web/src/hooks", "./apps/web/src/icons", "./apps/web/src/lib", "./apps/web/src/stores"], from = "./apps/web/src/components", message = "Move the shared part to lib." },
     { target = "./apps/web/src/features", from = "./apps/web/src/routes", message = "Routes import features, not the other way round." },
-    # Other features may use these four, so they stand on their own
+    # Other features may use these five, so they stand on their own
     { target = "./apps/web/src/features/connect", from = "./apps/web/src/features", except = ["./connect"], message = "Move the shared part to components." },
     { target = "./apps/web/src/features/explanation", from = "./apps/web/src/features", except = ["./explanation"], message = "Move the shared part to components." },
     { target = "./apps/web/src/features/organizations", from = "./apps/web/src/features", except = ["./organizations"], message = "Move the shared part to components." },
     { target = "./apps/web/src/features/projects", from = "./apps/web/src/features", except = ["./projects"], message = "Move the shared part to components." },
+    { target = "./apps/web/src/features/share", from = "./apps/web/src/features", except = ["./share"], message = "Move the shared part to components." },
   ] },
 ]
 

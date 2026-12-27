@@ -129,6 +129,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Vite needs `optimizeDeps.exclude: ['bun']`, or it can't find the builtin in dev
 - Loaders of a parent and a child route start together. Redirecting to the right project is therefore in `beforeLoad` of `_app`, or child pages would fetch before the project is known
 - The static handler of srvx doesn't send `Cache-Control`, so we have our own `apps/web/src/main.ts`
+- In dev, every change to server code opens a new pool of PostgreSQL connections and leaves the old one open. After an hour of edits the API answers 500 with "too many clients already". Start `bun run dev` again
 
 ## React Compiler
 
@@ -223,6 +224,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 ## Browser
 
 - `navigator.clipboard` only exists over HTTPS and on `localhost`, so people who open the app by IP don't have it. Every copy button uses `useCopy`, which has a fallback
+- `scroll-initial-target` opens a row of tabs that scrolls with the current one in view. Chromium ignores the `scroll-margin` of that tab, so the space next to it comes from `scroll-padding` on the row
 
 ## Docker
 

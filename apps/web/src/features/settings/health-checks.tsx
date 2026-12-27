@@ -61,7 +61,7 @@ export function HealthChecks({ project }: { project: string }) {
       note="Docker, load balancers and uptime monitors call these paths all day. Vitthas keeps those requests but doesn't count them, so the numbers only show what your users get. You still see when a health check fails."
     >
       <form.AppForm>
-        <form.FormBody error={save.error} className="space-y-5">
+        <form.FormBody error={save.error} className="max-w-xl space-y-5">
           <form.AppField name="paths">
             {(field) => (
               <field.LinesField
@@ -119,10 +119,7 @@ function Matches({ routes }: { routes: HealthCheckRoute[] }) {
       <p className="mb-2">Leaves out {count(routes.length, 'route')} from the last 24 hours</p>
       <List>
         {routes.map((route) => (
-          <li
-            key={route.id}
-            className="relative flex items-center gap-4 px-4 py-2.5 transition-colors hover:bg-muted"
-          >
+          <li key={route.id} className="list-row flex items-center gap-4">
             <div className="min-w-0 flex-1">
               <Link to="/routes/$routeId" params={{ routeId: route.id }} className="row-link block truncate">
                 <RouteName method={route.method} path={route.path} />

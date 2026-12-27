@@ -1,5 +1,5 @@
 import type { Issue } from '@vitthas/contracts'
-import { count, percent, times } from './format'
+import { ms, percent, times } from './format'
 
 /** How much an issue hurts, in a number and what it means. Null when nothing was measured that says it. */
 export function impactOf({ evidence }: Pick<Issue, 'evidence'>): { value: string; note: string } | null {
@@ -11,7 +11,8 @@ export function impactOf({ evidence }: Pick<Issue, 'evidence'>): { value: string
           return { value: times(item.after / item.before), note: 'slower than before' }
         break
       case 'repeated_query':
-        return { value: count(item.count, 'time'), note: 'in one request' }
+        // The title says how often it runs in a typical request. This is about the one in the evidence.
+        return { value: ms(item.totalMs), note: 'spent in one request' }
       case 'dependency':
         return { value: percent(item.share), note: 'of the time is waiting' }
       case 'exception':

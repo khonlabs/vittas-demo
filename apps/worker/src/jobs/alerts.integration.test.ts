@@ -122,20 +122,20 @@ test('going over the limit alerts once and recovering alerts once more, however 
   await traffic(10, 14, 900)
   for (const minute of [13, 13, 14]) await evaluateAt(minute)
   for (const minute of [14, 14]) await deliverAt(minute)
-  expect(titles()).toEqual(['Slow checkout: p95 above 300 ms'])
+  expect(titles()).toEqual(['Slow checkout: Response time above 300 ms'])
   expect(received[0]!.body).toMatchObject({
     event: 'firing',
     project: { slug: project.slug },
     rule: { metric: 'p95', route: null },
     incident: { start: START + 10 * MINUTE, end: null },
     deploys: [{ service: 'shop', version: '1.1.0' }],
-    url: `https://vitthas.example.com/performance?project=${project.slug}&sort=p95`,
+    url: `https://vitthas.example.com/traffic?project=${project.slug}&measure=p95`,
   })
 
   await traffic(14, 45, 50)
   for (const minute of [27, 35, 36, 44]) await evaluateAt(minute)
   for (const minute of [44, 44]) await deliverAt(minute)
-  expect(titles()).toEqual(['Slow checkout: p95 above 300 ms', 'Slow checkout: back to normal'])
+  expect(titles()).toEqual(['Slow checkout: Response time above 300 ms', 'Slow checkout: back to normal'])
   const [incident, ...others] = await incidents()
   expect(others).toEqual([])
   // The last slow minute is 13, so it leaves the 15 minute window at minute 28
@@ -153,7 +153,7 @@ test('a new rule alerts about what is happening now, but not about what ended be
   await createRule({ name: 'Happening now', threshold: 20 })
   await evaluateAt(0)
   await deliverAt(0)
-  expect(titles()).toEqual(['Happening now: p95 above 20 ms'])
+  expect(titles()).toEqual(['Happening now: Response time above 20 ms'])
 })
 
 test('something that starts and ends while the worker is stopped is still reported, in one message', async () => {

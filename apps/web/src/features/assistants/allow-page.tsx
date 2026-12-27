@@ -62,7 +62,7 @@ function Details({ assistant: { website, returnsTo }, children }: DetailsProps) 
   const { href } = useLocation()
   const signOut = useSignOut(href)
   return (
-    <dl className="divide-y border bg-card">
+    <dl className="divide-y border-y">
       <Detail label="Name confirmed by">{website ?? 'Nobody'}</Detail>
       <Detail label="Access goes to">{returnsTo ?? 'An app on this device'}</Detail>
       <Detail label="Can read">{children}</Detail>
@@ -82,7 +82,7 @@ function Details({ assistant: { website, returnsTo }, children }: DetailsProps) 
 }
 
 const Detail = ({ label, children }: { label: string; children: ReactNode }) => (
-  <div className="grid gap-x-4 px-4 py-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
+  <div className="grid gap-x-4 px-3 py-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
     <dt className="text-muted-foreground">{label}</dt>
     <dd className="break-words">{children}</dd>
   </div>

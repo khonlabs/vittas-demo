@@ -15,6 +15,6 @@ export const composeUsageMessage = (notice: UsageNotice, publicUrl: string | und
         : [`At this rate the month ends with about ${bytes(estimatedBytes)}.`]),
       'Vitthas keeps receiving data, also above the limit.',
     ],
-    url: publicUrl ? pageLink(publicUrl, '/usage', { organization: organization.id, month }) : null,
+    url: publicUrl ? pageLink(publicUrl, '/settings/usage', { organization: organization.id, month }) : null,
   }
 }

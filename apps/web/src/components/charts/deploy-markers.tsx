@@ -1,6 +1,7 @@
 import { Link } from '@tanstack/react-router'
 import type { Deploy } from '@vitthas/contracts'
 import { cn } from 'cn'
+import { DeployIcon } from '~/icons'
 import { dateTime } from '~/lib/format'
 
 type DeployMarkersProps = {
@@ -25,17 +26,19 @@ export function DeployMarkers({ deploys, x, width, height }: DeployMarkersProps)
     const flip = left > width - 150
     return (
       <div key={first.id} className="pointer-events-none absolute top-0" style={{ left, height }}>
-        <span className="absolute inset-y-0 w-px bg-foreground/70" />
+        <span className="absolute inset-y-0 w-px bg-foreground/60" />
         <Link
           to="/deploys/$deployId"
           params={{ deployId: first.id }}
+          aria-label={`Deploy ${first.service} ${first.version}`}
           title={[first, ...rest].map((d) => `${d.service} ${d.version} on ${dateTime(d.ts)}`).join('\n')}
           className={cn(
-            'pointer-events-auto absolute top-0 z-10 flex h-6 items-center bg-foreground px-2 text-xs font-medium whitespace-nowrap text-background transition-opacity hover:opacity-85',
-            flip ? 'right-0' : 'left-0',
+            'pointer-events-auto absolute top-0 z-10 flex h-6 items-center gap-1.5 border border-foreground/60 bg-(--surface) px-2 text-xs font-medium whitespace-nowrap transition-colors hover:border-foreground hover:bg-muted',
+            flip ? '-right-px' : 'left-0',
           )}
         >
-          deploy {first.version}
+          <DeployIcon className="size-3" />
+          {first.version}
           {rest.length > 0 && ` +${rest.length}`}
         </Link>
       </div>

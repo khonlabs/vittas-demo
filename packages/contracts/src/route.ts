@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { FrameworkSchema, LayerTimesSchema, StatsSchema } from './common'
+import { ComparedStatsSchema } from './request'
 import { TraceSummarySchema } from './trace'
 
 export const RouteStatsSchema = StatsSchema.extend({
@@ -14,6 +15,8 @@ export const RouteStatsSchema = StatsSchema.extend({
   sentBytes: z.number().nullable(),
   /** Its requests are not counted anywhere else */
   healthCheck: z.boolean(),
+  /** Only other services call it, so the numbers of the whole system leave it out */
+  internal: z.boolean(),
 })
 export type RouteStats = z.infer<typeof RouteStatsSchema>
 
@@ -24,10 +27,7 @@ export const RouteDetailSchema = z.object({
 })
 export type RouteDetail = z.infer<typeof RouteDetailSchema>
 
-export const OverviewSchema = z.object({
-  stats: StatsSchema,
-  /** The period before, equally long. Null when the data does not go back far enough. */
-  previous: StatsSchema.nullable(),
+export const OverviewSchema = ComparedStatsSchema.extend({
   /** Received in this period but not counted in anything above or below */
   healthChecks: z.object({ count: z.number(), failures: z.number() }),
   services: z.array(

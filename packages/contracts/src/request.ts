@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { LayerTimesSchema, ScopeQuerySchema } from './common'
+import { LayerTimesSchema, ScopeQuerySchema, StatsSchema } from './common'
 import { DeploySchema } from './deploy'
 import { TraceSummarySchema } from './trace'
 
@@ -79,7 +79,15 @@ export const TransferSchema = z.object({
 })
 export type Transfer = z.infer<typeof TransferSchema>
 
-export const TrafficSchema = z.object({
+/** The numbers of a period, and what to compare them with */
+export const ComparedStatsSchema = z.object({
+  stats: StatsSchema,
+  /** The period before, equally long. Null when the data does not go back far enough. */
+  previous: StatsSchema.nullable(),
+})
+export type ComparedStats = z.infer<typeof ComparedStatsSchema>
+
+export const TrafficSchema = ComparedStatsSchema.extend({
   /** How long the period is, to tell how many requests there were per minute */
   minutes: z.number(),
   buckets: z.array(z.object({ ts: z.number(), answers: AnswersSchema, transfer: TransferSchema })),

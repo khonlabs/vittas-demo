@@ -1,0 +1,59 @@
+import type { BreakdownMeasure, Traffic } from '@vitthas/contracts'
+import type { ReactNode } from 'react'
+import { Change } from '~/components/stats'
+import { bytes, decimal, int, ms, percent } from '~/lib/format'
+import { MEASURES, totalTransfer } from '~/lib/measures'
+import { useSpeedName } from '~/lib/speeds'
+
+type MeasureNumberProps = { measure: BreakdownMeasure; traffic: Traffic }
+
+/** One of the numbers of a period: what it is, how much, and how it compares with the period before. */
+export function MeasureNumber({ measure, traffic }: MeasureNumberProps) {
+  const { value, detail, change } = useNumber(measure, traffic)
+  return (
+    <>
+      <span className="block text-xs">{MEASURES[measure].label}</span>
+      <span className="mt-1 block text-2xl leading-tight font-semibold tracking-tight tabular-nums">
+        {value}
+      </span>
+      <span className="mt-1.5 block text-xs text-muted-foreground tabular-nums">{detail}</span>
+      {change && <span className="block text-xs text-muted-foreground tabular-nums">{change}</span>}
+    </>
+  )
+}
+
+function useNumber(
+  measure: BreakdownMeasure,
+  traffic: Traffic,
+): { value: string; detail: ReactNode; change?: ReactNode } {
+  const nameOf = useSpeedName()
+  const { stats, previous, minutes } = traffic
+  switch (measure) {
+    case 'count':
+      return {
+        value: int(stats.count),
+        detail: `${decimal(stats.count / minutes)} per minute`,
+        change: previous && <Change now={stats.count} before={previous.count} format={int} />,
+      }
+    case 'errorRate':
+      return {
+        value: percent(stats.errorRate),
+        detail: `${int(Math.round(stats.errorRate * stats.count))} failed`,
+        change: previous && (
+          <Change now={stats.errorRate} before={previous.errorRate} upIsBad format={percent} />
+        ),
+      }
+    case 'p95':
+      return {
+        value: ms(stats.p95),
+        detail: `${nameOf('p95')}. ${nameOf('p50')} is ${ms(stats.p50)}`,
+        change: previous && <Change now={stats.p95} before={previous.p95} upIsBad format={ms} />,
+      }
+    case 'sentBytes': {
+      const { sent, received, measured } = totalTransfer(traffic)
+      return measured > 0
+        ? { value: bytes(sent + received), detail: `${bytes(sent)} sent, ${bytes(received)} received` }
+        : { value: 'Unknown', detail: "Your app doesn't say how big its answers are" }
+    }
+  }
+}

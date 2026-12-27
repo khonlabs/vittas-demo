@@ -3,7 +3,7 @@ import { type Member, type Organization, type OrganizationRole, rolesManagedBy }
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
 import { List, PageHeader, Section } from '~/components/page'
-import { OneTimeLink } from '~/components/share-link'
+import { LinkToSend } from '~/components/share-link'
 import { Badge } from '~/components/ui/badge'
 import { Button } from '~/components/ui/button'
 import { KeyIcon, RemoveMemberIcon } from '~/icons'
@@ -78,7 +78,7 @@ function Members({ organization }: { organization: Organization }) {
     <Section title={count(members.length, 'member')}>
       {resetPassword.data && (
         <div className="mb-4">
-          <OneTimeLink
+          <LinkToSend
             title={`Send this link to ${resetPassword.variables.name} to set a new password. It works once, within 24 hours.`}
             path={`/reset-password/${resetPassword.data.token}`}
           />
@@ -86,7 +86,7 @@ function Members({ organization }: { organization: Organization }) {
       )}
       <List>
         {members.map((member) => (
-          <li key={member.id} className="flex flex-wrap items-center gap-x-3 gap-y-2 px-4 py-3">
+          <li key={member.id} className="list-row flex flex-wrap items-center gap-x-3 gap-y-2">
             <div className="min-w-48 flex-1">
               <p className="flex items-center gap-2 font-medium">
                 <span className="truncate">{member.name}</span>

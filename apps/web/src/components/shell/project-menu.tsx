@@ -11,8 +11,7 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from '~/components/ui/dropdown-menu'
-import { SidebarMenu, SidebarMenuButton, SidebarMenuItem, useSidebar } from '~/components/ui/sidebar'
-import { ChevronsIcon, InviteIcon, OrganizationIcon, PlusIcon, ProjectsIcon, UsageIcon } from '~/icons'
+import { ChevronsIcon, InviteIcon, OrganizationIcon, PlusIcon, ProjectsIcon } from '~/icons'
 import { count } from '~/lib/format'
 import { frameworksOf } from '~/lib/frameworks'
 import { queries } from '~/lib/queries'
@@ -42,93 +41,71 @@ export function ProjectMenu() {
     throwOnError: false,
   })
   const switchProject = useSwitchProject()
-  const { setOpenMobile } = useSidebar()
-  const close = () => setOpenMobile(false)
-  const title = project?.name ?? organization.name
   return (
-    <SidebarMenu className="min-w-0 flex-1">
-      <SidebarMenuItem>
-        <DropdownMenu onOpenChange={(open) => open && setOpened(true)}>
-          <DropdownMenuTrigger render={<SidebarMenuButton size="lg" tooltip={title} />}>
-            <ProjectMark name={title} />
-            <span className="grid min-w-0 flex-1 text-left leading-tight group-data-[collapsible=icon]:hidden">
-              <span className="truncate font-medium">{title}</span>
-              <span className="truncate text-xs text-muted-foreground">
-                {project ? organization.name : count(projects.length, 'project')}
-              </span>
-            </span>
-            <ChevronsIcon className="text-muted-foreground group-data-[collapsible=icon]:hidden" />
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
-            <Caption>{organization.name}</Caption>
-            <DropdownMenuRadioGroup
-              value={project?.slug ?? ''}
-              onValueChange={(slug: string) => {
-                close()
-                void switchProject(slug)
-              }}
+    <DropdownMenu onOpenChange={(open) => open && setOpened(true)}>
+      <DropdownMenuTrigger className="flex h-9 min-w-0 items-center gap-2 px-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted">
+        {project && (
+          <span className="truncate text-muted-foreground max-md:hidden">
+            {organization.name} <span className="text-axis">/</span>
+          </span>
+        )}
+        <span className="truncate font-medium">{project?.name ?? organization.name}</span>
+        <ChevronsIcon className="shrink-0 text-muted-foreground" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="start" className="w-80 max-w-[calc(100vw-2rem)]">
+        <Caption>{organization.name}</Caption>
+        <DropdownMenuRadioGroup
+          value={project?.slug ?? ''}
+          onValueChange={(slug: string) => void switchProject(slug)}
+        >
+          {projects.map((p) => {
+            const open = summaries.data?.find((s) => s.slug === p.slug)?.openErrors
+            return (
+              <DropdownMenuRadioItem key={p.slug} value={p.slug} closeOnClick className="gap-3 py-2">
+                <ProjectMark name={p.name} className="bg-accent text-foreground" />
+                <span className="grid min-w-0 flex-1 leading-snug">
+                  <span className="font-medium">{p.name}</span>
+                  <span className="truncate text-xs text-muted-foreground">
+                    {p.sample ? 'Sample data' : frameworksOf(p)}
+                  </span>
+                </span>
+                {!!open && <span className="shrink-0 text-critical-ink">{count(open, 'open error')}</span>}
+              </DropdownMenuRadioItem>
+            )
+          })}
+        </DropdownMenuRadioGroup>
+        <DropdownMenuItem className="h-9" render={<Link to="/projects" />}>
+          <ProjectsIcon /> All projects
+        </DropdownMenuItem>
+        {canEdit && (
+          <>
+            <DropdownMenuItem
+              className="h-9"
+              render={<Link to="/projects/new" search={{ organization: organization.id }} />}
             >
-              {projects.map((p) => {
-                const open = summaries.data?.find((s) => s.slug === p.slug)?.openErrors
-                return (
-                  <DropdownMenuRadioItem key={p.slug} value={p.slug} closeOnClick className="gap-3 py-2">
-                    <ProjectMark name={p.name} className="bg-accent text-foreground" />
-                    <span className="grid min-w-0 flex-1 leading-snug">
-                      <span className="font-medium">{p.name}</span>
-                      <span className="truncate text-xs text-muted-foreground">{frameworksOf(p)}</span>
-                      {!!open && (
-                        <span className="text-xs text-critical-ink">{count(open, 'open error')}</span>
-                      )}
-                    </span>
-                  </DropdownMenuRadioItem>
-                )
-              })}
-            </DropdownMenuRadioGroup>
-            <DropdownMenuItem className="h-9" render={<Link to="/projects" onClick={close} />}>
-              <ProjectsIcon /> All projects
+              <PlusIcon /> Create project
             </DropdownMenuItem>
-            <DropdownMenuItem className="h-9" render={<Link to="/usage" onClick={close} />}>
-              <UsageIcon /> Usage
+            <DropdownMenuItem className="h-9" render={<Link to="/settings/members" />}>
+              <InviteIcon /> Invite people
             </DropdownMenuItem>
-            {canEdit && (
-              <>
-                <DropdownMenuItem
-                  className="h-9"
-                  render={
-                    <Link to="/projects/new" search={{ organization: organization.id }} onClick={close} />
-                  }
-                >
-                  <PlusIcon /> Create project
-                </DropdownMenuItem>
-                <DropdownMenuItem className="h-9" render={<Link to="/settings/members" onClick={close} />}>
-                  <InviteIcon /> Invite people
-                </DropdownMenuItem>
-              </>
-            )}
-            <DropdownMenuSeparator />
-            {others.length > 0 && <Caption>Switch organization</Caption>}
-            {others.map(({ id, name }) => (
-              <DropdownMenuItem
-                key={id}
-                className="h-9"
-                render={
-                  <Link
-                    to="/"
-                    search={{ organization: id, project: undefined, service: undefined }}
-                    onClick={close}
-                  />
-                }
-              >
-                <OrganizationIcon /> <span className="truncate">{name}</span>
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuItem className="h-9" render={<Link to="/organizations/new" onClick={close} />}>
-              <PlusIcon /> Create organization
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </SidebarMenuItem>
-    </SidebarMenu>
+          </>
+        )}
+        <DropdownMenuSeparator />
+        {others.length > 0 && <Caption>Switch organization</Caption>}
+        {others.map(({ id, name }) => (
+          <DropdownMenuItem
+            key={id}
+            className="h-9"
+            render={<Link to="/" search={{ organization: id, project: undefined, service: undefined }} />}
+          >
+            <OrganizationIcon /> <span className="truncate">{name}</span>
+          </DropdownMenuItem>
+        ))}
+        <DropdownMenuItem className="h-9" render={<Link to="/organizations/new" />}>
+          <PlusIcon /> Create organization
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   )
 }
 

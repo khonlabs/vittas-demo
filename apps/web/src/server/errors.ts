@@ -55,7 +55,8 @@ export class WrongPasswordError extends HTTPError.id('wrong-password', 400) {
 }
 
 export class LinkExpiredError extends HTTPError.id('link-expired', 410) {
-  readonly detail = 'This link has expired or was already used. Ask the sender for a new one.'
+  readonly detail =
+    'This link no longer works. It has expired, was already used or was turned off. Ask the sender for a new one.'
 }
 
 export class AssistantRequestExpiredError extends HTTPError.id('assistant-request-expired', 410) {

@@ -1,0 +1,182 @@
+import type {
+  Deploy,
+  ErrorDetail,
+  Evidence,
+  Issue,
+  Log,
+  StackFrame,
+  TraceDetail,
+  TraceLogs,
+} from '@vitthas/contracts'
+import { count, int, ms, percent } from '@vitthas/core/format'
+import { batchedQuery } from './batched-query'
+import { KINDS } from './issue-kinds'
+import { mainSteps, type Row, sumDuration, toRows } from './span-tree'
+
+/*
+ * What a page says, as text for an issue tracker, a chat or an AI assistant.
+ * Times are in UTC, because the reader can be anywhere.
+ */
+
+const TIME = 'yyyy-mm-dd hh:mm'.length
+const at = (ts: number) => `${new Date(ts).toISOString().slice(0, TIME).replace('T', ' ')} UTC`
+
+/** Text from the app can have backticks itself, so the fence is always longer than any run of them. */
+function fenced(text: string, language = '') {
+  const longest = Math.max(0, ...[...text.matchAll(/`+/g)].map(([run]) => run.length))
+  const fence = '`'.repeat(Math.max(3, longest + 1))
+  return `${fence}${language}\n${text}\n${fence}`
+}
+
+const quoted = (text: string) => text.replace(/^/gm, '> ')
+const bullets = (lines: string[]) => lines.map((line) => `- ${line}`).join('\n')
+
+/** A heading with what is below it, or nothing when there is nothing to say. */
+const section = (title: string, ...parts: string[]) => {
+  const body = parts.filter(Boolean)
+  return body.length > 0 && [`## ${title}`, ...body].join('\n\n')
+}
+
+const page = (parts: (string | false | null | undefined)[]) => `${parts.filter(Boolean).join('\n\n')}\n`
+
+const link = (url: string) => `[Open in Vitthas](${url})`
+
+function stackOf(frames: StackFrame[]) {
+  if (frames.length === 0) return ''
+  const own = frames.filter((frame) => frame.inApp)
+  // Libraries rarely say anything, unless there is nothing else
+  const shown = own.length > 0 ? own : frames
+  const lines = shown.map(({ fn, file, line }) => `at ${fn} (${file}:${line})`)
+  const hidden = frames.length - shown.length
+  return fenced([...lines, ...(hidden > 0 ? [`... and ${count(hidden, 'library frame')}`] : [])].join('\n'))
+}
+
+const logLines = (logs: Log[], when: (log: Log) => string) =>
+  logs.length === 0
+    ? ''
+    : fenced(logs.map((log) => `${when(log)}  ${log.level.toUpperCase()}  ${log.message}`).join('\n'))
+
+const likelyCause = (deploy: Deploy | null) =>
+  deploy !== null &&
+  section(
+    'Likely cause',
+    `${deploy.service} ${deploy.version} was deployed right before it started, at ${at(deploy.ts)}${
+      deploy.commit ? `, commit ${deploy.commit}` : ''
+    }.`,
+    deploy.message ? quoted(deploy.message) : '',
+    deploy.filesChanged.length > 0 ? `Files it changed:\n\n${bullets(deploy.filesChanged)}` : '',
+  )
+
+export function errorMarkdown({ group, stack, requests, logsBefore }: ErrorDetail, url: string) {
+  const { type, message, service, method, path, routeId, thrownIn, firstSeen, lastSeen } = group
+  return page([
+    `# ${type}`,
+    message !== '' && quoted(message),
+    bullets([
+      `Service: ${service}`,
+      ...(routeId ? [`Route: \`${method} ${path}\``] : []),
+      `Thrown in: \`${thrownIn}\``,
+      `${count(group.count, 'time')} in the last 24 hours, ${int(requests.failed)} failed requests`,
+      `First seen ${at(firstSeen)}, last seen ${at(lastSeen)}`,
+    ]),
+    section('Stack trace', stackOf(stack)),
+    likelyCause(group.suspectDeploy),
+    section(
+      'Logs before it',
+      logLines(logsBefore, ({ ts }) => `${ms(Math.max(0, lastSeen - ts))} before`),
+    ),
+    link(url),
+  ])
+}
+
+const METRICS = { p95: 'Slowest 5% of requests (p95)', error_rate: 'Failed requests', layer_time: '' }
+
+/** One piece of evidence, as an item of a list. Null when the page already says it somewhere else. */
+function evidenceLine(item: Evidence): string | null {
+  switch (item.type) {
+    case 'metric': {
+      const { metric, label, unit, before, after, sampleSize } = item
+      const show = unit === 'ms' ? ms : percent
+      const name = metric === 'layer_time' ? `Average time in the ${label} layer` : METRICS[metric]
+      return `${name}: ${show(before)} before (${count(sampleSize.before, 'request')}), ${show(after)} after (${count(sampleSize.after, 'request')})`
+    }
+    case 'deployment':
+      return null
+    case 'span':
+      return `One step took ${ms(item.durationMs)}: \`${item.label}\``
+    case 'repeated_query':
+      return `The same query ran ${count(item.count, 'time')} in one request, ${ms(item.totalMs)} in total: \`${item.statement}\``
+    case 'exception':
+      return `${item.exceptionType}, ${count(item.count, 'time')}, thrown in \`${item.thrownIn}\`: ${item.message}`
+    case 'dependency':
+      return `${percent(item.share)} of a request is spent waiting for ${item.target}. A typical request waits ${ms(item.typicalMs)}${
+        item.usualMs === null ? '' : `, and ${ms(item.usualMs)} at other times`
+      }.`
+  }
+}
+
+export function issueMarkdown(
+  { kind, title, service, evidence, suspectDeploy, firstSeen, lastSeen }: Issue,
+  url: string,
+) {
+  const repeated = evidence.find((item) => item.type === 'repeated_query')
+  const { label } = KINDS[kind]
+  const { advice } = KINDS[repeated ? 'repeated_query' : kind]
+  const batched = repeated && batchedQuery(repeated.statement)
+  return page([
+    `# ${title}`,
+    bullets([
+      `Kind: ${label}`,
+      `Service: ${service}`,
+      `First seen ${at(firstSeen)}, last seen ${at(lastSeen)}`,
+    ]),
+    likelyCause(suspectDeploy),
+    section('Evidence', bullets(evidence.map(evidenceLine).filter((line) => line !== null))),
+    advice !== undefined &&
+      section(
+        'Where to start',
+        advice,
+        repeated && batched !== repeated.statement ? fenced(batched!, 'sql') : '',
+      ),
+    link(url),
+  ])
+}
+
+function stepLine(row: Row) {
+  const [span] = row.kind === 'span' ? [row.span] : row.spans
+  const sql = span.attributes['db.query.text']
+  const time =
+    row.kind === 'span' ? ms(span.duration) : `${ms(sumDuration(row.spans))}, ran ${row.spans.length} times`
+  const failed = span.error ? ` failed with ${span.error.type}` : span.failed ? ' failed' : ''
+  return `${'  '.repeat(row.depth)}- \`${sql ?? span.name}\` ${time}${failed}`
+}
+
+export function traceMarkdown(
+  { trace, spans, routeP50 }: TraceDetail,
+  logs: TraceLogs | undefined,
+  url: string,
+) {
+  const { method, path, status, failed, duration, service, version, ts } = trace
+  const thrower = spans.find((span) => span.error)
+  return page([
+    `# ${method} ${path}`,
+    bullets([
+      `Answered ${status ?? (failed ? 'with a failure' : 'without a failure')} in ${ms(duration)}. This route usually takes ${ms(routeP50)}.`,
+      `Service: ${[service, version].filter(Boolean).join(' ')}`,
+      `At ${at(ts)}`,
+    ]),
+    thrower?.error &&
+      section(
+        thrower.error.type,
+        quoted(thrower.error.message),
+        `Thrown in \`${thrower.name}\``,
+        stackOf(thrower.error.stack),
+      ),
+    section('Steps', toRows(mainSteps(spans), new Set()).map(stepLine).join('\n')),
+    section(
+      'Logs',
+      logLines(logs?.items ?? [], (log) => ms(Math.max(0, log.ts - ts))),
+    ),
+    link(url),
+  ])
+}

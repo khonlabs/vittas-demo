@@ -3,8 +3,8 @@ import type { RouteUsage, Usage, Used } from '@vitthas/contracts'
 import { addUp } from '@vitthas/core/usage'
 import { RouteName } from '~/components/badges'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
-import { Panel, Section } from '~/components/page'
-import { Share } from '~/components/share'
+import { Section } from '~/components/page'
+import { Ratio } from '~/components/ratio'
 import { bytes, int } from '~/lib/format'
 import { useOrganization, useProjectsIn } from '~/lib/scope'
 import { shareOf } from './totals'
@@ -58,7 +58,7 @@ const COLUMNS = column.columns([
     header: 'Share',
     enableSorting: false,
     meta: { align: 'right', className: 'md:w-56' },
-    cell: (cell) => <Share ratio={cell.getValue()} />,
+    cell: (cell) => <Ratio ratio={cell.getValue()} />,
   }),
 ])
 
@@ -88,13 +88,13 @@ export function RouteUsageSection({ usage: { routes, noRoute }, total }: { usage
       note="A route counts with the spans and errors of its requests. A larger block stores more."
     >
       <Treemap routes={rows} unlistedBytes={unlistedBytes} noRouteBytes={noRoute.bytes} total={total} />
-      <Panel className="mt-4">
+      <div className="mt-4">
         <DataTable
           table={table}
           label="Routes and jobs"
           height={rows.length > 8 ? TABLE_HEIGHT : undefined}
         />
-      </Panel>
+      </div>
     </Section>
   )
 }

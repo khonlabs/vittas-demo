@@ -35,8 +35,13 @@ import type { AlertTemplate } from './templates'
 import { useSaveAlert } from './use-alert-mutations'
 
 /** The limit field for each metric. */
-const THRESHOLDS: Record<AlertMetric, { label: string; unit: string; suggested: number }> = {
-  p95: { label: 'Slower than', unit: 'ms', suggested: 1000 },
+const THRESHOLDS: Record<AlertMetric, { label: string; unit: string; suggested: number; hint?: string }> = {
+  p95: {
+    label: 'Slower than',
+    unit: 'ms',
+    suggested: 1000,
+    hint: 'Alerts when the slowest 5% of requests take longer than this. Also called p95.',
+  },
   errorRate: { label: 'Failing more than', unit: '%', suggested: 5 },
   newError: { label: 'At least', unit: 'errors', suggested: 1 },
 }
@@ -148,7 +153,14 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
           </form.AppField>
           <div className="grid gap-5">
             <form.AppField name="threshold">
-              {(field) => <field.NumberField label={threshold.label} unit={threshold.unit} min={0} />}
+              {(field) => (
+                <field.NumberField
+                  label={threshold.label}
+                  unit={threshold.unit}
+                  hint={threshold.hint}
+                  min={0}
+                />
+              )}
             </form.AppField>
             <form.AppField name="windowMinutes">
               {(field) => (
@@ -218,7 +230,7 @@ function Preview({ values }: { values: AlertCondition }) {
   })
   const times = data?.incidents.length ?? 0
   return (
-    <div className="bg-muted p-4 [--card:var(--muted)]">
+    <div className="bg-muted p-4 [--surface:var(--muted)]">
       <p aria-live="polite" className="font-semibold">
         {!condition
           ? 'Enter a limit to see how it would have done'
