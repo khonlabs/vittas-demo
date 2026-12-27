@@ -31,7 +31,7 @@ final class RequestTest extends AppTestCase
 
     public function test_a_request_says_what_was_asked_and_answered(): void
     {
-        [$trace] = self::trace('GET', '/api/closure/12345?token=abc');
+        [$trace] = self::trace('GET', '/api/closure/12345?token=secret-value');
         $root = $trace->root();
 
         self::assertSame('GET /api/closure/{id}', $root->name);
@@ -43,7 +43,7 @@ final class RequestTest extends AppTestCase
         self::assertSame(strlen('{"id":"12345"}'), $root->attribute('http.response.body.size'));
         self::assertSame('http', $root->attribute('url.scheme'));
         self::assertSame('127.0.0.1', $root->attribute('server.address'));
-        self::assertStringNotContainsString('abc', (string) json_encode($trace->spans));
+        self::assertStringNotContainsString('secret-value', (string) json_encode($trace->spans));
     }
 
     public function test_every_step_says_which_layer_it_is(): void

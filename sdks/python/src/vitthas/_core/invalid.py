@@ -1,0 +1,87 @@
+"""The declared fields that were not accepted and the rules they broke, such as `body.amount: greater_than`.
+Never the value, and not the message either, because it can contain the value."""
+
+import json
+import re
+from collections.abc import Iterable, Mapping
+from typing import Any
+
+# Enough to see what is wrong, even when every item of a long list is
+_MAX = 20
+# Positions in a list and keys of a map are not names of fields
+_FIELD = re.compile(r"[A-Za-z_][\w-]*")
+
+
+def _describe(path: Iterable[object], rule: str) -> str:
+    names = [part if isinstance(part, str) and _FIELD.fullmatch(part) else "*" for part in path]
+    return f"{'.'.join(names)}: {rule}" if names else rule
+
+
+def _join(problems: Iterable[str]) -> str:
+    return "\n".join(list(dict.fromkeys(problems))[:_MAX])
+
+
+def _errors_in(error: BaseException) -> list[Mapping[str, Any]]:
+    """What Pydantic found, also when FastAPI or Django Ninja made another exception from it."""
+    found = getattr(error, "errors", None)
+    if callable(found):
+        found = found()
+    if not isinstance(found, list | tuple):
+        return []
+    return [each for each in found if isinstance(each, Mapping) and "loc" in each and "type" in each]
+
+
+def _in_pydantic(errors: list[Mapping[str, Any]]) -> Iterable[str]:
+    for problem in errors:
+        path = list(problem["loc"])
+        if problem["type"] == "extra_forbidden":
+            # The caller chose this name, so it is a value
+            yield _describe(path[:-1], "undeclared field")
+        elif problem["type"] == "json_invalid":
+            # The rest of the path is a position in the text
+            yield _describe(path[:1], "json_invalid")
+        else:
+            yield _describe(path, str(problem["type"]))
+
+
+def _in_django(details: object, path: tuple[object, ...] = ()) -> Iterable[str]:
+    """Django keeps a list of errors for each field, and Django REST Framework puts such maps into each other."""
+    if isinstance(details, Mapping):
+        for key, inside in details.items():
+            yield from _in_django(inside, path if key in {"__all__", "non_field_errors"} else (*path, key))
+    elif isinstance(details, list | tuple):
+        for inside in details:
+            yield from _in_django(inside, (*path, "*") if isinstance(inside, Mapping) else path)
+    else:
+        code = getattr(details, "code", None)
+        yield _describe(path, code if isinstance(code, str) else "invalid")
+
+
+def _is_from(error: BaseException, *names: str) -> bool:
+    return any(f"{kind.__module__}.{kind.__qualname__}" in names for kind in type(error).__mro__)
+
+
+def invalid_fields(error: BaseException) -> str:
+    """Gives an empty text when the exception is not about the input."""
+    if isinstance(error, json.JSONDecodeError):
+        return "json_invalid"
+    if errors := _errors_in(error):
+        return _join(_in_pydantic(errors))
+    if _is_from(error, "rest_framework.exceptions.ValidationError", "rest_framework.exceptions.ParseError"):
+        return _join(_in_django(error.detail))  # type: ignore[attr-defined]
+    if _is_from(error, "django.core.exceptions.ValidationError"):
+        inside = error.error_dict if hasattr(error, "error_dict") else error.error_list  # type: ignore[attr-defined]
+        return _join(_in_django(inside))
+    return ""
+
+
+def describe_validation(error: BaseException) -> str:
+    """The messages of these exceptions contain what the caller sent. Empty for all others."""
+    if isinstance(error, json.JSONDecodeError):
+        return ""
+    fields = invalid_fields(error)
+    if not fields:
+        return ""
+    title = getattr(error, "title", None)
+    count = f"{len(fields.splitlines())} validation error{'s' if chr(10) in fields else ''}"
+    return f"{f'{count} for {title}' if isinstance(title, str) else count}\n{fields}"

@@ -96,6 +96,27 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - go-redis sends `HELLO` and other commands of its own through the hooks when it opens a connection, inside the request that needed it
 - gqlgen calls `InterceptResponse` for a query that does not fit the schema too, with an operation that is `nil`
 
+## FastAPI, Django and Python
+
+- FastAPI asks a function whether it is a coroutine or a generator, and uses it as a key for `dependency_overrides`. A wrapper has to be of the same sort, and equal to the function. How it asks has moved twice since 0.115
+- FastAPI measures requests by itself since 0.142 when a `TracerProvider` is set
+- `contextlib.contextmanager` takes several times longer than a class with `__enter__`, and adds two lines to every stack
+- Frameworks clear the stack of an exception after they made an answer from it, and Celery before it says that a task failed. Read it while the exception is handled
+- uvicorn sends SIGTERM to itself again when it has stopped, so nothing in `atexit` runs. Processes of `multiprocessing` have a list of their own at the end, and uWSGI calls one function, `uwsgi.atexit`
+- uWSGI prints every exception through `sys.excepthook`, so there it says nothing about the end of the process
+- Django makes an answer from an exception in every middleware, so none of them sees one. Only `response_for_exception` does
+- `psycopg.connect` is a method that is bound when psycopg is imported, so replacing `Connection.connect` does not change it. `sql.as_string` is missing in psycopg 3.2.1
+- The pool of asyncpg can't be weakly referenced
+- Celery needs kombu to accept the version of `redis`, which it only checks when a worker starts
+- A `gc` callback can run while the library of the metrics holds its lock. It may only write down what it saw
+
+## OpenTelemetry for Python
+
+- Making protobuf objects for each attribute takes longer than measuring a request. Attributes are mostly the same, so `_send/encode.py` keeps their bytes
+- Its spans take a lock for every attribute and are copied when they end
+- A counter remembers one exemplar. A `View` with another reservoir changes that
+- Its exporters log every failure, and try again for longer than an app wants to wait when it stops
+
 ## Spring Boot
 
 - Tomcat gives a listener that was added in code a context that refuses to look at the filters. A `ServletContextInitializer` may, but Boot sorts those by type, so a plain one runs before every filter that is a bean

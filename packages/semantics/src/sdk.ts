@@ -23,10 +23,16 @@ export const GO_ADAPTERS = ['gin', 'echo', 'fiber', 'chi'] as const satisfies Kn
 
 export type GoAdapter = (typeof GO_ADAPTERS)[number]
 
+/** Frameworks whose adapter is in the Python package */
+export const PYTHON_ADAPTERS = ['fastapi', 'django'] as const satisfies KnownFramework[]
+
+export type PythonAdapter = (typeof PYTHON_ADAPTERS)[number]
+
 /** Frameworks with a Vitthas adapter. The others use standard OpenTelemetry. */
 export const ADAPTERS = [
   ...NPM_ADAPTERS,
   ...GO_ADAPTERS,
+  ...PYTHON_ADAPTERS,
   'spring',
   'laravel',
 ] as const satisfies KnownFramework[]
@@ -43,6 +49,10 @@ export const goPackage = (adapter: GoAdapter) => `${GO_MODULE}/vitthas${adapter}
 /** The coordinates of the SDK for Spring Boot in a Maven repository */
 export const MAVEN_GROUP = 'io.github.khonlabs'
 export const MAVEN_ARTIFACT = 'vitthas-spring-boot-starter'
+
+/** The SDK for Python, which the receiver serves at `/sdk/python/<file name>`. Its name is given by the rules of Python. */
+export const PYTHON_PACKAGE = 'vitthas'
+export const PYTHON_WHEEL = `${PYTHON_PACKAGE}-${SDK_VERSION}-py3-none-any.whl`
 
 /** The SDK for Laravel in a repository of Composer */
 export const COMPOSER_PACKAGE = 'vitthas/laravel'

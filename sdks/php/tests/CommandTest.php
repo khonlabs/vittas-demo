@@ -105,7 +105,7 @@ final class CommandTest extends AppTestCase
         self::assertSame(0, $command->wait(), $command->log());
         $trace = self::receiver()->traceOf('sync:many');
 
-        self::assertGreaterThan(4_000, count($trace->spans));
+        self::assertGreaterThan(4_000, count($trace->spans), $command->log());
         self::assertLessThan(4_200, count($trace->spans));
         self::assertGreaterThan(4_000, count(array_filter($trace->spans, static fn ($span) => $span->name === 'SELECT orders')));
     }

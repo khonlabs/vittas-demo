@@ -1,0 +1,79 @@
+# The SDK for Python
+
+`sdks/python` is one package with an adapter for FastAPI 0.115 and one for Django 5.2, and later versions of both. It has what `packages/sdk` and `packages/sdk-nestjs` have for NestJS, with the same attributes and the same rules. [Framework adapters](adapters.md) explains those, and this page has what is different in Python. How to use it is in its [README](../../sdks/python/README.md).
+
+| Part of `src/vitthas` | Job |
+| --- | --- |
+| `__init__.py`, `fastapi.py`, `django` | All that an app may import |
+| `_start.py` | Puts the other parts together, once for each process |
+| `_core` | Creates steps, records errors, carries the trace on, removes personal data. Knows no framework and sends nothing |
+| `_send` | Sends OTLP, finds the version, reads loggers, measures the process, notices when it ends |
+| `_fastapi`, `_django` | One adapter each. Django REST Framework, Django Ninja and Channels are files in `_django` |
+| `_libraries` | One file for each library, for databases, queues, GraphQL and outgoing requests |
+
+It is one package and not one for each framework, because a Python app installs what it needs by itself and nothing has to be left out of a build. A file for a library is only imported when the app imports that library, which `_core/imports.py` waits for.
+
+## How it works
+
+Python can replace any function while the app runs. So everything is measured from inside the app, without a command that starts it in another way, such as `opentelemetry-instrument`.
+
+- **Functions of libraries are replaced one by one with `patch`.** When a version doesn't have the function, only its steps are missing. A mistake in the code around it is caught by `safely`, said once, and never reaches the app
+- **Functions of the app are replaced by a `StandIn` when a framework looks at them.** It is equal to the function, has the same hash and everything else that the function has. FastAPI uses functions as keys, in `dependency_overrides` and to call each dependency once, and Django returns the receivers of a signal to whoever sent it
+- **The current step is in a `ContextVar`**, so it follows `await` and tasks by itself. A thread starts without any, so `_core/threads.py` hands over the trace and nothing else
+- **An exception is read where it was raised**, because frameworks clear its stack when they have made an answer. Its cause is what `raise ... from ...` names. Python also notes what else was going on, but `except KeyError: raise OrderMissing(...)` is about the order
+
+### FastAPI
+
+`vitthas(app)` returns the same app, with one function around it that sees each request from the first byte to the last.
+
+| Part | How it gets its step |
+| --- | --- |
+| Middleware | The app puts its middleware together at the first request. Each class is replaced then, in the same order |
+| Dependencies and endpoints | FastAPI describes every function once, when the app starts. The stand-ins go into that description, and one that FastAPI would run in another way is left out |
+| Services | What a dependency gives, and the objects it uses itself, when their class belongs to the app and doesn't hold data |
+| Checking the input, making the answer | The functions of FastAPI that do it |
+| Waiting for a thread | Functions without `async` share 40 threads, and a slow one lets all others wait |
+
+### Django
+
+`vitthas.django` in `INSTALLED_APPS` does its work before the first request. It doesn't run for commands of Django such as `migrate`, or for the process of `runserver` that only watches files.
+
+| Part | How it gets its step |
+| --- | --- |
+| Middleware | Django joins it with one function for each part, which is replaced |
+| Permissions | Mixins, `@login_required` and other decorators, the classes of Django REST Framework, `auth` in Django Ninja |
+| Views, forms, templates, signals, tasks | The functions of Django that call them. Only receivers of the app are shown, and not the signals for every row |
+| Queries | Below the ORM and raw cursors, so with any driver |
+
+## Databases and other libraries
+
+| Library | How it is measured |
+| --- | --- |
+| The ORM of Django | The wrapper that it puts around the cursor of any driver |
+| SQLAlchemy 2, also with SQLModel | The methods of its connection that send something. Rows that go in together are one step |
+| asyncpg, psycopg 3 | The methods that send something |
+| `redis` | The two methods that send a command or a pipeline |
+| httpx, requests, urllib3, aiohttp | The method that sends one request. The step ends when the body was read |
+| Celery | Its own signals, and headers with the trace in the message. Tested with workers that use processes, threads and one at a time |
+| graphql-core, with Strawberry, Graphene or Ariadne | The resolvers of the app, from the first operation on, which every server begins by checking the schema |
+
+- When one library is built on another, such as SQLAlchemy on psycopg, only the outer one makes a step
+- `_core/clean.py` takes values out of SQL, addresses and messages
+
+## Sending
+
+The exporter of OpenTelemetry for spans took more time than measuring them, because it makes an object for every attribute. `_send/encode.py` writes the same protobuf and remembers the bytes of attributes that it wrote before. A test reads the result back with the classes of OpenTelemetry. Batches, logs and metrics are still the ones of OpenTelemetry.
+
+- **Each server ends in its own way.** Python runs `atexit` when it ends by itself, but not after a signal, not in a process that was copied, and not in uWSGI. `_send/stop.py` has one function for each, and `test_servers.py` proves that the last request arrives with uvicorn and gunicorn, with workers, threads and `preload_app`
+- **Servers copy a process that already runs.** Every copy gets an ID of its own, so its metrics are not mixed with those of others
+
+## Apps with their own OpenTelemetry
+
+An app that has set up a `TracerProvider` before the SDK starts keeps it, and gets the steps added. FastAPI measures requests by itself since 0.142 as soon as OpenTelemetry is there. That would show every request twice, so it is turned off, unless the app gave it a destination of its own.
+
+## What is not measured, and why
+
+- **Functions without `@trace`.** Python can call a function for every call in the process, which is what a profiler does, and it slows down all code. FastAPI's dependencies say which objects are services, and Django has nothing like it
+- **Generators with `@trace`.** They do their work while someone else reads them, so their time would be the one of the reader
+- **The way from a request to a task of Django in another process.** A task is stored with its arguments only, and changing those would change what the app sees
+- The rest is in the [README](../../sdks/python/README.md#what-it-does-not-measure)

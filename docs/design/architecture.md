@@ -92,11 +92,12 @@ flowchart TD
 
 `bun run docs:check` compares this diagram with every `package.json`. A new dependency between packages therefore needs an arrow here first.
 
-Three folders are not in the diagram, because they are written in other languages and share no code with the packages. They only agree with `semantics` about names:
+Some folders are not in the diagram, because they are written in other languages and share no code with the packages. They only agree with `semantics` about names:
 
 | Folder | What it has | What it must not have |
 | --- | --- | --- |
 | `sdks/go` | The SDK for Go. `internal/core` is what `sdk` is for JavaScript, and each framework or driver is a module of its own. See [The SDK for Go](../wiki/sdk-go.md) | Dependencies of one framework in the module of another |
+| `sdks/python` | The SDK for FastAPI and Django. `_core` knows nothing about a framework or library, and each one has a module of its own. See [The SDK for Python](../wiki/sdk-python.md) | Dependencies other than OpenTelemetry and `requests`. An import of a framework or library that the app may not have, outside its own module |
 | `sdks/java` | The SDK for Spring Boot. `internal/core` knows nothing about Spring. See [The SDK for Java](../wiki/sdk-java.md) | Dependencies that the app has to install, other than OpenTelemetry |
 | `sdks/php` | The SDK for Laravel. `Internal/Core` and `Internal/Send` make and send the steps, and the other folders each follow one part of Laravel. See [The SDK for PHP](../wiki/sdk-php.md) | Dependencies other than Laravel |
 

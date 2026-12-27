@@ -111,6 +111,13 @@ describe('groupingOf', () => {
     'Unknown host: db.internal',
     'FATAL: sorry, too many clients already',
     'Communications link failure',
+    'connection failed: connection to server at "10.0.3.11", port 5432 failed: FATAL:  sorry, too many clients already',
+    "couldn't get a connection after 30.00 sec",
+    'QueuePool limit of size 5 overflow 10 reached, connection timed out, timeout 30.00',
+    "[Errno 111] Connect call failed ('10.0.3.11', 5432)",
+    'Error 111 connecting to redis:6379. Connection refused.',
+    'All connection attempts failed',
+    "(2003, \"Can't connect to MySQL server on 'db' ([Errno 111] Connection refused)\")",
     'SQLSTATE[HY000] [2002] Connection refused: db:3306',
     'SQLSTATE[08006] [7] connection to server at "10.0.3.11", port 5432 failed: Connection refused',
     'SQLSTATE[HY000]: General error: 2006 MySQL server has gone away',
@@ -136,6 +143,23 @@ describe('groupingOf', () => {
       of(parseStack('    at <parse> (:0)\n    at parse (unknown)'), message, 'POST /orders', 'SyntaxError')
     expect(onBun('JSON Parse error: Unexpected EOF')).toBe(
       onBun('JSON Parse error: Unexpected identifier "theme"'),
+    )
+  })
+
+  test('in Python, the key that was missing and the JSON that was broken do not matter', () => {
+    const raised = (type: string, message: string, line: number) =>
+      of(
+        parseStack(
+          `  File "shop/orders.py", line ${line}, in Orders.read\n  File "python3.14/json/decoder.py", line 9, in f`,
+        ),
+        message,
+        'POST /orders',
+        type,
+      )
+    expect(raised('KeyError', "'sharon'", 3)).toBe(raised('KeyError', "'heng'", 8))
+    const broken = 'json.decoder.JSONDecodeError'
+    expect(raised(broken, 'Expecting value: line 1 column 1 (char 0)', 3)).toBe(
+      raised(broken, "Expecting ',' delimiter: line 1 column 9 (char 8)", 3),
     )
   })
 

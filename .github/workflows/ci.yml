@@ -52,6 +52,24 @@ jobs:
       - run: bun run infra
       - run: bun run test:go
 
+  python:
+    name: Python SDK (${{ matrix.versions }} versions)
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { versions: newest }
+          - { versions: oldest, option: --oldest }
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      # It has no tag for a whole major version
+      - uses: astral-sh/setup-uv@v10.3.2
+      - run: bun run infra
+      - run: bun run test:python ${{ matrix.option }}
+
   java:
     name: Java SDK (Spring Boot ${{ matrix.spring }}, Java ${{ matrix.java }})
     strategy:
@@ -136,7 +154,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
-      # It also installs the SDK in an app with Gin, in one with Spring Boot and in one with Laravel
+      # It also installs the SDK in apps with Gin, Spring Boot, FastAPI, Django and Laravel
       - uses: actions/setup-go@v7
         with:
           go-version: stable
@@ -145,6 +163,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: astral-sh/setup-uv@v10.3.2
       - uses: shivammathur/setup-php@v2
         with:
           php-version: "8.4"

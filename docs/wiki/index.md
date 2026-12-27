@@ -29,6 +29,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [AI assistants](assistants.md): the MCP server, how Claude, ChatGPT and others connect, and how to add a tool
 - [Framework adapters](adapters.md): shared attributes, the SDK for JavaScript with its adapters, and how to add a framework
 - [The SDK for Go](sdk-go.md): Gin, chi, Echo and Fiber, and how it gets around what Go does not allow
+- [The SDK for Python](sdk-python.md): FastAPI and Django, and how it gets into an app without slowing it down
 - [The SDK for Java](sdk-java.md): Spring Boot, and why WebFlux is left out
 - [The SDK for PHP](sdk-php.md): Laravel, and how it copes with an app that starts again for every request
 - [What each SDK can do](sdk-capabilities.md): every SDK next to the one for NestJS, with the reasons for what is missing
@@ -81,6 +82,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0038 Link metrics to requests with exemplars and the name of the process](decisions/0038-link-metrics-with-exemplars.md)
 - [0039 The worker deletes old days, by age and by size](decisions/0039-the-worker-deletes-old-days.md)
 - [0041 The SDK for PHP sends by itself, without OpenTelemetry](decisions/0041-php-sdk-sends-by-itself.md)
+- [0042 Python installs a file from the receiver, and not a name from an index](decisions/0042-python-installs-a-file.md)
 
 ## History and sources
 
