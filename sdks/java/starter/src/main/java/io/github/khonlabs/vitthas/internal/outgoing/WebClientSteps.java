@@ -46,9 +46,13 @@ final class WebClientSteps implements BeanPostProcessor {
       return client.mutate().filters(all -> addTo(all)).build();
     }
     if (bean instanceof WebClient.Builder builder) {
-      builder.filters(all -> addTo(all));
+      trace(builder);
     }
     return bean;
+  }
+
+  static void trace(WebClient.Builder builder) {
+    builder.filters(all -> addTo(all));
   }
 
   /** One that was made with a builder of Spring already has it. */

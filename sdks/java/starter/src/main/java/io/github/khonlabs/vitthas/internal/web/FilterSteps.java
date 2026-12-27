@@ -35,7 +35,7 @@ final class FilterSteps implements ServletContextInitializer, Ordered {
   private static final Pattern TRIVIAL =
       Pattern.compile(
           "(?:Ordered)?(?:CharacterEncoding|FormContent|HiddenHttpMethod|RequestContext)Filter"
-              + "|WsFilter");
+              + "|WsFilter|ServerHttpObservationFilter|WebMvcTelemetryProducingFilter");
 
   private final WebNames names;
   private final Routes routes;
@@ -56,14 +56,11 @@ final class FilterSteps implements ServletContextInitializer, Ordered {
   @Override
   public void onStartup(ServletContext context) {
     context.addListener(new RequestListener(routes));
-    add(context, "vitthas", new RequestFilter(routes, false));
+    FilterRegistration.Dynamic filter =
+        context.addFilter("vitthas", new RequestFilter(routes, false));
+    filter.setAsyncSupported(true);
+    filter.addMappingForUrlPatterns(EnumSet.allOf(DispatcherType.class), false, "/*");
     context.addListener(new BeforeFiltersStart(context));
-  }
-
-  static void add(ServletContext context, String name, RequestFilter filter) {
-    FilterRegistration.Dynamic registration = context.addFilter(name, filter);
-    registration.setAsyncSupported(true);
-    registration.addMappingForUrlPatterns(EnumSet.allOf(DispatcherType.class), false, "/*");
   }
 
   /**

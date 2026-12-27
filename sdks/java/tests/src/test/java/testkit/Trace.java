@@ -11,14 +11,15 @@ import java.util.stream.Collectors;
 public record Trace(List<Span> spans) {
 
   /**
-   * What Spring does itself, and is only sent when it took a while. That depends on the machine, so
-   * no outline shows it.
+   * What Spring and the server do themselves, and is only sent when it took a while. That depends
+   * on the machine, so no outline shows it.
    */
   private static final Pattern OF_SPRING =
       Pattern.compile(
           "write response|wait for a connection|.+ \\((path|query|body)\\)|BasicErrorController\\.error"
               + "|DefaultHandlerExceptionResolver|ResourceHttpRequestHandler"
-              + "|OpenEntityManagerInViewInterceptor( after next\\(\\))?");
+              + "|((OpenEntityManagerInView|ConversionServiceExposing|ResourceUrlProviderExposing)"
+              + "Interceptor|WebSocketUpgradeFilter)( after next\\(\\))?");
 
   public Span entry() {
     return spans.stream()

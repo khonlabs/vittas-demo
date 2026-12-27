@@ -1,5 +1,6 @@
 package io.github.khonlabs.vitthas.internal.send;
 
+import io.github.khonlabs.vitthas.internal.core.Threads;
 import io.opentelemetry.api.metrics.MeterProvider;
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
 import io.opentelemetry.context.propagation.ContextPropagators;
@@ -37,6 +38,8 @@ import java.util.Collection;
 import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Supplier;
 
@@ -71,6 +74,10 @@ final class Pipeline {
           .setInitialBackoff(Duration.ofMillis(500))
           .setMaxBackoff(Duration.ofSeconds(2))
           .build();
+
+  /** Older versions of OpenTelemetry have threads that keep an app from ending. */
+  private static final ExecutorService THREADS =
+      Executors.newCachedThreadPool(Threads.named("vitthas-send"));
 
   private static final View NOTHING = View.builder().setAggregation(Aggregation.drop()).build();
 
@@ -130,6 +137,7 @@ final class Pipeline {
             .addHeader(Settings.API_KEY_HEADER, settings.apiKey())
             .setCompression("gzip")
             .setTimeout(EXPORT_TIMEOUT)
+            .setExecutorService(THREADS)
             .setRetryPolicy(RETRIES)
             // The metrics are about the app, not about the SDK
             .setMeterProvider(MeterProvider.noop())
@@ -159,6 +167,7 @@ final class Pipeline {
             .addHeader(Settings.API_KEY_HEADER, settings.apiKey())
             .setCompression("gzip")
             .setTimeout(EXPORT_TIMEOUT)
+            .setExecutorService(THREADS)
             .setRetryPolicy(RETRIES)
             .setMeterProvider(MeterProvider.noop())
             .build();
@@ -186,6 +195,7 @@ final class Pipeline {
             .addHeader(Settings.API_KEY_HEADER, settings.apiKey())
             .setCompression("gzip")
             .setTimeout(EXPORT_TIMEOUT)
+            .setExecutorService(THREADS)
             .setRetryPolicy(RETRIES)
             .build();
     return SdkMeterProvider.builder()

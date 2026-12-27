@@ -1,6 +1,7 @@
 package io.github.khonlabs.vitthas.internal.metrics;
 
 import io.github.khonlabs.vitthas.internal.core.Safely;
+import io.github.khonlabs.vitthas.internal.core.Threads;
 import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
 import java.lang.ref.WeakReference;
@@ -60,12 +61,7 @@ public final class Pools {
         gauge ->
             averages(pool -> pool.waiting().next())
                 .forEach((name, waiting) -> gauge.record(waiting, Attributes.of(POOL, name))));
-    Executors.newSingleThreadScheduledExecutor(
-            work -> {
-              Thread thread = new Thread(work, "vitthas-pools");
-              thread.setDaemon(true);
-              return thread;
-            })
+    Executors.newSingleThreadScheduledExecutor(Threads.named("vitthas-pools"))
         .scheduleAtFixedRate(() -> Safely.run(Pools::look), 1, 1, TimeUnit.SECONDS);
   }
 

@@ -148,6 +148,7 @@ public final class HttpRequest {
       hidden.record(root, outcome);
     }
     if (isForeign) {
+      describeForeign(answer);
       return;
     }
     describe(answer);
@@ -155,6 +156,18 @@ public final class HttpRequest {
       root.span().setStatus(StatusCode.ERROR);
     }
     root.finish(false);
+  }
+
+  /** Micrometer has other names for what Vitthas knows a request by. */
+  private void describeForeign(Answer answer) {
+    AttributesBuilder known = Attributes.builder().put(Names.METHOD, method);
+    if (answer.route() != null) {
+      known.put(Names.ROUTE, answer.route());
+    }
+    if (!answer.hasLeft()) {
+      known.put(Names.STATUS, (long) answer.status());
+    }
+    root.span().setAllAttributes(known.build());
   }
 
   private void describe(Answer answer) {

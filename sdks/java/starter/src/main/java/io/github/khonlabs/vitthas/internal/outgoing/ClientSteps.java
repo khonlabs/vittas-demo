@@ -72,6 +72,15 @@ final class ClientSteps implements BeanPostProcessor, SmartInitializingSingleton
         : client.mutate().requestFactory(TracedRequests.of(factory, "RestClient")).build();
   }
 
+  /** For a builder that nobody changes any more. */
+  static void traceNow(RestClient.Builder builder) {
+    ClientHttpRequestFactory factory =
+        Fields.read(builder, "requestFactory", ClientHttpRequestFactory.class);
+    if (factory != null) {
+      builder.requestFactory(TracedRequests.of(factory, "RestClient"));
+    }
+  }
+
   /** The app can choose how requests are made up to the last moment, which is {@code build()}. */
   private static RestClient.Builder trace(RestClient.Builder builder) {
     InvocationHandler handler =

@@ -28,36 +28,47 @@ final class JdbcAddress {
   private static final Pattern SYSTEM =
       Pattern.compile("^jdbc:(?:[\\w-]+:)*?(" + String.join("|", SYSTEMS.keySet()) + "):");
 
-  /** Only the first server when there are several. A user can stand before it. */
+  /**
+   * Only the first server when there are several. A user can stand before it, and the name of an
+   * instance after it.
+   */
   private static final Pattern SERVER =
-      Pattern.compile("(?://|@)(?:[^/@,;?]*@)?(\\[[^]]+]|[^:/,;?\\\\\\s()]+)(?::(\\d+))?");
+      Pattern.compile(
+          "(?:(?<!/)//|@)(?:[^/@,;?]*@)?(\\[[^]]+]|[^:/,;?\\\\\\s()]+)(?:\\\\[^:/;?]+)?(?::(\\d+))?"
+              + "(?:,[^/;?]+)?");
 
-  private static final Pattern NAME_AFTER_SERVER = Pattern.compile("//[^/;?]+/([^/;?:]+)");
   private static final Pattern NAME_AS_PROPERTY =
-      Pattern.compile("[;?&]database(?:Name)?=([^;&]+)", Pattern.CASE_INSENSITIVE);
-  private static final Pattern NAME_IN_MEMORY = Pattern.compile(":mem:([^;?]+)");
-  private static final Pattern SERVICE_OF_ORACLE = Pattern.compile("@[^/:]+:\\d+[:/]([^?/]+)");
+      Pattern.compile(
+          "[;?&(](?:database(?:Name)?|service_name)=([^;&)]+)", Pattern.CASE_INSENSITIVE);
+
+  /** The last part of a path, or of what stands between colons. */
+  private static final Pattern NAME =
+      Pattern.compile("(?:^|[:/\\\\])([^:/\\\\;?@=()]+)(?:[;?].*)?$");
 
   private JdbcAddress() {}
 
   static Database read(String address) {
     Matcher system = SYSTEM.matcher(address);
-    String found = system.find() ? SYSTEMS.get(system.group(1)) : "other_sql";
+    boolean isKnown = system.find();
     Matcher server = SERVER.matcher(address);
     boolean hasServer = server.find();
     String host = hasServer ? server.group(1) : "";
     int port = hasServer && server.group(2) != null ? Integer.parseInt(server.group(2)) : 0;
-    return new Database("JDBC", found, nameIn(address), host, port);
+    int end = hasServer ? server.end() : isKnown ? system.end() : address.length();
+    return new Database(
+        "JDBC",
+        isKnown ? SYSTEMS.get(system.group(1)) : "other_sql",
+        nameIn(address, end),
+        host,
+        port);
   }
 
-  private static String nameIn(String address) {
-    for (Pattern pattern :
-        new Pattern[] {NAME_AS_PROPERTY, NAME_IN_MEMORY, SERVICE_OF_ORACLE, NAME_AFTER_SERVER}) {
-      Matcher name = pattern.matcher(address);
-      if (name.find()) {
-        return name.group(1);
-      }
+  private static String nameIn(String address, int start) {
+    Matcher property = NAME_AS_PROPERTY.matcher(address);
+    if (property.find()) {
+      return property.group(1);
     }
-    return "";
+    Matcher name = NAME.matcher(address.substring(start));
+    return name.find() ? name.group(1) : "";
   }
 }

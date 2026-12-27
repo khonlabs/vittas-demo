@@ -10,9 +10,10 @@ import org.springframework.util.ClassUtils;
 /** Names classes and methods the way people know them. */
 public final class Classes {
 
-  /** What every Spring Boot app has, whether it wants it or not. */
+  /** What every Spring Boot app has, and what measures an app. */
   private static final Pattern FRAMEWORK =
-      Pattern.compile("^(?:org\\.springframework\\.|org\\.apache\\.|org\\.eclipse\\.jetty\\.)");
+      Pattern.compile(
+          "^(?:org\\.(?:springframework|apache|eclipse\\.jetty)|io\\.(?:opentelemetry|micrometer))\\.");
 
   private static final String LAMBDA = "$$Lambda";
 

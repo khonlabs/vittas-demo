@@ -13,7 +13,7 @@ public final class Apps {
    * Most of the apps need no password, although Spring Security is there for the tests of the bank.
    * Spring Boot 4 has other names for the same.
    */
-  private static final String WITHOUT_LOGIN =
+  static final String WITHOUT_LOGIN =
       "spring.autoconfigure.exclude="
           + "org.springframework.boot.autoconfigure.security.servlet.SecurityAutoConfiguration,"
           + "org.springframework.boot.autoconfigure.security.servlet.UserDetailsServiceAutoConfiguration,"

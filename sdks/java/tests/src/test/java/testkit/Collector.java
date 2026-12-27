@@ -58,7 +58,10 @@ public final class Collector {
 
   private void receive(HttpExchange exchange) throws IOException {
     headers.putAll(exchange.getRequestHeaders());
-    try (InputStream body = new GZIPInputStream(exchange.getRequestBody())) {
+    boolean isPacked = "gzip".equals(exchange.getRequestHeaders().getFirst("Content-Encoding"));
+    InputStream sent = exchange.getRequestBody();
+    // An app with its own OpenTelemetry may not pack what it sends
+    try (InputStream body = isPacked ? new GZIPInputStream(sent) : sent) {
       switch (exchange.getRequestURI().getPath()) {
         case "/v1/traces" -> read(ExportTraceServiceRequest.parseFrom(body));
         case "/v1/logs" -> read(ExportLogsServiceRequest.parseFrom(body));
@@ -188,8 +191,12 @@ public final class Collector {
 
   /** The trace of the first request or job with this name. */
   public Trace traceOf(String name) {
-    return trace(
-        await(name, () -> matching(spans, span -> span.name().equals(name))).get(0).traceId());
+    return trace(span(name).traceId());
+  }
+
+  /** The first span with this name. */
+  public Span span(String name) {
+    return await(name, () -> matching(spans, span -> span.name().equals(name))).get(0);
   }
 
   public Log log(Predicate<Log> matches) {
