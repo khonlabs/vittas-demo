@@ -1,0 +1,72 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Vitthas\Laravel\Tests;
+
+final class DatabaseTest extends AppTestCase
+{
+    public function test_a_query_is_a_step_without_the_values_in_it(): void
+    {
+        [$trace] = self::trace('GET', '/api/query/values');
+        $query = $trace->get('SELECT orders');
+
+        self::assertSame('select * from orders where number = ? and amount > ?', $query->attribute('db.query.text'));
+        self::assertSame('sqlite', $query->attribute('db.system.name'));
+        self::assertSame('database.sqlite', $query->attribute('db.namespace'));
+        self::assertSame(3, $query->kind);
+        self::assertStringNotContainsString('secret-value', (string) json_encode($trace->spans));
+    }
+
+    public function test_opening_a_connection_is_not_a_part_of_the_first_query(): void
+    {
+        [$trace] = self::trace('GET', '/api/query/values');
+        $connect = $trace->get('connect');
+        $query = $trace->get('SELECT orders');
+
+        self::assertSame($connect->parentId, $query->parentId);
+        self::assertGreaterThanOrEqual($connect->startedAt + $connect->duration, $query->startedAt);
+    }
+
+    public function test_a_query_that_fails_has_what_the_database_said(): void
+    {
+        [$trace] = self::trace('GET', '/api/query/broken');
+
+        self::assertSame(['SELECT nowhere'], array_column($trace->exceptions(), 'name'));
+        self::assertSame(
+            'SQLSTATE[HY000]: General error: 1 no such table: nowhere',
+            $trace->exceptions()[0]->exception['exception.message'],
+        );
+    }
+
+    public function test_a_query_that_fails_for_its_data_goes_by_the_code_of_the_database(): void
+    {
+        [$trace] = self::trace('GET', '/api/query/taken');
+
+        self::assertSame('23000', $trace->get('INSERT orders')->attribute('error.type'));
+        self::assertStringNotContainsString('me@example.com', (string) json_encode($trace->spans));
+    }
+
+    public function test_a_query_whose_exception_the_app_catches_does_not_hold_the_next_ones(): void
+    {
+        [$trace, $answer] = self::trace('GET', '/api/query/caught');
+
+        self::assertSame(200, $answer->status);
+        self::assertSame('Illuminate\Database\QueryException', $trace->get('SELECT nowhere')->attribute('error.type'));
+        self::assertSame($trace->get('SELECT nowhere')->parentId, $trace->get('SELECT orders')->parentId);
+        self::assertNull($trace->get('SELECT orders')->attribute('error.type'));
+    }
+
+    public function test_a_database_that_can_not_be_reached_says_which_server_it_was(): void
+    {
+        $app = self::appWith(['DB_HOST' => '127.0.0.1', 'DB_PORT' => '9']);
+        [$trace] = self::trace('GET', '/api/query/unreachable', app: $app);
+
+        self::assertSame('connect', $trace->exceptions()[0]->name);
+        self::assertSame(
+            'SQLSTATE[HY000] [2002] Connection refused: 127.0.0.1:9',
+            $trace->exceptions()[0]->exception['exception.message'],
+        );
+        self::assertSame(9, $trace->exceptions()[0]->attribute('server.port'));
+    }
+}

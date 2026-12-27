@@ -91,14 +91,15 @@ flowchart TD
 
 `bun run docs:check` compares this diagram with every `package.json`. A new dependency between packages therefore needs an arrow here first.
 
-Two folders are not in the diagram, because they are written in other languages and share no code with the packages. They only agree with `semantics` about names:
+Three folders are not in the diagram, because they are written in other languages and share no code with the packages. They only agree with `semantics` about names:
 
 | Folder | What it has | What it must not have |
 | --- | --- | --- |
 | `sdks/go` | The SDK for Go. `internal/core` is what `sdk` is for JavaScript, and each framework or driver is a module of its own. See [The SDK for Go](../wiki/sdk-go.md) | Dependencies of one framework in the module of another |
 | `sdks/java` | The SDK for Spring Boot. `internal/core` knows nothing about Spring. See [The SDK for Java](../wiki/sdk-java.md) | Dependencies that the app has to install, other than OpenTelemetry |
+| `sdks/php` | The SDK for Laravel. `Internal/Core` and `Internal/Send` make and send the steps, and the other folders each follow one part of Laravel. See [The SDK for PHP](../wiki/sdk-php.md) | Dependencies other than Laravel |
 
-`scripts/pack-sdk` makes the files that install all three from the receiver.
+`scripts/pack-sdk` makes the files that install all of them from the receiver.
 
 Inside `apps/web/src`, `bun lint` checks the folders:
 
