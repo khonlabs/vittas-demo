@@ -296,6 +296,20 @@ test.each([
   expect(await incidents()).toEqual([])
 })
 
+test('a rule that was changed while it was firing alerts again when the new condition is broken too', async () => {
+  const { id } = await createRule()
+  await traffic(0, 8, 900)
+  await evaluateAt(2)
+  // Like the web app, which ends the incident at that very moment and not at the start of a minute
+  const now = new Date(START + 3 * MINUTE + 23_225)
+  await db.postgres.update(alertRule).set({ threshold: 600, watchingSince: now }).where(eq(alertRule.id, id))
+  await db.postgres.update(alertIncident).set({ endedAt: now }).where(eq(alertIncident.ruleId, id))
+  await evaluateAt(5)
+  await deliverAt(5)
+  expect(titles().at(-1)).toContain('Response time above 600 ms')
+  expect(await incidents()).toMatchObject([{ endedAt: now }, { endedAt: null }])
+})
+
 test('a project that moves to another organization while being evaluated no longer alerts the old one', async () => {
   await createRule({ projectId: null })
   await traffic(0, 3, 900)

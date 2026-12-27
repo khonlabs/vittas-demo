@@ -60,7 +60,8 @@ const toIncident = ({ startedAt, endedAt, peakValue }: SavedIncident): AlertInci
 /** The first minute not decided yet, so late data never repeats an alert that was already sent */
 function undecidedFrom({ rule, last }: Watch) {
   const watching = startOfMinute(rule.watchingSince.getTime())
-  const decided = last ? (last.endedAt ?? last.startedAt).getTime() + MINUTE : 0
+  // Someone who changes or turns off a rule ends its incident in the middle of a minute
+  const decided = last ? startOfMinute((last.endedAt ?? last.startedAt).getTime()) + MINUTE : 0
   return Math.max(watching, decided)
 }
 
