@@ -196,6 +196,21 @@ describe('POST /v1/traces', () => {
     expect(unknown).toEqual({ host: '', runtime: '', uptimeMs: 0 })
   })
 
+  test('a request and a metric of the same process name it the same', async () => {
+    const { received, points, send } = setup()
+    const resource = [attribute('service.name', 'shop'), attribute('host.name', 'shop-1')]
+    const pid = { key: 'process.pid', value: { intValue: '42' } }
+    const body = jsonBody()
+    body.resourceSpans[0]!.resource.attributes.push(...resource, pid as never)
+    await send(JSON.stringify(body))
+    const gauge = { dataPoints: [{ timeUnixNano: String(START), asDouble: 1 }] }
+    const scopeMetrics = [{ metrics: [{ name: 'queue.length', gauge }] }]
+    const metrics = { resourceMetrics: [{ resource: { attributes: [...resource, pid] }, scopeMetrics }] }
+    await send(JSON.stringify(metrics), {}, '/v1/metrics')
+    expect(received[0]!.instance).toBe('shop-1:42')
+    expect(points[0]!.instance).toBe('shop-1:42')
+  })
+
   test('invalid spans are skipped, and the answer says how many', async () => {
     const { received, send } = setup()
     const response = await send(JSON.stringify(jsonBody({ startTimeUnixNano: '1000', traceId: 'xyz' })))
@@ -369,6 +384,13 @@ describe('POST /v1/metrics', () => {
   }
   const point = { startTimeUnixNano: String(START - 60_000_000_000n), timeUnixNano: String(START) }
 
+  const exemplar = {
+    timeUnixNano: String(START - 1_000_000n),
+    asInt: '2',
+    traceId: TRACE_ID,
+    spanId: SPAN_ID,
+  }
+
   test('protobuf and JSON give the same data point', async () => {
     const { points } = await receive({
       name: 'orders.created',
@@ -378,7 +400,12 @@ describe('POST /v1/metrics', () => {
         aggregationTemporality: 2,
         isMonotonic: true,
         dataPoints: [
-          { ...point, asInt: '7', attributes: [attribute('plan', 'pro'), attribute('area', 'th')] },
+          {
+            ...point,
+            asInt: '7',
+            attributes: [attribute('plan', 'pro'), attribute('area', 'th')],
+            exemplars: [exemplar],
+          },
         ],
       },
     })
@@ -400,6 +427,7 @@ describe('POST /v1/metrics', () => {
         count: 0,
         sum: 0,
         buckets: new Map(),
+        exemplars: [{ timeMs: Number(START / 1_000_000n) - 1, value: 2, traceId: TRACE_ID, spanId: SPAN_ID }],
       },
     ])
 
@@ -431,6 +459,14 @@ describe('POST /v1/metrics', () => {
                             { key: 'plan', value: text('pro') },
                             { key: 'area', value: text('th') },
                           ],
+                          exemplars: [
+                            {
+                              timeUnixNano: START - 1_000_000n,
+                              value: { case: 'asInt', value: 2n },
+                              traceId: Buffer.from(TRACE_ID, 'hex'),
+                              spanId: Buffer.from(SPAN_ID, 'hex'),
+                            },
+                          ],
                         },
                       ],
                     },
@@ -444,6 +480,43 @@ describe('POST /v1/metrics', () => {
     })
     await send(toBinary(ExportMetricsServiceRequestSchema, body), PROTOBUF, '/v1/metrics')
     expect(fromProtobuf).toEqual(points)
+  })
+
+  test('a measurement without a request to open is left out, and the point is still kept', async () => {
+    const { points } = await receive({
+      name: 'email.duration',
+      histogram: {
+        aggregationTemporality: 1,
+        dataPoints: [
+          {
+            ...point,
+            count: '4',
+            sum: 60,
+            bucketCounts: ['4'],
+            exemplars: [
+              { ...exemplar, spanId: undefined },
+              { ...exemplar, traceId: undefined },
+              { ...exemplar, traceId: '0'.repeat(32) },
+              { ...exemplar, timeUnixNano: undefined },
+            ],
+          },
+        ],
+      },
+    })
+    expect(points).toHaveLength(1)
+    expect(points[0]!.exemplars).toMatchObject([{ traceId: TRACE_ID, spanId: null }])
+  })
+
+  test('a gauge belongs to no request, although an SDK names the one that changed it last', async () => {
+    const { points } = await receive({
+      name: 'connections.open',
+      sum: {
+        aggregationTemporality: 2,
+        isMonotonic: false,
+        dataPoints: [{ ...point, asInt: '4', exemplars: [exemplar] }],
+      },
+    })
+    expect(points).toMatchObject([{ kind: 'gauge', value: 4, exemplars: [] }])
   })
 
   test('a sum that can go down is a gauge, because its value matters and not its change', async () => {

@@ -72,6 +72,9 @@ export type CounterDef = InStep & {
   by: { attribute: string; values: string[] }
 }
 
+/** Something that the code times whenever the step runs, also when it fails */
+export type TimerDef = InStep & { name: string; description: string }
+
 /** One hidden issue. For each kind of error, see `ErrorDef`. */
 export type Problem = {
   kind: Exclude<IssueKind, 'error'>
@@ -98,6 +101,7 @@ export type Scenario = {
   routes: RouteDef[]
   logs: LogDef[]
   counters: CounterDef[]
+  timers: TimerDef[]
   /** The answers. Detectors must find all of them and nothing else. */
   problems: Problem[]
 }

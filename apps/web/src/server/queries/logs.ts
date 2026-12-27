@@ -1,7 +1,8 @@
 import { type ClickHouse, count, instant, rawAs } from '@vitthas/clickhouse'
-import type { Log, LogFilter, LogsPage, LogVolume, TraceLogs } from '@vitthas/contracts'
+import type { Log, LogError, LogFilter, LogsPage, LogVolume, TraceLogs } from '@vitthas/contracts'
 import type { TimeBuckets, Window } from '@vitthas/core'
 import { LOG_LEVELS, type LogLevel } from '@vitthas/semantics'
+import { TRACE_ID } from './requests'
 import { slotOf } from './window'
 
 const PAGE_SIZE = 100
@@ -27,7 +28,8 @@ export const selectLogs =
       .where('time', 'lt', instant(to))
     if (service) rows = rows.where('service', 'eq', service)
     if (level) rows = rows.where('level', 'in', atLeast(level))
-    if (q)
+    if (q && TRACE_ID.test(q)) rows = rows.where('trace_id', 'eq', q.toLowerCase())
+    else if (q)
       rows = rows.where((is) => {
         const separator = is.value('\n')
         const everything = is.fn(
@@ -81,7 +83,9 @@ const toLog = (row: Row): Log => ({
   attributes: row.attributes,
 })
 
-export async function logPageOf(rows: Rows, requested: number, pageSize = PAGE_SIZE): Promise<LogsPage> {
+type Page = Omit<LogsPage, 'items'> & { items: Log[] }
+
+export async function logPageOf(rows: Rows, requested: number, pageSize = PAGE_SIZE): Promise<Page> {
   const [size] = await rows()
     .select([count('total')])
     .execute()
@@ -95,6 +99,28 @@ export async function logPageOf(rows: Rows, requested: number, pageSize = PAGE_S
     .offset((page - 1) * pageSize)
     .execute()
   return { total, page, pageSize, items: found.map(toLog) }
+}
+
+/** Adds the error of its request to each line, so people get from what the app wrote to why it failed. An error in the step that wrote the line comes first. */
+export async function withErrors({ query }: ClickHouse, projectId: string, page: Page): Promise<LogsPage> {
+  const traceIds = [...new Set(page.items.flatMap(({ traceId }) => traceId ?? []))]
+  const errors =
+    traceIds.length > 0
+      ? await query
+          .table('exceptions')
+          .select(['trace_id', 'span_id', 'fingerprint', 'type'])
+          .where('project_id', 'eq', projectId)
+          .where('trace_id', 'in', traceIds)
+          .orderBy('time')
+          .execute()
+      : []
+  const byTrace = Map.groupBy(errors, (error) => error.trace_id)
+  const errorOf = ({ traceId, spanId }: Log): LogError | null => {
+    const inRequest = byTrace.get(traceId ?? '') ?? []
+    const found = inRequest.find((error) => error.span_id === spanId) ?? inRequest[0]
+    return found ? { fingerprint: found.fingerprint, type: found.type } : null
+  }
+  return { ...page, items: page.items.map((log) => ({ ...log, requestError: errorOf(log) })) }
 }
 
 export async function logVolumeOf(rows: Rows, window: TimeBuckets): Promise<LogVolume> {

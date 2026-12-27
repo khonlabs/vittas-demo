@@ -16,17 +16,19 @@ export function TracePage() {
   const { step } = pageRoute.useSearch()
   const { data } = useSuspenseQuery(queries.trace(project, traceId))
   const logs = useQuery(queries.traceLogs(project, traceId))
+  const metrics = useQuery(queries.traceMetrics(project, traceId))
   const canEdit = useCanEdit()
   return (
     <>
       <TraceStory
         detail={data}
         logs={logs.data}
+        metrics={metrics.data}
         step={step}
         actions={
           <ShareMenu
             page={{ kind: 'trace', id: traceId }}
-            toMarkdown={(url) => traceMarkdown(data, logs.data, url)}
+            toMarkdown={(url) => traceMarkdown(data, { logs: logs.data, metrics: metrics.data }, url)}
           />
         }
         whenNotKept={
@@ -38,6 +40,7 @@ export function TracePage() {
         }
       />
       {logs.isError && <SectionError query={logs} />}
+      {metrics.isError && <SectionError query={metrics} />}
     </>
   )
 }

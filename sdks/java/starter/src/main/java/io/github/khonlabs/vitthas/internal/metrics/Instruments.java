@@ -4,6 +4,7 @@ import io.github.khonlabs.vitthas.Counter;
 import io.github.khonlabs.vitthas.Histogram;
 import io.github.khonlabs.vitthas.internal.core.Names;
 import io.github.khonlabs.vitthas.internal.core.Safely;
+import io.github.khonlabs.vitthas.internal.core.Step;
 import io.github.khonlabs.vitthas.internal.send.Sdk;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
@@ -34,14 +35,15 @@ public final class Instruments {
                 .setUnit(unit)
                 .setDescription(description)
                 .build());
-    return (value, attributes) -> use(made, counter -> counter.add(value, read(attributes)));
+    return (value, attributes) -> measure(made, counter -> counter.add(value, read(attributes)));
   }
 
   public static Histogram histogram(String name, String unit, String description) {
     AtomicReference<DoubleHistogram> made =
         make(meter ->
             meter.histogramBuilder(name).setUnit(unit).setDescription(description).build());
-    return (value, attributes) -> use(made, histogram -> histogram.record(value, read(attributes)));
+    return (value, attributes) ->
+        measure(made, histogram -> histogram.record(value, read(attributes)));
   }
 
   public static void gauge(String name, String unit, String description, DoubleSupplier read) {
@@ -65,10 +67,17 @@ public final class Instruments {
     return made;
   }
 
-  private static <T> void use(AtomicReference<T> made, Consumer<T> work) {
+  /**
+   * OpenTelemetry sends a few of the measurements next to each total, with the step that took them.
+   * The step is worth showing, however short it was.
+   */
+  private static <T> void measure(AtomicReference<T> made, Consumer<T> work) {
     T instrument = made.get();
     if (instrument != null) {
-      Safely.run(() -> work.accept(instrument));
+      Safely.run(() -> {
+        work.accept(instrument);
+        Step.current().keep();
+      });
     }
   }
 

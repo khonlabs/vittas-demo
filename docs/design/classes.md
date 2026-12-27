@@ -76,6 +76,12 @@ classDiagram
     +string unit
     +float value
     +string instance
+    +Exemplar[] exemplars
+  }
+  class Exemplar {
+    +float value
+    +string traceId
+    +string spanId
   }
   class Deployment {
     +string service
@@ -134,6 +140,8 @@ classDiagram
   RequestSummary "0..1" o-- "*" Log
   Project "1" o-- "*" Log
   Project "1" o-- "*" MetricPoint
+  MetricPoint "1" *-- "*" Exemplar
+  RequestSummary "0..1" o-- "*" Exemplar
   Issue "*" --> "0..1" Deployment : suspect
   Issue "1" *-- "*" Explanation
   AlertRule "1" *-- "*" AlertIncident

@@ -1,8 +1,15 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { LogFilter } from '@vitthas/contracts'
 import { windowOf } from '@vitthas/core'
-import { createTestDatabases, logLine, storeLogs } from '@vitthas/testing'
-import { logPageOf, logVolumeOf, selectLogs, traceLogsOf } from './logs'
+import {
+  createTestDatabases,
+  exceptionIn,
+  logLine,
+  requestSpan,
+  storeLogs,
+  storeTrace,
+} from '@vitthas/testing'
+import { logPageOf, logVolumeOf, selectLogs, traceLogsOf, withErrors } from './logs'
 
 const PROJECT = crypto.randomUUID()
 const NOW = Date.now()
@@ -62,6 +69,49 @@ test('search finds text in the message, the attributes and the logger, whatever 
   expect(await messagesOf({ q: 'paymentsservice' })).toEqual(failed)
   expect(await messagesOf({ q: '%' })).toEqual(failed)
   expect(await messagesOf({ q: 'nothing like this' })).toEqual([])
+})
+
+test('a whole trace ID finds every log of that request, and a part of one is only text', async () => {
+  expect(await messagesOf({ q: TRACE.toUpperCase() })).toEqual([
+    'Payment failed: 100% of retries used',
+    'Paying',
+  ])
+  expect(await messagesOf({ q: TRACE.slice(0, 8) })).toEqual([])
+})
+
+test('a log leads to the error of its request, first to one in the step that wrote it', async () => {
+  const project = crypto.randomUUID()
+  const request = requestSpan({ failed: true })
+  const { traceId } = request
+  const step = (spanId: string, fn: string, type: string) =>
+    requestSpan({
+      traceId,
+      spanId,
+      parentSpanId: request.spanId,
+      kind: 'internal',
+      layer: 'provider',
+      failed: true,
+      exceptions: [exceptionIn(fn, `${fn} failed`, type)],
+    })
+  await storeTrace(db.clickhouse, project, [
+    request,
+    step('c'.repeat(16), 'reserve', 'StockError'),
+    step('d'.repeat(16), 'charge', 'CardError'),
+  ])
+  await storeLogs(db.clickhouse, project, [
+    logLine({ timeMs: NOW - 3000, message: 'Started', traceId, spanId: request.spanId }),
+    logLine({ timeMs: NOW - 2000, message: 'Charging', traceId, spanId: 'd'.repeat(16) }),
+    logLine({ timeMs: NOW - 1000, message: 'Healthy request', traceId: 'e'.repeat(32) }),
+    logLine({ timeMs: NOW - 500, message: 'Outside a request' }),
+  ])
+  const page = await logPageOf(selectLogs(db.clickhouse, project, {}, windowOf('1h')), 1)
+  const { items } = await withErrors(db.clickhouse, project, page)
+  expect(Object.fromEntries(items.map((log) => [log.message, log.requestError?.type ?? null]))).toEqual({
+    'Outside a request': null,
+    'Healthy request': null,
+    Charging: 'CardError',
+    Started: expect.stringMatching(/^(Stock|Card)Error$/),
+  })
 })
 
 test('a level also shows everything more serious, and filters combine', async () => {

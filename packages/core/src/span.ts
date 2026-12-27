@@ -12,6 +12,8 @@ export type Span = Source & {
   traceId: string
   spanId: string
   parentSpanId: string | null
+  /** The process it ran in, named the same as in `MetricPoint`. Empty when the app does not say. */
+  instance: string
   name: string
   kind: SpanKind
   /** epoch ms with decimals down to microseconds */

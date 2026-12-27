@@ -107,6 +107,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A client with an interceptor keeps every body in memory. A `ClientHttpRequestFactory` around the real one does not
 - `HikariDataSource.getPoolName()` is empty until the pool opens its first connection
 - Lettuce tells a listener about another exception than the one that the caller gets, and only connections that were opened after `addListener` have it
+- Lettuce gives the app its answer before it tells a listener, so the next command of a thread can start before the listener hears that the last one ended. `isDone()` of a command is right at once
 - Kafka closes the headers of a record once it is sent, so they have to be added before
 - Spring logs an exception of a STOMP method and goes on. Without looking at the log, nobody notices
 - RabbitMQ 4 refuses a queue that is neither durable nor exclusive
@@ -246,6 +247,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `recordException` uses `error.code` as `exception.type` when there is one, so a PostgreSQL error has the type `23505` and not `DatabaseError`
 - A function that does `return promise` without `await` is missing from V8 stacks
 - A metric made before the app has set up its `MeterProvider` does nothing for as long as the app runs. Traces and logs don't have this problem. `counter()` and the others in `packages/sdk` wait for the start
+- Exemplars are missing from `@opentelemetry/sdk-metrics`. The types of its views and readers don't know them, and the OTLP exporter never writes them. `packages/sdk/src/exemplars.ts` adds them to the JSON after the exporter made it
+- OTLP writes trace and span IDs in JSON as hex, while the standard JSON of protobuf reads bytes as base64. `fromJson` accepts hex without a word and gives wrong bytes, so the receiver turns them back
+- A page that starts a query on the server without waiting for it can be sent before the data is there, and then React says that the page doesn't match. Wait for `prefetchQuery` in the loader. It never fails
 - A logger without a name is sent as `unknown`
 - On Bun, `performance.eventLoopUtilization()` is always 0. `monitorEventLoopDelay` works on both
 - A `PerformanceObserver` on Bun knows no `gc` entries. `v8.GCProfiler` works since 1.4, with `cost` in microseconds. Import `v8` as a whole, because an older Bun refuses to start an app that imports a name it doesn't have

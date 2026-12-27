@@ -9,6 +9,7 @@ import io.opentelemetry.proto.collector.metrics.v1.ExportMetricsServiceRequest;
 import io.opentelemetry.proto.collector.trace.v1.ExportTraceServiceRequest;
 import io.opentelemetry.proto.common.v1.AnyValue;
 import io.opentelemetry.proto.common.v1.KeyValue;
+import io.opentelemetry.proto.metrics.v1.Exemplar;
 import io.opentelemetry.proto.metrics.v1.NumberDataPoint;
 import java.io.IOException;
 import java.io.InputStream;
@@ -133,7 +134,8 @@ public final class Collector {
                     point.getValueCase() == NumberDataPoint.ValueCase.AS_INT
                         ? point.getAsInt()
                         : point.getAsDouble(),
-                    read(point.getAttributesList())));
+                    read(point.getAttributesList()),
+                    exemplars(point.getExemplarsList())));
     Stream<Metric> histograms =
         metric.getExponentialHistogram().getDataPointsList().stream()
             .map(point ->
@@ -141,8 +143,17 @@ public final class Collector {
                     metric.getName(),
                     metric.getUnit(),
                     point.getSum(),
-                    read(point.getAttributesList())));
+                    read(point.getAttributesList()),
+                    exemplars(point.getExemplarsList())));
     return Stream.concat(numbers, histograms);
+  }
+
+  private static List<Metric.Exemplar> exemplars(List<Exemplar> sent) {
+    return sent.stream()
+        .map(one ->
+            new Metric.Exemplar(
+                hex(one.getTraceId()), hex(one.getSpanId()), one.getAsDouble() + one.getAsInt()))
+        .toList();
   }
 
   private static Map<String, String> read(List<KeyValue> attributes) {
@@ -205,6 +216,19 @@ public final class Collector {
 
   public Metric metric(String name) {
     return await(name, () -> matching(metrics, metric -> metric.name().equals(name))).get(0);
+  }
+
+  /** A single measurement of a metric, found by its value. */
+  public Metric.Exemplar exemplarOf(String name, double value) {
+    return await(
+            name,
+            () ->
+                metrics.stream()
+                    .filter(metric -> metric.name().equals(name))
+                    .flatMap(metric -> metric.exemplars().stream())
+                    .filter(exemplar -> exemplar.value() == value)
+                    .toList())
+        .get(0);
   }
 
   private static <T> List<T> matching(List<T> all, Predicate<T> matches) {
