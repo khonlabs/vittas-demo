@@ -25,6 +25,11 @@ class VisitController {
     return visits.addAll(rooms).size();
   }
 
+  @PostMapping("/visits/one-by-one")
+  int addEach(@RequestBody List<String> rooms) {
+    return visits.addEach(rooms).size();
+  }
+
   @PostMapping("/rooms/{room}/confusion")
   Long confuse(@PathVariable String room) {
     return visits.confuse(room);
