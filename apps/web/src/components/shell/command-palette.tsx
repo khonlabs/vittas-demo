@@ -108,7 +108,7 @@ function Palette({ close }: { close: () => void }) {
               <CommandItem
                 forceMount
                 value={`search ${id}`}
-                onSelect={run(() => navigate({ to: '/traffic', search: { list: 'requests', q: id } }))}
+                onSelect={run(() => navigate({ to: '/requests', search: { list: 'requests', q: id } }))}
               >
                 <EnterIcon /> Find requests with “{id}”
               </CommandItem>

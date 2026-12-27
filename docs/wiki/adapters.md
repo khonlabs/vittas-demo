@@ -94,7 +94,7 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 
 ### How big requests and answers are
 
-The request span has `http.request.body.size` and `http.response.body.size`, the names of OpenTelemetry, for the data transfer on the traffic page. Only bodies count, not headers. A size that is not certain is left out, and the page then says for how many requests it is known.
+The request span has `http.request.body.size` and `http.response.body.size`, the names of OpenTelemetry, for the data transfer on the Requests page. Only bodies count, not headers. A size that is not certain is left out, and the page then says for how many requests it is known.
 
 | Where the app runs | How the size of the answer is found |
 | --- | --- |

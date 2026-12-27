@@ -179,7 +179,7 @@ async function callWhenReady({ port }: UserApp, path: string) {
 async function openLatestTrace({ name }: UserApp, filter = '') {
   const link = page.getByRole('link', { name: /\/orders\/(:id|{id})/ }).first()
   for (const deadline = Date.now() + 20_000; Date.now() < deadline;) {
-    await page.goto(`${WEB}/traffic?list=requests&service=${name}${filter}`)
+    await page.goto(`${WEB}/requests?list=requests&service=${name}${filter}`)
     const found = await link.waitFor({ timeout: 2_000 }).then(
       () => true,
       () => false,
@@ -506,6 +506,6 @@ test('a forgotten password can be reset with a command on the server', async () 
 test('after stopping and starting everything, the data is still there and nobody has to sign in again', async () => {
   await compose('down')
   await start()
-  await page.goto(`${WEB}/traffic?list=requests`)
-  await page.getByRole('button', { name: 'Requests 8', exact: true }).waitFor()
+  await page.goto(`${WEB}/requests?list=requests`)
+  await page.getByRole('button', { name: 'All requests 8', exact: true }).waitFor()
 })

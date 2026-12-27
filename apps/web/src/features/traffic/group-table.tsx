@@ -46,8 +46,8 @@ const columnsFor = (heading: string) =>
         <div className="flex items-center gap-2.5">
           <span aria-hidden className="size-2 shrink-0" style={{ background: original.color }} />
           <Link
-            from="/traffic"
-            to="/traffic"
+            from="/requests"
+            to="/requests"
             search={(prev) => ({ ...prev, ...original.narrow })}
             className="row-link min-w-0"
           >

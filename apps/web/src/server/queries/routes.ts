@@ -12,7 +12,7 @@ import {
 } from './requests'
 import { slotOf } from './window'
 
-/** How many examples a route page shows. The traffic page has them all. */
+/** How many examples a route page shows. The Requests page has them all. */
 const EXAMPLES = 6
 
 type Selection = RequestFilter & { service?: string }

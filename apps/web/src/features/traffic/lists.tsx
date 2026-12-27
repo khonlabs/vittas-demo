@@ -47,7 +47,7 @@ export function Lists({ className, total, search, onMeasure, onList, onChange }:
       value: 'routes',
       label: by ? `By ${DIMENSIONS[by].toLowerCase()}` : <Counted n={data?.routes.length}>Routes</Counted>,
     },
-    { value: 'requests', label: <Counted n={total}>Requests</Counted> },
+    { value: 'requests', label: <Counted n={total}>All requests</Counted> },
   ]
   if (data?.internal.length || list === 'internal')
     options.push({

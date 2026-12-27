@@ -84,11 +84,11 @@ export function ServicePanel({ scope, service, onClose }: ServicePanelProps) {
                 Logs
               </Link>
               <Link
-                to="/traffic"
+                to="/requests"
                 search={{ service: last.id }}
                 className={buttonVariants({ variant: 'outline', size: 'sm' })}
               >
-                Traffic
+                Requests
               </Link>
             </div>
             <Segmented
@@ -252,7 +252,7 @@ function Routes({ scope }: { scope: Scope }) {
     <Section
       title="Slowest routes"
       actions={
-        <TextLink to="/traffic" search={{ service: scope.service, measure: 'p95' }}>
+        <TextLink to="/requests" search={{ service: scope.service, measure: 'p95' }}>
           View all {slowest.length}
         </TextLink>
       }

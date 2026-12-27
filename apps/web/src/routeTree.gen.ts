@@ -16,8 +16,8 @@ import { Route as DotwellKnownSplatRouteImport } from './routes/[.]well-known.$'
 import { Route as AppIndexRouteImport } from './routes/_app/index'
 import { Route as AppAlertsRouteImport } from './routes/_app/alerts'
 import { Route as AppLogsRouteImport } from './routes/_app/logs'
+import { Route as AppRequestsRouteImport } from './routes/_app/requests'
 import { Route as AppSettingsRouteImport } from './routes/_app/settings'
-import { Route as AppTrafficRouteImport } from './routes/_app/traffic'
 import { Route as FocusLoginRouteImport } from './routes/_focus/login'
 import { Route as FocusSetupRouteImport } from './routes/_focus/setup'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
@@ -82,14 +82,14 @@ const AppLogsRoute = AppLogsRouteImport.update({
   path: '/logs',
   getParentRoute: () => AppRoute,
 } as any)
+const AppRequestsRoute = AppRequestsRouteImport.update({
+  id: '/requests',
+  path: '/requests',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppSettingsRoute = AppSettingsRouteImport.update({
   id: '/settings',
   path: '/settings',
-  getParentRoute: () => AppRoute,
-} as any)
-const AppTrafficRoute = AppTrafficRouteImport.update({
-  id: '/traffic',
-  path: '/traffic',
   getParentRoute: () => AppRoute,
 } as any)
 const FocusLoginRoute = FocusLoginRouteImport.update({
@@ -250,8 +250,8 @@ export interface FileRoutesByFullPath {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/alerts': typeof AppAlertsRoute
   '/logs': typeof AppLogsRoute
+  '/requests': typeof AppRequestsRoute
   '/settings': typeof AppSettingsRouteWithChildren
-  '/traffic': typeof AppTrafficRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -289,7 +289,7 @@ export interface FileRoutesByTo {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/alerts': typeof AppAlertsRoute
   '/logs': typeof AppLogsRoute
-  '/traffic': typeof AppTrafficRoute
+  '/requests': typeof AppRequestsRoute
   '/login': typeof FocusLoginRoute
   '/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -329,8 +329,8 @@ export interface FileRoutesById {
   '/.well-known/$': typeof DotwellKnownSplatRoute
   '/_app/alerts': typeof AppAlertsRoute
   '/_app/logs': typeof AppLogsRoute
+  '/_app/requests': typeof AppRequestsRoute
   '/_app/settings': typeof AppSettingsRouteWithChildren
-  '/_app/traffic': typeof AppTrafficRoute
   '/_focus/login': typeof FocusLoginRoute
   '/_focus/setup': typeof FocusSetupRoute
   '/api/$': typeof ApiSplatRoute
@@ -371,8 +371,8 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/alerts'
     | '/logs'
+    | '/requests'
     | '/settings'
-    | '/traffic'
     | '/login'
     | '/setup'
     | '/api/$'
@@ -410,7 +410,7 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/alerts'
     | '/logs'
-    | '/traffic'
+    | '/requests'
     | '/login'
     | '/setup'
     | '/api/$'
@@ -449,8 +449,8 @@ export interface FileRouteTypes {
     | '/.well-known/$'
     | '/_app/alerts'
     | '/_app/logs'
+    | '/_app/requests'
     | '/_app/settings'
-    | '/_app/traffic'
     | '/_focus/login'
     | '/_focus/setup'
     | '/api/$'
@@ -544,18 +544,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppLogsRouteImport
       parentRoute: typeof AppRoute
     }
+    '/_app/requests': {
+      id: '/_app/requests'
+      path: '/requests'
+      fullPath: '/requests'
+      preLoaderRoute: typeof AppRequestsRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/_app/settings': {
       id: '/_app/settings'
       path: '/settings'
       fullPath: '/settings'
       preLoaderRoute: typeof AppSettingsRouteImport
-      parentRoute: typeof AppRoute
-    }
-    '/_app/traffic': {
-      id: '/_app/traffic'
-      path: '/traffic'
-      fullPath: '/traffic'
-      preLoaderRoute: typeof AppTrafficRouteImport
       parentRoute: typeof AppRoute
     }
     '/_focus/login': {
@@ -804,8 +804,8 @@ const AppSettingsRouteWithChildren = AppSettingsRoute._addFileChildren(
 interface AppRouteChildren {
   AppAlertsRoute: typeof AppAlertsRoute
   AppLogsRoute: typeof AppLogsRoute
+  AppRequestsRoute: typeof AppRequestsRoute
   AppSettingsRoute: typeof AppSettingsRouteWithChildren
-  AppTrafficRoute: typeof AppTrafficRoute
   AppIndexRoute: typeof AppIndexRoute
   AppDeploysDeployIdRoute: typeof AppDeploysDeployIdRoute
   AppErrorsFingerprintRoute: typeof AppErrorsFingerprintRoute
@@ -822,8 +822,8 @@ interface AppRouteChildren {
 const AppRouteChildren: AppRouteChildren = {
   AppAlertsRoute: AppAlertsRoute,
   AppLogsRoute: AppLogsRoute,
+  AppRequestsRoute: AppRequestsRoute,
   AppSettingsRoute: AppSettingsRouteWithChildren,
-  AppTrafficRoute: AppTrafficRoute,
   AppIndexRoute: AppIndexRoute,
   AppDeploysDeployIdRoute: AppDeploysDeployIdRoute,
   AppErrorsFingerprintRoute: AppErrorsFingerprintRoute,
