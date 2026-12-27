@@ -18,6 +18,6 @@ export const FocusLayout = ({ children }: { children: ReactNode }) => (
         <TracePicture />
       </div>
     </div>
-    <main className="min-w-0 px-4 pt-8 pb-16 sm:pt-[8vh] xl:pt-[14vh]">{children}</main>
+    <main className="flex min-w-0 flex-col px-4 pt-8 pb-16">{children}</main>
   </div>
 )

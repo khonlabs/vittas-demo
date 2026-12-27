@@ -2,7 +2,7 @@ import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { useParams } from '@tanstack/react-router'
 import { ResetPasswordInputSchema } from '@vitthas/contracts'
 import { useAppForm, validateOnSubmit } from '~/components/form'
-import { PageHeader } from '~/components/page'
+import { FocusPage, PageHeader } from '~/components/page'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
 import { useSignedIn } from './use-signed-in'
@@ -22,7 +22,7 @@ export function ResetPasswordPage() {
     onSubmit: ({ value }) => reset.mutateAsync(value).catch(() => {}),
   })
   return (
-    <div className="mx-auto w-full max-w-sm">
+    <FocusPage>
       <PageHeader title="Set a new password" note={`For ${account.name} (${account.email})`} />
       <form.AppForm>
         <form.FormBody error={reset.error} className="space-y-5">
@@ -41,6 +41,6 @@ export function ResetPasswordPage() {
           <form.SubmitButton>Save and sign in</form.SubmitButton>
         </form.FormBody>
       </form.AppForm>
-    </div>
+    </FocusPage>
   )
 }

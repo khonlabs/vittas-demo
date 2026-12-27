@@ -2,7 +2,7 @@ import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { useLocation, useSearch } from '@tanstack/react-router'
 import type { AssistantRequest } from '@vitthas/contracts'
 import { type ReactNode, useState } from 'react'
-import { PageHeader, TextLink } from '~/components/page'
+import { FocusPage, PageHeader, TextLink } from '~/components/page'
 import { EmptyState } from '~/components/states'
 import { Button } from '~/components/ui/button'
 import { useSignOut } from '~/hooks/use-sign-out'
@@ -24,7 +24,7 @@ export function AllowPage() {
   // An app on the device opens next to this page, which stays open
   if (answer.isSuccess) return <Answered name={assistant.name} allowed={answer.variables !== null} />
   return (
-    <div className="mx-auto w-full max-w-md">
+    <FocusPage className="max-w-md">
       <PageHeader
         title={`Allow ${assistant.name} to read Vitthas?`}
         note="It can read every project of the organizations you choose, and it can't change anything. What it reads goes to the company that runs it."
@@ -51,7 +51,7 @@ export function AllowPage() {
           Don't allow
         </Button>
       </div>
-    </div>
+    </FocusPage>
   )
 }
 
@@ -100,7 +100,7 @@ function Caution({ assistant: { name, website, returnsTo } }: { assistant: Assis
 }
 
 const Answered = ({ name, allowed }: { name: string; allowed: boolean }) => (
-  <div className="mx-auto w-full max-w-md">
+  <FocusPage className="max-w-md">
     <PageHeader
       title={allowed ? `${name} can now read Vitthas` : `${name} did not get access`}
       note={
@@ -110,7 +110,7 @@ const Answered = ({ name, allowed }: { name: string; allowed: boolean }) => (
       }
     />
     {allowed && <TextLink to="/account/assistants">See your AI assistants</TextLink>}
-  </div>
+  </FocusPage>
 )
 
 /** The assistant has to ask again, so trying this page again won't help. */

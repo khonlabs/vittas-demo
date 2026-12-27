@@ -5,7 +5,7 @@ Every page answers one question first and shows what the answer is made of below
 ## Structure
 
 - `apps/web/src/routes/_app`: every page that needs a sign-in. The project, time range and service are always in the URL, read with `useScope()`. The project tells which organization it is, read with `useOrganization()`. `organization` is only in the URL while an organization has no project
-- `apps/web/src/routes/_focus`: pages that do one thing at a time without a menu: setup, importing an export, signing in, accepting an invitation, creating an organization or a project
+- `apps/web/src/routes/_focus`: pages that do one thing at a time without a menu: setup, importing an export, signing in, accepting an invitation, creating an organization or a project. A short one is a `FocusPage`, which sits in the middle of the height, and on a phone at the top. A long one, such as the steps to connect an app or to import an export, starts at the top, so it stays still while its content changes
 - `apps/web/src/routes/share.$token.tsx`: the only page that opens without signing in and shows data. See [Sharing](#sharing)
 - `apps/web/src/features/<topic>`: the pages and parts of one topic. Shared parts are in `components`
 - `apps/web/src/lib/queries.ts`: every TanStack Query query. Keys are `[kind, project slug or organization ID, ...]`

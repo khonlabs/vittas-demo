@@ -75,6 +75,21 @@ export function PageHeader({ title, note, back, actions }: PageHeaderProps) {
   )
 }
 
+type FocusPageProps = {
+  className?: string
+  /** Hangs under the middle, so opening it doesn't move what is above. */
+  below?: ReactNode
+  children: ReactNode
+}
+
+/** One thing to do, in the middle of the height. Phones keep it at the top, where the keyboard doesn't cover it. */
+export const FocusPage = ({ className, below, children }: FocusPageProps) => (
+  <div className={cn('mx-auto flex w-full max-w-sm grow flex-col sm:before:flex-1', className)}>
+    <div>{children}</div>
+    <div className="flex-1">{below}</div>
+  </div>
+)
+
 type SectionProps = Omit<ComponentProps<'section'>, 'title'> & {
   title: ReactNode
   note?: ReactNode

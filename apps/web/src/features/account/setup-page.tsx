@@ -1,7 +1,7 @@
 import { useMutation } from '@tanstack/react-query'
 import { SetupInputSchema } from '@vitthas/contracts'
 import { useAppForm, validateOnSubmit } from '~/components/form'
-import { PageHeader, TextLink } from '~/components/page'
+import { FocusPage, PageHeader, TextLink } from '~/components/page'
 import { api } from '~/lib/api'
 import { useSignedIn } from './use-signed-in'
 
@@ -19,7 +19,7 @@ export function SetupPage() {
     onSubmit: ({ value }) => create.mutateAsync(value).catch(() => {}),
   })
   return (
-    <div className="mx-auto w-full max-w-sm">
+    <FocusPage>
       <PageHeader
         title="Welcome to Vitthas"
         note="You are the first one here, so this account also manages the settings of this installation."
@@ -58,6 +58,6 @@ export function SetupPage() {
       <p className="mt-8 text-muted-foreground">
         Used Vitthas before? <TextLink to="/import">Import an export</TextLink>
       </p>
-    </div>
+    </FocusPage>
   )
 }

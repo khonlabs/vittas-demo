@@ -2,7 +2,7 @@ import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-q
 import { useSearch } from '@tanstack/react-router'
 import { type CreatedProject, CreateProjectInputSchema, type Organization } from '@vitthas/contracts'
 import { useAppForm, validateOnSubmit } from '~/components/form'
-import { BackLink, PageHeader, TextLink } from '~/components/page'
+import { BackLink, FocusPage, PageHeader, TextLink } from '~/components/page'
 import { TrySample } from '~/features/projects/try-sample'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
@@ -48,7 +48,7 @@ function NameForm({ organization, error, onSubmit }: NameFormProps) {
     onSubmit: ({ value }) => onSubmit(value).catch(() => {}),
   })
   return (
-    <div className="mx-auto w-full max-w-sm">
+    <FocusPage>
       <PageHeader
         back={
           projects.length > 0 && (
@@ -71,7 +71,7 @@ function NameForm({ organization, error, onSubmit }: NameFormProps) {
         </form.FormBody>
       </form.AppForm>
       <TrySample organizationId={organization.id} />
-    </div>
+    </FocusPage>
   )
 }
 
