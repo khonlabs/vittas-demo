@@ -7,7 +7,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
 
 // What reads a request and writes an answer is in fields of Echo that an app may replace

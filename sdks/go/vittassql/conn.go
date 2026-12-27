@@ -6,7 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
 
 type tracedConnector struct {

@@ -6,8 +6,8 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/testkit"
-	"github.com/khonlabs/vittas-demo/sdks/go/vittas"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/testkit"
+	"github.com/khonlabs/vittas-poc/sdks/go/vittas"
 )
 
 type cart struct{ items []string }

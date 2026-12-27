@@ -4,7 +4,7 @@ The [README](../../README.md) is the guide for people who host Vittas: install, 
 
 ## What an installation is
 
-- `docker-compose.yml` is the whole installation. It names the exact version of the image it needs, and Docker pulls that image from [GitHub Container Registry](https://github.com/khonlabs/vittas-demo/pkgs/container/vittas-demo). Inside a clone of the repository, `docker compose up -d` builds the source code instead. See [ADR 0019](decisions/0019-publish-one-compose-file.md).
+- `docker-compose.yml` is the whole installation. It names the exact version of the image it needs, and Docker pulls that image from [GitHub Container Registry](https://github.com/khonlabs/vittas-poc/pkgs/container/vittas-poc). Inside a clone of the repository, `docker compose up -d` builds the source code instead. See [ADR 0019](decisions/0019-publish-one-compose-file.md).
 - It needs Docker Engine 25 and Docker Compose 2.24.4, or newer.
 - The web app is on port 4319 of the machine, next to 4318, the standard port for OpenTelemetry. It is not on 3000, because the backends people trace, Grafana, and hosting panels such as Dokploy often use that port already. Inside the container it is still 3000, and so is `bun run dev`.
 - Accounts, projects, telemetry and the secret live in Docker volumes, so an update keeps them. During the [proof of concept](plan.md#stage), a release may still ask people to start over.
@@ -22,7 +22,7 @@ A disk that is completely full can also keep ClickHouse from deleting, because i
 
 ## Update
 
-`migrate` upgrades the databases before any other service starts. Migrations only go forward. To install a specific version, download the file from its [release](https://github.com/khonlabs/vittas-demo/releases). `docker compose images web` shows the version you run.
+`migrate` upgrades the databases before any other service starts. Migrations only go forward. To install a specific version, download the file from its [release](https://github.com/khonlabs/vittas-poc/releases). `docker compose images web` shows the version you run.
 
 The product was called Vitthas up to version 0.11.0, and so are the databases of those installations. Vittas cannot open them: `migrate` fails to sign in, and nothing else starts. The data stays in its volumes, and the old `docker-compose.yml` starts it again. To move to Vittas:
 
@@ -172,7 +172,7 @@ docker compose exec -T web cat /data/secret > vittas.secret
 To restore, put both files in an empty folder on the new machine and run this there.
 
 ```sh
-curl -fLO https://github.com/khonlabs/vittas-demo/releases/latest/download/docker-compose.yml
+curl -fLO https://github.com/khonlabs/vittas-poc/releases/latest/download/docker-compose.yml
 echo "VITTAS_SECRET=$(cat vittas.secret)" >> .env
 docker compose up -d --wait postgres
 docker compose exec -T postgres psql -q -U vittas vittas < vittas.sql

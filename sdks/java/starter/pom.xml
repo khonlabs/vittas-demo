@@ -11,7 +11,7 @@
   <artifactId>vittas-spring-boot-starter</artifactId>
   <name>Vittas for Spring Boot</name>
   <description>Sends traces, logs and metrics of a Spring Boot app to Vittas</description>
-  <url>https://github.com/khonlabs/vittas-demo</url>
+  <url>https://github.com/khonlabs/vittas-poc</url>
   <licenses>
     <license>
       <name>MIT</name>
@@ -19,7 +19,7 @@
     </license>
   </licenses>
   <scm>
-    <url>https://github.com/khonlabs/vittas-demo</url>
+    <url>https://github.com/khonlabs/vittas-poc</url>
   </scm>
 
   <dependencyManagement>

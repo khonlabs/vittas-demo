@@ -3,7 +3,7 @@
 Measures the queries that a Go app sends with [pgx](https://github.com/jackc/pgx) 5.8 or later, and how busy its pool is.
 
 ```go
-import "github.com/khonlabs/vittas-demo/sdks/go/vittaspgx"
+import "github.com/khonlabs/vittas-poc/sdks/go/vittaspgx"
 
 pool, err := vittaspgx.New(ctx, os.Getenv("DATABASE_URL"))
 ```

@@ -9,7 +9,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
 
 // What the packages of drivers and the addresses of databases have in their name, and what OpenTelemetry calls the database

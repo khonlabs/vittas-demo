@@ -9,7 +9,7 @@ import (
 	"github.com/vektah/gqlparser/v2/ast"
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
 
 // Tracer names every request after its operation, and measures each resolver of the app.

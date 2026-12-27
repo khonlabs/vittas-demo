@@ -6,7 +6,7 @@ Sends every step of a [chi](https://go-chi.io) 5.2 or later app to Vittas: middl
 import (
 	"net/http"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/vittaschi"
+	"github.com/khonlabs/vittas-poc/sdks/go/vittaschi"
 )
 
 func main() {

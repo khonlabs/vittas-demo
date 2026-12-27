@@ -19,7 +19,7 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/clean"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/clean"
 )
 
 // Go has no hook for a panic that ends the process, but it can write its last words to a second place.

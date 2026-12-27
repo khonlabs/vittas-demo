@@ -1,9 +1,9 @@
-module github.com/khonlabs/vittas-demo/sdks/go/vittasredis
+module github.com/khonlabs/vittas-poc/sdks/go/vittasredis
 
 go 1.26.0
 
 require (
-	github.com/khonlabs/vittas-demo/sdks/go v0.10.0
+	github.com/khonlabs/vittas-poc/sdks/go v0.10.0
 	github.com/redis/go-redis/v9 v9.10.0
 )
 
@@ -38,4 +38,4 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-replace github.com/khonlabs/vittas-demo/sdks/go => ../
+replace github.com/khonlabs/vittas-poc/sdks/go => ../

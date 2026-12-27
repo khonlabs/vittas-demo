@@ -12,7 +12,7 @@ const source = join(root, 'sdks/php')
 const folder = `composer/${COMPOSER_PACKAGE}`
 
 /** Where git keeps `packages/sdk/published` */
-const PUBLISHED = 'https://raw.githubusercontent.com/khonlabs/vittas-demo/main/packages/sdk/published'
+const PUBLISHED = 'https://raw.githubusercontent.com/khonlabs/vittas-poc/main/packages/sdk/published'
 
 /** What an app needs from the package */
 const FILES = new Glob('{src,config}/**/*.php')

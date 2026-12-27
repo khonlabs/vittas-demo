@@ -5,7 +5,7 @@ Sends every step of a [Gin](https://gin-gonic.com) 1.11 or later app to Vittas: 
 ```go
 import (
 	"github.com/gin-gonic/gin"
-	"github.com/khonlabs/vittas-demo/sdks/go/vittasgin"
+	"github.com/khonlabs/vittas-poc/sdks/go/vittasgin"
 )
 
 func main() {

@@ -1,11 +1,11 @@
-module github.com/khonlabs/vittas-demo/sdks/go/vittasgqlgen
+module github.com/khonlabs/vittas-poc/sdks/go/vittasgqlgen
 
 go 1.26.0
 
 require (
 	github.com/99designs/gqlgen v0.17.86
 	github.com/gorilla/websocket v1.5.0
-	github.com/khonlabs/vittas-demo/sdks/go v0.10.0
+	github.com/khonlabs/vittas-poc/sdks/go v0.10.0
 	github.com/vektah/gqlparser/v2 v2.5.31
 )
 
@@ -43,4 +43,4 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-replace github.com/khonlabs/vittas-demo/sdks/go => ../
+replace github.com/khonlabs/vittas-poc/sdks/go => ../

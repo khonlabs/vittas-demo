@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "vittas-demo",
+      "name": "vittas",
       "devDependencies": {
         "@types/bun": "catalog:",
       },

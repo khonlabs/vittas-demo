@@ -8,7 +8,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/render"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
 
 var names = core.Names{Middleware: "http.Handler middleware", Guard: "jwtauth middleware", Handler: "http.HandlerFunc"}

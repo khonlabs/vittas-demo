@@ -6,7 +6,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/clean"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/clean"
 )
 
 // Database is what is known about a database before any query.

@@ -10,8 +10,8 @@ import (
 
 	"github.com/gin-gonic/gin"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
-	"github.com/khonlabs/vittas-demo/sdks/go/vittas"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/vittas"
 )
 
 type tracer struct {

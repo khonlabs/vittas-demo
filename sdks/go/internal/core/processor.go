@@ -9,7 +9,7 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/clean"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/clean"
 )
 
 // Attributes that instrumentation may send. Everything else is dropped, such as IP, user agent and query string.

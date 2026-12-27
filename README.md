@@ -21,7 +21,7 @@ You need [Docker](https://docs.docker.com/get-docker/) 25 or later, with Compose
 ```sh
 mkdir vittas
 cd vittas
-curl -fLO https://github.com/khonlabs/vittas-demo/releases/latest/download/docker-compose.yml
+curl -fLO https://github.com/khonlabs/vittas-poc/releases/latest/download/docker-compose.yml
 docker compose up -d
 ```
 
@@ -147,7 +147,7 @@ Run `docker compose up -d` and open `https://vittas.example.com`. To use Nginx o
 
 The panel already has a proxy, so you only tell it where to send each domain.
 
-1. Create a Docker Compose service and paste the [docker-compose.yml of the latest release](https://github.com/khonlabs/vittas-demo/releases/latest/download/docker-compose.yml).
+1. Create a Docker Compose service and paste the [docker-compose.yml of the latest release](https://github.com/khonlabs/vittas-poc/releases/latest/download/docker-compose.yml).
 2. Add `PUBLIC_URL` and `PUBLIC_INGEST_URL` to its environment variables, as above.
 3. Add both domains with HTTPS. In Coolify, the container port goes at the end of the domain, such as `https://vittas.example.com:3000`.
 
@@ -164,12 +164,12 @@ If the panel deploys from this repository instead of a pasted file, it runs the 
 
 ## Update
 
-Read what changed in the [releases](https://github.com/khonlabs/vittas-demo/releases) first. While Vittas is a proof of concept, a new version may ask you to start over with empty data or to install a newer SDK in your apps.
+Read what changed in the [releases](https://github.com/khonlabs/vittas-poc/releases) first. While Vittas is a proof of concept, a new version may ask you to start over with empty data or to install a newer SDK in your apps.
 
 Then run the same two commands again in the same folder. Unless the release says otherwise, your accounts, projects and traces stay.
 
 ```sh
-curl -fLO https://github.com/khonlabs/vittas-demo/releases/latest/download/docker-compose.yml
+curl -fLO https://github.com/khonlabs/vittas-poc/releases/latest/download/docker-compose.yml
 docker compose up -d
 ```
 
@@ -207,7 +207,7 @@ Start with `docker compose ps -a`. Every service must be up, except `migrate`, w
 | Signing in fails behind a proxy | `PUBLIC_URL` must be exactly the address in your browser, with `https://` |
 | You forgot your password | Press **Forgot your password?** when you sign in. Without email or `PUBLIC_URL`, run `docker compose exec web bun apps/web/dist/reset-password.js you@example.com` and open the link it prints |
 
-[Operate](docs/wiki/operations.md#troubleshooting) has more. If you are still stuck, [open an issue](https://github.com/khonlabs/vittas-demo/issues) with the output of `docker compose logs`.
+[Operate](docs/wiki/operations.md#troubleshooting) has more. If you are still stuck, [open an issue](https://github.com/khonlabs/vittas-poc/issues) with the output of `docker compose logs`.
 
 ## Develop
 

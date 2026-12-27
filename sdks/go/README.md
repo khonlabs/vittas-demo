@@ -16,7 +16,7 @@ Sends every step of a Go app to Vittas: middleware, guards, body parsing, handle
 This page has what is the same for all of them. The package for your web framework starts the SDK, and everything else is in the package `vittas`.
 
 ```go
-import "github.com/khonlabs/vittas-demo/sdks/go/vittas"
+import "github.com/khonlabs/vittas-poc/sdks/go/vittas"
 ```
 
 The SDK reads the address and API key from the variables of the Connect page, or from the `.env` in the folder where your app runs. When something is missing, it says so once in your terminal, and your app runs as usual.
@@ -27,8 +27,8 @@ Your Vittas server has the packages itself, so tell Go where they are:
 
 ```sh
 go env -w "GOPROXY=http://localhost:4318/sdk/go|https://proxy.golang.org,direct"
-go env -w GONOSUMDB=github.com/khonlabs/vittas-demo
-go get github.com/khonlabs/vittas-demo/sdks/go/vittasgin@v0.8.0
+go env -w GONOSUMDB=github.com/khonlabs/vittas-poc
+go get github.com/khonlabs/vittas-poc/sdks/go/vittasgin@v0.8.0
 ```
 
 In a Dockerfile, set the same two with `ENV` before `go mod download`. The Connect page fills in the right address.
@@ -110,7 +110,7 @@ When [validator](https://github.com/go-playground/validator) rejects a request, 
 ## Databases
 
 ```go
-import "github.com/khonlabs/vittas-demo/sdks/go/vittassql"
+import "github.com/khonlabs/vittas-poc/sdks/go/vittassql"
 
 db, err := vittassql.Open("postgres", os.Getenv("DATABASE_URL")) // instead of sql.Open
 ```

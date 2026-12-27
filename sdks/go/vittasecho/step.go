@@ -5,7 +5,7 @@ import (
 
 	"github.com/labstack/echo/v5"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
 
 var names = core.Names{Middleware: "echo.MiddlewareFunc", Guard: "echo-jwt middleware", Handler: "echo.HandlerFunc"}

@@ -16,11 +16,11 @@ import (
 	"github.com/99designs/gqlgen/graphql/handler/transport"
 	"github.com/gorilla/websocket"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/testkit"
-	"github.com/khonlabs/vittas-demo/sdks/go/vittas"
-	"github.com/khonlabs/vittas-demo/sdks/go/vittasgqlgen"
-	"github.com/khonlabs/vittas-demo/sdks/go/vittasgqlgen/testdata/shop"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/testkit"
+	"github.com/khonlabs/vittas-poc/sdks/go/vittas"
+	"github.com/khonlabs/vittas-poc/sdks/go/vittasgqlgen"
+	"github.com/khonlabs/vittas-poc/sdks/go/vittasgqlgen/testdata/shop"
 )
 
 var (

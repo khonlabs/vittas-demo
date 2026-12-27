@@ -1,10 +1,10 @@
-module github.com/khonlabs/vittas-demo/sdks/go/vittaspgx
+module github.com/khonlabs/vittas-poc/sdks/go/vittaspgx
 
 go 1.26.0
 
 require (
 	github.com/jackc/pgx/v5 v5.8.0
-	github.com/khonlabs/vittas-demo/sdks/go v0.10.0
+	github.com/khonlabs/vittas-poc/sdks/go v0.10.0
 )
 
 require (
@@ -41,4 +41,4 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-replace github.com/khonlabs/vittas-demo/sdks/go => ../
+replace github.com/khonlabs/vittas-poc/sdks/go => ../

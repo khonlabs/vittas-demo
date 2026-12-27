@@ -1,4 +1,4 @@
-module github.com/khonlabs/vittas-demo/sdks/go
+module github.com/khonlabs/vittas-poc/sdks/go
 
 go 1.26.0
 

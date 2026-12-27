@@ -43,7 +43,7 @@ export type Adapter = (typeof ADAPTERS)[number]
 export const sdkFile = (adapter: NpmAdapter) => `vittas-${adapter}-${SDK_VERSION}.tgz`
 
 /** The module of the SDK for Go. Each adapter is a module inside it. */
-export const GO_MODULE = 'github.com/khonlabs/vittas-demo/sdks/go'
+export const GO_MODULE = 'github.com/khonlabs/vittas-poc/sdks/go'
 export const goPackage = (adapter: GoAdapter) => `${GO_MODULE}/vittas${adapter}`
 
 /** The coordinates of the SDK for Spring Boot in a Maven repository */

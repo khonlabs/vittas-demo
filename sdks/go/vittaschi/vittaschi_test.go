@@ -19,9 +19,9 @@ import (
 	"github.com/go-chi/chi/v5/middleware"
 	"github.com/go-chi/render"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/testkit"
-	"github.com/khonlabs/vittas-demo/sdks/go/vittas"
-	"github.com/khonlabs/vittas-demo/sdks/go/vittaschi"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/testkit"
+	"github.com/khonlabs/vittas-poc/sdks/go/vittas"
+	"github.com/khonlabs/vittas-poc/sdks/go/vittaschi"
 )
 
 var (

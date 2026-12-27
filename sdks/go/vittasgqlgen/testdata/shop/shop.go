@@ -8,7 +8,7 @@ import (
 
 	"github.com/vektah/gqlparser/v2/gqlerror"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/vittas"
+	"github.com/khonlabs/vittas-poc/sdks/go/vittas"
 )
 
 // Shop answers every resolver. What it does depends on the id of the order.

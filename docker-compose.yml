@@ -6,12 +6,12 @@
 #
 # To update, replace this file with the one from the latest release and run the same command.
 # Data stays in Docker volumes. Settings go in a .env file next to this file, not in here.
-# All settings: https://github.com/khonlabs/vittas-demo/blob/main/.env.example
+# All settings: https://github.com/khonlabs/vittas-poc/blob/main/.env.example
 name: vittas
 
 # Each release ships this file with its own version instead of `latest`
 x-app: &app
-  image: ghcr.io/khonlabs/vittas-demo:latest
+  image: ghcr.io/khonlabs/vittas-poc:latest
   restart: unless-stopped
   read_only: true
   tmpfs: [/tmp]

@@ -4,7 +4,7 @@ Sends every step of an [Echo](https://echo.labstack.com) 5.2 or later app to Vit
 
 ```go
 import (
-	"github.com/khonlabs/vittas-demo/sdks/go/vittasecho"
+	"github.com/khonlabs/vittas-poc/sdks/go/vittasecho"
 	"github.com/labstack/echo/v5"
 )
 

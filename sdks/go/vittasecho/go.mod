@@ -1,10 +1,10 @@
-module github.com/khonlabs/vittas-demo/sdks/go/vittasecho
+module github.com/khonlabs/vittas-poc/sdks/go/vittasecho
 
 go 1.26.0
 
 require (
 	github.com/go-playground/validator/v10 v10.30.6
-	github.com/khonlabs/vittas-demo/sdks/go v0.10.0
+	github.com/khonlabs/vittas-poc/sdks/go v0.10.0
 	github.com/labstack/echo/v5 v5.2.0
 )
 
@@ -44,4 +44,4 @@ require (
 	google.golang.org/protobuf v1.36.12 // indirect
 )
 
-replace github.com/khonlabs/vittas-demo/sdks/go => ../
+replace github.com/khonlabs/vittas-poc/sdks/go => ../

@@ -5,7 +5,7 @@ import (
 	"io"
 	"reflect"
 
-	"github.com/khonlabs/vittas-demo/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
 
 // Many drivers read rows while the app asks for them, so a query is done when there are no more
