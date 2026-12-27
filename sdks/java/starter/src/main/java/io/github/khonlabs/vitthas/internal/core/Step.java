@@ -4,6 +4,7 @@ import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
+import java.util.concurrent.CompletionStage;
 import java.util.concurrent.TimeUnit;
 
 /** One part of a request or job. */
@@ -117,13 +118,17 @@ public final class Step {
 
   /** Measures work that runs on this thread from its start to its end. */
   public static <T, E extends Throwable> T measure(StepOptions options, Work<T, E> work) throws E {
-    Step step = start(options);
-    try (Scope ignored = step.activate()) {
+    return start(options).run(work);
+  }
+
+  /** Runs the work of this step, and ends it. */
+  <T, E extends Throwable> T run(Work<T, E> work) throws E {
+    try (Scope ignored = activate()) {
       T result = work.run();
-      step.end();
+      endWith(result);
       return result;
     } catch (Throwable thrown) {
-      step.end(thrown);
+      end(thrown);
       throw thrown;
     }
   }
@@ -132,6 +137,12 @@ public final class Step {
   @FunctionalInterface
   public interface Work<T, E extends Throwable> {
     T run() throws E;
+  }
+
+  /** Says whether this thread works on a request or job, so that a step can start. */
+  public static boolean isInside() {
+    Span current = Span.fromContextOrNull(Context.current());
+    return Tracing.running() != null && current != null && current.isRecording();
   }
 
   /** The step that work in a context belongs to. */
@@ -163,7 +174,7 @@ public final class Step {
     return this == NONE ? context : new StepContext(context, this);
   }
 
-  Layer layer() {
+  public Layer layer() {
     return options.layer();
   }
 
@@ -265,6 +276,15 @@ public final class Step {
         fail(problem);
       }
     });
+  }
+
+  /** Ends the step when its result is there, which can be long after the method returned it. */
+  private void endWith(Object result) {
+    if (this == NONE || !(result instanceof CompletionStage<?> promise)) {
+      end();
+      return;
+    }
+    Safely.run(() -> promise.whenComplete((value, thrown) -> end(thrown)));
   }
 
   /** Ends the step together with its request or job, if nothing has ended it before. */

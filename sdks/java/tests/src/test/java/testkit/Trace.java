@@ -4,10 +4,21 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 /** Every span of one request or job. */
 public record Trace(List<Span> spans) {
+
+  /**
+   * What Spring does itself, and is only sent when it took a while. That depends on the machine, so
+   * no outline shows it.
+   */
+  private static final Pattern OF_SPRING =
+      Pattern.compile(
+          "write response|wait for a connection|.+ \\((path|query)\\)|BasicErrorController\\.error"
+              + "|DefaultHandlerExceptionResolver|ResourceHttpRequestHandler"
+              + "|OpenEntityManagerInViewInterceptor( after next\\(\\))?");
 
   public Span entry() {
     return spans.stream()
@@ -36,7 +47,7 @@ public record Trace(List<Span> spans) {
         .toList();
   }
 
-  /** Leaves out steps that are only sent when they took a while, which depends on the machine. */
+  /** Leaves out steps of the app that are only sent when they took a while. */
   public Trace without(String... names) {
     return new Trace(spans.stream().filter(span -> !List.of(names).contains(span.name())).toList());
   }
@@ -45,6 +56,7 @@ public record Trace(List<Span> spans) {
   public String outline() {
     Map<String, List<Span>> children =
         spans.stream()
+            .filter(span -> !OF_SPRING.matcher(span.name()).matches())
             .sorted(Comparator.comparingLong(Span::start))
             .collect(Collectors.groupingBy(Span::parentId));
     List<String> lines = new ArrayList<>();

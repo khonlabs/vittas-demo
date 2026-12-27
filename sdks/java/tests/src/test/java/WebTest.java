@@ -17,15 +17,6 @@ import testkit.Trace;
 /** What a developer sees of the requests to an app with Spring MVC. */
 class WebTest {
 
-  /** Spring itself does these, and they are only sent when they took a while. */
-  private static final String[] OF_SPRING = {
-    "write response",
-    "id (path)",
-    "BasicErrorController.error",
-    "DefaultHandlerExceptionResolver",
-    "ResourceHttpRequestHandler"
-  };
-
   private static ConfigurableApplicationContext app;
   private static Client shop;
 
@@ -41,7 +32,7 @@ class WebTest {
   }
 
   private static String outlineOf(Answer answer) {
-    return answer.trace().without(OF_SPRING).outline();
+    return answer.trace().outline();
   }
 
   @Test
@@ -179,7 +170,7 @@ class WebTest {
   @Test
   void doesNotCallAnExceptionAFailureWhenTheAppAnswersItWell() {
     Trace trace = shop.get("/orders/409").trace();
-    assertThat(trace.without(OF_SPRING).outline())
+    assertThat(trace.outline())
         .isEqualTo(
             """
             request GET /orders/{id}

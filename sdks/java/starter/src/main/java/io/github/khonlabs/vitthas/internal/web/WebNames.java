@@ -26,15 +26,16 @@ record WebNames(UnaryOperator<String> property) {
 
   /**
    * @param fallback for a lambda, which has no name of its own
+   * @param usual the layer when the name does not say anything else
    */
-  StepOptions describe(Class<?> type, String fallback, String nativeName) {
+  StepOptions describe(Class<?> type, String fallback, Layer usual, String nativeName) {
     String name = Classes.isLambda(type) ? fallback : Classes.nameOf(type);
-    StepOptions options = StepOptions.of(name, layerOf(name), nativeName);
+    StepOptions options = StepOptions.of(name, layerOf(name, usual), nativeName);
     // Every app has these, and most of them do nothing for most requests
     return Classes.isFramework(type) ? options.lazy() : Classes.inPackage(options, type);
   }
 
-  private Layer layerOf(String name) {
+  private Layer layerOf(String name, Layer usual) {
     String declared = property.apply("vitthas.layers." + name);
     if (declared != null) {
       try {
@@ -47,6 +48,6 @@ record WebNames(UnaryOperator<String> property) {
     if (GUARD.matcher(name).find()) {
       return Layer.GUARD;
     }
-    return PIPE.matcher(name).find() ? Layer.PIPE : Layer.MIDDLEWARE;
+    return PIPE.matcher(name).find() ? Layer.PIPE : usual;
   }
 }

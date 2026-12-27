@@ -176,6 +176,13 @@ public final class Collector {
     return new Trace(found);
   }
 
+  /** The trace of a request that left work behind, once that work has ended too. */
+  public Trace traceWith(String id, String lastStep) {
+    await(
+        lastStep, () -> matching(spans, s -> s.traceId().equals(id) && s.name().equals(lastStep)));
+    return trace(id);
+  }
+
   /** The trace of the first request or job with this name. */
   public Trace traceOf(String name) {
     return trace(

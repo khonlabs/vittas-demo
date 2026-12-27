@@ -22,6 +22,7 @@
     <oldest.spring-boot.version>3.5.16</oldest.spring-boot.version>
     <!-- What the tests run with, such as `-Dspring-boot.version=4.2.1` -->
     <spring-boot.version>${oldest.spring-boot.version}</spring-boot.version>
+    <lint>all,-processing,-serial,-classfile,-try</lint>
   </properties>
 
   <build>
@@ -35,7 +36,7 @@
             <showWarnings>true</showWarnings>
             <compilerArgs>
               <!-- `try` warns about every scope that only has to be closed -->
-              <arg>-Xlint:all,-processing,-serial,-classfile,-try</arg>
+              <arg>-Xlint:${lint}</arg>
               <arg>-Werror</arg>
             </compilerArgs>
           </configuration>

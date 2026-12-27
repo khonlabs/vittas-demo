@@ -1,2 +1,7 @@
 io.github.khonlabs.vitthas.internal.spring.StartAutoConfiguration
 io.github.khonlabs.vitthas.internal.web.WebAutoConfiguration
+io.github.khonlabs.vitthas.internal.web.SecurityAutoConfiguration
+io.github.khonlabs.vitthas.internal.service.ServiceAutoConfiguration
+io.github.khonlabs.vitthas.internal.database.DatabaseAutoConfiguration
+io.github.khonlabs.vitthas.internal.outgoing.OutgoingAutoConfiguration
+io.github.khonlabs.vitthas.internal.service.ThreadAutoConfiguration

@@ -28,6 +28,10 @@ public record Client(String address) {
     public Trace trace() {
       return Collector.SHARED.trace(traceId);
     }
+
+    public Trace traceWith(String lastStep) {
+      return Collector.SHARED.traceWith(traceId, lastStep);
+    }
   }
 
   public Answer get(String path, String... headers) {

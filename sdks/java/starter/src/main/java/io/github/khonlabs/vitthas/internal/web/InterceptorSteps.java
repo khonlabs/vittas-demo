@@ -1,16 +1,19 @@
 package io.github.khonlabs.vitthas.internal.web;
 
+import io.github.khonlabs.vitthas.internal.core.Layer;
 import io.github.khonlabs.vitthas.internal.core.Step;
 import io.github.khonlabs.vitthas.internal.core.StepOptions;
 import io.github.khonlabs.vitthas.internal.spring.Fields;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
+import org.springframework.web.context.request.WebRequestInterceptor;
 import org.springframework.web.servlet.AsyncHandlerInterceptor;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.handler.AbstractHandlerMapping;
 import org.springframework.web.servlet.handler.MappedInterceptor;
+import org.springframework.web.servlet.handler.WebRequestHandlerInterceptorAdapter;
 
 /** Measures the interceptors of the app, and puts two of our own around them. */
 final class InterceptorSteps {
@@ -37,8 +40,18 @@ final class InterceptorSteps {
   private HandlerInterceptor trace(HandlerInterceptor interceptor) {
     HandlerInterceptor own =
         interceptor instanceof MappedInterceptor mapped ? mapped.getInterceptor() : interceptor;
-    StepOptions options = names.describe(own.getClass(), "interceptor", "HandlerInterceptor");
+    StepOptions options =
+        names.describe(typeOf(own), "interceptor", Layer.MIDDLEWARE, "HandlerInterceptor");
     return new Traced(own, interceptor, options);
+  }
+
+  /** Spring puts an adapter around interceptors of its older kind, such as those of JPA. */
+  private static Class<?> typeOf(HandlerInterceptor interceptor) {
+    WebRequestInterceptor adapted =
+        interceptor instanceof WebRequestHandlerInterceptorAdapter
+            ? Fields.read(interceptor, "requestInterceptor", WebRequestInterceptor.class)
+            : null;
+    return adapted == null ? interceptor.getClass() : adapted.getClass();
   }
 
   /**

@@ -1,5 +1,6 @@
 package io.github.khonlabs.vitthas.internal.web;
 
+import io.github.khonlabs.vitthas.internal.core.Layer;
 import io.github.khonlabs.vitthas.internal.core.Safely;
 import io.github.khonlabs.vitthas.internal.spring.Classes;
 import io.github.khonlabs.vitthas.internal.spring.Fields;
@@ -18,6 +19,7 @@ import java.util.stream.Stream;
 import org.springframework.boot.web.servlet.ServletContextInitializer;
 import org.springframework.core.Ordered;
 import org.springframework.util.ReflectionUtils;
+import org.springframework.web.filter.DelegatingFilterProxy;
 
 /**
  * Measures every filter, whoever added it.
@@ -107,8 +109,7 @@ final class FilterSteps implements ServletContextInitializer, Ordered {
       return;
     }
     // Spring Security measures its own filters, and this one only leads to them
-    boolean isDoor =
-        filter.getClass().getName().equals("org.springframework.web.filter.DelegatingFilterProxy");
+    boolean isDoor = filter instanceof DelegatingFilterProxy;
     boolean isTrivial =
         Classes.isFramework(filter.getClass())
             && TRIVIAL.matcher(filter.getClass().getSimpleName()).matches();
@@ -121,7 +122,8 @@ final class FilterSteps implements ServletContextInitializer, Ordered {
       ReflectionUtils.invokeMethod(
           setter,
           holder,
-          new TracedFilter(filter, names.describe(filter.getClass(), name, "servlet Filter")));
+          new TracedFilter(
+              filter, names.describe(filter.getClass(), name, Layer.MIDDLEWARE, "servlet Filter")));
     }
   }
 
