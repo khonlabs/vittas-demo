@@ -12,13 +12,13 @@ An exception behind a 4xx answer is no error. The app told the caller what is wr
 | --- | --- |
 | Type | `exception.type`, as the SDK sent it |
 | Message | Values that belong to one occurrence, such as IDs, emails, IP addresses and quoted text, are replaced by the kind of value |
-| Place | The app function at the top of the stack, without line numbers. If it is in a shared folder such as `lib` or `utils`, its caller counts too. `packages/core/src/stack` reads stacks of JavaScript, Go and Java, and knows which lines belong to libraries |
+| Place | The app function at the top of the stack, without line numbers. If it is in a shared folder such as `lib` or `utils`, its caller counts too. `packages/core/src/stack` reads stacks of JavaScript, Go, Python and Java, and knows which lines belong to libraries |
 | Route | Only used when no named function can be found |
 
 Two exceptions:
 
-- When no connection can be had, only the type and message count, because one outage or one full pool breaks every place that needs it. `NO_CONNECTION` has how Node.js, Bun, Go, Java and the common drivers say it, such as `connect ECONNREFUSED ...`, `timeout exceeded when trying to connect` from `pg` and `sorry, too many clients already` from PostgreSQL
-- `SyntaxError` ignores the message when the place or route is known, because the message depends on the input
+- When no connection can be had, only the type and message count, because one outage or one full pool breaks every place that needs it. `NO_CONNECTION` has how Node.js, Bun, Go, Python, Java and the common drivers say it, such as `connect ECONNREFUSED ...`, `timeout exceeded when trying to connect` from `pg` and `sorry, too many clients already` from PostgreSQL
+- `SyntaxError`, and `JSONDecodeError` in Python, ignore the message when the place or route is known, because the message depends on the input
 
 ## From errors to issues
 
@@ -82,8 +82,8 @@ The numbers count pairs of errors. Precision is the share of pairs we grouped th
 - Two databases of one service whose pools are both full become one group, because `pg` doesn't name the database
 - Minified code has lost its function names. We suggest running the app with `node --enable-source-maps`
 - Bun leaves functions that end with `return other()` out of the stack, so the place moves to the caller, or the route is used
-- Stacks of languages other than JavaScript, Go and Java are not read, so the type, message and route are used
-- The accuracy for Go and Java was not measured. The samples above are all from JavaScript, and tests only prove that the right place is found in stacks of both
+- Stacks of languages other than JavaScript, Go, Python and Java are not read, so the type, message and route are used
+- The accuracy for Go, Python and Java was not measured. The samples above are all from JavaScript, and tests only prove that the right place is found in their stacks
 - An error of Go has no stack of its own, so its place is the function that returned it. Two causes that pass through the same function differ only by their message
 
 Changing the method changes the IDs of existing errors, and the status a team has set stays with the old group. Change as little as you can, and always measure first.

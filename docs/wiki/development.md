@@ -1,6 +1,6 @@
 # Local development
 
-You need Bun 1.5 and Docker. Only the SDKs for Go and Java need more, see [below](#the-sdks-for-go-and-java).
+You need Bun 1.5 and Docker. Only the SDKs for Go, Python and Java need more, see [below](#the-sdks-for-other-languages).
 
 ```sh
 bun install
@@ -21,8 +21,8 @@ The databases of `bun run dev` are called `vitthas-dev`, apart from a system ins
 | Unit | `*.test.ts` next to the code | Logic without I/O, mostly `packages/core` |
 | Integration | `*.integration.test.ts` | Queries, migrations and the API. Each file gets its own databases from `createTestDatabases()`, so files can run at the same time |
 | Real app with the SDK | `packages/sdk*/tests` | `launchTracedApp()` runs an app as its own process on Bun or Node.js and returns the steps it sent |
-| Go and Java | `sdks/go`, `sdks/java/tests` | `bun run test:go` and `bun run test:java`. Real apps too, with a receiver inside the test that keeps what they send |
-| Whole system | `tests/e2e` | The first install, with the real Docker images and a real browser. It needs Go, Java 21 and Maven, because it installs those SDKs as well |
+| Go, Python and Java | `sdks/go`, `sdks/python/tests`, `sdks/java/tests` | `bun run test:go`, `bun run test:python` and `bun run test:java`. Real apps too, with a receiver inside the test that keeps what they send |
+| Whole system | `tests/e2e` | The first install, with the real Docker images and a real browser. It needs Go, uv, Java 21 and Maven, because it installs those SDKs as well |
 
 `bun run load-test` runs the real receiver with temporary databases, and proves that the numbers don't change with sampling and that memory has a ceiling. The latest results are in [Tail-based sampling](sampling.md). Run it again when you change `apps/ingest`.
 
@@ -30,17 +30,17 @@ The databases of `bun run dev` are called `vitthas-dev`, apart from a system ins
 
 The experiments of chapter 4 are in `evaluation`. They take 16 to 45 minutes each on an idle machine. [Evaluation](evaluation.md) says when to run which.
 
-## The SDKs for Go and Java
+## The SDKs for other languages
 
 Everything else works without these tools. Without a built jar the receiver has no SDK for Java, and the build says so.
 
-| | Go | Java |
-| --- | --- | --- |
-| You need | Go 1.26 or later and [golangci-lint](https://golangci-lint.run) 2 | Java 21 or later and Maven 3.9. The SDK itself runs on Java 17, but its formatter does not |
-| Servers for the tests | `bun run infra` for PostgreSQL and Redis | Redis from `bun run infra`, and RabbitMQ with `docker run -d -p 5672:5672 rabbitmq:4-alpine`. Without them those tests are skipped, except in CI |
-| All checks | `bun run test:go`, which also runs `go vet` and the linter | `bun run test:java` |
-| Format | `gofmt` | `mvn -f sdks/java spotless:apply` |
-| With another version of a framework | `go get -modfile=/tmp/newer.mod -u ./... && go test -modfile=/tmp/newer.mod ./...` in the folder of the module, after `cp go.mod /tmp/newer.mod` and the same for `go.sum` | `bun run test:java -Dspring-boot.version=4.2.1 -Drabbitmq=rabbitmq`, where the second is the name of the starter since 4.2. `-Dserver=jetty` changes the server |
+| | Go | Python | Java |
+| --- | --- | --- | --- |
+| You need | Go 1.26 or later and [golangci-lint](https://golangci-lint.run) 2 | [uv](https://docs.astral.sh/uv/), which also gets Python | Java 21 or later and Maven 3.9. The SDK itself runs on Java 17, but its formatter does not |
+| Servers for the tests | `bun run infra` for PostgreSQL and Redis | The same | Redis from `bun run infra`, and RabbitMQ with `docker run -d -p 5672:5672 rabbitmq:4-alpine`. Without them those tests are skipped, except in CI |
+| All checks | `bun run test:go`, which also runs `go vet` and the linter | `bun run test:python`, which also runs ruff and mypy | `bun run test:java` |
+| Format | `gofmt` | `uv run ruff format` in `sdks/python` | `mvn -f sdks/java spotless:apply` |
+| With another version of a framework | `go get -modfile=/tmp/newer.mod -u ./... && go test -modfile=/tmp/newer.mod ./...` in the folder of the module, after `cp go.mod /tmp/newer.mod` and the same for `go.sum` | `bun run test:python --oldest`, which takes the lowest versions in `pyproject.toml`. For newer ones, `uv lock --upgrade` in `sdks/python` | `bun run test:java -Dspring-boot.version=4.2.1 -Drabbitmq=rabbitmq`, where the second is the name of the starter since 4.2. `-Dserver=jetty` changes the server |
 
 To install the SDK for Java from your own receiver, build it before the receiver:
 

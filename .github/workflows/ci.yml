@@ -65,9 +65,8 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
-      - uses: astral-sh/setup-uv@v7
-        with:
-          cache-dependency-glob: sdks/python/uv.lock
+      # It has no tag for a whole major version
+      - uses: astral-sh/setup-uv@v10.3.2
       - run: bun run infra
       - run: bun run test:python ${{ matrix.option }}
 
@@ -125,7 +124,7 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
-      - uses: astral-sh/setup-uv@v7
+      - uses: astral-sh/setup-uv@v10.3.2
       - run: bun install --cwd tests/e2e --frozen-lockfile
       - run: bun run --cwd tests/e2e playwright install --with-deps --only-shell chromium
       - run: bun run test:e2e

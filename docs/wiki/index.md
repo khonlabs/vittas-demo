@@ -27,6 +27,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [AI assistants](assistants.md): the MCP server, how Claude, ChatGPT and others connect, and how to add a tool
 - [Framework adapters](adapters.md): shared attributes, the SDK for JavaScript with its adapters, and how to add a framework
 - [The SDK for Go](sdk-go.md): Gin, chi, Echo and Fiber, and how it gets around what Go does not allow
+- [The SDK for Python](sdk-python.md): FastAPI and Django, and how it gets into an app without slowing it down
 - [The SDK for Java](sdk-java.md): Spring Boot, and why WebFlux is left out
 - [What each SDK can do](sdk-capabilities.md): every SDK next to the one for NestJS, with the reasons for what is missing
 
@@ -75,6 +76,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0035 Fewer pages, and links that anyone can open](decisions/0035-fewer-pages-and-public-links.md)
 - [0036 The receiver is the registry for Go and Java too](decisions/0036-receiver-is-the-registry-for-go-and-java.md)
 - [0038 Link metrics to requests with exemplars and the name of the process](decisions/0038-link-metrics-with-exemplars.md)
+- [0042 Python installs a file from the receiver, and not a name from an index](decisions/0042-python-installs-a-file.md)
 
 ## History and sources
 

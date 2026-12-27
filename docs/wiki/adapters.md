@@ -18,18 +18,19 @@ Three more are optional. `fw.module` is the module or plugin a step comes from, 
 
 The SDK also sends logs and metrics, the same way for every framework. See [Logs and metrics](logs-and-metrics.md).
 
-There are three SDKs, one for each language, with the same attributes, limits and rules. This page has what they share and the one for JavaScript and TypeScript. [The SDK for Go](sdk-go.md) and [the SDK for Java](sdk-java.md) say how those two work inside. [What each SDK can do](sdk-capabilities.md) compares them, with the reasons for what is missing.
+There is one SDK for each language, with the same attributes, limits and rules. This page has what they share and the one for JavaScript and TypeScript. [Go](sdk-go.md), [Python](sdk-python.md) and [Java](sdk-java.md) have pages that say how those work inside. [What each SDK can do](sdk-capabilities.md) compares them, with the reasons for what is missing.
 
 The names each framework uses are in `NATIVE` in `packages/semantics/src/frameworks.ts`, shown on the Connect page.
 
 ## Two levels of connecting
 
-1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [the other eight](../sources/2026-12-26-more-frameworks.md)
+1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md)
 
    | Language | Frameworks |
    | --- | --- |
    | JavaScript and TypeScript | Elysia 1, NestJS 11 and 12, Hono 4 and 5, Express 4.17 and 5, Fastify 5, Koa 2.13 and 3 |
    | Go 1.26 | Gin 1.11, chi 5.2, Echo 5.2, Fiber 3.6, and everything later with the same major version |
+   | Python 3.11 | FastAPI 0.115, Django 5.2, and everything later. Django REST Framework 3.16, Django Ninja 1.4 and Channels 4.2 with Django |
    | Java 17 | Spring Boot 3.5 and 4 with Spring MVC |
 2. **Without an adapter.** An app with standard OpenTelemetry gets the layers its instrumentation reports. `packages/core/src/infer-layer.ts` reads `express.type`, `fastify.type`, `nestjs.type`, `koa.type` and others
 
@@ -52,9 +53,14 @@ vitthasgin.Use(r)            // before the first route
 r := vitthaschi.NewRouter()  // in place of the function of the framework, as with Echo and Fiber
 ```
 
+```python
+app = vitthas(FastAPI())                 # from vitthas.fastapi
+INSTALLED_APPS = ["vitthas.django", ...]  # in the settings of Django
+```
+
 Spring Boot needs nothing in the code, because the starter sets itself up.
 
-Nothing has to be passed in. The adapter reads the standard OpenTelemetry variables from `.env`, the same ones the Connect page gives to copy. The values that can be overridden are in `packages/sdk/src/options.ts`. Bun reads `.env` itself, Node.js with `--env-file`, and the SDKs for Go and Java read the variables of OpenTelemetry from it.
+Nothing has to be passed in. The adapter reads the standard OpenTelemetry variables from `.env`, the same ones the Connect page gives to copy. The values that can be overridden are in `packages/sdk/src/options.ts`. Bun reads `.env` itself, Node.js with `--env-file`, and the SDKs for the other languages read the variables of OpenTelemetry from it.
 
 ### The version of the app
 
@@ -68,7 +74,13 @@ The SDK takes the first of these that it finds, so a deploy shows up without any
 
 The third and fourth need a container or `NODE_ENV=production`, or every change on a developer's machine would look like a deploy.
 
-Go and Java follow the same order. The commit is the one that `go build` wrote into the executable, or that is in `git.properties`. The ID is made from the executable, or from the classes and libraries. The last one is `spring.application.version` in Java, and Go has nothing like it. `APP_ENV=production` and the profile `production` take the place of `NODE_ENV`.
+The other languages follow the same order.
+
+| | The commit is also in | The ID is made from | The last one is | In place of `NODE_ENV` |
+| --- | --- | --- | --- | --- |
+| Go | The executable, where `go build` wrote it | The executable | Nothing | `APP_ENV=production` |
+| Python | | The `.py` files and the lockfile | The version in `pyproject.toml` | `APP_ENV=production` |
+| Java | `git.properties` | The classes and libraries | `spring.application.version` | The profile `production` |
 
 What the ID of a JavaScript app is made from:
 
@@ -181,7 +193,7 @@ A router of Express is a list of layers, and each layer has one function. The ad
 
 ### Databases
 
-These databases show up without any setup, and so do ORMs built on them, such as Drizzle and TypeORM. Go and Java have [their](sdk-go.md#databases) [own](sdk-java.md#databases).
+These databases show up without any setup, and so do ORMs built on them, such as Drizzle and TypeORM. [Go](sdk-go.md#databases), [Python](sdk-python.md#databases) and [Java](sdk-java.md#databases) have their own.
 
 | How | Library and lowest version |
 | --- | --- |
@@ -203,18 +215,18 @@ Rules that are on purpose and not obvious from the code:
 ## Requirements
 
 - In JavaScript, Bun comes first, and it must also run on supported Node.js versions (22.15 and later, as OpenTelemetry requires). Parts that use Bun's API have to skip themselves without Bun
-- The only dependencies are OpenTelemetry and `packages/semantics`, because it is installed in users' apps. `scripts/pack-sdk/javascript.ts` fails if any other gets in. The SDKs for Go and Java only need OpenTelemetry and the framework or driver that the app has anyway
+- The only dependencies are OpenTelemetry and `packages/semantics`, because it is installed in users' apps. `scripts/pack-sdk/javascript.ts` fails if any other gets in. The others only need OpenTelemetry and the framework or driver that the app has anyway. The one for Python also names `requests`, which OpenTelemetry brings along and it uses itself
 - If the SDK fails or the destination doesn't answer, the app must not slow down or break. Code that runs inside the app's calls goes through `safely()` in `packages/sdk`, so a mistake in it costs one measurement and nothing else
 - An app answers the same with and without the SDK, byte for byte, and its errors reach it as they were thrown. An error keeps its list of callers, which `chain()` in `packages/sdk` takes care of, because `.then` cuts it on Bun
 - Bodies, headers, query strings and values in SQL are never collected. `packages/sdk/src/processor.ts` only sends attributes on its list. Logs are the words of the app itself, so they are sent, without [the secrets in them](logs-and-metrics.md#secrets)
 - Every trace is sent. The SDK doesn't sample, because the receiver decides. See [ADR 0004](decisions/0004-count-every-request.md)
 - Tests with the real frameworks check the layers and order of spans on both Bun and Node.js
-- An adapter works with the oldest version that its `peerDependencies` allow. Only import what that version exports, or the app does not start. In Go, `go.mod` has the oldest version, and in Java the tests run with the oldest and the newest
+- An adapter works with the oldest version that its `peerDependencies` allow. Only import what that version exports, or the app does not start. In Go, `go.mod` has the oldest version, and in Python and Java the tests run with the oldest and the newest
 - What one SDK can do, the others can too, unless the language or the framework makes it impossible. Then its README says so, and [What each SDK can do](sdk-capabilities.md) has the reason
 
 ## Changing the SDK
 
-The SDK has its own version, `SDK_VERSION` in `packages/semantics/src/sdk.ts`, for all adapters and languages together. Go has it in `sdks/go/internal/core/runtime.go` and the `go.mod` files, and Java in its three `pom.xml`. Packing fails when they differ. A published version never changes, because apps lock the file by its checksum.
+The SDK has its own version, `SDK_VERSION` in `packages/semantics/src/sdk.ts`, for all adapters and languages together. Go has it in `sdks/go/internal/core/runtime.go` and the `go.mod` files, Python in `pyproject.toml` and `_version.py`, and Java in its three `pom.xml`. Packing fails when they differ. A published version never changes, because apps lock the file by its checksum.
 
 - The first change after a release raises `SDK_VERSION`. Later changes keep that number until it is published. Forgetting it fails the build of `ingest` with a message that says so. A new version of tsdown or OpenTelemetry counts as a change too, when it ends up in the package
 - `bun run sdk:keep` adds the current version to `packages/sdk/published`, right before a release. See [Release a version](development.md#release-a-version)
@@ -225,9 +237,9 @@ The reasons are in [ADR 0020](decisions/0020-keep-every-sdk-file.md).
 
 ## Adding an adapter
 
-1. Create `packages/sdk-<framework>` that calls `start()` and creates steps with `startStep()` from `packages/sdk`. In Go it is a module in `sdks/go` that uses `internal/core`
-2. Write a real app in `tests/app.ts` and compare the `outline` you get from `launchTracedApp()` in `packages/testing`. In Go, `internal/testkit` does the same inside a test
+1. Create `packages/sdk-<framework>` that calls `start()` and creates steps with `startStep()` from `packages/sdk`. In Go it is a module in `sdks/go` that uses `internal/core`, and in Python a folder next to `_core`
+2. Write a real app in `tests/app.ts` and compare the `outline` you get from `launchTracedApp()` in `packages/testing`. In Go, `internal/testkit` does the same inside a test, and in Python `tests/collector.py`
 3. Compare the answers of that app with and without the SDK, also for errors, streams, `HEAD` and unknown routes
-4. Add its ID to `NPM_ADAPTERS` or `GO_ADAPTERS` in `packages/semantics/src/sdk.ts`. TypeScript then points to where the Connect page needs example code, in `apps/web/src/features/connect/guides`
+4. Add its ID to `NPM_ADAPTERS`, `GO_ADAPTERS` or `PYTHON_ADAPTERS` in `packages/semantics/src/sdk.ts`. TypeScript then points to where the Connect page needs example code, in `apps/web/src/features/connect/guides`
 
-How the SDK reaches users is in [ADR 0014](decisions/0014-serve-sdk-from-ingest.md) for npm and [ADR 0036](decisions/0036-receiver-is-the-registry-for-go-and-java.md) for Go and Java.
+How the SDK reaches users is in [ADR 0014](decisions/0014-serve-sdk-from-ingest.md) for npm, [ADR 0036](decisions/0036-receiver-is-the-registry-for-go-and-java.md) for Go and Java, and [ADR 0042](decisions/0042-python-installs-a-file.md) for Python.

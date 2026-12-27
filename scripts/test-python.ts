@@ -32,9 +32,8 @@ const failed: string[] = []
 async function test(file: string) {
   const { exitCode, stdout, stderr } = await $`${python} -m pytest --quiet -rs ${file}`.nothrow().quiet()
   if (exitCode !== 0) failed.push(file)
-  console.log(
-    `\n${file}\n${exitCode === 0 ? stdout.toString().trim().split('\n').at(-1) : `${stdout}${stderr}`}`,
-  )
+  const said = stdout.toString().trim()
+  console.log(`\n${file}\n${exitCode === 0 ? said.split('\n').at(-1) : `${said}\n${stderr.toString()}`}`)
 }
 
 // The steps that a test sees depend on how long they took, so the machine has to keep some room
