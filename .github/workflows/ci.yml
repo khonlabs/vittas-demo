@@ -34,6 +34,58 @@ jobs:
       - run: bun run infra
       - run: bun run test:integration
 
+  go:
+    name: Go SDK
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache-dependency-path: sdks/go/**/go.sum
+      - uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.14
+          install-only: true
+      - run: bun run infra
+      - run: bun run test:go
+
+  java:
+    name: Java SDK (Spring Boot ${{ matrix.spring }}, Java ${{ matrix.java }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The oldest and the newest that it supports
+          - { spring: 3.5.16, java: 17, rabbitmq: amqp }
+          - { spring: 4.2.1, java: 25, rabbitmq: rabbitmq }
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        ports: ["5672:5672"]
+        options: --health-cmd "rabbitmq-diagnostics -q ping" --health-interval 5s --health-timeout 10s --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: ${{ matrix.java }}
+          cache: maven
+      - name: The code is formatted
+        # The formatter does not run on Java 17
+        if: matrix.java > 17
+        run: mvn --batch-mode --no-transfer-progress --file sdks/java spotless:check
+      - run: >
+          mvn --batch-mode --no-transfer-progress --file sdks/java verify
+          -Dspring-boot.version=${{ matrix.spring }} -Drabbitmq=${{ matrix.rabbitmq }}
+
   install:
     name: Clean install (${{ matrix.platform }})
     strategy:
@@ -47,6 +99,15 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
+      # It also installs the SDK in an app with Gin and in one with Spring Boot
+      - uses: actions/setup-go@v7
+        with:
+          go-version: stable
+          cache: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
       - run: bun install --cwd tests/e2e --frozen-lockfile
       - run: bun run --cwd tests/e2e playwright install --with-deps --only-shell chromium
       - run: bun run test:e2e
