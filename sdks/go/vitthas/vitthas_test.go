@@ -12,6 +12,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"runtime/pprof"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -148,7 +149,8 @@ func TestJobsThatWaitedTooLongGetTheirOwnTrace(t *testing.T) {
 		headers = vitthas.Headers(ctx)
 		return nil
 	})
-	job := vitthas.Job{Name: "late", Headers: headers, SentAt: time.Now().Add(-2 * time.Minute)}
+	headers["vitthas-sent-at"] = strconv.FormatInt(time.Now().Add(-2*time.Minute).UnixMilli(), 10)
+	job := vitthas.Job{Name: "late", Headers: headers}
 	_ = vitthas.RunJob(context.Background(), job, func(ctx context.Context) error {
 		own := vitthas.Headers(ctx)["traceparent"]
 		testkit.Equal(t, strings.Contains(headers["traceparent"], trace[0].TraceID), true)

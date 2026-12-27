@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"strconv"
 	"time"
 
 	"go.opentelemetry.io/otel/propagation"
@@ -83,15 +84,18 @@ type BackgroundJob struct {
 	Name string
 	// Headers carry the trace of the request that asked for this job, as `Headers` gave them. Without them, the job gets its own trace.
 	Headers map[string]string
-	// SentAt is when the job was put into its queue.
-	SentAt time.Time
 }
 
-// A trace with a longer gap in the middle says little about either end, so the job gets a trace of its own
-const maxWait = time.Minute
+const (
+	// When a message was sent, in milliseconds since 1970
+	sentAtHeader = "vitthas-sent-at"
+	// A trace with a longer gap in the middle says little about either end, so the job gets a trace of its own
+	maxWait = time.Minute
+)
 
 func (j BackgroundJob) parent() context.Context {
-	if len(j.Headers) == 0 || !j.SentAt.IsZero() && time.Since(j.SentAt) > maxWait {
+	sentAt, err := strconv.ParseInt(j.Headers[sentAtHeader], 10, 64)
+	if err == nil && time.Since(time.UnixMilli(sentAt)) > maxWait {
 		return context.Background()
 	}
 	return propagation.TraceContext{}.Extract(context.Background(), propagation.MapCarrier(j.Headers))
@@ -101,6 +105,9 @@ func (j BackgroundJob) parent() context.Context {
 func Headers(ctx context.Context) map[string]string {
 	headers := propagation.MapCarrier{}
 	SendContext(ctx, headers)
+	if len(headers) > 0 {
+		headers[sentAtHeader] = strconv.FormatInt(time.Now().UnixMilli(), 10)
+	}
 	return headers
 }
 
