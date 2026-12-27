@@ -12,8 +12,8 @@ import type { RequestChartProps } from './props'
 type Bucket = Traffic['buckets'][number] & { count: number }
 
 const DIRECTIONS: Part<Bucket>[] = [
-  { label: 'Sent', color: 'var(--line-4)', of: ({ transfer }) => transfer.sent },
-  { label: 'Received', color: 'var(--line-5)', of: ({ transfer }) => transfer.received },
+  { label: 'Sent', color: 'var(--transfer)', of: ({ transfer }) => transfer.sent },
+  { label: 'Received', color: 'var(--transfer-in)', of: ({ transfer }) => transfer.received },
 ]
 
 type TransferChartProps = Pick<RequestChartProps, 'height' | 'selected' | 'onSelect'> & { traffic: Traffic }

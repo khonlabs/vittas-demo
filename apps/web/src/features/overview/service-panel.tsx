@@ -194,7 +194,11 @@ function Process({ scope }: { scope: Scope }) {
               </Link>
               <p className="truncate text-xs text-muted-foreground max-sm:hidden">{metric.description}</p>
             </div>
-            <SparkLine values={metric.trend} label={`${metricTitle(metric.name)} over time`} />
+            <SparkLine
+              values={metric.trend}
+              color="var(--line-1)"
+              label={`${metricTitle(metric.name)} over time`}
+            />
             <span className="w-20 shrink-0 text-right tabular-nums">
               <span className="font-medium">
                 {metric.value === null ? 'No data' : metricFormat(metric)(metric.value)}

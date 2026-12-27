@@ -80,7 +80,7 @@ const trend = column.display({
   header: 'p95 trend',
   meta: { className: 'pl-6 max-lg:hidden' },
   cell: ({ row: { original } }) => (
-    <SparkLine values={original.trend} label={`p95 trend for ${original.path}`} />
+    <SparkLine values={original.trend} color="var(--time)" label={`p95 trend for ${original.path}`} />
   ),
 })
 

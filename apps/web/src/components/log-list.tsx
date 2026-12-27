@@ -10,7 +10,7 @@ const LEVELS: Record<LogLevel, { label: string; className: string }> = {
   trace: { label: 'Trace', className: 'text-muted-foreground' },
   debug: { label: 'Debug', className: 'text-muted-foreground' },
   info: { label: 'Info', className: 'text-muted-foreground' },
-  warn: { label: 'Warning', className: 'font-medium' },
+  warn: { label: 'Warning', className: 'font-medium text-warn-ink' },
   error: { label: 'Error', className: 'font-medium text-critical-ink' },
   fatal: { label: 'Fatal', className: 'font-medium text-critical-ink' },
 }
