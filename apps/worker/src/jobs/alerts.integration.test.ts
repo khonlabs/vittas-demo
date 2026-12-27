@@ -329,15 +329,13 @@ async function createMembers(...names: string[]) {
     .insert(schema.user)
     .values(names.map((name) => ({ name, email: `${name}@example.com` })))
     .returning()
-  await db.postgres
-    .insert(organizationMember)
-    .values(
-      people.map(({ id }) => ({
-        organizationId: project.organizationId,
-        userId: id,
-        role: 'member' as const,
-      })),
-    )
+  await db.postgres.insert(organizationMember).values(
+    people.map(({ id }) => ({
+      organizationId: project.organizationId,
+      userId: id,
+      role: 'member' as const,
+    })),
+  )
   return people.map(({ id }) => ({
     id,
     is: and(eq(organizationMember.organizationId, project.organizationId), eq(organizationMember.userId, id)),
@@ -415,4 +413,58 @@ test('a destination that is down does not hold up what the others get', async ()
     ['pending', 2],
     ['pending', 0],
   ])
+})
+
+/** An address of the project that was checked every minute, from minute 0. */
+async function checkedAddress(path: string, results: boolean[]) {
+  const [check] = await db.postgres
+    .insert(schema.uptimeCheck)
+    .values({ projectId: project.id, url: `https://shop.example.com${path}`, intervalMinutes: 1 })
+    .returning()
+  await db.postgres.insert(schema.uptimeResult).values(
+    results.map((up, minute) => ({
+      checkId: check!.id,
+      checkedAt: new Date(START + minute * MINUTE + 5_000),
+      up,
+      statusCode: up ? 200 : 503,
+    })),
+  )
+  return check!
+}
+const DOWN = { name: 'Site', metric: 'down', threshold: 1 } as const
+
+test('every address that is down alerts on its own, once when it goes down and once when it is up again', async () => {
+  await createRule(DOWN)
+  const up = (minutes: number) => Array.from({ length: minutes }, () => true)
+  await checkedAddress('/api', [...up(2), false, false, false, ...up(20)])
+  await checkedAddress('/shop', [...up(4), ...Array.from({ length: 21 }, () => false)])
+  await checkedAddress('/fine', up(25))
+
+  for (const minute of [1, 3, 5, 9, 11]) {
+    await evaluateAt(minute)
+    await deliverAt(minute)
+  }
+  expect(titles()).toEqual([
+    'Site: shop.example.com/api is down',
+    'Site: shop.example.com/shop is down',
+    'Site: shop.example.com/api is up again',
+  ])
+  expect(received[0]!.body.text).toContain('HTTP 503, since')
+  expect(received[0]!.body.address).toEqual({ url: 'https://shop.example.com/api', reason: 'HTTP 503' })
+  expect((await incidents()).map(({ endedAt }) => endedAt?.getTime() ?? null)).toEqual([
+    START + 5 * MINUTE,
+    null,
+  ])
+})
+
+test('an address that is deleted while it is down takes its incident and waiting messages along', async () => {
+  await createRule(DOWN)
+  const check = await checkedAddress('/api', [false])
+  await evaluateAt(0)
+  expect(await deliveries()).toHaveLength(1)
+  await db.postgres.delete(schema.uptimeCheck).where(eq(schema.uptimeCheck.id, check.id))
+  expect(await incidents()).toEqual([])
+  expect(await deliveries()).toEqual([])
+  await evaluateAt(1)
+  expect(await incidents()).toEqual([])
 })

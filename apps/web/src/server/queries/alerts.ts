@@ -1,4 +1,4 @@
-import { type AlertStores, measureAlert, startOfMinute } from '@vitthas/alerts'
+import { type AlertStores, measureAlert, measureDown, startOfMinute } from '@vitthas/alerts'
 import type { CountedProject } from '@vitthas/clickhouse'
 import type { AlertCondition, AlertInput, AlertPreview, AlertRule } from '@vitthas/contracts'
 import { incidentsOf } from '@vitthas/core'
@@ -50,6 +50,21 @@ async function chartOf(
   return { current: latest!.value, series }
 }
 
+/** The incidents of the last 24 hours, newest first. Every address that was down has its own, as in the worker. */
+async function pastIncidents(
+  stores: AlertStores,
+  project: CountedProject,
+  condition: AlertCondition,
+  to: number,
+) {
+  const range = { from: to - DAY, to, stepMinutes: 1 }
+  const watched =
+    condition.metric === 'down'
+      ? [...(await measureDown(stores.postgres, project.id, range)).values()]
+      : [await measureAlert(stores, project, condition, range)]
+  return watched.flatMap((points) => incidentsOf(points, condition)).sort((a, b) => b.start - a.start)
+}
+
 /** What this rule would have done over the last 24 hours, evaluated every minute with the worker's own logic. */
 export async function previewAlert(
   stores: AlertStores,
@@ -57,13 +72,11 @@ export async function previewAlert(
   condition: AlertCondition,
   now = Date.now(),
 ): Promise<AlertPreview> {
-  const to = startOfMinute(now)
-  const [chart, points] = await Promise.all([
+  const [chart, incidents] = await Promise.all([
     chartOf(stores, project, condition, now),
-    measureAlert(stores, project, condition, { from: to - DAY, to, stepMinutes: 1 }),
+    pastIncidents(stores, project, condition, startOfMinute(now)),
   ])
-  const incidents = incidentsOf(points, condition).reverse()
-  return { condition, ...chart, incidents, firing: incidents[0]?.end === null }
+  return { condition, ...chart, incidents, firing: incidents.some(({ end }) => end === null) }
 }
 
 /**
