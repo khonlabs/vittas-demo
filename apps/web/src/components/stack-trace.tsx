@@ -25,7 +25,7 @@ function foldLibraries(frames: StackFrame[]) {
 export const StackTrace = ({ frames, filesChanged = [] }: StackTraceProps) => {
   const thrownAt = frames.find(({ inApp }) => inApp)
   return (
-    <ol className="divide-y border-y font-mono text-xs leading-relaxed">
+    <ol className="divide-y font-mono text-xs leading-relaxed">
       {foldLibraries(frames).map((part, index) =>
         part.inApp ? (
           part.frames.map((frame, i) => (
@@ -33,7 +33,7 @@ export const StackTrace = ({ frames, filesChanged = [] }: StackTraceProps) => {
             <li
               key={`${index} ${i}`}
               className={cn(
-                'flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-3 py-2.5',
+                'flex flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-2.5',
                 frame === thrownAt && 'bg-muted shadow-[inset_2px_0_var(--critical)]',
               )}
             >
@@ -48,11 +48,11 @@ export const StackTrace = ({ frames, filesChanged = [] }: StackTraceProps) => {
         ) : (
           <li key={index}>
             <details className="group text-muted-foreground">
-              <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
+              <summary className="flex cursor-pointer list-none items-center gap-2 px-4 py-2 outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset">
                 <ChevronRightIcon className="transition-transform group-open:rotate-90" />
                 {count(part.frames.length, 'library frame')}
               </summary>
-              <ol className="space-y-2 pb-3 pl-8">
+              <ol className="space-y-2 pb-3 pl-10">
                 {part.frames.map((frame, i) => (
                   <li key={i}>
                     <Frame frame={frame} />

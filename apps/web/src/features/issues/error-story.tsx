@@ -52,7 +52,9 @@ export function ErrorStory({ detail, actions, explanation, requests }: ErrorStor
           title="Where it broke"
           note={`Thrown in ${group.thrownIn}${advanced ? `, in the ${group.layer} layer` : ''}`}
         >
-          <StackTrace frames={stack} filesChanged={deploy?.filesChanged} />
+          <div className="border-y">
+            <StackTrace frames={stack} filesChanged={deploy?.filesChanged} />
+          </div>
         </Section>
         {explanation}
         <LogsBefore {...detail} />

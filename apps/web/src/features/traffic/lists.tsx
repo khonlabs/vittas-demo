@@ -95,8 +95,8 @@ export function Lists({ className, total, search, onMeasure, onList, onChange }:
 
 const Counted = ({ n, children }: { n?: number; children: ReactNode }) => (
   <>
-    {children}
-    {n !== undefined && <span className="ml-2 text-xs text-muted-foreground tabular-nums">{int(n)}</span>}
+    {children}{' '}
+    {n !== undefined && <span className="ml-1 text-xs text-muted-foreground tabular-nums">{int(n)}</span>}
   </>
 )
 
