@@ -184,7 +184,7 @@ test('issues of another project cannot be opened or changed', async () => {
   expect((await shop().issues({ issue: id }).patch({ status: 'resolved' })).status).toBe(404)
 })
 
-test('a busy week compares only the latest deploys, but says how many there were and where they went', async () => {
+test('a busy week compares only the latest deploys, but says how many there were', async () => {
   const { project } = await createTestProject(db.postgres, 'Busy')
   await db.postgres.insert(schema.deployment).values(
     Array.from({ length: 30 }, (_, i) => ({
@@ -203,6 +203,4 @@ test('a busy week compares only the latest deploys, but says how many there were
   expect(data?.deploys.map(({ deploy }) => deploy.version)).toEqual(
     Array.from({ length: 20 }, (_, i) => `1.${29 - i}.0`),
   )
-  const { data: projects } = await api.get()
-  expect(projects?.find(({ slug }) => slug === 'busy')?.environments).toEqual(['production', 'staging'])
 })

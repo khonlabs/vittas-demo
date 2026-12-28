@@ -7,7 +7,8 @@ import {
   longList,
   rawAs,
 } from '@vittas/clickhouse'
-import type { ProjectActivity, RouteRef, Service } from '@vittas/contracts'
+import type { Project, ProjectActivity } from '@vittas/contracts'
+import { mainEnvironment } from '@vittas/core'
 
 /** Routes that nobody has called for longer than this are left out of the list. */
 const ROUTE_AGE_MS = 7 * 24 * 60 * 60_000
@@ -45,24 +46,32 @@ export function workersIn({ query }: ClickHouse, projects: CountedProject[]) {
 /** An environment that sent nothing for longer than this is left out. No page goes further back, except to a period someone typed in. */
 const ENVIRONMENT_AGE_MS = 30 * 24 * 60 * 60_000
 
+type Environments = Pick<Project, 'environments' | 'mainEnvironment'>
+
 /** The environments that sent a request lately, in the order in which they first did */
 export async function environmentsIn({ query }: ClickHouse, projectIds: string[]) {
   const found = await query
     .table('service_versions')
-    .select(['project_id', 'environment', epochMs('min(first_seen)', 'first_ms')])
+    .select(['project_id', 'environment', 'service', epochMs('min(first_seen)', 'first_ms')])
     .where(longList('project_id', 'in', projectIds))
-    .groupBy(['project_id', 'environment'])
+    .groupBy(['project_id', 'environment', 'service'])
     .havingRaw(`toUnixTimestamp64Milli(max(last_seen)) >= ${Date.now() - ENVIRONMENT_AGE_MS}`)
     .orderBy('first_ms')
     .orderBy('environment')
     .execute()
-  const environmentsOf = Map.groupBy(found, (row) => row.project_id)
+  const placesOf = Map.groupBy(found, (row) => row.project_id)
   return {
-    of: (projectId: string) => (environmentsOf.get(projectId) ?? []).map((row) => row.environment),
+    of(projectId: string): Environments {
+      const places = placesOf.get(projectId) ?? []
+      return {
+        environments: [...new Set(places.map(({ environment }) => environment))],
+        mainEnvironment: mainEnvironment(places),
+      }
+    },
   }
 }
 
-type Catalog = { services: Service[]; routes: RouteRef[]; environments: string[] }
+type Catalog = Pick<Project, 'services' | 'routes'> & Environments
 
 /** Services, routes and environments come from incoming traces, so users never register them. */
 export async function listCatalog(clickhouse: ClickHouse, projects: CountedProject[]) {
@@ -108,7 +117,7 @@ export async function listCatalog(clickhouse: ClickHouse, projects: CountedProje
         path: row.route,
         service: row.service,
       })),
-      environments: environments.of(projectId),
+      ...environments.of(projectId),
     }),
   }
 }

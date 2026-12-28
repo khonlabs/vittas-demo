@@ -130,7 +130,7 @@ test('someone who closes the page during an export leaves nothing in the log', a
 
 test('a file from an older version is brought up to date by the migrations that came after it', async () => {
   const older = await mkdtemp(join(tmpdir(), 'vittas-older-'))
-  const without = ['20261226234537_share_link', '0007_request_sizes.sql']
+  const without = ['20261226170243_assistant_organizations', '0007_request_sizes.sql']
   for (const store of ['postgres', 'clickhouse'])
     await cp(join(PACKAGES, store, 'migrations'), join(older, store), {
       recursive: true,
@@ -142,7 +142,7 @@ test('a file from an older version is brought up to date by the migrations that 
   const { file } = await download(old.as(old.cookie))
   await using fresh = await createInstallation()
   expect(await upload(fresh.as(), file)).toMatchObject({ state: 'done' })
-  expect(await fresh.db.postgres.$count(schema.shareLink)).toBe(0)
+  expect(await fresh.db.postgres.$count(schema.assistantOrganization)).toBe(0)
   expect((await telemetryRows(fresh, 'requests'))[0]).toMatchObject({ request_bytes: null })
 })
 

@@ -14,11 +14,11 @@ import { unusedTemplates } from './templates'
 
 export function AlertsPage() {
   const { project } = useScope()
-  const { environments } = useProject()
+  const { mainEnvironment } = useProject()
   const canEdit = useCanEdit()
   const { data } = useSuspenseQuery(queries.alerts(project))
   const firing = data.filter((r) => r.firing).length
-  const templates = canEdit ? unusedTemplates(data, environments) : []
+  const templates = canEdit ? unusedTemplates(data, mainEnvironment) : []
   return (
     <>
       <PageHeader

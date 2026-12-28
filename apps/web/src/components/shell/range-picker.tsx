@@ -1,5 +1,6 @@
 import { type QuickRange, QuickRangeSchema, type Range } from '@vittas/contracts'
 import { isLive, windowOf } from '@vittas/core/time-range'
+import { cn } from 'cn'
 import { useState } from 'react'
 import { z } from 'zod'
 import { useAppForm, validateOnSubmit } from '~/components/form'
@@ -10,8 +11,11 @@ import { DAY, MIN } from '~/lib/duration'
 import { day, QUICK_RANGES, rangeLabel } from '~/lib/format'
 import { useScope, useSetScope } from '~/lib/scope'
 
+/** Short when it shares the header with one more select. In the middle sizes it has the room of a whole row. */
+type RangePickerProps = { isShort: boolean }
+
 /** The time the page shows. */
-export function RangePicker() {
+export function RangePicker({ isShort }: RangePickerProps) {
   const { range } = useScope()
   const setScope = useSetScope()
   const [open, setOpen] = useState(false)
@@ -25,8 +29,10 @@ export function RangePicker() {
         render={<Button variant="outline" className="max-w-64 px-2.5 font-normal tabular-nums" />}
         aria-label={`Time range: ${rangeLabel(range)}`}
       >
-        <span className="truncate max-sm:hidden lg:max-xl:hidden">{rangeLabel(range)}</span>
-        <span className="sm:max-lg:hidden xl:hidden">
+        <span className={cn('truncate max-sm:hidden lg:max-xl:hidden', isShort && 'xl:hidden')}>
+          {rangeLabel(range)}
+        </span>
+        <span className={cn('sm:max-lg:hidden', !isShort && 'xl:hidden')}>
           {isLive(range) ? range : day(windowOf(range).from)}
         </span>
         <ChevronDownIcon className="text-muted-foreground" />

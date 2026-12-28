@@ -4,7 +4,7 @@ Every page answers one question first and shows what the answer is made of below
 
 ## Structure
 
-- `apps/web/src/routes/_app`: every page that needs a sign-in. The project, time range and service are always in the URL, read with `useScope()`. The project tells which organization it is, read with `useOrganization()`. `organization` is only in the URL while an organization has no project. Someone without any organization only gets `/projects`, `/account` and `/server`, and parts that are also on those pages use `useOrganizationIfAny()`
+- `apps/web/src/routes/_app`: every page that needs a sign-in. The project, environment, time range and service are always in the URL, read with `useScope()`. The project tells which organization it is, read with `useOrganization()`. `organization` is only in the URL while an organization has no project. Someone without any organization only gets `/projects`, `/account` and `/server`, and parts that are also on those pages use `useOrganizationIfAny()`
 - `apps/web/src/routes/_focus`: pages that do one thing at a time without a menu: signing up, importing an export, signing in, asking for a new password, accepting an invitation, creating an organization or a project. A short one is a `FocusPage`, which sits in the middle of the height, and on a phone at the top. A long one, such as the steps to connect an app or to import an export, starts at the top, so it stays still while its content changes
 - `apps/web/src/routes/share.$token.tsx`: the only page that opens without signing in and shows data. See [Sharing](#sharing)
 - `apps/web/src/features/<topic>`: the pages and parts of one topic. Shared parts are in `components`
@@ -132,6 +132,18 @@ Everyone picks how much they want to see with the switch in the top row, or in t
 - Most differences are in shared parts that need nothing from the page: `LayerBar`, `LayerTag` and `LayerLegend` use the parts of `slicesFor`, `useSpeedName` names a percentile, and `TraceTable` and `RouteTable` pick their columns
 - An address works in both views. When someone in Normal opens a page that only Advanced has in its menu, the menu shows it for as long as it is open
 - Something that Normal leaves out must never be the reason that a request failed or was slow. When it leaves out a number of things, it says how many
+
+## Environments
+
+People look at one environment at a time, because the numbers of two of them together describe neither. The reasons are in [ADR 0048](decisions/0048-environments-never-mix.md).
+
+- The select in the header is next to the one for the service. It counts for every page with `scope.environment` in its `staticData`, for the number next to Issues and for the search. It is only there when a project has several environments
+- Pages open with the environment that users are on. `mainEnvironment` in `packages/core/src/environment.ts` picks it by its name: `production`, `prod` or `live`, then the one without a name, then the one that sent data first. When that would leave out a service that doesn't say where it runs, they open with all of them
+- `environment` in the URL is a name or `all`. `environmentFor` in `routes/_app.tsx` puts it there, also when a link has one that the project doesn't know
+- A project has the environments that sent a request in the last 30 days. One that only has deploys is not among them, or people could land on empty pages
+- The page of an issue, an error, a request or a deploy is about one environment, whatever the select says. It names it, and its links to other pages carry it along
+- `OnEnvironment` puts " on staging" behind the name of a service or a deploy, and `RowOnEnvironment` does so in a list. Both say nothing when it would be the same everywhere
+- To compare environments, use Compare by on Requests or Split by on a metric. Compare by turns the select to all of them
 
 ## Time range
 
@@ -319,7 +331,7 @@ The whole system is in English. There is no language switch.
 - Buttons name what happens: "Delete project", never "OK"
 - An error says what happened and what to do next. It is written once, in `apps/web/src/server/errors.ts`, and the page shows it as is
 - No long dashes or arrows in place of words
-- A deploy is called by its service and version. Put `DeployedTo` behind it, which adds the environment once the project is deployed to several
+- A deploy is called by its service and version. Put `OnEnvironment` behind it, which adds the [environment](#environments) when the project has several
 - Numbers, counts and times go through `lib/format.ts`. Use `count(n, 'request')` for plurals. Times are in the time zone of the person looking. The browser keeps it in a cookie, so the server renders the same text. When that cookie is missing or names another zone, the page loads once more before anything shows (`lib/time-zone.ts`). Alert messages reach many people, so they use the zone of the server and name it
 
 The words for things are in the [glossary](overview.md#glossary). Use these for everything else, so the same thing always has the same name:

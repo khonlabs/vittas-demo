@@ -3,7 +3,7 @@ import { AlertInputSchema } from '@vittas/contracts'
 import { ALERT_TEMPLATES, unusedTemplates } from './templates'
 
 const namesFor = (...rules: Parameters<typeof unusedTemplates>[0]) =>
-  unusedTemplates(rules, ['staging', 'production']).map(({ rule }) => rule.name)
+  unusedTemplates(rules, 'production').map(({ rule }) => rule.name)
 
 test.each(ALERT_TEMPLATES)('$rule.name only needs a destination to become a rule', ({ rule }) => {
   const input = {

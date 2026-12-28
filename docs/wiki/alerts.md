@@ -24,6 +24,8 @@ A rule for all projects watches each one on its own, with its own incident and i
 
 - A window is 15, 30 or 60 minutes and moves a minute at a time. Values come from `request_stats_1m`, which counts every request, so they don't change with the [sampling policy](sampling.md)
 - A rule for all routes leaves out [health checks](decisions/0021-hide-health-checks-when-reading.md), which would keep the failure rate low while users see errors. A rule for the route of a health check works like any other
+- A rule watches one environment, or all of them together. A new rule starts with the one that [users are on](ui.md#environments), so tests on staging wake up nobody. For all of them together, many requests on staging can hide a problem in production, so that is only the start when a project would otherwise be left out. A project without the environment of the rule is not watched, and the form and the list of rules say so
+- `down` has no environment, because it is about an address
 - An incident ends when the value stays below the limit for 5 minutes, so a value hovering around the limit gives a single message
 - Too little data doesn't mean all is well, so it neither opens nor closes an incident. After 3 hours without data the incident closes quietly, without saying that things are back to normal
 - `newError` can't go back to normal. When it ends, another message is only sent if other new errors appeared after the first one
@@ -60,7 +62,7 @@ No rule is on by default, because only people know where a message should go. In
 | Many new errors at once | 5 new errors or more | Teams that find a message for each new error too much |
 
 - The failure rate and response time are two of the four golden signals. The [guide of New Relic](https://docs.newrelic.com/docs/more-integrations/terraform/terraform-intro) alerts on both, and also at 5% failures. A message for each new error is an example in the [docs of Sentry](https://docs.sentry.io/product/new-monitors-and-alerts/alerts/best-practices)
-- The page lists the templates whose value no rule watches on all routes. A rule that is turned off counts as watching, because someone chose that. **Start from** in the form always has every template
+- The page lists the templates whose value no rule watches on all routes, at least in the environment that users are on. A rule that is turned off counts as watching, because someone chose that. **Start from** in the form always has every template
 - A rule doesn't remember its template, so changing a template changes no rule
 - Low traffic is another golden signal, but has no template. An app that is down sends nothing, and [too little data](#rules) never opens an incident, so `down` is the value that notices it
 
@@ -92,7 +94,7 @@ Tests that start and stop a real worker cover the last three rows, in `apps/work
 
 ## Message format
 
-Every message has the rule's name, the project, the value above the limit, when it started, a deploy shortly before it with its environment, and a link to the page to open first. A chat gets that as a few lines of text, and an [email](#the-email) shows much more. An email to everyone also says why the person got it and where to turn it off.
+Every message has the rule's name, the project, the environment, the value above the limit, when it started, a deploy shortly before it with its environment, and a link to the page to open first. A chat gets that as a few lines of text, and an [email](#the-email) shows much more. An email to everyone also says why the person got it and where to turn it off.
 
 | Destination | What is sent |
 | --- | --- |

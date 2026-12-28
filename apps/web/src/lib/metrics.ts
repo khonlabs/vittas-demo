@@ -106,6 +106,7 @@ export const VALUE_LABELS: Record<MetricKind, string> = {
 const DIMENSIONS: Record<string, string> = {
   none: 'Nothing',
   service: 'Service',
+  environment: 'Environment',
   instance: 'Process',
   [`attributes.${RUNTIME_ATTRIBUTES.collection}`]: 'Kind',
   [`attributes.${RUNTIME_ATTRIBUTES.jvmCollection}`]: 'Kind',

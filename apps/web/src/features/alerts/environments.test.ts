@@ -1,10 +1,11 @@
 import { expect, test } from 'bun:test'
 import { projectsWithout, usualEnvironment } from './environments'
 
-const SHOP = { name: 'Shop', environments: ['staging', 'production'] }
-const BLOG = { name: 'Blog', environments: ['production'] }
-const LAB = { name: 'Lab', environments: ['default'] }
-const NEW = { name: 'New', environments: [] }
+const SHOP = { name: 'Shop', environments: ['staging', 'production'], mainEnvironment: 'production' }
+const BLOG = { name: 'Blog', environments: ['production'], mainEnvironment: 'production' }
+const LAB = { name: 'Lab', environments: ['default'], mainEnvironment: 'default' }
+const MIXED = { name: 'Mixed', environments: ['production', 'default'], mainEnvironment: null }
+const NEW = { name: 'New', environments: [], mainEnvironment: null }
 
 test('a new rule watches the environment that users are on', () => {
   expect(usualEnvironment([SHOP])).toBe('production')
@@ -16,8 +17,10 @@ test('a new rule watches everything where there is one environment', () => {
   expect(usualEnvironment([NEW])).toBeNull()
 })
 
-test('a new rule for all projects leaves out none of them', () => {
+test('a new rule leaves out no project, and no service that does not say where it runs', () => {
   expect(usualEnvironment([SHOP, LAB])).toBeNull()
+  expect(usualEnvironment([MIXED])).toBeNull()
+  expect(usualEnvironment([SHOP, MIXED])).toBeNull()
 })
 
 test('a project that sent nothing yet is not reported as left out', () => {

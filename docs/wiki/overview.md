@@ -29,6 +29,7 @@ The status of each part is in the [plan](plan.md).
 | Operator | The person who installed Vittas, by creating its first account. Manages settings that all organizations share and creates password reset links. Only their own organizations reach the private network. Screens say "the person who installed Vittas" |
 | Project | A group of services that work together. They share a set of API keys, so a trace can cross services |
 | Service | One app, by its `service.name`. Vittas finds it in traces, with no registration |
+| Environment | Where a service runs, such as `production` or `staging`. The app names it, and one that doesn't is in `default`. The same service in two environments has nothing in common but its code. See [ADR 0048](decisions/0048-environments-never-mix.md) |
 | Deploy | The moment when another version of a service started to run in an environment, which can also be an older one. See [Issue detection](detection.md#what-counts-as-a-deploy) |
 | Service map | The services of a project and which calls which, read from traces that were kept. Includes the data stores each one uses |
 | Request | One entry span: an HTTP request or a job that one service received. Pages only count the ones that start a trace |
@@ -44,5 +45,5 @@ The status of each part is in the [plan](plan.md).
 | Log | One line that an app wrote with its logger. Written during a request, it knows the step that wrote it. See [Logs and metrics](logs-and-metrics.md) |
 | Metric | A number that an app reports again and again. A counter only adds up, a gauge goes up and down, and a histogram holds the spread of many measurements |
 | Process | One running copy of a service. Each one has its own memory and counts on its own |
-| Issue | Something wrong that Vittas found, with evidence. Covers grouped errors and performance problems |
+| Issue | Something wrong that Vittas found in one environment, with evidence. Covers grouped errors and performance problems |
 | Public link | Opens a copy of one issue, error or request without signing in, for 30 days. See [Sharing](ui.md#sharing) |

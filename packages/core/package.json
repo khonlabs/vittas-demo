@@ -6,7 +6,6 @@
   "exports": {
     ".": "./src/index.ts",
     "./alert": "./src/alert.ts",
-    "./environment": "./src/environment.ts",
     "./format": "./src/format.ts",
     "./link": "./src/link.ts",
     "./message": "./src/message.ts",

@@ -1,5 +1,4 @@
 import type { AlertInput, AlertRule } from '@vittas/contracts'
-import { mainEnvironment } from '@vittas/core/environment'
 
 export type AlertTemplate = {
   /** Everything but the destination. It watches every route until someone picks one. */
@@ -50,9 +49,8 @@ export const ALERT_TEMPLATES: AlertTemplate[] = [
  */
 export function unusedTemplates(
   rules: Pick<AlertRule, 'metric' | 'environment' | 'routeId'>[],
-  environments: string[],
+  main: string | null,
 ) {
-  const main = mainEnvironment(environments)
   const everywhere = rules.filter(
     ({ environment, routeId }) => routeId === null && (environment === null || environment === main),
   )

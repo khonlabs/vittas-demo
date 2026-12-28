@@ -9,7 +9,6 @@ import {
   useMatches,
 } from '@tanstack/react-router'
 import type { Project } from '@vittas/contracts'
-import { mainEnvironment } from '@vittas/core/environment'
 import { useState } from 'react'
 import { AppHeader } from '~/components/shell/app-header'
 import { BottomBar } from '~/components/shell/bottom-bar'
@@ -18,7 +17,7 @@ import { NotFound, ProjectNotFound } from '~/components/states'
 import { FirstTracePage } from '~/features/onboarding/first-trace-page'
 import { SampleTag } from '~/features/onboarding/sample-tag'
 import { useShownProject } from '~/lib/area'
-import { SeveralEnvironments } from '~/lib/environments'
+import { Environments } from '~/lib/environments'
 import { queries } from '~/lib/queries'
 import { findInProjects, scopeOf, useProjectIfAny, useScope } from '~/lib/scope'
 import { ScopeSearchSchema } from '~/lib/search'
@@ -106,14 +105,14 @@ export const Route = createFileRoute('/_app')({
 })
 
 /**
- * The environment that the URL names, when the project has it. Otherwise the one that users are on, so tests on staging
- * are not mixed into its numbers. A project with one environment has nothing to choose, so its links leave it out.
+ * The environment that the URL names, when the project has it. Otherwise the main one, so tests on staging are not
+ * mixed into its numbers. A project with one environment has nothing to choose, so its links leave it out.
  */
-async function environmentFor(client: QueryClient, { slug, environments }: Project, wanted?: string) {
+async function environmentFor(client: QueryClient, project: Project, wanted?: string) {
   const hasWanted = (projects: Project[]) =>
-    projects.find((p) => p.slug === slug)?.environments.find((name) => name === wanted)
+    projects.find((p) => p.slug === project.slug)?.environments.find((name) => name === wanted)
   if (wanted === 'all' || (wanted && (await findInProjects(client, hasWanted)))) return wanted
-  return environments.length > 1 ? mainEnvironment(environments) : undefined
+  return project.environments.length > 1 ? (project.mainEnvironment ?? 'all') : undefined
 }
 
 /** The link may name a project that nobody can open, or someone deletes the one that is open. The menu only leads to pages of that one. */
@@ -136,7 +135,7 @@ function AppShell({ isNotFound }: Partial<NotFoundRouteProps>) {
   })
   const { isWaiting, stopWaiting } = useFirstWait(project)
   return (
-    <SeveralEnvironments value={project !== undefined && project.environments.length > 1}>
+    <Environments value={project?.environments ?? []}>
       <a
         href="#main"
         className="sr-only z-50 bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -155,7 +154,7 @@ function AppShell({ isNotFound }: Partial<NotFoundRouteProps>) {
       </main>
       <BottomBar />
       <CommandMenu />
-    </SeveralEnvironments>
+    </Environments>
   )
 }
 

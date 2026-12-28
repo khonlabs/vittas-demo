@@ -15,35 +15,38 @@ import { RangePicker } from './range-picker'
 
 type ScopeControlsProps = { environment?: boolean; range?: boolean; service?: boolean }
 
-const SELECT = 'h-8! max-w-40 min-w-0 max-lg:max-w-none max-lg:flex-1'
+const SELECT =
+  'h-8! max-w-42 min-w-0 max-lg:max-w-none max-lg:flex-1 max-sm:gap-1 max-sm:px-2 lg:max-xl:max-w-30'
 const ALL_ENVIRONMENTS = 'All environments'
 
 /** What every page with numbers is filtered by. */
-export const ScopeControls = ({ environment, range, service }: ScopeControlsProps) => (
-  <search aria-label="Filters" className="flex shrink-0 items-center gap-1.5 max-lg:w-full">
-    {environment && <EnvironmentSelect />}
-    {service && <ServiceSelect />}
-    {range && (
-      <>
-        <RangePicker />
-        <LiveToggle />
-        <CopyView />
-      </>
-    )}
-  </search>
-)
+export function ScopeControls({ environment, range, service }: ScopeControlsProps) {
+  // Most projects have one, and then there is nothing to choose
+  const several = useProject().environments.length > 1
+  return (
+    <search aria-label="Filters" className="flex shrink-0 items-center gap-1.5 max-lg:w-full">
+      {environment && several && <EnvironmentSelect />}
+      {service && <ServiceSelect />}
+      {range && (
+        <>
+          <RangePicker isShort={several} />
+          <LiveToggle />
+          <CopyView />
+        </>
+      )}
+    </search>
+  )
+}
 
-/** Most projects have one environment, and then there is nothing to choose. */
 function EnvironmentSelect() {
   const { environments } = useProject()
   const { environment } = useScope()
   const setScope = useSetScope()
-  if (environments.length < 2) return null
   return (
     <Select value={environment} onValueChange={(next) => next && setScope({ environment: next })}>
       <SelectTrigger aria-label="Environment" className={SELECT}>
-        <SelectValue className="truncate">
-          {environment === 'all' ? ALL_ENVIRONMENTS : environment}
+        <SelectValue>
+          <span className="truncate">{environment === 'all' ? ALL_ENVIRONMENTS : environment}</span>
         </SelectValue>
       </SelectTrigger>
       <SelectContent align="end" alignItemWithTrigger={false} className="min-w-52">
@@ -67,7 +70,9 @@ function ServiceSelect() {
   return (
     <Select value={service} onValueChange={(next) => next && setScope({ service: next })}>
       <SelectTrigger aria-label="Service" className={SELECT}>
-        <SelectValue className="truncate">{service === 'all' ? 'All services' : service}</SelectValue>
+        <SelectValue>
+          <span className="truncate">{service === 'all' ? 'All services' : service}</span>
+        </SelectValue>
       </SelectTrigger>
       <SelectContent align="end" alignItemWithTrigger={false} className="min-w-52">
         <SelectItem value="all" className="h-9">
@@ -126,14 +131,17 @@ function LiveToggle() {
             variant="outline"
             aria-pressed={live}
             aria-label={live && behind ? 'Live, but new data fails to load' : 'Live'}
-            className="h-8 gap-2 px-2.5 max-sm:w-8 max-sm:px-0"
+            className="h-8 gap-2 px-2.5 max-sm:w-8 max-sm:px-0 lg:max-xl:w-8 lg:max-xl:px-0"
             onClick={live ? pause : resume}
           />
         }
       >
         <span aria-hidden className={cn('size-2', look)} />
         {/* Every word takes the room of the longest one, so nothing moves */}
-        <span aria-hidden className={cn('grid text-left max-sm:hidden', !live && 'text-muted-foreground')}>
+        <span
+          aria-hidden
+          className={cn('grid text-left max-sm:hidden lg:max-xl:hidden', !live && 'text-muted-foreground')}
+        >
           {Object.values(LIVE_STATES).map((state) => (
             <span
               key={state.label}

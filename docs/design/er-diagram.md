@@ -129,6 +129,7 @@ erDiagram
     text title
     issue_status status
     text service
+    text environment
     text route_id
     jsonb evidence
     uuid suspect_deployment_id FK
@@ -171,6 +172,7 @@ erDiagram
     uuid project_id FK
     text name
     alert_metric metric
+    text environment
     text route_id
     double threshold
     integer window_minutes

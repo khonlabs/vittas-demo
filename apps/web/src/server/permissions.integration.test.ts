@@ -9,7 +9,7 @@ setDefaultTimeout(60_000)
 
 const ID = crypto.randomUUID()
 const HOOK = { kind: 'webhook', name: 'Hook', target: 'http://127.0.0.1:1/' }
-const CONDITION = { metric: 'p95', routeId: null, threshold: 5, windowMinutes: 15 }
+const CONDITION = { metric: 'p95', environment: null, routeId: null, threshold: 5, windowMinutes: 15 }
 const RULE = { ...CONDITION, name: 'Slow', allProjects: false, destinations: [ID] }
 const SAMPLING = { keepErrors: true, slowMs: 500, baselinePercent: 100 }
 const HEALTH_CHECKS = { paths: ['/health'] }

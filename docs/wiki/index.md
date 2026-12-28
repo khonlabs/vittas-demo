@@ -90,6 +90,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0045 A deploy is a change of the version that runs](decisions/0045-a-deploy-is-a-change-of-the-running-version.md)
 - [0046 Refuse data instead of splitting traces when memory is full](decisions/0046-refuse-data-instead-of-splitting-traces.md)
 - [0047 Send what Vittas has not confirmed when the process ends](decisions/0047-send-what-is-not-confirmed-at-the-end.md)
+- [0048 Environments never mix](decisions/0048-environments-never-mix.md)
 
 ## History and sources
 

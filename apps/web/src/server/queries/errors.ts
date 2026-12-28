@@ -203,7 +203,7 @@ export async function errorDetailOf(
   }
 }
 
-/** Unresolved errors of these projects in one of their environments, counted the same way as the errors page */
+/** Unresolved errors of these projects in one of their environments or in all, counted the same way as the errors page */
 export async function openErrorCounts({ clickhouse, postgres }: Stores, projectIds: string[]) {
   const [groups, closed] = await Promise.all([
     clickhouse.query
@@ -227,5 +227,5 @@ export async function openErrorCounts({ clickhouse, postgres }: Stores, projectI
   const open = groups.filter((row) => !isClosed.has(`${row.project_id} ${row.fingerprint}`))
   const byProject = Map.groupBy(open, (row) => row.project_id)
   return (projectId: string, environment: string | undefined) =>
-    byProject.get(projectId)?.filter((row) => row.environment === environment).length ?? 0
+    byProject.get(projectId)?.filter((row) => !environment || row.environment === environment).length ?? 0
 }

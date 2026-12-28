@@ -1,10 +1,11 @@
 import { onEnvironment } from '@vittas/core/format'
 import { createContext, use } from 'react'
 
-/** True in a project with several environments. There, a service and a version don't tell where something runs. */
-export const SeveralEnvironments = createContext(false)
+/** The environments that the project on the page gets requests from */
+export const Environments = createContext<string[]>([])
 
-/** Like `onEnvironment`, but says nothing in a project with one environment. */
+/** Like `onEnvironment`, but says nothing about the only environment of a project. */
 export function useOnEnvironment(): typeof onEnvironment {
-  return use(SeveralEnvironments) ? onEnvironment : () => ''
+  const known = use(Environments)
+  return (name) => (known.some((other) => other !== name) ? onEnvironment(name) : '')
 }

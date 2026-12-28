@@ -38,7 +38,7 @@ test('shows where it happened, and whether the requests with it really failed', 
     ])
   await handled('/invite')
   await handled('/invite', { serviceVersion: '1.1.0', failed: true })
-  const latest = await handled('/welcome', { serviceVersion: '1.1.0', environment: 'staging' })
+  const latest = await handled('/welcome', { serviceVersion: '1.1.0' })
   // The same request entered the system through another service, which has an outcome of its own
   await storeTrace(db.clickhouse, projectId, [
     requestSpan({ service: 'gateway', traceId: latest.traceId, startMs: NOW - 10 * MINUTE, failed: true }),
@@ -48,10 +48,6 @@ test('shows where it happened, and whether the requests with it really failed', 
   expect(detail?.requests).toEqual({ total: 3, failed: 1 })
   expect(detail?.occurrences).toMatchObject({
     count: 3,
-    environments: [
-      { value: 'production', count: 2 },
-      { value: 'staging', count: 1 },
-    ],
     versions: [
       { value: '1.1.0', count: 2 },
       { value: '1.0.0', count: 1 },

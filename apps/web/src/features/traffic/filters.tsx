@@ -7,7 +7,7 @@ import { Button } from '~/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { CloseIcon } from '~/icons'
 import { DIMENSIONS, dimensionValue } from '~/lib/dimensions'
-import { SeveralEnvironments } from '~/lib/environments'
+import { Environments } from '~/lib/environments'
 import { useProject } from '~/lib/scope'
 import type { RequestFilterSearch, ScopeSearch, TrafficSearch } from '~/lib/search'
 import { useAdvanced } from '~/lib/view'
@@ -97,7 +97,7 @@ type CompareByProps = { value?: Dimension; onChange: (by: Dimension | undefined)
 
 /** Splits the chart and the list, such as to see if a new version is slower than the one before. */
 function CompareBy({ value, onChange }: CompareByProps) {
-  const several = use(SeveralEnvironments)
+  const several = use(Environments).length > 1
   const splits = SPLITS.filter(([dimension]) => several || dimension !== 'environment' || dimension === value)
   return (
     <Select value={value ?? null} onValueChange={(next) => onChange(next ?? undefined)}>

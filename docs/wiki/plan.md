@@ -29,6 +29,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | Overview (request count, response time, failures), requests, timeline of a trace | Done |
 | Service map with a panel for each service | Done, see [Screens and writing](ui.md#pages) |
 | Requests, issues and deploys open [in a panel](ui.md#the-panel) next to their list, which stands still meanwhile | Done |
+| [Environments](ui.md#environments) told apart on every page, in detection and in alert rules | Done. The next release has to mention it, see [ADR 0048](decisions/0048-environments-never-mix.md#consequences) |
 | Our own icons, and Lottie scenes for waiting and empty pages | Done, see [Screens and writing](ui.md#icons) |
 | Time range from 5 minutes to 30 days or any period, live or paused | Done, see [Screens and writing](ui.md#time-range) |
 | [Health checks](decisions/0021-hide-health-checks-when-reading.md) left out of the numbers, with the paths in the project settings | Done |

@@ -1,5 +1,5 @@
 import type { ProjectSummary, Range } from '@vittas/contracts'
-import { mainEnvironment, windowOf } from '@vittas/core'
+import { windowOf } from '@vittas/core'
 import type { Context } from '../context'
 import { environmentsIn } from './catalog'
 import { openErrorCounts } from './errors'
@@ -24,7 +24,7 @@ export async function summariesOfProjects(
   return Promise.all(
     projects.map(async (project) => {
       // The same one that its overview opens with
-      const environment = mainEnvironment(environments.of(project.id))
+      const environment = environments.of(project.id).mainEnvironment ?? undefined
       const rows = await selectRequests(clickhouse, project, { environment }, window)
       const [stats, buckets, insights] = await Promise.all([
         statsOf(rows),

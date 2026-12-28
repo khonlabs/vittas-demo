@@ -28,6 +28,7 @@ The sequence is drawn in the [design documents](../design/sequences.md#an-ai-ass
 | `/mcp`: checks the token, that the user still allows the assistant, and which organizations | `mcp/endpoint.ts` |
 | The tools | `mcp/tools.ts`. They call the same queries as the API, through `projectFor` |
 | The time range a model asks for | `mcp/period.ts`. A quick range, or two ISO dates, because models write epoch times wrong |
+| The environment | `list_projects` names those of each project, and the other tools take one. Without it they answer about all of them, and every issue, deploy and request says where it was |
 | What a model reads | `mcp/answer.ts` and `mcp/outline.ts`. Dates it can read, short numbers, repeated queries as one step, and at most 150 steps of a trace |
 | The page that asks, and the settings page | `apps/web/src/features/assistants` |
 | Forgetting assistants that nobody used for 30 days | The `forget-unused-assistants` job |
