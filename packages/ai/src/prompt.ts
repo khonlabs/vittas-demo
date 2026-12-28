@@ -1,4 +1,4 @@
-import type { Evidence } from '@vittas/contracts'
+import { type Evidence, TextSchema } from '@vittas/contracts'
 import { z } from 'zod'
 import type { Facts } from './facts'
 
@@ -15,7 +15,7 @@ The answer has four parts
 
 Rules
 - Write only what the evidence says, and list the ids of all the evidence you used in the evidence field. Do not repeat the ids in the text.
-- Copy every number with its unit from the evidence that the item cites. Do not calculate new numbers.
+- Copy every number with its unit from the evidence that the item cites, in digits and never as a word. Do not calculate new numbers.
 - Copy the names of routes, functions, files, versions and queries exactly, and wrap them in backticks.
 - Starting after a deploy makes that deploy a suspect. It does not prove the deploy is the cause. It is confirmed only when the code that failed is in a file that the deploy changed.
 - Anything without evidence belongs in unknowns only.
@@ -25,13 +25,13 @@ Rules
 export function answerSchema(evidence: Evidence[]) {
   const cited = z.object({
     evidence: z.array(z.enum(evidence.map((item) => item.id))).min(1),
-    text: z.string(),
+    text: TextSchema,
   })
   return z.object({
     claims: z.array(cited).min(1),
     summary: cited,
     nextSteps: z.array(cited).min(1),
-    unknowns: z.array(z.string()),
+    unknowns: z.array(TextSchema),
   })
 }
 

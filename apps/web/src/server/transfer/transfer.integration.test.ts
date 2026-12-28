@@ -2,10 +2,14 @@ import { expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { cp, mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { TELEMETRY_TABLES } from '@vittas/clickhouse'
 import { EmailSetting, type ExportManifest } from '@vittas/contracts'
 import { createApiKey, hashToken, readRetention, saveRetention, schema } from '@vittas/postgres'
+import { sql } from 'drizzle-orm'
+import { lockSetup } from '../queries/accounts'
 import { type Entry, openArchive, sealArchive } from './archive'
 import { createExports } from './running-transfers'
+import { dropScratch } from './scratch'
 import {
   createInstallation,
   createUsedInstallation,
@@ -164,6 +168,51 @@ test('a file that is damaged anywhere changes nothing', async () => {
 
   expect(await upload(fresh.as(), large)).toMatchObject({ state: 'done' })
   expect(await telemetryRows(fresh, 'logs')).toHaveLength(4)
+})
+
+test('an import that is cut off before its projects are there leaves no telemetry behind', async () => {
+  await using old = await createUsedInstallation(Date.now())
+  const { file } = await download(old.as(old.cookie))
+  await using fresh = await createInstallation()
+  const { postgres } = fresh.db
+  const waiting = sql`
+    select from pg_locks join pg_database on pg_database.oid = database
+    where datname = current_database() and locktype = 'advisory' and not granted`
+
+  // Holds up the import between the telemetry and the projects
+  const importing = await postgres.transaction(async (tx) => {
+    await lockSetup(tx)
+    const status = upload(fresh.as(), file)
+    while ((await postgres.execute(waiting)).length === 0) await Bun.sleep(20)
+    for (const table of TELEMETRY_TABLES) expect(await telemetryRows(fresh, table)).not.toBeEmpty()
+    // What web does when it starts again
+    await dropScratch(fresh.context)
+    return { status }
+  })
+  expect(await importing.status).toMatchObject({ state: 'failed' })
+  for (const table of TELEMETRY_TABLES) expect(await telemetryRows(fresh, table)).toBeEmpty()
+  expect(await postgres.$count(schema.telemetryImport)).toBe(0)
+
+  expect(await upload(fresh.as(), file)).toMatchObject({ state: 'done' })
+  await dropScratch(fresh.context)
+  expect(await telemetryRows(fresh, 'requests')).toHaveLength(2)
+  expect(await postgres.$count(schema.telemetryImport)).toBe(1)
+})
+
+test('an import is done once its projects are there, also when cleaning up after it fails', async () => {
+  await using old = await createUsedInstallation(Date.now())
+  const { file } = await download(old.as(old.cookie))
+  await using fresh = await createInstallation()
+  const { client } = fresh.db.clickhouse
+  const command = client.command.bind(client)
+  const usesClickHouse = spyOn(client, 'command').mockImplementation(async (params) => {
+    if ((await fresh.db.postgres.$count(schema.project)) > 0) throw new Error('ClickHouse is away')
+    return command(params)
+  })
+  expect(await upload(fresh.as(), file)).toMatchObject({ state: 'done' })
+  usesClickHouse.mockRestore()
+  for (const table of TELEMETRY_TABLES) expect(await telemetryRows(fresh, table)).not.toBeEmpty()
+  await dropScratch(fresh.context)
 })
 
 test('an import that is canceled or left behind makes room for the next one', async () => {

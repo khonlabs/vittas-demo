@@ -16,7 +16,7 @@ Find out why your backend broke. Vittas receives traces, logs and metrics over O
 
 ## Install
 
-You need [Docker](https://docs.docker.com/get-docker/) 25 or later, with Compose 2.24.4 or later, on Linux, macOS or Windows. Intel and ARM both work. There is nothing to clone or build. The images take about 1.6 GB of disk, and the system uses about 300 MB of memory while it is idle.
+You need [Docker](https://docs.docker.com/get-docker/) 25 or later, with Compose 2.24.4 or later, on Linux, macOS or Windows. Intel and ARM both work. There is nothing to clone or build. The images take about 1.6 GB of disk. The machine needs at least 2 GB of memory, because Vittas uses about 300 MB while it is idle and up to 1.3 GB while apps send a lot.
 
 ```sh
 mkdir vittas
@@ -112,7 +112,7 @@ Point two domain names at your server: one for the web app, and one that your ap
 
 ### On a server of your own
 
-Open ports 80 and 443, then put the domains in `.env`.
+Open ports 80 and 443, then put the domains in `.env`, without a slash at the end.
 
 ```sh
 PUBLIC_URL=https://vittas.example.com
@@ -210,13 +210,16 @@ Start with `docker compose ps -a`. Every service must be up, except `migrate`, w
 
 | What you see | What to do |
 | --- | --- |
-| `port is already allocated` | Another program uses that port. Set `WEB_PORT` or `INGEST_PORT` in `.env` to a free one |
+| `port is already allocated` or `address already in use` | Another program uses that port. Set `WEB_PORT` or `INGEST_PORT` in `.env` to a free one |
+| `service "migrate" didn't complete successfully` | `docker compose logs migrate` says why at its end, such as a wrong value in `.env`. Correct it and run `docker compose up -d` again |
 | The image cannot be pulled | The network must reach both `ghcr.io` and `docker.io` |
 | `clickhouse` keeps restarting | Its processor must support [x86-64-v3 or ARMv8.2](https://hub.docker.com/_/clickhouse). Most computers since 2015 do, but a Raspberry Pi 4 does not. In a virtual machine, set the CPU type to `host` |
 | The app runs but no trace arrives | Copy the address and key from the **Connect** page again. A 401 means that the key is wrong or revoked |
 | Traces arrive, but no logs or metrics | The app needs version 0.5.0 of the SDK or newer. Run the install command on the **Connect** page again |
 | Signing in fails behind a proxy | `PUBLIC_URL` must be exactly the address in your browser, with `https://` |
 | You forgot your password | Press **Forgot your password?** when you sign in. Without email or `PUBLIC_URL`, run `docker compose exec web bun apps/web/dist/reset-password.js you@example.com` and open the link it prints |
+
+To watch Vittas with another monitor, use `/api/health` of the web app and `/health` of the receiver. They only say that the program answers, not that its databases work. `docker compose ps` shows the health of those.
 
 [Operate](docs/wiki/operations.md#troubleshooting) has more. If you are still stuck, [open an issue](https://github.com/khonlabs/vittas-poc/issues) with the output of `docker compose logs`.
 

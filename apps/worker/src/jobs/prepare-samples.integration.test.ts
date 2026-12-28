@@ -14,7 +14,7 @@ import {
   storeMetrics,
   storeTrace,
 } from '@vittas/testing'
-import { eq } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import { testContext } from '../test-context'
 import { prepareSamples } from './prepare-samples'
 import { removeDeletedTelemetry } from './remove-deleted-telemetry'
@@ -76,12 +76,20 @@ test('when the receiver is not ready the sample project waits, and the next roun
 test('when the previous round stopped halfway, doing it again leaves one set of data', async () => {
   const id = await createSample()
   await prepareSamples(ingest.endpoint).run(context())
-  const requests = await countIn('requests', id)
-  expect(requests).toBeGreaterThan(0)
+  const { deployment } = schema
+  const deploys = () => db.postgres.$count(deployment, eq(deployment.projectId, id))
+  const before = { requests: await countIn('requests', id), deploys: await deploys() }
+  expect(before.requests).toBeGreaterThan(0)
+  expect(before.deploys).toBeGreaterThan(0)
 
+  // The worker was down for a day meanwhile, and the data always ends now
+  await db.postgres
+    .update(deployment)
+    .set({ deployedAt: sql`${deployment.deployedAt} - interval '1 day'` })
+    .where(eq(deployment.projectId, id))
   await db.postgres.update(schema.project).set({ sample: 'preparing' }).where(eq(schema.project.id, id))
   await prepareSamples(ingest.endpoint).run(context())
-  expect(await countIn('requests', id)).toBe(requests)
+  expect({ requests: await countIn('requests', id), deploys: await deploys() }).toEqual(before)
 }, 60_000)
 
 test('deletes telemetry of deleted projects without touching the others', async () => {
@@ -104,4 +112,17 @@ test('deletes telemetry of deleted projects without touching the others', async 
   }
   expect(await countIn('usage_1d', deleted)).toBe(0)
   expect(await countIn('logs', neverCalled)).toBe(0)
+})
+
+test('leaves the telemetry of a running import alone, because its projects come last', async () => {
+  const project = crypto.randomUUID()
+  await storeTrace(db.clickhouse, project, [requestSpan()])
+  const { telemetryImport } = schema
+  await db.postgres.insert(telemetryImport).values({ until: new Date(), projectsToCome: [project] })
+  await removeDeletedTelemetry.run(context())
+  expect(await countIn('requests', project)).toBe(1)
+
+  await db.postgres.update(telemetryImport).set({ projectsToCome: null })
+  await removeDeletedTelemetry.run(context())
+  expect(await countIn('requests', project)).toBe(0)
 })

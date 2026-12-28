@@ -2,6 +2,7 @@ import { createAnthropic } from '@ai-sdk/anthropic'
 import { createGoogle } from '@ai-sdk/google'
 import { createOpenAI } from '@ai-sdk/openai'
 import { createOpenAICompatible } from '@ai-sdk/openai-compatible'
+import { readResponseWithSizeLimit } from '@ai-sdk/provider-utils'
 import type { AiConnection } from '@vittas/contracts'
 import {
   defaultSettingsMiddleware,
@@ -21,9 +22,21 @@ const CHECK_TIMEOUT_MS = 50_000
 // The library's warnings do not follow our log format
 globalThis.AI_SDK_LOG_WARNINGS = false
 
-/** Bun closes a connection after 5 silent minutes, but a model on a CPU can think longer. `ANSWER_TIMEOUT_MS` is the limit instead. */
+/** Far more than a model writes. A server that never stops sending would fill the memory. */
+const MAX_ANSWER_BYTES = 1024 * 1024
+
+/** For a server that a user runs, which can be slow or broken in ways that a provider is not */
 const patient = (send: typeof fetch) =>
-  ((input, init) => send(input, { ...init, timeout: false })) as typeof fetch
+  (async (input, init) => {
+    // Bun closes a connection after 5 silent minutes, but a model on a CPU can think longer. `ANSWER_TIMEOUT_MS` is the limit instead.
+    const response = await send(input, { ...init, timeout: false })
+    const answer = await readResponseWithSizeLimit({
+      response,
+      url: response.url,
+      maxBytes: MAX_ANSWER_BYTES,
+    })
+    return new Response(answer, response)
+  }) as typeof fetch
 
 /** `send` decides which addresses a self-hosted model can have, see `outbound` */
 export function connectModel(

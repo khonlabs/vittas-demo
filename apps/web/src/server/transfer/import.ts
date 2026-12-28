@@ -1,7 +1,7 @@
 import { attachTelemetry, removeTelemetry, TELEMETRY_TABLES, writeTelemetry } from '@vittas/clickhouse'
 import { type ExportContents, type ExportManifest, ExportManifestSchema } from '@vittas/contracts'
 import { readRows, schema, writeRows } from '@vittas/postgres'
-import { eq, inArray } from 'drizzle-orm'
+import { inArray } from 'drizzle-orm'
 import type { Context } from '../context'
 import { AlreadySetUpError, ExportPasswordError, NewerExportError, NotAnExportError } from '../errors'
 import { isSetUp, lockSetup } from '../queries/accounts'
@@ -83,30 +83,23 @@ const copyRows = ({ postgres }: Context, file: Scratch, isEmpty: boolean) =>
           // Someone who has an account here keeps it
           await writeRows(tx, table, lines, { skipExisting: table === user })
     })
+    await tx.update(telemetryImport).set({ projectsToCome: null })
   })
 
-/** Adds what is in the scratch databases to this installation. Returns once everything is there, or changes nothing. */
+/** Adds what is in the scratch databases to this installation. The projects come last and all at once, so an import that dies here changes nothing. */
 async function moveIn(context: Context, scratch: Scratch, manifest: ExportManifest, isEmpty: boolean) {
   const { postgres, clickhouse } = context
   const rows = await scratch.postgres.select({ id: project.id }).from(project)
   const projects = rows.map(({ id }) => id)
-  const attach = (table: string) => attachTelemetry(clickhouse, table, scratch.database)
-  // Left from a project that was deleted here, or from an import that ended at this point
+  // Left from a project that was deleted here
   await removeTelemetry(clickhouse, projects)
-  const id = crypto.randomUUID()
   // Before the telemetry is there, because the worker can delete what is old at any moment
   if (manifest.contents.telemetry && projects.length > 0)
-    await postgres.insert(telemetryImport).values({ id, until: new Date(manifest.createdAt) })
-  try {
-    for (const table of TELEMETRY_TABLES) if (table !== 'usage_1d') await attach(table)
-    await copyRows(context, scratch, isEmpty)
-  } catch (error) {
-    await removeTelemetry(clickhouse, projects)
-    await postgres.delete(telemetryImport).where(eq(telemetryImport.id, id))
-    throw error
-  }
-  // The worker looks here for telemetry of projects that are gone and deletes it, so the projects have to be there first
-  await attach('usage_1d')
+    await postgres
+      .insert(telemetryImport)
+      .values({ until: new Date(manifest.createdAt), projectsToCome: projects })
+  for (const table of TELEMETRY_TABLES) await attachTelemetry(clickhouse, table, scratch.database)
+  await copyRows(context, scratch, isEmpty)
 }
 
 /**

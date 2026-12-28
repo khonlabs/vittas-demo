@@ -17,8 +17,15 @@ export const removeDeletedTelemetry: Job = {
       .select(['project_id'])
       .groupBy('project_id')
       .execute()
+    // Then the running imports, whose projects come after their telemetry
+    const imports = await postgres
+      .select({ projects: schema.telemetryImport.projectsToCome })
+      .from(schema.telemetryImport)
     const projects = await postgres.select({ id: schema.project.id }).from(schema.project)
-    const existing = new Set(projects.map((row) => row.id))
+    const existing = new Set([
+      ...imports.flatMap((row) => row.projects ?? []),
+      ...projects.map((row) => row.id),
+    ])
     const deleted = stored.map((row) => row.project_id).filter((id) => !existing.has(id))
     if (deleted.length === 0) return
     await removeTelemetry(clickhouse, deleted)

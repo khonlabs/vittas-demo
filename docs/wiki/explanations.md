@@ -10,7 +10,7 @@ On the page of an issue or an error, a user can ask for an explanation. They get
 4. `explain` asks the model. A JSON schema only accepts the evidence ids of this issue and makes the model pick the evidence before it writes the text.
 5. `review` drops the statements that fail. If the summary fails or no claim is left, the model is told what was wrong and asked once more. If that fails too, the request fails, and nothing without evidence is shown.
 
-When `worker` stops halfway, the row stays `pending` and the next worker continues. The previous explanation stays on the page while a new one is being made or when it fails.
+When `worker` stops halfway, the row stays `pending` and the next worker continues. In every other case the row ends as `ready` or `failed`, also when the answer cannot be saved, because asking the same again costs the organization money. The previous explanation stays on the page while a new one is being made or when it fails.
 
 ## What passes
 
@@ -22,7 +22,7 @@ Ordinary code in `grounding.ts` and `review.ts` does the check. No AI checks the
 | Next steps | The same, but may name a command or library that is not in the evidence. It may not point at a file that does not exist |
 | What the evidence can't tell | Every number and name is somewhere in the evidence of the issue |
 
-- **Numbers** are compared by value and unit. `0.33 s` is fine for `328 ms`. Rounding may move a value by at most 10%.
+- **Numbers** are compared by value and unit. `0.33 s` is fine for `328 ms`. Rounding may move a value by at most 10%. A number written as a word in front of a unit, such as `ten times slower`, fails because it cannot be compared. The AI is told to write digits.
 - **Names** are words with a dot, slash, underscore or digit, words with a capital inside, and everything in backticks. The whole name has to match: `v2.1` is not `v2.14.0`.
 
 ## What is sent
@@ -30,7 +30,7 @@ Ordinary code in `grounding.ts` and `review.ts` does the check. No AI checks the
 Data leaves the server only when someone asks for an explanation, and only the evidence of that issue.
 
 - Queries went through `normalizeQuery` of ClickHouse, so their values are `?`.
-- Error messages are split with `messageParts`, the same function that groups errors. Emails, IPs, ids, quoted text and numbers of 6 or more digits are replaced. Shorter numbers stay, because codes such as 503 or 40001 help find the cause. The name of a person that the app writes into a message is sent. The settings page says so.
+- Error messages are split with `messageParts`, the same function that groups errors. Emails, IPs, ids, quoted text and numbers of 6 or more digits are replaced, also when spaces or dashes split the digits, as in a phone or card number. Shorter numbers stay, because codes such as 503 or 40001 help find the cause. The name of a person that the app writes into a message is sent. The settings page says so.
 - Commit messages and file names are sent as they are. The name of the person who deployed is not sent.
 
 The text in the evidence comes from the user's app, so an outsider can put instructions for the AI into it. The model has no tools to call, its answer has to pass the check, and the page shows it as plain text. The worst result is a wrong explanation.
@@ -47,26 +47,27 @@ To add a provider, add a value to `AiProviderSchema`, a `case` in `connectModel`
 
 Measured on 15 issues that Vittas detected in the three sample systems. The only model that has answered so far is `qwen3-4b`, with 4 billion parameters, on 4 CPU cores. **Large models such as Claude, GPT and Gemini have not been measured yet.**
 
-Its first answers, before the check:
+Its first answers, before the check. They were recorded before the AI was told to write every number in digits.
 
 | Model | Issues answered | Statements | Dropped | Asked again | Tokens in / out | Average time |
 | --- | --- | --- | --- | --- | --- | --- |
-| qwen3-4b | 15/15 | 135 | 6 (4.4%) | 1 | 638 / 508 | 106 s |
+| qwen3-4b | 15/15 | 135 | 7 (5.2%) | 1 | 638 / 508 | 106 s |
 
 Other work ran on the same machine, so the time is not a fair speed for the model.
 
-Reading the six dropped statements shows what the check is for. One says that a layer became 8,270% slower, although the evidence says 8,175%: the model did its own arithmetic. The other five mention a real file or number but do not cite the evidence it comes from, so a reader who opens the cited evidence could not confirm them.
+Reading the seven dropped statements shows what the check is for. One says that a layer became 8,270% slower, although the evidence says 8,175%: the model did its own arithmetic. One writes `twenty-two times`, which is true but in words. The other five mention a real file or number but do not cite the evidence it comes from, so a reader who opens the cited evidence could not confirm them.
 
 The model rarely invents anything, so its answers alone cannot show how good the check is. The second measurement takes correct statements, makes each one wrong in one place, and counts how many are caught. The baseline only checks that the cited evidence exists.
 
 | Made wrong with | Cases | Baseline | **Vittas** |
 | --- | --- | --- | --- |
 | A number off by half | 50 | 0.0% | 100.0% |
+| A number written as a word | 51 | 0.0% | 100.0% |
 | Seconds instead of milliseconds | 27 | 0.0% | 100.0% |
 | A version that is not in the evidence | 12 | 0.0% | 100.0% |
 | A file that is not in the evidence | 14 | 0.0% | 100.0% |
-| The wrong piece of evidence | 62 | 0.0% | 93.5% |
-| Evidence that does not exist | 50 | 100.0% | 100.0% |
+| The wrong piece of evidence | 59 | 0.0% | 93.2% |
+| Evidence that does not exist | 49 | 100.0% | 100.0% |
 
 What gets through with the wrong piece of evidence is a statement without a number or name to compare, or one whose numbers and names are all in the title of the issue.
 

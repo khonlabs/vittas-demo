@@ -6,6 +6,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 - Dependencies are kept apart per package, so a file at the root can't import another package's dependency. That is why scripts live in the `scripts` workspace
 - `uncaughtExceptionMonitor` is not told about a rejection that nobody handles, although Bun ends the process because of it. On Node.js it is. Listening to `unhandledRejection` keeps the process alive, so the SDK records the error, stops listening and rejects again
+- `beforeExit` comes before `unhandledRejection` when the rejection is the last thing that happens, and the process then ends even if the handler starts a timer. On Node.js `beforeExit` comes last. A test app needs something open, like a real server
 - A `Worker` started in an `exit` handler still runs while the main thread waits with `Atomics.wait`, on Bun and Node.js. It is the only way to send something at that point. Give it `execArgv: []` and `env: {}`, or it could run the preloads of the app again
 - `bun test --bail` skips `afterAll`, which leaves processes and containers started by tests behind. Don't use it with `tests/e2e`
 - Bun reads `experimentalDecorators` from the `tsconfig.json` in the folder it runs in, not the folder of the file. A NestJS app has to be started from its own folder
@@ -182,7 +183,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Answers to a request from another site are not compressed. Otherwise that site could put guesses into an address and tell from the size of the answer when one matches a secret on the page (BREACH)
 - `limitRequestBody` of srvx returns a request that can't be cloned, which Better Auth does. The server therefore reads a small body first and makes a new request of it
 - In dev, every change to server code opens a new pool of PostgreSQL connections and leaves the old one open. After an hour of edits the API answers 500 with "too many clients already". Start `bun run dev` again
-- When a route has a `notFoundComponent`, it takes the place of that route for everything missing below it. `defaultNotFoundComponent` only counts when no route above has one. So `_app` uses its shell for both, which stays as it is, and tells them apart by the prop `isNotFound`
+- When a route has a `notFoundComponent`, it takes the place of that route for everything missing below it. `defaultNotFoundComponent` only counts when no route above has one. For an address that no page has, such as `/settings/nope`, the route itself still renders, and its `notFoundComponent` takes the place of its outlet, without any props. So the one of `_app` only brings the shell when the prop `isNotFound` is there. With the shell in both cases, it renders itself without end
 - `isNotFound` of the router only looks at the property with that name, so `ApiError` has it and keeps its message and status
 
 ## React Compiler
@@ -334,7 +335,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - pino reports its lines on the channel `tracing:pino_asJson:end` since 9.10. Older versions can only be read by replacing their stream
 - The console transport of winston writes to the terminal without `console`, so its lines are only sent with `@opentelemetry/winston-transport`
 - Express 5 calls the `listen` callback with an error when the port is taken. It doesn't throw
-- The exporter drops a batch at once when `retry-after` is longer than what its timeout has left. Our SDK gives it 5 seconds, so the receiver asks for 1
+- The exporter drops a batch at once when `retry-after` is longer than what its timeout has left, so the receiver asks for 1 second
+- The exporter keeps a process alive while it waits for its next try, and has no limit for opening a connection. Behind a firewall that drops packets, an app that was done ended after more than 2 minutes. That is why `packages/sdk/src/outbox.ts` sends by itself
+- `unref()` on a socket only works once it is connected. Until then it keeps the process alive, on Node.js and on Bun
 
 ## TypeScript 7 and tsdown
 

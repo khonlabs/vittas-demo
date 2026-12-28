@@ -22,14 +22,16 @@ A disk that is completely full can also keep ClickHouse from deleting, because i
 
 ## Update
 
-`migrate` upgrades the databases before any other service starts. Migrations only go forward. To install a specific version, download the file from its [release](https://github.com/khonlabs/vittas-poc/releases). `docker compose images web` shows the version you run.
+`migrate` upgrades the databases before any other service starts. When it fails 6 times in a row, `docker compose up -d` ends with an error, and `docker compose logs migrate` says why. Migrations only go forward. To install a specific version, download the file from its [release](https://github.com/khonlabs/vittas-poc/releases). `docker compose images web` shows the version you run.
 
-The product was called Vitthas up to version 0.11.0, and so are the databases of those installations. Vittas cannot open them: `migrate` fails to sign in, and nothing else starts. The data stays in its volumes, and the old `docker-compose.yml` starts it again. To move to Vittas:
+The product was called Vitthas up to version 0.11.0, and so are the Compose project, the volumes and the databases of those installations. The new `docker-compose.yml` does not update them. It starts a second, empty installation, which cannot have the ports as long as the old one runs. In a hosting panel, which names the project itself, `migrate` fails to sign in to the old databases instead. To move to Vittas:
 
 1. Update to 0.11.0, the last version with the old name
 2. Make a file at **Server settings > Export and import**
-3. Start Vittas as a new installation, with volumes of its own, and import the file on its first page. If `.env` has `VITTHAS_SECRET`, call it `VITTAS_SECRET`
-4. In every app, install the SDK from the **Connect** page and copy its `.env` again, both in the same deploy. The header is now `x-vittas-key`, and the API key stays the same
+3. Stop the old installation with `docker compose -p vitthas down`. Its data stays in its volumes, and the old `docker-compose.yml` starts it again. In a panel, stop the old service and create a new one
+4. Start Vittas with the new `docker-compose.yml` and import the file on its first page. If `.env` has `VITTHAS_SECRET`, call it `VITTAS_SECRET`
+5. In every app, install the SDK from the **Connect** page and copy its `.env` again, both in the same deploy. The header is now `x-vittas-key`, and the API key stays the same
+6. Once everything is there, `docker compose -p vitthas down --volumes` deletes the old data
 
 An installation made before version 0.1.0 used PostgreSQL 18, and PostgreSQL 19 cannot open its data. Delete the old data with `docker compose down --volumes`, then start again. This removes every account, project and trace.
 
@@ -167,14 +169,14 @@ The [export](export-and-import.md) in the README has everything, but someone has
 
 ```sh
 docker compose exec -T postgres pg_dump -U vittas vittas > vittas.sql
-docker compose exec -T web cat /data/secret > vittas.secret
+docker compose exec -T web sh -c 'echo "${VITTAS_SECRET:-$(cat /data/secret)}"' > vittas.secret
 ```
 
-To restore, put both files in an empty folder on the new machine and run this there.
+The second line saves the secret from `.env` if there is one, and otherwise the one that the first start created. To restore, put both files in an empty folder on the new machine and run this there.
 
 ```sh
 curl -fLO https://github.com/khonlabs/vittas-poc/releases/latest/download/docker-compose.yml
-echo "VITTAS_SECRET=$(cat vittas.secret)" >> .env
+echo "VITTAS_SECRET='$(cat vittas.secret)'" >> .env
 docker compose up -d --wait postgres
 docker compose exec -T postgres psql -q -U vittas vittas < vittas.sql
 docker compose up -d

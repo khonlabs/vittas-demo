@@ -1,5 +1,6 @@
+import { cleanText } from '@vittas/contracts'
 import { PrivateAddressError } from '@vittas/runtime'
-import { APICallError, NoObjectGeneratedError, NoOutputGeneratedError, RetryError } from 'ai'
+import { APICallError, DownloadError, NoObjectGeneratedError, NoOutputGeneratedError, RetryError } from 'ai'
 
 /** The AI answered, but nothing in the answer is supported by the evidence */
 export class UngroundedError extends Error {
@@ -24,7 +25,7 @@ function callFailure(error: APICallError) {
   if (statusCode === 429)
     return 'You have used up your quota with the AI provider. Wait a moment or check your account balance.'
   if (statusCode >= 500) return 'The AI provider is having problems. Try again later.'
-  return `The AI provider rejected the request: ${error.message.slice(0, MAX_DETAIL)}`
+  return `The AI provider rejected the request: ${cleanText(error.message).slice(0, MAX_DETAIL)}`
 }
 
 /** Tells the user what to do next. Null means the failure did not come from the AI. */
@@ -32,6 +33,7 @@ export function failureMessage(error: unknown): string | null {
   if (RetryError.isInstance(error)) return failureMessage(error.lastError)
   if (error instanceof PrivateAddressError) return error.message
   if (APICallError.isInstance(error)) return callFailure(error)
+  if (DownloadError.isInstance(error)) return 'The AI server sent far more than an answer. Check the address.'
   if (error instanceof UngroundedError)
     return 'The AI cited things that are not in the evidence, so its answer is not shown. Try again or use a stronger model.'
   if (NoObjectGeneratedError.isInstance(error))

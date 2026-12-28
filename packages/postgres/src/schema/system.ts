@@ -42,4 +42,6 @@ export const telemetryImport = snakeCase.table('telemetry_import', {
   /** When the file was made, so everything in it is from before this moment */
   until: time().notNull(),
   importedAt: time().notNull().defaultNow(),
+  /** The telemetry is there before its projects. Null once they are, so what an import left behind can be told apart. */
+  projectsToCome: uuid().array(),
 })

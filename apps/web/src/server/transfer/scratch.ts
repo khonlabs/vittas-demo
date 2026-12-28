@@ -2,14 +2,16 @@ import { existsSync } from 'node:fs'
 import { cp, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { connectClickHouse, turnOffViews } from '@vittas/clickhouse'
+import { connectClickHouse, removeTelemetry, turnOffViews } from '@vittas/clickhouse'
 import { migrateClickHouse } from '@vittas/clickhouse/migrate'
 import type { ExportManifest } from '@vittas/contracts'
-import { connectPostgres } from '@vittas/postgres'
+import { connectPostgres, schema } from '@vittas/postgres'
 import { migratePostgres } from '@vittas/postgres/migrate'
-import { sql } from 'drizzle-orm'
+import { eq, sql } from 'drizzle-orm'
 import type { Context } from '../context'
 import { NewerExportError } from '../errors'
+
+const { telemetryImport } = schema
 
 type Migrations = ExportManifest['migrations']
 
@@ -38,8 +40,20 @@ function databasesOf({ addresses }: Context) {
   return { name, postgres: postgres.href, clickhouse }
 }
 
-/** Also removes what an import left behind when the process ended in the middle */
+/** Telemetry without its projects. The worker leaves it alone, because a running import looks the same. */
+async function removeUnfinished({ postgres, clickhouse }: Context) {
+  const unfinished = await postgres.query.telemetryImport.findMany({
+    where: { projectsToCome: { isNotNull: true } },
+  })
+  for (const { id, projectsToCome } of unfinished) {
+    await removeTelemetry(clickhouse, projectsToCome!)
+    await postgres.delete(telemetryImport).where(eq(telemetryImport.id, id))
+  }
+}
+
+/** Removes everything of an import that is not a part of this installation, also after the process ended in the middle */
 export async function dropScratch(context: Context) {
+  await removeUnfinished(context)
   const { name, clickhouse } = databasesOf(context)
   await Promise.all([
     context.postgres.execute(sql`drop database if exists ${sql.identifier(name)} with (force)`),
@@ -87,9 +101,12 @@ export async function createScratch(context: Context, migrations: Migrations) {
         migrateClickHouse(clickhouse.client, folders.clickhouse),
       ])
     },
+    /** Says nothing about the import when it fails. The next import, or the next start of web, does it again. */
     async drop() {
       await Promise.all([postgres.close(), clickhouse.close()])
-      await dropScratch(context)
+      await dropScratch(context).catch((error) =>
+        context.log.warn('Could not clean up after an import', { error }),
+      )
     },
   }
 }

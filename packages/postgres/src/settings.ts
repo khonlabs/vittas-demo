@@ -21,12 +21,13 @@ export function createSettings(db: Database, sealer: Sealer) {
     return {
       /**
        * null when it was never set.
-       * A value that can't be opened because VITTAS_SECRET changed is null too, so it can be entered again.
+       * A value that can't be opened because VITTAS_SECRET changed, or that this version doesn't know, is null too,
+       * so it can be entered again.
        */
       async read<T>({ key, schema }: Setting<T, S>): Promise<T | null> {
         const [row] = await db.select({ value: setting.value }).from(setting).where(at(key))
         const opened = row && (await sealer.open(row.value).catch(() => null))
-        return opened ? schema.parse(JSON.parse(opened)) : null
+        return opened ? (schema.safeParse(JSON.parse(opened)).data ?? null) : null
       },
       async save<T>({ key, schema }: Setting<T, S>, input: T) {
         const value = await sealer.seal(JSON.stringify(schema.parse(input)))

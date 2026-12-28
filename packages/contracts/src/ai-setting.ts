@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { TextSchema } from './common'
 
 export const AiProviderSchema = z.enum([
   'anthropic',
@@ -15,7 +16,7 @@ export const AiSetting = {
   key: 'ai',
   schema: z.object({
     provider: AiProviderSchema,
-    model: z.string(),
+    model: TextSchema,
     /** Null only for `compatible`, because a self-hosted server often needs no key */
     apiKey: z.string().nullable(),
     /** Only for `compatible` */

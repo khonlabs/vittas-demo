@@ -152,6 +152,7 @@
         "@ai-sdk/google": "^4.0.149",
         "@ai-sdk/openai": "^4.0.144",
         "@ai-sdk/openai-compatible": "^3.0.112",
+        "@ai-sdk/provider-utils": "^5.0.99",
         "@vittas/contracts": "workspace:*",
         "@vittas/core": "workspace:*",
         "@vittas/runtime": "workspace:*",

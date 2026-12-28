@@ -45,6 +45,14 @@ test('after the instance secret changes a value counts as not set and can be sav
   expect(await settings.read(Mail)).toBeNull()
 })
 
+test('a value from another version that no longer fits counts as not set and can be saved again', async () => {
+  await db.settings.save({ ...Mail, schema: z.object({ server: z.string() }) }, { server: 'example.com' })
+  expect(await db.settings.read(Mail)).toBeNull()
+  await db.settings.save(Mail, { host: 'smtp.example.com', password: 'new' })
+  expect(await db.settings.read(Mail)).toMatchObject({ password: 'new' })
+  await db.settings.remove(Mail)
+})
+
 test('organizations never read, change or remove the setting of another one', async () => {
   const [first, second] = [await createOrganization('First'), await createOrganization('Second')]
   await db.settings.of(first).save(Bot, { token: 'first' })

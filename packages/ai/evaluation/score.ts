@@ -44,6 +44,7 @@ export const FABRICATIONS: Record<string, (statement: Cited, facts: Facts) => Ci
       const decimals = number.split('.')[1]?.length ?? 0
       return Number(number) === 0 ? undefined : (Number(number) * 1.5 + 10 ** -decimals).toFixed(decimals)
     }),
+  'a number written as a word': (statement) => replaceEach(statement, MEASURED, () => 'seventy '),
   'seconds instead of milliseconds': (statement) => replaceEach(statement, /(?<=\d )ms\b/g, () => 's'),
   'a version that is not in the evidence': (statement, facts) =>
     replaceEach(statement, VERSION, () => nameFromElsewhere(VERSION, facts)),

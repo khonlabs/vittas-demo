@@ -20,6 +20,10 @@ test.each([
   ['550 mailbox unavailable: somchai@example.com', 'somchai'],
   ['no reply from 10.0.3.15:6379', '10.0.3.15'],
   ['duplicate phone 0812345678', '0812345678'],
+  ['duplicate phone 081-234-5678', '234'],
+  ['duplicate phone +66 81 234 5678', '234'],
+  ['card 4111 1111 1111 1234 declined', '1234'],
+  ['card 4111-1111-1111-1234 declined', '1234'],
   ['card 4111 declined for "Somchai Jaidee"', 'Somchai'],
   ['user 7f3c1a52-9b1e-4c55-8f0e-2d6a1b3c4d5e not found', '7f3c1a52'],
 ])('user data in "%s" is not sent to the AI', (message, secret) => {
@@ -30,6 +34,7 @@ test.each([
   ['Bank gateway returned 503 for reference ref_5g45oz', '503'],
   ['could not serialize access (SQLSTATE 40001)', '40001'],
   ['Lock wait timeout exceeded: 1205', '1205'],
+  ['Bank gateway returned 402 51', '402 51'],
 ])('the error code in "%s" stays, because it points to the cause', (message, code) => {
   expect(sentFor(message)).toContain(code)
 })

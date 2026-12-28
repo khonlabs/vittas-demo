@@ -8,6 +8,7 @@ const vittas = CHECKS['**Vittas**']!
 /** Slightly below the measured results, so a change that weakens the check shows up at once */
 test.each([
   ['a number off by half', 0.95],
+  ['a number written as a word', 0.95],
   ['seconds instead of milliseconds', 0.95],
   ['a version that is not in the evidence', 1],
   ['a file that is not in the evidence', 1],

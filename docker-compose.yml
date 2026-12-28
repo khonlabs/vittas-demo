@@ -103,7 +103,8 @@ services:
   migrate:
     <<: *app
     command: ["bun", "apps/migrate/dist/main.js"]
-    restart: on-failure
+    # `docker compose up` waits for it, so after a few tries it has to end and say that it failed
+    restart: on-failure:5
     depends_on:
       postgres: { condition: service_healthy }
       clickhouse: { condition: service_healthy }

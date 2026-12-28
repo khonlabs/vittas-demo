@@ -35,6 +35,23 @@ describe('numbers', () => {
     expect(invented(text)).toEqual([wrong])
   })
 
+  test.each([
+    ['It is ten times slower', 'ten times'],
+    ['It is a hundred times slower', 'hundred times'],
+    ['It runs the query twenty-two times', 'twenty-two times'],
+    ['It takes half a second', 'half a second'],
+    ['It grew tenfold', 'tenfold'],
+    ['It got twice as slow', 'twice as'],
+  ])('fail when they are written as words, which cannot be compared: %s', (text, wrong) => {
+    expect(invented(text)).toEqual([wrong])
+  })
+
+  test('may be words when they do not measure anything, or when the evidence has the same words', () => {
+    expect(invented('Two of the three steps run one after the other, in one request')).toEqual([])
+    const facts = 'Commit message: Retry three times'
+    expect(inventedIn('The deploy added retrying three times', facts, { names: 'all' })).toEqual([])
+  })
+
   test('fail when rounding changes the meaning', () => {
     expect(inventedIn('It is 2 times slower', 'to 1.5 times the original', { names: 'all' })).toEqual([
       '2 times',
@@ -91,3 +108,13 @@ describe('names in code', () => {
     expect(advice('Open `src/orders/dataloader.ts` and fix it')).toEqual(['src/orders/dataloader.ts'])
   })
 })
+
+test.each(['ten two ', '.)', '1 '])(
+  'a megabyte of "%s" from a broken model does not hold up the others',
+  (part) => {
+    const startedAt = performance.now()
+    invented(`${part.repeat(1_000_000 / part.length)}x`)
+    // Takes minutes when a pattern goes back over what it has read
+    expect(performance.now() - startedAt).toBeLessThan(10_000)
+  },
+)

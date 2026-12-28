@@ -105,6 +105,34 @@ test('when the provider rejects the key people see what to fix, and it is not ca
   expect(requests).toHaveLength(1)
 })
 
+test('text that PostgreSQL refuses is cleaned before it is saved', async () => {
+  const statement = '`SELECT * FROM products WHERE id = ?`'
+  await shop.connect(() => ({ ...ANSWER, summary: { ...cited, text: `${statement}\0 \ud83d` } }))
+  const explanation = await shop.request()
+  await run()
+  expect(await explanation()).toMatchObject({
+    status: 'ready',
+    content: { summary: { text: `${statement}\ufffd \ufffd` } },
+  })
+})
+
+test('an answer that cannot be saved is not paid for again, and stops nobody else', async () => {
+  const { requests } = await shop.connect(() =>
+    Response.json({
+      choices: [{ message: { role: 'assistant', content: JSON.stringify(ANSWER) } }],
+      // More than the column can hold
+      usage: { prompt_tokens: 3e9, completion_tokens: 50 },
+    }),
+  )
+  await bank.connect(() => Bun.sleep(200).then(() => ANSWER))
+  const [refused, other] = [await shop.request(), await bank.request()]
+  await run()
+  await run()
+  expect(await refused()).toMatchObject({ status: 'failed', error: expect.stringContaining('our side') })
+  expect(await other()).toMatchObject({ status: 'ready' })
+  expect(requests).toHaveLength(1)
+})
+
 test('each organization is explained by its own provider', async () => {
   const [forShop, forBank] = [await shop.connect(() => ANSWER), await bank.connect(() => ANSWER)]
   const explanations = [await shop.request(), await bank.request()]
@@ -136,7 +164,7 @@ test('a request does not hang or use the key of another organization after AI is
   await run()
   expect(await explanation()).toMatchObject({
     status: 'failed',
-    error: expect.stringContaining('disconnected'),
+    error: expect.stringContaining('no longer connected'),
   })
   expect(requests).toHaveLength(0)
 })

@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "a4a86b20-bd4d-4b8e-afa9-d6f16d295fae",
+  "prevIds": [
+    "dc16a98a-5196-40d3-9943-4efdcb53f400"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "telemetry_import",
+        "projects_to_come"
+      ],
+      "writes": [
+        "s|col|public.telemetry_import.projects_to_come",
+        "n|col|public.telemetry_import.projects_to_come",
+        "e|col|public.telemetry_import.projects_to_come"
+      ],
+      "reads": [
+        "n|tbl|public.telemetry_import",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "telemetry_import",
+        "name": "projects_to_come",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -32,6 +32,18 @@ const QUANTITY = new RegExp(
   String.raw`(?<atLeast>\b(?:more than|over|at least)\s+)?(?<![\w.,-])(?<number>\d[\d,]*(?:\.\d+)?)\s*(?:${UNITS.map((u) => `(${u.pattern})`).join('|')})?(?![.:/_-]?\w)`,
   'gi',
 )
+/** "Ten times" cannot be compared, so the instructions ask for digits and this finds where the AI wrote a word anyway */
+const NUMBER_WORD = `(?:${[
+  'two|three|four|five|six|seven|eight|nine|ten|eleven|twelve',
+  'thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen',
+  'twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety',
+  'half an?|dozen|hundred|thousand|million',
+].join('|')})`
+const NUMBER_IN_WORDS = String.raw`${NUMBER_WORD}(?:[\s-]+(?:and\s+)?${NUMBER_WORD}){0,4}`
+const WRITTEN_OUT = new RegExp(
+  String.raw`\b(?:${NUMBER_IN_WORDS}(?:[\s-]+|(?=fold))(?:${UNITS.map((u) => u.pattern).join('|')})(?!\w)|(?:twice as|doubled|tripled|quadrupled|halved)\b)`,
+  'gi',
+)
 /** The line number in a code location */
 const LINE_NUMBER = /:(\d+)\b/g
 
@@ -54,7 +66,7 @@ const TERMS = new Set([
 ])
 
 const WORD = /[^\s"'“”‘’`]+/g
-const EDGES = /^[([{<,;:.~≈+]+|[)\]}>,;:.!?]+$/g
+const EDGES = /^[([{<,;:.~≈+]+|(?<![)\]}>,;:.!?])[)\]}>,;:.!?]+$/g
 /** Names in code have digits, symbols or a capital inside the word. Ordinary English words do not. */
 const NAME = /[._/\\:#@$\d]|[a-z][A-Z]/
 /** Paths and file names point at a place in the user's code */
@@ -99,7 +111,9 @@ const plain = (text: string) => text.toLowerCase().replace(/\s+/g, ' ')
 
 /** The whole name has to match: `v2.1` is not `v2.14.0` */
 function mentions(facts: string, name: string) {
-  const escaped = plain(name).replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+  const text = plain(name)
+  if (!facts.includes(text)) return false
+  const escaped = text.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
   return new RegExp(`(?<![a-z0-9_])${escaped}(?![a-z0-9_])`).test(facts)
 }
 
@@ -146,5 +160,8 @@ export function inventedIn(text: string, facts: string, { names: checked }: Opti
   const inventedNumbers = quantitiesIn(rest)
     .filter((quantity) => !isSingular(quantity) && !known.some((item) => matches(quantity, item)))
     .map((quantity) => quantity.text)
-  return [...new Set([...inventedNames, ...inventedNumbers])]
+  const writtenOut = [...rest.matchAll(WRITTEN_OUT)]
+    .map(([words]) => words)
+    .filter((words) => !mentions(reference, words))
+  return [...new Set([...inventedNames, ...inventedNumbers, ...writtenOut])]
 }

@@ -1,29 +1,42 @@
-import { randomBytes } from 'node:crypto'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { randomBytes, randomUUID } from 'node:crypto'
+import { link, mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname } from 'node:path'
 import type { Env } from './env'
 
 type SecretEnv = Pick<Env, 'VITTAS_SECRET' | 'SECRET_FILE'>
 
-/** Reads the main secret of the system, used to sign cookies and encrypt secrets in the database */
-export async function readSecret({ VITTAS_SECRET, SECRET_FILE }: SecretEnv) {
-  if (VITTAS_SECRET) return VITTAS_SECRET
+/** Undefined when there is no file. A disk that was full at the first start could leave an empty one. */
+async function savedSecret(path: string) {
   try {
-    return (await readFile(SECRET_FILE, 'utf8')).trim()
-  } catch (cause) {
-    throw new Error(`No secret found at ${SECRET_FILE}. Run migrate first, or set VITTAS_SECRET.`, { cause })
+    return (await readFile(path, 'utf8')).trim()
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error
   }
 }
 
+/** Reads the main secret of the system, used to sign cookies and encrypt secrets in the database */
+export async function readSecret({ VITTAS_SECRET, SECRET_FILE }: SecretEnv) {
+  const secret = VITTAS_SECRET ?? (await savedSecret(SECRET_FILE))
+  if (!secret) throw new Error(`No secret found at ${SECRET_FILE}. Run migrate first, or set VITTAS_SECRET.`)
+  return secret
+}
+
 /** Generates the secret on the first install, so users do not have to. Later runs always keep it. */
-export async function ensureSecret(env: SecretEnv) {
-  if (env.VITTAS_SECRET) return
-  await mkdir(dirname(env.SECRET_FILE), { recursive: true })
+export async function ensureSecret({ VITTAS_SECRET, SECRET_FILE }: SecretEnv) {
+  if (VITTAS_SECRET) return
+  const saved = await savedSecret(SECRET_FILE)
+  if (saved) return
+  if (saved === '') await rm(SECRET_FILE)
+  await mkdir(dirname(SECRET_FILE), { recursive: true })
+  const draft = `${SECRET_FILE}.${randomUUID()}`
   try {
-    // wx never overwrites an existing file, even when two start at once
-    await writeFile(env.SECRET_FILE, randomBytes(32).toString('base64url'), { flag: 'wx', mode: 0o600 })
+    await writeFile(draft, randomBytes(32).toString('base64url'), { mode: 0o600, flush: true })
+    // Only a complete file gets the name. Unlike a rename, it never replaces the one of another start at the same moment.
+    await link(draft, SECRET_FILE)
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code !== 'EEXIST') throw error
+  } finally {
+    await rm(draft, { force: true })
   }
 }
 

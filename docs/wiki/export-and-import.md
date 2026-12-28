@@ -43,9 +43,9 @@ flowchart LR
 2. The rows go into tables that are exactly like the ones they came from
 3. The newer migrations run, the same ones that update an installation
 4. `adapt.ts` changes what depends on the installation, see below
-5. `moveIn` attaches the telemetry and writes the rows of PostgreSQL in one transaction
+5. `moveIn` attaches the telemetry, then writes the rows of PostgreSQL in one transaction. The import is done when that ends, and anything before it can be undone
 
-If anything fails, `vittas_import` is deleted and the installation is as it was. After a crash, `web` deletes it when it starts.
+If anything fails, `vittas_import` and the telemetry that was already attached are deleted, and the installation is as it was. After a crash, `web` does that when it starts. It finds the telemetry with `projects_to_come` in `telemetry_import`, which has the projects until step 5 has written them. The worker reads it too, or it would take this telemetry for what a deleted project left behind.
 
 Rules that keep this working:
 

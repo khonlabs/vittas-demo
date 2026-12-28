@@ -1,5 +1,10 @@
 import { z } from 'zod'
 
+const WebAddressSchema = z.url({
+  protocol: /^https?$/,
+  error: 'Write an address, such as https://example.com',
+})
+
 /**
  * The defaults match the databases in docker-compose.dev.yml, so a developer machine needs no .env file.
  * For real use, docker-compose.yml sets everything.
@@ -11,7 +16,9 @@ const EnvSchema = z.object({
   CLICKHOUSE_PASSWORD: z.string().default('vittas'),
   CLICKHOUSE_DB: z.string().default('vittas'),
   /** The address users open. Required behind HTTPS and used for links in alert messages. */
-  PUBLIC_URL: z.url().optional(),
+  PUBLIC_URL: WebAddressSchema.transform((address) => new URL(address).origin).optional(),
+  /** Needed when the receiver has another domain than the web app, such as behind a reverse proxy. It can have a path. */
+  PUBLIC_INGEST_URL: WebAddressSchema.transform((address) => address.replace(/\/+$/, '')).optional(),
   /** Can be set by hand. Otherwise `migrate` generates one in SECRET_FILE. */
   VITTAS_SECRET: z.string().min(32).optional(),
   SECRET_FILE: z.string().default('/data/secret'),

@@ -1,5 +1,5 @@
 import type { Evidence, Issue, StackFrame } from '@vittas/contracts'
-import { count, type MessagePart, messageParts, ms, percent } from '@vittas/core'
+import { count, messageParts, ms, percent } from '@vittas/core'
 
 /** Large deploys change hundreds of files. The full list does not make the explanation better. */
 const FILES = 60
@@ -55,14 +55,17 @@ const frameOf = ({ fn, file, line }: StackFrame) => `${fn} (${file}:${line})`
 
 /** Codes such as HTTP 503 or SQLSTATE 40001 help find the cause. Phone and account numbers are longer. */
 const MAX_CODE_DIGITS = 5
-const isCode = ({ kind, text }: MessagePart) =>
-  kind === 'num' && text.replace(/\D/g, '').length <= MAX_CODE_DIGITS
+const isCode = (number: string) => number.replace(/\D/g, '').length <= MAX_CODE_DIGITS
+
+/** People write phone and card numbers in groups, such as 081-234-5678, and each group alone looks like a code */
+const GROUPS_OF_DIGITS = /\d+(?:[ -]\d+)+/g
 
 /** Error messages can contain user data such as email addresses, so values are replaced before leaving the system */
 const withoutValues = (message: string) =>
   messageParts(message.slice(0, MAX_TEXT))
-    .map((part) => (part.kind === null || isCode(part) ? part.text : `<${part.kind}>`))
+    .map(({ kind, text }) => (kind === null || (kind === 'num' && isCode(text)) ? text : `<${kind}>`))
     .join('')
+    .replace(GROUPS_OF_DIGITS, (groups) => (isCode(groups) ? groups : '<num>'))
 
 function factOf(item: Evidence, evidence: Evidence[]): string {
   switch (item.type) {

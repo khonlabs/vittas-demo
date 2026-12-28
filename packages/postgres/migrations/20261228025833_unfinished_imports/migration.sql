@@ -1,0 +1,1 @@
+ALTER TABLE "telemetry_import" ADD COLUMN "projects_to_come" uuid[];
