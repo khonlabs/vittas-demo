@@ -220,7 +220,7 @@ describe.each([
 
   test.concurrent('a logger of the app that extends the one of NestJS is heard as well', async () => {
     const { outline, spans } = await app.request('/orders/7/refund', { method: 'POST' })
-    expect(outline.at(-1)).toBe('      provider OrdersService.refund')
+    expect(always(outline).at(-1)).toBe('      provider OrdersService.refund')
     const [log] = await app.collector.waitFor(() =>
       app.collector.logs.filter(({ traceId }) => traceId === spans[0]!.traceId),
     )
