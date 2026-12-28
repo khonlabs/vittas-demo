@@ -54,7 +54,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0009 Pin release candidate versions](decisions/0009-pin-release-candidates.md)
 - [0010 Group errors by where they happen](decisions/0010-group-errors-by-place.md)
 - [0011 Wait for a trace by evidence of what is missing](decisions/0011-wait-by-evidence.md)
-- [0012 Hold data until it is written](decisions/0012-hold-until-written.md)
+- [0012 Hold data until it is written](decisions/0012-hold-until-written.md), replaced by 0046
 - [0013 Compare before and after a deploy with confidence intervals](decisions/0013-compare-deploys-with-confidence.md)
 - [0014 The trace receiver serves the SDK itself](decisions/0014-serve-sdk-from-ingest.md)
 - [0015 Deliver alerts at least once with a fixed ID](decisions/0015-deliver-alerts-at-least-once.md)
@@ -75,7 +75,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0030 Count usage when it arrives, before compression](decisions/0030-count-usage-when-it-arrives.md)
 - [0031 Store logs and metrics as they arrive, and add up when reading](decisions/0031-keep-every-log-and-metric.md)
 - [0032 People choose the organizations an assistant reads](decisions/0032-people-choose-what-an-assistant-reads.md)
-- [0033 Send the last data while the process ends](decisions/0033-send-while-the-process-ends.md)
+- [0033 Send the last data while the process ends](decisions/0033-send-while-the-process-ends.md), replaced by 0047
 - [0034 Two views of the same data](decisions/0034-two-views-of-the-same-data.md)
 - [0035 Fewer pages, and links that anyone can open](decisions/0035-fewer-pages-and-public-links.md)
 - [0036 The receiver is the registry for Go and Java too](decisions/0036-receiver-is-the-registry-for-go-and-java.md)
@@ -87,6 +87,9 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0042 Python installs a file from the receiver, and not a name from an index](decisions/0042-python-installs-a-file.md)
 - [0043 Rename to Vittas at once](decisions/0043-rename-to-vittas-at-once.md)
 - [0044 Anyone can sign up, and an account comes before an organization](decisions/0044-anyone-can-sign-up.md)
+- [0045 A deploy is a change of the version that runs](decisions/0045-a-deploy-is-a-change-of-the-running-version.md)
+- [0046 Refuse data instead of splitting traces when memory is full](decisions/0046-refuse-data-instead-of-splitting-traces.md)
+- [0047 Send what Vittas has not confirmed when the process ends](decisions/0047-send-what-is-not-confirmed-at-the-end.md)
 
 ## History and sources
 

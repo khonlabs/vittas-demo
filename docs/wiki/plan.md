@@ -32,7 +32,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | Our own icons, and Lottie scenes for waiting and empty pages | Done, see [Screens and writing](ui.md#icons) |
 | Time range from 5 minutes to 30 days or any period, live or paused | Done, see [Screens and writing](ui.md#time-range) |
 | [Health checks](decisions/0021-hide-health-checks-when-reading.md) left out of the numbers, with the paths in the project settings | Done |
-| Detect deploys from versions in traces, and accept `POST /v1/deploys` | Done |
+| Detect [deploys](decisions/0045-a-deploy-is-a-change-of-the-running-version.md) from versions in traces, also when an older one comes back, and accept `POST /v1/deploys` | Done |
 | B. SDK and adapters for Elysia v1, NestJS and Hono, framework choice on the first-run page | Done, see [adapters](adapters.md) |
 | B. SDKs for Express, Fastify, Koa, Go (Gin, chi, Echo, Fiber) and Spring Boot, served by the receiver | Done, see [What each SDK can do](sdk-capabilities.md). Needs SDK 0.7.0 |
 | B. SDK for Laravel on PHP, served by the receiver | Done, see [The SDK for PHP](sdk-php.md). Needs SDK 0.8.0 |

@@ -66,7 +66,7 @@ The three frameworks for Node.js share `packages/sdk` with NestJS, so a differen
 | Redis, only the name of the command | `ioredis`, `redis`, `Bun.redis` | The same | go-redis, one line | `redis` | Lettuce | phpredis and Predis |
 | Waiting for a connection | Yes | Yes | Yes | Yes | Yes | Opening it, because PHP has no pools |
 | Outgoing HTTP, with ids masked and no query string | Yes | Yes | Yes for the default client, one line for others | Yes, with httpx, requests, urllib3 and aiohttp | Yes for every client that is a bean | Yes for `Http`, one line for other clients of Guzzle |
-| Logs at the step that wrote them, without secrets | `console`, pino, the logger of NestJS | `console`, pino | `log`, `log/slog`, the logger of Echo and Fiber. One line for zap, zerolog and logrus | `logging`, loguru, structlog | SLF4J with Logback or Log4j, `java.util.logging` | Every channel of Laravel |
+| Logs at the step that wrote them, without secrets | `console`, pino, the logger of NestJS | `console`, pino | `log`, `log/slog` as its `ReplaceAttr` left it, the logger of Echo and Fiber. One line for zap, zerolog and logrus | `logging`, loguru, structlog, every line that a handler of the app wrote | SLF4J with Logback or Log4j, `java.util.logging` | Every channel of Laravel |
 | Memory, processor, garbage collection | Yes | Yes | Yes | Yes | Yes, and the heap | Yes. Garbage collection since PHP 8.3 |
 | What makes everything wait | Event loop delay | Event loop delay | Scheduling delay and goroutines | Event loop delay and threads | Threads | Processes of PHP-FPM, and requests that wait for one, since PHP 8.4.28 and 8.5.13 |
 | Database pools | Yes | Yes | Yes | Yes | HikariCP | PHP has none |
@@ -103,6 +103,7 @@ These are the same in all of them, and tests prove each one with the real framew
 - An error has no stack of its own. It starts where the error was returned
 - Echo 4 and Fiber 2 are not supported. Their types are different ones, so each would be one more adapter to keep, for a version that gets no new features. Echo 4 gets no more updates after 2026
 - gRPC is a server of its own next to the web framework. `vittas.RunJob` in an interceptor measures it
+- Go writes a crash to one file only. When the app calls `debug.SetCrashOutput` after the SDK, that error is not sent
 
 **Python**
 
@@ -117,6 +118,7 @@ These are the same in all of them, and tests prove each one with the real framew
 - Requests to Spring WebFlux, for the reason in [the SDK for Java](sdk-java.md#what-is-not-measured-and-why)
 - Methods that Spring can't replace: `final` ones and calls of a bean to itself
 - Clients that the code makes itself, such as `RestClient.create()`, because no one tells Spring about them
+- Work on threads with a `PriorityBlockingQueue`, which compares the tasks of the app with each other, so nothing can be put around them
 - gRPC, MongoDB commands, Jedis and Kafka Streams. Repositories of Spring Data show up for any database, so the time in MongoDB has a name
 - A native image, because the SDK needs classes that are made at runtime
 

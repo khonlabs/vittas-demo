@@ -30,7 +30,7 @@ flowchart LR
 | `ingest` | Receives traces, logs and metrics over OTLP, assembles traces, decides sampling, writes to ClickHouse | The SDK retries on its own, and the web app still shows existing data |
 | `worker` | Detects deploys and issues, checks whether addresses are up, evaluates alert rules, watches monthly limits, calls the AI, fills in sample data, deletes telemetry that is old or of deleted projects, forgets unused AI assistants | Every job can run again, so the next run picks up where it left off, including explanations that were asked for |
 
-The databases have no ports open outside the Docker network. If one of them is down for a while, `ingest` still receives data. See [ADR 0012](../wiki/decisions/0012-hold-until-written.md).
+The databases have no ports open outside the Docker network. If one of them is down for a while, `ingest` still receives data. See [ADR 0046](../wiki/decisions/0046-refuse-data-instead-of-splitting-traces.md).
 
 ## Package
 

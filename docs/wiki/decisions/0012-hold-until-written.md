@@ -1,6 +1,6 @@
 # 0012 Hold data until it is written
 
-Status: accepted (2026-12-25)
+Status: replaced by [ADR 0046](0046-refuse-data-instead-of-splitting-traces.md) (2026-12-28)
 
 ## Context
 

@@ -1,6 +1,6 @@
 # 0033 Send the last data while the process ends
 
-Status: accepted (2026-12-27).
+Status: replaced by [ADR 0047](0047-send-what-is-not-confirmed-at-the-end.md) (2026-12-28)
 
 ## Context
 

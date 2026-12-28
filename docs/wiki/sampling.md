@@ -24,7 +24,7 @@ Checked in order. The first match is saved as the reason in `sample_reason`.
 | Spans of one trace arrive at different times | Waits by evidence of what is missing. See [ADR 0011](decisions/0011-wait-by-evidence.md) |
 | A step arrives after its request was passed on | Treats it like the request, when the trace started with that request and everything it called or queued had arrived. Otherwise it can be of work that still runs, so it waits for that |
 | An SDK sends the same batch twice | Gives the same answer and doesn't count twice |
-| ClickHouse is down | Holds the data and writes it when ClickHouse is back. Nothing is lost or doubled, and the log says why every minute. See [ADR 0012](decisions/0012-hold-until-written.md) |
+| ClickHouse is down | Holds the data and writes it when ClickHouse is back. Nothing is lost or doubled, and the log says why every minute. See [ADR 0046](decisions/0046-refuse-data-instead-of-splitting-traces.md) |
 | ClickHouse refuses one row | Finds it by writing halves of the batch, skips it and says so in the log |
 | PostgreSQL is down | Keys that were used before keep working |
 | Too much load, or the database is down for long | Reaches its ceiling and answers 503 with `retry-after: 1`, so the SDK sends again |
