@@ -28,7 +28,7 @@ We compared 35 apps with popular libraries, on Bun and Node.js, with and without
 - A step can be missing where the SDK is not sure. Its time counts in the step around it.
 - The `Promise` of an `async` method settles one microtask later than without the SDK. For one that a method without `async` returned, `await` goes on three microtasks later, and a `.then` from the same turn hears before it. Until it settles, `Promise.resolve(promise)` makes a new one.
 - A decorator that puts the function of a method in a list of its own has the one without timing. It works, but `===` with the method of an instance is false.
-- A method that is timed takes more of the stack, so one that calls itself can go about a quarter as deep: 3,200 calls instead of 15,400 on Node.js.
+- A method that is timed takes more of the stack, so one that calls itself can go about a quarter as deep: 3,200 calls instead of 15,400 on Node.js. It also adds one line to the stack of an error.
 - `Object.getOwnPropertyNames` lists the timed methods of a parent on the child as well, and those of an object from a factory on the object. `Object.keys` and `for...in` find the same as before.
 - A `Promise` that never settles keeps the context of everyone who waits for it. An app that does this in every request, as in `Promise.race([work, whenStopped])`, keeps about 4 KB for each instead of 0.4 KB. Every tracer that uses `AsyncLocalStorage` has this.
 - `useValue: { send: async () => {} }` has no steps unless the app asks for them with `traceService`.
