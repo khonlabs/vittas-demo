@@ -10,7 +10,7 @@ export default defineConfig(({ command }) => ({
   optimizeDeps: { exclude: ['bun'] },
   plugins: [
     tailwindcss(),
-    tanstackStart(),
+    tanstackStart({ server: { entry: 'server-entry.ts' } }),
     // Must come after TanStack Start. React Compiler memoizes components, and the build names the ones it skips.
     viteReact({ compiler: { logDiagnostics: true } }),
   ],

@@ -1,3 +1,5 @@
+import { isLoopback } from '@vittas/core/link'
+
 const READ_ONLY = new Set(['GET', 'HEAD', 'OPTIONS'])
 
 export const isWrite = ({ method }: Request) => !READ_ONLY.has(method)
@@ -18,4 +20,15 @@ export function trustedOrigins(headers: Headers, publicUrl?: string) {
 export function isForeignWrite(request: Request, publicUrl?: string) {
   const origin = request.headers.get('origin')
   return !!origin && isWrite(request) && !trustedOrigins(request.headers, publicUrl).includes(origin)
+}
+
+/**
+ * With https in PUBLIC_URL, browsers only keep the session cookie of a page that was opened over HTTPS, or on this machine.
+ * From any other address, signing in would seem to do nothing.
+ */
+export function isWithoutHttps(request: Request, publicUrl: string) {
+  const origin = request.headers.get('origin')
+  if (!origin || !isWrite(request) || !publicUrl.startsWith('https://')) return false
+  const { protocol, hostname } = new URL(origin)
+  return protocol === 'http:' && !isLoopback(hostname)
 }

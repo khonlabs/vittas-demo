@@ -5,17 +5,22 @@ import { eq } from 'drizzle-orm'
 import type { Auth } from '../auth'
 import type { Context } from '../context'
 import { LinkExpiredError, NotFoundError } from '../errors'
+import { createLimit } from '../limit'
 
 const { verification } = schema
 
 const RESET_AGE_MS = 24 * 60 * 60_000
 /** Anyone can ask for someone else's account, so nobody gets more than one email a minute */
-const NEXT_EMAIL_AFTER_MS = 60_000
+const mayGetEmail = createLimit(1, 60_000)
 
 type Stores = { postgres: Database; auth: Auth }
 
 /** The format Better Auth's `resetPassword` uses to find a token. */
 const identifierOf = (token: string) => `reset-password:${token}`
+
+/** Whoever has an old link must not get in once the password or the email has changed. */
+export const endPasswordResets = (db: Pick<Database, 'delete'>, userId: string) =>
+  db.delete(verification).where(eq(verification.value, userId))
 
 /**
  * A link to set a new password. The operator can pass it on, so it works before email is set up.
@@ -30,7 +35,7 @@ export async function createPasswordReset(
   const { internalAdapter } = await auth.$context
   const token = createToken()
   const expiresAt = new Date(Date.now() + RESET_AGE_MS)
-  await postgres.delete(verification).where(eq(verification.value, user.id))
+  await endPasswordResets(postgres, user.id)
   await internalAdapter.createVerificationValue({
     identifier: identifierOf(token),
     value: user.id,
@@ -44,12 +49,8 @@ export async function emailPasswordReset(context: Context, address: string) {
   const { postgres, settings, publicUrl, log } = context
   const sender = await settings.read(EmailSetting)
   const user = await postgres.query.user.findFirst({ where: { email: address.toLowerCase() } })
-  if (!sender || !publicUrl || !user) return
+  if (!sender || !publicUrl || !user || !mayGetEmail(user.id)) return
   const send = async () => {
-    const recent = await postgres.query.verification.findFirst({
-      where: { value: user.id, createdAt: { gt: new Date(Date.now() - NEXT_EMAIL_AFTER_MS) } },
-    })
-    if (recent) return
     const { token } = await createPasswordReset(context, { id: user.id })
     const url = new URL(`/reset-password/${token}`, publicUrl).href
     await sendEmail(sender, {

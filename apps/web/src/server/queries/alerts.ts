@@ -9,9 +9,9 @@ import type { Transaction } from './accounts'
 import { toDelivery, WITH_DELIVERIES } from './delivery'
 import { checkDestinations, toDestination, WITH_NAME } from './destinations'
 
-const { alertIncident, alertNotice, alertRule, alertRuleDestination, delivery } = schema
+const { alertIncident, alertNotice, alertRule, alertRuleDestination, delivery, project } = schema
 
-type Project = typeof schema.project.$inferSelect
+type Project = typeof project.$inferSelect
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -186,16 +186,29 @@ async function saveDestinations(tx: Transaction, organizationId: string, ruleId:
   await tx.delete(delivery).where(and(waitingFor(tx, { ruleId }), notInArray(delivery.destinationId, ids)))
 }
 
+/** Keeps the project in its organization until the rule is saved. `moveAlerts` takes along every rule that is saved by then. */
+async function holdInPlace(tx: Transaction, { id, organizationId }: Project) {
+  const [held] = await tx
+    .select({ id: project.id })
+    .from(project)
+    .where(and(eq(project.id, id), eq(project.organizationId, organizationId)))
+    .for('share')
+  if (!held) throw new NotFoundError()
+}
+
 export const createAlert = (
   postgres: Database,
-  { id: projectId, organizationId }: Project,
+  watched: Project,
   userId: string,
   { allProjects, destinations, ...input }: AlertInput,
 ) =>
   postgres.transaction(async (tx) => {
+    await holdInPlace(tx, watched)
+    const { organizationId } = watched
+    const projectId = allProjects ? null : watched.id
     const [created] = await tx
       .insert(alertRule)
-      .values({ ...input, organizationId, projectId: allProjects ? null : projectId, createdBy: userId })
+      .values({ ...input, organizationId, projectId, createdBy: userId })
       .returning({ id: alertRule.id })
     await saveDestinations(tx, organizationId, created!.id, destinations)
   })
@@ -225,21 +238,22 @@ const CONDITION = ['projectId', 'metric', 'routeId', 'threshold', 'windowMinutes
 /** Updates a rule. Another condition or project starts watching over. The name and destinations can change without disturbing an open incident. */
 export const updateAlert = (
   postgres: Database,
-  project: Project,
+  watched: Project,
   id: string,
   { allProjects, destinations, ...input }: AlertInput,
 ) =>
   postgres.transaction(async (tx) => {
-    const [saved] = await tx.select().from(alertRule).where(watches(project, id)).for('update')
+    await holdInPlace(tx, watched)
+    const [saved] = await tx.select().from(alertRule).where(watches(watched, id)).for('update')
     if (!saved) throw new NotFoundError()
-    const changed = { ...input, projectId: allProjects ? null : project.id }
+    const changed = { ...input, projectId: allProjects ? null : watched.id }
     const conditionChanged = CONDITION.some((key) => saved[key] !== changed[key])
     await tx
       .update(alertRule)
       .set({ ...changed, ...(conditionChanged && { watchingSince: new Date() }) })
       .where(eq(alertRule.id, id))
     if (conditionChanged) await stopWatching(tx, { ruleId: id })
-    await saveDestinations(tx, project.organizationId, id, destinations)
+    await saveDestinations(tx, watched.organizationId, id, destinations)
   })
 
 export async function deleteAlert(postgres: Database, project: Project, id: string) {

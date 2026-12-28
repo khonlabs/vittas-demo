@@ -66,8 +66,10 @@ describe('first install', () => {
     organization = data!.id
   })
 
-  test('the library behind sign-in creates no accounts, because it would skip the confirmation of the email', async () => {
-    expect((await post('/auth/sign-up/email', { ...OWNER, email: 'new@example.com' })).status).toBe(400)
+  test('the library behind sign-in only offers what is used, because the rest would go around our own rules', async () => {
+    expect((await post('/auth/sign-up/email', { ...OWNER, email: 'new@example.com' })).status).toBe(404)
+    expect((await post('/auth/update-user', { name: 'x'.repeat(5000) }, { cookie })).status).toBe(404)
+    expect((await get('/auth/list-sessions')).status).toBe(404)
     const [owner] = await db.postgres.select().from(schema.user)
     const credentials = { email: owner!.email, password: OWNER.password }
     expect((await post('/auth/sign-in/email', credentials)).status).toBe(200)
@@ -81,6 +83,41 @@ describe('first install', () => {
     })
     expect([foreign.status, await foreign.json()]).toMatchObject([403, { detail: expect.any(String) }])
     expect(await db.postgres.$count(schema.project)).toBe(0)
+  })
+})
+
+test('with https in PUBLIC_URL, signing in at a plain address says which address to open', async () => {
+  const publicUrl = 'https://vittas.example.com'
+  const secure = createTestApp(db, { publicUrl })
+  const signIn = (origin: string) =>
+    secure.fetch(
+      new Request(`${origin}/api/auth/sign-in/email`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json', host: new URL(origin).host, origin },
+        body: JSON.stringify(OWNER),
+      }),
+    )
+  const refused = await signIn('http://192.168.1.20:3000')
+  expect([refused.status, await refused.json()]).toMatchObject([
+    403,
+    { detail: expect.stringContaining(publicUrl) },
+  ])
+  // Browsers keep the cookie on this machine
+  for (const origin of [publicUrl, 'http://localhost:3000'])
+    expect((await signIn(origin)).status).not.toBe(403)
+})
+
+describe('requests that make no sense', () => {
+  test('a character that the database cannot save is a problem of the request, not of Vittas', async () => {
+    const refused = await post('/organizations', { name: 'Back\0end' }, { cookie })
+    expect([refused.status, await refused.json()]).toMatchObject([422, { detail: expect.any(String) }])
+    expect((await get('/projects/a%00b/overview')).status).toBe(422)
+  })
+
+  test('nothing is found at an ID that cannot exist', async () => {
+    const { data } = await api().organizations({ organization }).projects.post({ name: 'Any' })
+    expect((await get(`/projects/${data!.slug}/issues/abc`)).status).toBe(404)
+    expect((await get(`/projects/${data!.slug}/deploys/abc`)).status).toBe(404)
   })
 })
 

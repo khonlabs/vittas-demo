@@ -1,4 +1,5 @@
 import { z } from 'zod'
+import { EmailSchema } from './account'
 
 /** Everyone in the organization gets an email. A webhook usually leads to a chat room, and an email to a shared inbox. */
 export const DestinationKindSchema = z.enum(['everyone', 'webhook', 'email'])
@@ -23,7 +24,7 @@ export const DestinationInputSchema = z.discriminatedUnion('kind', [
     kind: z.literal('email'),
     /** Not used, because the address already says where it goes */
     name: z.string(),
-    target: z.string().trim().pipe(z.email('Enter a valid email, such as dev@example.com')),
+    target: z.string().trim().toLowerCase().pipe(EmailSchema),
   }),
 ])
 export type DestinationInput = z.infer<typeof DestinationInputSchema>

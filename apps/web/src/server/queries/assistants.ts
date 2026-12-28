@@ -5,6 +5,7 @@ import { type Database, schema } from '@vittas/postgres'
 import { and, eq } from 'drizzle-orm'
 import type { Context } from '../context'
 import { AssistantRequestExpiredError, NotFoundError } from '../errors'
+import { isDuplicate } from '../postgres-errors'
 import type { Transaction } from './accounts'
 
 const { assistantOrganization, oauthAccessToken, oauthConsent, oauthRefreshToken } = schema
@@ -56,7 +57,14 @@ async function checkMemberOfAll(db: Pick<Database, 'query'>, userId: string, org
 
 type Choice = { userId: string; consentId: string; organizations: string[] }
 
+/** Locks the connection, so two choices at once don't mix. */
 async function letRead(tx: Transaction, { userId, consentId, organizations }: Choice) {
+  const [consent] = await tx
+    .select({ id: oauthConsent.id })
+    .from(oauthConsent)
+    .where(and(eq(oauthConsent.id, consentId), eq(oauthConsent.userId, userId)))
+    .for('update')
+  if (!consent) throw new NotFoundError()
   await tx.delete(assistantOrganization).where(eq(assistantOrganization.consentId, consentId))
   await tx
     .insert(assistantOrganization)
@@ -64,13 +72,9 @@ async function letRead(tx: Transaction, { userId, consentId, organizations }: Ch
 }
 
 /** Changes what a connected assistant can read, without connecting it again. */
-export async function updateAssistant(db: Database, { userId, consentId, organizations }: Choice) {
-  await checkMemberOfAll(db, userId, organizations)
-  await db.transaction(async (tx) => {
-    const consent = await tx.query.oauthConsent.findFirst({ where: { id: consentId, userId } })
-    if (!consent) throw new NotFoundError()
-    await letRead(tx, { userId, consentId, organizations })
-  })
+export async function updateAssistant(db: Database, choice: Choice) {
+  await checkMemberOfAll(db, choice.userId, choice.organizations)
+  await db.transaction((tx) => letRead(tx, choice))
 }
 
 export const disconnectAssistant = (db: Database, userId: string, id: string) =>
@@ -128,9 +132,12 @@ export async function answerAssistantRequest(
   const { auth, postgres } = context
   const clientId = (await readRequest(context, request)).get('client_id')!
   if (organizations) await checkMemberOfAll(postgres, userId, organizations)
-  const { url } = await auth.api.oauth2Consent({
-    body: { accept: !!organizations, oauth_query: request },
-    headers,
+  const answer = () =>
+    auth.api.oauth2Consent({ body: { accept: !!organizations, oauth_query: request }, headers })
+  const { url } = await answer().catch((error) => {
+    // Another click at the same moment connected it first, and the library only looks for that before it saves
+    if (isDuplicate(error)) return answer()
+    throw error
   })
   // The assistant gets its code with the answer below, so it can't read anything before the choice is saved
   if (organizations)

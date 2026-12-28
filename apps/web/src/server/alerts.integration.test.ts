@@ -34,10 +34,10 @@ const receiver = Bun.serve({
   },
 })
 
-const api = () => treaty(app, { headers: { cookie }, parseDate: false }).api
+const api = (to = app) => treaty(to, { headers: { cookie }, parseDate: false }).api
 const alerts = (slug = project.slug) => api().projects({ project: slug }).alerts
-const destinations = () => api().organizations({ organization: team }).destinations
-const webhook = (name: string, path = ''): DestinationInput => ({
+const destinations = (to = app) => api(to).organizations({ organization: team }).destinations
+const webhook = (name: string, path = name.slice(1)): DestinationInput => ({
   kind: 'webhook',
   name,
   target: `${receiver.url.href}${path}`,
@@ -297,7 +297,7 @@ test('a destination can only be deleted while everything that sends there has an
       { id: everyone, kind: 'everyone', target: null, rules: [] },
       {
         id: room,
-        target: receiver.url.href,
+        target: `${receiver.url.href}backend`,
         rules: [
           { name: 'Too slow', project: 'Shop' },
           { name: 'Failing', project: null },
@@ -361,6 +361,50 @@ test('when an alert for everyone fails, it says who did not get it', async () =>
   await db.postgres.delete(schema.user).where(ne(schema.user.email, 'dev@example.com'))
 })
 
+test('a rule that is saved while its project moves goes along or is refused, so no old team keeps hearing about the project', async () => {
+  const { data: buyer } = await api().organizations.post({ name: 'Buyer' })
+  const save = async (slug: string, round: number) => {
+    if (round % 2) return alerts(slug).post(inputOf())
+    // A rule for all projects becomes one for this project
+    await alerts(slug).post(inputOf({ allProjects: true }))
+    const [{ id } = { id: '' }] = (await alerts(slug).get()).data!
+    return alerts(slug)({ alert: id }).put(inputOf())
+  }
+  for (let round = 0; round < 12; round++) {
+    const { id, slug } = (await createTestProject(db.postgres, 'Sold')).project
+    const [saved, moved] = await Promise.all([
+      save(slug, round),
+      api().projects({ project: slug }).move.post({ organizationId: buyer!.id }),
+    ])
+    expect([204, 404]).toContain(saved.status)
+    expect(moved.status).toBe(204)
+    const rules = await db.postgres.query.alertRule.findMany({ where: { projectId: id } })
+    expect(rules.map((rule) => rule.organizationId)).toEqual(rules.map(() => buyer!.id))
+    await db.postgres.delete(schema.alertRule)
+  }
+})
+
+test('an organization has every address once, however it is written', async () => {
+  const email = (target: string) => ({ kind: 'email', name: '', target }) as const
+  const { data: ops } = await destinations().post(email('Ops@Example.com'))
+  expect(ops!.name).toBe('ops@example.com')
+  expect((await destinations().post(email('OPS@example.com'))).status).toBe(409)
+  expect((await destinations().post(webhook('#other', 'backend'))).status).toBe(409)
+  const { data: other } = await destinations().post(email('other@example.com'))
+  expect((await destinations()({ destination: other!.id }).put(email('ops@example.com'))).status).toBe(409)
+  expect((await destinations()({ destination: ops!.id }).put(email('ops@example.com'))).status).toBe(204)
+  const atOnce = await Promise.all([1, 2, 3].map(() => destinations().post(email('new@example.com'))))
+  expect(atOnce.map(({ status }) => status).toSorted((a, b) => a - b)).toEqual([200, 409, 409])
+})
+
+test('nobody can use the test to fill the inbox of a stranger', async () => {
+  received.length = 0
+  // Another app, because it counts by itself
+  const { test } = destinations(createTestApp(db))
+  await Promise.all(Array.from({ length: 30 }, () => test.post(webhook('#stranger'))))
+  expect(received).toHaveLength(10)
+})
+
 test('a destination must be http or https with a name, and an email must be valid', async () => {
   for (const target of ['ftp://example.com', 'javascript:alert(1)', 'example.com'])
     expect((await destinations().post({ ...webhook('#x'), target })).status).toBe(422)
@@ -369,6 +413,7 @@ test('a destination must be http or https with a name, and an email must be vali
 })
 
 test('a test message reaches the real destination, or says why it could not be sent', async () => {
+  received.length = 0
   expect((await destinations().test.post(webhook('#x'))).status).toBe(204)
   expect(received.at(-1)!.text).toStartWith('Test: ')
   expect((await destinations()({ destination: room }).test.post()).status).toBe(204)

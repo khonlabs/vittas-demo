@@ -6,6 +6,11 @@ export class NotFoundError extends HTTPError.id('not-found', 404) {
   readonly detail = "We can't find what you opened. The link may be mistyped, or the data may have expired."
 }
 
+export class UnsavableTextError extends HTTPError.id('unsavable-text', 422) {
+  readonly detail =
+    "Something you entered has an invisible character that can't be saved. Type it in instead of pasting it."
+}
+
 export class OperatorOnlyError extends HTTPError.id('operator-only', 403) {
   readonly detail = 'Only the person who installed Vittas can use this.'
 }
@@ -22,6 +27,14 @@ export class AdminOnlyError extends HTTPError.id('admin-only', 403) {
 export class ForeignOriginError extends HTTPError.id('foreign-origin', 403) {
   readonly detail =
     'This request came from another address, so it was blocked. If Vittas runs behind a reverse proxy, set PUBLIC_URL to the address you open.'
+}
+
+export class HttpsNeededError extends HTTPError.id('https-needed', 403) {
+  readonly detail: string
+  constructor(publicUrl: string) {
+    super()
+    this.detail = `Vittas only works over HTTPS here. Open ${new URL(publicUrl).origin} instead.`
+  }
 }
 
 /** The worker saves new errors as issues every few seconds, so the web app can see an error first */
@@ -52,6 +65,10 @@ export class CodeNotSentError extends HTTPError.id('code-not-sent', 422) {
 
 export class TooManyAttemptsError extends HTTPError.id('too-many-attempts', 429) {
   readonly detail = 'Too many attempts. Wait a minute and try again.'
+}
+
+export class TooManyTestsError extends HTTPError.id('too-many-tests', 429) {
+  readonly detail = 'You sent many tests. Look for the ones that were sent, or try again in an hour.'
 }
 
 export class EmailTakenError extends HTTPError.id('email-taken', 409) {
@@ -149,6 +166,10 @@ export class ImportRunningError extends HTTPError.id('import-running', 409) {
 /** The server restarted, or another import took its place */
 export class ImportGoneError extends HTTPError.id('import-gone', 410) {
   readonly detail = 'This import was stopped before it finished, and nothing was changed. Start it again.'
+}
+
+export class DestinationTakenError extends HTTPError.id('destination-taken', 409) {
+  readonly detail = 'This address is already one of your destinations.'
 }
 
 export class DestinationGoneError extends HTTPError.id('destination-gone', 409) {

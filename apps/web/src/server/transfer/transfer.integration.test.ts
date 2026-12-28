@@ -1,10 +1,11 @@
-import { expect, setDefaultTimeout, test } from 'bun:test'
+import { expect, setDefaultTimeout, spyOn, test } from 'bun:test'
 import { cp, mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { EmailSetting, type ExportManifest } from '@vittas/contracts'
 import { createApiKey, hashToken, readRetention, saveRetention, schema } from '@vittas/postgres'
 import { type Entry, openArchive, sealArchive } from './archive'
+import { createExports } from './running-transfers'
 import {
   createInstallation,
   createUsedInstallation,
@@ -106,6 +107,21 @@ test('without telemetry, the file has the rest and apps can go on sending with t
   const keys = await fresh.db.postgres.select().from(schema.apiKey)
   expect(keys.map(({ keyHash }) => keyHash)).toContain(hashToken(secret))
   expect(await telemetryRows(fresh, 'requests')).toBeEmpty()
+})
+
+test('someone who closes the page during an export leaves nothing in the log', async () => {
+  await using old = await createUsedInstallation(Date.now())
+  const logged = spyOn(old.context.log, 'error')
+  const exports = createExports(old.context)
+  const id = exports.start({ password: PASSWORD, telemetry: true })
+  const { file } = await exports.download(id)
+  const reader = file.getReader()
+  const firstPart = reader.read()
+  await reader.cancel()
+  await firstPart
+  await Bun.sleep(0)
+  expect(exports.statusOf(id).state).toBe('failed')
+  expect(logged).not.toHaveBeenCalled()
 })
 
 test('a file from an older version is brought up to date by the migrations that came after it', async () => {

@@ -43,7 +43,10 @@ The parts can be built at the same time because they only talk through the contr
 1. Write a module in `apps/web/src/server/modules` and add it to `app.ts`. The shapes of the request and the response are in `packages/contracts`.
 2. Write the query in `apps/web/src/server/queries`. It returns what the schema in `packages/contracts` describes.
 3. Add a test to `app.integration.test.ts` or a file next to it. Use `createTestApp()` and `signUp()` from `test-app.ts`, and `createTestDatabases()`, `createTestProject()`, `requestSpan()` and `storeTraces()` from `packages/testing`. `startIngest()` sends through the real receiver, and `startAiServer()` stands in for an AI provider.
-4. Look at the page with the data of `bun run seed`.
+4. Add the route to the table in `permissions.integration.test.ts`, under the lowest role that may use it. The test fails while a route is missing there.
+5. Look at the page with the data of `bun run seed`.
+
+A body can have 1 MB, and more gets a 413 before anything reads it. Only the parts of an import can be larger. What PostgreSQL can't save, such as a text with a NUL character, gets a 422, and an ID that can't exist gets a 404. `app.ts` does this for every route.
 
 ## Permissions
 
@@ -53,7 +56,7 @@ Put a guard on the route and nothing else has to check again.
 - `{ organization: 'member' }`, `'admin'` or `'owner'` for `/organizations/:organization/...` gives `organizationId` and `role`. It means at least that role.
 - `{ operator: true }` is for settings of the whole instance. Never use it to open the data of an organization.
 - `{ installer: true }` is `operator`, but lets everyone in while there is no account yet. Only starting an import uses it.
-- `{ atMost: 20 }` limits how often one IP address can call a route in a minute. It is for routes without signing in that send email or check a password or a code.
+- `{ atMost: 20 }` limits how often one IP address can call a route in a minute. It is for routes that send a message, or check a password or a code. To count by something else, such as the person, use `createLimit` from `limit.ts`.
 - `{ user: true }` is for what belongs to one person, such as their account and their AI assistants.
 - The MCP server has no guards. Its tools find a project with `projectFor`, like the guard `project`, leave out organizations that the user didn't choose for the assistant, and only read. A tool that changes something would also have to check `isAtLeast(role, 'admin')`.
 - A query that takes the id of something else, such as an issue or a rule, always filters by `project.id` as well.
@@ -82,7 +85,7 @@ Pages hide what a member cannot do. Wrap every button that changes something in 
 | A text above 8,192 characters, a stack above 32,768, or a name that every row repeats, such as the service, above 256 | It is cut |
 | A list or an object in an attribute | JSON |
 | A span that starts or ends more than 7 days ago or an hour from now, or a log or data point from then | It is skipped, and the answer says how many were |
-| More than 50,000 spans, exceptions, logs and data points in one request, or 1,000,000 parts of any kind | 413 for the whole request. SDKs send around 512 at once, and a Collector around 8,192 |
+| More than 50,000 spans, exceptions, logs and data points in one request, or 1,000,000 parts of any kind | 413 for the whole request. SDKs send around 512 at once, and a Collector around 8,192. In a histogram, 40 buckets count as one more data point |
 | A request while the [memory is full](sampling.md#resilience) | 503, before anything of it is read |
 
 `routeOf` in `packages/core` names the route of a request from `http.route`. Without one it takes the path and puts `:id` in place of IDs. A 404 or 405 without `http.route` is an address that the app doesn't have, and all of those share the route `(no route)`, or a scanner would add hundreds. The trace still shows the path that was asked for.
@@ -96,7 +99,7 @@ Pages hide what a member cannot do. Wrap every button that changes something in 
 - A job can run again without repeating its effect, because the worker may stop halfway.
 - Do not keep a cursor on the time of the data. It would skip traces that arrive late or are sent afterwards. Read the recent window again and upsert.
 - There is one worker, and a job never runs twice at the same time.
-- Work on every project, rule or sample goes through `each`, so a problem with one is logged and doesn't stop the others. Work that waits for other people's servers goes through `workThrough`, so a slow one only holds up its own group.
+- Work on every project, organization, rule or sample goes through `each`, so a problem with one is logged and doesn't stop the others. Work that waits for other people's servers goes through `workThrough`, so a slow one only holds up its own group.
 - A sample that is still being filled is left out of grouping and detection by `projectsToWatch`. `prepare-samples` does both for it when all its data is there.
 - An organization can only be deleted once it has no projects. The API answers 409 until then.
 - Moving a project to another organization changes `project.organization_id` and its alert rules, in `moveAlerts`. Its slug and the hashes of its API keys are unique in the whole instance, so links and apps keep working. Everything about an organization, such as its usage, limit and AI key, is looked up through the projects it has now, so don't store the organization next to the data of a project. Alert rules do, because one can watch every project.

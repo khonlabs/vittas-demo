@@ -17,6 +17,7 @@ import {
 import { Skeleton } from '~/components/ui/skeleton'
 import { type Icon, LockIcon } from '~/icons'
 import { ApiError, isForbidden } from '~/lib/api-error'
+import { setPageStatus } from '~/lib/page-status'
 
 type EmptyStateProps = {
   /** An icon of the thing that is missing, or a scene for the few moments that deserve one. */
@@ -71,12 +72,14 @@ export function NotFound() {
 export function PageError({ error }: ErrorComponentProps) {
   const router = useRouter()
   const { reset } = useQueryErrorResetBoundary()
-  if (isForbidden(error))
+  if (isForbidden(error)) {
+    setPageStatus(error.status)
     return (
       <EmptyState picture={LockIcon} title={<h1>You don't have access to this page</h1>}>
         {error.message}
       </EmptyState>
     )
+  }
   const retry = () => {
     reset()
     void router.invalidate()

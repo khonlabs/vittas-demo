@@ -45,7 +45,7 @@ const api = (cookie = owner) => treaty(app, { headers: { cookie }, parseDate: fa
 const addWebhook = async (name: string) =>
   (await api()
     .organizations({ organization: team })
-    .destinations.post({ kind: 'webhook', name, target: 'https://example.com/hook' }))!.data!
+    .destinations.post({ kind: 'webhook', name, target: `https://example.com/${name.slice(1)}` }))!.data!
 const usage = (cookie = owner, organization = team) => api(cookie).organizations({ organization }).usage
 const read = async (month?: string) => (await usage().get({ query: { month } })).data!
 const usageOfProject = (slug: string, month?: string, cookie = owner) =>

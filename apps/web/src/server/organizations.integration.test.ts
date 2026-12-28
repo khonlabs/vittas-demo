@@ -27,6 +27,7 @@ const WEBHOOK = {
   name: '#backend',
   target: 'https://hooks.example.com/services/secret',
 } as const
+const OTHER_WEBHOOK = { ...WEBHOOK, target: `${WEBHOOK.target}/other` }
 const AI = { provider: 'anthropic', model: 'any', apiKey: 'any', baseUrl: '' } as const
 
 let db: Awaited<ReturnType<typeof createTestDatabases>>
@@ -386,7 +387,7 @@ describe('roles', () => {
 
   test('alert rules of a moved project send to everyone in the new organization, and the old team hears nothing more', async () => {
     const { data: created } = await owner.api().organizations.post({ name: 'New team' })
-    const { data: webhook } = await at(owner).destinations.post(WEBHOOK)
+    const { data: webhook } = await at(owner).destinations.post(OTHER_WEBHOOK)
     const { data: billing } = await at(owner).projects.post({ name: 'Billing' })
     const { alerts, move } = owner.api().projects({ project: billing!.slug })
     const rule = { ...ALERT, destinations: [webhook!.id] }
@@ -425,6 +426,32 @@ describe('roles', () => {
     expect((await at(owner, created!.id).delete()).status).toBe(204)
     await db.postgres.delete(schema.alertRule)
     await at(owner).destinations({ destination: webhook!.id }).delete()
+  })
+
+  test('moving a project to where it already is changes nothing about its rules', async () => {
+    const { data: webhook } = await at(owner).destinations.post(OTHER_WEBHOOK)
+    const { data: shop } = await at(owner).projects.post({ name: 'Shop' })
+    const project = owner.api().projects({ project: shop!.slug })
+    await project.alerts.post({ ...ALERT, allProjects: false, destinations: [webhook!.id] })
+    expect((await project.move.post({ organizationId: backend })).status).toBe(204)
+    expect((await project.alerts.get()).data).toMatchObject([{ destinations: [{ id: webhook!.id }] }])
+    expect((await project.delete()).status).toBe(204)
+    expect((await at(owner).destinations({ destination: webhook!.id }).delete()).status).toBe(204)
+  })
+
+  test('what is added to an organization while it is deleted is refused', async () => {
+    for (let round = 0; round < 10; round++) {
+      const { data: gone } = await owner.api().organizations.post({ name: 'Gone' })
+      const { projects, invitations, delete: remove } = at(owner, gone!.id)
+      const [project, invitation] = await Promise.all([
+        projects.post({ name: 'Late' }),
+        invitations.post({ email: 'late@example.com', role: 'member' }),
+        remove(),
+      ])
+      expect([200, 404]).toContain(project.status)
+      expect([200, 404]).toContain(invitation.status)
+      if (project.data) await owner.api().projects({ project: project.data.slug }).delete()
+    }
   })
 
   test('sample data stays where it is, because each organization can create its own', async () => {
@@ -514,46 +541,5 @@ describe('roles', () => {
     const { id } = (await nok.user())!
     expect((await at(nok).members({ member: id }).delete()).status).toBe(204)
     expect((await nok.api().organizations.get()).data).toEqual([])
-  })
-})
-
-describe('your own account', () => {
-  test('the name and email can be changed, but not to an email someone else uses', async () => {
-    expect((await mali.api().account.patch({ name: 'Mali S.', email: 'Mali.S@example.com' })).status).toBe(
-      204,
-    )
-    expect(await mali.user()).toMatchObject({ name: 'Mali S.', email: 'mali.s@example.com' })
-    expect((await mali.api().account.patch({ name: 'Mali', email: OWNER.email })).status).toBe(409)
-  })
-
-  test('after a password change this device stays signed in and other devices have to sign in again', async () => {
-    const other = visitor()
-    await other.signIn('mali.s@example.com')
-    const change = (currentPassword: string) =>
-      mali.post('/account/password', { currentPassword, newPassword: 'brand-new-password' })
-    const wrong = await change('not-the-password')
-    expect([wrong.status, await wrong.json()]).toMatchObject([
-      400,
-      { detail: 'Your current password is wrong.' },
-    ])
-    expect((await change(PASSWORD)).status).toBe(200)
-    expect(await mali.user()).toMatchObject({ name: 'Mali S.' })
-    expect(await other.user()).toBeNull()
-  })
-
-  test('a reset link works once, replaces the previous link and signs out every device', async () => {
-    const user = await memberId('mali.s@example.com')
-    const create = async () => (await owner.api().users({ user })['password-reset'].post()).data!.token
-    const [old, token] = [await create(), await create()]
-    expect(JSON.stringify(await db.postgres.select().from(schema.verification))).not.toContain(token)
-    const phone = visitor()
-    expect((await phone.api()['password-resets']({ token: old }).get()).status).toBe(410)
-    expect((await phone.api()['password-resets']({ token }).get()).data).toMatchObject({ name: 'Mali S.' })
-
-    expect((await phone.post(`/password-resets/${token}`, { password: 'short' })).status).toBe(422)
-    expect((await phone.post(`/password-resets/${token}`, { password: PASSWORD })).status).toBe(200)
-    expect(await phone.user()).toMatchObject({ name: 'Mali S.' })
-    expect(await mali.user()).toBeNull()
-    expect((await phone.post(`/password-resets/${token}`, { password: PASSWORD })).status).toBe(410)
   })
 })

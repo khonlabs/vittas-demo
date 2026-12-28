@@ -60,7 +60,7 @@ The README sets up Caddy, and hosting panels. Any other reverse proxy works if i
 - Pass the original `Host` header through
 - Allow request bodies of 16 MB on the domain of `ingest`
 
-Then set `PUBLIC_URL` and `PUBLIC_INGEST_URL`. With `https://` in `PUBLIC_URL`, the session cookie is only sent over HTTPS, so signing in at the plain address stops working.
+Then set `PUBLIC_URL` and `PUBLIC_INGEST_URL`. With `https://` in `PUBLIC_URL`, the session cookie is only sent over HTTPS, so signing in at the plain address stops working, and the page says which address to open.
 
 Docker publishes ports past firewalls such as `ufw`. If the proxy runs on the same machine outside Docker, this `docker-compose.override.yml` keeps both ports off the network.
 
@@ -78,7 +78,8 @@ Anyone who can open the web app can create an account, unless `ALLOW_SIGN_UP=fal
 
 - Set up [email](#alerts). Until then nobody confirms their address, and forgotten passwords need you
 - Set `PUBLIC_URL`. The link in a password email starts with it
-- Sign-up, password emails and sign-in accept a few tries a minute from one IP address, which Vittas reads from `X-Forwarded-For`. A proxy that overwrites this header keeps people from inventing one, as Caddy and Traefik do. Without a proxy everyone shares the same few tries
+- Sign-up, password emails, sign-in and test messages accept a few tries a minute from one IP address, which Vittas reads from `X-Forwarded-For`. A proxy that overwrites this header keeps people from inventing one, as Caddy and Traefik do. Without a proxy everyone shares the same few tries
+- One person can send 30 test messages an hour, and 10 to the same address, so nobody can flood a stranger with email
 - Only organizations that you own can reach the network behind Vittas with webhooks, [uptime checks](uptime.md#security) and an AI model of their own. Everyone else only reaches public addresses
 - Nothing stops one organization from sending a lot of data. A [monthly limit](usage.md) only warns, and the [size limit](#disk) counts for all organizations together, so the oldest data of everyone goes first
 

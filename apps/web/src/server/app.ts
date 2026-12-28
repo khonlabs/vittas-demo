@@ -1,8 +1,8 @@
 import { openapi } from '@elysia/openapi'
-import { Elysia, ElysiaError, HTTPError, problem } from 'elysia'
+import { Elysia, ElysiaError, HTTPError, problem, ValidationError } from 'elysia'
 import { z } from 'zod'
 import type { Context } from './context'
-import { ForeignOriginError } from './errors'
+import { ForeignOriginError, HttpsNeededError, NotFoundError } from './errors'
 import { account } from './modules/account'
 import { aiSettings } from './modules/ai-settings'
 import { alerts } from './modules/alerts'
@@ -25,20 +25,27 @@ import { telemetry } from './modules/telemetry'
 import { transfer } from './modules/transfer'
 import { uptime } from './modules/uptime'
 import { usage } from './modules/usage'
-import { isForeignWrite } from './origin'
+import { isForeignWrite, isWithoutHttps } from './origin'
+import { reasonOf } from './postgres-errors'
 
 /** The whole API of the web app. The client uses the type of this app, so no code is generated and no type is written twice. */
 export const createApp = (context: Context) =>
   new Elysia({ prefix: '/api' })
     .onError(Error, ({ error }) => {
+      // Nothing can have such an ID
+      if (error instanceof ValidationError && error.type === 'params') return new NotFoundError()
       if (error instanceof HTTPError || error instanceof ElysiaError) return
+      const reason = reasonOf(error)
+      if (reason) return reason
       context.log.error('API request failed', { error })
       return problem(500, {
         detail: 'Something went wrong. Try again. If it keeps failing, check the web log.',
       })
     })
     .onRequest(({ request }) => {
-      if (isForeignWrite(request, context.publicUrl)) throw new ForeignOriginError()
+      const { publicUrl } = context
+      if (isForeignWrite(request, publicUrl)) throw new ForeignOriginError()
+      if (publicUrl && isWithoutHttps(request, publicUrl)) throw new HttpsNeededError(publicUrl)
     })
     .use(
       openapi({

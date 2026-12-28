@@ -15,12 +15,31 @@ import {
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
-import { LinkExpiredError, WrongPasswordError } from '../errors'
+import { LinkExpiredError, NotFoundError, WrongPasswordError } from '../errors'
 import { currentUser, guards } from '../guards'
 import { isSetUp, updateProfile } from '../queries/accounts'
 import { acceptAs, acceptWithNewAccount, previewInvitation } from '../queries/invitations'
-import { createPasswordReset, emailPasswordReset, passwordResetOf } from '../queries/password-reset'
+import {
+  createPasswordReset,
+  emailPasswordReset,
+  endPasswordResets,
+  passwordResetOf,
+} from '../queries/password-reset'
 import { signUp } from '../queries/sign-up'
+
+/** What browsers and AI assistants call. Better Auth has many more, which would go around the rules of the routes below. */
+const AUTH_ROUTES = new Set([
+  'sign-in/email',
+  'sign-out',
+  'jwks',
+  'oauth2/authorize',
+  'oauth2/token',
+  'oauth2/register',
+  'oauth2/revoke',
+  'oauth2/introspect',
+  // Where a request to connect ends that is too broken to send back to the assistant
+  'error',
+])
 
 /** Signing in, creating accounts and editing your own account. */
 export const account = (context: Context) => {
@@ -28,14 +47,20 @@ export const account = (context: Context) => {
   /** Signs the user in directly, so they don't retype the password they just chose. */
   const signIn = ({ headers }: Request, body: { email: string; password: string }) =>
     auth.api.signInEmail({ body, headers, asResponse: true })
+  /** Whether it is the password of whoever is signed in */
+  const isPassword = async ({ headers }: Request, password = '') =>
+    (await auth.api.verifyPassword({ body: { password }, headers, asResponse: true })).ok
 
   return (
     new Elysia({ name: 'account' })
       .use(guards(context))
-      .all('/auth/*', { parse: 'none', detail: { hide: true } }, ({ request }) => auth.handler(request))
-      .get('/session', { response: SessionSchema }, async ({ request }) => {
+      .all('/auth/*', { parse: 'none', detail: { hide: true } }, ({ request, params }) => {
+        if (!AUTH_ROUTES.has(params['*'])) throw new NotFoundError()
+        return auth.handler(request)
+      })
+      .get('/session', { response: SessionSchema }, async ({ request, set }) => {
         const [user, sender] = await Promise.all([
-          currentUser(context, request.headers),
+          currentUser(context, { request, set }),
           settings.read(EmailSetting),
         ])
         const needsSetup = !user && !(await isSetUp(postgres))
@@ -101,22 +126,32 @@ export const account = (context: Context) => {
           return signIn(request, { email, password })
         },
       )
-      .patch('/account', { user: true, body: ProfileInputSchema }, async ({ user, body, status }) => {
-        await updateProfile(postgres, user.id, body)
-        return status(204)
-      })
+      .patch(
+        '/account',
+        { user: true, atMost: 20, body: ProfileInputSchema },
+        async ({ request, user, body: { name, currentPassword, ...body }, status }) => {
+          const email = body.email.toLowerCase()
+          // Links to reset the password go to the email. So whoever only finds an open browser must not change it.
+          if (email !== user.email && !(await isPassword(request, currentPassword)))
+            throw new WrongPasswordError()
+          await updateProfile(postgres, user, { name, email })
+          return status(204)
+        },
+      )
       .post(
         '/account/password',
-        { user: true, body: ChangePasswordInputSchema },
-        async ({ request, body }) => {
-          // Other signed-in devices need the new password. This one gets a new session in the response.
+        { user: true, atMost: 20, body: ChangePasswordInputSchema },
+        async ({ request, set, user, body, status }) => {
+          // Other signed-in devices need the new password. This one gets a new session.
           const response = await auth.api.changePassword({
             body: { ...body, revokeOtherSessions: true },
             headers: request.headers,
             asResponse: true,
           })
           if (!response.ok) throw new WrongPasswordError()
-          return response
+          await endPasswordResets(postgres, user.id)
+          set.headers['set-cookie'] = response.headers.getSetCookie()
+          return status(204)
         },
       )
   )

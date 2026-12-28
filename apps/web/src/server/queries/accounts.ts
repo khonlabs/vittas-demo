@@ -1,7 +1,9 @@
-import type { NewAccountInput, ProfileInput } from '@vittas/contracts'
+import type { CurrentUser, NewAccountInput } from '@vittas/contracts'
 import { type Database, schema } from '@vittas/postgres'
 import { eq, sql } from 'drizzle-orm'
 import { EmailTakenError } from '../errors'
+import { isDuplicate } from '../postgres-errors'
+import { endPasswordResets } from './password-reset'
 
 const { account, user } = schema
 
@@ -35,8 +37,15 @@ export async function insertAccount(tx: Transaction, { email, passwordHash, ...i
   return created.id
 }
 
-export async function updateProfile(db: Database, userId: string, { name, email }: ProfileInput) {
-  const taken = await db.query.user.findFirst({ where: { email: email.toLowerCase(), id: { ne: userId } } })
-  if (taken) throw new EmailTakenError()
-  await db.update(user).set({ name, email: email.toLowerCase() }).where(eq(user.id, userId))
-}
+type Profile = { name: string; email: string }
+
+export const updateProfile = (db: Database, { id, email }: CurrentUser, profile: Profile) =>
+  db
+    .transaction(async (tx) => {
+      await tx.update(user).set(profile).where(eq(user.id, id))
+      // One of them may be waiting in the old inbox
+      if (profile.email !== email) await endPasswordResets(tx, id)
+    })
+    .catch((error) => {
+      throw isDuplicate(error) ? new EmailTakenError() : error
+    })

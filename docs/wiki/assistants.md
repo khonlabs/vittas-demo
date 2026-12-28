@@ -32,6 +32,8 @@ The sequence is drawn in the [design documents](../design/sequences.md#an-ai-ass
 | The page that asks, and the settings page | `apps/web/src/features/assistants` |
 | Forgetting assistants that nobody used for 30 days | The `forget-unused-assistants` job |
 
+A user has one connection for each assistant, however often they allow it. Of the routes of Better Auth, only those in `AUTH_ROUTES` of `modules/account.ts` are open, so a new way to connect may need another one there.
+
 An access token lasts one hour and is renewed without the user. Disconnecting in **My account > AI assistants** works at once, because the endpoint looks for the consent on every request.
 
 ### Which organizations it reads

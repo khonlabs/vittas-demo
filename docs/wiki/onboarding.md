@@ -23,6 +23,11 @@ Everyone after the first person takes the same steps, from **Create an account**
 
 The reasons are in [ADR 0044](decisions/0044-anyone-can-sign-up.md).
 
+## Staying signed in
+
+- A session ends a week after the last visit, so whoever comes back within a week never signs in again
+- Changing the password signs out every other device. Changing the email asks for the password, because links to reset the password go there. Both end the reset links that are still open
+
 ## Without an organization
 
 Signing up leads to the form for an organization. **Do this later** opens the app as it will look, with the menu and the panels, but only what an account can do by itself works: creating an organization, **My account**, and **Server settings** for the person who installed Vittas. Everything else is grey and says that it needs an organization first. The same page appears after someone leaves or deletes their last organization.

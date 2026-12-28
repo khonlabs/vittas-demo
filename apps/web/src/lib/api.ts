@@ -1,7 +1,7 @@
 import { treaty } from '@elysia/eden'
 import { notFound } from '@tanstack/react-router'
 import { createIsomorphicFn } from '@tanstack/react-start'
-import { getRequestHeader } from '@tanstack/react-start/server'
+import { appendResponseHeader, getRequestHeader } from '@tanstack/react-start/server'
 import {
   type AcceptInvitationInput,
   type AlertCondition,
@@ -51,7 +51,11 @@ const client = createIsomorphicFn()
   .server(() => {
     // The API needs to know who is asking and from which address, as when the browser calls it directly
     const headers = { cookie: getRequestHeader('cookie') ?? '', host: getRequestHeader('host') ?? '' }
-    return treaty(app, { parseDate: false, headers }).api
+    // An answer can make the session longer, but only the answer with the page reaches the browser
+    const onResponse = (response: Response) => {
+      for (const cookie of response.headers.getSetCookie()) appendResponseHeader('set-cookie', cookie)
+    }
+    return treaty(app, { parseDate: false, headers, onResponse }).api
   })
   .client(() => treaty<App>(window.location.origin, { parseDate: false }).api)
 
@@ -80,8 +84,10 @@ async function authenticate(action: 'sign-in/email' | 'sign-out', body: object) 
     headers: { 'content-type': 'application/json' },
     body: JSON.stringify(body),
   }).catch(() => null)
-  if (!response?.ok)
-    throw new ApiError(response?.status ?? 0, SIGN_IN_ERRORS[response?.status ?? 0] ?? OFFLINE)
+  if (response?.ok) return
+  const status = response?.status ?? 0
+  const { detail } = Object(await response?.json().catch(() => null)) as { detail?: string }
+  throw new ApiError(status, detail ?? SIGN_IN_ERRORS[status] ?? OFFLINE)
 }
 
 const scoped = ({ project, range, service }: Scope) => ({

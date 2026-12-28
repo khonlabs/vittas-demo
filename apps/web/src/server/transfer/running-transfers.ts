@@ -39,6 +39,8 @@ export function createExports(context: Context) {
           async pull(controller) {
             try {
               const { done, value } = await reader.read()
+              // Whoever downloads it left in the meantime
+              if (status.state === 'failed') return
               if (!done) return controller.enqueue(value)
               status.state = 'done'
               controller.close()

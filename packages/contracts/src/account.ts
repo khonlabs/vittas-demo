@@ -22,7 +22,10 @@ export const SessionSchema = z.object({
 })
 export type Session = z.infer<typeof SessionSchema>
 
-const EmailSchema = z.email('Enter a valid email, such as dev@example.com')
+export const EmailSchema = z
+  .email('Enter a valid email, such as dev@example.com')
+  // No email service delivers to a longer one
+  .max(254, 'The email is longer than 254 characters')
 const UserNameSchema = z
   .string()
   .trim()
@@ -67,7 +70,10 @@ export type SignUpCode = z.infer<typeof SignUpCodeSchema>
 export const ForgotPasswordInputSchema = NewAccountInputSchema.pick({ email: true })
 export type ForgotPasswordInput = z.infer<typeof ForgotPasswordInputSchema>
 
-export const ProfileInputSchema = NewAccountInputSchema.pick({ name: true, email: true })
+export const ProfileInputSchema = NewAccountInputSchema.pick({ name: true, email: true }).extend({
+  /** Only needed for another email */
+  currentPassword: z.string().optional(),
+})
 export type ProfileInput = z.infer<typeof ProfileInputSchema>
 
 export const ChangePasswordInputSchema = z.object({

@@ -43,7 +43,8 @@ A rule for all projects watches each one on its own, with its own incident and i
 - Rules and the monthly limit choose from the same list with `components/destination-picker.tsx`, which can also add one without leaving the form
 - A rule needs at least one destination. The last one of a rule can't be deleted, and the answer names the rule
 - Everyone and email need [email](operations.md#alerts) to be set up for the server. Until then the form offers webhooks and says why
-- The test of everyone goes only to the person who presses it
+- The test of everyone goes only to the person who presses it. [Limits](operations.md#accounts) keep tests from flooding an address
+- An organization has each address once. Upper and lower case are the same for an email, but not for a URL
 
 ## Templates
 
@@ -76,7 +77,7 @@ Messages about a [monthly limit](usage.md#the-monthly-limit) start in `usage_not
 1. An incident, its `alert_notice` with the facts of that moment, and a row in `delivery` for each receiver are saved in one transaction. Every retry sends the same message
 2. `deliver-notifications` picks up what is due every 5 seconds, reserves it for 30 seconds, then sends it
 3. If sending fails, it tries again after 10 seconds, then doubles the wait up to 5 minutes, for 30 tries over more than 2 hours. After that the rule page says where the message didn't arrive and why
-4. What one rule says about one project or address reaches a receiver in the order it happened. A newer message waits until the older one arrived or was given up, so the last message somebody has is always true. Messages of different rules, projects or addresses don't wait for each other
+4. What one rule says about one project or address reaches a receiver in the order it happened. A newer message waits until the older one arrived or was given up, so the last message somebody has is always true. The same goes for the shares of a monthly limit. Messages of different rules, projects or addresses don't wait for each other
 
 A receiver is a webhook, an address, or one person when the message goes to everyone. Each has its own ID and retries. 50 messages are sent at a time and at most 5 of them to one destination, so one that is down or never answers holds nobody else up. Someone who left the organization or turned their emails off gets nothing that is still waiting.
 

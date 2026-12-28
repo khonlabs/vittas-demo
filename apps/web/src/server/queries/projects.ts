@@ -54,6 +54,7 @@ export async function moveProject(db: Database, moved: Moved, { to, by }: { to: 
   if (!membership) throw new NotFoundError()
   if (!isAtLeast(membership.role, 'admin')) throw new AdminOnlyError()
   if (moved.sample) throw new SampleStaysError()
+  if (to === moved.organizationId) return
   await db.transaction(async (tx) => {
     const [open] = await tx.select().from(organization).where(eq(organization.id, to)).for('key share')
     if (!open) throw new NotFoundError()

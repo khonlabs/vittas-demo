@@ -1,7 +1,7 @@
 import type { Destination, DestinationInput, Destinations } from '@vittas/contracts'
 import { type Database, schema } from '@vittas/postgres'
 import { and, eq, inArray } from 'drizzle-orm'
-import { DestinationGoneError, DestinationNeededError, NotFoundError } from '../errors'
+import { DestinationGoneError, DestinationNeededError, DestinationTakenError, NotFoundError } from '../errors'
 import type { Transaction } from './accounts'
 
 const { delivery, destination, organization } = schema
@@ -58,18 +58,32 @@ const valuesOf = ({ kind, name, target }: DestinationInput) => ({
   target,
 })
 
-export async function addDestination(
+/**
+ * A rule that sends to the same place twice only annoys people there.
+ * Locks the row of the organization, so adding the same address twice at once doesn't work either.
+ */
+async function checkNew(tx: Transaction, organizationId: string, target: string, id?: string) {
+  await tx.select().from(organization).where(eq(organization.id, organizationId)).for('update')
+  const taken = await tx.query.destination.findFirst({
+    where: { organizationId, target, ...(id && { id: { ne: id } }) },
+  })
+  if (taken) throw new DestinationTakenError()
+}
+
+export const addDestination = (
   db: Database,
   { organizationId, userId }: { organizationId: string; userId: string },
   input: DestinationInput,
-): Promise<Destination> {
-  const [created] = await db
-    .insert(destination)
-    .values({ organizationId, createdBy: userId, kind: input.kind, ...valuesOf(input) })
-    .returning()
-  // Only the name of everyone needs the organization, and nobody adds that one
-  return toDestination({ ...created!, organization: { name: '' } })
-}
+): Promise<Destination> =>
+  db.transaction(async (tx) => {
+    await checkNew(tx, organizationId, input.target)
+    const [created] = await tx
+      .insert(destination)
+      .values({ organizationId, createdBy: userId, kind: input.kind, ...valuesOf(input) })
+      .returning()
+    // Only the name of everyone needs the organization, and nobody adds that one
+    return toDestination({ ...created!, organization: { name: '' } })
+  })
 
 /** Changes where a destination leads, for everything that sends there. */
 export const updateDestination = (
@@ -79,6 +93,7 @@ export const updateDestination = (
   input: DestinationInput,
 ) =>
   db.transaction(async (tx) => {
+    await checkNew(tx, organizationId, input.target, id)
     const isThis = and(
       eq(destination.id, id),
       eq(destination.organizationId, organizationId),

@@ -30,6 +30,7 @@ function Profile() {
   const save = useMutation({
     mutationFn: api.updateProfile,
     onSuccess: async () => {
+      form.resetField('currentPassword')
       await Promise.all([
         queryClient.invalidateQueries(queries.session()),
         // The name also shows in the member list of every organization the user is in
@@ -39,9 +40,9 @@ function Profile() {
     },
   })
   const form = useAppForm({
-    defaultValues: { name, email },
+    defaultValues: { name, email, currentPassword: '' },
     validationLogic: validateOnSubmit,
-    validators: { onDynamic: ProfileInputSchema },
+    validators: { onDynamic: ProfileInputSchema.required() },
     onSubmit: ({ value }) => save.mutateAsync(value).catch(() => {}),
   })
   return (
@@ -54,6 +55,22 @@ function Profile() {
           <form.AppField name="email">
             {(field) => <field.TextField label="Email" type="email" autoComplete="email" />}
           </form.AppField>
+          <form.Subscribe selector={({ values }) => values.email !== email}>
+            {(isNewEmail) =>
+              isNewEmail && (
+                <form.AppField name="currentPassword">
+                  {(field) => (
+                    <field.TextField
+                      label="Current password"
+                      type="password"
+                      autoComplete="current-password"
+                      hint="You sign in with this email, so changing it needs your password"
+                    />
+                  )}
+                </form.AppField>
+              )
+            }
+          </form.Subscribe>
           <form.SubmitButton className="w-auto px-5">Save</form.SubmitButton>
         </form.FormBody>
       </form.AppForm>

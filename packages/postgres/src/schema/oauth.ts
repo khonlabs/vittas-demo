@@ -126,7 +126,7 @@ export const oauthConsent = snakeCase.table(
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [index().on(table.clientId), index().on(table.userId)],
+  (table) => [unique().on(table.userId, table.clientId), index().on(table.clientId)],
 )
 
 /** Only the hash of a token is stored, like an API key */

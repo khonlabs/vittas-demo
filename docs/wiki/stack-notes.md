@@ -175,7 +175,12 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A page whose query fails while hydrating logs a "concurrent rendering" message in the console. The page still works
 - Vite needs `optimizeDeps.exclude: ['bun']`, or it can't find the builtin in dev
 - Loaders of a parent and a child route start together. Redirecting to the right project is therefore in `beforeLoad` of `_app`, or child pages would fetch before the project is known
-- The static handler of srvx doesn't send `Cache-Control`, so we have our own `apps/web/src/main.ts`
+- It has no server of its own for production. `apps/web/src/http-server.ts` adds what every answer needs: compression, limits, headers and files that browsers keep
+- Its own server entry prints every error as text over many lines, also when a browser leaves before it has its answer. Ours, `src/server-entry.ts`, lets them through to `http-server.ts`
+- While a page renders, only the answer of the page reaches the browser. `lib/api.ts` passes on cookies that the API sets, and `lib/page-status.ts` the status. The router itself only knows 200, 404 and 500
+- `CompressionStream` of Bun keeps a small part until more comes, so a page would no longer stream. `createGzip` of Node.js with `Z_SYNC_FLUSH` sends every part right away
+- Answers to a request from another site are not compressed. Otherwise that site could put guesses into an address and tell from the size of the answer when one matches a secret on the page (BREACH)
+- `limitRequestBody` of srvx returns a request that can't be cloned, which Better Auth does. The server therefore reads a small body first and makes a new request of it
 - In dev, every change to server code opens a new pool of PostgreSQL connections and leaves the old one open. After an hour of edits the API answers 500 with "too many clients already". Start `bun run dev` again
 
 ## React Compiler
@@ -210,7 +215,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A client only gets a refresh token when it asks for `offline_access`. The standard tells MCP servers not to name that scope, so many clients never ask. `stayConnected` in `mcp/oauth.ts` adds it
 - The signing keys of the JWT plugin are encrypted with the secret. After the secret changes, every token request fails, because the plugin still picks the old key. `usableKeys` in `mcp/oauth.ts` leaves it out
 - `requireMcpAuth` only accepts the type of an instance with `verification.storeInDatabase: true`. Without secondary storage the option changes nothing
-- An OAuth error that a client caused, such as an expired token, is logged as an error with an empty message
+- `getSession` makes a session longer in the database, but the cookie in the browser only gets longer when its `Set-Cookie` is passed on. The guards do that
+- It prints failures as text over many lines. With `onAPIError: { throw: true }` they reach the `onError` of our app instead, which answers and logs them like the rest
 - Its limit on how often someone tries only covers its own routes. `atMost` in `guards.ts` does the same for ours, with `getIP` from `@better-auth/core/utils/ip`
 - By default every signed-in user can create and edit OAuth clients. `clientPrivileges: () => false` closes that
 

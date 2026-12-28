@@ -1,6 +1,6 @@
 import { getIP } from '@better-auth/core/utils/ip'
 import { type CurrentUser, isAtLeast, type OrganizationRole } from '@vittas/contracts'
-import { Elysia } from 'elysia'
+import { Elysia, type HTTPHeaders } from 'elysia'
 import type { Context } from './context'
 import {
   AdminOnlyError,
@@ -9,18 +9,29 @@ import {
   OwnerOnlyError,
   TooManyAttemptsError,
 } from './errors'
+import { createLimit } from './limit'
 import { isWrite } from './origin'
 import { memberOf, projectFor } from './queries/access'
 import { isSetUp } from './queries/accounts'
 
+const MINUTE = 60_000
+
 export const problemOfSignIn = { detail: 'Sign in first' } as const
 
+type Answering = { request: Request; set: { headers: HTTPHeaders } }
+
+/** Who is signed in. Once a day this makes the session longer, so nobody who uses Vittas has to sign in again. */
 export async function currentUser(
   { auth }: Pick<Context, 'auth'>,
-  headers: Headers,
+  { request, set }: Answering,
 ): Promise<CurrentUser | null> {
-  const session = await auth.api.getSession({ headers })
+  const { response: session, headers } = await auth.api.getSession({
+    headers: request.headers,
+    returnHeaders: true,
+  })
   if (!session) return null
+  const cookies = headers.getSetCookie()
+  if (cookies.length > 0) set.headers['set-cookie'] = cookies
   const { id, name, email, isOperator } = session.user
   return { id, name, email, isOperator }
 }
@@ -33,35 +44,28 @@ function requireRole(role: OrganizationRole, needed: OrganizationRole) {
 export const guards = ({ auth, postgres }: Context) =>
   new Elysia({ name: 'guards' }).macro({
     /**
-     * How often one address may do this in a minute, for what works without an account.
+     * How often one address may do this in a minute, for what works without an account, sends messages or checks a password.
      * As with signing in, everyone shares one quota where the real IP is unknown.
      */
     atMost: (times: number) => {
-      let minute = 0
-      const counts = new Map<string, number>()
+      const allows = createLimit(times, MINUTE)
       return {
         beforeHandle({ request }) {
-          const now = Math.floor(Date.now() / 60_000)
-          if (now !== minute) counts.clear()
-          minute = now
-          const ip = getIP(request, auth.options) ?? ''
-          const count = (counts.get(ip) ?? 0) + 1
-          counts.set(ip, count)
-          if (count > times) throw new TooManyAttemptsError()
+          if (!allows(getIP(request, auth.options) ?? '')) throw new TooManyAttemptsError()
         },
       }
     },
     /** Must be signed in. */
     user: {
-      async derive({ request, status }) {
-        const user = await currentUser({ auth }, request.headers)
+      async derive({ request, set, status }) {
+        const user = await currentUser({ auth }, { request, set })
         return user ? { user } : status(401, problemOfSignIn)
       },
     },
     /** Must be the person who installed Vittas. For settings that all organizations share. */
     operator: {
-      async derive({ request, status }) {
-        const user = await currentUser({ auth }, request.headers)
+      async derive({ request, set, status }) {
+        const user = await currentUser({ auth }, { request, set })
         if (!user) return status(401, problemOfSignIn)
         if (!user.isOperator) throw new OperatorOnlyError()
         return { user }
@@ -69,17 +73,17 @@ export const guards = ({ auth, postgres }: Context) =>
     },
     /** Must be the person who installed Vittas. While nobody has an account yet, that is whoever opens it. */
     installer: {
-      async derive({ request, status }) {
+      async derive({ request, set, status }) {
         if (!(await isSetUp(postgres))) return
-        const user = await currentUser({ auth }, request.headers)
+        const user = await currentUser({ auth }, { request, set })
         if (!user) return status(401, problemOfSignIn)
         if (!user.isOperator) throw new OperatorOnlyError()
       },
     },
     /** `:organization` must be one the user is in, with at least the role that is needed. */
     organization: (needed: OrganizationRole) => ({
-      async derive({ request, params, status }) {
-        const user = await currentUser({ auth }, request.headers)
+      async derive({ request, set, params, status }) {
+        const user = await currentUser({ auth }, { request, set })
         if (!user) return status(401, problemOfSignIn)
         const { organization: id } = params as { organization: string }
         const membership = await memberOf(postgres, user.id, id)
@@ -93,8 +97,8 @@ export const guards = ({ auth, postgres }: Context) =>
      * Members can only read, so everything but a GET needs an admin without the route saying so. `'admin'` also keeps members from reading.
      */
     project: (access: true | 'admin') => ({
-      async derive({ request, params, status }) {
-        const user = await currentUser({ auth }, request.headers)
+      async derive({ request, set, params, status }) {
+        const user = await currentUser({ auth }, { request, set })
         if (!user) return status(401, problemOfSignIn)
         const found = await projectFor(postgres, user.id, (params as { project: string }).project)
         if (!found) throw new NotFoundError()

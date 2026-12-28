@@ -178,10 +178,10 @@ test('a forgotten password can be reset with a link by email, and the answer nev
   expect((await as().session.get()).data?.emailsPasswordResets).toBe(true)
 
   expect(await statusOf(post('/password-resets', { email: 'nobody@example.com' }))).toBe(204)
-  expect(await statusOf(post('/password-resets', { email: MALI.email }))).toBe(204)
+  // Asking many times sends one email, or anyone could fill the inbox of someone else
+  const ask = () => statusOf(post('/password-resets', { email: MALI.email }))
+  expect(await Promise.all([ask(), ask(), ask(), ask(), ask()])).toEqual([204, 204, 204, 204, 204])
   while (emails.length === 0) await Bun.sleep(5)
-  // Asking again right away sends nothing, or anyone could fill the inbox of someone else
-  await post('/password-resets', { email: MALI.email })
   await Bun.sleep(100)
   expect(emails).toMatchObject([{ to: 'mali@example.com' }])
 

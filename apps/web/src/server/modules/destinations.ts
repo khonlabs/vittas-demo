@@ -1,5 +1,6 @@
 import { type Recipient, sendNotice } from '@vittas/alerts'
 import {
+  type CurrentUser,
   DestinationInputSchema,
   DestinationSchema,
   DestinationsSchema,
@@ -10,8 +11,9 @@ import { outbound } from '@vittas/runtime'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
-import { NotFoundError } from '../errors'
+import { NotFoundError, TooManyTestsError } from '../errors'
 import { guards } from '../guards'
+import { createLimit } from '../limit'
 import {
   addDestination,
   deleteDestination,
@@ -20,13 +22,21 @@ import {
 } from '../queries/destinations'
 import { confirmDelivery, sampleNotice } from '../sample-message'
 
+const HOUR = 60 * 60_000
+
 const DestinationParamsSchema = z.object({ organization: z.string(), destination: z.uuid() })
 
 /** Where the messages of an organization go. Rules and the monthly limit choose from these, so everyone in the team uses the same ones. */
 export const destinations = (context: Context) => {
   const { postgres, settings, publicUrl } = context
+  // Anyone who signs up can enter any address, so a stranger must not get many messages from here
+  const mayTest = createLimit(30, HOUR)
+  const mayReceive = createLimit(10, HOUR)
 
-  async function sendTest(organizationId: string, recipient: Recipient) {
+  type Test = { organizationId: string; user: CurrentUser; recipient: Recipient }
+
+  async function sendTest({ organizationId, user, recipient }: Test) {
+    if (!mayTest(user.id) || !mayReceive(recipient.target)) throw new TooManyTestsError()
     const [email, isTrusted, project] = await Promise.all([
       settings.read(EmailSetting),
       ownedByOperator(postgres, organizationId),
@@ -66,15 +76,15 @@ export const destinations = (context: Context) => {
       // Before it is saved, so people know that it works
       .post(
         '/test',
-        { organization: 'admin', body: DestinationInputSchema },
-        async ({ organizationId, body: { kind, target }, status }) => {
-          await sendTest(organizationId, { channel: kind, target })
+        { organization: 'admin', atMost: 10, body: DestinationInputSchema },
+        async ({ organizationId, user, body: { kind, target }, status }) => {
+          await sendTest({ organizationId, user, recipient: { channel: kind, target } })
           return status(204)
         },
       )
       .post(
         '/:destination/test',
-        { organization: 'admin', params: DestinationParamsSchema },
+        { organization: 'admin', atMost: 10, params: DestinationParamsSchema },
         async ({ organizationId, user, params, status }) => {
           const found = await postgres.query.destination.findFirst({
             where: { id: params.destination, organizationId },
@@ -82,13 +92,15 @@ export const destinations = (context: Context) => {
           })
           if (!found) throw new NotFoundError()
           const { kind, target, organization } = found
-          await sendTest(
+          await sendTest({
             organizationId,
+            user,
             // A test for everyone only goes to the person who sends it, so nobody else is disturbed
-            kind === 'everyone'
-              ? { channel: 'email', target: user.email, everyoneIn: organization.name }
-              : { channel: kind, target: target! },
-          )
+            recipient:
+              kind === 'everyone'
+                ? { channel: 'email', target: user.email, everyoneIn: organization.name }
+                : { channel: kind, target: target! },
+          })
           return status(204)
         },
       )

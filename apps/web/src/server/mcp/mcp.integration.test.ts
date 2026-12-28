@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, expect, test } from 'bun:test'
+import { afterAll, beforeAll, expect, spyOn, test } from 'bun:test'
 import {
   Client,
   type OAuthClientInformationFull,
@@ -497,6 +497,31 @@ test.each([
   const { returnsTo } = await tak.preview(requestOf(page))
   const isWebsite = redirect_uris[0]!.startsWith('https://')
   expect(returnsTo).toBe(isWebsite ? new URL(redirect_uris[0]!).hostname : null)
+})
+
+test('an assistant whose name cannot be saved hears so, as from any other route', async () => {
+  const problems = spyOn(console, 'error')
+  const refused = await fetch(new URL('/api/auth/oauth2/register', mcpUrl), {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ client_name: 'Assis\0tant', redirect_uris: [CALLBACK] }),
+  })
+  expect(refused.status).toBe(422)
+  expect(problems).not.toHaveBeenCalled()
+  problems.mockRestore()
+})
+
+test('pressing Allow twice at once connects an assistant once', async () => {
+  const idsOf = async () => (await tak.assistants()).connected.map(({ id }) => id)
+  const before = await idsOf()
+  for (let round = 0; round < 5; round++) {
+    const page = await tak.open(await assistant().askForAccess())
+    const answers = await Promise.all([1, 2, 3].map(() => tak.answer(requestOf(page))))
+    expect(answers.map(({ searchParams }) => searchParams.has('code'))).toEqual([true, true, true])
+    const [connected, ...others] = (await idsOf()).filter((id) => !before.includes(id))
+    expect(others).toEqual([])
+    await tak.remove(`/api/assistants/${connected}`)
+  }
 })
 
 test('refusing gives no access, and a request that was edited cannot be answered', async () => {
