@@ -3,7 +3,9 @@ import {
   comparedWithUsual,
   dimensionLabel,
   lineColors,
+  matchesMetric,
   metricFormat,
+  metricsByService,
   metricTitle,
   runtimeMetricsOf,
 } from './metrics'
@@ -55,6 +57,31 @@ test('what every app measures has a title and an order in any language, and ever
     'Database connections',
   ])
   expect(metricTitle('orders.created')).toBe('orders.created')
+})
+
+test('a service that counts something itself comes before the others, and starts with what it counts', () => {
+  const sent = [
+    { name: 'orders.created', service: 'orders-api' },
+    { name: 'process.cpu.utilization', service: 'gateway' },
+    { name: 'process.cpu.utilization', service: 'orders-api' },
+    { name: 'process.memory.usage', service: 'gateway' },
+    { name: 'process.memory.usage', service: 'orders-api' },
+  ]
+  const titles = [...metricsByService(sent)].map(([service, metrics]) => [
+    service,
+    metrics.map(({ name }) => metricTitle(name)),
+  ])
+  expect(titles).toEqual([
+    ['orders-api', ['orders.created', 'Memory', 'Processor use']],
+    ['gateway', ['Memory', 'Processor use']],
+  ])
+})
+
+test('a metric is found by its title, its name in the code and its service, in any order', () => {
+  const memory = { name: 'process.memory.usage', service: 'orders-api' }
+  for (const text of ['', 'Memory', 'memory.usage', 'ORDERS', 'orders memory'])
+    expect(matchesMetric(memory, text)).toBe(true)
+  expect(matchesMetric(memory, 'memory gateway')).toBe(false)
 })
 
 test('an attribute that every app sends is written in plain words, and the others as the app named them', () => {

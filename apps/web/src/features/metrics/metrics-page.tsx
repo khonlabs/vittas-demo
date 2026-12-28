@@ -1,94 +1,33 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import type { MetricList, MetricSummary } from '@vittas/contracts'
-import { SparkLine } from '~/components/charts/spark'
-import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
-import { PageHeader, TextLink } from '~/components/page'
+import type { MetricSummary } from '@vittas/contracts'
+import { Card, CardGrid } from '~/components/card-grid'
+import { SparkArea } from '~/components/charts/spark'
+import { PageHeader, Section, TextLink } from '~/components/page'
 import { SearchInput } from '~/components/search-input'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { MetricsIcon } from '~/icons'
 import { count, int } from '~/lib/format'
-import { metricFormat, metricTitle, ownMetricsOf, runtimeMetricsOf, VALUE_LABELS } from '~/lib/metrics'
+import { matchesMetric, metricFormat, metricsByService, metricTitle, VALUE_LABELS } from '~/lib/metrics'
 import { queries } from '~/lib/queries'
+import { finished } from '~/lib/scale'
 import { useCanEdit, useScope } from '~/lib/scope'
 
 const pageRoute = getRouteApi('/_app/metrics/')
-
-const column = createAppColumnHelper<MetricSummary>()
-const COLUMNS = column.columns([
-  column.accessor((metric) => `${metricTitle(metric.name)} ${metric.name} ${metric.service}`, {
-    id: 'metric',
-    header: 'Metric',
-    filterFn: 'includesString',
-    meta: { className: 'w-full max-w-0' },
-    cell: ({ row: { original: metric } }) => (
-      <div className="py-0.5">
-        <Link to="/metrics/$metric" params={{ metric: metric.name }} className="row-link block truncate">
-          <span className="font-medium">{metricTitle(metric.name)}</span>
-        </Link>
-        <p className="truncate text-xs text-muted-foreground">
-          <span className="md:hidden">{metric.service}</span>
-          <span className="max-md:hidden">{metric.description || metric.name}</span>
-        </p>
-      </div>
-    ),
-  }),
-  column.accessor('service', {
-    header: 'Service',
-    meta: { className: 'max-md:hidden' },
-  }),
-  column.display({
-    id: 'trend',
-    header: 'Trend',
-    meta: { className: 'pl-6 max-sm:hidden' },
-    cell: ({ row: { original: metric } }) => (
-      <SparkLine
-        values={metric.trend}
-        color="var(--line-1)"
-        width={160}
-        label={`${metricTitle(metric.name)} of ${metric.service} over time`}
-      />
-    ),
-  }),
-  column.accessor('value', {
-    header: 'In this period',
-    meta: { align: 'right' },
-    cell: ({ row: { original: metric } }) => (
-      <>
-        <span className="font-medium">
-          {metric.value === null ? 'No data' : metricFormat(metric)(metric.value)}
-        </span>
-        <span className="block text-xs text-muted-foreground">{VALUE_LABELS[metric.kind]}</span>
-      </>
-    ),
-  }),
-])
-
-/** What the app counts itself comes first, because someone chose to count it. */
-const ownFirst = ({ metrics, hidden }: MetricList) => ({
-  metrics: [...ownMetricsOf(metrics), ...runtimeMetricsOf(metrics)],
-  hidden,
-})
-
-/** The table keeps its rows until it gets a new list, so this has to be the same one every time. */
-const NO_METRICS: MetricSummary[] = []
 
 export function MetricsPage() {
   const scope = useScope()
   const canEdit = useCanEdit()
   const search = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
-  const { data, isPlaceholderData } = useQuery({ ...queries.metrics(scope), select: ownFirst })
-  const q = search.q?.trim() ?? ''
-  const table = useAppTable({
-    columns: COLUMNS,
-    data: data?.metrics ?? NO_METRICS,
-    getRowId: ({ name, service }) => `${name} ${service}`,
-    enableSorting: false,
-    state: { columnFilters: [{ id: 'metric', value: q }] },
-  })
+  const { data, isPlaceholderData } = useQuery(queries.metrics(scope))
   if (!data) return <PageSkeleton />
 
+  const q = search.q?.trim() ?? ''
+  // Filtered last, so what is left stays in the same order
+  const services = [...metricsByService(data.metrics)]
+    .map(([service, metrics]) => ({ service, metrics: metrics.filter((metric) => matchesMetric(metric, q)) }))
+    .filter(({ metrics }) => metrics.length > 0)
   return (
     <>
       <PageHeader
@@ -106,9 +45,17 @@ export function MetricsPage() {
           />
         }
       />
-      {table.getRowModel().rows.length > 0 ? (
-        <Stale active={isPlaceholderData}>
-          <DataTable table={table} label="Metrics" />
+      {services.length > 0 ? (
+        <Stale active={isPlaceholderData} className="space-y-section">
+          {services.map(({ service, metrics }) => (
+            <Section key={service} title={service}>
+              <CardGrid className="sm:grid-cols-2 lg:grid-cols-3">
+                {metrics.map((metric) => (
+                  <MetricCard key={metric.name} metric={metric} />
+                ))}
+              </CardGrid>
+            </Section>
+          ))}
         </Stale>
       ) : (
         <EmptyState
@@ -121,12 +68,42 @@ export function MetricsPage() {
         </EmptyState>
       )}
       {data.hidden > 0 && (
-        <p className="mt-3 text-xs text-muted-foreground">
+        <p className="mt-6 text-xs text-muted-foreground">
           These are the first {int(data.metrics.length)} by name, and the filter only looks in those.{' '}
           {count(data.hidden, 'more is', 'more are')} not shown. An app that puts IDs in the names of its
           metrics creates a new one each time.
         </p>
       )}
     </>
+  )
+}
+
+function MetricCard({ metric }: { metric: MetricSummary }) {
+  const title = metricTitle(metric.name)
+  return (
+    <Card>
+      <div className="flex flex-1 flex-col gap-4 p-4">
+        <div>
+          <h3 className="leading-tight font-medium wrap-anywhere">
+            <Link to="/metrics/$metric" params={{ metric: metric.name }} className="row-link">
+              {title}
+            </Link>
+          </h3>
+          <p className="mt-1 text-xs text-pretty text-muted-foreground">{metric.description}</p>
+        </div>
+        <p className="mt-auto flex flex-wrap items-baseline gap-x-2 tabular-nums">
+          <span className="text-2xl leading-tight font-semibold tracking-tight">
+            {metric.value === null ? 'No data' : metricFormat(metric)(metric.value)}
+          </span>
+          <span className="text-xs text-muted-foreground">{VALUE_LABELS[metric.kind]}</span>
+        </p>
+      </div>
+      <SparkArea
+        values={metric.kind === 'counter' ? finished(metric.trend) : metric.trend}
+        color="var(--line-1)"
+        label={`${title} of ${metric.service} over time`}
+        className="h-16"
+      />
+    </Card>
   )
 }

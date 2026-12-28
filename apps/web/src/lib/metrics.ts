@@ -44,6 +44,21 @@ export const ownMetricsOf = <Metric extends Named>(metrics: Metric[]) =>
 /** Metrics have no title, so all others go by the name they have in the code. */
 export const metricTitle = (name: string) => RUNTIME[name] ?? name
 
+type Measured = Pick<MetricSummary, 'name' | 'service'>
+
+/** Every word has to be in its title, its name in the code or its service, so "memory orders" finds the memory of orders-api. */
+export function matchesMetric({ name, service }: Measured, text: string) {
+  const known = `${metricTitle(name)} ${name} ${service}`.toLowerCase()
+  return text
+    .toLowerCase()
+    .split(/\s+/)
+    .every((word) => known.includes(word))
+}
+
+/** What each service measured. What an app counts itself comes first, and so does its service, because someone chose to count it. */
+export const metricsByService = <Metric extends Measured>(metrics: Metric[]) =>
+  Map.groupBy([...ownMetricsOf(metrics), ...runtimeMetricsOf(metrics)], ({ service }) => service)
+
 /** OpenTelemetry writes units as UCUM codes, such as `By` for bytes and `s` for seconds. */
 const MS_IN: Record<string, number> = { ns: 1e-6, us: 1e-3, ms: 1, s: 1000, min: 60_000, h: 3_600_000 }
 const BYTES_IN: Record<string, number> = { By: 1, KiBy: 1024, MiBy: 1024 ** 2, kBy: 1e3, MBy: 1e6, GBy: 1e9 }

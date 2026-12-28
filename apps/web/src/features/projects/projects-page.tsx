@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import type { Organization, Project, ProjectSummary, Range } from '@vittas/contracts'
 import { frameworkLabel } from '@vittas/semantics'
 import { ToneBadge } from '~/components/badges'
+import { Card, CardGrid } from '~/components/card-grid'
 import { SparkLine } from '~/components/charts/spark'
 import { PageHeader } from '~/components/page'
 import { ProjectMark } from '~/components/project-mark'
@@ -46,13 +47,13 @@ function Projects() {
         note={`Every project in ${organization.name}`}
         actions={canEdit && <NewProjectLink organization={organization} />}
       />
-      <ul className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+      <CardGrid className="md:grid-cols-2 2xl:grid-cols-3">
         {projects.map((project) => {
           // A new project has no numbers until the next load
           const summary = data.find((s) => s.slug === project.slug)
           return summary && <ProjectCard key={project.id} project={project} summary={summary} range={range} />
         })}
-      </ul>
+      </CardGrid>
     </Stale>
   )
 }
@@ -118,7 +119,7 @@ function ProjectCard({ project, summary, range }: ProjectCardProps) {
   const nameOf = useSpeedName()
   const { stats, trend, openErrors, insights } = summary
   return (
-    <li className="relative flex flex-col overflow-hidden border bg-card transition-colors hover:border-input">
+    <Card>
       <div className="flex items-center gap-3 p-4">
         <ProjectMark name={project.name} className="size-9 text-base" />
         <div className="min-w-0 flex-1">
@@ -152,7 +153,7 @@ function ProjectCard({ project, summary, range }: ProjectCardProps) {
         </dl>
         <Status insights={insights} openErrors={openErrors} />
       </div>
-    </li>
+    </Card>
   )
 }
 

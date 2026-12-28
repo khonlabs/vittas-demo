@@ -7,6 +7,7 @@ import { SectionError } from '~/components/states'
 import { Skeleton } from '~/components/ui/skeleton'
 import { MEASURE_ORDER, MEASURES } from '~/lib/measures'
 import { queries } from '~/lib/queries'
+import { finished } from '~/lib/scale'
 import type { Scope } from '~/lib/search'
 
 /** The numbers of the period with their shape over time. Each one opens the Requests page on that number. */
@@ -39,9 +40,6 @@ export function Numbers({ scope }: { scope: Scope }) {
     </ul>
   )
 }
-
-/** The last period has only just begun, and would look like a fall. */
-const finished = <T,>(buckets: T[]) => buckets.slice(0, -1)
 
 function valuesOf(measure: BreakdownMeasure, traffic: Traffic, timeline?: Timeline) {
   if (measure === 'sentBytes')

@@ -57,7 +57,7 @@ What a change reaches decides where its setting lives. An area never shows the s
 | Issues | What do I have to fix? | Errors and performance problems in one list, grouped by the deploy that started them |
 | Requests | How many requests are there, how do they do, and which ones are they? | Four numbers that are also tabs, a chart of the chosen one, then routes and requests |
 | Logs | What did my apps write? | A chart to pick a time, then every line |
-| Metrics, only in Advanced | What do my apps measure about themselves? | A list with a trend for each |
+| Metrics, only in Advanced | What do my apps measure about themselves? | A card for each with its number and its trend, by service |
 | Deploys | Did this version make something worse? | What each deploy changed, and every route before and after |
 | Uptime | Can people reach it? | Every address with its last 24 hours, and the form to add one |
 | Alerts | Who hears about it, and when? | Rules on past data, and templates |
@@ -173,7 +173,7 @@ The app around the data is black, white and gray, and the data has color. The pa
 - The components are the Lyra style of shadcn/ui (`base-lyra` in `components.json`), and everything is square: no round corners, no dots that are circles, and lines on the map turn at right angles. The theme has no radius and no shadow, so `rounded-lg` and `shadow-md` do nothing. Leave out `rounded-full` and `rounded-[...]`, which still work. Lyra keeps its switch round, ours is square
 - Text is JetBrains Mono, the font of Lyra, with Anuphan for Thai. It is wide, so there are two sizes for text: 13 px (`text-sm`, the default) and 12 px (`text-xs`) for notes, tables and controls. The title of a page is `text-2xl` and that of a section `text-base`. Fields have 16 px on small screens, because Safari on iPhones zooms in on anything smaller
 - Links in text are blue and underlined, because color alone can't set them apart for everyone. A row that is a link as a whole keeps its title in `foreground`, so a list doesn't turn blue
-- Content sits right on the page, between thin lines. The title of a `Section` runs on as a line to the edge, rows of a `List` have a line between them, and numbers next to each other share theirs. Only one thing that stands on its own gets a `Panel`, such as the details of a step or an explanation. Dots in the background (`dot-grid`) mean a map of services
+- Content sits right on the page, between thin lines. The title of a `Section` runs on as a line to the edge, rows of a `List` have a line between them, and numbers next to each other share theirs. Only one thing that stands on its own gets a `Panel`, such as the details of a step or an explanation. Things that people compare by their picture and not by a column, such as projects and metrics, are each a `Card` in a `CardGrid`. Dots in the background (`dot-grid`) mean a map of services
 - The line that matters is the one that is lit. The place an error was thrown, the selected step and the open page in a menu have a background and a 2 px bar at one edge. The bar is red only where something broke. Never light two rows of one list
 - The main action of a page is the one solid button. The others are outlined, and a page that only shows things has none
 - Nothing makes people wait for an animation. A page, a chart, a number or a row is in its final place at once, so there is no animation library and no page transition. What is left is short and in CSS: colors when something is pointed at, and menus, dialogs and side panels that open. [Scenes](#scenes) only play where there is no data yet
@@ -219,7 +219,7 @@ Looked at in December 2026: the public website, also in black and white.
 
 | They | We |
 | --- | --- |
-| Thin lines and the cells of a grid in place of cards with a gap between them | `Section`, `List` and `Stats` share their lines, and `Panel` is the exception |
+| Thin lines and the cells of a grid in place of cards with a gap between them | `Section`, `List` and `Stats` share their lines, and `Panel` and `CardGrid` are the exceptions |
 | The product explains itself with what it makes, not with illustrations | Signing in shows a trace next to the form, as the app draws it |
 | Everything a developer needs next can be copied: a command, a prompt, Markdown | [Sharing](#sharing) |
 | Short text, and titles that state the result | The title of a page is a sentence with a number in it when something is wrong |

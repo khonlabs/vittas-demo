@@ -99,3 +99,4 @@ Only add to the end of this file, one line per piece of work: the date, what cha
 - 2026-12-28 An import that ends early changes nothing, an update whose migration fails says so, and the backup also has a secret that is in `.env`. See [Operate](operations.md)
 - 2026-12-28 The files of SDK 0.11.0 and an export of the schema are kept for 0.14.0. The next change to an SDK raises `SDK_VERSION`
 - 2026-12-28 Chapters 1 and 2 of the thesis match version 0.14.0: 14 frameworks in 5 languages, alerts for uptime, and a comparison of detection and AI explanations with four other tools. See [Course](course.md#what-chapters-1-and-2-say-about-the-system)
+- 2026-12-28 The Metrics page shows a card for each metric, grouped by service, in place of a table. Its filter takes several words in any order, such as "memory orders". See [Logs and metrics](logs-and-metrics.md)

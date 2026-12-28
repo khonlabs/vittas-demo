@@ -1,5 +1,14 @@
 import { cn } from 'cn'
-import { areaPath, linePath, type Point } from '~/lib/scale'
+import { areaPath, linear, linePath, type Point } from '~/lib/scale'
+
+/** Zero is always in it, so a small change never looks like a big one. All zeros make a flat line at the bottom. */
+function heights(values: (number | null)[], bottom: number, top: number) {
+  const shown = values.map((v) => v ?? 0)
+  const lowest = Math.min(0, ...shown)
+  const highest = Math.max(0, ...shown)
+  // Not at least 1, because a share is always less
+  return linear([lowest, highest > lowest ? highest : 1], bottom, top)
+}
 
 type SparkLineProps = {
   values: (number | null)[]
@@ -11,14 +20,9 @@ type SparkLineProps = {
 
 /** A small trend line for tables. */
 export function SparkLine({ values, label, color, width = 96, height = 28 }: SparkLineProps) {
-  const shown = values.map((v) => v ?? 0)
-  const lowest = Math.min(0, ...shown)
-  // Not at least 1, because a share is always less. All zeros make a flat line at the bottom.
-  const spread = Math.max(0, ...shown) - lowest || 1
-  const points = values.map((v, i): [number, number] | null =>
-    v === null
-      ? null
-      : [3 + (i * (width - 8)) / (values.length - 1), height - 4 - ((v - lowest) / spread) * (height - 8)],
+  const y = heights(values, height - 4, 4)
+  const points = values.map((v, i): Point | null =>
+    v === null ? null : [3 + (i * (width - 8)) / (values.length - 1), y.at(v)],
   )
   const last = points.findLast((p) => p !== null)
   return (
@@ -33,10 +37,14 @@ type SparkAreaProps = { values: (number | null)[]; label: string; color: string;
 
 /** The shape of a number over time, as wide as its place. For next to the number itself, which says how much. */
 export function SparkArea({ values, label, color, className }: SparkAreaProps) {
-  const max = Math.max(0, ...values.map((v) => v ?? 0)) || 1
+  const y = heights(values, 39, 2)
   const points = values.map((v, i): Point | null =>
-    v === null ? null : [(i / Math.max(1, values.length - 1)) * 100, 39 - (v / max) * 37],
+    v === null ? null : [(i / Math.max(1, values.length - 1)) * 100, y.at(v)],
   )
+  // Such as the first value of a new app. A line needs two.
+  const alone = points.map((point, i) => (points[i - 1] || points[i + 1] ? null : point))
+  // Stretched to its place, but lines stay as thin and dots as square as they are
+  const stroke = { fill: 'none', stroke: color, vectorEffect: 'non-scaling-stroke' } as const
   return (
     <svg
       viewBox="0 0 100 40"
@@ -45,16 +53,10 @@ export function SparkArea({ values, label, color, className }: SparkAreaProps) {
       aria-label={label}
       className={cn('block h-10 w-full', className)}
     >
-      <path d={areaPath(points, 40)} fill={color} opacity={0.12} />
-      <path
-        d={linePath(points)}
-        fill="none"
-        stroke={color}
-        strokeWidth={1.25}
-        strokeLinejoin="bevel"
-        // Stretched to its place, but the line stays as thin as it is
-        vectorEffect="non-scaling-stroke"
-      />
+      {/* The line of a zero is drawn just inside, and the fill goes on to the edge */}
+      <path d={areaPath(points, y.at(0) + 1)} fill={color} opacity={0.12} />
+      <path d={linePath(points)} {...stroke} strokeWidth={1.25} strokeLinejoin="bevel" />
+      <path d={linePath(alone)} {...stroke} strokeWidth={5} strokeLinecap="square" />
     </svg>
   )
 }
