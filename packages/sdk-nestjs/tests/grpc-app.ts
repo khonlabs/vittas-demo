@@ -1,6 +1,15 @@
 import 'reflect-metadata'
 import type { sendUnaryData, ServerDuplexStream, ServerReadableStream } from '@grpc/grpc-js'
-import { Controller, Get, Inject, Injectable, Module, type OnModuleInit, Param } from '@nestjs/common'
+import {
+  Controller,
+  Get,
+  Inject,
+  Injectable,
+  Module,
+  NotFoundException,
+  type OnModuleInit,
+  Param,
+} from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import {
   type ClientGrpc,
@@ -75,27 +84,29 @@ class StockController {
   }
 }
 
-type Stock = Record<string, (input: Items | Observable<Items>) => Observable<Items>>
+type Call = (input: Items | Observable<Items>) => Observable<Items>
 
 @Controller()
 class CallerController implements OnModuleInit {
-  #stock!: Stock
+  #stock = new Map<string, Call>()
 
   constructor(@Inject('STOCK') private readonly client: ClientGrpc) {}
 
   onModuleInit() {
-    this.#stock = this.client.getService<Stock>('Stock')
+    this.#stock = new Map(Object.entries(this.client.getService<Record<string, Call>>('Stock')))
   }
 
   @Get('one')
   one() {
-    return this.#stock.reserve!({ count: 1 })
+    return this.#stock.get('reserve')!({ count: 1 })
   }
 
   @Get('many/:method/:times')
   many(@Param('method') method: string, @Param('times') times: string) {
+    const call = this.#stock.get(method)
+    if (typeof call !== 'function') throw new NotFoundException()
     const items = Array.from({ length: Number(times) }, (_, index) => ({ count: index + 1 }))
-    return this.#stock[method]!(from(items)).pipe(toArray())
+    return call(from(items)).pipe(toArray())
   }
 }
 

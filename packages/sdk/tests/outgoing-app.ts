@@ -79,8 +79,8 @@ const CASES: Record<string, (send: Send, request: IncomingMessage) => Promise<un
 }
 
 /** Answers when the connection of the unread answer is gone */
-async function leaveUnread(client: string) {
-  const status = await ONLY_STATUS[client]!()
+async function leaveUnread(getStatus: () => Promise<unknown>) {
+  const status = await getStatus()
   await wait(300)
   collectGarbage()
   echo.closeAllConnections()
@@ -88,10 +88,20 @@ async function leaveUnread(client: string) {
   return status
 }
 
+/** Finds what the address names */
+function pick<T>(from: Record<string, T>, name: string) {
+  const found = new Map(Object.entries(from)).get(name)
+  if (typeof found !== 'function') throw new Error(`There is no ${name}`)
+  return found
+}
+
 const app = createServer(async (request, response) => {
   const [client, name] = decodeURIComponent(request.url!).slice(1).split('/') as [string, string]
   setRoute('/:client/:case')
-  const answer = name === 'does not read' ? leaveUnread(client) : CASES[name]!(CLIENTS[client]!, request)
+  const answer =
+    name === 'does not read'
+      ? leaveUnread(pick(ONLY_STATUS, client))
+      : pick(CASES, name)(pick(CLIENTS, client), request)
   response.end(JSON.stringify(await answer))
 })
 

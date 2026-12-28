@@ -462,7 +462,7 @@ const echo = createServer((request, response) => {
   if (request.url === '/never') return
   const { host, connection, traceparent, ...headers } = request.headers
   request.resume().on('end', () => {
-    response.statusCode = request.url === '/broken' ? 502 : 200
+    response.writeHead(request.url === '/broken' ? 502 : 200, { 'content-type': 'application/json' })
     response.end(JSON.stringify([request.method, request.url, headers]))
   })
 })
@@ -665,7 +665,9 @@ class CasesController {
 
   @Get('cases/:name')
   async run(@Param('name') name: string, @Req() request: IncomingMessage & { raw?: IncomingMessage }) {
-    return { result: await CASES[name]!(this.store, request.raw ?? request, this.given) }
+    const run = new Map(Object.entries(CASES)).get(name)
+    if (typeof run !== 'function') throw new NotFoundException()
+    return { result: await run(this.store, request.raw ?? request, this.given) }
   }
 
   @Get('denied')
