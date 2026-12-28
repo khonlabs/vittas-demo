@@ -1,7 +1,9 @@
-import { type Context, context, createContextKey } from '@opentelemetry/api'
+import { type Context, createContextKey } from '@opentelemetry/api'
 import {
   chain,
+  contexts,
   endWhenSettled,
+  MovingContext,
   NOTABLE_MS,
   now,
   RequestSpan,
@@ -26,34 +28,23 @@ import { type Iterating, StreamedAnswer } from './stream'
 const REQUEST = createContextKey('vittas.elysia.request')
 
 /** The request that the running code belongs to */
-export const currentRequest = () => context.active().getValue(REQUEST) as RequestTrace | undefined
+export const currentRequest = () => contexts.active().getValue(REQUEST) as RequestTrace | undefined
 
 /**
  * Between two functions of the app, Elysia works on its own, such as when it checks a schema. We cannot wrap that work,
  * so the request has one context that points at the step that is open meanwhile, and queries of an async schema go under it.
  */
-class RequestCursor implements Context {
+class RequestCursor extends MovingContext {
   readonly #request: Context
   #step: Step | undefined
 
   constructor(request: Context) {
+    super()
     this.#request = request
   }
 
-  get #current() {
+  get current() {
     return this.#step?.context ?? this.#request
-  }
-
-  getValue(key: symbol) {
-    return this.#current.getValue(key)
-  }
-
-  setValue(key: symbol, value: unknown) {
-    return this.#current.setValue(key, value)
-  }
-
-  deleteValue(key: symbol) {
-    return this.#current.deleteValue(key)
   }
 
   enter(options: StepOptions) {
@@ -137,7 +128,7 @@ export class RequestTrace {
 
   run<T>(handle: () => T): T {
     const end = (error: unknown, response?: unknown) => safely(() => this.#end(error, response))
-    return context.with(this.#cursor, () => {
+    return contexts.with(this.#cursor, () => {
       try {
         const response = handle()
         if (!(response instanceof Promise)) {

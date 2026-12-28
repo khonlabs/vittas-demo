@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/jackc/pgx/v5 v5.8.0
-	github.com/khonlabs/vittas-poc/sdks/go v0.11.0
+	github.com/khonlabs/vittas-poc/sdks/go v0.12.0
 )
 
 require (

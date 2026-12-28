@@ -1,8 +1,11 @@
 import type { ServerResponse } from 'node:http'
-import { context } from '@opentelemetry/api'
 import { getRPCMetadata } from '@opentelemetry/core'
+import { whenAnswered } from './answered'
+import { contexts } from './contexts'
+import { endWhenSettled, failureOf } from './promises'
+import type { RequestMetadata } from './request-span'
 import { safely } from './safely'
-import type { EndFailed, Step } from './step'
+import type { EndFailed, Step, Timed } from './step'
 
 type Waiting = { failed: (() => void)[]; working: Step[] }
 const waiting = new WeakMap<ServerResponse, Waiting>()
@@ -18,7 +21,7 @@ function waitingFor(response: ServerResponse): Waiting {
     for (const end of steps.failed.splice(0)) safely(end)
     for (const step of steps.working.splice(0)) safely(() => step.endWithAnswer())
   }
-  response.once('finish', endAll).once('close', endAll)
+  whenAnswered(response, endAll)
   return steps
 }
 
@@ -57,7 +60,7 @@ export function traceMiddleware(
   end = (error?: unknown) => step?.end(error),
 ) {
   if (!step) return run(next)
-  endWithResponse(response, step)
+  safely(() => endWithResponse(response, step))
   const fail = (error: unknown) => {
     end(error)
     throw error
@@ -68,14 +71,22 @@ export function traceMiddleware(
   }
   try {
     const result = step.run(() => run(leave))
-    return result instanceof Promise ? result.catch(fail) : result
+    if (!(result instanceof Promise)) return result
+    // Only a failure ends it here. Most frameworks do not wait for middleware, and what it returns says nothing about when it is done.
+    const work: Timed = { run: (fn) => step.run(fn), end() {} }
+    return endWhenSettled(work, result, (error) => {
+      if (error !== undefined) end(error)
+    })
   } catch (error) {
     return fail(error)
   }
 }
 
+const describeRequest = (facts: Pick<RequestMetadata, 'route' | 'error'>) =>
+  void Object.assign(getRPCMetadata(contexts.active()) ?? {}, facts)
+
 /** The route pattern for the request span, such as `/orders/:id`. Without it every id would become its own route. */
-export function setRoute(route: string) {
-  const metadata = getRPCMetadata(context.active())
-  if (metadata) metadata.route = route
-}
+export const setRoute = (route: string) => describeRequest({ route })
+
+/** An error that the app is about to answer. Its own status says less than the one that the caller gets. */
+export const setError = (error: unknown) => describeRequest({ error: failureOf(error) })

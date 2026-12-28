@@ -1,7 +1,6 @@
 import {
   type Attributes,
   type Context,
-  context,
   type Counter,
   type Histogram,
   type Meter,
@@ -13,6 +12,7 @@ import { type ExportResult, ExportResultCode } from '@opentelemetry/core'
 import { JsonMetricsSerializer } from '@opentelemetry/otlp-transformer'
 import { MeterProvider, type PushMetricExporter, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
 import { epochOf, now } from './clock'
+import { contexts } from './contexts'
 import type { Outbox } from './outbox'
 import { safely } from './safely'
 import { keepEnclosing } from './step'
@@ -78,7 +78,7 @@ export class LinkingMeterProvider extends MeterProvider {
     const meter = super.getMeter(scope, version, options)
     const linked =
       (metric: string, measure: Measure): Measure =>
-      (value, attributes = {}, measuredIn = context.active()) => {
+      (value, attributes = {}, measuredIn = contexts.active()) => {
         measure(value, attributes, measuredIn)
         // OpenTelemetry refuses these
         if (!(value >= 0)) return

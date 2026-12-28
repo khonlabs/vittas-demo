@@ -1,6 +1,6 @@
 import { createServer } from 'node:http'
 import { createRequire } from 'node:module'
-import { context, trace } from '@opentelemetry/api'
+import { context, metrics, trace } from '@opentelemetry/api'
 import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
 import { ConsoleSpanExporter, SimpleSpanProcessor, TracerProvider } from '@opentelemetry/sdk-trace'
 import { setRoute, start, startStep, traceCall } from '@vittas/sdk'
@@ -23,6 +23,11 @@ if (process.env.OWN_SIGNAL_HANDLER) {
     process.exit(3)
   })
 }
+if (process.env.SILENT_GAUGE)
+  metrics
+    .getMeter('shop')
+    .createObservableGauge('queue.length')
+    .addCallback(() => new Promise(() => {}))
 // Like TypeORM, which asks for its driver when it first connects
 if (process.env.LATE_DRIVER) console.log(`Pool is a ${typeof createRequire(import.meta.url)('pg').Pool}`)
 // Like an app that asks a vault for the address of its database

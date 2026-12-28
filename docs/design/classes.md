@@ -170,7 +170,8 @@ Every adapter turns the steps of its framework into the same set of `Layer` valu
 classDiagram
   class Runtime {
     +string framework
-    +boolean ownsProvider
+    +Tracer tracer
+    +offer() void
     +flush() Promise
   }
   class Step {
@@ -194,7 +195,7 @@ classDiagram
     +post() void
   }
   class Outbox {
-    +boolean isFailing
+    +boolean isAway
     +post(serialize) void
     +flush() Promise
   }

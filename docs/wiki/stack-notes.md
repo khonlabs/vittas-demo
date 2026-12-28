@@ -14,6 +14,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Errors from `Bun.sql` have no stack, so use the stack of the caller
 - A query of `Bun.sql` or postgres.js is a `Promise` that starts at the first `.then()`. A part of a larger query must never start, so the SDK may only wait for one together with the app
 - On Bun, a `.then`, `.catch` or `.finally` removes every async caller from the error's stack. Awaiting inside an async function keeps them. On Node.js it is the other way round: `.then` keeps them without adding a line of its own. The SDK does one on Bun and the other on Node.js
+- `Bun.serve` waits for a `Promise` without calling its `then`, so one with a `then` of its own never hears about it
+- A function that ends with `return other()` leaves the stack before `other` runs. So an endless recursion of that kind hangs Bun, where Node.js throws a `RangeError`
 - Bun stacks have no class names and leave out functions that end with `return other()`. Messages differ from Node.js too, such as `undefined is not an object (evaluating 'a.b')`
 - `toMatchObject` in `bun test` accepts any `Date` for a `Date`, so a wrong time passes. Compare times on their own with `toEqual`
 - `ReadableStream.from` works, but the types of the DOM don't have it, so shared code creates a `ReadableStream`
@@ -70,6 +72,12 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A TypeORM repository keeps its entity class in a property, and other clients keep callbacks and listeners. Replacing one of those breaks the library, often in a place far away
 - Pass a method on before it is wrapped, as in `emitter.on('paid', this.send)` in a constructor, and `emitter.off` does not find it later. So wrap a class before anything is created from it
 - BullMQ asks `opts.telemetry` for a tracer when it adds a job, and saves what `getMetadata` returns with the job. `bullmq-otel` uses the same format
+- In NestJS 11, the `Observable` that a streaming gRPC handler gets has a hidden member, and the call hangs when the handler gets another one in its place
+- `getError()` of a `KafkaRetriableException` returns the exception itself, so code that looks for the innermost error has to stop somewhere
+- The logger calls a message that is a function only in some versions and formats. Calling it a second time to read the line would count twice in an app that counts there
+- NestJS takes a provider with a `then` for a `Promise`, and waits for it
+- NestJS creates providers in an order that depends on how many microtasks each one takes, so one more `await` around `instantiateClass` changes it. Its `instanceDecorator` is not in 11.0.0 yet
+- `AsyncLocalStorage` is a getter of `node:async_hooks` on Node.js, and classes of an app can be providers next to it. Wrapping its methods stops the process, because every step calls them
 - BullMQ 6 needs `ioredis` next to it. Without it, the app uses a whole CPU and says nothing
 
 ## Hono (adapter only)
@@ -319,7 +327,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `@opentelemetry/auto-instrumentations-node/register` catches SIGTERM without ending the process. Test apps have to be stopped with SIGKILL
 - It works on Bun with `bun --preload @opentelemetry/auto-instrumentations-node/register`, and shows all Express layers
 - The `pg` instrumentation records a generic exception message. The database's real message is in the span status
-- `pg-pool` calls back in the async context of whoever gave the connection back, so a query that waited lands in another request. The instrumentation binds the callback, but not with `ignoreConnectSpans`
+- `pg-pool` calls back in the async context of whoever gave the connection back, so a query that waited lands in another request. `packages/sdk/src/pg.ts` calls back in the context of whoever asked for it
 - `Date.now()` in SDK 3 only has 1 ms precision, so short steps sort wrongly. We set the start time ourselves in `packages/sdk/src/clock.ts`
 - `recordException` uses `error.code` as `exception.type` when there is one, so a PostgreSQL error has the type `23505` and not `DatabaseError`
 - A function that does `return promise` without `await` is missing from V8 stacks. So are all callers when a Promise has more than one listener, unless the second one is added after it failed
@@ -337,6 +345,15 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Express 5 calls the `listen` callback with an error when the port is taken. It doesn't throw
 - The exporter drops a batch at once when `retry-after` is longer than what its timeout has left, so the receiver asks for 1 second
 - The exporter keeps a process alive while it waits for its next try, and has no limit for opening a connection. Behind a firewall that drops packets, an app that was done ended after more than 2 minutes. That is why `packages/sdk/src/outbox.ts` sends by itself
+- Work that is started in `beforeExit` makes the process go on, and then `beforeExit` comes a second time. An app that cleans up there would do it twice, so the SDK sends in `exit` from another thread
+- `emit` copies its list of listeners first. One that is added while the event is sent only gets the next one
+- Listening to `response` of a request from `node:http` keeps Node.js from throwing away an answer that nobody reads, and the connection is never free again. `close` of the request comes every time, but only when the other service closes the connection if the app listens to `response` and reads nothing
+- `fetch` of Node.js gives up on a long answer that nobody reads once its `Response` is garbage, with a text as the error. Bun never does
+- The text of `error.stack` is made when it is first read, on Node.js and Bun, and has the message of that moment in it. Reading it early takes later changes of the message out of every log
+- A function can have the class of an `async` function and return anything, because decorators and `mimic-function` copy the prototype of the function that they stand in for
+- Node.js follows a `Promise` to the callers of an error only while it has a single listener, and `await` of a `Promise` with another `constructor` calls its `then` in a later microtask
+- `pg` calls methods such as `handleError` and `handleReadyForQuery` of a query that is an object of its own. A cursor or a query with a callback sends no `error` event without a listener for it
+- `addHeader` of a request in undici adds a second header with the same name. The one that is there has to be changed in `headers`
 - `unref()` on a socket only works once it is connected. Until then it keeps the process alive, on Node.js and on Bun
 
 ## TypeScript 7 and tsdown

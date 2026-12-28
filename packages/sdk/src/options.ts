@@ -34,11 +34,18 @@ const DEFAULT_ENDPOINT = 'http://localhost:4318'
 /** The end of an address that someone copied with the path of one kind of data */
 const SIGNAL_PATH = /\/(v1\/(traces|logs|metrics)\/?)?$/
 
+/** `localhost:4318` is a valid URL too, with a protocol called `localhost` */
+function parseAddress(address: string) {
+  const url = URL.parse(address)
+  if (url && /^https?:$/.test(url.protocol)) return url
+  throw new Error(`The address of Vittas has to start with http:// or https://, but it is "${address}"`)
+}
+
 /** The full address for sending one kind of data. Accepts the base address or one that already ends with `/v1/traces`. */
 export function endpointOf(signal: SignalName, { endpoint }: VittasOptions, env: Environment = process.env) {
   const own = env[`OTEL_EXPORTER_OTLP_${signal.toUpperCase()}_ENDPOINT`]
-  if (!endpoint && own) return own
-  const url = new URL(
+  if (!endpoint && own) return parseAddress(own).href
+  const url = parseAddress(
     endpoint || env.OTEL_EXPORTER_OTLP_ENDPOINT || env.OTEL_EXPORTER_OTLP_TRACES_ENDPOINT || DEFAULT_ENDPOINT,
   )
   url.pathname = `${url.pathname.replace(SIGNAL_PATH, '')}/v1/${signal}`

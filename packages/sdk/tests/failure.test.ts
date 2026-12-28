@@ -1,5 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test'
-import { startStep } from '../src/step'
+import { DelayedError, RateLimitError, UnrecoverableError } from 'bullmq'
+import { startJob, startStep } from '../src/step'
 import { recordSpans } from './recorder'
 
 const recorder = recordSpans()
@@ -56,6 +57,46 @@ describe('errors the app sends to the caller on purpose', () => {
   })
 })
 
+describe('errors outside a request', () => {
+  /** Whether a job that ends with `thrown` counts as failed */
+  async function failsJob(thrown: unknown) {
+    const [span] = await recorder.inRequest(() => startJob({ name: 'job', native: 'test' })!.end(thrown))
+    return span!.status.code === 2
+  }
+
+  test('a job that ends with a 404 failed, because nobody gets that status', async () => {
+    expect(await failsJob(Object.assign(new Error('no'), { getStatus: () => 404 }))).toBe(true)
+  })
+
+  test('a job that BullMQ puts off did not fail', async () => {
+    expect(await failsJob(new DelayedError())).toBe(false)
+    expect(await failsJob(new RateLimitError())).toBe(false)
+    expect(await failsJob(new UnrecoverableError())).toBe(true)
+  })
+
+  test('an RpcException is an answer, unless it was made from an error that nobody expected', async () => {
+    const answerWith = (content: unknown) =>
+      Object.assign(new Error('Rpc Exception'), { getError: () => content })
+    expect(await failsJob(answerWith('Too many items'))).toBe(false)
+    expect(await failsJob(answerWith({ code: 7 }))).toBe(false)
+    expect(await failsJob(answerWith(answerWith('Too many items')))).toBe(false)
+    const { failed, message } = await failWith(answerWith(new Error('The warehouse did not answer')))
+    expect([failed, message]).toEqual([true, 'The warehouse did not answer'])
+  })
+
+  test('the KafkaRetriableException of NestJS, which contains itself, is a failure and is described once', async () => {
+    class KafkaRetriableException extends Error {
+      getError() {
+        return this
+      }
+    }
+    const again = new KafkaRetriableException('The warehouse did not answer')
+    expect(await failsJob(again)).toBe(true)
+    const { exceptions } = await failWith(again)
+    expect(String(exceptions[0]!['exception.stacktrace']).match(/failure\.test/g)).toHaveLength(1)
+  }, 2_000)
+})
+
 describe('recorded errors', () => {
   test('uses the deepest cause and continues the stack to the app code', async () => {
     const cause = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED', stack: undefined })
@@ -82,6 +123,7 @@ describe('recorded errors', () => {
   test('an unknown object only reports that it failed, without its content', async () => {
     const result = await failWith({ password: 'secret' })
     expect(result.failed).toBe(true)
+    expect(result.message).toBe('Something that is not an Error was thrown, password')
     expect(JSON.stringify(result)).not.toContain('secret')
   })
 
@@ -128,9 +170,9 @@ describe('recorded errors', () => {
         for (const name of ['inner', 'outer'])
           startStep({ name, layer: 'handler', native: 'test' })!.end(error)
       })
-    const first = await failTwice()
-    expect(first.map((span) => span.events.length)).toEqual([1, 0])
-    expect(first.every((span) => span.status.code === 2)).toBe(true)
-    expect((await failTwice()).map((span) => span.events.length)).toEqual([1, 0])
+    for (const spans of [await failTwice(), await failTwice()]) {
+      expect(spans.map((span) => span.status.code)).toEqual([2, 2])
+      expect(spans.filter((span) => span.events.length > 0).map((span) => span.name)).toEqual(['inner'])
+    }
   })
 })

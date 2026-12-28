@@ -62,6 +62,11 @@ describe.each([
     expect(sizesOf(missing)).toEqual([0, missing.body.length])
   })
 
+  test.concurrent('a request with a method that few apps use has the pattern of its route too', async () => {
+    const { outline } = await app.request('/orders/7', { ...member, method: 'COPY' })
+    expect(outline[0]).toBe('request COPY /orders/:id')
+  })
+
   test.concurrent('a guard that rejects is the last step and is not an app error', async () => {
     const { status, outline, spans } = await app.request('/orders/7/pay', { method: 'POST' })
     expect(status).toBe(403)
@@ -122,15 +127,17 @@ describe.each([
     'a guard from `mixin()`, a param decorator, factories, values and arrow functions all show, by the name they were written with',
     async () => {
       const { body, outline, spans } = await app.request('/account')
-      expect(JSON.parse(body)).toEqual({ id: 1, balance: 100 })
-      expect(always(outline).slice(-7)).toEqual([
+      expect(JSON.parse(body)).toEqual({ id: 1, balance: 100, entries: 2 })
+      expect(always(outline).slice(-9)).toEqual([
         '  guard AuthGuard',
         '  middleware TimingInterceptor',
         '    pipe currentUser',
         '    handler AccountController.show',
         '      provider AccountService.show',
         '        provider StripeClient.balance',
-        '        provider MAILER.send',
+        '        provider MailClient.send',
+        '        provider AdoptionsService.dispatchEvent',
+        '        provider LedgerClient.total',
       ])
       expect(spans.find((span) => span.layer === 'handler')!.attributes['fw.module']).toBe('AccountModule')
     },
@@ -198,7 +205,7 @@ describe.each([
     expect(charging).toMatchObject({
       level: 'warn',
       logger: 'OrdersService',
-      message: 'Charging the card',
+      message: 'Charging the card, asked 1 times',
       spanId: paid.spans.find((span) => span.name === 'OrdersService.pay')!.id,
       attributes: { id: '7' },
     })
@@ -209,6 +216,24 @@ describe.each([
       message: 'Error: The database did not answer',
       attributes: { 'exception.type': 'Error', 'exception.message': 'The database did not answer' },
     })
+  })
+
+  test.concurrent('a logger of the app that extends the one of NestJS is heard as well', async () => {
+    const { outline, spans } = await app.request('/orders/7/refund', { method: 'POST' })
+    expect(outline.at(-1)).toBe('      provider OrdersService.refund')
+    const [log] = await app.collector.waitFor(() =>
+      app.collector.logs.filter(({ traceId }) => traceId === spans[0]!.traceId),
+    )
+    expect(log).toMatchObject({ level: 'warn', logger: 'Audit', message: 'Money went back' })
+  })
+
+  test.concurrent('requests that share an Observable each have their own work in their trace', async () => {
+    const requests = await Promise.all([
+      app.request('/orders/prices/now'),
+      app.request('/orders/prices/later'),
+    ])
+    for (const { spans } of requests)
+      expect(spans.filter(({ name }) => name === 'OrdersService.loadPrices')).toHaveLength(1)
   })
 
   test.concurrent('a pipe that cannot be changed still answers what is wrong', async () => {

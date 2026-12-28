@@ -1,18 +1,5 @@
-import {
-  type AnyFunction,
-  chain,
-  describeOperation,
-  failEntry,
-  isResolveInfo,
-  NOTABLE_MS,
-  safely,
-  startJob,
-  startStep,
-  traceCall,
-  wrapFunction,
-} from '@vittas/sdk'
+import { type AnyFunction, traceResolver as traceCalls } from '@vittas/sdk'
 import { METADATA } from './metadata'
-import { endWithResult } from './observable'
 
 const ROOTS = ['Query', 'Mutation', 'Subscription']
 
@@ -28,15 +15,10 @@ type Resolver = {
 export function traceResolver({ run, handler, name, hasFilters }: Resolver) {
   const type = Reflect.getMetadata(METADATA.resolver, handler)
   const isRoot = ROOTS.includes(type)
-  const native = isRoot ? `@${type}` : '@ResolveField'
-  return wrapFunction(run, (call, args) => {
-    const step =
-      // A field is resolved once for every item of a list, and most of them only read a property
-      startStep({ name, layer: 'handler', native, notableMs: isRoot ? undefined : NOTABLE_MS }) ??
-      startJob({ name, native })
-    const info = args.findLast(isResolveInfo)
-    if (info) safely(() => describeOperation(info))
-    const resolve = () => (hasFilters ? call() : chain(call(), (value) => value, failEntry))
-    return traceCall(step, resolve, endWithResult)
+  return traceCalls(run, {
+    name,
+    native: isRoot ? `@${type}` : '@ResolveField',
+    isRoot,
+    failsEntry: !hasFilters,
   })
 }

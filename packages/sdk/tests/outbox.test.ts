@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, expect, type Mock, spyOn, test } from 'bun:test'
 import { Connection, type SignalName } from '../src/connection'
 import { Outbox } from '../src/outbox'
+import { targetOf } from '../src/transport'
 
 const PORT = 20_000 + Math.floor(Math.random() * 10_000)
 const URL = `http://127.0.0.1:${PORT}/v1/traces`
@@ -33,7 +34,7 @@ function startReceiver({
 }
 
 const openOutbox = (connection = new Connection(URL), signal: SignalName = 'traces') =>
-  new Outbox(signal, URL, 'key', connection)
+  new Outbox(signal, targetOf(signal, URL, 'key'), connection)
 const bytes = (text: string) => () => new TextEncoder().encode(text)
 
 test('waiting for data to be sent includes what is already on its way', async () => {
@@ -52,7 +53,7 @@ test('a restart of Vittas loses nothing, however long it takes, and the order st
   outbox.post(bytes('while Vittas was away'))
   outbox.post(bytes('and a moment later'))
   await Bun.sleep(4_000)
-  expect(outbox.isFailing).toBe(true)
+  expect(outbox.isAway).toBe(true)
   const receiver = startReceiver()
   await outbox.flush()
   expect(receiver.accepted).toEqual(['while Vittas was away', 'and a moment later'])

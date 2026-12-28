@@ -44,6 +44,11 @@ test.each(['ioredis', 'node-redis'])('%s gives the command name without keys or 
   expect(JSON.stringify(single!.attributes)).not.toMatch(/secret|session/)
 })
 
+test('what a Redis client sends when it connects is not a step', async () => {
+  const connect = () => Promise.reject(new Error("ERR unknown subcommand 'SETINFO'"))
+  expect(await publish('ioredis:command', { command: 'client', args: ['SETINFO'] }, connect)).toEqual([])
+})
+
 test('a failed query reports the database code', async () => {
   const [span] = await publish('mysql2:execute', { query: 'SELECT * FROM nope' }, async () => {
     throw Object.assign(new Error("Table 'nope' doesn't exist"), { code: 'ER_NO_SUCH_TABLE' })

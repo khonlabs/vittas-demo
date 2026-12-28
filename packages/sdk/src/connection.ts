@@ -57,12 +57,34 @@ export class Connection {
   /** The kind of data that asks whether Vittas is back, while the others wait for it */
   #asking: ({ signal: SignalName; failures: number } & PromiseWithResolvers<void>) | undefined
   #dropping = false
+  /** Settled for as long as nobody answers */
+  #silence = Promise.withResolvers<void>()
+  #isSilent = false
 
   constructor(target: string) {
     this.#target = target
   }
 
-  isFailing(signal: SignalName) {
+  /** Resolves when nobody answers, also when that is already so */
+  get silence() {
+    return this.#silence.promise
+  }
+
+  /** Nobody answered the last time, so the app should not wait when it ends */
+  get isSilent() {
+    return this.#isSilent
+  }
+
+  becameSilent() {
+    this.#isSilent = true
+    this.#silence.resolve()
+  }
+
+  isAway(signal: SignalName) {
+    return this.#isSilent || this.#isFailing(signal)
+  }
+
+  #isFailing(signal: SignalName) {
     return this.#problems.has(signal) || [...this.#problems.values()].some(({ everything }) => everything)
   }
 
@@ -76,6 +98,11 @@ export class Connection {
 
   /** Takes the status that Vittas answered, if it did, and says whether the same data is worth sending again */
   answered(signal: SignalName, status: number | undefined) {
+    if (status === undefined) this.becameSilent()
+    else if (this.#isSilent) {
+      this.#isSilent = false
+      this.#silence = Promise.withResolvers()
+    }
     const isAccepted = status !== undefined && status >= 200 && status < 300
     const problem = isAccepted ? undefined : explain(status, signal, this.#target)
     if (problem?.everything && problem.passing) {
@@ -92,7 +119,7 @@ export class Connection {
   }
 
   #accepted(signal: SignalName) {
-    if (!this.isFailing(signal)) return
+    if (!this.#isFailing(signal)) return
     for (const [failing, { everything }] of this.#problems)
       if (failing === signal || everything) this.#problems.delete(failing)
     if (this.#problems.size > 0) return
@@ -101,7 +128,7 @@ export class Connection {
   }
 
   #failed(signal: SignalName, problem: Problem) {
-    const known = this.isFailing(signal)
+    const known = this.#isFailing(signal)
     this.#problems.set(signal, problem)
     if (!known) warn(problem.message)
   }

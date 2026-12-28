@@ -19,7 +19,7 @@ Your Vittas server is the repository. With Maven:
 <dependency>
   <groupId>io.github.khonlabs</groupId>
   <artifactId>vittas-spring-boot-starter</artifactId>
-  <version>0.11.0</version>
+  <version>0.12.0</version>
 </dependency>
 ```
 
@@ -35,7 +35,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.khonlabs:vittas-spring-boot-starter:0.11.0")
+    implementation("io.github.khonlabs:vittas-spring-boot-starter:0.12.0")
 }
 ```
 

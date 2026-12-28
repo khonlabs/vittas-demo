@@ -1,5 +1,6 @@
-import { type Context as TraceContext, context, createContextKey } from '@opentelemetry/api'
+import { type Context as TraceContext, createContextKey } from '@opentelemetry/api'
 import {
+  contexts,
   type EndFailed,
   NOTABLE_MS,
   RequestSpan,
@@ -19,13 +20,15 @@ import { isWhole, noteWhole } from './whole'
 
 const REQUEST = createContextKey('vittas.hono.request')
 
-export const currentRequest = () => context.active().getValue(REQUEST) as RequestTrace | undefined
+export const currentRequest = () => contexts.active().getValue(REQUEST) as RequestTrace | undefined
 
 /** A path that matches everything says nothing about the request */
 const EVERYTHING = ['*', '/*']
 
 /** One request, from when Hono looks up the functions that it has to pass */
 export class RequestTrace implements Timed {
+  /** What the app answered with. A handler that fails or forgets to return leaves none. */
+  response: Response | undefined
   readonly #method: string
   /** Missing when the app calls itself with `app.request()`, because that is a part of the request it is answering */
   readonly #span: RequestSpan | undefined
@@ -41,16 +44,17 @@ export class RequestTrace implements Timed {
   constructor(request: Request) {
     this.#method = request.method
     this.#span = currentRequest() ? undefined : new RequestSpan(request, NATIVE.hono.request)
-    this.#context = (this.#span?.context ?? context.active()).setValue(REQUEST, this)
+    this.#context = (this.#span?.context ?? contexts.active()).setValue(REQUEST, this)
   }
 
   run<T>(fn: () => T): T {
-    return context.with(this.#context, fn)
+    return contexts.with(this.#context, fn)
   }
 
-  end(error?: unknown, response?: Response) {
+  end(error?: unknown) {
     safely(() => {
       this.#done = true
+      const { response } = this
       // Hono finds some mistakes itself, such as a handler that forgot to return its answer, and only leaves them in the context
       const unseen = this.#failures.length > 0 ? undefined : (error ?? this.#hono?.error)
       const route = this.#route

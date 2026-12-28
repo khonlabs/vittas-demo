@@ -1,12 +1,14 @@
-import { type Context, context, logs } from '@opentelemetry/api'
+import type { Context } from '@opentelemetry/api'
 import type { LogRecordProcessor, ReadableLogRecord, ReadWriteLogRecord } from '@opentelemetry/sdk-logs'
 import { LOG_LEVELS, type LogLevel } from '@vittas/semantics'
 import type { Batches } from './batches'
 import { epochOf, now } from './clock'
+import { contexts } from './contexts'
 import { cleanErrorMessage, cleanStack } from './error-text'
 import { exceptionOf } from './failure'
 import { cleanLogged } from './logged-value'
 import { isQuiet, quietly } from './quiet'
+import { getRuntime } from './runtime'
 import { safely } from './safely'
 import { cleanText } from './secrets'
 import { keepEnclosing } from './step'
@@ -32,13 +34,16 @@ const severityOf = (level: LogLevel) => LOG_LEVELS.indexOf(level) * 4 + 1
 function emit({ level, message, logger, attributes, error }: LogLine) {
   const body = message.trim()
   if (!body && !error) return
-  logs.getLogger(logger).emit({
-    timestamp: epochOf(now()),
-    severityNumber: severityOf(level),
-    severityText: level,
-    body,
-    attributes: { ...attributes, ...(error && exceptionOf(error)) },
-  })
+  getRuntime()
+    ?.loggerOf?.(logger)
+    .emit({
+      timestamp: epochOf(now()),
+      severityNumber: severityOf(level),
+      severityText: level,
+      body,
+      attributes: { ...attributes, ...(error && exceptionOf(error)) },
+      context: contexts.active(),
+    })
 }
 
 /** Sends a line that the app already wrote. Looking at the line can run code of the app, which may log again. */
@@ -84,7 +89,7 @@ export class CleaningLogProcessor implements LogRecordProcessor {
     this.#batches = batches
   }
 
-  onEmit(record: ReadWriteLogRecord, parent: Context = context.active()) {
+  onEmit(record: ReadWriteLogRecord, parent: Context = contexts.active()) {
     // The step that wrote a line is worth showing, however short it was
     keepEnclosing(parent)
     this.#batches.add(record, clean(record))

@@ -1,21 +1,27 @@
 import type { Type } from '@nestjs/common'
 
-const CLASS_NAME = /^class ([\w$]+)/
+/** What `mixin()` calls a class, new every time the app starts */
+const RANDOM_NAME = /^[\da-f]{21}$/
+/** A compiler to an old target makes a function of a class */
+const WRITTEN_NAME = /^(?:class|function)\s+(?!extends\b)([\w$]+)/
+/** esbuild shortens the name of a class and keeps the one it had in here, when it was asked to */
+const KEPT_NAME = /static\s*\{\s*[\w$]+\(this,\s*"([\w$]+)"\)/
 
-/**
- * `mixin()` gives a class a random name, new every time the app starts, so `AuthGuard('jwt')` would never have the same name twice.
- * The source of the class still has the name it was written with.
- */
-export function classNameOf(type: Type) {
-  const written = CLASS_NAME.exec(Function.prototype.toString.call(type))?.[1]
-  if (written?.startsWith('Mixin')) return written.slice('Mixin'.length)
+/** `AuthGuard('jwt')` would never have the same name twice, but the source of its class says that it is a `MixinAuthGuard` */
+export function classNameOf(type: Type): string {
   // A class can have a static method called `name`
-  return typeof type.name === 'string' ? type.name : (written ?? 'class')
+  if (typeof type.name === 'string' && type.name && !RANDOM_NAME.test(type.name)) return type.name
+  const source = Function.prototype.toString.call(type)
+  const written = (KEPT_NAME.exec(source) ?? WRITTEN_NAME.exec(source))?.[1]
+  if (written) return written.replace(/^Mixin(?=.)|(?<=.)Mixin$/, '')
+  // `class extends AuthGuard {}`, which decorators and mixins return too
+  const parent = Object.getPrototypeOf(type)
+  return typeof parent === 'function' && parent !== Function.prototype ? classNameOf(parent) : 'class'
 }
 
-/** A guard or a pipe can be any object with the right method, even one without a class */
+/** A guard or a pipe can be any object with the right method, even one without a class, or a class with a static one */
 export function nameOf(instance: object) {
-  const type: unknown = instance.constructor
+  const type: unknown = typeof instance === 'function' ? instance : instance.constructor
   return typeof type === 'function' ? classNameOf(type as Type) : 'Object'
 }
 
@@ -42,3 +48,15 @@ const describePattern = (pattern: unknown) => {
 
 /** The pattern as the app declared it. The subject of a message that matched `orders.*` would make every message its own route. */
 export const nameOfPattern = (patterns: unknown) => [patterns].flat().map(describePattern).join(', ')
+
+/** An email address, which can have dots of its own, so everything next to it goes too */
+const EMAIL = /[^\s"/]*@[^\s"/]*/g
+/** A number, also of a phone, a UUID or a key of MongoDB between dots or slashes, or as a value of an object */
+const ID = /(?<=^|[./:"])(?:\+?\d+|[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}|[\da-f]{24})(?=$|[./,}"])/gi
+
+/**
+ * What a client sends to. An app can put an id or a person in it, as in `orders.42.paid` or `{ cmd: 'find', userId: 42 }`.
+ * Then every order would be a step of its own, and the name of a step is no place for personal data.
+ */
+export const nameOfSubject = (pattern: unknown) =>
+  nameOfPattern(pattern).replace(EMAIL, ':id').replace(ID, ':id')

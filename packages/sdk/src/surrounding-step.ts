@@ -1,34 +1,18 @@
-import { type Context, context } from '@opentelemetry/api'
+import type { Context } from '@opentelemetry/api'
 import { now } from './clock'
+import { contexts } from './contexts'
+import { endWhenSettled } from './promises'
 import { safely } from './safely'
-import {
-  type EndFailed,
-  endWhenSettled,
-  NOTABLE_MS,
-  startStep,
-  type Step,
-  type StepOptions,
-  type Timed,
-} from './step'
+import { type EndFailed, NOTABLE_MS, startStep, type Step, type StepOptions, type Timed } from './step'
+import { MovingContext } from './step-context'
 
 /** The code after `await next()` runs in the same context as the code before it, so the context itself has to move on to another step */
-class MovingContext implements Context {
+class StepsOfFunction extends MovingContext {
   current: Context
 
   constructor(current: Context) {
+    super()
     this.current = current
-  }
-
-  getValue(key: symbol) {
-    return this.current.getValue(key)
-  }
-
-  setValue(key: symbol, value: unknown) {
-    return this.current.setValue(key, value)
-  }
-
-  deleteValue(key: symbol) {
-    return this.current.deleteValue(key)
   }
 }
 
@@ -45,7 +29,7 @@ type Watch = {
 export class SurroundingStep implements Timed {
   readonly #options: StepOptions
   readonly #watch: Watch
-  readonly #context: MovingContext
+  readonly #context: StepsOfFunction
   /** An error that was there before belongs to another function */
   #oldError: unknown
   /** An error of the functions behind this one, which passes through it on the way out */
@@ -58,11 +42,11 @@ export class SurroundingStep implements Timed {
     this.#watch = watch
     this.#oldError = watch.answeredError?.()
     this.#step = step
-    this.#context = new MovingContext(step.context)
+    this.#context = new StepsOfFunction(step.context)
   }
 
   run<T>(fn: () => T): T {
-    return context.with(this.#context, fn)
+    return contexts.with(this.#context, fn)
   }
 
   rename(name: string) {

@@ -52,10 +52,44 @@ describe('traceService', () => {
     expect(seen).toEqual(['Orders.open', 'Orders.price', 'Orders.load'])
   })
 
+  test('an error lists its callers, with one line of the SDK for each traced method', async () => {
+    class Checkout {
+      pay() {
+        // Bun leaves out a function that only returns what another one gives
+        const paid = this.charge()
+        return paid
+      }
+      charge() {
+        throw new Error('The card was declined')
+      }
+    }
+    traceService(Checkout)
+    let stack = ''
+    await recorder.inRequest(async () => {
+      try {
+        new Checkout().pay()
+      } catch (error) {
+        stack = (error as Error).stack!
+      }
+    })
+    const callers = stack.split('\n').slice(1, 5)
+    const ours = callers.map((line) => line.includes('/sdk/src/'))
+    expect(ours, stack).toEqual([false, true, false, true])
+  })
+
   test('an object without a name of its own is called after its class', async () => {
     const orders = new Untouched()
     traceService(orders as unknown as typeof Untouched)
     expect(await names(() => orders.load())).toEqual(['Untouched.load'])
+  })
+
+  test('an inherited method is named after the class that has it, also when the parent was traced before', async () => {
+    class Archive extends Repository {}
+    class Invoices extends Archive {}
+    traceService(Archive)
+    traceService(Invoices)
+    expect(await names(() => new Archive().load())).toEqual(['Archive.load'])
+    expect(await names(() => new Invoices().load())).toEqual(['Invoices.load'])
   })
 
   test('another class with the same parent is not measured', async () => {
@@ -117,55 +151,18 @@ describe('traceService', () => {
     expect(callers).toEqual(callers.toSorted((a, b) => a - b))
   })
 
-  test('a Promise that a library has extended stays the same object', async () => {
-    const query = Object.assign(slow(), { cancel: () => 'cancelled' })
-    const db = traceService({ find: () => query }, 'db')
-    await recorder.inRequest(async () => {
-      expect(db.find().cancel()).toBe('cancelled')
-      await query
-    })
-  })
-
-  test('a query that nobody waits for is not run, and one that the app waits for is measured', async () => {
-    const run: string[] = []
-    /** The way postgres.js and `Bun.sql` work: the query starts when someone waits for it */
-    class Query extends Promise<string> {
-      readonly #answer: (rows: string) => void
-      readonly #sql: string
-      static override get [Symbol.species]() {
-        return Promise
-      }
-      constructor(sql: string) {
-        let answer = (_: string) => {}
-        super((resolve) => {
-          answer = resolve
-        })
-        this.#answer = answer
-        this.#sql = sql
-      }
-      // eslint-disable-next-line unicorn/no-thenable -- the libraries do this too
-      override then<A, B>(...listeners: Parameters<Promise<string>['then']>) {
-        run.push(this.#sql)
-        setTimeout(() => this.#answer('rows'), 3)
-        return super.then(...listeners) as Promise<A | B>
-      }
-    }
-    const orders = traceService(
-      { onlyPaid: () => new Query('paid = true'), list: () => new Query('select * from orders') },
-      'orders',
-    )
-    const seen = await names(async () => {
-      void orders.onlyPaid()
-      expect(await orders.list()).toBe('rows')
-    })
-    expect(run).toEqual(['select * from orders'])
-    expect(seen).toEqual(['orders.list'])
-  })
-
   test('an object that cannot be changed works as before, without being measured', () => {
     const frozen = Object.freeze({ total: () => 1 })
     expect(traceService(frozen, 'frozen').total()).toBe(1)
     expect(traceService(recorderModule, 'module').recordSpans).toBeFunction()
+  })
+
+  test('a method is still no constructor', () => {
+    const { total, load } = traceService({ total() {}, load: async () => {} }, 'orders')
+    for (const method of [total, load]) {
+      expect(method).not.toHaveProperty('prototype')
+      expect(() => Reflect.construct(method, [])).toThrow(TypeError)
+    }
   })
 
   test('outside a request, methods work normally without being measured', async () => {

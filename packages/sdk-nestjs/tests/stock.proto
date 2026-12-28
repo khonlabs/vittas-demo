@@ -1,0 +1,13 @@
+syntax = "proto3";
+
+package stock;
+
+message Items { int32 count = 1; }
+
+service Stock {
+  rpc Reserve (Items) returns (Items);
+  rpc Count (stream Items) returns (Items);
+  rpc Track (stream Items) returns (stream Items);
+  rpc CountByHand (stream Items) returns (Items);
+  rpc TrackByHand (stream Items) returns (stream Items);
+}

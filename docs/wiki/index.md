@@ -92,6 +92,8 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0047 Send what Vittas has not confirmed when the process ends](decisions/0047-send-what-is-not-confirmed-at-the-end.md)
 - [0048 Environments never mix](decisions/0048-environments-never-mix.md)
 - [0049 Customers move their own data, in a file without people or secrets](decisions/0049-customers-move-their-own-data.md)
+- [0050 The SDK for JavaScript runs beside the OpenTelemetry of the app](decisions/0050-run-beside-the-opentelemetry-of-the-app.md)
+- [0051 Never replace what the app can compare](decisions/0051-never-replace-what-the-app-can-compare.md)
 
 ## History and sources
 

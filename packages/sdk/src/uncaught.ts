@@ -1,10 +1,11 @@
-import { context, trace } from '@opentelemetry/api'
-import { FW, SDK_VERSION } from '@vittas/semantics'
+import { trace } from '@opentelemetry/api'
+import { FW } from '@vittas/semantics'
 import { epochOf, now } from './clock'
+import { contexts } from './contexts'
 import { recordEscaped, stepThatThrew } from './failure'
 import { getRuntime } from './runtime'
 import { safely } from './safely'
-import { keepEnclosing, SCOPE } from './step'
+import { keepEnclosing } from './step'
 
 /** Some errors are reported twice, such as a rejection that becomes an exception */
 const recorded = new WeakSet<object>()
@@ -18,12 +19,12 @@ export const recordUncaught = (error: unknown, name = 'App process') =>
       if (recorded.has(error)) return
       recorded.add(error)
     }
-    const active = context.active()
+    const active = contexts.active()
     keepEnclosing(active)
     // A job that nobody waits for fails outside its own context
     const step = stepThatThrew(error)
     const at = epochOf(now())
-    const span = trace.getTracer(SCOPE, SDK_VERSION).startSpan(
+    const span = runtime.tracer.startSpan(
       name,
       {
         startTime: at,

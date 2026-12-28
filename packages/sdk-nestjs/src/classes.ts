@@ -1,92 +1,75 @@
 import type { Type } from '@nestjs/common'
-import { ModuleRef, Reflector } from '@nestjs/core'
 import { InstanceLoader } from '@nestjs/core/injector/instance-loader.js'
 import type { InstanceWrapper } from '@nestjs/core/injector/instance-wrapper.js'
 import type { Module } from '@nestjs/core/injector/module.js'
 import {
   type AnyFunction,
-  describeQueueJob,
-  NOTABLE_MS,
-  replaceMethods,
+  type Latest,
+  offer,
+  replaceMethod,
   safely,
-  startJob,
-  startStep,
-  traceCall,
+  traceMethods,
   wrapFunction,
 } from '@vittas/sdk'
-import { FW, NATIVE } from '@vittas/semantics'
-import { traceValue } from './instances'
-import { backgroundKind, METADATA } from './metadata'
-import { wrapMethod } from './methods'
+import { traceBackground } from './background'
+import { isBuiltIn } from './built-in'
+import { setModuleOf } from './handlers'
+import { backgroundKind } from './metadata'
+import { traceProviderMethod } from './methods'
 import { classNameOf } from './names'
-import { endWithResult } from './observable'
+import { isClass, isKeptBy, looksForOwnMethods } from './source'
+import { isConnection, traceValue } from './values'
 
-const { nestjs: native } = NATIVE
-
-type Method = { name: string; module: string }
-type Trace = (method: AnyFunction, described: Method) => AnyFunction | undefined
-
-const traceHandler: Trace = (method, { name, module }) =>
-  wrapMethod(method, (call) =>
-    traceCall(
-      startStep({ name, layer: 'handler', native: native.handler, attributes: { [FW.module]: module } }),
-      call,
-      endWithResult,
-    ),
-  )
-
-const traceProvider: Trace = (method, { name, module }) =>
-  wrapMethod(method, (call) =>
-    traceCall(
-      startStep({
-        name,
-        layer: 'provider',
-        native: native.provider,
-        attributes: { [FW.module]: module },
-        notableMs: NOTABLE_MS,
-      }),
-      call,
-      endWithResult,
-    ),
-  )
-
-/** NestJS binds these to a gateway or a microservice, which already started the job around them */
+/** NestJS binds these to a gateway or a microservice, where they are traced in `messages.ts` */
 const BOUND = ['@MessagePattern', '@EventPattern', '@SubscribeMessage']
 
-/** The same method can also be called inside a request, where it is a step of that request */
-const traceBackground = (method: AnyFunction, { name, module }: Method, kind: string) => {
-  const layer = BOUND.includes(kind) ? 'handler' : 'provider'
-  return wrapMethod(method, (call, [message]) => {
-    const attributes = { [FW.module]: module }
-    const step =
-      startStep({ name, layer, native: kind, attributes }) ??
-      startJob({
-        name,
-        native: kind,
-        ...((kind === '@Processor' && safely(() => describeQueueJob(message, attributes))) || { attributes }),
-      })
-    return traceCall(step, call, endWithResult)
-  })
+/**
+ * A parent class is often one of a library. Its names with an underscore are parts of a call, such as `_request` around every query of Prisma.
+ * And others may tell a method that a class inherits from one that it writes itself: whoever put a decorator on it,
+ * or a parent with `if (this.beforeSave !== Crud.prototype.beforeSave)`.
+ */
+function isLeftToParent(type: Type, name: string, inherited: AnyFunction) {
+  const code = type as unknown as AnyFunction
+  return (
+    name.startsWith('_') ||
+    isConnection(type.prototype) ||
+    Reflect.getMetadataKeys(inherited).length > 0 ||
+    isKeptBy(code, name) ||
+    looksForOwnMethods(code)
+  )
 }
 
-function traceClass(type: Type, module: string, trace: Trace) {
+/** `trace` gets the methods that NestJS does not call by itself. `name` is `OrdersService.find`. */
+function traceClass(
+  type: Type,
+  module: string,
+  trace?: (method: AnyFunction, name: string, module: string, latest?: Latest) => AnyFunction,
+) {
+  setModuleOf(type, module)
   const className = classNameOf(type)
-  replaceMethods(type.prototype, (method, original) => {
-    const described = { name: `${className}.${method}`, module }
+  traceMethods(type.prototype, (method, original, latest) => {
+    const name = `${className}.${method}`
     const kind = backgroundKind(type, method, original)
-    return kind ? traceBackground(original, described, kind) : trace(original, described)
+    if (kind) return BOUND.includes(kind) ? undefined : traceBackground(original, name, module, kind, latest)
+    if (isBuiltIn(original) || isClass(original)) return undefined
+    if (latest && isLeftToParent(type, method, original)) return undefined
+    return trace?.(original, name, module, latest)
   })
 }
-
-/** NestJS classes that every module has */
-const BUILT_IN: unknown[] = [ModuleRef, Reflector]
 
 /** Only passes an event on to the listener, which has a step of its own. Not every app installs the package, so it goes by name. */
 const PASS_THROUGH = 'EventSubscribersLoader'
 
-/** Guards, pipes, interceptors and filters are already recorded as their own steps */
+/** Guards, pipes, interceptors and filters are already recorded as their own steps. `useExisting` makes one of a provider. */
 const enhancersOf = (modules: Module[]) =>
-  new Set(modules.flatMap(({ injectables }) => [...injectables.values()].map((i) => i.metatype)))
+  new Set<unknown>(
+    modules.flatMap(({ injectables, providers }) => [
+      ...[...injectables.values()].map(({ metatype }) => metatype),
+      ...[...providers.values()]
+        .filter(({ subtype }) => subtype)
+        .map(({ isAlias, inject, metatype }) => (isAlias ? inject?.[0] : metatype)),
+    ]),
+  )
 
 function traceModules(modules: Module[]) {
   const enhancers = enhancersOf(modules)
@@ -95,16 +78,13 @@ function traceModules(modules: Module[]) {
     if (subtype || metatype === module.metatype) return
     // Constants have no class. Only factories have `inject`, and their result is traced when it is created.
     if (!metatype) return traceValue(wrapper)
-    if (inject || BUILT_IN.includes(metatype) || enhancers.has(metatype) || metatype.name === PASS_THROUGH)
-      return
-    traceClass(metatype as Type, classNameOf(module.metatype), traceProvider)
+    if (inject || enhancers.has(metatype) || metatype.name === PASS_THROUGH) return
+    traceClass(metatype as Type, classNameOf(module.metatype), traceProviderMethod)
   }
-  const traceController = ({ metatype }: InstanceWrapper, module: Module) =>
-    traceClass(metatype as Type, classNameOf(module.metatype), (method, described) =>
-      Reflect.hasMetadata(METADATA.route, method) ? traceHandler(method, described) : undefined,
-    )
   for (const module of modules) {
-    for (const wrapper of module.controllers.values()) safely(() => traceController(wrapper, module))
+    // Handlers of routes are traced where NestJS calls them, in `handlers.ts`
+    for (const { metatype } of module.controllers.values())
+      safely(() => traceClass(metatype as Type, classNameOf(module.metatype)))
     for (const wrapper of module.providers.values()) safely(() => traceProviders(wrapper, module))
   }
 }
@@ -117,13 +97,15 @@ type Loader = { container: { getModules(): Modules } }
  * Later is too late: `emitter.on('paid', this.send)` in a constructor would keep a method that `emitter.off` no longer finds.
  */
 export function traceClasses() {
-  replaceMethods(InstanceLoader.prototype, (name, original) =>
-    name === 'createInstancesOfDependencies'
-      ? wrapFunction(original, (call, [modules], loader) => {
-          const created: Modules = modules ?? (loader as Loader).container.getModules()
-          traceModules([...created.values()])
-          return call()
-        })
-      : undefined,
+  replaceMethod(InstanceLoader.prototype, 'createInstancesOfDependencies', (create) =>
+    wrapFunction(create, (call, [modules], loader) => {
+      // Not when the module is imported, because many apps set up their own OpenTelemetry between that and this
+      offer()
+      safely(() => {
+        const created: Modules = modules ?? (loader as Loader).container.getModules()
+        traceModules([...created.values()])
+      })
+      return call()
+    }),
   )
 }

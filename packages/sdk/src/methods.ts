@@ -1,71 +1,92 @@
 import { nameOf } from './layer-of'
+import { endWhenSettled } from './promises'
 import { describeQueueJob, isQueueJob } from './queues'
 import { safely } from './safely'
-import { applyShared, NOTABLE_MS, startJob, startStep, traceCall } from './step'
-
-// eslint-disable-next-line @typescript-eslint/no-explicit-any -- wraps user functions without knowing their types
-export type AnyFunction = (...args: any[]) => any
-
-const originals = new WeakMap<AnyFunction, AnyFunction>()
-
-/** `call` runs the original function with the original arguments, or with new ones passed to it. `self` is its `this`. */
-export type Around<F extends AnyFunction> = (
-  call: (args?: Parameters<F>) => ReturnType<F>,
-  args: Parameters<F>,
-  self: unknown,
-) => ReturnType<F>
-
-/** For code that times the call itself, so the same work does not show up twice */
-export const originalOf = <F extends AnyFunction>(fn: F) => (originals.get(fn) as F | undefined) ?? fn
-
-/** Only these return a Promise that nobody else has seen yet. A function that was bound or is behind a Proxy looks native too, but not under its own name. */
-const isAsyncOrNative = (fn: AnyFunction) =>
-  Object.prototype.toString.call(fn) === '[object AsyncFunction]' ||
-  Function.prototype.toString.call(fn) === `function ${fn.name}() { [native code] }`
-
-/**
- * A Proxy keeps the name, the argument count and any properties that other libraries put on the function.
- * It also keeps the source text, which Elysia reads to see what a handler needs.
- */
-export function wrapFunction<F extends AnyFunction>(original: F, around: Around<F>): F {
-  if (originals.has(original)) return original
-  const run: typeof applyShared = isAsyncOrNative(original) ? Reflect.apply : applyShared
-  const wrapper = new Proxy(original, {
-    apply: (fn, self, args) =>
-      around((replaced = args as Parameters<F>) => run(fn, self, replaced), args as Parameters<F>, self),
-    get: (fn, key) => (key === 'toString' ? () => fn.toString() : Reflect.get(fn, key)),
-  })
-  originals.set(wrapper, original)
-  return wrapper
-}
+import { NOTABLE_MS, startJob, startStep } from './step'
+import { type AnyFunction, type Latest, traceFunction } from './wrap-function'
 
 const BASES = new Set<object>([Object.prototype, Function.prototype])
 
-/** Methods of an object, including inherited ones. Getters are left out, because reading them may have side effects. */
-function* methodsOf(target: object): Generator<[name: string, method: AnyFunction]> {
-  const seen = new Set(['constructor'])
+type Method = [name: string, method: AnyFunction]
+
+/** `hidden` are names that are not looked at. Getters are left out, because reading them may have side effects. */
+function ownMethodsOf(owner: object, hidden = new Set(['constructor'])): Method[] {
+  const members = Object.entries(Object.getOwnPropertyDescriptors(owner)).filter(
+    ([name]) => !hidden.has(name),
+  )
+  return members.flatMap(([name, { value }]) => (typeof value === 'function' ? [[name, value]] : []))
+}
+
+/** Whether `for...in` finds this */
+export function isListed(target: object, name: string) {
+  for (const key in target) if (key === name) return true
+  return false
+}
+
+function methodsOf(target: object): Method[] {
+  const hidden = new Set(['constructor'])
+  const methods: Method[] = []
   for (let owner = target; owner && !BASES.has(owner); owner = Object.getPrototypeOf(owner)) {
-    for (const [name, { value }] of Object.entries(Object.getOwnPropertyDescriptors(owner))) {
-      if (seen.has(name)) continue
-      seen.add(name)
-      if (typeof value === 'function') yield [name, value]
-    }
+    methods.push(...ownMethodsOf(owner, hidden))
+    for (const name of Object.getOwnPropertyNames(owner)) hidden.add(name)
+  }
+  return methods
+}
+
+/** `latest` is for a method that is inherited */
+type Replace = (name: string, method: AnyFunction, latest?: Latest) => AnyFunction | undefined
+
+function replaceEach(target: object, methods: Method[], replace: Replace) {
+  const parent = Object.getPrototypeOf(target) as object
+  for (const [name, method] of methods) {
+    const own = Object.getOwnPropertyDescriptor(target, name)
+    const replacement = replace(name, method, own ? undefined : latestOf(parent, name))
+    if (!replacement || replacement === method) continue
+    // `for...in` finds the methods of a class in the old style, and still has to
+    const inherited = { writable: true, configurable: true, enumerable: isListed(parent, name) }
+    // A frozen object or `import * as orders` cannot change, so it works as before, without steps
+    Reflect.defineProperty(target, name, { ...(own ?? inherited), value: replacement })
   }
 }
 
 /** Replaces methods with what `replace` returns. Inherited methods are placed on `target`, so the parent class stays unchanged. */
-export function replaceMethods(
+export const replaceMethods = (target: object, replace: Replace) =>
+  replaceEach(target, methodsOf(target), replace)
+
+/** The same without the inherited methods */
+export const replaceOwnMethods = (target: object, replace: Replace) =>
+  replaceEach(target, ownMethodsOf(target), replace)
+
+/** The same for a single method */
+export const replaceMethod = (
   target: object,
-  replace: (name: string, method: AnyFunction) => AnyFunction | undefined,
-) {
-  for (const [name, method] of methodsOf(target)) {
-    const replacement = replace(name, method)
-    if (!replacement || replacement === method) continue
-    const own = Object.getOwnPropertyDescriptor(target, name) ?? { writable: true, configurable: true }
-    // A frozen object or `import * as orders` cannot change, so it works as before, without steps
-    Reflect.defineProperty(target, name, { ...own, value: replacement })
+  method: string,
+  replace: (original: AnyFunction) => AnyFunction | undefined,
+) => replaceMethods(target, (name, original) => (name === method ? replace(original) : undefined))
+
+/** Methods whose steps have the name of their class, and how to find the function that each of them stands for */
+const named = new WeakMap<AnyFunction, Latest>()
+
+/** The app can replace a method on the parent class later, as a plugin of an ORM or a test does, and that counts for every child */
+const latestOf =
+  (parent: object, name: string): Latest =>
+  () => {
+    const method = Reflect.get(parent, name) as AnyFunction
+    return named.get(method)?.() ?? method
   }
-}
+
+/**
+ * Replaces the methods of a class or an object with ones that have a step of their own.
+ * An inherited method that has one already gets another with the name of the child.
+ * What the SDK changed in a library stays, such as the method of `ConsoleLogger` that prints.
+ */
+export const traceMethods = (target: object, trace: Replace) =>
+  replaceMethods(target, (name, method, latest) => {
+    const original = latest?.() ?? method
+    const traced = trace(name, original, latest)
+    if (traced && traced !== original) named.set(traced, latest ?? (() => original))
+    return traced
+  })
 
 type Class = abstract new (...args: never[]) => object
 
@@ -84,20 +105,17 @@ const nameOfClass = (service: object) =>
 export function traceService<C extends Class>(service: C): C
 export function traceService<T extends object>(service: T, name: string): T
 export function traceService(service: object, name = nameOfClass(service)) {
-  const trace = (method: string, fn: AnyFunction) =>
-    wrapFunction(fn, (call) =>
-      traceCall(
-        startStep({
-          name: `${name}.${method}`,
-          layer: 'provider',
-          native: 'service function',
-          notableMs: NOTABLE_MS,
-        }),
-        call,
-      ),
-    )
-  replaceMethods(service, trace)
-  if (typeof service === 'function') replaceMethods(service.prototype, trace)
+  const trace = (method: string, fn: AnyFunction, latest?: Latest) => {
+    const step = {
+      name: `${name}.${method}`,
+      layer: 'provider',
+      native: 'service function',
+      notableMs: NOTABLE_MS,
+    } as const
+    return traceFunction(fn, () => startStep(step), endWhenSettled, latest)
+  }
+  traceMethods(service, trace)
+  if (typeof service === 'function') traceMethods(service.prototype, trace)
   return service
 }
 
@@ -114,6 +132,4 @@ const describeMessage = (message: unknown) =>
  * ```
  */
 export const traceJob = <F extends AnyFunction>(name: string, run: F): F =>
-  wrapFunction(run, (call, [message]) =>
-    traceCall(startJob({ name, native: 'job', ...describeMessage(message) }), call),
-  )
+  traceFunction(run, ([message]) => startJob({ name, native: 'job', ...describeMessage(message) }))

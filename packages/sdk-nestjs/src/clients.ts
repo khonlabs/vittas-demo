@@ -1,14 +1,14 @@
 import { SpanKind } from '@opentelemetry/api'
 import {
   type AnyFunction,
-  replaceMethods,
+  replaceMethod,
   sendContext,
   startStep,
-  traceCall,
+  traceFunction,
   wrapFunction,
 } from '@vittas/sdk'
-import type { Observable } from 'rxjs'
-import { nameOfPattern } from './names'
+import { isObservable } from 'rxjs'
+import { nameOfSubject } from './names'
 import { traceSubscription } from './observable'
 import { loadOptional } from './optional'
 
@@ -23,7 +23,7 @@ const traceSend = (send: AnyFunction) =>
     traceSubscription(
       () =>
         startStep({
-          name: `send ${nameOfPattern(pattern)}`,
+          name: `send ${nameOfSubject(pattern)}`,
           layer: 'external',
           native: CLIENT,
           kind: SpanKind.CLIENT,
@@ -34,20 +34,20 @@ const traceSend = (send: AnyFunction) =>
 
 /** `emit` starts right away, whether or not anyone subscribes, and nobody waits for the handler */
 const traceEmit = (emit: AnyFunction) =>
-  wrapFunction(emit, (call, [pattern]) =>
-    traceCall(
+  traceFunction(
+    emit,
+    ([pattern]) =>
       startStep({
-        name: `emit ${nameOfPattern(pattern)}`,
+        name: `emit ${nameOfSubject(pattern)}`,
         layer: 'external',
         native: CLIENT,
         kind: SpanKind.PRODUCER,
       }),
-      call,
-      (step, sent: Observable<unknown>) => {
+    (step, sent) => {
+      if (isObservable(sent))
         sent.subscribe({ error: (error) => step.end(error), complete: () => step.end() })
-        return sent
-      },
-    ),
+      return sent
+    },
   )
 
 /** What the app set itself stays. NestJS carries the rest in the way of each transport, such as headers. */
@@ -80,17 +80,16 @@ export function traceClients() {
     '@nestjs/microservices/client/client-proxy.js',
   )
   if (!base) return
-  const canCarry = 'setOnDispatchHook' in base.ClientProxy.prototype
-  replaceMethods(base.ClientProxy.prototype, (name, original) => {
-    if (name === 'send') return traceSend(original)
-    if (name === 'emit') return traceEmit(original)
-    return name === 'createPacket' && canCarry ? linkPacket(original) : undefined
-  })
+  const { prototype } = base.ClientProxy
+  replaceMethod(prototype, 'send', traceSend)
+  replaceMethod(prototype, 'emit', traceEmit)
+  if ('setOnDispatchHook' in prototype) replaceMethod(prototype, 'createPacket', linkPacket)
+  const kafka = loadOptional<{ ClientKafka: { prototype: object } }>(
+    '@nestjs/microservices/client/client-kafka.js',
+  )
+  if (kafka) replaceMethod(kafka.ClientKafka.prototype, 'emitBatch', traceEmit)
   const grpc = loadOptional<{ ClientGrpcProxy: { prototype: object } }>(
     '@nestjs/microservices/client/client-grpc.js',
   )
-  if (!grpc) return
-  replaceMethods(grpc.ClientGrpcProxy.prototype, (name, original) =>
-    name === 'createServiceMethod' ? traceGrpcMethod(original) : undefined,
-  )
+  if (grpc) replaceMethod(grpc.ClientGrpcProxy.prototype, 'createServiceMethod', traceGrpcMethod)
 }

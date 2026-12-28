@@ -3,7 +3,6 @@ import type { AnyFunction } from '@vittas/sdk'
 
 /** Keys that NestJS decorators use to store metadata. Not every app installs these packages, so they cannot be imported. */
 export const METADATA = {
-  route: 'path',
   schedule: 'SCHEDULER_TYPE',
   eventListener: 'EVENT_LISTENER_METADATA',
   message: 'microservices:pattern',

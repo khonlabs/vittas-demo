@@ -54,17 +54,38 @@ class NewOrder {
   lines!: Line[]
 }
 
-class StripeClient {
-  async balance() {
+/** Sends everything through a method that is only for itself, like the client of Prisma */
+class ApiClient {
+  async _request(answer: number) {
     await wait(2)
-    return 100
+    return answer
   }
 }
 
-const mailer = {
+class StripeClient extends ApiClient {
+  balance() {
+    return this._request(100)
+  }
+}
+
+@Injectable()
+class LedgerClient extends ApiClient {
+  total() {
+    return this._request(2)
+  }
+}
+
+class MailClient {
   async send() {
     await wait(2)
-  },
+  }
+}
+
+/** Has nothing to do with options or with the message clients of NestJS */
+class AdoptionsService {
+  async dispatchEvent() {
+    await wait(2)
+  }
 }
 
 /** Keeps a class, a callback and a listener of its own, the way a TypeORM repository and many clients do */
@@ -105,13 +126,16 @@ Object.defineProperty(StrictPipe.prototype, 'transform', {
 class AccountService {
   constructor(
     @Inject('PAYMENTS') private readonly payments: StripeClient,
-    @Inject('MAILER') private readonly mails: typeof mailer,
+    @Inject('MAILER') private readonly mails: MailClient,
+    @Inject(LedgerClient) private readonly ledger: LedgerClient,
+    @Inject('AdoptionsService') private readonly adoptions: AdoptionsService,
   ) {}
 
   show = async (user: { id: number }) => {
     const balance = await this.payments.balance()
     await this.mails.send()
-    return { ...user, balance }
+    await this.adoptions.dispatchEvent()
+    return { ...user, balance, entries: await this.ledger.total() }
   }
 }
 
@@ -171,8 +195,10 @@ class AccountController {
   controllers: [AccountController],
   providers: [
     AccountService,
+    LedgerClient,
     { provide: 'PAYMENTS', useFactory: () => new StripeClient() },
-    { provide: 'MAILER', useValue: mailer },
+    { provide: 'MAILER', useValue: new MailClient() },
+    { provide: 'AdoptionsService', useFactory: () => new AdoptionsService() },
     { provide: 'LINES', useFactory: () => new Repository(Line, serialize) },
     { provide: 'FILES', useValue: fs },
   ],

@@ -21,8 +21,8 @@ export class RequestState {
   constructor(app: App, request: Request, response: Response) {
     this.#app = app
     this.#request = request
-    // Before the listener of the HTTP instrumentation, which ends the request span and then reads its route
-    response.prependOnceListener('close', () => safely(() => this.#nameRequest()))
+    // The request span ends after this event, and reads its route then
+    response.once('close', () => safely(() => this.#nameRequest()))
   }
 
   /** Path of the router that the current function was added to */

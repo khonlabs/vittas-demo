@@ -15,7 +15,7 @@ The three frameworks for Node.js share `packages/sdk` with NestJS, so a differen
 | Adding it | A module | `vittas(app)` | A call, or another way to make the app | `vittas(FastAPI())`, or a line in `INSTALLED_APPS` | A dependency, no code | A package, no code |
 | `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes | Yes, as properties | Yes, as `config/vittas.php` |
 | Without a key: one warning, and the app runs unmeasured | Yes | Yes | Yes | Yes | Yes | Yes |
-| Adds only its steps to an app with its own OpenTelemetry | Yes | Yes | Yes | Yes | Yes, also with the agent and Micrometer Tracing | No |
+| In an app with its own OpenTelemetry | Runs beside it | Runs beside it | Adds only its steps to it | Adds only its steps to it | Adds only its steps to it, also with the agent and Micrometer Tracing | Not possible |
 | Version from the commit, or from the code | Yes | Yes | Yes | Yes | Yes | Yes |
 | Machine, runtime and start of the process | Yes | Yes | Yes | Yes | Yes | Yes, without the start |
 

@@ -1,19 +1,12 @@
-import {
-  type Attributes,
-  type Context,
-  context,
-  ROOT_CONTEXT,
-  type Span,
-  SpanKind,
-  trace,
-} from '@opentelemetry/api'
+import { type Attributes, type Context, ROOT_CONTEXT, type Span, SpanKind, trace } from '@opentelemetry/api'
 import { getRPCMetadata } from '@opentelemetry/core'
-import { FW, type Layer, SDK_VERSION } from '@vittas/semantics'
+import { FW, type Layer } from '@vittas/semantics'
 import { epochOf, now } from './clock'
-import { recordFailure } from './failure'
+import { contexts } from './contexts'
+import { recordFailure, statusInJob } from './failure'
 import { getRuntime, type Runtime } from './runtime'
-import { safely } from './safely'
-import { enclosing, settle, StepContext } from './step-context'
+import { reportMistake, safely } from './safely'
+import { contextAfter, enclosing, settle, StepContext } from './step-context'
 
 export type StepOptions = {
   name: string
@@ -30,9 +23,9 @@ export type StepOptions = {
   notableMs?: number
   /** From `now()`, for work that is known only after it was done */
   startedAt?: number
+  /** Its failure is one of the whole request, whose answer does not say so. GraphQL puts errors into an answer with status 200. */
+  failsEntry?: boolean
 }
-
-export const SCOPE = '@vittas/sdk'
 
 const KINDS: Partial<Record<Layer, SpanKind>> = { job: SpanKind.CONSUMER, db: SpanKind.CLIENT }
 
@@ -44,6 +37,12 @@ export const NOTABLE_MS = 1
  * Without an end, the first request that started it would keep every round in memory for as long as the app runs.
  */
 const MAX_DEPTH = 100
+
+/** Work that an ended step has left behind belongs to it for this long */
+const MAX_LEFTOVER_MS = 60_000
+
+/** Enough for calls that are made together and waited for later. A step that runs as long as the app must not remember every call. */
+const MAX_FORGETS = 1_000
 
 /** A new span from outside the SDK calls this when it starts, so the step around it has to be sent too */
 export const keepEnclosing = (parent: Context) => enclosing(parent)?.keep()
@@ -64,6 +63,7 @@ export class Step {
   /** 0 means it will certainly be sent */
   #notableMs: number
   #endedAt: number | undefined
+  #forgets: Set<() => void> | undefined
 
   constructor(options: StepOptions, parent: Context, runtime: Runtime) {
     const around = enclosing(parent)
@@ -74,8 +74,7 @@ export class Step {
     this.#options = options
     this.#startedAt = options.startedAt ?? now()
     this.#runtime = runtime
-    // Child spans of other instrumentation can reach us only when the SDK set up OpenTelemetry itself
-    this.#notableMs = runtime.ownsProvider ? (options.notableMs ?? 0) : 0
+    this.#notableMs = options.notableMs ?? 0
     if (this.#notableMs) return
     around?.keep()
     this.#span = this.#startSpan()
@@ -89,7 +88,7 @@ export class Step {
   #startSpan() {
     const { name, layer, native, attributes, kind = KINDS[layer] ?? SpanKind.INTERNAL } = this.#options
     this.#startTime = epochOf(this.#startedAt)
-    return trace.getTracer(SCOPE, SDK_VERSION).startSpan(
+    return this.#runtime.tracer.startSpan(
       name,
       {
         startTime: this.#startTime,
@@ -107,12 +106,12 @@ export class Step {
 
   /** Spans created in `fn`, including async work that follows, go under this step */
   run<T>(fn: () => T): T {
-    return context.with(this.context, fn)
+    return contexts.call(this.context, fn, undefined, [])
   }
 
   /** Leaves this step before calling `fn`, so the next step is a sibling and not a child */
   exit<T>(fn: () => T): T {
-    return context.with(this.#parent, fn)
+    return contexts.with(contextAfter(this, this.#parent), fn)
   }
 
   /** Adds what the framework tells only after the step has started */
@@ -124,10 +123,51 @@ export class Step {
   /** An answer often comes after the step that failed, so `answeredWith` may only be known once `endedAt` has passed */
   end(error?: unknown, endedAt = now(), answeredWith?: number) {
     if (this.#endedAt !== undefined) return
-    if (error !== undefined) safely(() => recordFailure(this.span, error, answeredWith))
-    this.#endedAt = endedAt
-    if (!this.#notableMs) this.#endSpan(endedAt)
-    else if (error !== undefined || endedAt - this.#startedAt >= this.#notableMs) this.keep()
+    if (error !== undefined) safely(() => this.#fail(error, answeredWith))
+    try {
+      this.#endedAt = endedAt
+      if (!this.#notableMs) this.#endSpan(endedAt)
+      else if (error !== undefined || endedAt - this.#startedAt >= this.#notableMs) this.keep()
+      if (this.#forgets) for (const forget of this.#forgets) forget()
+    } catch (mistake) {
+      reportMistake(mistake)
+    }
+  }
+
+  #fail(error: unknown, answeredWith: number | undefined) {
+    const { failsEntry } = this.#options
+    // What GraphQL answers is all that its caller gets, also when it comes over a WebSocket and is a job
+    const isJob = this.job === this && failsEntry === undefined
+    recordFailure(this.span, error, answeredWith ?? (isJob ? statusInJob(error) : undefined))
+    const entry = failsEntry ? entrySpanIn(this.context) : undefined
+    if (entry) recordFailure(entry, error)
+  }
+
+  /** Calls `forget` when this step is over, for a call inside it that nobody has waited for by then. Returns how to cancel that. */
+  whenOver(forget: () => void) {
+    const forgets = (this.#forgets ??= new Set())
+    if (forgets.size === MAX_FORGETS) {
+      const [oldest] = forgets
+      forgets.delete(oldest!)
+      oldest!()
+    }
+    forgets.add(forget)
+    return () => void forgets.delete(forget)
+  }
+
+  /** Whether what runs now belongs to another request or job than this step */
+  get isElsewhere() {
+    const entry = entrySpanIn(contexts.active())
+    return entry !== undefined && entry !== entrySpanIn(this.context)
+  }
+
+  get isOver() {
+    return this.#endedAt !== undefined
+  }
+
+  /** A timer that this step has started can run for as long as the app does, and at some point it has nothing to do with this step anymore */
+  get isLongOver() {
+    return this.#endedAt !== undefined && now() - this.#endedAt > MAX_LEFTOVER_MS
   }
 
   /** Who answered the request is worth knowing, however fast it was */
@@ -159,9 +199,9 @@ export type EndFailed = (answeredWith?: number) => void
 export function startStep(options: StepOptions): Step | undefined {
   const runtime = getRuntime()
   if (!runtime) return undefined
-  const parent = context.active()
+  const parent = contexts.active()
   const around = enclosing(parent)
-  if (around ? around.depth === MAX_DEPTH : !trace.getSpan(parent)) return undefined
+  if (around ? around.depth === MAX_DEPTH || around.isLongOver : !trace.getSpan(parent)) return undefined
   return safely(() => new Step(options, parent, runtime))
 }
 
@@ -176,154 +216,23 @@ export function startJob({ parent = ROOT_CONTEXT, ...options }: JobOptions): Ste
   return runtime && safely(() => new Step({ ...options, layer: 'job' }, parent, runtime))
 }
 
-/** The request or job that the current step belongs to */
-function entrySpan() {
-  const active = context.active()
-  return enclosing(active)?.job?.span ?? getRPCMetadata(active)?.span
-}
+/** The request or job that a step belongs to */
+const entrySpanIn = (inside: Context) => enclosing(inside)?.job?.span ?? getRPCMetadata(inside)?.span
 
 /** For a request that only a later step can name, such as a GraphQL query. A request with a route keeps the name of its route. */
-export const describeEntry = (name: string, attributes: Attributes) =>
-  safely(() => entrySpan()?.updateName(name).setAttributes(attributes))
+export const describeEntry = ({ name, attributes }: { name: string; attributes: Attributes }) =>
+  safely(() => entrySpanIn(contexts.active())?.updateName(name).setAttributes(attributes))
 
 /**
- * For a request that fails without an HTTP status that says so, such as a GraphQL query, which always answers 200.
+ * For work that fails without a status that says so, such as a message.
  * The current step comes first, because it is closer to where the error happened.
  */
-export const failEntry = (error: unknown) =>
+export const failEntry = (error: unknown, answeredWith?: number) =>
   safely(() => {
-    for (const span of [trace.getActiveSpan(), entrySpan()]) if (span) recordFailure(span, error)
+    const active = contexts.active()
+    for (const span of [trace.getSpan(active), entrySpanIn(active)])
+      if (span) recordFailure(span, error, answeredWith)
   })
 
 /** What a call can be timed with. Besides a step, a framework may have one function that is made of several steps. */
-export type Timed = { run<T>(fn: () => T): T; end(error?: unknown): void }
-
-/**
- * A plain Promise returns the chained one, so an unhandled error still warns as before.
- * A Promise that a library has extended has to be returned as is, or its extra methods disappear.
- */
-const isPlainPromise = (value: Promise<unknown>) =>
-  value.constructor === Promise && Object.keys(value).length === 0
-
-type Then = (
-  onValue?: ((value: unknown) => unknown) | null,
-  onError?: ((error: unknown) => unknown) | null,
-) => unknown
-
-/** Called once with what the work failed with, or with what it returned */
-export type EndStep = (error: unknown, value?: unknown) => void
-
-/**
- * A query of postgres.js or `Bun.sql` starts only when someone waits for it, and a part of a larger query never should.
- * Waiting for it here would run it, so the step waits until the app does.
- */
-function endWhenAwaited(step: Timed, query: { then: Then }, end: EndStep) {
-  const { then } = query
-  const wait: Then = (onValue, onError) =>
-    step.run(() =>
-      then.call(
-        query,
-        (value) => {
-          end(undefined, value)
-          return onValue ? onValue(value) : value
-        },
-        (error) => {
-          end(error)
-          if (onError) return onError(error)
-          throw error
-        },
-      ),
-    )
-  // eslint-disable-next-line unicorn/no-thenable -- it is one already, and only this copy of its method is replaced
-  if (!Reflect.defineProperty(query, 'then', { value: wait, configurable: true, writable: true }))
-    end(undefined)
-}
-
-type Chain = <T, R>(
-  result: Promise<T>,
-  onValue: (value: T) => R | Promise<R>,
-  onError: (error: unknown) => void,
-) => Promise<R>
-
-/**
- * Does something when a Promise settles. `onError` only looks at the error, which goes on to the caller.
- * An error lists the functions that waited for it, and people read that in the log of their app.
- * On Bun the list stops at the first `.then`, and on Node.js every `await` of ours would add a line to it.
- */
-export const chain: Chain = process.versions.bun
-  ? async (result, onValue, onError) => {
-      try {
-        return onValue(await result)
-      } catch (error) {
-        onError(error)
-        throw error
-      }
-    }
-  : (result, onValue, onError) =>
-      result.then(onValue, (error: unknown) => {
-        onError(error)
-        throw error
-      })
-
-const sharedPromises = new WeakSet<Promise<unknown>>()
-
-/**
- * Calls a function that is not `async`. It may have handled the failure of its Promise before it returns it for whoever is interested,
- * as in `sending.catch(log); return sending`. A caller who is not must not end the app, so the Promise is remembered.
- */
-export function applyShared<F extends (...args: never[]) => unknown>(
-  fn: F,
-  self: unknown,
-  args: Parameters<F>,
-) {
-  const result = Reflect.apply(fn, self, args)
-  if (result instanceof Promise) sharedPromises.add(result)
-  return result
-}
-
-/** Ends the step when the Promise settles. Any other value means the work is already done. */
-export function endWhenSettled<T>(step: Timed, result: T, end: EndStep = (error) => step.end(error)): T {
-  if (!(result instanceof Promise)) {
-    end(undefined, result)
-    return result
-  }
-  if (result.then !== Promise.prototype.then) {
-    endWhenAwaited(step, result as { then: Then }, end)
-    return result
-  }
-  const settled = chain(
-    result,
-    (value) => {
-      end(undefined, value)
-      return value
-    },
-    (error) => {
-      // Not earlier, because on Node.js an error only lists its callers when each Promise has a single listener
-      if (sharedPromises.has(result)) settled.catch(() => {})
-      end(error)
-    },
-  )
-  if (isPlainPromise(result)) return settled as T
-  settled.catch(() => {})
-  return result
-}
-
-/**
- * Times one call. The return value and thrown errors are the same as without timing.
- * `finish` says when the work is done, for frameworks that return something other than a Promise.
- */
-export function traceCall<T, S extends Timed = Timed>(
-  step: S | undefined,
-  call: () => T,
-  finish: (step: S, result: T) => T = endWhenSettled,
-): T {
-  if (!step) return call()
-  let result: T
-  try {
-    result = step.run(call)
-  } catch (error) {
-    step.end(error)
-    throw error
-  }
-  return finish(step, result)
-}
+export type Timed = { run<T>(fn: () => T): T; end(error?: unknown, endedAt?: number): void }

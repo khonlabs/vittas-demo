@@ -105,6 +105,19 @@ describe.each(['bun', 'node'] as const)('an app that crashes on %s', (runtime) =
     },
   )
 
+  test.concurrent.each(['cleans up when it is done', 'goes on when it is done'])(
+    'an app that ends by itself does so as without the SDK, and loses nothing: %s',
+    async (how) => {
+      const [{ code, logs, collector }, plain] = await Promise.all([
+        run(runtime, { CRASH: how }),
+        run(runtime, { WITHOUT_SDK: how }),
+      ])
+      expect([code, logs]).toEqual([plain.code, plain.logs])
+      expect(collector.spans.map((span) => span.name)).toEqual(['migrate'])
+      expect(`${collector.logs.map((log) => log.message).join('\n')}\n`).toBe(plain.logs)
+    },
+  )
+
   test.concurrent('a receiver that does not answer does not hold up a crash for long', async () => {
     // Counts from when the app begins to send, because a busy machine can take seconds to start it
     let sendingSince = Number.POSITIVE_INFINITY

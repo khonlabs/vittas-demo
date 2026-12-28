@@ -1,4 +1,5 @@
-import { type Attributes, type Context, context, SpanKind, trace } from '@opentelemetry/api'
+import { type Attributes, type Context, SpanKind, trace } from '@opentelemetry/api'
+import { contexts } from './contexts'
 import { receiveContext, sendContext } from './propagation'
 import { whenStarted } from './runtime'
 import { safely } from './safely'
@@ -9,10 +10,11 @@ type Job = {
   name?: string
   queueName?: string
   attemptsMade?: number
+  /** Also counts the times that the job put itself off with `moveToDelayed` */
+  attemptsStarted?: number
   timestamp?: number
-  delay?: number
   repeatJobKey?: string
-  opts?: { telemetry?: { metadata?: string } }
+  opts?: { delay?: number; telemetry?: { metadata?: string } }
 }
 
 const SYSTEM = { 'messaging.system': 'bullmq' }
@@ -20,10 +22,12 @@ const SYSTEM = { 'messaging.system': 'bullmq' }
 /** A trace with a longer gap in the middle says little about either end, so the job gets a trace of its own */
 const MAX_WAIT_MS = 60_000
 
-function senderOf({ opts, repeatJobKey }: Job, waitedMs: number) {
+export const isLongAgo = (sentAt: number) => Date.now() - sentAt > MAX_WAIT_MS
+
+function senderOf({ opts, repeatJobKey, timestamp = Date.now() }: Job) {
   const metadata = opts?.telemetry?.metadata
   // Every run of a repeated job would continue the request that set it up once
-  if (!metadata || repeatJobKey || waitedMs > MAX_WAIT_MS) return undefined
+  if (!metadata || repeatJobKey || isLongAgo(timestamp)) return undefined
   try {
     return receiveContext(JSON.parse(metadata))
   } catch {
@@ -31,19 +35,23 @@ function senderOf({ opts, repeatJobKey }: Job, waitedMs: number) {
   }
 }
 
+/** How long a job waited for a worker, without the delay that the app asked for. BullMQ does not say since when a later attempt has waited. */
+function waitedMs({ timestamp, opts, attemptsMade = 0, attemptsStarted = 1 }: Job) {
+  if (timestamp === undefined || attemptsMade > 0 || attemptsStarted > 1) return undefined
+  return Math.max(0, Date.now() - timestamp - (opts?.delay ?? 0))
+}
+
 /** A queue is one route, and the job it carries continues the trace of the request that added it */
-export function describeQueueJob(job: Job | undefined, attributes: Attributes = {}) {
-  const { name, queueName, attemptsMade = 0, timestamp = Date.now(), delay = 0 } = job ?? {}
-  const waitedMs = Math.max(0, Date.now() - timestamp)
+export function describeQueueJob(job: Job = {}, attributes: Attributes = {}) {
   return {
-    parent: job && senderOf(job, waitedMs),
+    parent: senderOf(job),
     attributes: {
       ...attributes,
       ...SYSTEM,
-      'messaging.destination.name': queueName,
-      'bullmq.job.name': name,
-      'bullmq.job.attempt': attemptsMade + 1,
-      'bullmq.job.waited_ms': Math.max(0, waitedMs - delay),
+      'messaging.destination.name': job.queueName,
+      'bullmq.job.name': job.name,
+      'bullmq.job.attempt': (job.attemptsMade ?? 0) + 1,
+      'bullmq.job.waited_ms': waitedMs(job),
     },
   }
 }
@@ -89,8 +97,8 @@ const telemetry = {
     },
   },
   contextManager: {
-    with: <T>(active: Context, run: () => T) => context.with(active, run),
-    active: () => context.active(),
+    with: <T>(active: Context, run: () => T) => contexts.with(active, run),
+    active: () => contexts.active(),
     getMetadata: (active: Context) => (trace.getSpan(active) ? JSON.stringify(sendContext(active)) : ''),
     fromMetadata: (active: Context) => active,
   },

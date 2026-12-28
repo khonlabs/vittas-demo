@@ -1,12 +1,23 @@
 import 'reflect-metadata'
 import { ApolloDriver, type ApolloDriverConfig } from '@nestjs/apollo'
-import { type CanActivate, Controller, Get, Inject, Injectable, Module, UseGuards } from '@nestjs/common'
+import {
+  type CanActivate,
+  Controller,
+  Get,
+  Inject,
+  Injectable,
+  Module,
+  NotFoundException,
+  SetMetadata,
+  UseGuards,
+} from '@nestjs/common'
 import { NestFactory } from '@nestjs/core'
 import { EventEmitter2, EventEmitterModule, OnEvent } from '@nestjs/event-emitter'
 import { Field, GraphQLModule, Int, ObjectType, Parent, Query, ResolveField, Resolver } from '@nestjs/graphql'
 import {
   type ClientProxy,
   ClientsModule,
+  ClientTCP,
   EventPattern,
   MessagePattern,
   type MicroserviceOptions,
@@ -57,16 +68,46 @@ class StockController {
   }
 }
 
+/** A client of the app, which extends the one of NestJS */
+@Injectable()
+class StockClient extends ClientTCP {
+  constructor() {
+    super(stock)
+  }
+
+  reserve(items: number) {
+    return firstValueFrom(this.send('stock.reserve', items))
+  }
+}
+
+type Done = (error?: Error, result?: string) => void
+
+@Injectable()
+class ReportProcessor {
+  /** What `@Process()` of `@nestjs/bull` does. Bull waits for the callback and not for the method. */
+  @SetMetadata('bull:module_queue_process', {})
+  print(job: { pages: number }, done: Done) {
+    setTimeout(() => (job.pages > 0 ? done(undefined, 'printed') : done(new Error('Out of paper'))), 20)
+  }
+}
+
 @Controller('checkout')
 class CheckoutController {
   constructor(
+    @Inject(ReportProcessor) private readonly reports: ReportProcessor,
     @Inject('STOCK') private readonly stock: ClientProxy,
+    @Inject(StockClient) private readonly client: StockClient,
     @Inject(EventEmitter2) private readonly events: EventEmitter2,
   ) {}
 
   @Get('reserve')
   async reserve() {
     return { reserved: await firstValueFrom(this.stock.send('stock.reserve', 2)) }
+  }
+
+  @Get('own-client')
+  async ownClient() {
+    return { reserved: await this.client.reserve(2) }
   }
 
   @Get('too-many')
@@ -83,6 +124,15 @@ class CheckoutController {
   paid() {
     this.stock.emit('order.paid', 2)
     return { paid: true }
+  }
+
+  @Get('print')
+  print() {
+    const outcome = (pages: number) =>
+      new Promise((resolve) => {
+        this.reports.print({ pages }, (error, result) => resolve(error?.message ?? result))
+      })
+    return Promise.all([outcome(1), outcome(0)])
   }
 
   @Get('local')
@@ -139,6 +189,7 @@ class ChatGateway {
   @UseGuards(SignedInGuard)
   async ask(@MessageBody() items: number) {
     if (items === 400) throw new WsException('Ask for less')
+    if (items === 404) throw new NotFoundException('No such item')
     return { event: 'answer', data: await this.stock.reserve(items) }
   }
 }
@@ -148,10 +199,14 @@ class ChatGateway {
     VittasModule.forRoot(),
     EventEmitterModule.forRoot(),
     ClientsModule.register([{ name: 'STOCK', transport: Transport.TCP, options: stock }]),
-    GraphQLModule.forRoot<ApolloDriverConfig>({ driver: ApolloDriver, autoSchemaFile: true }),
+    GraphQLModule.forRoot<ApolloDriverConfig>({
+      driver: ApolloDriver,
+      autoSchemaFile: true,
+      subscriptions: { 'graphql-ws': true },
+    }),
   ],
   controllers: [CheckoutController, StockController],
-  providers: [StockService, ShippingListener, ProductResolver, ChatGateway],
+  providers: [StockService, StockClient, ReportProcessor, ShippingListener, ProductResolver, ChatGateway],
 })
 class AppModule {}
 

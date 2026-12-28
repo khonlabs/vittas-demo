@@ -1,5 +1,5 @@
-import type { AnyFunction } from './methods'
 import { getRuntime, type RequestLayer } from './runtime'
+import type { AnyFunction } from './wrap-function'
 
 /** Names the Node.js community uses for functions that check permissions, and for functions that read or validate input */
 const CONVENTIONS: [RegExp, RequestLayer][] = [

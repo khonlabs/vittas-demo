@@ -1,7 +1,6 @@
 import {
+  type Attributes,
   type Context,
-  context,
-  propagation,
   type Span,
   SpanKind,
   SpanStatusCode,
@@ -9,13 +8,15 @@ import {
   trace,
 } from '@opentelemetry/api'
 import { deleteRPCMetadata, getRPCMetadata, type RPCMetadata } from '@opentelemetry/core'
-import { FW, SDK_VERSION } from '@vittas/semantics'
+import { FW } from '@vittas/semantics'
 import { answeredSize, receivedSize } from './body-size'
 import { epochOf, now } from './clock'
+import { contexts } from './contexts'
 import { recordFailure } from './failure'
 import { shapeOf } from './path'
+import { propagator } from './propagation'
 import { getRuntime } from './runtime'
-import { keepEnclosing, SCOPE } from './step'
+import { keepEnclosing } from './step'
 
 const fromHeaders: TextMapGetter<Headers> = {
   get: (headers, key) => headers.get(key) ?? undefined,
@@ -35,25 +36,47 @@ function addressOf(url: string) {
   }
 }
 
-function startSpan(request: Request, native: string, startTime: number, outer: Context) {
-  // An app can call itself, such as with `app.handle()`, from a step that is too fast to be sent on its own
-  keepEnclosing(outer)
-  return trace.getTracer(SCOPE, SDK_VERSION).startSpan(
-    request.method,
+/** What is known about a request on `node:http` before it ends. It is in the context, for whoever finds out more. */
+export type RequestMetadata = RPCMetadata & {
+  /** The app answers with an error because of this. The status says whether that is a failure. */
+  error?: unknown
+}
+
+type RequestStart = {
+  method: string
+  native: string
+  startTime: number
+  attributes: Attributes
+  sender: Context
+}
+
+/** The span around everything that an app does for one request. `sender` is the context that came with it. */
+export function startRequest({ method, native, startTime, attributes, sender }: RequestStart) {
+  // Requests are only watched after the SDK has started
+  const { tracer, framework } = getRuntime()!
+  return tracer.startSpan(
+    method,
     {
       kind: SpanKind.SERVER,
       startTime,
       attributes: {
-        [FW.name]: getRuntime()?.framework,
+        [FW.name]: framework,
         [FW.layer]: 'request',
         [FW.native]: native,
-        'http.request.method': request.method,
-        ...addressOf(request.url),
-        ...receivedSize(request.method, request.headers.get('content-length')),
+        'http.request.method': method,
+        ...attributes,
       },
     },
-    propagation.extract(outer, request.headers, fromHeaders),
+    sender,
   )
+}
+
+/** An answer with status 500 or higher is a failure of the app, also when nobody saw an error */
+export function describeAnswer(span: Span, method: string, status?: number, route?: string) {
+  if (route) span.setAttribute('http.route', route).updateName(`${method} ${route}`)
+  if (!status) return
+  span.setAttribute('http.response.status_code', status)
+  if (status >= 500) span.setStatus({ code: SpanStatusCode.ERROR })
 }
 
 export type Answer = {
@@ -66,24 +89,36 @@ export type Answer = {
   error?: unknown
 }
 
-/** One HTTP request, for frameworks that take a web `Request` and so are not covered by the instrumentation of `node:http` */
+/** One HTTP request, for frameworks that take a web `Request` and may run without `node:http` */
 export class RequestSpan {
   /** Steps of the request run in this context */
   readonly context: Context
   readonly #method: string
-  /** Missing when the app runs on `node:http`, where the standard instrumentation has opened the span and will end it */
+  /** Missing when the app runs on `node:http`, where `node-requests.ts` has opened the span and will end it */
   readonly #own: Span | undefined
   readonly #metadata: RPCMetadata | undefined
   readonly #startedAt = now()
   readonly #startTime = epochOf(this.#startedAt)
 
   constructor(request: Request, native: string) {
-    const outer = context.active()
+    const outer = contexts.active()
     this.#method = request.method
     this.#metadata = getRPCMetadata(outer)
-    this.#own = this.#metadata ? undefined : startSpan(request, native, this.#startTime, outer)
-    // When the app calls itself, that request is another one than the one the instrumentation knows
+    this.#own = this.#metadata ? undefined : this.#start(request, native, outer)
+    // When the app calls itself, that request is another one than the one that came in
     this.context = this.#own ? trace.setSpan(outer, this.#own) : deleteRPCMetadata(outer)
+  }
+
+  #start({ method, url, headers }: Request, native: string, outer: Context) {
+    // An app can call itself, such as with `app.handle()`, from a step that is too fast to be sent on its own
+    keepEnclosing(outer)
+    return startRequest({
+      method,
+      native,
+      startTime: this.#startTime,
+      attributes: { ...addressOf(url), ...receivedSize(method, headers.get('content-length')) },
+      sender: propagator.extract(outer, headers, fromHeaders),
+    })
   }
 
   end({ route, status, response, isWhole = false, error }: Answer) {
@@ -91,10 +126,8 @@ export class RequestSpan {
     if (span && error !== undefined) recordFailure(span, error)
     if (route && this.#metadata) this.#metadata.route = route
     if (!this.#own) return
-    if (route) this.#own.setAttribute('http.route', route).updateName(`${this.#method} ${route}`)
-    if (status) this.#own.setAttribute('http.response.status_code', status)
+    describeAnswer(this.#own, this.#method, status, route)
     if (response) this.#own.setAttributes(answeredSize(this.#method, response, isWhole))
-    if ((status ?? 0) >= 500) this.#own.setStatus({ code: SpanStatusCode.ERROR })
     this.#own.end(this.#startTime + now() - this.#startedAt)
   }
 }

@@ -1,6 +1,6 @@
-import type { ArgumentMetadata, PipeTransform } from '@nestjs/common'
-import { context, createContextKey, trace } from '@opentelemetry/api'
-import { type AnyFunction, safely, wrapFunction } from '@vittas/sdk'
+import type { PipeTransform } from '@nestjs/common'
+import { createContextKey, trace } from '@opentelemetry/api'
+import { type AnyFunction, contexts, safely, wrapFunction } from '@vittas/sdk'
 import { FW } from '@vittas/semantics'
 
 /** An error of `class-validator`, which has the value too, but that never leaves the app */
@@ -36,20 +36,28 @@ const ARGUMENT = createContextKey('vittas.argument')
 
 function describeInvalid(errors: unknown) {
   if (!isFieldErrors(errors)) return
-  const active = context.active()
+  const active = contexts.active()
   const fields = new Set(brokenRules(errors, String(active.getValue(ARGUMENT))))
   trace.getSpan(active)?.setAttribute(FW.invalid, [...fields].slice(0, MAX_FIELDS).join('\n'))
 }
 
-/** `ValidationPipe` hands the broken rules to `exceptionFactory` to make the error, whether that is its own or the app's */
-export function validate(pipe: PipeTransform, value: unknown, metadata: ArgumentMetadata) {
+/**
+ * `ValidationPipe` hands the broken rules to `exceptionFactory` to make the error, whether that is its own or the app's.
+ * Returns the `transform` that calls it knowing which part of the request it is about.
+ */
+export function traceValidation(pipe: PipeTransform): PipeTransform['transform'] {
   const factory = Object.getOwnPropertyDescriptor(pipe, 'exceptionFactory')
-  if (!factory?.writable || typeof factory.value !== 'function') return pipe.transform(value, metadata)
+  if (!factory?.writable || typeof factory.value !== 'function')
+    return (value, metadata) => pipe.transform(value, metadata)
   const traced = wrapFunction(factory.value as AnyFunction, (call, [errors]) => {
     safely(() => describeInvalid(errors))
     return call()
   })
-  if (traced !== factory.value) Object.assign(pipe, { exceptionFactory: traced })
-  const argument = [metadata.type, metadata.data].filter(Boolean).join('.')
-  return context.with(context.active().setValue(ARGUMENT, argument), () => pipe.transform(value, metadata))
+  Object.assign(pipe, { exceptionFactory: traced })
+  return (value, metadata) => {
+    const argument = metadata.data ? `${metadata.type}.${metadata.data}` : metadata.type
+    return contexts.with(contexts.active().setValue(ARGUMENT, argument), () =>
+      pipe.transform(value, metadata),
+    )
+  }
 }

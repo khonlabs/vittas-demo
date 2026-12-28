@@ -47,6 +47,23 @@ Requests per second when the app has one full CPU, and the share left compared w
 - A collector that never answers does not slow the app down further. It costs 45 to 55 MB more memory, because the spans wait to be sent.
 - Compare variants inside one run, not between runs. The machine is a virtual one in the cloud whose speed changes. The same app without an SDK was 10 to 47% slower in this run than in one four hours earlier.
 
+### SDK 0.12.0 against 0.11.0
+
+The run above has not been repeated since 0.3.0. A smaller one compares the last two versions with the same NestJS app and the same four kinds of work, with traces, logs and metrics on. It measures the CPU time of the process under full load, as the median of five rounds in random order. The numbers are microseconds per request.
+
+| Runtime | Work | No SDK | 0.11.0 adds | 0.12.0 adds | Less |
+| --- | --- | --- | --- | --- | --- |
+| Node.js | instant answer | 180 | 230 | 139 | 40% |
+| Node.js | 1 query | 244 | 475 | 383 | 19% |
+| Node.js | 4 queries | 482 | 822 | 599 | 27% |
+| Node.js | transaction | 560 | 721 | 582 | 19% |
+| Bun | instant answer | 69 | 152 | 121 | 20% |
+| Bun | 1 query | 102 | 390 | 299 | 23% |
+| Bun | 4 queries | 319 | 782 | 600 | 23% |
+| Bun | transaction | 357 | 717 | 531 | 26% |
+
+Memory stays about the same: 253 MB instead of 250 on Node.js, and 140 MB instead of 148 on Bun, where the app alone takes 200 and 109.
+
 ## What one ingest can take
 
 `bun run eval:capacity` runs the image users install, with one CPU for ingest and one for ClickHouse. It raises the load in steps of 20 seconds until ingest refuses data or falls more than 15 seconds behind, three times from an empty database. The data is generated and compressed beforehand, so the sender uses almost no CPU.

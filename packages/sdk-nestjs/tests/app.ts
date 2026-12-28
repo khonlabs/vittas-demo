@@ -4,7 +4,9 @@ import type { ServerResponse } from 'node:http'
 import {
   type CallHandler,
   type CanActivate,
+  ConsoleLogger,
   Controller,
+  Copy,
   type ExecutionContext,
   Get,
   Inject,
@@ -41,12 +43,21 @@ class BankClient {
   }
 }
 
+/** A logger of the app, which takes over how NestJS prints */
+@Injectable()
+class AuditLogger extends ConsoleLogger {}
+
 @Injectable()
 class OrdersService {
   readonly changes = new Subject<number>()
   private readonly logger = new Logger('OrdersService')
+  /** The same object for everyone, and every subscriber starts its work again */
+  private readonly prices = defer(() => this.loadPrices())
 
-  constructor(@Inject(BankClient) private readonly bank: BankClient) {}
+  constructor(
+    @Inject(BankClient) private readonly bank: BankClient,
+    @Inject(AuditLogger) private readonly audit: AuditLogger,
+  ) {}
 
   async find(id: number) {
     await wait(3)
@@ -57,7 +68,8 @@ class OrdersService {
 
   pay(id: number) {
     this.logger.log('Nobody asked for this level')
-    this.logger.warn(() => 'Charging the card', { id, card: { token: 'tok_1' } })
+    let calls = 0
+    this.logger.warn(() => `Charging the card, asked ${++calls} times`, { id, card: { token: 'tok_1' } })
     return this.bank.charge(id)
   }
 
@@ -67,6 +79,21 @@ class OrdersService {
 
   subject() {
     return this.changes
+  }
+
+  async refund(id: number) {
+    await wait(2)
+    this.audit.warn('Money went back', 'Audit')
+    return { id }
+  }
+
+  watchPrices() {
+    return this.prices
+  }
+
+  async loadPrices() {
+    await wait(2)
+    return { price: 1 }
   }
 
   private label(id: number) {
@@ -164,11 +191,18 @@ function requestId(_: unknown, __: unknown, next: () => void) {
 
 @Controller('orders')
 class OrdersController {
+  private readonly laterStarted = Promise.withResolvers<void>()
+
   constructor(@Inject(OrdersService) private readonly orders: OrdersService) {}
 
   @Get(':id')
   find(@Param('id', ParseIntPipe) id: number) {
     return this.orders.find(id)
+  }
+
+  @Copy(':id')
+  copy(@Param('id', ParseIntPipe) id: number) {
+    return { copyOf: id }
   }
 
   @Get(':id/watch')
@@ -179,6 +213,27 @@ class OrdersController {
   @Get('changes/same')
   sameSubject() {
     return { same: this.orders.subject() === this.orders.changes }
+  }
+
+  @Post(':id/refund')
+  refund(@Param('id', ParseIntPipe) id: number) {
+    return this.orders.refund(id)
+  }
+
+  /** Has the Observable for a while before it subscribes */
+  @Get('prices/later')
+  async laterPrices() {
+    const prices = this.orders.watchPrices()
+    this.laterStarted.resolve()
+    await wait(50)
+    return prices
+  }
+
+  /** Gets the same one in the meantime */
+  @Get('prices/now')
+  async prices() {
+    await this.laterStarted.promise
+    return this.orders.watchPrices()
   }
 
   @Post(':id/pay')
@@ -214,6 +269,7 @@ class CartController {
   controllers: [OrdersController, CartController],
   providers: [
     BankClient,
+    AuditLogger,
     OrdersService,
     CartService,
     { provide: 'SESSION', scope: Scope.REQUEST, useFactory: readSession },

@@ -1,7 +1,7 @@
 import {
   type AnyFunction,
+  chain,
   counter,
-  endWhenSettled,
   flush,
   gauge,
   getRuntime,
@@ -50,10 +50,16 @@ const traceRouter = <R extends Router>(router: R): R =>
 const isResponse = (value: unknown): value is Response =>
   Object.prototype.toString.call(value) === '[object Response]'
 
-const endWithAnswer = <T>(requestTrace: RequestTrace, answer: T) =>
-  endWhenSettled(requestTrace, answer, (error, value) =>
-    requestTrace.end(error, isResponse(value) ? value : undefined),
-  )
+/** Bun.serve listens to the Promise in a way of its own, so it gets one that ends the request before it settles */
+function endWithAnswer<T>(requestTrace: RequestTrace, answer: T): T {
+  const answered = (value: unknown) => {
+    if (isResponse(value)) requestTrace.response = value
+    requestTrace.end()
+    return value
+  }
+  if (!(answer instanceof Promise)) return answered(answer) as T
+  return chain(answer, answered, (error) => requestTrace.end(error)) as T
+}
 
 const traceFetch =
   (fetch: App['fetch']): App['fetch'] =>

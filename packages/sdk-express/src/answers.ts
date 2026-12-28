@@ -1,4 +1,4 @@
-import { type AnyFunction, NOTABLE_MS, replaceMethods, startStep, traceCall, wrapFunction } from '@vittas/sdk'
+import { type AnyFunction, NOTABLE_MS, replaceMethod, startStep, traceCall, wrapFunction } from '@vittas/sdk'
 import type { App } from './express'
 
 /** Turning a large object into JSON blocks every other request too, so it has its own step when it takes long */
@@ -27,6 +27,6 @@ const traceRender = (render: AnyFunction) =>
   })
 
 export function traceAnswers(app: App) {
-  replaceMethods(app.response, (name, method) => (name === 'json' ? traceJson(method) : undefined))
-  replaceMethods(app, (name, method) => (name === 'render' ? traceRender(method) : undefined))
+  replaceMethod(app.response, 'json', traceJson)
+  replaceMethod(app, 'render', traceRender)
 }

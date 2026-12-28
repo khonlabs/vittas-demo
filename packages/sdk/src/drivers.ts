@@ -24,6 +24,9 @@ const DRIVERS: Driver[] = [
   { native: 'node-redis', system: 'redis', channels: ['node-redis:command', 'node-redis:batch'] },
 ]
 
+/** What a Redis client sends when it connects. The command that waits for the connection takes as long, and some fail on older servers without any harm. */
+const HANDSHAKE = new Set(['CLIENT', 'HELLO', 'AUTH', 'INFO', 'SELECT'])
+
 const describe = ({ query, command, batchSize }: Command, system: string): { name: string; text?: string } =>
   query === undefined
     ? { name: command?.toUpperCase() ?? `PIPELINE ${batchSize ?? ''}`.trim() }
@@ -37,6 +40,7 @@ function subscriber({ native, system }: Driver): Partial<TracingChannelSubscribe
     start: (command) =>
       safely(() => {
         const { name, text } = describe(command, system)
+        if (system === 'redis' && HANDSHAKE.has(name)) return
         const step = startStep({
           name,
           layer: 'db',

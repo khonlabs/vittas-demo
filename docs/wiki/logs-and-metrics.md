@@ -15,7 +15,7 @@ Every app with the SDK sends these without any setup. This is what the SDK for J
 | [Garbage collection](#garbage-collection) | The runtime reports every collection | `packages/sdk/src/garbage-collection.ts` |
 | [Database connections](#database-connections) | The pool of each driver is looked at every second | `packages/sdk/src/pools.ts` |
 
-- Any other logger sends its lines through its own OpenTelemetry transport, such as `@opentelemetry/winston-transport`. The SDK has already set up where they go
+- Any other logger sends its lines through its own OpenTelemetry transport, such as `@opentelemetry/winston-transport`. The SDK has already set up where they go, unless the app has [an OpenTelemetry of its own](adapters.md#apps-with-their-own-opentelemetry)
 - One line often passes through several loggers, such as NestJS on top of `console`. Only the outermost one sends it, with its own name and level
 - A line written during a request has the ID of the step that wrote it, and that step is sent even when it was too short to be sent otherwise
 - An error in a line is sent as in a trace: its deepest cause, with the stack

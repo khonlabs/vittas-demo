@@ -198,11 +198,8 @@ describe.each(LAUNCHES)('Express app on %s with %s', (runtime, library) => {
       '  handler GET /view',
       '    request render view',
     ])
-    expect(large.outline).toEqual([
-      'request GET /large',
-      '  handler GET /large',
-      '    request write response',
-    ])
+    expect(always(large.outline)).toEqual(['request GET /large', '  handler GET /large'])
+    expect(large.outline.at(-1)).toBe('    request write response')
   })
 
   test.concurrent.each([

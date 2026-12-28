@@ -1,7 +1,7 @@
 import { cleanText, MAX_TEXT_LENGTH } from './secrets'
 
 /** Enough for the frames of an error and those of its causes */
-const MAX_STACK_LENGTH = 16_384
+export const MAX_STACK_LENGTH = 16_384
 
 const FRAME = /^\s+at /
 const FIRST_FRAME = /\n[ \t]+at /

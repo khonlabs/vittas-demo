@@ -1,6 +1,9 @@
-import { afterAll, afterEach, expect, setSystemTime, test } from 'bun:test'
+import { afterAll, afterEach, describe, expect, setSystemTime, test } from 'bun:test'
+import { EventEmitter } from 'node:events'
+import type { ServerResponse } from 'node:http'
+import { context, propagation, trace } from '@opentelemetry/api'
 import { hrTimeToMilliseconds } from '@opentelemetry/core'
-import { RequestSpan, startStep } from '../src'
+import { type Next, RequestSpan, startStep, traceMiddleware } from '../src'
 import { recordSpans } from './recorder'
 
 const recorder = recordSpans()
@@ -27,3 +30,53 @@ test.each([-3_600_000, 5_000])(
     for (const { duration } of spans) expect(hrTimeToMilliseconds(duration)).toBeWithin(0, 100)
   },
 )
+
+describe('traceMiddleware', () => {
+  const step = (name: string) => startStep({ name, layer: 'middleware', native: 'test' })
+  /** Runs a middleware, and a step in what comes after it */
+  const pass = (middleware: (next: Next) => unknown, then = () => step('next')?.end()) =>
+    recorder.inRequest(() =>
+      traceMiddleware(step('middleware'), new EventEmitter() as ServerResponse, then, middleware),
+    )
+  const parentsOf = (spans: Awaited<ReturnType<typeof pass>>) => {
+    const names = new Map(spans.map((span) => [span.spanContext().spanId, span.name]))
+    return Object.fromEntries(
+      spans.map((span) => [span.name, names.get(span.parentSpanContext!.spanId) ?? 'request']),
+    )
+  }
+
+  test('what comes next is not inside the middleware', async () => {
+    expect(parentsOf(await pass((next) => next()))).toEqual({ middleware: 'request', next: 'request' })
+  })
+
+  test('baggage that a middleware sets reaches what comes next', async () => {
+    const baggage = propagation.createBaggage({ tenant: { value: 'acme' } })
+    let tenant: string | undefined
+    const spans = await pass(
+      (next) => context.with(propagation.setBaggage(context.active(), baggage), next),
+      () => {
+        tenant = propagation.getActiveBaggage()?.getEntry('tenant')?.value
+        step('next')?.end()
+      },
+    )
+    expect(tenant).toBe('acme')
+    expect(parentsOf(spans)).toEqual({ middleware: 'request', next: 'request' })
+  })
+
+  test('a span that a middleware opens around what comes next stays around it', async () => {
+    const spans = await pass((next) =>
+      trace.getTracer('app').startActiveSpan('tenant', (span) => {
+        next()
+        span.end()
+      }),
+    )
+    expect(parentsOf(spans)).toEqual({ middleware: 'request', tenant: 'middleware', next: 'tenant' })
+  })
+
+  test('a middleware that goes on from the callback of another request stays in its own', async () => {
+    let elsewhere = context.active()
+    await recorder.inRequest(() => step('other')?.run(() => void (elsewhere = context.active())))
+    const spans = await pass((next) => context.with(elsewhere, next))
+    expect(parentsOf(spans)).toEqual({ middleware: 'request', next: 'request' })
+  })
+})

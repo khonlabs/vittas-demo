@@ -1,44 +1,53 @@
 export { now } from './clock'
-export { recordFailure } from './failure'
-export { describeOperation, isResolveInfo, type Schema, traceGraphQL } from './graphql'
+export { recordFailure, statusInJob } from './failure'
+export { type Schema, traceGraphQL, traceResolver } from './graphql'
 export { layerOf, nameOf } from './layer-of'
 export { readValues } from './loggers'
 export { captureLine } from './logs'
 export {
-  type AnyFunction,
-  type Around,
-  originalOf,
+  isListed,
+  replaceMethod,
   replaceMethods,
+  replaceOwnMethods,
   traceJob,
+  traceMethods,
   traceService,
-  wrapFunction,
 } from './methods'
 export { counter, gauge, histogram } from './metrics'
 export type { VittasOptions } from './options'
+export { chain, type EndStep, endWhenSettled, failureOf } from './promises'
 export { type Carrier, receiveContext, sendContext } from './propagation'
-export { describeQueueJob, linkQueue, traceQueue } from './queues'
+export { describeQueueJob, isLongAgo, linkQueue, traceQueue } from './queues'
 export { quietly } from './quiet'
 export { type Answer, RequestSpan } from './request-span'
-export { endWithResponse, failWithResponse, type Next, setRoute, traceMiddleware } from './response'
+export { endWithResponse, failWithResponse, type Next, setError, setRoute, traceMiddleware } from './response'
 export { getRuntime, type RequestLayer } from './runtime'
 export { safely } from './safely'
-export { flush, start } from './start'
+export { flush, offer, start, startAlone } from './start'
+export { contexts } from './contexts'
+export { endWhenUsed } from './unawaited'
 export { recordUncaught } from './uncaught'
 export {
-  chain,
   describeEntry,
   type EndFailed,
-  type EndStep,
-  endWhenSettled,
   failEntry,
   NOTABLE_MS,
-  SCOPE,
   type Step,
   type StepOptions,
   startJob,
   startStep,
   type Timed,
-  traceCall,
 } from './step'
+export { MovingContext } from './step-context'
 export { SurroundingStep } from './surrounding-step'
+export {
+  type AnyFunction,
+  type Around,
+  type Latest,
+  originalOf,
+  traceCall,
+  traceFunction,
+  wrapFunction,
+} from './wrap-function'
 export type { LogLevel } from '@vittas/semantics'
+export { warn } from './warn'

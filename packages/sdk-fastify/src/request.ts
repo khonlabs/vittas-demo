@@ -1,5 +1,13 @@
-import { type Context, context } from '@opentelemetry/api'
-import { failWithResponse, NOTABLE_MS, now, startStep, type Step, type StepOptions } from '@vittas/sdk'
+import type { Context } from '@opentelemetry/api'
+import {
+  contexts,
+  failWithResponse,
+  NOTABLE_MS,
+  now,
+  startStep,
+  type Step,
+  type StepOptions,
+} from '@vittas/sdk'
 import { NATIVE } from '@vittas/semantics'
 import type { Reply, Request } from './fastify'
 
@@ -33,12 +41,12 @@ export class RequestState {
 
   constructor(reply: Reply) {
     this.#reply = reply
-    this.#context = context.active()
+    this.#context = contexts.active()
   }
 
   /** A hook or handler. Returns nothing outside a request that is traced. */
   start(options: StepOptions) {
-    return this.#opened(context.with(this.#context, () => startStep(options)))
+    return this.#opened(contexts.with(this.#context, () => startStep(options)))
   }
 
   /** Something that the running function asked Fastify for */
@@ -85,7 +93,7 @@ export class RequestState {
 
   #ownStep(part?: string) {
     const { name, ...work } = this.#work
-    return context.with(this.#context, () =>
+    return contexts.with(this.#context, () =>
       startStep({
         ...work,
         name: part ? `validate ${part}` : name,

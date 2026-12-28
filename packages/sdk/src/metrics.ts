@@ -1,8 +1,6 @@
-import { type Counter, type Histogram, type Meter, type MetricOptions, metrics } from '@opentelemetry/api'
-import { SDK_VERSION } from '@vittas/semantics'
-import { whenStarted } from './runtime'
+import type { Counter, Histogram, Meter, MetricOptions } from '@opentelemetry/api'
+import { getRuntime, whenStarted } from './runtime'
 import { safely } from './safely'
-import { SCOPE } from './step'
 
 /**
  * Files usually make their metrics while they are imported, before the app has started the SDK.
@@ -11,7 +9,7 @@ import { SCOPE } from './step'
 export function onceStarted<Instrument>(create: (meter: Meter) => Instrument) {
   let instrument: Instrument | undefined
   whenStarted(() => {
-    instrument = safely(() => create(metrics.getMeter(SCOPE, SDK_VERSION)))
+    instrument = safely(() => create(getRuntime()!.meter))
   })
   return () => instrument
 }

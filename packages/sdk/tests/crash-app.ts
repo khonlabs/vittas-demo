@@ -62,6 +62,12 @@ const crashes: Record<string, () => unknown> = {
     traceCall(startJob({ name: 'welcome', native: 'job' }), welcome).catch((error: Error) =>
       console.log(error),
     ),
+  'cleans up when it is done': () => {
+    process.on('beforeExit', () => console.log('cleaning up'))
+  },
+  'goes on when it is done': () => {
+    process.once('beforeExit', () => setTimeout(() => console.log('one more thing'), 10))
+  },
   'handles its rejections': () => {
     // Like a server that is listening
     const open = setInterval(() => {}, 1_000)

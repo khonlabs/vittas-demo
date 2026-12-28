@@ -1,8 +1,9 @@
-import { replaceMethods, wrapFunction } from './methods'
+import { replaceMethods } from './methods'
 import { type PoolUse, watchPool } from './pools'
 import { safely } from './safely'
 import { describeSql } from './sql'
-import { startStep, type Step, traceCall } from './step'
+import { startStep, type Step } from './step'
+import { traceCall, wrapFunction } from './wrap-function'
 
 type Connection = { adapter?: string; hostname?: string; port?: number; database?: string }
 type Adapter = {

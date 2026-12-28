@@ -5,7 +5,7 @@ import {
   gauge,
   getRuntime,
   histogram,
-  replaceMethods,
+  replaceMethod,
   safely,
   start,
   traceGraphQL,
@@ -34,17 +34,16 @@ export {
 
 function traceApp(app: App) {
   traceAnswers(app)
-  replaceMethods(app, (name, handle) => {
-    if (name !== 'handle') return undefined
-    return wrapFunction(handle as App['handle'], (call, [request, response]) => {
+  replaceMethod(app, 'handle', (handle) =>
+    wrapFunction(handle as App['handle'], (call, [request, response]) => {
       safely(() => {
         follow(app, request, response)
         const router = routerOf(app)
         if (router) prepare(router)
       })
       return call()
-    })
-  })
+    }),
+  )
 }
 
 /** Every version of Express has these */

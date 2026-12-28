@@ -1,7 +1,7 @@
 import {
   failWithResponse,
   NOTABLE_MS,
-  replaceMethods,
+  replaceMethod,
   safely,
   startStep,
   type StepOptions,
@@ -34,20 +34,18 @@ const trace = (middleware: Middleware, describe: (context: Context) => Descripti
 /** Libraries for templates add this function to the context, some of them only during the request */
 function traceRender(context: Context) {
   if (typeof context.render !== 'function') return
-  replaceMethods(context, (name, render) =>
-    name === 'render'
-      ? wrapFunction(render, (call) =>
-          traceCall(
-            startStep({
-              name: 'render view',
-              layer: 'request',
-              native: 'ctx.render()',
-              notableMs: NOTABLE_MS,
-            }),
-            call,
-          ),
-        )
-      : undefined,
+  replaceMethod(context, 'render', (render) =>
+    wrapFunction(render, (call) =>
+      traceCall(
+        startStep({
+          name: 'render view',
+          layer: 'request',
+          native: 'ctx.render()',
+          notableMs: NOTABLE_MS,
+        }),
+        call,
+      ),
+    ),
   )
 }
 

@@ -12,8 +12,8 @@ export class RequestState {
   constructor(app: App, context: Context) {
     this.#app = app
     this.#context = context
-    // Before the listener of the HTTP instrumentation, which ends the request span and then reads its route
-    context.res.prependOnceListener('close', () => safely(() => this.#nameRequest()))
+    // The request span ends after this event, and reads its route then
+    context.res.once('close', () => safely(() => this.#nameRequest()))
   }
 
   /** The route that this function has to answer. Everything else in a route or in front of it works like middleware. */

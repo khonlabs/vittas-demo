@@ -1,19 +1,14 @@
 import { AsyncLocalStorage } from 'node:async_hooks'
-import http, { type Agent, type IncomingMessage } from 'node:http'
-import https from 'node:https'
+import type { IncomingMessage } from 'node:http'
 import { setTimeout as pause } from 'node:timers/promises'
 import { promisify } from 'node:util'
 import { gzip } from 'node:zlib'
 import { context, ROOT_CONTEXT } from '@opentelemetry/api'
 import { suppressTracing } from '@opentelemetry/core'
-import { convertLegacyHttpOptions } from '@opentelemetry/otlp-exporter-base/node-http'
-import { API_KEY_HEADER, SDK_VERSION } from '@vittas/semantics'
 import type { Connection, SignalName } from './connection'
 import { reportMistake, safely } from './safely'
-import type { Delivery } from './send-now'
+import { createTransport, type Delivery, type Target } from './transport'
 
-/** Vittas that says nothing for this long, also while connecting, does not answer */
-const SILENCE_MS = 5_000
 /** Most restarts of Vittas take a moment. Later tries come less often, but an app still notices soon that it is back. */
 const FIRST_REST_MS = 1_000
 const LONGEST_REST_MS = 5_000
@@ -23,39 +18,6 @@ const LONGEST_ASKED_REST_MS = 60_000
 const MAX_WAITING_BYTES = 16 * 1024 * 1024
 
 const compress = promisify(gzip)
-
-/** Uses the certificates, the proxy and the further headers that the variables of OpenTelemetry name */
-function createTransport(signal: SignalName, url: string) {
-  const { agentFactory, headers } = convertLegacyHttpOptions(
-    { url },
-    signal.toUpperCase(),
-    `v1/${signal}`,
-    {},
-  )
-  const { protocol } = new URL(url)
-  let agent: Agent | Promise<Agent> | undefined
-  return async (batch: Delivery) => {
-    agent ??= agentFactory(protocol)
-    const options = {
-      method: 'POST',
-      headers: { ...(await headers()), ...batch.headers },
-      agent: await agent,
-      timeout: SILENCE_MS,
-    }
-    const { promise, resolve, reject } = Promise.withResolvers<IncomingMessage>()
-    const request = (protocol === 'https:' ? https : http).request(url, options, resolve)
-    request
-      .on('error', reject)
-      .on('timeout', () => request.destroy())
-      // The app decides when it is done. Only `flush` makes it wait, and not for long.
-      .on('socket', (socket) => socket.unref())
-      .end(batch.body)
-    const answer = await promise
-    // The status says everything. The rest has to be read before the connection can be used again.
-    answer.on('error', () => {}).resume()
-    return answer
-  }
-}
 
 function restAfter(tries: number, answer: IncomingMessage | undefined) {
   const rest = Math.min(FIRST_REST_MS * 2 ** tries, LONGEST_REST_MS)
@@ -69,8 +31,7 @@ function restAfter(tries: number, answer: IncomingMessage | undefined) {
  */
 export class Outbox {
   readonly #signal: SignalName
-  readonly #url: string
-  readonly #apiKey: string
+  readonly #target: Target
   readonly #connection: Connection
   readonly #send: ReturnType<typeof createTransport>
   readonly #waiting = new Set<Delivery>()
@@ -78,20 +39,20 @@ export class Outbox {
   readonly #outside = AsyncLocalStorage.snapshot()
   #lastDelivery = Promise.resolve()
 
-  constructor(signal: SignalName, url: string, apiKey: string, connection: Connection) {
+  constructor(signal: SignalName, target: Target, connection: Connection) {
     this.#signal = signal
-    this.#url = url
-    this.#apiKey = apiKey
+    this.#target = target
     this.#connection = connection
-    this.#send = createTransport(signal, url)
+    this.#send = createTransport(target)
   }
 
   get isEmpty() {
     return this.#waiting.size === 0
   }
 
-  get isFailing() {
-    return this.#connection.isFailing(this.#signal)
+  /** Whether there is no point in waiting for what is on its way */
+  get isAway() {
+    return this.#connection.isAway(this.#signal)
   }
 
   /** Everything that Vittas has not confirmed, also what is on its way right now */
@@ -110,12 +71,7 @@ export class Outbox {
   }
 
   deliveryOf(body: Uint8Array): Delivery {
-    const headers = {
-      [API_KEY_HEADER]: this.#apiKey,
-      'content-type': 'application/json',
-      'user-agent': `vittas-sdk/${SDK_VERSION}`,
-    }
-    return { url: this.#url, headers, body }
+    return { ...this.#target, body }
   }
 
   /** Waits for everything that is on its way */
@@ -126,7 +82,7 @@ export class Outbox {
   async #deliver(batch: Delivery, before: Promise<void>) {
     try {
       batch.body = await compress(batch.body)
-      batch.headers['content-encoding'] = 'gzip'
+      batch.headers = { ...batch.headers, 'content-encoding': 'gzip' }
       await before
       for (let tries = 0; ; tries++) {
         await this.#connection.turnOf(this.#signal)
@@ -141,7 +97,7 @@ export class Outbox {
     }
   }
 
-  /** Undefined when Vittas could not be reached */
+  /** Undefined when Vittas could not be reached. An app that measures its requests with OpenTelemetry should not see these. */
   #attempt(batch: Delivery) {
     return context.with(suppressTracing(ROOT_CONTEXT), () => this.#send(batch)).catch(() => undefined)
   }

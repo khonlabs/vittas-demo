@@ -76,6 +76,39 @@ describe.each(['bun', 'node'] as const)('NestJS app with more than HTTP routes, 
     },
   )
 
+  test.concurrent('a GraphQL query over a WebSocket is one trace with every resolver in it', async () => {
+    const socket = new WebSocket(`${app.url.replace('http', 'ws')}/graphql`, 'graphql-transport-ws')
+    const answer = Promise.withResolvers<unknown>()
+    const send = (message: object) => socket.send(JSON.stringify(message))
+    socket.addEventListener('open', () => send({ type: 'connection_init' }))
+    socket.addEventListener('message', ({ data }) => {
+      const { type, payload } = JSON.parse(String(data))
+      if (type === 'connection_ack')
+        send({ id: '1', type: 'subscribe', payload: { query: 'query Live { products { id left } }' } })
+      if (type === 'next') answer.resolve(payload.data)
+    })
+    expect(await answer.promise).toEqual({
+      products: [
+        { id: 1, left: 1 },
+        { id: 2, left: 2 },
+      ],
+    })
+    socket.close()
+    const spans = await app.collector.waitFor((all) => {
+      const job = all.find((span) => span.name === 'query Live')
+      return all.filter((span) => span.traceId === job?.traceId)
+    })
+    expect(outline(spans)).toEqual([
+      'job query Live',
+      '  handler ProductResolver.products',
+      '    guard SignedInGuard',
+      '  handler ProductResolver.left',
+      '    provider StockService.reserve',
+      '  handler ProductResolver.left',
+      '    provider StockService.reserve',
+    ])
+  })
+
   test.concurrent(
     'a message to another service continues the trace there, with its guards and handler',
     async () => {
@@ -93,6 +126,18 @@ describe.each(['bun', 'node'] as const)('NestJS app with more than HTTP routes, 
       expect(jobOf(spans)).toMatchObject({ kind: 'server', native: '@MessagePattern' })
     },
   )
+
+  test.concurrent('a client of the app that extends one of NestJS passes the trace on as well', async () => {
+    const { body, outline } = await app.request('/checkout/own-client')
+    expect(JSON.parse(body)).toEqual({ reserved: 2 })
+    expect(always(outline).slice(1, 6)).toEqual([
+      '  handler CheckoutController.ownClient',
+      '    provider StockClient.reserve',
+      '      external send stock.reserve',
+      '        job stock.reserve',
+      '          guard SignedInGuard',
+    ])
+  })
 
   test.concurrent(
     'answering a message with an RpcException is not a failure, but an error nobody expected is',
@@ -120,11 +165,20 @@ describe.each(['bun', 'node'] as const)('NestJS app with more than HTTP routes, 
     expect(job).toMatchObject({ name: 'order.paid', kind: 'consumer', parentId: emit.id })
   })
 
+  test.concurrent('a job of Bull with a callback ends when it calls that, with its error', async () => {
+    const { body, spans } = await app.request('/checkout/print')
+    expect(JSON.parse(body)).toEqual(['printed', 'Out of paper'])
+    const jobs = spans.filter((span) => span.name === 'ReportProcessor.print')
+    expect(jobs.map((span) => span.failed)).toEqual([false, true])
+    expect(Math.min(...jobs.map((span) => span.durationMs))).toBeGreaterThan(15)
+    expect(errors(spans)).toEqual(['ReportProcessor.print: Out of paper'])
+  })
+
   test.concurrent(
     'a listener for an event inside the app is a step of the request that sent it',
     async () => {
       const { outline } = await app.request('/checkout/local')
-      expect(outline).toContain('      provider ShippingListener.tellCustomer')
+      expect(outline).toContain('    provider ShippingListener.tellCustomer')
     },
   )
 
@@ -141,6 +195,10 @@ describe.each(['bun', 'node'] as const)('NestJS app with more than HTTP routes, 
       ])
       expect(failures((await ask(400)).spans)).toEqual([])
       expect(failures((await ask(500)).spans)).toContain('job WS ask')
+      // Made for HTTP. Whoever sent the message only gets to know that something broke.
+      const missing = await ask(404)
+      expect(missing.answered).toMatchObject({ data: { message: 'Internal server error' } })
+      expect(errors(missing.spans)).toEqual(['WS ask: No such item'])
     },
   )
 })

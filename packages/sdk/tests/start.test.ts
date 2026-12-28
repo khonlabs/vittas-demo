@@ -74,6 +74,17 @@ describe.each(['bun', 'node'] as const)('app using the SDK on %s', (runtime) => 
     30_000,
   )
 
+  test.concurrent(
+    'a gauge of the app that never answers does not hold up its end, nor the other metrics',
+    async () => {
+      await using app = await launchTracedApp(APP, { runtime, env: { SILENT_GAUGE: '1' } })
+      const stoppedAt = performance.now()
+      expect(await app.stop('SIGTERM')).toBe('SIGTERM')
+      expect(performance.now() - stoppedAt).toBeLessThan(2_000)
+      expect(app.collector.metrics).not.toBeEmpty()
+    },
+  )
+
   test.concurrent('a wrong key says to look up the key on the Connect page', async () => {
     await using app = await launchTracedApp(APP, {
       runtime,
@@ -130,11 +141,13 @@ test('Bun.sql connects to the database whose address the app learns after the SD
   expect(app.logs).toContain('Bun.sql connects to vault')
 })
 
-test('an app that already sets up OpenTelemetry gets framework steps, sent to the same place as before', async () => {
+test('an app that already sets up OpenTelemetry keeps it, and the whole request goes to Vittas as well', async () => {
   await using app = await launchTracedApp(APP, { env: { OWN_PROVIDER: '1' } })
   await fetch(app.url)
   await app.stop('SIGTERM')
-  expect(app.logs).toContain('This app already sets up OpenTelemetry')
-  expect(app.logs).toContain('handler')
-  expect(app.collector.spans).toEqual([])
+  // Its own provider prints what it gets
+  expect(app.logs).toContain('name: "request"')
+  expect(app.logs).not.toMatch(/handler|vittas/i)
+  const names = app.collector.spans.map((span) => span.name)
+  expect(names.sort()).toEqual(['GET /', 'handler'])
 })

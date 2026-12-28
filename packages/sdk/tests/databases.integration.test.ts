@@ -14,7 +14,7 @@ describe.each([
   })
   afterAll(() => app[Symbol.asyncDispose]())
 
-  test.each([...clients])(
+  test.each([...clients, 'pg-query-stream', 'pg.Query'])(
     '%s gives the query name, the shape of the SQL and database errors',
     async (client) => {
       const { spans, outline } = await app.request(`/${client}`)

@@ -1,12 +1,17 @@
 import { Worker } from 'node:worker_threads'
-
-export type Delivery = { url: string; headers: Record<string, string>; body: Uint8Array }
+import type { Delivery } from './transport'
 
 /** Runs in a thread of its own, so it cannot use anything from this file */
 const SEND = `
 const { workerData: { deliveries, done } } = require('node:worker_threads')
-const send = ({ url, headers, body }) => fetch(url, { method: 'POST', headers, body }).then((answer) => answer.arrayBuffer())
-Promise.allSettled(deliveries.map(send)).then(() => {
+const send = ({ url, headers, agent, body }) => new Promise((resolve) => {
+  const client = require(url.startsWith('https:') ? 'node:https' : 'node:http')
+  client
+    .request(url, { method: 'POST', headers, agent: new client.Agent(agent) }, (answer) => answer.on('close', resolve).resume())
+    .on('error', resolve)
+    .end(body)
+})
+Promise.all(deliveries.map(send)).then(() => {
   Atomics.store(done, 0, 1)
   Atomics.notify(done, 0)
 })`

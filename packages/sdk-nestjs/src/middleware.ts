@@ -1,12 +1,15 @@
 import type { ServerResponse } from 'node:http'
 import type { Type } from '@nestjs/common'
 import type { AbstractHttpAdapter } from '@nestjs/core'
+import { REQUEST_METHOD_MAP } from '@nestjs/core/helpers/router-method-factory.js'
 import { isMiddlewareClass } from '@nestjs/core/middleware/utils.js'
 import {
   type AnyFunction,
   layerOf,
   type Next,
   NOTABLE_MS,
+  originalOf,
+  replaceMethod,
   replaceMethods,
   setRoute,
   startStep,
@@ -14,7 +17,7 @@ import {
   traceMiddleware,
 } from '@vittas/sdk'
 import { NATIVE } from '@vittas/semantics'
-import { wrapMethod } from './methods'
+import { traceMethod, wrapMethod } from './methods'
 import { classNameOf, nameOf } from './names'
 
 /** The body parsers that NestJS adds itself, which run on every request even without a body */
@@ -22,16 +25,22 @@ const PARSERS = ['jsonParser', 'urlencodedParser']
 
 type Middleware = (request: unknown, response: ServerResponse, next: Next) => unknown
 
-export const traceMiddlewareFunction = (middleware: Middleware, name: string) =>
-  wrapMethod(middleware, (call, [request, response, next]) => {
-    const step = startStep({
-      name: name || 'anonymous middleware',
-      layer: layerOf(name, 'middleware'),
-      native: NATIVE.nestjs.middleware,
-      notableMs: name && !PARSERS.includes(name) ? undefined : NOTABLE_MS,
-    })
-    return traceMiddleware(step, response, next, (leave) => call([request, response, leave]))
-  })
+/** A guard can call a middleware itself, with nothing for an answer or with the reply of Fastify */
+const isResponse = (response: Partial<ServerResponse> | undefined) => typeof response?.once === 'function'
+
+export function traceMiddlewareFunction(middleware: Middleware, name: string) {
+  const step = {
+    name: name || 'anonymous middleware',
+    layer: layerOf(name, 'middleware'),
+    native: NATIVE.nestjs.middleware,
+    notableMs: name && !PARSERS.includes(name) ? undefined : NOTABLE_MS,
+  }
+  return wrapMethod(middleware, (call, [request, response, next]) =>
+    isResponse(response)
+      ? traceMiddleware(startStep(step), response, next, (leave) => call([request, response, leave]))
+      : traceCall(startStep(step), call),
+  )
+}
 
 /** Classes whose `use = (req, res, next) => {}` is made with every instance, such as the one of nestjs-cls */
 const arrowClasses = new WeakSet<object>()
@@ -41,8 +50,9 @@ export function traceConsumerMiddleware(middleware: AnyFunction | Type) {
   if (!isMiddlewareClass(middleware))
     return traceMiddlewareFunction(middleware as AnyFunction, middleware.name)
   if (!('use' in middleware.prototype)) arrowClasses.add(middleware)
-  replaceMethods(middleware.prototype, (name, use) =>
-    name === 'use' ? traceMiddlewareFunction(use, classNameOf(middleware)) : undefined,
+  // A module can also list its middleware as a provider, which would make it a step of its own
+  replaceMethod(middleware.prototype, 'use', (use) =>
+    traceMiddlewareFunction(originalOf(use), classNameOf(middleware)),
   )
   return middleware
 }
@@ -50,63 +60,50 @@ export function traceConsumerMiddleware(middleware: AnyFunction | Type) {
 export const isArrowMiddleware = (type: unknown) => typeof type === 'function' && arrowClasses.has(type)
 
 export const traceArrowMiddleware = (instance: object) =>
-  replaceMethods(instance, (name, use) =>
-    name === 'use' ? traceMiddlewareFunction(use, nameOf(instance)) : undefined,
-  )
+  replaceMethod(instance, 'use', (use) => traceMiddlewareFunction(use, nameOf(instance)))
 
 const isMiddleware = (value: unknown): value is Middleware =>
   // Error handlers take 4 arguments and run after something has already failed
   typeof value === 'function' && value.length <= 3
 
-const ROUTE_METHODS = new Set([
-  'get',
-  'post',
-  'put',
-  'patch',
-  'delete',
-  'options',
-  'head',
-  'search',
-  'query',
-  'all',
-])
+const ROUTE_METHODS = new Set<string>(Object.values(REQUEST_METHOD_MAP))
 
 /** Turning a large object into JSON blocks every other request too, so it has its own step when it takes long */
 const ANSWERS: Record<string, string> = { reply: 'write response', render: 'render view' }
 
+function traceAnswer(answer: AnyFunction, method: string, name: string) {
+  const step = {
+    name,
+    layer: 'request',
+    native: `HTTP adapter ${method}`,
+    notableMs: NOTABLE_MS,
+  } as const
+  return traceMethod(answer, () => startStep(step))
+}
+
+const traceRoute = (register: AnyFunction) =>
+  wrapMethod(register, (call, args) => {
+    const [path, handler] = args
+    if (args.length !== 2 || typeof path !== 'string' || typeof handler !== 'function') return call()
+    return call([
+      path,
+      wrapMethod(handler, (handle) => {
+        setRoute(path)
+        return handle()
+      }),
+    ])
+  })
+
 /** Middleware added with `app.use()` and every route pass through this adapter, whether Express or Fastify is underneath */
 export function traceHttpAdapter(adapter: AbstractHttpAdapter) {
-  replaceMethods(adapter, (method, register) => {
+  replaceMethods(adapter, (method, original) => {
     if (method === 'use') {
-      return wrapMethod(register, (call, args) =>
+      return wrapMethod(original, (call, args) =>
         call(args.map((arg) => (isMiddleware(arg) ? traceMiddlewareFunction(arg, arg.name) : arg))),
       )
     }
     const answer = ANSWERS[method]
-    if (answer) {
-      return wrapMethod(register, (call) =>
-        traceCall(
-          startStep({
-            name: answer,
-            layer: 'request',
-            native: `HTTP adapter ${method}`,
-            notableMs: NOTABLE_MS,
-          }),
-          call,
-        ),
-      )
-    }
-    if (!ROUTE_METHODS.has(method)) return undefined
-    return wrapMethod(register, (call, args) => {
-      const [path, handler] = args
-      if (args.length !== 2 || typeof path !== 'string' || typeof handler !== 'function') return call()
-      return call([
-        path,
-        wrapMethod(handler, (handle) => {
-          setRoute(path)
-          return handle()
-        }),
-      ])
-    })
+    if (answer) return traceAnswer(original, method, answer)
+    return ROUTE_METHODS.has(method) ? traceRoute(original) : undefined
   })
 }

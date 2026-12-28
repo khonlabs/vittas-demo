@@ -99,13 +99,44 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 
 | Part | Job |
 | --- | --- |
-| `packages/sdk` | Starts OpenTelemetry, creates steps, records errors, times database and outgoing HTTP calls, reads loggers, measures the process, removes personal data, sends OTLP |
+| `packages/sdk` | Creates steps, watches requests, queries and calls to other services, records errors, reads loggers, measures the process, removes personal data, sends OTLP |
 | `packages/sdk-elysia` | Puts the functions that the app gives to Elysia inside ours, so Elysia itself runs unchanged. See [ADR 0023](decisions/0023-wrap-elysia-instead-of-trace.md) |
 | `packages/sdk-nestjs` | Wraps what NestJS runs at its central call sites, so it works with both Express and Fastify, and with every kind of handler |
 | `packages/sdk-hono` | Asks the app's router and times the functions that it finds. Nothing is added to the app |
 | `packages/sdk-express` | Times the functions in the layers of every router. Nothing is added to the app |
 | `packages/sdk-koa` | Times what the app gives to `app.use()`, and the functions of a router when the first request reaches it |
 | `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts hooks of its own before them |
+
+### Steps
+
+These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-compare.md) and hold for every adapter.
+
+- `wrap-function.ts` puts a function around one of the app. It has the same name, number of parameters, source text and prototype. A function that is already wrapped is never wrapped again
+- `promises.ts` knows when the work is over. A `Promise` that an `async` function has just made is the only one that is replaced. Every other one, a query and an `Observable` stay the same object and get a `then` or `subscribe` of their own, which tells when the app uses them
+- Work that nobody waits for ends with the step around it, in `unawaited.ts`. A query that is never started takes no time. A step that runs as long as the app remembers the last 1,000 of these calls
+- `contexts.ts` keeps which step is running. It calls the function of the app itself, because each more call adds a line to the stack of every error and takes away from how deep an app can go
+- The context of a step makes its span only when someone asks for it, because most steps are too short to be sent
+- A copy of the SDK as ESM and one as CommonJS can be in the same app. What both have to know is on `globalThis`, under names that start with `vittas.`
+
+### Requests and calls to other services
+
+| What | How it is seen |
+| --- | --- |
+| A request that comes in, on `node:http` and `node:https` | `emit` of the server is wrapped, in `node-requests.ts`. Whatever the app listens to on the request and the answer runs in the context of the request |
+| A request that comes in, on Bun with Elysia and Hono | Their adapters open it, with `request-span.ts` |
+| A request to another service with `fetch`, undici or `node:http` | The runtime announces it on a `diagnostics_channel`, in `outgoing-requests.ts`. Nothing is wrapped, so it does not matter which library loads first |
+
+- The other service continues the trace. When the app sends a `traceparent` itself, that one stays, unless it is ours that the app only passed on
+- A request that the app gives up with an `AbortSignal` did not fail, unless it took too long
+- An answer that the app does not read is over when it came, because its connection can stay open for much longer. On Bun, a long one that `fetch` got and nobody reads has no step at all
+- HTTP/2 servers have no request
+
+### Apps with their own OpenTelemetry
+
+An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK leaves it alone and works beside it, with a tracer, a context and an exporter of its own. The reasons are in [ADR 0050](decisions/0050-run-beside-the-opentelemetry-of-the-app.md).
+
+- Where the app has nothing, `offer.ts` puts the SDK there, so spans, logs and metrics of its libraries go to Vittas. NestJS does this right before it creates the first provider, so an app that sets itself up while its modules load comes first
+- Spans of other libraries pass `processor.ts`, which only lets the attributes on its list through
 
 ### Sending
 
@@ -121,7 +152,7 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 
 ### Requests without an answer
 
-When the caller leaves before the app has answered, the request has no status and did not fail. `node-answer.ts` takes the status out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. On Bun, Elysia and Hono finish their work anyway, so such a request has the status that the app gave it.
+When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. On Bun, Elysia and Hono finish their work anyway, so such a request has the status that the app gave it.
 
 ### How big requests and answers are
 
@@ -142,7 +173,7 @@ An error that no code catches ends the process, and what was waiting to be sent 
 
 - The error gets a span of its own with `fw.uncaught`, under the step that threw it or the request that started the work. The receiver counts it once, and never as a request or job
 - While the process exits with a code other than 0, `send-now.ts` sends every batch that Vittas has not confirmed yet, and the last 512 spans and 512 logs that are in none. That also covers an app that gives up with `process.exit(1)`. It takes about 70 ms on Node.js and 15 ms on Bun, and never more than the 2 seconds of a normal exit. The reasons are in [ADR 0047](decisions/0047-send-what-is-not-confirmed-at-the-end.md)
-- What `send-now.ts` sends has no further headers from `OTEL_EXPORTER_OTLP_HEADERS` and does not know the certificate from `OTEL_EXPORTER_OTLP_CERTIFICATE`. A Vittas with a private certificate only gets it when the app names the certificate in `NODE_EXTRA_CA_CERTS`, which works for everything else that is sent as well
+- `send-now.ts` starts its thread without the variables, flags and preloads of the app, or the thread would run the app's own setup again. It gets the headers, certificates and proxy from the first thread
 - NestJS catches what goes wrong while the app starts and ends the process itself, so `startup.ts` in `packages/sdk-nestjs` listens there. A module that fails while it is loaded is only seen when `VittasModule.forRoot()` comes before it in `imports`
 - A request that was still running is not sent, because it never ended. Its error shows as outside a request
 - Nothing is sent when the process is killed, such as by the system when memory runs out
@@ -167,14 +198,36 @@ With the SDK on, Bun no longer answers constant routes by itself, as with any ot
 | What | Where it is wrapped |
 | --- | --- |
 | Controllers, providers and jobs from decorators | On their class, in `classes.ts`, right before NestJS creates anything |
-| `useFactory`, `useValue` and `send = async () => {}` in a class | On the instance, in `instances.ts`, because there is no class to wrap |
+| `useFactory`, `useValue` and `send = async () => {}` in a class | On the instance, in `instances.ts` and `values.ts`, because there is no class to wrap |
 | Guards, interceptors, pipes, filters and param decorators | Where NestJS calls them, in `enhancers.ts` and `middleware.ts` |
 | Microservices, WebSocket gateways and GraphQL | The function NestJS builds for each handler, in `messages.ts` and `graphql.ts`, so the step or trace starts before the guards |
+| Streams of gRPC | In `grpc.ts`. The messages of the caller arrive in the context of the connection, so what the handler does with them is put back into the trace of the call |
+| `@Cron`, `@OnEvent`, CQRS, `@Processor` and `@Process` | On their class, in `background.ts`. A processor of Bull that takes a `done` callback ends when it calls it |
 | `ClientProxy`, `ClientGrpc` and BullMQ queues | Where they send, in `clients.ts` and `queues.ts`. They pass the trace on, see [ADR 0022](decisions/0022-link-queued-work-but-measure-it-apart.md) |
 
-`@nestjs/microservices`, `websockets` and `graphql` are not in every app, so `optional.ts` looks them up from where `@nestjs/core` is. Every GraphQL request has the same URL, so its operation is the route.
+`@nestjs/microservices`, `websockets` and `graphql` are not in every app, so `optional.ts` looks them up from where `@nestjs/core` is. Every GraphQL request has the same URL, so its operation is the route. An operation that comes over a WebSocket has no request, so it gets a trace of its own with every resolver in it.
 
-An object from a factory may be of any library. `source.ts` reads the source of its class to only replace functions where nobody can notice: not a class or callback that it was given, and not a method that it passes to `on()` and later to `off()`.
+A provider can be a class or an object of any library, and others may already have its functions. So a function is only replaced where nobody can notice. These are left alone:
+
+- Classes of Node.js, NestJS and RxJS, and what a class of the app inherits from them. `built-in.ts` knows them. The whole process uses them, and the SDK as well, which would call itself without an end
+- The functions of a plain object, as in `useValue: { send: async () => {} }`. They work without the object, so the app may have given them to others. `traceService` is for those
+- What the code of a class or a factory uses as a value, as in `emitter.on('paid', this.send)`, and every arrow function of a class that gives itself to others, as in `bus.register(this)`, or that reads its functions by names from elsewhere, as in `this[name]`. `source.ts` reads the source for this
+- An inherited method with a name that starts with `_`, which is a part of a library, or with a decorator that the SDK does not know, because the app may look for it only on the class that has it. The same goes for a parent that asks what its child has written itself, as in `if (this.beforeSave !== Crud.prototype.beforeSave)`
+- A method that `for...in` finds, as in classes in the old style, when the object came from a factory. `EventEmitter2` is one
+- A `Proxy`
+- A connection to a database, a queue or a broker, and what a class of the app inherits from one, because the driver is timed anyway. Most are an `EventEmitter`
+
+Their work counts in the step that called them.
+
+An inherited method that is timed becomes a method of the child, with the name of the child in its steps. It looks up the one of the parent at every call, because the app can replace that later, as plugins of an ORM and `jest.spyOn(Parent.prototype, 'find')` do.
+
+NestJS hands the handler of a route to guards and interceptors, which may look up what a decorator saved for that function. So the class keeps the method that the app wrote, and only the call is replaced, in `handlers.ts`.
+
+NestJS creates providers in an order that depends on how often each of them waits. The SDK listens to the `Promise` of `instantiateClass` and does not wait for it, or the order would change.
+
+An app can have a second copy of `@nestjs/core`, such as in a monorepo with two versions. The steps of that app can't be seen. Its requests and queries are, and its log says why.
+
+The repo tests NestJS 12. What NestJS 11 does in another way: messages carry no trace, gateways and gRPC have other private parts, and `ClientProxy` has other methods. Try a change to `messages.ts`, `clients.ts`, `grpc.ts` or `observable.ts` with an app on 11.0.0 as well.
 
 ### Hono
 
@@ -219,10 +272,10 @@ These databases show up without any setup, and so do ORMs built on them, such as
 | How | Library and lowest version |
 | --- | --- |
 | The library publishes through `diagnostics_channel` | `postgres` 4.0, `mysql2` 3.20, `ioredis` 5.11, `redis` 5.12 |
-| OpenTelemetry instrumentation | `pg` |
+| Wrapping `query` of the client and `connect` of the pool, in `pg.ts` | `pg` 8.0.3 |
 | Wrapping Bun's client | `Bun.sql`, `Bun.redis` |
 
-Every query of `pg` first asks a pool for a connection, so that is a step only when it took 1 ms or longer. `pg-pool.ts` times it, because the instrumentation makes a span each time. The shape of a statement is worked out once and kept for the next time, up to 500 statements for each kind of database.
+Every query of `pg` first asks a pool for a connection, so that is a step only when it took 1 ms or longer. A query that waited in the queue of the pool belongs to who asked for it, not to who gave the connection back. The shape of a statement is worked out once and kept for the next time, up to 500 statements for each kind of database.
 
 `bun:sqlite` and MongoDB don't show up yet. Their time counts in the layer that calls them. Outside NestJS, a service can be wrapped with `traceService()`.
 
@@ -230,10 +283,10 @@ Rules that are on purpose and not obvious from the code:
 
 - Small steps that end within 1 ms, don't fail and call nothing else are not sent. This only covers providers, fields of GraphQL, param decorators, body parsing, what Elysia does itself after the handler, opening and closing a WebSocket, and middleware without a name in NestJS. Their span is only made when something needs it, because an app has far more of these than of all other steps
 - Steps go at most 100 deep. A loop that calls itself, such as polling with `setTimeout`, puts every round inside the one before it, and would fill the memory
-- An error records its deepest cause, but the stack is joined up to the app's own code. What the caller got decides whether an error is one of the app: behind a 4xx it is not, even if the error itself says nothing. Every adapter except the one for NestJS holds a failed step back until the answer is known for this, and the receiver [does the same](error-grouping.md) for every framework. `RpcException`, `WsException` and `GraphQLError` are no errors of the app either
+- The stack of an error is read when its request is over, or a second after the step failed. Until then `processor.ts` holds the step back, because the text of a stack is made when someone first reads it, and what an app adds to the message after that would be missing in its own log. What ends after it in the same trace waits too, so a job never arrives without the step that made it fail. At 1,000 waiting steps all of them go, because a loop that fails without a pause keeps every timer from running
+- An error records its deepest cause, but the stack is joined up to the app's own code. What the caller got decides whether an error is one of the app: behind a 4xx it is not, even if the error itself says nothing. Every adapter except the one for NestJS holds a failed step back until the answer is known for this. In NestJS only the request waits, because its exception filters come right after the step. The receiver [does the same](error-grouping.md) for every framework. `RpcException`, `WsException` and `GraphQLError` are no errors of the app either
 - Outside HTTP there is no status, so a message fails when an error reaches the end and no filter for that kind of error caught it
 - Most frameworks don't say which middleware checks permissions, so we go by its name. The `layers` option corrects it
-- In an app that already sets up OpenTelemetry, the SDK only adds framework steps, and sends them where the app already sends. The one for PHP [can't](sdk-php.md#apps-with-their-own-opentelemetry)
 
 ## Requirements
 
