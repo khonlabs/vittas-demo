@@ -6,8 +6,10 @@ import type { DetectContext, Detector, Window } from '../detect/finding'
 import { detectRegressions } from '../detect/regressions'
 import { detectRepeatedQueries } from '../detect/repeated-queries'
 import { detectSlowDependencies } from '../detect/slow-dependencies'
+import { each } from '../each'
 import { saveIssues } from '../issues'
 import type { Job } from '../job'
+import { projectsToWatch } from '../projects'
 
 const { issue } = schema
 
@@ -74,34 +76,29 @@ export async function findIssues({ postgres, clickhouse }: Stores, project: Coun
   return [...settled, ...recurred.flat()]
 }
 
-/** Compares before and after deploys, finds repeated queries and slow external services, and saves them as issues with evidence */
+/** Saves every issue of one project, with evidence */
+export async function detectIssuesOf({ postgres, clickhouse }: Stores, project: CountedProject) {
+  const findings = await findIssues({ postgres, clickhouse }, project, Date.now())
+  await saveIssues(
+    postgres,
+    findings.map(({ suspect, firstSeen, lastSeen, ...finding }) => ({
+      ...finding,
+      projectId: project.id,
+      suspectDeploymentId: suspect?.id ?? null,
+      firstSeenAt: new Date(firstSeen),
+      lastSeenAt: new Date(lastSeen),
+    })),
+  )
+}
+
+/** Compares before and after deploys, finds repeated queries and slow external services, and saves them as issues */
 export const detectIssues: Job = {
   name: 'detect-issues',
   everyMs: 60_000,
-  async run({ postgres, clickhouse, log }) {
-    const projects = await postgres.query.project.findMany({
-      columns: { id: true, healthCheckPaths: true },
-    })
-    const failures: unknown[] = []
-    for (const project of projects) {
-      try {
-        const findings = await findIssues({ postgres, clickhouse }, project, Date.now())
-        await saveIssues(
-          postgres,
-          findings.map(({ suspect, firstSeen, lastSeen, ...finding }) => ({
-            ...finding,
-            projectId: project.id,
-            suspectDeploymentId: suspect?.id ?? null,
-            firstSeenAt: new Date(firstSeen),
-            lastSeenAt: new Date(lastSeen),
-          })),
-        )
-      } catch (error) {
-        // Bad data in one project should not stop the others from being checked
-        log.error('Issue detection failed', { projectId: project.id, error })
-        failures.push(error)
-      }
-    }
-    if (failures.length > 0) throw new AggregateError(failures, `Could not check ${failures.length} projects`)
-  },
+  run: async (context) =>
+    each(context, await projectsToWatch(context.postgres), {
+      work: (project) => detectIssuesOf(context, project),
+      failure: 'Issue detection failed',
+      about: ({ id }) => ({ projectId: id }),
+    }),
 }

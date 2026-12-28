@@ -21,7 +21,7 @@ import {
   sidesOf,
   SUCCEEDED,
 } from './compare-sides'
-import { count, epochMs, rawAs } from './expressions'
+import { count, epochMs, longList, rawAs } from './expressions'
 
 /** Enough to see a change within seconds in a short period, without reading every request of a busy route */
 const SLICES = 500
@@ -36,7 +36,7 @@ async function slicesOf(
 ) {
   const sliceMs = Math.ceil((side.to - side.from) / SLICES)
   const rows = await entriesThrough(clickhouse, projectId, deploy, side)
-    .where('route_id', 'in', routes)
+    .where(longList('route_id', 'in', routes))
     .select([
       'route_id',
       rawAs<number, 'slice'>(`intDiv(toUnixTimestamp64Milli(start_time), ${sliceMs})`, 'slice'),

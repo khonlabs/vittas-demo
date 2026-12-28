@@ -1,6 +1,6 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from 'bun:test'
-import { schema } from '@vittas/postgres'
-import { createTestDatabases, createTestProject } from '@vittas/testing'
+import { createProject, schema } from '@vittas/postgres'
+import { createTestDatabases, createTestOrganization, createTestProject } from '@vittas/testing'
 import { testContext } from '../test-context'
 import { checkUptime } from './check-uptime'
 
@@ -133,6 +133,29 @@ test('results are deleted after a week', async () => {
   const { results } = await saved(id)
   expect(results).toHaveLength(2)
   expect(results[1]!.checkedAt.getTime()).toBeGreaterThan(daysAgo(7).getTime())
+})
+
+test('addresses that hang do not hold up the checks of another organization', async () => {
+  const hanging = Bun.serve({ port: 0, fetch: () => new Promise<Response>(() => {}) })
+  await db.postgres.insert(uptimeCheck).values(
+    Array.from({ length: 250 }, (_, n) => ({
+      projectId,
+      url: `${hanging.url}${n}`,
+      intervalMinutes: 1 as const,
+      nextCheckAt: new Date(0),
+    })),
+  )
+  const other = await createTestOrganization(db.postgres, 'Other')
+  const { project } = await createProject(db.postgres, { organizationId: other.id, name: 'Blog' })
+  const { id } = await add(HEALTH, { projectId: project.id })
+
+  const stopping = new AbortController()
+  const running = checkUptime.run(testContext(db, { signal: stopping.signal }))
+  while ((await saved(id)).results.length === 0) await Bun.sleep(20)
+  stopping.abort()
+  await expect(running).rejects.toThrow()
+  expect((await saved(id)).results).toMatchObject([{ up: true }])
+  await hanging.stop(true)
 })
 
 test('a check that is waiting when the worker stops saves nothing, so the next worker does it again', async () => {

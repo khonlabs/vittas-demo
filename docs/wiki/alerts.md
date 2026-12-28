@@ -19,7 +19,7 @@ A rule for all projects watches each one on its own, with its own incident and i
 | --- | --- | --- |
 | `p95`, called "Response time" | It goes above the limit (ms) | At least 20 requests in the window |
 | `errorRate`, called "Failure rate" | It goes above the limit (percent) | At least 20 requests, or at least 5 failures |
-| `newError` | At least that many new errors appear | None |
+| `newError` | At least that many new errors appear. One that is new and came back in the same window counts once | None |
 | `down`, called "Uptime" | An address that Vittas [checks](uptime.md) is down | A check in the last 35 minutes |
 
 - A window is 15, 30 or 60 minutes and moves a minute at a time. Values come from `request_stats_1m`, which counts every request, so they don't change with the [sampling policy](sampling.md)
@@ -75,10 +75,10 @@ Messages about a [monthly limit](usage.md#the-monthly-limit) start in `usage_not
 
 1. An incident, its `alert_notice` with the facts of that moment, and a row in `delivery` for each receiver are saved in one transaction. Every retry sends the same message
 2. `deliver-notifications` picks up what is due every 5 seconds, reserves it for 30 seconds, then sends it
-3. If sending fails, it tries again after 10 seconds, then doubles the wait up to 30 minutes, for 12 tries over more than 2 hours. After that the rule page says where the message didn't arrive and why
-4. A message that things are back to normal waits until the first message to the same receiver is done
+3. If sending fails, it tries again after 10 seconds, then doubles the wait up to 5 minutes, for 30 tries over more than 2 hours. After that the rule page says where the message didn't arrive and why
+4. What one rule says about one project or address reaches a receiver in the order it happened. A newer message waits until the older one arrived or was given up, so the last message somebody has is always true. Messages of different rules, projects or addresses don't wait for each other
 
-A receiver is a webhook, an address, or one person when the message goes to everyone. Each has its own ID and retries, so one that is down holds nobody else up. Someone who left the organization or turned their emails off gets nothing that is still waiting.
+A receiver is a webhook, an address, or one person when the message goes to everyone. Each has its own ID and retries. 50 messages are sent at a time and at most 5 of them to one destination, so one that is down or never answers holds nobody else up. Someone who left the organization or turned their emails off gets nothing that is still waiting.
 
 | When the worker stops | Result |
 | --- | --- |
@@ -97,11 +97,11 @@ Every message has the rule's name, the project, the value above the limit, when 
 | --- | --- |
 | `hooks.slack.com` | `{ text }` |
 | `discord.com` | `{ content }`, at most 2,000 characters, and nobody is pinged |
-| `chat.googleapis.com` | Only `{ text }`. Other fields are rejected |
-| Anywhere else | `AlertWebhookSchema` in `packages/contracts`, with `text` and separate fields for everything the email shows |
+| `chat.googleapis.com` | Only `{ text }`, because other fields are rejected. A `<` is followed by an invisible space, so `<users/all>` in the text of an error pings nobody |
+| Anywhere else | `AlertWebhookSchema` in `packages/contracts`, with `text` and separate fields for everything the email shows. It lists the first 50 errors, because many receivers refuse a body above 100 kB |
 | Email | Plain text and HTML, in the format of the [provider](#email-providers) |
 
-Every webhook has a `webhook-id` header that stays the same across retries. A 2xx within 15 seconds counts as delivered. Redirects are not followed.
+Every webhook has a `webhook-id` header that stays the same across retries. A 2xx within 15 seconds counts as delivered. Redirects are not followed. An email server has the same 15 seconds for the whole conversation.
 
 ## The email
 

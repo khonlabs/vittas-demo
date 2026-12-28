@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import type { Span } from '@vittas/core'
 import { schema } from '@vittas/postgres'
 import {
   createTestDatabases,
@@ -68,6 +69,8 @@ async function issueOf({ exceptions }: Awaited<ReturnType<typeof fail>>) {
   })
   return issue!
 }
+
+const issuesIn = (project: string) => db.postgres.$count(schema.issue, eq(schema.issue.projectId, project))
 
 const change = (id: string, set: Partial<typeof schema.issue.$inferInsert>) =>
   db.postgres.update(schema.issue).set(set).where(eq(schema.issue.id, id))
@@ -220,4 +223,46 @@ test('an error that a new version throws from the start stays blamed on it, howe
   await traffic('discount', 200, 20, 5, { version: '3.0.0', failEvery: 50 })
   await run()
   expect(await issueOf(first!)).toMatchObject({ suspectDeployment: { version: '3.0.0' } })
+})
+
+test('a sample that is still being filled is left to the job that fills it', async () => {
+  const { id } = (await createTestProject(db.postgres, 'Sample')).project
+  const mark = (sample: 'preparing' | 'ready') =>
+    db.postgres.update(schema.project).set({ sample }).where(eq(schema.project.id, id))
+  await mark('preparing')
+  await fail('list', 5, { project: id })
+  await run()
+  expect(await issuesIn(id)).toBe(0)
+  await mark('ready')
+  await run()
+  expect(await issuesIn(id)).toBe(1)
+})
+
+/** As many different errors as asked for, each in a request of its own */
+const failInMany = (project: string, count: number) => {
+  // A fingerprint has no digits
+  const name = (n: number) => String.fromCharCode(...Array.from(String(n), (digit) => 97 + Number(digit)))
+  const traces = Array.from({ length: count }, (_, i): [Span] => [
+    requestSpan({ startMs: NOW - MINUTE + i, failed: true, exceptions: [exceptionIn(name(i))] }),
+  ])
+  return storeTraces(db.clickhouse, project, traces)
+}
+
+test('more than 1,000 new errors at once all become issues', async () => {
+  const { id } = (await createTestProject(db.postgres, 'Broken')).project
+  await failInMany(id, 1100)
+  await run()
+  expect(await issuesIn(id)).toBe(1100)
+})
+
+test('an error that cannot be saved does not stop the errors of other projects', async () => {
+  const [bad, good] = [
+    (await createTestProject(db.postgres, 'Bad')).project.id,
+    (await createTestProject(db.postgres, 'Good')).project.id,
+  ]
+  // PostgreSQL has no way to store this character
+  await fail('parse', 5, { project: bad, message: 'unexpected \0 in the input' })
+  await fail('parse', 5, { project: good })
+  await run()
+  expect([await issuesIn(bad), await issuesIn(good)]).toEqual([0, 1])
 })

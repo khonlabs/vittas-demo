@@ -43,7 +43,7 @@ const MEANINGFUL_MS = 10
 /** 99% confidence */
 const ERROR_Z = 2.58
 /** Once or twice in the first requests can be chance, even though the share looks high */
-const MIN_FAILURES = 5
+export const MIN_FAILURES = 5
 export const MEANINGFUL_ERROR_RATE = 0.01
 const UNNOTICED_ERROR_RATE = 0.1
 

@@ -1,4 +1,4 @@
-import type { AlertNotice } from '@vittas/contracts'
+import type { AlertNotice, UsageNotice } from '@vittas/contracts'
 import {
   clockIn,
   count,
@@ -98,8 +98,12 @@ export const toText = ({ title, lines, url }: AlertMessage, note?: Note) =>
     ...(note ? ['', note.text, ...(note.url ? [note.url] : [])] : []),
   ].join('\n')
 
-export const toWebhook = <Notice>(notice: Notice, message: AlertMessage) => ({
+/** Many receivers refuse a body above 100 kB. `text` still says how many errors there are. */
+const WEBHOOK_ERRORS = 50
+
+export const toWebhook = (notice: AlertNotice | UsageNotice, message: AlertMessage) => ({
   text: toText(message),
   url: message.url,
   ...notice,
+  ...('errors' in notice && { errors: notice.errors.slice(0, WEBHOOK_ERRORS) }),
 })

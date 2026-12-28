@@ -1,6 +1,7 @@
 export * from './abrupt-change'
 export * from './alert'
 export * from './assemble'
+export * from './batches'
 export * from './compare'
 export * from './compare-window'
 export * from './error'

@@ -1,7 +1,7 @@
 import { afterAll, afterEach, beforeAll, beforeEach, expect, setSystemTime, test } from 'bun:test'
 import { UsageWebhookSchema } from '@vittas/contracts'
-import { schema } from '@vittas/postgres'
-import { createTestDatabases, createTestProject, storeUsage } from '@vittas/testing'
+import { createProject, schema } from '@vittas/postgres'
+import { createTestDatabases, createTestOrganization, createTestProject, storeUsage } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import type { z } from 'zod'
 import type { JobContext } from '../job'
@@ -147,6 +147,22 @@ test('when the receiver is down the same message is sent again later, and the re
   expect(await db.postgres.select().from(delivery)).toMatchObject([{ status: 'sent', attempts: 2 }])
 })
 
+test('a higher share waits for the message of a lower one, so the last message is the true one', async () => {
+  await setLimit()
+  await store('2026-11-02', 6)
+  status = 503
+  await round('2026-11-03T00:00:00')
+  status = 200
+  await store('2026-11-03', 3)
+  await round('2026-11-03T00:00:05')
+  await round('2026-11-03T00:00:10')
+  expect(told()).toEqual([
+    ['2026-11', 50],
+    ['2026-11', 50],
+    ['2026-11', 80],
+  ])
+})
+
 test('removing the limit also removes a message that still waits', async () => {
   await setLimit()
   await store('2026-11-02', 6)
@@ -155,4 +171,30 @@ test('removing the limit also removes a message that still waits', async () => {
   await db.postgres.delete(usageLimit).where(eq(usageLimit.organizationId, shop.organizationId))
   await deliverNotifications.run(context)
   expect(received).toEqual([])
+})
+
+test('a problem with one organization does not keep the others from hearing about their limit', async () => {
+  await setLimit()
+  await store('2026-11-02', 6)
+  const { id: organizationId } = await createTestOrganization(db.postgres, 'Second')
+  shop = (await createProject(db.postgres, { organizationId, name: 'Shop 2' })).project
+  await setLimit()
+  await store('2026-11-02', 6)
+
+  let broken = true
+  const clickhouse = {
+    ...db.clickhouse,
+    get query() {
+      if (!broken) return db.clickhouse.query
+      broken = false
+      throw new Error('Too many queries')
+    },
+  }
+  const errors: string[] = []
+  const log = { ...context.log, error: (message: string) => void errors.push(message) }
+  setSystemTime(new Date('2026-11-03T00:00Z'))
+  await watchUsageLimits.run({ ...context, clickhouse, log })
+  await deliverNotifications.run(context)
+  expect(received).toHaveLength(1)
+  expect(errors).toHaveLength(1)
 })

@@ -1,7 +1,7 @@
 import type { Deploy, LayerTimes } from '@vittas/contracts'
 import { compareSamples, type CompareWindow, type Comparison, EMPTY_SAMPLE, type Sample } from '@vittas/core'
 import type { ClickHouse } from './client'
-import { count, epochMs, instant, rawAs } from './expressions'
+import { count, epochMs, instant, longList, rawAs } from './expressions'
 
 type RouteSample = Sample & {
   routeId: string
@@ -94,7 +94,7 @@ async function samplesOf(
   routes?: Filter,
 ): Promise<Map<string, RouteSample>> {
   let entries = entriesThrough(clickhouse, projectId, deploy, side)
-  if (routes) entries = entries.where('route_id', routes.is, routes.values)
+  if (routes) entries = entries.where(longList('route_id', routes.is, routes.values))
   const rows = await entries
     .select([
       'route_id',

@@ -57,8 +57,11 @@ async function countIn(table: Table, projectId: string) {
 
 test('when the receiver is not ready the sample project waits, and the next round fills it with data and detected issues', async () => {
   const id = await createSample()
-  await expect(prepareSamples('http://localhost:1').run(context())).rejects.toThrow()
+  await prepareSamples('http://localhost:1').run(context())
   expect(await statusOf(id)).toBe('preparing')
+
+  // People can already change it while it is being filled
+  await db.postgres.update(schema.project).set({ name: 'My demo' }).where(eq(schema.project.id, id))
 
   await prepareSamples(ingest.endpoint).run(context())
   expect(await statusOf(id)).toBe('ready')

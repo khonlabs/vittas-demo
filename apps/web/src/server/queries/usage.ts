@@ -1,4 +1,4 @@
-import { type ClickHouse, rawAs, storedBytes, storedRecords, usageByDay } from '@vittas/clickhouse'
+import { type ClickHouse, longList, rawAs, storedBytes, storedRecords, usageByDay } from '@vittas/clickhouse'
 import {
   type OrganizationUsage,
   type ProjectUsage,
@@ -37,7 +37,7 @@ async function partsOf({ query }: ClickHouse, slugs: Map<string, string>, month:
   const days = daysIn(month)
   const stored = query
     .table('usage_1d')
-    .where('project_id', 'in', [...slugs.keys()])
+    .where(longList('project_id', 'in', [...slugs.keys()]))
     .where('day', 'gte', days[0]!)
     .where('day', 'lte', days.at(-1)!)
   const [dayRows, serviceRows, routeRows, [noRoute]] = await Promise.all([

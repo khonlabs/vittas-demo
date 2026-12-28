@@ -178,7 +178,7 @@ export const AlertNoticeSchema = z.object({
 })
 export type AlertNotice = z.infer<typeof AlertNoticeSchema>
 
-/** The body sent to the webhook. Receivers use the `webhook-id` header to drop duplicates. */
+/** The body sent to the webhook, with at most 50 errors. Receivers use the `webhook-id` header to drop duplicates. */
 export const AlertWebhookSchema = AlertNoticeSchema.extend({
   /** Text ready to read */
   text: z.string(),

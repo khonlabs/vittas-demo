@@ -1,5 +1,5 @@
 import type { EmailSettings } from '@vittas/contracts'
-import { DeliveryError, post } from '../post'
+import { DeliveryError, post, REASON_MAX } from '../post'
 import type { Email } from './email'
 import {
   type EmailRequest,
@@ -14,7 +14,6 @@ import {
 import { sendBySmtp } from './smtp'
 
 const SENDER = 'Vittas'
-const REASON_MAX = 300
 
 /** Services put the reason in different places of their answer */
 type Refusal = {

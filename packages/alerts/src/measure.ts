@@ -146,7 +146,9 @@ export async function measureAlert(
     const errors = await newErrorsSince(postgres, project.id, routeId, range.from + MINUTE - windowMs)
     return moments.map((ts) => {
       const end = ts + MINUTE
-      return { ts, value: errors.filter(({ at }) => at >= end - windowMs && at < end).length }
+      const inWindow = errors.filter(({ at }) => at >= end - windowMs && at < end)
+      // One that is new and came back within the same window is still one error
+      return { ts, value: new Set(inWindow.map(({ fingerprint }) => fingerprint)).size }
     })
   }
   const windows = await windowsOf(clickhouse, project, condition, range)

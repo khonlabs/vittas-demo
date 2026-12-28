@@ -1,6 +1,6 @@
 import type { Logger } from './log'
 
-/** Waits for running work before exiting. Docker sends SIGTERM, then waits 10 seconds before killing the process. */
+/** Waits for running work before exiting. Docker sends SIGTERM, then waits for `stop_grace_period` before it kills the process. */
 export function onShutdown(log: Logger, close: () => Promise<unknown>) {
   let closing = false
   const handle = async (signal: string) => {

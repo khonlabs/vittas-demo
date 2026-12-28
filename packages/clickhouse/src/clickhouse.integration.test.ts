@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { type AssembledTrace, assembleTrace, dayOf, type Span } from '@vittas/core'
 import { connectClickHouse, isInvalidData } from './client'
 import { selectErrorGroups } from './error-groups'
+import { longList } from './expressions'
 import { migrateClickHouse } from './migrate'
 import { removeTelemetry } from './remove-telemetry'
 import { toLogRows, toMetricRows, toRows } from './rows'
@@ -234,6 +235,22 @@ test('errors and versions whose text PostgreSQL refuses are gone after the updat
     .execute()
   expect(versions).toEqual([{ service_version: '1.2.0' }])
   await old.close()
+})
+
+test('a list of 3,000 IDs fits in one query, and leaving out every ID of a list works too', async () => {
+  const traces = (operator: 'in' | 'notIn', ids: string[]) =>
+    db.query
+      .table('requests')
+      .select(['trace_id'])
+      .where('project_id', 'eq', PROJECT)
+      .where('trace_id', 'in', [root.traceId, 'd'.repeat(32)])
+      .where(longList('trace_id', operator, ids))
+      .execute()
+  const ids = [...Array.from({ length: 2999 }, (_, i) => String(i).padStart(32, '0')), root.traceId]
+  expect(await traces('in', ids)).toEqual([{ trace_id: root.traceId }])
+  expect(await traces('notIn', ids)).toEqual([{ trace_id: 'd'.repeat(32) }])
+  expect(await traces('in', [])).toEqual([])
+  expect(await traces('notIn', [])).toHaveLength(2)
 })
 
 describe('usage', () => {

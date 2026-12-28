@@ -25,7 +25,7 @@ It is the basic version on purpose. It doesn't check from several places, read t
 
 `uptime_check` and `uptime_result` are in PostgreSQL, not with the telemetry in ClickHouse. An address adds one row a minute at most, and deleting a check or a project deletes its results with it. Results are kept for 7 days, which is also the period of the percentage on the page.
 
-`check-uptime` in the worker looks every 5 seconds for what is due and calls up to 50 addresses at once. `probe.ts` makes the call and names the reason of a failure.
+`check-uptime` in the worker looks every 5 seconds for what is due and calls up to 200 addresses at once, at most 50 of one organization. An address that doesn't answer keeps one place for up to 23 seconds, and every place that gets free is filled at once. `probe.ts` makes the call and names the reason of a failure.
 
 ## Alerts
 

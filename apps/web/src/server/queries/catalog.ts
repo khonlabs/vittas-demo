@@ -1,4 +1,4 @@
-import { type ClickHouse, epochMs, instant, rawAs } from '@vittas/clickhouse'
+import { type ClickHouse, epochMs, instant, longList, rawAs } from '@vittas/clickhouse'
 import type { ProjectActivity, RouteRef, Service } from '@vittas/contracts'
 
 /** Routes that nobody has called for longer than this are left out of the list. */
@@ -17,14 +17,14 @@ export async function listCatalog({ query }: ClickHouse, projectIds: string[]) {
         rawAs<string, 'latest_framework'>('argMax(framework, last_seen)', 'latest_framework'),
         rawAs<boolean, 'only_jobs'>('min(is_worker)', 'only_jobs'),
       ])
-      .where('project_id', 'in', projectIds)
+      .where(longList('project_id', 'in', projectIds))
       .groupBy(['project_id', 'service'])
       .orderBy('service')
       .execute(),
     query
       .table('request_stats_1m')
       .select(['project_id', 'route_id', 'service', 'method', 'route'])
-      .where('project_id', 'in', projectIds)
+      .where(longList('project_id', 'in', projectIds))
       .where('minute', 'gte', instant(Date.now() - ROUTE_AGE_MS))
       .groupBy(['project_id', 'route_id', 'service', 'method', 'route'])
       .orderBy('route')

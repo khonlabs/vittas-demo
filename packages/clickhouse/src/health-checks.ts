@@ -1,7 +1,6 @@
-import type { PredicateExpression, PredicateLiteral } from '@hypequery/clickhouse'
 import type { HealthCheckRoute } from '@vittas/contracts'
 import type { ClickHouse } from './client'
-import { instant, rawAs } from './expressions'
+import { instant, type Predicates, rawAs } from './expressions'
 
 /** A project to read, and the paths of its requests that must not be counted */
 export type CountedProject = { id: string; healthCheckPaths: string[] }
@@ -22,13 +21,6 @@ export function healthCheckPattern(paths: string[]) {
       .replace(/\*+/g, '.*'),
   )
   return `^(${patterns.join('|')})/?$`
-}
-
-/** The part of hypequery's builder that works with any table that has a `route` */
-type Predicates = {
-  fn: (name: string, ...args: (PredicateExpression | PredicateLiteral)[]) => PredicateExpression
-  raw: (sql: string) => PredicateExpression
-  value: (value: string) => PredicateLiteral
 }
 
 /** For `where`: only health checks */

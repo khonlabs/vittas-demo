@@ -127,7 +127,7 @@ Start at the place in the second column. The checks then point to every other pl
 | A kind of stored data | [Usage](../wiki/usage.md#add-a-kind) | Types, once it is in `UsageKindSchema` |
 | A table in PostgreSQL | `packages/postgres/src/schema` | Types, until `apps/web/src/server/transfer/tables.ts` says whether it is exported. See [Export and import](../wiki/export-and-import.md) |
 | A kind of stored data | [Usage](../wiki/usage.md#add-a-kind) and [How long data is kept](../wiki/retention.md#add-a-table) | Types, once it is in `UsageKindSchema` and `StoredTableSchema` |
-| A background job | A `Job` in `apps/worker/src/jobs`, listed in `main.ts` | Nothing. The scheduler runs it and records the result |
+| A background job | A `Job` in `apps/worker/src/jobs`, listed in `main.ts` | Nothing. The scheduler runs it and logs when it fails |
 | A tool for AI assistants | `registerTools` in `apps/web/src/server/mcp/tools.ts` | Nothing. See [AI assistants](../wiki/assistants.md#add-a-tool) |
 | A page | A route in `routes/_app`, a folder in `features`, a module in `server/modules` | Types, because the browser uses the types of the API |
 

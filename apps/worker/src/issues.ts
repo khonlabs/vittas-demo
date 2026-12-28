@@ -1,3 +1,4 @@
+import { batchesOf } from '@vittas/core'
 import { type Database, schema } from '@vittas/postgres'
 import { type Column, sql } from 'drizzle-orm'
 
@@ -17,21 +18,19 @@ export type FoundIssue = Pick<
   | 'lastSeenAt'
 >
 
-/** PostgreSQL accepts 65,535 parameters per statement */
-const BATCH = 1000
-
 const found = (column: Column) => sql`excluded.${sql.identifier(column.name)}`
 
 /** Happened after it was marked as resolved. A late trace of an older event does not reopen it. */
 const recurred = sql`(${issue.status} = 'resolved' and ${found(issue.lastSeenAt)} > ${issue.resolvedAt})`
 
 /**
- * At first the evidence still follows the incoming data, then it is frozen.
+ * At first the evidence still follows the incoming data, then it is frozen until the issue comes back.
  * AI explanations cite this evidence, and users must be able to read it after telemetry expires.
  */
-const settling = sql`(${recurred} or now() < coalesce(${issue.reopenedAt}, ${issue.createdAt}) + interval '2 hours')`
+export const isSettled = sql<boolean>`now() >= coalesce(${issue.reopenedAt}, ${issue.createdAt}) + interval '2 hours'`
 
-const whileSettling = (column: Column) => sql`case when ${settling} then ${found(column)} else ${column} end`
+const untilSettled = (column: Column) =>
+  sql`case when ${isSettled} and not ${recurred} then ${column} else ${found(column)} end`
 const clearedWhenRecurred = (column: Column) => sql`case when ${recurred} then null else ${column} end`
 
 /**
@@ -39,17 +38,17 @@ const clearedWhenRecurred = (column: Column) => sql`case when ${recurred} then n
  * Issues the user ignored stay ignored. Resolved ones reopen when they happen again.
  */
 export async function saveIssues(postgres: Database, issues: FoundIssue[]) {
-  for (let start = 0; start < issues.length; start += BATCH)
+  for (const batch of batchesOf(issues))
     await postgres
       .insert(issue)
-      .values(issues.slice(start, start + BATCH))
+      .values(batch)
       .onConflictDoUpdate({
         target: [issue.projectId, issue.fingerprint],
         // Every expression sees the values from before the update, so the order of the lines does not matter
         set: {
-          title: whileSettling(issue.title),
-          routeId: whileSettling(issue.routeId),
-          evidence: whileSettling(issue.evidence),
+          title: untilSettled(issue.title),
+          routeId: untilSettled(issue.routeId),
+          evidence: untilSettled(issue.evidence),
           firstSeenAt: sql`least(${issue.firstSeenAt}, ${found(issue.firstSeenAt)})`,
           lastSeenAt: sql`greatest(${issue.lastSeenAt}, ${found(issue.lastSeenAt)})`,
           status: sql`case when ${recurred} then 'open' else ${issue.status} end`,
@@ -58,7 +57,7 @@ export async function saveIssues(postgres: Database, issues: FoundIssue[]) {
           resolvedBy: clearedWhenRecurred(issue.resolvedBy),
           // Follows the evidence too. More requests can show that the deploy was fine at first,
           // and the deploy that brought it back is not the one that caused it the first time.
-          suspectDeploymentId: whileSettling(issue.suspectDeploymentId),
+          suspectDeploymentId: untilSettled(issue.suspectDeploymentId),
         },
       })
 }

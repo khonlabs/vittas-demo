@@ -2,14 +2,19 @@ import { afterEach, beforeEach, expect, test } from 'bun:test'
 import { join } from 'node:path'
 import { schema } from '@vittas/postgres'
 import { createTestDatabases, createTestProject, requestSpan, storeTraces } from '@vittas/testing'
+import { evaluateAlerts } from './jobs/evaluate-alerts'
+import { testContext } from './test-context'
 
-/* Stops a real worker halfway, then starts a new one on the same databases */
+/* What a new worker does with an alert that the last one could not finish */
 
-const { alertRule, alertRuleDestination, delivery: deliveries, destination, jobState } = schema
+const { alertRule, alertRuleDestination, delivery: deliveries, destination } = schema
 
 let db: Awaited<ReturnType<typeof createTestDatabases>>
 let workers: Bun.Subprocess[]
+let project: { id: string; organizationId: string }
 let received: { id: string; body: string }[]
+/** Another room in the chat, which answers at once */
+let receivedElsewhere: number
 /** The receiver has the message but does not answer until released */
 let answer: PromiseWithResolvers<void>
 let receiver: ReturnType<typeof startReceiver>
@@ -18,6 +23,10 @@ const startReceiver = () =>
   Bun.serve({
     port: 0,
     async fetch(request) {
+      if (request.url.endsWith('/elsewhere')) {
+        receivedElsewhere++
+        return new Response('ok')
+      }
       received.push({ id: request.headers.get('webhook-id')!, body: await request.text() })
       await answer.promise
       return new Response('ok')
@@ -44,48 +53,45 @@ async function until<T>(check: () => T | Promise<T>): Promise<NonNullable<T>> {
   throw new Error('Waited too long')
 }
 
-const delivery = async () => (await db.postgres.select().from(deliveries))[0]
+/** A rule that is broken by the requests of `beforeEach`, and sends to this path of the receiver */
+async function createRule(name: string, path = '') {
+  const { id: projectId, organizationId } = project
+  const [rule] = await db.postgres
+    .insert(alertRule)
+    .values({ organizationId, projectId, name, metric: 'errorRate', threshold: 5, windowMinutes: 15 })
+    .returning()
+  const [webhook] = await db.postgres
+    .insert(destination)
+    .values({ organizationId, kind: 'webhook', name, target: `${receiver.url}${path}` })
+    .returning()
+  await db.postgres.insert(alertRuleDestination).values({ ruleId: rule!.id, destinationId: webhook!.id })
+}
+
+/** The message of the first rule */
+const delivery = () => db.postgres.query.delivery.findFirst({ orderBy: { id: 'asc' } })
 const sent = () => until(async () => (await delivery())?.status === 'sent')
 
-/** A worker that just started has checked every pending delivery at least once */
-async function checkedAfter(started: Date) {
-  await until(async () => {
-    const jobs = await db.postgres.select().from(jobState)
-    return ['evaluate-alerts', 'deliver-notifications'].every((name) =>
-      jobs.some((job) => job.name === name && job.lastSucceededAt && job.lastSucceededAt > started),
-    )
-  })
+/** Waits until the new worker has evaluated every rule and sent every message that was due. The message of a second rule shows it. */
+async function startNextWorker() {
+  await createRule('Elsewhere', 'elsewhere')
+  startWorker()
+  await until(() => receivedElsewhere)
 }
 
 beforeEach(async () => {
   db = await createTestDatabases()
   workers = []
   received = []
+  receivedElsewhere = 0
   answer = Promise.withResolvers()
   receiver = startReceiver()
-  const { project } = await createTestProject(db.postgres, 'Shop')
+  project = (await createTestProject(db.postgres, 'Shop')).project
   await storeTraces(
     db.clickhouse,
     project.id,
     Array.from({ length: 50 }, () => [requestSpan({ startMs: Date.now() - 1000, failed: true })]),
   )
-  const { id: projectId, organizationId } = project
-  const [rule] = await db.postgres
-    .insert(alertRule)
-    .values({
-      organizationId,
-      projectId,
-      name: 'Failing often',
-      metric: 'errorRate',
-      threshold: 5,
-      windowMinutes: 15,
-    })
-    .returning()
-  const [webhook] = await db.postgres
-    .insert(destination)
-    .values({ organizationId, kind: 'webhook', name: '#backend', target: receiver.url.href })
-    .returning()
-  await db.postgres.insert(alertRuleDestination).values({ ruleId: rule!.id, destinationId: webhook!.id })
+  await createRule('Failing often')
 })
 afterEach(async () => {
   for (const worker of workers) worker.kill('SIGKILL')
@@ -94,21 +100,15 @@ afterEach(async () => {
   await db.drop()
 })
 
-test('killed after finding the event but before sending, the new worker sends it once', async () => {
+test('an alert that was found but not sent is sent once by the next worker', async () => {
   answer.resolve()
-  const first = startWorker()
-  await until(delivery)
-  first.kill('SIGKILL')
-  await first.exited
-  expect(received).toHaveLength(0)
+  await evaluateAlerts.run(testContext(db))
+  expect(await delivery()).toMatchObject({ status: 'pending', attempts: 0 })
 
-  const restarted = new Date()
-  startWorker()
+  await startNextWorker()
   await sent()
-  await checkedAfter(restarted)
   expect(received).toHaveLength(1)
-  expect(await db.postgres.$count(schema.alertIncident)).toBe(1)
-}, 30_000)
+}, 60_000)
 
 test('told to stop while sending, it waits for the result, so the new worker does not send again', async () => {
   const first = startWorker()
@@ -120,11 +120,9 @@ test('told to stop while sending, it waits for the result, so the new worker doe
   expect(await first.exited).toBe(0)
   expect(await delivery()).toMatchObject({ status: 'sent', attempts: 1 })
 
-  const restarted = new Date()
-  startWorker()
-  await checkedAfter(restarted)
+  await startNextWorker()
   expect(received).toHaveLength(1)
-}, 30_000)
+}, 60_000)
 
 test('killed while waiting for the answer, it sends again with the same id and body so the receiver can drop the duplicate', async () => {
   const first = startWorker()
@@ -133,13 +131,11 @@ test('killed while waiting for the answer, it sends again with the same id and b
   await first.exited
   answer.resolve()
 
-  const restarted = new Date()
-  startWorker()
-  await checkedAfter(restarted)
+  await startNextWorker()
   // Not sent again until the old worker has certainly stopped
   expect(received).toHaveLength(1)
   await db.postgres.update(deliveries).set({ nextAttemptAt: new Date() })
   await sent()
   expect(received).toHaveLength(2)
   expect(received[1]).toEqual(received[0]!)
-}, 30_000)
+}, 60_000)

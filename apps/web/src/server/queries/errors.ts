@@ -1,4 +1,4 @@
-import { type ClickHouse, epochMs, rawAs, selectErrorGroups } from '@vittas/clickhouse'
+import { type ClickHouse, epochMs, longList, rawAs, selectErrorGroups } from '@vittas/clickhouse'
 import type { ErrorDetail, ErrorGroup, IssueStatus } from '@vittas/contracts'
 import { groupingOf, routeLabel, type TimeBuckets, windowOf } from '@vittas/core'
 import { type Database, listDeployments, schema } from '@vittas/postgres'
@@ -183,7 +183,7 @@ export async function openErrorCounts({ clickhouse, postgres }: Stores, projectI
     clickhouse.query
       .table('exceptions')
       .select(['project_id', 'fingerprint'])
-      .where('project_id', 'in', projectIds)
+      .where(longList('project_id', 'in', projectIds))
       .groupBy(['project_id', 'fingerprint'])
       .execute(),
     postgres

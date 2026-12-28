@@ -118,6 +118,23 @@ const traffic = (from: number, to: number, durationMs: number, failed = false, p
     ]),
   )
 
+/** Requests that failed in these functions, one each, and the issues that come from them */
+async function newErrors(minute: number, ...functions: string[]) {
+  await storeTraces(
+    db.clickhouse,
+    project.id,
+    functions.map((fn) => [
+      requestSpan({
+        startMs: START + minute * MINUTE,
+        failed: true,
+        exceptions: [exceptionIn(fn, `${fn} failed`)],
+      }),
+    ]),
+  )
+  at(minute)
+  await groupErrors.run(context)
+}
+
 const incidents = () => db.postgres.select().from(alertIncident).orderBy(alertIncident.startedAt)
 const deliveries = () => db.postgres.select().from(schema.delivery).orderBy(schema.delivery.createdAt)
 
@@ -260,16 +277,8 @@ test('when requests stop for so long that the result is unknown, the incident cl
 })
 
 test('a new error alert names the error, and the closing message lists only errors added after the first one', async () => {
-  const fail = async (fn: string, minute: number) => {
-    const startMs = START + minute * MINUTE
-    await storeTraces(db.clickhouse, project.id, [
-      [requestSpan({ startMs, failed: true, exceptions: [exceptionIn(fn, `${fn} failed`)] })],
-    ])
-    at(minute)
-    await groupErrors.run(context)
-  }
   await createRule({ name: 'New ones', metric: 'newError', threshold: 1 })
-  await fail('checkout', 1)
+  await newErrors(1, 'checkout')
   await evaluateAt(1)
   await deliverAt(1)
   expect(received[0]!.body.errors).toMatchObject([
@@ -283,18 +292,39 @@ test('a new error alert names the error, and the closing message lists only erro
     },
   ])
 
-  await fail('refund', 8)
-  await fail('checkout', 9)
+  await newErrors(8, 'refund')
+  await newErrors(9, 'checkout')
   for (const minute of [9, 23, 28]) await evaluateAt(minute)
   await deliverAt(28)
   expect(titles()).toEqual(['New ones: 1 new error', 'New ones: 1 more new error'])
   expect(received[1]!.body.errors).toMatchObject([{ title: 'TypeError: refund failed' }])
 
-  await fail('cancel', 60)
+  await newErrors(60, 'cancel')
   for (const minute of [60, 75, 80]) await evaluateAt(minute)
   await deliverAt(80)
   expect(received).toHaveLength(3)
   expect((await incidents()).at(-1)!.endedAt).not.toBeNull()
+})
+
+test('more than 1,000 new errors at once are one message that names the most frequent ones', async () => {
+  await createRule({ metric: 'newError', threshold: 1 })
+  // A fingerprint has no digits
+  const nameOf = (n: number) => String.fromCharCode(...Array.from(String(n), (digit) => 97 + Number(digit)))
+  await newErrors(1, ...Array.from({ length: 1100 }, (_, n) => nameOf(n)))
+  await evaluateAt(1)
+  await deliverAt(1)
+  expect(titles()).toEqual(['Slow checkout: 1,100 new errors'])
+  expect(received[0]!.body.errors).toHaveLength(50)
+})
+
+test('an error that is new and comes back within the same window counts once', async () => {
+  await createRule({ metric: 'newError', threshold: 3, windowMinutes: 60 })
+  await newErrors(1, 'checkout', 'refund')
+  const resolvedAt = new Date(START + 5 * MINUTE)
+  await db.postgres.update(schema.issue).set({ status: 'resolved', resolvedAt })
+  await newErrors(10, 'checkout')
+  await evaluateAt(10)
+  expect(await incidents()).toEqual([])
 })
 
 test('when the receiver is down it retries with the same id and body, and sends in the order of events', async () => {
@@ -326,6 +356,25 @@ test('when the receiver is down it retries with the same id and body, and sends 
   ])
 })
 
+test('the last message says how things are now, also when the receiver was down while they changed', async () => {
+  await createRule()
+  await traffic(0, 3, 900)
+  await traffic(3, 35, 50)
+  await traffic(35, 40, 900)
+  await evaluateAt(2)
+  await deliverAt(2)
+
+  await evaluateAt(25)
+  reply = () => new Response('down', { status: 503 })
+  for (let minute = 25; minute < 35; minute++) await deliverAt(minute)
+
+  received = []
+  reply = () => new Response('ok')
+  await evaluateAt(36)
+  for (let minute = 36; minute < 42; minute++) await deliverAt(minute)
+  expect(received.map(({ body }) => body.event)).toEqual(['recovered', 'firing'])
+})
+
 test('it gives up only after the receiver has refused for hours, and keeps the reason', async () => {
   await createRule()
   await traffic(0, 3, 900)
@@ -338,7 +387,7 @@ test('it gives up only after the receiver has refused for hours, and keeps the r
     if (received.length > before) triedAt.push(minute)
   }
   expect(await deliveries()).toMatchObject([
-    { status: 'failed', attempts: 12, lastError: 'The destination answered HTTP 404' },
+    { status: 'failed', attempts: 30, lastError: 'The destination answered HTTP 404' },
   ])
   expect(triedAt.at(-1)! - triedAt[0]!).toBeGreaterThan(120)
 })
@@ -366,8 +415,7 @@ test('a rule that was changed while it was firing alerts again when the new cond
   await db.postgres.update(alertIncident).set({ endedAt: now }).where(eq(alertIncident.ruleId, id))
   await evaluateAt(5)
   await deliverAt(5)
-  // Two incidents have nothing to wait for, so their messages leave together and either can arrive first
-  expect(titles().toSorted()).toEqual([
+  expect(titles()).toEqual([
     'Slow checkout: Response time above 300 ms',
     'Slow checkout: Response time above 600 ms',
   ])
@@ -402,11 +450,13 @@ test('a rule for all projects watches each one on its own, also one created late
   await traffic(3, 6, 900, false, later.id)
   await traffic(3, 30, 50, false, blog.id)
   for (const minute of [5, 24]) await evaluateAt(minute)
-  for (const minute of [24, 24]) await deliverAt(minute)
-  const told = received.map(({ body }) => `${body.project.name} ${body.event}`)
-  // The first two leave together, so either can arrive first
-  expect(told.slice(0, 2).toSorted()).toEqual(['Blog firing', 'Later firing'])
-  expect(told.slice(2)).toEqual(['Blog recovered'])
+  await deliverAt(24)
+  // Projects don't wait for each other, so only the order within each one is certain
+  const toldAbout = (name: string) =>
+    received.filter(({ body }) => body.project.name === name).map(({ body }) => body.event)
+  expect(received).toHaveLength(3)
+  expect(toldAbout('Blog')).toEqual(['firing', 'recovered'])
+  expect(toldAbout('Later')).toEqual(['firing'])
   const saved = await incidents()
   expect(saved.map(({ projectId, endedAt }) => [projectId, endedAt !== null])).toEqual([
     [blog.id, true],

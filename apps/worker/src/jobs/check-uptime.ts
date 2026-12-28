@@ -4,22 +4,25 @@ import { outbound } from '@vittas/runtime'
 import { and, eq, lt } from 'drizzle-orm'
 import type { Job } from '../job'
 import { probe } from '../probe'
+import { workThrough } from '../work-through'
 
 const { uptimeCheck, uptimeResult } = schema
 
 const MINUTE = 60_000
 const KEEP_MS = UPTIME_DAYS * 24 * 60 * MINUTE
+const EVERY_MS = 5_000
 /** Waiting for an answer costs little, but every check opens a connection of its own */
-const AT_ONCE = 50
+const AT_ONCE = 200
+/** When everything of one organization is down, its checks take long and leave these places for the others */
+const AT_ONCE_PER_ORGANIZATION = 50
 
-const dueAt = (postgres: Database, now: Date) =>
+const dueChecks = (postgres: Database) =>
   postgres.query.uptimeCheck.findMany({
-    where: { nextCheckAt: { lte: now } },
+    where: { nextCheckAt: { lte: new Date() } },
     with: { project: { columns: { organizationId: true } } },
     orderBy: { nextCheckAt: 'asc' },
-    limit: AT_ONCE,
   })
-type Check = Awaited<ReturnType<typeof dueAt>>[number]
+type Check = Awaited<ReturnType<typeof dueChecks>>[number]
 
 async function checkOne(postgres: Database, check: Check, signal: AbortSignal) {
   const isTrusted = await ownedByOperator(postgres, check.project.organizationId)
@@ -51,9 +54,15 @@ async function checkOne(postgres: Database, check: Check, signal: AbortSignal) {
 /** Calls every address that is due and saves how it went. When the worker stops halfway, the next run checks again. */
 export const checkUptime: Job = {
   name: 'check-uptime',
-  everyMs: 5_000,
-  async run({ postgres, signal }) {
-    const due = await dueAt(postgres, new Date())
-    await Promise.all(due.map((check) => checkOne(postgres, check, signal)))
-  },
+  everyMs: EVERY_MS,
+  run: ({ postgres, signal }) =>
+    workThrough({
+      due: () => dueChecks(postgres),
+      work: (check) => checkOne(postgres, check, signal),
+      atOnce: AT_ONCE,
+      groupOf: ({ project }) => project.organizationId,
+      atOncePerGroup: AT_ONCE_PER_ORGANIZATION,
+      everyMs: EVERY_MS,
+      signal,
+    }),
 }

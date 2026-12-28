@@ -1,77 +1,83 @@
-import {
-  DeliveryError,
-  type Notice,
-  type Recipient,
-  SEND_TIMEOUT_MS,
-  type Sender,
-  sendNotice,
-} from '@vittas/alerts'
-import { EmailSetting } from '@vittas/contracts'
+import { DeliveryError, type Notice, type Recipient, SEND_TIMEOUT_MS, sendNotice } from '@vittas/alerts'
+import { cleanText, EmailSetting } from '@vittas/contracts'
 import { type Database, ownedByOperator, schema } from '@vittas/postgres'
 import { outbound } from '@vittas/runtime'
-import { and, asc, eq, exists, inArray, lte, not, sql } from 'drizzle-orm'
+import { and, asc, type Column, eq, exists, lt, lte, not, sql } from 'drizzle-orm'
 import { alias } from 'drizzle-orm/pg-core'
 import type { Job, JobContext } from '../job'
+import { workThrough } from '../work-through'
 
-const { alertNotice, delivery } = schema
+const { alertIncident, alertNotice, delivery } = schema
 
-/** Sends this many messages at a time, so a round ends within SEND_TIMEOUT_MS and the worker can stop in time */
-const BATCH = 10
+const EVERY_MS = 5_000
+/** Sending is mostly waiting. When the worker stops, every message that is being sent ends within SEND_TIMEOUT_MS. */
+const AT_ONCE = 50
+/** A place that doesn't answer keeps these busy, and leaves the rest for messages to other places */
+const AT_ONCE_PER_DESTINATION = 5
 /** Adds up to over 2 hours. Later than that, the message is old news. */
-const MAX_ATTEMPTS = 12
+const MAX_ATTEMPTS = 30
 const FIRST_RETRY_MS = 10_000
-const LONGEST_RETRY_MS = 30 * 60_000
+/** Newer messages of the rule wait for this one, so they must not wait long once the place is back */
+const LONGEST_RETRY_MS = 5 * 60_000
 /** No result after this long means the worker that was sending stopped halfway */
 const LEASE_MS = 2 * SEND_TIMEOUT_MS
 
 const retryAfter = (attempts: number) => Math.min(FIRST_RETRY_MS * 2 ** (attempts - 1), LONGEST_RETRY_MS)
 
-/** A message that things are back to normal waits until the first message of the incident is done at the same place. */
-function waitsForFirst(postgres: Database) {
-  const first = alias(delivery, 'first')
-  const firstNotice = alias(alertNotice, 'first_notice')
+const isSame = (a: Column, b: Column) => sql`${a} is not distinct from ${b}`
+
+/**
+ * What one rule says about one project or address arrives in the order it happened, and so does what is said about a
+ * monthly limit. So the last message that somebody has is always true, also after the place was down for a while.
+ */
+function waitsForEarlier(postgres: Database) {
+  const earlier = alias(delivery, 'earlier')
+  const earlierNotice = alias(alertNotice, 'earlier_notice')
+  const earlierIncident = alias(alertIncident, 'earlier_incident')
   return exists(
     postgres
-      .select({ id: first.id })
-      .from(first)
-      .innerJoin(firstNotice, eq(firstNotice.id, first.alertNoticeId))
+      .select({ id: earlier.id })
+      .from(earlier)
+      .leftJoin(earlierNotice, eq(earlierNotice.id, earlier.alertNoticeId))
+      .leftJoin(earlierIncident, eq(earlierIncident.id, earlierNotice.incidentId))
       .where(
         and(
-          eq(alertNotice.event, 'recovered'),
-          eq(firstNotice.event, 'firing'),
-          eq(firstNotice.incidentId, alertNotice.incidentId),
-          eq(first.status, 'pending'),
-          eq(first.destinationId, delivery.destinationId),
-          sql`${first.userId} is not distinct from ${delivery.userId}`,
+          eq(earlier.status, 'pending'),
+          // The ID starts with the time it was made
+          lt(earlier.id, delivery.id),
+          eq(earlier.destinationId, delivery.destinationId),
+          isSame(earlier.userId, delivery.userId),
+          // A message about the monthly limit has none of these
+          isSame(earlierIncident.ruleId, alertIncident.ruleId),
+          isSame(earlierIncident.projectId, alertIncident.projectId),
+          isSame(earlierIncident.checkId, alertIncident.checkId),
         ),
       ),
   )
 }
 
-/** Takes the messages that are due for this worker until the lease ends. */
-async function claim(postgres: Database, now: number) {
-  const due = postgres
-    .select({ id: delivery.id })
+const isDue = () => and(eq(delivery.status, 'pending'), lte(delivery.nextAttemptAt, new Date()))
+
+/** First attempts come before retries, because a place that failed is likely to fail again */
+const dueMessages = (postgres: Database) =>
+  postgres
+    .select({ id: delivery.id, destinationId: delivery.destinationId })
     .from(delivery)
     .leftJoin(alertNotice, eq(alertNotice.id, delivery.alertNoticeId))
-    .where(
-      and(
-        eq(delivery.status, 'pending'),
-        lte(delivery.nextAttemptAt, new Date(now)),
-        not(waitsForFirst(postgres)),
-      ),
-    )
-    .orderBy(asc(delivery.createdAt))
-    .limit(BATCH)
-    .for('update', { of: delivery, skipLocked: true })
+    .leftJoin(alertIncident, eq(alertIncident.id, alertNotice.incidentId))
+    .where(and(isDue(), not(waitsForEarlier(postgres))))
+    .orderBy(asc(delivery.attempts), asc(delivery.id))
+
+/** Takes a message for this worker until the lease ends. Nothing when another worker was faster. */
+async function claim(postgres: Database, id: string) {
   const taken = await postgres
     .update(delivery)
-    .set({ attempts: sql`${delivery.attempts} + 1`, nextAttemptAt: new Date(now + LEASE_MS) })
-    .where(inArray(delivery.id, due))
+    .set({ attempts: sql`${delivery.attempts} + 1`, nextAttemptAt: new Date(Date.now() + LEASE_MS) })
+    .where(and(eq(delivery.id, id), isDue()))
     .returning({ id: delivery.id })
-  if (taken.length === 0) return []
-  return postgres.query.delivery.findMany({
-    where: { id: { in: taken.map((row) => row.id) } },
+  if (taken.length === 0) return undefined
+  return postgres.query.delivery.findFirst({
+    where: { id },
     with: {
       alertNotice: { columns: { notice: true } },
       usageNotice: { columns: { notice: true } },
@@ -88,7 +94,7 @@ async function claim(postgres: Database, now: number) {
   })
 }
 
-type Claimed = Awaited<ReturnType<typeof claim>>[number]
+type Claimed = NonNullable<Awaited<ReturnType<typeof claim>>>
 
 /** Null when it went to everyone, and this person left or turned the emails off since then. */
 function recipientOf({
@@ -107,23 +113,31 @@ function recipientOf({
   }
 }
 
-async function deliver({ postgres, log }: JobContext, sender: Omit<Sender, 'fetch'>, claimed: Claimed) {
-  const { id, attempts } = claimed
+async function send({ postgres, settings, publicUrl }: JobContext, recipient: Recipient, claimed: Claimed) {
+  const notice: Notice = (claimed.alertNotice ?? claimed.usageNotice)!.notice
+  const isTrusted = await ownedByOperator(postgres, claimed.destination.organization.id)
+  const email = recipient.channel === 'email' ? await settings.read(EmailSetting) : null
+  await sendNotice(recipient, claimed.id, notice, { email, publicUrl, fetch: outbound(isTrusted) })
+}
+
+async function deliver(context: JobContext, id: string) {
+  const { postgres, log } = context
+  const claimed = await claim(postgres, id)
+  if (!claimed) return
   const isThis = eq(delivery.id, id)
   const recipient = recipientOf(claimed)
   if (!recipient) {
     await postgres.delete(delivery).where(isThis)
     return
   }
-  const notice: Notice = (claimed.alertNotice ?? claimed.usageNotice)!.notice
-  const isTrusted = await ownedByOperator(postgres, claimed.destination.organization.id)
+  const { attempts } = claimed
   try {
-    await sendNotice(recipient, id, notice, { ...sender, fetch: outbound(isTrusted) })
+    await send(context, recipient, claimed)
   } catch (error) {
     log.warn('Message delivery failed', { deliveryId: id, attempts, error })
     const lastError =
       error instanceof DeliveryError
-        ? error.message
+        ? cleanText(error.message)
         : "The system couldn't send the message. Check the worker log."
     await postgres
       .update(delivery)
@@ -141,12 +155,15 @@ async function deliver({ postgres, log }: JobContext, sender: Omit<Sender, 'fetc
 /** Sends messages that are due. Failed ones are retried with longer and longer pauses. */
 export const deliverNotifications: Job = {
   name: 'deliver-notifications',
-  everyMs: 5_000,
-  async run(context) {
-    const { postgres, settings, publicUrl } = context
-    const claimed = await claim(postgres, Date.now())
-    if (claimed.length === 0) return
-    const email = await settings.read(EmailSetting)
-    await Promise.all(claimed.map((message) => deliver(context, { email, publicUrl }, message)))
-  },
+  everyMs: EVERY_MS,
+  run: (context) =>
+    workThrough({
+      due: () => dueMessages(context.postgres),
+      work: ({ id }) => deliver(context, id),
+      atOnce: AT_ONCE,
+      groupOf: ({ destinationId }) => destinationId,
+      atOncePerGroup: AT_ONCE_PER_DESTINATION,
+      everyMs: EVERY_MS,
+      signal: context.signal,
+    }),
 }

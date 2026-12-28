@@ -43,11 +43,3 @@ export const telemetryImport = snakeCase.table('telemetry_import', {
   until: time().notNull(),
   importedAt: time().notNull().defaultNow(),
 })
-
-/** The latest result of each background job, to see which one stopped or failed */
-export const jobState = snakeCase.table('job_state', {
-  name: text().primaryKey(),
-  lastStartedAt: time(),
-  lastSucceededAt: time(),
-  lastError: text(),
-})

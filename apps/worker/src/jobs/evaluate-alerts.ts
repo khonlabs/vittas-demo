@@ -13,6 +13,7 @@ import { type AlertPoint, incidentsOf, routeLabel, uptimeReason } from '@vittas/
 import { type Database, schema } from '@vittas/postgres'
 import { and, desc, eq } from 'drizzle-orm'
 import { queueDeliveries } from '../deliveries'
+import { each } from '../each'
 import type { Job, JobContext } from '../job'
 
 const { alertIncident, alertNotice, alertRule, project: projects } = schema
@@ -20,6 +21,7 @@ const { alertIncident, alertNotice, alertRule, project: projects } = schema
 const MINUTE = 60_000
 /** When the worker was stopped for no longer than this, it still reports what happened meanwhile */
 const CATCH_UP_MS = 3 * 60 * MINUTE
+const AT_ONCE = 4
 
 type Stores = Pick<JobContext, 'postgres' | 'clickhouse'>
 
@@ -119,8 +121,10 @@ async function errorsOf(stores: Stores, { rule: { metric, routeId }, project }: 
   switch (metric) {
     case 'newError': {
       const found = await newErrorsSince(stores.postgres, project.id, routeId, period.from)
-      const fingerprints = found.flatMap(({ fingerprint, at }) => (at < period.to ? fingerprint : []))
-      return errorsDuring(stores, project.id, { ...period, routeId, fingerprints })
+      const fingerprints = new Set(
+        found.flatMap(({ fingerprint, at }) => (at < period.to ? fingerprint : [])),
+      )
+      return errorsDuring(stores, project.id, { ...period, routeId, fingerprints: [...fingerprints] })
     }
     case 'errorRate':
       return errorsDuring(stores, project.id, { ...period, routeId })
@@ -263,21 +267,12 @@ export async function evaluateWatch(stores: Stores, watch: Watch, now: number) {
 export const evaluateAlerts: Job = {
   name: 'evaluate-alerts',
   everyMs: 30_000,
-  async run({ postgres, clickhouse, log }) {
-    const failures: unknown[] = []
-    for (const watch of await activeWatches(postgres)) {
-      try {
-        await evaluateWatch({ postgres, clickhouse }, watch, Date.now())
-      } catch (error) {
-        // A problem with one rule or project should not stop the others from being evaluated
-        log.error('Alert rule evaluation failed', {
-          ruleId: watch.rule.id,
-          projectId: watch.project.id,
-          error,
-        })
-        failures.push(error)
-      }
-    }
-    if (failures.length > 0) throw new AggregateError(failures, `Could not evaluate ${failures.length} rules`)
+  async run(context) {
+    await each(context, await activeWatches(context.postgres), {
+      work: (watch) => evaluateWatch(context, watch, Date.now()),
+      atOnce: AT_ONCE,
+      failure: 'Alert rule evaluation failed',
+      about: ({ rule, project }) => ({ ruleId: rule.id, projectId: project.id }),
+    })
   },
 }

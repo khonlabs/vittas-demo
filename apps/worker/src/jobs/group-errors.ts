@@ -1,73 +1,101 @@
-import { count, instant, rawAs, selectErrorGroups } from '@vittas/clickhouse'
+import { count, instant, longList, rawAs, selectErrorGroups } from '@vittas/clickhouse'
 import type { Deploy, Evidence, StackFrame } from '@vittas/contracts'
-import { errorTitle, framesInApp } from '@vittas/core'
+import { batchesOf, errorTitle, framesInApp, MIN_FAILURES } from '@vittas/core'
 import { listDeployments, schema } from '@vittas/postgres'
-import { eq, min } from 'drizzle-orm'
-import { type FoundIssue, saveIssues } from '../issues'
+import { and, eq, min } from 'drizzle-orm'
+import { each } from '../each'
+import { type FoundIssue, isSettled, saveIssues } from '../issues'
 import type { Job, JobContext } from '../job'
-import { cameLater, requestsOn, type Shares, suspectDeployOf } from '../suspect-deploy'
-import { detectDeployments } from './detect-deployments'
+import { projectsToWatch } from '../projects'
+import { cameLater, candidateOf, requestsOn, type Shares } from '../suspect-deploy'
+import { saveNewVersions } from './detect-deployments'
 
-const { deployment, issue, project } = schema
+const { deployment, issue } = schema
 
 const DAY = 24 * 60 * 60_000
-/** A longer list makes the statement too long for ClickHouse */
-const BATCH = 1000
 
 type ErrorGroup = Awaited<ReturnType<ReturnType<typeof selectErrorGroups>['execute']>>[number]
 type SavedIssue = Awaited<ReturnType<typeof savedIssues>>[number]
+/** A group with something that its issue doesn't show yet */
+type News = { group: ErrorGroup; saved: SavedIssue | undefined }
 
 const keyOf = (...parts: string[]) => parts.join('\n')
 
-const savedIssues = (postgres: JobContext['postgres']) =>
+const savedIssues = (postgres: JobContext['postgres'], projectId?: string) =>
   postgres
     .select({
       projectId: issue.projectId,
       fingerprint: issue.fingerprint,
-      status: issue.status,
       firstSeenAt: issue.firstSeenAt,
       lastSeenAt: issue.lastSeenAt,
       resolvedAt: issue.resolvedAt,
       reopenedAt: issue.reopenedAt,
       suspectDeploymentId: issue.suspectDeploymentId,
+      isSettled,
     })
     .from(issue)
-    .where(eq(issue.kind, 'error'))
+    .where(and(eq(issue.kind, 'error'), projectId ? eq(issue.projectId, projectId) : undefined))
 
-/** Count in the last 24 hours for every group */
-async function recentCounts({ query }: JobContext['clickhouse']) {
-  const rows = await query
-    .table('exceptions')
-    .select(['project_id', 'fingerprint', count('total')])
-    .where('time', 'gte', instant(Date.now() - DAY))
-    .groupBy(['project_id', 'fingerprint'])
-    .execute()
-  return new Map(rows.map((row) => [keyOf(row.project_id, row.fingerprint), row.total]))
+/** Leave out the project for the news of all of them */
+async function findNews({ postgres, clickhouse }: JobContext, projectId?: string): Promise<News[]> {
+  const everyGroup = selectErrorGroups(clickhouse.query)
+  const [groups, saved] = await Promise.all([
+    (projectId ? everyGroup.where('project_id', 'eq', projectId) : everyGroup).execute(),
+    savedIssues(postgres, projectId),
+  ])
+  const savedOf = new Map(saved.map((row) => [keyOf(row.projectId, row.fingerprint), row]))
+  return groups
+    .map((group) => ({ group, saved: savedOf.get(keyOf(group.project_id, group.fingerprint)) }))
+    .filter(
+      ({ group, saved }) =>
+        !saved ||
+        group.last_seen > saved.lastSeenAt.getTime() ||
+        group.first_seen < saved.firstSeenAt.getTime(),
+    )
 }
 
-/** Stack trace of the latest occurrence in each group */
-async function latestStacks({ query }: JobContext['clickhouse'], groups: ErrorGroup[]) {
+/** When the issue was resolved, if the error happened again after that */
+const resolvedBefore = ({ group, saved }: News) => {
+  const resolvedAt = saved?.resolvedAt?.getTime()
+  return resolvedAt !== undefined && group.last_seen > resolvedAt ? resolvedAt : null
+}
+
+/** How often each error happened in the last 24 hours, and the stack trace of its latest occurrence */
+async function occurrencesOf({ query }: JobContext['clickhouse'], projectId: string, groups: ErrorGroup[]) {
+  const totals = new Map<string, number>()
   const stacks = new Map<string, StackFrame[]>()
-  for (let start = 0; start < groups.length; start += BATCH) {
-    const batch = groups.slice(start, start + BATCH)
-    const rows = await query
+  for (const batch of batchesOf(groups)) {
+    const occurrences = query
       .table('exceptions')
-      .select(['project_id', 'fingerprint', rawAs<StackFrame[], 'latest'>('argMax(stack, time)', 'latest')])
+      .where('project_id', 'eq', projectId)
       .where(
-        'fingerprint',
-        'in',
-        batch.map((group) => group.fingerprint),
+        longList(
+          'fingerprint',
+          'in',
+          batch.map((group) => group.fingerprint),
+        ),
       )
-      .where(
-        'trace_id',
-        'in',
-        batch.map((group) => group.latest_occurrence.trace_id),
-      )
-      .groupBy(['project_id', 'fingerprint'])
-      .execute()
-    for (const row of rows) stacks.set(keyOf(row.project_id, row.fingerprint), row.latest)
+      .groupBy('fingerprint')
+    const [counted, latest] = await Promise.all([
+      occurrences
+        .where('time', 'gte', instant(Date.now() - DAY))
+        .select(['fingerprint', count('total')])
+        .execute(),
+      occurrences
+        .where(
+          longList(
+            'trace_id',
+            'in',
+            batch.map((group) => group.latest_occurrence.trace_id),
+          ),
+        )
+        .select(['fingerprint', rawAs<StackFrame[], 'latest'>('argMax(stack, time)', 'latest')])
+        .execute(),
+    ])
+    for (const row of counted) totals.set(row.fingerprint, row.total)
+    for (const row of latest) stacks.set(row.fingerprint, row.latest)
   }
-  return stacks
+  return { totals, stacks }
 }
 
 /** How often this error happened on the new version. `at` is when it started or came back. */
@@ -96,48 +124,51 @@ async function sharesOf(
   return { atFirst: { count: at_first, failures: 0 }, since: { count: since, failures } }
 }
 
-/** Finds the suspect deploy of each group, reading the deploy history once per project */
-async function suspectFinder({ postgres, clickhouse }: JobContext, projectIds: Set<string>) {
-  const [versions, ...deploys] = await Promise.all([
+/** Finds the suspect deploy of each group in a project, reading its deploy history once */
+async function suspectFinder({ postgres, clickhouse }: JobContext, projectId: string) {
+  const [versions, deploys] = await Promise.all([
     postgres
       .select({
-        projectId: deployment.projectId,
         service: deployment.service,
         environment: deployment.environment,
         since: min(deployment.deployedAt),
       })
       .from(deployment)
-      .groupBy(deployment.projectId, deployment.service, deployment.environment),
-    ...Array.from(projectIds, async (id) => [id, await listDeployments(postgres, id, {})] as const),
+      .where(eq(deployment.projectId, projectId))
+      .groupBy(deployment.service, deployment.environment),
+    listDeployments(postgres, projectId, {}),
   ])
-  const deploysOf = new Map(deploys)
   const watchedSince = new Map(
-    versions.map((row) => [keyOf(row.projectId, row.service, row.environment), row.since?.getTime()]),
+    versions.map((row) => [keyOf(row.service, row.environment), row.since?.getTime()]),
   )
 
-  return async (group: ErrorGroup, saved: SavedIssue | undefined): Promise<Deploy | null> => {
-    const deploys = deploysOf.get(group.project_id) ?? []
-    const resolvedAt = saved?.resolvedAt?.getTime()
-    const isBack = resolvedAt !== undefined && group.last_seen > resolvedAt
-    if (!isBack && saved?.reopenedAt) {
-      // The deploy that brought it back was named at that moment. Later requests can only show that it was fine at first.
-      const deploy = deploys.find(({ id }) => id === saved.suspectDeploymentId)
-      const at = saved.reopenedAt.getTime()
-      return deploy && !cameLater(await sharesOf(clickhouse, group, at, deploy)) ? deploy : null
-    }
+  /** The deploy that this error may come from, and when it started or came back */
+  function appearanceOf(news: News) {
+    const { group, saved } = news
+    const resolvedAt = resolvedBefore(news)
+    // The deploy that brought it back was named at that moment. Later requests can only show that it was fine at first.
+    if (resolvedAt === null && saved?.reopenedAt)
+      return {
+        at: saved.reopenedAt.getTime(),
+        candidate: deploys.find(({ id }) => id === saved.suspectDeploymentId),
+      }
     const { service } = group.latest_occurrence
-    const { environment, service_version: version } = isBack
-      ? group.latest_occurrence
-      : group.first_occurrence
-    const at = isBack ? group.last_seen : group.first_seen
-    const absentSince = isBack
-      ? resolvedAt
-      : (watchedSince.get(keyOf(group.project_id, service, environment)) ?? at)
-    return suspectDeployOf(
-      { at, version, absentSince },
-      deploys.filter((deploy) => deploy.service === service && deploy.environment === environment),
-      (deploy) => sharesOf(clickhouse, group, at, deploy),
+    const { environment, service_version: version } =
+      resolvedAt === null ? group.first_occurrence : group.latest_occurrence
+    const at = resolvedAt === null ? group.first_seen : group.last_seen
+    const absentSince = resolvedAt ?? watchedSince.get(keyOf(service, environment)) ?? at
+    const ofService = deploys.filter(
+      (deploy) => deploy.service === service && deploy.environment === environment,
     )
+    return { at, candidate: candidateOf({ at, version, absentSince }, ofService) }
+  }
+
+  return async (news: News, total: number): Promise<Deploy | null> => {
+    const { at, candidate } = appearanceOf(news)
+    if (!candidate) return null
+    // An error that is still rare can't show that the deploy was fine at first, so there is no need to count requests
+    if (total < MIN_FAILURES) return candidate
+    return cameLater(await sharesOf(clickhouse, news.group, at, candidate)) ? null : candidate
   }
 }
 
@@ -173,50 +204,60 @@ function issueOf(group: ErrorGroup, { total, stack, suspect }: Details): FoundIs
   }
 }
 
+async function saveNews(context: JobContext, projectId: string, news: News[]) {
+  // An error in the first request of a new version arrives together with that version. The deploy has to be known first to link them.
+  await saveNewVersions(context, projectId)
+  // The rest have evidence that `saveIssues` no longer changes, so only the times of these groups are new
+  const following = news.filter((item) => !item.saved?.isSettled || resolvedBefore(item) !== null)
+  const [{ totals, stacks }, suspectOf] = await Promise.all([
+    occurrencesOf(
+      context.clickhouse,
+      projectId,
+      following.map(({ group }) => group),
+    ),
+    suspectFinder(context, projectId),
+  ])
+  const totalOf = ({ fingerprint }: ErrorGroup) => totals.get(fingerprint) ?? 0
+  const suspects = new Map(
+    await Promise.all(
+      following.map(async (item) => [item.group, await suspectOf(item, totalOf(item.group))] as const),
+    ),
+  )
+  await saveIssues(
+    context.postgres,
+    news.map(({ group }) =>
+      issueOf(group, {
+        total: totalOf(group),
+        stack: stacks.get(group.fingerprint) ?? [],
+        suspect: suspects.get(group) ?? null,
+      }),
+    ),
+  )
+}
+
+/** Each group of errors in one project becomes an issue */
+export async function groupErrorsOf(context: JobContext, projectId: string) {
+  const news = await findNews(context, projectId)
+  if (news.length > 0) await saveNews(context, projectId, news)
+}
+
 /** Each group of errors becomes one issue whose status the team can manage */
 export const groupErrors: Job = {
   name: 'group-errors',
   everyMs: 10_000,
   async run(context) {
-    const { postgres, clickhouse } = context
-    const [groups, saved, projects] = await Promise.all([
-      selectErrorGroups(clickhouse.query).execute(),
-      savedIssues(postgres),
-      postgres.select({ id: project.id }).from(project),
-    ])
-    const savedOf = new Map(saved.map((row) => [keyOf(row.projectId, row.fingerprint), row]))
-    // Telemetry of a deleted project stays until it expires
-    const existing = new Set(projects.map((row) => row.id))
-    const news = groups.filter((group) => {
-      const before = savedOf.get(keyOf(group.project_id, group.fingerprint))
-      return (
-        existing.has(group.project_id) &&
-        (!before ||
-          group.last_seen > before.lastSeenAt.getTime() ||
-          group.first_seen < before.firstSeenAt.getTime())
-      )
-    })
-    if (news.length === 0) return
-
-    // An error in the first request of a new version arrives together with that version. The deploy has to be known first to link them.
-    await detectDeployments.run(context)
-    const [totals, stacks, suspectOf] = await Promise.all([
-      recentCounts(clickhouse),
-      latestStacks(clickhouse, news),
-      suspectFinder(context, new Set(news.map((group) => group.project_id))),
-    ])
-    await saveIssues(
-      postgres,
-      await Promise.all(
-        news.map(async (group) => {
-          const key = keyOf(group.project_id, group.fingerprint)
-          return issueOf(group, {
-            total: totals.get(key) ?? 0,
-            stack: stacks.get(key) ?? [],
-            suspect: await suspectOf(group, savedOf.get(key)),
-          })
-        }),
-      ),
+    const news = Map.groupBy(await findNews(context), ({ group }) => group.project_id)
+    if (news.size === 0) return
+    const projects = await projectsToWatch(context.postgres)
+    await each(
+      context,
+      projects.filter(({ id }) => news.has(id)),
+      {
+        work: ({ id }) => saveNews(context, id, news.get(id)!),
+        atOnce: 4,
+        failure: 'Error grouping failed',
+        about: ({ id }) => ({ projectId: id }),
+      },
     )
   },
 }

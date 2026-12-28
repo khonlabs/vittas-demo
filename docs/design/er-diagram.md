@@ -277,12 +277,6 @@ erDiagram
     timestamptz until
     timestamptz imported_at
   }
-  job_state {
-    text name PK
-    timestamptz last_started_at
-    timestamptz last_succeeded_at
-    text last_error
-  }
   user ||--o{ session : has
   user ||--o{ account : has
   user |o--o{ invitation : creates

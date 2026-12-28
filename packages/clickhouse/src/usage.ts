@@ -1,6 +1,6 @@
 import type { UsageDay } from '@vittas/core'
 import type { ClickHouse } from './client'
-import { rawAs } from './expressions'
+import { longList, rawAs } from './expressions'
 
 export const storedRecords = rawAs<number, 'total_records'>('sum(records)', 'total_records')
 export const storedBytes = rawAs<number, 'total_bytes'>('sum(bytes)', 'total_bytes')
@@ -11,7 +11,7 @@ export async function usageByDay({ query }: ClickHouse, projectIds: string[]): P
   const rows = await query
     .table('usage_1d')
     .select(['day', storedRecords, storedBytes])
-    .where('project_id', 'in', projectIds)
+    .where(longList('project_id', 'in', projectIds))
     .groupBy('day')
     .orderBy('day')
     .execute()

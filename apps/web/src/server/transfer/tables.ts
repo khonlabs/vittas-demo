@@ -54,9 +54,6 @@ const TABLES = {
   oauthClientAssertion: LEFT_OUT,
   assistantOrganization: LEFT_OUT,
 
-  // Says how the jobs of this installation are doing
-  jobState: LEFT_OUT,
-
   // The new import counts for everything in the file
   telemetryImport: LEFT_OUT,
 } satisfies Record<TableKey, boolean>

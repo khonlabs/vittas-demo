@@ -3,6 +3,9 @@ import { PrivateAddressError } from '@vittas/runtime'
 /** Long enough for a receiver that just woke up, and shorter than Docker waits for the worker to stop */
 export const SEND_TIMEOUT_MS = 15_000
 
+/** How much of a server's own words people get to see */
+export const REASON_MAX = 300
+
 /** Delivery failed. Users see `message` as is, so it has to say where to fix it. */
 export class DeliveryError extends Error {
   override name = 'DeliveryError'

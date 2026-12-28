@@ -95,6 +95,8 @@ Pages hide what a member cannot do. Wrap every button that changes something in 
 - A job can run again without repeating its effect, because the worker may stop halfway.
 - Do not keep a cursor on the time of the data. It would skip traces that arrive late or are sent afterwards. Read the recent window again and upsert.
 - There is one worker, and a job never runs twice at the same time.
+- Work on every project, rule or sample goes through `each`, so a problem with one is logged and doesn't stop the others. Work that waits for other people's servers goes through `workThrough`, so a slow one only holds up its own group.
+- A sample that is still being filled is left out of grouping and detection by `projectsToWatch`. `prepare-samples` does both for it when all its data is there.
 - An organization can only be deleted once it has no projects. The API answers 409 until then.
 - Moving a project to another organization changes `project.organization_id` and its alert rules, in `moveAlerts`. Its slug and the hashes of its API keys are unique in the whole instance, so links and apps keep working. Everything about an organization, such as its usage, limit and AI key, is looked up through the projects it has now, so don't store the organization next to the data of a project. Alert rules do, because one can watch every project.
 - Deleting a project only deletes it from PostgreSQL. The `remove-deleted-telemetry` job deletes the telemetry within about ten minutes, because the app may keep sending for a while.

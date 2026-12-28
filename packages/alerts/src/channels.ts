@@ -5,16 +5,19 @@ import { composeMessage, everyoneNote, toText, toWebhook } from './message'
 import { DeliveryError, post } from './post'
 import { composeUsageMessage } from './usage-message'
 
-/** Error text comes from the app, so it must never turn into a mention of everyone in the room */
+/* Error text comes from the app, so it must never turn into a mention of everyone in the room */
+
 const toSlack = (text: string) => ({
   text: text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('>', '&gt;'),
 })
+/** It has no way to escape a mention such as `<users/all>`. A space without width breaks it and looks the same. */
+const toGoogleChat = (text: string) => ({ text: text.replaceAll('<', '<\u200b') })
 const toDiscord = (text: string) => ({ content: text.slice(0, 2000), allowed_mentions: { parse: [] } })
 
 /** These chat services accept only their own format. Everything else gets the notice as JSON, see `AlertWebhookSchema` and `UsageWebhookSchema`. */
 const CHATS: Record<string, (text: string) => unknown> = {
   'hooks.slack.com': toSlack,
-  'chat.googleapis.com': (text) => ({ text }),
+  'chat.googleapis.com': toGoogleChat,
   'discord.com': toDiscord,
   'discordapp.com': toDiscord,
 }

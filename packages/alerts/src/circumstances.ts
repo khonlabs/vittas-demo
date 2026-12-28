@@ -5,6 +5,7 @@ import {
   type CountedProject,
   healthCheckPattern,
   instant,
+  longList,
   param,
   rawAs,
   selectErrorGroups,
@@ -18,7 +19,7 @@ import type {
   Deploy,
   StackFrame,
 } from '@vittas/contracts'
-import { errorTitle, framesInApp, RECOVER_AFTER_MS, routeLabel } from '@vittas/core'
+import { batchesOf, errorTitle, framesInApp, RECOVER_AFTER_MS, routeLabel } from '@vittas/core'
 import { type Database, listDeployments } from '@vittas/postgres'
 import { type AlertStores, measureAlert, startOfMinute } from './measure'
 
@@ -151,22 +152,19 @@ type ErrorFilter = Period & {
   fingerprints?: string[]
 }
 
-/** The errors that happened during a period, the most frequent first */
-export async function errorsDuring(
-  { clickhouse: { query }, postgres }: AlertStores,
+/** How often each error happened during a period, and its latest stack trace */
+async function occurrencesOf(
+  { query }: ClickHouse,
   projectId: string,
   { from, to, routeId, fingerprints }: ErrorFilter,
-): Promise<AlertError[]> {
+) {
   let occurrences = query
     .table('exceptions')
     .where('project_id', 'eq', projectId)
     .where('time', 'gte', instant(from))
     .where('time', 'lt', instant(to))
   if (routeId) occurrences = occurrences.where('route_id', 'eq', routeId)
-  occurrences = fingerprints
-    ? occurrences.where('fingerprint', 'in', fingerprints)
-    : occurrences.limit(FREQUENT_ERRORS)
-  const found = await occurrences
+  const counted = occurrences
     .select([
       'fingerprint',
       count('total'),
@@ -174,15 +172,29 @@ export async function errorsDuring(
     ])
     .groupBy('fingerprint')
     .orderBy('total', 'DESC')
-    .execute()
+  if (!fingerprints) return counted.limit(FREQUENT_ERRORS).execute()
+  const found = await Promise.all(
+    batchesOf(fingerprints).map((batch) => counted.where(longList('fingerprint', 'in', batch)).execute()),
+  )
+  return found.flat().toSorted((a, b) => b.total - a.total)
+}
+
+/** The errors that happened during a period, the most frequent first */
+export async function errorsDuring(
+  { clickhouse, postgres }: AlertStores,
+  projectId: string,
+  filter: ErrorFilter,
+): Promise<AlertError[]> {
+  const found = await occurrencesOf(clickhouse, projectId, filter)
   if (found.length === 0) return []
 
   const ids = found.map((row) => row.fingerprint)
-  const [groups, suspects] = await Promise.all([
-    selectErrorGroups(query).where('project_id', 'eq', projectId).where('fingerprint', 'in', ids).execute(),
+  const groups = selectErrorGroups(clickhouse.query).where('project_id', 'eq', projectId)
+  const [details, suspects] = await Promise.all([
+    Promise.all(batchesOf(ids).map((batch) => groups.where(longList('fingerprint', 'in', batch)).execute())),
     suspectsOf(postgres, projectId, ids),
   ])
-  const groupOf = new Map(groups.map((group) => [group.fingerprint, group.latest_occurrence]))
+  const groupOf = new Map(details.flat().map((group) => [group.fingerprint, group.latest_occurrence]))
   return found.map(({ fingerprint, total, latest_stack }) => {
     const { type, message, service, service_version, environment, method, route } = groupOf.get(fingerprint)!
     return {

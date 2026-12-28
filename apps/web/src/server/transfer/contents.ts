@@ -1,4 +1,4 @@
-import { type ClickHouse, count, rawAs, TELEMETRY_TABLES } from '@vittas/clickhouse'
+import { type ClickHouse, count, longList, rawAs, TELEMETRY_TABLES } from '@vittas/clickhouse'
 import type { ExportContents } from '@vittas/contracts'
 import { type Database, schema } from '@vittas/postgres'
 
@@ -13,7 +13,7 @@ async function telemetryOf({ client, query }: ClickHouse, projectIds: string[]) 
         rawAs<number, 'first'>('toUnixTimestamp64Milli(min(start_time))', 'first'),
         rawAs<number, 'last'>('toUnixTimestamp64Milli(max(start_time))', 'last'),
       ])
-      .where('project_id', 'in', projectIds)
+      .where(longList('project_id', 'in', projectIds))
       .execute(),
     ...TELEMETRY_TABLES.map(async (table) => {
       const rows = await client.query({

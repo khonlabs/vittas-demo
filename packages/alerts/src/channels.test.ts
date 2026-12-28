@@ -2,13 +2,13 @@ import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from 'bun:test'
 import { AlertWebhookSchema, type SmtpSettings } from '@vittas/contracts'
 import { SMTPServer, type SMTPServerOptions } from 'smtp-server'
 import { sendNotice } from './channels'
-import { DeliveryError } from './post'
+import { DeliveryError, SEND_TIMEOUT_MS } from './post'
 import { errorOf, newErrors, noticeOf } from './test-notice'
 
 /* Sends to real HTTP and SMTP servers started by the test */
 
 const ID = '01a2ae4a-0000-7000-8000-000000000001'
-const NOTICE = noticeOf(newErrors(errorOf({ title: 'Error: hi <!channel> & @everyone' })))
+const NOTICE = noticeOf(newErrors(errorOf({ title: 'Error: hi <!channel> <users/all> & @everyone' })))
 
 let reply: () => Response
 let received: { headers: Headers; body: unknown }[] = []
@@ -84,9 +84,11 @@ test('chat rooms get only the fields they accept, and text from the app cannot m
   await send('webhook', 'https://chat.googleapis.com/v1/spaces/x/messages?key=k')
   fetching.mockRestore()
   const [slack, discord, google] = bodies.map((body) => JSON.parse(body))
-  expect(slack).toEqual({ text: expect.stringContaining('&lt;!channel&gt; &amp; @everyone') })
+  expect(slack).toEqual({
+    text: expect.stringContaining('&lt;!channel&gt; &lt;users/all&gt; &amp; @everyone'),
+  })
   expect(discord).toEqual({ content: expect.stringContaining('@everyone'), allowed_mentions: { parse: [] } })
-  expect(google).toEqual({ text: expect.stringContaining('New ones') })
+  expect(google).toEqual({ text: expect.stringContaining('<\u200busers/all> & @everyone') })
 })
 
 test('a receiver that refuses, redirects or cannot be reached counts as a failed delivery', async () => {
@@ -115,6 +117,26 @@ test('a failed email says what the user can fix', async () => {
   await expect(send('email', 'dev@example.com', smtpAt({ port: 1 }))).rejects.toThrow(
     'Check the address and port',
   )
+})
+
+test('an email server that answers every step slowly has one time limit for all of them', async () => {
+  const timeout = AbortSignal.timeout
+  const limits: number[] = []
+  const timing = spyOn(AbortSignal, 'timeout').mockImplementation((ms) => {
+    limits.push(ms)
+    return timeout(300)
+  })
+  const slowly = (_: unknown, __: unknown, done: () => void) => void setTimeout(done, 200)
+  const slow = await startSmtp({
+    disabledCommands: ['STARTTLS'],
+    onConnect: (_session, done) => setTimeout(done, 200),
+    onMailFrom: slowly,
+    onRcptTo: slowly,
+  })
+  await expect(send('email', 'dev@example.com', smtpAt(slow))).rejects.toThrow('took longer than 15 seconds')
+  expect(limits).toEqual([SEND_TIMEOUT_MS])
+  timing.mockRestore()
+  slow.close()
 })
 
 test('the password is sent only over encryption with a trusted server, while internal relays without a password still work', async () => {
