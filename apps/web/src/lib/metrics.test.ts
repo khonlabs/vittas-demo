@@ -3,7 +3,9 @@ import {
   comparedWithUsual,
   dimensionLabel,
   lineColors,
+  matchesMetric,
   metricFormat,
+  metricsByService,
   metricTitle,
   runtimeMetricsOf,
 } from './metrics'
@@ -55,6 +57,46 @@ test('what every app measures has a title and an order in any language, and ever
     'Database connections',
   ])
   expect(metricTitle('orders.created')).toBe('orders.created')
+})
+
+const titlesOf = (sent: Parameters<typeof metricsByService>[0]) =>
+  metricsByService(sent).map(({ service, environment, metrics }) => [
+    `${service} on ${environment}`,
+    metrics.map(({ name }) => metricTitle(name)),
+  ])
+
+test('a service that counts something itself comes before the others, and starts with what it counts', () => {
+  const environment = 'production'
+  const titles = titlesOf([
+    { name: 'orders.created', service: 'orders-api', environment },
+    { name: 'process.cpu.utilization', service: 'gateway', environment },
+    { name: 'process.cpu.utilization', service: 'orders-api', environment },
+    { name: 'process.memory.usage', service: 'gateway', environment },
+    { name: 'process.memory.usage', service: 'orders-api', environment },
+  ])
+  expect(titles).toEqual([
+    ['orders-api on production', ['orders.created', 'Memory', 'Processor use']],
+    ['gateway on production', ['Memory', 'Processor use']],
+  ])
+})
+
+test('what a service measures on staging is not mixed with production', () => {
+  const memory = { name: 'process.memory.usage', service: 'orders-api' }
+  const titles = titlesOf([
+    { ...memory, environment: 'production' },
+    { ...memory, environment: 'staging' },
+  ])
+  expect(titles).toEqual([
+    ['orders-api on production', ['Memory']],
+    ['orders-api on staging', ['Memory']],
+  ])
+})
+
+test('a metric is found by its title, its name in the code and its service, in any order', () => {
+  const memory = { name: 'process.memory.usage', service: 'orders-api' }
+  for (const text of ['', 'Memory', 'memory.usage', 'ORDERS', 'orders memory'])
+    expect(matchesMetric(memory, text)).toBe(true)
+  expect(matchesMetric(memory, 'memory gateway')).toBe(false)
 })
 
 test('an attribute that every app sends is written in plain words, and the others as the app named them', () => {

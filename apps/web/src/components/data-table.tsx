@@ -1,10 +1,7 @@
 import {
   type Column,
-  columnFilteringFeature,
-  createFilteredRowModel,
   createSortedRowModel,
   createTableHook,
-  filterFn_includesString,
   functionalUpdate,
   metaHelper,
   type OnChangeFn,
@@ -33,9 +30,6 @@ export type ColumnMeta = {
 const features = tableFeatures({
   rowSortingFeature,
   sortedRowModel: createSortedRowModel(),
-  columnFilteringFeature,
-  filteredRowModel: createFilteredRowModel(),
-  filterFns: { includesString: filterFn_includesString },
   columnMeta: metaHelper<ColumnMeta>(),
 })
 

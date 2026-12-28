@@ -42,6 +42,9 @@ export function timeTicks([from, to]: Domain, width: number, minGap = 72) {
 /** Midnight shows the day that starts, so a range of several days can be read. */
 export const tickLabel = (ts: number) => (time(ts) === '00:00' ? day(ts) : time(ts))
 
+/** What was counted in the last period would look like a fall, because it has only just begun. */
+export const finished = <T>(buckets: T[]) => buckets.slice(0, -1)
+
 export type Point = [x: number, y: number]
 
 /** What is below a line, down to `base`. It has the same gaps as the line. */
