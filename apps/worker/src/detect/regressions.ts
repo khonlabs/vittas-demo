@@ -1,14 +1,23 @@
-import { compareDeploy, type RouteImpact, sampleRoutes } from '@vittas/clickhouse'
+import {
+  compareDeploy,
+  healthCheckIdsOf,
+  type RouteImpact,
+  sampleRunning,
+  seenVersions,
+} from '@vittas/clickhouse'
 import type { Deploy, Evidence } from '@vittas/contracts'
 import {
   COMPARE_MS,
+  isAt,
   isWorse,
   judgeErrors,
   judgeLatency,
   ms,
   percent,
   routeLabel,
+  runningVersion,
   type Sample,
+  type SeenVersion,
   shortHash,
   WARM_UP_MS,
 } from '@vittas/core'
@@ -17,6 +26,12 @@ import { type DetectContext, type Finding, numbered, type Window } from './findi
 
 const DAY = 24 * 60 * 60_000
 
+type RegressionContext = DetectContext & {
+  /** Every version that sent a request */
+  seen: SeenVersion[]
+  /** Routes that count as health checks */
+  healthChecks: ReadonlySet<string>
+}
 type Kind = Extract<Finding['kind'], 'latency_regression' | 'error_rate_regression'>
 /** One route that got worse while a deployed version was running */
 type Subject = {
@@ -116,16 +131,16 @@ function subjectsOf(impact: RouteImpact, deploy: Deploy, deploys: Deploy[]): Sub
 
 /** The last time it was still worse than before. Null when never seen in the checked period. */
 async function lastSeenOf(
-  { clickhouse, project, deploys }: DetectContext,
+  { clickhouse, project, deploys, seen }: RegressionContext,
   deploy: Deploy,
   subjects: Subject[],
-  { from, to }: Window,
+  window: Window,
 ) {
-  // The next deploy of the same service may be the fix, so only look at the version running now
-  const current = deploys.find((d) => d.service === deploy.service && d.environment === deploy.environment)
-  const since = Math.max(from, to - COMPARE_MS, current?.ts ?? 0)
+  const { from } = window
+  // A later deploy may be the fix, or have gone back to the version before, so only look at what runs now
+  const running = runningVersion(seen.filter(isAt(deploy)), deploys.filter(isAt(deploy)))
   const routes = [...new Set(subjects.map(({ impact }) => impact.routeId))]
-  const recent = await sampleRoutes(clickhouse, project.id, deploy, routes, { from: since, to })
+  const recent = await sampleRunning(clickhouse, project.id, deploy, running, routes, window)
   return ({ kind, isCaused, impact: { routeId, baseline, lastAt, sides } }: Omit<Regression, 'lastSeen'>) => {
     const sample = recent.get(routeId)
     if (sample && STILL_WORSE[kind](baseline, sample)) return sample.lastAt
@@ -133,10 +148,15 @@ async function lastSeenOf(
   }
 }
 
-async function regressionsOf(context: DetectContext, deploy: Deploy, window: Window): Promise<Regression[]> {
-  const { clickhouse, project, deploys } = context
-  const impacts = await compareDeploy(clickhouse, project, deploy, {
-    neighbours: deploys.map(({ ts }) => ts),
+async function regressionsOf(
+  context: RegressionContext,
+  deploy: Deploy,
+  window: Window,
+): Promise<Regression[]> {
+  const { clickhouse, project, deploys, healthChecks } = context
+  const impacts = await compareDeploy(clickhouse, project.id, deploy, {
+    deploys,
+    healthChecks,
     now: window.to,
   })
   const subjects = impacts.flatMap((impact) => subjectsOf(impact, deploy, deploys))
@@ -158,21 +178,30 @@ async function regressionsOf(context: DetectContext, deploy: Deploy, window: Win
   })
 }
 
-/** Another deploy close by explains the same issue better */
+/** Another deploy close by explains the same issue better. What happens in one environment explains nothing in another. */
 const isBlamedOn = (a: Regression, b: Regression) =>
   a.kind === b.kind &&
   a.isCaused &&
   b.isCaused &&
   a.impact.routeId === b.impact.routeId &&
+  a.deploy.environment === b.deploy.environment &&
   Math.abs(a.deploy.ts - b.deploy.ts) < COMPARE_MS &&
   b.blame > a.blame
 
 /** Routes that got slower or failed more often after a deploy, whether or not the deploy did it */
 export async function detectRegressions(context: DetectContext, window: Window): Promise<Finding[]> {
+  const { clickhouse, project } = context
+  const deploys = context.deploys.filter(
+    ({ id, ts }) => ts < window.to && (ts > window.to - DAY || context.regressed.has(id)),
+  )
+  if (deploys.length === 0) return []
+  const [seen, healthChecks] = await Promise.all([
+    seenVersions(clickhouse, project.id),
+    healthCheckIdsOf(clickhouse, project, Math.min(...deploys.map(({ ts }) => ts))),
+  ])
   const regressions: Regression[] = []
-  for (const deploy of context.deploys)
-    if (deploy.ts < window.to && (deploy.ts > window.to - DAY || context.regressed.has(deploy.id)))
-      regressions.push(...(await regressionsOf(context, deploy, window)))
+  for (const deploy of deploys)
+    regressions.push(...(await regressionsOf({ ...context, seen, healthChecks }, deploy, window)))
 
   return regressions
     .filter((regression) => !regressions.some((other) => isBlamedOn(regression, other)))

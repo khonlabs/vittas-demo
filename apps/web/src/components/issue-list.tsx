@@ -4,6 +4,7 @@ import type { Deploy, Issue } from '@vittas/contracts'
 import { cn } from 'cn'
 import { Ago } from '~/components/ago'
 import { SparkBars } from '~/components/charts/spark'
+import { DeployedTo } from '~/components/deployed-to'
 import { List, TextLink } from '~/components/page'
 import { useRowLink, useRowsOfPanel } from '~/components/side-panel'
 import { StatusToggle } from '~/components/status-actions'
@@ -58,6 +59,7 @@ const GroupHeading = ({ deploy }: { deploy: Deploy | null }) => (
           Started after{' '}
           <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
             {deploy.service} {deploy.version}
+            <DeployedTo deploy={deploy} />
           </TextLink>
         </span>
         <span className="min-w-0 truncate text-muted-foreground">

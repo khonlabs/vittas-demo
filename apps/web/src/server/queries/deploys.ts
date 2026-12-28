@@ -1,47 +1,57 @@
-import { type ClickHouse, compareDeploy, type CountedProject, type RouteImpact } from '@vittas/clickhouse'
-import type { Deploy, DeployDetail, RouteCompare } from '@vittas/contracts'
+import {
+  type ClickHouse,
+  compareDeploy,
+  type CountedProject,
+  healthCheckIdsOf,
+  type RouteImpact,
+} from '@vittas/clickhouse'
+import type { ComparedDeploys, Deploy, DeployDetail, RouteCompare } from '@vittas/contracts'
 import { COMPARE_MS, type Window } from '@vittas/core'
 import { type Database, listDeployments } from '@vittas/postgres'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
 
-/** Teams look back at this week's deploys, and each one is compared again from telemetry, so the number is limited. */
-const LISTED_MS = 7 * DAY
-const LISTED = 20
+const DAYS = 7
+/** Each deploy is compared again from telemetry, so the number is limited. */
+const COMPARED = 20
+/** Enough for people to find one of the latest, and for most teams to find all of them. */
+const LISTED = 100
 
 type Stores = { clickhouse: ClickHouse; postgres: Database }
 
-/** Enough for a month in which every service is deployed many times a day */
-const ON_CHART = 1000
+export const listDeploys = (postgres: Database, projectId: string, service?: string) =>
+  listDeployments(postgres, projectId, { services: service ? [service] : undefined, limit: LISTED })
 
 /** The deploys to mark on a chart of this period, oldest first. */
 export async function deploysDuring(postgres: Database, projectId: string, window: Window, service?: string) {
   const deploys = await listDeployments(postgres, projectId, {
     ...window,
     services: service ? [service] : undefined,
-    limit: ON_CHART,
   })
   return deploys.toReversed()
 }
 
-const toRouteCompare = (impact: RouteImpact): RouteCompare => {
+export const toRouteCompare = (impact: RouteImpact): RouteCompare => {
   const { routeId, method, path, before, after, verdict, topLayer, topLayerDelta } = impact
   return { routeId, method, path, before, after, verdict, topLayer, topLayerDelta }
 }
 
-/** What a deploy did to every route through its service. Computed live, with the same logic the worker uses to raise issues. */
-export async function routesAfter(
+/** What each deploy did to every route through its service. Computed live, with the same logic the worker uses to raise issues. */
+export async function compareDeploys(
   { clickhouse, postgres }: Stores,
   project: CountedProject,
-  deploy: Deploy,
-): Promise<RouteCompare[]> {
-  const nearby = await listDeployments(postgres, project.id, { from: deploy.ts - DAY, to: deploy.ts + DAY })
-  const impacts = await compareDeploy(clickhouse, project, deploy, {
-    neighbours: nearby.map(({ ts }) => ts),
-    now: Date.now(),
-  })
-  return impacts.map(toRouteCompare)
+  deploys: Deploy[],
+): Promise<RouteImpact[][]> {
+  if (deploys.length === 0) return []
+  const times = deploys.map(({ ts }) => ts)
+  const [first, last] = [Math.min(...times), Math.max(...times)]
+  const [nearby, healthChecks] = await Promise.all([
+    listDeployments(postgres, project.id, { from: first - DAY, to: last + DAY }),
+    healthCheckIdsOf(clickhouse, project, first),
+  ])
+  const options = { deploys: nearby, healthChecks, now: Date.now() }
+  return Promise.all(deploys.map((deploy) => compareDeploy(clickhouse, project.id, deploy, options)))
 }
 
 /** Errors that started or came back after each deploy. */
@@ -74,29 +84,38 @@ async function detailsOf(
   project: CountedProject,
   deploys: Deploy[],
 ): Promise<DeployDetail[]> {
-  const newErrorsOf = await newErrorsAfter(
-    stores.postgres,
-    project.id,
-    deploys.map(({ id }) => id),
-  )
-  return Promise.all(
-    deploys.map(async (deploy) => ({
-      deploy,
-      windowMinutes: COMPARE_MS / MINUTE,
-      afterMinutes: Math.min(COMPARE_MS, Date.now() - deploy.ts) / MINUTE,
-      routes: await routesAfter(stores, project, deploy),
-      newErrors: newErrorsOf(deploy.id),
-    })),
-  )
+  const [newErrorsOf, impacts] = await Promise.all([
+    newErrorsAfter(
+      stores.postgres,
+      project.id,
+      deploys.map(({ id }) => id),
+    ),
+    compareDeploys(stores, project, deploys),
+  ])
+  return deploys.map((deploy, index) => ({
+    deploy,
+    windowMinutes: COMPARE_MS / MINUTE,
+    afterMinutes: Math.min(COMPARE_MS, Date.now() - deploy.ts) / MINUTE,
+    routes: impacts[index]!.map(toRouteCompare),
+    newErrors: newErrorsOf(deploy.id),
+  }))
 }
 
-export async function listDeployDetails(stores: Stores, project: CountedProject, service?: string) {
+/** The latest deploys of this week with what each one changed */
+export async function comparedDeploysOf(
+  stores: Stores,
+  project: CountedProject,
+  service?: string,
+): Promise<ComparedDeploys> {
   const deploys = await listDeployments(stores.postgres, project.id, {
     services: service ? [service] : undefined,
-    from: Date.now() - LISTED_MS,
-    limit: LISTED,
+    from: Date.now() - DAYS * DAY,
   })
-  return detailsOf(stores, project, deploys)
+  return {
+    total: deploys.length,
+    days: DAYS,
+    deploys: await detailsOf(stores, project, deploys.slice(0, COMPARED)),
+  }
 }
 
 export async function deployDetailOf(stores: Stores, project: CountedProject, id: string) {

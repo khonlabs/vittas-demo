@@ -1,11 +1,17 @@
-import { DeployDetailSchema, InsightSchema, ScopeQuerySchema } from '@vittas/contracts'
+import {
+  ComparedDeploysSchema,
+  DeployDetailSchema,
+  DeploySchema,
+  InsightSchema,
+  ScopeQuerySchema,
+} from '@vittas/contracts'
 import { windowOf } from '@vittas/core'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
 import { NotFoundError } from '../errors'
 import { guards } from '../guards'
-import { deployDetailOf, listDeployDetails } from '../queries/deploys'
+import { comparedDeploysOf, deployDetailOf, listDeploys } from '../queries/deploys'
 import { insightsOf } from '../queries/insights'
 
 /** What a deploy did to the requests that pass through its service. */
@@ -23,9 +29,18 @@ export const deploys = (context: Context) =>
       {
         project: true,
         query: ScopeQuerySchema.pick({ service: true }),
-        response: z.array(DeployDetailSchema),
+        response: z.array(DeploySchema),
       },
-      ({ project, query }) => listDeployDetails(context, project, query.service),
+      ({ project, query }) => listDeploys(context.postgres, project.id, query.service),
+    )
+    .get(
+      '/deploys/compared',
+      {
+        project: true,
+        query: ScopeQuerySchema.pick({ service: true }),
+        response: ComparedDeploysSchema,
+      },
+      ({ project, query }) => comparedDeploysOf(context, project, query.service),
     )
     .get(
       '/deploys/:deploy',

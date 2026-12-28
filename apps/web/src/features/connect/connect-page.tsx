@@ -9,6 +9,7 @@ import { ConnectGuide } from './connect-guide'
 import { useCreatedKey } from './created-key'
 import { Mapping } from './mapping'
 import { OwnProjectFirst } from './own-project-first'
+import { ReportDeploys } from './report-deploys'
 import { Sampling } from './sampling'
 
 export function ConnectPage() {
@@ -53,6 +54,7 @@ function ConnectApp({ project }: { project: string }) {
           />
         </div>
       </Section>
+      <ReportDeploys endpoint={endpoint} />
     </>
   )
 }

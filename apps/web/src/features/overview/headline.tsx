@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { Insight, PeriodStats } from '@vittas/contracts'
 import { Fragment } from 'react'
+import { DeployedTo } from '~/components/deployed-to'
 import { PageHeader, TextLink } from '~/components/page'
 import { byImpact, describeChange } from '~/components/route-change'
 import { count, dateTime, duringRange, percent } from '~/lib/format'
@@ -40,11 +41,13 @@ export function Headline({ scope, stats }: { scope: Scope; stats: PeriodStats })
       />
     )
   if (insights?.length) {
-    const rest = insights.length - PHRASES
+    // The same route can be worse in several environments, or after several deploys
+    const routes = [...Map.groupBy(insights, ({ route }) => route.routeId).values()].map(([worst]) => worst!)
+    const rest = routes.length - PHRASES
     return (
       <PageHeader
         title={
-          insights.slice(0, PHRASES).map(phrase).join(' and ') +
+          routes.slice(0, PHRASES).map(phrase).join(' and ') +
           (rest > 0 ? `, and ${count(rest, 'more route')} got worse` : '')
         }
         note={
@@ -81,13 +84,14 @@ export function Headline({ scope, stats }: { scope: Scope; stats: PeriodStats })
 
 function Deploys({ insights }: { insights: Insight[] }) {
   const deploys = [...new Map(insights.map(({ deploy }) => [deploy.id, deploy])).values()]
-  return deploys.map(({ id, service, version, ts }, i) => (
-    <Fragment key={id}>
+  return deploys.map((deploy, i) => (
+    <Fragment key={deploy.id}>
       {i > 0 && ' and '}
-      <TextLink to="/deploys/$deployId" params={{ deployId: id }}>
-        {service} {version}
+      <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
+        {deploy.service} {deploy.version}
+        <DeployedTo deploy={deploy} />
       </TextLink>{' '}
-      on {dateTime(ts)}
+      on {dateTime(deploy.ts)}
     </Fragment>
   ))
 }

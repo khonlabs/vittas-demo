@@ -387,7 +387,7 @@ test('after signing in and allowing it, the user sees the assistant in the list 
     failed: [{ id: traceId }],
   })
   expect((await app.call('search_requests', { project, status: 'error' })).answer).toMatchObject({ total: 1 })
-  expect((await app.call('list_deploys', { project })).answer).toEqual([])
+  expect((await app.call('list_deploys', { project })).answer).toEqual({ total: 0, deploys: [] })
 })
 
 test('an assistant reads what its user can read and nothing else', async () => {

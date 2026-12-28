@@ -165,7 +165,7 @@ export async function compareSides(
   })
 }
 
-/** Requests of a route in a period. Without a version it tells whether a problem from a deploy is still there or gone. */
+/** Requests of some routes through a service in a period */
 export async function sampleRoutes(
   clickhouse: ClickHouse,
   projectId: string,

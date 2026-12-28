@@ -91,7 +91,7 @@ Tests that start and stop a real worker cover the last three rows, in `apps/work
 
 ## Message format
 
-Every message has the rule's name, the project, the value above the limit, when it started, a deploy shortly before it, and a link to the page to open first. A chat gets that as a few lines of text, and an [email](#the-email) shows much more. An email to everyone also says why the person got it and where to turn it off.
+Every message has the rule's name, the project, the value above the limit, when it started, a deploy shortly before it with its environment, and a link to the page to open first. A chat gets that as a few lines of text, and an [email](#the-email) shows much more. An email to everyone also says why the person got it and where to turn it off.
 
 | Destination | What is sent |
 | --- | --- |

@@ -3,8 +3,9 @@ import type { Deploy, DeployDetail, RouteCompare } from '@vittas/contracts'
 import { BUILD_PREFIX } from '@vittas/semantics'
 import { RouteName, ServiceTag } from '~/components/badges'
 import { ChangedFiles } from '~/components/changed-files'
+import { DeployedTo } from '~/components/deployed-to'
 import { LayerLegend } from '~/components/layers'
-import { BackLink, List, PageHeader, Section } from '~/components/page'
+import { BackLink, List, PageHeader, Section, TextLink } from '~/components/page'
 import { byImpact, describeChange, LayerCompare } from '~/components/route-change'
 import { EmptyState } from '~/components/states'
 import { QuietIcon } from '~/icons'
@@ -27,6 +28,7 @@ export function DeployDetails({ detail }: { detail: DeployDetail }) {
         note={
           <>
             <ServiceTag service={d.service} /> {d.version}
+            <DeployedTo deploy={d} />
             {d.previousVersion && ` replaced ${d.previousVersion}`} on {dateTime(d.ts)}
             {d.author && ` by ${d.author}`}
           </>
@@ -84,20 +86,27 @@ export function DeployDetails({ detail }: { detail: DeployDetail }) {
 
 /** What changed in this deploy. Only known when CI reports it. */
 function Change({ deploy: { source, version, message, commit, filesChanged } }: { deploy: Deploy }) {
+  const isKnown = message || commit || filesChanged.length > 0
   return (
     <div className="mb-section max-w-[80ch] border-l-2 pl-4">
-      {source === 'detected' ? (
-        <p className="text-pretty text-muted-foreground">
-          {version.startsWith(BUILD_PREFIX)
-            ? 'The app does not say which commit it runs, so this version is an ID made from its files. To see the commit here, set service.version to it with every deploy.'
-            : 'Vittas found this version in your traces. Report deploys from CI to also see the commit and the changed files.'}
-        </p>
-      ) : (
+      {isKnown ? (
         <>
-          <p className="font-medium break-words">{message}</p>
-          <p className="text-xs text-muted-foreground">Commit {commit}</p>
+          {message && <p className="font-medium break-words">{message}</p>}
+          {commit && <p className="text-xs text-muted-foreground">Commit {commit}</p>}
           <ChangedFiles files={filesChanged} />
         </>
+      ) : (
+        <p className="text-pretty text-muted-foreground">
+          {source === 'reported'
+            ? 'Your CI reported this deploy without its commit.'
+            : version.startsWith(BUILD_PREFIX)
+              ? 'The app does not say which commit it runs, so this version is an ID made from its files.'
+              : 'Vittas found this version in your traces.'}{' '}
+          <TextLink to="/settings/connect" hash="report-deploys">
+            Report the commit from CI
+          </TextLink>{' '}
+          to see it here with the changed files.
+        </p>
       )}
     </div>
   )

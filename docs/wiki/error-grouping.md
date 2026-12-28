@@ -51,7 +51,7 @@ An error page answers four questions. `get_issue` gives the same to [AI assistan
 
 `suspectDeployOf` in `apps/worker/src/suspect-deploy.ts` blames a deploy only when all of this holds. Otherwise the cause is unknown.
 
-- It is the version that was running when the error first happened, or the latest deploy before that when the app sends no version
+- It brought the version that the error first happened on, in the same environment. When the app sends no version, it is the latest deploy before that
 - The error happened within 24 hours after the deploy
 - The quiet time before the deploy is longer than the time from the deploy to the error, so a rare error doesn't blame a deploy that happened to be close
 - The first requests on the new version don't show that it was fine. When the same routes answered well for a while and then a certainly larger share failed with this error, something else started it, such as an external service

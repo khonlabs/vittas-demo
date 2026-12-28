@@ -1,3 +1,5 @@
+import { UNNAMED_ENVIRONMENT } from '@vittas/semantics'
+
 /* The web app, issue titles and alert messages written by the worker share these formats. */
 
 const MINUTE = 60_000
@@ -107,3 +109,7 @@ export function duration(length: number) {
 }
 
 export const minutes = (m: number) => (m % 60 === 0 ? count(m / 60, 'hour') : count(m, 'minute'))
+
+/** Where a deploy went, to put right behind its version: " on staging". Nothing when the app does not say where it runs. */
+export const deployedTo = ({ environment }: { environment: string }) =>
+  environment === UNNAMED_ENVIRONMENT ? '' : ` on ${environment}`

@@ -19,15 +19,21 @@ Latency only counts successful requests. Failed ones tend to end early or wait u
 
 Nobody waits for a [health check](decisions/0021-hide-health-checks-when-reading.md), so its speed and its queries never become an issue. One that starts to fail after a deploy does.
 
-## Comparing before and after a deploy
+## What counts as a deploy
+
+A deploy is a change of the version that runs in one environment, so going back to an older version is one too. The reasons are in [ADR 0045](decisions/0045-a-deploy-is-a-change-of-the-running-version.md).
+
+- `detectDeploys` in `apps/worker/src/jobs/detect-deployments.ts` finds them in the requests, every 15 seconds. A new version counts from its first request, and an older one once it has clearly taken over again
+- `POST /v1/deploys` adds the commit, message, author and changed files, or a deploy that the requests don't show
+- `packages/core/src/deploys.ts` answers which deploy a request ran on, and which version runs now
 
 `compareDeploy` in `packages/clickhouse` serves both the worker and the deploy page. The verdict is in `packages/core/src/compare.ts`.
 
 1. Take the traces that pass through the deployed service, and split them into before and after by the version each trace really ran on
 2. Compare the 2 hours before with the 2 hours after, skipping the first 2 minutes while the new process warms up
-3. Routes with too few requests look further, up to 24 hours, but never past a deploy of any service in the project
+3. Routes with too few requests look further, up to 24 hours, but never past another deploy to the same environment, of any service
 4. When a route got worse, keep only the time right before and right after the deploy, as described below
-5. If several services deploy within 2 hours and the same route gets worse, blame the one whose own time grew more, or that has more new errors of its own
+5. If several services deploy to the same environment within 2 hours and the same route gets worse, blame the one whose own time grew more, or that has more new errors of its own
 
 There are five verdicts: failing more, slower, faster, about the same, and too few requests to compare.
 
@@ -67,7 +73,7 @@ Every issue has `Evidence` with IDs E1, E2 and so on, in the order to read them.
 
 ## Issue status
 
-Issues follow the same rules as errors, in `apps/worker/src/issues.ts`. The difference is that an issue marked as resolved is only checked again on data after that moment, so old data still within 24 hours doesn't reopen it. A deploy that made something worse is watched for 7 more days to see whether it still is.
+Issues follow the same rules as errors, in `apps/worker/src/issues.ts`. The difference is that an issue marked as resolved is only checked again on data after that moment, so old data still within 24 hours doesn't reopen it. A deploy that made something worse is watched for 7 more days to see whether it still is. That is measured on the version that runs now, so a fix or a rollback ends it. The overview only names routes that are still worse by the same measure.
 
 ## Accuracy
 
@@ -95,6 +101,7 @@ Splitting by version makes no difference in this table because the simulated sys
 - An outage of an external service that lasts less than 2 minutes. Errors from it are still found
 - Routes with fewer than 20 requests on each side
 - Apps that don't send `service.version` and have no CI reporting deploys
+- Some rollbacks, unless CI reports them: with few requests, or when the old process never stopped. See [ADR 0045](decisions/0045-a-deploy-is-a-change-of-the-running-version.md#consequences)
 
 ## Adding a detector
 

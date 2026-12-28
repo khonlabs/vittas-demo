@@ -1,6 +1,6 @@
 import { type ClickHouse, instant } from '@vittas/clickhouse'
 import type { Deploy } from '@vittas/contracts'
-import { judgeErrors, type Share } from '@vittas/core'
+import { deployAt, judgeErrors, type Share } from '@vittas/core'
 
 const DAY = 24 * 60 * 60_000
 
@@ -16,13 +16,13 @@ export type Appearance = {
 export type Shares = { atFirst: Share; since: Share }
 
 /**
- * The deploy that this problem may come from. `deploys` are from the same service and environment, newest first.
+ * The deploy that this problem may come from. `deploys` are from the same service and environment.
  *
  * A rare problem may have existed before without being seen yet,
  * so a deploy is considered only when the quiet time watched before it is longer than the wait after it.
  */
 export function candidateOf({ at, version, absentSince }: Appearance, deploys: Deploy[]): Deploy | null {
-  const deploy = deploys.find((candidate) => (version ? candidate.version === version : candidate.ts <= at))
+  const deploy = deployAt(deploys, { version, ts: at })
   if (!deploy) return null
   // CI may report after the new version has started taking requests
   const waited = Math.max(0, at - deploy.ts)

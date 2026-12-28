@@ -1,0 +1,43 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "62ee30ef-ce65-4026-803a-9208cbaaff44",
+  "prevIds": [
+    "2f4d9629-df16-424f-b27f-dc4db9c228fe"
+  ],
+  "footprints": [
+    {
+      "statementType": "drop_unique",
+      "statementTarget": [
+        "table",
+        "public",
+        "deployment"
+      ],
+      "writes": [
+        "s|uq|public.deployment.deployment_project_id_service_environment_version_unique",
+        "n|uq|public.deployment.deployment_project_id_service_environment_version_unique",
+        "e|uq|public.deployment.deployment_project_id_service_environment_version_unique",
+        "n|con|public.deployment.deployment_project_id_service_environment_version_unique",
+        "n|rel|public.deployment_project_id_service_environment_version_unique"
+      ],
+      "reads": [
+        "n|tbl|public.deployment",
+        "n|sch|public",
+        "e|col|public.deployment.project_id",
+        "e|col|public.deployment.service",
+        "e|col|public.deployment.environment",
+        "e|col|public.deployment.version"
+      ],
+      "sharedWrites": [
+        "e|uniqueness|public.deployment.environment.project_id.service.version"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "drop",
+      "key": "uniques\u0000[\"public\",\"deployment\",\"deployment_project_id_service_environment_version_unique\"]"
+    }
+  ]
+}

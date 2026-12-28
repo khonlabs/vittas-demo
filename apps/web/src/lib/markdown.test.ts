@@ -107,7 +107,7 @@ at OrdersService.find (src/orders.ts:8)
 
 ## Likely cause
 
-shop 1.4.0 was deployed right before it started, at 2026-12-26 12:00 UTC, commit ab12cd3.
+shop 1.4.0 on production was deployed right before it started, at 2026-12-26 12:00 UTC, commit ab12cd3.
 
 > Load items one by one
 

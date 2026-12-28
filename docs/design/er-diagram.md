@@ -321,7 +321,7 @@ Rules the diagram cannot show
 - `share_link.content` is a copy of the page at the moment it was shared, so the link outlives the telemetry. The link is calculated like the one of an invitation.
 - Only one person has `user.is_operator`: the first account of the instance.
 - `email_code` belongs to no user, because there is none until the code is right. An email has one code at most, and a new one replaces it.
-- `deployment` is unique on `(project_id, service, environment, version)`, so a report from CI fills in the row that Vittas detected by itself.
+- `deployment` has a row for every time a version went live. Two neighboring rows of a service and environment never have the same version, which is checked with the row of the project locked. So a report from CI fills in the row that Vittas detected by itself.
 - `issue` is unique on `(project_id, fingerprint)`.
 - `alert_rule.project_id` is `NULL` for a rule that watches every project of the organization except sample data.
 - An alert rule has at most one open `alert_incident` in each project (a partial unique index where `ended_at IS NULL`).

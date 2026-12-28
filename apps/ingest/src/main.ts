@@ -46,7 +46,7 @@ const server = Bun.serve({
   fetch: createApp({
     keys,
     pipeline,
-    reportDeploy: (projectId, input) => reportDeploy(postgres, projectId, input),
+    reportDeploy: (projectId, input) => reportDeploy({ postgres, clickhouse }, projectId, input),
     // `src` and `dist` are at the same level, so this path works in development and in the image
     sdkDirectory: join(import.meta.dir, '../dist/sdk'),
     log,

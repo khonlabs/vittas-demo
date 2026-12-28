@@ -51,7 +51,7 @@ test('slow requests come with how many there were, which routes they hit and wha
     'Highest\n512 ms',
     'Too slow\n132\nof 1,240 requests',
     'GET /products\ncatalog-api\n812 ms\n118 of 420',
-    'catalog-api 2.4.0\n: Join prices\nReplaced 2.3.1 on 25 Dec 06:57 by Ann',
+    'catalog-api 2.4.0 on production\n: Join prices\nReplaced 2.3.1 on 25 Dec 06:57 by Ann',
   ])
     expect(text).toContain(part)
   expect(linksIn(html)).toEqual([
@@ -86,7 +86,7 @@ test('a single new error says where in the code it broke and which deploy probab
     'Service\norder-api 1.8.0',
     'Happened\n12 times since 25 Dec 07:02',
     'Where it broke\napplyDiscount\nsrc/pricing.ts:48\ncreateOrder',
-    'Likely cause\ncatalog-api 2.4.0',
+    'Likely cause\ncatalog-api 2.4.0 on production',
   ])
     expect(text).toContain(part)
 })

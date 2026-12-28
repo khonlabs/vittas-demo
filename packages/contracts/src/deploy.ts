@@ -23,7 +23,8 @@ export type Deploy = z.infer<typeof DeploySchema>
 export const ReportDeployInputSchema = z.object({
   service: TextSchema.min(1).max(200),
   version: TextSchema.min(1).max(200),
-  environment: TextSchema.min(1).max(100).default('default'),
+  /** Only needed for a service that runs in several */
+  environment: TextSchema.min(1).max(100).optional(),
   commit: TextSchema.max(64).optional(),
   message: TextSchema.max(1000).optional(),
   author: TextSchema.max(200).optional(),
@@ -68,9 +69,19 @@ export const DeployDetailSchema = z.object({
 })
 export type DeployDetail = z.infer<typeof DeployDetailSchema>
 
-/** Routes that got worse after the deploy, with an example trace to open */
+/** The latest deploys, each with what it changed. Comparing reads a lot, so there are never many. */
+export const ComparedDeploysSchema = z.object({
+  /** How many there were in this period, more than the ones that are here when it was a busy one */
+  total: z.number(),
+  days: z.number(),
+  deploys: z.array(DeployDetailSchema),
+})
+export type ComparedDeploys = z.infer<typeof ComparedDeploysSchema>
+
+/** A route that a deploy made worse and that still is, with an example trace to open */
 export const InsightSchema = z.object({
   deploy: DeploySchema,
+  /** The version that runs now, compared with the time before the deploy */
   route: RouteCompareSchema,
   /** Null when sampling kept no trace of that period */
   sampleTraceId: z.string().nullable(),

@@ -75,3 +75,9 @@ export async function healthChecksOf(
     failures: row.failed,
   }))
 }
+
+/** The IDs of the routes that count as health checks and were called since `from` */
+export async function healthCheckIdsOf(clickhouse: ClickHouse, project: CountedProject, from: number) {
+  const routes = await healthChecksOf(clickhouse, project, { from })
+  return new Set(routes.map(({ id }) => id))
+}

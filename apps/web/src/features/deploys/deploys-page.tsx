@@ -3,7 +3,8 @@ import { Link } from '@tanstack/react-router'
 import type { DeployDetail } from '@vittas/contracts'
 import { cn } from 'cn'
 import { Ago } from '~/components/ago'
-import { List, PageHeader } from '~/components/page'
+import { DeployedTo } from '~/components/deployed-to'
+import { List, PageHeader, TextLink } from '~/components/page'
 import { usePanel, useRowLink } from '~/components/side-panel'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { DeployIcon } from '~/icons'
@@ -19,28 +20,42 @@ const isHarmful = (d: DeployDetail) =>
 export function DeploysPage() {
   const { project, service } = useScope()
   const { open } = usePanel()
-  const { data, isPlaceholderData } = useQuery({ ...queries.deploys(project, service), ...heldWhile(open) })
+  const { data, isPlaceholderData } = useQuery({
+    ...queries.comparedDeploys(project, service),
+    ...heldWhile(open),
+  })
   if (!data) return <PageSkeleton />
-  if (!data.length)
+  const { deploys, total, days } = data
+  const [latest] = deploys
+  if (!latest)
     return (
-      <EmptyState picture={DeployIcon} title="No deploys in the last 7 days">
-        Vittas adds a deploy when it sees a new version in your traces, or when your CI reports one.
+      <EmptyState
+        picture={DeployIcon}
+        title={`No deploys in the last ${days} days`}
+        action={
+          <TextLink to="/settings/connect" hash="report-deploys">
+            Report deploys from CI
+          </TextLink>
+        }
+      >
+        Vittas adds a deploy when another version starts to answer requests, or when your CI reports one.
       </EmptyState>
     )
-  const harmful = data.filter(isHarmful).length
+  const harmful = deploys.filter(isHarmful).length
+  const shown = total > deploys.length ? `The latest ${deploys.length} of ${total} deploys in` : 'Deploys of'
   return (
     <Stale active={isPlaceholderData}>
       <PageHeader
         title={
           harmful
-            ? `Something got worse after ${harmful} of ${count(data.length, 'deploy')}`
+            ? `Something got worse after ${harmful} of ${count(deploys.length, 'deploy')}`
             : 'Nothing got worse after a deploy'
         }
-        note={`The last 7 days. Each deploy is compared over the ${minutes(data[0].windowMinutes)} before and after it.`}
+        note={`${shown} the last ${days} days. Each one is compared over the ${minutes(latest.windowMinutes)} before and after it.`}
       />
       <DeploysInPanel>
         <List className={cn(open && 'beside-panel')}>
-          {data.map((detail) => (
+          {deploys.map((detail) => (
             <Row key={detail.deploy.id} detail={detail} />
           ))}
         </List>
@@ -70,6 +85,7 @@ function Row({ detail }: { detail: DeployDetail }) {
           {...rowLink(id)}
         >
           {service} {version}
+          <DeployedTo deploy={detail.deploy} />
         </Link>
         {message && <p className="mt-0.5 break-words text-muted-foreground xl:truncate">{message}</p>}
         {(author || commit) && (

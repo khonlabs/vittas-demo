@@ -3,6 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useCommandState } from 'cmdk'
 import { type ReactNode, useState } from 'react'
 import { RouteName } from '~/components/badges'
+import { DeployedTo } from '~/components/deployed-to'
 import {
   Command,
   CommandDialog,
@@ -167,13 +168,14 @@ function Palette({ close }: { close: () => void }) {
           ))}
         </CommandGroup>
         <CommandGroup heading="Deploys">
-          {deploys.data?.map(({ deploy: d }) => (
+          {deploys.data?.map((d) => (
             <CommandItem
               key={d.id}
-              value={[d.service, d.version, d.commit, d.message].filter(Boolean).join(' ')}
+              value={[d.service, d.version, d.environment, d.commit, d.message].filter(Boolean).join(' ')}
               onSelect={run(() => navigate({ to: '/deploys/$deployId', params: { deployId: d.id } }))}
             >
               <DeployIcon /> {d.service} {d.version}
+              <DeployedTo deploy={d} />
               <Aside>{time(d.ts)}</Aside>
             </CommandItem>
           ))}

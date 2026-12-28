@@ -2,6 +2,7 @@ import type { AlertNotice, UsageNotice } from '@vittas/contracts'
 import {
   clockIn,
   count,
+  deployedTo,
   describeCondition,
   describeLimit,
   formatAlertValue,
@@ -68,7 +69,8 @@ function detailsOf({ event, rule, incident: { start, end, peak }, deploys, error
     address ? `${address.reason}, ${period}.` : `${describeCondition(rule)}, ${period}. ${highest}`,
     ...(end === null ? [] : [address ? 'It is up again now.' : 'It is back to normal now.']),
     ...deploys.map(
-      ({ service, version, ts }) => `${service} ${version} was deployed before that, at ${time(ts)}.`,
+      (deploy) =>
+        `${deploy.service} ${deploy.version}${deployedTo(deploy)} was deployed before that, at ${time(deploy.ts)}.`,
     ),
   ]
 }

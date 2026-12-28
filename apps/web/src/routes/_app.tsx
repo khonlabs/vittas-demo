@@ -5,6 +5,7 @@ import { CommandMenu } from '~/components/shell/command-menu'
 import { FirstTracePage } from '~/features/onboarding/first-trace-page'
 import { SampleTag } from '~/features/onboarding/sample-tag'
 import { useShownProject } from '~/lib/area'
+import { SeveralEnvironments } from '~/lib/environments'
 import { queries } from '~/lib/queries'
 import { scopeOf } from '~/lib/scope'
 import { ScopeSearchSchema } from '~/lib/search'
@@ -81,7 +82,7 @@ function AppShell() {
   })
   const waiting = project?.services.length === 0 && !worksWithoutData
   return (
-    <>
+    <SeveralEnvironments value={project !== undefined && project.environments.length > 1}>
       <a
         href="#main"
         className="sr-only z-50 bg-primary px-4 py-2 text-primary-foreground focus:not-sr-only focus:fixed focus:top-2 focus:left-2"
@@ -94,6 +95,6 @@ function AppShell() {
       </main>
       <BottomBar />
       <CommandMenu />
-    </>
+    </SeveralEnvironments>
   )
 }

@@ -38,5 +38,20 @@ ${setup === 'standard' ? EVERY_DEPLOY : ownVersion(setup)}`
 export const testCommand = ({ endpoint, apiKey = KEY_PLACEHOLDER }: Connection) =>
   `curl -i ${endpoint}/v1/traces -H "x-vittas-key: ${apiKey}" -H "content-type: application/json" -d "{}"`
 
+/**
+ * The key is a secret of the CI, because what is copied here ends up in a repository.
+ * The receiver refuses a report with more than 500 files, such as after a merge.
+ */
+export const reportCommand = (endpoint: string) =>
+  `jq -n \\
+  --arg version "$(git rev-parse --short=7 HEAD)" \\
+  --arg commit "$(git rev-parse HEAD)" \\
+  --arg message "$(git log -1 --format=%s)" \\
+  --arg author "$(git log -1 --format=%an)" \\
+  --arg files "$(git diff --name-only HEAD~1 HEAD | head -n 500)" \\
+  '{service: "my-api", $version, $commit, $message, $author, filesChanged: ($files | split("\\n"))}' |
+  curl --fail-with-body ${endpoint}/v1/deploys -d @- \\
+    -H "x-vittas-key: $VITTAS_API_KEY" -H "content-type: application/json"`
+
 /** An address that an app in Docker can't reach. */
 export const isLocal = (endpoint: string) => isLoopback(new URL(endpoint).hostname)

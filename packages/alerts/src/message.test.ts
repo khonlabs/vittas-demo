@@ -12,7 +12,7 @@ test('the first message gives the value, the time with its zone, the deploy befo
       'Slow products: Response time above 300 ms',
       'Talad Shop, GET /products',
       'Response time above 300 ms over 15 minutes, since 25 Dec 07:02 UTC. Highest 512 ms.',
-      'catalog-api 2.4.0 was deployed before that, at 06:57.',
+      'catalog-api 2.4.0 on production was deployed before that, at 06:57.',
       'https://vittas.example.com/routes/a1b2?project=talad-shop&measure=p95',
     ].join('\n'),
   )
@@ -71,7 +71,7 @@ test('an address that is down is named in the first line, with the reason and a 
       'Site: shop.example.com/health is down',
       'Talad Shop',
       'HTTP 503, since 25 Dec 07:02 UTC.',
-      'catalog-api 2.4.0 was deployed before that, at 06:57.',
+      'catalog-api 2.4.0 on production was deployed before that, at 06:57.',
       'https://vittas.example.com/uptime?project=talad-shop',
     ].join('\n'),
   )

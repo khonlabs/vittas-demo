@@ -12,8 +12,8 @@ export const WARM_UP_MS = 2 * MINUTE
 export type CompareWindow = { from: number; deployedAt: number; start: number; to: number }
 
 /**
- * The periods to compare, from narrow to wide. A wide period stops at the neighboring deploy of any service in the project,
- * otherwise an issue from another deploy would count as this one's.
+ * The periods to compare, from narrow to wide. A wide period stops at the neighboring deploy of any service in the same
+ * environment, otherwise an issue from another deploy would count as this one's. `others` are the times of those deploys.
  */
 export function compareWindows(deployedAt: number, others: number[], now: number): CompareWindow[] {
   const previous = Math.max(deployedAt - MAX_COMPARE_MS, ...others.filter((ts) => ts < deployedAt))

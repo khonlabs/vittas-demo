@@ -6,6 +6,7 @@ import { type ReactNode, useState } from 'react'
 import { Ago } from '~/components/ago'
 import { RouteName } from '~/components/badges'
 import { SparkLine } from '~/components/charts/spark'
+import { DeployedTo } from '~/components/deployed-to'
 import { IssueList } from '~/components/issue-list'
 import { LayerBar, SliceTag } from '~/components/layers'
 import { List, Section, TextLink } from '~/components/page'
@@ -295,12 +296,10 @@ function Deploys({ scope }: { scope: Scope }) {
   })
   if (query.isError) return <SectionError query={query} />
   if (!query.data) return <Loading />
-  if (query.data.length === 0)
-    return <EmptyState picture={DeployIcon} title="No deploys in the last 7 days" />
+  if (query.data.length === 0) return <EmptyState picture={DeployIcon} title="No deploys yet" />
   return (
     <Section
-      title={count(query.data.length, 'deploy')}
-      note="From the last 7 days"
+      title="Latest deploys"
       actions={
         <TextLink to="/deploys" search={{ service: scope.service }}>
           View all
@@ -308,11 +307,12 @@ function Deploys({ scope }: { scope: Scope }) {
       }
     >
       <List>
-        {query.data.slice(0, SHOWN).map(({ deploy }) => (
+        {query.data.slice(0, SHOWN).map((deploy) => (
           <li key={deploy.id} className="list-row">
             <div className="flex items-baseline justify-between gap-4">
               <Link to="/deploys/$deployId" params={{ deployId: deploy.id }} className="row-link font-medium">
                 {deploy.version}
+                <DeployedTo deploy={deploy} />
               </Link>
               <span className="shrink-0 text-xs text-muted-foreground">
                 <Ago ts={deploy.ts} />

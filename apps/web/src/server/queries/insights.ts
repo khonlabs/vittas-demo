@@ -1,47 +1,70 @@
-import type { ClickHouse, CountedProject } from '@vittas/clickhouse'
+import { type ClickHouse, type CountedProject, sampleRunning, seenVersions } from '@vittas/clickhouse'
 import type { Insight } from '@vittas/contracts'
-import type { Window } from '@vittas/core'
+import { compareSamples, EMPTY_SAMPLE, isAt, isWorse, runningVersion, type Window } from '@vittas/core'
 import { type Database, listDeployments } from '@vittas/postgres'
 import { EmptyFilter } from 'drizzle-orm'
-import { routesAfter } from './deploys'
+import { compareDeploys, toRouteCompare } from './deploys'
 
 type Stores = { clickhouse: ClickHouse; postgres: Database }
 type Selection = Window & { service?: string }
 
 /**
- * Routes that are still worse than before a deploy in the selected range, and that nobody has marked as resolved.
- * The worker decides what is an issue. The numbers are compared live so they match the deploy page.
+ * Routes that a deploy made worse in the selected range and that still are, unless someone marked them as resolved.
+ * The worker decides what is an issue. The numbers are compared live, on the version that runs now.
  */
 export async function insightsOf(
-  stores: Stores,
+  { clickhouse, postgres }: Stores,
   project: CountedProject,
   { from, to, service }: Selection,
 ): Promise<Insight[]> {
-  const issues = await stores.postgres.query.issue.findMany({
+  const issues = await postgres.query.issue.findMany({
     columns: { suspectDeploymentId: true, routeId: true, evidence: true },
     where: {
       projectId: project.id,
       service: service ?? EmptyFilter,
       kind: { in: ['latency_regression', 'error_rate_regression'] },
       status: 'open',
+      suspectDeploymentId: { isNotNull: true },
       lastSeenAt: { gte: new Date(from) },
       firstSeenAt: { lt: new Date(to) },
     },
   })
-  const deploys = await listDeployments(stores.postgres, project.id, {
-    ids: [...new Set(issues.flatMap((issue) => issue.suspectDeploymentId ?? []))],
+  if (issues.length === 0) return []
+  const deploys = await listDeployments(postgres, project.id, {
+    ids: [...new Set(issues.map((issue) => issue.suspectDeploymentId!))],
   })
+  const [impacts, latest, seen] = await Promise.all([
+    compareDeploys({ clickhouse, postgres }, project, deploys),
+    listDeployments(postgres, project.id, {
+      services: [...new Set(deploys.map((deploy) => deploy.service))],
+    }),
+    seenVersions(clickhouse, project.id),
+  ])
   const insights = await Promise.all(
-    deploys.map(async (deploy) => {
-      const own = issues.filter((issue) => issue.suspectDeploymentId === deploy.id)
-      const routes = await routesAfter(stores, project, deploy)
-      return routes.flatMap((route) => {
+    deploys.map(async (deploy, index) => {
+      const evidenceOf = Map.groupBy(
+        issues.filter((issue) => issue.suspectDeploymentId === deploy.id),
+        (issue) => issue.routeId,
+      )
+      const worse = impacts[index]!.filter(({ routeId }) => evidenceOf.has(routeId))
+      const running = runningVersion(seen.filter(isAt(deploy)), latest.filter(isAt(deploy)))
+      const samples = await sampleRunning(
+        clickhouse,
+        project.id,
+        deploy,
+        running,
+        worse.map(({ routeId }) => routeId),
+        { from: 0, to: Date.now() },
+      )
+      return worse.flatMap((impact) => {
+        const now = compareSamples(impact.baseline, samples.get(impact.routeId) ?? EMPTY_SAMPLE)
+        // With few requests lately, the ones right after the deploy still tell how the same version does
+        const known = now.verdict === 'unsure' && running.version === deploy.version ? impact : now
+        if (!isWorse(known)) return []
         // One route can get slower and fail more at the same time. Show it once, with the effect that hurts users more.
-        const evidence = own.filter((issue) => issue.routeId === route.routeId).flatMap((i) => i.evidence)
-        // Later requests may show that the reported change only lasted a moment
-        const stillWorse = route.verdict === 'errors' || route.verdict === 'slower'
-        if (evidence.length === 0 || !stillWorse) return []
+        const evidence = evidenceOf.get(impact.routeId)!.flatMap((issue) => issue.evidence)
         const example = evidence.find((item) => 'traceId' in item)
+        const route = toRouteCompare({ ...impact, ...known })
         return [{ deploy, route, sampleTraceId: example?.traceId ?? null }]
       })
     }),

@@ -21,8 +21,8 @@ export function NextSteps() {
 
   const alone = members.data?.length === 1
   const unwatched = alerts.data?.length === 0
-  // The first version seen counts as one deploy, but there is nothing to compare it with yet
-  const oneVersion = deploys.data && deploys.data.length < 2
+  // The first version that CI reports is a deploy, but there is nothing to compare it with yet
+  const oneVersion = deploys.data?.every(({ previousVersion }) => previousVersion === null)
   if (!options.enabled || !(alone || unwatched || oneVersion)) return null
   return (
     <Section

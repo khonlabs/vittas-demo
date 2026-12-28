@@ -1,0 +1,1 @@
+ALTER TABLE "deployment" DROP CONSTRAINT "deployment_project_id_service_environment_version_unique";

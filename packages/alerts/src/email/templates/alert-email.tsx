@@ -2,6 +2,7 @@ import type { AlertDeploy, AlertError, AlertNotice, StackFrame } from '@vittas/c
 import {
   ALERT_METRIC_LABELS,
   count,
+  deployedTo,
   describeLimit,
   duration,
   formatAlertValue,
@@ -222,6 +223,7 @@ const DeployLink = ({ deploy, linkTo }: { deploy: AlertDeploy; linkTo: LinkTo })
   <>
     <TextLink url={linkTo(`/deploys/${deploy.id}`)}>
       {deploy.service} {deploy.version}
+      {deployedTo(deploy)}
     </TextLink>
     {deploy.message && `: ${cut(deploy.message.split('\n')[0]!)}`}
   </>

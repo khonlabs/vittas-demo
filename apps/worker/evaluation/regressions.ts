@@ -4,7 +4,13 @@
  *
  *   bun run eval:regressions
  */
-import { compareDeploy, type CountedProject, sampleRoutes, sidesOf } from '@vittas/clickhouse'
+import {
+  compareDeploy,
+  type CountedProject,
+  healthCheckIdsOf,
+  sampleRoutes,
+  sidesOf,
+} from '@vittas/clickhouse'
 import type { Deploy } from '@vittas/contracts'
 import { COMPARE_MS, type CompareWindow, routeLabel, type Sample } from '@vittas/core'
 import { listDeployments } from '@vittas/postgres'
@@ -56,7 +62,8 @@ const worseKinds = (before: Sample, after: Sample): Kind[] => [
 /** Compares the two hours before and after directly and reports anything over the limit, like a plain alert rule */
 async function thresholdClaims(project: CountedProject, deploy: Deploy, { minimum, byVersion }: Rule) {
   const { clickhouse } = db
-  const routes = await compareDeploy(clickhouse, project, deploy, { neighbours: [], now: NOW })
+  const healthChecks = await healthCheckIdsOf(clickhouse, project, deploy.ts)
+  const routes = await compareDeploy(clickhouse, project.id, deploy, { deploys: [], healthChecks, now: NOW })
   const window: CompareWindow = {
     from: deploy.ts - COMPARE_MS,
     deployedAt: deploy.ts,

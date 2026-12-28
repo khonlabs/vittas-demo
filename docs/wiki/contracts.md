@@ -8,7 +8,7 @@ The parts can be built at the same time because they only talk through the contr
 | OTLP/HTTP with the `x-vittas-key` header: `/v1/traces`, `/v1/logs`, `/v1/metrics` | `apps/ingest/src/app.ts` | SDK, simulator, any app | `ingest` |
 | Levels of logs, and the metrics that every process reports | `packages/semantics/src/log-levels.ts`, `metrics.ts` | SDK, simulator | `ingest`, `web` |
 | SDK packages at `GET /sdk/<file>` for npm, `/sdk/python/<file>` for pip, uv and Poetry, `/sdk/go` as a Go module proxy, `/sdk/maven` as a Maven repository and `/sdk/composer` as a Composer repository | `packages/semantics/src/sdk.ts` | `scripts/pack-sdk` when `ingest` is built, and older versions from `packages/sdk/published` | The connect page, the user's app |
-| `POST /v1/deploys` | `ReportDeployInputSchema` in `packages/contracts` | The user's CI | `ingest` |
+| `POST /v1/deploys`, with the key of the project | `ReportDeployInputSchema` in `packages/contracts` | The user's CI | `ingest` |
 | Telemetry tables | `packages/clickhouse/migrations` | `ingest` only | `web`, `worker` |
 | Metadata tables | `packages/postgres/src/schema` | `web`, `worker` | Every process |
 | Which traces to keep, `decideSampling` | `packages/core/src/sampling.ts` | `packages/core` | `ingest`. The preview in `apps/web/src/server/queries/sampling.ts` has to use the same rules |
@@ -26,7 +26,8 @@ The parts can be built at the same time because they only talk through the contr
 | Messages about a monthly limit, `UsageNoticeSchema` and `UsageWebhookSchema` | `packages/contracts/src/usage.ts` | `worker` | The `usage_notice` table, the user's webhook |
 | Calls to an address that a user entered, `outbound`, and who may reach the private network, `ownedByOperator` | `packages/runtime/src/outbound.ts`, `packages/postgres/src/owned-by-operator.ts` | `packages/runtime`, `packages/postgres` | Webhooks, uptime checks and AI in `web` and `worker`. Never call such an address with plain `fetch` |
 | What a public link shows, `SharedContentSchema` | `packages/contracts/src/share.ts` | `web`, when someone creates the link | The shared page. Copies are up to 30 days old |
-| `listDeployments` | `packages/postgres/src/deployments.ts` | `packages/postgres` | `web`, `worker` |
+| `listDeployments`, and `changeDeploys` to add or change one | `packages/postgres/src/deployments.ts` | `ingest`, `worker` | `web`, `worker` |
+| Which deploy a request ran on and which version runs now, `deployAt` and `runningVersion` | `packages/core/src/deploys.ts` | `packages/core` | `web`, `worker` |
 | Evidence of an issue, `EvidenceSchema` | `packages/contracts/src/issue.ts` | Detectors | Pages, AI |
 | The guards `user`, `operator`, `organization`, `project` and `atMost` | `apps/web/src/server/guards.ts` | `apps/web/src/server/guards.ts` | Every module of the API |
 | Sample projects, `project.sample` | `packages/postgres/src/schema/project.ts` | `web` sets `preparing`, the `prepare-samples` job sets `ready` | Pages |

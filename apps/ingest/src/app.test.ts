@@ -300,6 +300,13 @@ describe('POST /v1/traces', () => {
     expect(received.map(({ attributes }) => attributes)).toEqual([expected, expected])
   })
 
+  test('an exception is found behind any number of other events', async () => {
+    const { received, send } = setup()
+    const { events } = jsonBody().resourceSpans[0]!.scopeSpans[0]!.spans[0]!
+    await send(JSON.stringify(jsonBody({ events: [...Array(200).fill({ name: 'message' }), ...events] })))
+    expect(received[0]?.exceptions).toMatchObject([{ type: 'TypeError' }])
+  })
+
   test('an exception knows the process it happened in, as far as the app tells', async () => {
     const { received, send } = setup()
     const startedAt = new Date(Number(START / 1_000_000n) - 60_000).toISOString()
@@ -679,6 +686,15 @@ describe('POST /v1/metrics', () => {
     expect(fromProtobuf).toEqual(points)
   })
 
+  test('a request with more buckets than any real data has is refused, before they become rows', async () => {
+    const { points, send } = setup()
+    const dataPoint = { ...point, scale: 3, positive: { offset: -1000, bucketCounts: Array(2000).fill(1) } }
+    const exponentialHistogram = { aggregationTemporality: 1, dataPoints: Array(1200).fill(dataPoint) }
+    const response = await send(metricsBody({ name: 'size', exponentialHistogram }), {}, '/v1/metrics')
+    expect(response.status).toBe(413)
+    expect(points).toEqual([])
+  })
+
   test('a measurement without a request to open is left out, and the point is still kept', async () => {
     const { points } = await receive({
       name: 'email.duration',
@@ -802,7 +818,7 @@ describe('POST /v1/deploys', () => {
     const { deploys, send } = setup()
     const response = await send(JSON.stringify({ service: 'shop', version: '1.5.0' }), {}, '/v1/deploys')
     expect(response.status).toBe(204)
-    expect(deploys).toEqual([{ service: 'shop', version: '1.5.0', environment: 'default', filesChanged: [] }])
+    expect(deploys).toEqual([{ service: 'shop', version: '1.5.0', filesChanged: [] }])
   })
 
   test('incomplete data names the wrong field, and an API key is required', async () => {

@@ -64,6 +64,17 @@ Call your API once, and the page opens your first trace.
 
 If your app runs in Docker on the same machine, `localhost` means its own container. Use `host.docker.internal` in the address, and on Linux also add `extra_hosts: ["host.docker.internal:host-gateway"]` to your app's service.
 
+### Show the commit of a deploy
+
+Vittas notices new versions by itself. To also see the commit, the author and the changed files, let your CI report each deploy. The **Connect** page has the command to copy, and only `service` and `version` are required:
+
+```sh
+curl https://ingest.example.com/v1/deploys -H "x-vittas-key: $VITTAS_API_KEY" \
+  -H "content-type: application/json" -d '{"service":"my-api","version":"a1b2c3d"}'
+```
+
+The version has to be the one your app sends as `service.version`. A service that runs in several environments also needs `environment`.
+
 ## Connect an AI assistant
 
 Open **My account > AI assistants**, copy the address into Claude, ChatGPT, Grok, Gemini, Claude Code, Codex or any other app that supports MCP, then sign in, choose which of your organizations it can read, and allow it. You can change that or disconnect it at any time.

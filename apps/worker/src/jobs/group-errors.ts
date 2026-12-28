@@ -8,7 +8,7 @@ import { type FoundIssue, isSettled, saveIssues } from '../issues'
 import type { Job, JobContext } from '../job'
 import { projectsToWatch } from '../projects'
 import { cameLater, candidateOf, requestsOn, type Shares } from '../suspect-deploy'
-import { saveNewVersions } from './detect-deployments'
+import { detectDeploysOf } from './detect-deployments'
 
 const { deployment, issue } = schema
 
@@ -206,7 +206,7 @@ function issueOf(group: ErrorGroup, { total, stack, suspect }: Details): FoundIs
 
 async function saveNews(context: JobContext, projectId: string, news: News[]) {
   // An error in the first request of a new version arrives together with that version. The deploy has to be known first to link them.
-  await saveNewVersions(context, projectId)
+  await detectDeploysOf(context, projectId)
   // The rest have evidence that `saveIssues` no longer changes, so only the times of these groups are new
   const following = news.filter((item) => !item.saved?.isSettled || resolvedBefore(item) !== null)
   const [{ totals, stacks }, suspectOf] = await Promise.all([

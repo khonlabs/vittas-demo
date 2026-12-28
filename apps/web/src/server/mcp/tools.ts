@@ -10,7 +10,7 @@ import { pageLink, windowOf } from '@vittas/core'
 import { z } from 'zod'
 import type { Context } from '../context'
 import { projectFor } from '../queries/access'
-import { deployDetailOf, listDeployDetails } from '../queries/deploys'
+import { comparedDeploysOf, deployDetailOf } from '../queries/deploys'
 import { errorDetailOf } from '../queries/errors'
 import { explanationOf } from '../queries/explanations'
 import { insightsOf } from '../queries/insights'
@@ -122,7 +122,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'Get overview',
       description:
-        'How a project is doing: requests, latency (p50 and p95) and failure rate, compared with the period before, for each service too. Also the routes that a recent deploy made slower or less reliable.',
+        'How a project is doing: requests, latency (p50 and p95) and failure rate, compared with the period before, for each service too. Also the routes that a recent deploy made slower or less reliable and that still are.',
       input: z.object({ project, range, service }),
     },
     async (input) => {
@@ -344,18 +344,21 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'List deploys',
       description:
-        'Deploys of the last 7 days, newest first, with the routes that changed after each one and the errors that started with it.',
+        'The latest deploys of the last 7 days, newest first, with the routes that changed after each one and the errors that started with it. `total` is how many there were, which can be more than are listed. A version that went live again, such as after a rollback, is there several times.',
       input: z.object({ project, service }),
     },
     async (input) => {
-      const deploys = await listDeployDetails(context, await open(input.project), input.service)
-      return deploys.map(({ deploy: { filesChanged, ...deploy }, routes, newErrors }) => ({
-        ...deploy,
-        changedRoutes: routes
-          .filter(({ verdict }) => verdict !== 'same' && verdict !== 'unsure')
-          .map(({ method, path, verdict }) => ({ route: `${method} ${path}`, verdict })),
-        newErrors,
-      }))
+      const { total, deploys } = await comparedDeploysOf(context, await open(input.project), input.service)
+      return {
+        total,
+        deploys: deploys.map(({ deploy: { filesChanged, ...deploy }, routes, newErrors }) => ({
+          ...deploy,
+          changedRoutes: routes
+            .filter(({ verdict }) => verdict !== 'same' && verdict !== 'unsure')
+            .map(({ method, path, verdict }) => ({ route: `${method} ${path}`, verdict })),
+          newErrors,
+        })),
+      }
     },
   )
 

@@ -10,7 +10,10 @@ export const Route = createFileRoute('/_app/deploys/')({
   validateSearch: PanelSearchSchema,
   loaderDeps: ({ search }) => scopeOf(search),
   loader: ({ context, deps, cause }) =>
-    awaitOnEnter(cause, context.queryClient.ensureQueryData(queries.deploys(deps.project, deps.service))),
+    awaitOnEnter(
+      cause,
+      context.queryClient.ensureQueryData(queries.comparedDeploys(deps.project, deps.service)),
+    ),
   head: () => ({ meta: [{ title: 'Deploys | Vittas' }] }),
   component: DeploysPage,
 })

@@ -124,6 +124,37 @@ test('an error in the first request of a new version points to that deploy at on
   })
 })
 
+test('an error of a new version waits until its deploy is saved, so the two are linked even if it never happens again', async () => {
+  const trace = await fail('restock', 80, { version: '1.1.1' })
+  const postgres = new Proxy(db.postgres, {
+    get: (target, name) =>
+      name === 'transaction'
+        ? () => Promise.reject(new Error('Connection lost'))
+        : Reflect.get(target, name, target),
+  })
+  await groupErrors.run(testContext(db, { postgres, log: { ...testContext(db).log, error: () => {} } }))
+  await run()
+  expect(await issueOf(trace)).toMatchObject({ suspectDeployment: { version: '1.1.1' } })
+})
+
+test('an error from before a rollback is not blamed on it', async () => {
+  const error = await fail('pay', 150)
+  const deploy = (version: string, minutesAgo: number) =>
+    db.postgres.insert(schema.deployment).values({
+      projectId,
+      service: 'shop',
+      environment: 'production',
+      version,
+      source: 'reported',
+      deployedAt: new Date(NOW - minutesAgo * MINUTE),
+    })
+  await deploy('1.0.1', 140)
+  await deploy('1.0.0', 130)
+  await fail('pay', 120)
+  await run()
+  expect(await issueOf(error)).toMatchObject({ suspectDeployment: null })
+})
+
 test('a resolved issue reopens when it happens again and points to the deploy that brought it back', async () => {
   const { id } = await issueOf(await fail('checkout', 90, { version: '1.1.0' }))
   await change(id, { status: 'resolved', resolvedAt: new Date(NOW - 60 * MINUTE) })

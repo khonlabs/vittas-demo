@@ -250,6 +250,13 @@ export const queries = {
       queryFn: () => api.deploys(project, service),
       ...keepWithin(project),
     }),
+  /** Reads what each deploy changed from telemetry, so only the page that shows it asks for it */
+  comparedDeploys: (project: string, service = 'all') =>
+    queryOptions({
+      queryKey: ['deploys', project, 'compared', service],
+      queryFn: () => api.comparedDeploys(project, service),
+      ...keepWithin(project),
+    }),
   deploy: (project: string, id: string) =>
     queryOptions({ queryKey: ['deploys', project, 'detail', id], queryFn: () => api.deploy(project, id) }),
 

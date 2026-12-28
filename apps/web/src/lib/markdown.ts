@@ -9,7 +9,7 @@ import type {
   TraceLogs,
   TraceMetrics,
 } from '@vittas/contracts'
-import { count, int, ms, percent } from '@vittas/core/format'
+import { count, deployedTo, int, ms, percent } from '@vittas/core/format'
 import { batchedQuery } from './batched-query'
 import { KINDS } from './issue-kinds'
 import { attributesText, comparedWithUsual, metricFormat, metricTitle } from './metrics'
@@ -62,7 +62,7 @@ const likelyCause = (deploy: Deploy | null) =>
   deploy !== null &&
   section(
     'Likely cause',
-    `${deploy.service} ${deploy.version} was deployed right before it started, at ${at(deploy.ts)}${
+    `${deploy.service} ${deploy.version}${deployedTo(deploy)} was deployed right before it started, at ${at(deploy.ts)}${
       deploy.commit ? `, commit ${deploy.commit}` : ''
     }.`,
     deploy.message ? quoted(deploy.message) : '',

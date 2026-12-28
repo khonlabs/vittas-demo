@@ -5,17 +5,7 @@ import {
   SampleStatusSchema,
 } from '@vittas/contracts'
 import { sql } from 'drizzle-orm'
-import {
-  boolean,
-  doublePrecision,
-  index,
-  integer,
-  pgEnum,
-  snakeCase,
-  text,
-  unique,
-  uuid,
-} from 'drizzle-orm/pg-core'
+import { boolean, doublePrecision, index, integer, pgEnum, snakeCase, text, uuid } from 'drizzle-orm/pg-core'
 import { user } from './account'
 import { createdAt, id, time, updatedAt } from './columns'
 import { organization } from './organization'
@@ -77,6 +67,7 @@ export const samplingPolicy = snakeCase.table('sampling_policy', {
 
 export const deploymentSource = pgEnum('deployment_source', DeploySourceSchema.enum)
 
+/** One row for every time that another version went live. A version that comes back, such as after a rollback, has several. */
 export const deployment = snakeCase.table(
   'deployment',
   {
@@ -96,9 +87,5 @@ export const deployment = snakeCase.table(
     deployedAt: time().notNull(),
     createdAt: createdAt(),
   },
-  (table) => [
-    // CI may report before or after the system detects it. Both have to end up in the same row.
-    unique().on(table.projectId, table.service, table.environment, table.version),
-    index().on(table.projectId, table.deployedAt),
-  ],
+  (table) => [index().on(table.projectId, table.deployedAt)],
 )

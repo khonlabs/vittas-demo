@@ -29,6 +29,7 @@ The status of each part is in the [plan](plan.md).
 | Operator | The person who installed Vittas, by creating its first account. Manages settings that all organizations share and creates password reset links. Only their own organizations reach the private network. Screens say "the person who installed Vittas" |
 | Project | A group of services that work together. They share a set of API keys, so a trace can cross services |
 | Service | One app, by its `service.name`. Vittas finds it in traces, with no registration |
+| Deploy | The moment when another version of a service started to run in an environment, which can also be an older one. See [Issue detection](detection.md#what-counts-as-a-deploy) |
 | Service map | The services of a project and which calls which, read from traces that were kept. Includes the data stores each one uses |
 | Request | One entry span: an HTTP request or a job that one service received. Pages only count the ones that start a trace |
 | Health check | A request from a machine that only asks whether a service is up. Kept, but not counted with the other requests. Each project lists its paths. See [ADR 0021](decisions/0021-hide-health-checks-when-reading.md) |

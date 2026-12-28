@@ -64,7 +64,7 @@ export type TraceSummary = z.infer<typeof TraceSummarySchema>
 export const TraceDetailSchema = z.object({
   trace: TraceSummarySchema,
   spans: z.array(SpanSchema),
-  /** The latest deploy before this request, of any service it passed through */
+  /** The deploy that this request ran on. Of several services, the one that was deployed last. */
   deploy: DeploySchema.nullable(),
   routeP50: z.number(),
 })

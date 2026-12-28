@@ -1,9 +1,15 @@
 import type { Deploy } from '@vittas/contracts'
-import { type CompareWindow, compareWindows, isWorse } from '@vittas/core'
+import { COMPARE_MS, type CompareWindow, compareWindows, isWorse, type runningVersion } from '@vittas/core'
 import type { ClickHouse } from './client'
-import { compareSides, type DeployTarget, type Filter, type RouteImpact, sidesOf } from './compare-sides'
+import {
+  compareSides,
+  type DeployTarget,
+  type Filter,
+  type RouteImpact,
+  sampleRoutes,
+  sidesOf,
+} from './compare-sides'
 import { compareStretches } from './compare-stretches'
-import { type CountedProject, healthChecksOf } from './health-checks'
 
 async function compareWithin(
   clickhouse: ClickHouse,
@@ -28,8 +34,10 @@ const withoutSpeed = (impact: RouteImpact): RouteImpact => ({
 })
 
 type CompareOptions = {
-  /** Times of every nearby deploy in the project */
-  neighbours: number[]
+  /** At least the deploys of the project from a day before this one until now or a day after it */
+  deploys: Deploy[]
+  /** Routes that count as health checks */
+  healthChecks: ReadonlySet<string>
   now: number
 }
 
@@ -41,17 +49,23 @@ type CompareOptions = {
  */
 export async function compareDeploy(
   clickhouse: ClickHouse,
-  project: CountedProject,
-  deploy: DeployTarget & Pick<Deploy, 'ts'>,
-  options: CompareOptions,
+  projectId: string,
+  deploy: Deploy,
+  { deploys, healthChecks, now }: CompareOptions,
 ): Promise<RouteImpact[]> {
-  const [impacts, healthChecks] = await Promise.all([
-    compareRoutes(clickhouse, project.id, deploy, options),
-    healthChecksOf(clickhouse, project, { from: deploy.ts }),
-  ])
-  const isHealthCheck = new Set(healthChecks.map(({ id }) => id))
+  const nearby = deploys.filter(({ environment }) => environment === deploy.environment)
+  // When this version is deployed again later, its requests from then on belong to that deploy
+  const again = nearby.filter(
+    ({ service, version, ts }) => service === deploy.service && version === deploy.version && ts > deploy.ts,
+  )
+  const windows = compareWindows(
+    deploy.ts,
+    nearby.map(({ ts }) => ts),
+    Math.min(now, ...again.map(({ ts }) => ts)),
+  )
+  const impacts = await compareRoutes(clickhouse, projectId, deploy, windows)
   return impacts.flatMap((impact) => {
-    if (!isHealthCheck.has(impact.routeId)) return [impact]
+    if (!healthChecks.has(impact.routeId)) return [impact]
     const failing = withoutSpeed(impact)
     return failing.errors === 'more' || failing.later?.errors === 'more' ? [failing] : []
   })
@@ -60,13 +74,27 @@ export async function compareDeploy(
 async function compareRoutes(
   clickhouse: ClickHouse,
   projectId: string,
-  deploy: DeployTarget & Pick<Deploy, 'ts'>,
-  { neighbours, now }: CompareOptions,
+  deploy: Deploy,
+  [near, wide]: CompareWindow[],
 ): Promise<RouteImpact[]> {
-  const [near, wide] = compareWindows(deploy.ts, neighbours, now)
   const impacts = await compareWithin(clickhouse, projectId, deploy, near!)
   const sure = impacts.filter((impact) => impact.verdict !== 'unsure')
   if (!wide) return impacts
   const others = { is: 'notIn' as const, values: sure.map((impact) => impact.routeId) }
   return [...sure, ...(await compareWithin(clickhouse, projectId, deploy, wide, others))]
 }
+
+/** The latest requests of routes on the version of a service that runs now. They tell whether a problem from an earlier deploy is still there. */
+export const sampleRunning = (
+  clickhouse: ClickHouse,
+  projectId: string,
+  deploy: DeployTarget,
+  { version, since }: ReturnType<typeof runningVersion>,
+  routes: string[],
+  { from, to }: { from: number; to: number },
+) =>
+  sampleRoutes(clickhouse, projectId, deploy, routes, {
+    from: Math.max(from, to - COMPARE_MS, since),
+    to,
+    version: { is: 'in', values: [version, ''] },
+  })

@@ -114,19 +114,16 @@ test('a deploy tells which routes got slower and by how much, and which errors s
   }
   await saved({ kind: 'error', fingerprint: errorFingerprint, evidence: [exception] })
 
-  const { data: list } = await shop().deploys.get({ query: {} })
-  expect(list).toMatchObject([
-    {
-      deploy: { version: '1.1.0', previousVersion: '1.0.0' },
-      windowMinutes: 120,
-      routes: [
-        { routeId, verdict: 'slower', before: { count: 30, p95: 50 }, after: { count: 31, p95: 200 } },
-      ],
-      newErrors: [{ fingerprint: errorFingerprint, type: 'TypeError', count: 1 }],
-    },
-  ])
   const { data: detail } = await shop().deploys({ deploy: deployId }).get()
-  expect(detail?.routes).toEqual(list![0]!.routes)
+  expect(detail).toMatchObject({
+    deploy: { version: '1.1.0', previousVersion: '1.0.0' },
+    windowMinutes: 120,
+    routes: [{ routeId, verdict: 'slower', before: { count: 30, p95: 50 }, after: { count: 31, p95: 200 } }],
+    newErrors: [{ fingerprint: errorFingerprint, type: 'TypeError', count: 1 }],
+  })
+  const { data: compared } = await shop().deploys.compared.get({ query: {} })
+  expect(compared).toMatchObject({ total: 1, days: 7, deploys: [{ routes: detail!.routes }] })
+  expect((await shop().deploys.get({ query: {} })).data).toEqual([detail!.deploy])
   expect((await shop().deploys.get({ query: { service: 'other' } })).data).toEqual([])
   expect((await shop().deploys({ deploy: crypto.randomUUID() }).get()).status).toBe(404)
 })
@@ -184,4 +181,27 @@ test('issues of another project cannot be opened or changed', async () => {
   const id = await saved({ projectId: other, suspectDeploymentId: null })
   expect((await shop().issues({ issue: id }).get()).status).toBe(404)
   expect((await shop().issues({ issue: id }).patch({ status: 'resolved' })).status).toBe(404)
+})
+
+test('a busy week compares only the latest deploys, but says how many there were and where they went', async () => {
+  const { project } = await createTestProject(db.postgres, 'Busy')
+  await db.postgres.insert(schema.deployment).values(
+    Array.from({ length: 30 }, (_, i) => ({
+      projectId: project.id,
+      service: 'shop',
+      environment: i % 2 ? 'staging' : 'production',
+      source: 'reported' as const,
+      version: `1.${i}.0`,
+      // The oldest two are from more than a week ago
+      deployedAt: new Date(NOW - (29.5 - i) * 6 * 60 * MINUTE),
+    })),
+  )
+  const api = treaty(app, { headers: { cookie } }).api.projects
+  const { data } = await api({ project: 'busy' }).deploys.compared.get({ query: {} })
+  expect(data).toMatchObject({ total: 28, days: 7 })
+  expect(data?.deploys.map(({ deploy }) => deploy.version)).toEqual(
+    Array.from({ length: 20 }, (_, i) => `1.${29 - i}.0`),
+  )
+  const { data: projects } = await api.get()
+  expect(projects?.find(({ slug }) => slug === 'busy')?.environments).toEqual(['production', 'staging'])
 })
