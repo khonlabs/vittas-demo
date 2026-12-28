@@ -6,9 +6,9 @@ import { type ComponentProps, type ReactNode, useState } from 'react'
 import { Ago } from '~/components/ago'
 import { RouteName } from '~/components/badges'
 import { SparkLine } from '~/components/charts/spark'
-import { DeployedTo } from '~/components/deployed-to'
 import { IssueList } from '~/components/issue-list'
 import { LayerBar, SliceTag } from '~/components/layers'
+import { OnEnvironment, RowOnEnvironment } from '~/components/on-environment'
 import { List, Section, TextLink } from '~/components/page'
 import { Segmented } from '~/components/segmented'
 import { SidePanel } from '~/components/side-panel'
@@ -163,15 +163,16 @@ function Process({ scope }: { scope: Scope }) {
     <Section title="The process" note="What it measured about itself in this period.">
       <List>
         {measured.map((metric) => (
-          <li key={metric.name} className="list-row flex items-center gap-4">
+          <li key={`${metric.name} ${metric.environment}`} className="list-row flex items-center gap-4">
             <div className="min-w-0 flex-1">
               <Link
                 to="/metrics/$metric"
                 params={{ metric: metric.name }}
-                search={{ service: scope.service }}
+                search={{ service: scope.service, environment: metric.environment }}
                 className="row-link block"
               >
                 {metricTitle(metric.name)}
+                <RowOnEnvironment name={metric.environment} />
               </Link>
               <p className="truncate text-xs text-muted-foreground max-sm:hidden">{metric.description}</p>
             </div>
@@ -265,7 +266,7 @@ function Routes({ scope }: { scope: Scope }) {
 
 function Issues({ scope }: { scope: Scope }) {
   const query = useQuery({
-    ...queries.issues(scope.project, scope.service),
+    ...queries.issues(scope),
     placeholderData: undefined,
     throwOnError: false,
   })
@@ -288,7 +289,7 @@ function Issues({ scope }: { scope: Scope }) {
 
 function Deploys({ scope }: { scope: Scope }) {
   const query = useQuery({
-    ...queries.deploys(scope.project, scope.service),
+    ...queries.deploys(scope),
     placeholderData: undefined,
     throwOnError: false,
   })
@@ -309,7 +310,7 @@ function Deploys({ scope }: { scope: Scope }) {
             <div className="flex items-baseline justify-between gap-4">
               <Link to="/deploys/$deployId" params={{ deployId: deploy.id }} className="row-link font-medium">
                 {deploy.version}
-                <DeployedTo deploy={deploy} />
+                <OnEnvironment name={deploy.environment} />
               </Link>
               <span className="shrink-0 text-xs text-muted-foreground">
                 <Ago ts={deploy.ts} />

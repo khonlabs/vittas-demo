@@ -117,17 +117,18 @@ async function addressOf(postgres: Database, { id, url }: { id: string; url: str
 }
 
 /** The new errors of a period, or the ones behind a failure rate */
-async function errorsOf(stores: Stores, { rule: { metric, routeId }, project }: Watch, period: Period) {
-  switch (metric) {
+async function errorsOf(stores: Stores, { rule, project }: Watch, period: Period) {
+  const watched = { environment: rule.environment, routeId: rule.routeId }
+  switch (rule.metric) {
     case 'newError': {
-      const found = await newErrorsSince(stores.postgres, project.id, routeId, period.from)
+      const found = await newErrorsSince(stores.postgres, project.id, watched, period.from)
       const fingerprints = new Set(
         found.flatMap(({ fingerprint, at }) => (at < period.to ? fingerprint : [])),
       )
-      return errorsDuring(stores, project.id, { ...period, routeId, fingerprints: [...fingerprints] })
+      return errorsDuring(stores, project.id, { ...period, ...watched, fingerprints: [...fingerprints] })
     }
     case 'errorRate':
-      return errorsDuring(stores, project.id, { ...period, routeId })
+      return errorsDuring(stores, project.id, { ...period, ...watched })
     case 'p95':
     case 'down':
       return []
@@ -141,7 +142,7 @@ async function noticeOf(
   incident: AlertIncident,
 ): Promise<AlertNotice> {
   const { rule, project, check } = watch
-  const { name, metric, routeId, threshold, windowMinutes } = rule
+  const { name, metric, environment, routeId, threshold, windowMinutes } = rule
   // The period that pushed the value over the limit starts before the moment it went over
   const from = incident.start + MINUTE - windowMinutes * MINUTE
   const period = { from, to: (incident.end ?? Date.now()) + MINUTE }
@@ -150,7 +151,7 @@ async function noticeOf(
     // A new error names the deploy that it is blamed on
     metric === 'newError'
       ? []
-      : deploysDuring(stores.postgres, project.id, { from, to: incident.start + MINUTE }),
+      : deploysDuring(stores.postgres, project.id, { environment, from, to: incident.start + MINUTE }),
     errorsOf(stores, watch, period),
     metric === 'p95' || metric === 'errorRate'
       ? trafficDuring(stores, project, rule, incident, period)
@@ -161,7 +162,7 @@ async function noticeOf(
     event,
     test: false,
     project: { slug: project.slug, name: project.name },
-    rule: { name, metric, routeId, route, threshold, windowMinutes },
+    rule: { name, metric, environment, routeId, route, threshold, windowMinutes },
     incident,
     deploys,
     errors,

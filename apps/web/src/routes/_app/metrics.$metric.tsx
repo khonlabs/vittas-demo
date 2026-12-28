@@ -7,7 +7,7 @@ import { scopeOf } from '~/lib/scope'
 import { MetricSearchSchema, RequestPanelSearchSchema } from '~/lib/search'
 
 export const Route = createFileRoute('/_app/metrics/$metric')({
-  staticData: { scope: { range: true, service: true } },
+  staticData: { scope: { environment: true, range: true, service: true } },
   validateSearch: MetricSearchSchema.extend(RequestPanelSearchSchema.shape),
   loaderDeps: ({ search }) => ({ scope: scopeOf(search), by: search.by }),
   loader: ({ context: { queryClient }, params: { metric }, deps: { scope, by }, cause }) =>

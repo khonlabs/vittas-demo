@@ -1,4 +1,4 @@
-import type { Issue, IssueStatus } from '@vittas/contracts'
+import type { Issue, IssueStatus, ScopeQuery } from '@vittas/contracts'
 import { type Database, listDeployments, schema } from '@vittas/postgres'
 import { and, EmptyFilter, eq, type SQL } from 'drizzle-orm'
 
@@ -7,16 +7,21 @@ const { issue } = schema
 /** Nobody can go through more than this one by one */
 const LISTED = 500
 
-type Selection = { id?: string; service?: string }
+type Selection = Omit<ScopeQuery, 'range'> & { id?: string }
 
 /** Issues of a project, most recently seen first */
 export async function listIssues(
   postgres: Database,
   projectId: string,
-  { id, service }: Selection,
+  { id, environment, service }: Selection,
 ): Promise<Issue[]> {
   const rows = await postgres.query.issue.findMany({
-    where: { projectId, id: id ?? EmptyFilter, service: service ?? EmptyFilter },
+    where: {
+      projectId,
+      id: id ?? EmptyFilter,
+      environment: environment ?? EmptyFilter,
+      service: service ?? EmptyFilter,
+    },
     orderBy: { lastSeenAt: 'desc' },
     limit: LISTED,
   })
@@ -31,6 +36,7 @@ export async function listIssues(
     title: row.title,
     status: row.status,
     service: row.service,
+    environment: row.environment,
     routeId: row.routeId,
     evidence: row.evidence,
     suspectDeploy: deployOf.get(suspectDeploymentId ?? '') ?? null,

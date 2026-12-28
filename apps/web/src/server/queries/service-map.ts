@@ -1,5 +1,5 @@
 import { type ClickHouse, compiled, param } from '@vittas/clickhouse'
-import type { Range, ServiceMap } from '@vittas/contracts'
+import type { ScopeQuery, ServiceMap } from '@vittas/contracts'
 import { windowOf } from '@vittas/core'
 
 /** Requests to one route take the same few paths, so a handful of traces shows them all without reading every span. */
@@ -13,7 +13,7 @@ type Dependency = { service: string; caller: string; system: string }
 export async function serviceMapOf(
   { query }: ClickHouse,
   projectId: string,
-  range: Range,
+  { range, environment = '' }: Pick<ScopeQuery, 'range' | 'environment'>,
 ): Promise<ServiceMap> {
   const { from, to } = windowOf(range)
   const found = await query.query<Dependency>(compiled`
@@ -29,6 +29,7 @@ export async function serviceMapOf(
           WHERE project_id = ${param('UUID', projectId)}
             AND start_time >= fromUnixTimestamp64Milli(${param('Int64', from)})
             AND start_time < fromUnixTimestamp64Milli(${param('Int64', to)})
+            AND (${environment} = '' OR environment = ${environment})
             AND sampled
           ORDER BY start_time DESC
           LIMIT ${param('UInt32', TRACES_PER_ROUTE)} BY route_id

@@ -38,6 +38,7 @@ async function createTeam(name: string) {
       fingerprint: 'f1',
       title: 'GET /orders repeats a query',
       service: 'api',
+      environment: 'production',
       evidence: EVIDENCE,
       firstSeenAt: new Date(),
       lastSeenAt: new Date(),

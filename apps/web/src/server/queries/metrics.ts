@@ -7,6 +7,7 @@ import type {
   MetricList,
   MetricQuery,
   Range,
+  ScopeQuery,
 } from '@vittas/contracts'
 import { quantileOf, type TimeBuckets, windowOf } from '@vittas/core'
 import type { Database } from '@vittas/postgres'
@@ -80,15 +81,16 @@ function read(kind: MetricKind, tally: Tally, percentile: number = PERCENTILES[0
 }
 
 type Selection = {
+  environment?: string
   service?: string
   /** Every metric of the project when not given */
   metric?: string
-  /** What to tell lines apart by: `metric`, which gives every service its own line too, or what `MetricQuery.by` allows */
+  /** What to tell lines apart by: `metric`, which gives every service in every environment its own line too, or what `MetricQuery.by` allows */
   by: string
 }
 
 const ATTRIBUTE = 'attributes.'
-/** No name of a metric or a service has this in it */
+/** No name of a metric, a service or an environment has this in it */
 const SEPARATOR = '\n'
 
 /**
@@ -104,7 +106,7 @@ const SEPARATOR = '\n'
 async function talliesOf(
   { query }: ClickHouse,
   projectId: string,
-  { service = '', metric = '', by }: Selection,
+  { environment = '', service = '', metric = '', by }: Selection,
   { from, to, bucketMs }: TimeBuckets,
 ) {
   const since = param('Int64', from - LOOKBACK_MS)
@@ -120,8 +122,9 @@ async function talliesOf(
       points AS (
         SELECT
           multiIf(
-            ${by} = 'metric', concat(metric, ${SEPARATOR}, service),
+            ${by} = 'metric', concat(metric, ${SEPARATOR}, service, ${SEPARATOR}, environment),
             ${by} = 'service', service,
+            ${by} = 'environment', environment,
             ${by} = 'instance', instance,
             startsWith(${by}, ${ATTRIBUTE}), attributes[substring(${by}, ${ATTRIBUTE.length + 1})],
             ''
@@ -145,6 +148,7 @@ async function talliesOf(
         FROM metric_points AS p
         WHERE project_id = ${param('UUID', projectId)}
           AND (${metric} = '' OR metric = ${metric})
+          AND (${environment} = '' OR environment = ${environment})
           AND (${service} = '' OR service = ${service})
           AND time >= fromUnixTimestamp64Milli(${since})
           AND time < fromUnixTimestamp64Milli(${param('Int64', to)})
@@ -235,25 +239,32 @@ const inOrder = new Intl.Collator('en').compare
 export async function listMetrics(
   clickhouse: ClickHouse,
   projectId: string,
-  { range, service }: Pick<MetricQuery, 'range' | 'service'>,
+  { range, ...selection }: ScopeQuery,
 ): Promise<MetricList> {
   const window = barsOf(range)
-  const rows = await talliesOf(clickhouse, projectId, { service, by: 'metric' }, window)
+  const rows = await talliesOf(clickhouse, projectId, { ...selection, by: 'metric' }, window)
   const metrics = linesOf(rows)
     .map(([line, tallies]) => {
-      const [name = '', of = ''] = line.split(SEPARATOR)
+      const [name = '', service = '', environment = ''] = line.split(SEPARATOR)
       const { kind, unit, description } = tallies[0]!
       const { value, values } = lineOf(name, kind, tallies, window)
-      return { name, service: of, kind, unit, description, value, trend: values }
+      return { name, service, environment, kind, unit, description, value, trend: values }
     })
-    .toSorted((a, b) => inOrder(a.name, b.name) || inOrder(a.service, b.service))
+    .toSorted(
+      (a, b) =>
+        inOrder(a.name, b.name) || inOrder(a.service, b.service) || inOrder(a.environment, b.environment),
+    )
   return { metrics, hidden: (rows[0]?.lines ?? 0) - metrics.length }
 }
+
+/** Leave out what it is not about */
+type Place = Omit<ScopeQuery, 'range'>
 
 type Description = Pick<MetricDetail, 'kind' | 'unit' | 'description'> & {
   points: number
   attributes: string[]
   services: number
+  environments: number
   instances: number
 }
 
@@ -262,12 +273,13 @@ async function describe(
   { query }: ClickHouse,
   projectId: string,
   metric: string,
-  service: string,
+  { environment = '', service = '' }: Place,
   { from, to }: TimeBuckets,
 ) {
   const [found] = await query.query<Description>(compiled`
     WITH
-      (${service} = '' OR service = ${service})
+      (${environment} = '' OR environment = ${environment})
+      AND (${service} = '' OR service = ${service})
       AND time >= fromUnixTimestamp64Milli(${param('Int64', from)})
       AND time < fromUnixTimestamp64Milli(${param('Int64', to)}) AS shown
     SELECT
@@ -277,15 +289,17 @@ async function describe(
       argMax(p.description, time) AS description,
       arraySort(groupUniqArrayArrayIf(mapKeys(p.attributes), shown)) AS attributes,
       uniqIf(service, shown) AS services,
+      uniqIf(environment, shown) AS environments,
       uniqIf(instance, shown) AS instances
     FROM metric_points AS p
     WHERE project_id = ${param('UUID', projectId)} AND metric = ${metric}
   `)
   if (!found?.points) return null
-  const { kind, unit, description, attributes, services, instances } = found
+  const { kind, unit, description, attributes, services, environments, instances } = found
   const dimensions = [
     // Something with a single value splits nothing
     ...(services > 1 ? ['service'] : []),
+    ...(environments > 1 ? ['environment'] : []),
     ...(instances > 1 ? ['instance'] : []),
     ...attributes.map((name) => `${ATTRIBUTE}${name}`),
   ]
@@ -308,7 +322,7 @@ async function examplesOf(
   clickhouse: ClickHouse,
   projectId: string,
   metric: string,
-  service: string,
+  { environment = '', service = '' }: Place,
   { from, to }: TimeBuckets,
 ): Promise<MetricExample[]> {
   const rows = await clickhouse.query.query<ExampleRow>(compiled`
@@ -316,6 +330,7 @@ async function examplesOf(
     FROM metric_points ARRAY JOIN exemplars AS e
     WHERE project_id = ${param('UUID', projectId)}
       AND metric = ${metric}
+      AND (${environment} = '' OR environment = ${environment})
       AND (${service} = '' OR service = ${service})
       AND time >= fromUnixTimestamp64Milli(${param('Int64', from)})
       AND time < fromUnixTimestamp64Milli(${param('Int64', to + LOOKBACK_MS)})
@@ -344,19 +359,20 @@ export async function metricOf(
   { clickhouse, postgres }: { clickhouse: ClickHouse; postgres: Database },
   projectId: string,
   name: string,
-  { range, service, by: requested }: MetricQuery,
+  { range, by: requested, ...place }: MetricQuery,
 ): Promise<MetricDetail | null> {
   const window = barsOf(range)
-  const described = await describe(clickhouse, projectId, name, service ?? '', window)
+  const described = await describe(clickhouse, projectId, name, place, window)
   if (!described) return null
   const { kind, dimensions } = described
   const known = requested === 'none' || (requested && dimensions.includes(requested))
-  // The average memory of two different services describes neither of them
-  const by = known ? requested : dimensions.includes('service') ? 'service' : 'none'
+  // The average memory of two different services describes neither of them, and the same goes for two environments
+  const apart = ['service', 'environment'].find((dimension) => dimensions.includes(dimension))
+  const by = known ? requested : (apart ?? 'none')
   const [rows, deploys, examples] = await Promise.all([
-    talliesOf(clickhouse, projectId, { service, metric: name, by }, window),
-    deploysDuring(postgres, projectId, window, service),
-    examplesOf(clickhouse, projectId, name, service ?? '', window),
+    talliesOf(clickhouse, projectId, { ...place, metric: name, by }, window),
+    deploysDuring(postgres, projectId, window, place),
+    examplesOf(clickhouse, projectId, name, place, window),
   ])
   const groups = linesOf(rows)
   const hasBuckets = rows.some((row) => Object.keys(row.buckets).length > 0)

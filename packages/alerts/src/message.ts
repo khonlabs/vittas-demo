@@ -1,11 +1,11 @@
-import type { AlertNotice, UsageNotice } from '@vittas/contracts'
+import type { AlertError, AlertNotice, UsageNotice } from '@vittas/contracts'
 import {
   clockIn,
   count,
-  deployedTo,
   describeCondition,
   describeLimit,
   formatAlertValue,
+  onEnvironment,
   pageLink,
   uptimeName,
 } from '@vittas/core'
@@ -36,9 +36,21 @@ function pageOf({ rule: { metric, routeId }, errors }: AlertNotice): [string, Re
   return [routeId ? `/routes/${routeId}` : '/requests', { measure: metric }]
 }
 
+/** What a link of the message shows: the project, in the environment that the rule watches */
+export const scopeOf = ({ project, rule: { metric, environment } }: AlertNotice): Record<string, string> => ({
+  project: project.slug,
+  ...(metric !== 'down' && { environment: environment ?? 'all' }),
+})
+
 function urlOf(notice: AlertNotice, publicUrl: string) {
   const [path, search] = pageOf(notice)
-  return pageLink(publicUrl, path, { project: notice.project.slug, ...search })
+  return pageLink(publicUrl, path, { ...scopeOf(notice), ...search })
+}
+
+/** Says where it happened when the rule doesn't, because the same error can be new in several environments */
+function errorLine({ title, environment }: AlertError, rule: AlertNotice['rule']) {
+  const where = rule.environment === null && onEnvironment(environment)
+  return `• ${cut(title)}${where ? `,${where}` : ''}`
 }
 
 function headlineOf({ event, rule, errors, address }: AlertNotice) {
@@ -54,7 +66,7 @@ function detailsOf({ event, rule, incident: { start, end, peak }, deploys, error
   if (rule.metric === 'newError') {
     const rest = errors.length - ERRORS_SHOWN
     return [
-      ...errors.slice(0, ERRORS_SHOWN).map(({ title }) => `• ${cut(title)}`),
+      ...errors.slice(0, ERRORS_SHOWN).map((error) => errorLine(error, rule)),
       ...(rest > 0 ? [`and ${rest} more`] : []),
     ]
   }
@@ -70,7 +82,7 @@ function detailsOf({ event, rule, incident: { start, end, peak }, deploys, error
     ...(end === null ? [] : [address ? 'It is up again now.' : 'It is back to normal now.']),
     ...deploys.map(
       (deploy) =>
-        `${deploy.service} ${deploy.version}${deployedTo(deploy)} was deployed before that, at ${time(deploy.ts)}.`,
+        `${deploy.service} ${deploy.version}${onEnvironment(deploy.environment)} was deployed before that, at ${time(deploy.ts)}.`,
     ),
   ]
 }
@@ -79,7 +91,9 @@ function detailsOf({ event, rule, incident: { start, end, peak }, deploys, error
 export const composeMessage = (notice: AlertNotice, publicUrl: string | undefined): AlertMessage => ({
   title: `${notice.test ? 'Test: ' : ''}${notice.rule.name}: ${headlineOf(notice)}`,
   lines: [
-    notice.address ? notice.project.name : `${notice.project.name}, ${notice.rule.route ?? 'all routes'}`,
+    notice.address
+      ? notice.project.name
+      : `${notice.project.name}, ${notice.rule.route ?? 'all routes'}${onEnvironment(notice.rule.environment)}`,
     ...detailsOf(notice),
   ],
   url: publicUrl ? urlOf(notice, publicUrl) : null,

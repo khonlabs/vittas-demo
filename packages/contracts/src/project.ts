@@ -32,7 +32,7 @@ export const ProjectSchema = z.object({
   sample: SampleStatusSchema.nullable(),
   services: z.array(ServiceSchema),
   routes: z.array(RouteRefSchema),
-  /** Every environment that something was deployed to, such as production and staging */
+  /** Every environment that sent a request lately, such as production and staging, in the order in which they first did */
   environments: z.array(z.string()),
 })
 export type Project = z.infer<typeof ProjectSchema>

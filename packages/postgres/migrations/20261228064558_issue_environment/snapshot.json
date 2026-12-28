@@ -1,0 +1,81 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "8f0a4aca-14c7-4297-87c7-8cf68f876f66",
+  "prevIds": [
+    "a4a86b20-bd4d-4b8e-afa9-d6f16d295fae"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "alert_rule",
+        "environment"
+      ],
+      "writes": [
+        "s|col|public.alert_rule.environment",
+        "n|col|public.alert_rule.environment",
+        "e|col|public.alert_rule.environment"
+      ],
+      "reads": [
+        "n|tbl|public.alert_rule",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "issue",
+        "environment"
+      ],
+      "writes": [
+        "s|col|public.issue.environment",
+        "n|col|public.issue.environment",
+        "e|col|public.issue.environment"
+      ],
+      "reads": [
+        "n|tbl|public.issue",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "alert_rule",
+        "name": "environment",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "issue",
+        "name": "environment",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

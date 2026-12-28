@@ -48,6 +48,7 @@ export const TraceSummarySchema = z.object({
   method: z.string(),
   path: z.string(),
   service: z.string(),
+  environment: z.string(),
   version: z.string(),
   ts: z.number(),
   duration: z.number(),

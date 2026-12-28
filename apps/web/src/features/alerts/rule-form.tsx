@@ -8,6 +8,7 @@ import {
   type AlertMetric,
   AlertMetricSchema,
   type AlertRule,
+  type Project,
 } from '@vittas/contracts'
 import { ALERT_METRIC_LABELS } from '@vittas/core/alert'
 import { useId } from 'react'
@@ -18,11 +19,13 @@ import { Segmented } from '~/components/segmented'
 import { Stale } from '~/components/states'
 import { Button } from '~/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '~/components/ui/field'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { SheetClose, SheetFooter } from '~/components/ui/sheet'
 import { useDebounced } from '~/hooks/use-debounced'
 import { minutes } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { useOrganization, useProject, useScope } from '~/lib/scope'
+import { useOrganization, useProject, useProjectsIn, useScope } from '~/lib/scope'
+import { environmentsOf, projectsWithout, usualEnvironment } from './environments'
 import { RuleChart } from './rule-chart'
 import { TemplateSelect } from './template-select'
 import type { AlertTemplate } from './templates'
@@ -43,26 +46,31 @@ const THRESHOLDS: Record<AlertMetric, Limit | null> = {
   down: null,
 }
 
+const ALL_TOGETHER = 'All environments together'
+const LISTED = new Intl.ListFormat('en', { type: 'conjunction' })
+
 const suggestedLimit = (metric: AlertMetric) => THRESHOLDS[metric]?.suggested ?? 1
 
 const INITIAL: AlertInput = {
   name: '',
   metric: 'p95',
   allProjects: false,
+  environment: null,
   routeId: null,
   threshold: suggestedLimit('p95'),
   windowMinutes: 15,
   destinations: [],
 }
 
-const valuesOf = ({ name, metric, allProjects, routeId, threshold, windowMinutes, ...rule }: AlertRule) => ({
-  name,
-  metric,
-  allProjects,
-  routeId,
-  threshold,
-  windowMinutes,
-  destinations: rule.destinations.map(({ id }) => id),
+const valuesOf = ({ destinations, ...rule }: AlertRule): AlertInput => ({
+  name: rule.name,
+  metric: rule.metric,
+  allProjects: rule.allProjects,
+  environment: rule.environment,
+  routeId: rule.routeId,
+  threshold: rule.threshold,
+  windowMinutes: rule.windowMinutes,
+  destinations: destinations.map(({ id }) => id),
 })
 
 type RuleFormProps = {
@@ -77,9 +85,13 @@ type RuleFormProps = {
 
 export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
   const routeSelect = useId()
-  const { routes, sample } = useProject()
+  const project = useProject()
+  const { routes, sample } = project
+  const organization = useOrganization()
+  const projects = useProjectsIn(organization.id).filter((other) => !other.sample)
+  const watchedBy = (allProjects: boolean) => (allProjects ? projects : [project])
   const save = useSaveAlert(rule?.id, onSaved)
-  const { data: found } = useQuery({ ...queries.destinations(useOrganization().id), throwOnError: false })
+  const { data: found } = useQuery({ ...queries.destinations(organization.id), throwOnError: false })
   const form = useAppForm({
     defaultValues: rule
       ? valuesOf(rule)
@@ -88,6 +100,7 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
           ...template?.rule,
           // One rule for the whole team is less to look after, but nobody wants to hear about sample data
           allProjects: !sample,
+          environment: template?.rule.metric === 'down' ? null : usualEnvironment(watchedBy(!sample)),
           destinations: latest?.destinations.map(({ id }) => id) ?? defaultDestinations(found),
         },
     validationLogic: validateOnSubmit,
@@ -120,7 +133,12 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
             listeners={{
               onChange: ({ value }) => {
                 form.setFieldValue('threshold', suggestedLimit(value))
-                if (value === 'down') form.setFieldValue('routeId', null)
+                if (value === 'down') {
+                  form.setFieldValue('environment', null)
+                  form.setFieldValue('routeId', null)
+                } else if (values.metric === 'down') {
+                  form.setFieldValue('environment', usualEnvironment(watchedBy(values.allProjects)))
+                }
               },
             }}
           >
@@ -146,7 +164,14 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
           {!sample && (
             <form.AppField
               name="allProjects"
-              listeners={{ onChange: () => form.setFieldValue('routeId', null) }}
+              listeners={{
+                onChange: ({ value }) => {
+                  form.setFieldValue('routeId', null)
+                  // The other choice can have other environments
+                  if (values.metric !== 'down')
+                    form.setFieldValue('environment', usualEnvironment(watchedBy(value)))
+                },
+              }}
             >
               {(field) => (
                 <Choice label="Projects">
@@ -165,6 +190,17 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
                     </FieldDescription>
                   )}
                 </Choice>
+              )}
+            </form.AppField>
+          )}
+          {threshold && (
+            <form.AppField name="environment">
+              {(field) => (
+                <EnvironmentField
+                  projects={watchedBy(values.allProjects)}
+                  value={field.state.value}
+                  onChange={field.handleChange}
+                />
               )}
             </form.AppField>
           )}
@@ -232,6 +268,48 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
         </SheetFooter>
       </form.FormBody>
     </form.AppForm>
+  )
+}
+
+type EnvironmentFieldProps = {
+  /** The ones that the rule watches */
+  projects: Project[]
+  /** Null for all of them together. */
+  value: string | null
+  onChange: (environment: string | null) => void
+}
+
+/** Shown once there is something to choose, or when the rule already is about one. */
+function EnvironmentField({ projects, value, onChange }: EnvironmentFieldProps) {
+  const id = useId()
+  const environments = environmentsOf(projects)
+  if (environments.length < 2 && value === null) return null
+  const without = value === null ? [] : projectsWithout(value, projects)
+  return (
+    <Field className="gap-1.5">
+      <FieldLabel htmlFor={id}>Environment</FieldLabel>
+      <Select value={value} onValueChange={onChange}>
+        <SelectTrigger id={id} className="h-10! w-full">
+          <SelectValue>{value ?? ALL_TOGETHER}</SelectValue>
+        </SelectTrigger>
+        <SelectContent alignItemWithTrigger={false}>
+          <SelectItem value={null} className="h-9">
+            {ALL_TOGETHER}
+          </SelectItem>
+          {environments.map((name) => (
+            <SelectItem key={name} value={name} className="h-9">
+              {name}
+            </SelectItem>
+          ))}
+        </SelectContent>
+      </Select>
+      {without.length > 0 && (
+        <FieldDescription>
+          Watches nothing in {LISTED.format(without.map(({ name }) => name))}, because nothing there runs on{' '}
+          {value}.
+        </FieldDescription>
+      )}
+    </Field>
   )
 }
 

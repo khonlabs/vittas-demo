@@ -3,7 +3,7 @@ import { useLocation, useMatchRoute } from '@tanstack/react-router'
 import { usePanel } from '~/components/side-panel'
 import { useArea, useShownProject } from '~/lib/area'
 import { heldWhile, queries } from '~/lib/queries'
-import { useOrganizationIfAny, useProjectIfAny } from '~/lib/scope'
+import { useOrganizationIfAny, useProjectIfAny, useScope } from '~/lib/scope'
 import { useSettings } from '~/lib/settings-sections'
 import { useAdvanced } from '~/lib/view'
 import { LOCKED_NAV, type NavItem, navOf, ORGANIZATION_NAV, PROJECT_NAV } from './nav'
@@ -28,13 +28,14 @@ export function useSearchableNav() {
   return project ? [...PROJECT_NAV, ORGANIZATION_NAV[0]!] : ORGANIZATION_NAV
 }
 
-/** The issues of the whole project. The list of issues reads the same ones, and it stands still while one of them is open, also as a page. */
+/** The issues of every service. The list of issues reads the same ones, and it stands still while one of them is open, also as a page. */
 export function useIssues(project: string | undefined) {
+  const { environment } = useScope()
   const { open } = usePanel()
   const fromPanel = useLocation({ select: ({ state }) => state.fromPanel })
   const inList = useMatchRoute()({ to: '/issues' })
   return useQuery({
-    ...queries.issues(project ?? ''),
+    ...queries.issues({ project: project ?? '', environment, service: 'all' }),
     enabled: project !== undefined,
     throwOnError: false,
     ...heldWhile(fromPanel || (inList && open)),

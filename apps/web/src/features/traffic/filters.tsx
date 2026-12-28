@@ -1,5 +1,5 @@
 import type { Dimension } from '@vittas/contracts'
-import type { ReactNode } from 'react'
+import { type ReactNode, use } from 'react'
 import { RouteName } from '~/components/badges'
 import { SearchInput } from '~/components/search-input'
 import { Segmented } from '~/components/segmented'
@@ -7,12 +7,13 @@ import { Button } from '~/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { CloseIcon } from '~/icons'
 import { DIMENSIONS, dimensionValue } from '~/lib/dimensions'
+import { SeveralEnvironments } from '~/lib/environments'
 import { useProject } from '~/lib/scope'
-import type { RequestFilterSearch, TrafficSearch } from '~/lib/search'
+import type { RequestFilterSearch, ScopeSearch, TrafficSearch } from '~/lib/search'
 import { useAdvanced } from '~/lib/view'
 
 /** These have no field of their own, because people pick them from what they see on the page. */
-const PICKED = ['route', 'method', 'code', 'version', 'environment', 'framework'] as const
+const PICKED = ['route', 'method', 'code', 'version', 'framework'] as const
 
 export const NO_FILTERS: RequestFilterSearch = {
   q: undefined,
@@ -21,13 +22,12 @@ export const NO_FILTERS: RequestFilterSearch = {
   method: undefined,
   code: undefined,
   version: undefined,
-  environment: undefined,
   framework: undefined,
 }
 
 type FiltersProps = {
   search: TrafficSearch
-  onChange: (patch: TrafficSearch) => void
+  onChange: (patch: TrafficSearch & Pick<ScopeSearch, 'environment'>) => void
 }
 
 /** Decides which requests the whole page is about, and in Advanced what they are split by. */
@@ -67,7 +67,13 @@ export function Filters({ search, onChange }: FiltersProps) {
           )
         )
       })}
-      {(advanced || search.by) && <CompareBy value={search.by} onChange={(by) => onChange({ by })} />}
+      {(advanced || search.by) && (
+        <CompareBy
+          value={search.by}
+          // One environment alone has nothing to compare it with
+          onChange={(by) => onChange({ by, ...(by === 'environment' && { environment: 'all' }) })}
+        />
+      )}
     </div>
   )
 }
@@ -90,22 +96,26 @@ const SPLITS = Object.entries(DIMENSIONS) as [Dimension, string][]
 type CompareByProps = { value?: Dimension; onChange: (by: Dimension | undefined) => void }
 
 /** Splits the chart and the list, such as to see if a new version is slower than the one before. */
-const CompareBy = ({ value, onChange }: CompareByProps) => (
-  <Select value={value ?? null} onValueChange={(next) => onChange(next ?? undefined)}>
-    <SelectTrigger aria-label="Compare by" className="h-8! sm:ml-auto">
-      <SelectValue>
-        <span className="text-muted-foreground">Compare by</span> {value ? DIMENSIONS[value] : 'nothing'}
-      </SelectValue>
-    </SelectTrigger>
-    <SelectContent align="end" alignItemWithTrigger={false}>
-      <SelectItem value={null} className="h-9">
-        Nothing
-      </SelectItem>
-      {SPLITS.map(([dimension, label]) => (
-        <SelectItem key={dimension} value={dimension} className="h-9">
-          {label}
+function CompareBy({ value, onChange }: CompareByProps) {
+  const several = use(SeveralEnvironments)
+  const splits = SPLITS.filter(([dimension]) => several || dimension !== 'environment' || dimension === value)
+  return (
+    <Select value={value ?? null} onValueChange={(next) => onChange(next ?? undefined)}>
+      <SelectTrigger aria-label="Compare by" className="h-8! sm:ml-auto">
+        <SelectValue>
+          <span className="text-muted-foreground">Compare by</span> {value ? DIMENSIONS[value] : 'nothing'}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent align="end" alignItemWithTrigger={false}>
+        <SelectItem value={null} className="h-9">
+          Nothing
         </SelectItem>
-      ))}
-    </SelectContent>
-  </Select>
-)
+        {splits.map(([dimension, label]) => (
+          <SelectItem key={dimension} value={dimension} className="h-9">
+            {label}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}

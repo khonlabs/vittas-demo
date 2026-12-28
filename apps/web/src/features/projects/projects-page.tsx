@@ -13,7 +13,7 @@ import { InviteIcon, PlusIcon, ProjectIcon } from '~/icons'
 import { count, int, ms, percent } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import {
-  scopeSearch,
+  searchForProject,
   useCanEdit,
   useOrganization,
   useOrganizationIfAny,
@@ -123,11 +123,7 @@ function ProjectCard({ project, summary, range }: ProjectCardProps) {
         <ProjectMark name={project.name} className="size-9 text-base" />
         <div className="min-w-0 flex-1">
           <h2 className="truncate leading-tight font-semibold">
-            <Link
-              to="/"
-              search={scopeSearch({ project: project.slug, range, service: 'all' })}
-              className="row-link"
-            >
+            <Link to="/" search={searchForProject(project.slug, range)} className="row-link">
               {project.name}
             </Link>
           </h2>

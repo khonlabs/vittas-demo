@@ -152,7 +152,13 @@ test('an alert for all routes ignores health checks, and an alert for the health
   await traffic({ path: '/health', count: 600, durationMs: 1, failed: true })
   const { data: routes } = await shop().routes.get({ query: {} })
   const valueOf = async (routeId: string | null) => {
-    const condition: AlertCondition = { metric: 'errorRate', routeId, threshold: 50, windowMinutes: 60 }
+    const condition: AlertCondition = {
+      metric: 'errorRate',
+      environment: null,
+      routeId,
+      threshold: 50,
+      windowMinutes: 60,
+    }
     return (await shop().alerts.preview.post(condition)).data?.current
   }
   expect(await valueOf(null)).toBe(0)

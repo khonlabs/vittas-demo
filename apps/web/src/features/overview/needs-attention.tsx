@@ -10,10 +10,7 @@ const SHOWN = 6
 
 /** What to look at first, together with the deploy that started it. Nothing at all when nothing is wrong, because the headline says so. */
 export function NeedsAttention({ scope }: { scope: Scope }) {
-  const issues = useQuery({
-    ...queries.issues(scope.project, scope.service),
-    throwOnError: false,
-  })
+  const issues = useQuery({ ...queries.issues(scope), throwOnError: false })
   const open = issues.data?.filter((issue) => issue.status === 'open')
   if (open?.length === 0) return null
   return (

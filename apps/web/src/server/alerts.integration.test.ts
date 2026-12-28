@@ -65,7 +65,13 @@ function traffic({ from, to, durationMs = 50, failed = false, perMinute = 10, pa
   )
 }
 
-const P95: AlertCondition = { metric: 'p95', routeId: null, threshold: 300, windowMinutes: 15 }
+const P95: AlertCondition = {
+  metric: 'p95',
+  environment: null,
+  routeId: null,
+  threshold: 300,
+  windowMinutes: 15,
+}
 const inputOf = (patch: Partial<AlertInput> = {}): AlertInput => ({
   ...P95,
   name: 'Too slow',
@@ -140,6 +146,7 @@ test('new errors are counted in buckets that add up to the real total', async ()
       fingerprint: String(minutesAgo),
       title: 'TypeError',
       service: 'shop',
+      environment: 'production',
       evidence: [],
       firstSeenAt: new Date(THIS_MINUTE - minutesAgo * MINUTE),
       lastSeenAt: new Date(THIS_MINUTE),

@@ -109,22 +109,32 @@ async function createRule(values: Partial<typeof alertRule.$inferInsert> = {}, t
 }
 
 /** 10 requests per minute during [from, to) */
-const traffic = (from: number, to: number, durationMs: number, failed = false, projectId = project.id) =>
+const traffic = (
+  from: number,
+  to: number,
+  durationMs: number,
+  failed = false,
+  projectId = project.id,
+  environment = 'production',
+) =>
   storeTraces(
     db.clickhouse,
     projectId,
     Array.from({ length: (to - from) * 10 }, (_, i) => [
-      requestSpan({ startMs: START + from * MINUTE + i * 6_000, durationMs, failed }),
+      requestSpan({ startMs: START + from * MINUTE + i * 6_000, durationMs, failed, environment }),
     ]),
   )
 
 /** Requests that failed in these functions, one each, and the issues that come from them */
-async function newErrors(minute: number, ...functions: string[]) {
+const newErrors = (minute: number, ...functions: string[]) => newErrorsOn('production', minute, ...functions)
+
+async function newErrorsOn(environment: string, minute: number, ...functions: string[]) {
   await storeTraces(
     db.clickhouse,
     project.id,
     functions.map((fn) => [
       requestSpan({
+        environment,
         startMs: START + minute * MINUTE,
         failed: true,
         exceptions: [exceptionIn(fn, `${fn} failed`)],
@@ -173,7 +183,7 @@ test('going over the limit alerts once and recovering alerts once more, however 
     rule: { metric: 'p95', route: null },
     incident: { start: START + 10 * MINUTE, end: null },
     deploys: [{ service: 'shop', version: '1.1.0' }],
-    url: `https://vittas.example.com/requests?project=${project.slug}&measure=p95`,
+    url: `https://vittas.example.com/requests?project=${project.slug}&environment=all&measure=p95`,
   })
 
   await traffic(14, 45, 50)
@@ -239,6 +249,34 @@ test('a message about failures names the errors behind them, the most frequent f
     { title: 'TypeError: checkout failed', route: 'GET /orders', count: 5 },
     { title: 'TypeError: refund failed', count: 2 },
   ])
+})
+
+test('a rule for production hears nothing of staging, and one for staging nothing of production', async () => {
+  const [live, tests] = [await createWebhook(), await createWebhook()]
+  await createRule({ name: 'Live', environment: 'production' }, [live])
+  await createRule({ name: 'Tests', environment: 'staging' }, [tests])
+  await createRule({ name: 'Live errors', metric: 'newError', threshold: 1, environment: 'production' }, [
+    live,
+  ])
+  // So many fast requests in production that the slow ones of staging would go unnoticed among them
+  await traffic(-15, 5, 50)
+  await traffic(3, 5, 900, false, project.id, 'staging')
+  await newErrorsOn('staging', 4, 'checkout')
+  await evaluateAt(4)
+  await deliverAt(4)
+  expect(titles()).toEqual(['Tests: Response time above 300 ms'])
+  expect(received[0]!.body).toMatchObject({
+    rule: { environment: 'staging' },
+    // One of them carries the error
+    traffic: { requests: 21, affected: 20 },
+    url: `https://vittas.example.com/requests?project=${project.slug}&environment=staging&measure=p95`,
+  })
+
+  await newErrors(6, 'checkout')
+  await evaluateAt(6)
+  await deliverAt(6)
+  expect(titles().slice(1)).toEqual(['Live errors: 1 new error'])
+  expect(received[1]!.body.errors).toMatchObject([{ environment: 'production', count: 1 }])
 })
 
 test('a new rule alerts about what is happening now, but not about what ended before it was created', async () => {

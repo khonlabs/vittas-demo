@@ -26,7 +26,7 @@ export function LogsBefore({ group, logsBefore: logs, traces }: ErrorDetail) {
             </ActionLink>
           )
         ) : (
-          <ActionLink to="/logs" search={{ range: around(group.lastSeen) }}>
+          <ActionLink to="/logs" search={{ range: around(group.lastSeen), environment: group.environment }}>
             Open all logs around that time
           </ActionLink>
         )

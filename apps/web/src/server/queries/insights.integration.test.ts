@@ -52,6 +52,7 @@ async function shopWithBadDeploy(deployed: number) {
     fingerprint: 'slower',
     title: 'GET /orders got slower',
     service: 'shop',
+    environment: 'production',
     routeId: first!.requests[0]!.route.id,
     evidence: [],
     suspectDeploymentId: bad,

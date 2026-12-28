@@ -35,10 +35,10 @@ type ServiceMapProps = {
 export function ServiceMap({ scope, open }: ServiceMapProps) {
   const advanced = useAdvanced()
   const { services } = useProject()
-  const everything = { ...scope, service: 'all' }
-  const { data: overview } = useQuery(queries.overview(everything))
+  const everyService = { ...scope, service: 'all' }
+  const { data: overview } = useQuery(queries.overview(everyService))
   const { data: map } = useQuery({ ...queries.serviceMap(scope), throwOnError: false })
-  const { data: issues } = useQuery({ ...queries.issues(scope.project), throwOnError: false })
+  const { data: issues } = useQuery({ ...queries.issues(everyService), throwOnError: false })
 
   const storesOf = (id: string) => map?.stores.filter(({ service }) => service === id) ?? []
   const placed = layoutMap(

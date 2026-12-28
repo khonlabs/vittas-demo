@@ -6,7 +6,7 @@ import { findInProjects, scopeOf } from '~/lib/scope'
 import { MeasureSearchSchema, RequestPanelSearchSchema } from '~/lib/search'
 
 export const Route = createFileRoute('/_app/routes/$routeId')({
-  staticData: { scope: { range: true } },
+  staticData: { scope: { environment: true, range: true } },
   validateSearch: MeasureSearchSchema.extend(RequestPanelSearchSchema.shape),
   loaderDeps: ({ search }) => ({ ...scopeOf(search), service: 'all' }),
   loader: async ({ context: { queryClient }, params: { routeId }, deps, cause }) => {
@@ -17,7 +17,7 @@ export const Route = createFileRoute('/_app/routes/$routeId')({
     const filter = { route: routeId }
     await awaitOnEnter(
       cause,
-      queryClient.ensureQueryData(queries.route(deps.project, routeId, deps.range)),
+      queryClient.ensureQueryData(queries.route(deps, routeId)),
       queryClient.ensureQueryData(queries.traffic(deps, filter)),
       queryClient.ensureQueryData(queries.timeline(deps, filter)),
     )

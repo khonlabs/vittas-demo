@@ -25,13 +25,14 @@ const run = () => groupErrors.run(testContext(db))
 const fail = (
   fn: string,
   minutesAgo: number,
-  { message = 'boom', version = '1.0.0', project = projectId } = {},
+  { message = 'boom', version = '1.0.0', project = projectId, environment = 'production' } = {},
 ) =>
   storeTrace(db.clickhouse, project, [
     requestSpan({
       startMs: NOW - minutesAgo * MINUTE - 10,
       failed: true,
       serviceVersion: version,
+      environment,
       exceptions: [exceptionIn(fn, message)],
     }),
   ])
@@ -199,6 +200,22 @@ test('coming back without a new deploy does not blame the deploy suspected befor
     await run()
     expect(await issueOf(trace)).toMatchObject({ status: 'open', suspectDeployment: null })
   }
+})
+
+test('the same error on staging is another issue, so resolving one leaves the other open', async () => {
+  const live = await fail('invoice', 30)
+  const tested = await fail('invoice', 25, { environment: 'staging' })
+  await run()
+  expect(await issueOf(live)).toMatchObject({ environment: 'production', status: 'open' })
+  // The deploy of this version was to production, so it is not to blame here
+  const { id, suspectDeployment } = await issueOf(tested)
+  expect(suspectDeployment).toBeNull()
+  await change(id, { status: 'resolved', resolvedAt: new Date(NOW - 20 * MINUTE) })
+
+  await fail('invoice', 10)
+  await run()
+  expect(await issueOf(tested)).toMatchObject({ environment: 'staging', status: 'resolved' })
+  expect(await issueOf(live)).toMatchObject({ status: 'open', reopenedAt: null })
 })
 
 test('an ignored issue stays ignored but still knows when it last happened', async () => {

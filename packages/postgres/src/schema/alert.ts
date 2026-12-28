@@ -34,6 +34,8 @@ export const alertRule = snakeCase.table(
     projectId: uuid().references(() => project.id, { onDelete: 'cascade' }),
     name: text().notNull(),
     metric: alertMetric().notNull(),
+    /** Null means all of them together. In a project without this environment, the rule watches nothing. */
+    environment: text(),
     /** Null means every route */
     routeId: text(),
     threshold: doublePrecision().notNull(),

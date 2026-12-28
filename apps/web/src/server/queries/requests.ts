@@ -38,6 +38,7 @@ export const TRACE_ID = /^[0-9a-f]{32}$/i
 const TRACE_ID_START = /^[0-9a-f]{8,32}$/i
 
 type Selection = RequestFilter & {
+  environment?: string
   service?: string
   /** What the requests are split by, when they are */
   by?: Dimension
@@ -336,6 +337,7 @@ export const SUMMARY = [
   epochMs('start_time', 'ts'),
   'duration_ms',
   'service',
+  'environment',
   'service_version',
   'route_id',
   'method',
@@ -352,6 +354,7 @@ type SummaryRow = {
   ts: number
   duration_ms: number
   service: string
+  environment: string
   service_version: string
   route_id: string
   method: string
@@ -368,6 +371,7 @@ export const toSummary = (row: SummaryRow): TraceSummary => ({
   ts: row.ts,
   duration: row.duration_ms,
   service: row.service,
+  environment: row.environment,
   version: row.service_version,
   routeId: row.route_id,
   method: row.method,

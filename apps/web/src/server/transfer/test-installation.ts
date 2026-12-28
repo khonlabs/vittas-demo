@@ -160,6 +160,7 @@ export async function createUsedInstallation(
       fingerprint: 'orders',
       title: 'The same query 12 times',
       service: 'shop',
+      environment: 'production',
       status: 'resolved',
       evidence,
       suspectDeploymentId: deployment!.id,
@@ -190,7 +191,13 @@ export async function createUsedInstallation(
     { ...explanation, status: 'pending' },
   ])
 
-  const condition = { metric: 'errorRate', routeId: null, threshold: 5, windowMinutes: 15 } as const
+  const condition = {
+    metric: 'errorRate',
+    environment: 'production',
+    routeId: null,
+    threshold: 5,
+    windowMinutes: 15,
+  } as const
   const [rule] = await postgres
     .insert(schema.alertRule)
     .values({

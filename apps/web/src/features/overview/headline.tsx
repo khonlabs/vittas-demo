@@ -1,7 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { Insight, PeriodStats } from '@vittas/contracts'
 import { Fragment } from 'react'
-import { DeployedTo } from '~/components/deployed-to'
+import { OnEnvironment } from '~/components/on-environment'
 import { PageHeader, TextLink } from '~/components/page'
 import { byImpact, describeChange } from '~/components/route-change'
 import { count, dateTime, duringRange, percent } from '~/lib/format'
@@ -15,14 +15,14 @@ const phrase = ({ route }: Insight) => `${route.method} ${route.path} is ${descr
 
 /** One sentence on how the system is doing right now. */
 export function Headline({ scope, stats }: { scope: Scope; stats: PeriodStats }) {
-  const { project, range, service } = scope
+  const { project, range } = scope
   const { data: insights } = useQuery({
     ...queries.insights(scope),
     select: (items) => items.toSorted((a, b) => byImpact(a.route, b.route)),
     throwOnError: false,
   })
   const { data: alerts } = useQuery({ ...queries.firingAlerts(project), throwOnError: false })
-  const { data: issues } = useQuery({ ...queries.issues(project, service), throwOnError: false })
+  const { data: issues } = useQuery({ ...queries.issues(scope), throwOnError: false })
   const { data: checks } = useQuery({ ...queries.uptime(project), throwOnError: false })
   const outage = describeOutage(checks ?? [])
   const firing = alerts?.count ?? 0
@@ -96,7 +96,7 @@ function Deploys({ insights }: { insights: Insight[] }) {
       {i > 0 && ' and '}
       <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
         {deploy.service} {deploy.version}
-        <DeployedTo deploy={deploy} />
+        <OnEnvironment name={deploy.environment} />
       </TextLink>{' '}
       on {dateTime(deploy.ts)}
     </Fragment>

@@ -40,7 +40,7 @@ import {
 import { app } from '~/server'
 import type { App } from '~/server/app'
 import { ApiError } from './api-error'
-import type { LogsSearch, RequestsSearch, Scope } from './search'
+import type { LogsSearch, Part, RequestsSearch, Scope } from './search'
 
 /*
  * The only place where the UI talks to data. Rendering on the server calls the app in memory, the browser goes over HTTP.
@@ -85,15 +85,18 @@ async function authenticate(action: 'sign-in/email' | 'sign-out', body: object) 
   throw new ApiError(status, detail ?? SIGN_IN_ERRORS[status])
 }
 
-const scoped = ({ project, range, service }: Scope) => ({
+const partial = ({ environment, service }: Omit<Part, 'project'>) => ({
+  environment: environment === 'all' ? undefined : environment,
+  service: service === 'all' ? undefined : service,
+})
+
+const scoped = ({ project, range, ...part }: Scope) => ({
   project: client().projects({ project }),
-  query: { range, service: service === 'all' ? undefined : service },
+  query: { range, ...partial(part) },
 })
 
 /** What to split the requests by, and which number of each part to show over time */
 export type Breakdown = { by: Dimension; measure: BreakdownMeasure; filter: RequestFilter }
-
-const serviceQuery = (service: string) => ({ query: { service: service === 'all' ? undefined : service } })
 
 export const api = {
   session: () => read(client().session.get()),
@@ -155,8 +158,11 @@ export const api = {
     const { project, query } = scoped(scope)
     return read(project.overview.get({ query }))
   },
-  serviceMap: (project: string, range: Range) =>
-    read(client().projects({ project })['service-map'].get({ query: { range } })),
+  /** Always with every service, because it is about how they call each other */
+  serviceMap: (scope: Scope) => {
+    const { project, query } = scoped({ ...scope, service: 'all' })
+    return read(project['service-map'].get({ query }))
+  },
   insights: (scope: Scope) => {
     const { project, query } = scoped(scope)
     return read(project.insights.get({ query }))
@@ -189,8 +195,10 @@ export const api = {
     const { project, query } = scoped(scope)
     return read(project.routes.get({ query: { ...query, ...filter } }))
   },
-  route: (project: string, route: string, range: Range) =>
-    read(client().projects({ project }).routes({ route }).get({ query: { range } })),
+  route: (scope: Scope, route: string) => {
+    const { project, query } = scoped({ ...scope, service: 'all' })
+    return read(project.routes({ route }).get({ query }))
+  },
   trace: (project: string, trace: string) => read(client().projects({ project }).traces({ trace }).get()),
   traceLogs: (project: string, trace: string) =>
     read(client().projects({ project }).traces({ trace }).logs.get()),
@@ -214,15 +222,23 @@ export const api = {
     return read(project.metrics({ metric }).get({ query: { ...query, by } }))
   },
 
-  errors: (project: string, service: string) =>
-    read(client().projects({ project }).errors.get(serviceQuery(service))),
+  errors: ({ project, ...part }: Part) =>
+    read(
+      client()
+        .projects({ project })
+        .errors.get({ query: partial(part) }),
+    ),
   error: (project: string, fingerprint: string) =>
     read(client().projects({ project }).errors({ fingerprint }).get()),
   setErrorStatus: (project: string, fingerprint: string, status: IssueStatus) =>
     read(client().projects({ project }).errors({ fingerprint }).patch({ status })),
 
-  issues: (project: string, service: string) =>
-    read(client().projects({ project }).issues.get(serviceQuery(service))),
+  issues: ({ project, ...part }: Part) =>
+    read(
+      client()
+        .projects({ project })
+        .issues.get({ query: partial(part) }),
+    ),
   issue: (project: string, issue: string) => read(client().projects({ project }).issues({ issue }).get()),
   setIssueStatus: (project: string, issue: string, status: IssueStatus) =>
     read(client().projects({ project }).issues({ issue }).patch({ status })),
@@ -237,10 +253,18 @@ export const api = {
     read(client().projects({ project }).shares({ share }).delete()),
   sharedPage: (token: string) => read(client().shared({ token }).get()),
 
-  deploys: (project: string, service: string) =>
-    read(client().projects({ project }).deploys.get(serviceQuery(service))),
-  comparedDeploys: (project: string, service: string) =>
-    read(client().projects({ project }).deploys.compared.get(serviceQuery(service))),
+  deploys: ({ project, ...part }: Part) =>
+    read(
+      client()
+        .projects({ project })
+        .deploys.get({ query: partial(part) }),
+    ),
+  comparedDeploys: ({ project, ...part }: Part) =>
+    read(
+      client()
+        .projects({ project })
+        .deploys.compared.get({ query: partial(part) }),
+    ),
   deploy: (project: string, deploy: string) => read(client().projects({ project }).deploys({ deploy }).get()),
 
   uptime: (project: string) => read(client().projects({ project }).uptime.get()),

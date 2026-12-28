@@ -16,6 +16,7 @@ const OWNER = { name: 'Tak', email: 'tak@example.com', password: PASSWORD }
 const ALERT: AlertInput = {
   name: 'Slow requests',
   metric: 'p95',
+  environment: null,
   routeId: null,
   threshold: 500,
   windowMinutes: 15,

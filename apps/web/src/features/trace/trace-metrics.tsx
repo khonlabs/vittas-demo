@@ -45,7 +45,7 @@ function Measured({ trace, measured, onShowStep }: MeasuredProps) {
               <Link
                 to="/metrics/$metric"
                 params={{ metric: name }}
-                search={{ range: around(trace.ts), service }}
+                search={{ range: around(trace.ts), service, environment: trace.environment }}
                 className="row-link font-medium break-words"
               >
                 {metricTitle(name)}
@@ -109,7 +109,7 @@ function Process({ trace, service, instance, readings }: ProcessProps) {
                 <TextLink
                   to="/metrics/$metric"
                   params={{ metric: reading.name }}
-                  search={{ range: around(trace.ts), service }}
+                  search={{ range: around(trace.ts), service, environment: trace.environment }}
                 >
                   {metricTitle(reading.name)}
                 </TextLink>

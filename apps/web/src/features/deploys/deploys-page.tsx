@@ -3,7 +3,7 @@ import { Link } from '@tanstack/react-router'
 import type { DeployDetail } from '@vittas/contracts'
 import { cn } from 'cn'
 import { Ago } from '~/components/ago'
-import { DeployedTo } from '~/components/deployed-to'
+import { OnEnvironment } from '~/components/on-environment'
 import { List, PageHeader, TextLink } from '~/components/page'
 import { usePanel, useRowLink } from '~/components/side-panel'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
@@ -18,10 +18,10 @@ const isHarmful = (d: DeployDetail) =>
   d.newErrors.length > 0 || changedRoutes(d).some((r) => r.verdict !== 'faster')
 
 export function DeploysPage() {
-  const { project, service } = useScope()
+  const scope = useScope()
   const { open } = usePanel()
   const { data, isPlaceholderData } = useQuery({
-    ...queries.comparedDeploys(project, service),
+    ...queries.comparedDeploys(scope),
     ...heldWhile(open),
   })
   if (!data) return <PageSkeleton />
@@ -85,7 +85,7 @@ function Row({ detail }: { detail: DeployDetail }) {
           {...rowLink(id)}
         >
           {service} {version}
-          <DeployedTo deploy={detail.deploy} />
+          <OnEnvironment name={detail.deploy.environment} />
         </Link>
         {message && <p className="mt-0.5 break-words text-muted-foreground xl:truncate">{message}</p>}
         {(author || commit) && (

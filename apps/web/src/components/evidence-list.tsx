@@ -1,8 +1,8 @@
 import { type Evidence, LayerSchema } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { Code, CodeText } from '~/components/code-text'
-import { DeployedTo } from '~/components/deployed-to'
 import { LayerTag } from '~/components/layers'
+import { OnEnvironment } from '~/components/on-environment'
 import { ActionLink, TextLink } from '~/components/page'
 import { count, dateTime, ms, percent } from '~/lib/format'
 import { useAdvanced } from '~/lib/view'
@@ -30,7 +30,7 @@ export function EvidenceItem({ item }: { item: Evidence }) {
               Deploy{' '}
               <TextLink to="/deploys/$deployId" params={{ deployId: item.deploy.id }}>
                 {item.deploy.service} {item.deploy.version}
-                <DeployedTo deploy={item.deploy} />
+                <OnEnvironment name={item.deploy.environment} />
               </TextLink>
             </>
           }

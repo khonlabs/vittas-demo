@@ -23,7 +23,6 @@ export async function occurrencesOf(
 ): Promise<Occurrences> {
   const rows = await selectOccurrences(clickhouse, projectId, selection)
     .select([
-      'environment',
       'service_version',
       'route_id',
       'method',
@@ -31,7 +30,7 @@ export async function occurrencesOf(
       count('total'),
       rawAs<number, 'escaped'>('countIf(uncaught)', 'escaped'),
     ])
-    .groupBy(['environment', 'service_version', 'route_id', 'method', 'route'])
+    .groupBy(['service_version', 'route_id', 'method', 'route'])
     .execute()
   type Row = (typeof rows)[number]
   const sumOf = (some: Row[]) => some.reduce((sum, { total }) => sum + total, 0)
@@ -40,13 +39,10 @@ export async function occurrencesOf(
       .map(([value, same]) => ({ value, count: sumOf(same), row: same[0]! }))
       .sort((a, b) => b.count - a.count)
       .slice(0, MOST_COMMON)
-  const valuesOf = (valueOf: (row: Row) => string) =>
-    mostCommon(valueOf).map(({ value, count }) => ({ value, count }))
   return {
     count: sumOf(rows),
     uncaught: rows.reduce((sum, { escaped }) => sum + escaped, 0),
-    environments: valuesOf((row) => row.environment),
-    versions: valuesOf((row) => row.service_version),
+    versions: mostCommon((row) => row.service_version).map(({ value, count }) => ({ value, count })),
     routes: mostCommon((row) => row.route_id).map(({ value, count, row }) => ({
       routeId: value,
       method: row.method,

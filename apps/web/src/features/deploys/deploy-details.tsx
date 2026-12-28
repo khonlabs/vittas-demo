@@ -3,8 +3,8 @@ import type { Deploy, DeployDetail, RouteCompare } from '@vittas/contracts'
 import { BUILD_PREFIX } from '@vittas/semantics'
 import { RouteName, ServiceTag } from '~/components/badges'
 import { ChangedFiles } from '~/components/changed-files'
-import { DeployedTo } from '~/components/deployed-to'
 import { LayerLegend } from '~/components/layers'
+import { OnEnvironment } from '~/components/on-environment'
 import { BackLink, List, PageHeader, Section, TextLink } from '~/components/page'
 import { byImpact, describeChange, LayerCompare } from '~/components/route-change'
 import { EmptyState } from '~/components/states'
@@ -28,7 +28,7 @@ export function DeployDetails({ detail }: { detail: DeployDetail }) {
         note={
           <>
             <ServiceTag service={d.service} /> {d.version}
-            <DeployedTo deploy={d} />
+            <OnEnvironment name={d.environment} />
             {d.previousVersion && ` replaced ${d.previousVersion}`} on {dateTime(d.ts)}
             {d.author && ` by ${d.author}`}
           </>
@@ -40,7 +40,7 @@ export function DeployDetails({ detail }: { detail: DeployDetail }) {
         note={`${advanced ? '' : 'The slowest 5% of requests took longer than this. '}The open square is the ${minutes(windowMinutes)} before, the filled one the ${minutes(afterMinutes)} after.${advanced ? ' With few requests it looks further, up to 24 hours.' : ''}`}
       >
         {routes.length > 0 ? (
-          <CompareChart routes={routes.toSorted(byImpact)} />
+          <CompareChart routes={routes.toSorted(byImpact)} environment={d.environment} />
         ) : (
           <EmptyState picture={QuietIcon} title="No requests on this version yet">
             The result shows up here when requests come in.

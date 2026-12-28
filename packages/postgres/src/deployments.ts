@@ -6,13 +6,20 @@ import { deployment, project } from './schema'
 /** Enough for a month in which every service is deployed many times a day */
 const MANY = 1000
 
-type DeployFilter = { ids?: string[]; services?: string[]; from?: number; to?: number; limit?: number }
+type DeployFilter = {
+  ids?: string[]
+  services?: string[]
+  environment?: string
+  from?: number
+  to?: number
+  limit?: number
+}
 
 /** Deploys of a project, newest first, with the previous version of the same service */
 export async function listDeployments(
   db: Database,
   projectId: string,
-  { ids, services, from, to, limit }: DeployFilter,
+  { ids, services, environment, from, to, limit }: DeployFilter,
 ): Promise<Deploy[]> {
   const previousVersion = sql<string | null>`lag(${deployment.version}) over (
     partition by ${deployment.service}, ${deployment.environment} order by ${deployment.deployedAt}
@@ -41,6 +48,7 @@ export async function listDeployments(
     or(eq(versions.source, 'reported'), isNotNull(versions.previousVersion)),
     ids && inArray(versions.id, ids),
     services && inArray(versions.service, services),
+    environment ? eq(versions.environment, environment) : undefined,
     from === undefined ? undefined : gte(versions.deployedAt, new Date(from)),
     to === undefined ? undefined : lte(versions.deployedAt, new Date(to)),
   ]

@@ -27,13 +27,18 @@ const inUrl = <Fields extends z.ZodRawShape>(fields: Fields) =>
     ) as InUrl<Fields>,
   )
 
-/** The filters every page shares. `service` is 'all' or a service name. */
-export type Scope = { project: string; range: Range; service: string }
+/** The filters every page shares. `environment` and `service` are 'all' or a name. */
+export type Scope = { project: string; environment: string; range: Range; service: string }
+
+/** What a list without a time range is filtered by. */
+export type Part = Omit<Scope, 'range'>
 
 export const ScopeSearchSchema = inUrl({
   project: z.string(),
   /** Only set while the organization has no projects. Otherwise the project tells which one it is. */
   organization: z.string(),
+  /** Missing while the project has one environment. */
+  environment: z.string(),
   range: RangeSchema,
   service: z.string(),
 })

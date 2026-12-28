@@ -1,15 +1,14 @@
 import type { ErrorDetail, Occurrences, Process } from '@vittas/contracts'
-import { UNNAMED_ENVIRONMENT } from '@vittas/semantics'
 import type { ReactNode } from 'react'
+import { Ago } from '~/components/ago'
 import { RouteName } from '~/components/badges'
 import { TextLink } from '~/components/page'
 import { int, roughly } from '~/lib/format'
 import { Fact } from './story'
 
-/** What the occurrences have in common, such as one version or one environment. That often points at the cause. */
-export function WhereItHappened({ occurrences, process }: Pick<ErrorDetail, 'occurrences' | 'process'>) {
-  const { count, environments, versions, routes } = occurrences
-  const named = environments.some(({ value }) => value !== UNNAMED_ENVIRONMENT)
+/** What the occurrences have in common, such as one version or one route. That often points at the cause. */
+export function WhereItHappened({ group, occurrences, process, elsewhere }: ErrorDetail) {
+  const { count, versions, routes } = occurrences
   const versioned = versions.some(({ value }) => value)
   return (
     <>
@@ -21,7 +20,11 @@ export function WhereItHappened({ occurrences, process }: Pick<ErrorDetail, 'occ
             key: routeId,
             count: times,
             name: routeId ? (
-              <TextLink to="/routes/$routeId" params={{ routeId }}>
+              <TextLink
+                to="/routes/$routeId"
+                params={{ routeId }}
+                search={{ environment: group.environment }}
+              >
                 <RouteName method={method} path={path} />
               </TextLink>
             ) : (
@@ -31,8 +34,8 @@ export function WhereItHappened({ occurrences, process }: Pick<ErrorDetail, 'occ
         />
       )}
       {versioned && <Shares label="Version" total={count} items={versions.map(toItem)} />}
-      {named && <Shares label="Environment" total={count} items={environments.map(toItem)} />}
       <LatestProcess {...process} />
+      {elsewhere.length > 0 && <AlsoOn environments={elsewhere} />}
     </>
   )
 }
@@ -44,6 +47,22 @@ function LatestProcess({ host, runtime, uptimeMs }: Process) {
   if (!place && !age) return null
   return <Fact label="Latest one ran on">{[place, age].filter(Boolean).join(', ')}</Fact>
 }
+
+/** Each environment has an issue of its own, so this is the way from one to the other. */
+const AlsoOn = ({ environments }: { environments: ErrorDetail['elsewhere'] }) => (
+  <Fact label="Same error also on">
+    <ul>
+      {environments.map(({ environment, fingerprint, lastSeen }) => (
+        <li key={fingerprint}>
+          <TextLink to="/errors/$fingerprint" params={{ fingerprint }} search={{ environment }}>
+            {environment}
+          </TextLink>
+          , last seen <Ago ts={lastSeen} />
+        </li>
+      ))}
+    </ul>
+  </Fact>
+)
 
 type Item = { key: string; name: ReactNode; count: number }
 

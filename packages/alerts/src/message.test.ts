@@ -10,10 +10,10 @@ test('the first message gives the value, the time with its zone, the deploy befo
   expect(text({}, 'https://vittas.example.com')).toBe(
     [
       'Slow products: Response time above 300 ms',
-      'Talad Shop, GET /products',
+      'Talad Shop, GET /products on production',
       'Response time above 300 ms over 15 minutes, since 25 Dec 07:02 UTC. Highest 512 ms.',
       'catalog-api 2.4.0 on production was deployed before that, at 06:57.',
-      'https://vittas.example.com/routes/a1b2?project=talad-shop&measure=p95',
+      'https://vittas.example.com/routes/a1b2?project=talad-shop&environment=production&measure=p95',
     ].join('\n'),
   )
 })
@@ -22,7 +22,7 @@ test('the recovery message says how long it lasted, without a link when the syst
   expect(text({ event: 'recovered', incident: { start: AT, end: AT + 23 * MIN, peak: 512.4 } })).toBe(
     [
       'Slow products: back to normal',
-      'Talad Shop, GET /products',
+      'Talad Shop, GET /products on production',
       'Above the limit from 25 Dec 07:02 to 25 Dec 07:25 UTC. Highest 512 ms.',
     ].join('\n'),
   )
@@ -39,13 +39,30 @@ test('new errors are named, with a direct link when there is only one', () => {
     [
       'New ones: 1 new error',
       'Talad Shop, all routes',
-      '• TypeError: boom',
-      'http://localhost:3000/errors/f0?project=talad-shop',
+      '• TypeError: boom, on production',
+      'http://localhost:3000/errors/f0?project=talad-shop&environment=all',
     ].join('\n'),
   )
   const errors = Array.from({ length: 8 }, (_, i) => errorOf({ title: `E${i}`, fingerprint: `f${i}` }))
   const many = text(newErrors(...errors), 'http://localhost:3000')
-  expect(many).toContain('• E4\nand 3 more\nhttp://localhost:3000/issues?project=talad-shop')
+  expect(many).toContain(
+    '• E4, on production\nand 3 more\nhttp://localhost:3000/issues?project=talad-shop&environment=all',
+  )
+})
+
+test('new errors of a rule about one environment say it once, for all of them', () => {
+  const notice = newErrors(errorOf(), errorOf({ fingerprint: 'f1' }))
+  const rule = { ...notice.rule!, environment: 'staging' }
+  expect(
+    text({ ...notice, rule }, 'http://localhost:3000')
+      .split('\n')
+      .slice(1),
+  ).toEqual([
+    'Talad Shop, all routes on staging',
+    '• TypeError: boom',
+    '• TypeError: boom',
+    'http://localhost:3000/issues?project=talad-shop&environment=staging',
+  ])
 })
 
 test('a project named with digits only is still text when the web app reads it from the link', () => {

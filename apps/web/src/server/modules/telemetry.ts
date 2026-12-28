@@ -41,8 +41,12 @@ export const telemetry = (context: Context) => {
     )
     .get(
       '/service-map',
-      { project: true, query: ScopeQuerySchema.pick({ range: true }), response: ServiceMapSchema },
-      ({ project, query }) => serviceMapOf(clickhouse, project.id, query.range),
+      {
+        project: true,
+        query: ScopeQuerySchema.pick({ range: true, environment: true }),
+        response: ServiceMapSchema,
+      },
+      ({ project, query }) => serviceMapOf(clickhouse, project.id, query),
     )
     .get(
       '/timeline',
@@ -51,7 +55,7 @@ export const telemetry = (context: Context) => {
         const window = windowOf(query.range)
         const [buckets, deploys] = await Promise.all([
           selectRequests(clickhouse, project, query, window).then((rows) => bucketsOf(rows, window)),
-          deploysDuring(postgres, project.id, window, query.service),
+          deploysDuring(postgres, project.id, window, query),
         ])
         return { buckets, bucketMs: window.bucketMs, deploys }
       },
@@ -96,9 +100,13 @@ export const telemetry = (context: Context) => {
     )
     .get(
       '/routes/:route',
-      { project: true, query: ScopeQuerySchema.pick({ range: true }), response: RouteDetailSchema },
+      {
+        project: true,
+        query: ScopeQuerySchema.pick({ range: true, environment: true }),
+        response: RouteDetailSchema,
+      },
       async ({ project, params, query }) => {
-        const detail = await routeDetailOf(clickhouse, project, params.route, query.range)
+        const detail = await routeDetailOf(clickhouse, project, params.route, query)
         if (!detail) throw new NotFoundError()
         return detail
       },

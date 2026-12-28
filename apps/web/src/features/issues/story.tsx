@@ -1,7 +1,7 @@
 import type { Issue, IssueKind, IssueStatus } from '@vittas/contracts'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
-import { DeployedTo } from '~/components/deployed-to'
+import { OnEnvironment } from '~/components/on-environment'
 import { BackLink, PageTitle, TextLink } from '~/components/page'
 import { StatusBadge } from '~/components/status-actions'
 import { dateTime, time } from '~/lib/format'
@@ -90,7 +90,7 @@ export const Beginning = ({
         , after{' '}
         <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
           {deploy.service} {deploy.version}
-          <DeployedTo deploy={deploy} />
+          <OnEnvironment name={deploy.environment} />
         </TextLink>{' '}
         was deployed at {time(deploy.ts)}
       </>

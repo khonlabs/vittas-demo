@@ -1,36 +1,24 @@
 import type { ClickHouse } from '@vittas/clickhouse'
 import { isAtLeast, type Project } from '@vittas/contracts'
 import { type Database, schema } from '@vittas/postgres'
-import { and, eq, inArray } from 'drizzle-orm'
+import { and, eq } from 'drizzle-orm'
 import { AdminOnlyError, NotFoundError, SampleStaysError } from '../errors'
 import { memberOf } from './access'
 import { moveAlerts } from './alerts'
 import { listCatalog } from './catalog'
 
-const { deployment, organization, project } = schema
+const { organization, project } = schema
 
 type Stores = { clickhouse: ClickHouse; postgres: Database }
 
-/** The projects of every organization the user is in, with the services and routes seen in each. */
+/** The projects of every organization the user is in, with the services, routes and environments seen in each. */
 export async function listProjects({ clickhouse, postgres }: Stores, userId: string): Promise<Project[]> {
   const rows = await postgres.query.project.findMany({
     where: { organization: { members: { userId } } },
     orderBy: { createdAt: 'asc' },
   })
   if (rows.length === 0) return []
-  const [catalog, environments] = await Promise.all([
-    listCatalog(clickhouse, rows),
-    postgres
-      .selectDistinct({ projectId: deployment.projectId, name: deployment.environment })
-      .from(deployment)
-      .where(
-        inArray(
-          deployment.projectId,
-          rows.map(({ id }) => id),
-        ),
-      )
-      .orderBy(deployment.environment),
-  ])
+  const catalog = await listCatalog(clickhouse, rows)
   return rows.map(({ id, organizationId, slug, name, sample }) => ({
     id,
     organizationId,
@@ -38,7 +26,6 @@ export async function listProjects({ clickhouse, postgres }: Stores, userId: str
     name,
     sample,
     ...catalog.of(id),
-    environments: environments.filter(({ projectId }) => projectId === id).map(({ name }) => name),
   }))
 }
 

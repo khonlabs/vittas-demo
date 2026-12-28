@@ -11,6 +11,7 @@ export const ErrorGroupSchema = z.object({
   type: z.string(),
   message: z.string(),
   service: z.string(),
+  environment: z.string(),
   layer: LayerSchema,
   native: z.string(),
   thrownIn: z.string(),
@@ -29,7 +30,7 @@ export const ErrorGroupSchema = z.object({
 })
 export type ErrorGroup = z.infer<typeof ErrorGroupSchema>
 
-/** What decides whether two errors are the same issue, besides the service name */
+/** What decides whether two errors are the same issue, besides the service and the environment */
 export const GroupingSchema = z.object({
   type: z.string(),
   /** The message with one-off values replaced. Null when the message is all data and cannot tell errors apart. */
@@ -59,7 +60,6 @@ export const OccurrencesSchema = z.object({
   count: z.number(),
   /** How many of them no code caught, which normally ends the process */
   uncaught: z.number(),
-  environments: z.array(ValueCountSchema),
   /** Empty for an app that sends no version */
   versions: z.array(ValueCountSchema),
   /** Empty route ID for errors outside a request */
@@ -78,6 +78,8 @@ export const ErrorDetailSchema = z.object({
   buckets: z.array(z.object({ ts: z.number(), count: z.number() })),
   bucketMs: z.number(),
   occurrences: OccurrencesSchema,
+  /** The same error in the other environments of the project, each with its own page and status */
+  elsewhere: z.array(ErrorGroupSchema.pick({ environment: true, fingerprint: true, lastSeen: true })),
   /** Where the latest occurrence ran */
   process: ProcessSchema,
   /** Requests and jobs it happened in during the last 24 hours. One that did not fail handled the error, or had already answered. */

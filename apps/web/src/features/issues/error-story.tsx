@@ -2,6 +2,7 @@ import type { ErrorDetail } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { Ago } from '~/components/ago'
 import { CountChart } from '~/components/charts/count-chart'
+import { OnEnvironment } from '~/components/on-environment'
 import { Section } from '~/components/page'
 import { StackTrace } from '~/components/stack-trace'
 import { int } from '~/lib/format'
@@ -94,7 +95,10 @@ function Facts({ detail }: { detail: ErrorDetail }) {
       <Fact label="Last seen">
         <Ago ts={group.lastSeen} />
       </Fact>
-      <Fact label="Service">{group.service}</Fact>
+      <Fact label="Service">
+        {group.service}
+        <OnEnvironment name={group.environment} />
+      </Fact>
       <WhereItHappened {...detail} />
     </>
   )

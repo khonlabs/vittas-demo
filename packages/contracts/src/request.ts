@@ -21,7 +21,6 @@ export const RequestFilterSchema = z.object({
   /** The exact status code of the answer */
   code: z.coerce.number().int().optional(),
   version: z.string().optional(),
-  environment: z.string().optional(),
   framework: z.string().optional(),
 })
 export type RequestFilter = z.infer<typeof RequestFilterSchema>

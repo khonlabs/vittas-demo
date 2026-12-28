@@ -3,6 +3,7 @@ import type { ReactNode } from 'react'
 import { Ago } from '~/components/ago'
 import { CodeText } from '~/components/code-text'
 import { EvidenceList } from '~/components/evidence-list'
+import { OnEnvironment } from '~/components/on-environment'
 import { Section, TextLink } from '~/components/page'
 import { batchedQuery } from '~/lib/batched-query'
 import { impactOf } from '~/lib/issue-impact'
@@ -58,10 +59,17 @@ function Facts({ issue }: { issue: Issue }) {
       <Fact label="Last seen">
         <Ago ts={issue.lastSeen} />
       </Fact>
-      <Fact label="Service">{issue.service}</Fact>
+      <Fact label="Service">
+        {issue.service}
+        <OnEnvironment name={issue.environment} />
+      </Fact>
       {issue.routeId && !shared && (
         <Fact label="Route">
-          <TextLink to="/routes/$routeId" params={{ routeId: issue.routeId }}>
+          <TextLink
+            to="/routes/$routeId"
+            params={{ routeId: issue.routeId }}
+            search={{ environment: issue.environment }}
+          >
             See all requests to this route
           </TextLink>
         </Fact>

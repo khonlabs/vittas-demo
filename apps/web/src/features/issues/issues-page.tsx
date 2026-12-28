@@ -45,11 +45,11 @@ const matches = ({ kind, q = '' }: IssuesSearch) => {
 
 /** Everything Vittas found on its own, the newest cause first. */
 export function IssuesPage() {
-  const { project, service } = useScope()
+  const scope = useScope()
   const search = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
   const { data, isPlaceholderData } = useQuery({
-    ...queries.issues(project, service),
+    ...queries.issues(scope),
     ...heldWhile(search.open),
   })
   if (!data) return <PageSkeleton />

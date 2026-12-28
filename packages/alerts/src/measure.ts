@@ -30,7 +30,7 @@ type WindowRow = { moment: number; total: number; failures: number; p95: number 
 const windowsOf = (
   { query }: ClickHouse,
   { id, healthCheckPaths }: CountedProject,
-  { routeId, windowMinutes }: AlertCondition,
+  { environment, routeId, windowMinutes }: AlertCondition,
   { from, to, stepMinutes }: Moments,
 ) =>
   query.query<WindowRow>(compiled`
@@ -49,6 +49,7 @@ const windowsOf = (
       WHERE project_id = ${param('UUID', id)}
         AND minute > fromUnixTimestamp(${param('Int64', from / 1000 - windowMinutes * 60)})
         AND minute <= fromUnixTimestamp(${param('Int64', to / 1000)})
+        AND (${param('String', environment ?? '')} = '' OR environment = ${param('String', environment ?? '')})
         AND if(
           ${param('String', routeId ?? '')} = '',
           is_root AND method != 'JOB' AND NOT match(lower(route), ${param('String', healthCheckPattern(healthCheckPaths))}),
@@ -71,7 +72,7 @@ const windowsOf = (
 export async function newErrorsSince(
   postgres: Database,
   projectId: string,
-  routeId: string | null,
+  { environment, routeId }: Pick<AlertCondition, 'environment' | 'routeId'>,
   since: number,
 ) {
   const start = new Date(since)
@@ -86,6 +87,7 @@ export async function newErrorsSince(
       and(
         eq(issue.projectId, projectId),
         eq(issue.kind, 'error'),
+        environment === null ? undefined : eq(issue.environment, environment),
         routeId === null ? undefined : eq(issue.routeId, routeId),
         or(gte(issue.firstSeenAt, start), gte(issue.reopenedAt, start)),
       ),
@@ -132,7 +134,7 @@ export async function measureAlert(
   condition: AlertCondition,
   range: Moments,
 ): Promise<AlertPoint[]> {
-  const { metric, routeId, windowMinutes } = condition
+  const { metric, windowMinutes } = condition
   const moments = momentsOf(range)
   if (metric === 'down') {
     const addresses = [...(await measureDown(postgres, project.id, range)).values()]
@@ -143,7 +145,7 @@ export async function measureAlert(
   }
   if (metric === 'newError') {
     const windowMs = windowMinutes * MINUTE
-    const errors = await newErrorsSince(postgres, project.id, routeId, range.from + MINUTE - windowMs)
+    const errors = await newErrorsSince(postgres, project.id, condition, range.from + MINUTE - windowMs)
     return moments.map((ts) => {
       const end = ts + MINUTE
       const inWindow = errors.filter(({ at }) => at >= end - windowMs && at < end)

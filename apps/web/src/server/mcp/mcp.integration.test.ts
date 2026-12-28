@@ -272,6 +272,7 @@ beforeAll(async () => {
       fingerprint: requests[0]!.fingerprint!,
       title: 'TypeError in getOrders',
       service: 'shop',
+      environment: 'production',
       evidence: [],
       firstSeenAt: now,
       lastSeenAt: now,

@@ -5,7 +5,7 @@ import { type Database, listDeployments } from '@vittas/postgres'
 import { isLayer } from '@vittas/semantics'
 import { SUMMARY, toSummary } from './requests'
 
-/** The route's median comes from this long before the request, so quiet routes still have something to compare with. */
+/** The route's median in the same environment comes from this long before the request, so quiet routes still have something to compare with. */
 const BASELINE_MS = 24 * 60 * 60_000
 /** CI may report a deploy after its first requests */
 const REPORTED_WITHIN_MS = 60 * 60_000
@@ -110,6 +110,7 @@ export async function traceOf(
       .select([quantile(0.5, 'duration_ms', 'p50')])
       .where('project_id', 'eq', projectId)
       .where('route_id', 'eq', trace.routeId)
+      .where('environment', 'eq', trace.environment)
       .where('start_time', 'gte', instant(trace.ts - BASELINE_MS))
       .where('start_time', 'lte', instant(trace.ts))
       .execute(),

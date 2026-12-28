@@ -61,6 +61,7 @@ beforeAll(async () => {
       fingerprint: 'f1',
       title: 'GET /orders repeats a query',
       service: 'shop',
+      environment: 'production',
       evidence: [QUERY],
       firstSeenAt: new Date(),
       lastSeenAt: new Date(),

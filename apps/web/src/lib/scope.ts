@@ -1,24 +1,34 @@
 import { type QueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { isAtLeast, type Project } from '@vittas/contracts'
+import { isAtLeast, type Project, type Range } from '@vittas/contracts'
 import { pause, resume } from '@vittas/core/time-range'
 import { queries } from './queries'
 import type { Scope, ScopeSearch } from './search'
 
 const DEFAULT = { range: '6h', service: 'all' } as const
 
-/** The `_app` route makes sure the URL always names a project, except in an organization without any. */
-export const scopeOf = ({ project = '', range, service }: ScopeSearch): Scope => ({
+/**
+ * The `_app` route makes sure the URL always names a project, except in an organization without any.
+ * It also names the environment when the project has several, so a link never shows someone the numbers of another one.
+ */
+export const scopeOf = ({ project = '', environment = 'all', range, service }: ScopeSearch): Scope => ({
   project,
+  environment,
   range: range ?? DEFAULT.range,
   service: service ?? DEFAULT.service,
 })
 
 /** What goes in the URL. Defaults are left out to keep links short. */
-export const scopeSearch = (scope: Scope): ScopeSearch => ({
-  project: scope.project,
-  range: scope.range === DEFAULT.range ? undefined : scope.range,
-  service: scope.service === DEFAULT.service ? undefined : scope.service,
+const inUrl = ({ range, service }: Pick<Scope, 'range' | 'service'>): ScopeSearch => ({
+  range: range === DEFAULT.range ? undefined : range,
+  service: service === DEFAULT.service ? undefined : service,
+})
+
+/** Opens another project. Keeps the time range, but clears the environment and the service, which belong to the old project. */
+export const searchForProject = (project: string, range: Range): ScopeSearch => ({
+  project,
+  environment: undefined,
+  ...inUrl({ range, service: DEFAULT.service }),
 })
 
 export const useScope = () => scopeOf(useSearch({ from: '/_app' }))
@@ -32,12 +42,17 @@ const resetFor = (patch: Partial<Scope>) =>
 
 export function useSetScope() {
   const navigate = useNavigate()
-  return (patch: Partial<Omit<Scope, 'project'>>) =>
+  return ({ environment, ...patch }: Partial<Omit<Scope, 'project'>>) =>
     navigate({
       to: '.',
       replace: true,
       resetScroll: false,
-      search: (prev) => ({ ...prev, ...resetFor(patch), ...scopeSearch({ ...scopeOf(prev), ...patch }) }),
+      search: (prev) => ({
+        ...prev,
+        ...resetFor(patch),
+        ...inUrl({ ...scopeOf(prev), ...patch }),
+        environment: environment ?? prev.environment,
+      }),
     })
 }
 
@@ -59,14 +74,14 @@ export function useClock() {
   }
 }
 
-/** Goes to another project's overview. Keeps the time range but clears the service, which belongs to the old project. */
+/** Goes to another project's overview. */
 export function useSwitchProject() {
   const navigate = useNavigate()
   const { range } = useScope()
   return (project: string) =>
     navigate({
       to: '/',
-      search: { ...scopeSearch({ project, range, service: 'all' }), organization: undefined },
+      search: { ...searchForProject(project, range), organization: undefined },
     })
 }
 

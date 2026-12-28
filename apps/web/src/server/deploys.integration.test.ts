@@ -52,6 +52,7 @@ async function saved(issue: NewIssue) {
       fingerprint: crypto.randomUUID(),
       title: 'GET /orders got slower',
       service: 'shop',
+      environment: 'production',
       routeId,
       evidence: [],
       suspectDeploymentId: deployId,

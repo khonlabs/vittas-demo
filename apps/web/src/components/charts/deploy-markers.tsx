@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import type { Deploy } from '@vittas/contracts'
 import { cn } from 'cn'
 import { DeployIcon } from '~/icons'
-import { useDeployedTo } from '~/lib/environments'
+import { useOnEnvironment } from '~/lib/environments'
 import { dateTime } from '~/lib/format'
 import { placeLabels } from './deploy-labels'
 
@@ -15,9 +15,13 @@ type DeployMarkersProps = {
 
 /** Deploy times with labels that open the before and after comparison. Drawn over a chart with the same time axis. */
 export function DeployMarkers({ deploys, x, width, height }: DeployMarkersProps) {
-  const deployedTo = useDeployedTo()
+  const onEnvironment = useOnEnvironment()
   const shown = deploys
-    .map((deploy) => ({ ...deploy, at: x(deploy.ts), label: `${deploy.version}${deployedTo(deploy)}` }))
+    .map((deploy) => ({
+      ...deploy,
+      at: x(deploy.ts),
+      label: `${deploy.version}${onEnvironment(deploy.environment)}`,
+    }))
     .filter(({ at }) => at >= 0 && at <= width)
   return placeLabels(shown, width).map(({ at, size, flip, items: [first, ...rest] }) => (
     <div key={first.id} className="pointer-events-none absolute top-0" style={{ left: at, height }}>

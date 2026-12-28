@@ -10,8 +10,10 @@ import { LATENCY_TICKS, log } from '~/lib/scale'
 const GRID =
   'grid grid-cols-[minmax(0,1fr)_auto] gap-x-6 @4xl:grid-cols-[minmax(0,17rem)_minmax(0,1fr)_12rem]'
 
+type CompareChartProps = { routes: RouteCompare[]; environment: string }
+
 /** p95 before and after for each route on one log axis. The longer the line, the bigger the change. */
-export function CompareChart({ routes }: { routes: RouteCompare[] }) {
+export function CompareChart({ routes, environment }: CompareChartProps) {
   const values = routes.filter((r) => r.verdict !== 'unsure').flatMap((r) => [r.before.p95, r.after.p95])
   const domain = [Math.min(...values) / 1.4, Math.max(...values) * 1.4] as const
   const at = log(domain, 0, 100).at
@@ -33,7 +35,12 @@ export function CompareChart({ routes }: { routes: RouteCompare[] }) {
         {routes.map((r) => (
           <li key={r.routeId} className={cn(GRID, 'list-row items-center')}>
             <div className="min-w-0">
-              <Link to="/routes/$routeId" params={{ routeId: r.routeId }} className="row-link block truncate">
+              <Link
+                to="/routes/$routeId"
+                params={{ routeId: r.routeId }}
+                search={{ environment }}
+                className="row-link block truncate"
+              >
                 <RouteName method={r.method} path={r.path} />
               </Link>
               <p className="text-xs text-muted-foreground tabular-nums">

@@ -11,6 +11,7 @@ export type FoundIssue = Pick<
   | 'fingerprint'
   | 'title'
   | 'service'
+  | 'environment'
   | 'routeId'
   | 'evidence'
   | 'suspectDeploymentId'

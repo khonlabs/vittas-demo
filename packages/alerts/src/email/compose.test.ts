@@ -5,6 +5,7 @@ import { AT, DEPLOY, DOWN, errorOf, MIN, newErrors, noticeOf } from '../test-not
 import { composeEmail, composeTestEmail } from './compose'
 
 const PUBLIC_URL = 'https://vittas.example.com'
+const ON_PRODUCTION = 'project=talad-shop&amp;environment=production'
 /** `--critical` of the web app, the color of everything above the limit */
 const RED = 'background-color:rgb(220,29,42)'
 
@@ -55,10 +56,10 @@ test('slow requests come with how many there were, which routes they hit and wha
   ])
     expect(text).toContain(part)
   expect(linksIn(html)).toEqual([
-    `${PUBLIC_URL}/requests?project=talad-shop&amp;measure=p95`,
-    `${PUBLIC_URL}/deploys/d1?project=talad-shop`,
-    `${PUBLIC_URL}/routes/r1?project=talad-shop`,
-    `${PUBLIC_URL}/alerts?project=talad-shop`,
+    `${PUBLIC_URL}/requests?${ON_PRODUCTION}&amp;measure=p95`,
+    `${PUBLIC_URL}/deploys/d1?${ON_PRODUCTION}`,
+    `${PUBLIC_URL}/routes/r1?${ON_PRODUCTION}`,
+    `${PUBLIC_URL}/alerts?${ON_PRODUCTION}`,
   ])
 })
 
@@ -71,7 +72,9 @@ test('a failure rate comes with the errors behind it', async () => {
   const errors = [errorOf({ count: 1200 })]
   const text = read(await htmlOf(noticeOf({ rule: FAILING, traffic: TRAFFIC, errors })))
   expect(text).toContain('Failed\n132\nof 1,240 requests')
-  expect(text).toContain('Errors behind it\nTypeError: boom\nPOST /orders, order-api 1.8.0\n1,200×')
+  expect(text).toContain(
+    'Errors behind it\nTypeError: boom\nPOST /orders, order-api 1.8.0 on production\n1,200×',
+  )
 })
 
 test('a single new error says where in the code it broke and which deploy probably caused it', async () => {
@@ -145,7 +148,7 @@ test('without a public address nothing is a link', async () => {
 test('a test says that its numbers are examples, and only links to pages that exist', async () => {
   const html = await htmlOf(noticeOf({ test: true, rule: EVERY_ROUTE, traffic: TRAFFIC }))
   expect(read(html)).toContain('This is a test. The numbers are examples.')
-  expect(linksIn(html)).toEqual([`${PUBLIC_URL}/requests?project=talad-shop&amp;measure=p95`])
+  expect(linksIn(html)).toEqual([`${PUBLIC_URL}/requests?${ON_PRODUCTION}&amp;measure=p95`])
 })
 
 test('the same notice always gives the same email, so a service can tell that a retry is not a new one', async () => {

@@ -17,7 +17,10 @@ export function NextSteps() {
   const options = { enabled: useCanEdit() && !hidden && !project.sample, throwOnError: false }
   const members = useQuery({ ...queries.members(organization.id), ...options })
   const alerts = useQuery({ ...queries.alerts(project.slug), ...options })
-  const deploys = useQuery({ ...queries.deploys(project.slug), ...options })
+  const deploys = useQuery({
+    ...queries.deploys({ project: project.slug, environment: 'all', service: 'all' }),
+    ...options,
+  })
 
   const alone = members.data?.length === 1
   const unwatched = alerts.data?.length === 0

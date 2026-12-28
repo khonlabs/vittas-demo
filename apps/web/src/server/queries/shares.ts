@@ -49,6 +49,7 @@ async function copyOf(context: Context, projectId: string, { kind, id }: ShareIn
         process: { ...process, host: '' },
         logsBefore: logsBefore.map(withoutAttributes),
         rawMessages: [],
+        elsewhere: [],
         traces: [],
       }
       return { title: `${group.type}: ${group.message}`, content: { kind, detail: content } }

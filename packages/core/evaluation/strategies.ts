@@ -4,7 +4,10 @@ import type { Occurrence } from './score'
 
 /** The method the system uses */
 export const vittas = ({ app, type, message, stacktrace, route }: Occurrence) =>
-  fingerprintOf(app, groupingOf({ type, message, stack: parseStack(stacktrace), route }))
+  fingerprintOf(
+    { service: app, environment: 'production' },
+    groupingOf({ type, message, stack: parseStack(stacktrace), route }),
+  )
 
 const appFrames = (stacktrace: string, count: number) =>
   parseStack(stacktrace)

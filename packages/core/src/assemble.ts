@@ -273,7 +273,7 @@ function collectExceptions(nodes: Node[], routeOfNode: RouteOfNode): FoundExcept
         type,
         message,
         stack,
-        fingerprint: fingerprintOf(node.span.service, grouping),
+        fingerprint: fingerprintOf(node.span, grouping),
         process,
         uncaught: occurrence.some(({ node }) => isUncaught(node.span)),
       }

@@ -38,6 +38,10 @@ const missing = (what: string, tool: string) =>
   new ToolError(`There is no such ${what}. It may have expired. Use ${tool} to find one.`)
 
 const project = z.string().describe('The `project` value from list_projects')
+const environment = z
+  .string()
+  .optional()
+  .describe('Only this environment, such as production. Leave it out for all of them together.')
 const service = z.string().optional().describe('Only this service. Leave it out for all services.')
 const range = PeriodSchema.default('24h')
 const page = z.number().int().min(1).default(1)
@@ -91,14 +95,15 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     return found.project
   }
 
-  const linkTo = (path: string, slug: string) => pageLink(mcpUrl!, path, { project: slug })
+  const linkTo = (path: string, slug: string, search: Record<string, string> = {}) =>
+    pageLink(mcpUrl!, path, { project: slug, ...search })
 
   add(
     'list_projects',
     {
       title: 'List projects',
       description:
-        'The projects you can read, with their organization and the services in each. Start here, because the other tools need a project.',
+        'The projects you can read, with their organization and the services and environments in each. Start here, because the other tools need a project.',
       input: z.object({}),
     },
     async () => {
@@ -107,13 +112,16 @@ export function registerTools(server: McpServer, context: Context, { userId, org
         listOrganizations(postgres, userId),
       ])
       const organizationOf = new Map(joined.map(({ id, name }) => [id, name]))
-      return projects.filter(canRead).map(({ slug, name, organizationId, sample, services }) => ({
-        project: slug,
-        name,
-        organization: organizationOf.get(organizationId),
-        isSampleData: sample !== null,
-        services,
-      }))
+      return projects
+        .filter(canRead)
+        .map(({ slug, name, organizationId, sample, services, environments }) => ({
+          project: slug,
+          name,
+          organization: organizationOf.get(organizationId),
+          isSampleData: sample !== null,
+          services,
+          environments,
+        }))
     },
   )
 
@@ -123,13 +131,13 @@ export function registerTools(server: McpServer, context: Context, { userId, org
       title: 'Get overview',
       description:
         'How a project is doing: requests, latency (p50 and p95) and failure rate, compared with the period before, for each service too. Also the routes that a recent deploy made slower or less reliable and that still are.',
-      input: z.object({ project, range, service }),
+      input: z.object({ project, range, environment, service }),
     },
     async (input) => {
       const found = await open(input.project)
       const [overview, regressions] = await Promise.all([
         overviewOf(clickhouse, found, input),
-        insightsOf(context, found, { ...windowOf(input.range), service: input.service }),
+        insightsOf(context, found, { ...input, ...windowOf(input.range) }),
       ])
       return { ...overview, regressions }
     },
@@ -143,14 +151,15 @@ export function registerTools(server: McpServer, context: Context, { userId, org
         'What Vittas found to be wrong: grouped errors, routes that got slower or fail more after a deploy, repeated queries and slow dependencies. Most recently seen first.',
       input: z.object({
         project,
+        environment,
         service,
         status: IssueStatusSchema.default('open'),
         kind: IssueKindSchema.optional(),
       }),
     },
-    async ({ status, kind, ...input }) => {
-      const { id } = await open(input.project)
-      const issues = await listIssues(postgres, id, { service: input.service })
+    async ({ status, kind, project, ...selection }) => {
+      const { id } = await open(project)
+      const issues = await listIssues(postgres, id, selection)
       const matching = issues.filter((issue) => issue.status === status && (!kind || issue.kind === kind))
       return { total: matching.length, issues: matching.slice(0, LISTED).map(summaryOf) }
     },
@@ -161,7 +170,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'Get issue',
       description:
-        'Everything Vittas knows about the cause of one issue: the measured evidence, the deploy it suspects and the explanation, if someone asked for one. An error also has its stack trace, messages, recent requests, the logs right before it, and for the last 24 hours how often it happened, where, and in how many requests that really failed.',
+        'Everything Vittas knows about the cause of one issue: the measured evidence, the deploy it suspects and the explanation, if someone asked for one. An error also has its stack trace, messages, recent requests, the logs right before it, and for the last 24 hours how often it happened, where, and in how many requests that really failed. `elsewhere` are the other environments with the same error, which is another issue there.',
       input: z.object({ project, issue: z.uuid().describe('The `id` from list_issues') }),
     },
     async (input) => {
@@ -177,6 +186,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
         explanation: explanation && { outdated: explanation.outdated, ...explanation.content },
         error: error && {
           lastDay: { ...error.occurrences, requests: error.requests },
+          elsewhere: error.elsewhere.map(({ environment, lastSeen }) => ({ environment, lastSeen })),
           latestProcess: error.process,
           messages: error.rawMessages,
           stack: error.stack,
@@ -197,6 +207,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
       input: z.object({
         project,
         range,
+        environment,
         service,
         sort: z.enum(['p95', 'count', 'errorRate']).default('p95').describe('The highest comes first'),
       }),
@@ -213,13 +224,22 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'Get route',
       description: 'One route with its slowest requests and its latest failed requests.',
-      input: z.object({ project, range, route: z.string().describe('The `id` from list_routes') }),
+      input: z.object({
+        project,
+        range,
+        environment,
+        route: z.string().describe('The `id` from list_routes'),
+      }),
     },
     async (input) => {
-      const detail = await routeDetailOf(clickhouse, await open(input.project), input.route, input.range)
+      const detail = await routeDetailOf(clickhouse, await open(input.project), input.route, input)
       if (!detail) throw missing('route', 'list_routes')
       const { trend, ...route } = detail.route
-      return { ...detail, route, url: linkTo(`/routes/${route.id}`, input.project) }
+      return {
+        ...detail,
+        route,
+        url: linkTo(`/routes/${route.id}`, input.project, { environment: input.environment ?? 'all' }),
+      }
     },
   )
 
@@ -232,6 +252,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
       input: z.object({
         project,
         range,
+        environment,
         service,
         q: z.string().max(200).optional().describe('Part of a method and path, or the start of a trace id'),
         status: RequestStatusSchema.optional().describe('`error` is a request that failed in the app'),
@@ -288,6 +309,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
       input: LogFilterSchema.extend({
         project,
         range,
+        environment,
         service,
         q: LogFilterSchema.shape.q.describe(
           'Text in the message, the attributes or the name of the logger, or a whole trace id',
@@ -308,7 +330,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
       title: 'List metrics',
       description:
         'Numbers that the apps report again and again, such as memory, processor use, event loop delay and what they count themselves, each with one value for the whole period: the average of a gauge or an amount, how much a counter grew, or the p95 of a histogram.',
-      input: z.object({ project, range, service }),
+      input: z.object({ project, range, environment, service }),
     },
     async (input) => {
       const { id } = await open(input.project)
@@ -326,6 +348,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
       input: z.object({
         project,
         range,
+        environment,
         service,
         metric: z.string().describe('The `name` from list_metrics'),
         by: z.string().optional().describe('Splits it into lines: `none` or one of `dimensions`'),
@@ -345,10 +368,10 @@ export function registerTools(server: McpServer, context: Context, { userId, org
       title: 'List deploys',
       description:
         'The latest deploys of the last 7 days, newest first, with the routes that changed after each one and the errors that started with it. `total` is how many there were, which can be more than are listed. A version that went live again, such as after a rollback, is there several times.',
-      input: z.object({ project, service }),
+      input: z.object({ project, environment, service }),
     },
     async (input) => {
-      const { total, deploys } = await comparedDeploysOf(context, await open(input.project), input.service)
+      const { total, deploys } = await comparedDeploysOf(context, await open(input.project), input)
       return {
         total,
         deploys: deploys.map(({ deploy: { filesChanged, ...deploy }, routes, newErrors }) => ({

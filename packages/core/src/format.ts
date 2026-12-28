@@ -122,6 +122,6 @@ export function duration(length: number) {
 
 export const minutes = (m: number) => (m % 60 === 0 ? count(m / 60, 'hour') : count(m, 'minute'))
 
-/** Where a deploy went, to put right behind its version: " on staging". Nothing when the app does not say where it runs. */
-export const deployedTo = ({ environment }: { environment: string }) =>
-  environment === UNNAMED_ENVIRONMENT ? '' : ` on ${environment}`
+/** Where something runs, to put right behind it: " on staging". Nothing when that is everywhere or the app does not say. */
+export const onEnvironment = (name: string | null) =>
+  name === null || name === UNNAMED_ENVIRONMENT ? '' : ` on ${name}`

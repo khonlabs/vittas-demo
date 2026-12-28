@@ -2,17 +2,17 @@ import type { AlertDeploy, AlertError, AlertNotice, StackFrame } from '@vittas/c
 import {
   ALERT_METRIC_LABELS,
   count,
-  deployedTo,
   describeLimit,
   duration,
   formatAlertValue,
   int,
   minutes,
+  onEnvironment,
   pageLink,
   uptimeName,
 } from '@vittas/core'
 import { Column, Row, Section } from 'react-email'
-import { type AlertMessage, clock, cut, ERRORS_SHOWN, type Note } from '../../message'
+import { type AlertMessage, clock, cut, ERRORS_SHOWN, type Note, scopeOf } from '../../message'
 import { CheckStrip, ValueChart } from './charts'
 import { Facts, Item, Layout, OpenButton, Part, Sentence, Stats, TextLink, Title } from './layout'
 import { BODY, BORDER, FOREGROUND, NOTE, type Tone } from './theme'
@@ -34,8 +34,7 @@ type AlertEmailProps = {
 /** Everything that Vittas knew at the moment of the alert, so people can often tell what broke without opening it */
 export function AlertEmail({ notice, message, publicUrl, notes }: AlertEmailProps) {
   const { test, project, rule } = notice
-  const linkTo: LinkTo = (path) =>
-    publicUrl && !test ? pageLink(publicUrl, path, { project: project.slug }) : null
+  const linkTo: LinkTo = (path) => (publicUrl && !test ? pageLink(publicUrl, path, scopeOf(notice)) : null)
   const { badge, tone } = stateOf(notice)
   const origin = {
     text: `Sent by the alert rule "${rule.name}". Times are in ${zone(notice.incident.start)}.`,
@@ -97,7 +96,7 @@ function Summary({ notice: { event, rule, incident, errors, address } }: { notic
   const isOver = event === 'firing' && end !== null && rule.metric !== 'newError'
   return (
     <Sentence>
-      {address?.reason ?? rule.route ?? 'All routes'}, {period}.
+      {address?.reason ?? `${rule.route ?? 'All routes'}${onEnvironment(rule.environment)}`}, {period}.
       {isOver && (address ? ' It is up again now.' : ' It is back to normal now.')}
     </Sentence>
   )
@@ -223,7 +222,7 @@ const DeployLink = ({ deploy, linkTo }: { deploy: AlertDeploy; linkTo: LinkTo })
   <>
     <TextLink url={linkTo(`/deploys/${deploy.id}`)}>
       {deploy.service} {deploy.version}
-      {deployedTo(deploy)}
+      {onEnvironment(deploy.environment)}
     </TextLink>
     {deploy.message && `: ${cut(deploy.message.split('\n')[0]!)}`}
   </>
@@ -234,8 +233,10 @@ const aboutDeploy = ({ previousVersion, ts, author }: AlertDeploy) =>
     .filter(Boolean)
     .join(' ')
 
-const placeOf = ({ route, service, version }: AlertError) =>
-  [route, version ? `${service} ${version}` : service].filter(Boolean).join(', ')
+const placeOf = ({ route, service, version, environment }: AlertError) =>
+  [route, `${version ? `${service} ${version}` : service}${onEnvironment(environment)}`]
+    .filter(Boolean)
+    .join(', ')
 
 function NewErrors({ notice: { incident, errors }, linkTo }: PartProps) {
   const [only] = errors

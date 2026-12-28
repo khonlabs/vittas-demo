@@ -35,6 +35,7 @@ type Selection = {
   from?: number
   /** Leave out for until now */
   to?: number
+  environment?: string
   service?: string
   route?: string
 }
@@ -43,7 +44,7 @@ type Selection = {
 export async function healthChecksOf(
   { query }: ClickHouse,
   { id, healthCheckPaths }: CountedProject,
-  { from, to, service, route }: Selection,
+  { from, to, environment, service, route }: Selection,
 ): Promise<HealthCheckRoute[]> {
   let rows = query
     .table('request_stats_1m')
@@ -53,6 +54,7 @@ export async function healthChecksOf(
   if (from) rows = rows.where('minute', 'gt', instant(from - MINUTE))
   if (to) rows = rows.where('minute', 'lt', instant(to))
   if (route) rows = rows.where('route_id', 'eq', route)
+  if (environment) rows = rows.where('environment', 'eq', environment)
   if (service) rows = rows.where('service', 'eq', service)
   const found = await rows
     .select([

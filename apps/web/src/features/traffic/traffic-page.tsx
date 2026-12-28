@@ -7,7 +7,7 @@ import { PageSkeleton, Stale } from '~/components/states'
 import { RequestsInPanel } from '~/features/trace/requests-in-panel'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
-import type { TrafficSearch } from '~/lib/search'
+import type { ScopeSearch, TrafficSearch } from '~/lib/search'
 import { BreakdownChart } from './charts/breakdown-chart'
 import type { Region } from './charts/request-cloud'
 import { Filters } from './filters'
@@ -31,7 +31,7 @@ export function TrafficPage() {
   if (!traffic) return <PageSkeleton />
 
   const { measure = 'count', by, list } = search
-  const update = (patch: TrafficSearch) =>
+  const update = (patch: TrafficSearch & Pick<ScopeSearch, 'environment'>) =>
     navigate({
       search: (prev) => ({ ...prev, page: undefined, ...patch }),
       replace: true,

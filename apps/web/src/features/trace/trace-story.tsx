@@ -2,6 +2,7 @@ import type { TraceDetail, TraceLogs as Logs, TraceMetrics as Metrics } from '@v
 import { type ReactNode, useRef, useState } from 'react'
 import { RouteName, StatusCode } from '~/components/badges'
 import { LayerBar, LayerLegend } from '~/components/layers'
+import { OnEnvironment } from '~/components/on-environment'
 import { BackLink, PageHeader, Section, TextLink } from '~/components/page'
 import { Segmented } from '~/components/segmented'
 import { EmptyState } from '~/components/states'
@@ -83,10 +84,15 @@ function TraceHeader({ trace, routeP50, actions }: TraceDetail & { actions?: Rea
           Took <strong className="font-semibold text-foreground">{ms(trace.duration)}</strong>
           {ratio >= SLOW_RATIO && `, ${times(ratio)} the usual ${ms(routeP50)} of this route,`} on{' '}
           {dateTime(trace.ts)} in{' '}
-          <TextLink to="/routes/$routeId" params={{ routeId: trace.routeId }}>
+          <TextLink
+            to="/routes/$routeId"
+            params={{ routeId: trace.routeId }}
+            search={{ environment: trace.environment }}
+          >
             {trace.service}
           </TextLink>
-          .{hasNoAnswer(trace) && ' The caller left before there was an answer.'}
+          <OnEnvironment name={trace.environment} />.
+          {hasNoAnswer(trace) && ' The caller left before there was an answer.'}
         </>
       }
       actions={actions}

@@ -4,7 +4,7 @@ import { MAX_SEARCH_LENGTH } from '@vittas/contracts'
 import { useCommandState } from 'cmdk'
 import { type ReactNode, useState } from 'react'
 import { RouteName } from '~/components/badges'
-import { DeployedTo } from '~/components/deployed-to'
+import { OnEnvironment } from '~/components/on-environment'
 import {
   Command,
   CommandDialog,
@@ -20,7 +20,7 @@ import { DeployIcon, EnterIcon, ProjectIcon, RequestsIcon, RoutesIcon } from '~/
 import { time } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
 import { queries } from '~/lib/queries'
-import { useOrganizations, useProjectIfAny, useProjects, useSwitchProject } from '~/lib/scope'
+import { useOrganizations, useProjectIfAny, useProjects, useScope, useSwitchProject } from '~/lib/scope'
 import { useSettings } from '~/lib/settings-sections'
 import { useView } from '~/lib/view'
 import { useUi } from '~/stores/ui'
@@ -80,8 +80,9 @@ function Palette({ close }: { close: () => void }) {
   const slug = project?.slug ?? ''
   const options = { enabled: project !== undefined, throwOnError: false }
   const issues = useIssues(project?.slug)
-  const errors = useQuery({ ...queries.errors(slug), ...options })
-  const deploys = useQuery({ ...queries.deploys(slug), ...options })
+  const everyService = { ...useScope(), project: slug, service: 'all' }
+  const errors = useQuery({ ...queries.errors(everyService), ...options })
+  const deploys = useQuery({ ...queries.deploys(everyService), ...options })
   const pages = useSearchableNav()
   const settings = Object.values(useSettings())
   const setTheme = useUi((s) => s.setTheme)
@@ -157,7 +158,7 @@ function Palette({ close }: { close: () => void }) {
               onSelect={run(() => navigate({ to: '/deploys/$deployId', params: { deployId: d.id } }))}
             >
               <DeployIcon /> {d.service} {d.version}
-              <DeployedTo deploy={d} />
+              <OnEnvironment name={d.environment} />
               <Aside>{time(d.ts)}</Aside>
             </CommandItem>
           ))}

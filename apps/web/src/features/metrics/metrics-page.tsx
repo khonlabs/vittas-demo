@@ -3,6 +3,7 @@ import { getRouteApi, Link } from '@tanstack/react-router'
 import type { MetricList, MetricSummary } from '@vittas/contracts'
 import { SparkLine } from '~/components/charts/spark'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
+import { RowOnEnvironment } from '~/components/on-environment'
 import { PageHeader, TextLink } from '~/components/page'
 import { SearchInput } from '~/components/search-input'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
@@ -13,6 +14,13 @@ import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 
 const pageRoute = getRouteApi('/_app/metrics/')
+
+const Origin = ({ metric: { service, environment } }: { metric: MetricSummary }) => (
+  <>
+    {service}
+    <RowOnEnvironment name={environment} />
+  </>
+)
 
 const column = createAppColumnHelper<MetricSummary>()
 const COLUMNS = column.columns([
@@ -27,7 +35,9 @@ const COLUMNS = column.columns([
           <span className="font-medium">{metricTitle(metric.name)}</span>
         </Link>
         <p className="truncate text-xs text-muted-foreground">
-          <span className="md:hidden">{metric.service}</span>
+          <span className="md:hidden">
+            <Origin metric={metric} />
+          </span>
           <span className="max-md:hidden">{metric.description || metric.name}</span>
         </p>
       </div>
@@ -36,6 +46,7 @@ const COLUMNS = column.columns([
   column.accessor('service', {
     header: 'Service',
     meta: { className: 'max-md:hidden' },
+    cell: ({ row: { original } }) => <Origin metric={original} />,
   }),
   column.display({
     id: 'trend',
@@ -83,7 +94,7 @@ export function MetricsPage() {
   const table = useAppTable({
     columns: COLUMNS,
     data: data?.metrics ?? NO_METRICS,
-    getRowId: ({ name, service }) => `${name} ${service}`,
+    getRowId: ({ name, service, environment }) => `${name} ${service} ${environment}`,
     enableSorting: false,
     state: { columnFilters: [{ id: 'metric', value: q }] },
   })

@@ -15,6 +15,8 @@ export const ALERT_WINDOWS = [15, 30, 60] as const
 /** The condition of a rule */
 export const AlertConditionSchema = z.object({
   metric: AlertMetricSchema,
+  /** Null means all of them together. An address is not in any, so it is always null for down. */
+  environment: z.string().nullable(),
   /** Null means every route */
   routeId: z.string().nullable(),
   /** ms for p95, percent for errorRate, a number of errors for newError. Always 1 for down, because every address alerts on its own. */
@@ -30,7 +32,10 @@ export const AlertInputSchema = AlertConditionSchema.extend({
     .trim()
     .min(3, 'The name needs at least 3 characters')
     .max(60, 'The name is longer than 60 characters'),
-  /** Watches every project of the organization on its own, also the ones created later. Otherwise only the project it is created in. */
+  /**
+   * Watches every project of the organization on its own, also the ones created later. Otherwise only the project it is created in.
+   * With an environment, it watches nothing in the projects that don't have it.
+   */
   allProjects: z.boolean(),
   destinations: DestinationIdsSchema.min(1, 'Choose at least one'),
 })
@@ -38,10 +43,11 @@ export const AlertInputSchema = AlertConditionSchema.extend({
     path: ['threshold'],
     error: 'The failure rate cannot be above 100%',
   })
-  .refine(({ metric, threshold, routeId }) => metric !== 'down' || (threshold === 1 && routeId === null), {
-    path: ['metric'],
-    error: 'A rule about uptime has no limit and no route',
-  })
+  .refine(
+    ({ metric, threshold, routeId, environment }) =>
+      metric !== 'down' || (threshold === 1 && routeId === null && environment === null),
+    { path: ['metric'], error: 'A rule about uptime has no limit, no route and no environment' },
+  )
   .refine(({ allProjects, routeId }) => !allProjects || routeId === null, {
     path: ['routeId'],
     error: 'A route belongs to one project, so a rule for all projects watches all routes',

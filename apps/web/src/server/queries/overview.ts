@@ -3,14 +3,16 @@ import type { Overview, ScopeQuery } from '@vittas/contracts'
 import { type Window, windowOf } from '@vittas/core'
 import { averageLayers, comparedStatsOf, selectRequests, STATS, toStats } from './requests'
 
+type Selection = Omit<ScopeQuery, 'range'>
+
 /** Each service counts every call to it and only its own time, not the services it calls. */
 async function servicesIn(
   clickhouse: ClickHouse,
   project: CountedProject,
-  service: string | undefined,
+  selection: Selection,
   window: Window,
 ): Promise<Overview['services']> {
-  const rows = await selectRequests(clickhouse, project, { service, by: 'service' }, window)
+  const rows = await selectRequests(clickhouse, project, { ...selection, by: 'service' }, window)
   const found = await rows()
     .select([
       'service',
@@ -35,13 +37,13 @@ async function servicesIn(
 async function healthChecksIn(
   clickhouse: ClickHouse,
   project: CountedProject,
-  service: string | undefined,
+  selection: Selection,
   window: Window,
 ): Promise<Overview['healthChecks']> {
   const rows = await selectRequests(
     clickhouse,
     project,
-    { service, by: 'route', healthChecks: 'only' },
+    { ...selection, by: 'route', healthChecks: 'only' },
     window,
   )
   const [found] = await rows()
@@ -53,13 +55,13 @@ async function healthChecksIn(
 export async function overviewOf(
   clickhouse: ClickHouse,
   project: CountedProject,
-  { range, service }: ScopeQuery,
+  { range, ...selection }: ScopeQuery,
 ): Promise<Overview> {
   const now = windowOf(range)
   const [compared, services, healthChecks] = await Promise.all([
-    comparedStatsOf(clickhouse, project, { service }, now),
-    servicesIn(clickhouse, project, service, now),
-    healthChecksIn(clickhouse, project, service, now),
+    comparedStatsOf(clickhouse, project, selection, now),
+    servicesIn(clickhouse, project, selection, now),
+    healthChecksIn(clickhouse, project, selection, now),
   ])
   return { ...compared, healthChecks, services }
 }

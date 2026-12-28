@@ -22,6 +22,7 @@ export function sampleNotice(project = { slug: 'shop', name: 'Shop' }): AlertNot
     rule: {
       name: 'Sample alert',
       metric: 'p95',
+      environment: null,
       routeId: null,
       route: null,
       threshold: LIMIT,

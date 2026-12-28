@@ -152,8 +152,8 @@ async function suspectFinder({ postgres, clickhouse }: JobContext, projectId: st
         at: saved.reopenedAt.getTime(),
         candidate: deploys.find(({ id }) => id === saved.suspectDeploymentId),
       }
-    const { service } = group.latest_occurrence
-    const { environment, service_version: version } =
+    const { service, environment } = group.latest_occurrence
+    const { service_version: version } =
       resolvedAt === null ? group.first_occurrence : group.latest_occurrence
     const at = resolvedAt === null ? group.first_seen : group.last_seen
     const absentSince = resolvedAt ?? watchedSince.get(keyOf(service, environment)) ?? at
@@ -175,7 +175,7 @@ async function suspectFinder({ postgres, clickhouse }: JobContext, projectId: st
 type Details = { total: number; stack: StackFrame[]; suspect: Deploy | null }
 
 function issueOf(group: ErrorGroup, { total, stack, suspect }: Details): FoundIssue {
-  const { type, message, service, route_id, trace_id, span_name } = group.latest_occurrence
+  const { type, message, service, environment, route_id, trace_id, span_name } = group.latest_occurrence
   const evidence: Evidence[] = [
     {
       id: 'E1',
@@ -196,6 +196,7 @@ function issueOf(group: ErrorGroup, { total, stack, suspect }: Details): FoundIs
     fingerprint: group.fingerprint,
     title: errorTitle({ type, message }),
     service,
+    environment,
     routeId: route_id || null,
     evidence,
     suspectDeploymentId: suspect?.id ?? null,

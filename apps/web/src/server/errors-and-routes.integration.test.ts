@@ -50,6 +50,7 @@ const saveIssue = (fingerprint: string, more: Partial<typeof schema.issue.$infer
     fingerprint,
     title: 'TypeError',
     service: 'orders',
+    environment: 'production',
     evidence: [],
     firstSeenAt: new Date(NOW),
     lastSeenAt: new Date(NOW),

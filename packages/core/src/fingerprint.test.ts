@@ -36,6 +36,8 @@ describe('normalizeMessage', () => {
   ])('keeps names that come from the code: %s', (message) => expect(normalizeMessage(message)).toBe(message))
 })
 
+const SHOP = { service: 'shop', environment: 'production' }
+
 describe('groupingOf', () => {
   const at = (...frames: string[]) => parseStack(frames.map((frame) => `    at ${frame}`).join('\n'))
   const of = (
@@ -43,7 +45,7 @@ describe('groupingOf', () => {
     message = 'order 1 failed',
     route = 'POST /orders',
     type = 'TypeError',
-  ) => fingerprintOf('shop', groupingOf({ type, message, stack, route }))
+  ) => fingerprintOf(SHOP, groupingOf({ type, message, stack, route }))
 
   const create = 'OrdersService.create (/srv/app/src/orders/orders.service.ts:41:17)'
 
@@ -62,11 +64,13 @@ describe('groupingOf', () => {
     expect(moved).toBe(original)
   })
 
-  test('different functions or different services are different issues', () => {
+  test('different functions, services or environments are different issues', () => {
     const cancel = 'OrdersService.cancel (/srv/app/src/orders/orders.service.ts:41:17)'
     expect(of(at(cancel))).not.toBe(of(at(create)))
     const grouping = groupingOf({ type: 'Error', message: 'x', stack: at(create), route: null })
-    expect(fingerprintOf('shop', grouping)).not.toBe(fingerprintOf('billing', grouping))
+    const original = fingerprintOf(SHOP, grouping)
+    expect(fingerprintOf({ ...SHOP, service: 'billing' }, grouping)).not.toBe(original)
+    expect(fingerprintOf({ ...SHOP, environment: 'staging' }, grouping)).not.toBe(original)
   })
 
   test('errors in shared code are split by caller', () => {

@@ -210,6 +210,7 @@ export async function detectRegressions(context: DetectContext, window: Window):
       fingerprint: shortHash([kind, deploy.id, impact.routeId, ...(isCaused ? [] : ['later'])]),
       title,
       service: deploy.service,
+      environment: deploy.environment,
       routeId: impact.routeId,
       evidence,
       suspect: isCaused ? deploy : null,

@@ -9,7 +9,7 @@ import type {
   TraceLogs,
   TraceMetrics,
 } from '@vittas/contracts'
-import { count, deployedTo, int, ms, percent } from '@vittas/core/format'
+import { count, int, ms, onEnvironment, percent } from '@vittas/core/format'
 import { batchedQuery } from './batched-query'
 import { KINDS } from './issue-kinds'
 import { attributesText, comparedWithUsual, metricFormat, metricTitle } from './metrics'
@@ -62,7 +62,7 @@ const likelyCause = (deploy: Deploy | null) =>
   deploy !== null &&
   section(
     'Likely cause',
-    `${deploy.service} ${deploy.version}${deployedTo(deploy)} was deployed right before it started, at ${at(deploy.ts)}${
+    `${deploy.service} ${deploy.version}${onEnvironment(deploy.environment)} was deployed right before it started, at ${at(deploy.ts)}${
       deploy.commit ? `, commit ${deploy.commit}` : ''
     }.`,
     deploy.message ? quoted(deploy.message) : '',
@@ -70,12 +70,12 @@ const likelyCause = (deploy: Deploy | null) =>
   )
 
 export function errorMarkdown({ group, stack, requests, logsBefore }: ErrorDetail, url: string) {
-  const { type, message, service, method, path, routeId, thrownIn, firstSeen, lastSeen } = group
+  const { type, message, service, environment, method, path, routeId, thrownIn, firstSeen, lastSeen } = group
   return page([
     `# ${type}`,
     message !== '' && quoted(message),
     bullets([
-      `Service: ${service}`,
+      `Service: ${service}${onEnvironment(environment)}`,
       ...(routeId ? [`Route: \`${method} ${path}\``] : []),
       `Thrown in: \`${thrownIn}\``,
       `${count(group.count, 'time')} in the last 24 hours, ${int(requests.failed)} failed requests`,
@@ -118,7 +118,7 @@ function evidenceLine(item: Evidence): string | null {
 }
 
 export function issueMarkdown(
-  { kind, title, service, evidence, suspectDeploy, firstSeen, lastSeen }: Issue,
+  { kind, title, service, environment, evidence, suspectDeploy, firstSeen, lastSeen }: Issue,
   url: string,
 ) {
   const repeated = evidence.find((item) => item.type === 'repeated_query')
@@ -129,7 +129,7 @@ export function issueMarkdown(
     `# ${title}`,
     bullets([
       `Kind: ${label}`,
-      `Service: ${service}`,
+      `Service: ${service}${onEnvironment(environment)}`,
       `First seen ${at(firstSeen)}, last seen ${at(lastSeen)}`,
     ]),
     likelyCause(suspectDeploy),
@@ -168,13 +168,13 @@ export function traceMarkdown(
   { logs, metrics }: Signals,
   url: string,
 ) {
-  const { method, path, status, failed, duration, service, version, ts } = trace
+  const { method, path, status, failed, duration, service, environment, version, ts } = trace
   const thrower = spans.find((span) => span.error)
   return page([
     `# ${method} ${path}`,
     bullets([
       `Answered ${status ?? (failed ? 'with a failure' : 'without a failure')} in ${ms(duration)}. This route usually takes ${ms(routeP50)}.`,
-      `Service: ${[service, version].filter(Boolean).join(' ')}`,
+      `Service: ${[service, version].filter(Boolean).join(' ')}${onEnvironment(environment)}`,
       `At ${at(ts)}`,
     ]),
     thrower?.error &&

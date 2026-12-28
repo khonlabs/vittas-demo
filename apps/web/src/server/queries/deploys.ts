@@ -5,7 +5,7 @@ import {
   healthCheckIdsOf,
   type RouteImpact,
 } from '@vittas/clickhouse'
-import type { ComparedDeploys, Deploy, DeployDetail, RouteCompare } from '@vittas/contracts'
+import type { ComparedDeploys, Deploy, DeployDetail, RouteCompare, ScopeQuery } from '@vittas/contracts'
 import { COMPARE_MS, type Window } from '@vittas/core'
 import { type Database, listDeployments } from '@vittas/postgres'
 
@@ -20,15 +20,25 @@ const LISTED = 100
 
 type Stores = { clickhouse: ClickHouse; postgres: Database }
 
-export const listDeploys = (postgres: Database, projectId: string, service?: string) =>
-  listDeployments(postgres, projectId, { services: service ? [service] : undefined, limit: LISTED })
+/** Leave out what it is not about */
+type Selection = Omit<ScopeQuery, 'range'>
+
+const toFilter = ({ environment, service }: Selection) => ({
+  environment,
+  services: service ? [service] : undefined,
+})
+
+export const listDeploys = (postgres: Database, projectId: string, selection: Selection) =>
+  listDeployments(postgres, projectId, { ...toFilter(selection), limit: LISTED })
 
 /** The deploys to mark on a chart of this period, oldest first. */
-export async function deploysDuring(postgres: Database, projectId: string, window: Window, service?: string) {
-  const deploys = await listDeployments(postgres, projectId, {
-    ...window,
-    services: service ? [service] : undefined,
-  })
+export async function deploysDuring(
+  postgres: Database,
+  projectId: string,
+  { from, to }: Window,
+  selection: Selection,
+) {
+  const deploys = await listDeployments(postgres, projectId, { ...toFilter(selection), from, to })
   return deploys.toReversed()
 }
 
@@ -105,10 +115,10 @@ async function detailsOf(
 export async function comparedDeploysOf(
   stores: Stores,
   project: CountedProject,
-  service?: string,
+  selection: Selection,
 ): Promise<ComparedDeploys> {
   const deploys = await listDeployments(stores.postgres, project.id, {
-    services: service ? [service] : undefined,
+    ...toFilter(selection),
     from: Date.now() - DAYS * DAY,
   })
   return {

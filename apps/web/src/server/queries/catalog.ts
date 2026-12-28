@@ -42,14 +42,35 @@ export function workersIn({ query }: ClickHouse, projects: CountedProject[]) {
     .execute()
 }
 
-type Catalog = { services: Service[]; routes: RouteRef[] }
+/** An environment that sent nothing for longer than this is left out. No page goes further back, except to a period someone typed in. */
+const ENVIRONMENT_AGE_MS = 30 * 24 * 60 * 60_000
 
-/** Services and routes come from incoming traces, so users never register them. */
+/** The environments that sent a request lately, in the order in which they first did */
+export async function environmentsIn({ query }: ClickHouse, projectIds: string[]) {
+  const found = await query
+    .table('service_versions')
+    .select(['project_id', 'environment', epochMs('min(first_seen)', 'first_ms')])
+    .where(longList('project_id', 'in', projectIds))
+    .groupBy(['project_id', 'environment'])
+    .havingRaw(`toUnixTimestamp64Milli(max(last_seen)) >= ${Date.now() - ENVIRONMENT_AGE_MS}`)
+    .orderBy('first_ms')
+    .orderBy('environment')
+    .execute()
+  const environmentsOf = Map.groupBy(found, (row) => row.project_id)
+  return {
+    of: (projectId: string) => (environmentsOf.get(projectId) ?? []).map((row) => row.environment),
+  }
+}
+
+type Catalog = { services: Service[]; routes: RouteRef[]; environments: string[] }
+
+/** Services, routes and environments come from incoming traces, so users never register them. */
 export async function listCatalog(clickhouse: ClickHouse, projects: CountedProject[]) {
   const { query } = clickhouse
   const projectIds = projects.map(({ id }) => id)
-  const [workers, services, routes] = await Promise.all([
+  const [workers, environments, services, routes] = await Promise.all([
     workersIn(clickhouse, projects),
+    environmentsIn(clickhouse, projectIds),
     query
       .table('service_versions')
       .select([
@@ -87,6 +108,7 @@ export async function listCatalog(clickhouse: ClickHouse, projects: CountedProje
         path: row.route,
         service: row.service,
       })),
+      environments: environments.of(projectId),
     }),
   }
 }

@@ -23,7 +23,7 @@ export const issues = (context: Context) => {
     .use(guards(context))
     .get(
       '/',
-      { project: true, query: ScopeQuerySchema.pick({ service: true }), response: z.array(IssueSchema) },
+      { project: true, query: ScopeQuerySchema.omit({ range: true }), response: z.array(IssueSchema) },
       ({ project, query }) => listIssues(postgres, project.id, query),
     )
     .get(

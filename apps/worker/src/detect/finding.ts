@@ -5,10 +5,11 @@ import type { Deploy, Evidence, IssueKind } from '@vittas/contracts'
 export type Finding = {
   /** `error` comes from grouping exceptions, not from a detector */
   kind: Exclude<IssueKind, 'error'>
-  /** Stays the same on every run for as long as it is the same issue */
+  /** Stays the same on every run for as long as it is the same issue. Another one in each environment. */
   fingerprint: string
   title: string
   service: string
+  environment: string
   routeId: string
   evidence: Evidence[]
   suspect: Deploy | null

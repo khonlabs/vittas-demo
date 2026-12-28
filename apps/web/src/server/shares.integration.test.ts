@@ -142,6 +142,7 @@ test('a shared issue names the deploy it blames, but not who made it, and stays 
       fingerprint: 'slow',
       title: 'GET /orders got slower',
       service: 'shop',
+      environment: 'production',
       evidence,
       suspectDeploymentId: deployment!.id,
       firstSeenAt: new Date(),

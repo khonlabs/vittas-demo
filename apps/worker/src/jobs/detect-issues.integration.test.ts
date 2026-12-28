@@ -25,6 +25,7 @@ beforeAll(async () => {
 afterAll(() => db.drop())
 
 type Call = {
+  environment?: string
   /** Time the orders service spends itself */
   ms: number
   gateway?: string
@@ -34,6 +35,8 @@ type Call = {
   path?: string
   /** Time the orders service waits for the payment provider */
   paymentMs?: number
+  /** How often the orders service runs the same query */
+  queries?: number
 }
 
 /** A project where gateway calls orders on every request */
@@ -57,11 +60,22 @@ async function createShop() {
 
   const spansOf = (
     minutesAgo: number,
-    { ms, gateway = '1', orders = '1', gatewayMs = 5, failed = false, path = '/orders', paymentMs = 0 }: Call,
+    {
+      environment = 'production',
+      ms,
+      gateway = '1',
+      orders = '1',
+      gatewayMs = 5,
+      failed = false,
+      path = '/orders',
+      paymentMs = 0,
+      queries = 0,
+    }: Call,
   ): [Span, ...Span[]] => {
     const startMs = NOW - minutesAgo * MINUTE
     const attributes = { 'http.route': path }
     const root = requestSpan({
+      environment,
       startMs,
       failed,
       durationMs: gatewayMs + ms + paymentMs,
@@ -70,6 +84,7 @@ async function createShop() {
       attributes,
     })
     const inner = requestSpan({
+      environment,
       traceId: root.traceId,
       parentSpanId: root.spanId,
       startMs: startMs + 1,
@@ -80,20 +95,29 @@ async function createShop() {
       attributes,
       exceptions: failed ? [exceptionIn('save')] : [],
     })
-    if (paymentMs === 0) return [root, inner]
-    const payment: Span = {
+    const step = (more: Partial<Span>): Span => ({
       ...inner,
       spanId: crypto.randomUUID().replaceAll('-', '').slice(0, 16),
       parentSpanId: inner.spanId,
-      name: 'POST',
       kind: 'client',
-      layer: 'external',
       startMs: startMs + 2,
+      exceptions: [],
+      ...more,
+    })
+    const payment = step({
+      name: 'POST',
+      layer: 'external',
       durationMs: paymentMs,
       attributes: { 'server.address': 'payments.example' },
-      exceptions: [],
-    }
-    return [root, inner, payment]
+    })
+    const query = () =>
+      step({
+        name: 'SELECT items',
+        layer: 'db',
+        durationMs: ms / queries,
+        attributes: { 'db.query.text': 'SELECT * FROM items WHERE order_id = $1' },
+      })
+    return [root, inner, ...(paymentMs > 0 ? [payment] : []), ...Array.from({ length: queries }, query)]
   }
 
   return {
@@ -303,5 +327,39 @@ describe('when a route gets worse some time after a deploy that was fine', () =>
     expect(regression).toMatchObject({ kind: 'latency_regression', suspectDeployment: { version: '2' } })
     const p95 = regression!.evidence.find((item) => item.type === 'metric' && item.metric === 'p95')
     expect(p95).toMatchObject({ after: expect.closeTo(225, -1) })
+  })
+})
+
+describe('with production and staging', () => {
+  test('a slow external service in production is an issue, however fast the one that staging calls is', async () => {
+    const shop = await createShop()
+    await shop.traffic(60, 150, 60, { ms: 50, paymentMs: 60 })
+    await shop.traffic(40, 60, 40, { ms: 50, paymentMs: 3_000 })
+    // Most calls go to a test account that answers at once
+    await shop.traffic(400, 150, 40, { ms: 50, paymentMs: 60, environment: 'staging' })
+    expect(await shop.detect()).toMatchObject([
+      {
+        kind: 'slow_dependency',
+        environment: 'production',
+        evidence: [{ type: 'dependency', typicalMs: 3_000, usualMs: 60 }, { type: 'span' }],
+      },
+    ])
+  })
+
+  test('a query that repeats in both is an issue in each, blamed on the deploy of that environment', async () => {
+    const shop = await createShop()
+    await shop.deploy('orders', '2', DEPLOYED)
+    await shop.traffic(20, 150, DEPLOYED, { ms: 50 })
+    await shop.traffic(20, DEPLOYED, 5, { ms: 50, queries: 12, orders: '2' })
+    await shop.traffic(20, 150, 5, { ms: 50, queries: 12, orders: '2', environment: 'staging' })
+    const found = await shop.detect()
+    const repeated = found
+      .filter(({ kind }) => kind === 'repeated_query')
+      .toSorted((a, b) => a.environment.localeCompare(b.environment))
+    expect(repeated).toMatchObject([
+      { environment: 'production', suspectDeployment: { version: '2' } },
+      { environment: 'staging', suspectDeployment: null },
+    ])
+    expect(new Set(repeated.map(({ fingerprint }) => fingerprint)).size).toBe(2)
   })
 })

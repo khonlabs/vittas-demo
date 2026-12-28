@@ -5,7 +5,7 @@ import { ActionLink } from '~/components/page'
 import { Button } from '~/components/ui/button'
 import { DeployIcon, type Icon, IssueIcon, RepeatedQueryIcon, SlowerIcon } from '~/icons'
 import { batchedQuery } from '~/lib/batched-query'
-import { useDeployedTo } from '~/lib/environments'
+import { useOnEnvironment } from '~/lib/environments'
 import { dateTime, ms, percent } from '~/lib/format'
 import { type NPlusOne, withoutAdapter } from '~/lib/span-tree'
 import { useAdvanced } from '~/lib/view'
@@ -24,7 +24,7 @@ type FindingsProps = {
 /** What is wrong with this request, said up front so people don't have to hunt for it. */
 export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, onInspect }: FindingsProps) {
   const advanced = useAdvanced()
-  const deployedTo = useDeployedTo()
+  const onEnvironment = useOnEnvironment()
   const hidden = plain && bottleneck !== null && !withoutAdapter([bottleneck]).length
   const ranIn = nPlusOne?.job ? 'job' : 'request'
   if (!thrower && !nPlusOne && !bottleneck && !deploy) return null
@@ -102,7 +102,7 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
         <Finding
           icon={DeployIcon}
           tone="bg-muted text-foreground"
-          title={`Ran on ${deploy.service} ${deploy.version}${deployedTo(deploy)}`}
+          title={`Ran on ${deploy.service} ${deploy.version}${onEnvironment(deploy.environment)}`}
         >
           <p>
             Deployed on {dateTime(deploy.ts)}

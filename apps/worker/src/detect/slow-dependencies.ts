@@ -1,5 +1,5 @@
 import { count, epochMs, instant, isCounted, rawAs } from '@vittas/clickhouse'
-import { ms, routeLabel, shortHash, type SlowStretch, slowStretches } from '@vittas/core'
+import { isAt, ms, routeLabel, shortHash, type SlowStretch, slowStretches } from '@vittas/core'
 import { requestsOn, suspectDeployOf } from '../suspect-deploy'
 import { type DetectContext, type Finding, numbered, type Window } from './finding'
 
@@ -14,7 +14,8 @@ const UNKNOWN_TARGET = 'an external service'
 const WAIT = "service_layers['external']"
 const waitedAtLeast = (ms: number) => `${WAIT} >= ${Number(ms)}`
 
-type Route = { service: string; route_id: string; method: string; route: string }
+/** A route in one environment. The services that another one waits for are not the same. */
+type Route = { service: string; environment: string; route_id: string; method: string; route: string }
 
 const requestsIn = ({ clickhouse: { query }, project }: DetectContext, { from, to }: Window) =>
   query
@@ -29,13 +30,16 @@ function minutesOf(context: DetectContext, window: Window) {
   const slow = waitedAtLeast(context.slowMs)
   const slowRoutes = requestsIn(context, window)
     .where((is) => is.raw(slow))
-    .select(['service', 'route_id'])
-    .groupBy(['service', 'route_id'])
+    .select(['service', 'environment', 'route_id'])
+    .groupBy(['service', 'environment', 'route_id'])
   return requestsIn(context, window)
     .withCTE('slow_routes', slowRoutes)
-    .where((is) => is.raw('(service, route_id) IN (SELECT service, route_id FROM slow_routes)'))
+    .where((is) =>
+      is.raw('(service, environment, route_id) IN (SELECT service, environment, route_id FROM slow_routes)'),
+    )
     .select([
       'service',
+      'environment',
       'route_id',
       'method',
       'route',
@@ -45,7 +49,7 @@ function minutesOf(context: DetectContext, window: Window) {
       epochMs(`minIf(start_time, ${slow})`, 'firstSlow'),
       epochMs(`maxIf(start_time, ${slow})`, 'lastSlow'),
     ])
-    .groupBy(['service', 'route_id', 'method', 'route', 'minute'])
+    .groupBy(['service', 'environment', 'route_id', 'method', 'route', 'minute'])
     .orderBy('minute')
     .execute()
 }
@@ -58,6 +62,7 @@ async function waitsOf(context: DetectContext, window: Window, route: Route, str
   const slow = waitedAtLeast(context.slowMs)
   const [waits] = await requestsIn(context, window)
     .where('service', 'eq', route.service)
+    .where('environment', 'eq', route.environment)
     .where('route_id', 'eq', route.route_id)
     .select([
       rawAs<number, 'typical'>(`quantileTDigestIf(0.5)(${WAIT}, ${within})`, 'typical'),
@@ -69,9 +74,9 @@ async function waitsOf(context: DetectContext, window: Window, route: Route, str
       count('others', `NOT (${within})`),
       rawAs<number, 'usual'>(`quantileTDigestIf(0.5)(${WAIT}, NOT (${within}))`, 'usual'),
       epochMs('min(start_time)', 'observed_ms'),
-      rawAs<[string, string], 'first'>(
-        `argMinIf((environment, service_version), start_time, ${slow} AND (${within}))`,
-        'first',
+      rawAs<string, 'first_version'>(
+        `argMinIf(service_version, start_time, ${slow} AND (${within}))`,
+        'first_version',
       ),
     ])
     .execute()
@@ -81,7 +86,7 @@ async function waitsOf(context: DetectContext, window: Window, route: Route, str
 /** The dependency that the latest slow request waited for the longest. Null when sampling kept none. */
 async function targetOf(
   { clickhouse: { query }, project, slowMs }: DetectContext,
-  { service, route_id }: Route,
+  { service, environment, route_id }: Route,
   { to }: SlowStretch,
 ) {
   const traces = await query
@@ -90,6 +95,7 @@ async function targetOf(
     .where('project_id', 'eq', project.id)
     .where('start_time', 'gte', instant(to - HOUR))
     .where('start_time', 'lte', instant(to))
+    .where('environment', 'eq', environment)
     .where('route_id', 'eq', route_id)
     .where('sampled', 'eq', true)
     .where((is) => is.raw(waitedAtLeast(slowMs)))
@@ -124,16 +130,16 @@ async function targetOf(
 /** The deploy that made the route wait, if one did */
 async function suspectOf(
   { clickhouse, project, deploys, slowMs }: DetectContext,
-  { service, route_id }: Route,
+  route: Route,
   { from, total, slow }: SlowStretch,
-  { first: [environment, version], observed_ms }: Awaited<ReturnType<typeof waitsOf>>,
+  { first_version: version, observed_ms }: Awaited<ReturnType<typeof waitsOf>>,
 ) {
   const suspect = await suspectDeployOf(
     { at: from, version, absentSince: observed_ms },
-    deploys.filter((deploy) => deploy.service === service && deploy.environment === environment),
+    deploys.filter(isAt(route)),
     async (deploy) => {
       const [atFirst] = await requestsOn(clickhouse, project.id, deploy)
-        .where('route_id', 'eq', route_id)
+        .where('route_id', 'eq', route.route_id)
         .where('start_time', 'lt', instant(from))
         .select([count('total'), count('slow', waitedAtLeast(slowMs))])
         .execute()
@@ -159,9 +165,10 @@ async function findingOf(context: DetectContext, window: Window, route: Route, s
   const label = target?.target ?? UNKNOWN_TARGET
   const finding: Finding = {
     kind: 'slow_dependency',
-    fingerprint: shortHash(['slow_dependency', route.route_id]),
+    fingerprint: shortHash(['slow_dependency', route.environment, route.route_id]),
     title: `${routeLabel({ method: route.method, path: route.route })} waits ${ms(waits.typical)} for ${label}`,
     service: route.service,
+    environment: route.environment,
     routeId: route.route_id,
     evidence: numbered([
       {
@@ -195,7 +202,7 @@ async function findingOf(context: DetectContext, window: Window, route: Route, s
 /** Routes that spend most of their time waiting for an external service, for a few minutes or for the whole period */
 export async function detectSlowDependencies(context: DetectContext, window: Window): Promise<Finding[]> {
   const byRoute = Map.groupBy(await minutesOf(context, window), (minute) =>
-    [minute.service, minute.route_id].join('\n'),
+    [minute.service, minute.environment, minute.route_id].join('\n'),
   )
   const slowRoutes = Array.from(byRoute.values(), (minutes) => ({
     route: minutes[0]!,

@@ -6,7 +6,7 @@ import { SheetTrigger } from '~/components/ui/sheet'
 import { AlertsIcon, PlusIcon } from '~/icons'
 import { count } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { useCanEdit, useScope } from '~/lib/scope'
+import { useCanEdit, useProject, useScope } from '~/lib/scope'
 import { Rule } from './rule'
 import { newRule, NewRuleSheet } from './rule-sheet'
 import { TemplateList } from './template-list'
@@ -14,10 +14,11 @@ import { unusedTemplates } from './templates'
 
 export function AlertsPage() {
   const { project } = useScope()
+  const { environments } = useProject()
   const canEdit = useCanEdit()
   const { data } = useSuspenseQuery(queries.alerts(project))
   const firing = data.filter((r) => r.firing).length
-  const templates = canEdit ? unusedTemplates(data) : []
+  const templates = canEdit ? unusedTemplates(data, environments) : []
   return (
     <>
       <PageHeader

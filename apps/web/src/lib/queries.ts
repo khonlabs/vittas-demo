@@ -12,6 +12,7 @@ import { refreshMs } from '@vittas/core/time-range'
 import {
   type LogsSearch,
   LogsSearchSchema,
+  type Part,
   type RequestsSearch,
   RequestsSearchSchema,
   type Scope,
@@ -89,12 +90,13 @@ export const queries = {
       ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
-  serviceMap: ({ project, range }: Pick<Scope, 'project' | 'range'>) =>
+  /** The same for every service of the scope */
+  serviceMap: (scope: Scope) =>
     queryOptions({
-      queryKey: ['service-map', project, range],
-      queryFn: () => api.serviceMap(project, range),
-      ...keepUp(range),
-      ...keepWithin(project),
+      queryKey: ['service-map', scope.project, scope.range, scope.environment],
+      queryFn: () => api.serviceMap(scope),
+      ...keepUp(scope.range),
+      ...keepWithin(scope.project),
     }),
   insights: (scope: Scope) =>
     queryOptions({
@@ -138,12 +140,13 @@ export const queries = {
       ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
-  route: (project: string, id: string, range: Range) =>
+  /** The same for every service of the scope, because a route belongs to one */
+  route: (scope: Scope, id: string) =>
     queryOptions({
-      queryKey: ['route', project, id, range],
-      queryFn: () => api.route(project, id, range),
-      ...keepUp(range),
-      ...keepWithin(project),
+      queryKey: ['route', scope.project, id, scope.range, scope.environment],
+      queryFn: () => api.route(scope, id),
+      ...keepUp(scope.range),
+      ...keepWithin(scope.project),
     }),
   breakdown: (scope: Scope, { by, measure, filter }: Breakdown) => {
     const breakdown = { by, measure, filter: filterOf(filter) }
@@ -210,10 +213,10 @@ export const queries = {
       ...keepWithin(scope.project),
     }),
 
-  errors: (project: string, service = 'all') =>
+  errors: ({ project, environment, service }: Part) =>
     queryOptions({
-      queryKey: ['errors', project, 'list', service],
-      queryFn: () => api.errors(project, service),
+      queryKey: ['errors', project, 'list', environment, service],
+      queryFn: () => api.errors({ project, environment, service }),
       refetchInterval: WORKER_REFRESH_MS,
       ...keepWithin(project),
     }),
@@ -224,10 +227,10 @@ export const queries = {
       refetchInterval: WORKER_REFRESH_MS,
     }),
 
-  issues: (project: string, service = 'all') =>
+  issues: ({ project, environment, service }: Part) =>
     queryOptions({
-      queryKey: ['issues', project, 'list', service],
-      queryFn: () => api.issues(project, service),
+      queryKey: ['issues', project, 'list', environment, service],
+      queryFn: () => api.issues({ project, environment, service }),
       refetchInterval: WORKER_REFRESH_MS,
       ...keepWithin(project),
     }),
@@ -251,18 +254,18 @@ export const queries = {
   sharedPage: (token: string) =>
     queryOptions({ queryKey: ['shared-page', token], queryFn: () => api.sharedPage(token) }),
 
-  deploys: (project: string, service = 'all') =>
+  deploys: ({ project, environment, service }: Part) =>
     queryOptions({
-      queryKey: ['deploys', project, 'list', service],
-      queryFn: () => api.deploys(project, service),
+      queryKey: ['deploys', project, 'list', environment, service],
+      queryFn: () => api.deploys({ project, environment, service }),
       refetchInterval: WORKER_REFRESH_MS,
       ...keepWithin(project),
     }),
   /** Reads what each deploy changed from telemetry, so only the page that shows it asks for it */
-  comparedDeploys: (project: string, service = 'all') =>
+  comparedDeploys: ({ project, environment, service }: Part) =>
     queryOptions({
-      queryKey: ['deploys', project, 'compared', service],
-      queryFn: () => api.comparedDeploys(project, service),
+      queryKey: ['deploys', project, 'compared', environment, service],
+      queryFn: () => api.comparedDeploys({ project, environment, service }),
       refetchInterval: WORKER_REFRESH_MS,
       ...keepWithin(project),
     }),

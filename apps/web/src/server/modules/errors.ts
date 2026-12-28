@@ -21,8 +21,8 @@ export const errors = (context: Context) =>
     .use(guards(context))
     .get(
       '/',
-      { project: true, query: ScopeQuerySchema.pick({ service: true }), response: z.array(ErrorGroupSchema) },
-      ({ project, query }) => listErrors(context, project.id, query.service),
+      { project: true, query: ScopeQuerySchema.omit({ range: true }), response: z.array(ErrorGroupSchema) },
+      ({ project, query }) => listErrors(context, project.id, query),
     )
     .get('/:fingerprint', { project: true, response: ErrorDetailSchema }, async ({ project, params }) => {
       const detail = await errorDetailOf(context, project.id, params.fingerprint)

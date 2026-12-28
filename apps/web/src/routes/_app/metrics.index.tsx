@@ -6,7 +6,7 @@ import { scopeOf } from '~/lib/scope'
 import { MetricsSearchSchema } from '~/lib/search'
 
 export const Route = createFileRoute('/_app/metrics/')({
-  staticData: { scope: { range: true, service: true } },
+  staticData: { scope: { environment: true, range: true, service: true } },
   validateSearch: MetricsSearchSchema,
   loaderDeps: ({ search }) => scopeOf(search),
   loader: ({ context, deps, cause }) =>

@@ -35,7 +35,7 @@ test('a place that does not answer leaves room for messages to other places', as
     )
     .returning()
 
-  const condition = { metric: 'errorRate', threshold: 5, windowMinutes: 15 } as const
+  const condition = { metric: 'errorRate', environment: null, threshold: 5, windowMinutes: 15 } as const
   // Messages of one rule would wait for each other
   const rules = await db.postgres
     .insert(schema.alertRule)

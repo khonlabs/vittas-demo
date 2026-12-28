@@ -21,26 +21,25 @@ export const deploys = (context: Context) =>
     .get(
       '/insights',
       { project: true, query: ScopeQuerySchema, response: z.array(InsightSchema) },
-      ({ project, query }) =>
-        insightsOf(context, project, { ...windowOf(query.range), service: query.service }),
+      ({ project, query }) => insightsOf(context, project, { ...query, ...windowOf(query.range) }),
     )
     .get(
       '/deploys',
       {
         project: true,
-        query: ScopeQuerySchema.pick({ service: true }),
+        query: ScopeQuerySchema.omit({ range: true }),
         response: z.array(DeploySchema),
       },
-      ({ project, query }) => listDeploys(context.postgres, project.id, query.service),
+      ({ project, query }) => listDeploys(context.postgres, project.id, query),
     )
     .get(
       '/deploys/compared',
       {
         project: true,
-        query: ScopeQuerySchema.pick({ service: true }),
+        query: ScopeQuerySchema.omit({ range: true }),
         response: ComparedDeploysSchema,
       },
-      ({ project, query }) => comparedDeploysOf(context, project, query.service),
+      ({ project, query }) => comparedDeploysOf(context, project, query),
     )
     .get(
       '/deploys/:deploy',

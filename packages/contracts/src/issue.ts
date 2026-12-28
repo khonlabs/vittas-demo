@@ -136,6 +136,8 @@ export const IssueSchema = z.object({
   title: z.string(),
   status: IssueStatusSchema,
   service: z.string(),
+  /** The same problem in another environment is another issue, because each one is deployed and fixed separately */
+  environment: z.string(),
   routeId: z.string().nullable(),
   evidence: z.array(EvidenceSchema),
   suspectDeploy: DeploySchema.nullable(),

@@ -24,6 +24,7 @@ export const noticeOf = (overrides: Partial<AlertNotice> = {}): AlertNotice => (
   rule: {
     name: 'Slow products',
     metric: 'p95',
+    environment: 'production',
     routeId: 'a1b2',
     route: 'GET /products',
     threshold: 300,
@@ -51,14 +52,30 @@ export const errorOf = (overrides: Partial<AlertError> = {}): AlertError => ({
 })
 
 export const newErrors = (...errors: AlertError[]): Partial<AlertNotice> => ({
-  rule: { name: 'New ones', metric: 'newError', routeId: null, route: null, threshold: 1, windowMinutes: 15 },
+  rule: {
+    name: 'New ones',
+    metric: 'newError',
+    environment: null,
+    routeId: null,
+    route: null,
+    threshold: 1,
+    windowMinutes: 15,
+  },
   incident: { start: AT, end: null, peak: errors.length },
   deploys: [],
   errors,
 })
 
 export const DOWN: Partial<AlertNotice> = {
-  rule: { name: 'Site', metric: 'down', routeId: null, route: null, threshold: 1, windowMinutes: 15 },
+  rule: {
+    name: 'Site',
+    metric: 'down',
+    environment: null,
+    routeId: null,
+    route: null,
+    threshold: 1,
+    windowMinutes: 15,
+  },
   incident: { start: AT, end: null, peak: 1 },
   address: {
     url: 'https://shop.example.com/health',

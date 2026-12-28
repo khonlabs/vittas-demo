@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto'
 import type { Grouping, StackFrame } from '@vittas/contracts'
 import { normalizeMessage } from './message'
+import type { Source } from './source'
 
 export const shortHash = (parts: string[]) =>
   createHash('sha256').update(parts.join('\0')).digest('hex').slice(0, 16)
@@ -110,6 +111,11 @@ export function groupingOf({ type, message, stack, route }: Failure): Grouping {
   return { type, message: readsData ? null : text, ...where }
 }
 
-/** Includes the service name, because each service is deployed and fixed separately */
-export const fingerprintOf = (service: string, { type, message, place, route }: Grouping) =>
-  shortHash([service, type, message ?? '', ...place, route ?? ''])
+/**
+ * Includes the service and the environment, because each one is deployed and fixed separately.
+ * So an error that is known on staging is a new one when it reaches production.
+ */
+export const fingerprintOf = (
+  { service, environment }: Pick<Source, 'service' | 'environment'>,
+  { type, message, place, route }: Grouping,
+) => shortHash([environment, service, type, message ?? '', ...place, route ?? ''])

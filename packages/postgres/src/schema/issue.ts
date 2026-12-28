@@ -37,6 +37,7 @@ export const issue = snakeCase.table(
     title: text().notNull(),
     status: issueStatus().notNull().default('open'),
     service: text().notNull(),
+    environment: text().notNull(),
     routeId: text(),
     evidence: jsonb().$type<Evidence[]>().notNull(),
     suspectDeploymentId: uuid().references(() => deployment.id, { onDelete: 'set null' }),

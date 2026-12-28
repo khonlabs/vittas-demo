@@ -18,15 +18,14 @@ import { MeasureTabs } from './measure-tabs'
 const pageRoute = getRouteApi('/_app/routes/$routeId')
 
 export function RoutePage() {
-  const { project, range } = useScope()
   const { routeId } = pageRoute.useParams()
   const { measure = 'count', open } = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
   // Its calls count wherever they come from
-  const scope = { project, range, service: 'all' }
+  const scope = { ...useScope(), service: 'all' }
   const filter = { route: routeId }
   const { data, isPlaceholderData } = useQuery({
-    ...queries.route(project, routeId, range),
+    ...queries.route(scope, routeId),
     ...heldWhile(open),
   })
   const { data: traffic } = useQuery(queries.traffic(scope, filter))

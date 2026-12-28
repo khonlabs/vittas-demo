@@ -6,7 +6,7 @@ import { type ColumnMeta, createAppColumnHelper, DataTable, useAppTable } from '
 import { DIMENSIONS } from '~/lib/dimensions'
 import { bytes, int, ms, percent } from '~/lib/format'
 import { lineColors } from '~/lib/metrics'
-import type { TrafficSearch } from '~/lib/search'
+import type { ScopeSearch, TrafficSearch } from '~/lib/search'
 import { useGroupName } from './group-name'
 import { Meter, shareOfHighest } from './meter'
 
@@ -15,7 +15,7 @@ type Row = BreakdownGroup & {
   /** The color of its line. Only the first few have one. */
   color?: string
   /** Leaves only this part on the page. */
-  narrow: TrafficSearch & { service?: string }
+  narrow: TrafficSearch & Pick<ScopeSearch, 'environment' | 'service'>
   measure: BreakdownMeasure
   share: number
 }

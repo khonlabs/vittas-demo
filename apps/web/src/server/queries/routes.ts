@@ -1,5 +1,5 @@
 import { type ClickHouse, count, type CountedProject, healthChecksOf, rawAs } from '@vittas/clickhouse'
-import type { Range, RequestFilter, RouteDetail, RouteStats, TimelineQuery } from '@vittas/contracts'
+import type { RequestFilter, RouteDetail, RouteStats, ScopeQuery, TimelineQuery } from '@vittas/contracts'
 import { type TimeBuckets, windowOf } from '@vittas/core'
 import {
   averageLayers,
@@ -16,7 +16,7 @@ import { slotOf } from './window'
 /** How many examples a route page shows. The Requests page has them all. */
 const EXAMPLES = 6
 
-type Selection = RequestFilter & { service?: string }
+type Selection = RequestFilter & Omit<ScopeQuery, 'range'>
 
 /** Counts every call to a route, including calls from other services and background jobs, so it matches what opens on click. */
 async function statsIn(
@@ -71,10 +71,10 @@ export async function listRoutes(
   { range, ...selection }: TimelineQuery,
 ): Promise<RouteStats[]> {
   const window = windowOf(range)
-  const { service } = selection
+  const { environment, service } = selection
   const [routes, healthChecks] = await Promise.all([
     statsIn(clickhouse, project, selection, window),
-    healthChecksOf(clickhouse, project, { from: window.from, to: window.to, service }),
+    healthChecksOf(clickhouse, project, { from: window.from, to: window.to, environment, service }),
   ])
   const isHealthCheck = new Set(healthChecks.map(({ id }) => id))
   return routes.map((route) => ({ ...route, healthCheck: isHealthCheck.has(route.id) }))
@@ -114,14 +114,15 @@ export async function routeDetailOf(
   clickhouse: ClickHouse,
   project: CountedProject,
   routeId: string,
-  range: Range,
+  { range, environment }: Pick<ScopeQuery, 'range' | 'environment'>,
 ): Promise<RouteDetail | null> {
   const window = windowOf(range)
+  const selection = { environment, route: routeId }
   const [[active], [healthCheck], all, failures] = await Promise.all([
-    statsIn(clickhouse, project, { route: routeId }, window),
+    statsIn(clickhouse, project, selection, window),
     healthChecksOf(clickhouse, project, { route: routeId }),
-    selectRequests(clickhouse, project, { route: routeId }, window),
-    selectRequests(clickhouse, project, { route: routeId, status: 'error' }, window),
+    selectRequests(clickhouse, project, selection, window),
+    selectRequests(clickhouse, project, { ...selection, status: 'error' }, window),
   ])
   const route = active ?? (await quietRoute(clickhouse, project.id, routeId))
   if (!route) return null

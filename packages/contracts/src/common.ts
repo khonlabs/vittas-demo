@@ -50,9 +50,10 @@ export const MAX_SEARCH_LENGTH = 200
 /** What people look for in requests and logs */
 export const SearchTextSchema = z.string().trim().max(MAX_SEARCH_LENGTH)
 
-/** The time range and service that every page filters by. No service means every service. */
+/** The time range, environment and service that every page filters by. Without an environment or a service, it is about all of them. */
 export const ScopeQuerySchema = z.object({
   range: RangeSchema.default('6h'),
+  environment: z.string().optional(),
   service: z.string().optional(),
 })
 export type ScopeQuery = z.infer<typeof ScopeQuerySchema>

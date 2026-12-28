@@ -1,12 +1,12 @@
 import { type ClickHouse, type CountedProject, sampleRunning, seenVersions } from '@vittas/clickhouse'
-import type { Insight } from '@vittas/contracts'
+import type { Insight, ScopeQuery } from '@vittas/contracts'
 import { compareSamples, EMPTY_SAMPLE, isAt, isWorse, runningVersion, type Window } from '@vittas/core'
 import { type Database, listDeployments } from '@vittas/postgres'
 import { EmptyFilter } from 'drizzle-orm'
 import { compareDeploys, toRouteCompare } from './deploys'
 
 type Stores = { clickhouse: ClickHouse; postgres: Database }
-type Selection = Window & { service?: string }
+type Selection = Window & Omit<ScopeQuery, 'range'>
 
 /**
  * Routes that a deploy made worse in the selected range and that still are, unless someone marked them as resolved.
@@ -15,12 +15,13 @@ type Selection = Window & { service?: string }
 export async function insightsOf(
   { clickhouse, postgres }: Stores,
   project: CountedProject,
-  { from, to, service }: Selection,
+  { from, to, environment, service }: Selection,
 ): Promise<Insight[]> {
   const issues = await postgres.query.issue.findMany({
     columns: { suspectDeploymentId: true, routeId: true, evidence: true },
     where: {
       projectId: project.id,
+      environment: environment ?? EmptyFilter,
       service: service ?? EmptyFilter,
       kind: { in: ['latency_regression', 'error_rate_regression'] },
       status: 'open',

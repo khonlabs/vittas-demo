@@ -18,7 +18,7 @@ import { ViewSwitch } from './view-switch'
 /** Pages declare the shared filters they use in the route's staticData, so the header only shows filters that do something. */
 declare module '@tanstack/react-router' {
   interface StaticDataRouteOption {
-    scope?: { range?: boolean; service?: boolean }
+    scope?: { environment?: boolean; range?: boolean; service?: boolean }
   }
 }
 

@@ -67,7 +67,7 @@ type RouteRow = {
 const affectedRoutes = (
   { query }: ClickHouse,
   { id, healthCheckPaths }: CountedProject,
-  { metric, threshold, routeId }: AlertCondition,
+  { metric, threshold, environment, routeId }: AlertCondition,
   { from, to }: Period,
 ) =>
   query.query<RouteRow>(compiled`
@@ -83,6 +83,7 @@ const affectedRoutes = (
     WHERE project_id = ${param('UUID', id)}
       AND start_time >= fromUnixTimestamp64Milli(${param('Int64', from)})
       AND start_time < fromUnixTimestamp64Milli(${param('Int64', to)})
+      AND (${param('String', environment ?? '')} = '' OR environment = ${param('String', environment ?? '')})
       AND if(
         ${param('String', routeId ?? '')} = '',
         is_root AND method != 'JOB' AND NOT match(lower(route), ${param('String', healthCheckPattern(healthCheckPaths))}),
@@ -130,9 +131,19 @@ const toAlertDeploy = (deploy: Deploy): AlertDeploy => {
   return { id, service, environment, version, previousVersion, ts, message, author }
 }
 
-/** The deploys during a period, newest first */
-export const deploysDuring = async (postgres: Database, projectId: string, period: Period) =>
-  (await listDeployments(postgres, projectId, { ...period, limit: DEPLOYS })).map(toAlertDeploy)
+/** The deploys during a period, newest first. Without an environment, the ones to all of them. */
+export async function deploysDuring(
+  postgres: Database,
+  projectId: string,
+  { environment, ...period }: Period & Pick<AlertCondition, 'environment'>,
+) {
+  const deploys = await listDeployments(postgres, projectId, {
+    ...period,
+    environment: environment ?? undefined,
+    limit: DEPLOYS,
+  })
+  return deploys.map(toAlertDeploy)
+}
 
 /** The deploy that each group of errors is blamed on, by fingerprint */
 async function suspectsOf(postgres: Database, projectId: string, fingerprints: string[]) {
@@ -146,23 +157,24 @@ async function suspectsOf(postgres: Database, projectId: string, fingerprints: s
   return new Map(issues.map((issue) => [issue.fingerprint, deployOf.get(issue.suspectDeploymentId ?? '')]))
 }
 
-type ErrorFilter = Period & {
-  routeId: string | null
-  /** Leave out for the most frequent ones */
-  fingerprints?: string[]
-}
+type ErrorFilter = Period &
+  Pick<AlertCondition, 'environment' | 'routeId'> & {
+    /** Leave out for the most frequent ones */
+    fingerprints?: string[]
+  }
 
 /** How often each error happened during a period, and its latest stack trace */
 async function occurrencesOf(
   { query }: ClickHouse,
   projectId: string,
-  { from, to, routeId, fingerprints }: ErrorFilter,
+  { from, to, environment, routeId, fingerprints }: ErrorFilter,
 ) {
   let occurrences = query
     .table('exceptions')
     .where('project_id', 'eq', projectId)
     .where('time', 'gte', instant(from))
     .where('time', 'lt', instant(to))
+  if (environment) occurrences = occurrences.where('environment', 'eq', environment)
   if (routeId) occurrences = occurrences.where('route_id', 'eq', routeId)
   const counted = occurrences
     .select([

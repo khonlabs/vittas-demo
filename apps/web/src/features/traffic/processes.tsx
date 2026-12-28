@@ -3,6 +3,7 @@ import { Link } from '@tanstack/react-router'
 import type { MetricSummary } from '@vittas/contracts'
 import { RUNTIME_METRICS } from '@vittas/semantics'
 import { SparkLine } from '~/components/charts/spark'
+import { RowOnEnvironment } from '~/components/on-environment'
 import { List, Section, TextLink } from '~/components/page'
 import { metricFormat, metricTitle } from '~/lib/metrics'
 import { queries } from '~/lib/queries'
@@ -16,11 +17,11 @@ const SHOWN: string[] = [RUNTIME_METRICS.cpu.name, RUNTIME_METRICS.memory.name]
 export function Processes({ scope }: { scope: Scope }) {
   const advanced = useAdvanced()
   const { data } = useQuery({ ...queries.metrics(scope), throwOnError: false })
-  const services = Map.groupBy(
+  const measured = Map.groupBy(
     data?.metrics.filter(({ name }) => SHOWN.includes(name)) ?? [],
-    ({ service }) => service,
+    ({ service, environment }) => `${service} ${environment}`,
   )
-  if (services.size === 0) return null
+  if (measured.size === 0) return null
   return (
     <Section
       className="mt-section"
@@ -29,9 +30,12 @@ export function Processes({ scope }: { scope: Scope }) {
       actions={advanced && <TextLink to="/metrics">All metrics</TextLink>}
     >
       <List>
-        {[...services].map(([service, metrics]) => (
-          <li key={service} className="grid items-center gap-x-8 gap-y-1 px-3 py-1.5 md:grid-cols-3">
-            <span className="truncate font-medium">{service}</span>
+        {[...measured].map(([key, metrics]) => (
+          <li key={key} className="grid items-center gap-x-8 gap-y-1 px-3 py-1.5 md:grid-cols-3">
+            <span className="truncate font-medium">
+              {metrics[0]!.service}
+              <RowOnEnvironment name={metrics[0]!.environment} />
+            </span>
             {SHOWN.map((name) => {
               const metric = metrics.find((found) => found.name === name)
               return metric ? <Measured key={name} metric={metric} /> : <span key={name} />
@@ -47,7 +51,7 @@ const Measured = ({ metric }: { metric: MetricSummary }) => (
   <Link
     to="/metrics/$metric"
     params={{ metric: metric.name }}
-    search={{ service: metric.service }}
+    search={{ service: metric.service, environment: metric.environment }}
     className="-mx-2 flex items-center gap-4 px-2 py-1.5 outline-none transition-colors hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring"
   >
     <span className="flex-1 text-xs text-muted-foreground">{metricTitle(metric.name)}</span>

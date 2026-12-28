@@ -13,11 +13,15 @@ import { useClock, useProject, useScope, useSetScope } from '~/lib/scope'
 import type { ScopeSearch } from '~/lib/search'
 import { RangePicker } from './range-picker'
 
-type ScopeControlsProps = { range?: boolean; service?: boolean }
+type ScopeControlsProps = { environment?: boolean; range?: boolean; service?: boolean }
+
+const SELECT = 'h-8! max-w-40 min-w-0 max-lg:max-w-none max-lg:flex-1'
+const ALL_ENVIRONMENTS = 'All environments'
 
 /** What every page with numbers is filtered by. */
-export const ScopeControls = ({ range, service }: ScopeControlsProps) => (
+export const ScopeControls = ({ environment, range, service }: ScopeControlsProps) => (
   <search aria-label="Filters" className="flex shrink-0 items-center gap-1.5 max-lg:w-full">
+    {environment && <EnvironmentSelect />}
     {service && <ServiceSelect />}
     {range && (
       <>
@@ -29,13 +33,40 @@ export const ScopeControls = ({ range, service }: ScopeControlsProps) => (
   </search>
 )
 
+/** Most projects have one environment, and then there is nothing to choose. */
+function EnvironmentSelect() {
+  const { environments } = useProject()
+  const { environment } = useScope()
+  const setScope = useSetScope()
+  if (environments.length < 2) return null
+  return (
+    <Select value={environment} onValueChange={(next) => next && setScope({ environment: next })}>
+      <SelectTrigger aria-label="Environment" className={SELECT}>
+        <SelectValue className="truncate">
+          {environment === 'all' ? ALL_ENVIRONMENTS : environment}
+        </SelectValue>
+      </SelectTrigger>
+      <SelectContent align="end" alignItemWithTrigger={false} className="min-w-52">
+        <SelectItem value="all" className="h-9">
+          {ALL_ENVIRONMENTS}
+        </SelectItem>
+        {environments.map((name) => (
+          <SelectItem key={name} value={name} className="h-9">
+            {name}
+          </SelectItem>
+        ))}
+      </SelectContent>
+    </Select>
+  )
+}
+
 function ServiceSelect() {
   const { services } = useProject()
   const { service } = useScope()
   const setScope = useSetScope()
   return (
     <Select value={service} onValueChange={(next) => next && setScope({ service: next })}>
-      <SelectTrigger aria-label="Service" className="h-8! max-w-40 min-w-0 max-lg:max-w-none max-lg:flex-1">
+      <SelectTrigger aria-label="Service" className={SELECT}>
         <SelectValue className="truncate">{service === 'all' ? 'All services' : service}</SelectValue>
       </SelectTrigger>
       <SelectContent align="end" alignItemWithTrigger={false} className="min-w-52">

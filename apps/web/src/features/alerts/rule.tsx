@@ -31,7 +31,9 @@ const EVENTS = { firing: 'alert', recovered: 'recovery message' }
 /** One rule: what it watches and where it sends, next to the last 24 hours against its limit. */
 export function Rule({ rule }: { rule: AlertRule }) {
   const canEdit = useCanEdit()
-  const route = useProject().routes.find((r) => r.id === rule.routeId)
+  const { routes, environments } = useProject()
+  const route = routes.find((r) => r.id === rule.routeId)
+  const isElsewhere = rule.environment !== null && !environments.includes(rule.environment)
   return (
     <article className="grid gap-x-12 gap-y-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       <div className="flex min-w-0 flex-col">
@@ -51,6 +53,8 @@ export function Rule({ rule }: { rule: AlertRule }) {
             'All routes'
           )}
           {rule.allProjects && ' of all projects'}
+          {/* Also in a project with one environment, because the rule can be about another one */}
+          {rule.environment !== null && ` on ${rule.environment}`}
         </p>
         <ul aria-label="Sends to" className="mt-2 space-y-1 text-xs text-muted-foreground">
           {rule.destinations.map(({ id, kind, name }) => {
@@ -70,7 +74,9 @@ export function Rule({ rule }: { rule: AlertRule }) {
             {rule.current === null
               ? rule.metric === 'down'
                 ? 'No address was checked lately'
-                : 'Too few requests in this window'
+                : isElsewhere
+                  ? `Nothing in this project runs on ${rule.environment}`
+                  : 'Too few requests in this window'
               : `Now ${formatAlertValue(rule.metric, rule.current)}`}
           </span>
         </div>

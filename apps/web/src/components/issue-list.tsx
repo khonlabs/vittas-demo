@@ -4,7 +4,7 @@ import type { Deploy, Issue } from '@vittas/contracts'
 import { cn } from 'cn'
 import { Ago } from '~/components/ago'
 import { SparkBars } from '~/components/charts/spark'
-import { DeployedTo } from '~/components/deployed-to'
+import { OnEnvironment, RowOnEnvironment } from '~/components/on-environment'
 import { List, TextLink } from '~/components/page'
 import { useRowLink, useRowsOfPanel } from '~/components/side-panel'
 import { StatusToggle } from '~/components/status-actions'
@@ -59,7 +59,7 @@ const GroupHeading = ({ deploy }: { deploy: Deploy | null }) => (
           Started after{' '}
           <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
             {deploy.service} {deploy.version}
-            <DeployedTo deploy={deploy} />
+            <OnEnvironment name={deploy.environment} />
           </TextLink>
         </span>
         <span className="min-w-0 truncate text-muted-foreground">
@@ -96,7 +96,8 @@ function Row({ issue }: { issue: Issue }) {
           </p>
         )}
         <p className={cn('text-xs text-muted-foreground', oneLine && 'xl:truncate')}>
-          {label} in {issue.service}, last seen <Ago ts={issue.lastSeen} />
+          {label} in {issue.service}
+          <RowOnEnvironment name={issue.environment} />, last seen <Ago ts={issue.lastSeen} />
           {issue.reopenedAt && issue.status === 'open' && (
             <span className="font-medium">, came back after it was resolved</span>
           )}
@@ -141,9 +142,8 @@ function IssueLink({ issue, className }: { issue: Issue; className?: string }) {
 
 /** How bad an issue is, so people can tell which one to open first. */
 function useImpact(issue: Issue) {
-  const { project } = useScope()
   const { data: error } = useQuery({
-    ...queries.errors(project),
+    ...queries.errors({ ...useScope(), service: 'all' }),
     select: (groups) => groups.find(({ fingerprint }) => fingerprint === issue.fingerprint),
     enabled: issue.kind === 'error',
     throwOnError: false,

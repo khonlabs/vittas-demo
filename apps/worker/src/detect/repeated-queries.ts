@@ -1,6 +1,6 @@
 import { count, epochMs, instant, isCounted, quantile, rawAs } from '@vittas/clickhouse'
 import { type Deploy, REPEATED_QUERY_MIN } from '@vittas/contracts'
-import { routeLabel, shortHash } from '@vittas/core'
+import { isAt, routeLabel, shortHash } from '@vittas/core'
 import { requestsOn, type Shares, suspectDeployOf } from '../suspect-deploy'
 import { STATEMENT } from './culprit'
 import { type DetectContext, type Finding, numbered, type Window } from './finding'
@@ -59,6 +59,7 @@ function selectRepeats({ clickhouse: { query }, project }: DetectContext, { from
       .where((e) => e.raw('started_ms - toUnixTimestamp64Milli(start_time) BETWEEN 0 AND duration_ms'))
       .select([
         'service',
+        'environment',
         'route_id',
         'method',
         'route',
@@ -67,13 +68,13 @@ function selectRepeats({ clickhouse: { query }, project }: DetectContext, { from
         quantile(0.5, 'times', 'typical'),
         epochMs('min(start_time)', 'first_ms'),
         epochMs('max(start_time)', 'last_ms'),
-        rawAs<[string, string], 'first'>('argMin((environment, service_version), start_time)', 'first'),
+        rawAs<string, 'first_version'>('argMin(service_version, start_time)', 'first_version'),
         rawAs<[string, string, number, number], 'latest'>(
           'argMax((requests.trace_id, repeats.parent_span_id, times, total_ms), start_time)',
           'latest',
         ),
       ])
-      .groupBy(['service', 'route_id', 'method', 'route', 'statement'])
+      .groupBy(['service', 'environment', 'route_id', 'method', 'route', 'statement'])
       .havingRaw(`traces >= ${MIN_TRACES}`)
   )
 }
@@ -84,7 +85,7 @@ type Repeats = Awaited<ReturnType<ReturnType<typeof selectRepeats>['execute']>>[
 async function callerOf(
   { clickhouse: { query }, project }: DetectContext,
   { from, to }: Window,
-  { routeId, traceId, spanId }: { routeId: string; traceId: string; spanId: string },
+  { environment, route_id, latest: [traceId, spanId] }: Repeats,
 ) {
   const [[caller], [observed]] = await Promise.all([
     query
@@ -101,7 +102,8 @@ async function callerOf(
       .where('project_id', 'eq', project.id)
       .where('start_time', 'gte', instant(from))
       .where('start_time', 'lt', instant(to))
-      .where('route_id', 'eq', routeId)
+      .where('environment', 'eq', environment)
+      .where('route_id', 'eq', route_id)
       .where('sampled', 'eq', true)
       .execute(),
   ])
@@ -136,22 +138,18 @@ export async function detectRepeatedQueries(context: DetectContext, window: Wind
   return Promise.all(
     rows.map(async (row) => {
       const [traceId, spanId, times, totalMs] = row.latest
-      const [environment, version] = row.first
-      const { caller, observedSince } = await callerOf(context, window, {
-        routeId: row.route_id,
-        traceId,
-        spanId,
-      })
+      const { caller, observedSince } = await callerOf(context, window, row)
       const suspect = await suspectDeployOf(
-        { at: row.first_ms, version, absentSince: observedSince },
-        context.deploys.filter((d) => d.service === row.service && d.environment === environment),
+        { at: row.first_ms, version: row.first_version, absentSince: observedSince },
+        context.deploys.filter(isAt(row)),
         (deploy) => sharesOf(context, window, row, deploy),
       )
       return {
         kind: 'repeated_query' as const,
-        fingerprint: shortHash(['repeated_query', row.route_id, row.statement]),
+        fingerprint: shortHash(['repeated_query', row.environment, row.route_id, row.statement]),
         title: `${routeLabel({ method: row.method, path: row.route })} runs the same query about ${Math.round(row.typical)} times per request`,
         service: row.service,
+        environment: row.environment,
         routeId: row.route_id,
         evidence: numbered([
           { type: 'repeated_query', traceId, statement: row.statement, count: times, totalMs },

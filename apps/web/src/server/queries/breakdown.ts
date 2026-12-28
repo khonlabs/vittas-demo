@@ -87,7 +87,7 @@ export async function breakdownOf(
   const rows = await selectRequests(clickhouse, project, { ...filter, by }, window)
   const [{ groups, hidden }, deploys] = await Promise.all([
     groupsOf(rows, by, measure),
-    deploysDuring(postgres, project.id, window, filter.service),
+    deploysDuring(postgres, project.id, window, filter),
   ])
   const names = groups.slice(0, MAX_LINES).map(({ name }) => name)
   return {

@@ -1,6 +1,7 @@
 import type { ProjectSummary, Range } from '@vittas/contracts'
-import { windowOf } from '@vittas/core'
+import { mainEnvironment, windowOf } from '@vittas/core'
 import type { Context } from '../context'
+import { environmentsIn } from './catalog'
 import { openErrorCounts } from './errors'
 import { insightsOf } from './insights'
 import { bucketsOf, NO_REQUESTS, selectRequests, statsOf } from './requests'
@@ -15,23 +16,26 @@ export async function summariesOfProjects(
     columns: { id: true, slug: true, healthCheckPaths: true },
     where: { organizationId },
   })
-  const openErrorsOf = await openErrorCounts(
-    { clickhouse, postgres },
-    projects.map(({ id }) => id),
-  )
+  const ids = projects.map(({ id }) => id)
+  const [openErrorsOf, environments] = await Promise.all([
+    openErrorCounts({ clickhouse, postgres }, ids),
+    environmentsIn(clickhouse, ids),
+  ])
   return Promise.all(
     projects.map(async (project) => {
-      const rows = await selectRequests(clickhouse, project, {}, window)
+      // The same one that its overview opens with
+      const environment = mainEnvironment(environments.of(project.id))
+      const rows = await selectRequests(clickhouse, project, { environment }, window)
       const [stats, buckets, insights] = await Promise.all([
         statsOf(rows),
         bucketsOf(rows, window),
-        insightsOf({ clickhouse, postgres }, project, window),
+        insightsOf({ clickhouse, postgres }, project, { ...window, environment }),
       ])
       return {
         slug: project.slug,
         stats: stats ?? NO_REQUESTS,
         trend: buckets.map((bucket) => bucket.p95),
-        openErrors: openErrorsOf(project.id),
+        openErrors: openErrorsOf(project.id, environment),
         insights,
       }
     }),

@@ -119,26 +119,28 @@ export async function listAlerts(
     },
   })
   return Promise.all(
-    rules.map(async ({ id, name, metric, routeId, threshold, windowMinutes, enabled, ...rule }) => {
-      const condition = { metric, routeId, threshold, windowMinutes }
-      const [latest] = rule.incidents.flatMap((incident) => incident.notices)
-      return {
-        id,
-        name,
-        ...condition,
-        allProjects: rule.projectId === null,
-        destinations: rule.destinations.map(toDestination),
-        enabled,
-        ...(await chartOf(stores, project, condition, now)),
-        firing: rule.incidents.some((incident) => incident.endedAt === null),
-        incidents: rule.incidents.map(({ startedAt, endedAt, peakValue }) => ({
-          start: startedAt.getTime(),
-          end: endedAt?.getTime() ?? null,
-          peak: peakValue,
-        })),
-        delivery: latest ? { event: latest.event, ...toDelivery(latest.deliveries) } : null,
-      }
-    }),
+    rules.map(
+      async ({ id, name, metric, environment, routeId, threshold, windowMinutes, enabled, ...rule }) => {
+        const condition = { metric, environment, routeId, threshold, windowMinutes }
+        const [latest] = rule.incidents.flatMap((incident) => incident.notices)
+        return {
+          id,
+          name,
+          ...condition,
+          allProjects: rule.projectId === null,
+          destinations: rule.destinations.map(toDestination),
+          enabled,
+          ...(await chartOf(stores, project, condition, now)),
+          firing: rule.incidents.some((incident) => incident.endedAt === null),
+          incidents: rule.incidents.map(({ startedAt, endedAt, peakValue }) => ({
+            start: startedAt.getTime(),
+            end: endedAt?.getTime() ?? null,
+            peak: peakValue,
+          })),
+          delivery: latest ? { event: latest.event, ...toDelivery(latest.deliveries) } : null,
+        }
+      },
+    ),
   )
 }
 
@@ -233,7 +235,7 @@ export const setAlertEnabled = (postgres: Database, project: Project, id: string
     if (!enabled) await stopWatching(tx, { ruleId: id })
   })
 
-const CONDITION = ['projectId', 'metric', 'routeId', 'threshold', 'windowMinutes'] as const
+const CONDITION = ['projectId', 'metric', 'environment', 'routeId', 'threshold', 'windowMinutes'] as const
 
 /** Updates a rule. Another condition or project starts watching over. The name and destinations can change without disturbing an open incident. */
 export const updateAlert = (
