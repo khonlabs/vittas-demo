@@ -1,12 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi, Link } from '@tanstack/react-router'
-import type { MetricSummary } from '@vittas/contracts'
+import type { MetricList, MetricSummary } from '@vittas/contracts'
 import { SparkLine } from '~/components/charts/spark'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { PageHeader, TextLink } from '~/components/page'
 import { SearchInput } from '~/components/search-input'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { MetricsIcon } from '~/icons'
+import { count, int } from '~/lib/format'
 import { metricFormat, metricTitle, ownMetricsOf, runtimeMetricsOf, VALUE_LABELS } from '~/lib/metrics'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
@@ -64,7 +65,10 @@ const COLUMNS = column.columns([
 ])
 
 /** What the app counts itself comes first, because someone chose to count it. */
-const ownFirst = (metrics: MetricSummary[]) => [...ownMetricsOf(metrics), ...runtimeMetricsOf(metrics)]
+const ownFirst = ({ metrics, hidden }: MetricList) => ({
+  metrics: [...ownMetricsOf(metrics), ...runtimeMetricsOf(metrics)],
+  hidden,
+})
 
 /** The table keeps its rows until it gets a new list, so this has to be the same one every time. */
 const NO_METRICS: MetricSummary[] = []
@@ -78,7 +82,7 @@ export function MetricsPage() {
   const q = search.q?.trim() ?? ''
   const table = useAppTable({
     columns: COLUMNS,
-    data: data ?? NO_METRICS,
+    data: data?.metrics ?? NO_METRICS,
     getRowId: ({ name, service }) => `${name} ${service}`,
     enableSorting: false,
     state: { columnFilters: [{ id: 'metric', value: q }] },
@@ -115,6 +119,13 @@ export function MetricsPage() {
           {!q &&
             'Apps send their first metrics after half a minute, with version 0.5.0 of the SDK or a newer one.'}
         </EmptyState>
+      )}
+      {data.hidden > 0 && (
+        <p className="mt-3 text-xs text-muted-foreground">
+          These are the first {int(data.metrics.length)} by name, and the filter only looks in those.{' '}
+          {count(data.hidden, 'more is', 'more are')} not shown. An app that puts IDs in the names of its
+          metrics creates a new one each time.
+        </p>
       )}
     </>
   )

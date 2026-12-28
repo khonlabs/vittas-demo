@@ -1,6 +1,6 @@
 import { LOG_LEVELS } from '@vittas/semantics'
 import { z } from 'zod'
-import { ScopeQuerySchema } from './common'
+import { MomentSchema, ScopeQuerySchema } from './common'
 
 export const LogLevelSchema = z.enum(LOG_LEVELS)
 
@@ -19,8 +19,8 @@ export type LogVolumeQuery = z.infer<typeof LogVolumeQuerySchema>
 export const LogsQuerySchema = LogVolumeQuerySchema.extend({
   page: z.coerce.number().int().min(1).default(1),
   /** The time range selected on the chart */
-  from: z.coerce.number().optional(),
-  to: z.coerce.number().optional(),
+  from: MomentSchema.optional(),
+  to: MomentSchema.optional(),
 })
 export type LogsQuery = z.infer<typeof LogsQuerySchema>
 

@@ -567,8 +567,11 @@ describe('POST /v1/logs', () => {
 
 describe('POST /v1/metrics', () => {
   const INSTANCE = [attribute('service.name', 'shop'), attribute('service.instance.id', 'shop-1')]
+  const SCOPE = { name: 'checkout', version: '2.1.0' }
   const metricsBody = (...metrics: object[]) =>
-    JSON.stringify({ resourceMetrics: [{ resource: { attributes: INSTANCE }, scopeMetrics: [{ metrics }] }] })
+    JSON.stringify({
+      resourceMetrics: [{ resource: { attributes: INSTANCE }, scopeMetrics: [{ scope: SCOPE, metrics }] }],
+    })
   const receive = async (...metrics: object[]) => {
     const { points, send } = setup()
     const response = await send(metricsBody(...metrics), {}, '/v1/metrics')
@@ -612,6 +615,7 @@ describe('POST /v1/metrics', () => {
         kind: 'counter',
         cumulative: true,
         instance: 'shop-1',
+        scope: 'checkout@2.1.0',
         attributes: { area: 'th', plan: 'pro' },
         startMs: Number(START / 1_000_000n) - 60_000,
         timeMs: Number(START / 1_000_000n),
@@ -632,6 +636,7 @@ describe('POST /v1/metrics', () => {
           },
           scopeMetrics: [
             {
+              scope: SCOPE,
               metrics: [
                 {
                   name: 'orders.created',
@@ -699,7 +704,7 @@ describe('POST /v1/metrics', () => {
     expect(points[0]!.exemplars).toMatchObject([{ traceId: TRACE_ID, spanId: null }])
   })
 
-  test('a gauge belongs to no request, although an SDK names the one that changed it last', async () => {
+  test('an amount belongs to no request, although an SDK names the one that changed it last', async () => {
     const { points } = await receive({
       name: 'connections.open',
       sum: {
@@ -708,15 +713,15 @@ describe('POST /v1/metrics', () => {
         dataPoints: [{ ...point, asInt: '4', exemplars: [exemplar] }],
       },
     })
-    expect(points).toMatchObject([{ kind: 'gauge', value: 4, exemplars: [] }])
+    expect(points).toMatchObject([{ kind: 'amount', value: 4, exemplars: [] }])
   })
 
-  test('a sum that can go down is a gauge, because its value matters and not its change', async () => {
+  test('a sum that can go down is an amount, because its value matters and not its change', async () => {
     const { points } = await receive({
       name: 'db.client.connection.count',
       sum: { aggregationTemporality: 2, dataPoints: [{ ...point, asInt: '12' }] },
     })
-    expect(points[0]).toMatchObject({ kind: 'gauge', value: 12 })
+    expect(points[0]).toMatchObject({ kind: 'amount', value: 12 })
   })
 
   test('histograms keep how many measurements fell in each bucket, by its upper bound', async () => {

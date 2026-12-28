@@ -31,10 +31,13 @@ export type QuickRange = z.infer<typeof QuickRangeSchema>
 const MINUTE = 60_000
 const YEAR = 366 * 24 * 60 * MINUTE
 
+/** A moment that someone asks for. ClickHouse knows none after the year 2299. */
+export const MomentSchema = z.coerce.number().int().min(0).max(Date.UTC(2299, 0))
+
 /** Two points in time that stay where they are, such as `1766700000000-1766786400000` */
 export const FixedRangeSchema = z.templateLiteral([z.int().min(0), '-', z.int().min(0)]).refine((range) => {
   const [from, to] = range.split('-').map(Number) as [number, number]
-  return to - from >= MINUTE && to - from <= YEAR
+  return to - from >= MINUTE && to - from <= YEAR && MomentSchema.safeParse(to).success
 }, 'A range is between a minute and a year long')
 export type FixedRange = z.infer<typeof FixedRangeSchema>
 
@@ -48,6 +51,7 @@ export const ScopeQuerySchema = z.object({
 })
 export type ScopeQuery = z.infer<typeof ScopeQuerySchema>
 
+/** The numbers of one or more requests */
 export const StatsSchema = z.object({
   count: z.number(),
   p50: z.number(),
@@ -57,3 +61,12 @@ export const StatsSchema = z.object({
   errorRate: z.number(),
 })
 export type Stats = z.infer<typeof StatsSchema>
+
+/** The numbers of a period, which can be without requests. Nobody knows then how fast they are or how often they fail, and 0 would look like a healthy app. */
+export const PeriodStatsSchema = StatsSchema.extend({
+  p50: z.number().nullable(),
+  p95: z.number().nullable(),
+  p99: z.number().nullable(),
+  errorRate: z.number().nullable(),
+})
+export type PeriodStats = z.infer<typeof PeriodStatsSchema>

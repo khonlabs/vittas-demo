@@ -252,7 +252,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'Get trace',
       description:
-        'Where the time of one request went: every step in order, with its layer, duration, own time (`self`), query and error, then what the app wrote to its log meanwhile. `measured` is what its code counted or timed in this request. `processes` is what each process that handled it reported about itself at that time, such as memory and processor use, with the usual value of its service. `routeP50` is the usual duration of the same route.',
+        'Where the time of one request went: every step in order, with its layer, duration, own time (`self`), query and error, then what the app wrote to its log meanwhile. `measured` is what its code counted or timed in this request. `processes` is what each process that handled it reported about itself at that time, such as memory and processor use, with the usual value of its service. A metric with several parts, such as one for each database, has only the highest one, and `attributes` say which that is. `routeP50` is the usual duration of the same route.',
       input: z.object({
         project,
         trace: z.string().describe('The `id` of a request, or a `traceId` from evidence'),
@@ -307,13 +307,13 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'List metrics',
       description:
-        'Numbers that the apps report again and again, such as memory, processor use, event loop delay and what they count themselves, each with one value for the whole period: the average of a gauge, how much a counter grew, or the p95 of a histogram.',
+        'Numbers that the apps report again and again, such as memory, processor use, event loop delay and what they count themselves, each with one value for the whole period: the average of a gauge or an amount, how much a counter grew, or the p95 of a histogram.',
       input: z.object({ project, range, service }),
     },
     async (input) => {
       const { id } = await open(input.project)
-      const metrics = await listMetrics(clickhouse, id, input)
-      return metrics.map(({ trend, ...metric }) => metric)
+      const { metrics, hidden } = await listMetrics(clickhouse, id, input)
+      return { total: metrics.length + hidden, metrics: metrics.map(({ trend, ...metric }) => metric) }
     },
   )
 

@@ -139,9 +139,42 @@ test('with more failed requests than dots, the dots still cover the whole period
   for (const count of perDay) expect(count).toBeGreaterThan(data!.id.length / 10)
 }, 20_000)
 
-test('a range that makes no sense is refused', async () => {
-  const { status } = await shop().overview.get({ query: { range: `${NOW}-${NOW - DAY}` } })
-  expect(status).toBe(422)
+test('with more requests than dots, the dots of an area still tell how many requests are in it', async () => {
+  await traffic(50_000, 50, 30, { durationMs: 20 })
+  await traffic(1_000, 50, 30, { durationMs: 900 })
+  await traffic(5_000, 30, 10, { durationMs: 20, failed: true })
+  const { data } = await shop().points.get({ query: { range: '1h' } })
+  const { total, ts, failed, standsFor } = data!
+  expect(total).toBe(56_000)
+  expect(ts.length).toBeLessThan(30_000)
+  const sumOf = (isIn: (i: number) => boolean) =>
+    standsFor.reduce((sum, requests, i) => sum + (isIn(i) ? requests : 0), 0)
+  const share = (isIn: (i: number) => boolean) => (sumOf(isIn) / sumOf(() => true)) * total
+  expect(share((i) => ts[i]! < NOW - 40 * MINUTE)).toBeWithin(24_500, 26_500)
+  expect(share((i) => failed[i]!)).toBeWithin(4_700, 5_300)
+}, 20_000)
+
+test('a time that makes no sense is refused, and any other works however far away it is', async () => {
+  const overviewOf = async (range: Range) => (await shop().overview.get({ query: { range } })).status
+  expect(await overviewOf(`${NOW}-${NOW - DAY}`)).toBe(422)
+  expect(await overviewOf('9000000000000000-9000000000060000')).toBe(422)
+  expect((await shop().requests.get({ query: { from: 1e300 } })).status).toBe(422)
+  expect((await shop().logs.get({ query: { to: -1 } })).status).toBe(422)
+
+  const lastMoment = Date.UTC(2299, 0)
+  for (const range of [`0-${DAY}`, `${lastMoment - DAY}-${lastMoment}`] as const) {
+    const query = { range }
+    const answers = await Promise.all([
+      shop().overview.get({ query }),
+      shop().timeline.get({ query }),
+      shop().requests.get({ query }),
+      shop().routes.get({ query }),
+      shop().logs.get({ query }),
+      shop().metrics.get({ query }),
+      shop()['service-map'].get({ query }),
+    ])
+    expect(answers.map(({ status }) => status)).toEqual(Array(7).fill(200))
+  }
 })
 
 test('a breakdown gives each part of the system the numbers of the requests that the list shows for it', async () => {

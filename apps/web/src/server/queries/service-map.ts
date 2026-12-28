@@ -4,6 +4,8 @@ import { windowOf } from '@vittas/core'
 
 /** Requests to one route take the same few paths, so a handful of traces shows them all without reading every span. */
 const TRACES_PER_ROUTE = 20
+/** The other steps of a trace can begin before or after the range. Spans are stored by day, and days further away are not opened. */
+const AROUND_MS = 24 * 60 * 60_000
 
 type Dependency = { service: string; caller: string; system: string }
 
@@ -19,6 +21,8 @@ export async function serviceMapOf(
       SELECT trace_id, span_id, parent_span_id, service, attributes['db.system.name'] AS system
       FROM spans
       WHERE project_id = ${param('UUID', projectId)}
+        AND start_time >= fromUnixTimestamp64Milli(${param('Int64', from - AROUND_MS)})
+        AND start_time < fromUnixTimestamp64Milli(${param('Int64', to + AROUND_MS)})
         AND trace_id IN (
           SELECT trace_id
           FROM requests

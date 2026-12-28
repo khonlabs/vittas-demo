@@ -134,6 +134,7 @@ export const toMetricRows = (projectId: string, points: MetricPoint[]): Telemetr
     kind: point.kind,
     cumulative: point.cumulative,
     instance: point.instance,
+    scope: point.scope,
     attributes: point.attributes,
     start_time: isoMillis(point.startMs),
     time: isoMillis(point.timeMs),

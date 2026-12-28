@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { Insight, Stats } from '@vittas/contracts'
+import type { Insight, PeriodStats } from '@vittas/contracts'
 import { Fragment } from 'react'
 import { PageHeader, TextLink } from '~/components/page'
 import { byImpact, describeChange } from '~/components/route-change'
@@ -13,7 +13,7 @@ const PHRASES = 2
 const phrase = ({ route }: Insight) => `${route.method} ${route.path} is ${describeChange(route)}`
 
 /** One sentence on how the system is doing right now. */
-export function Headline({ scope, stats }: { scope: Scope; stats: Stats }) {
+export function Headline({ scope, stats }: { scope: Scope; stats: PeriodStats }) {
   const { project, range, service } = scope
   const { data: insights } = useQuery({
     ...queries.insights(scope),
@@ -72,7 +72,7 @@ export function Headline({ scope, stats }: { scope: Scope; stats: Stats }) {
       note={
         <>
           {count(stats.count, 'request')} {duringRange(range)}
-          {stats.count > 0 && `, ${percent(stats.errorRate)} failed`}. {alerting}
+          {stats.errorRate !== null && `, ${percent(stats.errorRate)} failed`}. {alerting}
         </>
       }
     />

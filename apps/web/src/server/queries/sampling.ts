@@ -6,7 +6,7 @@ const PREVIEW_MS = 24 * 60 * 60_000
 
 /**
  * What a policy does to the traces that really happened, with the same logic as `decideSampling` in packages/core.
- * This works because `requests` has every request, including those whose trace the old policy did not keep.
+ * This works because `requests` and `exceptions` have everything, also of the traces that the old policy did not keep.
  */
 export async function previewSampling(
   { query }: ClickHouse,
@@ -14,6 +14,7 @@ export async function previewSampling(
   { keepErrors, slowMs, baselinePercent }: SamplingPolicy,
   now = Date.now(),
 ): Promise<SamplingResult> {
+  const since = param('Int64', now - PREVIEW_MS)
   const [result] = await query.query<SamplingResult>(compiled`
     SELECT
       count() AS total,
@@ -25,7 +26,13 @@ export async function previewSampling(
       countIf(any_failed AND reason = '') AS errorsLost
     FROM (
       SELECT
-        max(failed) AS any_failed,
+        max(failed) OR trace_id IN (
+          SELECT trace_id
+          FROM exceptions
+          WHERE project_id = ${param('UUID', projectId)}
+            AND time >= fromUnixTimestamp64Milli(${since})
+            AND uncaught
+        ) AS any_failed,
         multiIf(
           any_failed AND ${param('Bool', keepErrors)}, 'error',
           max(duration_ms) > ${param('Float64', slowMs)}, 'slow',
@@ -34,7 +41,7 @@ export async function previewSampling(
         ) AS reason
       FROM requests
       WHERE project_id = ${param('UUID', projectId)}
-        AND start_time >= fromUnixTimestamp64Milli(${param('Int64', now - PREVIEW_MS)})
+        AND start_time >= fromUnixTimestamp64Milli(${since})
       GROUP BY trace_id
     )
   `)

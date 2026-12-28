@@ -4,8 +4,8 @@ import type {
   MetricExample,
   MetricKind,
   MetricLine,
+  MetricList,
   MetricQuery,
-  MetricSummary,
   Range,
 } from '@vittas/contracts'
 import { quantileOf, type TimeBuckets, windowOf } from '@vittas/core'
@@ -22,10 +22,12 @@ const LOOKBACK_MS = 5 * 60_000
 const SHORTEST_BAR_MS = 60_000
 /** There are no more colors that everybody can tell apart */
 const MAX_LINES = 5
+/** More than this comes from something that puts ids in names */
+const MAX_METRICS = 500
 /** The first one stands for the metric when there is room for one number */
 const PERCENTILES = [0.95, 0.5, 0.99] as const
 
-/** Everything measured in one period, in a form that can be added up over periods */
+/** Everything measured in one period, in a form that can be added up over periods. The parts of an amount are one point together. */
 type Tally = { points: number; total: number; count: number; sum: number; buckets: Map<number, number> }
 
 type TallyRow = {
@@ -72,7 +74,7 @@ function addUp(tallies: Tally[]): Tally {
 /** The one number a tally stands for. A distribution sent without buckets only has an average. */
 function read(kind: MetricKind, tally: Tally, percentile: number = PERCENTILES[0]): number | null {
   if (kind === 'counter') return tally.total
-  if (kind === 'gauge') return tally.points > 0 ? tally.total / tally.points : null
+  if (kind === 'gauge' || kind === 'amount') return tally.points > 0 ? tally.total / tally.points : null
   if (tally.count === 0) return null
   return tally.buckets.size > 0 ? quantileOf(tally.buckets, percentile) : tally.sum / tally.count
 }
@@ -83,7 +85,6 @@ type Selection = {
   metric?: string
   /** What to tell lines apart by: `metric`, which gives every service its own line too, or what `MetricQuery.by` allows */
   by: string
-  limit: number
 }
 
 const ATTRIBUTE = 'attributes.'
@@ -91,20 +92,31 @@ const ATTRIBUTE = 'attributes.'
 const SEPARATOR = '\n'
 
 /**
- * Adds up what was measured in each period, for the lines with the most to show.
+ * Adds up what was measured in each period, for the lines with the most to show. Different metrics are taken by name,
+ * because nothing says whether a number of bytes is more than a number of orders.
  *
  * Most apps send totals since they started counting. `before` is what was already counted at the previous point,
  * so taking it off leaves what happened in between. When a total is lower than before, the app started again from zero.
+ *
+ * The first total of a series is new when its library was already reporting right before the range, because then it would
+ * have sent this series too. Otherwise nothing says when it grew.
  */
 async function talliesOf(
   { query }: ClickHouse,
   projectId: string,
-  { service = '', metric = '', by, limit }: Selection,
+  { service = '', metric = '', by }: Selection,
   { from, to, bucketMs }: TimeBuckets,
 ) {
   const since = param('Int64', from - LOOKBACK_MS)
   return query.query<TallyRow>(compiled`
     WITH
+      reporting AS (
+        SELECT service, environment, instance, scope
+        FROM metric_points
+        WHERE project_id = ${param('UUID', projectId)}
+          AND time >= fromUnixTimestamp64Milli(${since})
+          AND time < fromUnixTimestamp64Milli(${param('Int64', from)})
+      ),
       points AS (
         SELECT
           multiIf(
@@ -114,11 +126,15 @@ async function talliesOf(
             startsWith(${by}, ${ATTRIBUTE}), attributes[substring(${by}, ${ATTRIBUTE.length + 1})],
             ''
           ) AS line,
+          (service, environment, instance) AS process,
           time, kind, unit, description, value, toInt64(p.count) AS count, sum,
           CAST(p.buckets, 'Map(String, Int64)') AS buckets,
           multiIf(
             NOT cumulative, 'nothing',
-            row_number() OVER previous = 1, if(start_time >= fromUnixTimestamp64Milli(${since}), 'nothing', 'everything'),
+            row_number() OVER previous = 1, if(
+              start_time >= fromUnixTimestamp64Milli(${since}) OR (service, environment, instance, scope) IN reporting,
+              'nothing', 'everything'
+            ),
             value < lagInFrame(value) OVER previous OR count < lagInFrame(count) OVER previous, 'nothing',
             'previous'
           ) AS counted,
@@ -136,7 +152,7 @@ async function talliesOf(
       ),
       increases AS (
         SELECT
-          line, time, kind, unit, description,
+          line, process, time, kind, unit, description,
           value - multiIf(counted = 'nothing', 0, counted = 'everything', value, previous_value) AS value,
           count - multiIf(counted = 'nothing', 0, counted = 'everything', count, previous_count) AS count,
           sum - multiIf(counted = 'nothing', 0, counted = 'everything', sum, previous_sum) AS sum,
@@ -154,7 +170,7 @@ async function talliesOf(
           any(i.kind) AS kind,
           any(i.unit) AS unit,
           any(i.description) AS description,
-          count() AS points,
+          countIf(i.kind != 'amount') + uniqExactIf((process, time), i.kind = 'amount') AS points,
           sum(i.value) AS total,
           sum(i.count) AS count,
           sum(i.sum) AS sum,
@@ -166,10 +182,12 @@ async function talliesOf(
       SELECT
         *,
         uniqExact(line) OVER () AS lines,
-        sum(if(kind = 'gauge', total / points, total + count)) OVER (PARTITION BY line) AS size
+        sum(
+          multiIf(${by} = 'metric', 0, kind IN ('gauge', 'amount'), total / points, total + count)
+        ) OVER (PARTITION BY line) AS size
       FROM tallies
     )
-    QUALIFY dense_rank() OVER (ORDER BY size DESC, line) <= ${limit}
+    QUALIFY dense_rank() OVER (ORDER BY size DESC, line) <= ${by === 'metric' ? MAX_METRICS : MAX_LINES}
     ORDER BY size DESC, line, slot
   `)
 }
@@ -212,19 +230,16 @@ function barsOf(range: Range): TimeBuckets {
   }
 }
 
-/** More than this comes from something that puts ids in names */
-const MAX_METRICS = 500
-
 const inOrder = new Intl.Collator('en').compare
 
 export async function listMetrics(
   clickhouse: ClickHouse,
   projectId: string,
   { range, service }: Pick<MetricQuery, 'range' | 'service'>,
-): Promise<MetricSummary[]> {
+): Promise<MetricList> {
   const window = barsOf(range)
-  const rows = await talliesOf(clickhouse, projectId, { service, by: 'metric', limit: MAX_METRICS }, window)
-  return linesOf(rows)
+  const rows = await talliesOf(clickhouse, projectId, { service, by: 'metric' }, window)
+  const metrics = linesOf(rows)
     .map(([line, tallies]) => {
       const [name = '', of = ''] = line.split(SEPARATOR)
       const { kind, unit, description } = tallies[0]!
@@ -232,6 +247,7 @@ export async function listMetrics(
       return { name, service: of, kind, unit, description, value, trend: values }
     })
     .toSorted((a, b) => inOrder(a.name, b.name) || inOrder(a.service, b.service))
+  return { metrics, hidden: (rows[0]?.lines ?? 0) - metrics.length }
 }
 
 type Description = Pick<MetricDetail, 'kind' | 'unit' | 'description'> & {
@@ -338,15 +354,16 @@ export async function metricOf(
   // The average memory of two different services describes neither of them
   const by = known ? requested : dimensions.includes('service') ? 'service' : 'none'
   const [rows, deploys, examples] = await Promise.all([
-    talliesOf(clickhouse, projectId, { service, metric: name, by, limit: MAX_LINES }, window),
+    talliesOf(clickhouse, projectId, { service, metric: name, by }, window),
     deploysDuring(postgres, projectId, window, service),
     examplesOf(clickhouse, projectId, name, service ?? '', window),
   ])
+  const groups = linesOf(rows)
   const hasBuckets = rows.some((row) => Object.keys(row.buckets).length > 0)
   const lines =
     by === 'none' && hasBuckets
       ? PERCENTILES.map((percentile) => lineOf(`p${percentile * 100}`, kind, rows, window, percentile))
-      : linesOf(rows).map(([line, tallies]) => lineOf(line, kind, tallies, window))
+      : groups.map(([line, tallies]) => lineOf(line, kind, tallies, window))
   return {
     name,
     ...described,
@@ -354,7 +371,7 @@ export async function metricOf(
     from: window.from,
     bucketMs: window.bucketMs,
     lines,
-    hidden: Math.max(0, (rows[0]?.lines ?? 0) - MAX_LINES),
+    hidden: (rows[0]?.lines ?? 0) - groups.length,
     deploys,
     examples,
   }

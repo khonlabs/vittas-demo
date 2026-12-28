@@ -119,7 +119,7 @@ function Summary({ scope }: { scope: Scope }) {
     )
   return (
     <div className="space-y-8">
-      {/* Counted like the card on the map: every call to this service, also from other services and jobs */}
+      {/* Counted like the card on the map and the list behind the Requests button: every call to this service, also from other services */}
       <div>
         <RequestStatsRow now={own} />
         <HealthChecksNote {...query.data.healthChecks} />
@@ -156,7 +156,7 @@ function Layers({ layers }: Pick<Overview['services'][number], 'layers'>) {
 /** A slow request can't tell that the whole process was short of something. */
 function Process({ scope }: { scope: Scope }) {
   const { data } = useQuery({ ...queries.metrics(scope), placeholderData: undefined, throwOnError: false })
-  const measured = runtimeMetricsOf(data ?? [])
+  const measured = runtimeMetricsOf(data?.metrics ?? [])
   if (measured.length === 0) return null
   return (
     <Section title="The process" note="What it measured about itself in this period.">

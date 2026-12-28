@@ -210,7 +210,11 @@ describe('route', () => {
     const { data } = await shop()
       .routes({ route: id })
       .get({ query: { range: '1h' } })
-    expect(data).toMatchObject({ route: { path: '/reports', count: 0 }, slowest: [], failed: [] })
+    expect(data).toMatchObject({
+      route: { path: '/reports', count: 0, p95: null, errorRate: null },
+      slowest: [],
+      failed: [],
+    })
     expect((await shop().routes({ route: 'nope' }).get({ query: {} })).status).toBe(404)
   })
 })

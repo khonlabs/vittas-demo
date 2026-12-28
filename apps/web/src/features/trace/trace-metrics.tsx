@@ -93,7 +93,6 @@ function Processes({ trace, processes }: Pick<TraceMetricsProps, 'trace'> & Pick
 type ProcessProps = Pick<TraceMetricsProps, 'trace'> & Metrics['processes'][number]
 
 function Process({ trace, service, instance, readings }: ProcessProps) {
-  const sameName = Map.groupBy(readings, ({ name }) => name)
   return (
     <li className="list-row grid gap-x-6 gap-y-4 @4xl:grid-cols-[12rem_minmax(0,1fr)]">
       <div className="min-w-0">
@@ -105,7 +104,7 @@ function Process({ trace, service, instance, readings }: ProcessProps) {
           const { high, text } = comparedWithUsual(reading)
           const attributes = attributesText(reading.attributes)
           return (
-            <div key={`${reading.name} ${attributes}`} className="min-w-0">
+            <div key={reading.name} className="min-w-0">
               <dt className="break-words">
                 <TextLink
                   to="/metrics/$metric"
@@ -114,10 +113,7 @@ function Process({ trace, service, instance, readings }: ProcessProps) {
                 >
                   {metricTitle(reading.name)}
                 </TextLink>
-                {/* A single database needs no name */}
-                {sameName.get(reading.name)!.length > 1 && (
-                  <span className="block text-muted-foreground">{attributes}</span>
-                )}
+                {attributes && <span className="block text-muted-foreground">{attributes}</span>}
               </dt>
               <dd className="mt-1 tabular-nums">
                 <span className="block text-sm font-medium">{metricFormat(reading)(reading.value)}</span>

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { FrameworkSchema, LayerTimesSchema, StatsSchema } from './common'
+import { FrameworkSchema, LayerTimesSchema, PeriodStatsSchema, StatsSchema } from './common'
 import { ComparedStatsSchema } from './request'
 import { TraceSummarySchema } from './trace'
 
@@ -21,7 +21,7 @@ export const RouteStatsSchema = StatsSchema.extend({
 export type RouteStats = z.infer<typeof RouteStatsSchema>
 
 export const RouteDetailSchema = z.object({
-  route: RouteStatsSchema,
+  route: RouteStatsSchema.extend(PeriodStatsSchema.shape),
   slowest: z.array(TraceSummarySchema),
   failed: z.array(TraceSummarySchema),
 })

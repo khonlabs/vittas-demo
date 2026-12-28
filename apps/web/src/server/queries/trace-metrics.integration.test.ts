@@ -33,6 +33,12 @@ const readingsOf = async (traceId: string) => {
     readings: readings.map(({ name, value, usual }) => [name, value, usual]),
   }))
 }
+const partsOf = async (traceId: string) => {
+  const { processes } = await traceMetricsOf(db.clickhouse, project, traceId)
+  return processes.flatMap(({ readings }) =>
+    readings.map(({ name, attributes, value, usual }) => [name, attributes, value, usual]),
+  )
+}
 
 test('a request shows what its own code measured, once and in order, and nothing of other requests', async () => {
   const { traceId, spanId } = await requestOf()
@@ -87,6 +93,31 @@ test('a request shows the reading of its own process that covers it, next to the
   )
   expect(await readingsOf(traceId)).toEqual([
     { process: 'shop shop-1', readings: [['process.memory.usage', 900, 100]] },
+  ])
+})
+
+test('a metric with many parts takes one line: an amount adds them up, and a gauge shows the highest', async () => {
+  const { traceId } = await requestOf()
+  const parts = (metric: string, kind: 'gauge' | 'amount', before: number[], during: number[]) =>
+    [before, during].flatMap((values, i) =>
+      values.map((value, part) => ({
+        ...at(i === 0 ? -600 : 20),
+        metric,
+        kind,
+        value,
+        attributes: { space: `space ${part}` },
+      })),
+    )
+  await store(
+    ...parts('heap.size', 'amount', [10, 0, 5], [20, 0, 6]),
+    ...parts('heap.used', 'gauge', [8, 0, 5], [4, 0, 6]),
+    ...parts('heap.limit', 'gauge', [90], [90]),
+  )
+  expect(await partsOf(traceId)).toEqual([
+    // Without another part, its name says nothing
+    ['heap.limit', {}, 90, 90],
+    ['heap.size', {}, 26, 15],
+    ['heap.used', { space: 'space 2' }, 6, 5],
   ])
 })
 

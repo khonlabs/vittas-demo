@@ -154,11 +154,9 @@ test('service_versions remembers the versions seen', async () => {
   const rows = await db.query
     .table('service_versions')
     .final()
-    .select(['service', 'service_version', 'framework', 'is_worker'])
+    .select(['service', 'service_version', 'framework'])
     .execute()
-  expect(rows).toEqual([
-    { service: 'shop', service_version: '1.2.0', framework: 'express', is_worker: false },
-  ])
+  expect(rows).toEqual([{ service: 'shop', service_version: '1.2.0', framework: 'express' }])
 })
 
 test('writing the same batch again with the same token does not raise the numbers, not even per-minute stats', async () => {
@@ -228,6 +226,9 @@ test('errors and versions whose text PostgreSQL refuses are gone after the updat
   expect(await migrateClickHouse(old.client, MIGRATIONS)).toEqual(['0010_unreadable_text.sql'])
   const groups = await selectErrorGroups(old.query).execute()
   expect(groups.map((group) => group.latest_occurrence.message)).toEqual(["it's 'quoted'"])
+  // No page or alert can show an error that is in no group
+  const errors = await old.query.table('exceptions').select(['message']).execute()
+  expect(errors).toEqual([{ message: "it's 'quoted'" }])
   const versions = await old.query
     .table('service_versions')
     .select(['service_version'])
@@ -319,6 +320,7 @@ describe('usage', () => {
     await db.insert('logs', toLogRows(OTHER, [{ ...line, traceId: root.traceId, spanId: root.spanId }]))
     const point = { ...source, timeMs, metric: 'queue.length', description: '', unit: '', instance: '' }
     const value = {
+      scope: '',
       cumulative: false,
       startMs: 0,
       value: 3,

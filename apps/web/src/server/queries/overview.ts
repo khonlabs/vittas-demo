@@ -1,30 +1,17 @@
-import {
-  type ClickHouse,
-  type CountedProject,
-  healthChecksOf,
-  instant,
-  isCounted,
-  rawAs,
-} from '@vittas/clickhouse'
+import { type ClickHouse, count, type CountedProject, rawAs } from '@vittas/clickhouse'
 import type { Overview, ScopeQuery } from '@vittas/contracts'
 import { type Window, windowOf } from '@vittas/core'
-import { averageLayers, comparedStatsOf, STATS, toStats } from './requests'
+import { averageLayers, comparedStatsOf, selectRequests, STATS, toStats } from './requests'
 
 /** Each service counts every call to it and only its own time, not the services it calls. */
 async function servicesIn(
-  { query }: ClickHouse,
-  { id, healthCheckPaths }: CountedProject,
+  clickhouse: ClickHouse,
+  project: CountedProject,
   service: string | undefined,
-  { from, to }: Window,
+  window: Window,
 ): Promise<Overview['services']> {
-  let rows = query
-    .table('requests')
-    .where('project_id', 'eq', id)
-    .where('start_time', 'gte', instant(from))
-    .where('start_time', 'lt', instant(to))
-    .where(isCounted(healthCheckPaths))
-  if (service) rows = rows.where('service', 'eq', service)
-  const found = await rows
+  const rows = await selectRequests(clickhouse, project, { service, by: 'service' }, window)
+  const found = await rows()
     .select([
       'service',
       rawAs<string, 'latest_framework'>('argMax(framework, start_time)', 'latest_framework'),
@@ -44,6 +31,25 @@ async function servicesIn(
   }))
 }
 
+/** The health checks that the other numbers leave out, as the list of routes counts them */
+async function healthChecksIn(
+  clickhouse: ClickHouse,
+  project: CountedProject,
+  service: string | undefined,
+  window: Window,
+): Promise<Overview['healthChecks']> {
+  const rows = await selectRequests(
+    clickhouse,
+    project,
+    { service, by: 'route', healthChecks: 'only' },
+    window,
+  )
+  const [found] = await rows()
+    .select([count('total'), count('failures', 'failed')])
+    .execute()
+  return { count: found!.total, failures: found!.failures }
+}
+
 export async function overviewOf(
   clickhouse: ClickHouse,
   project: CountedProject,
@@ -53,14 +59,7 @@ export async function overviewOf(
   const [compared, services, healthChecks] = await Promise.all([
     comparedStatsOf(clickhouse, project, { service }, now),
     servicesIn(clickhouse, project, service, now),
-    healthChecksOf(clickhouse, project, { ...now, service }),
+    healthChecksIn(clickhouse, project, service, now),
   ])
-  return {
-    ...compared,
-    healthChecks: {
-      count: healthChecks.reduce((sum, route) => sum + route.count, 0),
-      failures: healthChecks.reduce((sum, route) => sum + route.failures, 0),
-    },
-    services,
-  }
+  return { ...compared, healthChecks, services }
 }

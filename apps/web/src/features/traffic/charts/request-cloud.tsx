@@ -168,7 +168,7 @@ export function RequestCloud({
       )}
       {draft && points && (
         <Tip x={draft.x1} y={draft.y0} width={width}>
-          <span className="font-medium">{count(countIn(points, draft, x.at, y.at), 'request')}</span>
+          <span className="font-medium">{countIn(points, draft, x.at, y.at)}</span>
         </Tip>
       )}
       {points && hovered !== null && (
@@ -201,14 +201,19 @@ const toRect = (r: Region, x: Scale, y: Scale): Rect => ({
   y1: y(r.min ?? 0),
 })
 
-function countIn(points: Points, r: Rect, x: Scale, y: Scale) {
-  let n = 0
-  for (let i = 0; i < points.ts.length; i++) {
-    const px = x(points.ts[i])
-    const py = y(points.duration[i])
-    if (px >= r.x0 && px <= r.x1 && py >= r.y0 && py <= r.y1) n++
+/** How many requests are in an area. Only an estimate when there are more than dots. */
+function countIn({ total, ts, duration, standsFor }: Points, r: Rect, x: Scale, y: Scale) {
+  let inside = 0
+  let all = 0
+  for (let i = 0; i < ts.length; i++) {
+    const px = x(ts[i])
+    const py = y(duration[i])
+    all += standsFor[i]
+    if (px >= r.x0 && px <= r.x1 && py >= r.y0 && py <= r.y1) inside += standsFor[i]
   }
-  return n
+  if (ts.length === total) return count(inside, 'request')
+  // More digits would look like an exact number
+  return `About ${count(Number(((inside / all) * total).toPrecision(2)), 'request')}`
 }
 
 function VolumeBars({

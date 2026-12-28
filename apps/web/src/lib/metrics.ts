@@ -48,23 +48,38 @@ export const metricTitle = (name: string) => RUNTIME[name] ?? name
 const MS_IN: Record<string, number> = { ns: 1e-6, us: 1e-3, ms: 1, s: 1000, min: 60_000, h: 3_600_000 }
 const BYTES_IN: Record<string, number> = { By: 1, KiBy: 1024, MiBy: 1024 ** 2, kBy: 1e3, MBy: 1e6, GBy: 1e9 }
 
-/** What a number of this metric looks like to people. */
-export function metricFormat({ name, unit }: Pick<MetricDetail, 'name' | 'unit'>): (n: number) => string {
+type Measure = {
+  /** Turns a number of the metric into what `format` and `rise` are in */
+  factor: number
+  format: (n: number) => string
+  /** How far above its usual value a process has to be before that can explain a slow request. Twice a tiny value is still tiny. */
+  rise: number
+}
+
+function measureOf({ name, unit }: Pick<MetricDetail, 'name' | 'unit'>): Measure {
   const inMs = MS_IN[unit]
-  if (inMs) return (n) => ms(n * inMs)
+  if (inMs) return { factor: inMs, format: ms, rise: 10 }
   const inBytes = BYTES_IN[unit]
-  if (inBytes) return (n) => bytes(n * inBytes)
-  if (unit === '%') return (n) => percent(n / 100)
+  if (inBytes) return { factor: inBytes, format: bytes, rise: 50_000_000 }
+  const share = { format: percent, rise: 0.05 }
+  if (unit === '%') return { factor: 0.01, ...share }
   // `1` can also be a plain count. Only the name says that it is a share of something.
-  if (unit === '1' && /utilization|ratio/.test(name)) return percent
+  if (unit === '1' && /utilization|ratio/.test(name)) return { factor: 1, ...share }
   // `{request}` is a note about what is counted, not a unit
-  if (unit === '1' || unit === '' || unit.startsWith('{')) return decimal
-  return (n) => `${decimal(n)} ${unit}`
+  const plain = unit === '1' || unit === '' || unit.startsWith('{')
+  return { factor: 1, format: plain ? decimal : (n) => `${decimal(n)} ${unit}`, rise: 1 }
+}
+
+/** What a number of this metric looks like to people. */
+export function metricFormat(metric: Pick<MetricDetail, 'name' | 'unit'>): (n: number) => string {
+  const { factor, format } = measureOf(metric)
+  return (n) => format(n * factor)
 }
 
 /** What the one number of a metric is. */
 export const VALUE_LABELS: Record<MetricKind, string> = {
   gauge: 'average',
+  amount: 'average',
   counter: 'total',
   histogram: 'p95',
 }
@@ -95,12 +110,13 @@ const HIGH_RATIO = 2
 
 type Reading = TraceMetrics['processes'][number]['readings'][number]
 
-/** How the process did while a request ran, compared with what is usual. A little memory or a short queue is never the reason for anything. */
+/** How the process did while a request ran, compared with what is usual */
 export function comparedWithUsual(reading: Reading) {
   const { value, usual } = reading
   if (usual === null) return { high: false, text: '' }
-  const usually = metricFormat(reading)(usual)
-  const high = value > 0 && value >= usual * HIGH_RATIO
+  const { factor, format, rise } = measureOf(reading)
+  const usually = format(usual * factor)
+  const high = value >= usual * HIGH_RATIO && (value - usual) * factor >= rise
   return {
     high,
     text: high && usual > 0 ? `${times(value / usual)} the usual ${usually}` : `Usually ${usually}`,

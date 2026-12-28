@@ -15,8 +15,20 @@ type Project = typeof schema.project.$inferSelect
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
-/** Fine enough to show when the limit was passed, without reading every minute of every rule. */
-const CHART_STEP_MINUTES = 5
+
+/** How many minutes there are between two points of the chart */
+function chartStep({ metric, windowMinutes }: AlertCondition) {
+  switch (metric) {
+    case 'newError':
+      return windowMinutes
+    case 'down':
+      // An address can be down for a single minute, and the incident below the chart says so
+      return 1
+    default:
+      // Fine enough to show when the limit was passed, without working out every minute of every rule
+      return 5
+  }
+}
 
 type Chart = Pick<AlertRule, 'current' | 'series'>
 
@@ -30,8 +42,8 @@ async function chartOf(
   condition: AlertCondition,
   now: number,
 ): Promise<Chart> {
-  const { metric, windowMinutes } = condition
-  const stepMinutes = metric === 'newError' ? windowMinutes : CHART_STEP_MINUTES
+  const { metric } = condition
+  const stepMinutes = chartStep(condition)
   const stepMs = stepMinutes * MINUTE
   const lastStep = Math.floor(now / stepMs) * stepMs
   // New errors are in buckets that don't overlap, so measure at the end of each but report its start

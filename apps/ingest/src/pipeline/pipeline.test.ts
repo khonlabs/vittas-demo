@@ -119,6 +119,19 @@ test('steps of a job that still runs wait for it, although the request that queu
   ])
 })
 
+test('steps of a request that still runs wait for it, although another request of the same page was passed on before', async () => {
+  const { pipeline, written } = setup()
+  const request = { kind: 'server', layer: 'request', durationMs: 10 } as const
+  // The browser started the trace and sends nothing here
+  pipeline.acceptSpans('p', [span('a', 1, 98, request)])
+  await settle()
+  pipeline.acceptSpans('p', [span('a', 3, 2, { layer: 'db', durationMs: 7 })])
+  await Bun.sleep(600)
+  pipeline.acceptSpans('p', [span('a', 2, 99, request)])
+  await pipeline.stop()
+  expect(written.requests.map(({ layers }) => layers)).toEqual([{ request: 10 }, { request: 3, db: 7 }])
+})
+
 test('a job from a queue may arrive before the request that queued it, and both count as a start', async () => {
   const { pipeline, written } = setup()
   pipeline.acceptSpans('p', [span('a', 2, 1, { kind: 'consumer', layer: 'job', service: 'mailer' })])
@@ -167,6 +180,7 @@ test('logs are kept even when sampling drops their trace, and logs and metrics c
     kind: 'histogram',
     cumulative: true,
     instance: '',
+    scope: '',
     startMs: 0,
     timeMs: 0,
     value: 0,

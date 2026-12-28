@@ -99,6 +99,7 @@ export const metricPoint = (overrides: Partial<MetricPoint> = {}): MetricPoint =
   kind: 'gauge',
   cumulative: false,
   instance: 'shop-1',
+  scope: 'shop',
   attributes: {},
   startMs: 0,
   timeMs: Date.now() - 60_000,

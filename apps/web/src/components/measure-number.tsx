@@ -22,10 +22,12 @@ export function MeasureNumber({ measure, traffic }: MeasureNumberProps) {
   )
 }
 
-function useNumber(
-  measure: BreakdownMeasure,
-  traffic: Traffic,
-): { value: string; detail: ReactNode; change?: ReactNode } {
+type MeasureText = { value: string; detail: ReactNode; change?: ReactNode }
+
+/** 0% and 0 ms would look like an app that does well. */
+const NO_REQUESTS: MeasureText = { value: 'No data', detail: 'No requests in this period' }
+
+function useNumber(measure: BreakdownMeasure, traffic: Traffic): MeasureText {
   const nameOf = useSpeedName()
   const { stats, previous, minutes } = traffic
   switch (measure) {
@@ -36,6 +38,7 @@ function useNumber(
         change: previous && <Change now={stats.count} before={previous.count} format={int} />,
       }
     case 'errorRate':
+      if (stats.errorRate === null) return NO_REQUESTS
       return {
         value: percent(stats.errorRate),
         detail: `${int(Math.round(stats.errorRate * stats.count))} failed`,
@@ -44,12 +47,14 @@ function useNumber(
         ),
       }
     case 'p95':
+      if (stats.p95 === null || stats.p50 === null) return NO_REQUESTS
       return {
         value: ms(stats.p95),
         detail: `${nameOf('p95')}. ${nameOf('p50')} is ${ms(stats.p50)}`,
         change: previous && <Change now={stats.p95} before={previous.p95} upIs="warn" format={ms} />,
       }
     case 'sentBytes': {
+      if (stats.count === 0) return NO_REQUESTS
       const { sent, received, measured } = totalTransfer(traffic)
       return measured > 0
         ? { value: bytes(sent + received), detail: `${bytes(sent)} sent, ${bytes(received)} received` }

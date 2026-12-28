@@ -589,7 +589,6 @@ erDiagram
     String environment
     String service_version
     String framework
-    Bool is_worker
     DateTime64 first_seen
     DateTime64 last_seen
   }
@@ -617,6 +616,7 @@ erDiagram
     String service_version
     String environment
     String instance
+    String scope
     Map attributes
     UInt64 series
     DateTime64 start_time

@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { LayerTimesSchema, ScopeQuerySchema, StatsSchema } from './common'
+import { LayerTimesSchema, MomentSchema, PeriodStatsSchema, ScopeQuerySchema, StatsSchema } from './common'
 import { DeploySchema } from './deploy'
 import { TraceSummarySchema } from './trace'
 
@@ -27,8 +27,8 @@ export const RequestsQuerySchema = TimelineQuerySchema.extend({
   order: z.enum(['asc', 'desc']).default('desc'),
   page: z.coerce.number().int().min(1).default(1),
   /** The area selected on the chart: a time range and a latency range */
-  from: z.coerce.number().optional(),
-  to: z.coerce.number().optional(),
+  from: MomentSchema.optional(),
+  to: MomentSchema.optional(),
   min: z.coerce.number().optional(),
   max: z.coerce.number().optional(),
 })
@@ -81,8 +81,8 @@ export type Transfer = z.infer<typeof TransferSchema>
 
 /** The numbers of a period, and what to compare them with */
 export const ComparedStatsSchema = z.object({
-  stats: StatsSchema,
-  /** The period before, equally long. Null when the data does not go back far enough. */
+  stats: PeriodStatsSchema,
+  /** The period before, equally long. Null when the data does not go back far enough, or without requests in it. */
   previous: StatsSchema.nullable(),
 })
 export type ComparedStats = z.infer<typeof ComparedStatsSchema>
@@ -113,5 +113,7 @@ export const PointsSchema = z.object({
   /** Index in routes */
   route: z.array(z.number()),
   failed: z.array(z.boolean()),
+  /** With too many to draw, how many requests a dot stands for next to the others. Fewer for the failed and slowest ones, which get more dots. */
+  standsFor: z.array(z.number()),
 })
 export type Points = z.infer<typeof PointsSchema>

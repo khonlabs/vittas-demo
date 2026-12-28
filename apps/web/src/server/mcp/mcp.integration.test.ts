@@ -365,12 +365,15 @@ test('after signing in and allowing it, the user sees the assistant in the list 
   })
   expect((await app.call('search_logs', { project, q: 'server' })).answer).toMatchObject({ total: 1 })
   expect((await app.call('search_logs', { project, q: traceId })).answer).toMatchObject({ total: 1 })
-  const { answer: metrics } = await app.call('list_metrics', { project })
-  expect(metrics).toMatchObject([
-    { kind: 'gauge', unit: 'By', value: 200_000_000 },
-    { kind: 'counter', name: 'reads' },
-  ])
-  const metric = metrics[0].name
+  const { answer: list } = await app.call('list_metrics', { project })
+  expect(list).toMatchObject({
+    total: 2,
+    metrics: [
+      { kind: 'gauge', unit: 'By', value: 200_000_000 },
+      { kind: 'counter', name: 'reads' },
+    ],
+  })
+  const metric = list.metrics[0].name
   expect((await app.call('get_metric', { project, metric })).answer).toMatchObject({
     from: expect.stringMatching(/^\d{4}-.+Z$/),
     lines: [{ value: 200_000_000 }],

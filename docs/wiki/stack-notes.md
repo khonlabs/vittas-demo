@@ -249,6 +249,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A column from a CTE in hypequery has to be selected with `rawAs('cte.column', 'column')`, or its type is unknown
 - `in` with an empty list gives no rows in hypequery and `notIn` gives all of them, so no special case is needed
 - `in` and `notIn` of hypequery send every value as a parameter of its own, and ClickHouse answers `Too many form fields` from 1,000 parameters in a query on. A list that grows with the data goes through `longList`, which sends one text. A text can have 128 kB, or about 3,000 IDs, so longer lists also need `batchesOf`
+- `is.or` with an empty list throws in hypequery
+- The default of a column in the sort key can be changed. Rows that are stored already keep the value they have
+- `any` of a `Map` makes a query several times slower when it has many groups. Group by the `Map` in a later step, over fewer rows
 - Query text is in `attributes`, which is slow to read. Count from the small columns first, then join only the rows that qualify. This is much faster
 - Writing hundreds of single traces at once makes ClickHouse drop connections, so tests write in batches with `storeTraces`
 - A materialized view with `byteSize(*)` counts a new column right away, but no column of its table can be dropped while the view exists (`ALTER_OF_COLUMN_IS_FORBIDDEN`). Drop the view, then the column, and create the view again in one migration

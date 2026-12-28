@@ -4,7 +4,7 @@ import { toRows } from '@vittas/clickhouse'
 import { DEFAULT_SAMPLING_POLICY, type ProjectConnection, type SamplingPolicy } from '@vittas/contracts'
 import { assembleTrace, decideSampling, type SamplingDecision, type Span } from '@vittas/core'
 import { schema } from '@vittas/postgres'
-import { createTestDatabases } from '@vittas/testing'
+import { createTestDatabases, exceptionIn } from '@vittas/testing'
 import type { App } from './app'
 import { cookieOf, createTestApp } from './test-app'
 
@@ -389,24 +389,40 @@ describe('sampling', () => {
       attributes: {},
       exceptions: [],
     }
-    // Every trace passes two services. The failures and slowness are in the downstream one.
+    const crash: Span = {
+      ...request,
+      spanId: 'd'.repeat(16),
+      parentSpanId: request.spanId,
+      kind: 'internal',
+      layer: 'provider',
+      failed: true,
+      attributes: { 'fw.uncaught': 'true' },
+      exceptions: [exceptionIn('sendMail')],
+    }
+    // Every trace passes two services. The failures and slowness are in the downstream one, and some leave work behind that nobody catches the error of.
     const traces = Array.from({ length: 2_000 }, (_, i) => {
       const traceId = crypto.randomUUID().replaceAll('-', '')
       const slow = { durationMs: i % 5 === 0 ? 900 : 50, failed: i % 7 === 0 }
       return assembleTrace([
         { ...request, traceId },
         { ...request, traceId, spanId: 'c'.repeat(16), parentSpanId: request.spanId, ...slow },
+        ...(i % 11 === 0 ? [{ ...crash, traceId }] : []),
       ])
     })
-    const dropped = { keep: false, reason: null } as const
+    const rows = traces.map((trace) => toRows(project.id, trace, { keep: false, reason: null }))
     await db.clickhouse.insert(
       'requests',
-      traces.flatMap((trace) => toRows(project.id, trace, dropped).requests),
+      rows.flatMap(({ requests }) => requests),
     )
+    await db.clickhouse.insert(
+      'exceptions',
+      rows.flatMap(({ exceptions }) => exceptions),
+    )
+    const onlyErrors: SamplingPolicy = { keepErrors: true, slowMs: 60_000, baselinePercent: 0 }
 
     for (const tried of [policy, { ...policy, keepErrors: true }, { ...policy, baselinePercent: 0 }]) {
       const decisions = traces.map((trace) => ({
-        failed: trace.requests.some((r) => r.failed),
+        failed: decideSampling(trace, onlyErrors).keep,
         reason: decideSampling(trace, tried).reason,
       }))
       const count = (reason: string | null) => decisions.filter((d) => d.reason === reason).length

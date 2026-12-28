@@ -1,12 +1,11 @@
 import {
   MetricDetailSchema,
+  MetricListSchema,
   MetricQuerySchema,
-  MetricSummarySchema,
   ScopeQuerySchema,
   TraceMetricsSchema,
 } from '@vittas/contracts'
 import { Elysia } from 'elysia'
-import { z } from 'zod'
 import type { Context } from '../context'
 import { NotFoundError } from '../errors'
 import { guards } from '../guards'
@@ -18,7 +17,7 @@ export const metrics = (context: Context) =>
     .use(guards(context))
     .get(
       '/metrics',
-      { project: true, query: ScopeQuerySchema, response: z.array(MetricSummarySchema) },
+      { project: true, query: ScopeQuerySchema, response: MetricListSchema },
       ({ project, query }) => listMetrics(context.clickhouse, project.id, query),
     )
     .get(

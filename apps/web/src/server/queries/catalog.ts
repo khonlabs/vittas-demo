@@ -1,21 +1,61 @@
-import { type ClickHouse, epochMs, instant, longList, rawAs } from '@vittas/clickhouse'
+import {
+  type ClickHouse,
+  type CountedProject,
+  epochMs,
+  instant,
+  isCounted,
+  longList,
+  rawAs,
+} from '@vittas/clickhouse'
 import type { ProjectActivity, RouteRef, Service } from '@vittas/contracts'
 
 /** Routes that nobody has called for longer than this are left out of the list. */
 const ROUTE_AGE_MS = 7 * 24 * 60 * 60_000
 
+/**
+ * Services that only run background jobs. Many of them also answer a health check, which is not work.
+ * The table of usage has one row a day for each route, and keeps it after the requests have expired.
+ */
+export function workersIn({ query }: ClickHouse, projects: CountedProject[]) {
+  // Most projects have the same paths, and a query cannot have thousands of parameters
+  const byPaths = Map.groupBy(projects, ({ healthCheckPaths }) => healthCheckPaths.join('\n'))
+  return query
+    .table('usage_1d')
+    .select(['project_id', 'service'])
+    .where((is) =>
+      is.or(
+        Array.from(byPaths.values(), (sharing) =>
+          is.and([
+            longList(
+              'project_id',
+              'in',
+              sharing.map(({ id }) => id),
+            )(is),
+            isCounted(sharing[0]!.healthCheckPaths)(is),
+          ]),
+        ),
+      ),
+    )
+    .where('kind', 'in', ['request', 'job'])
+    .groupBy(['project_id', 'service'])
+    .havingRaw("min(kind = 'job')")
+    .execute()
+}
+
 type Catalog = { services: Service[]; routes: RouteRef[] }
 
 /** Services and routes come from incoming traces, so users never register them. */
-export async function listCatalog({ query }: ClickHouse, projectIds: string[]) {
-  const [services, routes] = await Promise.all([
+export async function listCatalog(clickhouse: ClickHouse, projects: CountedProject[]) {
+  const { query } = clickhouse
+  const projectIds = projects.map(({ id }) => id)
+  const [workers, services, routes] = await Promise.all([
+    workersIn(clickhouse, projects),
     query
       .table('service_versions')
       .select([
         'project_id',
         'service',
         rawAs<string, 'latest_framework'>('argMax(framework, last_seen)', 'latest_framework'),
-        rawAs<boolean, 'only_jobs'>('min(is_worker)', 'only_jobs'),
       ])
       .where(longList('project_id', 'in', projectIds))
       .groupBy(['project_id', 'service'])
@@ -31,6 +71,7 @@ export async function listCatalog({ query }: ClickHouse, projectIds: string[]) {
       .orderBy('method')
       .execute(),
   ])
+  const workersOf = Map.groupBy(workers, (row) => row.project_id)
   const servicesOf = Map.groupBy(services, (row) => row.project_id)
   const routesOf = Map.groupBy(routes, (row) => row.project_id)
   return {
@@ -38,7 +79,7 @@ export async function listCatalog({ query }: ClickHouse, projectIds: string[]) {
       services: (servicesOf.get(projectId) ?? []).map((row) => ({
         id: row.service,
         framework: row.latest_framework,
-        kind: row.only_jobs ? 'worker' : 'http',
+        kind: workersOf.get(projectId)?.some(({ service }) => service === row.service) ? 'worker' : 'http',
       })),
       routes: (routesOf.get(projectId) ?? []).map((row) => ({
         id: row.route_id,

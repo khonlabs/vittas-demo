@@ -456,6 +456,26 @@ test('the key of an email service is never returned, and never goes to another s
   await email().delete()
 })
 
+test('the chart of a rule about uptime shows an outage of one minute, as the list of incidents does', async () => {
+  const [check] = await db.postgres
+    .insert(schema.uptimeCheck)
+    .values({ projectId: project.id, url: 'https://shop.example.com', intervalMinutes: 1 })
+    .returning()
+  // Not a multiple of five apart, so a chart with a point every five minutes can't have both
+  const outages = [22, 33]
+  await db.postgres.insert(schema.uptimeResult).values(
+    Array.from({ length: 60 }, (_, ago) => ({
+      checkId: check!.id,
+      checkedAt: new Date(THIS_MINUTE - ago * MINUTE),
+      up: !outages.includes(ago),
+    })),
+  )
+  const { data } = await alerts().preview.post({ ...P95, metric: 'down', threshold: 1 })
+  const down = data!.series.filter(({ value }) => value === 1).map(({ ts }) => ts)
+  expect(down.toReversed()).toEqual(outages.map((ago) => THIS_MINUTE - ago * MINUTE))
+  expect(data!.incidents.map(({ start }) => start)).toEqual(down.toReversed())
+})
+
 test('trying a rule about uptime counts every address that was down on its own', async () => {
   const downBetween = async (path: string, from: number, to: number) => {
     const [check] = await db.postgres

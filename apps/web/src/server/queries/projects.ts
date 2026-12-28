@@ -17,10 +17,8 @@ export async function listProjects({ clickhouse, postgres }: Stores, userId: str
     where: { organization: { members: { userId } } },
     orderBy: { createdAt: 'asc' },
   })
-  const catalog = await listCatalog(
-    clickhouse,
-    rows.map(({ id }) => id),
-  )
+  if (rows.length === 0) return []
+  const catalog = await listCatalog(clickhouse, rows)
   return rows.map(({ id, organizationId, slug, name, sample }) => ({
     id,
     organizationId,

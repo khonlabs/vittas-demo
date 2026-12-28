@@ -1,6 +1,6 @@
 import { type ClickHouse, epochMs, longList, rawAs, selectErrorGroups } from '@vittas/clickhouse'
 import type { ErrorDetail, ErrorGroup, IssueStatus } from '@vittas/contracts'
-import { groupingOf, routeLabel, type TimeBuckets, windowOf } from '@vittas/core'
+import { groupingOf, routeLabel, type TimeBuckets } from '@vittas/core'
 import { type Database, listDeployments, schema } from '@vittas/postgres'
 import { isLayer } from '@vittas/semantics'
 import { and, eq, inArray, ne } from 'drizzle-orm'
@@ -21,16 +21,13 @@ const TRACES = 8
 type Stores = { clickhouse: ClickHouse; postgres: Database }
 type Selection = { service?: string; fingerprint?: string }
 
-/** Hourly, for the 24 hours up to now */
+/** Hourly, for the 24 hours up to now. Every number of an error is about these hours, so they add up. */
 const lastDay = (now = Date.now()): TimeBuckets => ({
   from: now - DAY,
   to: now,
   bucketMs: HOUR,
   buckets: 24,
 })
-
-const countPerSlot = (window: TimeBuckets) =>
-  rawAs<number[], 'counts'>(`countResample(0, ${window.buckets}, 1)(${slotOf('time', window)})`, 'counts')
 
 const sumOf = (counts: number[]) => counts.reduce((sum, value) => sum + value, 0)
 
@@ -39,6 +36,7 @@ async function groupsOf(
   { clickhouse: { query }, postgres }: Stores,
   projectId: string,
   { service, fingerprint }: Selection,
+  window: TimeBuckets,
 ): Promise<ErrorGroup[]> {
   let occurrences = query.table('exceptions').where('project_id', 'eq', projectId)
   if (service) occurrences = occurrences.where('service', 'eq', service)
@@ -48,7 +46,13 @@ async function groupsOf(
 
   const [counts, details, issues] = await Promise.all([
     occurrences
-      .select(['fingerprint', countPerSlot(lastDay())])
+      .select([
+        'fingerprint',
+        rawAs<number[], 'counts'>(
+          `countResample(0, ${window.buckets}, 1)(${slotOf('time', window)})`,
+          'counts',
+        ),
+      ])
       .groupBy('fingerprint')
       .execute(),
     groups.execute(),
@@ -94,32 +98,27 @@ async function groupsOf(
 }
 
 export const listErrors = (stores: Stores, projectId: string, service?: string) =>
-  groupsOf(stores, projectId, { service })
+  groupsOf(stores, projectId, { service }, lastDay())
 
 export async function errorDetailOf(
   stores: Stores,
   projectId: string,
   fingerprint: string,
 ): Promise<ErrorDetail | null> {
-  const window = windowOf('24h')
+  const window = lastDay()
   const { clickhouse } = stores
-  const day = { fingerprint, from: lastDay().from }
-  const rows = () =>
-    clickhouse.query
-      .table('exceptions')
-      .where('project_id', 'eq', projectId)
-      .where('fingerprint', 'eq', fingerprint)
-  const [[group], issue, [timeline], occurrences, recent] = await Promise.all([
-    groupsOf(stores, projectId, { fingerprint }),
+  const day = { fingerprint, from: window.from }
+  const [[group], issue, occurrences, recent] = await Promise.all([
+    groupsOf(stores, projectId, { fingerprint }, window),
     stores.postgres.query.issue.findFirst({
       columns: { id: true },
       where: { projectId, kind: 'error', fingerprint },
     }),
-    rows()
-      .select([countPerSlot(window)])
-      .execute(),
     occurrencesOf(clickhouse, projectId, day),
-    rows()
+    clickhouse.query
+      .table('exceptions')
+      .where('project_id', 'eq', projectId)
+      .where('fingerprint', 'eq', fingerprint)
       .select([
         epochMs('time', 'ts'),
         'trace_id',
@@ -167,7 +166,7 @@ export async function errorDetailOf(
       stack,
       route: route ? routeLabel({ method, path: route }) : null,
     }),
-    buckets: timeline!.counts.map((count, slot) => ({ ts: window.from + slot * window.bucketMs, count })),
+    buckets: group.trend.map((count, slot) => ({ ts: window.from + slot * window.bucketMs, count })),
     bucketMs: window.bucketMs,
     occurrences,
     process: { host: latest.host, runtime: latest.runtime, uptimeMs: latest.uptime_ms },

@@ -3,7 +3,7 @@ import { windowOf } from '@vittas/core'
 import type { Context } from '../context'
 import { openErrorCounts } from './errors'
 import { insightsOf } from './insights'
-import { bucketsOf, selectRequests, statsOf } from './requests'
+import { bucketsOf, NO_REQUESTS, selectRequests, statsOf } from './requests'
 
 export async function summariesOfProjects(
   { clickhouse, postgres }: Pick<Context, 'clickhouse' | 'postgres'>,
@@ -29,7 +29,7 @@ export async function summariesOfProjects(
       ])
       return {
         slug: project.slug,
-        stats,
+        stats: stats ?? NO_REQUESTS,
         trend: buckets.map((bucket) => bucket.p95),
         openErrors: openErrorsOf(project.id),
         insights,

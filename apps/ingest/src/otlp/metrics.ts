@@ -6,7 +6,7 @@ import {
   type ExportMetricsServiceRequest,
   ExportMetricsServiceRequestSchema,
 } from './gen/opentelemetry/proto/collector/metrics/v1/metrics_service_pb'
-import type { KeyValue } from './gen/opentelemetry/proto/common/v1/common_pb'
+import type { InstrumentationScope, KeyValue } from './gen/opentelemetry/proto/common/v1/common_pb'
 import {
   AggregationTemporality,
   DataPointFlags,
@@ -27,12 +27,13 @@ import {
   TRACE_ID,
 } from './normalize'
 
-/** The five kinds of OTLP data mean three things to us, see `MetricKindSchema` */
+/** The five kinds of OTLP data mean four things to us, see `MetricKindSchema` */
 type Reading = Pick<MetricPoint, 'kind' | 'cumulative' | 'value' | 'count' | 'sum' | 'buckets'>
 type OtlpPoint = Reading & {
   name: string
   description: string
   unit: string
+  scope: string
   startNano: bigint
   timeNano: bigint
   attributes: Attributes
@@ -45,7 +46,7 @@ const NO_BUCKETS: Buckets = new Map()
 const MAX_DESCRIPTION = 1_024
 
 const numberOf = ({ value }: NumberDataPoint | OtlpExemplar) => Number(value.value ?? 0)
-const single = (kind: 'gauge' | 'counter', value: number, cumulative = false): Reading => ({
+const single = (kind: 'gauge' | 'amount' | 'counter', value: number, cumulative = false): Reading => ({
   kind,
   cumulative,
   value,
@@ -118,15 +119,21 @@ const exemplarsOf = (exemplars: OtlpExemplar[], idOf: ReadId): Exemplar[] =>
     }
   })
 
-function pointsOf({ name, description, unit, data }: Metric, idOf: ReadId): OtlpPoint[] {
+function pointsOf(
+  { name, description, unit, data }: Metric,
+  scope: string,
+  idOf: ReadId,
+): IteratorObject<OtlpPoint> {
   const read = <Point extends DataPoint>(points: Point[], readingOf: (point: Point) => Reading) =>
     points
+      .values()
       // Says that a series ended, which is not a measurement
       .filter(({ flags }) => !(flags & DataPointFlags.NO_RECORDED_VALUE_MASK))
       .map((point) => ({
         name,
         description,
         unit,
+        scope,
         startNano: point.startTimeUnixNano,
         timeNano: point.timeUnixNano,
         attributes: protobufAttributes(point.attributes),
@@ -142,10 +149,10 @@ function pointsOf({ name, description, unit, data }: Metric, idOf: ReadId): Otlp
     case 'gauge':
       return read(data.value.dataPoints, (point) => single('gauge', numberOf(point)))
     case 'sum':
-      // For a sum that can go down, such as open connections, the current value is the answer and not how much it changed
+      // For a sum that can go down, such as open connections, the current amount is the answer and not how much it changed
       return data.value.isMonotonic
         ? read(data.value.dataPoints, (point) => single('counter', numberOf(point), cumulative))
-        : read(data.value.dataPoints, (point) => single('gauge', numberOf(point)))
+        : read(data.value.dataPoints, (point) => single('amount', numberOf(point)))
     case 'histogram':
       return read(data.value.dataPoints, (point) => distribution(point, cumulative, explicitBuckets(point)))
     case 'exponentialHistogram':
@@ -156,20 +163,30 @@ function pointsOf({ name, description, unit, data }: Metric, idOf: ReadId): Otlp
       // Percentiles that the app already calculated cannot be combined between processes, so only the average is left
       return read(data.value.dataPoints, (point) => distribution(point, true, NO_BUCKETS))
     default:
-      return []
+      return [].values()
   }
 }
+
+/** Two versions of one library in the same process count apart too */
+const scopeOf = (scope?: InstrumentationScope) => [scope?.name, scope?.version].filter(Boolean).join('@')
 
 const pointsByResource = ({ resourceMetrics }: ExportMetricsServiceRequest, idOf: ReadId) =>
   resourceMetrics.values().map(({ resource, scopeMetrics }) => ({
     resource: protobufAttributes(resource?.attributes),
-    items: scopeMetrics
-      .values()
-      .flatMap(({ metrics }) => metrics.values().flatMap((metric) => pointsOf(metric, idOf))),
+    items: scopeMetrics.values().flatMap(({ scope, metrics }) => {
+      const library = scopeOf(scope)
+      return metrics.values().flatMap((metric) => pointsOf(metric, library, idOf))
+    }),
   }))
 
 /** OTLP writes ids as hex, but the standard protobuf JSON takes them for base64. Writing them as base64 again gives back the hex. */
 const hexInJson: ReadId = (bytes) => Buffer.from(bytes).toString('base64').toLowerCase()
+
+/**
+ * One takes a byte in a request and 27 in a row, so without a limit 16 kB of compressed zeros become 400 MB of rows.
+ * SDKs send at most 160 with a data point, which is still fine for each of the 8,192 from a Collector.
+ */
+const BUCKETS_PER_ITEM = 40
 
 export const decodeMetrics = decoder(
   ExportMetricsServiceRequestSchema,
@@ -179,6 +196,7 @@ export const decodeMetrics = decoder(
       fromJson(ExportMetricsServiceRequestSchema, json, { ignoreUnknownFields: true }),
       hexInJson,
     ),
+  ({ buckets }: OtlpPoint) => 1 + buckets.size / BUCKETS_PER_ITEM,
 )
 
 /** Series are told apart by their attributes, so the same attributes in another order must stay the same series */
@@ -201,6 +219,7 @@ export const normalizeMetrics = normalizer((sender, point: OtlpPoint, now): Metr
     kind: point.kind,
     cumulative: point.cumulative,
     instance: sender.instance,
+    scope: clean(point.scope, MAX_NAME),
     attributes: sorted(cleanAttributes(point.attributes)),
     startMs: nanoToMs(point.startNano),
     timeMs,
@@ -208,8 +227,10 @@ export const normalizeMetrics = normalizer((sender, point: OtlpPoint, now): Metr
     count: point.count,
     sum: point.sum,
     buckets: point.buckets,
-    // A gauge is the state of the whole process, so the request that changed it last didn't cause it
+    // Gauges and amounts are the state of the whole process, so the request that changed one last didn't cause it
     exemplars:
-      point.kind === 'gauge' ? [] : point.exemplars.filter(({ timeMs }) => isAcceptedTime(timeMs, now)),
+      point.kind === 'counter' || point.kind === 'histogram'
+        ? point.exemplars.filter(({ timeMs }) => isAcceptedTime(timeMs, now))
+        : [],
   }
 })

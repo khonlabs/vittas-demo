@@ -4,6 +4,7 @@ import { type TimeBuckets, windowOf } from '@vittas/core'
 import {
   averageLayers,
   countsEveryCall,
+  NO_REQUESTS,
   selectRequests,
   SENT_BYTES,
   STATS,
@@ -27,7 +28,7 @@ async function statsIn(
   const rows = await selectRequests(
     clickhouse,
     project,
-    { ...selection, by: 'route', healthChecks: true },
+    { ...selection, by: 'route', healthChecks: 'too' },
     window,
   )
   const found = await rows()
@@ -84,7 +85,7 @@ async function quietRoute(
   { query }: ClickHouse,
   projectId: string,
   route: string,
-): Promise<Omit<RouteStats, 'healthCheck'> | null> {
+): Promise<Omit<RouteDetail['route'], 'healthCheck'> | null> {
   const [known] = await query
     .table('request_stats_1m')
     .select(['service', 'framework', 'method', 'route'])
@@ -96,7 +97,7 @@ async function quietRoute(
   if (!known) return null
   const { service, framework, method, route: path } = known
   return {
-    ...toStats(undefined),
+    ...NO_REQUESTS,
     id: route,
     method,
     path,

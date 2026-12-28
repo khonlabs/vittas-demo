@@ -105,7 +105,8 @@ A point of a metric is a total over many requests, so it has no trace ID of its 
 - For each series, the SDKs for JavaScript and PHP keep the 4 highest measurements since they last sent metrics, because people look for the request behind a high value. OpenTelemetry for JavaScript has no exemplars, so `packages/sdk/src/exemplars.ts` adds them. In Go, Python and Java they come from OpenTelemetry itself, which decides which ones it keeps. In Python it would keep one for each counter, so the SDK asks for 4
 - A step that measured something is always sent, however short it was, as for a log
 - A gauge has none. It is read on a timer, and the request that changed it last didn't cause it. The process is what connects it to a request: `service.instance.id` has to be the same on traces, logs and metrics. Without it, a trace doesn't show how its process did
-- The value of a process next to a trace is the highest one while the request ran. Most requests are over before the next reading, and then it is that next one. "Usually" is the median of the service in the 24 hours before, and twice as much stands out in yellow
+- The value of a process next to a trace is the highest one while the request ran. Most requests are over before the next reading, and then it is that next one. "Usually" is the median of the service in the 24 hours before. Twice as much stands out in yellow, but only when it is also at least 10 ms, 50 MB, 5% or 1 more, because twice a tiny value explains nothing
+- Each metric has one line there, because plain OpenTelemetry sends dozens of values for the parts of the heap. The parts of an amount are added up, and of a gauge only the highest is shown, with its name
 - A whole trace ID in the search of the Logs page finds the logs of that request
 
 ## What the receiver does
@@ -113,8 +114,9 @@ A point of a metric is a total over many requests, so it has no trace ID of its 
 - `POST /v1/logs` and `POST /v1/metrics` work like `/v1/traces`: [what they accept](contracts.md#what-the-receiver-makes-of-otlp), the key and the [memory ceiling](sampling.md#resilience) are the same, and a batch that is sent twice counts once
 - Both are written right away and never sampled
 - A log without a severity number gets its level from the name of the severity, such as `WARNING`, `CRITICAL` or `NOTICE`, and is `info` without either
-- A sum that can go down, such as open connections, is stored as a gauge
-- An exemplar without a trace ID leads nowhere, so it is left out, and so are those of a gauge. IDs in JSON are hex, as OTLP says
+- A sum that can go down, such as open connections, is stored as an amount. OpenTelemetry says with it that the parts add up, which it never says about a gauge
+- A point keeps the name and version of the library that measured it, because two libraries can use the same name for a metric
+- An exemplar without a trace ID leads nowhere, so it is left out, and so are those of a gauge or an amount. IDs in JSON are hex, as OTLP says
 - Exponential histograms are merged to a scale of at most 3, because an app changes the width of its buckets while it runs. A summary only keeps its average
 
 ## How a metric becomes a number
@@ -122,14 +124,15 @@ A point of a metric is a total over many requests, so it has no trace ID of its 
 | Kind | One number over a period |
 | --- | --- |
 | Gauge | The average of the points |
+| Amount | The average over time of a process, with its parts added up, such as the open connections of all its pools |
 | Counter | How much it grew, over every process |
 | Histogram | A percentile from its buckets, `quantileOf` in `packages/core/src/metric.ts` |
 
 `talliesOf` in `apps/web/src/server/queries/metrics.ts` does this for the list, the page of one metric and the panel of a service.
 
-- A total is compared with the point before it in the same series. A series is one process with one set of attributes since it started, so nothing is added up twice
+- A total is compared with the point before it in the same series. A series is what one library counts in one process with one set of attributes since it started, so nothing is added up twice
 - A total that is lower than the one before means that the process started counting again, and all of it is new
-- The first total of a process that was already running says nothing about when it grew, so it is not counted. The query looks 5 minutes back to find the point before
+- The query looks 5 minutes further back than the range, to find the point before the first one. A series without one is new when its library sent anything in those minutes, because an app sends all its totals every time. Otherwise its first total says nothing about when it grew, so it is not counted
 - Bars are never shorter than a minute, because most apps report once or twice a minute
 
 ## On the pages
@@ -137,7 +140,7 @@ A point of a metric is a total over many requests, so it has no trace ID of its 
 - **Logs** searches the text, the level and the service, or finds a whole trace ID. The bars above the list count what the search finds, and choosing one shows that period
 - A line opens to its attributes and error, and leads to its request, at the step that wrote it, and to the error of that request. If sampling dropped the steps, the request is still there
 - **A trace** has its logs below the timeline, with the time since the request started, then what its code measured and how its processes did. Each step shows its own logs and measurements
-- **Metrics** lists every metric with its trend. The page of one shows it over time next to the deploys, split by service, process or attribute into at most 5 lines. Below are the 10 requests with the highest values of a histogram, or the latest ones of a counter
+- **Metrics** lists the metrics with their trend, up to 500 by name, and says how many more there are. The page of one shows it over time next to the deploys, split by service, process or attribute into at most 5 lines. Below are the 10 requests with the highest values of a histogram, or the latest ones of a counter
 - **The panel of a service** on the map shows everything that its process measured about itself
 - **[AI assistants](assistants.md)** read both with `search_logs`, `list_metrics` and `get_metric`, and get the logs and measurements of a request with its trace
 - **[Usage](usage.md)** says how much space they take
@@ -151,5 +154,6 @@ Pages name metrics by `name` and format them by `unit`, in `apps/web/src/lib/met
 - Exemplars are a sample. When a counter or histogram is used more than a few times between two reports, some requests don't show that they used it
 - An app that sends exemplars but drops its traces has nothing to lead to, so they are not shown
 - The event loop is checked every 20 ms, so a short delay between two checks goes unseen
-- The average of `db.client.connection.count` is only the busy connections when the app uses our SDK. Other instrumentations send the idle ones under the same name, so split it by state
+- `db.client.connection.count` is only the busy connections when the app uses our SDK. Other instrumentations send the idle ones under the same name, so split it by state
+- Some libraries send parts that add up as a gauge, such as `v8js.memory.heap.used` of `@opentelemetry/instrumentation-runtime-node`, which has one value for each part of the memory. Its number is their average, so split it by `v8js.heap.space.name`
 - `postgres` only tells the database and not the server, so two servers with the same database name share one line

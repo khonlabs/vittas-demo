@@ -63,6 +63,23 @@ test('shows where it happened, and whether the requests with it really failed', 
   })
 })
 
+test('the chart has every occurrence that the number next to it counts, also the oldest', async () => {
+  const at = (minutesAgo: number) =>
+    storeTrace(db.clickhouse, projectId, [
+      requestSpan({
+        service: 'nightly',
+        startMs: Date.now() - minutesAgo * MINUTE,
+        failed: true,
+        exceptions: [exceptionIn('cleanUp')],
+      }),
+    ])
+  await at(24 * 60 + 1)
+  await at(24 * 60 - 1)
+  const { group, buckets } = (await detailOf(await at(1)))!
+  expect(group.count).toBe(2)
+  expect(buckets.reduce((sum, { count }) => sum + count, 0)).toBe(2)
+})
+
 test('tells how often nothing caught it, and which process the latest one ran in', async () => {
   const thrown = (minutesAgo: number, uptimeMs: number, uncaught = true) =>
     storeTrace(db.clickhouse, projectId, [

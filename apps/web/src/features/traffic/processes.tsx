@@ -17,7 +17,7 @@ export function Processes({ scope }: { scope: Scope }) {
   const advanced = useAdvanced()
   const { data } = useQuery({ ...queries.metrics(scope), throwOnError: false })
   const services = Map.groupBy(
-    data?.filter(({ name }) => SHOWN.includes(name)) ?? [],
+    data?.metrics.filter(({ name }) => SHOWN.includes(name)) ?? [],
     ({ service }) => service,
   )
   if (services.size === 0) return null

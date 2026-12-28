@@ -62,6 +62,18 @@ test('an attribute that every app sends is written in plain words, and the other
   expect(dimensionLabel('attributes.payment.method')).toBe('payment.method')
 })
 
+test('twice a tiny value does not stand out', () => {
+  const stands = (name: string, unit: string, value: number, usual: number) =>
+    comparedWithUsual({ name, unit, description: '', attributes: {}, value, usual }).high
+  expect(stands('process.cpu.utilization', '1', 0.004, 0.001)).toBe(false)
+  expect(stands('process.cpu.utilization', '1', 0.4, 0.1)).toBe(true)
+  expect(stands('nodejs.eventloop.delay.p99', 's', 0.004, 0.001)).toBe(false)
+  expect(stands('nodejs.eventloop.delay.p99', 's', 0.3, 0.001)).toBe(true)
+  expect(stands('process.memory.usage', 'By', 40_000_000, 15_000_000)).toBe(false)
+  expect(stands('process.memory.usage', 'By', 900_000_000, 300_000_000)).toBe(true)
+  expect(stands('queue.length', '', 0.5, 0.1)).toBe(false)
+})
+
 test('a process only stands out when it had clearly more to do than usual', () => {
   const waiting = (value: number, usual: number | null) =>
     comparedWithUsual({

@@ -65,33 +65,53 @@ type ReadingRow = Omit<TraceMetrics['processes'][number]['readings'][number], 'v
   readings: Reading[]
 }
 
-/** What the process measured about itself while it worked on the trace, such as its memory */
+/** Some apps send dozens of parts, such as one for each part of the heap, and only the highest one can be the trouble */
+function highestOf(parts: TraceMetrics['processes'][number]['readings']) {
+  const highest = parts.reduce((a, b) => (b.value > a.value ? b : a))
+  return parts.length > 1 ? highest : { ...highest, attributes: {} }
+}
+
+/** What the process measured about itself while it worked on the trace, such as its memory. One reading for each metric. */
 async function processOf({ query }: ClickHouse, projectId: string, run: Run) {
   const { service, environment, instance, started, ended } = run
   const rows = await query.query<ReadingRow>(compiled`
-    WITH time >= fromUnixTimestamp64Milli(${param('Int64', started)}) AS since
+    WITH
+      reported AS (
+        SELECT metric, description, unit, kind, attributes, instance, time, value
+        FROM metric_points
+        WHERE project_id = ${param('UUID', projectId)}
+          AND service = ${service}
+          AND environment = ${environment}
+          AND time >= fromUnixTimestamp64Milli(${param('Int64', started - DAY)})
+          AND time < fromUnixTimestamp64Milli(${param('Int64', ended + NEARBY_MS)})
+      ),
+      points AS (
+        SELECT metric, description, unit, attributes, instance, time, value
+        FROM reported
+        WHERE kind = 'gauge'
+        UNION ALL
+        SELECT metric, any(description), any(unit), CAST(map(), 'Map(String, String)'), instance, time, sum(value)
+        FROM reported
+        WHERE kind = 'amount'
+        GROUP BY metric, instance, time
+      )
     SELECT
       metric AS name, any(p.description) AS description, any(p.unit) AS unit, attributes,
       groupArrayIf(
         (toUnixTimestamp64Milli(time), value),
         instance = ${instance} AND time >= fromUnixTimestamp64Milli(${param('Int64', started - NEARBY_MS)})
       ) AS readings,
-      quantileIf(0.5)(value, NOT since) AS usual
-    FROM metric_points AS p
-    WHERE project_id = ${param('UUID', projectId)}
-      AND kind = 'gauge'
-      AND service = ${service}
-      AND environment = ${environment}
-      AND time >= fromUnixTimestamp64Milli(${param('Int64', started - DAY)})
-      AND time < fromUnixTimestamp64Milli(${param('Int64', ended + NEARBY_MS)})
+      quantileIf(0.5)(value, time < fromUnixTimestamp64Milli(${param('Int64', started)})) AS usual
+    FROM points AS p
     GROUP BY metric, attributes
     HAVING notEmpty(readings)
     ORDER BY name, toString(attributes)
   `)
+  const parts = rows.map(({ readings, ...row }) => ({ ...row, value: during(readings, run) }))
   return {
     service,
     instance,
-    readings: rows.map(({ readings, ...row }) => ({ ...row, value: during(readings, run) })),
+    readings: [...Map.groupBy(parts, ({ name }) => name).values()].map(highestOf),
   }
 }
 

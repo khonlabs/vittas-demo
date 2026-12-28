@@ -28,17 +28,19 @@ export type MetricPoint = Source & {
   cumulative: boolean
   /** The process or container, because each one counts on its own */
   instance: string
+  /** The library that measured it, because two of them can use the same name and each counts on its own */
+  scope: string
   attributes: Record<string, string>
   /** When counting began. 0 when the app does not say. */
   startMs: number
   timeMs: number
-  /** The measured value of a gauge, or the total of a counter */
+  /** The measured value of a gauge or an amount, or the total of a counter */
   value: number
   /** Only histograms have these three */
   count: number
   sum: number
   buckets: Buckets
-  /** Empty for a gauge that is read on a timer, which belongs to no request */
+  /** Empty for a gauge and an amount, which are the state of the whole process */
   exemplars: Exemplar[]
 }
 

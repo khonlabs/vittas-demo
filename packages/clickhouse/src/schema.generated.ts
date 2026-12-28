@@ -54,12 +54,13 @@ export interface IntrospectedSchema {
     'metric': "LowCardinality(String)";
     'description': "LowCardinality(String)";
     'unit': "LowCardinality(String)";
-    'kind': "Enum8('gauge' = 1, 'counter' = 2, 'histogram' = 3)";
+    'kind': "Enum8('gauge' = 1, 'counter' = 2, 'histogram' = 3, 'amount' = 4)";
     'cumulative': "Bool";
     'service': "LowCardinality(String)";
     'service_version': "LowCardinality(String)";
     'environment': "LowCardinality(String)";
     'instance': "LowCardinality(String)";
+    'scope': "LowCardinality(String)";
     'attributes': "Map(LowCardinality(String), String)";
     'series': "UInt64";
     'start_time': "DateTime64(3, 'UTC')";
@@ -120,7 +121,6 @@ export interface IntrospectedSchema {
     'environment': "LowCardinality(String)";
     'service_version': "LowCardinality(String)";
     'framework': "SimpleAggregateFunction(anyLast, LowCardinality(String))";
-    'is_worker': "SimpleAggregateFunction(min, Bool)";
     'first_seen': "SimpleAggregateFunction(min, DateTime64(3, 'UTC'))";
     'last_seen': "SimpleAggregateFunction(max, DateTime64(3, 'UTC'))";
   };
@@ -218,6 +218,7 @@ export interface Metric_pointsRecord {
   'service_version': string;
   'environment': string;
   'instance': string;
+  'scope': string;
   'attributes': Record<string, string>;
   'series': string;
   'start_time': string;
@@ -281,7 +282,6 @@ export interface Service_versionsRecord {
   'environment': string;
   'service_version': string;
   'framework': string;
-  'is_worker': boolean;
   'first_seen': string;
   'last_seen': string;
 }

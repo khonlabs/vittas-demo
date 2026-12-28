@@ -146,8 +146,8 @@ function ProjectCard({ project, summary, range }: ProjectCardProps) {
       <Services services={project.services} />
       <div className="flex flex-1 flex-col gap-4 p-4">
         <dl className="grid grid-cols-3 gap-4 tabular-nums">
-          <Figure label={nameOf('p95')} value={ms(stats.p95)} />
-          <Figure label="Failed" value={percent(stats.errorRate)} />
+          <Figure label={nameOf('p95')} value={stats.p95 === null ? 'No data' : ms(stats.p95)} />
+          <Figure label="Failed" value={stats.errorRate === null ? 'No data' : percent(stats.errorRate)} />
           <Figure label="Requests" value={int(stats.count)} />
         </dl>
         <Status insights={insights} openErrors={openErrors} />

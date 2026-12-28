@@ -51,6 +51,42 @@ test('a counter shows how much it grew, also across a restart and with several p
   expect(await valuesOf('orders.created', { by: 'instance' })).toEqual({ 'shop-1': 12, 'shop-2': 2 })
 })
 
+test('a counter in a process that was running already counts what it counted for the first time', async () => {
+  // As the SDKs for Go and Java do, every series has the time at which its instrument was made
+  const refunds = { ...total('orders.refunded'), instance: 'shop-3', startMs: NOW - 24 * 60 * MINUTE }
+  await store(
+    ...[62, 61, 30].map((ago) => ({
+      ...refunds,
+      timeMs: NOW - ago * MINUTE,
+      value: 7,
+      attributes: { plan: 'free' },
+    })),
+    { ...refunds, timeMs: NOW - 30 * MINUTE, value: 3, attributes: { plan: 'pro' } },
+    // Nothing says whether this library was silent before the range, or only its points were lost
+    { ...refunds, timeMs: NOW - 30 * MINUTE, value: 900, scope: 'billing' },
+  )
+  expect(await valuesOf('orders.refunded')).toEqual({ '': 3 })
+})
+
+test('two libraries that count under one name are added up, each from its own point before', async () => {
+  const requests = total('http.client.requests')
+  await store(
+    ...[1000, 1006, 1009].map((value, i) => ({
+      ...requests,
+      scope: 'instrumentation-http',
+      timeMs: NOW - (30 - i) * MINUTE,
+      value,
+    })),
+    ...[5, 7, 14].map((value, i) => ({
+      ...requests,
+      scope: 'instrumentation-undici',
+      timeMs: NOW - (30 - i) * MINUTE + 1,
+      value,
+    })),
+  )
+  expect(await valuesOf('http.client.requests')).toEqual({ '': 18 })
+})
+
 test('a counter that starts over without saying so does not go below zero', async () => {
   const jobs = total('jobs.done')
   await store(
@@ -90,6 +126,27 @@ test('a gauge shows its average, one line per service because their average desc
   expect(await valuesOf('process.memory.usage', { by: 'none' })).toEqual({ '': 400 })
 })
 
+test('the parts of an amount are added up in each process, and its lines show the parts', async () => {
+  const connections = { metric: 'db.connections', kind: 'amount', unit: '{connection}' } as const
+  const open = (pool: string, instance: string, ...values: number[]) =>
+    values.map((value, i) => ({
+      ...connections,
+      instance,
+      timeMs: NOW - (10 - i) * MINUTE,
+      value,
+      attributes: { pool },
+    }))
+  await store(
+    ...open('orders', 'shop-1', 10, 12),
+    ...open('billing', 'shop-1', 0, 2),
+    // Another process, which is measured at the same moment
+    ...open('orders', 'shop-2', 4, 4),
+  )
+  expect(await valuesOf('db.connections', { by: 'instance' })).toEqual({ 'shop-1': 12, 'shop-2': 4 })
+  expect(await valuesOf('db.connections')).toEqual({ '': 8 })
+  expect(await valuesOf('db.connections', { by: 'attributes.pool' })).toEqual({ orders: 7.5, billing: 1 })
+})
+
 test('a histogram shows percentiles of what was measured in the range only', async () => {
   const histogram = {
     metric: 'email.duration',
@@ -126,17 +183,35 @@ test('a histogram shows percentiles of what was measured in the range only', asy
 })
 
 test('the list has one number and a trend for each metric, in alphabetical order', async () => {
-  const metrics = await listMetrics(db.clickhouse, project, { range: '1h' })
+  const { metrics, hidden } = await listMetrics(db.clickhouse, project, { range: '1h' })
+  expect(hidden).toBe(0)
   expect(metrics.map(({ name, service, kind, value }) => [name, service, kind, value])).toEqual([
+    ['db.connections', 'shop', 'amount', 8],
     ['email.duration', 'shop', 'histogram', 91],
     ['emails.sent', 'shop', 'counter', 10],
+    ['http.client.requests', 'shop', 'counter', 18],
     ['jobs.done', 'shop', 'counter', 14],
     ['orders.created', 'shop', 'counter', 14],
+    ['orders.refunded', 'shop', 'counter', 3],
     ['process.memory.usage', 'shop', 'gauge', 150],
     ['process.memory.usage', 'worker', 'gauge', 900],
   ])
-  expect(metrics[1]!.trend.reduce<number>((sum, value) => sum + (value ?? 0), 0)).toBe(10)
-  expect(await listMetrics(db.clickhouse, crypto.randomUUID(), { range: '1h' })).toEqual([])
+  expect(metrics[2]!.trend.reduce<number>((sum, value) => sum + (value ?? 0), 0)).toBe(10)
+  const nothing = { metrics: [], hidden: 0 }
+  expect(await listMetrics(db.clickhouse, crypto.randomUUID(), { range: '1h' })).toEqual(nothing)
+})
+
+test('a list that is too long has the first metrics by name, and says how many are missing', async () => {
+  const { id } = (await createTestProject(db.postgres)).project
+  const names = Array.from({ length: 510 }, (_, i) => `queue.${String(i).padStart(3, '0')}`)
+  await storeMetrics(
+    db.clickhouse,
+    id,
+    names.map((metric, i) => metricPoint({ metric, value: i })),
+  )
+  const { metrics, hidden } = await listMetrics(db.clickhouse, id, { range: '1h' })
+  expect(metrics.map(({ name }) => name)).toEqual(names.slice(0, 500))
+  expect(hidden).toBe(10)
 })
 
 test('only the largest lines are shown, and it says how many were left out', async () => {

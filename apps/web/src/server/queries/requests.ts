@@ -5,6 +5,7 @@ import {
   epochMs,
   instant,
   isCounted,
+  isHealthCheck,
   quantile,
   rawAs,
 } from '@vittas/clickhouse'
@@ -14,6 +15,7 @@ import {
   type Dimension,
   DimensionSchema,
   type LayerTimes,
+  type PeriodStats,
   type Points,
   type RequestFilter,
   type RequestsPage,
@@ -24,19 +26,22 @@ import {
   type Traffic,
 } from '@vittas/contracts'
 import type { TimeBuckets, Window } from '@vittas/core'
+import { workersIn } from './catalog'
 import { previousWindow, slotOf } from './window'
 
 const PAGE_SIZE = 25
 /** With more than this the browser gets slower and nobody can see the difference. */
 const MAX_POINTS = 20_000
 export const TRACE_ID = /^[0-9a-f]{32}$/i
+/** Words such as `ad` and `feed` could start a trace ID too, so a few characters are not enough */
+const TRACE_ID_START = /^[0-9a-f]{8,32}$/i
 
 type Selection = RequestFilter & {
   service?: string
   /** What the requests are split by, when they are */
   by?: Dimension
-  /** Also counts health checks. For a list that keeps them apart. */
-  healthChecks?: boolean
+  /** Left out by default. `too` counts them as well, for a list that keeps them apart, and `only` counts nothing else. */
+  healthChecks?: 'too' | 'only'
 }
 
 /** Where each dimension is stored */
@@ -53,17 +58,6 @@ export const COLUMNS = {
 /** These tell the parts of a system apart, so every call to a part counts and not only the one that came from outside. */
 const PARTS: Dimension[] = ['service', 'route', 'version', 'framework']
 
-/** Services that only run background jobs. */
-async function workersOf({ query }: ClickHouse, projectId: string) {
-  const services = await query
-    .table('service_versions')
-    .select(['service', rawAs<boolean, 'only_jobs'>('min(is_worker)', 'only_jobs')])
-    .where('project_id', 'eq', projectId)
-    .groupBy('service')
-    .execute()
-  return services.filter(({ only_jobs }) => only_jobs).map(({ service }) => service)
-}
-
 /** With a part of the system selected, every call to it counts. Otherwise only the calls that enter the system do. */
 export const countsEveryCall = ({ by, ...only }: Selection) =>
   PARTS.some((part) => part === by || only[part] !== undefined)
@@ -72,20 +66,22 @@ export const countsEveryCall = ({ by, ...only }: Selection) =>
  * The requests that match the filters. The chart, the totals and the list all start here, so they always agree.
  *
  * Normally a request counts where it enters the system. With a part of the system selected, such as a service or route, every call to it counts, including calls from other services.
- * Background jobs are slow by nature and would hide slow HTTP requests, so they only show when selected, or when each service or route is shown on its own.
- * Health checks are fast, frequent and called by no user, so they only show with their route selected or when searching for a trace ID.
+ * Background jobs are slow by nature and would hide slow HTTP requests. They only show when selected, when each route is shown on its own, or in a service that does nothing else.
+ * Health checks are fast, frequent and called by no user, so they only show with their route selected.
+ * The ID of a trace finds it, whatever it is.
  */
 export async function selectRequests(
   clickhouse: ClickHouse,
-  { id, healthCheckPaths }: CountedProject,
-  { status, q, by, healthChecks: wanted, ...only }: Selection,
+  project: CountedProject,
+  { status, q, by, healthChecks, ...only }: Selection,
   { from, to }: Window,
 ) {
+  const { id, healthCheckPaths } = project
   const { route } = only
-  const healthChecks = wanted || !!route || TRACE_ID.test(q ?? '')
+  const oneTrace = TRACE_ID.test(q ?? '')
   const everyCall = countsEveryCall({ by, ...only })
-  const jobs = !!route || by === 'route' || only.method === 'JOB'
-  const workers = everyCall && !jobs ? await workersOf(clickhouse, id) : []
+  const jobs = !!route || oneTrace || by === 'route' || only.method === 'JOB'
+  const workers = !jobs && (only.service || by === 'service') ? await workersIn(clickhouse, [project]) : []
   return () => {
     let rows = clickhouse.query
       .table('requests')
@@ -97,10 +93,11 @@ export async function selectRequests(
       rows = rows.where((is) =>
         is.or([
           is.fn('notEquals', 'method', is.value('JOB')),
-          ...workers.map((worker) => is.fn('equals', 'service', is.value(worker))),
+          ...workers.map(({ service }) => is.fn('equals', 'service', is.value(service))),
         ]),
       )
-    if (!healthChecks) rows = rows.where(isCounted(healthCheckPaths))
+    if (healthChecks === 'only') rows = rows.where(isHealthCheck(healthCheckPaths))
+    else if (!healthChecks && !route && !oneTrace) rows = rows.where(isCounted(healthCheckPaths))
     for (const dimension of DimensionSchema.options) {
       const value = only[dimension]
       if (value !== undefined) rows = rows.where(COLUMNS[dimension], 'eq', value)
@@ -111,7 +108,7 @@ export async function selectRequests(
     if (q)
       rows = rows.where((is) =>
         is.or([
-          is.fn('startsWith', 'trace_id', is.value(q.toLowerCase())),
+          ...(TRACE_ID_START.test(q) ? [is.fn('startsWith', 'trace_id', is.value(q.toLowerCase()))] : []),
           is.fn(
             'greater',
             is.fn(
@@ -128,26 +125,36 @@ export async function selectRequests(
 }
 export type Rows = Awaited<ReturnType<typeof selectRequests>>
 
+/** ClickHouse works out the same expression only once, so all three come from one digest */
+const PERCENTILES = 'quantilesTDigest(0.5, 0.95, 0.99)(duration_ms)'
+
 export const STATS = [
   count('total'),
   count('failures', 'failed'),
-  quantile(0.5, 'duration_ms', 'p50'),
-  quantile(0.95, 'duration_ms', 'p95'),
-  quantile(0.99, 'duration_ms', 'p99'),
+  rawAs<number, 'p50'>(`${PERCENTILES}[1]`, 'p50'),
+  rawAs<number, 'p95'>(`${PERCENTILES}[2]`, 'p95'),
+  rawAs<number, 'p99'>(`${PERCENTILES}[3]`, 'p99'),
 ] as const
 
 type StatsRow = { total: number; failures: number; p50: number; p95: number; p99: number }
 
-export const toStats = (row: StatsRow | undefined): Stats =>
-  row?.total
-    ? { count: row.total, p50: row.p50, p95: row.p95, p99: row.p99, errorRate: row.failures / row.total }
-    : { count: 0, p50: 0, p95: 0, p99: 0, errorRate: 0 }
+/** For a group of requests, which has at least one */
+export const toStats = ({ total, failures, p50, p95, p99 }: StatsRow): Stats => ({
+  count: total,
+  p50,
+  p95,
+  p99,
+  errorRate: failures / total,
+})
 
-export async function statsOf(rows: Rows) {
+export const NO_REQUESTS: PeriodStats = { count: 0, p50: null, p95: null, p99: null, errorRate: null }
+
+/** Null without requests */
+export async function statsOf(rows: Rows): Promise<Stats | null> {
   const [row] = await rows()
     .select([...STATS])
     .execute()
-  return toStats(row)
+  return row?.total ? toStats(row) : null
 }
 
 /** The numbers of the selected requests, and of the same selection in the period before. */
@@ -158,14 +165,14 @@ export async function comparedStatsOf(
   window: Window,
 ): Promise<ComparedStats> {
   const earlier = previousWindow(window)
-  const [stats, before, first] = await Promise.all([
+  const [now, before, first] = await Promise.all([
     selectRequests(clickhouse, project, selection, window).then(statsOf),
     selectRequests(clickhouse, project, selection, earlier).then(statsOf),
     firstRequestAt(clickhouse, project.id),
   ])
   // A period from before the app was connected, or whose first part has expired, would make every number look like a rise
   const complete = first !== null && first <= earlier.from
-  return { stats, previous: complete && before.count > 0 ? before : null }
+  return { stats: now ?? NO_REQUESTS, previous: complete ? before : null }
 }
 
 /** Periods without requests need a bucket too. Otherwise the chart draws a line across the silence. */
@@ -280,43 +287,28 @@ export const averageLayers = (sums: Record<string, number>, requests: number): L
   Object.fromEntries(Object.entries(sums).map(([layer, sum]) => [layer, sum / requests]))
 
 /**
- * With too many requests to draw, keep a random sample of all of them, and one of the failed and slowest, because people come to find those.
+ * With too many requests to draw, keep a random sample. The failed and slowest get one of their own, because people come to find those.
  * A few days of normal traffic already have more failed ones than fit, so nothing may be cut off by time.
  */
 export async function pointsOf(rows: Rows): Promise<Points> {
   const [size] = await rows()
     .select([count('total'), count('failures', 'failed'), quantile(0.99, 'duration_ms', 'p99')])
     .execute()
-  const total = size?.total ?? 0
-  let selected = rows()
-  if (total > MAX_POINTS) {
-    const { failures, p99 } = size!
-    selected = selected.where((is) => {
-      const oneIn = (n: number) =>
-        is.fn(
-          'equals',
-          is.fn('modulo', is.fn('cityHash64', 'trace_id'), is.value(Math.max(1, Math.ceil(n)))),
-          0,
-        )
-      return is.or([
-        oneIn(total / MAX_POINTS),
-        is.and([
-          is.or([
-            is.fn('equals', 'failed', is.value(true)),
-            is.fn('greaterOrEquals', 'duration_ms', is.value(p99)),
-          ]),
-          oneIn((failures + total / 100) / MAX_POINTS),
-        ]),
-      ])
-    })
-  }
-  const found = await selected
+  const { total, failures, p99 } = size!
+  const oneIn = (requests: number) => Math.max(1, Math.ceil(requests / MAX_POINTS))
+  const standsFor =
+    total > MAX_POINTS
+      ? `if(failed OR duration_ms >= ${p99}, ${oneIn(failures + total / 100)}, ${oneIn(total)})`
+      : '1'
+  const found = await rows()
+    .where((is) => is.raw(`cityHash64(trace_id) % ${standsFor} = 0`))
     .select([
       'trace_id',
       epochMs('start_time', 'ts'),
       'duration_ms',
       'route_id',
       'failed',
+      rawAs<number, 'stands_for'>(standsFor, 'stands_for'),
       rawAs<number, 'draw'>('cityHash64(trace_id) % 1000003', 'draw'),
     ])
     // Many requests can be exactly as slow as p99. Then the limit cuts a random part, not the latest.
@@ -333,6 +325,7 @@ export async function pointsOf(rows: Rows): Promise<Points> {
     duration: found.map((row) => Math.round(row.duration_ms * 10) / 10),
     route: found.map((row) => indexOf.get(row.route_id)!),
     failed: found.map((row) => row.failed),
+    standsFor: found.map((row) => row.stands_for),
   }
 }
 
@@ -409,12 +402,14 @@ export async function summariesOf(
   rows: Rows,
   { sort, order, limit, offset = 0 }: Slice,
 ): Promise<TraceSummary[]> {
-  const found = await rows()
-    .select([...SUMMARY])
-    .orderBy(sort === 'duration' ? 'duration_ms' : 'start_time', order === 'asc' ? 'ASC' : 'DESC')
-    .limit(limit)
-    .offset(offset)
-    .execute()
+  const direction = order === 'asc' ? 'ASC' : 'DESC'
+  const all = rows().select([...SUMMARY])
+  // Many requests take equally long, and each one belongs on one page only
+  const sorted =
+    sort === 'duration'
+      ? all.orderBy('duration_ms', direction).orderBy('trace_id').orderBy('span_id')
+      : all.orderBy('start_time', direction)
+  const found = await sorted.limit(limit).offset(offset).execute()
   return found.map(toSummary)
 }
 

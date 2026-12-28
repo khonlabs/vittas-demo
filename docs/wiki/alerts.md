@@ -67,7 +67,7 @@ No rule is on by default, because only people know where a message should go. In
 
 The rule form says how often the rule would have alerted in the last 24 hours. The number can be trusted because it uses the worker's own code: `measureAlert` in `packages/alerts` and `incidentsOf` in `packages/core`. A change there changes both sides.
 
-Evaluating one rule every minute over 24 hours takes about 0.2 seconds at 5,000 requests per minute with a 15 minute window, and about 0.8 seconds with a 60 minute one. The list therefore draws a point every 5 minutes, and the side menu uses `/alerts/firing`, which only counts.
+Evaluating one rule every minute over 24 hours takes about 0.2 seconds at 5,000 requests per minute with a 15 minute window, and about 0.8 seconds with a 60 minute one. The list therefore draws a point every 5 minutes, except for uptime, whose results are few. The side menu uses `/alerts/firing`, which only counts.
 
 ## Delivery
 

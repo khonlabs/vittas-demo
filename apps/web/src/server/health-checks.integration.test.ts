@@ -75,6 +75,21 @@ test('a new project leaves health checks out of every number, and says how many 
   expect((await shop().requests.get({ query: {} })).data?.total).toBe(10)
 })
 
+test('the note about health checks counts the same ones as the list that it leads to', async () => {
+  // Every 5 seconds, as Docker does
+  await storeTraces(
+    db.clickhouse,
+    project.id,
+    Array.from({ length: 120 }, (_, i) => [
+      requestSpan({ startMs: NOW - i * 5_000, attributes: { 'http.route': '/health' } }),
+    ]),
+  )
+  const query = { range: `${NOW - 90_000}-${NOW - 30_000}` as const }
+  const [overview, routes] = await Promise.all([shop().overview.get({ query }), shop().routes.get({ query })])
+  expect(overview.data!.healthChecks.count).toBe(12)
+  expect(routes.data).toMatchObject([{ count: 12, healthCheck: true }])
+})
+
 test('health checks can still be opened, from the list of routes, by their route and by trace ID', async () => {
   const [trace] = await traffic({ path: '/health', count: 5 })
   await traffic({ path: '/orders', count: 1 })
