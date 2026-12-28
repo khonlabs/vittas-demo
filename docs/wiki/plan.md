@@ -20,7 +20,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | --- | --- |
 | Design documents, schemas, API contracts, CI, wiki | Done |
 | One-command install, first account, projects, API keys, waiting for the first trace | Done |
-| [Sign-up](onboarding.md#people-who-sign-up) for anyone, with a confirmed address, an app to look at before the first organization, and password links by email | Done. The next release has to mention `ALLOW_SIGN_UP`, because it is open after an update. A limit on what one organization can store is not planned yet |
+| [Sign-up](onboarding.md#people-who-sign-up) for anyone, with a confirmed address, an app to look at before the first organization, and password links by email | Done. It is open after an update, unless `ALLOW_SIGN_UP` says otherwise. A limit on what one organization can store is not planned yet |
 | Install from one downloaded file, image for Intel and ARM, release workflow | Done, 0.1.0 is published. See the [README](../../README.md) and [Operate](operations.md) |
 | Receive OTLP, assemble traces, self time, fingerprints, write to ClickHouse | Done |
 | Receive [logs and metrics](logs-and-metrics.md), send them from the SDK, logs and metrics pages, logs in their trace | Done |
@@ -29,7 +29,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | Overview (request count, response time, failures), requests, timeline of a trace | Done |
 | Service map with a panel for each service | Done, see [Screens and writing](ui.md#pages) |
 | Requests, issues and deploys open [in a panel](ui.md#the-panel) next to their list, which stands still meanwhile | Done |
-| [Environments](ui.md#environments) told apart on every page, in detection and in alert rules | Done. The next release has to mention it, see [ADR 0048](decisions/0048-environments-never-mix.md#consequences) |
+| [Environments](ui.md#environments) told apart on every page, in detection and in alert rules | Done, see [ADR 0048](decisions/0048-environments-never-mix.md) |
 | Our own icons, and Lottie scenes for waiting and empty pages | Done, see [Screens and writing](ui.md#icons) |
 | Time range from 5 minutes to 30 days or any period, live or paused | Done, see [Screens and writing](ui.md#time-range) |
 | [Health checks](decisions/0021-hide-health-checks-when-reading.md) left out of the numbers, with the paths in the project settings | Done |
@@ -50,7 +50,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | G. [Organizations](decisions/0016-organizations-own-projects.md) with [owners, admins and members](decisions/0027-members-only-look.md), settings pages, sample data, forgotten passwords | Done, see [First run](onboarding.md) |
 | [Export everything and import it again](export-and-import.md), also into a newer version | Done. An export of only one organization is not planned |
 | Monthly usage of an organization and of each project, by service and route, with a limit that sends messages | Done, see [Usage](usage.md). Charging for it is not planned yet |
-| [How long data is kept](retention.md) and how much disk it may use, on a page instead of in `.env` | Done. The next release has to mention it, see [ADR 0039](decisions/0039-the-worker-deletes-old-days.md#consequences) |
+| [How long data is kept](retention.md) and how much disk it may use, on a page instead of in `.env` | Done, see [ADR 0039](decisions/0039-the-worker-deletes-old-days.md) |
 | [AI assistants](assistants.md) such as Claude and ChatGPT read Vittas over MCP, after signing in with OAuth | Done. Connecting the real ChatGPT, Grok and Gemini needs a public installation |
 | H. SDK overhead, receiver capacity and detection on real apps measured, with tables and charts for chapter 4 | Done, see [Evaluation](evaluation.md) |
 | H. The study that compares finding a cause with Vittas and with logs | Ready to run, needs participants |
