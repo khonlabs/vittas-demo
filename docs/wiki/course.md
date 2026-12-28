@@ -16,14 +16,18 @@ The original is the [project brief](../sources/2026-12-22-project-brief.md). Thi
 
 The thesis is written in Thai. The system and its documents are in English, so screenshots and terms in the thesis need a Thai caption or explanation.
 
-## What the thesis has to change
+## What chapters 1 and 2 say about the system
 
-The stack differs from what was first written. If chapter 1 or 2 mentions any of these, update it.
+Both chapters and the abstract match version 0.14.0. When one of these changes, the thesis has to change with it.
 
-- It runs on Bun and not Node.js (the SDK runs on both). It uses Bun workspaces and not pnpm with Turborepo
-- It receives OTLP and does tail-based sampling itself. The OpenTelemetry Collector is optional. See [ADR 0003](decisions/0003-otlp-without-collector.md)
-- Objective 2 changed from Express, Fastify and NestJS to ElysiaJS v1 and NestJS. See the [instruction](../sources/2026-12-25-adapter-scope.md)
-- Charts are our own and not ECharts, and tests use `bun test` and not Vitest
+| In the thesis | Says |
+| --- | --- |
+| Abstract, 1.1, 1.2.2, 1.3.2, 1.5.1, 1.5.2 and 2.2.4 | Adapters for 14 frameworks in 5 languages, see [Framework adapters](adapters.md). 1.3.2 names every one |
+| 1.3.6 | What an alert can watch: response time, failure rate, new errors and uptime |
+| 1.3.7 | What is [detected](detection.md) without a rule, and that AI explains it from the evidence |
+| 1.3.9 | Several organizations on one installation. Billing and clusters are out of scope |
+| 1.5 | The tools that the system is built with |
+| Table 2.1 | How we compare with Sentry, SigNoz, NestJS Observe and Grafana. Its rows about detection and AI were checked in their documentation in December 2026 |
 
 ## Schedule
 
