@@ -34,6 +34,8 @@ Signing up leads to the form for an organization. **Do this later** opens the ap
 
 Opening any page of a project at this point leads to `/projects`, which shows the steps that are left.
 
+An organization without projects also has a link to [import](export-and-import.md) the ones that someone exported before.
+
 ## People who are invited
 
 1. An owner or admin of the organization adds an email at **Organization settings > Members** and picks a role, and only then does the button to copy the link appear. They send the link in chat. Email doesn't have to be set up

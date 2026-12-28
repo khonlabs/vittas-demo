@@ -17,7 +17,7 @@ import {
   RequestsSearchSchema,
   type Scope,
 } from '~/lib/search'
-import { api, type Breakdown } from './api'
+import { api, type Breakdown, type Exported } from './api'
 import { HOUR } from './duration'
 
 /** Keeps showing the current data when a filter changes, but never data from another project or organization */
@@ -332,7 +332,8 @@ export const queries = {
     }),
 
   emailSettings: () => queryOptions({ queryKey: ['email-settings'], queryFn: api.emailSettings }),
-  exportContents: () => queryOptions({ queryKey: ['export-contents'], queryFn: api.exportContents }),
+  exportContents: (of: Exported) =>
+    queryOptions({ queryKey: ['export-contents', of], queryFn: () => api.exportContents(of) }),
   exportStatus: (id: string) =>
     queryOptions({
       queryKey: ['export-status', id],

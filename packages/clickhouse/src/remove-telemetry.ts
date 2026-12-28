@@ -23,3 +23,19 @@ export async function removeTelemetry({ client }: ClickHouse, projectIds: string
       query_params: { projectIds },
     })
 }
+
+/** Deletes the telemetry of every project that is not in `kept` */
+export async function removeOtherTelemetry({ client }: ClickHouse, kept: string[]) {
+  const isOther = 'project_id NOT IN {kept: Array(UUID)}'
+  for (const table of TELEMETRY_TABLES) {
+    const query_params = { kept }
+    const found = await client.query({
+      query: `SELECT 1 FROM ${table} WHERE ${isOther} LIMIT 1`,
+      query_params,
+      format: 'JSONEachRow',
+    })
+    // Deleting rows writes to the table even when there is nothing to delete
+    if ((await found.json()).length > 0)
+      await client.command({ query: `DELETE FROM ${table} WHERE ${isOther}`, query_params })
+  }
+}

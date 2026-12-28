@@ -52,8 +52,8 @@ export async function writeTelemetry({ client }: ClickHouse, table: string, rows
     values: Readable.from([rows]),
     clickhouse_settings: {
       async_insert: 0,
-      // Old data is spread over more days than the 100 that one insert may touch
-      max_partitions_per_insert_block: '0',
+      // Old data is spread over more days than the 100 that one insert may touch. This is more than the longest time that data is kept.
+      max_partitions_per_insert_block: '4000',
       // Two parts with the same rows are both real
       insert_deduplicate: 0,
     },

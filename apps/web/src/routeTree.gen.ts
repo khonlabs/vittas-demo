@@ -41,6 +41,7 @@ import { Route as AppOrganizationIndexRouteImport } from './routes/_app/organiza
 import { Route as AppOrganizationAiRouteImport } from './routes/_app/organization.ai'
 import { Route as AppOrganizationMembersRouteImport } from './routes/_app/organization.members'
 import { Route as AppOrganizationNotificationsRouteImport } from './routes/_app/organization.notifications'
+import { Route as AppOrganizationTransferRouteImport } from './routes/_app/organization.transfer'
 import { Route as AppOrganizationUsageRouteImport } from './routes/_app/organization.usage'
 import { Route as AppProjectsIndexRouteImport } from './routes/_app/projects.index'
 import { Route as AppRoutesRouteIdRouteImport } from './routes/_app/routes.$routeId'
@@ -51,6 +52,7 @@ import { Route as AppServerTransferRouteImport } from './routes/_app/server.tran
 import { Route as AppSettingsIndexRouteImport } from './routes/_app/settings.index'
 import { Route as AppSettingsApiKeysRouteImport } from './routes/_app/settings.api-keys'
 import { Route as AppSettingsConnectRouteImport } from './routes/_app/settings.connect'
+import { Route as AppSettingsExportRouteImport } from './routes/_app/settings.export'
 import { Route as AppSettingsProjectRouteImport } from './routes/_app/settings.project'
 import { Route as AppSettingsUsageRouteImport } from './routes/_app/settings.usage'
 import { Route as AppTracesTraceIdRouteImport } from './routes/_app/traces.$traceId'
@@ -220,6 +222,11 @@ const AppOrganizationNotificationsRoute =
     path: '/notifications',
     getParentRoute: () => AppOrganizationRoute,
   } as any)
+const AppOrganizationTransferRoute = AppOrganizationTransferRouteImport.update({
+  id: '/transfer',
+  path: '/transfer',
+  getParentRoute: () => AppOrganizationRoute,
+} as any)
 const AppOrganizationUsageRoute = AppOrganizationUsageRouteImport.update({
   id: '/usage',
   path: '/usage',
@@ -268,6 +275,11 @@ const AppSettingsApiKeysRoute = AppSettingsApiKeysRouteImport.update({
 const AppSettingsConnectRoute = AppSettingsConnectRouteImport.update({
   id: '/connect',
   path: '/connect',
+  getParentRoute: () => AppSettingsRoute,
+} as any)
+const AppSettingsExportRoute = AppSettingsExportRouteImport.update({
+  id: '/export',
+  path: '/export',
   getParentRoute: () => AppSettingsRoute,
 } as any)
 const AppSettingsProjectRoute = AppSettingsProjectRouteImport.update({
@@ -343,6 +355,7 @@ export interface FileRoutesByFullPath {
   '/organization/ai': typeof AppOrganizationAiRoute
   '/organization/members': typeof AppOrganizationMembersRoute
   '/organization/notifications': typeof AppOrganizationNotificationsRoute
+  '/organization/transfer': typeof AppOrganizationTransferRoute
   '/organization/usage': typeof AppOrganizationUsageRoute
   '/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/server/email': typeof AppServerEmailRoute
@@ -350,6 +363,7 @@ export interface FileRoutesByFullPath {
   '/server/transfer': typeof AppServerTransferRoute
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/connect': typeof AppSettingsConnectRoute
+  '/settings/export': typeof AppSettingsExportRoute
   '/settings/project': typeof AppSettingsProjectRoute
   '/settings/usage': typeof AppSettingsUsageRoute
   '/traces/$traceId': typeof AppTracesTraceIdRoute
@@ -390,6 +404,7 @@ export interface FileRoutesByTo {
   '/organization/ai': typeof AppOrganizationAiRoute
   '/organization/members': typeof AppOrganizationMembersRoute
   '/organization/notifications': typeof AppOrganizationNotificationsRoute
+  '/organization/transfer': typeof AppOrganizationTransferRoute
   '/organization/usage': typeof AppOrganizationUsageRoute
   '/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/server/email': typeof AppServerEmailRoute
@@ -397,6 +412,7 @@ export interface FileRoutesByTo {
   '/server/transfer': typeof AppServerTransferRoute
   '/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/settings/connect': typeof AppSettingsConnectRoute
+  '/settings/export': typeof AppSettingsExportRoute
   '/settings/project': typeof AppSettingsProjectRoute
   '/settings/usage': typeof AppSettingsUsageRoute
   '/traces/$traceId': typeof AppTracesTraceIdRoute
@@ -444,6 +460,7 @@ export interface FileRoutesById {
   '/_app/organization/ai': typeof AppOrganizationAiRoute
   '/_app/organization/members': typeof AppOrganizationMembersRoute
   '/_app/organization/notifications': typeof AppOrganizationNotificationsRoute
+  '/_app/organization/transfer': typeof AppOrganizationTransferRoute
   '/_app/organization/usage': typeof AppOrganizationUsageRoute
   '/_app/routes/$routeId': typeof AppRoutesRouteIdRoute
   '/_app/server/email': typeof AppServerEmailRoute
@@ -451,6 +468,7 @@ export interface FileRoutesById {
   '/_app/server/transfer': typeof AppServerTransferRoute
   '/_app/settings/api-keys': typeof AppSettingsApiKeysRoute
   '/_app/settings/connect': typeof AppSettingsConnectRoute
+  '/_app/settings/export': typeof AppSettingsExportRoute
   '/_app/settings/project': typeof AppSettingsProjectRoute
   '/_app/settings/usage': typeof AppSettingsUsageRoute
   '/_app/traces/$traceId': typeof AppTracesTraceIdRoute
@@ -497,6 +515,7 @@ export interface FileRouteTypes {
     | '/organization/ai'
     | '/organization/members'
     | '/organization/notifications'
+    | '/organization/transfer'
     | '/organization/usage'
     | '/routes/$routeId'
     | '/server/email'
@@ -504,6 +523,7 @@ export interface FileRouteTypes {
     | '/server/transfer'
     | '/settings/api-keys'
     | '/settings/connect'
+    | '/settings/export'
     | '/settings/project'
     | '/settings/usage'
     | '/traces/$traceId'
@@ -544,6 +564,7 @@ export interface FileRouteTypes {
     | '/organization/ai'
     | '/organization/members'
     | '/organization/notifications'
+    | '/organization/transfer'
     | '/organization/usage'
     | '/routes/$routeId'
     | '/server/email'
@@ -551,6 +572,7 @@ export interface FileRouteTypes {
     | '/server/transfer'
     | '/settings/api-keys'
     | '/settings/connect'
+    | '/settings/export'
     | '/settings/project'
     | '/settings/usage'
     | '/traces/$traceId'
@@ -597,6 +619,7 @@ export interface FileRouteTypes {
     | '/_app/organization/ai'
     | '/_app/organization/members'
     | '/_app/organization/notifications'
+    | '/_app/organization/transfer'
     | '/_app/organization/usage'
     | '/_app/routes/$routeId'
     | '/_app/server/email'
@@ -604,6 +627,7 @@ export interface FileRouteTypes {
     | '/_app/server/transfer'
     | '/_app/settings/api-keys'
     | '/_app/settings/connect'
+    | '/_app/settings/export'
     | '/_app/settings/project'
     | '/_app/settings/usage'
     | '/_app/traces/$traceId'
@@ -858,6 +882,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppOrganizationNotificationsRouteImport
       parentRoute: typeof AppOrganizationRoute
     }
+    '/_app/organization/transfer': {
+      id: '/_app/organization/transfer'
+      path: '/transfer'
+      fullPath: '/organization/transfer'
+      preLoaderRoute: typeof AppOrganizationTransferRouteImport
+      parentRoute: typeof AppOrganizationRoute
+    }
     '/_app/organization/usage': {
       id: '/_app/organization/usage'
       path: '/usage'
@@ -926,6 +957,13 @@ declare module '@tanstack/react-router' {
       path: '/connect'
       fullPath: '/settings/connect'
       preLoaderRoute: typeof AppSettingsConnectRouteImport
+      parentRoute: typeof AppSettingsRoute
+    }
+    '/_app/settings/export': {
+      id: '/_app/settings/export'
+      path: '/export'
+      fullPath: '/settings/export'
+      preLoaderRoute: typeof AppSettingsExportRouteImport
       parentRoute: typeof AppSettingsRoute
     }
     '/_app/settings/project': {
@@ -1012,6 +1050,7 @@ interface AppOrganizationRouteChildren {
   AppOrganizationAiRoute: typeof AppOrganizationAiRoute
   AppOrganizationMembersRoute: typeof AppOrganizationMembersRoute
   AppOrganizationNotificationsRoute: typeof AppOrganizationNotificationsRoute
+  AppOrganizationTransferRoute: typeof AppOrganizationTransferRoute
   AppOrganizationUsageRoute: typeof AppOrganizationUsageRoute
   AppOrganizationIndexRoute: typeof AppOrganizationIndexRoute
 }
@@ -1020,6 +1059,7 @@ const AppOrganizationRouteChildren: AppOrganizationRouteChildren = {
   AppOrganizationAiRoute: AppOrganizationAiRoute,
   AppOrganizationMembersRoute: AppOrganizationMembersRoute,
   AppOrganizationNotificationsRoute: AppOrganizationNotificationsRoute,
+  AppOrganizationTransferRoute: AppOrganizationTransferRoute,
   AppOrganizationUsageRoute: AppOrganizationUsageRoute,
   AppOrganizationIndexRoute: AppOrganizationIndexRoute,
 }
@@ -1049,6 +1089,7 @@ const AppServerRouteWithChildren = AppServerRoute._addFileChildren(
 interface AppSettingsRouteChildren {
   AppSettingsApiKeysRoute: typeof AppSettingsApiKeysRoute
   AppSettingsConnectRoute: typeof AppSettingsConnectRoute
+  AppSettingsExportRoute: typeof AppSettingsExportRoute
   AppSettingsProjectRoute: typeof AppSettingsProjectRoute
   AppSettingsUsageRoute: typeof AppSettingsUsageRoute
   AppSettingsIndexRoute: typeof AppSettingsIndexRoute
@@ -1057,6 +1098,7 @@ interface AppSettingsRouteChildren {
 const AppSettingsRouteChildren: AppSettingsRouteChildren = {
   AppSettingsApiKeysRoute: AppSettingsApiKeysRoute,
   AppSettingsConnectRoute: AppSettingsConnectRoute,
+  AppSettingsExportRoute: AppSettingsExportRoute,
   AppSettingsProjectRoute: AppSettingsProjectRoute,
   AppSettingsUsageRoute: AppSettingsUsageRoute,
   AppSettingsIndexRoute: AppSettingsIndexRoute,

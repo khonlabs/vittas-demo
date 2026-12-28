@@ -44,6 +44,9 @@ const ROUTES: Record<string, Record<string, object | null>> = {
     'GET /organizations': null,
     'POST /organizations': { name: 'Another' },
     'GET /projects': null,
+    // Only the ones they started
+    'GET /exports/:export': null,
+    'GET /exports/:export/file': null,
     'GET /assistants': null,
     'PATCH /assistants/:assistant': { organizations: [ID] },
     'DELETE /assistants/:assistant': null,
@@ -66,8 +69,6 @@ const ROUTES: Record<string, Record<string, object | null>> = {
     'PUT /settings/storage': RETENTION,
     'GET /exports/contents': null,
     'POST /exports': { password: PASSWORD, telemetry: false },
-    'GET /exports/:export': null,
-    'GET /exports/:export/file': null,
   },
   member: {
     'PATCH /organizations/:organization/membership': { alertEmails: true },
@@ -133,6 +134,10 @@ const ROUTES: Record<string, Record<string, object | null>> = {
     'POST /organizations/:organization/destinations/:destination/test': null,
     'PUT /organizations/:organization/destinations/:destination': HOOK,
     'DELETE /organizations/:organization/destinations/:destination': null,
+    'GET /organizations/:organization/exports/contents': null,
+    'POST /organizations/:organization/exports': { password: PASSWORD, telemetry: false },
+    'GET /projects/:project/exports/contents': null,
+    'POST /projects/:project/exports': { password: PASSWORD, telemetry: false },
     'GET /projects/:project/connection': null,
     'POST /projects/:project/api-keys': { name: 'Key' },
     'DELETE /projects/:project/api-keys/:key': null,
@@ -165,7 +170,12 @@ const ROUTES: Record<string, Record<string, object | null>> = {
   },
 }
 /** Files are sent in another way, and what is behind `/auth` has its own list */
-const NOT_JSON = ['* /auth/*', 'POST /imports', 'PUT /imports/:import/parts/:part']
+const NOT_JSON = [
+  '* /auth/*',
+  'POST /imports',
+  'POST /organizations/:organization/imports',
+  'PUT /imports/:import/parts/:part',
+]
 
 /** What someone hears who may not, or nothing for who may */
 function refusal(person: string, needed: string) {

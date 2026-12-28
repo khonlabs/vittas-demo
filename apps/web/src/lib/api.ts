@@ -98,6 +98,14 @@ const scoped = ({ project, range, ...part }: Scope) => ({
 /** What to split the requests by, and which number of each part to show over time */
 export type Breakdown = { by: Dimension; measure: BreakdownMeasure; filter: RequestFilter }
 
+/** What an export is of: one organization by its ID, one project by its slug, or everything */
+export type Exported = { organization: string } | { project: string } | 'installation'
+
+function exportsOf(of: Exported) {
+  if (of === 'installation') return client().exports
+  return 'project' in of ? client().projects(of).exports : client().organizations(of).exports
+}
+
 export const api = {
   session: () => read(client().session.get()),
   /** Nothing once the account exists. Otherwise its email address has to be confirmed first. */
@@ -303,12 +311,16 @@ export const api = {
   removeEmailSettings: () => read(client().settings.email.delete()),
   testEmailSettings: (input: EmailSettings) => read(client().settings.email.test.post(input)),
 
-  exportContents: () => read(client().exports.contents.get()),
-  startExport: (input: ExportInput) => read(client().exports.post(input)),
+  exportContents: (of: Exported) => read(exportsOf(of).contents.get()),
+  startExport: (of: Exported, input: ExportInput) => read(exportsOf(of).post(input)),
   exportStatus: (id: string) => read(client().exports({ export: id }).get()),
   /** The browser downloads this by itself, so the file never has to fit in the memory of the page */
   exportFileUrl: (id: string) => `/api/exports/${id}/file`,
-  openImport: (password: string, start: File) => read(client().imports.post({ password, start })),
+  /** Into one organization, or without it a whole installation */
+  openImport: (password: string, start: File, organization?: string) =>
+    read(
+      (organization ? client().organizations({ organization }) : client()).imports.post({ password, start }),
+    ),
   sendImportPart: (id: string, part: number, bytes: File) =>
     read(client().imports({ import: id }).parts({ part }).put({ bytes })),
   finishImport: (id: string) => read(client().imports({ import: id }).finish.post()),

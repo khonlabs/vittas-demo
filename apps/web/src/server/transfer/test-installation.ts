@@ -18,6 +18,7 @@ import { createApp } from '../app'
 import { createAuth } from '../auth'
 import type { Context } from '../context'
 import { cookieOf, signUp } from '../test-app'
+import { type Entry, openArchive, sealArchive } from './archive'
 
 /* Whole installations for the tests of exports, and for the files that `bun run export:keep` keeps. */
 
@@ -297,22 +298,49 @@ export type Client = ReturnType<Installation['as']>
 
 export const PASSWORD = 'a password for the file'
 
-export async function download(client: Client, { password = PASSWORD, telemetry = true } = {}) {
-  const { data } = await client.exports.post({ password, telemetry })
+/** The whole installation, or one organization or project of it as `client.organizations({ … })` and `client.projects({ … })` give it */
+type Exported = { exports: Pick<Client['exports'], 'post'> }
+/** This installation, or one organization of it */
+type Importing = { imports: Pick<Client['imports'], 'post'> }
+
+export async function download(
+  client: Client,
+  { telemetry = true, of = client }: { telemetry?: boolean; of?: Exported } = {},
+) {
+  const { data } = await of.exports.post({ password: PASSWORD, telemetry })
   const file = await client.exports({ export: data!.id }).file.get()
+  const name = decodeURIComponent(new Headers(file.headers).get('content-disposition')!.split("''")[1]!)
   // Eden reads the body, whatever its type says
-  return { id: data!.id, file: new Uint8Array(file.data as unknown as ArrayBuffer) }
+  return { id: data!.id, name, file: new Uint8Array(file.data as unknown as ArrayBuffer) }
+}
+
+export const entriesIn = async (file: Uint8Array) =>
+  Array.fromAsync(await openArchive(PASSWORD, new Blob([file.slice()]).stream()))
+
+/** A file that has exactly these entries */
+export async function seal(entries: Entry[]) {
+  const file = await sealArchive(
+    PASSWORD,
+    (async function* () {
+      yield* entries
+    })(),
+  )
+  return new Response(file).bytes()
 }
 
 const asFile = (bytes: Uint8Array) => new File([bytes.slice()], 'part')
 
 /** Reads what is in the file, as the page does before it asks */
-export const open = (client: Client, file: Uint8Array, password = PASSWORD) =>
-  client.imports.post({ password, start: asFile(file.subarray(0, 1024 * 1024)) })
+export const open = (into: Importing, file: Uint8Array, password = PASSWORD) =>
+  into.imports.post({ password, start: asFile(file.subarray(0, 1024 * 1024)) })
 
 /** Sends the file in small parts, as the page does with a large one */
-export async function upload(client: Client, file: Uint8Array, password = PASSWORD): Promise<ImportStatus> {
-  const { data, error } = await open(client, file, password)
+export async function upload(
+  client: Client,
+  file: Uint8Array,
+  { into = client }: { into?: Importing } = {},
+): Promise<ImportStatus> {
+  const { data, error } = await open(into, file)
   if (error) throw new Error(JSON.stringify(error.value))
   const running = client.imports({ import: data.id })
   const size = Math.ceil(file.length / 3)

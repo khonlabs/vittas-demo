@@ -1,17 +1,19 @@
-import type { ExportManifest } from '@vittas/contracts'
+import type { InstallationManifest, OrganizationManifest } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
 import { createSealer } from '@vittas/runtime'
-import { and, eq, getColumns, inArray, isNull, notExists, sql } from 'drizzle-orm'
-import { getTableConfig } from 'drizzle-orm/pg-core'
+import { and, eq, inArray, isNotNull, isNull, notExists, sql } from 'drizzle-orm'
+import type { PgTable } from 'drizzle-orm/pg-core'
 import type { Context } from '../context'
+import { checkRows } from './check-rows'
 import type { Scratch } from './scratch'
-import { COPIED_TABLES } from './tables'
+import { columnsTo, COPIED_TABLES } from './tables'
 
 const {
   account,
   alertIncident,
   alertRule,
   delivery,
+  destination,
   issueExplanation,
   organization,
   organizationMember,
@@ -19,6 +21,7 @@ const {
   retention,
   setting,
   uptimeCheck,
+  usageLimit,
   user,
 } = schema
 
@@ -40,24 +43,26 @@ async function endUnfinishedWork(file: Scratch['postgres'], exportedAt: Date) {
   await file.delete(issueExplanation).where(eq(issueExplanation.status, 'pending'))
 }
 
-/** Gives everything that points to one user to another one */
+/** Makes everything that points to one row of `other` point to another row of it */
+async function pointTo(
+  file: Scratch['postgres'],
+  other: PgTable,
+  { from, to }: { from: string; to: string },
+) {
+  for (const table of COPIED_TABLES)
+    for (const column of columnsTo(table, other))
+      await file.execute(
+        sql`update ${table} set ${sql.identifier(column.name)} = ${to} where ${column} = ${from}`,
+      )
+}
+
 async function replaceUser(file: Scratch['postgres'], from: string, to: string) {
   await file
     .update(user)
     .set({ email: `${from}@replaced` })
     .where(eq(user.id, from))
   await file.insert(user).values({ id: to, name: '', email: `${to}@replaced` })
-  for (const table of COPIED_TABLES)
-    for (const { reference } of getTableConfig(table).foreignKeys) {
-      const { columns, foreignTable } = reference()
-      if (foreignTable !== user) continue
-      const column = columns[0]!
-      const [key] = Object.entries(getColumns(table)).find(([, candidate]) => candidate === column)!
-      await file
-        .update(table)
-        .set({ [key]: to })
-        .where(eq(column, from))
-    }
+  await pointTo(file, user, { from, to })
   await file.delete(user).where(eq(user.id, from))
 }
 
@@ -143,23 +148,23 @@ type Target = {
   /** Nobody has an account here yet, so everyone in the file comes back as they were */
   isEmpty: boolean
   /** IDs of organizations and projects that are here already. They stay as they are, with everything in them. */
-  existing: string[]
+  existing: { organizations: string[]; projects: string[] }
 }
 
 /**
- * Changes the rows of the file, which is up to date by now, so they fit in this installation.
+ * Changes the rows of a whole installation, which are up to date by now, so they fit in this one.
  * Returns how many settings are lost.
  */
-export async function adapt(
+export async function adaptInstallation(
   context: Context,
   { postgres: file }: Scratch,
-  { createdAt, secret }: ExportManifest,
+  { createdAt, secret }: InstallationManifest,
   { isEmpty, existing }: Target,
 ) {
   const stores = { here: context.postgres, file }
   await endUnfinishedWork(file, new Date(createdAt))
-  await file.delete(organization).where(inArray(organization.id, existing))
-  await file.delete(project).where(inArray(project.id, existing))
+  await file.delete(organization).where(inArray(organization.id, existing.organizations))
+  await file.delete(project).where(inArray(project.id, existing.projects))
   if (!isEmpty) {
     await joinAccounts(stores)
     // How long data is kept is up to the person who manages this installation
@@ -167,4 +172,69 @@ export async function adapt(
   }
   await renameSlugs(stores)
   return sealSettings(stores, secret, (await context.auth.$context).secret)
+}
+
+type Destination = typeof destination.$inferSelect
+
+/** Without `to`, it gets a new ID */
+async function replaceDestination(
+  file: Scratch['postgres'],
+  { id: from, ...values }: Destination,
+  to?: string,
+) {
+  // An organization has only one for everyone, so the old one makes room
+  await file.update(destination).set({ kind: 'email' }).where(eq(destination.id, from))
+  const [added] = await file
+    .insert(destination)
+    .values({ ...values, id: to })
+    .returning()
+  await pointTo(file, destination, { from, to: added!.id })
+  await file.delete(destination).where(eq(destination.id, from))
+  return added!
+}
+
+/** A place that the organization has already is the same one, and any other is added to it */
+async function mergeDestinations({ here, file }: Stores, organizationId: string) {
+  // The old IDs can still be in use here
+  const added: Destination[] = []
+  for (const row of await file.select().from(destination)) added.push(await replaceDestination(file, row))
+  for (const own of await here.query.destination.findMany({ where: { organizationId } })) {
+    const same = added.find(({ kind, target }) => kind === own.kind && target === own.target)
+    if (same) await replaceDestination(file, same, own.id)
+  }
+}
+
+/** Changes the rows of one organization, which are up to date by now, so they fit in one that is here */
+export async function adaptOrganization(
+  { postgres: here }: Context,
+  { postgres: file }: Scratch,
+  { createdAt }: OrganizationManifest,
+  { organizationId, existing }: { organizationId: string; existing: string[] },
+) {
+  const stores = { here, file }
+  await checkRows(file)
+  await endUnfinishedWork(file, new Date(createdAt))
+  await file.delete(project).where(inArray(project.id, existing))
+  // Sample data is never in such a file, and the worker would write new telemetry into it
+  await file.delete(project).where(isNotNull(project.sample))
+  // A rule for all projects can still be here when its projects are not
+  const rules = await file.select({ id: alertRule.id }).from(alertRule)
+  const known = await here
+    .select({ id: alertRule.id })
+    .from(alertRule)
+    .where(
+      inArray(
+        alertRule.id,
+        rules.map(({ id }) => id),
+      ),
+    )
+  await file.delete(alertRule).where(
+    inArray(
+      alertRule.id,
+      known.map(({ id }) => id),
+    ),
+  )
+  if (await here.query.usageLimit.findFirst({ where: { organizationId } })) await file.delete(usageLimit)
+  await mergeDestinations(stores, organizationId)
+  await renameSlugs(stores)
 }

@@ -3,23 +3,25 @@ import { cp, mkdtemp, readdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { TELEMETRY_TABLES } from '@vittas/clickhouse'
-import { EmailSetting, type ExportManifest } from '@vittas/contracts'
+import { EmailSetting, type InstallationManifest } from '@vittas/contracts'
 import { createApiKey, hashToken, readRetention, saveRetention, schema } from '@vittas/postgres'
 import { sql } from 'drizzle-orm'
 import { lockSetup } from '../queries/accounts'
-import { type Entry, openArchive, sealArchive } from './archive'
+import type { Entry } from './archive'
 import { createExports } from './running-transfers'
-import { dropScratch } from './scratch'
+import { dropScratches } from './scratch'
 import {
   createInstallation,
   createUsedInstallation,
   DAY,
   download,
   EMAIL,
+  entriesIn,
   open,
   OWNER,
   PASSWORD,
   RETENTION,
+  seal,
   telemetryRows,
   upload,
 } from './test-installation'
@@ -32,24 +34,14 @@ const PACKAGES = join(import.meta.dir, '../../../../../packages')
 const FIXTURES = join(import.meta.dir, 'fixtures')
 const DAMAGED = { detail: expect.stringContaining('missing or was changed') }
 
-async function seal(entries: Entry[]) {
-  const file = await sealArchive(
-    PASSWORD,
-    (async function* () {
-      yield* entries
-    })(),
-  )
-  return new Response(file).bytes()
-}
-
 const manifestWith = ({
   migrations = { postgres: [], clickhouse: [] },
   contents = {},
 }: {
-  migrations?: ExportManifest['migrations']
-  contents?: Partial<ExportManifest['contents']>
+  migrations?: InstallationManifest['migrations']
+  contents?: Partial<InstallationManifest['contents']>
 }): Entry => {
-  const manifest: ExportManifest = {
+  const manifest: InstallationManifest = {
     format: 1,
     createdAt: Date.now(),
     migrations,
@@ -117,14 +109,14 @@ test('someone who closes the page during an export leaves nothing in the log', a
   await using old = await createUsedInstallation(Date.now())
   const logged = spyOn(old.context.log, 'error')
   const exports = createExports(old.context)
-  const id = exports.start({ password: PASSWORD, telemetry: true })
-  const { file } = await exports.download(id)
+  const id = exports.start('me', { password: PASSWORD, telemetry: true })
+  const { file } = await exports.download('me', id)
   const reader = file.getReader()
   const firstPart = reader.read()
   await reader.cancel()
   await firstPart
   await Bun.sleep(0)
-  expect(exports.statusOf(id).state).toBe('failed')
+  expect(exports.statusOf('me', id).state).toBe('failed')
   expect(logged).not.toHaveBeenCalled()
 })
 
@@ -156,7 +148,7 @@ test('a file that is damaged anywhere changes nothing', async () => {
   const messages = crypto.getRandomValues(new Uint8Array(3 * 1024 * 1024)).toBase64()
   const log = { project_id: old.projectId, time: '2026-01-01 00:00:00', level: 'info', message: messages }
   const large = await seal([
-    ...(await Array.fromAsync(await openArchive(PASSWORD, new Blob([file.slice()]).stream()))),
+    ...(await entriesIn(file)),
     {
       name: `clickhouse/${old.projectId}/logs/00002.jsonl.zst`,
       bytes: await Bun.zstdCompress(JSON.stringify(log)),
@@ -186,7 +178,7 @@ test('an import that is cut off before its projects are there leaves no telemetr
     while ((await postgres.execute(waiting)).length === 0) await Bun.sleep(20)
     for (const table of TELEMETRY_TABLES) expect(await telemetryRows(fresh, table)).not.toBeEmpty()
     // What web does when it starts again
-    await dropScratch(fresh.context)
+    await dropScratches(fresh.context)
     return { status }
   })
   expect(await importing.status).toMatchObject({ state: 'failed' })
@@ -194,7 +186,7 @@ test('an import that is cut off before its projects are there leaves no telemetr
   expect(await postgres.$count(schema.telemetryImport)).toBe(0)
 
   expect(await upload(fresh.as(), file)).toMatchObject({ state: 'done' })
-  await dropScratch(fresh.context)
+  await dropScratches(fresh.context)
   expect(await telemetryRows(fresh, 'requests')).toHaveLength(2)
   expect(await postgres.$count(schema.telemetryImport)).toBe(1)
 })
@@ -212,7 +204,7 @@ test('an import is done once its projects are there, also when cleaning up after
   expect(await upload(fresh.as(), file)).toMatchObject({ state: 'done' })
   usesClickHouse.mockRestore()
   for (const table of TELEMETRY_TABLES) expect(await telemetryRows(fresh, table)).not.toBeEmpty()
-  await dropScratch(fresh.context)
+  await dropScratches(fresh.context)
 })
 
 test('an import that is canceled or left behind makes room for the next one', async () => {

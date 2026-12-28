@@ -1,6 +1,6 @@
 import { useMutation } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
-import type { ImportPreview, ImportStatus } from '@vittas/contracts'
+import type { ImportPreview, ImportStatus, Organization } from '@vittas/contracts'
 import { type ReactNode, useState } from 'react'
 import { toast } from 'sonner'
 import { z } from 'zod'
@@ -19,17 +19,19 @@ type Opened = { file: File; preview: ImportPreview }
 type Done = Extract<ImportStatus, { state: 'done' }>
 
 type ImportStepsProps = {
+  /** The organization that gets the projects of the file. Left out for a whole installation. */
+  into?: Organization
   /** What happens to the accounts in the file, which depends on who is here already */
   accountsNote: string
   children: (done: Done) => ReactNode
 }
 
 /** Choose a file, see what is inside, then import it. `children` is what comes after that. */
-export function ImportSteps({ accountsNote, children }: ImportStepsProps) {
+export function ImportSteps({ children, ...props }: ImportStepsProps) {
   const [opened, setOpened] = useState<Opened | null>(null)
-  if (!opened) return <OpenFile onOpened={setOpened} />
+  if (!opened) return <OpenFile into={props.into} onOpened={setOpened} />
   return (
-    <ImportOpened {...opened} accountsNote={accountsNote} onBack={() => setOpened(null)}>
+    <ImportOpened {...opened} {...props} onBack={() => setOpened(null)}>
       {children}
     </ImportOpened>
   )
@@ -40,11 +42,13 @@ const OpenFileSchema = z.object({
   password: z.string().min(1, 'Enter the password of the file'),
 })
 
-function OpenFile({ onOpened }: { onOpened: (opened: Opened) => void }) {
+type OpenFileProps = Pick<ImportStepsProps, 'into'> & { onOpened: (opened: Opened) => void }
+
+function OpenFile({ into, onOpened }: OpenFileProps) {
   const open = useMutation({
     mutationFn: async ({ file, password }: z.infer<typeof OpenFileSchema>) => ({
       file,
-      preview: await openFile(file, password),
+      preview: await openFile(file, password, into?.id),
     }),
     onSuccess: onOpened,
   })
@@ -78,7 +82,7 @@ function OpenFile({ onOpened }: { onOpened: (opened: Opened) => void }) {
 
 type ImportOpenedProps = Opened & ImportStepsProps & { onBack: () => void }
 
-function ImportOpened({ file, preview, accountsNote, onBack, children }: ImportOpenedProps) {
+function ImportOpened({ file, preview, into, accountsNote, onBack, children }: ImportOpenedProps) {
   const [sent, setSent] = useState(0)
   // Goes on when people open another page here, so what comes after it must not need this one
   const run = useMutation({
@@ -103,7 +107,8 @@ function ImportOpened({ file, preview, accountsNote, onBack, children }: ImportO
           </>
         ) : (
           <p role="status" className="flex items-center gap-3">
-            <SpinnerIcon /> Adding everything to this installation. This can take a few minutes.
+            <SpinnerIcon /> Adding everything to {into?.name ?? 'this installation'}. This can take a few
+            minutes.
           </p>
         )}
       </div>
@@ -111,33 +116,38 @@ function ImportOpened({ file, preview, accountsNote, onBack, children }: ImportO
 
   const { contents, existing, createdAt } = preview
   const isHere = (id: string) => existing.includes(id)
-  const hasNew = contents.organizations.some(({ id }) => !isHere(id))
+  const projects = contents.organizations.flatMap((organization) => organization.projects)
+  const hasNew = (into ? projects : contents.organizations).some(({ id }) => !isHere(id))
   return (
     <div className="max-w-xl space-y-5">
       <p>
-        Exported on {date(createdAt)}, with {count(contents.accounts, 'account')} and{' '}
-        {count(contents.organizations.length, 'organization')}.
+        Exported on {date(createdAt)}, with{' '}
+        {into
+          ? `${count(projects.length, 'project')} of ${contents.organizations[0]!.name}`
+          : `${count(contents.accounts, 'account')} and ${count(contents.organizations.length, 'organization')}`}
+        .
       </p>
       <List>
-        {contents.organizations.map(({ id, name, projects }) => (
-          <li key={id} className="list-row flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-            <span className="min-w-0">
-              <span className="block font-medium break-words">{name}</span>
-              <span className="block text-xs break-words text-muted-foreground">
-                {projects.length > 0
-                  ? projects
-                      .map((project) =>
-                        !isHere(id) && isHere(project.id) ? `${project.name} (here already)` : project.name,
+        {into
+          ? projects.map(({ id, name }) => (
+              // It can be in another organization
+              <Found key={id} name={name} here={isHere(id) && 'In this installation already, skipped'} />
+            ))
+          : contents.organizations.map((organization) => (
+              <Found
+                key={organization.id}
+                name={organization.name}
+                here={isHere(organization.id) && 'Here already, stays as it is'}
+              >
+                {organization.projects.length > 0
+                  ? organization.projects
+                      .map(({ id, name }) =>
+                        !isHere(organization.id) && isHere(id) ? `${name} (here already)` : name,
                       )
                       .join(', ')
                   : 'No projects'}
-              </span>
-            </span>
-            {isHere(id) && (
-              <span className="text-xs text-muted-foreground">Here already, stays as it is</span>
-            )}
-          </li>
-        ))}
+              </Found>
+            ))}
       </List>
       {hasNew ? (
         <ul className="list-disc space-y-1.5 pl-5 text-pretty">
@@ -147,6 +157,12 @@ function ImportOpened({ file, preview, accountsNote, onBack, children }: ImportO
             {contents.telemetry && ' They are kept as long as new ones, counted from today.'}
           </li>
           <li>Alert rules start watching again. Apps that still have their API key can go on sending.</li>
+          {into && (
+            <li>
+              A rule for all projects then watches every project of {into.name}, also the ones that are here
+              already.
+            </li>
+          )}
         </ul>
       ) : (
         <p>Everything in this file is here already, so there is nothing to import.</p>
@@ -165,6 +181,24 @@ function ImportOpened({ file, preview, accountsNote, onBack, children }: ImportO
     </div>
   )
 }
+
+type FoundProps = {
+  name: string
+  /** What happens to the one that is here already */
+  here: string | false
+  children?: ReactNode
+}
+
+/** Something in the file, and whether it would be added */
+const Found = ({ name, here, children }: FoundProps) => (
+  <li className="list-row flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+    <span className="min-w-0">
+      <span className="block font-medium break-words">{name}</span>
+      {children && <span className="block text-xs break-words text-muted-foreground">{children}</span>}
+    </span>
+    {here && <span className="text-xs text-muted-foreground">{here}</span>}
+  </li>
+)
 
 /** Settings are encrypted with a secret. When it was changed before the export, some of them can't be read. */
 export const lostSettingsNote = ({ lostSettings }: Done) =>

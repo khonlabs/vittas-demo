@@ -54,8 +54,9 @@ export type Disk = z.infer<typeof DiskSchema>
 
 /** Telemetry that came back from an export. It is as old as it was, so its age counts from the import. */
 export const TelemetryImportSchema = z.object({
-  /** Everything in the file is from before this moment. Both in epoch ms. */
-  until: z.number(),
+  /** IDs of the projects that it belongs to */
+  projects: z.array(z.uuid()),
+  /** In epoch ms */
   importedAt: z.number(),
 })
 export type TelemetryImport = z.infer<typeof TelemetryImportSchema>

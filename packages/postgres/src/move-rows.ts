@@ -8,10 +8,23 @@ const BATCH = 1000
 
 type Executor = Pick<Database, 'execute'>
 
-/** Every row as one line of JSON. It needs a transaction, because the rows are read little by little. */
-export async function* readRows(tx: Executor, table: PgTable): AsyncGenerator<string[]> {
+type ReadOptions = {
+  /** Leave it out for all rows */
+  where?: SQL
+  /** Columns that get the same value in every row, by their name in the database */
+  replaced?: Record<string, string | null>
+}
+
+/** Rows as lines of JSON. It needs a transaction, because they are read little by little. */
+export async function* readRows(
+  tx: Executor,
+  table: PgTable,
+  { where = sql`true`, replaced = {} }: ReadOptions = {},
+): AsyncGenerator<string[]> {
   await tx.execute(
-    sql`declare rows_to_move no scroll cursor for select row_to_json(t)::text as line from ${table} t`,
+    sql`declare rows_to_move no scroll cursor for
+        select (to_jsonb(t) || ${JSON.stringify(replaced)}::text::jsonb)::text as line
+        from (select * from ${table} where ${where}) t`,
   )
   while (true) {
     const rows: { line: string }[] = await tx.execute(sql`fetch ${sql.raw(String(BATCH))} from rows_to_move`)

@@ -1,7 +1,7 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { Storage, StoredTable } from '@vittas/contracts'
 import { DAY_MS, dayName, dayOf } from '@vittas/core/month'
-import { forecastStorage, importedUntil, KEPT_FOR, maxSizeOf, sizeOf } from '@vittas/core/retention'
+import { forecastStorage, importedProjects, KEPT_FOR, maxSizeOf, sizeOf } from '@vittas/core/retention'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { PageHeader, Section } from '~/components/page'
 import { Ratio } from '~/components/ratio'
@@ -42,9 +42,10 @@ export function StoragePage() {
 
 /** Explains why there is data that is older than the settings allow */
 function importNote({ imports, retention, at }: Storage) {
-  if (importedUntil(imports, retention.numberDays, at) === 0) return ''
+  const { length } = importedProjects(imports, retention.numberDays, at)
+  if (length === 0) return ''
   const latest = Math.max(...imports.map(({ importedAt }) => importedAt))
-  return ` Older data that was imported on ${date(latest)} counts from that day.`
+  return ` The older data of ${count(length, 'imported project')} counts from the day of the import, which was ${date(latest)} for the last one.`
 }
 
 function Summary({ storage }: { storage: Storage }) {

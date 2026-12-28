@@ -23,11 +23,13 @@ export type SettingsTarget =
   | '/settings/api-keys'
   | '/settings/project'
   | '/settings/usage'
+  | '/settings/export'
   | '/organization'
   | '/organization/members'
   | '/organization/notifications'
   | '/organization/usage'
   | '/organization/ai'
+  | '/organization/transfer'
   | '/account'
   | '/account/assistants'
   | '/server/email'
@@ -59,6 +61,7 @@ const SETTINGS: Record<Area, SettingsGroup> = {
       { to: '/settings/api-keys', label: 'API keys', Icon: KeyIcon, only: 'admin' },
       { to: '/settings/project', label: 'General', Icon: ProjectIcon, only: 'admin' },
       { to: '/settings/usage', label: 'Usage', Icon: UsageIcon },
+      { to: '/settings/export', label: 'Export', Icon: TransferIcon, only: 'admin' },
     ],
   },
   organization: {
@@ -69,6 +72,7 @@ const SETTINGS: Record<Area, SettingsGroup> = {
       { to: '/organization/notifications', label: 'Notifications', Icon: AlertsIcon, only: 'admin' },
       { to: '/organization/usage', label: 'Usage', Icon: UsageIcon },
       { to: '/organization/ai', label: 'AI', Icon: AiIcon, only: 'admin' },
+      { to: '/organization/transfer', label: 'Export and import', Icon: TransferIcon, only: 'admin' },
     ],
   },
   account: {

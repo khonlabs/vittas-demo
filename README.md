@@ -198,6 +198,8 @@ Take everything with you when you stop using Vittas for a while, or move it to a
 
 The file also goes into an installation that is already in use. Nothing that is there changes. Keep the password, because nobody can open the file without it. [Export and import](docs/wiki/export-and-import.md) has the details.
 
+Someone who only manages an organization can do the same for it at **Organization settings > Export and import**, or for one project at **Settings > Export** of the project. That file has no people in it, and goes into any organization that they manage.
+
 For a backup that runs every night, use a [script](docs/wiki/operations.md#backups).
 
 ## Remove

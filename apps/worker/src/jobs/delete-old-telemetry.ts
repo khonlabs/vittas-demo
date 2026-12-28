@@ -1,5 +1,5 @@
-import { deleteErrorGroups, deleteParts, diskOf, storedParts } from '@vittas/clickhouse'
-import { DAY_MS, dayOf, importedUntil, maxSizeOf, partsToDelete, sizeOf } from '@vittas/core'
+import { deleteErrorGroups, deleteOthers, deleteParts, diskOf, storedParts } from '@vittas/clickhouse'
+import { DAY_MS, dayOf, importedProjects, maxSizeOf, partsToDelete, sizeOf } from '@vittas/core'
 import { readRetention, readTelemetryImports } from '@vittas/postgres'
 import type { Job } from '../job'
 
@@ -18,16 +18,18 @@ export const deleteOldTelemetry: Job = {
       storedParts(clickhouse),
       diskOf(clickhouse),
     ])
-    const old = partsToDelete({ parts, imports }, retention, maxSizeOf(retention, disk), now)
-    await deleteParts(clickhouse, old)
+    const { whole, others } = partsToDelete({ parts, imports }, retention, maxSizeOf(retention, disk), now)
+    await deleteParts(clickhouse, whole)
+    for (const [table, old] of Map.groupBy(others, ({ part }) => part.table))
+      await deleteOthers(clickhouse, table, { parts: old.map(({ part }) => part), kept: old[0]!.kept })
     await deleteErrorGroups(clickhouse, {
-      after: importedUntil(imports, retention.numberDays, now),
       before: now - retention.numberDays * DAY_MS,
+      kept: importedProjects(imports, retention.numberDays, now),
     })
-    if (old.length > 0)
+    if (whole.length > 0)
       log.info('Deleted old telemetry', {
-        before: dayOf(Math.max(...old.map(({ to }) => to))),
-        bytes: sizeOf(old),
+        before: dayOf(Math.max(...whole.map(({ to }) => to))),
+        bytes: sizeOf(whole),
       })
   },
 }

@@ -159,6 +159,34 @@ export class NewerExportError extends HTTPError.id('newer-export', 422) {
     'This file was made by a newer version of Vittas. Update this installation, then import the file again.'
 }
 
+export class InstallationExportError extends HTTPError.id('installation-export', 422) {
+  readonly detail =
+    'This file has a whole installation with its accounts. Only the person who installed Vittas can import it, in the server settings.'
+}
+
+export class OrganizationExportError extends HTTPError.id('organization-export', 422) {
+  readonly detail =
+    'This file only has projects of one organization, and no accounts. Sign in, then import it in the settings of your organization.'
+}
+
+export class DiskFullError extends HTTPError.id('disk-full', 409) {
+  readonly detail =
+    'The disk of this server is almost full, so nothing was imported. The person who installed Vittas can make room.'
+}
+
+export class ExportRunningError extends HTTPError.id('export-running', 409) {
+  readonly detail =
+    'Your last export is still being downloaded. Wait until it is finished, or cancel it in your browser.'
+}
+
+export class SampleNotExportedError extends HTTPError.id('sample-not-exported', 409) {
+  readonly detail = "Sample data can't be exported. Create it again wherever you need it."
+}
+
+export class ImportsBusyError extends HTTPError.id('imports-busy', 409) {
+  readonly detail = 'Other people are importing right now. Try again in a few minutes.'
+}
+
 export class ImportRunningError extends HTTPError.id('import-running', 409) {
   readonly detail = 'Another import is being finished. Wait a minute and try again.'
 }

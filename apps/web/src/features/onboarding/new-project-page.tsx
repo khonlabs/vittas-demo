@@ -69,6 +69,14 @@ function NameForm({ organization, error, onSubmit }: NameFormProps) {
           <form.SubmitButton>Create project</form.SubmitButton>
         </form.FormBody>
       </form.AppForm>
+      {isFirst && (
+        <p className="mt-5 text-center text-muted-foreground">
+          Used Vittas before?{' '}
+          <TextLink to="/organization/transfer" search={{ organization: organization.id }}>
+            Import an export
+          </TextLink>
+        </p>
+      )}
       <TrySample organizationId={organization.id} />
     </FocusPage>
   )

@@ -118,11 +118,11 @@ test('leaves the telemetry of a running import alone, because its projects come 
   const project = crypto.randomUUID()
   await storeTrace(db.clickhouse, project, [requestSpan()])
   const { telemetryImport } = schema
-  await db.postgres.insert(telemetryImport).values({ until: new Date(), projectsToCome: [project] })
+  await db.postgres.insert(telemetryImport).values({ projects: [project] })
   await removeDeletedTelemetry.run(context())
   expect(await countIn('requests', project)).toBe(1)
 
-  await db.postgres.update(telemetryImport).set({ projectsToCome: null })
+  await db.postgres.update(telemetryImport).set({ isFinished: true })
   await removeDeletedTelemetry.run(context())
   expect(await countIn('requests', project)).toBe(0)
 })

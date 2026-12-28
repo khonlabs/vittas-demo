@@ -1,0 +1,125 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "afbb83ac-b0ad-46ae-a9c8-3f44bb2319cd",
+  "prevIds": [
+    "8f0a4aca-14c7-4297-87c7-8cf68f876f66"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "telemetry_import",
+        "projects"
+      ],
+      "writes": [
+        "s|col|public.telemetry_import.projects",
+        "n|col|public.telemetry_import.projects",
+        "e|col|public.telemetry_import.projects"
+      ],
+      "reads": [
+        "n|tbl|public.telemetry_import",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "telemetry_import",
+        "is_finished"
+      ],
+      "writes": [
+        "s|col|public.telemetry_import.is_finished",
+        "n|col|public.telemetry_import.is_finished",
+        "e|col|public.telemetry_import.is_finished"
+      ],
+      "reads": [
+        "n|tbl|public.telemetry_import",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "telemetry_import",
+        "until"
+      ],
+      "writes": [
+        "s|col|public.telemetry_import.until",
+        "n|col|public.telemetry_import.until",
+        "e|col|public.telemetry_import.until"
+      ],
+      "reads": [
+        "n|tbl|public.telemetry_import",
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "drop_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "telemetry_import",
+        "projects_to_come"
+      ],
+      "writes": [
+        "s|col|public.telemetry_import.projects_to_come",
+        "n|col|public.telemetry_import.projects_to_come",
+        "e|col|public.telemetry_import.projects_to_come"
+      ],
+      "reads": [
+        "n|tbl|public.telemetry_import",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "telemetry_import",
+        "name": "projects",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "telemetry_import",
+        "name": "is_finished",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"telemetry_import\",\"until\"]"
+    },
+    {
+      "op": "drop",
+      "key": "columns\u0000[\"public\",\"telemetry_import\",\"projects_to_come\"]"
+    }
+  ]
+}

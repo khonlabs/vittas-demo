@@ -1,10 +1,17 @@
 # Export and import
 
-Everything in an installation as one file. It is for people who stop using Vittas for a while and may delete it, and for moving to another machine. The person who installed Vittas does both at **Server settings > Export and import**. On a new installation, the first page has a link to import before there is any account.
+Data as one file, for people who stop using Vittas and may come back, and for moving to another machine. There are two kinds:
+
+| File of | Who makes it, and where | Where it can be imported |
+| --- | --- | --- |
+| The whole installation | The person who installed Vittas, at **Server settings > Export and import** | On the first page of a new installation, before there is any account, or on the same page of one that is in use |
+| One organization, or one of its projects | An owner or admin, at **Organization settings > Export and import**, or **Settings > Export** of the project | On the page of any organization where they are an owner or admin, in the same or another installation |
+
+Each page only takes its own kind, and says where the other one goes. The reasons are in [ADR 0049](decisions/0049-customers-move-their-own-data.md).
 
 ## The file
 
-`vittas-2026-12-27.tar.age` is a tar file, encrypted with a password in the format of [age](https://age-encryption.org). It opens without Vittas:
+`vittas-2026-12-27.tar.age`, or `vittas-Shop-2026-12-27.tar.age` for a project called Shop, is a tar file, encrypted with a password in the format of [age](https://age-encryption.org). It opens without Vittas:
 
 ```sh
 age -d vittas-2026-12-27.tar.age | tar x
@@ -13,11 +20,13 @@ zstd -d postgres/project/00001.jsonl.zst -c
 
 | Entry | Has |
 | --- | --- |
-| `manifest.json` | When it was made, by which migrations, the `VITTAS_SECRET` that encrypted its settings, and what is inside. Always first, so the page can show it from the first 512 KB |
+| `manifest.json` | When it was made, by which migrations, and what is inside. `format` is 1 for an installation, which also has the `VITTAS_SECRET` that encrypted its settings, and 2 for an organization or a project. Always first, so the page can show it from the first 512 KB |
 | `postgres/<table>/00001.jsonl.zst` | Rows as JSON lines, as PostgreSQL writes them |
 | `clickhouse/<project ID>/<table>/00001.jsonl.zst` | Telemetry of one project, in parts of 16 MB before compression |
 
-The password is required, because the file has the secret and with it every API key of an email or AI service. Nobody can open the file without it.
+The password is required, because the file of an installation has the secret and with it every API key of an email or AI service, and any file has the addresses of webhooks. Nobody can open the file without it.
+
+### Of an installation
 
 | In the file | Left out, and why |
 | --- | --- |
@@ -25,7 +34,15 @@ The password is required, because the file has the secret and with it every API 
 | Every table of ClickHouse, unless telemetry is turned off for the export | AI assistants and their access. They are connected to the address of one installation |
 | | What the jobs of the worker remember about themselves |
 
-`apps/web/src/server/transfer/tables.ts` is the list for PostgreSQL. A new table does not compile until it is in there.
+### Of an organization or a project
+
+| In the file | Left out, and why |
+| --- | --- |
+| Projects with their API keys, settings, deploys, issues, explanations, uptime checks with their results, alert rules with their incidents, and the destinations of these rules | People: members, invitations, and who created or resolved something |
+| Only for a whole organization: rules for all projects, every destination, and the monthly limit with its messages | The key of the AI service, because Vittas never shows it again |
+| The telemetry of these projects, unless it is turned off for the export | Sample data, public links, and AI assistants |
+
+`apps/web/src/server/transfer/tables.ts` is the list for PostgreSQL, with a condition for the rows that belong to an organization. A new table does not compile until it is in there.
 
 ## Old files in a newer version
 
@@ -39,13 +56,13 @@ flowchart LR
   Adapt --> Here[The real databases]
 ```
 
-1. `createScratch` makes `vittas_import` in PostgreSQL and in ClickHouse, on the same servers
+1. `createScratch` makes `vittas_import_<ID>` in PostgreSQL and in ClickHouse, on the same servers, with the first 8 characters of the ID of the import
 2. The rows go into tables that are exactly like the ones they came from
 3. The newer migrations run, the same ones that update an installation
 4. `adapt.ts` changes what depends on the installation, see below
 5. `moveIn` attaches the telemetry, then writes the rows of PostgreSQL in one transaction. The import is done when that ends, and anything before it can be undone
 
-If anything fails, `vittas_import` and the telemetry that was already attached are deleted, and the installation is as it was. After a crash, `web` does that when it starts. It finds the telemetry with `projects_to_come` in `telemetry_import`, which has the projects until step 5 has written them. The worker reads it too, or it would take this telemetry for what a deleted project left behind.
+If anything fails, these databases and the telemetry that was already attached are deleted, and the installation is as it was. After a crash, `web` does that when it starts. It finds the telemetry with `telemetry_import`, which has the projects of an import that is not finished. The worker reads it too, or it would take this telemetry for what a deleted project left behind.
 
 Rules that keep this working:
 
@@ -61,25 +78,42 @@ Rules that keep this working:
 | Uptime checks | Run at once. An address that was down counts as down from the first check that fails, not from before the export |
 | Messages that were waiting | Marked as failed, so nobody gets an alert from last year |
 | Explanations that were being written | Removed. People can ask again |
-| Age of the telemetry | Counts from the import, or the worker would delete a file that is older than 30 days right away. `telemetry_import` has that moment. The [size limit](retention.md) still counts, and it takes the oldest days first |
-| Days and size limit for telemetry | The same as before, also on a machine with a smaller disk |
+| Age of the telemetry | Counts from the import for these projects, or the worker would delete a file that is older than 30 days right away. `telemetry_import` has that moment. The [size limit](retention.md) still counts, and it takes the oldest days first |
+| Days and size limit for telemetry | The same as before on a new installation, also on a machine with a smaller disk |
 | API keys | The same, so apps that still have them go on sending. The receiver needs up to 30 seconds to notice |
 
-Into an installation that is already in use:
+### An installation, into one that is already in use
 
 - An organization or project that is here already stays as it is, with everything in it, and is skipped. Importing the same file twice adds nothing
 - People are the same when their email is. The account that is here keeps its name and password, and joins the organizations from the file. Nobody becomes the person who manages this installation
 - Accounts that are in no organization of the file are left out
 - A project whose address is taken gets the next free one, such as `shop-2`
 - Email settings and the days that telemetry is kept stay as they are here
-- Telemetry that is here, from before the file was made, also counts as new from the import. Both are in the same partitions
+
+### An organization or a project, into an organization
+
+- The projects are added to the organization that the page is about, whatever its name is. Its name, members and settings stay as they are
+- A project that is in this installation already is skipped, also when it is in another organization. The same goes for a rule for all projects
+- A rule for all projects then watches every project of the organization, also the ones that were there before
+- A destination with the same address is the same one. Any other is added
+- The monthly limit of the file only counts when the organization has none
+- A project whose address is taken gets the next free one
+
+Anyone who signed up can write such a file, so nothing in it is trusted:
+
+- `rowsOf` picks the rows of the organization in the file, and all of them go to the chosen one
+- `checkRows` holds names, addresses, intervals and limits to the rules of `packages/contracts`
+- Telemetry of any other project is dropped, and so are days that no app could have sent
+- A part of the file can have at most 128 MB, and a password that would take long to try is refused
 
 ## Limits
 
 - The download is made while it runs, so it needs no space on the server. The page only knows that everything was sent, not that the browser saved it
 - The file goes up in parts of 8 MB, because reverse proxies cut off long uploads. When a proxy refuses that size, the page goes on with 512 KB. nginx refuses more than 1 MB by default
-- One export and one import run at a time, and a new one takes the place of the old one. An upload that stands still for 10 minutes ends
+- Each person has one export and one import at a time. A new import takes the place of one that is still being sent. An upload that stands still for 10 minutes ends
+- At most 3 imports run at a time in an installation, and they are added one after the other
+- An import stops when less than 2 GB of the disk, or 5% of a small one, are free
 - Both only live in the memory of `web`. If it restarts, start again
-- Everything or nothing: there is no export of a single organization or project
+- A download has to start within a minute, by the person who asked for it. Nobody else can use its link
 
 Measured with the containers of `docker-compose.yml` on 4 cores: 5.5 million records are a file of 219 MB. Exporting took 29 seconds and importing 95. `web` never used more than 300 MB of memory.

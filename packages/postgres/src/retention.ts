@@ -19,5 +19,5 @@ export async function saveRetention(db: Database, values: Retention) {
 
 export async function readTelemetryImports(db: Database): Promise<TelemetryImport[]> {
   const rows = await db.select().from(telemetryImport)
-  return rows.map(({ until, importedAt }) => ({ until: until.getTime(), importedAt: importedAt.getTime() }))
+  return rows.map(({ projects, importedAt }) => ({ projects, importedAt: importedAt.getTime() }))
 }

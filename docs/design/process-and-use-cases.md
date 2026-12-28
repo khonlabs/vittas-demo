@@ -88,6 +88,8 @@ flowchart LR
   UC31([UC31 Export everything and import it again])
   UC32([UC32 Sign up])
   UC33([UC33 Reset a forgotten password])
+  UC34([UC34 Export an organization or a project])
+  UC35([UC35 Import projects into an organization])
   Operator --> UC1
   Operator --> UC16
   Operator --> UC30
@@ -105,6 +107,8 @@ flowchart LR
   Admin --> UC25
   Admin --> UC27
   Admin --> UC29
+  Admin --> UC34
+  Admin --> UC35
   Member --> UC6
   Member --> UC7
   Member --> UC8
@@ -162,6 +166,8 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC31 | Export everything and import it again | Operator, or anyone while there is no account | One encrypted file with everything. A new or newer installation continues from it. Nothing changes when the file is wrong |
 | UC32 | Sign up | `ALLOW_SIGN_UP` is not `false`. With email set up, the visitor can read the email of that address | An account, signed in, that sees no organization yet |
 | UC33 | Reset a forgotten password | Email and `PUBLIC_URL` are set up | A link by email. It works once, for 24 hours |
+| UC34 | Export an organization or a project | Admin of the organization | One encrypted file with the projects and what their apps sent, without people or secrets |
+| UC35 | Import projects into an organization | Admin of the organization, with such a file and its password | The projects are added with their history, and apps with their old API key go on sending. What was there stays as it is |
 
 ## Status of an issue
 

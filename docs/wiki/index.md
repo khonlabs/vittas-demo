@@ -37,7 +37,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 ## Running it for real
 
 - [README](../../README.md): the guide to self-hosting, from the first command to backups
-- [Export and import](export-and-import.md): the file, how an old one fits a newer version, and what an import changes
+- [Export and import](export-and-import.md): of an installation, an organization or a project. The file, how an old one fits a newer version, and what an import changes
 - [Operate](operations.md): what is behind that guide, plus AI, members, alerts and troubleshooting
 - [Stack notes](stack-notes.md): library behavior that has cost us time
 
@@ -91,6 +91,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0046 Refuse data instead of splitting traces when memory is full](decisions/0046-refuse-data-instead-of-splitting-traces.md)
 - [0047 Send what Vittas has not confirmed when the process ends](decisions/0047-send-what-is-not-confirmed-at-the-end.md)
 - [0048 Environments never mix](decisions/0048-environments-never-mix.md)
+- [0049 Customers move their own data, in a file without people or secrets](decisions/0049-customers-move-their-own-data.md)
 
 ## History and sources
 

@@ -39,9 +39,9 @@ export const retention = snakeCase.table(
 /** Telemetry that came back from an export. Its age counts from the import, or it would be deleted right after it. */
 export const telemetryImport = snakeCase.table('telemetry_import', {
   id: uuid().primaryKey().defaultRandom(),
-  /** When the file was made, so everything in it is from before this moment */
-  until: time().notNull(),
+  /** Whose telemetry it is. What every other project has goes on as before. */
+  projects: uuid().array().notNull(),
+  /** The telemetry is there before its projects, so what an import left behind can be told apart */
+  isFinished: boolean().notNull().default(false),
   importedAt: time().notNull().defaultNow(),
-  /** The telemetry is there before its projects. Null once they are, so what an import left behind can be told apart. */
-  projectsToCome: uuid().array(),
 })

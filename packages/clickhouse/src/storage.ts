@@ -42,22 +42,47 @@ export async function deleteParts({ client }: ClickHouse, parts: StoredPart[]) {
     })
 }
 
+/** Deletes what these partitions of one table have of every project that is not in `kept` */
+export async function deleteOthers(
+  { client }: ClickHouse,
+  table: StoredTable,
+  { parts, kept }: { parts: StoredPart[]; kept: string[] },
+) {
+  const partitionOf = ({ from }: StoredPart) => dayOf(from).replaceAll('-', '')
+  const found = await client.query({
+    query: `
+      SELECT DISTINCT _partition_id AS partition FROM ${table}
+      WHERE _partition_id IN {partitions: Array(String)} AND project_id NOT IN {kept: Array(UUID)}`,
+    query_params: { partitions: parts.map(partitionOf), kept },
+    format: 'JSONEachRow',
+  })
+  // Deleting rows writes to the table even when there is nothing to delete
+  for (const { partition } of await found.json<{ partition: string }>())
+    await client.command({
+      query: `DELETE FROM ${table} IN PARTITION ID {partition: String} WHERE project_id NOT IN {kept: Array(UUID)}`,
+      query_params: { partition, kept },
+    })
+}
+
 /**
- * Deletes groups of errors that last happened between these moments. They are few and small, so their table has no partitions.
- * A group can still be several rows, and only its newest one tells how old it is.
+ * Deletes groups of errors that last happened before this moment, except those of the projects in `kept`.
+ * They are few and small, so their table has no partitions. A group can still be several rows, and only its newest one tells how old it is.
  */
-export async function deleteErrorGroups({ client }: ClickHouse, period: { after: number; before: number }) {
+export async function deleteErrorGroups(
+  { client }: ClickHouse,
+  query_params: { before: number; kept: string[] },
+) {
   const old = `
     SELECT project_id, fingerprint FROM error_groups
+    WHERE project_id NOT IN {kept: Array(UUID)}
     GROUP BY project_id, fingerprint
-    HAVING max(latest).time > fromUnixTimestamp64Milli({after: Int64})
-       AND max(latest).time < fromUnixTimestamp64Milli({before: Int64})`
-  const found = await client.query({ query: `${old} LIMIT 1`, query_params: period, format: 'JSONEachRow' })
+    HAVING max(latest).time < fromUnixTimestamp64Milli({before: Int64})`
+  const found = await client.query({ query: `${old} LIMIT 1`, query_params, format: 'JSONEachRow' })
   // Deleting rows writes to the table even when there is nothing to delete
   if ((await found.json()).length === 0) return
   await client.command({
     query: `DELETE FROM error_groups WHERE (project_id, fingerprint) IN (${old})`,
-    query_params: period,
+    query_params,
   })
 }
 

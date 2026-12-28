@@ -1,7 +1,7 @@
 import { createApp } from './app'
 import { connectContext } from './context'
 import { createMcpEndpoint } from './mcp/endpoint'
-import { dropScratch } from './transfer/scratch'
+import { dropScratches } from './transfer/scratch'
 
 /* Everything here is connected to real databases. Never import it from code that runs in the browser. */
 
@@ -9,7 +9,7 @@ const context = await connectContext()
 export const app = createApp(context)
 
 // An import that was cut off by a restart leaves its databases behind
-dropScratch(context).catch((error) => context.log.warn('Could not clean up after an import', { error }))
+dropScratches(context).catch((error) => context.log.warn('Could not clean up after an import', { error }))
 
 const notFound = async () => new Response(null, { status: 404 })
 

@@ -21,15 +21,19 @@ export const sizeOf = (parts: StoredPart[]) => parts.reduce((sum, { bytes }) => 
 /** Half of the disk leaves room for the rest of the machine, and for ClickHouse, which writes a new copy whenever it merges data */
 export const maxSizeOf = ({ maxBytes }: Retention, disk: Disk) => maxBytes ?? Math.floor(disk.totalBytes / 2)
 
-/**
- * Everything up to this moment came from an import that is not older than `days`, so it stays however old it is.
- * What an app sent to this installation before that moment stays with it, because both are in the same partitions.
- */
-export const importedUntil = (imports: TelemetryImport[], days: number, now: number) =>
-  Math.max(
-    0,
-    ...imports.filter(({ importedAt }) => importedAt > now - days * DAY_MS).map(({ until }) => until),
-  )
+/** The projects with an import that is not older than `days`. All they have stays however old it is, because its age counts from the import. */
+export const importedProjects = (imports: TelemetryImport[], days: number, now: number) => [
+  ...new Set(
+    imports.filter(({ importedAt }) => importedAt > now - days * DAY_MS).flatMap(({ projects }) => projects),
+  ),
+]
+
+type ToDelete = {
+  /** Nobody keeps anything of these */
+  whole: StoredPart[]
+  /** These are too old as well, but the rows of the projects in `kept` stay */
+  others: { part: StoredPart; kept: string[] }[]
+}
 
 /**
  * What has to go: everything that is too old, then the oldest days of every table until the rest fits in `maxBytes`.
@@ -40,27 +44,32 @@ export function partsToDelete(
   retention: Retention,
   maxBytes: number,
   now: number,
-): StoredPart[] {
-  const oldestFirst = parts.filter(({ to }) => to <= now).toSorted((a, b) => a.to - b.to)
-  const isTooOld = ({ table, from, to }: StoredPart) => {
-    const days = retention[KEPT_FOR[table]]
-    return to <= now - days * DAY_MS && from > importedUntil(imports, days, now)
+): ToDelete {
+  const keptIn = {
+    detailDays: importedProjects(imports, retention.detailDays, now),
+    numberDays: importedProjects(imports, retention.numberDays, now),
   }
-  const deleted = oldestFirst.filter(isTooOld)
-  const rest = oldestFirst.filter((part) => !isTooOld(part))
-  let excess = sizeOf(parts) - sizeOf(deleted) - maxBytes
+  const oldestFirst = parts.filter(({ to }) => to <= now).toSorted((a, b) => a.to - b.to)
+  const isTooOld = ({ table, to }: StoredPart) => to <= now - retention[KEPT_FOR[table]] * DAY_MS
+  const isWhole = (part: StoredPart) => isTooOld(part) && keptIn[KEPT_FOR[part.table]].length === 0
+  const whole = oldestFirst.filter(isWhole)
+  const rest = oldestFirst.filter((part) => !isWhole(part))
+  let excess = sizeOf(parts) - sizeOf(whole) - maxBytes
   while (excess > 0 && rest.length > 0) {
     // All tables lose the same day, so what is left always goes back equally far
     const day = rest.splice(0, rest.findLastIndex(({ to }) => to === rest[0]!.to) + 1)
-    deleted.push(...day)
+    whole.push(...day)
     excess -= sizeOf(day)
   }
-  return deleted
+  return {
+    whole,
+    others: rest.filter(isTooOld).map((part) => ({ part, kept: keptIn[KEPT_FOR[part.table]] })),
+  }
 }
 
 /**
  * How much disk the settings lead to when the coming days are like the last full ones, and how many days of requests that holds.
- * Null before the first full day. The day the first data arrived is not a full one, and neither is the day of an import.
+ * Null before the first full day. The day the first data arrived is not a full one. When that was an import, apps only began to send after it.
  */
 export function forecastStorage(
   { parts, imports }: Stored,
@@ -69,10 +78,11 @@ export function forecastStorage(
   now: number,
 ) {
   const today = now - (now % DAY_MS)
+  const firstImport = Math.min(...imports.map(({ importedAt }) => importedAt))
   const start = Math.max(
     today - PACE_DAYS * DAY_MS,
     Math.min(...parts.map(({ to }) => to)),
-    ...imports.map(({ importedAt }) => importedAt - (importedAt % DAY_MS) + DAY_MS),
+    imports.length > 0 ? firstImport - (firstImport % DAY_MS) + DAY_MS : 0,
   )
   if (start >= today) return null
   const { detailDays, numberDays } = retention

@@ -28,7 +28,8 @@ async function persistently<T>(
 
 const cut = (file: File, from: number, to: number) => new File([file.slice(from, to)], 'part')
 
-export const openFile = (file: File, password: string) => api.openImport(password, cut(file, 0, START_BYTES))
+export const openFile = (file: File, password: string, organization?: string) =>
+  api.openImport(password, cut(file, 0, START_BYTES), organization)
 
 /** In parts, because reverse proxies refuse or cut off one long upload. It ends when the server says that the import has. */
 export async function importFile(id: string, file: File, onSent: (bytes: number) => void) {

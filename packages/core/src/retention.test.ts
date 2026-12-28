@@ -15,7 +15,12 @@ const day = (table: StoredTable, ago: number, gigabytes = 1): StoredPart => ({
   to: TODAY - (ago - 1) * DAY_MS,
   bytes: gigabytes * GB,
 })
+const PROJECT = 'c4a760a8-dbcf-4e14-9f39-645a8e933d74'
 const store = (parts: StoredPart[], imports: TelemetryImport[] = []) => ({ parts, imports })
+const importedAgo = (ago: number): TelemetryImport => ({
+  projects: [PROJECT],
+  importedAt: NOW - ago * DAY_MS,
+})
 const days = (table: StoredTable, from: number, to: number, gigabytes?: number) =>
   Array.from({ length: from - to + 1 }, (_, index) => day(table, from - index, gigabytes))
 const agesOf = (parts: StoredPart[], table: StoredTable) =>
@@ -23,35 +28,45 @@ const agesOf = (parts: StoredPart[], table: StoredTable) =>
 
 test('a day is deleted once its last moment is too old, and numbers stay longer than requests', () => {
   const stored = [...days('requests', 32, 0), ...days('metric_points', 92, 0)]
-  const deleted = partsToDelete(store(stored), RETENTION, 1000 * GB, NOW)
-  expect(agesOf(deleted, 'requests')).toEqual([32, 31])
-  expect(agesOf(deleted, 'metric_points')).toEqual([92, 91])
+  const { whole, others } = partsToDelete(store(stored), RETENTION, 1000 * GB, NOW)
+  expect(agesOf(whole, 'requests')).toEqual([32, 31])
+  expect(agesOf(whole, 'metric_points')).toEqual([92, 91])
+  expect(others).toBeEmpty()
 })
 
-test('imported days stay until the import itself is too old, and what was sent before it and after the export does not', () => {
-  const stored = days('requests', 400, 0)
-  const at = (ago: number) => NOW - ago * DAY_MS
-  const left = (imports: TelemetryImport[]) => {
-    const deleted = partsToDelete(store(stored, imports), RETENTION, 1000 * GB, NOW)
-    return agesOf(
-      stored.filter((part) => !deleted.includes(part)),
-      'requests',
-    )
-  }
-  expect(left([{ until: at(300), importedAt: at(29) }])).toEqual([
-    ...agesOf(days('requests', 400, 300), 'requests'),
-    ...agesOf(days('requests', 30, 0), 'requests'),
-  ])
-  expect(left([{ until: at(300), importedAt: at(30) }])).toEqual(agesOf(days('requests', 30, 0), 'requests'))
+test('old days only lose the rows of other projects until the import itself is too old', () => {
+  const stored = [...days('requests', 32, 0), ...days('metric_points', 92, 0)]
+  const after = (ago: number) => partsToDelete(store(stored, [importedAgo(ago)]), RETENTION, 1000 * GB, NOW)
+
+  const partsOf = ({ others }: ReturnType<typeof partsToDelete>) => others.map(({ part }) => part)
+
+  const soon = after(29)
+  expect(soon.whole).toBeEmpty()
+  expect(agesOf(partsOf(soon), 'requests')).toEqual([32, 31])
+  expect(agesOf(partsOf(soon), 'metric_points')).toEqual([92, 91])
+  for (const { kept } of soon.others) expect(kept).toEqual([PROJECT])
+
+  // Requests are kept for 30 days and metrics for 90
+  const later = after(30)
+  expect(agesOf(later.whole, 'requests')).toEqual([32, 31])
+  expect(agesOf(partsOf(later), 'requests')).toBeEmpty()
+  expect(agesOf(partsOf(later), 'metric_points')).toEqual([92, 91])
+})
+
+test('the size limit also takes days that were imported', () => {
+  const stored = days('requests', 40, 0)
+  const { whole, others } = partsToDelete(store(stored, [importedAgo(1)]), RETENTION, 39 * GB, NOW)
+  expect(agesOf(whole, 'requests')).toEqual([40, 39])
+  expect(others.map(({ part }) => part)).toEqual(days('requests', 38, 31))
 })
 
 test('above the size limit, the oldest day of every table goes until the rest fits', () => {
   const stored = [...days('spans', 4, 0, 2), ...days('logs', 4, 0), ...days('metric_points', 5, 0)]
-  const deleted = partsToDelete(store(stored), RETENTION, 12 * GB, NOW)
-  expect(agesOf(deleted, 'spans')).toEqual([4, 3])
-  expect(agesOf(deleted, 'logs')).toEqual([4, 3])
-  expect(agesOf(deleted, 'metric_points')).toEqual([5, 4, 3])
-  expect(sizeOf(stored) - sizeOf(deleted)).toBeLessThanOrEqual(12 * GB)
+  const { whole } = partsToDelete(store(stored), RETENTION, 12 * GB, NOW)
+  expect(agesOf(whole, 'spans')).toEqual([4, 3])
+  expect(agesOf(whole, 'logs')).toEqual([4, 3])
+  expect(agesOf(whole, 'metric_points')).toEqual([5, 4, 3])
+  expect(sizeOf(stored) - sizeOf(whole)).toBeLessThanOrEqual(12 * GB)
 })
 
 test('what fits exactly stays, and a day or week that is not over is never deleted', () => {
@@ -62,8 +77,8 @@ test('what fits exactly stays, and a day or week that is not over is never delet
     bytes: GB,
   }
   const stored = [...days('spans', 1, 0), thisWeek]
-  expect(partsToDelete(store(stored), RETENTION, 3 * GB, NOW)).toEqual([])
-  expect(partsToDelete(store(stored), RETENTION, 0, NOW)).toEqual([day('spans', 1)])
+  expect(partsToDelete(store(stored), RETENTION, 3 * GB, NOW).whole).toEqual([])
+  expect(partsToDelete(store(stored), RETENTION, 0, NOW).whole).toEqual([day('spans', 1)])
 })
 
 test('without a size limit of its own, telemetry gets half of the disk', () => {
@@ -84,16 +99,12 @@ test('the forecast takes the last seven full days, without the first day and tod
   expect(forecastStorage(store([]), RETENTION, 1000 * GB, NOW)).toBeNull()
 })
 
-test('the forecast starts again after an import, because apps were not sending before it', () => {
+test('the forecast starts after the first import, because apps were not sending before it, and goes on during later ones', () => {
   const stored = [...days('spans', 400, 390, 50), ...days('spans', 2, 0, 2)]
-  const after = (ago: number) =>
-    forecastStorage(
-      store(stored, [{ until: NOW - 390 * DAY_MS, importedAt: NOW - ago * DAY_MS }]),
-      RETENTION,
-      1000 * GB,
-      NOW,
-    )
+  const after = (...agos: number[]) =>
+    forecastStorage(store(stored, agos.map(importedAgo)), RETENTION, 1000 * GB, NOW)
   expect(after(3)).toEqual({ bytes: 60 * GB, days: 30 })
+  expect(after(3, 0)).toEqual({ bytes: 60 * GB, days: 30 })
   expect(after(0)).toBeNull()
 })
 

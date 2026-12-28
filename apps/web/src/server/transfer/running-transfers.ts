@@ -1,33 +1,70 @@
-import type { ExportInput, ExportStatus, ImportPreview, ImportStatus } from '@vittas/contracts'
+import type {
+  ExportInput,
+  ExportManifest,
+  ExportStatus,
+  ImportPreview,
+  ImportStatus,
+} from '@vittas/contracts'
 import { HTTPError } from 'elysia'
 import type { Context } from '../context'
-import { ImportGoneError, ImportRunningError, NotFoundError } from '../errors'
+import {
+  ExportRunningError,
+  ImportGoneError,
+  ImportRunningError,
+  ImportsBusyError,
+  NotFoundError,
+} from '../errors'
+import type { ExportTarget } from './contents'
 import { createExport } from './export'
 import { importFile, previewOf } from './import'
 
 /*
- * The export and the import that are going on. They are only in memory, because the web app is one process and both end with it.
- * There is one of each at a time, and a new one takes the place of one that somebody left open.
+ * The exports and imports that are going on. They are only in memory, because the web app is one process and both end with it.
+ * Everyone has one of each at a time, and a new one takes the place of one that they left open.
  */
 
-type ExportJob = { id: string; input: ExportInput; status: ExportStatus }
+/** The page asks for the file right after it started an export. Later, the person may not be allowed to have it any more. */
+const WAITING_MS = 60_000
+
+type ExportJob = {
+  id: string
+  startedAt: number
+  input: ExportInput & { target?: ExportTarget }
+  status: ExportStatus
+}
+
+/** Says what is in the file, for people who export several projects on the same day */
+function fileName({ createdAt, contents }: ExportManifest, target?: ExportTarget) {
+  const [organization] = contents.organizations
+  const source = target?.projectId ? organization?.projects[0] : target && organization
+  const words = source?.name.match(/[\p{L}\p{M}\p{N}]+/gu) ?? []
+  return `${['vittas', ...words, new Date(createdAt).toISOString().slice(0, 10)].join('-')}.tar.age`
+}
 
 export function createExports(context: Context) {
-  let current: ExportJob | undefined
-  const jobOf = (id: string) => {
-    if (current?.id !== id) throw new NotFoundError()
-    return current
+  const jobs = new Map<string, ExportJob>()
+  const jobOf = (userId: string, id: string) => {
+    const job = jobs.get(userId)
+    if (job?.id !== id) throw new NotFoundError()
+    return job
   }
   return {
-    start(input: ExportInput) {
-      current = { id: crypto.randomUUID(), input, status: { state: 'waiting', records: 0, total: 0 } }
-      return current.id
+    start(userId: string, input: ExportJob['input']) {
+      if (jobs.get(userId)?.status.state === 'running') throw new ExportRunningError()
+      const id = crypto.randomUUID()
+      jobs.set(userId, {
+        id,
+        startedAt: Date.now(),
+        input,
+        status: { state: 'waiting', records: 0, total: 0 },
+      })
+      return id
     },
-    statusOf: (id: string) => jobOf(id).status,
+    statusOf: (userId: string, id: string) => jobOf(userId, id).status,
     /** The file, made while it is downloaded, so it never has to fit on the disk of the server */
-    async download(id: string) {
-      const { input, status } = jobOf(id)
-      if (status.state !== 'waiting') throw new NotFoundError()
+    async download(userId: string, id: string) {
+      const { input, status, startedAt } = jobOf(userId, id)
+      if (status.state !== 'waiting' || startedAt < Date.now() - WAITING_MS) throw new NotFoundError()
       status.state = 'running'
       try {
         const { manifest, file } = await createExport(context, input, (records) => {
@@ -56,7 +93,7 @@ export function createExports(context: Context) {
             await reader.cancel(reason)
           },
         })
-        return { createdAt: manifest.createdAt, file: watched }
+        return { name: fileName(manifest, input.target), file: watched }
       } catch (error) {
         status.state = 'failed'
         throw error
@@ -68,9 +105,14 @@ export function createExports(context: Context) {
 /** Someone who closed the page in the middle of an import does not come back to it */
 const IDLE_MS = 10 * 60_000
 
+/** Each one has databases of its own, which take memory and disk from everyone */
+const MAX_RUNNING = 3
+
 type ImportJob = {
   id: string
   password: string
+  /** Where the projects of the file go. Left out for a whole installation. */
+  organizationId?: string
   status: ImportStatus
   nextPart: number
   upload?: { writer: WritableStreamDefaultWriter<Uint8Array>; finished: Promise<void> }
@@ -80,11 +122,18 @@ type ImportJob = {
 const FAILED =
   'The file could not be imported, and nothing was changed. The log of the web service has the reason.'
 
+const isRunning = ({ upload, status: { state } }: ImportJob) =>
+  upload !== undefined && (state === 'receiving' || state === 'finishing')
+
+type Opening = { password: string; start: Uint8Array; organizationId?: string }
+
 export function createImports(context: Context) {
-  let current: ImportJob | undefined
+  /** By who started them */
+  const jobs = new Map<string, ImportJob>()
   const jobOf = (id: string) => {
-    if (current?.id !== id) throw new ImportGoneError()
-    return current
+    const job = [...jobs.values()].find((candidate) => candidate.id === id)
+    if (!job) throw new ImportGoneError()
+    return job
   }
 
   /** Does nothing when it has ended already */
@@ -96,11 +145,14 @@ export function createImports(context: Context) {
   }
 
   function begin(job: ImportJob) {
+    if ([...jobs.values()].filter(isRunning).length >= MAX_RUNNING) throw new ImportsBusyError()
     const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>()
     const writer = writable.getWriter()
     const run = async () => {
       try {
-        const { lostSettings } = await importFile(context, { password: job.password, file: readable }, () => {
+        const { id, password, organizationId } = job
+        const source = { id, password, organizationId, file: readable }
+        const { lostSettings } = await importFile(context, source, () => {
           job.status = { state: 'finishing' }
         })
         job.status = { state: 'done', lostSettings }
@@ -119,11 +171,13 @@ export function createImports(context: Context) {
   }
 
   return {
-    async open(password: string, start: Uint8Array): Promise<ImportPreview> {
-      const preview = await previewOf(context, password, start)
-      if (current) await stop(current)
+    /** `owner` is an account, or anything else that tells people apart */
+    async open(owner: string, { password, start, organizationId }: Opening): Promise<ImportPreview> {
+      const preview = await previewOf(context, { password, start, organizationId })
+      const left = jobs.get(owner)
+      if (left) await stop(left)
       const id = crypto.randomUUID()
-      current = { id, password, status: { state: 'receiving' }, nextPart: 0 }
+      jobs.set(owner, { id, password, organizationId, status: { state: 'receiving' }, nextPart: 0 })
       return { id, ...preview }
     },
     /** Parts arrive in order. One that is sent again, because its answer got lost, is ignored. */
@@ -131,8 +185,8 @@ export function createImports(context: Context) {
       const job = jobOf(id)
       if (part > job.nextPart) throw new ImportGoneError()
       if (part === job.nextPart) {
-        job.nextPart++
         job.upload ??= begin(job)
+        job.nextPart++
         clearTimeout(job.idle)
         job.idle = setTimeout(() => void stop(job).catch(() => {}), IDLE_MS)
         await Promise.race([job.upload.writer.write(bytes).catch(() => {}), job.upload.finished])
@@ -147,8 +201,9 @@ export function createImports(context: Context) {
     },
     statusOf: (id: string) => jobOf(id).status,
     async cancel(id: string) {
-      await stop(jobOf(id))
-      current = undefined
+      const job = jobOf(id)
+      await stop(job)
+      for (const [owner, { id: running }] of jobs) if (running === id) jobs.delete(owner)
     },
   }
 }

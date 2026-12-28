@@ -48,7 +48,8 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | F. [Emails that show what broke](alerts.md#the-email), with a chart, the worst routes, errors, lines of code and deploys | Done |
 | [Uptime](uptime.md) of addresses, with alerts when one is down | Done in its basic version, which checks from one place |
 | G. [Organizations](decisions/0016-organizations-own-projects.md) with [owners, admins and members](decisions/0027-members-only-look.md), settings pages, sample data, forgotten passwords | Done, see [First run](onboarding.md) |
-| [Export everything and import it again](export-and-import.md), also into a newer version | Done. An export of only one organization is not planned |
+| [Export everything and import it again](export-and-import.md), also into a newer version | Done |
+| Export and import of [one organization or project](decisions/0049-customers-move-their-own-data.md), by the people who manage it | Done |
 | Monthly usage of an organization and of each project, by service and route, with a limit that sends messages | Done, see [Usage](usage.md). Charging for it is not planned yet |
 | [How long data is kept](retention.md) and how much disk it may use, on a page instead of in `.env` | Done, see [ADR 0039](decisions/0039-the-worker-deletes-old-days.md) |
 | [AI assistants](assistants.md) such as Claude and ChatGPT read Vittas over MCP, after signing in with OAuth | Done. Connecting the real ChatGPT, Grok and Gemini needs a public installation |

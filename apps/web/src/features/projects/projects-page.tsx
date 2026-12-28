@@ -5,7 +5,7 @@ import { frameworkLabel } from '@vittas/semantics'
 import { ToneBadge } from '~/components/badges'
 import { Card, CardGrid } from '~/components/card-grid'
 import { SparkLine } from '~/components/charts/spark'
-import { PageHeader } from '~/components/page'
+import { PageHeader, TextLink } from '~/components/page'
 import { ProjectMark } from '~/components/project-mark'
 import { describeChange, VERDICT } from '~/components/route-change'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
@@ -90,7 +90,7 @@ const NoProjects = ({ organization }: { organization: Organization }) => (
       }
     >
       A project holds all services that work together. Everyone in this organization sees the projects you
-      create here.
+      create here. Used Vittas before? <TextLink to="/organization/transfer">Import an export</TextLink>
     </EmptyState>
     <TrySample organizationId={organization.id} />
   </div>

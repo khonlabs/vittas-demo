@@ -1,8 +1,12 @@
 import { type ClickHouse, count, longList, rawAs, TELEMETRY_TABLES } from '@vittas/clickhouse'
 import type { ExportContents } from '@vittas/contracts'
 import { type Database, schema } from '@vittas/postgres'
+import { EmptyFilter } from 'drizzle-orm'
 
 type Stores = { postgres: Pick<Database, 'query' | '$count'>; clickhouse: ClickHouse }
+
+/** One organization, or only one project of it */
+export type ExportTarget = { organizationId: string; projectId?: string }
 
 async function telemetryOf({ client, query }: ClickHouse, projectIds: string[]) {
   const [period, ...counts] = await Promise.all([
@@ -32,18 +36,32 @@ async function telemetryOf({ client, query }: ClickHouse, projectIds: string[]) 
   }
 }
 
-/** What an export of this installation has inside */
+type Options = {
+  /** False leaves out traces, logs and metrics */
+  telemetry: boolean
+  /** Everything in this installation without it */
+  target?: ExportTarget
+}
+
+/** What an export has inside. Sample data only comes with a whole installation, because anyone can create it again. */
 export async function contentsOf(
   { postgres, clickhouse }: Stores,
-  telemetry: boolean,
+  { telemetry, target }: Options,
 ): Promise<ExportContents> {
   const [organizations, accounts] = await Promise.all([
     postgres.query.organization.findMany({
       columns: { id: true, name: true },
-      with: { projects: { columns: { id: true, name: true }, orderBy: { createdAt: 'asc' } } },
+      where: { id: target ? target.organizationId : EmptyFilter },
+      with: {
+        projects: {
+          columns: { id: true, name: true },
+          where: target ? { id: target.projectId ?? EmptyFilter, sample: { isNull: true } } : {},
+          orderBy: { createdAt: 'asc' },
+        },
+      },
       orderBy: { createdAt: 'asc' },
     }),
-    postgres.$count(schema.user),
+    target ? 0 : postgres.$count(schema.user),
   ])
   const projectIds = organizations.flatMap(({ projects }) => projects.map(({ id }) => id))
   return { organizations, accounts, telemetry: telemetry ? await telemetryOf(clickhouse, projectIds) : null }

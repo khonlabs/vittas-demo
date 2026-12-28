@@ -22,10 +22,18 @@ import { bytes, count } from '~/lib/format'
 
 /** What these settings would delete from what is stored now. The worker uses the same rules. */
 function effectOf(retention: Retention, storage: Storage) {
-  const deleted = partsToDelete(storage, retention, maxSizeOf(retention, storage.disk), storage.at)
-  const left = storage.parts.filter((part) => part.table === 'requests' && !deleted.includes(part))
+  const deletedWith = (values: Retention) =>
+    partsToDelete(storage, values, maxSizeOf(values, storage.disk), storage.at)
+  const { whole, others } = deletedWith(retention)
+  const partly = deletedWith(storage.retention).others.map(({ part }) => part)
+  // Days that only keep the projects that were imported lately, and nobody knows yet how much that is
+  const more = others.map(({ part }) => part).filter((part) => !partly.includes(part))
+  const left = storage.parts.filter((part) => part.table === 'requests' && !whole.includes(part))
+  const deletedBytes = sizeOf([...whole, ...more])
   return {
-    deletedBytes: sizeOf(deleted),
+    deletedBytes,
+    /** Ready to show */
+    size: `${more.length > 0 ? 'up to ' : ''}${bytes(deletedBytes)}`,
     /** Null when no request is left, or there was none */
     since: left.length > 0 ? dayName(dayOf(Math.min(...left.map(({ from }) => from)))) : null,
   }
@@ -146,7 +154,7 @@ function Outcome({ retention, storage, unchanged }: OutcomeProps) {
   const { disk, at } = storage
   const limit = maxSizeOf(retention, disk)
   const expected = forecastStorage(storage, retention, limit, at)
-  const { deletedBytes } = effectOf(retention, storage)
+  const { deletedBytes, size } = effectOf(retention, storage)
   const room = sizeOf(storage.parts) + disk.freeBytes
   return (
     <>
@@ -165,26 +173,17 @@ function Outcome({ retention, storage, unchanged }: OutcomeProps) {
         </span>
       )}
       {!unchanged && deletedBytes > 0 && (
-        <strong className="font-medium text-foreground">
-          {' '}
-          Saving deletes {bytes(deletedBytes)} of old data.
-        </strong>
+        <strong className="font-medium text-foreground"> Saving deletes {size} of old data.</strong>
       )}
     </>
   )
 }
 
-function DeleteDialog({
-  effect: { deletedBytes, since },
-  onConfirm,
-}: {
-  effect: Effect
-  onConfirm: () => void
-}) {
+function DeleteDialog({ effect: { size, since }, onConfirm }: { effect: Effect; onConfirm: () => void }) {
   return (
     <DialogContent>
       <DialogHeader>
-        <DialogTitle className="leading-snug">Delete {bytes(deletedBytes)} of old data?</DialogTitle>
+        <DialogTitle className="leading-snug">Delete {size} of old data?</DialogTitle>
         <DialogDescription>
           {since && `Requests will go back to ${since}. `}
           This is for every organization on this server, and can't be undone.

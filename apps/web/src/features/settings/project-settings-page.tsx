@@ -3,7 +3,7 @@ import { type Project, RenameProjectInputSchema } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
 import { useAppForm, validateOnSubmit } from '~/components/form'
-import { PageHeader, Section } from '~/components/page'
+import { PageHeader, Section, TextLink } from '~/components/page'
 import { useDeleteProject } from '~/features/projects/use-delete-project'
 import { api } from '~/lib/api'
 import { useProject } from '~/lib/scope'
@@ -69,7 +69,18 @@ function DeleteProject({ project }: { project: Project }) {
       id="delete"
       className="scroll-mt-20"
       title="Delete project"
-      note="All of its API keys, alert rules, issues and traces are gone for good. Apps that still send data will be rejected."
+      note={
+        <>
+          All of its API keys, alert rules, issues and traces are gone for good. Apps that still send data
+          will be rejected.
+          {!project.sample && (
+            <>
+              {' '}
+              To be able to bring it back, <TextLink to="/settings/export">export it first</TextLink>.
+            </>
+          )}
+        </>
+      }
     >
       <ConfirmButton
         variant="destructive"

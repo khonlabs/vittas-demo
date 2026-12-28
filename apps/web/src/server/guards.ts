@@ -73,13 +73,14 @@ export const guards = ({ auth, postgres }: Context) =>
         return { user }
       },
     },
-    /** Must be the person who installed Vittas. While nobody has an account yet, that is whoever opens it. */
+    /** Must be the person who installed Vittas. While nobody has an account yet, that is whoever opens it, and `installer` is null. */
     installer: {
       async derive({ request, set, status }) {
-        if (!(await isSetUp(postgres))) return
-        const user = await currentUser({ auth }, { request, set })
-        if (!user) return status(401, problemOfSignIn)
-        if (!user.isOperator) throw new OperatorOnlyError()
+        const isOpen = !(await isSetUp(postgres))
+        const installer = isOpen ? null : await currentUser({ auth }, { request, set })
+        if (!isOpen && !installer) return status(401, problemOfSignIn)
+        if (installer && !installer.isOperator) throw new OperatorOnlyError()
+        return { installer }
       },
     },
     /** `:organization` must be one the user is in, with at least the role that is needed. */

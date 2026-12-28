@@ -36,23 +36,23 @@ afterEach(async () => {
 afterAll(() => db.drop())
 
 /** One failed request, one line in the log and one metric on each of these days */
-async function store(daysAgo: number[]) {
+async function store(daysAgo: number[], project = PROJECT) {
   const times = daysAgo.map((ago) => NOW - ago * DAY_MS)
   await storeTraces(
     db.clickhouse,
-    PROJECT,
+    project,
     times.map((startMs) => [
       requestSpan({ startMs, failed: true, exceptions: [exceptionIn(`at${startMs}`)] }),
     ]),
   )
   await storeLogs(
     db.clickhouse,
-    PROJECT,
+    project,
     times.map((timeMs) => logLine({ timeMs })),
   )
   await storeMetrics(
     db.clickhouse,
-    PROJECT,
+    project,
     times.map((timeMs) => metricPoint({ timeMs })),
   )
 }
@@ -77,24 +77,29 @@ test('requests, errors and logs expire before metrics, and the saved days take e
   expect(await daysIn('metric_points')).toEqual([10, 0])
 })
 
-test('telemetry from an import stays as long as new telemetry, however old it is', async () => {
-  await store([400, 300, 100, 0])
-  const groups = () =>
-    db.clickhouse.query
-      .table('error_groups')
-      .select(['fingerprint'])
-      .where('project_id', 'eq', PROJECT)
-      .execute()
-  await db.postgres.insert(schema.telemetryImport).values({ until: new Date(NOW - 200 * DAY_MS) })
+/** What each project still has, as one line for every row */
+async function rowsIn(table: StoredTable | 'error_groups') {
+  const rows = await db.clickhouse.client.query({
+    query: `SELECT if(project_id = {project: UUID}, 'imported', 'other') AS whose, count() AS rows FROM ${table} GROUP BY whose`,
+    query_params: { project: PROJECT },
+    format: 'JSONEachRow',
+  })
+  const counted = await rows.json<{ whose: string; rows: number }>()
+  return counted.map(({ whose, rows }) => `${rows} ${whose}`).toSorted()
+}
+
+test('telemetry of an imported project stays as long as new telemetry, and other projects lose theirs as before', async () => {
+  await store([400, 100, 0])
+  await store([400, 200, 100, 0], crypto.randomUUID())
+  await db.postgres.insert(schema.telemetryImport).values({ projects: [PROJECT] })
   await run()
-  expect(await daysIn('requests')).toEqual([400, 300, 0])
-  expect(await daysIn('metric_points')).toEqual([400, 300, 0])
-  expect(await groups()).toHaveLength(3)
+  for (const table of [...DAILY, 'request_stats_1m', 'error_groups'] as const)
+    expect([table, ...(await rowsIn(table))]).toEqual([table, '1 other', '3 imported'])
 
   await db.postgres.update(schema.telemetryImport).set({ importedAt: new Date(NOW - 91 * DAY_MS) })
   await run()
-  expect(await daysIn('requests')).toEqual([0])
-  expect(await groups()).toHaveLength(1)
+  for (const table of [...DAILY, 'request_stats_1m', 'error_groups'] as const)
+    expect([table, ...(await rowsIn(table))]).toEqual([table, '1 imported', '1 other'])
 })
 
 test('above the size limit, the oldest day goes from every table, and what was used stays counted', async () => {

@@ -100,9 +100,13 @@ function DeleteOrganization({ organization }: { organization: Organization }) {
       <Section
         title="Delete organization"
         note={
-          projects.length === 1
-            ? "Move or delete its project first, at the end of the project's settings."
-            : `Move or delete its ${projects.length} projects first, at the end of the settings of each.`
+          <>
+            {projects.length === 1
+              ? "Move or delete its project first, at the end of the project's settings."
+              : `Move or delete its ${projects.length} projects first, at the end of the settings of each.`}{' '}
+            To be able to bring everything back,{' '}
+            <TextLink to="/organization/transfer">export the organization</TextLink> before that.
+          </>
         }
       >
         <List>
