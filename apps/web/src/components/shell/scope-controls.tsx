@@ -1,7 +1,9 @@
+import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { isLive, pause } from '@vittas/core/time-range'
 import { frameworkLabel } from '@vittas/semantics'
 import { cn } from 'cn'
+import { useSyncExternalStore } from 'react'
 import { Button } from '~/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '~/components/ui/tooltip'
@@ -50,11 +52,41 @@ function ServiceSelect() {
   )
 }
 
+/** Something on the page still shows what it had, because reading it again failed. */
+function useIsBehind() {
+  const cache = useQueryClient().getQueryCache()
+  return useSyncExternalStore(
+    (onChange) => cache.subscribe(onChange),
+    () => cache.findAll({ type: 'active' }).some(({ state }) => state.error && state.data !== undefined),
+    () => false,
+  )
+}
+
+const LIVE_STATES = {
+  live: {
+    label: 'Live',
+    look: 'animate-pulse bg-good-ink',
+    hint: 'New data shows by itself. Click to hold the page still.',
+  },
+  behind: {
+    label: 'Not live',
+    look: 'bg-warn-ink',
+    hint: "Can't read new data, so some numbers are from before. Vittas keeps trying.",
+  },
+  paused: {
+    label: 'Paused',
+    look: 'border border-muted-foreground',
+    hint: 'Click to show new data again.',
+  },
+}
+
 /** Keeps the page up with the clock, or holds it where it is. */
 function LiveToggle() {
   const { range } = useScope()
   const { pause, resume } = useClock()
   const live = isLive(range)
+  const behind = useIsBehind()
+  const { label, look, hint } = LIVE_STATES[!live ? 'paused' : behind ? 'behind' : 'live']
   return (
     <Tooltip>
       <TooltipTrigger
@@ -62,27 +94,26 @@ function LiveToggle() {
           <Button
             variant="outline"
             aria-pressed={live}
-            aria-label="Live"
+            aria-label={live && behind ? 'Live, but new data fails to load' : 'Live'}
             className="h-8 gap-2 px-2.5 max-sm:w-8 max-sm:px-0"
             onClick={live ? pause : resume}
           />
         }
       >
-        <span
-          aria-hidden
-          className={cn('size-2', live ? 'animate-pulse bg-good-ink' : 'border border-muted-foreground')}
-        />
-        {/* Both words take the room of the longer one, so nothing moves */}
-        <span aria-hidden className="grid text-left max-sm:hidden">
-          <span className={cn('col-start-1 row-start-1', !live && 'invisible')}>Live</span>
-          <span className={cn('col-start-1 row-start-1 text-muted-foreground', live && 'invisible')}>
-            Paused
-          </span>
+        <span aria-hidden className={cn('size-2', look)} />
+        {/* Every word takes the room of the longest one, so nothing moves */}
+        <span aria-hidden className={cn('grid text-left max-sm:hidden', !live && 'text-muted-foreground')}>
+          {Object.values(LIVE_STATES).map((state) => (
+            <span
+              key={state.label}
+              className={cn('col-start-1 row-start-1', state.label !== label && 'invisible')}
+            >
+              {state.label}
+            </span>
+          ))}
         </span>
       </TooltipTrigger>
-      <TooltipContent>
-        {live ? 'New data shows by itself. Click to hold the page still.' : 'Click to show new data again.'}
-      </TooltipContent>
+      <TooltipContent>{hint}</TooltipContent>
     </Tooltip>
   )
 }

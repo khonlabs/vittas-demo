@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import type { Assistant } from '@vittas/contracts'
 import { isLoopback } from '@vittas/core/link'
 import { toast } from 'sonner'
@@ -32,16 +32,12 @@ export function AssistantsPage() {
 }
 
 function Connected({ assistants }: { assistants: Assistant[] }) {
-  const queryClient = useQueryClient()
   const organizations = useOrganizations()
   const namesOf = ({ organizations: chosen }: Assistant) =>
     organizations.filter(({ id }) => chosen.includes(id)).map(({ name }) => name)
   const disconnect = useMutation({
     mutationFn: ({ id }: Assistant) => api.disconnectAssistant(id),
-    onSuccess: async (_, { name }) => {
-      await queryClient.invalidateQueries(queries.assistants())
-      toast.success(`Disconnected ${name}`)
-    },
+    onSuccess: (_, { name }) => toast.success(`Disconnected ${name}`),
     onError: (error) => toast.error(error.message),
   })
   return (

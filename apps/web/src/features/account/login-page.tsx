@@ -16,6 +16,7 @@ export function LoginPage() {
   const onSignedIn = useSignedIn()
   const signIn = useMutation({
     mutationFn: api.signIn,
+    meta: { refresh: false },
     onSuccess: () => onSignedIn(next),
   })
   const form = useAppForm({

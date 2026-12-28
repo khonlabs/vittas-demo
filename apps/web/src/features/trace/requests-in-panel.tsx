@@ -29,5 +29,10 @@ export function RequestsInPanel({ children }: { children: ReactNode }) {
 
 function Request({ id, step }: { id: string; step?: string }) {
   const query = useQuery({ ...queries.trace(useScope().project, id), throwOnError: false })
-  return <Loaded query={query}>{(detail) => <RequestDetails detail={detail} step={step} />}</Loaded>
+  return (
+    <Loaded query={query}>
+      {/* Another line of the same request leads to another step */}
+      {(detail) => <RequestDetails key={step} detail={detail} step={step} />}
+    </Loaded>
+  )
 }

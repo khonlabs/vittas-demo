@@ -1,6 +1,7 @@
 import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useSearch } from '@tanstack/react-router'
 import { type CreatedProject, CreateProjectInputSchema, type Organization } from '@vittas/contracts'
+import { useState } from 'react'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { BackLink, FocusPage, PageHeader, TextLink } from '~/components/page'
 import { TrySample } from '~/features/projects/try-sample'
@@ -17,11 +18,8 @@ export function NewProjectPage() {
   const create = useMutation({
     mutationFn: async (input: { name: string }) => {
       const project = await api.createProject(organization.id, input)
-      await Promise.all([
-        queryClient.invalidateQueries(queries.projects()),
-        queryClient.invalidateQueries({ queryKey: ['project-summaries', organization.id] }),
-        queryClient.ensureQueryData(queries.connection(project.slug)),
-      ])
+      // The next step shows it
+      await queryClient.ensureQueryData(queries.connection(project.slug))
       return project
     },
   })
@@ -39,7 +37,8 @@ type NameFormProps = {
 }
 
 function NameForm({ organization, error, onSubmit }: NameFormProps) {
-  const projects = useProjectsIn(organization.id)
+  // As they were when the page opened. The new one joins the list before the next step shows.
+  const [projects] = useState(useProjectsIn(organization.id))
   const isFirst = projects.every((project) => project.sample)
   const form = useAppForm({
     defaultValues: { name: '' },

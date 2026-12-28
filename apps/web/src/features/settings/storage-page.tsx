@@ -23,7 +23,7 @@ export function StoragePage() {
         <Summary storage={data} />
         <Section
           title="How much to keep"
-          note={`Vittas checks every 10 minutes and deletes whole days, the oldest first. Today always stays. Projects, issues, settings and the monthly usage are never deleted.${importNote(data)}`}
+          note={`Vittas checks every 10 minutes and deletes whole days in UTC, the oldest first. Today always stays. Projects, issues, settings and the monthly usage are never deleted.${importNote(data)}`}
         >
           <RetentionForm storage={data} />
         </Section>

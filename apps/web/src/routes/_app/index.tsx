@@ -24,6 +24,7 @@ export const Route = createFileRoute('/_app/')({
       queryClient.prefetchQuery(queries.issues(deps.project, deps.service)),
       queryClient.prefetchQuery(queries.errors(deps.project)),
       queryClient.prefetchQuery(queries.firingAlerts(deps.project)),
+      queryClient.prefetchQuery(queries.uptime(deps.project)),
     ),
   head: () => ({ meta: [{ title: 'Overview | Vittas' }] }),
   component: OverviewPage,

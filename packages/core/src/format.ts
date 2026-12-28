@@ -1,8 +1,12 @@
 import { UNNAMED_ENVIRONMENT } from '@vittas/semantics'
 
-/* The web app, issue titles and alert messages written by the worker share these formats. */
+/*
+ * The web app, issue titles and alert messages written by the worker share these formats.
+ * A number moves to the next unit when it rounds up to it, so nothing says "1000 ms".
+ */
 
 const MINUTE = 60_000
+const HOUR = 60 * MINUTE
 const DAY = 24 * 60 * MINUTE
 
 export const int = (n: number) =>
@@ -16,21 +20,29 @@ export const count = (n: number, one: string, many = `${one}s`) => `${int(n)} ${
 export function ms(n: number) {
   if (n === 0) return '0 ms'
   if (n < 0.1) return `${Math.max(1, Math.round(n * 1000))} µs`
-  if (n >= 1000) return `${(n / 1000).toFixed(2)} s`
-  return n >= 10 ? `${Math.round(n)} ms` : `${n.toFixed(1)} ms`
+  if (n < 9.95) return `${n.toFixed(1)} ms`
+  if (n < 999.5) return `${Math.round(n)} ms`
+  if (n < MINUTE - 5) return `${(n / 1000).toFixed(2)} s`
+  if (n >= HOUR - 500) return duration(n)
+  const seconds = Math.round(n / 1000)
+  return [`${Math.floor(seconds / 60)} min`, seconds % 60 && `${seconds % 60} s`].filter(Boolean).join(' ')
 }
 
 const BYTE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB', 'PB']
 
 /** Decimal units, as disks and cloud providers use them: 1 GB is 1,000,000,000 bytes */
 export function bytes(n: number) {
-  const unit = Math.min(n < 1 ? 0 : Math.floor(Math.log10(n) / 3), BYTE_UNITS.length - 1)
-  const value = n / 1000 ** unit
+  const rounded = Number(n.toPrecision(3))
+  const unit = Math.min(rounded < 1 ? 0 : Math.floor(Math.log10(rounded) / 3), BYTE_UNITS.length - 1)
+  const value = rounded / 1000 ** unit
   return `${unit === 0 || value >= 100 ? int(value) : Number(value.toPrecision(3))} ${BYTE_UNITS[unit]}`
 }
 
-export const percent = (ratio: number) =>
-  ratio > 0 && ratio < 0.0005 ? '<0.1%' : `${(ratio * 100).toFixed(ratio > 0 && ratio < 0.1 ? 1 : 0)}%`
+export function percent(ratio: number) {
+  if (ratio > 0 && ratio < 0.0005) return '<0.1%'
+  if (ratio >= 0.995 && ratio < 1) return '>99%'
+  return `${(ratio * 100).toFixed(ratio > 0 && ratio < 0.0995 ? 1 : 0)}%`
+}
 
 /** Writes points in time for one time zone. Without a name, that is the zone of this machine. */
 export function clockIn(timeZone?: string) {

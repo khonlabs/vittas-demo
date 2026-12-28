@@ -3,7 +3,7 @@ import { HTTPError } from 'elysia'
 /* Users see the text in `detail` as is, so it has to say what happened and what to do next */
 
 export class NotFoundError extends HTTPError.id('not-found', 404) {
-  readonly detail = "We can't find what you opened. The link may be mistyped, or the data may have expired."
+  readonly detail = "We can't find this. It may have been deleted, or the link may be mistyped."
 }
 
 export class UnsavableTextError extends HTTPError.id('unsavable-text', 422) {

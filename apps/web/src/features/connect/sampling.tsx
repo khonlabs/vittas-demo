@@ -1,5 +1,5 @@
 import { useStore } from '@tanstack/react-form'
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import type { SamplingPolicy, SamplingResult } from '@vittas/contracts'
 import { cn } from 'cn'
 import { useId } from 'react'
@@ -26,13 +26,9 @@ const PARTS = [
 ] as const
 
 function useSavePolicy(project: string) {
-  const client = useQueryClient()
   return useMutation({
     mutationFn: (policy: SamplingPolicy) => api.saveSamplingPolicy(project, policy),
-    onSuccess: (_, policy) => {
-      client.setQueryData(queries.samplingPolicy(project).queryKey, policy)
-      toast.success('Saved. New traces will follow it within 30 seconds.')
-    },
+    onSuccess: () => toast.success('Saved. New traces will follow it within 30 seconds.'),
   })
 }
 
@@ -114,7 +110,7 @@ export function Sampling({ project }: { project: string }) {
         </form.AppForm>
         {preview.isPending && <Skeleton className="h-64" />}
         {preview.data && <Result data={preview.data} />}
-        {preview.isError && <SectionError query={preview} />}
+        {preview.isLoadingError && <SectionError query={preview} />}
       </div>
     </Section>
   )

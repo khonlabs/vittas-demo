@@ -9,9 +9,10 @@ Every page answers one question first and shows what the answer is made of below
 - `apps/web/src/routes/share.$token.tsx`: the only page that opens without signing in and shows data. See [Sharing](#sharing)
 - `apps/web/src/features/<topic>`: the pages and parts of one topic. Shared parts are in `components`
 - `apps/web/src/lib/queries.ts`: every TanStack Query query. Keys are `[kind, project slug or organization ID, ...]`
+- `apps/web/src/lib/query-client.ts`: the rules for all of them, see [Fresh data](#fresh-data)
 - React Compiler memoizes every component and hook, so don't write `useMemo`, `useCallback` or `memo`. It must not see the clock: show how long ago something happened with `<Ago>`, never with `Date.now()` in a component. See the [stack notes](stack-notes.md#react-compiler)
 - Forms use `useAppForm` with the same schema as the API, and first complain on submit
-- Tables use `useAppTable` and show themselves with `DataTable`, both in `components/data-table.tsx`. Columns are defined once, outside the component. `sortingInUrl` keeps the sorting in the URL. When the server has more rows than the page, set `manualSorting` and let the server sort, as in `TraceTable`. A cell that holds a long name takes the room that is left and cuts it, so a table never pushes its numbers off a phone. Lists whose rows are mostly text stay a `List`, and logs are always a `LogList`, on their own page and in a trace
+- Tables use `useAppTable` and show themselves with `DataTable`, both in `components/data-table.tsx`. Columns are defined once, outside the component. `sortingInUrl` keeps the sorting in the URL. When the server has more rows than the page, set `manualSorting` and let the server sort, as in `TraceTable`. A cell that holds a long name takes the room that is left and cuts it, so a table never pushes its numbers off a phone. Columns with `optional` give way on small screens, but never the one that the rows are sorted by. On a phone that one takes the place of a column with `givesWay`, so names stay readable. Lists whose rows are mostly text stay a `List`, and logs are always a `LogList`, on their own page and in a trace
 - Charts are our own SVG and canvas in `components/charts`. They draw tens of thousands of dots without loading another library, so we don't use ECharts. `CountChart` is for things that are counted per period, `LineChart` for values over time. Both have zero on their axis, and a period without data is a gap in a `LineChart`, not a zero. `BarChart` draws stacked bars for days or months. Only the arithmetic of the block map on the usage pages comes from a library, `d3-hierarchy`
 - The timeline of a trace with more than 200 rows only renders the rows near the screen, with `useVisibleRows`. The selected row is always rendered, so the keyboard and screen readers never lose it. The search of the browser only finds rendered rows
 - The timeline of a trace is as long as its last step, because a job from a queue can run long after the request. The share of a step is still a share of the request, or of the job it ran in
@@ -25,6 +26,7 @@ Two rows on top and one column below them. There is no sidebar, so the page has 
 - Every page belongs to one [area](#areas), and the header and the menu only show that one
 - The document is what scrolls, and `html` always keeps room for the scroll bar (`scrollbar-gutter`), so nothing moves sideways between a short page and a long one
 - `components/shell/nav.ts` has the menu. A page belongs in it when people look for it by name. A page about one thing, such as a route or an error, marks its list in the menu with `also`, and its `BackLink` leads there
+- A link to a project that doesn't exist, or that someone can't see, says so. It never opens another project instead. That page has no menu, because the menu only leads to pages of the project. Any other missing page keeps it
 - A route's `staticData` tells the shell what it needs: `scope` for the filters, `worksWithoutData` for pages of a project that open before its first trace, and `area` for pages that are not about one project
 - `components/shell/range-picker.tsx` is the one place to choose the time, for every page with `scope`. See [Time range](#time-range)
 - Below 1024 px, a bar at the bottom has the four `pinned` pages, and the rest is behind Menu. Rows stack their lines instead of getting narrower
@@ -76,7 +78,7 @@ A click on a row shows everything about it in a panel at the right, next to the 
 | A service, on the map of the overview | |
 
 - **Open full page** at the top shows the same as a page. A click for a new tab on the row does so too, because the link of a row always has the address of the page
-- The list stands still while the panel is open, also after a visit to the full page. `heldWhile(open)` in `lib/queries.ts` does that, and `PausedNote` says so. What people change themselves, such as resolving an issue, still shows
+- The list stands still while the panel is open, also after a visit to the full page. `heldWhile(open)` in `lib/queries.ts` does that, and `PausedNote` says so. Everything that reads the same data has to be held too, such as the number next to Issues in the menu. What people change themselves, such as resolving an issue, still shows
 - The way back from the full page goes to the list as it was, with its filters, its rows, its scroll position and the panel. `BackLink` knows from the state `fromPanel` that it can
 - The panel is `open` in the URL, and the step of a request is `step`, so what someone sees can be shared. However many rows were opened, the Back button closes the panel. So does Escape, and the focus returns to the row
 - The page next to it stays usable. The open row is lit through `aria-current`, and a row must never move when the panel opens or closes, or the next click lands on another one. So a list gets out of the way with `beside-panel`, which only works for rows that keep their height. Text that would wrap is cut to one line there
@@ -109,6 +111,7 @@ An issue, an error and a request have a Share button with three ways to show the
 - A public link shows a copy that is made when the link is, so nothing that happens later can be seen through it. The copy leaves out attributes, names of people and machines, other requests, and everything else in the project. `server/queries/shares.ts` decides what goes in
 - The dialog says what will be public before it is. Admins create and delete links, and all that work are listed in the settings of the project
 - The shared page is the normal page inside `SharedView`. `TextLink` turns into plain text there, and `ActionLink` and `BackLink` disappear, so use those for every link on a page that can be shared
+- It is drawn in the browser (`ssr: 'data-only'`), because most readers come for the first time and the server can't know their time zone. The server still sends the title and description, which chats show next to the link
 - To make another page shareable, add its content to `SharedContentSchema`. The types name the rest
 
 ## Normal and Advanced
@@ -120,7 +123,7 @@ Everyone picks how much they want to see with the switch in the top row, or in t
 | For | Someone who runs a backend alone or in a small team | Someone who reads traces and percentiles every day |
 | Menu | Leaves out Metrics. Processor use and memory are below the response times on Requests | Every page |
 | Speed | "Typical" and "Slowest 5%" | p50, p95 and p99 |
-| Where time goes | Four parts: Framework, Your code, Database, Other services | The nine layers |
+| Where time goes | Four parts: Framework, Your code with jobs, Database, Other services | The nine layers |
 | Requests | One chart for the chosen number | Also answers by status, a dot for each request, and comparing by a property |
 | A trace | Leaves out quick framework steps and says how many | Every step, zoom, a small picture of the whole request, attributes, and the view without an adapter |
 
@@ -135,14 +138,26 @@ Everyone picks how much they want to see with the switch in the top row, or in t
 
 | Value | Means | On the screen |
 | --- | --- | --- |
-| A quick range: `5m`, `15m`, `30m`, `1h`, `3h`, `6h` (default), `24h`, `7d`, `30d` | Ends now | Live. The page reads the data again every 10 seconds to 5 minutes, less often for longer ranges, and not while the tab is in the background |
-| A fixed range: start and end in epoch ms, such as `1766700000000-1766786400000` | Always the same period, from a minute to a year | Paused. Nothing is read again |
+| A quick range: `5m`, `15m`, `30m`, `1h`, `3h`, `6h` (default), `24h`, `7d`, `30d` | Ends now | Live. The page reads the data again every 10 seconds to 5 minutes, less often for longer ranges, and not while the tab is in the background. **Not live** says that reading failed, so some numbers are from before |
+| A fixed range: start and end in epoch ms, such as `1766700000000-1766786400000` | Always the same period, from a minute to a year | Paused. The charts and lists of requests stay as they are. Issues, deploys, alerts and uptime are always about now |
 
-- **Paused** turns the quick range into the fixed range that is on the screen, with the same bars. **Live** goes back to the shortest quick range that shows at least as much. A custom range is a fixed range, so there is no third state
+- **Paused** turns the quick range into the fixed range that is on the screen, with the same bars. **Live** goes back to the shortest quick range that shows at least as much. A custom range is a fixed range, so there is nothing else to choose
 - To add a quick range, add it to `QuickRangeSchema`, `LENGTHS` and `QUICK_RANGES`. The types name the places that are missing
 - A new query for the pages takes its period from `windowOf`, uses both `from` and `to`, and adds `...keepUp(range)` in `lib/queries.ts`
 - The overview only compares with the period before when there is data from its start. With requests kept for 30 days, the last 30 days have nothing complete to compare with
 - A range can cover several days, so write a time with its date, with `dateTime`, `dateTimeSec` or `span`
+
+## Fresh data
+
+Vittas is open all day on someone's second screen, so a page has to be right without a reload. `createQueryClient` has the rules, and a page needs no code for them.
+
+- After every change the page reads all of its data again, and so does every other page when it opens. One change can show in places that its author doesn't think of, such as a destination in the settings of an alert. Never call `invalidateQueries` for a change. `meta: { refresh: false }` is for a change that no page shows, or after which the whole page loads again
+- A refused change also reads everything again, because the usual reason is that someone else was faster
+- What the worker finds, such as issues and deploys, is read every minute, as often as the worker looks. Alerts and uptime are read twice a minute
+- A tab that comes back reads what is older than a minute
+- When reading again fails, the data that is there stays. `Loaded` and `query.data` come first, and an error only shows when there is nothing else. The Live button says that the page is behind
+- An answer that something doesn't exist is final, so nobody waits for more tries. A list that a tab has can still be older than a link, so `findInProjects` reads the projects once more before a route or a service is called missing
+- When the session ends, the page loads again and leads to signing in
 
 ## Look
 
@@ -288,7 +303,9 @@ Six small Lottie animations in `apps/web/src/animations/scenes.ts` make the mome
 | Empty | `EmptyState` says why it is empty and what to do next, with the icon of what is missing or a [scene](#scenes) |
 | The whole page failed to load | `PageError` shows the `detail` from the API |
 | One part failed to load | `SectionError`, and the rest keeps working. Use `throwOnError: false` |
-| No trace yet | `_app.tsx` shows the connection steps, except on routes with `worksWithoutData` |
+| It doesn't exist | `NotFound` for a page, and `Loaded` says so in a panel |
+| No trace yet | `_app.tsx` shows the connection steps, except on routes with `worksWithoutData`. They stay when the first trace arrives, until people go on from it |
+| No requests in the period | "No data", never 0 ms or 0%, which would look healthy |
 | Opened with a public link | No menu, no actions and no links to the rest, with `useIsShared` |
 
 ## Writing

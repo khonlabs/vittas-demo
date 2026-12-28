@@ -18,9 +18,9 @@ export function FirstTrace({ project }: { project: string }) {
     throwOnError: false,
   })
   const trace = data?.firstTrace
-  // A project's first service arrives with its first trace, so other pages need a fresh list before they open
+  // Every page read that there is nothing, and the project had no service yet. Also reads what is not open, so nobody sees that again.
   useEffect(() => {
-    if (trace) void queryClient.invalidateQueries(queries.projects())
+    if (trace) void queryClient.invalidateQueries({ refetchType: 'all' })
   }, [trace, queryClient])
 
   return (

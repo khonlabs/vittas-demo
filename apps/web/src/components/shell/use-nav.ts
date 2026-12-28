@@ -1,7 +1,8 @@
 import { useQuery } from '@tanstack/react-query'
-import { useMatchRoute } from '@tanstack/react-router'
+import { useLocation, useMatchRoute } from '@tanstack/react-router'
+import { usePanel } from '~/components/side-panel'
 import { useArea, useShownProject } from '~/lib/area'
-import { queries } from '~/lib/queries'
+import { heldWhile, queries } from '~/lib/queries'
 import { useOrganizationIfAny, useProjectIfAny } from '~/lib/scope'
 import { useSettings } from '~/lib/settings-sections'
 import { useAdvanced } from '~/lib/view'
@@ -27,16 +28,31 @@ export function useSearchableNav() {
   return project ? [...PROJECT_NAV, ORGANIZATION_NAV[0]!] : ORGANIZATION_NAV
 }
 
+/** The issues of the whole project. The list of issues reads the same ones, and it stands still while one of them is open, also as a page. */
+export function useIssues(project: string | undefined) {
+  const { open } = usePanel()
+  const fromPanel = useLocation({ select: ({ state }) => state.fromPanel })
+  const inList = useMatchRoute()({ to: '/issues' })
+  return useQuery({
+    ...queries.issues(project ?? ''),
+    enabled: project !== undefined,
+    throwOnError: false,
+    ...heldWhile(fromPanel || (inList && open)),
+  })
+}
+
 /** The menu items for this page, which one is open, and how many things in each wait for someone. */
 export function useNav() {
   const nav = useAreaNav()
   const project = useShownProject()
   const advanced = useAdvanced()
   const matchRoute = useMatchRoute()
-  const options = { enabled: project !== undefined, throwOnError: false }
-  const slug = project?.slug ?? ''
-  const issues = useQuery({ ...queries.issues(slug), ...options })
-  const alerts = useQuery({ ...queries.firingAlerts(slug), ...options })
+  const issues = useIssues(project?.slug)
+  const alerts = useQuery({
+    ...queries.firingAlerts(project?.slug ?? ''),
+    enabled: project !== undefined,
+    throwOnError: false,
+  })
   const counts: Partial<Record<string, number>> = {
     '/issues': issues.data?.filter(({ status }) => status === 'open').length,
     '/alerts': alerts.data?.count,

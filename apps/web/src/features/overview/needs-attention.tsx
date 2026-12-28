@@ -3,7 +3,7 @@ import { IssueGroups } from '~/components/issue-list'
 import { Section, TextLink } from '~/components/page'
 import { SectionError } from '~/components/states'
 import { Skeleton } from '~/components/ui/skeleton'
-import { keepUp, queries } from '~/lib/queries'
+import { queries } from '~/lib/queries'
 import type { Scope } from '~/lib/search'
 
 const SHOWN = 6
@@ -12,7 +12,6 @@ const SHOWN = 6
 export function NeedsAttention({ scope }: { scope: Scope }) {
   const issues = useQuery({
     ...queries.issues(scope.project, scope.service),
-    ...keepUp(scope.range),
     throwOnError: false,
   })
   const open = issues.data?.filter((issue) => issue.status === 'open')
@@ -25,12 +24,12 @@ export function NeedsAttention({ scope }: { scope: Scope }) {
         open && open.length > SHOWN && <TextLink to="/issues">View all {open.length} open issues</TextLink>
       }
     >
-      {issues.isError ? (
-        <SectionError query={issues} />
-      ) : !open ? (
-        <Skeleton className="h-40" />
-      ) : (
+      {open ? (
         <IssueGroups issues={open.slice(0, SHOWN)} />
+      ) : issues.error ? (
+        <SectionError query={issues} />
+      ) : (
+        <Skeleton className="h-40" />
       )}
     </Section>
   )

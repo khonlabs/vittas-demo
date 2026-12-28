@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import {
   type AiProvider,
   type AiSettingView,
@@ -15,16 +15,6 @@ import { AI_PROVIDERS } from '~/lib/ai-providers'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
 import { useOrganization } from '~/lib/scope'
-
-/** The issue page shows what is connected, so it has to reload too */
-function useConnectionChange(organizationId: string) {
-  const client = useQueryClient()
-  return () =>
-    Promise.all([
-      client.invalidateQueries(queries.aiSetting(organizationId)),
-      client.invalidateQueries({ queryKey: ['explanation'] }),
-    ])
-}
 
 export function AiSettingsPage() {
   const { id, name } = useOrganization()
@@ -69,13 +59,9 @@ export function AiSettingsPage() {
 type ConnectedProps = { organizationId: string; setting: AiSettingView }
 
 function Connected({ organizationId, setting: { provider, model, baseUrl } }: ConnectedProps) {
-  const changed = useConnectionChange(organizationId)
   const remove = useMutation({
     mutationFn: () => api.removeAiSetting(organizationId),
-    onSuccess: async () => {
-      await changed()
-      toast.success('Disconnected')
-    },
+    onSuccess: () => toast.success('Disconnected'),
     onError: (error) => toast.error(error.message),
   })
   return (
@@ -114,11 +100,9 @@ function valuesFor(provider: AiProvider, connected: AiSettingView | null): SaveA
 type ConnectProps = { organizationId: string; connected: AiSettingView | null }
 
 function Connect({ organizationId, connected }: ConnectProps) {
-  const changed = useConnectionChange(organizationId)
   const save = useMutation({
     mutationFn: (input: SaveAiSettingInput) => api.saveAiSetting(organizationId, input),
-    onSuccess: async () => {
-      await changed()
+    onSuccess: () => {
       form.setFieldValue('apiKey', '')
       toast.success('Connected. Open an issue to ask for an explanation.')
     },

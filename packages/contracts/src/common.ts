@@ -44,6 +44,12 @@ export type FixedRange = z.infer<typeof FixedRangeSchema>
 export const RangeSchema = z.union([QuickRangeSchema, FixedRangeSchema])
 export type Range = z.infer<typeof RangeSchema>
 
+/** Also the limit of the fields that people type it in */
+export const MAX_SEARCH_LENGTH = 200
+
+/** What people look for in requests and logs */
+export const SearchTextSchema = z.string().trim().max(MAX_SEARCH_LENGTH)
+
 /** The time range and service that every page filters by. No service means every service. */
 export const ScopeQuerySchema = z.object({
   range: RangeSchema.default('6h'),

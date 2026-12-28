@@ -1,6 +1,6 @@
 import { type QueryClient, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate, useSearch } from '@tanstack/react-router'
-import { isAtLeast } from '@vittas/contracts'
+import { isAtLeast, type Project } from '@vittas/contracts'
 import { pause, resume } from '@vittas/core/time-range'
 import { queries } from './queries'
 import type { Scope, ScopeSearch } from './search'
@@ -101,6 +101,17 @@ export const useOrganization = () => useOrganizationIfAny()!
 export function useCanEdit() {
   const organization = useOrganizationIfAny()
   return organization !== undefined && isAtLeast(organization.role, 'admin')
+}
+
+/** For loaders. What `find` misses may be newer than the list that this tab has, so then it is read once more. */
+export async function findInProjects<T>(
+  client: QueryClient,
+  find: (projects: Project[]) => T | undefined,
+): Promise<T | undefined> {
+  return (
+    find(await client.ensureQueryData(queries.projects())) ??
+    find(await client.fetchQuery({ ...queries.projects(), staleTime: 0 }))
+  )
 }
 
 /** Like `useOrganization`, but for loaders. */

@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import {
   type Invitation,
   type InviteInput,
@@ -23,22 +23,14 @@ const NEW_INVITE: InviteInput = { email: '', role: 'member' }
 
 /** Add an email first, then send the link yourself. Works right away, before email is set up. */
 export function Invitations({ organization }: { organization: Organization }) {
-  const queryClient = useQueryClient()
   const { data: pending } = useSuspenseQuery(queries.invitations(organization.id))
-  const refresh = () => queryClient.invalidateQueries(queries.invitations(organization.id))
   const create = useMutation({
     mutationFn: (input: InviteInput) => api.invite(organization.id, input),
-    onSuccess: async () => {
-      await refresh()
-      form.reset()
-    },
+    onSuccess: () => form.reset(),
   })
   const revoke = useMutation({
     mutationFn: (invitation: Invitation) => api.revokeInvitation(organization.id, invitation.id),
-    onSuccess: async (_, { email }) => {
-      await refresh()
-      toast.success(`Invitation for ${email} revoked. Its link no longer works.`)
-    },
+    onSuccess: (_, { email }) => toast.success(`Invitation for ${email} revoked. Its link no longer works.`),
     onError: (error) => toast.error(error.message),
   })
   const form = useAppForm({

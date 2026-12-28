@@ -8,9 +8,6 @@ import { useScope } from '~/lib/scope'
 /** Long enough to read and still undo. */
 const UNDO_MS = 10_000
 
-/** Data that counts issues or shows their status. */
-const AFFECTED = ['issues', 'errors', 'insights', 'overview']
-
 type Options<T> = {
   /** The query that shows these items. */
   kind: 'issues' | 'errors'
@@ -31,7 +28,14 @@ export function useStatusChange<T extends { status: IssueStatus }>({
   const client = useQueryClient()
   const queryKey = [kind, project]
   const { mutate } = useMutation({
-    mutationFn: ({ item, status }: { item: T; status: IssueStatus }) => send(project, item, status),
+    mutationFn: async ({ item, status }: { item: T; status: IssueStatus }) => {
+      await send(project, item, status)
+      // Not in `onSuccess`, which waits until the page has read everything again. The change shows already, and so does the way back.
+      toast.success(`${nameOf(item)}: ${STATUS_LABEL[status]}`, {
+        duration: UNDO_MS,
+        action: { label: 'Undo', onClick: () => setStatus({ ...item, status }, item.status) },
+      })
+    },
     // The page already shows the change, so users don't need to know that a brand new error waits for the next worker run
     retry: (failures, error) => isStillSaving(error) && failures < 8,
     retryDelay: 2000,
@@ -41,21 +45,10 @@ export function useStatusChange<T extends { status: IssueStatus }>({
       client.setQueriesData({ queryKey }, (data: unknown) => data && patch(data, item, status))
       return { previous }
     },
-    onSuccess: (_data, { item, status }) => {
-      toast.success(`${nameOf(item)}: ${STATUS_LABEL[status]}`, {
-        duration: UNDO_MS,
-        action: { label: 'Undo', onClick: () => setStatus({ ...item, status }, item.status) },
-      })
-    },
     onError: (error, _change, context) => {
       for (const [key, data] of context?.previous ?? []) client.setQueryData(key, data)
       toast.error(error.message)
     },
-    onSettled: () =>
-      Promise.all([
-        ...AFFECTED.map((name) => client.invalidateQueries({ queryKey: [name, project] })),
-        client.invalidateQueries({ queryKey: ['project-summaries'] }),
-      ]),
   })
 
   function setStatus(item: T, status: IssueStatus): void {

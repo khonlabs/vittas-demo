@@ -1,13 +1,24 @@
-import { createFileRoute, Outlet, redirect, retainSearchParams, useMatches } from '@tanstack/react-router'
+import {
+  createFileRoute,
+  notFound,
+  type NotFoundRouteProps,
+  Outlet,
+  redirect,
+  retainSearchParams,
+  useMatches,
+} from '@tanstack/react-router'
+import type { Project } from '@vittas/contracts'
+import { useState } from 'react'
 import { AppHeader } from '~/components/shell/app-header'
 import { BottomBar } from '~/components/shell/bottom-bar'
 import { CommandMenu } from '~/components/shell/command-menu'
+import { NotFound, ProjectNotFound } from '~/components/states'
 import { FirstTracePage } from '~/features/onboarding/first-trace-page'
 import { SampleTag } from '~/features/onboarding/sample-tag'
 import { useShownProject } from '~/lib/area'
 import { SeveralEnvironments } from '~/lib/environments'
 import { queries } from '~/lib/queries'
-import { scopeOf } from '~/lib/scope'
+import { findInProjects, scopeOf, useProjectIfAny, useScope } from '~/lib/scope'
 import { ScopeSearchSchema } from '~/lib/search'
 import { requireUser } from '~/lib/session'
 
@@ -37,11 +48,14 @@ export const Route = createFileRoute('/_app')({
       queryClient.ensureQueryData(queries.organizations()),
       queryClient.ensureQueryData(queries.projects()),
     ])
-    const project = projects.find((p) => p.slug === wanted.project)
-    if (project) {
+    if (wanted.project) {
+      const inList = (all: typeof projects) => all.find((p) => p.slug === wanted.project)
+      const project = await findInProjects(queryClient, inList)
+      if (!project) throw notFound()
       if (project.sample === 'preparing')
         throw redirect({ to: '/projects/$project/preparing', params: { project: project.slug } })
-      if (wanted.service !== 'all' && !project.services.some((s) => s.id === wanted.service))
+      const hasService = (all: typeof projects) => inList(all)?.services.find((s) => s.id === wanted.service)
+      if (wanted.service !== 'all' && !(await findInProjects(queryClient, hasService)))
         throw redirect({ to: '/', search: { project: project.slug, service: undefined } })
       return
     }
@@ -54,33 +68,46 @@ export const Route = createFileRoute('/_app')({
     const chosen = organizations.find((o) => o.id === search.organization)
     const first = firstIn(chosen?.id)
     if (first)
-      // A link without a project stays on its page. An old link to a deleted project goes to the overview.
-      throw wanted.project
-        ? redirect({ to: '/', search: { project: first.slug, service: undefined, organization: undefined } })
-        : redirect({
-            to: location.pathname,
-            search: { ...location.search, project: first.slug, organization: undefined },
-            replace: true,
-          })
+      throw redirect({
+        to: location.pathname,
+        search: { ...location.search, project: first.slug, organization: undefined },
+        replace: true,
+      })
 
     const organization = chosen ?? organizations[0]
     const opens = (organization ? OPENS_WITHOUT_PROJECT : OPENS_WITHOUT_ORGANIZATION).test(location.pathname)
-    if (!opens || wanted.project || search.organization !== organization?.id)
+    if (!opens || search.organization !== organization?.id)
       throw redirect({
         to: opens ? location.pathname : '/projects',
         search: { organization: organization?.id, project: undefined, service: undefined },
         replace: true,
       })
   },
-  component: AppShell,
+  component: AppPage,
+  // It takes the place of the whole page when a page finds nothing, and the router says so in `isNotFound`.
+  // For an address without a page it only takes the place of the outlet, so the shell is there already.
+  notFoundComponent: ({ isNotFound }) => (isNotFound ? <AppPage isNotFound /> : <NotFound />),
 })
 
-function AppShell() {
+/** The link may name a project that nobody can open, or someone deletes the one that is open. The menu only leads to pages of that one. */
+function AppPage({ isNotFound }: Partial<NotFoundRouteProps>) {
+  const { project: wanted } = useScope()
+  const project = useProjectIfAny()
+  if (wanted && !project)
+    return (
+      <main>
+        <ProjectNotFound />
+      </main>
+    )
+  return <AppShell isNotFound={isNotFound} />
+}
+
+function AppShell({ isNotFound }: Partial<NotFoundRouteProps>) {
   const project = useShownProject()
   const worksWithoutData = useMatches({
     select: (matches) => matches.at(-1)?.staticData.worksWithoutData ?? false,
   })
-  const waiting = project?.services.length === 0 && !worksWithoutData
+  const { isWaiting, stopWaiting } = useFirstWait(project)
   return (
     <SeveralEnvironments value={project !== undefined && project.environments.length > 1}>
       <a
@@ -91,10 +118,26 @@ function AppShell() {
       </a>
       <AppHeader note={project?.sample && <SampleTag project={project} />} />
       <main id="main" className="page-column pt-8 pb-28 lg:pt-10 lg:pb-24">
-        {waiting ? <FirstTracePage /> : <Outlet />}
+        {isNotFound ? (
+          <NotFound />
+        ) : project && isWaiting && !worksWithoutData ? (
+          <FirstTracePage project={project} onDone={stopWaiting} />
+        ) : (
+          <Outlet />
+        )}
       </main>
       <BottomBar />
       <CommandMenu />
     </SeveralEnvironments>
   )
+}
+
+/** A page that opened without any data waits for the first trace. It says that the trace is here until people go on from it. */
+function useFirstWait(project: Project | undefined) {
+  const path = useMatches({ select: (matches) => matches.at(-1)?.pathname })
+  const here = `${project?.id} ${path}`
+  const [waitedOn, setWaitedOn] = useState<string>()
+  const waitsOn = project?.services.length === 0 || waitedOn === here ? here : undefined
+  if (waitsOn !== waitedOn) setWaitedOn(waitsOn)
+  return { isWaiting: waitsOn !== undefined, stopWaiting: () => setWaitedOn(undefined) }
 }

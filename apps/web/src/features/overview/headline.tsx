@@ -60,7 +60,14 @@ export function Headline({ scope, stats }: { scope: Scope; stats: PeriodStats })
   }
   const open = issues?.filter(({ status }) => status === 'open').length
   // Not everything is known yet, so only say what was measured
-  const unknown = !insights || open === undefined
+  const unknown = !insights || !alerts || !checks || open === undefined
+  if (!unknown && open === 0 && firing === 0 && stats.count === 0)
+    return (
+      <PageHeader
+        title={`No requests ${duringRange(range)}`}
+        note="Try a longer time range, or check that your app is running."
+      />
+    )
   return (
     <PageHeader
       title={

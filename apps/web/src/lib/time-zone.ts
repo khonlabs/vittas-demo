@@ -4,8 +4,21 @@ import { type Clock, clockIn } from '@vittas/core/format'
 
 const COOKIE = 'time-zone'
 
-/** Runs before the first paint. The server can't know the time zone, so the browser leaves it in a cookie. */
-export const timeZoneScript = `document.cookie='${COOKIE}='+Intl.DateTimeFormat().resolvedOptions().timeZone+'; path=/; max-age=31536000; samesite=lax'`
+/**
+ * Only the browser knows the time zone, so it leaves it in a cookie for the server.
+ * A page that the server wrote for another zone is loaded again before anyone sees it, unless cookies are blocked.
+ */
+export const timeZoneScript = `{
+  const zone = '${COOKIE}=' + Intl.DateTimeFormat().resolvedOptions().timeZone
+  const isKnown = () => document.cookie.split('; ').includes(zone)
+  if (!isKnown()) {
+    document.cookie = zone + '; path=/; max-age=31536000; samesite=lax'
+    if (isKnown()) {
+      stop()
+      location.reload()
+    }
+  }
+}`
 
 const clocks = new WeakMap<Request, Clock>()
 let local: Clock | undefined

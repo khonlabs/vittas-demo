@@ -1,5 +1,6 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { useState } from 'react'
 import { BackLink, FocusPage, PageHeader, TextLink } from '~/components/page'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
@@ -7,15 +8,14 @@ import { useCurrentUser } from '~/lib/session'
 import { OrganizationForm } from './organization-form'
 
 export function NewOrganizationPage() {
-  const queryClient = useQueryClient()
   const navigate = useNavigate()
-  const hasOther = useSuspenseQuery(queries.organizations()).data.length > 0
+  const { data: organizations } = useSuspenseQuery(queries.organizations())
+  // As it was when the page opened. The new one joins the list before the next page shows.
+  const [hasOther] = useState(organizations.length > 0)
   const create = useMutation({
     mutationFn: api.createOrganization,
-    onSuccess: async ({ id }) => {
-      await queryClient.invalidateQueries(queries.organizations())
-      await navigate({ to: hasOther ? '/projects' : '/projects/new', search: { organization: id } })
-    },
+    onSuccess: ({ id }) =>
+      navigate({ to: hasOther ? '/projects' : '/projects/new', search: { organization: id } }),
   })
   return (
     <FocusPage>

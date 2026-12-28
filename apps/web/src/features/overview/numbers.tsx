@@ -13,8 +13,7 @@ import type { Scope } from '~/lib/search'
 export function Numbers({ scope }: { scope: Scope }) {
   const traffic = useQuery({ ...queries.traffic(scope), throwOnError: false })
   const { data: timeline } = useQuery({ ...queries.timeline(scope), throwOnError: false })
-  if (traffic.isError) return <SectionError query={traffic} />
-  if (!traffic.data) return <Skeleton className="h-44" />
+  if (!traffic.data) return traffic.error ? <SectionError query={traffic} /> : <Skeleton className="h-44" />
   return (
     <ul className="grid grid-cols-2 border-y lg:grid-cols-4">
       {MEASURE_ORDER.map((measure) => (

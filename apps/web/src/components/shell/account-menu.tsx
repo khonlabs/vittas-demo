@@ -10,6 +10,7 @@ import {
 } from '~/components/ui/dropdown-menu'
 import { useSignOut } from '~/hooks/use-sign-out'
 import { AccountIcon, SettingsIcon, SignOutIcon } from '~/icons'
+import { firstLetter } from '~/lib/format'
 import { useCurrentUser } from '~/lib/session'
 import { type Theme, useUi } from '~/stores/ui'
 import { THEMES } from './themes'
@@ -25,7 +26,7 @@ export function AccountMenu() {
         aria-label={`Account and theme: ${name}`}
         className="grid size-8 shrink-0 place-items-center border bg-accent text-xs font-semibold outline-none hover:border-input focus-visible:ring-2 focus-visible:ring-ring aria-expanded:border-input"
       >
-        <span aria-hidden>{name[0]}</span>
+        <span aria-hidden>{firstLetter(name)}</span>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-60">
         <div className="border-b px-3 py-2.5 text-xs leading-snug">

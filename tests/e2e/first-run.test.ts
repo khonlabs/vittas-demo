@@ -387,6 +387,13 @@ test.each(OTHERS)(
   },
 )
 
+test('an address that no page has says so, and the menu next to it still works', async () => {
+  await page.goto(`${WEB}/settings/nothing-here`)
+  await page.getByRole('heading', { name: "We can't find that page" }).waitFor()
+  await page.getByRole('link', { name: 'Requests', exact: true }).click()
+  await page.getByRole('heading', { name: 'Requests', level: 1 }).waitFor()
+})
+
 test('a project without an API key leads to creating one, and the steps then have it filled in', async () => {
   await page.goto(`${WEB}/projects/new`)
   await page.waitForLoadState('networkidle')

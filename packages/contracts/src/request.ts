@@ -1,5 +1,12 @@
 import { z } from 'zod'
-import { LayerTimesSchema, MomentSchema, PeriodStatsSchema, ScopeQuerySchema, StatsSchema } from './common'
+import {
+  LayerTimesSchema,
+  MomentSchema,
+  PeriodStatsSchema,
+  ScopeQuerySchema,
+  SearchTextSchema,
+  StatsSchema,
+} from './common'
 import { DeploySchema } from './deploy'
 import { TraceSummarySchema } from './trace'
 
@@ -7,7 +14,7 @@ export const RequestStatusSchema = z.enum(['ok', '4xx', 'error'])
 
 /** Filters shared by the chart and the list, so both always show the same requests */
 export const RequestFilterSchema = z.object({
-  q: z.string().trim().max(200).optional(),
+  q: SearchTextSchema.optional(),
   status: RequestStatusSchema.optional(),
   route: z.string().optional(),
   method: z.string().optional(),

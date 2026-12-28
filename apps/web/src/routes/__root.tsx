@@ -1,3 +1,5 @@
+import anuphan from '@fontsource-variable/anuphan/files/anuphan-latin-wght-normal.woff2?url'
+import jetBrainsMono from '@fontsource-variable/jetbrains-mono/files/jetbrains-mono-latin-wght-normal.woff2?url'
 import type { QueryClient } from '@tanstack/react-query'
 import { createRootRouteWithContext, HeadContent, Outlet, Scripts, useRouter } from '@tanstack/react-router'
 import { type ReactNode, useEffect } from 'react'
@@ -26,12 +28,20 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
     ],
     links: [
       { rel: 'stylesheet', href: css },
+      // Text has another width in the font of the system, so the page would jump when these arrive after it
+      ...[jetBrainsMono, anuphan].map((href) => ({
+        rel: 'preload',
+        as: 'font' as const,
+        type: 'font/woff2',
+        crossOrigin: 'anonymous' as const,
+        href,
+      })),
       // For browsers that can't show an SVG here
       { rel: 'icon', type: 'image/png', sizes: '32x32', href: faviconPng },
       { rel: 'icon', type: 'image/svg+xml', href: favicon },
       { rel: 'apple-touch-icon', href: touchIcon },
     ],
-    scripts: [{ children: themeScript }, { children: timeZoneScript }],
+    scripts: [{ children: timeZoneScript }, { children: themeScript }],
   }),
   shellComponent: Document,
   component: Root,

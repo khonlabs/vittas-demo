@@ -39,7 +39,7 @@ export function LayerBreakdown({ layers, active, focus, onFocus }: LayerBreakdow
             title={active ? slice.hint : undefined}
             onClick={() => toggle(slice.id)}
             className={cn('min-w-0.5', focus && focus !== slice.id && 'opacity-25')}
-            style={{ background: active ? slice.fill : 'var(--bar)', flex: `${time} 0 0` }}
+            style={{ background: active ? slice.fill : 'var(--bar)', flex: `${(time / total) * 100} 0 0` }}
           />
         ))}
       </div>

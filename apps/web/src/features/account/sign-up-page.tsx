@@ -32,6 +32,7 @@ function NewAccount() {
   const goOn = () => onSignedIn('/organizations/new')
   const signUp = useMutation({
     mutationFn: api.signUp,
+    meta: { refresh: false },
     onSuccess: async (code) => {
       if (!code) await goOn()
     },
@@ -102,6 +103,7 @@ type ConfirmEmailProps = { account: SignUpInput; onDone: () => Promise<void>; on
 function ConfirmEmail({ account, onDone, onBack }: ConfirmEmailProps) {
   const confirm = useMutation({
     mutationFn: ({ code }: { code: string }) => api.signUp({ ...account, code }),
+    meta: { refresh: false },
     onSuccess: onDone,
   })
   const sendAgain = useMutation({

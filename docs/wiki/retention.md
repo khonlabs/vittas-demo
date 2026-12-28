@@ -19,6 +19,7 @@ What is never deleted grows with people, routes and deploys and not with traffic
 - **A day that is not over always stays.** A limit that is smaller than one day of data can't be held
 - **What came from [an import](export-and-import.md) counts as new from that day**, however old it is. `telemetry_import` has the moment, and `importedUntil` in `packages/core` uses it
 - Numbers stay at least as long as the requests they belong to. The page and the API refuse anything else
+- The page refuses a size limit above the size of the disk, which would never delete anything. It warns when other things take so much of the disk that it would be full before the limit comes
 - The `delete-old-telemetry` job checks every 10 minutes and reads the setting each time, so a change needs no restart. ClickHouse frees the disk about 8 minutes after that
 
 `partsToDelete` in `packages/core` decides what goes. The page asks the same function before it saves, so the size it warns about is the size that is deleted.

@@ -1,10 +1,9 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { ChangePasswordInputSchema, ProfileInputSchema } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { PageHeader, Section } from '~/components/page'
 import { api } from '~/lib/api'
-import { queries } from '~/lib/queries'
 import { useCurrentUser } from '~/lib/session'
 import { AlertEmails } from './alert-emails'
 
@@ -26,16 +25,10 @@ export function AccountPage() {
 
 function Profile() {
   const { name, email } = useCurrentUser()
-  const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: api.updateProfile,
-    onSuccess: async () => {
+    onSuccess: () => {
       form.resetField('currentPassword')
-      await Promise.all([
-        queryClient.invalidateQueries(queries.session()),
-        // The name also shows in the member list of every organization the user is in
-        queryClient.invalidateQueries({ queryKey: ['members'] }),
-      ])
       toast.success('Saved')
     },
   })

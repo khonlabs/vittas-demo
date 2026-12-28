@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { useBlocker } from '@tanstack/react-router'
 import type { ImportPreview, ImportStatus } from '@vittas/contracts'
 import { type ReactNode, useState } from 'react'
@@ -79,15 +79,11 @@ function OpenFile({ onOpened }: { onOpened: (opened: Opened) => void }) {
 type ImportOpenedProps = Opened & ImportStepsProps & { onBack: () => void }
 
 function ImportOpened({ file, preview, accountsNote, onBack, children }: ImportOpenedProps) {
-  const queryClient = useQueryClient()
   const [sent, setSent] = useState(0)
   // Goes on when people open another page here, so what comes after it must not need this one
   const run = useMutation({
     mutationFn: () => importFile(preview.id, file, setSent),
-    onSuccess: async () => {
-      toast.success('Import finished')
-      await queryClient.invalidateQueries()
-    },
+    onSuccess: () => toast.success('Import finished'),
   })
   const cancel = useMutation({ mutationFn: () => api.cancelImport(preview.id), onSettled: onBack })
   useBlocker({ shouldBlockFn: () => false, enableBeforeUnload: run.isPending })

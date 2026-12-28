@@ -1,12 +1,21 @@
+/** For an answer without words for people, such as one from a reverse proxy */
+const describe = (status: number) =>
+  status === 0 || (status >= 502 && status <= 504)
+    ? "Can't reach the server. Check your connection and try again."
+    : 'Something went wrong. Reload the page and try again.'
+
 /** The message comes from the `detail` that the API writes for users, so it can be shown as is */
 export class ApiError extends Error {
   readonly name = 'ApiError'
+  /** The router shows its page for something missing when an error says this */
+  readonly isNotFound: boolean
   constructor(
     /** HTTP status, or 0 when the server cannot be reached */
     readonly status: number,
-    message: string,
+    message = describe(status),
   ) {
     super(message)
+    this.isNotFound = status === 404
   }
 }
 

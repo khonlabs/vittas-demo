@@ -1,6 +1,6 @@
 import { useStore } from '@tanstack/react-form'
-import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { BYTES_PER_GB, type Retention, RetentionSchema, type Storage } from '@vittas/contracts'
+import { useMutation } from '@tanstack/react-query'
+import { BYTES_PER_GB, type Disk, type Retention, RetentionSchema, type Storage } from '@vittas/contracts'
 import { dayName, dayOf } from '@vittas/core/month'
 import { forecastStorage, maxSizeOf, partsToDelete, sizeOf } from '@vittas/core/retention'
 import { useState } from 'react'
@@ -19,7 +19,6 @@ import {
 } from '~/components/ui/dialog'
 import { api } from '~/lib/api'
 import { bytes, count } from '~/lib/format'
-import { queries } from '~/lib/queries'
 
 /** What these settings would delete from what is stored now. The worker uses the same rules. */
 function effectOf(retention: Retention, storage: Storage) {
@@ -33,15 +32,21 @@ function effectOf(retention: Retention, storage: Storage) {
 }
 type Effect = ReturnType<typeof effectOf>
 
+/** A limit that the disk can't hold would never delete anything. */
+const fitsOn = ({ totalBytes }: Disk) =>
+  RetentionSchema.refine(({ maxBytes }) => maxBytes === null || maxBytes <= totalBytes, {
+    path: ['maxBytes'],
+    error: `The disk only has ${bytes(totalBytes)}`,
+  })
+
 export function RetentionForm({ storage }: { storage: Storage }) {
   const { retention, disk } = storage
-  const client = useQueryClient()
+  const schema = fitsOn(disk)
   /** Settings that delete something are only saved after a second look */
   const [asking, setAsking] = useState<Retention | null>(null)
   const save = useMutation({
     mutationFn: api.saveRetention,
-    onSuccess: async (_, saved) => {
-      await client.invalidateQueries(queries.storage())
+    onSuccess: (_, saved) => {
       form.reset(saved)
       toast.success('Saved. Old data is deleted within 10 minutes.')
     },
@@ -49,7 +54,7 @@ export function RetentionForm({ storage }: { storage: Storage }) {
   const form = useAppForm({
     defaultValues: retention,
     validationLogic: validateOnSubmit,
-    validators: { onDynamic: RetentionSchema },
+    validators: { onDynamic: schema },
     onSubmit: async ({ value }) => {
       if (effectOf(value, storage).deletedBytes > 0) setAsking(value)
       else await save.mutateAsync(value).catch(() => {})
@@ -57,7 +62,7 @@ export function RetentionForm({ storage }: { storage: Storage }) {
   })
   const values = useStore(form.store, (state) => state.values)
   const unchanged = useStore(form.store, (state) => state.isDefaultValue)
-  const valid = RetentionSchema.safeParse(values).data
+  const valid = schema.safeParse(values).data
   const half = maxSizeOf({ ...retention, maxBytes: null }, disk)
   return (
     <form.AppForm>
@@ -142,6 +147,7 @@ function Outcome({ retention, storage, unchanged }: OutcomeProps) {
   const limit = maxSizeOf(retention, disk)
   const expected = forecastStorage(storage, retention, limit, at)
   const { deletedBytes } = effectOf(retention, storage)
+  const room = sizeOf(storage.parts) + disk.freeBytes
   return (
     <>
       {!expected
@@ -149,6 +155,15 @@ function Outcome({ retention, storage, unchanged }: OutcomeProps) {
         : expected.days < retention.detailDays
           ? `At the current pace, the size limit comes first. It has room for ${expected.days < 1 ? 'less than a day' : `about ${count(expected.days, 'day')}`} of requests.`
           : `At the current pace, this takes about ${bytes(expected.bytes)}.`}
+      {limit > room && (
+        <span className="text-warn-ink">
+          {' '}
+          Something else takes much of this disk, so it would be full before the size limit of {bytes(
+            limit,
+          )}{' '}
+          comes. Choose less than {bytes(room)}.
+        </span>
+      )}
       {!unchanged && deletedBytes > 0 && (
         <strong className="font-medium text-foreground">
           {' '}

@@ -13,6 +13,7 @@ export function ResetPasswordPage() {
   const onSignedIn = useSignedIn()
   const reset = useMutation({
     mutationFn: (input: { password: string }) => api.resetPassword(token, input),
+    meta: { refresh: false },
     onSuccess: () => onSignedIn('/'),
   })
   const form = useAppForm({

@@ -3,22 +3,15 @@ import type { AlertInput, AlertRule } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { api } from '~/lib/api'
 import { queries } from '~/lib/queries'
-import { useOrganization, useScope } from '~/lib/scope'
+import { useScope } from '~/lib/scope'
 
 /** Creates a rule, or updates one when `id` is given. */
 export function useSaveAlert(id: string | undefined, onSaved: () => void) {
   const { project } = useScope()
-  const client = useQueryClient()
-  const { id: organization } = useOrganization()
   return useMutation({
     mutationFn: (input: AlertInput) =>
       id ? api.updateAlert(project, id, input) : api.createAlert(project, input),
-    onSuccess: async (_data, input) => {
-      await Promise.all([
-        // A rule for all projects also changes the page of the others
-        client.invalidateQueries({ queryKey: ['alerts'] }),
-        client.invalidateQueries({ queryKey: ['destinations', organization] }),
-      ])
+    onSuccess: (_data, input) => {
       toast.success(id ? `Saved ${input.name}` : `Created ${input.name}`)
       onSaved()
     },
@@ -32,7 +25,6 @@ function useOptimisticRules<T>(
   apply: (rules: AlertRule[], value: T) => AlertRule[],
   done: (value: T) => string | undefined,
 ) {
-  const { id: organization } = useOrganization()
   const { project } = useScope()
   const client = useQueryClient()
   const { queryKey } = queries.alerts(project)
@@ -52,12 +44,6 @@ function useOptimisticRules<T>(
       client.setQueryData(queryKey, context?.previous)
       toast.error(error.message)
     },
-    // The count in the menu changes too, and other projects when the rule is for all of them
-    onSettled: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: ['alerts'] }),
-        client.invalidateQueries({ queryKey: ['destinations', organization] }),
-      ]),
   })
 }
 

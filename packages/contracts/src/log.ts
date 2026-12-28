@@ -1,13 +1,13 @@
 import { LOG_LEVELS } from '@vittas/semantics'
 import { z } from 'zod'
-import { MomentSchema, ScopeQuerySchema } from './common'
+import { MomentSchema, ScopeQuerySchema, SearchTextSchema } from './common'
 
 export const LogLevelSchema = z.enum(LOG_LEVELS)
 
 /** Filters shared by the chart and the list, so both always show the same logs */
 export const LogFilterSchema = z.object({
   /** Looks in the message, the attribute values and the logger name. A whole trace ID finds the logs of that request. */
-  q: z.string().trim().max(200).optional(),
+  q: SearchTextSchema.optional(),
   /** This level and everything more serious */
   level: LogLevelSchema.optional(),
 })

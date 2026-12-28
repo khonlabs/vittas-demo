@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { type Project, RenameProjectInputSchema } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
@@ -6,7 +6,6 @@ import { useAppForm, validateOnSubmit } from '~/components/form'
 import { PageHeader, Section } from '~/components/page'
 import { useDeleteProject } from '~/features/projects/use-delete-project'
 import { api } from '~/lib/api'
-import { queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import { HealthChecks } from './health-checks'
 import { MoveProject } from './move-project'
@@ -33,13 +32,9 @@ export function ProjectSettingsPage() {
 }
 
 function RenameProject({ project }: { project: Project }) {
-  const queryClient = useQueryClient()
   const rename = useMutation({
     mutationFn: (input: { name: string }) => api.renameProject(project.slug, input),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries(queries.projects())
-      toast.success('Name saved')
-    },
+    onSuccess: () => toast.success('Name saved'),
   })
   const form = useAppForm({
     defaultValues: { name: project.name },

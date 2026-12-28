@@ -43,6 +43,7 @@ function NewAccount({ token, invitation }: InviteProps) {
   const onSignedIn = useSignedIn()
   const accept = useMutation({
     mutationFn: (input: { name: string; password: string }) => api.acceptInvitation(token, input),
+    meta: { refresh: false },
     onSuccess: () => onSignedIn(homeOf(invitation)),
   })
   const form = useAppForm({
@@ -99,6 +100,7 @@ function Join({ token, invitation }: InviteProps) {
   const onJoined = useSignedIn()
   const join = useMutation({
     mutationFn: () => api.joinOrganization(token),
+    meta: { refresh: false },
     // More projects become visible, so start over as if just signed in
     onSuccess: () => onJoined(homeOf(invitation)),
   })

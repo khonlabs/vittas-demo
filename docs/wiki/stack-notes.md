@@ -182,6 +182,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Answers to a request from another site are not compressed. Otherwise that site could put guesses into an address and tell from the size of the answer when one matches a secret on the page (BREACH)
 - `limitRequestBody` of srvx returns a request that can't be cloned, which Better Auth does. The server therefore reads a small body first and makes a new request of it
 - In dev, every change to server code opens a new pool of PostgreSQL connections and leaves the old one open. After an hour of edits the API answers 500 with "too many clients already". Start `bun run dev` again
+- When a route has a `notFoundComponent`, it takes the place of that route for everything missing below it. `defaultNotFoundComponent` only counts when no route above has one. So `_app` uses its shell for both, which stays as it is, and tells them apart by the prop `isNotFound`
+- `isNotFound` of the router only looks at the property with that name, so `ApiError` has it and keeps its message and status
 
 ## React Compiler
 

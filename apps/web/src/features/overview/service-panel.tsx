@@ -2,7 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { Overview } from '@vittas/contracts'
 import { frameworkLabel } from '@vittas/semantics'
-import { type ReactNode, useState } from 'react'
+import { type ComponentProps, type ReactNode, useState } from 'react'
 import { Ago } from '~/components/ago'
 import { RouteName } from '~/components/badges'
 import { SparkLine } from '~/components/charts/spark'
@@ -103,12 +103,12 @@ function Content({ tab, scope }: { tab: Tab; scope: Scope }) {
   }
 }
 
-const Loading = () => <Skeleton className="h-48" />
+const NotLoaded = ({ query }: ComponentProps<typeof SectionError>) =>
+  query.error ? <SectionError query={query} /> : <Skeleton className="h-48" />
 
 function Summary({ scope }: { scope: Scope }) {
   const query = useQuery({ ...queries.overview(scope), placeholderData: undefined, throwOnError: false })
-  if (query.isError) return <SectionError query={query} />
-  if (!query.data) return <Loading />
+  if (!query.data) return <NotLoaded query={query} />
   const [own] = query.data.services
   if (!own)
     return (
@@ -230,8 +230,7 @@ const ServiceLink = (service: string) => (
 function Routes({ scope }: { scope: Scope }) {
   const nameOf = useSpeedName()
   const query = useQuery({ ...queries.routes(scope), placeholderData: undefined, throwOnError: false })
-  if (query.isError) return <SectionError query={query} />
-  if (!query.data) return <Loading />
+  if (!query.data) return <NotLoaded query={query} />
   const slowest = query.data.filter(({ healthCheck }) => !healthCheck).toSorted((a, b) => b.p95 - a.p95)
   return (
     <Section
@@ -270,8 +269,7 @@ function Issues({ scope }: { scope: Scope }) {
     placeholderData: undefined,
     throwOnError: false,
   })
-  if (query.isError) return <SectionError query={query} />
-  if (!query.data) return <Loading />
+  if (!query.data) return <NotLoaded query={query} />
   const open = query.data.filter((issue) => issue.status === 'open')
   if (open.length === 0) return <EmptyState picture="ok" title="No open issues" />
   return (
@@ -294,8 +292,7 @@ function Deploys({ scope }: { scope: Scope }) {
     placeholderData: undefined,
     throwOnError: false,
   })
-  if (query.isError) return <SectionError query={query} />
-  if (!query.data) return <Loading />
+  if (!query.data) return <NotLoaded query={query} />
   if (query.data.length === 0) return <EmptyState picture={DeployIcon} title="No deploys yet" />
   return (
     <Section

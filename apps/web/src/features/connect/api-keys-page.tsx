@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { type ApiKey, CreateApiKeyInputSchema, type CreatedApiKey } from '@vittas/contracts'
 import { toast } from 'sonner'
@@ -105,13 +105,11 @@ const NewKey = ({ apiKey: { name, secret } }: { apiKey: CreatedApiKey }) => (
 )
 
 function KeyList({ project, keys }: { project: string; keys: ApiKey[] }) {
-  const queryClient = useQueryClient()
   const [created, setCreated] = useCreatedKey()
   const revoke = useMutation({
     mutationFn: (key: ApiKey) => api.revokeApiKey(project, key.id),
-    onSuccess: async (_, key) => {
+    onSuccess: (_, key) => {
       if (key.id === created?.id) setCreated(undefined)
-      await queryClient.invalidateQueries(queries.connection(project))
       toast.success(`Revoked ${key.name}`)
     },
     onError: (error) => toast.error(error.message),

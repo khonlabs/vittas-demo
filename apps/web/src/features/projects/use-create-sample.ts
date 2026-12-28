@@ -6,6 +6,7 @@ import { api } from '~/lib/api'
 export const useCreateSample = (organizationId: string) =>
   useMutation({
     mutationFn: () => api.createSample(organizationId),
+    meta: { refresh: false },
     // Full reload: the new set has the same address as the old one, so no old data may stay in memory
     onSuccess: ({ slug }) => window.location.assign(`/projects/${slug}/preparing`),
     onError: (error) => toast.error(error.message),

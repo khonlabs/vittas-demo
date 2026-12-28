@@ -1,5 +1,6 @@
 import { cn } from 'cn'
 import type { CSSProperties } from 'react'
+import { firstLetter } from '~/lib/format'
 
 /** A project keeps its color, so people find theirs before they read. The letter tells apart two that share one. */
 function colorOf(name: string) {
@@ -19,6 +20,6 @@ export const ProjectMark = ({ name, className }: ProjectMarkProps) => (
       className,
     )}
   >
-    {name[0]}
+    {firstLetter(name)}
   </span>
 )

@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import type { Assistant } from '@vittas/contracts'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -14,18 +14,15 @@ import {
   DialogTrigger,
 } from '~/components/ui/dialog'
 import { api } from '~/lib/api'
-import { queries } from '~/lib/queries'
 import { OrganizationChoice } from './organization-choice'
 
 /** Chooses other organizations for an assistant that is connected already. */
 export function ChangeAccess({ assistant: { id, name, organizations } }: { assistant: Assistant }) {
-  const queryClient = useQueryClient()
   const [open, setOpen] = useState(false)
   const [chosen, setChosen] = useState(organizations)
   const update = useMutation({
     mutationFn: () => api.updateAssistant({ id, organizations: chosen }),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries(queries.assistants())
+    onSuccess: () => {
       setOpen(false)
       toast.success(`Changed what ${name} can read`)
     },

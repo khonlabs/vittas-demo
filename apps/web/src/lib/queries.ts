@@ -29,16 +29,14 @@ const keepWithin = (owner: string) => ({
 const filterOf = (search: RequestFilter) => RequestFilterSchema.parse(search)
 
 /** Data of a live range is read again while its page is open. A fixed range always shows the same period. */
-export const keepUp = (range: Range) => ({ refetchInterval: refreshMs(range) })
+const keepUp = (range: Range) => ({ refetchInterval: refreshMs(range) })
 
 /**
  * For a list with one of its rows open in the panel. The rows stay where they are, also after a visit to the full page,
  * until the panel closes. Changes that people make themselves still show.
  */
-export const heldWhile = (open: string | undefined) =>
-  open === undefined
-    ? {}
-    : { refetchInterval: false as const, staleTime: Number.POSITIVE_INFINITY, gcTime: HOUR }
+export const heldWhile = (open: string | boolean | undefined) =>
+  open ? { refetchInterval: false as const, staleTime: Number.POSITIVE_INFINITY, gcTime: HOUR } : {}
 
 /** Same interval as the worker evaluates rules */
 const ALERTS_REFRESH_MS = 30_000
@@ -47,8 +45,8 @@ const UPTIME_REFRESH_MS = 30_000
 /** The worker looks for new addresses every 5 seconds, and people wait for the first answer */
 const UPTIME_FIRST_MS = 2_000
 
-/** Same interval as the worker checks the monthly limit. Storage grows just as slowly. */
-const USAGE_REFRESH_MS = 60_000
+/** Same interval as the worker looks for errors, issues and deploys, and checks the monthly limit. Storage grows just as slowly. */
+const WORKER_REFRESH_MS = 60_000
 
 /** AI takes from a few seconds to several minutes */
 const EXPLANATION_POLL_MS = 2_000
@@ -76,7 +74,9 @@ export const queries = {
       ...keepWithin(organization),
     }),
 
-  projects: () => queryOptions({ queryKey: ['projects'], queryFn: api.projects }),
+  /** With their services and routes, and a new one of those can come at any time */
+  projects: () =>
+    queryOptions({ queryKey: ['projects'], queryFn: api.projects, refetchInterval: WORKER_REFRESH_MS }),
   activity: (project: string) =>
     queryOptions({ queryKey: ['activity', project], queryFn: () => api.activity(project) }),
   connection: (project: string) =>
@@ -214,22 +214,29 @@ export const queries = {
     queryOptions({
       queryKey: ['errors', project, 'list', service],
       queryFn: () => api.errors(project, service),
+      refetchInterval: WORKER_REFRESH_MS,
       ...keepWithin(project),
     }),
   error: (project: string, fingerprint: string) =>
     queryOptions({
       queryKey: ['errors', project, 'detail', fingerprint],
       queryFn: () => api.error(project, fingerprint),
+      refetchInterval: WORKER_REFRESH_MS,
     }),
 
   issues: (project: string, service = 'all') =>
     queryOptions({
       queryKey: ['issues', project, 'list', service],
       queryFn: () => api.issues(project, service),
+      refetchInterval: WORKER_REFRESH_MS,
       ...keepWithin(project),
     }),
   issue: (project: string, id: string) =>
-    queryOptions({ queryKey: ['issues', project, 'detail', id], queryFn: () => api.issue(project, id) }),
+    queryOptions({
+      queryKey: ['issues', project, 'detail', id],
+      queryFn: () => api.issue(project, id),
+      refetchInterval: WORKER_REFRESH_MS,
+    }),
   explanation: (project: string, issue: string) =>
     queryOptions({
       queryKey: ['explanation', project, issue],
@@ -248,6 +255,7 @@ export const queries = {
     queryOptions({
       queryKey: ['deploys', project, 'list', service],
       queryFn: () => api.deploys(project, service),
+      refetchInterval: WORKER_REFRESH_MS,
       ...keepWithin(project),
     }),
   /** Reads what each deploy changed from telemetry, so only the page that shows it asks for it */
@@ -255,10 +263,15 @@ export const queries = {
     queryOptions({
       queryKey: ['deploys', project, 'compared', service],
       queryFn: () => api.comparedDeploys(project, service),
+      refetchInterval: WORKER_REFRESH_MS,
       ...keepWithin(project),
     }),
   deploy: (project: string, id: string) =>
-    queryOptions({ queryKey: ['deploys', project, 'detail', id], queryFn: () => api.deploy(project, id) }),
+    queryOptions({
+      queryKey: ['deploys', project, 'detail', id],
+      queryFn: () => api.deploy(project, id),
+      refetchInterval: WORKER_REFRESH_MS,
+    }),
 
   uptime: (project: string) =>
     queryOptions({
@@ -325,7 +338,7 @@ export const queries = {
         data?.state === 'done' || data?.state === 'failed' ? false : 1000,
     }),
   storage: () =>
-    queryOptions({ queryKey: ['storage'], queryFn: api.storage, refetchInterval: USAGE_REFRESH_MS }),
+    queryOptions({ queryKey: ['storage'], queryFn: api.storage, refetchInterval: WORKER_REFRESH_MS }),
   aiSetting: (organization: string) =>
     queryOptions({ queryKey: ['ai-setting', organization], queryFn: () => api.aiSetting(organization) }),
 
@@ -340,14 +353,14 @@ export const queries = {
     queryOptions({
       queryKey: ['usage', organization, 'month', month],
       queryFn: () => api.usage(organization, month),
-      refetchInterval: USAGE_REFRESH_MS,
+      refetchInterval: WORKER_REFRESH_MS,
       ...keepWithin(organization),
     }),
   projectUsage: (project: string, month: string | undefined) =>
     queryOptions({
       queryKey: ['project-usage', project, month],
       queryFn: () => api.projectUsage(project, month),
-      refetchInterval: USAGE_REFRESH_MS,
+      refetchInterval: WORKER_REFRESH_MS,
       ...keepWithin(project),
     }),
   /** Only for admins */
@@ -355,6 +368,6 @@ export const queries = {
     queryOptions({
       queryKey: ['usage', organization, 'limit'],
       queryFn: () => api.usageLimit(organization),
-      refetchInterval: USAGE_REFRESH_MS,
+      refetchInterval: WORKER_REFRESH_MS,
     }),
 }

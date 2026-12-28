@@ -43,12 +43,6 @@ function AlertEmailsOf({ organization: { id, name, alertEmails } }: { organizati
       client.setQueryData(queryKey, context?.previous)
       toast.error(error.message)
     },
-    onSettled: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey }),
-        // It says how many people an email to everyone reaches
-        client.invalidateQueries({ queryKey: ['destinations', id] }),
-      ]),
   })
   return (
     <li className="list-row">

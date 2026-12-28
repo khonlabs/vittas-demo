@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import type { DestinationInput, Destinations, ManagedDestination } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
@@ -112,7 +112,6 @@ function DestinationRow({ destination, found: { people, canEmail } }: Destinatio
 
 function useDestinationMutations({ id, name }: ManagedDestination) {
   const { id: organization } = useOrganization()
-  const client = useQueryClient()
   const onError = (error: Error) => toast.error(error.message)
   return {
     test: useMutation({
@@ -122,13 +121,7 @@ function useDestinationMutations({ id, name }: ManagedDestination) {
     }),
     remove: useMutation({
       mutationFn: () => api.deleteDestination(organization, id),
-      onSuccess: async () => {
-        await Promise.all([
-          client.invalidateQueries({ queryKey: ['destinations', organization] }),
-          client.invalidateQueries({ queryKey: ['alerts'] }),
-        ])
-        toast.success(`Deleted ${name}`)
-      },
+      onSuccess: () => toast.success(`Deleted ${name}`),
       onError,
     }),
   }

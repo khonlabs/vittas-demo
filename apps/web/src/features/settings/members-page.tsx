@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { type Member, type Organization, type OrganizationRole, rolesManagedBy } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
@@ -35,31 +35,18 @@ export function MembersPage() {
 }
 
 function useMemberMutations(organization: string) {
-  const queryClient = useQueryClient()
-  const me = useCurrentUser()
   const onError = (error: Error) => toast.error(error.message)
-  const refresh = (member: Member) =>
-    Promise.all([
-      queryClient.invalidateQueries(queries.members(organization)),
-      // Changing your own role changes what the menu shows
-      member.id === me.id && queryClient.invalidateQueries(queries.organizations()),
-    ])
   return {
     setRole: useMutation({
       mutationFn: ({ member, role }: { member: Member; role: OrganizationRole }) =>
         api.setMemberRole(organization, member.id, role),
-      onSuccess: async (_, { member, role }) => {
-        await refresh(member)
-        toast.success(`Role of ${member.name} changed to ${ROLES[role].label.toLowerCase()}`)
-      },
+      onSuccess: (_, { member, role }) =>
+        toast.success(`Role of ${member.name} changed to ${ROLES[role].label.toLowerCase()}`),
       onError,
     }),
     remove: useMutation({
       mutationFn: (member: Member) => api.removeMember(organization, member.id),
-      onSuccess: async (_, member) => {
-        await refresh(member)
-        toast.success(`Removed ${member.name}`)
-      },
+      onSuccess: (_, member) => toast.success(`Removed ${member.name}`),
       onError,
     }),
     resetPassword: useMutation({

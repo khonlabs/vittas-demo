@@ -2,7 +2,7 @@ import { Link } from '@tanstack/react-router'
 import { functionalUpdate, type SortingState } from '@tanstack/react-table'
 import type { Breakdown, BreakdownGroup, BreakdownMeasure, Dimension } from '@vittas/contracts'
 import type { ReactNode } from 'react'
-import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
+import { type ColumnMeta, createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
 import { DIMENSIONS } from '~/lib/dimensions'
 import { bytes, int, ms, percent } from '~/lib/format'
 import { lineColors } from '~/lib/metrics'
@@ -26,11 +26,11 @@ const number = (
   key: BreakdownMeasure,
   header: string,
   format: (value: number) => string,
-  className?: string,
+  onSmallScreens?: Pick<ColumnMeta, 'optional' | 'givesWay'>,
 ) =>
   column.accessor(key, {
     header,
-    meta: { align: 'right', className },
+    meta: { align: 'right', ...onSmallScreens },
     cell: (cell) => {
       const value = cell.getValue()
       return value === null ? null : format(value)
@@ -61,10 +61,10 @@ const columnsFor = (heading: string) =>
       meta: { className: 'w-full min-w-24 max-lg:hidden' },
       cell: ({ row: { original } }) => <Meter {...original} />,
     }),
-    number('count', 'Requests', int),
+    number('count', 'Requests', int, { givesWay: true }),
     number('errorRate', 'Failed', percent),
-    number('p95', 'p95', ms, 'max-sm:hidden'),
-    number('sentBytes', 'Data sent', bytes, 'max-md:hidden'),
+    number('p95', 'p95', ms, { optional: 'max-sm:hidden' }),
+    number('sentBytes', 'Data sent', bytes, { optional: 'max-md:hidden' }),
   ])
 
 const COLUMNS: Record<Dimension, ReturnType<typeof columnsFor>> = {

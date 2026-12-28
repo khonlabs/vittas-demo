@@ -22,6 +22,7 @@ test('a value reads the way people write it, whatever unit it was sent in', () =
 
 test('a number without a unit is a share only when its name says so', () => {
   expect(show(0.07, '1', 'process.cpu.utilization')).toBe('7.0%')
+  expect(show(0.0004, '1')).toBe('0.0004')
   expect(show(3, '1', 'shop.open_carts')).toBe('3')
 })
 

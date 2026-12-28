@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import type { Organization, OrganizationInput } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
@@ -29,13 +29,9 @@ export function OrganizationSettingsPage() {
 }
 
 function RenameOrganization({ organization }: { organization: Organization }) {
-  const queryClient = useQueryClient()
   const rename = useMutation({
     mutationFn: (input: OrganizationInput) => api.renameOrganization(organization.id, input),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries(queries.organizations())
-      toast.success('Name saved')
-    },
+    onSuccess: () => toast.success('Name saved'),
   })
   return (
     <Section title="Rename">
@@ -53,6 +49,7 @@ function RenameOrganization({ organization }: { organization: Organization }) {
 const useExit = (exit: () => Promise<unknown>) =>
   useMutation({
     mutationFn: exit,
+    meta: { refresh: false },
     onSuccess: () => window.location.assign('/'),
     onError: (error) => toast.error(error.message),
   })

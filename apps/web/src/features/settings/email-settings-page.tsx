@@ -1,5 +1,5 @@
 import { useStore } from '@tanstack/react-form'
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import { type EmailProvider, type EmailSettings, EmailSettingsSchema } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
@@ -14,12 +14,19 @@ import { CustomFields, emailForm, KeyFields, SmtpFields } from './email-fields'
 
 export function EmailSettingsPage() {
   const { saved } = useSuspenseQuery(queries.emailSettings()).data
+  const { emailsPasswordResets } = useSuspenseQuery(queries.session()).data
   return (
     <>
       <PageHeader
         title="Email"
         note="The service that sends alerts, sign-up codes and password links. Every organization on this installation shares it."
       />
+      {saved && !emailsPasswordResets && (
+        <p className="mb-section max-w-[80ch] text-warn-ink">
+          People can't reset a forgotten password by email yet, because this server doesn't know the address
+          for the link. Set PUBLIC_URL to the address you open, and restart it.
+        </p>
+      )}
       <div className="space-y-section">
         <EmailForm key={saved?.provider} saved={saved} />
         {saved && <TurnOffEmail />}
@@ -28,29 +35,15 @@ export function EmailSettingsPage() {
   )
 }
 
-/** The alert rule form also needs to know whether email works yet. */
-function useRefreshEmail() {
-  const queryClient = useQueryClient()
-  return () =>
-    Promise.all([
-      queryClient.invalidateQueries(queries.emailSettings()),
-      queryClient.invalidateQueries({ queryKey: ['alerts'] }),
-    ])
-}
-
 /** Going back to the provider in use restores the saved values. Others start empty, with the same sender. */
 const valuesFor = (provider: EmailProvider, saved: EmailSettings | null, from: string): EmailSettings =>
   saved?.provider === provider ? saved : { ...EMAIL_PROVIDERS[provider].initial, from }
 
 function EmailForm({ saved }: { saved: EmailSettings | null }) {
   const { email } = useCurrentUser()
-  const refresh = useRefreshEmail()
   const save = useMutation({
     mutationFn: api.saveEmailSettings,
-    onSuccess: async () => {
-      await refresh()
-      toast.success('Email settings saved')
-    },
+    onSuccess: () => toast.success('Email settings saved'),
   })
   const form = useAppForm({
     ...emailForm,
@@ -111,13 +104,9 @@ function EmailForm({ saved }: { saved: EmailSettings | null }) {
 }
 
 function TurnOffEmail() {
-  const refresh = useRefreshEmail()
   const remove = useMutation({
     mutationFn: api.removeEmailSettings,
-    onSuccess: async () => {
-      await refresh()
-      toast.success('Email turned off')
-    },
+    onSuccess: () => toast.success('Email turned off'),
     onError: (error) => toast.error(error.message),
   })
   return (

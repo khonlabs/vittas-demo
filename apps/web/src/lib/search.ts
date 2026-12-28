@@ -3,128 +3,114 @@ import {
   DimensionSchema,
   IssueKindSchema,
   IssueStatusSchema,
-  LogLevelSchema,
+  LogFilterSchema,
+  LogsQuerySchema,
   MonthSchema,
   type Range,
   RangeSchema,
-  RequestStatusSchema,
+  RequestFilterSchema,
+  RequestsQuerySchema,
   UsageKindSchema,
 } from '@vittas/contracts'
 import { z } from 'zod'
 
-/* What lives in the URL. Values that can't be read are dropped, because people edit and share links and that must not break a page. */
+/* What lives in the URL. People edit and share links, so a value that the API would refuse is dropped and never breaks a page. */
+
+type InUrl<Fields extends z.ZodRawShape> = {
+  [Name in keyof Fields]: z.ZodCatch<z.ZodOptional<Fields[Name]>>
+}
+
+const inUrl = <Fields extends z.ZodRawShape>(fields: Fields) =>
+  z.object(
+    Object.fromEntries(
+      Object.entries(fields).map(([name, field]) => [name, z.optional(field).catch(undefined)]),
+    ) as InUrl<Fields>,
+  )
 
 /** The filters every page shares. `service` is 'all' or a service name. */
 export type Scope = { project: string; range: Range; service: string }
 
-export const ScopeSearchSchema = z.object({
-  project: z.string().optional().catch(undefined),
+export const ScopeSearchSchema = inUrl({
+  project: z.string(),
   /** Only set while the organization has no projects. Otherwise the project tells which one it is. */
-  organization: z.string().optional().catch(undefined),
-  range: RangeSchema.optional().catch(undefined),
-  service: z.string().optional().catch(undefined),
+  organization: z.string(),
+  range: RangeSchema,
+  service: z.string(),
 })
 export type ScopeSearch = z.infer<typeof ScopeSearchSchema>
 
 /** What the panel next to a list shows. It filters nothing. On the overview it is a service, otherwise an ID. */
-export const PanelSearchSchema = z.object({
-  open: z.string().optional().catch(undefined),
-})
+export const PanelSearchSchema = inUrl({ open: z.string() })
 
-const RequestFilterSearchSchema = z.object({
-  q: z.string().optional().catch(undefined),
-  status: RequestStatusSchema.optional().catch(undefined),
-  route: z.string().optional().catch(undefined),
-  method: z.string().optional().catch(undefined),
-  code: z.number().int().optional().catch(undefined),
-  version: z.string().optional().catch(undefined),
-  environment: z.string().optional().catch(undefined),
-  framework: z.string().optional().catch(undefined),
-})
+/** The highest or latest comes first, unless the URL says otherwise. */
+const OrderSchema = z.literal('asc')
+
+const RequestFilterSearchSchema = inUrl(RequestFilterSchema.shape)
 export type RequestFilterSearch = z.infer<typeof RequestFilterSearchSchema>
 
 /** The number that a page about requests shows over time. Missing for how many there were. */
-export const MeasureSearchSchema = z.object({
-  measure: BreakdownMeasureSchema.optional().catch(undefined),
-})
+export const MeasureSearchSchema = inUrl({ measure: BreakdownMeasureSchema })
 export type MeasureSearch = z.infer<typeof MeasureSearchSchema>
 
 const RouteSortSchema = z.enum(['count', 'errorRate', 'p50', 'p95', 'p99', 'sentBytes'])
 export type RouteSorting = { sort?: z.infer<typeof RouteSortSchema>; order?: 'asc' }
 
-const RequestSortSchema = z.enum(['time', 'duration'])
+const { sort, page, from, to, min, max } = RequestsQuerySchema.shape
+const RequestSortSchema = sort.unwrap()
 
 /** What the server needs to list requests. */
-export const RequestsSearchSchema = RequestFilterSearchSchema.extend({
-  sort: RequestSortSchema.optional().catch(undefined),
-  order: z.literal('asc').optional().catch(undefined),
-  page: z.number().int().min(1).optional().catch(undefined),
-  /** The area dragged on the chart: a time range and a latency range. */
-  from: z.number().optional().catch(undefined),
-  to: z.number().optional().catch(undefined),
-  min: z.number().optional().catch(undefined),
-  max: z.number().optional().catch(undefined),
-})
+export const RequestsSearchSchema = RequestFilterSearchSchema.extend(
+  inUrl({ sort: RequestSortSchema, order: OrderSchema, page: page.unwrap(), from, to, min, max }).shape,
+)
 export type RequestsSearch = z.infer<typeof RequestsSearchSchema>
 
 export const TrafficSearchSchema = RequestsSearchSchema.extend({
   ...MeasureSearchSchema.shape,
-  /** What the chart and the list are split by. Missing for one line and a list of routes. */
-  by: DimensionSchema.optional().catch(undefined),
-  /** Missing for the routes that count, or for what the page is split by. */
-  list: z.enum(['requests', 'internal', 'healthChecks']).optional().catch(undefined),
-  /** Each list sorts by its own columns, and forgets the order when another one is picked. */
-  sort: z
-    .enum([...RouteSortSchema.options, ...RequestSortSchema.options])
-    .optional()
-    .catch(undefined),
+  ...inUrl({
+    /** What the chart and the list are split by. Missing for one line and a list of routes. */
+    by: DimensionSchema,
+    /** Missing for the routes that count, or for what the page is split by. */
+    list: z.enum(['requests', 'internal', 'healthChecks']),
+    /** Each list sorts by its own columns, and forgets the order when another one is picked. */
+    sort: z.enum([...RouteSortSchema.options, ...RequestSortSchema.options]),
+  }).shape,
 })
 export type TrafficSearch = z.infer<typeof TrafficSearchSchema>
 
-export const LogsSearchSchema = z.object({
-  q: z.string().optional().catch(undefined),
-  level: LogLevelSchema.optional().catch(undefined),
-  page: z.number().int().min(1).optional().catch(undefined),
+export const LogsSearchSchema = inUrl({
+  ...LogFilterSchema.shape,
+  page: LogsQuerySchema.shape.page.unwrap(),
   /** The period picked on the chart */
-  from: z.number().optional().catch(undefined),
-  to: z.number().optional().catch(undefined),
+  from: LogsQuerySchema.shape.from,
+  to: LogsQuerySchema.shape.to,
 })
 export type LogsSearch = z.infer<typeof LogsSearchSchema>
 
-export const TraceSearchSchema = z.object({
-  /** The span to show first, such as the one that wrote a log */
-  step: z.string().optional().catch(undefined),
-})
+/** The span to show first, such as the one that wrote a log */
+export const TraceSearchSchema = inUrl({ step: z.string() })
 
 /** For a page whose requests open in a panel. */
 export const RequestPanelSearchSchema = PanelSearchSchema.extend(TraceSearchSchema.shape)
 
-export const MetricsSearchSchema = z.object({
-  q: z.string().optional().catch(undefined),
-})
+export const MetricsSearchSchema = inUrl({ q: z.string() })
 
-export const MetricSearchSchema = z.object({
-  /** What to split the metric by. Without it, the server chooses. */
-  by: z.string().optional().catch(undefined),
-})
+/** What to split the metric by. Without it, the server chooses. */
+export const MetricSearchSchema = inUrl({ by: z.string() })
 
-export const IssuesSearchSchema = z.object({
+export const IssuesSearchSchema = inUrl({
   /** Missing for the open ones */
-  status: IssueStatusSchema.optional().catch(undefined),
-  kind: IssueKindSchema.optional().catch(undefined),
-  q: z.string().optional().catch(undefined),
+  status: IssueStatusSchema,
+  kind: IssueKindSchema,
+  q: z.string(),
 })
 export type IssuesSearch = z.infer<typeof IssuesSearchSchema>
 
-export const UsageSearchSchema = z.object({
+export const UsageSearchSchema = inUrl({
   /** Missing for the current month */
-  month: MonthSchema.optional().catch(undefined),
+  month: MonthSchema,
   /** Missing for projects, and for the usage of one project, which only has services */
-  by: z.literal('service').optional().catch(undefined),
-  sort: z
-    .enum([...UsageKindSchema.options, 'size'])
-    .optional()
-    .catch(undefined),
-  order: z.literal('asc').optional().catch(undefined),
+  by: z.literal('service'),
+  sort: z.enum([...UsageKindSchema.options, 'size']),
+  order: OrderSchema,
 })
 export type UsageSearch = z.infer<typeof UsageSearchSchema>

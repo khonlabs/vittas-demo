@@ -13,13 +13,22 @@ const AUTO = '@opentelemetry/auto-instrumentations-node'
 const STANDARD: GuideStep = {
   title: 'Install OpenTelemetry and start your app',
   note: "Works with hapi and most other frameworks for Node.js without code changes. For other languages, use the same .env values with that language's SDK.",
-  snippets: [
-    {
-      title: 'Terminal',
-      code: `bun add @opentelemetry/api ${AUTO}
+  snippets: {
+    Bun: [
+      {
+        title: 'Terminal',
+        code: `bun add @opentelemetry/api ${AUTO}
 bun --preload ${AUTO}/register app.js`,
-    },
-  ],
+      },
+    ],
+    'Node.js': [
+      {
+        title: 'Terminal',
+        code: `npm install @opentelemetry/api ${AUTO}
+node --env-file=.env --require ${AUTO}/register app.js`,
+      },
+    ],
+  },
 }
 
 /** What to do with the app after setting the variables, for the framework that people chose. */

@@ -50,11 +50,9 @@ const meter = column.display({
   cell: ({ row: { original } }) => <Meter {...original} />,
 })
 
-const SMALL = 'max-md:hidden'
-
 const requests = column.accessor('count', {
   header: 'Requests',
-  meta: { align: 'right' },
+  meta: { align: 'right', givesWay: true },
   cell: (cell) => int(cell.getValue()),
 })
 
@@ -68,10 +66,10 @@ const failed = column.accessor('errorRate', {
   ),
 })
 
-const speed = (key: 'p50' | 'p95' | 'p99', header: string, className?: string) =>
+const speed = (key: 'p50' | 'p95' | 'p99', header: string, optional: 'max-sm:hidden' | 'max-md:hidden') =>
   column.accessor(key, {
     header,
-    meta: { align: 'right', className },
+    meta: { align: 'right', optional },
     cell: (cell) => ms(cell.getValue()),
   })
 
@@ -87,7 +85,7 @@ const trend = column.display({
 const sent = column.accessor('sentBytes', {
   header: 'Data sent',
   sortUndefined: 'last',
-  meta: { align: 'right', className: SMALL },
+  meta: { align: 'right', optional: 'max-md:hidden' },
   // Background jobs answer nobody, and some apps don't say how big their answers are
   cell: (cell) => cell.getValue() !== null && bytes(cell.getValue()!),
 })
@@ -116,7 +114,7 @@ const NORMAL = [
   meter,
   requests,
   failed,
-  speed('p50', 'Typical', SMALL),
+  speed('p50', 'Typical', 'max-md:hidden'),
   speed('p95', 'Slowest 5%', 'max-sm:hidden'),
 ]
 const ADVANCED = [
@@ -124,9 +122,9 @@ const ADVANCED = [
   meter,
   requests,
   failed,
-  speed('p50', 'p50', SMALL),
+  speed('p50', 'p50', 'max-md:hidden'),
   speed('p95', 'p95', 'max-sm:hidden'),
-  speed('p99', 'p99', SMALL),
+  speed('p99', 'p99', 'max-md:hidden'),
 ]
 
 const COLUMNS = {
@@ -156,10 +154,12 @@ type RouteTableProps = {
 export function RouteTable({ measure, routes, search, onChange, empty }: RouteTableProps) {
   const { view } = useView()
   const shareOf = shareOfHighest(routes.map((stats) => stats[measure]))
-  const { sorting, onSortingChange } = sortingInUrl(search, measure, onChange)
-  const columns = COLUMNS[view]
+  const columns = COLUMNS[view][measure === 'p95' || measure === 'sentBytes' ? measure : 'usual']
+  // Normal has no p99, and the list of requests has an order of its own
+  const isShown = columns.some((shown) => 'accessorKey' in shown && shown.accessorKey === search.sort)
+  const { sorting, onSortingChange } = sortingInUrl(isShown ? search : {}, measure, onChange)
   const table = useAppTable({
-    columns: measure === 'p95' || measure === 'sentBytes' ? columns[measure] : columns.usual,
+    columns,
     data: routes.map((stats) => ({ ...stats, measure, share: shareOf(stats[measure]) })),
     getRowId: ({ id }) => id,
     state: { sorting },

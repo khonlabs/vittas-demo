@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
+import { MAX_SEARCH_LENGTH } from '@vittas/contracts'
 import { useCommandState } from 'cmdk'
 import { type ReactNode, useState } from 'react'
 import { RouteName } from '~/components/badges'
@@ -24,7 +25,7 @@ import { useSettings } from '~/lib/settings-sections'
 import { useView } from '~/lib/view'
 import { useUi } from '~/stores/ui'
 import { THEMES } from './themes'
-import { useSearchableNav } from './use-nav'
+import { useIssues, useSearchableNav } from './use-nav'
 import { VIEWS } from './view-switch'
 
 const TRACE_ID = /^[0-9a-f]{32}$/i
@@ -78,7 +79,7 @@ function Palette({ close }: { close: () => void }) {
   const switchProject = useSwitchProject()
   const slug = project?.slug ?? ''
   const options = { enabled: project !== undefined, throwOnError: false }
-  const issues = useQuery({ ...queries.issues(slug), ...options })
+  const issues = useIssues(project?.slug)
   const errors = useQuery({ ...queries.errors(slug), ...options })
   const deploys = useQuery({ ...queries.deploys(slug), ...options })
   const pages = useSearchableNav()
@@ -92,33 +93,14 @@ function Palette({ close }: { close: () => void }) {
   const id = query.trim()
   return (
     <Command loop filter={matches}>
-      <CommandInput value={query} onValueChange={setQuery} placeholder="Search or paste a trace ID" />
+      <CommandInput
+        value={query}
+        onValueChange={setQuery}
+        maxLength={MAX_SEARCH_LENGTH}
+        placeholder="Search or paste a trace ID"
+      />
       <CommandList className="max-h-[min(26rem,55vh)]">
-        {project && id.length > 1 ? (
-          <CommandGroup heading="Requests" forceMount>
-            {TRACE_ID.test(id) ? (
-              <CommandItem
-                forceMount
-                value={`trace ${id}`}
-                onSelect={run(() =>
-                  navigate({ to: '/traces/$traceId', params: { traceId: id.toLowerCase() } }),
-                )}
-              >
-                <RequestsIcon /> Open trace <span className="truncate font-mono text-xs">{id}</span>
-              </CommandItem>
-            ) : (
-              <CommandItem
-                forceMount
-                value={`search ${id}`}
-                onSelect={run(() => navigate({ to: '/requests', search: { list: 'requests', q: id } }))}
-              >
-                <EnterIcon /> Find requests with “{id}”
-              </CommandItem>
-            )}
-          </CommandGroup>
-        ) : (
-          <CommandEmpty>Nothing matches “{query}”</CommandEmpty>
-        )}
+        <CommandEmpty>Nothing matches “{query}”</CommandEmpty>
         <CommandGroup heading="Go to">
           {pages.map(({ to, label, Icon }) => (
             <CommandItem key={to} value={`${label} ${to}`} onSelect={run(() => navigate({ to }))}>
@@ -225,6 +207,31 @@ function Palette({ close }: { close: () => void }) {
             </CommandItem>
           ))}
         </CommandGroup>
+        {/* Always matches, so it comes last. Enter then opens the page or route that someone typed the name of. */}
+        {project && id.length > 1 && (
+          <CommandGroup heading="Requests">
+            {TRACE_ID.test(id) ? (
+              <CommandItem
+                value={`trace ${id}`}
+                onSelect={run(() =>
+                  navigate({ to: '/traces/$traceId', params: { traceId: id.toLowerCase() } }),
+                )}
+              >
+                <RequestsIcon /> Open trace <span className="truncate font-mono text-xs">{id}</span>
+              </CommandItem>
+            ) : (
+              <CommandItem
+                value={`search ${id}`}
+                onSelect={run(() =>
+                  // It says nothing about a service, so a filter of the page must not hide what it finds
+                  navigate({ to: '/requests', search: { list: 'requests', q: id, service: undefined } }),
+                )}
+              >
+                <EnterIcon /> Find requests with “{id}”
+              </CommandItem>
+            )}
+          </CommandGroup>
+        )}
       </CommandList>
       {id && <MatchCount />}
       <div className="flex items-center gap-4 border-t px-3 py-2 text-xs text-muted-foreground">

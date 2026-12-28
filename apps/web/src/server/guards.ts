@@ -16,7 +16,9 @@ import { isSetUp } from './queries/accounts'
 
 const MINUTE = 60_000
 
-export const problemOfSignIn = { detail: 'Sign in first' } as const
+export const problemOfSignIn = {
+  detail: 'You are signed out. Sign in again in another tab, then try once more.',
+} as const
 
 type Answering = { request: Request; set: { headers: HTTPHeaders } }
 

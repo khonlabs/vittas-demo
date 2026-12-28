@@ -27,6 +27,7 @@ export function ExplanationSection({ issueId }: { issueId: string }) {
   const client = useQueryClient()
   const request = useMutation({
     mutationFn: () => api.requestExplanation(project, issueId),
+    meta: { refresh: false },
     onSuccess: (state) => client.setQueryData(queries.explanation(project, issueId).queryKey, state),
     onError: (error) => toast.error(error.message),
   })

@@ -67,7 +67,8 @@ export function LayerBar({ layers, max, className }: LayerBarProps) {
             <span
               key={slice.id}
               className="min-w-px"
-              style={{ background: slice.fill, flex: `${time} 0 0` }}
+              // As percentages, because parts that add up to less than 1 don't fill the bar
+              style={{ background: slice.fill, flex: `${(time / total) * 100} 0 0` }}
             />
           ))}
         </div>

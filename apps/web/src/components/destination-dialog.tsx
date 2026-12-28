@@ -1,5 +1,5 @@
 import { useStore } from '@tanstack/react-form'
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useMutation, useQuery } from '@tanstack/react-query'
 import { type DestinationInput, DestinationInputSchema, type ManagedDestination } from '@vittas/contracts'
 import { type ReactElement, useState } from 'react'
 import { toast } from 'sonner'
@@ -68,19 +68,12 @@ export function DestinationDialog({ destination, trigger, onAdded }: Destination
 
 /** Saves and gives back the ID, which a new destination only has after that. */
 function useSaveDestination(organization: string, id: string | undefined) {
-  const client = useQueryClient()
   return useMutation({
     mutationFn: async (input: DestinationInput) => {
       if (!id) return api.addDestination(organization, input)
       await api.updateDestination(organization, id, input)
       return { id }
     },
-    onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({ queryKey: ['destinations', organization] }),
-        // Rules show the names of their destinations
-        client.invalidateQueries({ queryKey: ['alerts'] }),
-      ]),
   })
 }
 

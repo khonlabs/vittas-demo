@@ -19,6 +19,7 @@ export function AllowPage() {
   const [organizations, setOrganizations] = useState(assistant.organizations)
   const answer = useMutation({
     mutationFn: (allowed: string[] | null) => api.answerAssistantRequest({ request, organizations: allowed }),
+    meta: { refresh: false },
     onSuccess: ({ url }) => window.location.assign(url),
   })
   // An app on the device opens next to this page, which stays open

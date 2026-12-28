@@ -1,4 +1,5 @@
 import {
+  type Column,
   columnFilteringFeature,
   createFilteredRowModel,
   createSortedRowModel,
@@ -18,11 +19,15 @@ import type { ReactNode } from 'react'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '~/components/ui/table'
 import { ArrowDownIcon, ArrowUpIcon } from '~/icons'
 
-type ColumnMeta = {
+export type ColumnMeta = {
   /** Numbers line up on the right. */
   align?: 'right'
   /** For the heading and every cell, such as the width or when to hide the column. */
   className?: string
+  /** Leaves the column out on small screens, unless the rows are sorted by it. */
+  optional?: 'max-sm:hidden' | 'max-md:hidden'
+  /** Makes room on a phone for an optional column that the rows are sorted by, so their names stay readable. */
+  givesWay?: true
 }
 
 const features = tableFeatures({
@@ -70,6 +75,16 @@ type DataTableProps<Row extends RowData> = {
 export function DataTable<Row extends RowData>({ table, label, height }: DataTableProps<Row>) {
   // Without a heading to sort by, the keyboard has nothing to focus and could not scroll the table
   const sortable = table.getAllLeafColumns().some((column) => column.getCanSort())
+  const sortedBy = table.getAllLeafColumns().find((column) => column.getIsSorted())
+  const classOf = (column: Column<typeof features, Row>) => {
+    const { align, className, optional, givesWay } = column.columnDef.meta ?? {}
+    return cn(
+      align === 'right' && 'text-right',
+      className,
+      column.id !== sortedBy?.id && optional,
+      givesWay && sortedBy?.columnDef.meta?.optional && 'max-sm:hidden',
+    )
+  }
   return (
     <div
       className="overflow-auto border-b outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-inset"
@@ -84,17 +99,20 @@ export function DataTable<Row extends RowData>({ table, label, height }: DataTab
           {table.getHeaderGroups().map((group) => (
             <TableRow key={group.id} className="hover:bg-transparent">
               {group.headers.map((header) => {
-                const { align, className } = header.column.columnDef.meta ?? {}
                 const sorted = header.column.getIsSorted()
                 const content = <table.FlexRender header={header} />
                 return (
                   <TableHead
                     key={header.id}
                     aria-sort={sorted ? (sorted === 'asc' ? 'ascending' : 'descending') : undefined}
-                    className={cn(align === 'right' && 'text-right', className)}
+                    className={classOf(header.column)}
                   >
                     {header.column.getCanSort() ? (
-                      <SortButton sorted={sorted} align={align} onSort={() => header.column.toggleSorting()}>
+                      <SortButton
+                        sorted={sorted}
+                        align={header.column.columnDef.meta?.align}
+                        onSort={() => header.column.toggleSorting()}
+                      >
                         {content}
                       </SortButton>
                     ) : (
@@ -113,14 +131,11 @@ export function DataTable<Row extends RowData>({ table, label, height }: DataTab
               key={row.id}
               className="relative hover:bg-transparent has-[.row-link]:hover:bg-muted/60 in-the-panel:bg-accent in-the-panel:shadow-[inset_2px_0_var(--foreground)] in-the-panel:hover:bg-accent"
             >
-              {row.getAllCells().map((cell) => {
-                const { align, className } = cell.column.columnDef.meta ?? {}
-                return (
-                  <TableCell key={cell.id} className={cn(align === 'right' && 'text-right', className)}>
-                    <table.FlexRender cell={cell} />
-                  </TableCell>
-                )
-              })}
+              {row.getAllCells().map((cell) => (
+                <TableCell key={cell.id} className={classOf(cell.column)}>
+                  <table.FlexRender cell={cell} />
+                </TableCell>
+              ))}
             </TableRow>
           ))}
         </TableBody>

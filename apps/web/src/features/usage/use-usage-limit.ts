@@ -1,13 +1,10 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import type { UsageLimit } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { api } from '~/lib/api'
 
-/** Changes to the limit also change the page, so both are loaded again before the form closes. */
 export function useUsageLimit(organization: string, onDone: () => void) {
-  const client = useQueryClient()
-  const done = async (message: string) => {
-    await client.invalidateQueries({ queryKey: ['usage', organization] })
+  const done = (message: string) => {
     toast.success(message)
     onDone()
   }

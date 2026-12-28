@@ -1,5 +1,4 @@
 import { treaty } from '@elysia/eden'
-import { notFound } from '@tanstack/react-router'
 import { createIsomorphicFn } from '@tanstack/react-start'
 import { appendResponseHeader, getRequestHeader } from '@tanstack/react-start/server'
 import {
@@ -59,17 +58,13 @@ const client = createIsomorphicFn()
   })
   .client(() => treaty<App>(window.location.origin, { parseDate: false }).api)
 
-const OFFLINE = "Can't reach the server. Check your connection and try again."
-
 type Reply<T> = { data: T; error: null } | { data: null; error: { status: unknown; value: unknown } }
 
 async function read<T>(reply: Promise<Reply<T>>): Promise<T> {
   const { data, error } = await reply
   if (!error) return data as T
-  const status = Number(error.status)
-  if (status === 404) throw notFound()
   const { detail } = Object(error.value) as { detail?: string }
-  throw new ApiError(status, detail ?? OFFLINE)
+  throw new ApiError(Number(error.status), detail)
 }
 
 const SIGN_IN_ERRORS: Record<number, string> = {
@@ -87,7 +82,7 @@ async function authenticate(action: 'sign-in/email' | 'sign-out', body: object) 
   if (response?.ok) return
   const status = response?.status ?? 0
   const { detail } = Object(await response?.json().catch(() => null)) as { detail?: string }
-  throw new ApiError(status, detail ?? SIGN_IN_ERRORS[status] ?? OFFLINE)
+  throw new ApiError(status, detail ?? SIGN_IN_ERRORS[status])
 }
 
 const scoped = ({ project, range, service }: Scope) => ({

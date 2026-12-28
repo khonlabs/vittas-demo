@@ -42,8 +42,8 @@ export function RequestDetails({ detail, step }: RequestDetailsProps) {
           )
         }
       />
-      {logs.isError && <SectionError query={logs} />}
-      {metrics.isError && <SectionError query={metrics} />}
+      {logs.isLoadingError && <SectionError query={logs} />}
+      {metrics.isLoadingError && <SectionError query={metrics} />}
     </>
   )
 }

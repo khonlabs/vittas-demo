@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { bytes, clockIn, duration } from './format'
+import { bytes, clockIn, duration, ms, percent } from './format'
 
 const AT = Date.UTC(2026, 11, 31, 17, 5, 9)
 
@@ -18,14 +18,52 @@ test('daylight saving time follows the date', () => {
 })
 
 test('a size has up to three digits and moves to the next unit at 1,000', () => {
-  expect([0, 999, 1000, 45_678, 123_456_789, 1_240_000_000, 5e15].map(bytes)).toEqual([
+  expect([0, 999, 1000, 45_678, 999_499, 999_999, 123_456_789, 1_240_000_000, 5e15].map(bytes)).toEqual([
     '0 B',
     '999 B',
     '1 KB',
     '45.7 KB',
+    '999 KB',
+    '1 MB',
     '123 MB',
     '1.24 GB',
     '5 PB',
+  ])
+})
+
+test('a length of time moves to the next unit once it rounds up to it', () => {
+  const lengths = [
+    0, 0.0001, 0.05, 0.1, 9.94, 9.96, 999.4, 999.5, 59_990, 59_999, 90_000, 3_599_999, 5_400_000,
+  ]
+  expect(lengths.map(ms)).toEqual([
+    '0 ms',
+    '1 µs',
+    '50 µs',
+    '0.1 ms',
+    '9.9 ms',
+    '10 ms',
+    '999 ms',
+    '1.00 s',
+    '59.99 s',
+    '1 min',
+    '1 min 30 s',
+    '1 h',
+    '1 h 30 min',
+  ])
+})
+
+test('a share only says 0% or 100% when it is nothing or everything', () => {
+  expect([0, 0.0001, 0.001, 0.0994, 0.0996, 0.5, 0.994, 0.995, 0.9999, 1].map(percent)).toEqual([
+    '0%',
+    '<0.1%',
+    '0.1%',
+    '9.9%',
+    '10%',
+    '50%',
+    '99%',
+    '>99%',
+    '>99%',
+    '100%',
   ])
 })
 

@@ -1,5 +1,5 @@
 import { useQueryErrorResetBoundary, type UseQueryResult } from '@tanstack/react-query'
-import { type ErrorComponentProps, useRouter } from '@tanstack/react-router'
+import { type ErrorComponentProps, isNotFound, useRouter } from '@tanstack/react-router'
 import { cn } from 'cn'
 import { type ReactNode, useEffect } from 'react'
 import type { SceneName } from '~/animations/player'
@@ -52,21 +52,40 @@ export function EmptyState({ picture: Picture, title, children, action }: EmptyS
   )
 }
 
-/** Pages in the menu replace only the content, so the user can still go elsewhere */
-export function NotFound() {
+const MISTYPED = 'The link may be mistyped, or the data may have been deleted.'
+
+type MissingPageProps = { title: string; action: ReactNode; children: string }
+
+function MissingPage({ title, action, children }: MissingPageProps) {
   useEffect(() => {
-    document.title = 'Page not found | Vittas'
-  }, [])
+    document.title = `${title} | Vittas`
+  }, [title])
   return (
-    <EmptyState
-      picture="lost"
-      title={<h1>We can't find that page</h1>}
-      action={<TextLink to="/">Back to overview</TextLink>}
-    >
-      The link may be mistyped, or the data may have been deleted.
+    <EmptyState picture="lost" title={<h1>{title}</h1>} action={action}>
+      {children}
     </EmptyState>
   )
 }
+
+/** Pages in the menu replace only the content, so the user can still go elsewhere */
+export const NotFound = () => (
+  <MissingPage title="We can't find that page" action={<TextLink to="/">Back to overview</TextLink>}>
+    {MISTYPED}
+  </MissingPage>
+)
+
+export const ProjectNotFound = () => (
+  <MissingPage
+    title="We can't find this project"
+    action={
+      <TextLink to="/projects" search={{ project: undefined, service: undefined }}>
+        See all projects
+      </TextLink>
+    }
+  >
+    The link may be mistyped, someone may have deleted the project, or you may not be in its organization.
+  </MissingPage>
+)
 
 /** The page failed to load. The menu is still there, so the user can retry or go elsewhere. */
 export function PageError({ error }: ErrorComponentProps) {
@@ -116,9 +135,18 @@ type LoadedProps<T> = {
   children: (data: T) => ReactNode
 }
 
-/** A part that waits for its own data. Its query needs `throwOnError: false`, so the page around it stays when that fails. */
+/**
+ * A part that waits for its own data, and keeps it when reading it again fails.
+ * Its query needs `throwOnError: false`, so the page around it stays when the first read fails.
+ */
 export function Loaded<T>({ query, children }: LoadedProps<T>) {
   if (query.data !== undefined) return children(query.data)
+  if (isNotFound(query.error))
+    return (
+      <EmptyState picture="lost" title="We can't find this">
+        {MISTYPED}
+      </EmptyState>
+    )
   return query.error ? <SectionError query={query} /> : <PageSkeleton />
 }
 

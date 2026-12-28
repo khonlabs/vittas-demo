@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import { isAtLeast, type Organization, type Project } from '@vittas/contracts'
 import { useState } from 'react'
 import { toast } from 'sonner'
@@ -36,17 +36,12 @@ export function MoveProject({ project }: { project: Project }) {
 type MoveToProps = { others: Organization[]; from: Organization; project: Project }
 
 function MoveTo({ others, from, project }: MoveToProps) {
-  const queryClient = useQueryClient()
   const [chosen, setChosen] = useState(others[0]!.id)
   // The person may have left the one they chose in another tab
   const to = others.find(({ id }) => id === chosen) ?? others[0]!
   const move = useMutation({
     mutationFn: () => api.moveProject(project.slug, { organizationId: to.id }),
-    onSuccess: async () => {
-      // The projects, usage and AI of both organizations change
-      await queryClient.invalidateQueries()
-      toast.success(`Moved ${project.name} to ${to.name}`)
-    },
+    onSuccess: () => toast.success(`Moved ${project.name} to ${to.name}`),
     onError: (error) => toast.error(error.message),
   })
   return (

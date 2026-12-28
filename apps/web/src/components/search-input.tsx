@@ -1,3 +1,4 @@
+import { MAX_SEARCH_LENGTH } from '@vittas/contracts'
 import { cn } from 'cn'
 import { useEffect, useRef, useState } from 'react'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '~/components/ui/input-group'
@@ -18,9 +19,10 @@ export function SearchInput({ value, onChange, label, placeholder, className }: 
   const [draft, setDraft] = useState(value)
   const typing = useRef<ReturnType<typeof setTimeout>>(undefined)
   useEffect(() => () => clearTimeout(typing.current), [])
-  // The URL can change elsewhere, such as by clearing filters or going back, but typing wins while it lasts
+  // The URL can change elsewhere, such as by clearing filters or going back, but typing wins while it lasts.
+  // It leaves out the space between two words when typing stops there.
   useEffect(() => {
-    if (typing.current === undefined) setDraft(value)
+    if (typing.current === undefined) setDraft((typed) => (typed.trim() === value ? typed : value))
   }, [value])
 
   const type = (next: string) => {
@@ -38,6 +40,7 @@ export function SearchInput({ value, onChange, label, placeholder, className }: 
       </InputGroupAddon>
       <InputGroupInput
         type="search"
+        maxLength={MAX_SEARCH_LENGTH}
         aria-label={label}
         placeholder={placeholder}
         value={draft}

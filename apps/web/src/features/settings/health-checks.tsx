@@ -1,5 +1,5 @@
 import { useStore } from '@tanstack/react-form'
-import { useMutation, useQuery, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import {
   DEFAULT_HEALTH_CHECK_PATHS,
@@ -19,17 +19,11 @@ import { api } from '~/lib/api'
 import { count, int } from '~/lib/format'
 import { queries } from '~/lib/queries'
 
-function useSaveSettings(project: string) {
-  const client = useQueryClient()
-  return useMutation({
+const useSaveSettings = (project: string) =>
+  useMutation({
     mutationFn: (settings: HealthCheckSettings) => api.saveHealthCheckSettings(project, settings),
-    onSuccess: async () => {
-      // Nearly every number follows this setting, also the ones other pages have loaded before
-      await client.invalidateQueries()
-      toast.success('Saved. Every page follows it now, also for past requests.')
-    },
+    onSuccess: () => toast.success('Saved. Every page follows it now, also for past requests.'),
   })
-}
 
 /** Which paths are health checks, with the routes they match right now. */
 export function HealthChecks({ project }: { project: string }) {
@@ -80,7 +74,7 @@ export function HealthChecks({ project }: { project: string }) {
                 <Matches routes={preview.data} />
               </Stale>
             )}
-            {preview.isError && <SectionError query={preview} />}
+            {preview.isLoadingError && <SectionError query={preview} />}
           </div>
           <div className="flex flex-wrap items-center gap-3">
             <form.SubmitButton disabled={unchanged} className="w-auto px-5">

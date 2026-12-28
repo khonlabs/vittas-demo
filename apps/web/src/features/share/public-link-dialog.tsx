@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useMutation } from '@tanstack/react-query'
 import type { ShareInput } from '@vittas/contracts'
 import { TextLink } from '~/components/page'
 import { LinkToSend } from '~/components/share-link'
@@ -14,7 +14,6 @@ import {
 } from '~/components/ui/dialog'
 import { api } from '~/lib/api'
 import { day } from '~/lib/format'
-import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 
 type PublicLinkDialogProps = { page: ShareInput; open: boolean; onOpenChange: (open: boolean) => void }
@@ -22,11 +21,7 @@ type PublicLinkDialogProps = { page: ShareInput; open: boolean; onOpenChange: (o
 /** Says what will be public before it is, because a link can't be taken back from people who already read it. */
 export function PublicLinkDialog({ page, open, onOpenChange }: PublicLinkDialogProps) {
   const { project } = useScope()
-  const queryClient = useQueryClient()
-  const create = useMutation({
-    mutationFn: () => api.share(project, page),
-    onSuccess: () => queryClient.invalidateQueries(queries.shares(project)),
-  })
+  const create = useMutation({ mutationFn: () => api.share(project, page) })
   return (
     <Dialog
       open={open}

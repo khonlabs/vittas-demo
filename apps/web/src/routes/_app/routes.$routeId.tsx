@@ -2,7 +2,7 @@ import { createFileRoute, notFound } from '@tanstack/react-router'
 import { RoutePage } from '~/features/traffic/route-page'
 import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
-import { scopeOf } from '~/lib/scope'
+import { findInProjects, scopeOf } from '~/lib/scope'
 import { MeasureSearchSchema, RequestPanelSearchSchema } from '~/lib/search'
 
 export const Route = createFileRoute('/_app/routes/$routeId')({
@@ -10,8 +10,9 @@ export const Route = createFileRoute('/_app/routes/$routeId')({
   validateSearch: MeasureSearchSchema.extend(RequestPanelSearchSchema.shape),
   loaderDeps: ({ search }) => ({ ...scopeOf(search), service: 'all' }),
   loader: async ({ context: { queryClient }, params: { routeId }, deps, cause }) => {
-    const projects = await queryClient.ensureQueryData(queries.projects())
-    const route = projects.find((p) => p.slug === deps.project)?.routes.find((r) => r.id === routeId)
+    const route = await findInProjects(queryClient, (projects) =>
+      projects.find((p) => p.slug === deps.project)?.routes.find((r) => r.id === routeId),
+    )
     if (!route) throw notFound()
     const filter = { route: routeId }
     await awaitOnEnter(
@@ -23,5 +24,7 @@ export const Route = createFileRoute('/_app/routes/$routeId')({
     return { title: `${route.method} ${route.path}` }
   },
   head: ({ loaderData }) => ({ meta: [{ title: `${loaderData?.title ?? 'Route'} | Vittas` }] }),
+  // One route never shows the numbers of another while its own are on the way
+  remountDeps: ({ params }) => params,
   component: RoutePage,
 })

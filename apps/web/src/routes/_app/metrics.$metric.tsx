@@ -13,5 +13,7 @@ export const Route = createFileRoute('/_app/metrics/$metric')({
   loader: ({ context: { queryClient }, params: { metric }, deps: { scope, by }, cause }) =>
     awaitOnEnter(cause, queryClient.ensureQueryData(queries.metric(scope, metric, by))),
   head: ({ params }) => ({ meta: [{ title: `${metricTitle(params.metric)} | Vittas` }] }),
+  // One metric never shows the numbers of another while its own are on the way
+  remountDeps: ({ params }) => params,
   component: MetricPage,
 })

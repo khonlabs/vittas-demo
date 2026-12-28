@@ -1,4 +1,4 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
+import { useMutation, useSuspenseQuery } from '@tanstack/react-query'
 import type { ShareLink } from '@vittas/contracts'
 import { toast } from 'sonner'
 import { ConfirmButton } from '~/components/confirm-button'
@@ -12,13 +12,9 @@ import { queries } from '~/lib/queries'
 /** Every page of the project that is public right now, so nothing stays open by accident. */
 export function PublicLinks({ project }: { project: string }) {
   const { data: links } = useSuspenseQuery(queries.shares(project))
-  const queryClient = useQueryClient()
   const stop = useMutation({
     mutationFn: (link: ShareLink) => api.stopSharing(project, link.id),
-    onSuccess: async () => {
-      await queryClient.invalidateQueries(queries.shares(project))
-      toast.success('Link deleted. It no longer opens.')
-    },
+    onSuccess: () => toast.success('Link deleted. It no longer opens.'),
     onError: (error) => toast.error(error.message),
   })
   return (

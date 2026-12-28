@@ -25,14 +25,14 @@ export const KINDS: Record<IssueKind, Kind> = {
     Icon: MoreFailuresIcon,
     broken: true,
     advice:
-      'Open the most frequent error in the evidence. If it started with a deploy, compare its stack trace with the files that deploy changed.',
+      'Start with the most frequent error in the evidence. If it started with a deploy, compare its stack trace with the files that deploy changed.',
   },
   latency_regression: {
     label: 'Slower',
     Icon: SlowerIcon,
     broken: false,
     advice:
-      'Open an example trace at the step that grew. If it started with a deploy, compare the step with the files that deploy changed.',
+      'Start at the step that grew. If it started with a deploy, compare that step with the files that deploy changed.',
   },
   repeated_query: {
     label: 'Repeated query',
