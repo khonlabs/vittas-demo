@@ -44,10 +44,14 @@ export async function workThrough<Item extends { id: string }>({
     }
   }
 
+  const mayStart = () => !signal.aborted && failures.length === 0
   while (true) {
-    if (!signal.aborted && failures.length === 0) await fillPlaces().catch((error) => failures.push(error))
-    if (running.size === 0) break
-    await Promise.race([sleep(everyMs), ...[...running.values()].map(({ done }) => done)])
+    const wasRunning = running.size > 0
+    if (mayStart()) await fillPlaces().catch((error) => failures.push(error))
+    if (running.size > 0)
+      await Promise.race([sleep(everyMs), ...[...running.values()].map(({ done }) => done)])
+    // Others can wait for what ended while the list was read, and they were not in it yet
+    else if (!wasRunning || !mayStart()) break
   }
   if (failures.length > 0) throw failures[0]
 }
