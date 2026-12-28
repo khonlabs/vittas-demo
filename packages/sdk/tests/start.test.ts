@@ -21,6 +21,34 @@ describe.each(['bun', 'node'] as const)('app using the SDK on %s', (runtime) => 
   })
 
   test.concurrent(
+    'a server that exits as soon as it is closed loses nothing of its last second',
+    async () => {
+      await using app = await launchTracedApp(APP, { runtime, env: { CLOSES_SERVER: 'and exits' } })
+      await fetch(app.url, { headers: { connection: 'close' } })
+      expect(await app.stop('SIGTERM')).toBe(0)
+      expect(app.collector.spans.map((span) => span.name).toSorted()).toEqual(['GET /', 'handler'])
+    },
+  )
+
+  test.concurrent.each(['refuses', 'says nothing'])(
+    'an app that is done ends soon, also when Vittas %s',
+    async (how) => {
+      const silent = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
+      const port = how === 'refuses' ? 1 : silent.port
+      const env = {
+        CLOSES_SERVER: 'and is done',
+        OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${port}`,
+      }
+      await using app = await launchTracedApp(APP, { runtime, env })
+      await fetch(app.url, { headers: { connection: 'close' } })
+      const stoppedAt = performance.now()
+      expect(await app.stop('SIGTERM')).toBe(0)
+      expect(performance.now() - stoppedAt).toBeLessThan(4_000)
+      silent.stop(true)
+    },
+  )
+
+  test.concurrent(
     'an unreachable receiver does not slow the app or block its exit, and warns once',
     async () => {
       await using app = await launchTracedApp(APP, {
@@ -62,10 +90,44 @@ describe.each(['bun', 'node'] as const)('app using the SDK on %s', (runtime) => 
     expect(count(app.logs, 'No API key is set')).toBe(1)
   })
 
+  test.concurrent('a key that cannot be read leaves the app unmeasured, but running', async () => {
+    const env = { OTEL_EXPORTER_OTLP_HEADERS: 'x-vittas-key=100%' }
+    await using app = await launchTracedApp(APP, { runtime, env })
+    expect((await fetch(app.url)).status).toBe(200)
+    expect(app.logs).toContain('Could not start. Your app keeps running')
+  })
+
+  test.concurrent('console.trace shows the functions of the app, and none of ours', async () => {
+    await using app = await launchTracedApp(APP, { runtime, env: { PRINTS_TRACE: '1' } })
+    const [, firstFrame] = /placing an order\n\s+at (.+)/.exec(app.logs)!
+    expect(firstFrame).toStartWith('placeOrder ')
+  })
+
+  test.concurrent(
+    'a request whose caller left before the answer has no status, and did not fail',
+    async () => {
+      await using app = await launchTracedApp(APP, { runtime, env: { NEVER_ANSWERS: '1' } })
+      const leaving = new AbortController()
+      const answer = fetch(app.url, { signal: leaving.signal })
+      while (!app.logs.includes('received')) await Bun.sleep(10)
+      leaving.abort()
+      await answer.catch(() => {})
+      const [request] = await app.collector.waitFor((spans) => spans)
+      expect(request!.attributes).toMatchObject({ 'http.route': '/', 'http.request.method': 'GET' })
+      expect(request!.attributes['http.response.status_code']).toBeUndefined()
+      expect(request!.failed).toBe(false)
+    },
+  )
+
   test.concurrent('a database driver that the app loads after the SDK has started still works', async () => {
     await using app = await launchTracedApp(APP, { runtime, env: { LATE_DRIVER: '1' } })
     expect(app.logs).toContain('Pool is a function')
   })
+})
+
+test('Bun.sql connects to the database whose address the app learns after the SDK has started', async () => {
+  await using app = await launchTracedApp(APP, { env: { LATE_DATABASE: 'postgres://vault:5432/shop' } })
+  expect(app.logs).toContain('Bun.sql connects to vault')
 })
 
 test('an app that already sets up OpenTelemetry gets framework steps, sent to the same place as before', async () => {

@@ -6,7 +6,7 @@ import re
 import socket
 from collections.abc import Iterator
 
-from .clean import clean_message
+from .clean import MAX_TEXT, clean_message
 from .files import library_file
 from .invalid import describe_validation
 
@@ -84,7 +84,7 @@ _POSTGRES_HOST = re.compile(r"(?:could not translate host name \"|failed to reso
 _ADDRESSES = [
     re.compile(r"\('(?P<host>[\w.:-]+)', (?P<port>\d+)"),
     re.compile(r"host='(?P<host>[\w.:-]+)', port=(?P<port>\d+)"),
-    re.compile(r"\b(?P<host>[a-zA-Z0-9][\w.-]*):(?P<port>\d{2,5})\b"),
+    re.compile(r"(?<![\w.-])(?P<host>[a-zA-Z0-9][\w.-]*+):(?P<port>\d{2,5})\b"),
 ]
 
 
@@ -139,15 +139,11 @@ def type_of(error: BaseException) -> str:
 
 
 def _text_of(error: BaseException) -> str:
-    """The message is code of the app, which can fail as well."""
+    """The message is code of the app, which can fail as well. It can also be as long as what someone sent."""
     try:
-        return describe_validation(error) or str(error)
+        return describe_validation(error) or str(error)[: 2 * MAX_TEXT]
     except Exception:
         return "The exception could not say what it is"
-
-
-# What PostgreSQL and SQLAlchemy add on further lines, with the values that were sent to the database
-_VALUES = re.compile(r"\n+(?:DETAIL|CONTEXT|LINE \d+|HINT):.*|\n\[SQL: .*", re.DOTALL)
 
 
 def message_of(error: BaseException, server: str | None = None) -> str:
@@ -157,11 +153,11 @@ def message_of(error: BaseException, server: str | None = None) -> str:
     root, reason = _root_and_reason(error)
     text = _text_of(root)
     if reason is None:
-        return clean_message(_VALUES.sub("", text))
+        return clean_message(text)
     if found := _POSTGRES.search(text) or _POSTGRES_HOST.search(text):
         address = ":".join(found.groups())
     else:
         address = server or _address_in(error) or ""
     if reason == "Unknown host":
         address = re.sub(r":\d+$", "", address)
-    return f"{reason}: {address}" if address else text
+    return f"{reason}: {address}" if address else clean_message(text)

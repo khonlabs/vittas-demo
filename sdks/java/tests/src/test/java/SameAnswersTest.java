@@ -6,6 +6,7 @@ import java.util.Map;
 import java.util.TreeMap;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ConfigurableApplicationContext;
+import press.PressApp;
 import shop.ShopApp;
 import testkit.Apps;
 import testkit.Client;
@@ -97,6 +98,13 @@ class SameAnswersTest {
             .forEach((question, answer) ->
                 assertThat(answer).as(question).isEqualTo(expected.get(question)));
       }
+    }
+  }
+
+  @Test
+  void letsThreadsCompareTheTasksOfTheApp() {
+    try (ConfigurableApplicationContext app = Apps.measured(PressApp.class)) {
+      assertThat(Apps.clientOf(app).get("/print").body()).isEqualTo("printed");
     }
   }
 }

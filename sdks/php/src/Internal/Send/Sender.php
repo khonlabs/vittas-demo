@@ -49,6 +49,7 @@ final class Sender
         if ($this->waiting === [] || $this->connection->isPaused()) {
             return;
         }
+        $this->connection->startTrying();
         $batches = $this->waiting;
         $this->waiting = [];
         $answers = [];
@@ -103,8 +104,9 @@ final class Sender
     private function request(Signal $signal, string $body): CurlHandle
     {
         $request = curl_init();
-        if (function_exists('curl_share_init_persistent')) {
-            // Since PHP 8.5, the next request to the app can go on with the connection of this one
+        if (PHP_SAPI !== 'cli' && function_exists('curl_share_init_persistent')) {
+            // Since PHP 8.5, the next request to the app can go on with the connection of this one.
+            // A command keeps it in `$requests`, because the copies that `pcntl_fork` makes would all use the shared one.
             curl_setopt($request, CURLOPT_SHARE, curl_share_init_persistent([CURL_LOCK_DATA_CONNECT, CURL_LOCK_DATA_DNS]));
         }
         curl_setopt_array($request, [

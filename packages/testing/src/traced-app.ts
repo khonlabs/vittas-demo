@@ -158,7 +158,7 @@ const decodeMetrics = (payload: MetricsPayload): CollectedMetric[] =>
     ),
   )
 
-/** An OTLP receiver inside the test process. Answers 401 for a wrong key, like the real one. */
+/** An OTLP receiver inside the test process. Answers 401 for a wrong key and counts the same bytes once, like the real one. */
 function startCollector(apiKey: string) {
   const spans: CollectedSpan[] = []
   const logs: CollectedLog[] = []
@@ -168,6 +168,7 @@ function startCollector(apiKey: string) {
     '/v1/logs': (payload: LogsPayload) => logs.push(...decodeLogs(payload)),
     '/v1/metrics': (payload: MetricsPayload) => metrics.push(...decodeMetrics(payload)),
   }
+  const received = new Set<string>()
   const waiting = new Set<() => void>()
   const server = Bun.serve({
     port: 0,
@@ -175,7 +176,10 @@ function startCollector(apiKey: string) {
       if (request.headers.get(API_KEY_HEADER) !== apiKey) return new Response(null, { status: 401 })
       const body = new Uint8Array(await request.arrayBuffer())
       const json = request.headers.get('content-encoding') === 'gzip' ? Bun.gunzipSync(body) : body
-      receive[new URL(request.url).pathname]?.(JSON.parse(new TextDecoder().decode(json)) as never)
+      const text = new TextDecoder().decode(json)
+      if (received.has(text)) return Response.json({})
+      received.add(text)
+      receive[new URL(request.url).pathname]?.(JSON.parse(text) as never)
       for (const check of waiting) check()
       return Response.json({})
     },

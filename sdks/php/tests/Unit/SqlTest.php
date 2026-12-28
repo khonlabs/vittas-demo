@@ -16,13 +16,15 @@ final class SqlTest extends TestCase
         yield 'text' => ["select * from users where name = 'O''Brien'", 'select * from users where name = ?'];
         yield 'numbers' => ['select 1, 2.5, 3e10, 0xff from t limit 10', 'select ?, ?, ?, ? from t limit ?'];
         yield 'names with digits' => ['select total2, "a1" from t1 where x = $1', 'select total2, "a1" from t1 where x = $1'];
+        yield 'numbers with _' => ['select 4242_4242, 0xff_ff, a_1 from t2', 'select ?, ?, a_1 from t2'];
         yield 'comments' => ["select 1 -- user 5\n/* key=abc */ from t", 'select ? from t'];
+        yield 'comments in a comment' => ['select a /* by /* the */ jane */ from t', 'select a from t'];
         yield 'dollar quotes' => ['select $tag$secret$tag$', 'select ?'];
         yield 'backslashes in PostgreSQL' => ["select E'it\\'s secret', 'a\\', 1", 'select ?, ?, ?'];
         yield 'text that was cut' => ["insert into t values ('secr", 'insert into t values (?'];
         yield 'double quotes in MySQL' => ['select "secret" from `t`', 'select ? from `t`', true];
         yield 'backslashes in MySQL' => ["select 'it\\'s secret'", 'select ?', true];
-        yield 'comments in MySQL' => ["select 1 # secret\n+ 2", 'select ? + ?', true];
+        yield 'comments in MySQL' => ["select 1 # secret\n+ 2 /* a /* b */ from t", 'select ? + ? from t', true];
     }
 
     #[DataProvider('queries')]

@@ -60,7 +60,7 @@ class WebTest {
             Map.of(
                 "http.request.method", "PUT",
                 "http.route", "/orders/{id}",
-                "url.path", "/orders/7",
+                "url.path", "/orders/:id",
                 "url.scheme", "http",
                 "server.address", "localhost",
                 "http.request.body.size", "32",

@@ -1,6 +1,6 @@
 package io.github.khonlabs.vittas.internal.core;
 
-import io.github.khonlabs.vittas.internal.clean.Address;
+import io.github.khonlabs.vittas.internal.clean.Message;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
@@ -102,7 +102,7 @@ public record Failure(Throwable thrown, BooleanSupplier isAnswer, boolean isElse
       Throwable root = Causes.rootOf(thrown);
       String message =
           Unreachable.isIt(root) ? Unreachable.describe(thrown, root, server) : root.getMessage();
-      return message == null ? "" : Address.cleanMessage(message);
+      return message == null ? "" : Message.clean(message);
     } catch (Throwable mistake) {
       return "The exception could not say what it is";
     }

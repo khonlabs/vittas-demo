@@ -87,7 +87,7 @@ def test_a_request_is_named_after_its_route_and_says_how_it_ended(trace: Trace) 
         "http.response.status_code": 200,
         "http.response.body.size": 27,
         "server.address": "shop.test",
-        "url.path": "/orders/1/",
+        "url.path": "/orders/:id/",
         "url.scheme": "http",
     }
 

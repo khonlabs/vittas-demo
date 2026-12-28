@@ -2,6 +2,7 @@ package vittasecho
 
 import (
 	"bufio"
+	"log/slog"
 	"net"
 	"net/http"
 	"sync"
@@ -13,6 +14,8 @@ import (
 
 type tracer struct {
 	echo *echo.Echo
+	// The logger of Echo, which also sends its lines
+	logger *slog.Logger
 	// How many functions of `Pre` and `Use` have a step already
 	before, global int
 	// The functions of the app as they were put together the last time
@@ -23,6 +26,7 @@ type tracer struct {
 // The first function of `Pre`. Echo puts all functions together again whenever the app adds one, and asks this one last.
 // So this is where new functions get their steps, and then Echo has to start over.
 func (t *tracer) build(next echo.HandlerFunc) echo.HandlerFunc {
+	t.traceLogger()
 	// The first one is this function
 	before, global := t.echo.PreMiddlewares()[1:], t.echo.Middlewares()
 	if t.before < len(before) || t.global < len(global) {
@@ -41,10 +45,11 @@ func (t *tracer) serve(next echo.HandlerFunc) echo.HandlerFunc {
 		// An app sets its validator, renderer and logger after it made the app
 		t.firstRequest.Do(func() {
 			traceValues(t.echo)
-			traceLogger(t.echo)
+			if t.echo.Logger != t.logger {
+				t.logger = traced(t.echo.Logger)
+			}
 		})
-		// The first requests got theirs before that
-		c.SetLogger(t.echo.Logger)
+		c.SetLogger(t.logger)
 		ctx := c.Request().Context()
 		response, err := echo.UnwrapResponse(c.Response())
 		// This app belongs to another one that is measured already
@@ -71,7 +76,7 @@ func (t *tracer) serve(next echo.HandlerFunc) echo.HandlerFunc {
 		if response.Committed {
 			status = response.Status
 		}
-		request.End(core.Answer{Route: routeOf(c), Status: status, Size: response.Size})
+		request.End(core.Answer{Route: routeOf(c), Status: status, Size: response.Size, Writer: response})
 		return nil
 	}
 }

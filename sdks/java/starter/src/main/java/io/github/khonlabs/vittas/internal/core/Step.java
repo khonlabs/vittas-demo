@@ -350,7 +350,7 @@ public final class Step {
   /** Ends the step together with its request or job, if nothing has ended it before. */
   public void endWithEntry() {
     if (entry != null) {
-      entry.whenDecided(outcome -> end());
+      entry.watch(this);
     }
   }
 
@@ -378,6 +378,9 @@ public final class Step {
       endedAt = clock.now();
       wasKept = isKept;
     }
+    if (entry != null) {
+      entry.forget(this);
+    }
     if (undecided) {
       return true;
     }
@@ -390,17 +393,14 @@ public final class Step {
   }
 
   private void fail(Failure failure) {
-    boolean isWaiting =
-        entry != null
-            && (failure.isElsewhere()
-                ? entry.whenAllDecided(outcome -> decide(failure, outcome))
-                : entry.whenDecided(outcome -> decide(failure, outcome)));
-    if (!isWaiting) {
+    if (entry == null) {
       decide(failure, Outcome.UNKNOWN);
+    } else {
+      entry.decideLater(this, failure);
     }
   }
 
-  private void decide(Failure failure, Outcome outcome) {
+  void decide(Failure failure, Outcome outcome) {
     Safely.run(() -> failure.record(this, outcome));
     boolean wasKept;
     synchronized (this) {

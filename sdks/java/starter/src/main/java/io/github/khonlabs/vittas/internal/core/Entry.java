@@ -1,10 +1,13 @@
 package io.github.khonlabs.vittas.internal.core;
 
+import static java.util.Comparator.comparing;
+
 import io.opentelemetry.api.common.Attributes;
-import java.util.ArrayList;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.HashSet;
 import java.util.List;
-import java.util.function.Consumer;
-import java.util.stream.Stream;
+import java.util.Set;
 
 /**
  * The request or job that steps belong to. Whether an exception in one of them is a failure depends
@@ -13,19 +16,43 @@ import java.util.stream.Stream;
  */
 final class Entry {
 
+  /**
+   * An app that goes on after so many failures, such as an import that skips broken lines, has
+   * dealt with the first ones. Without a limit, a job that runs for days would keep all of them in
+   * memory.
+   */
+  private static final int MAX_FAILURES = 100;
+
+  /** A step that failed before the request or job around it has ended. */
+  private record FailedStep(Step step, Failure failure) {
+
+    void decide(Outcome outcome) {
+      step.decide(failure, outcome);
+    }
+
+    boolean isElsewhere() {
+      return failure.isElsewhere();
+    }
+  }
+
   private Step root;
 
   /** The app said what the request is, which tells more than its URL. */
   private boolean isDescribed;
 
-  private List<Consumer<Outcome>> waiting = new ArrayList<>();
-  private List<Consumer<Outcome>> last = new ArrayList<>();
   private boolean hasEnded;
 
+  /** Steps that the app may forget to end, such as a request whose answer it never closes. */
+  private final Set<Step> open = new HashSet<>();
+
+  /** The latest failures. */
+  private final Deque<FailedStep> waiting = new ArrayDeque<>();
+
   /**
-   * Exceptions that were recorded. The same one passes through several steps but is a single event.
+   * The latest exceptions that were recorded. The same one passes through several steps but is a
+   * single event.
    */
-  private final List<Throwable> recorded = new ArrayList<>();
+  private final Deque<Throwable> recorded = new ArrayDeque<>();
 
   /** What went wrong although the answer says that all is well, as in GraphQL. */
   private Failure hidden;
@@ -58,36 +85,58 @@ final class Entry {
     return hidden;
   }
 
-  /** Does the work when it is known how the request or job ended. Says no when it already has. */
-  synchronized boolean whenDecided(Consumer<Outcome> work) {
+  /** Ends the step together with the request or job, unless it ends before. */
+  synchronized void watch(Step step) {
     if (!hasEnded) {
-      waiting.add(work);
+      open.add(step);
     }
-    return !hasEnded;
   }
 
-  /** The same, but after all the others. */
-  synchronized boolean whenAllDecided(Consumer<Outcome> work) {
-    if (!hasEnded) {
-      last.add(work);
-    }
-    return !hasEnded;
+  synchronized void forget(Step step) {
+    open.remove(step);
   }
 
-  /** Work that failed first goes first, so an exception is recorded in the deepest step. */
-  void decide(Outcome outcome) {
-    List<Consumer<Outcome>> ready;
+  /** Decides about a failure when it is known how the request or job ended. */
+  void decideLater(Step step, Failure failure) {
+    FailedStep ready = new FailedStep(step, failure);
+    Outcome outcome = Outcome.UNKNOWN;
     synchronized (this) {
-      ready = Stream.concat(waiting.stream(), last.stream()).toList();
-      waiting = List.of();
-      last = List.of();
+      if (!hasEnded) {
+        waiting.add(ready);
+        if (waiting.size() <= MAX_FAILURES) {
+          return;
+        }
+        ready = waiting.remove();
+        outcome = Outcome.SUCCEEDED;
+      }
+    }
+    ready.decide(outcome);
+  }
+
+  /**
+   * Work that failed first goes first, so an exception is recorded in the deepest step. Those of
+   * other threads go last.
+   */
+  void decide(Outcome outcome) {
+    List<Step> unfinished;
+    List<FailedStep> failed;
+    synchronized (this) {
+      unfinished = List.copyOf(open);
+      failed = waiting.stream().sorted(comparing(FailedStep::isElsewhere)).toList();
+      open.clear();
+      waiting.clear();
       hasEnded = true;
     }
-    ready.forEach(work -> Safely.run(() -> work.accept(outcome)));
+    unfinished.forEach(Step::end);
+    failed.forEach(step -> Safely.run(() -> step.decide(outcome)));
   }
 
   /** Says whether this exception is a new event, and remembers it. */
   synchronized boolean isNew(Failure failure) {
+    // Too many others came after it
+    if (!hasEnded) {
+      return false;
+    }
     Throwable thrown = failure.thrown();
     boolean isKnown =
         recorded.stream()
@@ -96,6 +145,9 @@ final class Entry {
                     || failure.isElsewhere() && Causes.isAlike(thrown, known));
     if (!isKnown) {
       recorded.add(thrown);
+      if (recorded.size() > MAX_FAILURES) {
+        recorded.remove();
+      }
     }
     return !isKnown;
   }

@@ -77,6 +77,7 @@ app
     zValidator('json', z.object({ amount: z.number() })),
     async (c) => c.json(await orders.pay(c.req.valid('param').id)),
   )
+  .get('/forgotten', () => ({ status: 'paid' }) as never)
   .post('/upload', async (c) => c.text(String((await c.req.text()).length)))
   .get('/teapot', () => {
     throw new HTTPException(418, { message: 'I am a teapot' })

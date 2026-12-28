@@ -7,7 +7,9 @@ import {
   safely,
   start,
   type StepOptions,
+  traceGraphQL,
   traceJob,
+  traceQueue,
   traceService,
   type VittasOptions,
 } from '@vittas/sdk'
@@ -19,9 +21,19 @@ import { ownName } from './hook-names'
 import { surround, traceHooks } from './hooks'
 import { currentRequest, RequestTrace } from './request'
 import { findRoute } from './routes'
-import { isIterating, traceStream } from './stream'
+import { isIterating } from './stream'
 
-export { counter, flush, gauge, histogram, traceJob, traceService, type VittasOptions }
+export {
+  counter,
+  flush,
+  gauge,
+  histogram,
+  traceGraphQL,
+  traceJob,
+  traceQueue,
+  traceService,
+  type VittasOptions,
+}
 
 /** A stream is not turned into bytes at once but part by part, in a step of its own */
 const isWhole = (value: unknown) => !isIterating(value)
@@ -58,7 +70,7 @@ export function vittas(options?: VittasOptions) {
             native: handlerNative(route),
           }
           const returned = (value: unknown) => {
-            if (isIterating(value)) traceStream(value, context.request)
+            if (isIterating(value)) request.stream(value)
           }
           return request.call({ route, step, returned, answers: isWhole }, run, context)
         }),

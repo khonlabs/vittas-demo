@@ -23,11 +23,9 @@ func NewWithConfig(config echo.Config, options ...vittas.Options) *echo.Echo {
 	if config.Router == nil {
 		config.Router = echo.New().Router()
 	}
-	config.Router = router{config.Router}
-	e := echo.NewWithConfig(config)
-	t := &tracer{echo: e}
-	e.Pre(t.build)
-	// Now for what the app writes while it starts, and again when it has set its own
-	traceLogger(e)
-	return e
+	t := &tracer{}
+	config.Router = router{config.Router, t}
+	t.echo = echo.NewWithConfig(config)
+	t.echo.Pre(t.build)
+	return t.echo
 }

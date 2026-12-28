@@ -174,6 +174,23 @@ def test_a_key_that_was_revoked_is_said_in_plain_words(run: App, collector: Coll
     ]
 
 
+def test_data_is_sent_again_after_a_404(run: App, collector: Collector) -> None:
+    """Some proxies answer that while the receiver behind them restarts."""
+    collector.status = 404
+
+    def come_back(_: subprocess.Popen[str]) -> None:
+        while not collector.requests:
+            time.sleep(0.01)
+        # The first one has its answer by then, and the next one comes after half a second
+        time.sleep(0.1)
+        collector.status = 200
+
+    app = run("import vittas; vittas.start()\nwith vittas.job('work'): pass", come_back, OTEL_METRICS_EXPORTER="none")
+    assert [span.name for span in collector.spans] == ["work"]
+    assert len(collector.requests) == 2
+    assert said(app) == []
+
+
 def test_settings_can_come_from_a_file(run: App, collector: Collector, tmp_path: Path) -> None:
     (tmp_path / ".env").write_text("export OTEL_SERVICE_NAME='tea house'\nPASSWORD=hunter2\n")
     run("import vittas; vittas.start()\nwith vittas.job('work'): pass", OTEL_SERVICE_NAME="")
@@ -225,6 +242,60 @@ def test_copies_of_the_process_send_what_they_measured(run: App, collector: Coll
     assert app.returncode == 0, app.stderr
     assert sorted(span.name for span in collector.spans) == ["work 0", "work 1", "work 2"]
     assert len({span.resource["service.instance.id"] for span in collector.spans}) == 3
+
+
+def test_a_copy_does_not_wait_for_what_a_thread_was_doing_when_it_was_made(run: App, collector: Collector) -> None:
+    app = run("""
+        import os, signal, threading, vittas
+        from vittas._core import step
+        from vittas._send import pools
+        vittas.start()
+
+        def hold():
+            with step._lock, pools._lock:
+                is_held.set()
+                is_copied.wait()
+
+        is_held, is_copied = threading.Event(), threading.Event()
+        threading.Thread(target=hold).start()
+        is_held.wait()
+        child = os.fork()
+        is_copied.set()
+        if child == 0:
+            signal.alarm(5)
+            with vittas.job("work"):
+                pass
+            pools.look()
+            vittas.flush()
+            os._exit(0)
+        print(os.waitpid(child, 0)[1])
+    """)
+    assert (app.returncode, app.stdout) == (0, "0\n"), app.stderr
+    assert [span.name for span in collector.spans] == ["work"]
+
+
+def test_an_event_loop_is_only_watched_while_metrics_are_sent(run: App) -> None:
+    code = """
+        import asyncio
+        from fastapi import FastAPI
+        from vittas._send.process import loop_delay
+        from vittas.fastapi import vittas
+
+        app = vittas(FastAPI())
+
+        async def nothing(*_):
+            return {"type": "http.request", "body": b""}
+
+        async def main():
+            scope = {"type": "http", "method": "GET", "path": "/", "query_string": b"", "headers": []}
+            await app(scope, nothing, nothing)
+            await asyncio.sleep(0.1)
+            print(len(loop_delay._delays) > 0)
+
+        asyncio.run(main())
+    """
+    assert run(code).stdout == "True\n"
+    assert run(code, OTEL_METRICS_EXPORTER="none").stdout == "False\n"
 
 
 def test_the_tests_of_an_app_send_nothing(run: App, collector: Collector) -> None:

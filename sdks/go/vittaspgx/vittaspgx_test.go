@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -87,6 +88,15 @@ func TestAQueryThatFailsSaysWhy(t *testing.T) {
 		`SELECT nowhere: 42P01: ERROR: relation "nowhere" does not exist (SQLSTATE 42P01)`)
 }
 
+func TestAValueThatPostgresRefusesStaysInTheApp(t *testing.T) {
+	steps := trace(t, func(ctx context.Context) error {
+		var number int
+		return pool.QueryRow(ctx, "select cast($1::text as int)", "ada@example.com").Scan(&number)
+	})
+	testkit.Equal(t, strings.Join(steps.Exceptions(), "\n"),
+		`SELECT: 22P02: ERROR: invalid input syntax for type integer: "?" (SQLSTATE 22P02)`)
+}
+
 func TestTransactionsBatchesAndCopiesShowTheirQueries(t *testing.T) {
 	steps := trace(t, func(ctx context.Context) error {
 		return pgx.BeginFunc(ctx, pool, func(tx pgx.Tx) error {
@@ -100,6 +110,8 @@ func TestTransactionsBatchesAndCopiesShowTheirQueries(t *testing.T) {
 			return err
 		})
 	})
+	// How pgx asks for the types of the columns, which is only a step when it takes a while
+	steps = slices.DeleteFunc(steps, func(span testkit.Span) bool { return span.Name == "prepare SELECT orders" })
 	testkit.Equal(t, steps.Outline(), strings.TrimSpace(`
 job job
   db BEGIN

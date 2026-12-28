@@ -5,7 +5,7 @@
 | Package in `internal` | Job |
 | --- | --- |
 | `core` | Creates steps, records errors, carries the trace on. Knows nothing about Spring |
-| `clean`, `send` | Removes personal data, starts OpenTelemetry, finds the version, sends OTLP |
+| `clean`, `send` | Removes personal data, by [the list](../../sdks/cleaning.json) that the SDKs of all languages follow. Starts OpenTelemetry, finds the version, sends OTLP |
 | `spring` | Starts the SDK, names classes the way people know them, puts one object in the place of another |
 | `web` | Filters, Spring Security, interceptors, arguments, controllers, exceptions, answers |
 | `service` | The app's own beans, `@Async`, `@Scheduled`, events |
@@ -23,7 +23,9 @@ Spring makes nearly everything in an app and says when. So the starter needs no 
 - **Spring Security** has a list of filters inside one filter of the server. It lets anyone decorate that list, and the adapter keeps a decorator that the app has
 - **Most steps never become a span.** `StepContext` makes one when someone asks for its ID, because an app has far more short steps than long ones. See [the rule of 1 ms](adapters.md#databases)
 - **A request starts before the first filter and ends after the page for an error**, in a listener of the server. `Aftermath` keeps the thread connected until then, because Tomcat writes about an exception after the last filter returned
-- **What an exception means is known at the end.** `ErrorSteps` hears about it before the app makes an answer of it, and never answers by itself
+- **What an exception means is known at the end.** `ErrorSteps` hears about it before the app makes an answer of it, and never answers by itself. Until then a request or job keeps only what is still open and its last 100 failures, [as in Go](sdk-go.md#what-stays-in-memory)
+- **Work on another thread is wrapped**, so that it knows its request. A `PriorityBlockingQueue` compares the tasks of the app with each other and cannot compare a wrapper, so the SDK leaves such threads alone
+- **A line of the log is cut before it waits to be sent**, because thousands of long ones would fill the memory while the receiver is gone. The search for secrets in it runs on the thread that sends
 
 Without an API key no bean of the SDK exists, so tests of the app run as if the starter were not there.
 

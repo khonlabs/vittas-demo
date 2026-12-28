@@ -108,11 +108,14 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `contextlib.contextmanager` takes several times longer than a class with `__enter__`, and adds two lines to every stack
 - Frameworks clear the stack of an exception after they made an answer from it, and Celery before it says that a task failed. Read it while the exception is handled
 - uvicorn sends SIGTERM to itself again when it has stopped, so nothing in `atexit` runs. Processes of `multiprocessing` have a list of their own at the end, and uWSGI calls one function, `uwsgi.atexit`
+- uvicorn writes the address of every WebSocket, with its query string, to `uvicorn.error` and not to `uvicorn.access`
 - uWSGI prints every exception through `sys.excepthook`, so there it says nothing about the end of the process
 - Django makes an answer from an exception in every middleware, so none of them sees one. Only `response_for_exception` does
 - `psycopg.connect` is a method that is bound when psycopg is imported, so replacing `Connection.connect` does not change it. `sql.as_string` is missing in psycopg 3.2.1
 - The pool of asyncpg can't be weakly referenced
 - Celery needs kombu to accept the version of `redis`, which it only checks when a worker starts
+- Celery hands the arguments of a task to `logging` in `extra={"data": ...}`, where its own format never shows them
+- `asyncio.wait_for` runs what it waits for in a task of its own before Python 3.12, so context variables that are set in there are gone after it
 - A `gc` callback can run while the library of the metrics holds its lock. It may only write down what it saw
 
 ## OpenTelemetry for Python
@@ -160,6 +163,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Composer asks for HTTPS even on `localhost`, unless `secure-http` is `false`. It completes an address that starts with `/` only in `mirrors`, not in `dist.url`, which since 2.11 has to be a full address. In a mirror, `%version%` is the one that Composer made of it, such as `0.8.0.0`, and `%prettyVersion%` the one that people see
 - `fpm_get_status()` ends the process with a crash when another one holds the list of the pool. On PHP 8.3.6 of Ubuntu 24.04, 391 of 400 requests that called it, 8 at a time, had no answer. PHP fixed it in three steps, the last in 8.4.28 and 8.5.13, and 8.2 and 8.3 did not get that one. Its numbers of active and idle processes are also wrong for a moment, while the state of each process in the list is right
 - `curl_share_init_persistent`, new in PHP 8.5, keeps a connection open from one request of PHP-FPM to the next
+- `pcntl_fork` copies the handles of curl with their open connections, and functions for the end of the process run in every copy
 
 ## TanStack Start
 
@@ -291,13 +295,14 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 ## OpenTelemetry for Node.js
 
 - The SDK batches spans and sends them every 5 seconds, counted separately in each service. Parts of one trace can arrive up to 5 seconds apart even if they ended together
-- The OTLP exporter only retries on 429, 502, 503 and 504. A 500 makes it drop the batch
+- The OTLP exporter only retries on 429, 502, 503 and 504. A 500 makes it drop the batch. It gives up after its timeout, and the error it leaves for one of these four doesn't say which one it was
 - `@opentelemetry/auto-instrumentations-node/register` catches SIGTERM without ending the process. Test apps have to be stopped with SIGKILL
 - It works on Bun with `bun --preload @opentelemetry/auto-instrumentations-node/register`, and shows all Express layers
 - The `pg` instrumentation records a generic exception message. The database's real message is in the span status
+- `pg-pool` calls back in the async context of whoever gave the connection back, so a query that waited lands in another request. The instrumentation binds the callback, but not with `ignoreConnectSpans`
 - `Date.now()` in SDK 3 only has 1 ms precision, so short steps sort wrongly. We set the start time ourselves in `packages/sdk/src/clock.ts`
 - `recordException` uses `error.code` as `exception.type` when there is one, so a PostgreSQL error has the type `23505` and not `DatabaseError`
-- A function that does `return promise` without `await` is missing from V8 stacks
+- A function that does `return promise` without `await` is missing from V8 stacks. So are all callers when a Promise has more than one listener, unless the second one is added after it failed
 - A metric made before the app has set up its `MeterProvider` does nothing for as long as the app runs. Traces and logs don't have this problem. `counter()` and the others in `packages/sdk` wait for the start
 - Exemplars are missing from `@opentelemetry/sdk-metrics`. The types of its views and readers don't know them, and the OTLP exporter never writes them. `packages/sdk/src/exemplars.ts` adds them to the JSON after the exporter made it
 - OTLP writes trace and span IDs in JSON as hex, while the standard JSON of protobuf reads bytes as base64. `fromJson` accepts hex without a word and gives wrong bytes, so the receiver turns them back

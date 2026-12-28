@@ -1,14 +1,15 @@
 """Gives spans of other instrumentation the same shape as the steps of the SDK, without personal data."""
 
+import functools
 import re
 from urllib.parse import urlsplit
 
 from opentelemetry.context import Context
-from opentelemetry.sdk.trace import ReadableSpan, Span, SpanProcessor
-from opentelemetry.trace import SpanKind
+from opentelemetry.sdk.trace import Event, ReadableSpan, Span, SpanProcessor
+from opentelemetry.trace import SpanKind, Status
 from opentelemetry.util.types import AttributeValue
 
-from vittas._core.clean import clean_sql, clean_url, summarize_sql
+from vittas._core.clean import MAX_SQL, clean_message, clean_path, clean_sql, clean_url, summarize_sql
 from vittas._core.safely import report_mistake, safely
 from vittas._core.step import current_step
 
@@ -55,6 +56,27 @@ def _scope_of(span: ReadableSpan) -> str:
     return span.instrumentation_scope.name if span.instrumentation_scope else ""
 
 
+@functools.lru_cache(maxsize=512)
+def _read_query(query: str, system: str) -> tuple[str, str]:
+    text = clean_sql(query, system)
+    return text, summarize_sql(text)
+
+
+def _clean_event(event: Event) -> Event:
+    """What Python prints for an exception repeats the messages of all its causes, and lines of code."""
+    if event.name != "exception":
+        return event
+    given = event.attributes or {}
+    kind, message = str(given.get("exception.type", "")), clean_message(str(given.get("exception.message", "")))
+    frames = [line for line in str(given.get("exception.stacktrace", "")).splitlines() if line.startswith('  File "')]
+    cleaned = {
+        "exception.type": kind,
+        "exception.message": message,
+        "exception.stacktrace": "\n".join(["Traceback (most recent call last):", *frames, f"{kind}: {message}"]),
+    }
+    return Event(event.name, cleaned, event.timestamp)
+
+
 def _clean(span: ReadableSpan) -> ReadableSpan:
     """An address or a query that cannot be cleaned is not sent, instead of sending it as it is."""
     kept: dict[str, AttributeValue] = {}
@@ -67,9 +89,10 @@ def _clean(span: ReadableSpan) -> ReadableSpan:
         cleaned = clean_url(urlsplit(str(address)))
         kept["url.full"] = cleaned.url
         name = f"{kept.get('http.request.method', '')} {cleaned.target}".strip()
+    if "url.path" in kept:
+        kept["url.path"] = clean_path(str(kept["url.path"]))
     if (query := kept.pop("db.query.text", None)) is not None:
-        kept["db.query.text"] = clean_sql(str(query), str(kept.get("db.system.name", "")))
-        name = summarize_sql(str(kept["db.query.text"]))
+        kept["db.query.text"], name = _read_query(str(query)[:MAX_SQL], str(kept.get("db.system.name", "")))
     kept["fw.native"] = "HTTP request" if span.kind is SpanKind.SERVER else _scope_of(span)
     return ReadableSpan(
         name=name,
@@ -77,10 +100,10 @@ def _clean(span: ReadableSpan) -> ReadableSpan:
         parent=span.parent,
         resource=span.resource,
         attributes=kept,
-        events=span.events,
+        events=[_clean_event(event) for event in span.events],
         links=span.links,
         kind=span.kind,
-        status=span.status,
+        status=Status(span.status.status_code, clean_message(span.status.description or "") or None),
         start_time=span.start_time,
         end_time=span.end_time,
         instrumentation_scope=span.instrumentation_scope,

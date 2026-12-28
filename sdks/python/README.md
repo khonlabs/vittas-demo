@@ -9,9 +9,9 @@ The SDK reads the address and API key from the variables of the Connect page, or
 Your Vittas server has the package. The Connect page fills in the right address.
 
 ```sh
-uv add http://localhost:4318/sdk/python/vittas-0.10.0-py3-none-any.whl
-pip install http://localhost:4318/sdk/python/vittas-0.10.0-py3-none-any.whl
-poetry add http://localhost:4318/sdk/python/vittas-0.10.0-py3-none-any.whl
+uv add http://localhost:4318/sdk/python/vittas-0.11.0-py3-none-any.whl
+pip install http://localhost:4318/sdk/python/vittas-0.11.0-py3-none-any.whl
+poetry add http://localhost:4318/sdk/python/vittas-0.11.0-py3-none-any.whl
 ```
 
 In a `requirements.txt`, write `vittas @ ` before the address.
@@ -142,7 +142,7 @@ An exception that ends your app is sent, with the last logs and steps, and so is
 
 ## Logs
 
-What your app writes with `logging`, loguru or structlog shows up in Vittas, at the step of the request that wrote it. Your terminal and your files look the same as before. Lines that your settings leave out are not sent either. `print` is no log.
+What your app writes with `logging`, loguru or structlog shows up in Vittas, at the step of the request that wrote it. Your terminal and your files look the same as before. Lines that your settings leave out, also with the level or a filter of a handler, are not sent either. `print` is no log.
 
 ## Metrics
 
@@ -198,6 +198,6 @@ Time spent in these shows up in the step that calls them.
 
 ## Data it never collects
 
-Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log.
+Bodies, headers, query strings, arguments of tasks, values in SQL and Redis keys never leave the app, unless your app writes them to its log. Databases repeat values in their errors, such as an email that is already taken. Those become `?`. IDs, keys and email addresses in a path become `:id`.
 
 A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data.

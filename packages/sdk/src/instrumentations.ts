@@ -4,9 +4,9 @@ import { registerInstrumentations } from '@opentelemetry/instrumentation'
 import { HttpInstrumentation } from '@opentelemetry/instrumentation-http'
 import { PgInstrumentation } from '@opentelemetry/instrumentation-pg'
 import { UndiciInstrumentation } from '@opentelemetry/instrumentation-undici'
-import { recordSizes } from './body-size'
 import { traceBunClients } from './bun-clients'
 import { traceDrivers } from './drivers'
+import { recordAnswer } from './node-answer'
 import { PgPoolInstrumentation } from './pg-pool'
 import { safely } from './safely'
 
@@ -38,10 +38,11 @@ export function instrumentLibraries() {
     instrumentations: [
       new HttpInstrumentation({
         requireParentforOutgoingSpans: true,
-        applyCustomAttributesOnSpan: (...finished) => safely(() => recordSizes(...finished)),
+        applyCustomAttributesOnSpan: (...finished) => safely(() => recordAnswer(...finished)),
       }),
       new UndiciInstrumentation({ requireParentforSpans: true }),
-      new PgInstrumentation({ requireParentSpan: true }),
+      // Our own steps for connecting are left out when nobody had to wait
+      new PgInstrumentation({ requireParentSpan: true, ignoreConnectSpans: true }),
       new PgPoolInstrumentation(),
     ],
   })

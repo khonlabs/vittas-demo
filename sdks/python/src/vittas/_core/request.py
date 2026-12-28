@@ -8,6 +8,7 @@ from opentelemetry.context import Context, attach, get_current
 from opentelemetry.trace import Status, StatusCode
 from opentelemetry.util.types import AttributeValue
 
+from .clean import clean_path
 from .entry import Entry, Outcome
 from .propagation import received_context
 from .runtime import running
@@ -31,7 +32,8 @@ class Incoming:
     def describe(self) -> dict[str, AttributeValue]:
         attributes: dict[str, AttributeValue] = {
             "http.request.method": self.method,
-            "url.path": self.path,
+            # Such as `/reset-password/<token>`
+            "url.path": clean_path(self.path),
             "url.scheme": self.scheme,
         }
         if self.host:
@@ -85,7 +87,7 @@ class HTTPRequest:
         entry.decide(outcome)
         for failure in (step.reported(), entry.hidden):
             if failure is not None:
-                failure.record(step.span, "request", outcome, entry)
+                failure.record(step.span, "request", outcome)
         if self._is_foreign:
             step.discard()
             return

@@ -18,6 +18,9 @@ final class Connection
     /** In seconds. It doubles after each try. */
     private const LONGEST_PAUSE = 30;
 
+    /** In seconds. More than sending can take. */
+    private const LONGEST_TRY = 3;
+
     /** The other kinds of data can't get through either, so there is no point in saying it three times. */
     private const EVERYTHING = '*';
 
@@ -42,10 +45,24 @@ final class Connection
         return ($this->state['until'] ?? 0) > microtime(true);
     }
 
+    /**
+     * Keeps the other processes from trying as well when it failed before. They would all wait for the same receiver,
+     * and nobody would be left to work for the app.
+     */
+    public function startTrying(): void
+    {
+        if (($this->state['failures'] ?? 0) > 0) {
+            $this->state['until'] = microtime(true) + self::LONGEST_TRY;
+            $this->shared->write(self::FILE, $this->state);
+        }
+    }
+
     /** Whether sending the same again later can work. */
     public static function isTemporary(int $status): bool
     {
-        return $status === 0 || $status === 429 || $status >= 500;
+        // Some proxies, such as Traefik, answer 404 while the service behind them restarts.
+        // 500 is a mistake of Vittas, which it would make again with the same data.
+        return in_array($status, [0, 404, 429], true) || $status > 500;
     }
 
     /**
@@ -98,7 +115,7 @@ final class Connection
                 "The API key is wrong or has been revoked. Find the key on your project's Connect page.",
             ],
             default => [
-                $status >= 500 ? self::EVERYTHING : $signal,
+                self::isTemporary($status) ? self::EVERYTHING : $signal,
                 "{$this->target} answered HTTP {$status} instead of accepting {$signal}",
             ],
         };

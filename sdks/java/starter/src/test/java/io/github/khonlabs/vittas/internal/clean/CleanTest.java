@@ -2,13 +2,60 @@ package io.github.khonlabs.vittas.internal.clean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.File;
+import java.io.IOException;
 import java.net.URI;
 import java.time.Duration;
+import java.util.List;
+import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.MethodSource;
 
 class CleanTest {
+
+  /** The texts that the SDKs of all languages clean the same way, each with what is left of it. */
+  private static Stream<Arguments> examplesOf(String kind) throws IOException {
+    JsonNode examples = new ObjectMapper().readTree(new File("../../cleaning.json")).get(kind);
+    return examples
+        .valueStream()
+        .map(example -> Arguments.of(example.get(0).asText(), example.get(1).asText()));
+  }
+
+  static Stream<Arguments> texts() throws IOException {
+    return examplesOf("text");
+  }
+
+  static Stream<Arguments> databaseErrors() throws IOException {
+    return examplesOf("databaseErrors");
+  }
+
+  static Stream<Arguments> paths() throws IOException {
+    return examplesOf("paths");
+  }
+
+  @ParameterizedTest
+  @MethodSource("texts")
+  void secretsInTextAreHidden(String text, String hidden) {
+    assertThat(Secrets.hide(text, 1_000)).isEqualTo(hidden);
+  }
+
+  @ParameterizedTest
+  @MethodSource("databaseErrors")
+  void valuesThatADatabaseRepeatsAreHidden(String message, String shape) {
+    assertThat(Message.clean(message)).isEqualTo(shape);
+  }
+
+  @ParameterizedTest
+  @MethodSource("paths")
+  void pathsLoseTheirIds(String path, String shape) {
+    assertThat(Address.of(URI.create("https://shop.com" + path)).target())
+        .isEqualTo("shop.com" + shape);
+  }
 
   @ParameterizedTest
   @CsvSource(
@@ -16,19 +63,13 @@ class CleanTest {
       quoteCharacter = '~',
       textBlock =
           """
-          login with password=hunter2 failed               | login with password=[Redacted] failed
-          {"apiKey":"sk_live_1","plan":"pro"}              | {"apiKey":[Redacted],"plan":"pro"}
-          { dbPassword: 'a b c', port: 5432 }              | { dbPassword: [Redacted], port: 5432 }
-          Authorization: Bearer eyJhbGciOi.x.y sent        | Authorization: [Redacted] sent
-          GET /cb?token=abc&state=1                        | GET /cb?token=[Redacted]&state=1
-          connecting to postgres://app:s3cret@db:5432/shop | connecting to postgres://app:[Redacted]@db:5432/shop
-          order 42 was paid                                | order 42 was paid
-          the token has expired                            | the token has expired
-          used 512 tokens, tokens: 512                     | used 512 tokens, tokens: 512
-          listening on http://localhost:3000/orders        | listening on http://localhost:3000/orders
+          Duplicate entry 'ada@exam            | Duplicate entry '?'
+          invalid input value for enum a: "ada | invalid input value for enum a: "?"
+          password: "hunter                    | password: [Redacted]
+          tokens: ['a', 'b                     | tokens: [Redacted]
           """)
-  void secretsInTextAreHidden(String text, String hidden) {
-    assertThat(Secrets.hide(text)).isEqualTo(hidden);
+  void aValueThatWasCutIsHiddenToTheEnd(String text, String hidden) {
+    assertThat(Message.clean(text)).isEqualTo(hidden);
   }
 
   @ParameterizedTest
@@ -41,6 +82,7 @@ class CleanTest {
           postgresql | SELECT col1 FROM table2 WHERE a = $1 AND b = $2             | SELECT col1 FROM table2 WHERE a = $1 AND b = $2
           h2         | SELECT a FROM t WHERE a = ?1 AND b = :name AND c = @p1      | SELECT a FROM t WHERE a = ?1 AND b = :name AND c = @p1
           postgresql | SELECT $body$it's secret$body$, E'a\\'secret', $$secret$$   | SELECT ?, ?, ?
+          clickhouse | SELECT "id" FROM t WHERE a = 'it\\'s secret' AND b = 'secret' | SELECT "id" FROM t WHERE a = ? AND b = ?
           mysql      | SELECT `id` FROM t WHERE a = "secret" AND b = 'it\\'s secret' | SELECT `id` FROM t WHERE a = ? AND b = ?
           postgresql | SELECT 1 /* user=somchai */ FROM t WHERE a = 'secret        | SELECT ? FROM t WHERE a = ?
           postgresql | SELECT data #> $1 FROM t                                    | SELECT data #> $1 FROM t
@@ -61,7 +103,22 @@ class CleanTest {
     String query = "INSERT INTO t VALUES " + "('x''y', 1), ".repeat(50_000);
     long startedAt = System.nanoTime();
     Sql.clean(query, "postgresql");
-    Secrets.hide("a-".repeat(100_000));
+    for (String part :
+        List.of(
+            "a-",
+            "token-",
+            "token ",
+            "token=\\\"",
+            "token=[\\",
+            "://a:",
+            "Duplicate entry '",
+            "Value ",
+            "for column \"",
+            "key violation: \"",
+            "\n Detail",
+            "[{'")) {
+      Message.clean(part.repeat(100_000));
+    }
     assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(1));
   }
 
@@ -95,7 +152,7 @@ class CleanTest {
   void messagesOfErrorsLoseWhatIsInTheirAddresses() {
     String message =
         "I/O error on GET \"https://api.bank.com/charges/42?key=secret\": password=hunter2";
-    assertThat(Address.cleanMessage(message))
+    assertThat(Message.clean(message))
         .isEqualTo("I/O error on GET \"https://api.bank.com/charges/:id\": password=[Redacted]");
   }
 }

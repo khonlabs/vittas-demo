@@ -36,6 +36,7 @@ type Span struct {
 	Kind                  tracepb.Span_SpanKind
 	Start, End            time.Time
 	Failed                bool
+	Message               string // what the span says about its failure
 	Attributes            Attributes
 	Exceptions            []Attributes
 	Resource              Attributes
@@ -166,6 +167,7 @@ func (c *Collector) readSpans(body []byte) {
 					Name: span.Name, Kind: span.Kind,
 					Start: time.Unix(0, int64(span.StartTimeUnixNano)), End: time.Unix(0, int64(span.EndTimeUnixNano)),
 					Failed:     span.Status.GetCode() == tracepb.Status_STATUS_CODE_ERROR,
+					Message:    span.Status.GetMessage(),
 					Attributes: read(span.Attributes), Resource: resource,
 				}
 				for _, event := range span.Events {

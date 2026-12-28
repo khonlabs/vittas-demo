@@ -4,6 +4,7 @@ import (
 	"context"
 	"net/url"
 	"regexp"
+	"slices"
 
 	"go.opentelemetry.io/otel/attribute"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
@@ -71,17 +72,25 @@ type cleanedSpan struct {
 	sdktrace.ReadOnlySpan
 	name       string
 	attributes []attribute.KeyValue
+	status     sdktrace.Status
+	events     []sdktrace.Event
 }
 
 func (s cleanedSpan) Name() string                     { return s.name }
 func (s cleanedSpan) Attributes() []attribute.KeyValue { return s.attributes }
+func (s cleanedSpan) Status() sdktrace.Status          { return s.status }
+func (s cleanedSpan) Events() []sdktrace.Event         { return s.events }
 
 // An address or a query that cannot be cleaned is not sent, instead of sending it as it is
 func cleanSpan(span sdktrace.ReadOnlySpan) (cleaned sdktrace.ReadOnlySpan) {
 	defer safely()
 	kept := attribute.NewSet(span.Attributes()...)
 	kept, _ = kept.Filter(func(value attribute.KeyValue) bool { return allowed[value.Key] })
-	result := cleanedSpan{ReadOnlySpan: span, name: span.Name()}
+	result := cleanedSpan{ReadOnlySpan: span, name: span.Name(), status: span.Status(), events: slices.Clone(span.Events())}
+	result.status.Description = clean.Message(result.status.Description)
+	for index, event := range result.events {
+		result.events[index].Attributes = cleanException(event.Attributes)
+	}
 	for _, value := range kept.ToSlice() {
 		switch value.Key {
 		case "url.full":
@@ -93,11 +102,13 @@ func cleanSpan(span sdktrace.ReadOnlySpan) (cleaned sdktrace.ReadOnlySpan) {
 			method, _ := kept.Value("http.request.method")
 			result.name = method.AsString() + " " + described.Target
 			value.Value = attribute.StringValue(described.URL)
+		case "url.path":
+			value.Value = attribute.StringValue(clean.Path(value.Value.AsString()))
 		case "db.query.text":
 			system, _ := kept.Value("db.system.name")
 			query := clean.SQL(value.Value.AsString(), system.AsString())
-			result.name = clean.SQLSummary(query)
-			value.Value = attribute.StringValue(query)
+			result.name = query.Summary
+			value.Value = attribute.StringValue(query.Text)
 		}
 		result.attributes = append(result.attributes, value)
 	}
@@ -107,4 +118,14 @@ func cleanSpan(span sdktrace.ReadOnlySpan) (cleaned sdktrace.ReadOnlySpan) {
 	}
 	result.attributes = append(result.attributes, attribute.String("fw.native", native))
 	return result
+}
+
+func cleanException(attributes []attribute.KeyValue) []attribute.KeyValue {
+	cleaned := slices.Clone(attributes)
+	for index, value := range cleaned {
+		if value.Key == "exception.message" {
+			cleaned[index] = value.Key.String(clean.Message(value.Value.AsString()))
+		}
+	}
+	return cleaned
 }

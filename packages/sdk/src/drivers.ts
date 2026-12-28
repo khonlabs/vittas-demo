@@ -2,7 +2,7 @@ import type { TracingChannelSubscribers } from 'node:diagnostics_channel'
 import { listen } from './channels'
 import { watchDriverPools } from './driver-pools'
 import { safely } from './safely'
-import { sanitizeSql, summarizeSql } from './sql'
+import { describeSql } from './sql'
 import { startStep, type Step } from './step'
 
 type Command = {
@@ -24,11 +24,10 @@ const DRIVERS: Driver[] = [
   { native: 'node-redis', system: 'redis', channels: ['node-redis:command', 'node-redis:batch'] },
 ]
 
-function describe({ query, command, batchSize }: Command, system: string) {
-  if (query === undefined) return { name: command?.toUpperCase() ?? `PIPELINE ${batchSize ?? ''}`.trim() }
-  const text = sanitizeSql(query, system)
-  return { name: summarizeSql(text), text }
-}
+const describe = ({ query, command, batchSize }: Command, system: string): { name: string; text?: string } =>
+  query === undefined
+    ? { name: command?.toUpperCase() ?? `PIPELINE ${batchSize ?? ''}`.trim() }
+    : describeSql(query, system)
 
 /** What a subscriber throws ends the whole process, because Node.js reports it as an uncaught exception */
 function subscriber({ native, system }: Driver): Partial<TracingChannelSubscribers<Command>> {

@@ -3,7 +3,7 @@ import { createGenerator, SCENARIO_NOW, SCENARIOS, toOtlpTraces } from '@vittas/
 
 declare const self: Worker
 
-/** Close to the SDK's batches of 512 spans. */
+/** About 525 spans, as many as OpenTelemetry sends at once */
 const BATCH_TRACES = 35
 
 export type SendRequest = { endpoint: string; apiKey: string; tracesPerSecond: number; seconds: number }

@@ -36,7 +36,7 @@ Everything else works without these tools. Without a built jar the receiver has 
 
 | | Go | Python | Java | PHP |
 | --- | --- | --- | --- | --- |
-| You need | Go 1.26 or later and [golangci-lint](https://golangci-lint.run) 2 | [uv](https://docs.astral.sh/uv/), which also gets Python | Java 21 or later and Maven 3.9. The SDK itself runs on Java 17, but its formatter does not | PHP 8.3 or later with `curl`, `pdo_sqlite`, `pdo_mysql` and `pcntl`, and Composer 2. The SDK itself runs on PHP 8.2. Run `composer install --working-dir=sdks/php` first |
+| You need | Go 1.26 or later, a C compiler for its race detector, and [golangci-lint](https://golangci-lint.run) 2 | [uv](https://docs.astral.sh/uv/), which also gets Python | Java 21 or later and Maven 3.9. The SDK itself runs on Java 17, but its formatter does not | PHP 8.3 or later with `curl`, `pdo_sqlite`, `pdo_mysql` and `pcntl`, and Composer 2. The SDK itself runs on PHP 8.2. Run `composer install --working-dir=sdks/php` first |
 | Servers for the tests | `bun run infra` for PostgreSQL and Redis | The same | Redis from `bun run infra`, and RabbitMQ with `docker run -d -p 5672:5672 rabbitmq:4-alpine`. Without them those tests are skipped, except in CI | None. The tests start `redis-server` and PHP-FPM when they are installed. Those about services need the extension `opentelemetry` in the folder for extensions, but not turned on. Without these three, a few tests are skipped, except in CI |
 | All checks | `bun run test:go`, which also runs `go vet` and the linter | `bun run test:python`, which also runs ruff and mypy | `bun run test:java` | `bun run test:php`, which also runs Pint and PHPStan |
 | Format | `gofmt` | `uv run ruff format` in `sdks/python` | `mvn -f sdks/java spotless:apply` | `sdks/php/vendor/bin/pint` |
@@ -49,7 +49,7 @@ mvn -f sdks/java -pl starter -Dmaven.test.skip=true package
 bun run --cwd apps/ingest sdk
 ```
 
-Go, Maven and Composer never download a version twice. An app that already has 0.10.0 keeps that file, although you changed the SDK. Remove it first, with `go clean -modcache`, which empties the whole cache, by deleting `~/.m2/repository/io/github/khonlabs`, or with `composer clear-cache` and then `composer.lock` and `vendor/vittas` of the app.
+Go, Maven and Composer never download a version twice. An app that already has 0.11.0 keeps that file, although you changed the SDK. Remove it first, with `go clean -modcache`, which empties the whole cache, by deleting `~/.m2/repository/io/github/khonlabs`, or with `composer clear-cache` and then `composer.lock` and `vendor/vittas` of the app.
 
 ## Changing a schema
 

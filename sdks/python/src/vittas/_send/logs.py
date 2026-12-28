@@ -33,8 +33,6 @@ except ImportError:
 
 __all__ = ["BatchLogRecordProcessor", "LoggerProvider", "OTLPLogExporter", "capture", "unheard"]
 
-# Longer than this is a payload that someone printed whole
-_MAX_MESSAGE = 8_192
 # How deep to look for secrets in what was logged
 _MAX_NESTING = 6
 
@@ -48,6 +46,8 @@ _ACCESS_LOGS = {
     "hypercorn.access",
     "uvicorn.access",
 }
+# uvicorn writes who opened a WebSocket into the log of its own work
+_WEBSOCKET_OPENED = '"WebSocket %s"'
 # What Python itself, servers and frameworks put on a line, which is not what the app wanted to say with it
 _NOT_FROM_APP = {
     *logging.LogRecord("", 0, "", 0, "", (), None).__dict__,
@@ -71,8 +71,11 @@ _LEVELS = [
 
 
 class _Thread(threading.local):
-    # A line goes from one library to another, such as from `logging` to Loguru, but it is one line
-    is_taken = False
+    # The line that is being written. It goes from one library to another, such as from `logging` to Loguru, but it is
+    # one line.
+    line: object | None = None
+    # The same as the app wrote it, once any of its handlers did
+    written: logging.LogRecord | None = None
     # The SDK sends data, and what the HTTP client says about it does not belong into the log of the app
     is_unheard = False
 
@@ -141,7 +144,7 @@ class _Lines:
             context=get_current(),
             severity_number=severity,
             severity_text=name,
-            body=hide_secrets(message.strip()[:_MAX_MESSAGE]),
+            body=hide_secrets(message.strip()),
             attributes=attributes,
         )
 
@@ -160,29 +163,25 @@ def _structured(message: object) -> dict[str, Any] | None:
 _OF_STRUCTLOG = {"event", "exc_info", "exception", "level", "logger", "timestamp"}
 
 
-def _is_written(logger: logging.Logger, record: logging.LogRecord) -> bool:
-    """Lines that the app leaves out of its own log are not sent either."""
-    current: logging.Logger | None = logger
-    has_handler = False
-    while current is not None:
-        for handler in current.handlers:
-            if not isinstance(handler, logging.NullHandler):
-                has_handler = True
-                if record.levelno >= handler.level:
-                    return True
-        current = current.parent if current.propagate else None
-    fallback = logging.lastResort
-    return not has_handler and fallback is not None and record.levelno >= fallback.level
+def _is_about_request(record: logging.LogRecord) -> bool:
+    return record.name in _ACCESS_LOGS or (record.name == "uvicorn.error" and _WEBSOCKET_OPENED in str(record.msg))
+
+
+def _values_of(record: logging.LogRecord) -> dict[str, Any]:
+    values = {
+        key: value for key, value in record.__dict__.items() if key not in _NOT_FROM_APP and not key.startswith("_")
+    }
+    if record.name.startswith("celery."):
+        # The arguments of a task, which are not a part of the line
+        values.pop("data", None)
+    return values
 
 
 @safely
-def _send_record(lines: _Lines, logger: logging.Logger, record: logging.LogRecord) -> None:
-    name = record.name
-    if name in _ACCESS_LOGS or name.startswith("opentelemetry.") or not _is_written(logger, record):
+def _send_record(lines: _Lines, record: logging.LogRecord) -> None:
+    if _is_about_request(record) or record.name.startswith("opentelemetry."):
         return
-    values: dict[str, Any] = {
-        key: value for key, value in record.__dict__.items() if key not in _NOT_FROM_APP and not key.startswith("_")
-    }
+    values = _values_of(record)
     if (written := _structured(record.msg)) is not None:
         message = written["event"]
         values.update(
@@ -191,27 +190,36 @@ def _send_record(lines: _Lines, logger: logging.Logger, record: logging.LogRecor
     else:
         message = record.getMessage()
     error = record.exc_info[1] if isinstance(record.exc_info, tuple) else None
-    lines.send(name, record.levelno, record.created, message, values, error)
+    lines.send(record.name, record.levelno, record.created, message, values, error)
 
 
 def _capture_logging(lines: _Lines) -> None:
-    original = logging.Logger.callHandlers
+    """Sends a line when any handler of the app has written it. What the settings of the app leave out is not sent."""
+    call_all, handle = logging.Logger.callHandlers, logging.Handler.handle
 
     def call_handlers(self: logging.Logger, record: logging.LogRecord) -> None:
         if _thread.is_unheard:
             return
-        if _thread.is_taken:
-            original(self, record)
+        if _thread.line is not None:
+            call_all(self, record)
             return
-        _thread.is_taken = True
+        _thread.line = record
         try:
-            # First, so what the filters of the app take out of the line is not sent
-            original(self, record)
-            _send_record(lines, self, record)
+            call_all(self, record)
+            if _thread.written is not None:
+                _send_record(lines, _thread.written)
         finally:
-            _thread.is_taken = False
+            _thread.line = _thread.written = None
+
+    def handle_one(self: logging.Handler, record: logging.LogRecord) -> Any:
+        kept: Any = handle(self, record)
+        if kept and record is _thread.line:
+            # Since Python 3.12, a filter can give the handler another record
+            _thread.written = kept if isinstance(kept, logging.LogRecord) else record
+        return kept
 
     logging.Logger.callHandlers = call_handlers  # type: ignore[method-assign, unused-ignore]
+    logging.Handler.handle = handle_one  # type: ignore[method-assign, unused-ignore]
 
 
 @safely
@@ -236,16 +244,16 @@ def _capture_loguru(lines: _Lines) -> None:
 
     def emit(self: Any, record: Mapping[str, Any], *args: Any, **kwargs: Any) -> None:
         # Every place that the line is written to gets the same record
-        if _thread.is_taken or getattr(latest, "record", None) is record:
+        if _thread.line is not None or getattr(latest, "record", None) is record:
             original(self, record, *args, **kwargs)
             return
-        _thread.is_taken = True
+        _thread.line = record
         latest.record = record
         try:
             original(self, record, *args, **kwargs)
             _send_loguru(lines, record)
         finally:
-            _thread.is_taken = False
+            _thread.line = None
 
     Handler.emit = emit  # type: ignore[method-assign]
 

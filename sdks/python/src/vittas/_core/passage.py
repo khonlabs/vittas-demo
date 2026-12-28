@@ -70,9 +70,10 @@ class Passage:
 
     def _leave(self, error: BaseException | None) -> None:
         state, self._state = self._state, _State.LEFT
+        passing, self._passing = self._passing, None
         if self._step is None:
             return
-        if error is not None and self._passing is not None and is_same(error, self._passing):
+        if error is not None and passing is not None and is_same(error, passing):
             error = None
         # Who answered the request is worth knowing, however fast it was
         if state is _State.BEFORE and error is None:

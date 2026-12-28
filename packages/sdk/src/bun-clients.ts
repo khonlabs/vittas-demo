@@ -1,7 +1,7 @@
 import { replaceMethods, wrapFunction } from './methods'
 import { type PoolUse, watchPool } from './pools'
 import { safely } from './safely'
-import { sanitizeSql, summarizeSql } from './sql'
+import { describeSql } from './sql'
 import { startStep, type Step, traceCall } from './step'
 
 type Connection = { adapter?: string; hostname?: string; port?: number; database?: string }
@@ -31,7 +31,8 @@ const STARTS = ['then', 'execute', 'run']
  * The parts of a query are behind symbols that can only be found by name.
  */
 function traceSql() {
-  const sample = Bun.sql`` as unknown as Query
+  // `Bun.sql` itself reads the address of the database when it is first used, which the app may not have set yet
+  const sample = new Bun.SQL('postgres://localhost')`` as unknown as Query
   const prototype = Object.getPrototypeOf(sample) as Query
   const symbols = Object.getOwnPropertySymbols(sample)
   const read = (query: Query, name: string) =>
@@ -47,9 +48,7 @@ function traceSql() {
       .flatMap((part, i) => {
         if (i >= values.length) return [part]
         const value = values[i]
-        const { value: identifier } = Object(value) as { value?: unknown }
-        if (isQuery(value)) return [part, textOf(value)]
-        return [part, typeof identifier === 'string' ? identifier : '?']
+        return [part, isQuery(value) ? textOf(value) : '?']
       })
       .join('')
   }
@@ -61,9 +60,9 @@ function traceSql() {
     const { adapter = 'postgres', hostname, port, database } = pool.connectionInfo ?? {}
     if (pool.connections) watchPool(pool, `${hostname}:${port}/${database}`, useOf)
     const system = SYSTEMS[adapter] ?? adapter
-    const text = sanitizeSql(textOf(query), system)
+    const { name, text } = describeSql(textOf(query), system)
     const step = startStep({
-      name: summarizeSql(text),
+      name,
       layer: 'db',
       native: 'Bun.sql',
       attributes: {

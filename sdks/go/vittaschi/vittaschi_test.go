@@ -171,7 +171,7 @@ request GET /orders/{id}
   middleware vittaschi_test.Tenant after next()`))
 	request := answer.Trace.Entry()
 	for name, value := range map[string]string{
-		"http.request.method": "GET", "http.route": "/orders/{id}", "http.response.status_code": "200", "url.path": "/orders/7",
+		"http.request.method": "GET", "http.route": "/orders/{id}", "http.response.status_code": "200", "url.path": "/orders/:id",
 		"http.response.body.size": "39", "fw.name": "chi",
 	} {
 		testkit.Equal(t, request.Attributes[name], value)
@@ -258,6 +258,19 @@ func TestAWebSocketIsMeasuredUntilItIsOpen(t *testing.T) {
 	testkit.Equal(t, request.Name, "GET /socket")
 	testkit.Equal(t, request.Attributes["http.response.status_code"], "101")
 	testkit.Equal(t, request.End.Sub(request.Start) < 50*time.Millisecond, true)
+}
+
+func TestACallerWhoWaitedTooLongGot503(t *testing.T) {
+	r := vittaschi.NewRouter()
+	r.Get("/slow", func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done()
+		_, _ = io.WriteString(w, "done")
+	})
+	server := httptest.NewServer(http.TimeoutHandler(r, 10*time.Millisecond, "too slow"))
+	defer server.Close()
+	answer := collector.Send(t, http.MethodGet, server.URL+"/slow", "")
+	testkit.Equal(t, answer.Status, http.StatusServiceUnavailable)
+	testkit.Equal(t, answer.Trace.Entry().Attributes["http.response.status_code"], "503")
 }
 
 func TestTheAnswerIsAStepWhenItIsLarge(t *testing.T) {

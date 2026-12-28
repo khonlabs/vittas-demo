@@ -103,7 +103,26 @@ func sqlState(err error) string {
 	if errors.As(err, &failed) {
 		return failed.SQLState()
 	}
+	for _, cause := range causes(err) {
+		if state := sqlStateField(cause); state != "" {
+			return state
+		}
+	}
 	return ""
+}
+
+// The driver of MySQL has it in a field instead of a method
+func sqlStateField(err error) string {
+	value := reflect.Indirect(reflect.ValueOf(err))
+	if value.Kind() != reflect.Struct {
+		return ""
+	}
+	field, found := value.Type().FieldByName("SQLState")
+	if !found || len(field.Index) > 1 {
+		return ""
+	}
+	state, _ := value.Field(field.Index[0]).Interface().([5]byte)
+	return strings.Trim(string(state[:]), "\x00")
 }
 
 // From the error that the app sees to the root cause

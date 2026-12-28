@@ -66,7 +66,7 @@ final class Pipeline {
   private static final Duration EXIT_TIMEOUT = Duration.ofSeconds(2);
 
   /** Longer text is a payload that slipped in, not a description of the problem. */
-  private static final int MAX_VALUE_LENGTH = 16_384;
+  static final int MAX_VALUE_LENGTH = 16_384;
 
   private static final RetryPolicy RETRIES =
       RetryPolicy.builder()
@@ -76,7 +76,7 @@ final class Pipeline {
           .build();
 
   /** Older versions of OpenTelemetry have threads that keep an app from ending. */
-  private static final ExecutorService THREADS =
+  static final ExecutorService THREADS =
       Executors.newCachedThreadPool(Threads.named("vittas-send"));
 
   private static final View NOTHING = View.builder().setAggregation(Aggregation.drop()).build();
@@ -180,8 +180,9 @@ final class Pipeline {
             .build();
     return SdkLoggerProvider.builder()
         .setResource(resource)
+        // They get shorter after the search for secrets
         .setLogLimits(
-            () -> LogLimits.builder().setMaxAttributeValueLength(MAX_VALUE_LENGTH).build())
+            () -> LogLimits.builder().setMaxAttributeValueLength(2 * MAX_VALUE_LENGTH).build())
         .addLogRecordProcessor((context, line) -> SurroundingSteps.keep(context))
         .addLogRecordProcessor(batches)
         .build();
@@ -214,7 +215,8 @@ final class Pipeline {
 
     @Override
     public CompletableResultCode export(Collection<SpanData> spans) {
-      return route.send(() -> exporter.export(CleanedSpan.cleanAll(spans)));
+      List<SpanData> cleaned = CleanedSpan.cleanAll(spans);
+      return route.send(() -> exporter.export(cleaned));
     }
 
     @Override
@@ -232,7 +234,8 @@ final class Pipeline {
 
     @Override
     public CompletableResultCode export(Collection<LogRecordData> lines) {
-      return route.send(() -> exporter.export(lines.stream().map(CleanedLog::clean).toList()));
+      List<LogRecordData> cleaned = lines.stream().map(CleanedLog::clean).toList();
+      return route.send(() -> exporter.export(cleaned));
     }
 
     @Override

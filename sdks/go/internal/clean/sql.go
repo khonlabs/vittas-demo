@@ -3,25 +3,68 @@ package clean
 import (
 	"regexp"
 	"strings"
+	"sync"
 )
 
-// Longer text is an insert of many rows, or has a file in it. The rest would only cost time, and is not kept anyway.
-const maxSQL = 16_384
+const (
+	// Longer text is an insert of many rows, or has a file in it. The rest would only cost time, and is not kept anyway.
+	maxSQL = 16_384
+	// Many more than an app has, unless it writes values into its queries
+	maxQueries = 1_000
+)
 
-// SQL replaces every value in a query with `?`, leaving only its shape.
-// Comments are removed because apps often put data in them.
-func SQL(query, system string) string {
-	if len(query) > maxSQL {
-		query = query[:maxSQL]
+// Query is what is left of a query without the values and comments in it, because apps often put data into both.
+type Query struct {
+	// Text has a `?` in place of each value, as in `SELECT total FROM orders WHERE id = ?`
+	Text string
+	// Summary is its short name, such as `SELECT orders`
+	Summary string
+}
+
+type original struct{ text, system string }
+
+// Reading a query takes longer than some queries do, and most of them come again and again
+var known = struct {
+	sync.RWMutex
+	queries map[original]Query
+}{queries: map[original]Query{}}
+
+// SQL keeps only the shape of a query.
+func SQL(text, system string) Query {
+	if len(text) > maxSQL {
+		// Hardly ever the same twice, and too large to remember
+		return readSQL(text[:maxSQL], system)
 	}
-	reader := sqlReader{text: query, isMySQL: system == "mysql"}
-	return reader.read()
+	known.RLock()
+	query, isKnown := known.queries[original{text, system}]
+	known.RUnlock()
+	if isKnown {
+		return query
+	}
+	query = readSQL(text, system)
+	known.Lock()
+	defer known.Unlock()
+	if len(known.queries) == maxQueries {
+		clear(known.queries)
+	}
+	// The app can use the memory of its text for something else later
+	known.queries[original{strings.Clone(text), system}] = query
+	return query
+}
+
+func readSQL(text, system string) Query {
+	isMySQL := system == "mysql" || system == "mariadb"
+	reader := sqlReader{text: text, isMySQL: isMySQL, escapes: isMySQL || system == "clickhouse"}
+	shape := reader.read()
+	return Query{Text: shape, Summary: summarize(shape)}
 }
 
 // Reads once from left to right, so quotes inside text are not misread
 type sqlReader struct {
 	text    string
 	isMySQL bool
+	// A backslash in front of a quote makes it a part of the text
+	escapes bool
 	at      int
 	shape   strings.Builder
 	// The last thing written was a space, or nothing was written yet
@@ -102,7 +145,7 @@ func (r *sqlReader) skipValue() bool {
 	rest := r.rest()
 	switch first := rest[0]; {
 	case first == '\'':
-		r.skipQuoted('\'', r.isMySQL)
+		r.skipQuoted('\'', r.escapes)
 	case first == '"' && r.isMySQL:
 		r.skipQuoted('"', true)
 	case !r.isMySQL && escapeText.MatchString(rest):
@@ -163,8 +206,7 @@ var (
 	nameQuotes     = strings.NewReplacer(`"`, "", "`", "")
 )
 
-// SQLSummary gives the short name of a query, such as `SELECT orders`.
-func SQLSummary(query string) string {
+func summarize(query string) string {
 	var words []string
 	if found := operation.FindStringSubmatch(query); found != nil {
 		words = append(words, strings.ToUpper(found[1]))

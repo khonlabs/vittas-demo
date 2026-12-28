@@ -71,7 +71,7 @@ func (t *tracer) serve(c *gin.Context) {
 	}()
 	t.run(c, request)
 	returned = true
-	request.End(core.Answer{Route: c.FullPath(), Status: writer.Status(), Size: sizeOf(c, writer)})
+	request.End(core.Answer{Route: c.FullPath(), Status: writer.Status(), Size: sizeOf(c, writer), Writer: writer})
 }
 
 // Gin writes its own page for an unknown route after every function has returned

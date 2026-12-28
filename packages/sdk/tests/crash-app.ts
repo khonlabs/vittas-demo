@@ -1,9 +1,32 @@
-import { start, startJob, traceCall } from '@vittas/sdk'
+import { setTimeout as sleep } from 'node:timers/promises'
+import { start, startJob, traceCall, traceService } from '@vittas/sdk'
 
 if (process.env.CRASH) start('hono')
 
 function connect(): never {
   throw new TypeError('DATABASE_URL is missing', { cause: new Error('No value for DATABASE_URL') })
+}
+
+const mails = traceService(
+  {
+    connect: async () => {
+      await sleep(5)
+      connect()
+    },
+    /** Not `async`, so the Promise that it returns is the one whose failure it has handled */
+    send() {
+      const sending = this.connect()
+      sending.catch(() => console.log('handled'))
+      return sending
+    },
+    sendAll() {
+      return this.connect()
+    },
+  },
+  'mails',
+)
+async function welcome() {
+  await mails.sendAll()
 }
 
 const crashes: Record<string, () => unknown> = {
@@ -24,6 +47,12 @@ const crashes: Record<string, () => unknown> = {
     setTimeout(connect, 10)
   },
   'gives up': () => process.exit(1),
+  'returns a failure that it handled': () =>
+    traceCall(startJob({ name: 'welcome', native: 'job' }), () => void mails.send()),
+  'logs who called': () =>
+    traceCall(startJob({ name: 'welcome', native: 'job' }), welcome).catch((error: Error) =>
+      console.log(error),
+    ),
   'handles its rejections': () => {
     process.on('unhandledRejection', () => console.log('handled'))
     setTimeout(async () => connect(), 10)

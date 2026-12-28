@@ -2,6 +2,13 @@ import { warn } from './warn'
 
 let warned = false
 
+/** A mistake of the SDK, which people should tell us about. Once is enough. */
+export function reportMistake(error: unknown) {
+  if (!warned)
+    warn(`Could not measure a step. Your app keeps working as usual. Please report this: ${describe(error)}`)
+  warned = true
+}
+
 /**
  * Runs work that only measures. The app has to go on as if the SDK were not there, so a mistake here costs one measurement,
  * and never throws into the app or takes the place of the app's own error.
@@ -10,11 +17,7 @@ export function safely<T>(work: () => T): T | undefined {
   try {
     return work()
   } catch (error) {
-    if (!warned)
-      warn(
-        `Could not measure a step. Your app keeps working as usual. Please report this: ${describe(error)}`,
-      )
-    warned = true
+    reportMistake(error)
     return undefined
   }
 }

@@ -1,6 +1,6 @@
 import { context, trace } from '@opentelemetry/api'
 import { FW, SDK_VERSION } from '@vittas/semantics'
-import { now } from './clock'
+import { epochOf, now } from './clock'
 import { recordEscaped, stepThatThrew } from './failure'
 import { getRuntime } from './runtime'
 import { safely } from './safely'
@@ -22,10 +22,11 @@ export const recordUncaught = (error: unknown, name = 'App process') =>
     keepEnclosing(active)
     // A job that nobody waits for fails outside its own context
     const step = stepThatThrew(error)
+    const at = epochOf(now())
     const span = trace.getTracer(SCOPE, SDK_VERSION).startSpan(
       name,
       {
-        startTime: now(),
+        startTime: at,
         attributes: {
           [FW.name]: runtime.framework,
           [FW.layer]: 'provider',
@@ -36,7 +37,7 @@ export const recordUncaught = (error: unknown, name = 'App process') =>
       step ? trace.setSpanContext(active, step) : active,
     )
     recordEscaped(span, error)
-    span.end(now())
+    span.end(at)
   })
 
 /**

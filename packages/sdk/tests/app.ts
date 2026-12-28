@@ -25,9 +25,19 @@ if (process.env.OWN_SIGNAL_HANDLER) {
 }
 // Like TypeORM, which asks for its driver when it first connects
 if (process.env.LATE_DRIVER) console.log(`Pool is a ${typeof createRequire(import.meta.url)('pg').Pool}`)
+// Like an app that asks a vault for the address of its database
+if (process.env.LATE_DATABASE) {
+  process.env.DATABASE_URL = process.env.LATE_DATABASE
+  console.log(`Bun.sql connects to ${Bun.sql.options.hostname}`)
+}
+function placeOrder() {
+  console.trace('placing an order')
+}
+if (process.env.PRINTS_TRACE) placeOrder()
 
-createServer((_, response) => {
+const server = createServer((_, response) => {
   setRoute('/')
+  if (process.env.NEVER_ANSWERS) return console.log('received')
   const handle = () =>
     traceCall(startStep({ name: 'handler', layer: 'handler', native: 'test' }), () => response.end('ok'))
   if (!process.env.OWN_PROVIDER) return handle()
@@ -36,3 +46,9 @@ createServer((_, response) => {
     span.end()
   })
 }).listen(Number(process.env.PORT), () => console.log('listening'))
+if (process.env.CLOSES_SERVER)
+  process.on('SIGTERM', () =>
+    server.close(() => {
+      if (process.env.CLOSES_SERVER === 'and exits') process.exit(0)
+    }),
+  )

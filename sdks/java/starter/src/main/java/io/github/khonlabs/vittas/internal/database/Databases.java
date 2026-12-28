@@ -1,5 +1,6 @@
 package io.github.khonlabs.vittas.internal.database;
 
+import io.github.khonlabs.vittas.internal.clean.Sql;
 import io.github.khonlabs.vittas.internal.core.Database;
 import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.core.StepOptions;
@@ -49,7 +50,8 @@ final class Databases {
     StepOptions options = prepared.get(key);
     if (options == null) {
       options = database.query(sql);
-      if (prepared.size() < ENOUGH) {
+      // A very long one is an insert of many rows, and hardly ever the same twice
+      if (prepared.size() < ENOUGH && sql.length() <= Sql.MAX_LENGTH) {
         prepared.put(key, options);
       }
     }

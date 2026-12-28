@@ -71,7 +71,7 @@ describe.each(LAUNCHES)('Koa app on %s with %s', (runtime, library) => {
       'http.request.method': 'GET',
       'http.route': '/orders/:id',
       'http.response.status_code': '200',
-      'url.path': '/orders/7',
+      'url.path': '/orders/:id',
     })
     expect(JSON.stringify(spans.map((span) => span.attributes))).not.toContain('secret')
   })

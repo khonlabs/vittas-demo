@@ -16,15 +16,31 @@ final class Message
 {
     private const URL_IN_TEXT = '~\bhttps?://[^\s"\'`<>]++~';
 
-    private const END_OF_SENTENCE = '/[.,:;)]++$/D';
+    /** What databases, their libraries and Laravel add with the values that were sent. */
+    private const DETAILS = '/(?:\n[^\S\n]*+(?:(?i:detail|where|params|\[?parameters):|(?:CONTEXT|HINT|LINE \d++):)| \(Connection: [^\n]{1,999}?, SQL: '
+        // H2 and ClickHouse
+        .'|; SQL statement:\n|[:.] In scope |: while executing \'?(?i:function) ).*/s';
 
-    /**
-     * Databases repeat the value that they did not accept, as in `Duplicate entry 'me@example.com' for key`
-     * of MySQL and `invalid input syntax for type integer: "abc"` of PostgreSQL.
-     */
-    private const VALUE_IN_ERROR = [
-        "/(?<=entry |value: |value )'.*?'(?= for (?:key|column|function))/s" => "'?'",
-        '/((?:invalid input (?:syntax|value)|out of range|invalid value) [^:]*: )".*"/s' => '$1"?"',
+    /** Databases repeat the value that they did not accept. It ends at the last quote, or where the text was cut. */
+    private const REPEATED_VALUES = [
+        // PostgreSQL
+        '/((?:invalid input (?:syntax|value) for|out of range)[^:\n]{0,99}+: )"(?:.*"|.*)/s' => '$1"?"',
+        '/(malformed \w++ literal: |in tsquery: )"(?:.*"|.*)/s' => '$1"?"',
+        '/"[^"]*+"(?= is out of range)/' => '"?"',
+        // MySQL and SQL Server
+        "/(Duplicate entry |[Ii]ncorrect [^:'\n]{1,64}+: |Truncated value: |converting the \w++ value )'(?:[^']++|'(?! for (?:key|column|function) | to data type |\W{0,9}\z))*+(?:'|\z)/" => "$1'?'",
+        "/(syntax to use near )'(?:.*'(?= at line )|.*)/s" => "$1'?'",
+        '/(duplicate key value is )\((?:[^)]++|\)(?!\.))*+(?:\)|\z)/' => '$1(?)',
+        // MongoDB
+        '/(dup key: )\{(?:.*\}|.*)/s' => '$1{?}',
+        // H2
+        '/((?:error converting|for column "[^\n]{1,200}?":|Cannot parse "[^"\n]{1,60}" constant) )"(?:.*"|.*)/s' => '$1"?"',
+        '~(key violation: "[^\n]{1,500}?\( /\* )(?:.*\)"|.*)~s' => '$1?)"',
+        // ClickHouse
+        "/((?:Cannot (?:parse|convert) string|Unknown element) )'(?:.*'(?= )|.*)/s" => "$1'?'",
+        "/(\(parsed just )'(?:.*'\)|.*)/s" => "$1'?')",
+        '/(\bValue )[^\n]{1,1000}?(?= cannot be parsed as )/' => '$1?',
+        '/(Cannot (?:parse uuid|parse date here:|read floating point value here:) )(?:.*(?=: Cannot parse )|.*)/s' => '$1?',
     ];
 
     private const MANUAL_OF_CURL = ' (see https://curl.se/libcurl/c/libcurl-errors.html)';
@@ -37,7 +53,7 @@ final class Message
 
     public static function of(Throwable $thrown, ?string $server): string
     {
-        $message = $thrown->getMessage();
+        $message = substr($thrown->getMessage(), 0, 2 * Secrets::MAX_LENGTH);
         if ($thrown instanceof PDOException) {
             $message = self::ofDatabase($message, $server);
         } elseif ($thrown instanceof HttpClientException || $thrown instanceof GuzzleException) {
@@ -47,7 +63,12 @@ final class Message
             $message = (string) preg_replace(self::CALLER, '', $message);
         }
 
-        return self::clean($message);
+        // An app can put what the database said into an exception of its own
+        return self::clean((string) preg_replace(
+            [self::DETAILS, ...array_keys(self::REPEATED_VALUES)],
+            ['', ...array_values(self::REPEATED_VALUES)],
+            $message,
+        ));
     }
 
     /** Hides secrets, and cleans the addresses and paths in it. */
@@ -56,23 +77,19 @@ final class Message
         return Secrets::hide((string) preg_replace_callback(
             self::URL_IN_TEXT,
             static function (array $found) {
-                $address = (string) preg_replace(self::END_OF_SENTENCE, '', $found[0]);
+                $address = rtrim($found[0], '.,:;)');
                 $url = Address::of($address)->url ?? Secrets::HIDDEN;
 
                 return $url.substr($found[0], strlen($address));
             },
-            Code::withoutRoot($text),
+            substr(Code::withoutRoot($text), 0, 2 * Secrets::MAX_LENGTH),
         ));
     }
 
     /** The lines after the first one show the row or the query that it is about. */
     private static function ofDatabase(string $message, ?string $server): string
     {
-        $line = (string) preg_replace(
-            array_keys(self::VALUE_IN_ERROR),
-            array_values(self::VALUE_IN_ERROR),
-            self::firstLine($message),
-        );
+        $line = self::firstLine($message);
         $isNameless = $server !== null && preg_match(self::NOT_CONNECTED, $line) === 1;
 
         return $isNameless ? "{$line}: {$server}" : $line;

@@ -1,6 +1,7 @@
 """What Vittas gets from the libraries that send requests to other services."""
 
 import asyncio
+import gc
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -15,6 +16,7 @@ import urllib3
 from collector import Collector, Span
 
 from vittas import flush, job, start
+from vittas._core.step import Step
 
 
 class Stock:
@@ -233,6 +235,15 @@ def test_an_answer_that_nobody_reads_ends_with_its_request(collector: Collector,
     flush()
     (trace,) = collector.traces()
     assert trace.step(f"GET {stock.address}/slow")["http.response.status_code"] == 200
+
+
+@every_client
+def test_a_long_job_lets_go_of_the_requests_that_are_over(stock: Stock, library: str, ask: Ask) -> None:
+    with job("work"):
+        for _ in range(20):
+            ask("GET", f"http://{stock.address}/teas", None)
+        gc.collect()
+        assert sum(isinstance(each, Step) for each in gc.get_objects()) < 5
 
 
 def test_outside_of_a_request_nothing_is_added(stock: Stock) -> None:

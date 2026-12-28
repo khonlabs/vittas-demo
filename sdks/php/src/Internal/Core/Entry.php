@@ -18,6 +18,12 @@ final class Entry
     /** A job that goes through a whole table would otherwise fill the memory with its queries. */
     private const MAX_STEPS = 4_096;
 
+    /**
+     * A command that listens for something never ends, and would keep each of its failures until then. One exception
+     * passes through at most 100 steps, so when more than this are waiting, the app has long dealt with the first ones.
+     */
+    private const MAX_UNDECIDED = 200;
+
     /** PHP does one thing at a time, so there is one entry that everything belongs to. */
     private static ?self $current = null;
 
@@ -47,6 +53,8 @@ final class Entry
 
     private int $sent = 0;
 
+    private readonly int $processId;
+
     /** @param  array<string, string|int|float|bool>  $attributes */
     private function __construct(
         string $name,
@@ -61,6 +69,7 @@ final class Entry
         /** Such as the worker command that a job runs in. */
         private readonly ?self $around,
     ) {
+        $this->processId = (int) getmypid();
         $this->root = Step::root($this, $name, $layer, $native, $attributes, $kind, $startedAt);
         $this->now = $this->root;
     }
@@ -98,7 +107,13 @@ final class Entry
 
     public static function current(): ?self
     {
-        return self::$current;
+        return self::$current?->isInherited() === false ? self::$current : null;
+    }
+
+    /** Whether this process is a copy, made by `pcntl_fork` in the middle of it. The original goes on with it. */
+    private function isInherited(): bool
+    {
+        return $this->processId !== getmypid();
     }
 
     /** The step that work belongs to at this moment. */
@@ -239,10 +254,15 @@ final class Entry
         foreach ($failures as $failure) {
             $failure->hasStep = true;
         }
-        if ($this->outcome === null) {
-            $this->undecided[] = [$step, $failures];
-        } else {
+        if ($this->outcome !== null) {
             self::settle($step, $failures, Outcome::Unknown);
+
+            return;
+        }
+        $this->undecided[] = [$step, $failures];
+        if (count($this->undecided) > self::MAX_UNDECIDED) {
+            [$step, $failures] = array_shift($this->undecided);
+            self::settle($step, $failures, Outcome::Succeeded);
         }
     }
 
@@ -292,7 +312,9 @@ final class Entry
 
     public function send(Step $step): void
     {
-        $this->sent++;
-        $this->outbox->addStep($step);
+        if (! $this->isInherited()) {
+            $this->sent++;
+            $this->outbox->addStep($step);
+        }
     }
 }

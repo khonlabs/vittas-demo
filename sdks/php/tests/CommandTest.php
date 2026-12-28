@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vittas\Laravel\Tests;
 
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Vittas\Laravel\Tests\Support\Trace;
 
 final class CommandTest extends AppTestCase
@@ -108,6 +109,33 @@ final class CommandTest extends AppTestCase
         self::assertGreaterThan(4_000, count($trace->spans), $command->log());
         self::assertLessThan(4_200, count($trace->spans));
         self::assertGreaterThan(4_000, count(array_filter($trace->spans, static fn ($span) => $span->name === 'SELECT orders')));
+    }
+
+    public function test_a_command_whose_calls_keep_failing_tells_about_them_and_does_not_grow(): void
+    {
+        $command = self::app()->artisan(['sync:failing', '2000']);
+        self::assertSame(0, $command->wait(), $command->log());
+        preg_match_all('/Holds (\d+)/', $command->log(), $held);
+        $calls = array_filter(self::receiver()->traceOf('sync:failing')->spans, static fn ($span) => $span->hasFailed);
+
+        self::assertLessThan(500_000, $held[1][1] - $held[1][0]);
+        self::assertCount(2_000, $calls);
+    }
+
+    #[RequiresPhpExtension('pcntl')]
+    public function test_copies_of_a_process_send_only_their_own_work(): void
+    {
+        $trace = self::runCommand('sync:forks');
+        $names = array_count_values(array_column(self::receiver()->spans(), 'name'));
+        $lines = array_filter(self::receiver()->lines(), static fn (array $line) => str_starts_with($line['line']['body']['stringValue'], 'Part '));
+        $counts = array_filter(self::receiver()->requests('metrics'), static fn (array $request) => str_contains((string) json_encode($request), 'forks.started'));
+
+        self::assertSame(1, $names['sync:forks']);
+        self::assertCount(1, array_filter($trace->spans, static fn ($span) => $span->name === 'SELECT orders'));
+        self::assertSame(2, $names['part']);
+        self::assertNotNull(self::receiver()->traceOf('part')->find('SELECT orders'));
+        self::assertCount(2, $lines);
+        self::assertCount(1, $counts);
     }
 
     private static function runCommand(string ...$arguments): Trace

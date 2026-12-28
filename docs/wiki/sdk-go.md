@@ -4,7 +4,7 @@
 
 | Part | Job |
 | --- | --- |
-| `internal/core` | Starts OpenTelemetry, creates steps, records errors, reads loggers, measures the process, sends OTLP. `internal/clean` removes personal data |
+| `internal/core` | Starts OpenTelemetry, creates steps, records errors, reads loggers, measures the process, sends OTLP. `internal/clean` removes personal data, by [the list](../../sdks/cleaning.json) that the SDKs of all languages follow |
 | `vittas` | What an app can call itself, and `vittassql` for `database/sql` |
 | `vittasgin`, `vittaschi`, `vittasecho`, `vittasfiber` | One adapter for each framework |
 | `vittaspgx`, `vittasredis`, `vittasgqlgen` | pgx, go-redis and gqlgen |
@@ -18,7 +18,8 @@ Go has no way to wrap a method while the app runs, and it does not tell who call
 - **A service says itself that it wants to be measured**, with `defer vittas.Trace(&ctx, &err)()`. The name of the function comes from the stack. The pointers are there because the function goes on with another `ctx`, and because the error is only known when it returns
 - **Code that passes no `ctx` on is matched by its goroutine.** `log.Println` and `db.Query` don't say which request they belong to. Go hands the labels of its profiler to every goroutine that another one starts, so each request gets empty labels whose address leads to it. They don't show in a profile. `runtime_getProfLabel` is read with `go:linkname`, which Go [promises to keep](https://go.dev/issue/67401). A version of Go that was not tested yet leaves this out, so it can never keep an app from being built. An app that sets labels itself keeps its own
 - **An error has no stack.** It starts at the function that returned the error, or where the error was made when it says so, as those of `github.com/pkg/errors` do. Its type is the one of the root cause, because the errors around it only add words
-- **Nothing runs after a panic that nobody catches.** Go can write its last words to a second file, so every process keeps one, and the next one that starts sends what it finds, under the version of the process that crashed
+- **Nothing runs after a panic that nobody catches.** Go can write its last words to a second file, so every process keeps one, and the next one that starts sends what it finds, under the version of the process that crashed. A panic in a request of Fiber, `RunJob` or `Go` is sent right away and goes on through `core.PanicAgain`. That name in the file tells the next process to leave it out
+- **A library keeps to itself what it was told.** What an app hides in its log with `ReplaceAttr` has to stay hidden here too, but `log/slog` shows nobody the options of its handlers, so the SDK reads that private field
 
 ## Frameworks
 
@@ -28,10 +29,12 @@ Middleware is two steps in all of them, before and after the functions behind it
 | --- | --- |
 | Gin | A `gin.Context` has the chain of its route in a private field. The adapter puts one that measures in its place, prepared once for each route. The field has been the same since the first version, and an app is left as it was when it is not there |
 | chi | It joins middleware as soon as it gets it, so nothing can be found afterwards. `vittaschi.NewRouter()` is a `chi.Router` that measures each function on its way into the real one |
-| Echo | It joins all functions again whenever the app adds one. The adapter waits for that moment, puts steps around the new ones and lets Echo start over. The binder, validator and renderer are fields of Echo, and get their steps at the first request, because the app sets them after it made the app |
+| Echo | It joins all functions again whenever the app adds one. The adapter waits for that moment, puts steps around the new ones and lets Echo start over. The binder, validator and renderer are fields of Echo, and get their steps at the first request, because the app sets them after it made the app. Echo reads its logger at every request, so that one is only replaced while the app adds functions and routes, and each request gets the logger that sends |
 | Fiber | Its routes have a list of functions, which are replaced right before the first request, when the routes of mounted apps are in place. Text of a request is only valid until it ends, so everything that is kept is copied |
 
 The name of a function decides its layer, as in Express. `Describe` in `function.go` turns what the compiler calls it into what people write, such as `orders.Handler.Get`. A function that another one returned has the name of the one that made it, such as `RequireRole` for `RequireRole("admin")`.
+
+`http.TimeoutHandler` around a router answers 503 by itself and drops what the app writes later. So a request whose time was up counts as 503 when the writer below all others is the one of that handler.
 
 ## Databases
 
@@ -44,6 +47,12 @@ The name of a function decides its layer, as in Express. `Describe` in `function
 - A query is done when its rows were read, because many drivers read them while the app asks
 - Nothing is measured outside a request or a job, such as migrations while the app starts
 - How busy a pool is comes from its own statistics, every second
+
+## What stays in memory
+
+A job can run for days, so a request or job keeps only what is still open and its last 100 failures. Whether a failure counts is only known at the end, and an app that went on after a hundred others has dealt with the first ones. The SDK for Java has the same limit.
+
+Reading its text is more than half of the work of measuring a query, so up to 1,000 of them are remembered, except those over 16 KB. Every other text is cut to twice its limit before the SDK looks for secrets in it.
 
 ## Sending
 

@@ -14,5 +14,5 @@ for (const module of modules) {
   const folder = join(sdk, module)
   await $`go vet ./...`.cwd(folder)
   await $`golangci-lint run`.cwd(folder)
-  await $`go test ./...`.cwd(folder)
+  await $`go test -race ./...`.cwd(folder)
 }

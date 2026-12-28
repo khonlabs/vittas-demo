@@ -9,7 +9,7 @@ import (
 
 const (
 	// Version is the version of the SDK. Every module of the SDK has the same one.
-	Version = "0.10.0"
+	Version = "0.11.0"
 	// Scope is the name of the tracer that makes the spans of the SDK.
 	Scope = "github.com/khonlabs/vittas-poc/sdks/go"
 )
@@ -38,8 +38,8 @@ type Runtime struct {
 	tracer       trace.Tracer
 	layers       map[string]Layer
 	flush        func()
-	// Does what has to wait until the app has set itself up
-	firstRequest func()
+	// Does at the first request or job what has to wait until the app has set itself up
+	firstEntry func()
 }
 
 // Without an API key it stays empty, and the app runs unmeasured

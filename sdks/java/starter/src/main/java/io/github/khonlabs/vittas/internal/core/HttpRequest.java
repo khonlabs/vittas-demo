@@ -1,5 +1,6 @@
 package io.github.khonlabs.vittas.internal.core;
 
+import io.github.khonlabs.vittas.internal.clean.Address;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
 import io.opentelemetry.api.trace.Span;
@@ -50,7 +51,7 @@ public final class HttpRequest {
       AttributesBuilder attributes =
           Attributes.builder()
               .put(Names.METHOD, method)
-              .put(Names.PATH, path)
+              .put(Names.PATH, Address.shapeOf(path))
               .put(Names.SCHEME, scheme)
               .put(Names.SERVER, host);
       if (port > 0) {

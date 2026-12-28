@@ -117,6 +117,8 @@ db, err := vittassql.Open("postgres", os.Getenv("DATABASE_URL")) // instead of s
 
 It gives a normal `*sql.DB`, so give it to what you use on top: `sqlx.NewDb(db, "postgres")`, `postgres.New(postgres.Config{Conn: db})` for GORM, or `entsql.OpenDB(dialect.Postgres, db)` for Ent.
 
+`sql.Conn.Raw` gives the connection that measures. Code that needs the one of the driver calls `Unwrap()` on it.
+
 ## Outgoing requests
 
 Requests of the default client of `net/http` are measured by themselves. Another client needs one line:
@@ -172,6 +174,8 @@ Data is sent every second. End `main` with `defer vittas.Flush()`, so that the l
 
 Go gives nobody a chance to act when a goroutine panics and nothing catches it. The SDK keeps what Go prints in a file and sends it when the app starts again, so this needs a disk that is still there after a restart. A panic inside of `vittas.Go` and `vittas.RunJob` is sent before the process ends.
 
+Go has only one place for such a file. When your app calls `debug.SetCrashOutput` as well, the later call wins and the other one gets nothing.
+
 ## What Go cannot do
 
 - A function has to say itself that it wants to be measured, because Go has no way to wrap the methods of a type while the app runs. So the service layer needs `vittas.Trace`
@@ -181,6 +185,6 @@ Go gives nobody a chance to act when a goroutine panics and nothing catches it. 
 
 ## Data it never collects
 
-Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log.
+Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log. Databases repeat values in their errors, such as an email that is already taken. Those become `?`.
 
-A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data.
+A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data. Hide it with `ReplaceAttr` in the `slog.HandlerOptions` of your logger, and Vittas doesn't get it either. A handler that you wrote yourself hides nothing from Vittas, which reads the line before that handler does.

@@ -48,7 +48,7 @@ final class Jobs
         $around = Entry::current();
         $isAlone = $around === null || ($isMessage && $around->root->native === Commands::NATIVE);
         $this->running[] = [$owner, $isAlone
-            ? Entry::begin($name, Layer::Job, $native, $attributes, $kind, $this->sdk->outbox, $parent)
+            ? Entry::begin($name, Layer::Job, $native, $attributes, $kind, $this->sdk->outbox(), $parent)
             : Step::start($name, Layer::Provider, $native, $attributes)];
     }
 

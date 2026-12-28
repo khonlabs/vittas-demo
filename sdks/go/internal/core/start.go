@@ -100,7 +100,8 @@ func (d *destination) sendLogs() (outlet, error) {
 		sdklog.WithExportInterval(batchInterval), sdklog.WithMaxQueueSize(maxQueue),
 		sdklog.WithExportMaxBatchSize(maxBatch), sdklog.WithExportTimeout(exportTimeout))
 	provider := sdklog.NewLoggerProvider(sdklog.WithResource(d.resource),
-		sdklog.WithAttributeValueLengthLimit(maxValueLength), sdklog.WithProcessor(logCleaner{batches}))
+		// The cleaner makes them shorter, after it looked for secrets
+		sdklog.WithAttributeValueLengthLimit(2*maxValueLength), sdklog.WithProcessor(logCleaner{batches}))
 	otel.SetLoggerProvider(provider)
 	return outlet{route, provider.ForceFlush}, nil
 }
@@ -159,13 +160,14 @@ func (d *destination) start(framework string) error {
 	if !isUnset(otel.GetTracerProvider()) {
 		Warn("This app already sets up OpenTelemetry, so only framework steps are added and sent the way you configured")
 		provider := otel.GetTracerProvider()
-		running.Store(&Runtime{framework: framework, tracer: tracerOf(provider), layers: d.options.Layers, flush: func() {
-			if own, ok := provider.(interface{ ForceFlush(context.Context) error }); ok {
-				ctx, cancel := context.WithTimeout(context.Background(), exitTimeout)
-				defer cancel()
-				_ = own.ForceFlush(ctx)
-			}
-		}})
+		running.Store(&Runtime{framework: framework, tracer: tracerOf(provider), layers: d.options.Layers, firstEntry: func() {},
+			flush: func() {
+				if own, ok := provider.(interface{ ForceFlush(context.Context) error }); ok {
+					ctx, cancel := context.WithTimeout(context.Background(), exitTimeout)
+					defer cancel()
+					_ = own.ForceFlush(ctx)
+				}
+			}})
 		return nil
 	}
 	sending, provider, batches, err := d.sendTraces()
@@ -192,11 +194,11 @@ func (d *destination) start(framework string) error {
 	otel.SetTracerProvider(provider)
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 	runtime := &Runtime{framework: framework, ownsProvider: true, tracer: tracerOf(provider), layers: d.options.Layers,
-		flush: func() { flushAll(outlets) }}
+		firstEntry: func() {}, flush: func() { flushAll(outlets) }}
 	if sendsLogs {
 		captureLoggers()
 		// An app often sets its logger after it has started the SDK
-		runtime.firstRequest = sync.OnceFunc(captureLoggers)
+		runtime.firstEntry = sync.OnceFunc(captureLoggers)
 	}
 	running.Store(runtime)
 	traceDefaultClient()

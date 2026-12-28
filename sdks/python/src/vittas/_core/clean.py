@@ -1,25 +1,39 @@
 """Takes values out of text before it leaves the app, and keeps the shape of the text."""
 
-import functools
 import re
 from typing import NamedTuple
 from urllib.parse import SplitResult, urlsplit
 
 HIDDEN = "[Redacted]"
+# Longer text is a payload that someone wrote down whole. Vittas keeps no more of it either.
+MAX_TEXT = 8_192
+
+# Anyone can ask for a long address, which then ends up in a message. So the time of every pattern here has to grow with
+# the length of the text and not faster. `*+` keeps what it has read, and never tries again with less.
 
 # Names of things that nobody else may read, whatever comes before or after them, such as DB_PASSWORD or x-api-key
-_SECRET = r"(?:pass(?:word|wd|phrase)|secret|token|authorization|cookie|api[-_]?key|private[-_]?key|credential)"
+_SECRET = r"(?:pass(?:word|wd|phrase)|pwd|secret|token|authorization|cookie|api[-_]?key|private[-_]?key|credential)"
 _SECRET_NAME = re.compile(_SECRET, re.IGNORECASE)
-# `password: 'x'`, `"apiKey":"x"`, `token=x` and `Authorization: Bearer x`
-_SECRET_IN_TEXT = re.compile(
-    rf"\b([\w-]*{_SECRET}[\w-]*[\"']?\s*[:=]\s*)"
-    r"(?:\"[^\"]*\"|'[^']*'|(?:Bearer|Basic)\s+\S+|[^\s,;&)}\]]+)",
-    re.IGNORECASE,
+# Much faster to look for than the pattern, and most text has none of them
+_HINTS = ("pass", "pwd", "secret", "token", "authorization", "cookie", "key", "credential")
+# `password: `, `"apiKey":`, `\"apiKey\":`, `token=` and `'token' => `
+_BEFORE_SECRET = re.compile(
+    rf"(?<![\w-])(?=[\w-]*?{_SECRET})(?P<name>[\w-]++)\\*+[\"']?\s*+(?P<sign>=>|[:=])\s*+", re.IGNORECASE
 )
-# `tokens: 512` counts something
-_COUNT = re.compile(r"tokens[\"']?\s*[:=]\s*\d+$", re.IGNORECASE)
-# The password in an address, such as `postgres://user:password@db`
-_PASSWORD_IN_URL = re.compile(r"(\w+://[^\s:/@]*:)[^\s/@]+@")
+# The rest of a header is its value
+_HEADER = re.compile(r"(?:authorization|cookies?)$", re.IGNORECASE)
+_REST_OF_LINE = re.compile(r"[^\r\n]*+")
+# Text without an end was cut, so all of it belongs to the value
+_QUOTED = (
+    r"\"(?:[^\"\\]++|\\.)*+(?:\"|\\?\Z)|'(?:[^'\\]++|\\.)*+(?:'|\\?\Z)"
+    # `\"x\"` is JSON inside of other text. A quote with more backslashes in front of it belongs to the value.
+    r"|(?<!\\)(?P<quote>\\++[\"'])(?s:.*?)(?:(?<!\\)(?P=quote)|\Z)"
+)
+_IN_QUOTES = re.compile(_QUOTED, re.DOTALL)
+_BRACKET = re.compile(rf"{_QUOTED}|(?P<opens>[\[{{(])|[\]}})]", re.DOTALL)
+_WORD = re.compile(r"(?:Bearer|Basic)\s++\S++|[^\s,;&)}\]]*+", re.IGNORECASE)
+# Who opens an address, such as `postgres://user:password@db`. The name of a user in front of a password can stay.
+_USER_IN_URL = re.compile(r"(://(?:[^\s:/@\"'<>]*+:)?)[^\s/\"'<>]+@")
 
 
 def is_secret(name: str) -> bool:
@@ -27,13 +41,46 @@ def is_secret(name: str) -> bool:
     return _SECRET_NAME.search(name) is not None
 
 
+def _end_of_brackets(text: str, start: int) -> int:
+    depth = 0
+    for found in _BRACKET.finditer(text, start):
+        if found["opens"]:
+            depth += 1
+        elif len(found[0]) == 1:
+            depth -= 1
+            if depth == 0:
+                return found.end()
+    return len(text)
+
+
+def _end_of_value(text: str, before: re.Match[str]) -> int:
+    start = before.end()
+    if text.startswith(("[", "{", "("), start):
+        return _end_of_brackets(text, start)
+    if quoted := _IN_QUOTES.match(text, start):
+        return quoted.end()
+    is_header = before["sign"] == ":" and _HEADER.search(before["name"])
+    value = (_REST_OF_LINE if is_header else _WORD).match(text, start)
+    return value.end() if value else start
+
+
 def hide_secrets(text: str) -> str:
-    """Hides what is named like a secret in text that people wrote for themselves. It cannot know about the rest."""
-
-    def hide(found: re.Match[str]) -> str:
-        return found[0] if _COUNT.search(found[0]) else found[1] + HIDDEN
-
-    return _SECRET_IN_TEXT.sub(hide, _PASSWORD_IN_URL.sub(rf"\1{HIDDEN}@", text))
+    """Hides what is named like a secret in text that people wrote for themselves. It cannot know about the rest.
+    Long text is cut first, because cleaning what is not sent would only hold up the app."""
+    text = _USER_IN_URL.sub(rf"\1{HIDDEN}@", text[: 2 * MAX_TEXT])
+    lower = text.lower()
+    if not any(hint in lower for hint in _HINTS):
+        return text[:MAX_TEXT]
+    parts: list[str] = []
+    done = 0
+    while before := _BEFORE_SECRET.search(text, done):
+        start, end = before.end(), _end_of_value(text, before)
+        value = text[start:end]
+        # `max_tokens: 512` counts something
+        is_count = value.isdigit() and before["name"].lower().endswith("tokens")
+        parts += text[done:start], HIDDEN if value and not is_count else value
+        done = end
+    return "".join([*parts, text[done:]])[:MAX_TEXT]
 
 
 class Address(NamedTuple):
@@ -46,15 +93,15 @@ class Address(NamedTuple):
 
 
 def _is_variable(segment: str) -> bool:
-    """Parts of a path that are ids or keys, such as `/bot<token>/sendMessage`."""
-    if len(segment) >= 32:
+    """Parts of a path that are ids, keys or people, such as `/bot<token>/sendMessage`."""
+    if len(segment) >= 32 or "@" in segment:
         return True
     digits = sum(letter.isdigit() for letter in segment)
     return digits > 0 and (digits == len(segment) or len(segment) >= 8)
 
 
 def clean_path(path: str) -> str:
-    return "/".join(":id" if _is_variable(segment) else segment for segment in path.split("/"))
+    return "/".join(":id" if _is_variable(segment) else segment for segment in path[:MAX_TEXT].split("/"))
 
 
 def clean_url(address: SplitResult) -> Address:
@@ -64,13 +111,55 @@ def clean_url(address: SplitResult) -> Address:
     return Address(f"{address.scheme}://{target}", target)
 
 
-_URL_IN_TEXT = re.compile(r"\bhttps?://[^\s\"'<>]+")
+_URL_IN_TEXT = re.compile(r"\bhttps?://[^\s\"'<>]++")
 # How urllib3 says which page it wanted, in the middle of its message
-_PATH_IN_TEXT = re.compile(r"(?<=with url: )/\S*")
+_PATH_IN_TEXT = re.compile(r"(?<=with url: )/\S*+")
+# What databases and their libraries add, with the values that were sent
+_DETAILS = re.compile(
+    r"(?:\n[^\S\n]*+(?:(?i:detail|where|params|\[?parameters):|(?:CONTEXT|HINT|LINE \d++):|\[SQL: )"
+    # H2 and ClickHouse
+    r"|; SQL statement:\n|[:.] In scope |: while executing '?(?i:function) ).*",
+    re.DOTALL,
+)
+# Databases repeat the value that they did not accept. It ends at the last quote, or where the text was cut.
+_REPEATED_VALUES = [
+    # PostgreSQL
+    (r"((?:invalid input (?:syntax|value) for|out of range)[^:\n]{0,99}+: )\"(?:.*\"|.*)", r'\1"?"'),
+    (r"(malformed \w++ literal: |in tsquery: )\"(?:.*\"|.*)", r'\1"?"'),
+    (r"\"[^\"]*+\"(?= is out of range)", '"?"'),
+    # MySQL and SQL Server
+    (
+        r"(Duplicate entry |[Ii]ncorrect [^:'\n]{1,64}+: |Truncated value: |converting the \w++ value )"
+        r"'(?:[^']++|'(?! for (?:key|column|function) | to data type |\W{0,9}\Z))*+(?:'|\Z)",
+        r"\1'?'",
+    ),
+    (r"(syntax to use near )'(?:.*'(?= at line )|.*)", r"\1'?'"),
+    (r"(duplicate key value is )\((?:[^)]++|\)(?!\.))*+(?:\)|\Z)", r"\1(?)"),
+    # MongoDB
+    (r"(dup key: )\{(?:.*\}|.*)", r"\1{?}"),
+    # H2
+    (
+        r"((?:error converting|for column \"[^\n]{1,200}?\":|Cannot parse \"[^\"\n]{1,60}\" constant) )"
+        r"\"(?:.*\"|.*)",
+        r'\1"?"',
+    ),
+    (r"(key violation: \"[^\n]{1,500}?\( /\* )(?:.*\)\"|.*)", r'\1?)"'),
+    # ClickHouse
+    (r"((?:Cannot (?:parse|convert) string|Unknown element) )'(?:.*'(?= )|.*)", r"\1'?'"),
+    (r"(\(parsed just )'(?:.*'\)|.*)", r"\1'?')"),
+    (r"(\bValue )[^\n]{1,1000}?(?= cannot be parsed as )", r"\1?"),
+    (
+        r"(Cannot (?:parse uuid|parse date here:|read floating point value here:) )(?:.*(?=: Cannot parse )|.*)",
+        r"\1?",
+    ),
+    # asyncpg and Django, which look at a value before the database does
+    (r"(invalid input for query argument [^:\n]{1,64}+: |expected a number but got ).*", r"\1?"),
+]
+_REPEATED = [(re.compile(pattern, re.DOTALL), shape) for pattern, shape in _REPEATED_VALUES]
 
 
 def clean_message(text: str) -> str:
-    """Hides secrets in the message of an exception, and cleans the addresses in it."""
+    """Hides secrets and the values of a database in the message of an exception, and cleans the addresses in it."""
 
     def clean(found: re.Match[str]) -> str:
         trimmed = found[0].rstrip(".,:;)")
@@ -79,20 +168,24 @@ def clean_message(text: str) -> str:
         except ValueError:
             return HIDDEN
 
+    text = _DETAILS.sub("", text[: 2 * MAX_TEXT]).rstrip()
+    for pattern, shape in _REPEATED:
+        text = pattern.sub(shape, text)
     text = _URL_IN_TEXT.sub(clean, text)
     text = _PATH_IN_TEXT.sub(lambda found: clean_path(found[0].partition("?")[0]), text)
     return hide_secrets(text)
 
 
 # Longer text is an insert of many rows, or has a file in it. The rest would only cost time, and is not kept anyway.
-_MAX_SQL = 16_384
+MAX_SQL = 16_384
 
 # Read from left to right in one pass, so quotes inside text are not misread. Text without an end goes to the end of
 # the query, because the query was cut or mistyped. `*+` never goes back, so no query can take long.
 _NAME = r"[\w\x80-\U0010ffff]++|[$?:@]\w++|\"[^\"]*+(?:\"|\Z)|`[^`]*+(?:`|\Z)"
-_NUMBER = r"0x[\da-f]++|\d++(?:\.\d++)?(?:e[+-]?\d++)?"
+_NUMBER = r"0[xob][\da-f_]++|\d[\d_]*+(?:\.[\d_]++)?(?:e[+-]?\d++)?"
+# A comment can have another one inside. A pattern can't count them, so then all that follows is left out as well.
 _STANDARD_SQL = re.compile(
-    r"(?P<space>(?:\s++|--[^\n]*+|/\*.*?(?:\*/|\Z))+)"
+    r"(?P<space>(?:\s++|--[^\n]*+|/\*(?:[^*/]++|\*(?!/)|/(?!\*))*+(?:\*/|.*))+)"
     r"|(?P<value>'[^']*+(?:''[^']*+)*+(?:'|\Z)"
     r"|e'[^'\\]*+(?:(?:''|\\.)[^'\\]*+)*+(?:'|\Z)"
     r"|\$(?P<tag>\w*)\$.*?(?:\$(?P=tag)\$|\Z)"
@@ -110,6 +203,10 @@ _MYSQL = re.compile(
 )
 
 
+# These read a backslash in text as the beginning of an escape
+_LIKE_MYSQL = {"mysql", "mariadb", "clickhouse"}
+
+
 def _shape(found: re.Match[str]) -> str:
     match found.lastgroup:
         case "space":
@@ -120,12 +217,10 @@ def _shape(found: re.Match[str]) -> str:
             return found[0]
 
 
-# An app sends the same few queries again and again, because their values are apart from the text
-@functools.lru_cache(maxsize=512)
 def clean_sql(query: str, system: str) -> str:
     """Replaces every value in a query with `?`, leaving only its shape.
     Comments are removed because apps often put data in them."""
-    return (_MYSQL if system == "mysql" else _STANDARD_SQL).sub(_shape, query[:_MAX_SQL]).strip(" ")
+    return (_MYSQL if system in _LIKE_MYSQL else _STANDARD_SQL).sub(_shape, query[:MAX_SQL]).strip(" ")
 
 
 _OPERATION = re.compile(r"\W*(\w+)")
@@ -136,7 +231,6 @@ _TABLE = re.compile(
 )
 
 
-@functools.lru_cache(maxsize=512)
 def summarize_sql(query: str) -> str:
     """The short name of a query, such as `SELECT orders`."""
     words = []

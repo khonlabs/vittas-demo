@@ -15,12 +15,8 @@ import (
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/clean"
 )
 
-const (
-	// Longer than this is a payload that someone printed whole
-	maxMessage = 8_192
-	// How deep to look for secrets in what was logged
-	maxNesting = 6
-)
+// How deep to look for secrets in what was logged
+const maxNesting = 6
 
 // How serious a line is, in the order of the numbers of OpenTelemetry, which has four of them for each
 type level int
@@ -93,8 +89,7 @@ func place(ctx context.Context, record *sdklog.Record) {
 func cleanRecord(record *sdklog.Record) {
 	defer safely()
 	if body := record.Body(); body.Type() == attribute.STRING {
-		text := clean.Secrets(body.AsString())
-		record.SetBody(attribute.StringValue(text[:min(len(text), maxMessage)]))
+		record.SetBody(attribute.StringValue(clean.Secrets(body.AsString(), clean.MaxMessage)))
 	}
 	var attributes []attribute.KeyValue
 	record.WalkAttributes(func(value attribute.KeyValue) bool {
@@ -115,11 +110,11 @@ func withoutSecrets(value attribute.KeyValue, depth int) attribute.KeyValue {
 	}
 	switch value.Value.Type() {
 	case attribute.STRING:
-		return value.Key.String(clean.Secrets(value.Value.AsString()))
+		return value.Key.String(clean.Secrets(value.Value.AsString(), maxValueLength))
 	case attribute.STRINGSLICE:
 		texts := value.Value.AsStringSlice()
 		for index, text := range texts {
-			texts[index] = clean.Secrets(text)
+			texts[index] = clean.Secrets(text, maxValueLength)
 		}
 		return value.Key.StringSlice(texts)
 	case attribute.MAP:

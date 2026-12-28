@@ -1,6 +1,7 @@
+import { nameOf } from './layer-of'
 import { describeQueueJob, isQueueJob } from './queues'
 import { safely } from './safely'
-import { NOTABLE_MS, startJob, startStep, traceCall } from './step'
+import { applyShared, NOTABLE_MS, startJob, startStep, traceCall } from './step'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any -- wraps user functions without knowing their types
 export type AnyFunction = (...args: any[]) => any
@@ -17,19 +18,21 @@ export type Around<F extends AnyFunction> = (
 /** For code that times the call itself, so the same work does not show up twice */
 export const originalOf = <F extends AnyFunction>(fn: F) => (originals.get(fn) as F | undefined) ?? fn
 
+/** Only these return a Promise that nobody else has seen yet. A function that was bound or is behind a Proxy looks native too, but not under its own name. */
+const isAsyncOrNative = (fn: AnyFunction) =>
+  Object.prototype.toString.call(fn) === '[object AsyncFunction]' ||
+  Function.prototype.toString.call(fn) === `function ${fn.name}() { [native code] }`
+
 /**
  * A Proxy keeps the name, the argument count and any properties that other libraries put on the function.
  * It also keeps the source text, which Elysia reads to see what a handler needs.
  */
 export function wrapFunction<F extends AnyFunction>(original: F, around: Around<F>): F {
   if (originals.has(original)) return original
+  const run: typeof applyShared = isAsyncOrNative(original) ? Reflect.apply : applyShared
   const wrapper = new Proxy(original, {
     apply: (fn, self, args) =>
-      around(
-        (replaced = args as Parameters<F>) => Reflect.apply(fn, self, replaced),
-        args as Parameters<F>,
-        self,
-      ),
+      around((replaced = args as Parameters<F>) => run(fn, self, replaced), args as Parameters<F>, self),
     get: (fn, key) => (key === 'toString' ? () => fn.toString() : Reflect.get(fn, key)),
   })
   originals.set(wrapper, original)
@@ -66,6 +69,10 @@ export function replaceMethods(
 
 type Class = abstract new (...args: never[]) => object
 
+/** `import * as orders` has no constructor */
+const nameOfClass = (service: object) =>
+  nameOf((typeof service === 'function' ? service : (service.constructor ?? Object)) as AnyFunction)
+
 /**
  * Times every method of this service as the provider layer. Works with objects, classes and static methods.
  *
@@ -76,7 +83,7 @@ type Class = abstract new (...args: never[]) => object
  */
 export function traceService<C extends Class>(service: C): C
 export function traceService<T extends object>(service: T, name: string): T
-export function traceService(service: object, name = (service as Class).name) {
+export function traceService(service: object, name = nameOfClass(service)) {
   const trace = (method: string, fn: AnyFunction) =>
     wrapFunction(fn, (call) =>
       traceCall(

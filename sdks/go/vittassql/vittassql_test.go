@@ -6,11 +6,14 @@ import (
 	"database/sql/driver"
 	"errors"
 	"io"
+	"net/http"
+	"net/http/httptest"
 	"os"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/testkit"
 	"github.com/khonlabs/vittas-poc/sdks/go/vittas"
 	"github.com/khonlabs/vittas-poc/sdks/go/vittassql"
@@ -59,6 +62,14 @@ type state string
 func (s state) Error() string    { return "the database says " + string(s) }
 func (s state) SQLState() string { return string(s) }
 
+// What `github.com/go-sql-driver/mysql` gives
+type mysqlError struct {
+	SQLState [5]byte
+	Message  string
+}
+
+func (e *mysqlError) Error() string { return "Error 1062 (23000): " + e.Message }
+
 type stmt struct{ query string }
 
 func (stmt) Close() error  { return nil }
@@ -66,6 +77,9 @@ func (stmt) NumInput() int { return -1 }
 func (s stmt) Exec([]driver.Value) (driver.Result, error) {
 	if strings.Contains(s.query, "taken") {
 		return nil, state("23505")
+	}
+	if strings.Contains(s.query, "members") {
+		return nil, &mysqlError{[5]byte([]byte("23000")), "Duplicate entry 'ada@example.com' for key 'members.email'"}
 	}
 	return driver.RowsAffected(1), nil
 }
@@ -146,6 +160,22 @@ func TestAFailingQueryIsRecordedWithItsCode(t *testing.T) {
 	testkit.Equal(t, strings.Join(trace.Exceptions(), "\n"), "INSERT taken: 23505: the database says 23505")
 	stack := trace.Find(t, "INSERT taken").Exceptions[0]["exception.stacktrace"]
 	testkit.Equal(t, strings.Contains(stack, "vittassql_test.TestAFailingQueryIsRecordedWithItsCode"), true)
+}
+
+func TestAnEmailThatIsTakenIsAFailureOnlyWhenTheCallerIsNotTold(t *testing.T) {
+	db := open(t)
+	signUp := func(status int) testkit.Trace {
+		request := httptest.NewRequest(http.MethodPost, "/members", nil)
+		id := testkit.NewTraceID()
+		request.Header.Set("Traceparent", "00-"+id+"-00f067aa0ba902b7-01")
+		ctx, measured := core.StartRequest(request.Context(), core.FromHTTP(request))
+		_, _ = db.ExecContext(ctx, "INSERT INTO members (email) VALUES (?)", "ada@example.com")
+		measured.End(core.Answer{Route: "/members", Status: status})
+		return collector.Trace(t, id)
+	}
+	testkit.Equal(t, len(signUp(http.StatusConflict).Exceptions()), 0)
+	testkit.Equal(t, strings.Join(signUp(http.StatusInternalServerError).Exceptions(), "\n"),
+		"INSERT members: 23000: Error 1062 (23000): Duplicate entry '?' for key 'members.email'")
 }
 
 func TestAQueryThatCannotBePreparedFails(t *testing.T) {

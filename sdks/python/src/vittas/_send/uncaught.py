@@ -21,7 +21,7 @@ def record_uncaught(error: BaseException) -> None:
         return
     options = StepOptions("App process", "provider", "process", {"fw.uncaught": True})
     step = Step(runtime, options, parent=get_current())
-    Failure(error).record(step.span, "provider", Outcome.FAILED, None)
+    Failure(error).record(step.span, "provider", Outcome.FAILED)
     step.keep()
     step.end()
     runtime.flush()

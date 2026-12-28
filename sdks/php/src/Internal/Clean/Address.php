@@ -7,6 +7,9 @@ namespace Vittas\Laravel\Internal\Clean;
 /** What is left of a URL without its query, its user and the ids in its path. */
 final class Address
 {
+    /** Parts of a path that are ids, keys or people, such as `/bot<token>/sendMessage`. */
+    private const VARIABLE = '~(?<![^/])(?:\d++|(?=[^/]*\d)[^/]{8,}+|[^/]{32,}+|(?=[^/]*@)[^/]++)(?![^/])~';
+
     private function __construct(
         /** Such as `https://api.bank.com/charges/:id`. */
         public readonly string $url,
@@ -24,27 +27,14 @@ final class Address
             return null;
         }
         $port = $parts['port'] ?? null;
-        $path = self::shapeOf($parts['path'] ?? '');
-        $target = $parts['host'].($port === null ? '' : ":{$port}").$path;
+        $target = $parts['host'].($port === null ? '' : ":{$port}").self::shapeOf($parts['path'] ?? '');
 
         return new self(($parts['scheme'] ?? 'http').'://'.$target, $target, $parts['host'], $port);
     }
 
-    /** Keeps only the shape of a path, because addresses of external services often contain keys. */
-    private static function shapeOf(string $path): string
+    /** Keeps only the shape of a path, because it often contains keys and what is asked for. */
+    public static function shapeOf(string $path): string
     {
-        return implode('/', array_map(
-            static fn (string $segment) => self::isVariable($segment) ? ':id' : $segment,
-            explode('/', $path),
-        ));
-    }
-
-    /** Parts of a path that are ids or keys, such as `/bot<token>/sendMessage`. */
-    private static function isVariable(string $segment): bool
-    {
-        $length = strlen($segment);
-        $digits = (int) preg_match_all('/\d/', $segment);
-
-        return ($digits > 0 && ($digits === $length || $length >= 8)) || $length >= 32;
+        return (string) preg_replace(self::VARIABLE, ':id', substr($path, 0, Secrets::MAX_LENGTH));
     }
 }

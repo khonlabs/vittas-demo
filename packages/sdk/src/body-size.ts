@@ -1,5 +1,4 @@
-import { type ClientRequest, type IncomingMessage, ServerResponse } from 'node:http'
-import type { Attributes, Span } from '@opentelemetry/api'
+import type { Attributes } from '@opentelemetry/api'
 
 /** Without the `content-length` header, a body comes in parts and nobody knows its size before the end */
 const lengthOf = (header: string | null | undefined) =>
@@ -13,7 +12,7 @@ export const receivedSize = (method: string | undefined, header: string | null |
 })
 
 /** An answer to HEAD tells how long the body would be, and leaves it out */
-const sentSize = (method: string | undefined, size: number | null | undefined): Attributes => ({
+export const sentSize = (method: string | undefined, size: number | null | undefined): Attributes => ({
   'http.response.body.size': method === 'HEAD' ? 0 : (size ?? undefined),
 })
 
@@ -30,20 +29,3 @@ function measure(response: Response, isWhole: boolean) {
 
 export const answeredSize = (method: string, response: Response, isWhole: boolean) =>
   sentSize(method, measure(response, isWhole))
-
-/** Every way to answer with `node:http` leaves the length here, also the ones that do not add a header the app can read */
-type Counted = { _contentLength?: number | null }
-
-/** For apps on `node:http`. The instrumentation calls this for outgoing requests too, which are not what the app received. */
-export function recordSizes(
-  span: Span,
-  request: ClientRequest | IncomingMessage,
-  response: IncomingMessage | ServerResponse,
-) {
-  if (!(response instanceof ServerResponse) || !('headers' in request)) return
-  const { method, headers } = request
-  span.setAttributes({
-    ...receivedSize(method, headers['content-length']),
-    ...sentSize(method, (response as Counted)._contentLength),
-  })
-}

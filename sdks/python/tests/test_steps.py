@@ -1,13 +1,18 @@
 """How steps, exceptions and jobs are described."""
 
+import contextlib
+import gc
 import time
+import weakref
 from collections.abc import Callable
 from typing import Any
 
 import pytest
 from collector import Collector, Span
+from opentelemetry.trace import get_tracer
 
 from vittas import counter, flush, gauge, headers, histogram, job, record_error, start, trace
+from vittas._core.step import Step
 
 
 class OrderMissingError(Exception):
@@ -115,6 +120,24 @@ def test_an_exception_is_recorded_once_with_what_caused_it(measure: Measure) -> 
     assert "vittas/" not in error["exception.stacktrace"]
 
 
+def test_an_exception_that_other_instrumentation_recorded_has_no_values(measure: Measure) -> None:
+    def work() -> None:
+        with get_tracer("opentelemetry.instrumentation.psycopg2").start_as_current_span("INSERT"):
+            try:
+                raise ValueError('invalid input syntax for type integer: "ada@example.com"')
+            except ValueError as error:
+                raise OrderMissingError("duplicate key\nDETAIL:  Key (email)=(bob@example.com) exists.") from error
+
+    query = measure(work).step("INSERT")
+    (error,) = query.errors
+    assert query.failed
+    assert query.message == "OrderMissingError: duplicate key"
+    assert error["exception.message"] == "duplicate key"
+    assert error["exception.stacktrace"].endswith("\ntest_steps.OrderMissingError: duplicate key")
+    assert "in work\n" in error["exception.stacktrace"]
+    assert "example.com" not in str(query)
+
+
 def test_an_exception_that_the_app_dealt_with_is_not_a_failure(measure: Measure) -> None:
     def work() -> None:
         with pytest.raises(OrderMissingError):
@@ -124,6 +147,59 @@ def test_an_exception_that_the_app_dealt_with_is_not_a_failure(measure: Measure)
     assert not request.failed
     assert not request.step("Orders.find").failed
     assert request.step("Orders.find")["error.type"]
+
+
+class Row:
+    """What a function has in its hands when something goes wrong."""
+
+
+def test_a_job_that_goes_on_for_long_lets_go_of_what_the_app_dealt_with(measure: Measure) -> None:
+    rows: weakref.WeakSet[Row] = weakref.WeakSet()
+
+    @trace
+    def add(number: int) -> None:
+        row = Row()
+        rows.add(row)
+        raise OrderMissingError(f"Order {number}")
+
+    def work() -> None:
+        for number in range(1_000):
+            with contextlib.suppress(OrderMissingError):
+                add(number)
+        gc.collect()
+        kept.append((len(rows), sum(isinstance(each, Step) for each in gc.get_objects())))
+
+    kept: list[tuple[int, int]] = []
+    request = measure(work)
+    ((held, waiting),) = kept
+    assert held < 50
+    assert waiting < 300
+    assert len(request.children) == 1_000
+    assert not any(step.failed for step in request.walk())
+    assert request.children[0]["error.type"] == request.children[-1]["error.type"] == "test_steps.OrderMissingError"
+
+
+def test_a_job_that_is_over_holds_on_to_nothing_that_failed_in_it(measure: Measure) -> None:
+    rows: weakref.WeakSet[Row] = weakref.WeakSet()
+
+    @trace
+    def add() -> None:
+        row = Row()
+        rows.add(row)
+        raise OrderMissingError
+
+    def handled() -> None:
+        with contextlib.suppress(OrderMissingError):
+            add()
+
+    # Python frees an object right away, unless something still leads to it
+    gc.disable()
+    try:
+        measure(handled)
+        measure(add)
+        assert not rows
+    finally:
+        gc.enable()
 
 
 def test_a_job_can_say_that_it_failed_without_raising(measure: Measure) -> None:

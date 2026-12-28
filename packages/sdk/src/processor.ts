@@ -1,12 +1,22 @@
-import { type Context, type HrTime, type Span as ApiSpan, SpanKind, SpanStatusCode } from '@opentelemetry/api'
-import { hrTimeToMilliseconds, millisToHrTime } from '@opentelemetry/core'
+import {
+  type Attributes,
+  type Context,
+  type HrTime,
+  type Span as ApiSpan,
+  SpanKind,
+  SpanStatusCode,
+} from '@opentelemetry/api'
+import { millisToHrTime } from '@opentelemetry/core'
 import type { ReadableSpan, Span, SpanProcessor } from '@opentelemetry/sdk-trace'
 import { FW } from '@vittas/semantics'
-import { now } from './clock'
+import type { Batches } from './batches'
+import { epochOf, now } from './clock'
+import { cleanErrorMessage } from './error-text'
 import { recordFailure } from './failure'
+import { shapeOf } from './path'
 import { safely } from './safely'
-import { sanitizeSql, summarizeSql } from './sql'
-import { keepEnclosing, NOTABLE_MS, SCOPE } from './step'
+import { describeSql } from './sql'
+import { keepEnclosing, SCOPE } from './step'
 
 /** Attributes that instrumentation may send. Everything else is dropped, such as IP, user agent and query string. */
 const ALLOWED = new Set([
@@ -30,9 +40,6 @@ const ALLOWED = new Set([
   'url.scheme',
 ])
 
-/** Parts of a path that are ids or keys, such as `/bot<token>/sendMessage` */
-const VARIABLE_SEGMENT = /^\d+$|^(?=.*\d).{8,}$|^.{32,}$/
-
 const INSTRUMENTATION = '@opentelemetry/instrumentation-'
 const NATIVE_CLIENTS: Record<string, string> = {
   http: 'HTTP client',
@@ -43,24 +50,25 @@ const NATIVE_CLIENTS: Record<string, string> = {
 const instrumentationOf = ({ instrumentationScope: { name } }: ReadableSpan) =>
   name.startsWith(INSTRUMENTATION) ? name.slice(INSTRUMENTATION.length) : undefined
 
-/** URLs of external services often contain keys, so only the shape of the path is kept. Requests through a proxy can have an unreadable address. */
+/** Requests through a proxy can have an unreadable address */
 function describeUrl(full: string) {
   const url = URL.parse(full)
   if (!url) return undefined
-  const path = url.pathname
-    .split('/')
-    .map((segment) => (VARIABLE_SEGMENT.test(segment) ? ':id' : segment))
-    .join('/')
+  const path = shapeOf(url.pathname)
   return { url: url.origin + path, target: url.host + path }
 }
 
 function clean(span: Span, client: string) {
+  const { code, message } = span.status
+  if (message) span.setStatus({ code, message: cleanErrorMessage(message) })
   const attributes = span.attributes as Record<string, unknown>
   for (const key of Object.keys(attributes)) if (!ALLOWED.has(key)) delete attributes[key]
-  const { 'url.full': url, 'db.query.text': sql } = attributes
-  // Out first, so an address or a query that cannot be cleaned is not sent as it is
+  const { 'url.full': url, 'url.path': path, 'db.query.text': sql } = attributes
+  // Out first, so what cannot be cleaned is not sent as it is
   delete attributes['url.full']
+  delete attributes['url.path']
   delete attributes['db.query.text']
+  if (typeof path === 'string') span.setAttribute('url.path', shapeOf(path))
   if (typeof url === 'string') {
     const described = describeUrl(url)
     if (described) {
@@ -70,8 +78,8 @@ function clean(span: Span, client: string) {
     }
   }
   if (typeof sql === 'string') {
-    const safe = sanitizeSql(sql, String(attributes['db.system.name']))
-    span.setAttribute('db.query.text', safe).updateName(summarizeSql(safe))
+    const { text, name } = describeSql(sql, String(attributes['db.system.name']))
+    span.setAttribute('db.query.text', text).updateName(name)
   }
   span.setAttribute(
     FW.native,
@@ -98,25 +106,24 @@ function recordPgFailure(span: Span) {
 }
 
 const setPreciseStart = (span: ReadableSpan) => {
-  const [seconds, nanos] = millisToHrTime(now())
+  const [seconds, nanos] = millisToHrTime(epochOf(now()))
   const start = span.startTime as HrTime
   start[0] = seconds
   start[1] = nanos
 }
 
-/** Asking the pool for a free connection happens before every query. It should show only when there was a wait. */
-const isIdleConnect = (span: ReadableSpan) =>
-  span.name.endsWith('.connect') && hrTimeToMilliseconds(span.duration) < NOTABLE_MS
+const textIn = (attributes: Attributes = {}) =>
+  Object.values(attributes).reduce<number>(
+    (sum, value) => (typeof value === 'string' ? sum + value.length : sum),
+    0,
+  )
 
 /** Gives spans from OpenTelemetry instrumentation the same shape as framework steps, without personal data */
 export class CleaningProcessor implements SpanProcessor {
-  readonly #next: SpanProcessor
-  readonly #onReady: ((span: ReadableSpan) => void) | undefined
+  readonly #batches: Pick<Batches<ReadableSpan>, 'add'>
 
-  /** `onReady` gets every span that is about to be sent */
-  constructor(next: SpanProcessor, onReady?: (span: ReadableSpan) => void) {
-    this.#next = next
-    this.#onReady = onReady
+  constructor(batches: Pick<Batches<ReadableSpan>, 'add'>) {
+    this.#batches = batches
   }
 
   onStart(span: Span, parent: Context) {
@@ -125,7 +132,6 @@ export class CleaningProcessor implements SpanProcessor {
       span.recordException = (error) => safely(() => recordInstrumented(span, error))
     }
     if (span.instrumentationScope.name !== SCOPE) keepEnclosing(parent)
-    this.#next.onStart(span, parent)
   }
 
   onEnding(span: Span) {
@@ -136,16 +142,11 @@ export class CleaningProcessor implements SpanProcessor {
   }
 
   onEnd(span: ReadableSpan) {
-    if (instrumentationOf(span) && isIdleConnect(span)) return
-    this.#onReady?.(span)
-    this.#next.onEnd(span)
+    const events = span.events.reduce((sum, { attributes }) => sum + textIn(attributes), 0)
+    this.#batches.add(span, textIn(span.attributes) + events)
   }
 
-  forceFlush() {
-    return this.#next.forceFlush()
-  }
+  async forceFlush() {}
 
-  shutdown() {
-    return this.#next.shutdown()
-  }
+  async shutdown() {}
 }

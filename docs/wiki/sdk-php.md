@@ -5,7 +5,7 @@
 | Folder in `src/Internal` | Job |
 | --- | --- |
 | `Core` | Requests and jobs with their steps, errors, stacks, and what belongs to the app |
-| `Clean`, `Send` | Removes personal data, reads the settings, finds the version, sends OTLP |
+| `Clean`, `Send` | Removes personal data, by [the list](../../sdks/cleaning.json) that the SDKs of all languages follow. Reads the settings, finds the version, sends OTLP |
 | `Web` | Requests, middleware, controllers, views, Livewire, Lighthouse, Octane |
 | `Work` | Jobs of a queue, commands, the schedule |
 | `Database`, `Outgoing`, `Service` | Queries and Redis, HTTP and email, the app's own classes |
@@ -24,7 +24,9 @@ PHP starts the app again for every request, so starting has to be cheap and noth
 - **A failed query has no event.** The SDK remembers the call that is open, and an exception of the right kind that passes, or the next step, ends it. When the app caught the exception, only its general type is known
 - **Everything is sent after the answer**, in one request for each kind of data. Shutting down also happens after `exit`, a fatal error and a caller that has left
 - **A process that lives longer** sends less often: a queue worker at most once a second between jobs, and a long command every 5 seconds. Octane sends after each answer
-- **What the processes have to tell each other is in three small files** in `storage/framework/cache`: that the receiver does not answer, which version the code has, and when the pool was last measured. Without them, every request would find out by itself
+- **A command can go on for weeks**, so its trace stops at 4,096 steps. What a failed step means is only known at the end, but no more than 200 wait for it. The app went on after those before, so it has dealt with them
+- **`pcntl_fork` copies everything that waits, and shares the connections.** A copy of the process drops both, and sends only what it does itself: its log, its numbers and its jobs. Every way in and out of the SDK leads through `Sdk`, which notices that the ID of the process is another one
+- **What the processes have to tell each other is in three small files** in `storage/framework/cache`: that the receiver does not answer, which version the code has, and when the pool was last measured. Without them, every request would find out by itself. The process that tries again says so before it does. Otherwise all of them would wait for the same receiver at the same moment, and nobody would answer the requests of the app
 
 With PHP 8.5, the connection to the receiver stays open from one request to the next. Behind HTTPS this saves about 1 ms of CPU for each request.
 

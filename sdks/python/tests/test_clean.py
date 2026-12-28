@@ -1,31 +1,65 @@
+import json
 import time
+import tracemalloc
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
 
-from vittas._core.clean import clean_message, clean_sql, clean_url, hide_secrets, summarize_sql
+from vittas._core.clean import clean_message, clean_path, clean_sql, clean_url, hide_secrets, summarize_sql
+from vittas._core.database import database_of
+
+# What every SDK cleans in the same way
+SHARED = json.loads((Path(__file__).parents[2] / "cleaning.json").read_text())
+
+
+@pytest.mark.parametrize(("text", "hidden"), SHARED["text"])
+def test_secrets_in_text_are_hidden(text: str, hidden: str) -> None:
+    assert hide_secrets(text) == hidden
+
+
+@pytest.mark.parametrize(("message", "cleaned"), SHARED["databaseErrors"])
+def test_errors_of_databases_lose_their_values(message: str, cleaned: str) -> None:
+    assert clean_message(message) == cleaned
+
+
+@pytest.mark.parametrize(("path", "shape"), SHARED["paths"])
+def test_paths_lose_their_ids(path: str, shape: str) -> None:
+    assert clean_path(path) == shape
 
 
 @pytest.mark.parametrize(
-    ("text", "hidden"),
+    "part",
     [
-        ("login with password=hunter2 failed", "login with password=[Redacted] failed"),
-        ('{"apiKey":"sk_live_1","plan":"pro"}', '{"apiKey":[Redacted],"plan":"pro"}'),
-        ("{ dbPassword: 'a b c', port: 5432 }", "{ dbPassword: [Redacted], port: 5432 }"),
-        ("Authorization: Bearer eyJhbGciOi.x.y sent", "Authorization: [Redacted] sent"),
-        ("GET /cb?token=abc&state=1", "GET /cb?token=[Redacted]&state=1"),
-        (
-            "connecting to postgres://app:s3cret@db:5432/shop",
-            "connecting to postgres://app:[Redacted]@db:5432/shop",
+        *("a-", "token", "token=", "token: [", "token: {'a'", "password='", "a:", "://", "x://a:b", "x://a@", "'", " "),
+        *("Duplicate entry '", "Incorrect ", "value: '", "invalid input value for ", 'out of range: "', '"'),
+        *(
+            'token=\\"',
+            "token=[\\",
+            "\\",
+            "Value ",
+            'for column "',
+            'key violation: "',
+            "dup key: {",
+            "syntax to use near '",
         ),
-        ("order 42 was paid", "order 42 was paid"),
-        ("the token has expired", "the token has expired"),
-        ("used 512 tokens, tokens: 512", "used 512 tokens, tokens: 512"),
-        ("listening on http://localhost:3000/orders", "listening on http://localhost:3000/orders"),
+        *("duplicate key value is (", "invalid input for query argument $1 ", "\n", "\n params", "/", "http://a/"),
     ],
 )
-def test_secrets_in_text_are_hidden(text: str, hidden: str) -> None:
-    assert hide_secrets(text) == hidden
+def test_text_that_someone_else_wrote_does_not_hold_up_the_app(part: str) -> None:
+    """Anyone can ask for a long address, and it ends up in the log and in exceptions."""
+    text = part * (1_000_000 // len(part))
+    started_at = time.perf_counter()
+    clean_message(text)
+    clean_path(text)
+    # Cleaned once, this takes about 2 ms. What takes longer with each repetition takes seconds.
+    assert time.perf_counter() - started_at < 0.2
+
+
+def test_a_secret_is_hidden_also_where_the_text_was_cut() -> None:
+    assert hide_secrets("a" * 16_300 + " password='hun ter2" + "2" * 1_000) == "a" * 8_192
+    assert hide_secrets("password='hun ter2") == "password=[Redacted]"
+    assert clean_message("Duplicate entry 'ada@example") == "Duplicate entry '?'"
 
 
 @pytest.mark.parametrize(
@@ -73,6 +107,20 @@ def test_secrets_in_text_are_hidden(text: str, hidden: str) -> None:
             "SELECT ? FROM t WHERE a = ?",
             id="comments and text without an end",
         ),
+        pytest.param(
+            "mariadb",
+            "SELECT `id` FROM t WHERE a = \"secret\" AND b = 'it\\'s secret'",
+            "SELECT `id` FROM t WHERE a = ? AND b = ?",
+            id="the same in MariaDB",
+        ),
+        pytest.param(
+            "clickhouse",
+            "SELECT id FROM t WHERE a = 'it\\'s secret' AND b = 'secret'",
+            "SELECT id FROM t WHERE a = ? AND b = ?",
+            id="backslashes in ClickHouse",
+        ),
+        pytest.param("postgresql", "SELECT 1_000_4242, 0b1010, 1.5e-3", "SELECT ?, ?, ?", id="ways to write numbers"),
+        pytest.param("postgresql", "SELECT a /* by /* the */ jane */ FROM t", "SELECT a", id="a comment in a comment"),
         pytest.param("mysql", "SELECT 1 # user=somchai\n FROM t", "SELECT ? FROM t", id="comments of MySQL"),
         pytest.param("postgresql", "SELECT data #> $1 FROM t", "SELECT data #> $1 FROM t", id="JSON operators"),
         pytest.param("postgresql", "SELECT ชื่อ1 FROM t", "SELECT ชื่อ1 FROM t", id="names that are not in English"),
@@ -95,6 +143,16 @@ def test_a_very_long_query_does_not_hold_up_the_app(query: str) -> None:
     started_at = time.perf_counter()
     clean_sql(query, "postgresql")
     assert time.perf_counter() - started_at < 1
+
+
+def test_long_queries_do_not_stay_in_memory() -> None:
+    database = database_of("Django ORM", "postgresql", "shop", "db", 5432)
+    tracemalloc.start()
+    for number in range(20):
+        database.query(f"INSERT INTO orders VALUES ({number}, " + "%s, " * 100_000)
+    kept, _ = tracemalloc.get_traced_memory()
+    tracemalloc.stop()
+    assert kept < 20 * 3 * 16_384
 
 
 @pytest.mark.parametrize(
@@ -137,6 +195,15 @@ def test_addresses_lose_their_ids_and_their_query(address: str, cleaned: str) ->
             "HTTPConnectionPool(host='bank', port=80): Max retries exceeded with url: /charges/:id (Caused by x)",
         ),
         ("wrong password=hunter2", "wrong password=[Redacted]"),
+        (
+            "invalid input for query argument $1: 'ada@example.com' (invalid UUID 'ada@example.com')",
+            "invalid input for query argument $1: ?",
+        ),
+        ("Field 'id' expected a number but got 'ada@example.com'.", "Field 'id' expected a number but got ?"),
+        (
+            "(psycopg.errors.UniqueViolation) duplicate key\nDETAIL:  Key (email)=(ada).\n[SQL: INSERT INTO users]",
+            "(psycopg.errors.UniqueViolation) duplicate key",
+        ),
     ],
 )
 def test_messages_of_exceptions_lose_what_is_in_their_addresses(message: str, cleaned: str) -> None:

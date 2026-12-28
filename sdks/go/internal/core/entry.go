@@ -31,13 +31,28 @@ func outcomeOf(status int) outcome {
 	}
 }
 
+// An app that goes on after so many failures, such as an import that skips broken lines, has dealt with the first ones.
+// Without a limit, a job that runs for days would keep all of them in memory.
+const maxFailures = 100
+
+// A step that failed before the request or job around it has ended
+type failedStep struct {
+	step    *Step
+	failure *failure
+}
+
+func (f failedStep) decide(outcome outcome) { f.step.decide(f.failure, outcome) }
+
 // The request or job that steps belong to. Whether an error in one of them is a failure depends on how it ends:
 // a service that finds nothing returns an error as well, and the caller gets a 404 for it.
 type entry struct {
-	mutex   sync.Mutex
-	waiting []func(outcome)
-	ended   bool
-	// Errors that were recorded. The same one passes through several steps but is a single event.
+	mutex sync.Mutex
+	ended bool
+	// Steps that the app may forget to end, such as a query whose rows it never closes
+	open map[*Step]struct{}
+	// The latest failures
+	waiting []failedStep
+	// The latest errors that were recorded. The same one passes through several steps but is a single event.
 	recorded []error
 	// What went wrong although the answer says that all is well, as in GraphQL
 	hidden *failure
@@ -66,27 +81,66 @@ func (e *entry) failure() *failure {
 	return e.hidden
 }
 
-// Does the work when it is known how the request or job ended. Says no when it already has, or when there is none.
-func (e *entry) wait(work func(outcome)) bool {
+// Ends the step together with the request or job, unless it ends before
+func (e *entry) watch(step *Step) {
 	if e == nil {
-		return false
+		return
 	}
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
-	if !e.ended {
-		e.waiting = append(e.waiting, work)
+	if e.ended {
+		return
 	}
-	return !e.ended
+	if e.open == nil {
+		e.open = map[*Step]struct{}{}
+	}
+	e.open[step] = struct{}{}
+}
+
+func (e *entry) forget(step *Step) {
+	if e == nil {
+		return
+	}
+	e.mutex.Lock()
+	defer e.mutex.Unlock()
+	delete(e.open, step)
+}
+
+// Decides about a failure when it is known how the request or job ended
+func (e *entry) decideLater(failed failedStep) {
+	if e == nil {
+		failed.decide(unknown)
+		return
+	}
+	e.mutex.Lock()
+	result := unknown
+	if !e.ended {
+		e.waiting = append(e.waiting, failed)
+		if len(e.waiting) <= maxFailures {
+			e.mutex.Unlock()
+			return
+		}
+		failed, e.waiting = e.waiting[0], e.waiting[1:]
+		result = succeeded
+	}
+	e.mutex.Unlock()
+	failed.decide(result)
 }
 
 // Work that failed first goes first, so an error is recorded in the deepest step
 func (e *entry) decide(outcome outcome) {
+	if e == nil {
+		return
+	}
 	e.mutex.Lock()
-	waiting := e.waiting
-	e.waiting, e.ended = nil, true
+	open, waiting := e.open, e.waiting
+	e.open, e.waiting, e.ended = nil, nil, true
 	e.mutex.Unlock()
-	for _, work := range waiting {
-		work(outcome)
+	for step := range open {
+		step.End(nil)
+	}
+	for _, failed := range waiting {
+		failed.decide(outcome)
 	}
 }
 
@@ -97,12 +151,19 @@ func (e *entry) isNew(err error) bool {
 	}
 	e.mutex.Lock()
 	defer e.mutex.Unlock()
+	// Too many others came after it
+	if !e.ended {
+		return false
+	}
 	for _, known := range e.recorded {
 		if isSame(err, known) {
 			return false
 		}
 	}
 	e.recorded = append(e.recorded, err)
+	if len(e.recorded) > maxFailures {
+		e.recorded = e.recorded[1:]
+	}
 	return true
 }
 

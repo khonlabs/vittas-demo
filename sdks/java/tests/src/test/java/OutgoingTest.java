@@ -1,15 +1,19 @@
 import static org.assertj.core.api.Assertions.assertThat;
 
+import io.github.khonlabs.vittas.Vittas;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.web.client.RestClient;
 import shop.ShopApp;
 import testkit.Apps;
 import testkit.Client;
 import testkit.Client.Answer;
+import testkit.Collector;
 import testkit.Span;
 import testkit.Trace;
 
@@ -69,6 +73,33 @@ class OutgoingTest {
         .containsEntry("server.address", "localhost")
         .containsEntry("server.port", port)
         .containsEntry("url.full", "http://localhost:" + port + "/status/:id");
+  }
+
+  @Test
+  void aLongJobKeepsNothingOfItsFinishedRequests() {
+    RestClient client = app.getBean(RestClient.class);
+    // Answers at once, while the shop takes its time
+    String address = Collector.SHARED.address() + "/v1/metrics";
+    Runnable ask = () -> client.get().uri(address).retrieve().toBodilessEntity();
+    int count = 2_000;
+    Vittas.job(
+        "sync the stock",
+        () -> {
+          IntStream.range(0, count / 10).forEach(warmUp -> ask.run());
+          long before = usedMemory();
+          IntStream.range(0, count).forEach(index -> ask.run());
+          assertThat((usedMemory() - before) / count).isLessThan(500);
+        });
+  }
+
+  private static long usedMemory() {
+    Vittas.flush();
+    // What arrived there does not count
+    Collector.SHARED.spans.clear();
+    System.gc();
+    System.gc();
+    Runtime runtime = Runtime.getRuntime();
+    return runtime.totalMemory() - runtime.freeMemory();
   }
 
   @Test

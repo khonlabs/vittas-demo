@@ -1,6 +1,7 @@
 """What Vittas gets from each kind of request to a FastAPI app."""
 
 import asyncio
+import contextlib
 import logging
 from collections.abc import Callable, Iterator
 from typing import Any
@@ -10,8 +11,10 @@ from apps.fastapi_shop import make_app
 from asgi import Answer, ask, talk
 from collector import Collector, Span
 from compare import assert_same_answers
+from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 
 from vittas import flush
+from vittas import trace as measured
 from vittas.fastapi import vittas
 
 JSON = {"content-type": "application/json"}
@@ -66,7 +69,7 @@ def test_a_request_is_named_after_its_route_and_says_how_it_ended(trace: Trace) 
         "http.response.status_code": 200,
         "http.response.body.size": 35,
         "server.address": "shop.test",
-        "url.path": "/orders/1",
+        "url.path": "/orders/:id",
         "url.scheme": "http",
     }
 
@@ -214,6 +217,73 @@ def test_each_message_of_a_websocket_is_a_job(app: Any, collector: Collector) ->
     assert crash.failed
     assert [error["exception.message"] for error in crash.errors] == ["the chat broke"]
     assert len({opening.trace, message.trace, crash.trace}) == 3
+
+
+def test_work_belongs_to_its_message_whichever_task_receives_it_and_does_it(app: Any, collector: Collector) -> None:
+    desk = vittas(FastAPI())
+
+    async def answer(text: str) -> None:
+        await asyncio.sleep(0)
+        with measured(f"answer {text}"):
+            await asyncio.sleep(0.025)
+
+    @desk.websocket("/in a task")
+    async def in_a_task(socket: WebSocket) -> None:
+        await socket.accept()
+        await socket.send_text("welcome")
+        while True:
+            waiting = asyncio.create_task(socket.receive_text())
+            await asyncio.wait({waiting}, timeout=5)
+            await answer(waiting.result())
+
+    @desk.websocket("/with a timeout")
+    async def with_a_timeout(socket: WebSocket) -> None:
+        await socket.accept()
+        while True:
+            await answer(await asyncio.wait_for(socket.receive_text(), 5))
+
+    @desk.websocket("/at the same time")
+    async def at_the_same_time(socket: WebSocket) -> None:
+        await socket.accept()
+        async with asyncio.TaskGroup() as answers:
+            with contextlib.suppress(WebSocketDisconnect):
+                while True:
+                    answers.create_task(answer(await socket.receive_text()))
+
+    for path in ("/in a task", "/with a timeout", "/at the same time"):
+        collector.clear()
+        asyncio.run(talk(desk, path, "a", "b"))
+        flush()
+        work = {trace.name: [] for trace in collector.traces()}
+        for trace in collector.traces():
+            work[trace.name].append([step.name for step in trace.children])
+        assert work[f"WS {path} message"] == [["answer a"], ["answer b"]]
+        assert work[f"GET {path}"] == [[]]
+
+
+def test_a_websocket_without_a_route_shows_no_one_from_its_path(app: Any, collector: Collector) -> None:
+    class Live:
+        """Such as the servers for Socket.IO, which answer in front of the routes."""
+
+        def __init__(self, app: Any) -> None:
+            self._app = app
+
+        async def __call__(self, scope: Any, receive: Any, send: Any) -> None:
+            if scope["type"] != "websocket":
+                await self._app(scope, receive, send)
+                return
+            await send({"type": "websocket.accept"})
+            while (await receive())["type"] != "websocket.disconnect":
+                with measured("answer"):
+                    await asyncio.sleep(0.001)
+
+    desk = vittas(FastAPI())
+    desk.add_middleware(Live)
+    collector.clear()
+    asyncio.run(talk(desk, "/live/ada@shop.test", "hello"))
+    flush()
+    assert "WS /live/:id message" in {trace.name for trace in collector.traces()}
+    assert "ada@shop.test" not in str(collector.spans)
 
 
 def test_a_websocket_that_the_app_refuses_is_a_rejected_request(app: Any, collector: Collector) -> None:

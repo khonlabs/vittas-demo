@@ -19,7 +19,7 @@ use Vittas\Laravel\Internal\Web\OctaneSteps;
 final class Sdk
 {
     /** The same in every SDK of Vittas. Packing checks it. */
-    public const VERSION = '0.10.0';
+    public const VERSION = '0.11.0';
 
     /** The spans and metrics that the SDK makes itself. */
     private const SCOPE = ['name' => 'vittas/laravel', 'version' => self::VERSION];
@@ -29,15 +29,15 @@ final class Sdk
 
     private static ?self $running = null;
 
-    public readonly Outbox $outbox;
+    private readonly Outbox $outbox;
 
-    public readonly Instruments $instruments;
+    private readonly Instruments $instruments;
 
     private readonly Shared $shared;
 
     private readonly Connection $connection;
 
-    private readonly Sender $sender;
+    private Sender $sender;
 
     private readonly ProcessMetrics $process;
 
@@ -46,6 +46,9 @@ final class Sdk
 
     private float $sentAt;
 
+    /** The process that all of this is about. */
+    private int $processId;
+
     /** What the app measures itself, such as with a query, must not start sending again. */
     private bool $isSending = false;
 
@@ -53,13 +56,13 @@ final class Sdk
         private Application $app,
         public readonly Settings $settings,
     ) {
-        $endpoint = $settings->endpoint();
         $this->shared = new Shared($app->storagePath('framework/cache'), $app->basePath());
-        $this->connection = new Connection($endpoint, $this->shared);
-        $this->sender = new Sender($endpoint, $settings->apiKey(), $this->connection);
+        $this->connection = new Connection($settings->endpoint(), $this->shared);
+        $this->sender = $this->newSender();
         $this->instruments = new Instruments;
         $this->process = new ProcessMetrics($this->instruments, $this->shared);
         $this->sentAt = microtime(true);
+        $this->processId = (int) getmypid();
         $this->outbox = new Outbox(Safely::listener($this->flushLongWork(...)));
     }
 
@@ -95,6 +98,40 @@ final class Sdk
     public static function running(): ?self
     {
         return self::$running;
+    }
+
+    private function newSender(): Sender
+    {
+        return new Sender($this->settings->endpoint(), $this->settings->apiKey(), $this->connection);
+    }
+
+    public function outbox(): Outbox
+    {
+        $this->dropInherited();
+
+        return $this->outbox;
+    }
+
+    public function instruments(): Instruments
+    {
+        $this->dropInherited();
+
+        return $this->instruments;
+    }
+
+    /**
+     * A copy of the process, which `pcntl_fork` makes, also has a copy of everything that waits, and shares the
+     * connections. Both belong to the original.
+     */
+    private function dropInherited(): void
+    {
+        if ($this->processId !== getmypid()) {
+            $this->processId = (int) getmypid();
+            $this->outbox->takeSteps();
+            $this->outbox->takeLines();
+            $this->instruments->take();
+            $this->sender = $this->newSender();
+        }
     }
 
     /** PHP starts the app again for every request, and one warning is enough. */
@@ -145,6 +182,7 @@ final class Sdk
         if ($this->isSending) {
             return;
         }
+        $this->dropInherited();
         $this->isSending = true;
         try {
             $this->sendAll();

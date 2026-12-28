@@ -87,15 +87,32 @@ def test_only_lines_that_the_app_writes_are_sent(write: Write) -> None:
     assert [line.message for line in write(work)] == ["this one"]
 
 
-def test_a_filter_of_the_app_decides_before_we_do(write: Write) -> None:
+@pytest.mark.parametrize("place", ["logger", "handler"])
+def test_a_filter_of_the_app_decides_before_we_do(write: Write, place: str) -> None:
     def hide(record: logging.LogRecord) -> bool:
         record.msg = str(record.msg).replace("sharon", "someone")
         return "nothing" not in record.msg
 
-    log.addFilter(hide)
+    # As most apps have it, and unlike the logger that pytest reads
+    log.propagate = False
+    filtered = log if place == "logger" else log.handlers[0]
+    filtered.addFilter(hide)
     lines = write(lambda: (log.info("tea for sharon"), log.info("nothing to say")))
-    log.removeFilter(hide)
+    filtered.removeFilter(hide)
+    log.propagate = True
     assert [line.message for line in lines] == ["tea for someone"]
+
+
+def test_a_line_that_a_handler_writes_while_it_handles_another_one_does_not_take_its_place(write: Write) -> None:
+    class Chatty(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            logging.getLogger("other").warning("sending a line")
+
+    chatty = Chatty()
+    log.handlers.insert(0, chatty)
+    (line,) = write(lambda: log.info("tea is ready"))
+    log.removeHandler(chatty)
+    assert line.message == "tea is ready"
 
 
 def test_a_long_message_is_cut(write: Write) -> None:

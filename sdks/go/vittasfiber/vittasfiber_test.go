@@ -190,7 +190,7 @@ request GET /orders/:id
   middleware vittasfiber_test.Tenant after next()`))
 	request := answer.Trace.Entry()
 	for name, value := range map[string]string{
-		"http.request.method": "GET", "http.route": "/orders/:id", "http.response.status_code": "200", "url.path": "/orders/7",
+		"http.request.method": "GET", "http.route": "/orders/:id", "http.response.status_code": "200", "url.path": "/orders/:id",
 		"http.request.body.size": "0", "http.response.body.size": "38", "fw.name": "fiber", "server.address": "127.0.0.1", "url.scheme": "http",
 	} {
 		testkit.Equal(t, request.Attributes[name], value)
@@ -316,28 +316,45 @@ func TestRequestsOfTheClientOfFiberContinueTheTrace(t *testing.T) {
 	testkit.Equal(t, received.ParentID, sent.ID)
 }
 
-// What the process of the test below does
+// What the processes of the test below do
 func crash() {
 	app := vittasfiber.New(fiber.Config{})
-	app.Get("/crash", func(fiber.Ctx) error { panic("nobody catches this") })
-	_, _ = http.Get(listen(app) + "/crash")
-	time.Sleep(time.Minute)
+	if os.Getenv("CRASH") == "yes" {
+		app.Get("/crash", func(fiber.Ctx) error { panic("nobody catches this") })
+		_, _ = http.Get(listen(app) + "/crash")
+		time.Sleep(time.Minute)
+	}
+	vittas.Flush()
+	os.Exit(0)
 }
 
-func TestARequestWhosePanicEndsTheProcessIsSent(t *testing.T) {
-	command := exec.Command(os.Args[0])
-	command.Env = append(os.Environ(), "CRASH=yes", "TMPDIR="+t.TempDir())
-	if output, _ := command.CombinedOutput(); !strings.Contains(string(output), "panic: nobody catches this") {
+func TestARequestWhosePanicEndsTheProcessIsSentOnce(t *testing.T) {
+	folder := t.TempDir()
+	start := func(crash string) string {
+		command := exec.Command(os.Args[0])
+		command.Env = append(os.Environ(), "CRASH="+crash, "TMPDIR="+folder, "OTEL_SERVICE_NAME=crashing")
+		output, _ := command.CombinedOutput()
+		return string(output)
+	}
+	if output := start("yes"); !strings.Contains(output, "panic: nobody catches this") {
 		t.Fatalf("the app did not crash as usual\n%s", output)
 	}
-	request := testkit.Wait(t, collector, func(spans []testkit.Span, _ []testkit.Log, _ []testkit.Metric) (found []testkit.Span) {
+	// It would find what Go wrote about the crash
+	start("no")
+	failed := testkit.Wait(t, collector, func(spans []testkit.Span, _ []testkit.Log, _ []testkit.Metric) (found []testkit.Span) {
 		for _, span := range spans {
-			if span.Name == "GET /crash" && span.Layer() == "request" {
+			if span.Resource["service.name"] == "crashing" && span.Failed {
 				found = append(found, span)
 			}
 		}
 		return found
-	})[0]
+	})
+	names := []string{}
+	for _, span := range failed {
+		names = append(names, span.Layer()+" "+span.Name)
+	}
+	slices.Sort(names)
+	testkit.Equal(t, strings.Join(names, "\n"), "handler crash\nrequest GET /crash")
+	request := failed[slices.IndexFunc(failed, func(span testkit.Span) bool { return span.Layer() == "request" })]
 	testkit.Equal(t, request.Attributes["http.response.status_code"], "500")
-	testkit.Equal(t, request.Failed, true)
 }

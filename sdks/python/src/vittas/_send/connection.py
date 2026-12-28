@@ -2,12 +2,12 @@
 which would bury the app's own log."""
 
 import os
-import threading
 import time
 from typing import Any, NamedTuple
 
 import requests
 
+from vittas._core.locks import make_lock
 from vittas._core.safely import warn
 
 from .logs import unheard
@@ -17,7 +17,6 @@ EXPORT_TIMEOUT = 5.0
 # The receiver may just be restarting
 _FIRST_PAUSE = 0.5
 _LONGEST_PAUSE = 2.0
-_WORTH_ANOTHER_TRY = {408, 429, 500, 502, 503, 504}
 
 
 class _Problem(NamedTuple):
@@ -26,10 +25,16 @@ class _Problem(NamedTuple):
     is_everything: bool
 
 
+def _is_temporary(status: int) -> bool:
+    # Some proxies, such as Traefik, answer 404 while the service behind them restarts.
+    # 500 is a mistake of Vittas, which it would make again with the same data.
+    return status in {404, 429} or status > 500
+
+
 class Connection:
     def __init__(self, target: str) -> None:
         self._target = target
-        self._lock = threading.Lock()
+        self._lock = make_lock()
         self._problems: dict[Signal, _Problem] = {}
 
     def _explain(self, signal: Signal, status: int | None) -> _Problem:
@@ -106,7 +111,7 @@ class Route(requests.Session):
                     status: int | None = response.status_code
             except requests.RequestException:
                 status = None
-            is_final = status is not None and status not in _WORTH_ANOTHER_TRY
+            is_final = status is not None and not _is_temporary(status)
             if is_final or self.is_failing() or time.monotonic() + pause > until:
                 return status
             time.sleep(pause)

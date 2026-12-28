@@ -27,17 +27,30 @@ traceService(OrderService) // classes, including static methods
 
 A step has the name of its function, so `onBeforeHandle(function checkStock() {})` shows as `checkStock`. Without one, it is called after its macro, what it adds to the context, or the `name` of its plugin.
 
-## Background jobs
+## Background jobs and queues
 
 Jobs of `@elysiajs/cron` show up by themselves. Wrap others with `traceJob`.
 
 ```ts
-import { traceJob } from '@vittas/elysia'
+import { traceJob, traceQueue } from '@vittas/elysia'
+
+// Jobs of BullMQ continue the trace of the request that added them
+export const receipts = traceQueue(new Queue('receipts'))
 
 new Worker('receipts', traceJob('receipts', async (job) => { /* ... */ }))
 ```
 
 A process without a web server calls `startVittas()` once first.
+
+## GraphQL
+
+```ts
+import { traceGraphQL } from '@vittas/elysia'
+
+const schema = traceGraphQL(makeExecutableSchema({ typeDefs, resolvers }))
+```
+
+Every operation becomes its own route, such as `query Feed`, with a step for each resolver that takes time. An error of a resolver counts as a failure, although the answer has status 200. Works with every server that is built on `graphql`, such as Apollo Server and GraphQL Yoga.
 
 ## Databases it sees by itself
 

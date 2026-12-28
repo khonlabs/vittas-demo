@@ -1,5 +1,7 @@
 package io.github.khonlabs.vittas.internal.logs;
 
+import io.github.khonlabs.vittas.internal.clean.Message;
+import io.github.khonlabs.vittas.internal.clean.Secrets;
 import io.github.khonlabs.vittas.internal.core.Failure;
 import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.core.Tracing;
@@ -48,7 +50,9 @@ record LogLine(
   }
 
   private void sendTo(OpenTelemetry telemetry) {
-    String text = message == null ? "" : message.strip();
+    // Many lines wait while the receiver is gone, and the rest of a very long one is not sent
+    // anyway
+    String text = message == null ? "" : Secrets.cut(message.strip(), 2 * Message.MAX_LENGTH);
     // An app that uses OpenTelemetry by itself decides about its logs as well
     if (!Tracing.running().ownsSpans() || text.isEmpty() && thrown == null) {
       return;

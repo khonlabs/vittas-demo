@@ -10,7 +10,8 @@ export type Runtime = {
   /** Whether loggers that the SDK does not know by itself should hand over their lines */
   sendsLogs: boolean
   layers: Record<string, RequestLayer>
-  flush(): Promise<void>
+  /** Whether everything arrived in time */
+  flush(): Promise<boolean>
 }
 
 /** An app may load the SDK as both ESM and CommonJS. The two copies have to share the same state. */

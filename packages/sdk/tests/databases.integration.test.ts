@@ -40,6 +40,16 @@ describe.each([
     },
   )
 
+  test('requests that share the only connection of a pool each have their own queries, and their wait', async () => {
+    const answers = await Promise.all(Array.from({ length: 5 }, () => app.request('/pg')))
+    for (const { outline } of answers)
+      expect(outline.filter((line) => line.includes('SELECT'))).toEqual([
+        '    db SELECT pg_class',
+        '    db SELECT missing_table',
+      ])
+    expect(answers.at(-1)!.outline).toContain('    db pg-pool.connect')
+  })
+
   test.concurrent.each([...clients])(
     '%s tells how many connections are busy and how much waits for one',
     async (client) => {

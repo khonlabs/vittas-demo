@@ -5,7 +5,6 @@ functions that give the values of its fields say how it went."""
 
 import functools
 import inspect
-import threading
 from collections.abc import Awaitable, Callable
 from typing import Any
 from weakref import WeakSet
@@ -14,10 +13,11 @@ import graphql.type.validate
 from graphql import GraphQLError, GraphQLObjectType, GraphQLSchema
 
 from vittas._core.functions import patch
+from vittas._core.locks import make_lock
 from vittas._core.safely import safely
 from vittas._core.step import StepOptions, current_step, measure_turns
 
-_lock = threading.Lock()
+_lock = make_lock()
 _known: WeakSet[GraphQLSchema] = WeakSet()
 
 

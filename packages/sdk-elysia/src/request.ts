@@ -21,6 +21,7 @@ import {
 import type { Route } from './app'
 import { answerMismatch, invalidField } from './invalid'
 import { checksOf } from './routes'
+import { type Iterating, StreamedAnswer } from './stream'
 
 const REQUEST = createContextKey('vittas.elysia.request')
 
@@ -117,6 +118,7 @@ export class RequestTrace {
   /** Ends the steps that failed. What an error means is decided by `onError`, which may turn any error into a 404. */
   #failures: ((answeredWith?: number) => void)[] = []
   #isDone = false
+  #stream: StreamedAnswer | undefined
 
   constructor(request: Request, findRoute: (request: Request) => Route | undefined) {
     this.#request = request
@@ -170,6 +172,11 @@ export class RequestTrace {
       throw error
     }
     return endWhenSettled(step, answer, end)
+  }
+
+  /** The handler answers part by part */
+  stream(parts: Iterating) {
+    this.#stream = new StreamedAnswer(parts, this.#request)
   }
 
   /** Elysia is done with the hooks that change the input, and checks it next */
@@ -252,14 +259,17 @@ export class RequestTrace {
     this.#isDone = true
     // An answer that says all is well does not tell what the error was, so the error itself has to
     for (const end of this.#failures) end((status ?? 0) >= 400 ? status : undefined)
-    this.#span.end({
+    const answer = {
       route: this.#route?.path,
       status,
       response: response instanceof Response ? response : undefined,
       // A constant answer has no function
       isWhole: this.#isWhole && isPlain(this.#route?.handler),
       error: error ?? this.#mismatch,
-    })
+    }
+    // The caller waits until the last part, as with every other framework
+    if (this.#stream) this.#stream.whenOver(() => this.#span.end(answer))
+    else this.#span.end(answer)
   }
 
   #recordAnswer() {

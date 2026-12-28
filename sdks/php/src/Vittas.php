@@ -103,7 +103,7 @@ final class Vittas
 
     /**
      * Says what went wrong, for code that catches an exception and answers by itself. Whether it counts as
-     * a failure depends on the answer. What the app gives to `report()` is always one.
+     * a failure depends on the answer. What the app gives to `report()` is always one, when Laravel reports it.
      */
     public static function recordError(Throwable $thrown): void
     {
@@ -144,7 +144,7 @@ final class Vittas
      */
     public static function gauge(string $name, callable $read, string $unit = '', string $description = ''): void
     {
-        Safely::run(static fn () => Sdk::running()?->instruments
+        Safely::run(static fn () => Sdk::running()?->instruments()
             ->whenMeasured($name, $unit, $description, $read(...)));
     }
 

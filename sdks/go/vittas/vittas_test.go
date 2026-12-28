@@ -11,17 +11,22 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"runtime"
 	"runtime/pprof"
+	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/trace"
 
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/testkit"
 	"github.com/khonlabs/vittas-poc/sdks/go/vittas"
 )
@@ -38,9 +43,10 @@ func TestMain(m *testing.M) {
 		crash()
 	}
 	collector = testkit.StartCollector()
+	vittas.Start()
+	vittas.Start()
+	// An app may do this before the start as well, but that is easier
 	log.SetOutput(&printed)
-	vittas.Start()
-	vittas.Start()
 	os.Exit(m.Run())
 }
 
@@ -181,6 +187,28 @@ func TestSpansOfTheAppStayInOrder(t *testing.T) {
 	testkit.Equal(t, trace.Find(t, "own step").Attributes["order.id"], "7")
 }
 
+// Such as `github.com/exaring/otelpgx`, in an app that has it already
+func TestSpansOfOtherInstrumentationKeepValuesInTheApp(t *testing.T) {
+	trace := run(t, func(ctx context.Context) error {
+		_, span := otel.Tracer("example.com/otelpgx").Start(ctx, "query", trace.WithAttributes(
+			attribute.String("db.system.name", "postgresql"),
+			attribute.String("db.query.text", "SELECT * FROM members WHERE email = 'ada@example.com'"),
+			attribute.String("db.query.parameter.0", "ada@example.com"),
+			attribute.String("url.path", "/members/ada@example.com")))
+		err := errors.New(`invalid input syntax for type integer: "ada@example.com"`)
+		span.RecordError(err)
+		span.SetStatus(codes.Error, err.Error())
+		span.End()
+		return nil
+	})
+	query := trace.Find(t, "SELECT members")
+	testkit.Equal(t, query.Attributes["db.query.text"], "SELECT * FROM members WHERE email = ?")
+	testkit.Equal(t, query.Exceptions[0]["exception.message"], `invalid input syntax for type integer: "?"`)
+	if text := fmt.Sprint(query); strings.Contains(text, "ada") {
+		t.Errorf("a value was sent\n%s", text)
+	}
+}
+
 func outer(ctx context.Context) error {
 	defer vittas.Trace(&ctx, nil)()
 	_, span := otel.Tracer("orders").Start(ctx, "own step", trace.WithAttributes(attribute.Int("order.id", 7)))
@@ -223,6 +251,90 @@ func TestOutgoingRequestsContinueTheTraceAndHideWhatIsPrivate(t *testing.T) {
 	testkit.Equal(t, strings.Contains(received.Get("Traceparent"), broken.TraceID+"-"+broken.ID), true)
 }
 
+type answering struct{}
+
+func (answering) RoundTrip(*http.Request) (*http.Response, error) {
+	return &http.Response{StatusCode: 200, Body: io.NopCloser(strings.NewReader("paid"))}, nil
+}
+
+func usedMemory() int64 {
+	vittas.Flush()
+	runtime.GC()
+	runtime.GC()
+	var stats runtime.MemStats
+	runtime.ReadMemStats(&stats)
+	return int64(stats.HeapAlloc)
+}
+
+// Such as a request that stays open and asks another service again and again
+func TestALongJobKeepsNothingOfItsFinishedRequests(t *testing.T) {
+	const count = 5_000
+	client := http.Client{Transport: vittas.Transport(answering{})}
+	var during int64
+	run(t, func(ctx context.Context) error {
+		for range count {
+			request, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://bank/charges", nil)
+			response, _ := client.Do(request)
+			_ = response.Body.Close()
+		}
+		during = usedMemory()
+		return nil
+	})
+	// What the collector of this test keeps is there in both
+	if kept := (during - usedMemory()) / count; kept > 200 {
+		t.Errorf("each finished request keeps %d bytes until the job ends", kept)
+	}
+}
+
+func TestARequestWhoseAnswerNobodyClosedEndsWithItsJob(t *testing.T) {
+	client := http.Client{Transport: vittas.Transport(answering{})}
+	trace := run(t, func(ctx context.Context) error {
+		request, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://bank/charges", nil)
+		_, err := client.Do(request)
+		return err
+	})
+	testkit.Equal(t, trace.Outline(), "job receipts\n  external GET bank/charges")
+}
+
+type keepsConnections struct {
+	answering
+	closed *bool
+}
+
+func (k keepsConnections) CloseIdleConnections() { *k.closed = true }
+
+func TestAClientCanStillCloseItsConnections(t *testing.T) {
+	var closed bool
+	client := http.Client{Transport: vittas.Transport(keepsConnections{closed: &closed})}
+	client.CloseIdleConnections()
+	testkit.Equal(t, closed, true)
+}
+
+type lineBroken int
+
+func (e lineBroken) Error() string { return fmt.Sprintf("line %d is broken", int(e)) }
+
+func readLine(ctx context.Context, number int) (err error) {
+	defer vittas.Trace(&ctx, &err)()
+	return lineBroken(number)
+}
+
+// Such as an import of a large file that skips what it cannot read
+func TestAJobWithManyFailuresTellsAboutTheLastOnes(t *testing.T) {
+	trace := run(t, func(ctx context.Context) error {
+		for number := range 2_000 {
+			_ = readLine(ctx, number)
+		}
+		return errors.New("half of the file is broken")
+	})
+	exceptions := trace.Exceptions()
+	testkit.Equal(t, len(exceptions) <= 101, true)
+	testkit.Equal(t, slices.Contains(exceptions, "vittas_test.readLine: vittas_test.lineBroken: line 1999 is broken"), true)
+	testkit.Equal(t, slices.Contains(exceptions, "receipts: error: half of the file is broken"), true)
+	// The others still say that they failed
+	testkit.Equal(t, trace.Find(t, "vittas_test.readLine").Attributes["error.type"], "vittas_test.lineBroken")
+}
+
 func TestARequestThatGotNoAnswerFails(t *testing.T) {
 	trace := run(t, func(ctx context.Context) error {
 		request, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://127.0.0.1:1/orders?key=secret", nil)
@@ -234,6 +346,16 @@ func TestARequestThatGotNoAnswerFails(t *testing.T) {
 	if text := fmt.Sprint(trace); strings.Contains(text, "secret") {
 		t.Errorf("the key was sent\n%s", text)
 	}
+}
+
+// The race detector fails this test when they touch the same thing
+func TestAnErrorCanBeReportedWhileTheRequestEnds(t *testing.T) {
+	request := httptest.NewRequest(http.MethodGet, "/orders", nil)
+	ctx, measured := core.StartRequest(request.Context(), core.FromHTTP(request))
+	var both sync.WaitGroup
+	both.Go(func() { vittas.RecordError(ctx, errors.New("the printer is on fire")) })
+	both.Go(func() { measured.End(core.Answer{Status: http.StatusInternalServerError}) })
+	both.Wait()
 }
 
 func TestLinesOfTheLogBelongToTheirStep(t *testing.T) {
@@ -308,12 +430,42 @@ func pay(ctx context.Context, address string) {
 }
 
 func TestThePackageLogIsSentToo(t *testing.T) {
-	log.Print("connected to postgres://app:s3cret@db/shop")
+	run(t, func(context.Context) error {
+		log.Print("connected to postgres://app:s3cret@db/shop")
+		return nil
+	})
 	line := collector.Logs(t, func(line testkit.Log) bool { return strings.HasPrefix(line.Message, "connected") })[0]
 	testkit.Equal(t, line.Message, "connected to postgres://app:[Redacted]@db/shop")
 	testkit.Equal(t, line.Logger, "log")
 	testkit.Equal(t, line.Level, "info")
 	testkit.Equal(t, strings.HasSuffix(printed.String(), " connected to postgres://app:s3cret@db/shop\n"), true)
+}
+
+func TestWhatTheAppHidesInItsLogStaysHidden(t *testing.T) {
+	var output strings.Builder
+	hide := func(groups []string, value slog.Attr) slog.Attr {
+		switch path := strings.Join(append(groups, value.Key), "."); {
+		case path == "customer.email":
+			return slog.String("email", "a***")
+		case path == "customer.address.street":
+			return slog.Attr{}
+		case path == slog.MessageKey:
+			value.Value = slog.StringValue(strings.ReplaceAll(value.Value.String(), "Ada", "A."))
+		}
+		return value
+	}
+	options := &slog.HandlerOptions{ReplaceAttr: hide}
+	for _, handler := range []slog.Handler{slog.NewJSONHandler(&output, options), slog.NewTextHandler(&output, options)} {
+		id := testkit.NewTraceID()
+		logger := slog.New(vittas.LogHandler(handler)).With("id", id).WithGroup("customer").With("plan", "pro")
+		logger.Info("Ada signed in", "email", "ada@example.com", slog.Group("address", "street", "Main Street 1", "city", "London"))
+		line := collector.Logs(t, func(line testkit.Log) bool { return line.Attributes["id"] == id })[0]
+		testkit.Equal(t, line.Message, "A. signed in")
+		testkit.Equal(t, fmt.Sprint(line.Attributes), fmt.Sprint(testkit.Attributes{
+			"id": id, "customer.plan": "pro", "customer.email": "a***", "customer.address.city": "London",
+		}))
+	}
+	testkit.Equal(t, strings.Contains(output.String(), "ada@example.com"), false)
 }
 
 func TestJSONLinesOfOtherLoggersAreRead(t *testing.T) {

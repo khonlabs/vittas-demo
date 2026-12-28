@@ -73,6 +73,27 @@ describe.each(['bun', 'node'] as const)('an app that crashes on %s', (runtime) =
     expect(logs.map((log) => log.message)).toEqual(['starting', 'handled', 'still running'])
   })
 
+  test.concurrent(
+    'a failure that a function handled does not end the app when its caller ignores it',
+    async () => {
+      const { code, uncaught, logs } = await crash(runtime, 'returns a failure that it handled')
+      expect([code, uncaught]).toEqual([0, []])
+      expect(logs.map((log) => log.message)).toEqual(['starting', 'handled', 'still running'])
+    },
+  )
+
+  test.concurrent('an error in the log of the app lists the same callers as without the SDK', async () => {
+    const callersIn = ({ logs }: { logs: string }) =>
+      [...logs.matchAll(/at (?:async )?(\w+) \(.*crash-app/g)].map(([, name]) => name)
+    const how = 'logs who called'
+    const [measured, plain] = await Promise.all([
+      run(runtime, { CRASH: how }),
+      run(runtime, { WITHOUT_SDK: how }),
+    ])
+    expect(callersIn(measured)).toEqual(callersIn(plain))
+    expect(callersIn(measured)).toContain('welcome')
+  })
+
   test.concurrent.each(['throws', 'rejects', 'rejects without an error'])(
     'ends and prints the same as without the SDK: %s',
     async (how) => {

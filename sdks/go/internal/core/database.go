@@ -51,9 +51,9 @@ func (d Database) Lazy(name string) StepOptions {
 
 // Query describes a query, without the values in it.
 func (d Database) Query(sql string) StepOptions {
-	text := clean.SQL(sql, d.System)
-	options := d.Step(clean.SQLSummary(text))
-	options.Attributes = append(options.Attributes, attribute.String("db.query.text", text))
+	query := clean.SQL(sql, d.System)
+	options := d.Step(query.Summary)
+	options.Attributes = append(options.Attributes, attribute.String("db.query.text", query.Text))
 	return options
 }
 

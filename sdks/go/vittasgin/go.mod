@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/gin-gonic/gin v1.11.0
-	github.com/khonlabs/vittas-poc/sdks/go v0.10.0
+	github.com/khonlabs/vittas-poc/sdks/go v0.11.0
 )
 
 require (

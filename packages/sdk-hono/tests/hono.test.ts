@@ -85,7 +85,7 @@ describe.each(['bun', 'node'] as const)('Hono app on %s', (runtime) => {
       'http.request.method': 'GET',
       'http.route': '/orders/:id',
       'http.response.status_code': '200',
-      'url.path': '/orders/7',
+      'url.path': '/orders/:id',
     })
     expect(JSON.stringify(spans.map((span) => span.attributes))).not.toContain('secret')
   })
@@ -165,6 +165,15 @@ describe.each(['bun', 'node'] as const)('Hono app on %s', (runtime) => {
     const { spans } = await app.request(path, { method })
     expect(requestOf(spans).attributes['http.route']).toBe(route!)
   })
+
+  test.concurrent(
+    'a handler that forgets to turn its data into an answer still gives a request',
+    async () => {
+      const { outline, spans } = await app.request('/forgotten')
+      expect(outline).toContain('request GET /forgotten')
+      expect(requestOf(spans).attributes['http.response.status_code']).not.toBe('paid')
+    },
+  )
 
   test.concurrent('a request that the app makes to itself is a part of the first one', async () => {
     const { body, outline } = await app.request('/twice')

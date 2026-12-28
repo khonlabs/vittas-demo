@@ -1,8 +1,10 @@
 package io.github.khonlabs.vittas.internal.send;
 
+import static java.util.stream.Collectors.joining;
 import static java.util.stream.Collectors.toUnmodifiableSet;
 
 import io.github.khonlabs.vittas.internal.clean.Address;
+import io.github.khonlabs.vittas.internal.clean.Message;
 import io.github.khonlabs.vittas.internal.clean.Sql;
 import io.github.khonlabs.vittas.internal.core.Names;
 import io.opentelemetry.api.common.AttributeKey;
@@ -10,7 +12,9 @@ import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
 import io.opentelemetry.api.trace.SpanKind;
 import io.opentelemetry.sdk.trace.data.DelegatingSpanData;
+import io.opentelemetry.sdk.trace.data.EventData;
 import io.opentelemetry.sdk.trace.data.SpanData;
+import io.opentelemetry.sdk.trace.data.StatusData;
 import java.net.URI;
 import java.util.Collection;
 import java.util.List;
@@ -50,11 +54,17 @@ final class CleanedSpan extends DelegatingSpanData {
 
   private final String name;
   private final Attributes attributes;
+  private final List<EventData> events;
+  private final StatusData status;
 
   private CleanedSpan(SpanData span, String name, Attributes attributes) {
     super(span);
     this.name = name;
     this.attributes = attributes;
+    this.events = span.getEvents().stream().map(CleanedSpan::clean).toList();
+    this.status =
+        StatusData.create(
+            span.getStatus().getStatusCode(), Message.clean(span.getStatus().getDescription()));
   }
 
   static List<SpanData> cleanAll(Collection<SpanData> spans) {
@@ -90,6 +100,10 @@ final class CleanedSpan extends DelegatingSpanData {
         return null;
       }
     }
+    String path = given.get(Names.PATH);
+    if (path != null) {
+      kept.put(Names.PATH, Address.shapeOf(path));
+    }
     String query = given.get(Names.QUERY);
     if (query != null) {
       String system = Objects.requireNonNullElse(given.get(Names.DATABASE_SYSTEM), "");
@@ -100,6 +114,28 @@ final class CleanedSpan extends DelegatingSpanData {
     return new CleanedSpan(span, name, kept.build());
   }
 
+  /** What Java prints for an exception repeats the messages of all its causes. */
+  private static EventData clean(EventData event) {
+    if (!event.getName().equals("exception")) {
+      return event;
+    }
+    Attributes given = event.getAttributes();
+    String type = Objects.requireNonNullElse(given.get(Names.EXCEPTION_TYPE), "");
+    String message =
+        Message.clean(Objects.requireNonNullElse(given.get(Names.EXCEPTION_MESSAGE), ""));
+    String frames =
+        Objects.requireNonNullElse(given.get(Names.EXCEPTION_STACK), "")
+            .lines()
+            .filter(line -> line.startsWith("\tat "))
+            .collect(joining("\n"));
+    Attributes cleaned =
+        Attributes.of(
+            Names.EXCEPTION_TYPE, type,
+            Names.EXCEPTION_MESSAGE, message,
+            Names.EXCEPTION_STACK, type + ": " + message + "\n" + frames);
+    return EventData.create(event.getEpochNanos(), event.getName(), cleaned);
+  }
+
   @Override
   public String getName() {
     return name;
@@ -108,5 +144,15 @@ final class CleanedSpan extends DelegatingSpanData {
   @Override
   public Attributes getAttributes() {
     return attributes;
+  }
+
+  @Override
+  public List<EventData> getEvents() {
+    return events;
+  }
+
+  @Override
+  public StatusData getStatus() {
+    return status;
   }
 }

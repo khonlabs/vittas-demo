@@ -6,7 +6,7 @@ from pathlib import PurePath
 
 from opentelemetry.util.types import AttributeValue
 
-from .clean import clean_sql, summarize_sql
+from .clean import MAX_SQL, clean_sql, summarize_sql
 from .step import StepOptions
 
 # What OpenTelemetry calls them, where libraries for Python have another name
@@ -43,7 +43,7 @@ class Database:
 
     def query(self, sql: str) -> StepOptions:
         """A query, without the values in it."""
-        return _describe(self, sql)
+        return _describe(self, sql[:MAX_SQL])
 
 
 @functools.lru_cache(maxsize=256)
@@ -54,6 +54,7 @@ def database_of(native: str, system: str, name: str, host: str = "", port: int |
     return Database(native, _SYSTEMS.get(system, system), PurePath(name).name if is_file else name, host, port)
 
 
+# An app sends the same few queries again and again, because their values are apart from the text
 @functools.lru_cache(maxsize=512)
 def _describe(database: Database, sql: str) -> StepOptions:
     text = clean_sql(sql, database.system)

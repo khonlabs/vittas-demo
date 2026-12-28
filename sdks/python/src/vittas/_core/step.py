@@ -3,8 +3,6 @@
 Most steps are too short to be worth sending. A lazy one is only sent when it took a millisecond, failed, or something
 ran inside it, so its span is not made before one of these is known."""
 
-import os
-import threading
 import time
 from collections.abc import Mapping
 from dataclasses import dataclass, field, replace
@@ -19,6 +17,7 @@ from opentelemetry.util.types import AttributeValue
 from .entry import Entry, Outcome
 from .failure import Failure
 from .layer import Layer
+from .locks import make_lock
 from .runtime import Runtime, running
 from .safely import report_mistake, safely
 
@@ -62,21 +61,11 @@ class StepOptions:
         return replace(self, name=name)
 
 
-STEP = create_key("vittas-step")
+_STEP = create_key("vittas-step")
 # Where OpenTelemetry looks for the span that work belongs to
 (_SPAN,) = trace.set_span_in_context(trace.INVALID_SPAN, Context())
 # Protects what threads change together, for much shorter than a lock of its own would take to make for each step
-_lock = threading.Lock()
-
-
-def _renew_lock() -> None:
-    """A copy of the process has no threads, so nobody would open a lock that one of them held."""
-    global _lock
-    _lock = threading.Lock()
-
-
-if hasattr(os, "register_at_fork"):
-    os.register_at_fork(after_in_child=_renew_lock)
+_lock = make_lock()
 
 
 class Step:
@@ -164,7 +153,7 @@ class Step:
 
     def context(self, within: Context) -> Context:
         """The context of work inside this step."""
-        return Context({**within, _SPAN: StepSpan(self), STEP: self})
+        return StepSpan(self).context(within)
 
     def keep(self) -> None:
         """Makes sure that the step is sent, however short it was, because something ran inside it.
@@ -201,12 +190,8 @@ class Step:
             self.fail(failure)
 
     def failure_of(self, error: BaseException, *, is_answer: bool = False) -> Failure:
-        return Failure(error, self.options.server, is_answer=is_answer)
-
-    def end_with_entry(self) -> None:
-        """Ends the step together with its request or job, if nothing has ended it before."""
-        if self.entry is not None:
-            self.entry.when_decided(lambda _: self.end())
+        event = None if self.entry is None else self.entry.event_of(error)
+        return Failure(error, self.options.server, event=event, is_answer=is_answer)
 
     @safely
     def end_quietly(self) -> None:
@@ -225,6 +210,8 @@ class Step:
                 return False
             self._has_ended, self._is_undecided, self._ended_at = True, is_undecided, ended_at
             is_kept = self._is_kept
+        if self.entry is not None:
+            self.entry.leave(self)
         if is_undecided:
             return True
         if is_kept:
@@ -239,7 +226,7 @@ class Step:
 
         def record(outcome: Outcome) -> None:
             try:
-                failure.record(self.span, self.options.layer, outcome, self.entry)
+                failure.record(self.span, self.options.layer, outcome)
             finally:
                 # Also when describing the exception goes wrong
                 self._decide()
@@ -258,41 +245,60 @@ class Step:
 
 
 class StepSpan(Span):
-    """Stands for the span of a step until someone needs it. The step itself decides when it ends."""
+    """What a context knows about its step. Stands for the span of it until someone needs that one.
+    The step itself decides when it ends."""
 
-    __slots__ = ("step",)
+    __slots__ = ("_step",)
 
-    def __init__(self, step: Step) -> None:
-        self.step = step
+    # Whether it will stand for another step later
+    is_changing = False
+
+    def __init__(self, step: Step | None) -> None:
+        self._step = step
+
+    @property
+    def step(self) -> Step | None:
+        return self._step
+
+    def context(self, within: Context) -> Context:
+        return Context({**within, _SPAN: self, _STEP: self})
+
+    @property
+    def _span(self) -> Span:
+        step = self.step
+        return trace.INVALID_SPAN if step is None else step.span
 
     def get_span_context(self) -> SpanContext:
+        step = self.step
+        if step is None:
+            return trace.INVALID_SPAN_CONTEXT
         # Whoever asks for the ID can send it elsewhere, and then the span has to exist
-        self.step.keep()
-        return self.step.span.get_span_context()
+        step.keep()
+        return step.span.get_span_context()
 
     def is_recording(self) -> bool:
-        return True
+        return self.step is not None
 
     def end(self, end_time: int | None = None) -> None:
         pass
 
     def set_attributes(self, attributes: Mapping[str, AttributeValue]) -> None:
-        self.step.span.set_attributes(attributes)
+        self._span.set_attributes(attributes)
 
     def set_attribute(self, key: str, value: AttributeValue) -> None:
-        self.step.span.set_attribute(key, value)
+        self._span.set_attribute(key, value)
 
     def add_event(self, name: str, attributes: Mapping[str, Any] | None = None, timestamp: int | None = None) -> None:
-        self.step.span.add_event(name, attributes, timestamp)
+        self._span.add_event(name, attributes, timestamp)
 
     def add_link(self, context: SpanContext, attributes: Mapping[str, Any] | None = None) -> None:
-        self.step.span.add_link(context, attributes)
+        self._span.add_link(context, attributes)
 
     def update_name(self, name: str) -> None:
-        self.step.span.update_name(name)
+        self._span.update_name(name)
 
     def set_status(self, status: Status | StatusCode, description: str | None = None) -> None:
-        self.step.span.set_status(status, description)
+        self._span.set_status(status, description)
 
     def record_exception(
         self,
@@ -301,12 +307,17 @@ class StepSpan(Span):
         timestamp: int | None = None,
         escaped: bool = False,
     ) -> None:
-        self.step.span.record_exception(exception, attributes, timestamp, escaped)
+        self._span.record_exception(exception, attributes, timestamp, escaped)
+
+
+def _place_in(context: Context) -> StepSpan | None:
+    return context.get(_STEP)  # type: ignore[return-value]
 
 
 def current_step(context: Context | None = None) -> Step | None:
     """The step that work in this context belongs to."""
-    return (get_current() if context is None else context).get(STEP)  # type: ignore[return-value]
+    place = _place_in(get_current() if context is None else context)
+    return None if place is None else place.step
 
 
 def _is_part_of(options: StepOptions, around: Step) -> bool:
@@ -320,12 +331,16 @@ def start_step(options: StepOptions, context: Context, started_at: int | None = 
     runtime = running()
     if runtime is None:
         return None
-    around = current_step(context)
+    place = _place_in(context)
+    around = None if place is None else place.step
     # The trace of another service is not a request of this one
     if around is None and not trace.get_current_span(context).is_recording():
         return None
     if around is not None and (around._depth >= _MAX_DEPTH or (_is_part_of(options, around) and not around.has_ended)):
         return None
+    if around is not None and place is not None and place.is_changing and context.get(_SPAN) is place:
+        # The span of the new step is made later, and still belongs to this one
+        context = around.context(context)
     step = Step(
         runtime,
         options,
@@ -394,8 +409,8 @@ class measure_turns:  # noqa: N801
                 self._has_started = True
                 if self._options is not None:
                     self.step = start_step(self._options, self._outer)
-                if self.step is not None and not self._is_always_ended:
-                    self.step.end_with_entry()
+                if self.step is not None and self.step.entry is not None and not self._is_always_ended:
+                    self.step.entry.end_at_the_latest(self.step)
             if self.step is not None:
                 attach(self.step.context(self._outer))
         except Exception:

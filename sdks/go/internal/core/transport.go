@@ -31,12 +31,23 @@ func traceDefaultClient() {
 	}
 }
 
-func (t *transport) RoundTrip(request *http.Request) (*http.Response, error) {
-	next := t.next
-	if next == nil {
+func (t *transport) sender() http.RoundTripper {
+	if t.next == nil {
 		// Read each time, because an app can replace it at any moment
-		next = http.DefaultTransport
+		return http.DefaultTransport
 	}
+	return t.next
+}
+
+// CloseIdleConnections is what `http.Client` looks for when the app calls its method with this name.
+func (t *transport) CloseIdleConnections() {
+	if next, keepsConnections := t.sender().(interface{ CloseIdleConnections() }); keepsConnections {
+		next.CloseIdleConnections()
+	}
+}
+
+func (t *transport) RoundTrip(request *http.Request) (*http.Response, error) {
+	next := t.sender()
 	ctx, step := StartStep(request.Context(), describeOutgoing(request.Method, request.URL, "net/http client"))
 	if step == nil {
 		return next.RoundTrip(request)

@@ -66,7 +66,7 @@ describe.each(['bun', 'node'] as const)('Elysia app on %s', (runtime) => {
       'http.request.method': 'GET',
       'http.route': '/orders/:id',
       'http.response.status_code': '200',
-      'url.path': '/orders/7',
+      'url.path': '/orders/:id',
     })
     expect(JSON.stringify(request.attributes)).not.toContain('secret')
   })

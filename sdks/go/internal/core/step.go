@@ -198,9 +198,7 @@ func (s *Step) End(err error) {
 
 func (s *Step) end(problem *failure) {
 	if problem == nil {
-		s.mutex.Lock()
-		problem = s.reported
-		s.mutex.Unlock()
+		problem = s.reportedFailure()
 	}
 	if problem == nil {
 		s.finish(false)
@@ -209,10 +207,17 @@ func (s *Step) end(problem *failure) {
 	}
 }
 
+// Another goroutine may report an error at any moment
+func (s *Step) reportedFailure() *failure {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	return s.reported
+}
+
 // EndWithEntry ends the step together with its request or job, if nothing has ended it before.
 func (s *Step) EndWithEntry() {
 	if s != nil {
-		s.entry.wait(func(outcome) { s.End(nil) })
+		s.entry.watch(s)
 	}
 }
 
@@ -222,8 +227,9 @@ func (s *Step) Discard() {
 		return
 	}
 	s.mutex.Lock()
-	defer s.mutex.Unlock()
 	s.ended = true
+	s.mutex.Unlock()
+	s.entry.forget(s)
 }
 
 // The clock of the machine can jump, and a step that ends before it started is not accepted
@@ -239,6 +245,7 @@ func (s *Step) finish(undecided bool) bool {
 	s.ended, s.undecided, s.endedAt = true, undecided, s.now()
 	isKept := s.kept
 	s.mutex.Unlock()
+	s.entry.forget(s)
 	switch {
 	case undecided:
 	case isKept:
@@ -250,21 +257,19 @@ func (s *Step) finish(undecided bool) bool {
 }
 
 func (s *Step) fail(failure *failure) {
-	if !s.finish(true) {
-		return
-	}
-	record := func(outcome outcome) {
-		defer safely()
-		// Also when describing the error goes wrong
-		defer s.decide()
-		failure.record(s, outcome)
-	}
-	if !s.entry.wait(record) {
-		record(unknown)
+	if s.finish(true) {
+		s.entry.decideLater(failedStep{s, failure})
 	}
 }
 
-func (s *Step) decide() {
+func (s *Step) decide(failure *failure, outcome outcome) {
+	defer safely()
+	// Also when describing the error goes wrong
+	defer s.sendDecided()
+	failure.record(s, outcome)
+}
+
+func (s *Step) sendDecided() {
 	s.mutex.Lock()
 	s.undecided = false
 	isKept := s.kept

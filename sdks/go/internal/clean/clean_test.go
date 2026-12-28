@@ -1,28 +1,61 @@
 package clean
 
 import (
+	"encoding/json"
+	"fmt"
 	"net/url"
+	"os"
 	"strings"
 	"testing"
 	"time"
+	"unicode/utf8"
 )
 
-func TestSecretsInTextAreHidden(t *testing.T) {
-	for text, hidden := range map[string]string{
-		"login with password=hunter2 failed":               "login with password=[Redacted] failed",
-		`{"apiKey":"sk_live_1","plan":"pro"}`:              `{"apiKey":[Redacted],"plan":"pro"}`,
-		"{ dbPassword: 'a b c', port: 5432 }":              "{ dbPassword: [Redacted], port: 5432 }",
-		"Authorization: Bearer eyJhbGciOi.x.y sent":        "Authorization: [Redacted] sent",
-		"GET /cb?token=abc&state=1":                        "GET /cb?token=[Redacted]&state=1",
-		"connecting to postgres://app:s3cret@db:5432/shop": "connecting to postgres://app:[Redacted]@db:5432/shop",
-		"order 42 was paid":                                "order 42 was paid",
-		"the token has expired":                            "the token has expired",
-		"used 512 tokens, tokens: 512":                     "used 512 tokens, tokens: 512",
-		"listening on http://localhost:3000/orders":        "listening on http://localhost:3000/orders",
+// The texts that the SDK of every language cleans in the same way
+func TestEverySDKHidesTheSame(t *testing.T) {
+	text, err := os.ReadFile("../../../cleaning.json")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var cases struct{ Text, DatabaseErrors, Paths [][2]string }
+	if err := json.Unmarshal(text, &cases); err != nil {
+		t.Fatal(err)
+	}
+	for _, each := range []struct {
+		name  string
+		pairs [][2]string
+		clean func(string) string
+	}{
+		{"Secrets", cases.Text, func(text string) string { return Secrets(text, MaxMessage) }},
+		{"Message", cases.DatabaseErrors, Message},
+		{"Path", cases.Paths, Path},
 	} {
-		if got := Secrets(text); got != hidden {
-			t.Errorf("Secrets(%q) = %q, want %q", text, got, hidden)
+		if len(each.pairs) == 0 {
+			t.Errorf("there are no cases for %s", each.name)
 		}
+		for _, pair := range each.pairs {
+			if got := each.clean(pair[0]); got != pair[1] {
+				t.Errorf("%s(%q) = %q, want %q", each.name, pair[0], got, pair[1])
+			}
+		}
+	}
+}
+
+func TestAValueThatWasCutIsHiddenToTheEnd(t *testing.T) {
+	long := strings.Repeat("Ada Lovelace, ", 2_000)
+	for _, start := range []string{
+		`password="`, `tokens: ['a', "`, "Cookie: theme=", `invalid input syntax for type integer: "`, "Duplicate entry '",
+	} {
+		if got := Message(start + long + `"]' for key`); strings.Contains(got, "Ada") {
+			t.Errorf("Message(%q...) = %.80q", start, got)
+		}
+	}
+}
+
+func TestAPartOfALongTextKeepsWholeLetters(t *testing.T) {
+	got := Secrets(strings.Repeat("ก", MaxMessage), MaxMessage)
+	if len(got) < MaxMessage-3 || len(got) > MaxMessage || !utf8.ValidString(got) {
+		t.Errorf("%d bytes are left, and they are text: %v", len(got), utf8.ValidString(got))
 	}
 }
 
@@ -58,21 +91,46 @@ func TestQueriesKeepOnlyTheirShape(t *testing.T) {
 			"SELECT 1 /* user=somchai */ -- secret\n FROM t WHERE a = 'secret",
 			"SELECT ? FROM t WHERE a = ?",
 		},
+		{
+			"backslashes in ClickHouse, where double quotes are for names", "clickhouse",
+			`SELECT "id" FROM t WHERE a = 'it\'s secret' AND b = 'secret'`,
+			`SELECT "id" FROM t WHERE a = ? AND b = ?`,
+		},
 		{"comments of MySQL", "mysql", "SELECT 1 # user=somchai\n FROM t", "SELECT ? FROM t"},
 		{"JSON operators", "postgresql", "SELECT data #> $1 FROM t", "SELECT data #> $1 FROM t"},
 		{"names that are not in English", "postgresql", "SELECT ชื่อ1 FROM t", "SELECT ชื่อ1 FROM t"},
 	} {
-		if got := SQL(test.sql, test.system); got != test.want {
+		if got := SQL(test.sql, test.system).Text; got != test.want {
 			t.Errorf("%s: SQL(%q) = %q, want %q", test.name, test.sql, got, test.want)
 		}
 	}
 }
 
-func TestAVeryLongQueryDoesNotHoldUpTheApp(t *testing.T) {
-	startedAt := time.Now()
-	SQL("INSERT INTO t VALUES "+strings.Repeat("('x''y', 1), ", 50_000), "postgresql")
-	if took := time.Since(startedAt); took > time.Second {
-		t.Errorf("took %s", took)
+func TestVeryLongTextsDoNotHoldUpTheApp(t *testing.T) {
+	isFast := func(part string, clean func(string)) {
+		text := strings.Repeat(part, 1_000_000)
+		startedAt := time.Now()
+		clean(text)
+		if took := time.Since(startedAt); took > time.Second {
+			t.Errorf("%q took %s", part, took)
+		}
+	}
+	isFast("('x''y', 1), ", func(text string) { SQL("INSERT INTO t VALUES "+text, "postgresql") })
+	for _, part := range []string{
+		"password=x ", "token: [", `token=\"`, `token=[\`, "a-", "://a:", "\n", `value "`, "Value ", `for column "`, "Duplicate entry '",
+	} {
+		isFast(part, func(text string) { Message(text) })
+	}
+}
+
+func TestAnAppThatWritesValuesIntoItsQueriesDoesNotFillTheMemory(t *testing.T) {
+	for id := range 10 * maxQueries {
+		if got := SQL(fmt.Sprintf("SELECT %d", id), "postgresql").Text; got != "SELECT ?" {
+			t.Fatal(got)
+		}
+	}
+	if count := len(known.queries); count > maxQueries {
+		t.Errorf("%d queries are kept", count)
 	}
 }
 
@@ -86,8 +144,8 @@ func TestQueriesHaveAShortName(t *testing.T) {
 		"BEGIN": "BEGIN",
 		"":      "",
 	} {
-		if got := SQLSummary(sql); got != summary {
-			t.Errorf("SQLSummary(%q) = %q, want %q", sql, got, summary)
+		if got := SQL(sql, "postgresql").Summary; got != summary {
+			t.Errorf("the summary of %q is %q, want %q", sql, got, summary)
 		}
 	}
 }

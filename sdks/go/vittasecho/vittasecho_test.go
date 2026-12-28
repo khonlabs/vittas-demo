@@ -13,6 +13,7 @@ import (
 	"os"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 
@@ -178,7 +179,7 @@ request GET /orders/:id
   middleware vittasecho_test.Tenant after next()`))
 	request := answer.Trace.Entry()
 	for name, value := range map[string]string{
-		"http.request.method": "GET", "http.route": "/orders/:id", "http.response.status_code": "200", "url.path": "/orders/7",
+		"http.request.method": "GET", "http.route": "/orders/:id", "http.response.status_code": "200", "url.path": "/orders/:id",
 		"http.response.body.size": "39", "fw.name": "echo",
 	} {
 		testkit.Equal(t, request.Attributes[name], value)
@@ -271,6 +272,19 @@ func TestAWebSocketIsMeasuredUntilItIsOpen(t *testing.T) {
 	testkit.Equal(t, request.End.Sub(request.Start) < 50*time.Millisecond, true)
 }
 
+func TestACallerWhoWaitedTooLongGot503(t *testing.T) {
+	e := vittasecho.New()
+	e.GET("/slow", func(c *echo.Context) error {
+		<-c.Request().Context().Done()
+		return c.String(http.StatusOK, "done")
+	})
+	server := httptest.NewServer(http.TimeoutHandler(e, 10*time.Millisecond, "too slow"))
+	defer server.Close()
+	answer := collector.Send(t, http.MethodGet, server.URL+"/slow", "")
+	testkit.Equal(t, answer.Status, http.StatusServiceUnavailable)
+	testkit.Equal(t, answer.Trace.Entry().Attributes["http.response.status_code"], "503")
+}
+
 func TestTheAnswerIsAStepWhenItIsLarge(t *testing.T) {
 	testkit.Equal(t, get(t, "/large").Trace.Find(t, "write response").Attributes["fw.native"], "c.JSON")
 	testkit.Equal(t, get(t, "/page").Trace.Find(t, "render page").Attributes["fw.native"], "c.Render")
@@ -293,4 +307,22 @@ func TestWhatEchoWritesWhileItStartsIsSent(t *testing.T) {
 	e := vittasecho.NewWithConfig(echo.Config{Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))})
 	e.Logger.Error("the port is taken")
 	collector.Logs(t, func(line testkit.Log) bool { return line.Message == "the port is taken" })
+}
+
+func TestTheFirstRequestsMayComeAtOnce(t *testing.T) {
+	e := vittasecho.New()
+	e.GET("/orders", func(c *echo.Context) error {
+		c.Logger().Info("first orders")
+		return c.JSON(http.StatusOK, "none")
+	})
+	e.Logger = slog.New(slog.NewJSONHandler(io.Discard, nil))
+	const callers = 100
+	var all sync.WaitGroup
+	for range callers {
+		all.Go(func() { e.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/orders", nil)) })
+	}
+	all.Wait()
+	vittas.Flush()
+	lines := collector.Logs(t, func(line testkit.Log) bool { return line.Message == "first orders" })
+	testkit.Equal(t, len(lines), callers)
 }

@@ -7,10 +7,12 @@ import socket
 import subprocess
 import sys
 import time
+from collections.abc import Callable
 from pathlib import Path
 
 import pytest
 from collector import Collector
+from websockets.sync.client import connect
 
 TOOLS = Path(sys.executable).parent
 FASTAPI = "apps.fastapi_live:app"
@@ -60,8 +62,8 @@ def _wait_until_ready(port: int) -> None:
             time.sleep(0.05)
 
 
-@pytest.mark.parametrize("server", SERVERS)
-def test_every_request_arrives_when_the_server_stops_right_after_it(server: str, collector: Collector) -> None:
+def _run(server: str, collector: Collector, ask: Callable[[int], None]) -> str:
+    """Starts a server, asks it for something, stops it, and gives what it said."""
     collector.clear()
     port = _free_port()
     tool, *options = SERVERS[server]
@@ -79,10 +81,31 @@ def test_every_request_arrives_when_the_server_stops_right_after_it(server: str,
     )
     try:
         _wait_until_ready(port)
-        path = "/" if "django_live" in options[0] else "/orders/1"
-        assert [_status(port, path) for _ in range(3)] == [200, 200, 200]
+        ask(port)
     finally:
         process.send_signal(signal.SIGTERM)
         said, _ = process.communicate(timeout=15)
-    assert len(collector.traces()) == 3, said
     assert "[vittas]" not in said
+    return said
+
+
+@pytest.mark.parametrize("server", SERVERS)
+def test_every_request_arrives_when_the_server_stops_right_after_it(server: str, collector: Collector) -> None:
+    path = "/" if "django_live" in SERVERS[server][1] else "/orders/1"
+
+    def ask(port: int) -> None:
+        assert [_status(port, path) for _ in range(3)] == [200, 200, 200]
+
+    said = _run(server, collector, ask)
+    assert len(collector.traces()) == 3, said
+
+
+def test_the_address_of_a_websocket_stays_in_the_app(collector: Collector) -> None:
+    def ask(port: int) -> None:
+        with connect(f"ws://127.0.0.1:{port}/chat/tea?ticket=oolong", proxy=None) as socket:
+            assert socket.recv() == "welcome to tea"
+
+    said = _run("uvicorn", collector, ask)
+    assert "ticket=oolong" in said
+    assert collector.lines
+    assert "oolong" not in str(collector.lines + collector.spans)

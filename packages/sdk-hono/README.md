@@ -34,10 +34,13 @@ export const orders = traceService({ find, create }, 'orders') // object
 traceService(OrderService) // classes, including static methods
 ```
 
-## Background jobs and WebSocket messages
+## Background jobs, queues and WebSocket messages
 
 ```ts
-import { traceJob } from '@vittas/hono'
+import { traceJob, traceQueue } from '@vittas/hono'
+
+// Jobs of BullMQ continue the trace of the request that added them
+export const receipts = traceQueue(new Queue('receipts'))
 
 new Worker('receipts', traceJob('receipts', async (job) => { /* ... */ }))
 
@@ -47,6 +50,16 @@ app.get('/chat', upgradeWebSocket(() => ({
 ```
 
 A process without a web server calls `startVittas()` once first.
+
+## GraphQL
+
+```ts
+import { traceGraphQL } from '@vittas/hono'
+
+const schema = traceGraphQL(makeExecutableSchema({ typeDefs, resolvers }))
+```
+
+Every operation becomes its own route, such as `query Feed`, with a step for each resolver that takes time. An error of a resolver counts as a failure, although the answer has status 200. Works with every server that is built on `graphql`, such as Apollo Server and GraphQL Yoga.
 
 ## Databases it sees by itself
 

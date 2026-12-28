@@ -18,6 +18,7 @@ use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
+use Vittas\Laravel\Internal\Clean\Address;
 use Vittas\Laravel\Internal\Core\Clock;
 use Vittas\Laravel\Internal\Core\Entry;
 use Vittas\Laravel\Internal\Core\Kind;
@@ -115,7 +116,7 @@ final class RequestSteps
     {
         $length = $request->headers->get('Content-Length');
         $isWithoutBody = in_array($request->getRealMethod(), ['GET', 'HEAD'], true);
-        $attributes = [Names::METHOD => $request->getRealMethod(), Names::PATH => $request->getPathInfo()];
+        $attributes = [Names::METHOD => $request->getRealMethod(), Names::PATH => Address::shapeOf($request->getPathInfo())];
         if (is_numeric($length) || $isWithoutBody) {
             $attributes[Names::REQUEST_SIZE] = (int) $length;
         }
@@ -125,7 +126,7 @@ final class RequestSteps
             'HTTP request',
             $attributes,
             Kind::Server,
-            $sdk->outbox,
+            $sdk->outbox(),
             Parentage::from($request->headers->get('traceparent')),
             $startedAt,
         );

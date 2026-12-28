@@ -88,6 +88,9 @@ def test_a_task_continues_the_trace_of_whoever_asked_for_it(
 
     line = collector.wait_for(lambda: [line for line in collector.lines if line.message == "Brewing"])[0]
     assert (line.trace, line.span) == (trace.trace, brew.id)
+    # Celery writes that a task failed, and puts the arguments of the task next to the line, where nobody sees them
+    of_celery = collector.wait_for(lambda: [line for line in collector.lines if line.logger == "celery.app.trace"])
+    assert not any("data" in line.attributes for line in of_celery)
 
     runs = sorted(_tasks(collector, "apps.celery_shop.order")(), key=lambda run: run["celery.task.attempt"])
     assert [run["celery.task.attempt"] for run in runs] == [1, 2]

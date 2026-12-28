@@ -50,7 +50,7 @@ final class VittasServiceProvider extends ServiceProvider
     private function watch(Sdk $sdk): void
     {
         $jobs = new Jobs($sdk);
-        Reports::watch($this->app, $sdk->outbox);
+        Reports::watch($this->app, $sdk);
         QuerySteps::watch($this->app);
         RedisSteps::watch($this->app);
         HttpSteps::watch($this->app);
@@ -59,7 +59,7 @@ final class VittasServiceProvider extends ServiceProvider
         QueueJobs::watch($this->app, $sdk, $jobs);
         ServiceSteps::watch($this->app);
         if ($sdk->settings->sends(Signal::Logs)) {
-            LogLines::watch($this->app, $sdk->outbox);
+            LogLines::watch($this->app, $sdk);
         }
         RequestSteps::watch($this->app, $sdk);
         LivewireSteps::watch($this->app);

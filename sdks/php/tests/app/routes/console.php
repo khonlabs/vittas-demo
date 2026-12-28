@@ -2,6 +2,8 @@
 
 use App\Models\Order;
 use Illuminate\Support\Facades\Artisan;
+use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schedule;
 use Vittas\Laravel\Vittas;
 
@@ -17,6 +19,30 @@ Artisan::command('receipts:work', fn () => $this->call('queue:work', ['--stop-wh
 Artisan::command('sync:many {amount}', function (int $amount): void {
     foreach (range(1, $amount) as $row) {
         Order::whereKey($row)->exists();
+    }
+});
+// Goes on when the other service does not answer, and says how much memory it holds at half time and at the end
+Artisan::command('sync:failing {amount}', function (int $amount): void {
+    foreach (range(1, $amount) as $row) {
+        rescue(fn () => Http::get('http://127.0.0.1:9/rates'), report: false);
+        if ($row % intdiv($amount, 2) === 0) {
+            gc_collect_cycles();
+            $this->line('Holds '.memory_get_usage());
+        }
+    }
+});
+// Does its work in copies of the process
+Artisan::command('sync:forks', function (): void {
+    Order::count();
+    Vittas::counter('forks.started')->add(1);
+    foreach (['one', 'two'] as $part) {
+        $child = pcntl_fork();
+        if ($child === 0) {
+            Log::info("Part {$part}");
+            Vittas::job('part', fn () => Order::count());
+            exit(0);
+        }
+        pcntl_waitpid($child, $status);
     }
 });
 

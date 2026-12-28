@@ -22,6 +22,12 @@ import (
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/clean"
 )
 
+// PanicAgain lets a panic go on after it was recorded. Nothing may catch it, and then the process ends, so it is sent first.
+func PanicAgain(value any) {
+	Flush()
+	panic(value)
+}
+
 // Go has no hook for a panic that ends the process, but it can write its last words to a second place.
 // So every process keeps a file for them, and the next one that starts sends what it finds.
 func watchCrashes(app *resource.Resource, send sdktrace.SpanProcessor) {
@@ -101,6 +107,10 @@ func sendCrash(app []byte, words string, at time.Time, send sdktrace.SpanProcess
 	}
 	var stack string
 	if goroutine := firstGoroutine.FindStringSubmatch("\n" + words); goroutine != nil {
+		// The request or job that failed was sent before the process ended
+		if strings.Contains(goroutine[1], Scope+"/internal/core.PanicAgain(") {
+			return
+		}
 		stack = afterPanic(goroutine[1])
 	}
 	values := make([]attribute.KeyValue, 0, len(attributes))

@@ -1,13 +1,14 @@
 """How busy the pools of database connections are. A query that waits for a connection looks slow, although the
 database never saw it."""
 
-import threading
 import weakref
 from collections import defaultdict
 from collections.abc import Callable, Iterable
 from typing import NamedTuple, TypeVar
 
 from opentelemetry.metrics import CallbackOptions, Observation
+
+from vittas._core.locks import make_lock
 
 from . import process
 from .metrics import meter
@@ -28,7 +29,7 @@ class _Watched(NamedTuple):
     read: Callable[[], Use | None]
 
 
-_lock = threading.Lock()
+_lock = make_lock()
 _known: list[_Watched] = []
 _sums: dict[str, Use] = {}
 _looks = 0

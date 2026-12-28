@@ -10,7 +10,9 @@ import {
   start,
   startStep,
   traceCall,
+  traceGraphQL,
   traceJob,
+  traceQueue,
   traceService,
   type VittasOptions,
   wrapFunction,
@@ -18,7 +20,17 @@ import {
 import type { App, Router } from './hono'
 import { currentRequest, RequestTrace } from './request'
 
-export { counter, flush, gauge, histogram, traceJob, traceService, type VittasOptions }
+export {
+  counter,
+  flush,
+  gauge,
+  histogram,
+  traceGraphQL,
+  traceJob,
+  traceQueue,
+  traceService,
+  type VittasOptions,
+}
 
 /** Asks the router of the app, whichever one it is, and times what it finds */
 const traceRouter = <R extends Router>(router: R): R =>
@@ -34,9 +46,13 @@ const traceRouter = <R extends Router>(router: R): R =>
     },
   })
 
+/** A handler may forget to turn its data into an answer. `instanceof` does not know every answer on Node.js, where the server has a `Response` of its own. */
+const isResponse = (value: unknown): value is Response =>
+  Object.prototype.toString.call(value) === '[object Response]'
+
 const endWithAnswer = <T>(requestTrace: RequestTrace, answer: T) =>
-  endWhenSettled(requestTrace, answer, (error, response) =>
-    requestTrace.end(error, response as Response | undefined),
+  endWhenSettled(requestTrace, answer, (error, value) =>
+    requestTrace.end(error, isResponse(value) ? value : undefined),
   )
 
 const traceFetch =

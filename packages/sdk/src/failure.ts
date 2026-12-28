@@ -1,11 +1,10 @@
 import { type Span, type SpanContext, SpanStatusCode } from '@opentelemetry/api'
 import { FW } from '@vittas/semantics'
+import { cleanErrorMessage, framesIn } from './error-text'
 import { invalidFields } from './invalid'
 
 /** A `cause` that leads back to itself must not hang */
 const MAX_CAUSES = 5
-
-const FRAME = /^\s+at /
 
 /** Any field of an error can be a getter that throws, or hold something else than its name says */
 function readField(thrown: object, field: string): unknown {
@@ -84,17 +83,17 @@ const typeOf = (error: Error) => {
 
 const messageOf = (error: Error) => {
   const message = readField(error, 'message')
-  return typeof message === 'string' ? message : ''
+  return typeof message === 'string' ? cleanErrorMessage(message) : ''
 }
 
 /** `Error.prepareStackTrace` lets a library turn the stack into anything */
 function framesOf(error: Error) {
   const stack = readField(error, 'stack')
-  return typeof stack === 'string' ? stack.split('\n').filter((line) => FRAME.test(line)) : []
+  return typeof stack === 'string' ? framesIn(stack) : []
 }
 
 /**
- * Describes the root cause instead of the error wrapped around it. `fetch failed` says nothing, and some ORM wrappers print SQL values in the message.
+ * Describes the root cause instead of the error wrapped around it, such as `fetch failed`, which says nothing.
  * The stack continues to the app's code, because the root cause is often in a library without any app frames.
  */
 export function exceptionOf(error: Error) {

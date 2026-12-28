@@ -1,0 +1,75 @@
+import { cleanText, MAX_TEXT_LENGTH } from './secrets'
+
+/** Enough for the frames of an error and those of its causes */
+const MAX_STACK_LENGTH = 16_384
+
+const FRAME = /^\s+at /
+const FIRST_FRAME = /\n[ \t]+at /
+
+/** Where a database starts to repeat the row that it refused, or the statement with its values, or an ORM the values that it sent */
+const VALUES_AFTER = new RegExp(
+  [
+    String.raw`\n[ \t]*\[?(?:detail|where|params|parameters)[ \t]*:`,
+    // H2
+    String.raw`; SQL statement:\n`,
+    // ClickHouse
+    `[:.] In scope |: while executing '?function `,
+  ].join('|'),
+  'i',
+)
+
+/** What databases write around a value that they refuse. The value itself can have any text in it, also a quote. */
+const REFUSED_VALUES: [before: RegExp, after: string][] = [
+  // PostgreSQL
+  [/invalid input (?:syntax|value) for [^:"\n]{1,130}: "/, '"'],
+  [/malformed \w{1,30} literal: "/, '"'],
+  [/\bin tsquery: "/, '"'],
+  [/out of range: "/, '"'],
+  [/\bvalue "(?=[^"\n]{1,100}" is out of range)/, '" is out of range'],
+  // MySQL
+  [/Duplicate entry '/, "' for key"],
+  [/Incorrect \w{1,30} value: '/, "' for "],
+  [/Truncated incorrect \w{1,30} value: '/, "'"],
+  [/syntax to use near '/, "' at line "],
+  // SQL Server
+  [/duplicate key value is \(/, ')'],
+  [/converting the \w{1,30} value '/, "' to data type"],
+  // MongoDB
+  [/dup key: \{/, '}'],
+  // H2
+  [/(?:error converting|for column "[^\n]{1,200}?":|Cannot parse "[^"\n]{1,60}" constant) "/, '"'],
+  [/key violation: "[^\n]{1,500}?\( \/\* /, ')"'],
+  // ClickHouse
+  [/(?:Cannot (?:parse|convert) string|Unknown element) '/, "' "],
+  [/\(parsed just '/, "')"],
+  [/\bValue (?=[^\n]{1,1000}? cannot be parsed as )/, ' cannot be parsed as '],
+  [/Cannot (?:parse uuid|parse date here:|read floating point value here:) /, ': Cannot parse '],
+]
+
+function hideRefusedValue(text: string, [before, after]: (typeof REFUSED_VALUES)[number]) {
+  const start = before.exec(text)
+  if (!start) return text
+  const from = start.index + start[0].length
+  const to = text.lastIndexOf(after)
+  // Without its end, the text was cut inside the value
+  return `${text.slice(0, from)}?${to < from ? after[0] : text.slice(to)}`
+}
+
+/** The message of an error, without the values that databases and ORMs write into theirs */
+export function cleanErrorMessage(message: string) {
+  const text = message.slice(0, MAX_TEXT_LENGTH * 2)
+  const values = text.search(VALUES_AFTER)
+  return cleanText(REFUSED_VALUES.reduce(hideRefusedValue, values === -1 ? text : text.slice(0, values)))
+}
+
+/** The lines of a stack that say where in the code it was */
+export const framesIn = (stack: string) => stack.split('\n').filter((line) => FRAME.test(line))
+
+/** A stack begins with the message of the error, and can have those of its causes further down */
+export function cleanStack(stack: string) {
+  const start = stack.search(FIRST_FRAME)
+  const message = start === -1 ? stack : stack.slice(0, start)
+  return [cleanErrorMessage(message), ...framesIn(stack.slice(message.length))]
+    .join('\n')
+    .slice(0, MAX_STACK_LENGTH)
+}

@@ -42,7 +42,7 @@ func serve(next http.Handler) http.Handler {
 		if status == 0 {
 			status = http.StatusOK
 		}
-		request.End(core.Answer{Route: route(), Status: status, Size: int64(writer.BytesWritten())})
+		request.End(core.Answer{Route: route(), Status: status, Size: int64(writer.BytesWritten()), Writer: w})
 	})
 }
 

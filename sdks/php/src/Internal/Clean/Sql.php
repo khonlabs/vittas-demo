@@ -19,16 +19,17 @@ final class Sql
     /** Read from left to right, so quotes inside of text are not misread. */
     private const PARTS = [
         'space' => '\s++',
-        'comment' => '--[^\n]*+|/\*(?s:.*?)(?:\*/|\z)',
+        // A comment can have others inside
+        'comment' => '--[^\n]*+|(?<block>/\*(?:[^*/]++|\*(?!/)|/(?!\*)|(?&block))*+(?:\*/|\z))',
         // A query that was cut has no quote at the end
         'value' => "'(?:[^']++|'')*+(?:'|\z)|[eE]'(?:[^'\\\\]++|\\\\.|'')*+(?:'|\z)|(?<tag>\\$\w*+\\$)(?s:.*?)(?:\k<tag>|\z)",
         // Names of columns and positions of parameters, such as `total2` and `$1`
         'name' => '"[^"]*+(?:"|\z)|`[^`]*+(?:`|\z)|[A-Za-z_\x80-\xff][\w\x80-\xff]*+|[$?:@]\w++',
-        'number' => '0[xX][\da-fA-F]++|\d++(?:\.\d++)?(?:[eE][+-]?\d++)?',
+        'number' => '0[xXoObB][\da-fA-F_]++|\d[\d_]*+(?:\.[\d_]++)?(?:[eE][+-]?\d++)?',
     ];
 
     private const PARTS_OF_MYSQL = [
-        'comment' => self::PARTS['comment'].'|\#[^\n]*+',
+        'comment' => '(?:--|\#)[^\n]*+|/\*(?s:.*?)(?:\*/|\z)',
         'value' => "'(?:[^'\\\\]++|\\\\.|'')*+(?:'|\z)|\"(?:[^\"\\\\]++|\\\\.|\"\")*+(?:\"|\z)",
         'name' => '`[^`]*+(?:`|\z)|[A-Za-z_\x80-\xff][\w\x80-\xff]*+|[$?:@]\w++',
     ];

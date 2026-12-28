@@ -52,6 +52,12 @@ describe('traceService', () => {
     expect(seen).toEqual(['Orders.open', 'Orders.price', 'Orders.load'])
   })
 
+  test('an object without a name of its own is called after its class', async () => {
+    const orders = new Untouched()
+    traceService(orders as unknown as typeof Untouched)
+    expect(await names(() => orders.load())).toEqual(['Untouched.load'])
+  })
+
   test('another class with the same parent is not measured', async () => {
     expect(await names(() => new Untouched().load())).toEqual([])
   })

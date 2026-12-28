@@ -36,7 +36,7 @@ final class RequestTest extends AppTestCase
 
         self::assertSame('GET /api/closure/{id}', $root->name);
         self::assertSame('/api/closure/{id}', $root->attribute('http.route'));
-        self::assertSame('/api/closure/12345', $root->attribute('url.path'));
+        self::assertSame('/api/closure/:id', $root->attribute('url.path'));
         self::assertSame('GET', $root->attribute('http.request.method'));
         self::assertSame(200, $root->attribute('http.response.status_code'));
         self::assertSame(0, $root->attribute('http.request.body.size'));

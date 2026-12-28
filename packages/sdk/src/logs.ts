@@ -1,15 +1,18 @@
 import { type Context, context, logs } from '@opentelemetry/api'
 import type { LogRecordProcessor, ReadableLogRecord, ReadWriteLogRecord } from '@opentelemetry/sdk-logs'
 import { LOG_LEVELS, type LogLevel } from '@vittas/semantics'
-import { now } from './clock'
+import type { Batches } from './batches'
+import { epochOf, now } from './clock'
+import { cleanErrorMessage, cleanStack } from './error-text'
 import { exceptionOf } from './failure'
+import { cleanLogged } from './logged-value'
 import { isQuiet, quietly } from './quiet'
 import { safely } from './safely'
-import { hideSecrets, withoutSecrets } from './secrets'
+import { cleanText } from './secrets'
 import { keepEnclosing } from './step'
 
-/** Longer than this is a payload that someone printed whole */
-const MAX_MESSAGE_LENGTH = 8_192
+/** For everything together that was logged next to one message */
+const MAX_VALUES_LENGTH = 16_384
 
 /** One line that the app wrote to its log */
 export type LogLine = {
@@ -30,7 +33,7 @@ function emit({ level, message, logger, attributes, error }: LogLine) {
   const body = message.trim()
   if (!body && !error) return
   logs.getLogger(logger).emit({
-    timestamp: now(),
+    timestamp: epochOf(now()),
     severityNumber: severityOf(level),
     severityText: level,
     body,
@@ -55,33 +58,39 @@ export function captureLine<T>(write: () => T, describe: () => LogLine): T {
   }
 }
 
+/** Takes secrets out of a line, wherever the logger put them. Returns about how long the line is. */
+function clean(record: ReadWriteLogRecord) {
+  const { body, attributes } = record
+  const { 'exception.message': message, 'exception.stacktrace': stack, ...values } = attributes
+  // The text of a line about an error has the message of the error in it
+  const cleanBody = message || stack ? cleanErrorMessage : cleanText
+  const text = typeof body === 'string' ? cleanBody(body) : ''
+  if (text) record.setBody(text)
+  const cleaned = cleanLogged(values, MAX_VALUES_LENGTH)
+  const error = {
+    ...(typeof message === 'string' && { 'exception.message': cleanErrorMessage(message) }),
+    ...(typeof stack === 'string' && { 'exception.stacktrace': cleanStack(stack) }),
+  }
+  for (const name of Object.keys(attributes)) delete attributes[name]
+  Object.assign(attributes, cleaned.value, error)
+  return [text, ...Object.values(error)].reduce((sum, { length }) => sum + length, cleaned.length)
+}
+
 /** Every line passes here, also those of loggers that send to OpenTelemetry themselves */
 export class CleaningLogProcessor implements LogRecordProcessor {
-  readonly #next: LogRecordProcessor
-  readonly #onReady: ((line: ReadableLogRecord) => void) | undefined
+  readonly #batches: Pick<Batches<ReadableLogRecord>, 'add'>
 
-  /** `onReady` gets every line that is about to be sent */
-  constructor(next: LogRecordProcessor, onReady?: (line: ReadableLogRecord) => void) {
-    this.#next = next
-    this.#onReady = onReady
+  constructor(batches: Pick<Batches<ReadableLogRecord>, 'add'>) {
+    this.#batches = batches
   }
 
   onEmit(record: ReadWriteLogRecord, parent: Context = context.active()) {
     // The step that wrote a line is worth showing, however short it was
     keepEnclosing(parent)
-    const { body, attributes } = record
-    if (typeof body === 'string') record.setBody(hideSecrets(body).slice(0, MAX_MESSAGE_LENGTH))
-    for (const [name, value] of Object.entries(attributes))
-      record.setAttribute(name, withoutSecrets(value, name))
-    this.#onReady?.(record)
-    this.#next.onEmit(record, parent)
+    this.#batches.add(record, clean(record))
   }
 
-  forceFlush() {
-    return this.#next.forceFlush()
-  }
+  async forceFlush() {}
 
-  shutdown() {
-    return this.#next.shutdown()
-  }
+  async shutdown() {}
 }

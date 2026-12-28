@@ -1,7 +1,10 @@
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
+import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 import desk.DeskApp;
+import io.github.khonlabs.vittas.Vittas;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -113,6 +116,34 @@ class DeskTest {
     assertThat(trace.find("night shift").layer()).isEqualTo("job");
     assertThat(trace.find("night shift").parentId())
         .isEqualTo(trace.find("TicketController.handOver").id());
+  }
+
+  /** Such as an import of a large file that skips what it cannot read. */
+  @Test
+  void tellsAboutTheLastFailuresOfAJobWithManyOfThem() {
+    assertThatIllegalStateException()
+        .isThrownBy(() ->
+            Vittas.job(
+                "import",
+                () -> {
+                  for (int number = 0; number < 2_000; number++) {
+                    skip(number);
+                  }
+                  throw new IllegalStateException("Half of the file is broken");
+                }));
+    assertThat(Collector.SHARED.traceOf("import").exceptions())
+        .hasSizeLessThanOrEqualTo(101)
+        .contains("read line: Line 1999 is broken", "import: Half of the file is broken");
+  }
+
+  private static void skip(int number) {
+    assertThatIllegalArgumentException()
+        .isThrownBy(() ->
+            Vittas.trace(
+                "read line",
+                () -> {
+                  throw new IllegalArgumentException("Line " + number + " is broken");
+                }));
   }
 
   @Test

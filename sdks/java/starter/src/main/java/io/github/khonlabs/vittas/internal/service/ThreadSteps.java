@@ -11,6 +11,9 @@ import java.util.Collection;
 import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
+import java.util.concurrent.PriorityBlockingQueue;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.function.BooleanSupplier;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
 import org.springframework.aop.Advisor;
@@ -37,9 +40,10 @@ record ThreadSteps(ConfigurableListableBeanFactory beans) implements BeanPostPro
   public Object postProcessBeforeInitialization(Object bean, String name) {
     Safely.run(() -> {
       if (bean instanceof ThreadPoolTaskExecutor executor) {
-        executor.setTaskDecorator(around(presentIn(bean)));
+        executor.setTaskDecorator(
+            around(presentIn(bean), () -> !comparesTasks(executor.getThreadPoolExecutor())));
       } else if (bean instanceof SimpleAsyncTaskExecutor executor) {
-        executor.setTaskDecorator(around(presentIn(bean)));
+        executor.setTaskDecorator(around(presentIn(bean), () -> true));
       }
     });
     return bean;
@@ -49,9 +53,16 @@ record ThreadSteps(ConfigurableListableBeanFactory beans) implements BeanPostPro
     return Fields.read(executor, "taskDecorator", TaskDecorator.class);
   }
 
-  private static TaskDecorator around(TaskDecorator present) {
+  /** A queue that takes the most important task first cannot compare what is around the tasks. */
+  private static boolean comparesTasks(ExecutorService executor) {
+    return executor instanceof ThreadPoolExecutor pool
+        && pool.getQueue() instanceof PriorityBlockingQueue;
+  }
+
+  private static TaskDecorator around(TaskDecorator present, BooleanSupplier mayWrap) {
     return task -> {
-      Runnable continuing = Step.isInside() ? Step.contextNow().wrap(task) : task;
+      Runnable continuing =
+          Step.isInside() && mayWrap.getAsBoolean() ? Step.contextNow().wrap(task) : task;
       return present == null ? continuing : present.decorate(continuing);
     };
   }
@@ -63,6 +74,7 @@ record ThreadSteps(ConfigurableListableBeanFactory beans) implements BeanPostPro
     }
     // Only one that the app knows by its interface can be replaced
     return bean instanceof ExecutorService executor
+            && !comparesTasks(executor)
             && Safely.get(() -> isKnownByInterface(name), false)
         ? trace(executor)
         : bean;

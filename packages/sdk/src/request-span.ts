@@ -11,8 +11,9 @@ import {
 import { deleteRPCMetadata, getRPCMetadata, type RPCMetadata } from '@opentelemetry/core'
 import { FW, SDK_VERSION } from '@vittas/semantics'
 import { answeredSize, receivedSize } from './body-size'
-import { now } from './clock'
+import { epochOf, now } from './clock'
 import { recordFailure } from './failure'
+import { shapeOf } from './path'
 import { getRuntime } from './runtime'
 import { keepEnclosing, SCOPE } from './step'
 
@@ -24,24 +25,24 @@ const fromHeaders: TextMapGetter<Headers> = {
 /** A load balancer may send no `Host`, and anyone can send one that is not an address. Frameworks only read the path, so the app answers these too. */
 function addressOf(url: string) {
   const address = URL.parse(url)
-  if (!address) return { 'url.path': /^(?:\w+:\/\/[^/]*)?([^?#]*)/.exec(url)?.[1] }
+  if (!address) return { 'url.path': shapeOf(/^(?:\w+:\/\/[^/]*)?([^?#]*)/.exec(url)![1]!) }
   const { protocol, hostname, port, pathname } = address
   return {
     'url.scheme': protocol.slice(0, -1),
-    'url.path': pathname,
+    'url.path': shapeOf(pathname),
     'server.address': hostname,
     'server.port': port ? Number(port) : undefined,
   }
 }
 
-function startSpan(request: Request, native: string, outer: Context) {
+function startSpan(request: Request, native: string, startTime: number, outer: Context) {
   // An app can call itself, such as with `app.handle()`, from a step that is too fast to be sent on its own
   keepEnclosing(outer)
   return trace.getTracer(SCOPE, SDK_VERSION).startSpan(
     request.method,
     {
       kind: SpanKind.SERVER,
-      startTime: now(),
+      startTime,
       attributes: {
         [FW.name]: getRuntime()?.framework,
         [FW.layer]: 'request',
@@ -73,12 +74,14 @@ export class RequestSpan {
   /** Missing when the app runs on `node:http`, where the standard instrumentation has opened the span and will end it */
   readonly #own: Span | undefined
   readonly #metadata: RPCMetadata | undefined
+  readonly #startedAt = now()
+  readonly #startTime = epochOf(this.#startedAt)
 
   constructor(request: Request, native: string) {
     const outer = context.active()
     this.#method = request.method
     this.#metadata = getRPCMetadata(outer)
-    this.#own = this.#metadata ? undefined : startSpan(request, native, outer)
+    this.#own = this.#metadata ? undefined : startSpan(request, native, this.#startTime, outer)
     // When the app calls itself, that request is another one than the one the instrumentation knows
     this.context = this.#own ? trace.setSpan(outer, this.#own) : deleteRPCMetadata(outer)
   }
@@ -92,6 +95,6 @@ export class RequestSpan {
     if (status) this.#own.setAttribute('http.response.status_code', status)
     if (response) this.#own.setAttributes(answeredSize(this.#method, response, isWhole))
     if ((status ?? 0) >= 500) this.#own.setStatus({ code: SpanStatusCode.ERROR })
-    this.#own.end(now())
+    this.#own.end(this.#startTime + now() - this.#startedAt)
   }
 }

@@ -6,7 +6,7 @@
 | --- | --- |
 | `__init__.py`, `fastapi.py`, `django` | All that an app may import |
 | `_start.py` | Puts the other parts together, once for each process |
-| `_core` | Creates steps, records errors, carries the trace on, removes personal data. Knows no framework and sends nothing |
+| `_core` | Creates steps, records errors, carries the trace on, removes personal data by [the list](../../sdks/cleaning.json) that the SDKs of all languages follow. Knows no framework and sends nothing |
 | `_send` | Sends OTLP, finds the version, reads loggers, measures the process, notices when it ends |
 | `_fastapi`, `_django` | One adapter each. Django REST Framework, Django Ninja and Channels are files in `_django` |
 | `_libraries` | One file for each library, for databases, queues, GraphQL and outgoing requests |
@@ -21,6 +21,7 @@ Python can replace any function while the app runs. So everything is measured fr
 - **Functions of the app are replaced by a `StandIn` when a framework looks at them.** It is equal to the function, has the same hash and everything else that the function has. FastAPI uses functions as keys, in `dependency_overrides` and to call each dependency once, and Django returns the receivers of a signal to whoever sent it
 - **The current step is in a `ContextVar`**, so it follows `await` and tasks by itself. A thread starts without any, so `_core/threads.py` hands over the trace and nothing else
 - **An exception is read where it was raised**, because frameworks clear its stack when they have made an answer. Its cause is what `raise ... from ...` names. Python also notes what else was going on, but `except KeyError: raise OrderMissing(...)` is about the order
+- **A job can go on for hours**, so a request or job only keeps what is still open. An exception holds all variables of the functions that it passed through, so its text is taken out at once and only the last 32 stay until the end, to notice when one passes another step. If they stayed longer, they and their request would hold on to each other, and Python would free neither before its next search for such circles. What a failed step means is only known at the end, but no more than 200 wait for it. The app went on after those before, so it has dealt with them
 
 ### FastAPI
 
@@ -33,6 +34,7 @@ Python can replace any function while the app runs. So everything is measured fr
 | Services | What a dependency gives, and the objects it uses itself, when their class belongs to the app and doesn't hold data |
 | Checking the input, making the answer | The functions of FastAPI that do it |
 | Waiting for a thread | Functions without `async` share 40 threads, and a slow one lets all others wait |
+| Messages of a WebSocket | A job from one message to the next. An app can receive in one task and work in another, which does not see what the first one puts into its context. So all of them have one object for the socket, which knows the message that is being handled. A task that was started for one message stays with it |
 
 ### Django
 
@@ -58,14 +60,15 @@ Python can replace any function while the app runs. So everything is measured fr
 | graphql-core, with Strawberry, Graphene or Ariadne | The resolvers of the app, from the first operation on, which every server begins by checking the schema |
 
 - When one library is built on another, such as SQLAlchemy on psycopg, only the outer one makes a step
-- `_core/clean.py` takes values out of SQL, addresses and messages
+- `_core/clean.py` takes values out of SQL, addresses and messages. Anyone can write a long text into a message, such as the path of a 404, so its patterns take linear time, and a text is cut to twice its limit first
 
 ## Sending
 
 The exporter of OpenTelemetry for spans took more time than measuring them, because it makes an object for every attribute. `_send/encode.py` writes the same protobuf and remembers the bytes of attributes that it wrote before. A test reads the result back with the classes of OpenTelemetry. Batches, logs and metrics are still the ones of OpenTelemetry.
 
 - **Each server ends in its own way.** Python runs `atexit` when it ends by itself, but not after a signal, not in a process that was copied, and not in uWSGI. `_send/stop.py` has one function for each, and `test_servers.py` proves that the last request arrives with uvicorn and gunicorn, with workers, threads and `preload_app`
-- **Servers copy a process that already runs.** Every copy gets an ID of its own, so its metrics are not mixed with those of others
+- **Servers copy a process that already runs.** Every copy gets an ID of its own, so its metrics are not mixed with those of others. A thread of the original can hold a lock at that moment, and no thread in the copy would ever open it, so `_core/locks.py` opens all of them there
+- **A line of the log is sent when a handler of the app has taken it**, because each handler has a level and filters of its own. Python tells nobody about that, so `_send/logs.py` stands in for the function that every handler goes through. What a library hands over next to a line without writing it, such as the arguments of a task of Celery, is left out
 
 ## Apps with their own OpenTelemetry
 

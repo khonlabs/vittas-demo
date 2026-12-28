@@ -9,7 +9,7 @@ import {
 } from '@opentelemetry/api'
 import { getRPCMetadata } from '@opentelemetry/core'
 import { FW, type Layer, SDK_VERSION } from '@vittas/semantics'
-import { now } from './clock'
+import { epochOf, now } from './clock'
 import { recordFailure } from './failure'
 import { getRuntime, type Runtime } from './runtime'
 import { safely } from './safely'
@@ -28,7 +28,7 @@ export type StepOptions = {
   kind?: SpanKind
   /** Ending faster than this, without failing and without other spans inside, is not interesting and is not sent */
   notableMs?: number
-  /** For work that is known only after it was done */
+  /** From `now()`, for work that is known only after it was done */
   startedAt?: number
 }
 
@@ -55,6 +55,8 @@ export class Step {
   readonly job: Step | undefined
   readonly context: Context
   readonly #startedAt: number
+  /** The same moment as epoch ms. The end is counted from here, so that both have the same clock. */
+  #startTime = 0
   readonly #options: StepOptions
   readonly #parent: Context
   readonly #runtime: Runtime
@@ -86,10 +88,11 @@ export class Step {
 
   #startSpan() {
     const { name, layer, native, attributes, kind = KINDS[layer] ?? SpanKind.INTERNAL } = this.#options
+    this.#startTime = epochOf(this.#startedAt)
     return trace.getTracer(SCOPE, SDK_VERSION).startSpan(
       name,
       {
-        startTime: this.#startedAt,
+        startTime: this.#startTime,
         kind,
         attributes: {
           ...attributes,
@@ -123,8 +126,8 @@ export class Step {
     if (this.#endedAt !== undefined) return
     if (error !== undefined) safely(() => recordFailure(this.span, error, answeredWith))
     this.#endedAt = endedAt
-    if (!this.#notableMs) this.span.end(this.#endedAt)
-    else if (error !== undefined || this.#endedAt - this.#startedAt >= this.#notableMs) this.keep()
+    if (!this.#notableMs) this.#endSpan(endedAt)
+    else if (error !== undefined || endedAt - this.#startedAt >= this.#notableMs) this.keep()
   }
 
   /** Who answered the request is worth knowing, however fast it was */
@@ -139,7 +142,13 @@ export class Step {
     if (!this.#notableMs) return
     this.#notableMs = 0
     keepEnclosing(this.#parent)
-    if (this.#endedAt !== undefined) this.span.end(this.#endedAt)
+    if (this.#endedAt !== undefined) this.#endSpan(this.#endedAt)
+  }
+
+  #endSpan(endedAt: number) {
+    // Asking for the span can be what makes it, with its start
+    const { span } = this
+    span.end(this.#startTime + endedAt - this.#startedAt)
   }
 }
 
@@ -256,6 +265,22 @@ export const chain: Chain = process.versions.bun
         throw error
       })
 
+const sharedPromises = new WeakSet<Promise<unknown>>()
+
+/**
+ * Calls a function that is not `async`. It may have handled the failure of its Promise before it returns it for whoever is interested,
+ * as in `sending.catch(log); return sending`. A caller who is not must not end the app, so the Promise is remembered.
+ */
+export function applyShared<F extends (...args: never[]) => unknown>(
+  fn: F,
+  self: unknown,
+  args: Parameters<F>,
+) {
+  const result = Reflect.apply(fn, self, args)
+  if (result instanceof Promise) sharedPromises.add(result)
+  return result
+}
+
 /** Ends the step when the Promise settles. Any other value means the work is already done. */
 export function endWhenSettled<T>(step: Timed, result: T, end: EndStep = (error) => step.end(error)): T {
   if (!(result instanceof Promise)) {
@@ -272,7 +297,11 @@ export function endWhenSettled<T>(step: Timed, result: T, end: EndStep = (error)
       end(undefined, value)
       return value
     },
-    end,
+    (error) => {
+      // Not earlier, because on Node.js an error only lists its callers when each Promise has a single listener
+      if (sharedPromises.has(result)) settled.catch(() => {})
+      end(error)
+    },
   )
   if (isPlainPromise(result)) return settled as T
   settled.catch(() => {})

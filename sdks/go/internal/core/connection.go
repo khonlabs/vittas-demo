@@ -99,6 +99,10 @@ func (r *route) RoundTrip(request *http.Request) (*http.Response, error) {
 	response, err := r.transport.RoundTrip(request)
 	if err == nil {
 		r.status = response.StatusCode
+		if r.status == http.StatusNotFound {
+			// Some proxies, such as Traefik, answer this while the service behind them restarts. The exporters try again after a 503.
+			response.StatusCode = http.StatusServiceUnavailable
+		}
 	}
 	return response, err
 }

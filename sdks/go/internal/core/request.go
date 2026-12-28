@@ -12,6 +12,8 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
+
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/clean"
 )
 
 // Incoming is what is known about an HTTP request before the app has seen it.
@@ -33,6 +35,8 @@ type Answer struct {
 	Status int
 	// Size of the body, or less than 0 when it is not known.
 	Size int64
+	// Writer is what the app wrote the answer to, for a server of `net/http`.
+	Writer http.ResponseWriter
 }
 
 // HTTPRequest is one request that the app received.
@@ -80,9 +84,7 @@ func StartRequest(ctx context.Context, incoming Incoming) (_ context.Context, re
 	if runtime == nil {
 		return ctx, nil
 	}
-	if runtime.firstRequest != nil {
-		runtime.firstRequest()
-	}
+	runtime.firstEntry()
 	around, parent := enclosing(ctx), currentSpan(ctx)
 	options := StepOptions{Name: incoming.Method, Layer: Request, Native: "HTTP request", Attributes: incoming.describe()}
 	request = &HTTPRequest{ctx: ctx, method: incoming.Method}
@@ -113,7 +115,7 @@ func FromHTTP(request *http.Request) Incoming {
 func (i Incoming) describe() []attribute.KeyValue {
 	attributes := []attribute.KeyValue{
 		attribute.String("http.request.method", i.Method),
-		attribute.String("url.path", i.Path),
+		attribute.String("url.path", clean.Path(i.Path)),
 		attribute.String("url.scheme", i.Scheme),
 	}
 	if i.Host != "" {
@@ -139,6 +141,9 @@ func (r *HTTPRequest) End(answer Answer) {
 	}
 	defer safely()
 	r.goroutine.leave()
+	if errors.Is(r.ctx.Err(), context.DeadlineExceeded) && isTimeoutWriter(answer.Writer) {
+		answer.Status, answer.Size = http.StatusServiceUnavailable, -1
+	}
 	result := outcomeOf(answer.Status)
 	hasLeft := errors.Is(r.ctx.Err(), context.Canceled) && result == failed
 	if hasLeft {
@@ -148,10 +153,11 @@ func (r *HTTPRequest) End(answer Answer) {
 	if hidden != nil && result == succeeded {
 		result = failed
 	}
-	if reported := r.step.reported; reported != nil {
+	r.step.entry.decide(result)
+	// After the steps, because the deepest one that failed says the most
+	if reported := r.step.reportedFailure(); reported != nil {
 		reported.record(r.step, result)
 	}
-	r.step.entry.decide(result)
 	if hidden != nil {
 		hidden.record(r.step, result)
 	}
@@ -174,6 +180,18 @@ func (r *HTTPRequest) End(answer Answer) {
 		span.SetStatus(codes.Error, "")
 	}
 	r.step.finish(false)
+}
+
+// Says whether `http.TimeoutHandler` is around the app. It answers by itself when the time is up, and drops what the app writes.
+func isTimeoutWriter(writer http.ResponseWriter) bool {
+	for !isOf(writer, "*http.timeoutWriter") {
+		wrapper, isWrapper := writer.(interface{ Unwrap() http.ResponseWriter })
+		if !isWrapper {
+			return false
+		}
+		writer = wrapper.Unwrap()
+	}
+	return true
 }
 
 // An answer to HEAD tells how long the body would be, and leaves it out

@@ -3,8 +3,8 @@ import { format, stripVTControlCharacters } from 'node:util'
 import { LOG_LEVELS, type LogLevel } from '@vittas/semantics'
 import { captureLine, type LogLine, sendLine } from './logs'
 
+/** Without `trace`, which prints the functions that called it. One of ours would be the first of them. */
 const CONSOLE = {
-  trace: 'trace',
   debug: 'debug',
   log: 'info',
   info: 'info',

@@ -95,9 +95,9 @@ catch (PaymentFailed $e) {
 }
 ```
 
-A job from such a queue continues the trace of the request that sent it when the message carries `Vittas::headers()`. What you give to `report()` counts as an error already.
+A job from such a queue continues the trace of the request that sent it when the message carries `Vittas::headers()`. What you give to `report()` counts as an error already, except when the exception has a method `report()` or your app ends its reporting with `stop()`. Then Laravel tells nobody else, so call `Vittas::recordError()` as well.
 
-A command that listens for something and never ends is one trace, which stops growing after 4,096 steps. Put each message that it handles into `Vittas::job()`.
+A command that listens for something and never ends is one trace, which stops growing after 4,096 steps. Put each message that it handles into `Vittas::job()`, and also what a process does that your command starts with `pcntl_fork()`.
 
 ## Logs
 
@@ -147,6 +147,6 @@ A request has its answer before anything is sent. Until then the SDK takes about
 
 ## Data it never collects
 
-Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log. Neither does who gets an email, or what it says.
+Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log. Neither does who gets an email, or what it says. Databases repeat values in their errors, such as an email that is already taken. Those become `?`. IDs, keys and email addresses in a path become `:id`.
 
 A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data.

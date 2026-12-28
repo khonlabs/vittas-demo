@@ -107,6 +107,22 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 | `packages/sdk-koa` | Times what the app gives to `app.use()`, and the functions of a router when the first request reaches it |
 | `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts hooks of its own before them |
 
+### Sending
+
+`batches.ts` collects steps and log lines, and `outbox.ts` sends them. Metrics go straight to an outbox. Each kind of data has its own.
+
+- A batch closes after a second, at 2,048 items, or at 2 MB of text. Vittas takes at most 16 MB at a time, and turning 2,048 steps into JSON already keeps the app busy for some milliseconds
+- One batch is on its way at a time. It stays until Vittas has taken it, so a restart of Vittas loses nothing. It is sent again after 1, 2 and 4 seconds, then every 5, or later when `Retry-After` asks for it, up to a minute. Meanwhile only one kind of data asks whether Vittas is back, and the others wait for it. The log of the app hears about it at the third failure, because a short restart is nothing to act on. Vittas recognizes bytes that it already has, so sending them twice counts them once
+- Up to 16 MB wait, compressed, which is about 200,000 steps. After that new data is dropped, and the log of the app says so once
+- An answer such as 400 or 500 means that Vittas will never take the batch, so it is dropped. A 404, a 429 and everything above 500 is tried again, because proxies answer that while the service behind them restarts, such as Traefik with 404 and Cloudflare with 521
+- An app that ends waits once, up to 2 seconds, for its last data, and not at all when Vittas was not answering anyway. Apart from that, sending does not keep a process alive. Only opening a connection does, for up to 5 seconds when a firewall drops it, because neither runtime can let go of that
+- Many servers call `process.exit(0)` as soon as they are closed. After SIGTERM or SIGINT, `send-now.ts` then sends what Vittas has not confirmed yet, as after a [crash](#errors-that-end-the-app). Reading the metrics takes a moment that such an app may not give, so the last 30 seconds of a counter can be missing
+- One log line has at most 8,192 characters of text and 16,384 of values next to it. The rest of a large object is left out
+
+### Requests without an answer
+
+When the caller leaves before the app has answered, the request has no status and did not fail. `node-answer.ts` takes the status out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. On Bun, Elysia and Hono finish their work anyway, so such a request has the status that the app gave it.
+
 ### How big requests and answers are
 
 The request span has `http.request.body.size` and `http.response.body.size`, the names of OpenTelemetry, for the data transfer on the Requests page. Only bodies count, not headers. A size that is not certain is left out, and the page then says for how many requests it is known.
@@ -125,7 +141,8 @@ The request span has `http.request.body.size` and `http.response.body.size`, the
 An error that no code catches ends the process, and what was waiting to be sent would go with it. `uncaught.ts` only looks at such an error. The app still ends, prints and handles it the way it does without the SDK.
 
 - The error gets a span of its own with `fw.uncaught`, under the step that threw it or the request that started the work. The receiver counts it once, and never as a request or job
-- While the process exits with a code other than 0, `send-now.ts` sends the last 512 spans and 512 logs that are not on their way yet. That also covers an app that gives up with `process.exit(1)`. It takes about 70 ms on Node.js and 15 ms on Bun, and never more than the 2 seconds of a normal exit. The reasons are in [ADR 0033](decisions/0033-send-while-the-process-ends.md)
+- While the process exits with a code other than 0, `send-now.ts` sends every batch that Vittas has not confirmed yet, and the last 512 spans and 512 logs that are in none. That also covers an app that gives up with `process.exit(1)`. It takes about 70 ms on Node.js and 15 ms on Bun, and never more than the 2 seconds of a normal exit. The reasons are in [ADR 0033](decisions/0033-send-while-the-process-ends.md)
+- What `send-now.ts` sends has no further headers from `OTEL_EXPORTER_OTLP_HEADERS` and does not know the certificate from `OTEL_EXPORTER_OTLP_CERTIFICATE`. A Vittas with a private certificate only gets it when the app names the certificate in `NODE_EXTRA_CA_CERTS`, which works for everything else that is sent as well
 - NestJS catches what goes wrong while the app starts and ends the process itself, so `startup.ts` in `packages/sdk-nestjs` listens there. A module that fails while it is loaded is only seen when `VittasModule.forRoot()` comes before it in `imports`
 - A request that was still running is not sent, because it never ended. Its error shows as outside a request
 - Nothing is sent when the process is killed, such as by the system when memory runs out
@@ -138,7 +155,7 @@ Every batch also names the machine (`host.name`), the runtime with its version, 
 | --- | --- |
 | Hooks, `derive`, `resolve`, macros, parsers and handlers | Wrapped when the app adds a route, in `app.ts` and `hooks.ts`. One without a name of its own is called after its macro, what it adds, or its plugin, in `hook-names.ts` |
 | Schemas, reading the body, cookies and turning the result into an answer | Elysia does these itself, so their time is what lies between two functions of the app, in `request.ts` |
-| Streams | A step next to the handler from the first part to the last, in `stream.ts`. A `ReadableStream` that the app made itself is left alone |
+| Streams | A step next to the handler from the first part to the last, in `stream.ts`, and the request ends with it. A `ReadableStream` that the app made itself is left alone, so on Bun its request ends when the handler returns it |
 | WebSocket messages and jobs of `@elysiajs/cron` | A trace of their own, in `background.ts`, because a connection can stay open for hours |
 
 An answer that breaks its own response schema counts as an error of the app, although Elysia answers 422 as if the caller made it.
@@ -169,6 +186,7 @@ Hono has one kind of function for everything, and its middleware calls the next 
 - An app inside another with its own `onError` answers its errors itself, and nothing outside it sees them. They are read from the context
 - A validator has no name and only tells what it checks when that is right. It is called `validator` until the first request that passes it, then `validate json` or another part
 - What a stream does while it is sent shows under the handler that started it. The stream has no step of its own, because the app can make one in any way, and timing it would mean putting it inside another
+- For the same reason a streamed request on Bun ends when the handler returns, not with the last part. Bun does not say when it has sent an answer, and a file that is put inside another stream loses its `content-disposition`. On Node.js the whole stream counts
 
 ### Express
 
@@ -204,6 +222,8 @@ These databases show up without any setup, and so do ORMs built on them, such as
 | OpenTelemetry instrumentation | `pg` |
 | Wrapping Bun's client | `Bun.sql`, `Bun.redis` |
 
+Every query of `pg` first asks a pool for a connection, so that is a step only when it took 1 ms or longer. `pg-pool.ts` times it, because the instrumentation makes a span each time. The shape of a statement is worked out once and kept for the next time, up to 500 statements for each kind of database.
+
 `bun:sqlite` and MongoDB don't show up yet. Their time counts in the layer that calls them. Outside NestJS, a service can be wrapped with `traceService()`.
 
 Rules that are on purpose and not obvious from the code:
@@ -222,6 +242,8 @@ Rules that are on purpose and not obvious from the code:
 - If the SDK fails or the destination doesn't answer, the app must not slow down or break. Code that runs inside the app's calls goes through `safely()` in `packages/sdk`, so a mistake in it costs one measurement and nothing else
 - An app answers the same with and without the SDK, byte for byte, and its errors reach it as they were thrown. An error keeps its list of callers, which `chain()` in `packages/sdk` takes care of, because `.then` cuts it on Bun
 - Bodies, headers, query strings and values in SQL are never collected. `packages/sdk/src/processor.ts` only sends attributes on its list. Logs are the words of the app itself, so they are sent, without [the secrets in them](logs-and-metrics.md#secrets)
+- Texts that anyone can write into, such as a path in a log line, are cleaned in linear time, or one request could stop the app. `cleaning.json` in `sdks` has examples that the SDK of every language cleans the same way
+- The message of an error loses its secrets and the values that a database refused, in `error-text.ts`. In a path, ids, keys and email addresses become `:id`, in `path.ts`
 - Every trace is sent. The SDK doesn't sample, because the receiver decides. See [ADR 0004](decisions/0004-count-every-request.md)
 - Tests with the real frameworks check the layers and order of spans on both Bun and Node.js
 - An adapter works with the oldest version that its `peerDependencies` allow. Only import what that version exports, or the app does not start. In Go, `go.mod` has the oldest version, and in Python, Java and PHP the tests run with the oldest and the newest

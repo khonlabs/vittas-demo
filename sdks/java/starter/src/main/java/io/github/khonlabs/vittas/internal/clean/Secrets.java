@@ -9,44 +9,154 @@ public final class Secrets {
   /** Stands in place of a value that nobody else may read. */
   public static final String HIDDEN = "[Redacted]";
 
-  /** Whatever comes before or after, such as DB_PASSWORD or x-api-key. */
-  private static final String NAME =
-      "(?:pass(?:word|wd|phrase)|secret|token|authorization|cookie|api[-_]?key|private[-_]?key|credential)";
-
-  private static final Pattern SECRET_NAME = Pattern.compile(NAME, Pattern.CASE_INSENSITIVE);
-
-  /**
-   * {@code password: 'x'}, {@code "apiKey":"x"}, {@code token=x} and {@code Authorization: Bearer
-   * x}.
-   */
-  private static final Pattern SECRET_IN_TEXT =
+  /** What the names of secrets have in them, such as DB_PASSWORD or x-api-key. */
+  private static final Pattern WORD =
       Pattern.compile(
-          "("
-              + NAME
-              + "[\\w-]*+[\"']?\\s*+[:=]\\s*+)(?:\"[^\"]*+\"|'[^']*+'|(?:Bearer|Basic)\\s++\\S++|[^\\s,;&)}\\]]++)",
+          "pass(?:word|wd|phrase)|pwd|secret|token|authorization|cookie|credential"
+              + "|api[-_]?key|private[-_]?key",
           Pattern.CASE_INSENSITIVE);
 
-  /** {@code tokens: 512} counts something. */
-  private static final Pattern COUNT =
-      Pattern.compile("tokens[\"']?\\s*+[:=]\\s*+\\d++", Pattern.CASE_INSENSITIVE);
+  /**
+   * Any name, and what is between it and its value: {@code "id":}, {@code \"id\":} and {@code 'id'
+   * =>}.
+   */
+  private static final Pattern NAME_IN_TEXT =
+      Pattern.compile("(?<![\\w-])([\\w-]++)\\\\*+[\"']?+\\s*+(=>|[:=])\\s*+");
 
-  /** The password in an address, such as {@code postgres://user:password@db}. */
-  private static final Pattern PASSWORD_IN_URL = Pattern.compile("(://[^\\s:/@]*+:)[^\\s/@]++@");
+  /** {@code x} and {@code Bearer x}. */
+  private static final Pattern PLAIN_VALUE =
+      Pattern.compile("(?:(?:Bearer|Basic)\\s++)?+[^\\s,;&)}\\]]*+", Pattern.CASE_INSENSITIVE);
+
+  private static final Pattern NUMBER = Pattern.compile("\\d*+");
+
+  /**
+   * Who asks, as in {@code postgres://user:password@db} and {@code https://token@github.com}. The
+   * password can have an @ as well.
+   */
+  private static final Pattern USER_IN_URL =
+      Pattern.compile("://([^\\s:/@\"'<>]*+:)?+[^\\s/\"'<>]*@");
 
   private Secrets() {}
 
-  /** Cleans text that people wrote for themselves, such as a line of a log. */
-  public static String hide(String text) {
-    String withoutPasswords = PASSWORD_IN_URL.matcher(text).replaceAll("$1" + HIDDEN + "@");
-    return SECRET_IN_TEXT
-        .matcher(withoutPasswords)
-        .replaceAll(found ->
-            Matcher.quoteReplacement(
-                COUNT.matcher(found.group()).matches() ? found.group() : found.group(1) + HIDDEN));
+  /**
+   * Cleans text that people wrote for themselves, such as a line of a log.
+   *
+   * @param limit how long the text can get
+   */
+  public static String hide(String text, int limit) {
+    // Reading all of a very long text would hold up the app. Twice the limit, so that no secret is
+    // cut in half.
+    return cut(hideIn(cut(text, 2 * limit)), limit);
+  }
+
+  public static String cut(String text, int length) {
+    return text.length() > length ? text.substring(0, length) : text;
   }
 
   /** Whether a value with this name must not be sent. */
   public static boolean isSecret(String name) {
-    return SECRET_NAME.matcher(name).find();
+    return WORD.matcher(name).find();
+  }
+
+  private static String hideIn(String given) {
+    String text = USER_IN_URL.matcher(given).replaceAll("://$1" + HIDDEN + "@");
+    if (!isSecret(text)) {
+      return text;
+    }
+    StringBuilder hidden = new StringBuilder();
+    Matcher name = NAME_IN_TEXT.matcher(text);
+    int at = 0;
+    while (name.find(at)) {
+      hidden.append(text, at, name.end());
+      at = name.end();
+      Matcher word = WORD.matcher(name.group(1));
+      if (word.find()) {
+        String value = valueAt(at, text, isHeader(word.group(), name.group(2)));
+        // `max_tokens: 512` counts something
+        boolean isCount =
+            name.group(1).substring(word.start()).equalsIgnoreCase("tokens")
+                && NUMBER.matcher(value).matches();
+        hidden.append(value.isEmpty() || isCount ? value : HIDDEN);
+        at += value.length();
+      }
+    }
+    return hidden.append(text, at, text.length()).toString();
+  }
+
+  private static boolean isHeader(String word, String sign) {
+    return sign.equals(":")
+        && (word.equalsIgnoreCase("authorization") || word.equalsIgnoreCase("cookie"));
+  }
+
+  /** A value without an end was cut, so it goes on to the end of the text. */
+  private static String valueAt(int start, String text, boolean isHeader) {
+    int quote = start;
+    while (quote < text.length() && text.charAt(quote) == '\\') {
+      quote++;
+    }
+    if (isQuote(quote, text)) {
+      return text.substring(start, endOfQuoted(quote, text, quote - start));
+    }
+    char first = start < text.length() ? text.charAt(start) : ' ';
+    if (first == '[' || first == '{') {
+      return text.substring(start, endOfBrackets(start, text));
+    }
+    if (isHeader) {
+      // These have spaces in them, as in `Cookie: theme=dark; sid=1`
+      int end = text.indexOf('\n', start);
+      return end < 0 ? text.substring(start) : text.substring(start, end);
+    }
+    Matcher value = PLAIN_VALUE.matcher(text).region(start, text.length());
+    return value.lookingAt() ? value.group() : "";
+  }
+
+  private static boolean isQuote(int at, String text) {
+    return at < text.length() && (text.charAt(at) == '"' || text.charAt(at) == '\'');
+  }
+
+  /**
+   * JSON inside of other text has backslashes in front of its quotes, as in {@code \"x\"}. A quote
+   * with more of them is a part of the value.
+   */
+  private static int endOfQuoted(int start, String text, int escapes) {
+    int backslashes = 0;
+    for (int at = start + 1; at < text.length(); at++) {
+      char letter = text.charAt(at);
+      if (letter == '\\') {
+        backslashes++;
+        continue;
+      }
+      if (letter == text.charAt(start)
+          && (backslashes == escapes || escapes == 0 && backslashes % 2 == 0)) {
+        return at + 1;
+      }
+      backslashes = 0;
+    }
+    return text.length();
+  }
+
+  private static int endOfBrackets(int start, String text) {
+    int depth = 0;
+    int backslashes = 0;
+    for (int at = start; at < text.length(); at++) {
+      char letter = text.charAt(at);
+      if (letter == '\\') {
+        backslashes++;
+        continue;
+      }
+      switch (letter) {
+        case '"', '\'' -> at = endOfQuoted(at, text, backslashes) - 1;
+        case '[', '{' -> depth++;
+        case ']', '}' -> {
+          depth--;
+          if (depth == 0) {
+            return at + 1;
+          }
+        }
+        default -> {}
+      }
+      backslashes = 0;
+    }
+    return text.length();
   }
 }

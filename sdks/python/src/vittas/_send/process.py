@@ -83,12 +83,15 @@ class LoopDelay:
     """While the event loop is busy with one thing, every other request has to wait. No trace shows that wait."""
 
     def __init__(self) -> None:
-        self._lock = threading.Lock()
+        # Nobody would read what is measured while metrics are turned off
+        self.is_wanted = False
         self._delays: list[float] = []
         self._watched: asyncio.AbstractEventLoop | None = None
 
     def watch(self) -> None:
         """Watches the loop that is running now. A server has one for each process."""
+        if not self.is_wanted:
+            return
         loop = asyncio.get_running_loop()
         if self._watched is loop:
             return
@@ -105,14 +108,13 @@ class LoopDelay:
 
     def _check(self, loop: asyncio.AbstractEventLoop, due: float) -> None:
         now = loop.time()
-        with self._lock:
-            self._delays.append(max(now - due, 0))
+        self._delays.append(max(now - due, 0))
         if self._watched is loop:
             loop.call_later(_LOOP_INTERVAL, self._check, loop, now + _LOOP_INTERVAL)
 
     def _slowest(self) -> float:
-        with self._lock:
-            delays, self._delays = sorted(self._delays), []
+        measured, self._delays = self._delays, []
+        delays = sorted(measured)
         return delays[int(len(delays) * 0.99)] if delays else 0
 
 
@@ -120,6 +122,7 @@ loop_delay = LoopDelay()
 
 
 def measure_process() -> None:
+    loop_delay.is_wanted = True
     gauge("process.memory.usage", _resident_memory, unit="By", description="Memory that the process holds")
     gauge("process.cpu.utilization", _processor_share(), unit="1", description="Share of all processors of the machine")
     gauge(

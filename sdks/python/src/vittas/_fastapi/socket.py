@@ -1,18 +1,51 @@
 """One WebSocket. The request that opens it ends when the app accepts it, and every message after that is a job."""
 
+import asyncio
 from typing import Any
 
 from opentelemetry.context import attach
 from starlette.websockets import WebSocketDisconnect
 
 from vittas._core.asgi import App, Message, Receive, Scope, Send, begin
+from vittas._core.clean import clean_path
 from vittas._core.functions import module_of
 from vittas._core.job import end_job, start_job
 from vittas._core.request import HTTPRequest
 from vittas._core.safely import safely
-from vittas._core.step import Step, StepOptions
+from vittas._core.step import Step, StepOptions, StepSpan
 
 from .route import route_of
+
+
+def _running_task() -> object:
+    try:
+        return asyncio.current_task()
+    except RuntimeError:
+        # In a thread
+        return None
+
+
+class _Place(StepSpan):
+    """What work for a socket belongs to.
+
+    An app can wait for messages in a task of its own, such as with `asyncio.wait_for` before Python 3.12, and do the
+    work in the task that it started with. That one never sees what the other puts into its context, so this looks up
+    what the socket is doing. A task that the app starts for one message stays with that message."""
+
+    __slots__ = ("_socket",)
+
+    is_changing = True
+
+    def __init__(self, socket: "Socket", job: Step | None = None) -> None:
+        super().__init__(job)
+        self._socket = socket
+
+    @property
+    def step(self) -> Step | None:
+        socket = self._socket
+        if _running_task() is not socket.task:
+            return self._step or socket.latest
+        return None if socket.is_idle else socket.latest
 
 
 class Socket:
@@ -20,9 +53,11 @@ class Socket:
         self._scope = scope
         self._receive = receive
         self._send = send
-        # The request until the app answers it, and then what the app does at the moment
+        # The request until the app answers it, and then one job after the other
         self._request: HTTPRequest | None = None
-        self._job: Step | None = None
+        self.latest: Step | None = None
+        # Between two messages, the app only does what nobody asked for
+        self.is_idle = False
         self._is_greeting = False
         self._route: str | None = None
         self._refusal = 403
@@ -32,13 +67,19 @@ class Socket:
         if opening is None:
             await app(self._scope, self._receive, self._send)
             return
+        self.task = _running_task()
+        self.latest = opening.step
         self._outer = opening.outer
+        attach(_Place(self).context(self._outer))
         try:
             await app(self._scope, self.receive, self.send)
         except BaseException as error:
             self._stop(error)
             raise
-        self._stop()
+        else:
+            self._stop()
+        finally:
+            attach(self._outer)
 
     async def receive(self) -> Message:
         """The app asks for the next message when it is done with the one before."""
@@ -56,11 +97,9 @@ class Socket:
         if kind == "websocket.accept":
             self._answer(101)
             self._start_job("open", is_lazy=True)
-            self._is_greeting = True
-        elif self._request is None:
+        elif self._is_greeting:
             # An app that only sends would never end this job
-            if self._is_greeting:
-                self._end_job()
+            self._end_job()
         elif kind == "websocket.close":
             self._answer(self._refusal)
         elif kind == "websocket.http.response.start":
@@ -74,24 +113,24 @@ class Socket:
         if request is not None:
             self._route = route_of(self._scope)
             request.end(status, self._route, has_left=has_left)
-            request.leave()
 
     @safely
     def _start_job(self, event: str, *, is_lazy: bool = False) -> None:
         if self._request is not None:
             return
         endpoint: Any = self._scope.get("endpoint")
-        name = f"WS {self._route or self._scope['path']} {event}"
-        self._job = start_job(StepOptions(name, "job", f"WebSocket {event}", module_of(endpoint), is_lazy=is_lazy))
-        if self._job is not None:
-            attach(self._job.context(self._outer))
+        name = f"WS {self._route or clean_path(self._scope['path'])} {event}"
+        self.latest = start_job(StepOptions(name, "job", f"WebSocket {event}", module_of(endpoint), is_lazy=is_lazy))
+        self.is_idle, self._is_greeting = False, event == "open"
+        attach(_Place(self, None if self._is_greeting else self.latest).context(self._outer))
 
     @safely
     def _end_job(self, error: BaseException | None = None) -> None:
-        job, self._job, self._is_greeting = self._job, None, False
-        if job is not None:
-            attach(self._outer)
-            end_job(job, error)
+        if self._request is not None:
+            return
+        self.is_idle, self._is_greeting = True, False
+        if self.latest is not None:
+            end_job(self.latest, error)
 
     @safely
     def _stop(self, error: BaseException | None = None) -> None:

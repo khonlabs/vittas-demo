@@ -1,5 +1,6 @@
 package io.github.khonlabs.vittas.internal.send;
 
+import io.github.khonlabs.vittas.internal.clean.Message;
 import io.github.khonlabs.vittas.internal.clean.Secrets;
 import io.opentelemetry.api.common.AttributeKey;
 import io.opentelemetry.api.common.Attributes;
@@ -18,26 +19,12 @@ import java.util.List;
 record CleanedLog(LogRecordData line, Value<?> body, Attributes attributes)
     implements LogRecordData {
 
-  /** Longer than this is a payload that someone printed whole. */
-  private static final int MAX_LENGTH = 8_192;
-
   static LogRecordData clean(LogRecordData line) {
     Value<?> body = line.getBodyValue();
     return new CleanedLog(
         line,
-        body == null ? null : Value.of(cleanMessage(body.asString())),
+        body == null ? null : Value.of(Secrets.hide(body.asString(), Message.MAX_LENGTH)),
         cleanAttributes(line.getAttributes()));
-  }
-
-  private static String cleanMessage(String message) {
-    // Looking for secrets in all of a very long text costs time. Twice the length, so none is cut
-    // in half.
-    String text = Secrets.hide(cut(message, 2 * MAX_LENGTH));
-    return cut(text, MAX_LENGTH);
-  }
-
-  private static String cut(String text, int length) {
-    return text.length() > length ? text.substring(0, length) : text;
   }
 
   private static Attributes cleanAttributes(Attributes attributes) {
@@ -52,18 +39,22 @@ record CleanedLog(LogRecordData line, Value<?> body, Attributes attributes)
     boolean isSecret = Secrets.isSecret(key.getKey());
     switch (key.getType()) {
       case STRING ->
-          cleaned.put(key.getKey(), isSecret ? Secrets.HIDDEN : Secrets.hide((String) value));
+          cleaned.put(key.getKey(), isSecret ? Secrets.HIDDEN : cleanValue((String) value));
       case STRING_ARRAY ->
           cleaned.put(
               (AttributeKey<List<String>>) key,
               ((List<String>) value)
-                  .stream().map(text -> isSecret ? Secrets.HIDDEN : Secrets.hide(text)).toList());
+                  .stream().map(text -> isSecret ? Secrets.HIDDEN : cleanValue(text)).toList());
       default -> {
         if (!isSecret || value instanceof Number || value instanceof Boolean) {
           cleaned.put((AttributeKey<Object>) key, value);
         }
       }
     }
+  }
+
+  private static String cleanValue(String value) {
+    return Secrets.hide(value, Pipeline.MAX_VALUE_LENGTH);
   }
 
   @Override

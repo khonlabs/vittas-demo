@@ -1,49 +1,42 @@
-import { describe, expect, test } from 'bun:test'
-import { hideSecrets, withoutSecrets } from './secrets'
+import { expect, test } from 'bun:test'
+import { cleanText, hideSecrets } from './secrets'
 
-describe('secrets in the text of a log', () => {
-  test.each([
-    ['login with password=hunter2 failed', 'login with password=[Redacted] failed'],
-    ['{"apiKey":"sk_live_1","plan":"pro"}', '{"apiKey":[Redacted],"plan":"pro"}'],
-    ["{ dbPassword: 'a b c', port: 5432 }", '{ dbPassword: [Redacted], port: 5432 }'],
-    ['Authorization: Bearer eyJhbGciOi.x.y sent', 'Authorization: [Redacted] sent'],
-    ['GET /cb?token=abc&state=1', 'GET /cb?token=[Redacted]&state=1'],
-    [
-      'connecting to postgres://app:s3cret@db:5432/shop',
-      'connecting to postgres://app:[Redacted]@db:5432/shop',
-    ],
-  ])('%s', (text, hidden) => {
-    expect(hideSecrets(text)).toBe(hidden)
-  })
-
-  test.each([
-    'order 42 was paid',
-    'the token has expired',
-    'used 512 tokens, tokens: 512',
-    'listening on http://localhost:3000/orders',
-  ])('leaves %s as it is', (text) => {
-    expect(hideSecrets(text)).toBe(text)
-  })
+/** What `console.log` makes of values that only JavaScript has */
+test.each([
+  ['cookies: [Object: null prototype] { sid: "1" }, id: 7', 'cookies: [Redacted], id: 7'],
+  ["credentials: Credentials { key: 'x', inner: { a: ']' } }, id: 7", 'credentials: [Redacted], id: 7'],
+  ['password: `it\'s "x"`, id: 7', 'password: [Redacted], id: 7'],
+  ['privateKey: <Buffer 2d 2d 2d>, id: 7', 'privateKey: [Redacted], id: 7'],
+  ['redis://:hunter2@cache:6379', 'redis://:[Redacted]@cache:6379'],
+  ["token: 'cut in the mid", 'token: [Redacted]'],
+])('%s', (text, hidden) => {
+  expect(hideSecrets(text)).toBe(hidden)
 })
 
-test('hides values that are named like a secret at any depth, and keeps the rest', () => {
-  expect(
-    withoutSecrets({
-      user: { id: 7, passwordHash: 'x' },
-      headers: { cookie: 'session=1', accept: 'text/html' },
-      tokens: 512,
-      list: ['secret=1'],
-    }),
-  ).toEqual({
-    user: { id: 7, passwordHash: '[Redacted]' },
-    headers: { cookie: '[Redacted]', accept: 'text/html' },
-    tokens: 512,
-    list: ['secret=[Redacted]'],
-  })
+/** Anyone can write these into the log of an app, by asking for a path */
+test.each([
+  'a',
+  'a-',
+  'token-',
+  'token ',
+  'token=',
+  'token:"',
+  'token=[',
+  '://',
+  '://a:',
+  "'",
+  '\\',
+  'token=\\"',
+  'token=[\\',
+  'password: Bearer ',
+])('a text of 1 MB made of %j takes no longer than its length', (part) => {
+  const text = part.repeat(1_000_000 / part.length)
+  const startedAt = performance.now()
+  hideSecrets(text)
+  expect(performance.now() - startedAt).toBeLessThan(500)
 })
 
-test('an object that contains itself does not hang', () => {
-  const order: Record<string, unknown> = { id: 1 }
-  order.self = order
-  expect(withoutSecrets(order)).toMatchObject({ id: 1, self: { id: 1 } })
+test('hiding a long value does not bring half of a later secret into the text that is kept', () => {
+  const text = `token=${'x'.repeat(100)} password=${'hunter2'.repeat(9)} and more`
+  expect(cleanText(text, 60)).toBe('token=[Redacted] password=[Redacted]')
 })

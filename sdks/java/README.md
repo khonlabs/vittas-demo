@@ -19,7 +19,7 @@ Your Vittas server is the repository. With Maven:
 <dependency>
   <groupId>io.github.khonlabs</groupId>
   <artifactId>vittas-spring-boot-starter</artifactId>
-  <version>0.10.0</version>
+  <version>0.11.0</version>
 </dependency>
 ```
 
@@ -35,7 +35,7 @@ repositories {
 }
 
 dependencies {
-    implementation("io.github.khonlabs:vittas-spring-boot-starter:0.10.0")
+    implementation("io.github.khonlabs:vittas-spring-boot-starter:0.11.0")
 }
 ```
 
@@ -182,12 +182,13 @@ Remove them to let this SDK do all of it, which shows more. An app on Spring Boo
 - What a method that gives a `Mono` or `Flux` does after it returned
 - Clients that your code makes itself, such as `RestClient.create()` and `new RestTemplate()`. Use the builder that Spring Boot gives you. Feign is not measured
 - Jedis, Redis listeners, MongoDB, Kafka Streams, gRPC and the AMQP 1.0 client of Spring Boot 4.2
+- Work on threads that take the most important task first, with a `PriorityBlockingQueue`. It compares the tasks of your app with each other, so nothing can be put around them
 - The time to read further rows of a large result after the query answered
 - Everything after the first result of a GraphQL subscription
 - A native image. It is not supported
 
 ## Data it never collects
 
-Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log.
+Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log. Databases repeat values in their errors, such as an email that is already taken. Those become `?`.
 
-A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data.
+A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data. What a pattern or a layout of Logback or Log4j hides does not count here, because the SDK reads a line before they do.

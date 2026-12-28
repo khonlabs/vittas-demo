@@ -62,15 +62,19 @@ func RecordError(ctx context.Context, err error) {
 // Go runs work that the caller does not wait for, such as sending an email after the answer.
 func Go(ctx context.Context, name string, run func(context.Context)) {
 	inside, step := StartStep(context.WithoutCancel(ctx), StepOptions{Name: name, Layer: Provider, Native: "goroutine"})
+	if step == nil {
+		go run(inside)
+		return
+	}
 	go func() {
 		inside, goroutine := occupy(inside)
 		defer func() {
 			goroutine.leave()
 			if value := recover(); value != nil {
 				step.panicked(value)
-				// Nothing catches this, so the process ends
-				Flush()
-				panic(value)
+				// Nothing catches this, so the process ends before the request does
+				step.entry.decide(failed)
+				PanicAgain(value)
 			}
 			step.End(nil)
 		}()
@@ -137,9 +141,7 @@ func runJob(ctx, parent context.Context, options StepOptions, run func(context.C
 		}
 		step.panicked(value)
 		step.entry.decide(failed)
-		// Nothing may catch this, and then the process ends
-		Flush()
-		panic(value)
+		PanicAgain(value)
 	}()
 	err = run(inside)
 	returned = true
@@ -152,6 +154,7 @@ func startJob(ctx, parent context.Context, options StepOptions) (_ context.Conte
 	if runtime == nil {
 		return ctx, nil
 	}
+	runtime.firstEntry()
 	step = &Step{runtime: runtime, entry: &entry{}, kept: true, options: options}
 	step.begin(parent)
 	return step.within(ctx), step

@@ -9,14 +9,11 @@ import {
   type MetricOptions,
   trace,
 } from '@opentelemetry/api'
-import { OTLPMetricExporterBase } from '@opentelemetry/exporter-metrics-otlp-http'
-import {
-  convertLegacyHttpOptions,
-  createOtlpHttpExportDelegate,
-} from '@opentelemetry/otlp-exporter-base/node-http'
-import { JsonMetricsSerializer, MetricsExporterMetricsHelper } from '@opentelemetry/otlp-transformer'
-import { MeterProvider, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
-import { now } from './clock'
+import { type ExportResult, ExportResultCode } from '@opentelemetry/core'
+import { JsonMetricsSerializer } from '@opentelemetry/otlp-transformer'
+import { MeterProvider, type PushMetricExporter, type ResourceMetrics } from '@opentelemetry/sdk-metrics'
+import { epochOf, now } from './clock'
+import type { Outbox } from './outbox'
 import { safely } from './safely'
 import { keepEnclosing } from './step'
 
@@ -51,7 +48,7 @@ export class Exemplars {
     // The step that measured something is worth showing, however short it was
     keepEnclosing(measuredIn)
     const { traceId, spanId } = span
-    const timeUnixNano = String(BigInt(Math.round(now() * 1_000)) * 1_000n)
+    const timeUnixNano = String(BigInt(Math.round(epochOf(now()) * 1_000)) * 1_000n)
     const highest = [...(kept ?? []), { timeUnixNano, asDouble: value, traceId, spanId }]
       .sort((a, b) => b.asDouble - a.asDouble)
       .slice(0, KEPT)
@@ -123,30 +120,31 @@ function withExemplars(body: Uint8Array, { scopeMetrics }: ResourceMetrics, take
   return new TextEncoder().encode(JSON.stringify(request))
 }
 
-/** The exporter of OpenTelemetry, which sends the exemplars as well */
-export class LinkingMetricExporter extends OTLPMetricExporterBase {
-  constructor(settings: Parameters<typeof convertLegacyHttpOptions>[0], exemplars: Exemplars) {
-    const options = convertLegacyHttpOptions(settings, 'METRICS', 'v1/metrics', {
-      'Content-Type': 'application/json',
+/** Sends the metrics of OpenTelemetry together with their exemplars */
+export class LinkingMetricExporter implements PushMetricExporter {
+  readonly #outbox: Outbox
+  readonly #exemplars: Exemplars
+
+  constructor(outbox: Outbox, exemplars: Exemplars) {
+    this.#outbox = outbox
+    this.#exemplars = exemplars
+  }
+
+  export(measured: ResourceMetrics, done: (result: ExportResult) => void) {
+    const taken = this.#exemplars.take()
+    this.#outbox.post(() => {
+      const body = JsonMetricsSerializer.serializeRequest(measured)
+      if (!body || taken.size === 0) return body
+      return safely(() => withExemplars(body, measured, taken)) ?? body
     })
-    const serializer: typeof JsonMetricsSerializer = {
-      ...JsonMetricsSerializer,
-      serializeRequest(metrics) {
-        const taken = exemplars.take()
-        const body = JsonMetricsSerializer.serializeRequest(metrics)
-        if (!body || taken.size === 0) return body
-        return safely(() => withExemplars(body, metrics, taken)) ?? body
-      },
-    }
-    super(
-      createOtlpHttpExportDelegate(
-        options,
-        serializer,
-        'otlp_http_json_metric_exporter',
-        MetricsExporterMetricsHelper,
-        undefined,
-      ),
-      settings,
-    )
+    done({ code: ExportResultCode.SUCCESS })
+  }
+
+  forceFlush() {
+    return this.#outbox.flush()
+  }
+
+  shutdown() {
+    return this.#outbox.flush()
   }
 }

@@ -34,10 +34,14 @@ func (t *tracer) serve(c fiber.Ctx) error {
 	endpoint := c.Endpoint()
 	returned := false
 	defer func() {
-		if !returned {
-			// Without the `recover` middleware, a panic ends the process
-			request.Crash(routeOf(c, endpoint))
-			core.Flush()
+		if returned {
+			return
+		}
+		value := recover()
+		request.Crash(routeOf(c, endpoint))
+		// `runtime.Goexit` ends the goroutine without a panic
+		if value != nil {
+			core.PanicAgain(value)
 		}
 	}()
 	err := c.Next()

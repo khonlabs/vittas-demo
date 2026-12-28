@@ -1,17 +1,17 @@
 """The step of a request that waits until a pool of connections has one for it."""
 
-import threading
 from collections.abc import Callable
 from typing import TypeVar
 from weakref import WeakKeyDictionary
 
 from vittas._core.database import Database
+from vittas._core.locks import make_lock
 from vittas._core.step import StepOptions
 from vittas._send.pools import Use, watch_pool
 
 Pool = TypeVar("Pool")
 
-_lock = threading.Lock()
+_lock = make_lock()
 _steps: WeakKeyDictionary[object, StepOptions] = WeakKeyDictionary()
 
 

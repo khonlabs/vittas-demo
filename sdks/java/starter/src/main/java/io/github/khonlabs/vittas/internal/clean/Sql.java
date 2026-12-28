@@ -14,7 +14,7 @@ public final class Sql {
    * Longer text is an insert of many rows, or has a file in it. The rest would only cost time, and
    * is not kept anyway.
    */
-  private static final int MAX_LENGTH = 16_384;
+  public static final int MAX_LENGTH = 16_384;
 
   private static final Pattern NUMBER =
       Pattern.compile("0x[\\da-f]++|\\d++(?:\\.\\d++)?(?:e[+-]?\\d++)?", Pattern.CASE_INSENSITIVE);
@@ -37,12 +37,17 @@ public final class Sql {
 
   private final String text;
   private final boolean isMySql;
+
+  /** A backslash in front of a quote makes it a part of the text. */
+  private final boolean escapes;
+
   private final StringBuilder shape = new StringBuilder();
   private int at;
 
-  private Sql(String text, boolean isMySql) {
+  private Sql(String text, String system) {
     this.text = text;
-    this.isMySql = isMySql;
+    this.isMySql = system.equals("mysql") || system.equals("mariadb");
+    this.escapes = isMySql || system.equals("clickhouse");
   }
 
   /**
@@ -50,8 +55,7 @@ public final class Sql {
    * because apps often put data in them.
    */
   public static String clean(String query, String system) {
-    String text = query.length() > MAX_LENGTH ? query.substring(0, MAX_LENGTH) : query;
-    return new Sql(text, system.equals("mysql") || system.equals("mariadb")).read();
+    return new Sql(Secrets.cut(query, MAX_LENGTH), system).read();
   }
 
   /** The short name of a query, such as {@code SELECT orders}. */
@@ -117,7 +121,7 @@ public final class Sql {
   private boolean skipValue() {
     char first = text.charAt(at);
     if (first == '\'') {
-      skipQuoted('\'', isMySql);
+      skipQuoted('\'', escapes);
     } else if (first == '"' && isMySql) {
       skipQuoted('"', true);
     } else if ((first == 'E' || first == 'e') && !isMySql && text.startsWith("'", at + 1)) {

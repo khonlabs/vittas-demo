@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { launchTracedApp, type TracedApp } from '@vittas/testing/traced-app'
+import { type CollectedSpan, launchTracedApp, type TracedApp } from '@vittas/testing/traced-app'
 
 const APP = `${import.meta.dir}/features-app.ts`
 const post = (body: unknown, type = 'application/json'): RequestInit => ({
@@ -40,6 +40,17 @@ describe.each(APPS)('Elysia app on %s, %s', (runtime, setting) => {
       const stream = await stepOf('/feed', 'stream response')
       expect(stream).toMatchObject({ layer: 'handler', native: 'streamed response', failed: false })
       expect(childrenOf(stream.id).map((span) => span.name)).toEqual(['orders.next'])
+    },
+  )
+
+  test.concurrent(
+    'a request takes until the last part of its stream, as it does for the caller',
+    async () => {
+      const { spans } = await app.request('/feed')
+      const endOf = ({ startNano, durationMs }: CollectedSpan) => Number(startNano) / 1e6 + durationMs
+      const request = spans.find((span) => span.kind === 'server')!
+      const stream = spans.find((span) => span.name === 'stream response')!
+      expect(endOf(request)).toBeGreaterThanOrEqual(endOf(stream))
     },
   )
 

@@ -6,6 +6,7 @@ import (
 	"io"
 	stdlog "log"
 	"log/slog"
+	"reflect"
 	"regexp"
 	"runtime"
 	"slices"
@@ -18,12 +19,17 @@ import (
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/clean"
 )
 
+// Changes a value before it is written, and leaves it out by giving back an empty one
+type replaceAttr = func(groups []string, value slog.Attr) slog.Attr
+
 // Lets the logger of the app write a line as usual, then sends it
 type logHandler struct {
 	slog.Handler
+	// What the app hides in its own log has to stay hidden here as well
+	replace    replaceAttr
 	attributes []attribute.KeyValue
-	// The groups that the next values belong to, such as `request.`
-	group string
+	// The groups that the next values belong to
+	groups []string
 }
 
 // LogHandler sends what a handler of `log/slog` writes. The default logger needs no such call.
@@ -31,7 +37,18 @@ func LogHandler(next slog.Handler) slog.Handler {
 	if _, isKnown := next.(*logHandler); isKnown {
 		return next
 	}
-	return &logHandler{Handler: next}
+	return &logHandler{Handler: next, replace: replacementOf(next)}
+}
+
+// `log/slog` gives nobody the options of its handlers
+func replacementOf(handler slog.Handler) (replace replaceAttr) {
+	defer safely()
+	switch handler.(type) {
+	case *slog.JSONHandler, *slog.TextHandler:
+		options := reflect.ValueOf(handler).Elem().FieldByName("commonHandler").Elem().FieldByName("opts")
+		return (*slog.HandlerOptions)(options.Addr().UnsafePointer()).ReplaceAttr
+	}
+	return nil
 }
 
 func (h *logHandler) Handle(ctx context.Context, record slog.Record) error {
@@ -43,57 +60,68 @@ func (h *logHandler) Handle(ctx context.Context, record slog.Record) error {
 func (h *logHandler) WithAttrs(attributes []slog.Attr) slog.Handler {
 	line := logLine{attributes: slices.Clone(h.attributes)}
 	for _, attribute := range attributes {
-		line.add(h.group, attribute)
+		h.add(&line, h.groups, attribute)
 	}
-	return &logHandler{Handler: h.Handler.WithAttrs(attributes), attributes: line.attributes, group: h.group}
+	return &logHandler{h.Handler.WithAttrs(attributes), h.replace, line.attributes, h.groups}
 }
 
 func (h *logHandler) WithGroup(name string) slog.Handler {
 	if name == "" {
 		return h
 	}
-	return &logHandler{Handler: h.Handler.WithGroup(name), attributes: h.attributes, group: h.group + name + "."}
+	return &logHandler{h.Handler.WithGroup(name), h.replace, h.attributes, append(slices.Clip(h.groups), name)}
 }
 
 func (h *logHandler) read(record slog.Record) logLine {
-	line := logLine{at: record.Time, level: levelOfSlog(record.Level), message: record.Message, logger: "slog",
-		attributes: slices.Clone(h.attributes)}
+	line := logLine{at: record.Time, level: levelOfSlog(record.Level), logger: "slog", attributes: slices.Clone(h.attributes)}
+	if message := h.replaced(nil, slog.String(slog.MessageKey, record.Message)); message.Key != "" {
+		line.message = message.Value.String()
+	}
 	record.Attrs(func(attribute slog.Attr) bool {
-		line.add(h.group, attribute)
+		h.add(&line, h.groups, attribute)
 		return true
 	})
 	return line
 }
 
-func (l *logLine) add(group string, value slog.Attr) {
+func (h *logHandler) replaced(groups []string, value slog.Attr) slog.Attr {
+	value.Value = value.Value.Resolve()
+	if h.replace != nil && value.Value.Kind() != slog.KindGroup {
+		value = h.replace(groups, value)
+		value.Value = value.Value.Resolve()
+	}
+	return value
+}
+
+func (h *logHandler) add(line *logLine, groups []string, value slog.Attr) {
 	defer safely()
-	resolved := value.Value.Resolve()
-	name := group + value.Key
-	switch resolved.Kind() {
+	value = h.replaced(groups, value)
+	if value.Key == "" && value.Value.Kind() != slog.KindGroup {
+		return
+	}
+	name := strings.Join(append(slices.Clip(groups), value.Key), ".")
+	switch value.Value.Kind() {
 	case slog.KindGroup:
-		inner := name + "."
-		if value.Key == "" {
-			inner = group
+		if value.Key != "" {
+			groups = append(slices.Clip(groups), value.Key)
 		}
-		for _, item := range resolved.Group() {
-			l.add(inner, item)
+		for _, item := range value.Value.Group() {
+			h.add(line, groups, item)
 		}
 	case slog.KindAny:
-		if err, isError := resolved.Any().(error); isError && l.err == nil {
-			l.err = err
+		if err, isError := value.Value.Any().(error); isError && line.err == nil {
+			line.err = err
 			return
 		}
-		l.attributes = append(l.attributes, attribute.KeyValue{Key: attribute.Key(name), Value: attributeOf(resolved.Any())})
+		line.attributes = append(line.attributes, attribute.KeyValue{Key: attribute.Key(name), Value: attributeOf(value.Value.Any())})
 	case slog.KindInt64:
-		l.attributes = append(l.attributes, attribute.Int64(name, resolved.Int64()))
+		line.attributes = append(line.attributes, attribute.Int64(name, value.Value.Int64()))
 	case slog.KindFloat64:
-		l.attributes = append(l.attributes, attribute.Float64(name, resolved.Float64()))
+		line.attributes = append(line.attributes, attribute.Float64(name, value.Value.Float64()))
 	case slog.KindBool:
-		l.attributes = append(l.attributes, attribute.Bool(name, resolved.Bool()))
+		line.attributes = append(line.attributes, attribute.Bool(name, value.Value.Bool()))
 	default:
-		if name != "" {
-			l.attributes = append(l.attributes, attribute.String(name, resolved.String()))
-		}
+		line.attributes = append(line.attributes, attribute.String(name, value.Value.String()))
 	}
 }
 
@@ -137,24 +165,21 @@ func (h defaultHandler) WithGroup(name string) slog.Handler {
 	return defaultHandler{h.Handler.WithGroup(name), h.isReplaced, h.meanwhile.WithGroup(name)}
 }
 
-// Sends what the app writes with `log/slog` and `log`.
+// Sends what the app writes with `log/slog` and `log`. Each of them can have been set anew since the last call.
 func captureLoggers() {
 	defer safely()
-	handler := slog.Default().Handler()
-	if _, isKnown := handler.(*logHandler); isKnown {
-		return
+	handler, output, flags := slog.Default().Handler(), stdlog.Writer(), stdlog.Flags()
+	var isReplaced atomic.Bool
+	if _, isKnown := handler.(*logHandler); !isKnown {
+		if isOf(handler, "*slog.defaultHandler") {
+			handler = defaultHandler{handler, &isReplaced, slog.NewTextHandler(output, nil)}
+		}
+		slog.SetDefault(slog.New(LogHandler(handler)))
 	}
-	output, flags := stdlog.Writer(), stdlog.Flags()
 	// The logger of the app gets the lines of `log` as well, and goes on to do so
 	if isOf(output, "*slog.handlerWriter") {
-		slog.SetDefault(slog.New(LogHandler(handler)))
 		return
 	}
-	var isReplaced atomic.Bool
-	if isOf(handler, "*slog.defaultHandler") {
-		handler = defaultHandler{handler, &isReplaced, slog.NewTextHandler(output, nil)}
-	}
-	slog.SetDefault(slog.New(LogHandler(handler)))
 	if _, isKnown := output.(*logOutput); !isKnown {
 		output = &logOutput{output}
 	}
@@ -255,7 +280,7 @@ func readLine(text string) (line logLine) {
 		line.attributes = append(line.attributes,
 			attribute.String("exception.type", "error"),
 			attribute.String("exception.message", clean.Message(message)),
-			attribute.String("exception.stacktrace", take("stacktrace", "errorVerbose")))
+			attribute.String("exception.stacktrace", clean.Message(take("stacktrace", "errorVerbose"))))
 	}
 	for name, value := range fields {
 		if !slices.Contains(ownFields, name) {

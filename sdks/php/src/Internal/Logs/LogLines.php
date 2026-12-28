@@ -17,7 +17,7 @@ use Vittas\Laravel\Internal\Core\Entry;
 use Vittas\Laravel\Internal\Core\Failure;
 use Vittas\Laravel\Internal\Core\Otlp;
 use Vittas\Laravel\Internal\Core\Safely;
-use Vittas\Laravel\Internal\Send\Outbox;
+use Vittas\Laravel\Internal\Send\Sdk;
 
 /** What the app writes to its log, without the secrets in it. */
 final class LogLines
@@ -34,23 +34,20 @@ final class LogLines
         'emergency' => 21,
     ];
 
-    /** Longer than this is a payload that someone printed whole. */
-    private const MAX_LENGTH = 8_192;
-
     /** Where in the stack the code that writes to the log is at most. */
     private const DEPTH = 20;
 
     /** What is between that code and this one. */
     private const BETWEEN = ['Illuminate\\', 'Vittas\\', 'Psr\\'];
 
-    public static function watch(Application $app, Outbox $outbox): void
+    public static function watch(Application $app, Sdk $sdk): void
     {
         $app->make('events')->listen(MessageLogged::class, Safely::listener(
-            static fn (MessageLogged $event) => self::add($event, $outbox),
+            static fn (MessageLogged $event) => self::add($event, $sdk),
         ));
     }
 
-    private static function add(MessageLogged $event, Outbox $outbox): void
+    private static function add(MessageLogged $event, Sdk $sdk): void
     {
         [$logger, $writer] = self::findWriter();
         // Older versions of Laravel also tell about lines that the settings of the log leave out
@@ -80,7 +77,7 @@ final class LogLines
             $line['traceId'] = $step->entry->traceId;
             $line['spanId'] = $step->id();
         }
-        $outbox->addLine($writer, $line);
+        $sdk->outbox()->addLine($writer, $line);
     }
 
     /**
@@ -129,8 +126,7 @@ final class LogLines
             $message = str_replace($thrown->getMessage(), Message::of($cause, null), $message);
         }
 
-        // Looking for secrets in all of a very long text costs time. Twice the length, so none is cut in half.
-        return substr(Message::clean(substr($message, 0, 2 * self::MAX_LENGTH)), 0, self::MAX_LENGTH);
+        return Message::clean($message);
     }
 
     /** Numbers and booleans are never secrets. */
@@ -142,12 +138,11 @@ final class LogLines
         if (Secrets::isSecret($name)) {
             return Secrets::HIDDEN;
         }
-        $text = match (true) {
+
+        return Secrets::hide(match (true) {
             is_string($value) || $value instanceof Stringable => (string) $value,
             $value === null => 'null',
             default => (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR),
-        };
-
-        return substr(Secrets::hide(substr($text, 0, 2 * self::MAX_LENGTH)), 0, self::MAX_LENGTH);
+        });
     }
 }

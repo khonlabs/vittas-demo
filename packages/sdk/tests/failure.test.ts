@@ -105,6 +105,22 @@ describe('recorded errors', () => {
     expect((await failWith(closed)).failed).toBe(true)
   })
 
+  test('secrets and refused values are in none of the places that repeat the message', async () => {
+    const result = await failWith(
+      new Error("postgres://app:hunter2@db/shop: Duplicate entry 'ada@example.com' for key 'users.email'"),
+    )
+    expect(result.message).toBe(
+      "postgres://app:[Redacted]@db/shop: Duplicate entry '?' for key 'users.email'",
+    )
+    expect(JSON.stringify(result)).not.toMatch(/hunter2|ada@/)
+  })
+
+  test('a message with a whole file in it is cut in all of these places', async () => {
+    const { message, exceptions } = await failWith(new Error('x'.repeat(1_000_000)))
+    expect(message!.length).toBe(8_192)
+    expect(JSON.stringify(exceptions).length).toBeLessThan(30_000)
+  })
+
   test('one error passing through several steps is recorded once per trace', async () => {
     const error = new Error('down')
     const failTwice = () =>

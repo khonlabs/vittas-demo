@@ -16,6 +16,87 @@ use Vittas\Laravel\Internal\Core\Code;
 
 final class MessageTest extends TestCase
 {
+    /** @return array<string, array{string, string}> */
+    private static function shared(string $part): array
+    {
+        $list = json_decode((string) file_get_contents(dirname(__DIR__, 3).'/cleaning.json'), true);
+
+        return array_combine(array_column($list[$part], 0), $list[$part]);
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function texts(): array
+    {
+        return self::shared('text');
+    }
+
+    #[DataProvider('texts')]
+    public function test_every_sdk_hides_the_same_secrets(string $text, string $expected): void
+    {
+        self::assertSame($expected, Secrets::hide($text));
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function sharedDatabaseErrors(): array
+    {
+        return self::shared('databaseErrors');
+    }
+
+    #[DataProvider('sharedDatabaseErrors')]
+    public function test_every_sdk_hides_the_same_values_of_rows_whatever_the_exception_is(string $message, string $expected): void
+    {
+        self::assertSame($expected, Message::of(new RuntimeException($message), null));
+    }
+
+    /** @return array<string, array{string, string}> */
+    public static function paths(): array
+    {
+        return self::shared('paths');
+    }
+
+    #[DataProvider('paths')]
+    public function test_every_sdk_keeps_the_same_shape_of_a_path(string $path, string $expected): void
+    {
+        self::assertSame($expected, Address::shapeOf($path));
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function endless(): iterable
+    {
+        yield 'a long word' => [str_repeat('a', 1_000_000)];
+        yield 'names of secrets' => [str_repeat('password', 100_000)];
+        yield 'signs' => ['token'.str_repeat(' ', 1_000_000)];
+        yield 'quotes that never end' => [str_repeat('token="', 100_000)];
+        yield 'brackets that never end' => [str_repeat('token=[', 100_000)];
+        yield 'quotes of JSON in text that never end' => [str_repeat('token=[\\"', 100_000)];
+        yield 'backslashes' => [str_repeat('token=[\\', 100_000)];
+        yield 'backslashes in a row' => ['token=['.str_repeat('\\', 1_000_000)];
+        yield 'addresses' => [str_repeat('https://a', 100_000)];
+        yield 'the end of an address' => ['https://a'.str_repeat('.', 1_000_000).'b'];
+        yield 'users in an address' => [str_repeat('://a:', 100_000)];
+        yield 'values of a database' => ['Duplicate entry '.str_repeat("' for key", 100_000)];
+        yield 'values without an end' => [str_repeat('Value ', 100_000)];
+        yield 'columns without an end' => [str_repeat('for column "', 100_000)];
+        yield 'keys without an end' => [str_repeat('key violation: "', 100_000)];
+        yield 'queries of Laravel' => [str_repeat(' (Connection: a', 100_000)];
+    }
+
+    #[DataProvider('endless')]
+    public function test_no_text_takes_long_and_none_is_sent_whole(string $text): void
+    {
+        $startedAt = hrtime(true);
+        $clean = Message::of(new RuntimeException($text), null);
+
+        self::assertLessThan(50, (hrtime(true) - $startedAt) / 1e6);
+        self::assertLessThanOrEqual(Secrets::MAX_LENGTH, strlen($clean));
+    }
+
+    public function test_a_text_that_php_cannot_read_to_its_end_is_not_sent(): void
+    {
+        // Whether it can depends on the settings of PHP
+        self::assertMatchesRegularExpression('/^(tokens: )?\[Redacted\]$/', Secrets::hide('tokens: ["hunter2", '.str_repeat('[', 16_000)));
+    }
+
     /** @return iterable<string, array{string, string}> */
     public static function databaseErrors(): iterable
     {
@@ -34,6 +115,10 @@ final class MessageTest extends TestCase
         yield 'a value that does not fit in MySQL' => [
             "SQLSTATE[22007]: Invalid datetime format: 1292 Incorrect datetime value: 'secret' for column 'paid_at' at row 1",
             "SQLSTATE[22007]: Invalid datetime format: 1292 Incorrect datetime value: '?' for column 'paid_at' at row 1",
+        ];
+        yield 'a query that Laravel put into the message' => [
+            'SQLSTATE[HY000]: General error: 1 no such table: users (Connection: sqlite, Database: shop, SQL: select * from users where email = me@example.com)',
+            'SQLSTATE[HY000]: General error: 1 no such table: users',
         ];
         yield 'a server that does not answer' => [
             'SQLSTATE[HY000] [2002] Connection refused',
@@ -71,24 +156,6 @@ final class MessageTest extends TestCase
             Message::of(new RuntimeException('file_get_contents(/srv/releases/7/storage/rates.json): Failed to open stream'), null),
         );
         Code::startsAt('/');
-    }
-
-    /** @return iterable<string, array{string, string}> */
-    public static function secrets(): iterable
-    {
-        yield 'a password' => ['password=hunter2 for ann', 'password=[Redacted] for ann'];
-        yield 'json' => ['{"apiKey":"abc","id":5}', '{"apiKey":[Redacted],"id":5}'];
-        yield 'an array of PHP' => ["'token' => 'abc'", "'token' => [Redacted]"];
-        yield 'a header' => ['Authorization: Bearer abc.def', 'Authorization: [Redacted]'];
-        yield 'an address' => ['pgsql://shop:abc@db:5432/shop', 'pgsql://shop:[Redacted]@db:5432/shop'];
-        yield 'a count' => ['tokens: 512', 'tokens: 512'];
-        yield 'nothing secret' => ['The order is late', 'The order is late'];
-    }
-
-    #[DataProvider('secrets')]
-    public function test_what_is_named_like_a_secret_is_hidden(string $text, string $expected): void
-    {
-        self::assertSame($expected, Secrets::hide($text));
     }
 
     public function test_an_address_keeps_only_the_shape_of_its_path(): void

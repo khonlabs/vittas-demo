@@ -41,11 +41,20 @@ func traceErrorHandler(handle echo.HTTPErrorHandler) echo.HTTPErrorHandler {
 	}
 }
 
-// Echo has a logger of its own, which does not write to the default one of the package `log/slog`
-func traceLogger(e *echo.Echo) {
-	if e.Logger != nil {
-		e.Logger = slog.New(core.LogHandler(e.Logger.Handler()))
+// Echo has a logger of its own, which does not write to the default one of the package `log/slog`.
+// It reads that field at every request, so the field may only change while the app sets itself up.
+func (t *tracer) traceLogger() {
+	if t.echo.Logger != t.logger {
+		t.logger = traced(t.echo.Logger)
+		t.echo.Logger = t.logger
 	}
+}
+
+func traced(logger *slog.Logger) *slog.Logger {
+	if logger == nil {
+		return nil
+	}
+	return slog.New(core.LogHandler(logger.Handler()))
 }
 
 type binder struct{ echo.Binder }

@@ -189,9 +189,14 @@ classDiagram
     +onStart(span) void
     +onEnding(span) void
   }
-  class ReportingExporter {
-    +boolean failing
-    +export(spans) void
+  class Batches {
+    +add(item, textLength) void
+    +post() void
+  }
+  class Outbox {
+    +boolean isFailing
+    +post(serialize) void
+    +flush() Promise
   }
   class ElysiaAdapter {
     +vittas(options) Elysia
@@ -225,7 +230,8 @@ classDiagram
   KoaAdapter ..> Step : creates
   Step ..> StepOptions
   Runtime *-- CleaningProcessor
-  CleaningProcessor --> ReportingExporter : batches spans
+  CleaningProcessor --> Batches : collects spans
+  Batches --> Outbox : keeps until Vittas has them
 ```
 
 ## Ingest pipeline

@@ -1,0 +1,144 @@
+{
+  "text": [
+    ["login with password=hunter2 failed", "login with password=[Redacted] failed"],
+    ["login with pwd=hunter2 failed", "login with pwd=[Redacted] failed"],
+    ["{\"apiKey\":\"sk_live_1\",\"plan\":\"pro\"}", "{\"apiKey\":[Redacted],\"plan\":\"pro\"}"],
+    ["{\"password\":\"hun\\\"ter2\",\"id\":7}", "{\"password\":[Redacted],\"id\":7}"],
+    ["{\\\"password\\\":\\\"x\\\",\\\"id\\\":7}", "{\\\"password\\\":[Redacted],\\\"id\\\":7}"],
+    [
+      "{\"body\":\"{\\\"password\\\":\\\"hun\\\\\\\"ter, 2\\\",\\\"id\\\":7}\"}",
+      "{\"body\":\"{\\\"password\\\":[Redacted],\\\"id\\\":7}\"}"
+    ],
+    ["{\\\"tokens\\\":[\\\"a ]\\\",\\\"b\\\"],\\\"id\\\":7}", "{\\\"tokens\\\":[Redacted],\\\"id\\\":7}"],
+    ["{ dbPassword: 'a b c', port: 5432 }", "{ dbPassword: [Redacted], port: 5432 }"],
+    ["{ tokens: ['a', 'b'], id: 1 }", "{ tokens: [Redacted], id: 1 }"],
+    ["{ credentials: { user: 'ada', key: 'x' }, id: 1 }", "{ credentials: [Redacted], id: 1 }"],
+    ["Map(2) { 'token' => 'x', 'id' => 1 }", "Map(2) { 'token' => [Redacted], 'id' => 1 }"],
+    ["'set-cookie': [ 'sid=1; Path=/', 'b=2' ], etag: 'x'", "'set-cookie': [Redacted], etag: 'x'"],
+    ["GET /cb?token=abc&state=1", "GET /cb?token=[Redacted]&state=1"],
+    ["cookie=abc path=/orders status=200", "cookie=[Redacted] path=/orders status=200"],
+    ["Authorization: Bearer eyJhbGciOi.x.y", "Authorization: [Redacted]"],
+    [
+      "Authorization: Digest username=\"ada\", nonce=\"1\"\nHost: shop",
+      "Authorization: [Redacted]\nHost: shop"
+    ],
+    ["Cookie: theme=dark; sid=1\nHost: shop", "Cookie: [Redacted]\nHost: shop"],
+    [
+      "connecting to postgres://app:s3cret@db:5432/shop",
+      "connecting to postgres://app:[Redacted]@db:5432/shop"
+    ],
+    [
+      "connecting to postgres://app:s3@cret@db:5432/shop",
+      "connecting to postgres://app:[Redacted]@db:5432/shop"
+    ],
+    ["cloning https://ghp_1@github.com/acme/app.git", "cloning https://[Redacted]@github.com/acme/app.git"],
+    ["order 42 was paid", "order 42 was paid"],
+    ["the token has expired", "the token has expired"],
+    ["used 512 tokens, max_tokens: 512", "used 512 tokens, max_tokens: 512"],
+    ["listening on http://localhost:3000/orders", "listening on http://localhost:3000/orders"]
+  ],
+  "databaseErrors": [
+    [
+      "duplicate key value violates unique constraint \"users_email_key\"\n  Detail: Key (email)=(ada@example.com) already exists.",
+      "duplicate key value violates unique constraint \"users_email_key\""
+    ],
+    [
+      "Failed query: insert into \"users\" (\"email\") values ($1)\nparams: ada@example.com",
+      "Failed query: insert into \"users\" (\"email\") values ($1)"
+    ],
+    [
+      "invalid input syntax for type integer: \"ada@example.com\"",
+      "invalid input syntax for type integer: \"?\""
+    ],
+    ["invalid input value for enum status: \"ada\"", "invalid input value for enum status: \"?\""],
+    ["date/time field value out of range: \"1987-13-45\"", "date/time field value out of range: \"?\""],
+    [
+      "value \"4111111111111111\" is out of range for type integer",
+      "value \"?\" is out of range for type integer"
+    ],
+    ["malformed array literal: \"{ada@example.com\"", "malformed array literal: \"?\""],
+    ["no operand in tsquery: \"ada & \"", "no operand in tsquery: \"?\""],
+    [
+      "ERROR: missing data for column \"age\"\n  Where: COPY users, line 1: \"ada@example.com\"",
+      "ERROR: missing data for column \"age\""
+    ],
+    ["Duplicate entry 'ada@example.com' for key 'users.email'", "Duplicate entry '?' for key 'users.email'"],
+    [
+      "Incorrect integer value: 'ada' for column 'age' at row 1",
+      "Incorrect integer value: '?' for column 'age' at row 1"
+    ],
+    ["Truncated incorrect DOUBLE value: 'ada@example.com'", "Truncated incorrect DOUBLE value: '?'"],
+    [
+      "Incorrect datetime value: 'ada' for function str_to_date",
+      "Incorrect datetime value: '?' for function str_to_date"
+    ],
+    [
+      "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near 'an name='it''s ada'' at line 1",
+      "You have an error in your SQL syntax; check the manual that corresponds to your MySQL server version for the right syntax to use near '?' at line 1"
+    ],
+    [
+      "Cannot insert duplicate key in object 'dbo.users'. The duplicate key value is (ada@example.com).",
+      "Cannot insert duplicate key in object 'dbo.users'. The duplicate key value is (?)."
+    ],
+    [
+      "Conversion failed when converting the nvarchar value 'ada@example.com' to data type int.",
+      "Conversion failed when converting the nvarchar value '?' to data type int."
+    ],
+    [
+      "E11000 duplicate key error collection: shop.users index: email_1 dup key: { email: \"ada } x\" }",
+      "E11000 duplicate key error collection: shop.users index: email_1 dup key: {?}"
+    ],
+    [
+      "E11000 duplicate key error collection: shop.users index: email_1 dup key: { email: \"ada\" }, full error: {'index': 0, 'code': 11000, 'keyPattern': {'email': 1}, 'keyValue': {'email': 'ada'}}",
+      "E11000 duplicate key error collection: shop.users index: email_1 dup key: {?}"
+    ],
+    [
+      "Unique index or primary key violation: \"PUBLIC.CONSTRAINT_INDEX_4 ON PUBLIC.USERS(EMAIL NULLS FIRST) VALUES ( /* 1 */ 'ada@example.com' )\"; SQL statement:\ninsert into users values(?,?) [23505-232]",
+      "Unique index or primary key violation: \"PUBLIC.CONSTRAINT_INDEX_4 ON PUBLIC.USERS(EMAIL NULLS FIRST) VALUES ( /* ?)\""
+    ],
+    [
+      "Unique index or primary key violation: \"PRIMARY KEY ON PUBLIC.USERS(ID) ( /* key:1 */ 1, 'ada@example.com')\"; SQL statement:\ninsert into users values(1,'ada') [23505-232]",
+      "Unique index or primary key violation: \"PRIMARY KEY ON PUBLIC.USERS(ID) ( /* ?)\""
+    ],
+    [
+      "Data conversion error converting \"'ada@example.com' (USERS: \"\"ID\"\" INTEGER NOT NULL)\"; SQL statement:\ninsert into users values(?,?) [22018-232]",
+      "Data conversion error converting \"?\""
+    ],
+    [
+      "Value too long for column \"NAME CHARACTER VARYING(5)\": \"'ada lovelace' (12)\"; SQL statement:\ninsert into users values(?,?) [22001-232]",
+      "Value too long for column \"NAME CHARACTER VARYING(5)\": \"?\""
+    ],
+    [
+      "Cannot parse \"DATE\" constant \"ada\"; SQL statement:\nselect cast(? as date) [22007-232]",
+      "Cannot parse \"DATE\" constant \"?\""
+    ],
+    [
+      "Cannot parse string '12\\'ada' as Int8: syntax error at position 2 (parsed just '12'). Note: there are toInt8OrZero and toInt8OrNull functions, which returns zero/NULL instead of throwing exception: In scope SELECT toInt8('12\\'ada'). (CANNOT_PARSE_TEXT)",
+      "Cannot parse string '?' as Int8: syntax error at position 2 (parsed just '?'). Note: there are toInt8OrZero and toInt8OrNull functions, which returns zero/NULL instead of throwing exception"
+    ],
+    [
+      "Cannot convert string 'ada@example.com' to type UInt64: while executing function equals on arguments __table1.number UInt64 UInt64(size = 0), 'ada@example.com'_String String Const(size = 0, String(size = 1)).",
+      "Cannot convert string '?' to type UInt64"
+    ],
+    [
+      "Unknown element 'ada@example.com' for enum: In scope SELECT CAST('ada@example.com', 'Enum(\\'a\\' = 1)').",
+      "Unknown element '?' for enum"
+    ],
+    [
+      "Value ada@example.com cannot be parsed as UInt32 for query parameter 'id' because it isn't parsed completely",
+      "Value ? cannot be parsed as UInt32 for query parameter 'id' because it isn't parsed completely"
+    ],
+    [
+      "Cannot parse uuid ada@example.com: Cannot parse UUID from String: In scope SELECT toUUID('ada@example.com').",
+      "Cannot parse uuid ?: Cannot parse UUID from String"
+    ],
+    ["relation \"orders\" does not exist", "relation \"orders\" does not exist"],
+    ["Unknown column 'emial' in 'field list'", "Unknown column 'emial' in 'field list'"],
+    ["syntax error at or near \"selct\"", "syntax error at or near \"selct\""]
+  ],
+  "paths": [
+    ["/users/jane.doe@example.com/orders", "/users/:id/orders"],
+    ["/orders/42", "/orders/:id"],
+    ["/orders/latest", "/orders/latest"]
+  ]
+}
