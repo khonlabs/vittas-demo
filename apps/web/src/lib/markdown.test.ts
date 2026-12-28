@@ -60,6 +60,7 @@ const ERROR: ErrorDetail = {
       level: 'warn',
       service: 'shop',
       version: '1.4.0',
+      environment: 'production',
       logger: '',
       message: 'Cache is cold',
       traceId: 't1',

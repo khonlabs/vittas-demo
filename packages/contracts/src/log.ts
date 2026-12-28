@@ -30,6 +30,7 @@ export const LogSchema = z.object({
   level: LogLevelSchema,
   service: z.string(),
   version: z.string(),
+  environment: z.string(),
   /** Empty when the app did not name its logger */
   logger: z.string(),
   message: z.string(),

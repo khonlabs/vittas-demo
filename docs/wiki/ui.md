@@ -142,7 +142,7 @@ People look at one environment at a time, because the numbers of two of them tog
 - `environment` in the URL is a name or `all`. `environmentFor` in `routes/_app.tsx` puts it there, also when a link has one that the project doesn't know
 - A project has the environments that sent a request in the last 30 days. One that only has deploys is not among them, or people could land on empty pages
 - The page of an issue, an error, a request or a deploy is about one environment, whatever the select says. It names it, and its links to other pages carry it along
-- `OnEnvironment` puts " on staging" behind the name of a service or a deploy, and `RowOnEnvironment` does so in a list. Both say nothing when it would be the same everywhere
+- `OnEnvironment` puts " on staging" behind the name of a service or a deploy, and `RowOnEnvironment` does so in a list. Both say nothing when it would be the same everywhere. Lines on Logs name theirs while the page shows all environments
 - To compare environments, use Compare by on Requests or Split by on a metric. Compare by turns the select to all of them
 
 ## Time range

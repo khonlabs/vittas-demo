@@ -58,6 +58,7 @@ const COLUMNS = [
   'level',
   'service',
   'service_version',
+  'environment',
   'logger',
   'message',
   'trace_id',
@@ -70,6 +71,7 @@ type Row = {
   level: string
   service: string
   service_version: string
+  environment: string
   logger: string
   message: string
   trace_id: string
@@ -82,6 +84,7 @@ const toLog = (row: Row): Log => ({
   level: row.level as LogLevel,
   service: row.service,
   version: row.service_version,
+  environment: row.environment,
   logger: row.logger,
   message: row.message,
   traceId: row.trace_id || null,

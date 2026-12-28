@@ -36,7 +36,13 @@ beforeAll(async () => {
       spanId: 'b'.repeat(16),
       attributes: { orderId: 'ORD-42', 'exception.type': 'TimeoutError' },
     }),
-    logLine({ timeMs: NOW - 1000, level: 'warn', message: 'Slow query', service: 'worker' }),
+    logLine({
+      timeMs: NOW - 1000,
+      level: 'warn',
+      message: 'Slow query',
+      service: 'worker',
+      environment: 'staging',
+    }),
     logLine({ timeMs: NOW - 5 * 3_600_000, message: 'From this morning' }),
   ])
   await storeLogs(db.clickhouse, crypto.randomUUID(), [logLine({ message: 'Another project' })])
@@ -52,10 +58,12 @@ test('the newest logs come first, also within the same millisecond, and only fro
     'Paying',
     'Cache miss',
   ])
+  expect(page.items[0]).toMatchObject({ service: 'worker', environment: 'staging' })
   expect(page.items[1]).toMatchObject({
     ts: expect.closeTo(NOW - 3000.4, 2),
     level: 'error',
     service: 'shop',
+    environment: 'production',
     logger: 'PaymentsService',
     traceId: TRACE,
     attributes: { orderId: 'ORD-42' },

@@ -59,7 +59,7 @@ function Links({ traceId, spanId, requestError }: Page['items'][number]) {
 export function LogsPage() {
   const scope = useScope()
   const canEdit = useCanEdit()
-  const { services } = useProject()
+  const { environments, services } = useProject()
   const search = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
   const { data, isPlaceholderData } = useQuery({ ...queries.logs(scope, search), ...heldWhile(search.open) })
@@ -75,6 +75,7 @@ export function LogsPage() {
     })
   const { q, level, from, to } = search
   const selected = from !== undefined && to !== undefined ? { from, to } : undefined
+  const inSeveral = scope.environment === 'all' && environments.length > 1
   const clear = { q: undefined, level: undefined, from: undefined, to: undefined }
   return (
     <RequestsInPanel>
@@ -137,7 +138,8 @@ export function LogsPage() {
             logs={data.items}
             label="Logs"
             when={when}
-            hideService={services.length === 1 || scope.service !== 'all'}
+            hideService={!inSeveral && (services.length === 1 || scope.service !== 'all')}
+            showEnvironment={inSeveral}
             actions={(log) => <Links {...log} />}
           />
         </Stale>

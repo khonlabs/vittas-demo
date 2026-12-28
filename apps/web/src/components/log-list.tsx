@@ -3,6 +3,7 @@ import type { LogLevel } from '@vittas/semantics'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import { CodeText } from '~/components/code-text'
+import { OnEnvironment } from '~/components/on-environment'
 import { List } from '~/components/page'
 import { ChevronRightIcon } from '~/icons'
 
@@ -41,12 +42,21 @@ type LogListProps<Line extends Log> = {
   when: (log: Log) => string
   /** Leaves out the service when they are all from the same one. */
   hideService?: boolean
+  /** Says where each line was written, when they can be from several environments. */
+  showEnvironment?: boolean
   /** Where to go from here, shown in an open line. */
   actions?: (log: Line) => ReactNode
 }
 
 /** What apps wrote to their log, one line each. Click a line to see the values and the error that came with it. */
-export function LogList<Line extends Log>({ logs, label, when, hideService, actions }: LogListProps<Line>) {
+export function LogList<Line extends Log>({
+  logs,
+  label,
+  when,
+  hideService,
+  showEnvironment,
+  actions,
+}: LogListProps<Line>) {
   const keys = keysOf(logs)
   return (
     <List aria-label={label}>
@@ -66,7 +76,12 @@ export function LogList<Line extends Log>({ logs, label, when, hideService, acti
                 <span className="min-w-0 flex-1 truncate group-open:break-words group-open:whitespace-pre-wrap">
                   {log.message || log.attributes[ERROR.message]}
                 </span>
-                {!hideService && <span className="shrink-0 text-muted-foreground">{log.service}</span>}
+                {!hideService && (
+                  <span className="shrink-0 text-muted-foreground">
+                    {log.service}
+                    {showEnvironment && <OnEnvironment name={log.environment} />}
+                  </span>
+                )}
               </span>
             </summary>
             <LogDetail log={log} actions={actions?.(log)} />
@@ -78,9 +93,9 @@ export function LogList<Line extends Log>({ logs, label, when, hideService, acti
 }
 
 function LogDetail({ log, actions }: { log: Log; actions?: ReactNode }) {
-  const { logger, service, version, attributes } = log
+  const { logger, service, version, environment, attributes } = log
   const stack = attributes[ERROR.stack]
-  const facts = Object.entries({ logger, service, version, ...attributes }).filter(
+  const facts = Object.entries({ logger, service, version, environment, ...attributes }).filter(
     // The stack trace already starts with the type and the message
     ([name, value]) => value && !(stack && ERROR_PARTS.includes(name)),
   )
