@@ -9,7 +9,7 @@ OpenTelemetry has one place in a process where everyone finds out how to send. T
 - Vittas got nothing, or steps without a request, because the app's own sampling, exporter and address decided.
 - The app's own data changed. It got spans that it never asked for, and its bill grew with them.
 - When the app set itself up after the SDK, OpenTelemetry printed an error, and the app lost its data.
-- The instrumentations of OpenTelemetry for HTTP, undici and `pg` replace functions of Node.js and of the driver. With an app that has them as well, everything was wrapped twice. They only work when they load first, and they made spans and metrics that nobody reads.
+- The instrumentations of OpenTelemetry for HTTP, undici and `pg` replace functions of Node.js and of the driver. With an app that has them as well, everything was wrapped twice. They only work when they load first.
 
 ## Decision
 
@@ -23,7 +23,6 @@ OpenTelemetry has one place in a process where everyone finds out how to send. T
 - An app with its own OpenTelemetry or Sentry sends what it always did, and Vittas gets complete traces beside it. The two have different trace IDs.
 - Both measure, so such an app pays for both.
 - Spans that the app makes with its own OpenTelemetry are not in Vittas. An app without one can use the API of OpenTelemetry, and its spans go to Vittas.
-- `http.server.request.duration`, `http.client.request.duration` and `db.client.operation.duration` are no longer sent. The times are in the traces.
 - A new version of `pg` can change what we wrap. The tests run with the real driver.
 - Servers with HTTP/2 have no request, as before.
 
