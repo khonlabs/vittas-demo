@@ -23,6 +23,12 @@ export const count = <Alias extends string>(alias: Alias, condition?: string) =>
   rawAs<number, Alias>(condition ? `countIf(${condition})` : 'count()', alias)
 
 /**
+ * Requests that did what they were asked to. Without a status, the caller left before the answer, so how long that
+ * took says nothing about the app. Background jobs never have one.
+ */
+export const SUCCEEDED = "NOT failed AND status_code < 400 AND (status_code > 0 OR method = 'JOB')"
+
+/**
  * A value to compare with a time column. hypequery sends a Date as DateTime64(3), which compares with every precision,
  * but its type accepts only strings, which ClickHouse cannot convert when the precision differs from the column.
  */

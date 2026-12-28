@@ -26,6 +26,7 @@ const traffic = (count: number, span: Partial<Span> = {}) =>
   )
 const JOB = { name: 'mails', layer: 'job', kind: 'consumer', durationMs: 5_000 } as const
 const HEALTH_CHECK = { attributes: { 'http.route': '/health' } }
+const CALLER_LEFT = { attributes: { 'http.response.status_code': '' } }
 
 beforeAll(async () => {
   db = await createTestDatabases()
@@ -100,6 +101,17 @@ test('a trace ID finds its request or job, and a short word is never taken for t
   expect(await found(job!.traceId)).toBe(1)
   expect(await found(first!.traceId.slice(0, 12))).toBe(1)
   expect(await found('ad')).toBe(3)
+})
+
+test('a request whose caller left before the answer counts, but not as one that went well', async () => {
+  await traffic(3)
+  await traffic(2, CALLER_LEFT)
+  await traffic(1, JOB)
+  const totalOf = async (filter: { status?: 'ok'; method?: string }) =>
+    (await shop().requests.get({ query: { range, ...filter } })).data!.total
+  expect(await totalOf({})).toBe(5)
+  expect(await totalOf({ status: 'ok' })).toBe(3)
+  expect(await totalOf({ status: 'ok', method: 'JOB' })).toBe(1)
 })
 
 test('without requests nobody knows how fast they are or how often they fail, so no page says 0', async () => {

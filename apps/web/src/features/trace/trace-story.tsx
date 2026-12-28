@@ -11,6 +11,7 @@ import { RequestsIcon } from '~/icons'
 import { count, dateTime, ms, times } from '~/lib/format'
 import { useInPanel } from '~/lib/in-panel'
 import { slicesFor } from '~/lib/layers'
+import { hasNoAnswer } from '~/lib/request-status'
 import {
   allRows,
   closestRow,
@@ -74,7 +75,7 @@ function TraceHeader({ trace, routeP50, actions }: TraceDetail & { actions?: Rea
       title={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
           <RouteName method={trace.method} path={trace.path} className="text-[1em] whitespace-normal" />
-          <StatusCode {...trace} />
+          <StatusCode request={trace} />
         </span>
       }
       note={
@@ -85,7 +86,7 @@ function TraceHeader({ trace, routeP50, actions }: TraceDetail & { actions?: Rea
           <TextLink to="/routes/$routeId" params={{ routeId: trace.routeId }}>
             {trace.service}
           </TextLink>
-          .
+          .{hasNoAnswer(trace) && ' The caller left before there was an answer.'}
         </>
       }
       actions={actions}

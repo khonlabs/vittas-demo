@@ -68,7 +68,7 @@ export const TimelineSchema = z.object({
 })
 export type Timeline = z.infer<typeof TimelineSchema>
 
-/** How requests were answered, by the first digit of the status. Background jobs have no status, so they are in none of these. */
+/** How requests were answered, by the first digit of the status. Without one they are in none of these: background jobs, and requests whose caller left. */
 export const AnswersSchema = z.object({
   success: z.number(),
   redirect: z.number(),

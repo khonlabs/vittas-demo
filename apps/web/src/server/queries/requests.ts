@@ -8,6 +8,7 @@ import {
   isHealthCheck,
   quantile,
   rawAs,
+  SUCCEEDED,
 } from '@vittas/clickhouse'
 import {
   type Bucket,
@@ -104,7 +105,7 @@ export async function selectRequests(
     }
     if (status === 'error') rows = rows.where('failed', 'eq', true)
     if (status === '4xx') rows = rows.where('status_code', 'gte', 400).where('status_code', 'lt', 500)
-    if (status === 'ok') rows = rows.where('failed', 'eq', false).where('status_code', 'lt', 400)
+    if (status === 'ok') rows = rows.where((is) => is.raw(SUCCEEDED))
     if (q)
       rows = rows.where((is) =>
         is.or([

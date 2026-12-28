@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
+import type { Span } from '@vittas/core'
 import { schema } from '@vittas/postgres'
 import { createTestDatabases, createTestProject, requestSpan, storeTraces } from '@vittas/testing'
 import { detectIssues } from '../jobs/detect-issues'
@@ -30,7 +31,14 @@ async function createOrders() {
         deployedAt: new Date(NOW - minutesAgo * MINUTE),
       }),
     /** 60 requests between `from` and `to` minutes ago, with slightly varying speed */
-    traffic: (environment: string, serviceVersion: string, from: number, to: number, ms: number) =>
+    traffic: (
+      environment: string,
+      serviceVersion: string,
+      from: number,
+      to: number,
+      ms: number,
+      attributes?: Span['attributes'],
+    ) =>
       storeTraces(
         db.clickhouse,
         project.id,
@@ -41,6 +49,7 @@ async function createOrders() {
             service: 'orders',
             serviceVersion,
             environment,
+            attributes,
           }),
         ]),
       ),
@@ -103,4 +112,13 @@ test('a slow route is still seen while a later version is just as slow', async (
   await orders.traffic('production', '2', 87, 45, 250)
   await orders.traffic('production', '3', 44, 1, 250)
   expect(await orders.detect()).toMatchObject([{ deploy: '2 on production', lastSeen: 2 }])
+})
+
+test('callers who left before the answer do not make a route slower, however long they waited', async () => {
+  const orders = await createOrders()
+  await orders.deploy('production', '2', 60)
+  await orders.traffic('production', '1', 150, 60, 50)
+  await orders.traffic('production', '2', 57, 5, 50)
+  await orders.traffic('production', '2', 57, 5, 900, { 'http.response.status_code': '' })
+  expect(await orders.detect()).toEqual([])
 })

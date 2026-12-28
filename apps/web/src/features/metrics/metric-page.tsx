@@ -164,7 +164,7 @@ function Examples({ name, unit, kind, examples }: MetricDetail) {
         {examples.map(({ ts, value, attributes, spanId, request }) => (
           <li key={request.id} className="list-row flex items-center gap-4">
             <span className="w-16 shrink-0">
-              <StatusCode {...request} />
+              <StatusCode request={request} />
             </span>
             <div className="min-w-0 flex-1">
               <Link

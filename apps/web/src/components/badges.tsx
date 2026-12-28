@@ -1,9 +1,9 @@
-import type { TraceSummary } from '@vittas/contracts'
 import { frameworkLabel } from '@vittas/semantics'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import { Badge } from '~/components/ui/badge'
 import { type Icon, IssueIcon, OkIcon, WarningIcon } from '~/icons'
+import { hasNoAnswer, type RequestStatus, statusLabel } from '~/lib/request-status'
 import { useProject } from '~/lib/scope'
 
 const TONES: Record<Tone, { className: string; Icon?: Icon }> = {
@@ -33,17 +33,13 @@ export function ToneBadge({
   )
 }
 
-type StatusCodeProps = Pick<TraceSummary, 'status' | 'failed'>
+type StatusCodeProps = { request: RequestStatus }
 
-/** Background jobs have no HTTP status, so this only gives the outcome. */
-export const statusLabel = ({ status, failed }: StatusCodeProps) =>
-  status === null ? (failed ? 'Failed' : 'OK') : String(status)
-
-export function StatusCode({ status, failed }: StatusCodeProps) {
-  const tone = failed ? 'critical' : (status ?? 0) >= 400 ? 'warn' : 'neutral'
+export function StatusCode({ request }: StatusCodeProps) {
+  const isWarning = (request.status ?? 0) >= 400 || hasNoAnswer(request)
   return (
-    <ToneBadge tone={tone} className="font-mono">
-      {statusLabel({ status, failed })}
+    <ToneBadge tone={request.failed ? 'critical' : isWarning ? 'warn' : 'neutral'} className="font-mono">
+      {statusLabel(request)}
     </ToneBadge>
   )
 }

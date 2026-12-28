@@ -8,6 +8,7 @@ import {
   rawAs,
   type RouteImpact,
   type Side,
+  SUCCEEDED,
 } from '@vittas/clickhouse'
 import { REPEATED_QUERY_MIN, type StackFrame } from '@vittas/contracts'
 import { framesInApp } from '@vittas/core'
@@ -38,8 +39,7 @@ async function stepsOf({ clickhouse, project, deploy, impact }: Subject, side: S
   const traces = await entriesThrough(clickhouse, project.id, deploy, side)
     .where('route_id', 'eq', impact.routeId)
     .where('sampled', 'eq', true)
-    .where('failed', 'eq', false)
-    .where('status_code', 'lt', 400)
+    .where((is) => is.raw(SUCCEEDED))
     .select(['trace_id'])
     .orderBy('start_time', 'DESC')
     .limit(TRACES)

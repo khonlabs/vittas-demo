@@ -1,7 +1,7 @@
 import type { Deploy, LayerTimes } from '@vittas/contracts'
 import { compareSamples, type CompareWindow, type Comparison, EMPTY_SAMPLE, type Sample } from '@vittas/core'
 import type { ClickHouse } from './client'
-import { count, epochMs, instant, longList, rawAs } from './expressions'
+import { count, epochMs, instant, longList, rawAs, SUCCEEDED } from './expressions'
 
 type RouteSample = Sample & {
   routeId: string
@@ -53,7 +53,6 @@ export const sidesOf = (
   after: { from: start, to, version: { is: 'in', values: [version, ''] } },
 })
 
-export const SUCCEEDED = 'NOT failed AND status_code < 400'
 export const LOG_DURATION = 'log(greatest(duration_ms, 0.001))'
 
 /**

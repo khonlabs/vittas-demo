@@ -13,7 +13,7 @@ They are in `apps/worker/src/detect`. Each one reads the last 24 hours again on 
 | `repeated_query` | The same query runs 5 or more times in one step, takes more than 20 ms in total, and this happens in at least 3 requests |
 | `slow_dependency` | For at least 2 minutes, half of the requests or more wait for an external service longer than the project's slow limit, waiting takes more than half of the request, and the odds of this being chance are below 1 in 10,000 for the route |
 
-Latency only counts successful requests. Failed ones tend to end early or wait until they time out, so counting them would make a new error look like a faster route.
+Latency only counts successful requests. Failed ones tend to end early or wait until they time out, so counting them would make a new error look like a faster route. A request whose caller left before the answer is not one of them either, because its time says how long the caller waited.
 
 `slow_dependency` looks for the stretch of time in which slow requests outnumber the others the most, in `packages/core/src/slow-stretch.ts`. It has no fixed hours, so a new outage counts from its first slow request, however long the route was fine before.
 
@@ -23,7 +23,7 @@ Nobody waits for a [health check](decisions/0021-hide-health-checks-when-reading
 
 A deploy is a change of the version that runs in one environment, so going back to an older version is one too. The reasons are in [ADR 0045](decisions/0045-a-deploy-is-a-change-of-the-running-version.md).
 
-- `detectDeploys` in `apps/worker/src/jobs/detect-deployments.ts` finds them in the requests, every 15 seconds. A new version counts from its first request, and an older one once it has clearly taken over again
+- `detectDeployments` in `apps/worker/src/jobs/detect-deployments.ts` finds them in the requests, every 15 seconds. A new version counts from its first request, and an older one once it has clearly taken over again
 - `POST /v1/deploys` adds the commit, message, author and changed files, or a deploy that the requests don't show
 - `packages/core/src/deploys.ts` answers which deploy a request ran on, and which version runs now
 

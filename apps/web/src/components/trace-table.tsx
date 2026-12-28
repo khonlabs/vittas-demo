@@ -1,10 +1,11 @@
 import { Link } from '@tanstack/react-router'
 import type { TraceSummary } from '@vittas/contracts'
-import { RouteName, StatusCode, statusLabel } from '~/components/badges'
+import { RouteName, StatusCode } from '~/components/badges'
 import { createAppColumnHelper, DataTable, type sortingInUrl, useAppTable } from '~/components/data-table'
 import { LayerBar, MostTime } from '~/components/layers'
 import { useRowLink } from '~/components/side-panel'
 import { dateTimeSec, ms } from '~/lib/format'
+import { statusLabel } from '~/lib/request-status'
 import { useView } from '~/lib/view'
 
 const column = createAppColumnHelper<TraceSummary>()
@@ -26,7 +27,7 @@ function RequestLink({ trace: t }: { trace: TraceSummary }) {
       className="row-link"
       {...rowLink(t.id)}
     >
-      <StatusCode {...t} />
+      <StatusCode request={t} />
     </Link>
   )
 }

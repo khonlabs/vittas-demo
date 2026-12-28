@@ -26,7 +26,7 @@ Two rows on top and one column below them. There is no sidebar, so the page has 
 - Every page belongs to one [area](#areas), and the header and the menu only show that one
 - The document is what scrolls, and `html` always keeps room for the scroll bar (`scrollbar-gutter`), so nothing moves sideways between a short page and a long one
 - `components/shell/nav.ts` has the menu. A page belongs in it when people look for it by name. A page about one thing, such as a route or an error, marks its list in the menu with `also`, and its `BackLink` leads there
-- A link to a project that doesn't exist, or that someone can't see, says so. It never opens another project instead. That page has no menu, because the menu only leads to pages of the project. Any other missing page keeps it
+- A link to a project that doesn't exist, or that someone can't see, says so. It never opens another project instead. That page has no menu, because the menu only leads to pages of the project. Any other missing page keeps it, except an address that starts like none of ours, such as `/nope`
 - A route's `staticData` tells the shell what it needs: `scope` for the filters, `worksWithoutData` for pages of a project that open before its first trace, and `area` for pages that are not about one project
 - `components/shell/range-picker.tsx` is the one place to choose the time, for every page with `scope`. See [Time range](#time-range)
 - Below 1024 px, a bar at the bottom has the four `pinned` pages, and the rest is behind Menu. Rows stack their lines instead of getting narrower
@@ -94,6 +94,7 @@ Every number, chart and list on the page is about the same requests. They all st
 - The four numbers choose what the chart shows: requests, failure rate, response time or data transfer. `MEASURES` in `lib/measures.ts` describes them
 - Picking a part of the chart lists the requests in it. A click on a route opens its page, which has the same four numbers
 - The status filter goes from good to bad: All, OK, Failed. 4xx is last, because it is the mistake of the caller and few people need it
+- A request without a status says `No answer`: the caller left before the app answered. It counts as a request, but not under OK, and its time is not compared between versions. The chart only tells failed from not failed, so it has no OK
 - "Between services" has the routes that only other services call. The numbers above count a request once, where it enters the system, so these are not in them. Selecting a service counts every call to it, and then they are in the first list
 - Advanced can compare by route, service, version, status, method, environment or framework, for questions such as which version made one route slower. `DimensionSchema` has them, and each one is also a filter with the same name, so a click on a row leaves only that group. To add one, add it there. The types name the places that are missing, and `RequestFilterSchema` needs it too
 - The chart of a comparison draws the five highest, because more colors can't be told apart. The table has up to 100 groups and says how many are left out
@@ -111,7 +112,7 @@ An issue, an error and a request have a Share button with three ways to show the
 - A public link shows a copy that is made when the link is, so nothing that happens later can be seen through it. The copy leaves out attributes, names of people and machines, other requests, and everything else in the project. `server/queries/shares.ts` decides what goes in
 - The dialog says what will be public before it is. Admins create and delete links, and all that work are listed in the settings of the project
 - The shared page is the normal page inside `SharedView`. `TextLink` turns into plain text there, and `ActionLink` and `BackLink` disappear, so use those for every link on a page that can be shared
-- It is drawn in the browser (`ssr: 'data-only'`), because most readers come for the first time and the server can't know their time zone. The server still sends the title and description, which chats show next to the link
+- Its head has the title and a description, which chats show next to the link
 - To make another page shareable, add its content to `SharedContentSchema`. The types name the rest
 
 ## Normal and Advanced
@@ -155,9 +156,9 @@ Vittas is open all day on someone's second screen, so a page has to be right wit
 - A refused change also reads everything again, because the usual reason is that someone else was faster
 - What the worker finds, such as issues and deploys, is read every minute, as often as the worker looks. Alerts and uptime are read twice a minute
 - A tab that comes back reads what is older than a minute
-- When reading again fails, the data that is there stays. `Loaded` and `query.data` come first, and an error only shows when there is nothing else. The Live button says that the page is behind
+- When reading again fails, the data that is there stays. `Loaded` and `query.data` come first, and an error only shows when there is nothing else. The Live button says that the page is behind and it tries again, also for data that is otherwise read once
 - An answer that something doesn't exist is final, so nobody waits for more tries. A list that a tab has can still be older than a link, so `findInProjects` reads the projects once more before a route or a service is called missing
-- When the session ends, the page loads again and leads to signing in
+- When the session ends, the page loads again and leads to signing in. A change that was refused because of it is the exception: the page stays with what was typed, and the error says to sign in in another tab
 
 ## Look
 
@@ -319,7 +320,7 @@ The whole system is in English. There is no language switch.
 - An error says what happened and what to do next. It is written once, in `apps/web/src/server/errors.ts`, and the page shows it as is
 - No long dashes or arrows in place of words
 - A deploy is called by its service and version. Put `DeployedTo` behind it, which adds the environment once the project is deployed to several
-- Numbers, counts and times go through `lib/format.ts`. Use `count(n, 'request')` for plurals. Times are in the time zone of the person looking. The browser keeps it in a cookie, so the server renders the same text. Alert messages reach many people, so they use the zone of the server and name it
+- Numbers, counts and times go through `lib/format.ts`. Use `count(n, 'request')` for plurals. Times are in the time zone of the person looking. The browser keeps it in a cookie, so the server renders the same text. When that cookie is missing or names another zone, the page loads once more before anything shows (`lib/time-zone.ts`). Alert messages reach many people, so they use the zone of the server and name it
 
 The words for things are in the [glossary](overview.md#glossary). Use these for everything else, so the same thing always has the same name:
 

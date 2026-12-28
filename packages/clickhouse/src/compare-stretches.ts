@@ -19,9 +19,8 @@ import {
   type Side,
   type Sides,
   sidesOf,
-  SUCCEEDED,
 } from './compare-sides'
-import { count, epochMs, longList, rawAs } from './expressions'
+import { count, epochMs, longList, rawAs, SUCCEEDED } from './expressions'
 
 /** Enough to see a change within seconds in a short period, without reading every request of a busy route */
 const SLICES = 500
