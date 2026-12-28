@@ -22,6 +22,31 @@ test.each([
   expect(routeOf(entry({ 'http.request.method': 'GET', 'url.path': url })).path).toBe(path),
 )
 
+test('a path that is far too long is cut, without leaving half of an emoji', () => {
+  const { path } = routeOf(
+    entry({ 'http.request.method': 'GET', 'url.path': `/${'x'.repeat(254)}🔥/orders` }),
+  )
+  expect(path).toBe(`/${'x'.repeat(254)}\ufffd`)
+})
+
+test('addresses that the app does not have share one route, however many of them a scanner tries', () => {
+  const answered = (status: string, path: string, more = {}) =>
+    routeOf(
+      entry({
+        'http.request.method': 'GET',
+        'http.response.status_code': status,
+        'url.path': path,
+        ...more,
+      }),
+    )
+  const unknown = answered('404', '/wp-login.php')
+  expect(unknown).toMatchObject({ method: 'GET', path: '(no route)' })
+  expect(answered('404', '/.env').id).toBe(unknown.id)
+  expect(answered('405', '/orders').id).toBe(unknown.id)
+  // An order that does not exist is an answer of the app
+  expect(answered('404', '/orders/7', { 'http.route': '/orders/:id' }).path).toBe('/orders/:id')
+})
+
 test('the route of a GraphQL request is its operation, because every one of them has the same URL', () =>
   expect(
     routeOf(

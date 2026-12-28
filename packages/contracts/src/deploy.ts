@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { LayerSchema, LayerTimesSchema } from './common'
+import { LayerSchema, LayerTimesSchema, TextSchema } from './common'
 
 export const DeploySourceSchema = z.enum(['detected', 'reported'])
 
@@ -21,13 +21,13 @@ export type Deploy = z.infer<typeof DeploySchema>
 
 /** Body of `POST /v1/deploys`, called by CI with the project's API key */
 export const ReportDeployInputSchema = z.object({
-  service: z.string().min(1).max(200),
-  version: z.string().min(1).max(200),
-  environment: z.string().min(1).max(100).default('default'),
-  commit: z.string().max(64).optional(),
-  message: z.string().max(1000).optional(),
-  author: z.string().max(200).optional(),
-  filesChanged: z.array(z.string().max(500)).max(500).default([]),
+  service: TextSchema.min(1).max(200),
+  version: TextSchema.min(1).max(200),
+  environment: TextSchema.min(1).max(100).default('default'),
+  commit: TextSchema.max(64).optional(),
+  message: TextSchema.max(1000).optional(),
+  author: TextSchema.max(200).optional(),
+  filesChanged: z.array(TextSchema.max(500)).max(500).default([]),
   deployedAt: z.iso.datetime({ offset: true }).optional(),
 })
 export type ReportDeployInput = z.infer<typeof ReportDeployInputSchema>

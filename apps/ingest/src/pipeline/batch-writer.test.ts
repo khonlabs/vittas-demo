@@ -1,4 +1,4 @@
-import { expect, test } from 'bun:test'
+import { afterEach, expect, setSystemTime, test } from 'bun:test'
 import type { ClickHouse, TelemetryRows } from '@vittas/clickhouse'
 import { createLogger } from '@vittas/runtime'
 import { BatchWriter } from './batch-writer'
@@ -6,27 +6,38 @@ import { BatchWriter } from './batch-writer'
 const rowsOf = (id: string) =>
   ({ requests: [{ trace_id: id }], spans: [{ trace_id: id }] }) as unknown as Partial<TelemetryRows>
 
-/** A database that remembers tokens like ClickHouse and fails as told on each call */
-function setup(outcomes: ('ok' | 'down' | 'answer-lost')[]) {
-  const stored = new Map<string, unknown[]>()
-  const order: string[] = []
-  const insert: ClickHouse['insert'] = async (table, rows, options) => {
-    if (rows.length === 0) return
-    const outcome = outcomes.shift() ?? 'ok'
-    if (outcome !== 'down') stored.set(`${table}:${options?.token}`, rows)
+type Outcome = 'ok' | 'down' | 'answer-lost'
+
+/** A database that remembers tokens like ClickHouse and fails as told on each write */
+function setup(outcomeOf: (write: number) => Outcome = () => 'ok') {
+  const writes: { table: string; lines: string[] }[] = []
+  const stored = new Map<string, string[]>()
+  let attempts = 0
+  const insertLines: ClickHouse['insertLines'] = async (table, lines, options) => {
+    if (lines.length === 0) return
+    const outcome = outcomeOf(attempts++)
+    if (outcome !== 'down') stored.set(`${table}:${options?.token}`, lines)
     if (outcome !== 'ok') throw new TypeError('Cannot connect')
-    order.push(table)
+    writes.push({ table, lines })
   }
   const logs: string[] = []
   const log = (message: string) => void logs.push(message)
-  const writer = new BatchWriter({ insert }, { ...createLogger('test'), info: log, warn: log, error: log })
+  const writer = new BatchWriter(
+    { insertLines },
+    { ...createLogger('test'), info: log, warn: log, error: log },
+  )
   const count = (table: string) =>
-    [...stored].filter(([key]) => key.startsWith(table)).reduce((sum, [, rows]) => sum + rows.length, 0)
-  return { writer, order, count, logs }
+    [...stored].filter(([key]) => key.startsWith(table)).reduce((sum, [, lines]) => sum + lines.length, 0)
+  return { writer, writes, count, logs }
 }
 
+afterEach(() => {
+  setSystemTime()
+})
+
 test('after the database stops and comes back, data is complete without duplicates, even when a write worked but its answer was lost', async () => {
-  const { writer, count, logs } = setup(['answer-lost', 'down', 'ok'])
+  const outcomes: Outcome[] = ['answer-lost', 'down']
+  const { writer, count, logs } = setup((write) => outcomes[write] ?? 'ok')
   writer.add(rowsOf('a'))
   const writing = writer.flush()
   writer.add(rowsOf('b'))
@@ -36,15 +47,35 @@ test('after the database stops and comes back, data is complete without duplicat
   expect(logs).toHaveLength(2)
 })
 
-test('a request always appears in the list after its details', async () => {
-  const { writer, order } = setup([])
-  writer.add(rowsOf('a'))
+test('a request always appears in the list after its details, also when they are too large for one write', async () => {
+  const { writer, writes, count } = setup()
+  const name = 'x'.repeat(1_000_000)
+  const spans = Array.from({ length: 40 }, () => ({ name })) as TelemetryRows['spans']
+  writer.add({ ...rowsOf('a'), spans })
   await writer.flush()
-  expect(order).toEqual(['spans', 'requests'])
+  const sizes = writes.map(({ lines }) => lines.join('').length)
+  expect(count('spans')).toBe(40)
+  expect(Math.max(...sizes)).toBeLessThan(10_000_000)
+  expect(writes.findIndex(({ table }) => table === 'requests')).toBe(writes.length - 1)
+})
+
+test('a write that keeps failing says so every minute, so whoever looks at the log sees why nothing arrives', async () => {
+  const start = Date.now()
+  const { writer, logs } = setup((write) => {
+    setSystemTime(start + write * 30_000)
+    return write < 3 ? 'down' : 'ok'
+  })
+  writer.add({ requests: rowsOf('a').requests! })
+  await writer.flush()
+  expect(logs).toEqual([
+    'Cannot write to ClickHouse, retrying until it works',
+    'Cannot write to ClickHouse, retrying until it works',
+    'Writing to ClickHouse works again',
+  ])
 })
 
 test('stopping the process while the database is down stops waiting on time and says what was lost', async () => {
-  const { writer, logs } = setup(Array(100).fill('down'))
+  const { writer, logs } = setup(() => 'down')
   writer.add(rowsOf('a'))
   await writer.close(50)
   expect(writer.bytes).toBe(0)

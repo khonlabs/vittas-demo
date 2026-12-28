@@ -5,6 +5,15 @@ import { z } from 'zod'
  * Every time in the API is in milliseconds. A moment is epoch ms, a duration is ms and may have decimals.
  */
 
+/**
+ * PostgreSQL refuses text with a NUL, and JSON with half of an emoji. Apps send both, such as binary data in the
+ * message of a driver. Each becomes the character for something that cannot be read.
+ */
+export const cleanText = (text: string) => text.toWellFormed().replaceAll('\0', '\uFFFD')
+
+/** Text from outside that goes into a database */
+export const TextSchema = z.string().overwrite(cleanText)
+
 export const LayerSchema = z.enum(LAYERS)
 export type Layer = z.infer<typeof LayerSchema>
 

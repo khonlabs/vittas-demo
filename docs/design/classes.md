@@ -260,17 +260,17 @@ classDiagram
     +drain() void
   }
   class CompletenessCheck {
-    +missingFrom(spans) Missing
+    +missingFrom(spans, earlierParts) Missing
   }
   class TraceAssembler {
-    +assemble(spans, rootSeen) AssembledTrace
+    +assemble(spans, earlierParts) AssembledTrace
   }
   class SamplingDecider {
     +decide(trace, policy, earlier) SamplingDecision
     +samplingPosition(traceId) float
   }
   class BatchWriter {
-    -Entry[] queue
+    -Line[] queue
     +int bytes
     +add(rows) void
     +flush() Promise

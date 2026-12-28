@@ -3,27 +3,28 @@ import { FW } from '@vittas/semantics'
 import {
   type Attributes,
   jsonAttributes,
+  type JsonEnum,
+  jsonEnum,
   type JsonKeyValue,
   type JsonResource,
+  MAX_PER_ITEM,
   protobufAttributes,
 } from './attributes'
 import { decoder, hex } from './decode'
 import { ExportTraceServiceRequestSchema } from './gen/opentelemetry/proto/collector/trace/v1/trace_service_pb'
+import { Span_SpanKindSchema, Status_StatusCodeSchema } from './gen/opentelemetry/proto/trace/v1/trace_pb'
 import {
+  clean,
   cleanAttributes,
-  instanceOf,
   isAcceptedTime,
+  MAX_NAME,
   MAX_STACK,
-  MAX_VALUE,
   nanoToMs,
   normalizer,
-  processOf,
-  sourceOf,
   SPAN_ID,
   TRACE_ID,
 } from './normalize'
 
-type OtlpEvent = { name: string; attributes: Attributes }
 type OtlpSpan = {
   traceId: string
   spanId: string
@@ -35,32 +36,36 @@ type OtlpSpan = {
   attributes: Attributes
   statusCode: number
   statusMessage: string
-  events: OtlpEvent[]
+  exceptions: Attributes[]
 }
 
 type JsonSpan = {
-  traceId?: string
-  spanId?: string
-  parentSpanId?: string
-  name?: string
-  kind?: number
-  startTimeUnixNano?: string | number
-  endTimeUnixNano?: string | number
-  attributes?: JsonKeyValue[]
-  status?: { code?: number; message?: string }
-  events?: { name?: string; attributes?: JsonKeyValue[] }[]
+  traceId?: string | null
+  spanId?: string | null
+  parentSpanId?: string | null
+  name?: string | null
+  kind?: JsonEnum
+  startTimeUnixNano?: string | number | null
+  endTimeUnixNano?: string | number | null
+  attributes?: JsonKeyValue[] | null
+  status?: { code?: JsonEnum; message?: string | null } | null
+  events?: { name?: string | null; attributes?: JsonKeyValue[] | null }[] | null
 }
 type JsonRequest = {
-  resourceSpans?: { resource?: JsonResource; scopeSpans?: { spans?: JsonSpan[] }[] }[]
+  resourceSpans?:
+    { resource?: JsonResource | null; scopeSpans?: { spans?: JsonSpan[] | null }[] | null }[] | null
 }
+
+/** Other events of a span are not used */
+const isException = ({ name }: { name?: string | null }) => name === 'exception'
 
 export const decodeTraces = decoder(
   ExportTraceServiceRequestSchema,
   ({ resourceSpans }) =>
-    resourceSpans.map(({ resource, scopeSpans }) => ({
+    resourceSpans.values().map(({ resource, scopeSpans }) => ({
       resource: protobufAttributes(resource?.attributes),
-      items: scopeSpans.flatMap(({ spans }) =>
-        spans.map((span): OtlpSpan => ({
+      items: scopeSpans.values().flatMap(({ spans }) =>
+        spans.values().map((span): OtlpSpan => ({
           traceId: hex(span.traceId),
           spanId: hex(span.spanId),
           parentSpanId: hex(span.parentSpanId),
@@ -71,77 +76,75 @@ export const decodeTraces = decoder(
           attributes: protobufAttributes(span.attributes),
           statusCode: span.status?.code ?? 0,
           statusMessage: span.status?.message ?? '',
-          events: span.events.map((event) => ({
-            name: event.name,
-            attributes: protobufAttributes(event.attributes),
-          })),
+          exceptions: span.events
+            .filter(isException)
+            .slice(0, MAX_PER_ITEM)
+            .map(({ attributes }) => protobufAttributes(attributes)),
         })),
       ),
     })),
-  ({ resourceSpans = [] }: JsonRequest) =>
-    resourceSpans.map(({ resource, scopeSpans = [] }) => ({
+  ({ resourceSpans }: JsonRequest) =>
+    (resourceSpans ?? []).values().map(({ resource, scopeSpans }) => ({
       resource: jsonAttributes(resource?.attributes),
-      items: scopeSpans.flatMap(({ spans = [] }) =>
-        spans.map((span): OtlpSpan => ({
+      items: (scopeSpans ?? []).values().flatMap(({ spans }) =>
+        (spans ?? []).values().map((span): OtlpSpan => ({
           traceId: (span.traceId ?? '').toLowerCase(),
           spanId: (span.spanId ?? '').toLowerCase(),
           parentSpanId: (span.parentSpanId ?? '').toLowerCase(),
           name: String(span.name ?? ''),
-          kind: span.kind ?? 0,
+          kind: jsonEnum(Span_SpanKindSchema, span.kind),
           startNano: BigInt(span.startTimeUnixNano ?? 0),
           endNano: BigInt(span.endTimeUnixNano ?? 0),
           attributes: jsonAttributes(span.attributes),
-          statusCode: span.status?.code ?? 0,
+          statusCode: jsonEnum(Status_StatusCodeSchema, span.status?.code),
           statusMessage: String(span.status?.message ?? ''),
-          events: (span.events ?? []).map((event): OtlpEvent => ({
-            name: event.name ?? '',
-            attributes: jsonAttributes(event.attributes),
-          })),
+          exceptions: (span.events ?? [])
+            .filter(isException)
+            .slice(0, MAX_PER_ITEM)
+            .map(({ attributes }) => jsonAttributes(attributes)),
         })),
       ),
     })),
+  ({ exceptions }) => 1 + exceptions.length,
 )
 
 /** Values of the OTLP enums SpanKind and StatusCode */
 const KINDS: SpanKind[] = ['internal', 'internal', 'server', 'client', 'producer', 'consumer']
 const STATUS_ERROR = 2
 
-const exceptionsOf = (events: OtlpEvent[], resource: Attributes, endMs: number): RawException[] =>
-  events
-    .filter((event) => event.name === 'exception')
-    .map(({ attributes: a }) => ({
-      type: a['exception.type'] || 'Error',
-      message: (a['exception.message'] ?? '').slice(0, MAX_VALUE),
-      stacktrace: (a['exception.stacktrace'] ?? '').slice(0, MAX_STACK),
-      process: processOf(resource, endMs),
-    }))
-
-export const normalizeTraces = normalizer((resource, span: OtlpSpan, now): Span | null => {
+export const normalizeTraces = normalizer((sender, span: OtlpSpan, now): Span | null => {
   const startMs = nanoToMs(span.startNano)
+  const endMs = nanoToMs(span.endNano)
   const valid =
     TRACE_ID.test(span.traceId) &&
     SPAN_ID.test(span.spanId) &&
     span.endNano >= span.startNano &&
-    isAcceptedTime(startMs, now)
+    isAcceptedTime(startMs, now) &&
+    isAcceptedTime(endMs, now)
   if (!valid) return null
   const kind = KINDS[span.kind] ?? 'internal'
   const attributes = cleanAttributes(span.attributes)
   return {
-    ...sourceOf(resource),
+    ...sender.source,
     traceId: span.traceId,
     spanId: span.spanId,
     parentSpanId: SPAN_ID.test(span.parentSpanId) ? span.parentSpanId : null,
-    instance: instanceOf(resource),
-    name: span.name.slice(0, MAX_VALUE),
+    instance: sender.instance,
+    name: clean(span.name),
     kind,
     startMs,
     durationMs: nanoToMs(span.endNano - span.startNano),
-    framework: inferFramework(attributes) || resource[FW.name] || '',
+    framework: clean(inferFramework(attributes), MAX_NAME) || sender.framework,
     layer: inferLayer(kind, attributes),
-    native: attributes[FW.native] ?? '',
+    native: clean(attributes[FW.native] ?? '', MAX_NAME),
     failed: span.statusCode === STATUS_ERROR,
-    statusMessage: span.statusMessage.slice(0, MAX_VALUE),
+    statusMessage: clean(span.statusMessage),
     attributes,
-    exceptions: exceptionsOf(span.events, resource, nanoToMs(span.endNano)),
+    exceptions: span.exceptions.map((exception): RawException => ({
+      type: clean(exception['exception.type'] || 'Error', MAX_NAME),
+      message: clean(exception['exception.message'] ?? ''),
+      stacktrace: clean(exception['exception.stacktrace'] ?? '', MAX_STACK),
+      process: sender.processAt(endMs),
+    })),
   }
 })

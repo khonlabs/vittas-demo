@@ -17,13 +17,12 @@ import {
   type NumberDataPoint,
 } from './gen/opentelemetry/proto/metrics/v1/metrics_pb'
 import {
+  clean,
   cleanAttributes,
-  instanceOf,
   isAcceptedTime,
-  MAX_VALUE,
+  MAX_NAME,
   nanoToMs,
   normalizer,
-  sourceOf,
   SPAN_ID,
   TRACE_ID,
 } from './normalize'
@@ -41,6 +40,9 @@ type OtlpPoint = Reading & {
 }
 
 const NO_BUCKETS: Buckets = new Map()
+
+/** Repeated in every data point. OpenTelemetry asks for at least 1,023 characters. */
+const MAX_DESCRIPTION = 1_024
 
 const numberOf = ({ value }: NumberDataPoint | OtlpExemplar) => Number(value.value ?? 0)
 const single = (kind: 'gauge' | 'counter', value: number, cumulative = false): Reading => ({
@@ -159,9 +161,11 @@ function pointsOf({ name, description, unit, data }: Metric, idOf: ReadId): Otlp
 }
 
 const pointsByResource = ({ resourceMetrics }: ExportMetricsServiceRequest, idOf: ReadId) =>
-  resourceMetrics.map(({ resource, scopeMetrics }) => ({
+  resourceMetrics.values().map(({ resource, scopeMetrics }) => ({
     resource: protobufAttributes(resource?.attributes),
-    items: scopeMetrics.flatMap(({ metrics }) => metrics.flatMap((metric) => pointsOf(metric, idOf))),
+    items: scopeMetrics
+      .values()
+      .flatMap(({ metrics }) => metrics.values().flatMap((metric) => pointsOf(metric, idOf))),
   }))
 
 /** OTLP writes ids as hex, but the standard protobuf JSON takes them for base64. Writing them as base64 again gives back the hex. */
@@ -181,7 +185,7 @@ export const decodeMetrics = decoder(
 const sorted = (attributes: Attributes): Attributes =>
   Object.fromEntries(Object.entries(attributes).sort(([a], [b]) => (a < b ? -1 : 1)))
 
-export const normalizeMetrics = normalizer((resource, point: OtlpPoint, now): MetricPoint | null => {
+export const normalizeMetrics = normalizer((sender, point: OtlpPoint, now): MetricPoint | null => {
   const timeMs = nanoToMs(point.timeNano)
   const valid =
     point.name !== '' &&
@@ -190,13 +194,13 @@ export const normalizeMetrics = normalizer((resource, point: OtlpPoint, now): Me
     Number.isFinite(point.sum)
   if (!valid) return null
   return {
-    ...sourceOf(resource),
-    metric: point.name.slice(0, MAX_VALUE),
-    description: point.description.slice(0, MAX_VALUE),
-    unit: point.unit,
+    ...sender.source,
+    metric: clean(point.name, MAX_NAME),
+    description: clean(point.description, MAX_DESCRIPTION),
+    unit: clean(point.unit, MAX_NAME),
     kind: point.kind,
     cumulative: point.cumulative,
-    instance: instanceOf(resource),
+    instance: sender.instance,
     attributes: sorted(cleanAttributes(point.attributes)),
     startMs: nanoToMs(point.startNano),
     timeMs,

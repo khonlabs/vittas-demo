@@ -3,6 +3,8 @@ import { LOG_LEVELS, type LogLevel, logLevelOf } from '@vittas/semantics'
 import {
   type Attributes,
   jsonAttributes,
+  type JsonEnum,
+  jsonEnum,
   type JsonKeyValue,
   type JsonResource,
   type JsonValue,
@@ -12,13 +14,14 @@ import {
 } from './attributes'
 import { decoder, hex } from './decode'
 import { ExportLogsServiceRequestSchema } from './gen/opentelemetry/proto/collector/logs/v1/logs_service_pb'
+import { SeverityNumberSchema } from './gen/opentelemetry/proto/logs/v1/logs_pb'
 import {
+  clean,
   cleanAttributes,
   isAcceptedTime,
-  MAX_VALUE,
+  MAX_NAME,
   nanoToMs,
   normalizer,
-  sourceOf,
   SPAN_ID,
   TRACE_ID,
 } from './normalize'
@@ -38,30 +41,32 @@ type OtlpLog = {
 }
 
 type JsonLog = {
-  timeUnixNano?: string | number
-  observedTimeUnixNano?: string | number
-  severityNumber?: number
-  severityText?: string
-  body?: JsonValue
-  eventName?: string
-  attributes?: JsonKeyValue[]
-  traceId?: string
-  spanId?: string
+  timeUnixNano?: string | number | null
+  observedTimeUnixNano?: string | number | null
+  severityNumber?: JsonEnum
+  severityText?: string | null
+  body?: JsonValue | null
+  eventName?: string | null
+  attributes?: JsonKeyValue[] | null
+  traceId?: string | null
+  spanId?: string | null
 }
 type JsonRequest = {
-  resourceLogs?: {
-    resource?: JsonResource
-    scopeLogs?: { scope?: { name?: string }; logRecords?: JsonLog[] }[]
-  }[]
+  resourceLogs?:
+    | {
+        resource?: JsonResource | null
+        scopeLogs?: { scope?: { name?: string | null } | null; logRecords?: JsonLog[] | null }[] | null
+      }[]
+    | null
 }
 
 export const decodeLogs = decoder(
   ExportLogsServiceRequestSchema,
   ({ resourceLogs }) =>
-    resourceLogs.map(({ resource, scopeLogs }) => ({
+    resourceLogs.values().map(({ resource, scopeLogs }) => ({
       resource: protobufAttributes(resource?.attributes),
-      items: scopeLogs.flatMap(({ scope, logRecords }) =>
-        logRecords.map((log): OtlpLog => ({
+      items: scopeLogs.values().flatMap(({ scope, logRecords }) =>
+        logRecords.values().map((log): OtlpLog => ({
           timeNano: log.timeUnixNano,
           observedNano: log.observedTimeUnixNano,
           severity: log.severityNumber,
@@ -75,14 +80,14 @@ export const decodeLogs = decoder(
         })),
       ),
     })),
-  ({ resourceLogs = [] }: JsonRequest) =>
-    resourceLogs.map(({ resource, scopeLogs = [] }) => ({
+  ({ resourceLogs }: JsonRequest) =>
+    (resourceLogs ?? []).values().map(({ resource, scopeLogs }) => ({
       resource: jsonAttributes(resource?.attributes),
-      items: scopeLogs.flatMap(({ scope, logRecords = [] }) =>
-        logRecords.map((log): OtlpLog => ({
+      items: (scopeLogs ?? []).values().flatMap(({ scope, logRecords }) =>
+        (logRecords ?? []).values().map((log): OtlpLog => ({
           timeNano: BigInt(log.timeUnixNano ?? 0),
           observedNano: BigInt(log.observedTimeUnixNano ?? 0),
-          severity: log.severityNumber ?? 0,
+          severity: jsonEnum(SeverityNumberSchema, log.severityNumber),
           severityText: String(log.severityText ?? ''),
           scope: String(scope?.name ?? ''),
           body: jsonValue(log.body),
@@ -95,19 +100,33 @@ export const decodeLogs = decoder(
     })),
 )
 
-/** Loggers that send no severity number usually send its name, such as `WARNING` or `Information` */
-const levelNamed = (text: string): LogLevel | undefined =>
-  LOG_LEVELS.find((level) => text.toLowerCase().startsWith(level))
+/** What loggers call the levels, by how the name starts: `WARNING`, `Information`, `ERR`, `EMERGENCY` */
+const LEVEL_NAMES: [start: string, level: LogLevel][] = [
+  ...LOG_LEVELS.map((level): [string, LogLevel] => [level, level]),
+  ['verbose', 'debug'],
+  ['notice', 'info'],
+  ['err', 'error'],
+  ['alert', 'error'],
+  ['crit', 'fatal'],
+  ['emerg', 'fatal'],
+  ['panic', 'fatal'],
+]
 
-export const normalizeLogs = normalizer((resource, log: OtlpLog, now): Log | null => {
+/** For loggers that send no severity number */
+function levelNamed(name: string) {
+  const lowerCase = name.toLowerCase()
+  return LEVEL_NAMES.find(([start]) => lowerCase.startsWith(start))?.[1]
+}
+
+export const normalizeLogs = normalizer(({ source }, log: OtlpLog, now): Log | null => {
   const timeMs = nanoToMs(log.timeNano || log.observedNano)
   if (!isAcceptedTime(timeMs, now)) return null
   return {
-    ...sourceOf(resource),
+    ...source,
     timeMs,
     level: logLevelOf(log.severity) ?? levelNamed(log.severityText) ?? 'info',
-    logger: log.scope,
-    message: (log.body || log.eventName).slice(0, MAX_VALUE),
+    logger: clean(log.scope, MAX_NAME),
+    message: clean(log.body || log.eventName),
     traceId: TRACE_ID.test(log.traceId) ? log.traceId : null,
     spanId: SPAN_ID.test(log.spanId) ? log.spanId : null,
     attributes: cleanAttributes(log.attributes),

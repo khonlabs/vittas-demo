@@ -29,6 +29,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Older versions fail in ways that look like our bugs. On 1.4.5 the NestJS test app stops with `undefined is not an object (evaluating 'descriptor.value')`. Check `bun --version` first
 
 - In a Bun shell template, a line break starts a new command. Pass long commands as an array: `` $`docker ${args}` ``
+- A slice of a text keeps the whole text in memory. For a short piece of a long one that stays around, copy it with `Buffer.from(piece).toString()`
+- `server.stop()` waits for uploads without a limit, so one that stalled keeps the process from stopping. `server.stop(true)` cuts them off
+- An answer that is sent without reading the body reaches the client, and the connection can be used again
+- A regular expression with two `.+?` in a row, or one that begins with `.*` without `^`, takes seconds on a long line that doesn't match. Say what a part may not contain, as `packages/core/src/stack` does
 
 ## Elysia 2 RC
 
@@ -237,7 +241,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `mapSubtract` and reading a map by its key refuse decimal keys, so the bounds of histogram buckets are text
 - ClickHouse 26 turns `async_insert` on by default. We batch ourselves, so the write command turns it off
 - A table with `non_replicated_deduplication_window` drops batches with the same content when no token is sent, so our `insert` always creates one
-- Text cut in the middle of an emoji becomes JSON that ClickHouse rejects, together with the whole batch. `input_format_json_throw_on_bad_escape_sequence: 0` fixes it
+- Text cut in the middle of an emoji becomes JSON that ClickHouse rejects, together with the whole batch. `cleanText` in `packages/contracts` mends it where it comes in, so call `toWellFormed()` after cutting a text anywhere later
+- PostgreSQL refuses a NUL in any text or JSON, while ClickHouse stores it. A row that is copied from one to the other then fails with everything next to it
+- One insert may touch at most 100 partitions, which are days here. Beyond that ClickHouse refuses the whole batch, every time it is sent again
+- `insert` of `@clickhouse/client` only takes objects for `JSONEachRow`. `exec` takes text, and the connection is free again after `stream.resume()`
 - `SimpleAggregateFunction(max, Tuple(...))` compares by the first field of the tuple. With the time first, it returns the whole row of the latest event. Renaming a field means changing the view too
 - A column from a CTE in hypequery has to be selected with `rawAs('cte.column', 'column')`, or its type is unknown
 - `in` with an empty list gives no rows in hypequery and `notIn` gives all of them, so no special case is needed
@@ -315,6 +322,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - pino reports its lines on the channel `tracing:pino_asJson:end` since 9.10. Older versions can only be read by replacing their stream
 - The console transport of winston writes to the terminal without `console`, so its lines are only sent with `@opentelemetry/winston-transport`
 - Express 5 calls the `listen` callback with an error when the port is taken. It doesn't throw
+- The exporter drops a batch at once when `retry-after` is longer than what its timeout has left. Our SDK gives it 5 seconds, so the receiver asks for 1
 
 ## TypeScript 7 and tsdown
 

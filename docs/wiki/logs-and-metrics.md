@@ -110,13 +110,12 @@ A point of a metric is a total over many requests, so it has no trace ID of its 
 
 ## What the receiver does
 
-- `POST /v1/logs` and `POST /v1/metrics` work like `/v1/traces`: protobuf or JSON, compressed or not, the same key, the same [memory ceiling](sampling.md#resilience), and a batch that is sent twice counts once
+- `POST /v1/logs` and `POST /v1/metrics` work like `/v1/traces`: [what they accept](contracts.md#what-the-receiver-makes-of-otlp), the key and the [memory ceiling](sampling.md#resilience) are the same, and a batch that is sent twice counts once
 - Both are written right away and never sampled
-- A log without a severity number gets its level from the name of the severity, and is `info` without either
+- A log without a severity number gets its level from the name of the severity, such as `WARNING`, `CRITICAL` or `NOTICE`, and is `info` without either
 - A sum that can go down, such as open connections, is stored as a gauge
 - An exemplar without a trace ID leads nowhere, so it is left out, and so are those of a gauge. IDs in JSON are hex, as OTLP says
 - Exponential histograms are merged to a scale of at most 3, because an app changes the width of its buckets while it runs. A summary only keeps its average
-- Lines and points older than 7 days or more than an hour in the future are refused, as in traces
 
 ## How a metric becomes a number
 

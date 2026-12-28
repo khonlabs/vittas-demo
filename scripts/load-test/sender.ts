@@ -15,8 +15,12 @@ export function createSender({ endpoint, apiKeys }: Target, { splitServices = fa
   const pending = new Set<Promise<void>>()
   const totals = { traces: 0, refused: 0 }
 
-  async function post(apiKey: string, body: string): Promise<void> {
-    const headers = { 'content-type': 'application/json', [API_KEY_HEADER]: apiKey }
+  async function post(apiKey: string, body: Uint8Array<ArrayBuffer>): Promise<void> {
+    const headers = {
+      'content-type': 'application/json',
+      'content-encoding': 'gzip',
+      [API_KEY_HEADER]: apiKey,
+    }
     // A connection lost halfway leaves it unknown whether the data arrived. A real SDK sends the batch again, and the receiver must not count it twice.
     const response = await fetch(`${endpoint}/v1/traces`, { method: 'POST', headers, body }).catch(() => null)
     await response?.arrayBuffer()
@@ -27,7 +31,7 @@ export function createSender({ endpoint, apiKeys }: Target, { splitServices = fa
     return post(apiKey, body)
   }
 
-  async function deliver(body: string) {
+  async function deliver(body: Uint8Array<ArrayBuffer>) {
     if (splitServices) await Bun.sleep(Math.random() * EXPORT_INTERVAL_MS)
     await Promise.all(
       apiKeys.map(async (apiKey) => {
@@ -43,7 +47,7 @@ export function createSender({ endpoint, apiKeys }: Target, { splitServices = fa
     totals.traces += size
     const bodies = splitServices ? resourceSpans.map((service) => [service]) : [resourceSpans]
     for (const body of bodies) {
-      const delivery = deliver(JSON.stringify({ resourceSpans: body }))
+      const delivery = deliver(Bun.gzipSync(JSON.stringify({ resourceSpans: body }), { level: 1 }))
       pending.add(delivery)
       void delivery.finally(() => pending.delete(delivery))
     }

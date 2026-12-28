@@ -71,10 +71,10 @@ describe('decideSampling', () => {
   })
 
   test('late parts follow the first part, and late errors are still kept', () => {
-    const late = assembleTrace([downstream({})], { rootSeen: true })
+    const late = assembleTrace([downstream({})], { rootSeen: true, complete: true })
     expect(decideSampling(late, POLICY, KEPT)).toEqual(KEPT)
     expect(decideSampling(late, POLICY, DROPPED)).toEqual(DROPPED)
-    const lateFailure = assembleTrace([downstream({ failed: true })], { rootSeen: true })
+    const lateFailure = assembleTrace([downstream({ failed: true })], { rootSeen: true, complete: true })
     expect(decideSampling(lateFailure, POLICY, DROPPED).reason).toBe('error')
   })
 })

@@ -37,14 +37,14 @@ function setup(policy: Partial<SamplingPolicy> = {}, maxBytes = 1024 ** 3) {
     metric_points: [],
   }
   let online = true
-  const insert: ClickHouse['insert'] = async (table, rows) => {
+  const insertLines: ClickHouse['insertLines'] = async (table, lines) => {
     if (!online) throw new TypeError('Cannot connect')
-    for (const row of rows) written[table].push(row as never)
+    for (const line of lines) written[table].push(JSON.parse(line) as never)
   }
   const errors: string[] = []
   const quiet = () => {}
   const pipeline = startPipeline({
-    clickhouse: { insert },
+    clickhouse: { insertLines },
     log: { ...createLogger('test'), info: quiet, warn: quiet, error: (message) => errors.push(message) },
     policyOf: () => ({ keepErrors: true, slowMs: 500, baselinePercent: 100, ...policy }),
     waits: { idleMs: 1, serviceWaitMs: 1, maxAgeMs: 1_000 },
@@ -93,6 +93,30 @@ test('a downstream service that sends late is not counted as a new request, and 
     ['b', 'orders', false, false],
   ])
   expect(written.spans).toHaveLength(2)
+})
+
+test('a step that arrives after its request is judged by itself, and does not look like a request that hangs', async () => {
+  const { pipeline, written } = setup({ baselinePercent: 0 })
+  pipeline.acceptSpans('p', [span('a', 1, null)])
+  await settle()
+  pipeline.acceptSpans('p', [span('a', 3, 2)])
+  await pipeline.stop()
+  expect(written.requests).toMatchObject([{ sampled: false }])
+  expect(written.spans).toEqual([])
+})
+
+test('steps of a job that still runs wait for it, although the request that queued it was passed on before', async () => {
+  const { pipeline, written } = setup()
+  pipeline.acceptSpans('p', [span('a', 1, null), span('a', 2, 1, { kind: 'producer', layer: 'external' })])
+  await settle()
+  pipeline.acceptSpans('p', [span('a', 4, 3, { layer: 'db', durationMs: 7 })])
+  await Bun.sleep(600)
+  pipeline.acceptSpans('p', [span('a', 3, 2, { kind: 'consumer', layer: 'job', durationMs: 10 })])
+  await pipeline.stop()
+  expect(written.requests.map(({ layers }) => layers)).toEqual([
+    { request: 0, external: 1 },
+    { job: 3, db: 7 },
+  ])
 })
 
 test('a job from a queue may arrive before the request that queued it, and both count as a start', async () => {

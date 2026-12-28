@@ -3,10 +3,12 @@ import type { SamplingPolicy } from '@vittas/contracts'
 import {
   assembleTrace,
   decideSampling,
+  type EarlierParts,
   type Log,
   type MetricPoint,
   type SamplingDecision,
   type Span,
+  unansweredCalls,
 } from '@vittas/core'
 import type { Logger } from '@vittas/runtime'
 import { RecentMap } from '../recent-map'
@@ -22,15 +24,15 @@ const SETTLED_TRACES = 50_000
 const FULL_WARNING_MS = 60_000
 
 type PipelineOptions = {
-  clickhouse: Pick<ClickHouse, 'insert'>
+  clickhouse: Pick<ClickHouse, 'insertLines'>
   log: Logger
   policyOf: (projectId: string) => SamplingPolicy
-  waits: Omit<TraceBufferOptions, 'maxBytes'>
+  waits: TraceBufferOptions
   /** All data that may be held, from receiving it until it is in the database */
   maxBytes: number
 }
 
-type Settled = { sampling: SamplingDecision; rootSeen: boolean }
+type Settled = EarlierParts & { sampling: SamplingDecision }
 
 /**
  * Collects complete traces, assembles requests, decides sampling and writes in batches.
@@ -40,12 +42,11 @@ export function startPipeline({ clickhouse, log, policyOf, waits, maxBytes }: Pi
   const writer = new BatchWriter(clickhouse, log)
   const settled = new RecentMap<Settled>(SETTLED_TRACES)
 
-  function settle({ projectId, spans }: CompleteTrace) {
+  function settle({ key, projectId, spans }: CompleteTrace) {
     const { traceId } = spans[0]
     try {
-      const key = `${projectId}:${traceId}`
       const earlier = settled.get(key)
-      const trace = assembleTrace(spans, { rootSeen: earlier?.rootSeen })
+      const trace = assembleTrace(spans, earlier)
       const sampling = decideSampling(trace, policyOf(projectId), earlier?.sampling)
       // A job that a request put in a queue is a root too, but the request itself may still be on its way
       const rootSeen =
@@ -53,7 +54,11 @@ export function startPipeline({ clickhouse, log, policyOf, waits, maxBytes }: Pi
         trace.requests.some(
           ({ isRoot, entry }) => isRoot && (entry.kind !== 'consumer' || entry.parentSpanId === null),
         )
-      settled.set(key, { sampling, rootSeen })
+      // Whoever else started it, such as a browser, can ask for more at any time
+      const startSeen = trace.requests.some(({ entry }) => entry.parentSpanId === null)
+      const complete =
+        (earlier?.complete ?? startSeen) && !trace.unfinished && unansweredCalls(trace.spans).length === 0
+      settled.set(key, { sampling, rootSeen, complete })
       writer.add(toRows(projectId, trace, sampling))
     } catch (error) {
       // One trace that cannot be processed must not take down a process holding traces of every project
@@ -61,8 +66,10 @@ export function startPipeline({ clickhouse, log, policyOf, waits, maxBytes }: Pi
     }
   }
 
-  // The other half is left for data waiting to be written
-  const buffer = new TraceBuffer({ ...waits, maxBytes: maxBytes / 2 }, settle)
+  const buffer = new TraceBuffer(waits, {
+    onComplete: settle,
+    earlierParts: (key) => settled.get(key),
+  })
   const timer = setInterval(() => {
     buffer.flush()
     void writer.flush()
@@ -70,7 +77,7 @@ export function startPipeline({ clickhouse, log, policyOf, waits, maxBytes }: Pi
 
   let warnedAt = 0
   return {
-    /** False when the backlog is full. Ask before decoding the data, to spend no CPU on what cannot be accepted. */
+    /** False when the backlog is full */
     accepting(now = Date.now()) {
       const heldBytes = buffer.bytes + writer.bytes
       if (heldBytes < maxBytes) return true

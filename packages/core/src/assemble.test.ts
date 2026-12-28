@@ -169,6 +169,42 @@ describe('assembleTrace', () => {
     expect(requests[0]?.fingerprint).toBe(exceptions[0]!.fingerprint)
   })
 
+  test('requests of one trace that fail in the same way each have an error of their own', () => {
+    const refused = thrown('Error', 'connect ECONNREFUSED 10.0.0.5:5432')
+    const tries = [1, 2, 3].flatMap((n) => [
+      span(`call ${n}`, 'root', { layer: 'external', kind: 'client', exceptions: [refused] }),
+      request(`stock ${n}`, `call ${n}`, { service: 'stock', failed: true, exceptions: [refused] }),
+    ])
+    const { requests, exceptions } = assembleTrace([
+      request('root', null, { failed: true, exceptions: [refused] }),
+      ...tries,
+    ])
+    expect(exceptions.map((exception) => exception.span.spanId)).toEqual(['stock 1', 'stock 2', 'stock 3'])
+    expect(requests.map(({ fingerprint }) => fingerprint)).toEqual(Array(4).fill(exceptions[0]!.fingerprint))
+  })
+
+  test('jobs that one request queued and that fail in the same way are as many errors, and none of them is of the request', () => {
+    const job = { name: 'send-email', kind: 'consumer', layer: 'job', failed: true } as const
+    const jobs = [1, 2, 3].map((n) =>
+      span(`job ${n}`, 'add', { ...job, exceptions: [thrown('Error', 'SMTP refused')] }),
+    )
+    const { requests, exceptions } = assembleTrace([
+      request('root', null, { failed: true }),
+      span('add', 'root', { layer: 'external', kind: 'producer' }),
+      ...jobs,
+    ])
+    const { fingerprint } = exceptions[0]!
+    expect(exceptions).toHaveLength(3)
+    expect(requests.map((r) => r.fingerprint)).toEqual([null, fingerprint, fingerprint, fingerprint])
+  })
+
+  test('steps of one request that fail in the same way are one error', () => {
+    const failing = (spanId: string) =>
+      span(spanId, 'root', { layer: 'db', exceptions: [thrown('Error', 'deadlock detected')] })
+    const { exceptions } = assembleTrace([request('root', null), failing('first try'), failing('second try')])
+    expect(exceptions.map((exception) => exception.span.spanId)).toEqual(['first try'])
+  })
+
   test('when the innermost layer is a library, the stack comes from an outer layer with app code', () => {
     const stacktrace = '23505: duplicate key value\n    at createOrder (/app/src/orders.ts:12:9)'
     const { exceptions } = assembleTrace([
@@ -232,6 +268,13 @@ describe('assembleTrace', () => {
       expect(errorsBehind('404')).toMatchObject([{ uncaught: true, route: { path: '/a' } }]))
   })
 
+  test('a status that HTTP does not have is none, so the request is still stored', () => {
+    const statusOf = (status: string) =>
+      assembleTrace([request('root', null, { attributes: { 'http.response.status_code': status } })])
+        .requests[0]?.statusCode
+    expect(['204', '1e21', '70000', '0', 'OK'].map(statusOf)).toEqual([204, null, null, null, null])
+  })
+
   describe('an exception behind a 4xx answer', () => {
     const missing = thrown('OrderMissing', 'No order 7')
     const answered = (status: string, patch: Partial<Span> = {}) =>
@@ -281,6 +324,26 @@ describe('assembleTrace', () => {
     ])
     expect(spans.map((s) => s.spanId).sort()).toEqual(['late', 'root'])
     expect(requests).toHaveLength(1)
+  })
+
+  test('two services that call each other without an end are counted without holding up everyone else', () => {
+    const calls = Array.from({ length: 5_000 }, (_, n) =>
+      request(`${n}`, n === 0 ? null : `${n - 1}`, { service: n % 2 ? 'ping' : 'pong' }),
+    )
+    const start = performance.now()
+    const { requests } = assembleTrace(calls as [Span])
+    expect(requests).toHaveLength(5_000)
+    expect(performance.now() - start).toBeLessThan(500)
+  })
+
+  test('spans that are their own parent, or the parent of each other, do not disappear', () => {
+    const { spans, requests } = assembleTrace([
+      request('alone', 'alone'),
+      request('first', 'second'),
+      span('second', 'first'),
+    ])
+    expect(spans.map(({ spanId }) => spanId).toSorted()).toEqual(['alone', 'first', 'second'])
+    expect(requests).toHaveLength(2)
   })
 
   test('work from a queue is a JOB, and connecting to the database at startup is not a request', () => {

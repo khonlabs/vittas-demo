@@ -1,3 +1,4 @@
+import { Readable } from 'node:stream'
 import { type ClickHouseClient, ClickHouseError, ClickHouseLogLevel, createClient } from '@clickhouse/client'
 import { createQueryBuilder, logger } from '@hypequery/clickhouse'
 import type { TelemetryRows } from './rows'
@@ -9,8 +10,6 @@ export type ClickHouseOptions = { url: string; username: string; password: strin
 const SETTINGS = {
   output_format_json_quote_64bit_integers: 0,
   date_time_input_format: 'best_effort',
-  // Text cut through an emoji makes ClickHouse reject the whole batch
-  input_format_json_throw_on_bad_escape_sequence: 0,
   // The worker asks all day long. A history of every query takes more disk than the traces of a small team, and only slow ones are worth finding.
   log_queries_min_query_duration_ms: 1000,
 } as const
@@ -42,23 +41,31 @@ export function connectClickHouse(options: ClickHouseOptions) {
     // Otherwise hypequery overrides SETTINGS and sends counts as text
     integerJsonEncoding: 'server-default',
   })
-  /** Row types are tied to the table name, so writing to the wrong table fails the type check */
-  const insert = async <T extends keyof TelemetryRows>(
-    table: T,
-    values: TelemetryRows[T],
+  /** Takes rows that are JSON already, one on each line */
+  const insertLines = async (
+    table: keyof TelemetryRows,
+    lines: string[],
     { token = crypto.randomUUID(), signal }: InsertOptions = {},
   ) => {
-    if (values.length === 0) return
-    await client.insert<unknown>({
-      table,
-      values,
-      format: 'JSONEachRow',
+    if (lines.length === 0) return
+    const { stream } = await client.exec({
+      query: `INSERT INTO ${table} FORMAT JSONEachRow`,
+      values: Readable.from([Buffer.from(lines.join('\n'))]),
       abort_signal: signal,
       // The caller already batches, so letting the database wait and batch again only slows it down
       clickhouse_settings: { async_insert: 0, insert_deduplication_token: token },
     })
+    // The connection is free again once the answer was read
+    stream.resume()
   }
-  return { client, query, insert, close: () => client.close() }
+  /** Row types are tied to the table name, so writing to the wrong table fails the type check */
+  const insert = <T extends keyof TelemetryRows>(table: T, rows: TelemetryRows[T], options?: InsertOptions) =>
+    insertLines(
+      table,
+      rows.map((row) => JSON.stringify(row)),
+      options,
+    )
+  return { client, query, insert, insertLines, close: () => client.close() }
 }
 export type ClickHouse = ReturnType<typeof connectClickHouse>
 export type ClickHouseQuery = ClickHouse['query']

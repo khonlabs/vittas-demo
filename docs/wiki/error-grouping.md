@@ -4,6 +4,14 @@ Errors with the same cause become one issue, so the team fixes a thing once and 
 
 An exception behind a 4xx answer is no error. The app told the caller what is wrong with the request, such as a 404 for an order that does not exist, or a 409 after the database refused a duplicate. `isRefused` in `packages/core/src/assemble.ts` decides this from the status of the request, so it holds for every framework. The step still shows as failed in the trace. An app that answers every error with a 4xx hides its own mistakes this way.
 
+## One error or several
+
+Every layer that an exception passes records it, so one failure arrives many times. `groupOccurrences` in `packages/core/src/assemble.ts` counts it once.
+
+- The same type and message within one request is one error, also when several steps ran into it
+- Two requests of one trace that failed in the same way have an error each, such as three attempts to call a service. Jobs from a queue are requests in this sense
+- When one request waited for the other, the error came from there and is counted once, where it is innermost. Both requests show it as the reason they failed
+
 ## What decides
 
 `groupingOf` in `packages/core/src/fingerprint.ts` picks the parts, and `fingerprintOf` combines them with the service name into an ID. The page calls the same `groupingOf` to explain a group, so the explanation always matches what the system does.

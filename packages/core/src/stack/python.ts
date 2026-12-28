@@ -22,7 +22,7 @@ const ABSOLUTE = /^(?:[\\/]|[A-Za-z]:)/
 /** Drops the machine's path. The SDK has done so already, and knows better which folder the code starts in. */
 const relativeFile = (file: string) =>
   ABSOLUTE.test(file)
-    ? (/.*[\\/]src[\\/](.+)$/.exec(file)?.[1] ?? file.split(/[\\/]/).slice(-2).join('/'))
+    ? (/^.*[\\/]src[\\/](.+)$/.exec(file)?.[1] ?? file.split(/[\\/]/).slice(-2).join('/'))
     : file
 
 /** Drops what is in front of the library, such as `/usr/local/lib/python3.14/site-packages/`. */

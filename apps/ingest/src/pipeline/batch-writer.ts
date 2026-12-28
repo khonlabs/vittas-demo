@@ -1,37 +1,32 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { type ClickHouse, isInvalidData, type TelemetryRows } from '@vittas/clickhouse'
 import type { Logger } from '@vittas/runtime'
-import { approximateBytes } from './byte-size'
 
-/** Some of the tables. A trace fills three of them, and logs and metrics one each. */
-type Rows = Partial<TelemetryRows>
-type Entry = { rows: Rows; bytes: number }
+type Table = keyof TelemetryRows
+/** A row as the text that will be sent, so its size is known exactly and a batch can end after any of them */
+type Line = { table: Table; json: string; bytes: number }
 
-/** A batch large enough to be worth it for ClickHouse, but not so large that turning it into JSON doubles the memory */
-const MAX_BATCH_BYTES = 16 * 1024 * 1024
+/** The UI starts from requests. Writing them last means every request in the list can be opened in full. */
+const BEFORE_REQUESTS = ['spans', 'exceptions', 'logs', 'metric_points'] as const
+
+/** Around 10,000 rows, which is worth it for ClickHouse. A larger batch would need more memory on its way. */
+const MAX_BATCH_BYTES = 8 * 1024 * 1024
 const FIRST_RETRY_MS = 500
 const MAX_RETRY_MS = 5_000
-
-const merge = (entries: Entry[]): TelemetryRows => ({
-  requests: entries.flatMap(({ rows }) => rows.requests ?? []),
-  spans: entries.flatMap(({ rows }) => rows.spans ?? []),
-  exceptions: entries.flatMap(({ rows }) => rows.exceptions ?? []),
-  logs: entries.flatMap(({ rows }) => rows.logs ?? []),
-  metric_points: entries.flatMap(({ rows }) => rows.metric_points ?? []),
-})
+const WARNING_INTERVAL_MS = 60_000
 
 /**
  * Writes large batches one at a time, because ClickHouse has to merge new files after every INSERT.
  * When the database does not answer, it holds the same batch and retries until it works. The pipeline limits how much can pile up in memory.
  */
 export class BatchWriter {
-  #queue: Entry[] = []
+  #queue: Line[] = []
   #bytes = 0
   #writing: Promise<void> | null = null
   readonly #giveUp = new AbortController()
 
   constructor(
-    private readonly clickhouse: Pick<ClickHouse, 'insert'>,
+    private readonly clickhouse: Pick<ClickHouse, 'insertLines'>,
     private readonly log: Logger,
   ) {}
 
@@ -40,10 +35,15 @@ export class BatchWriter {
     return this.#bytes
   }
 
-  add(rows: Rows) {
-    const bytes = approximateBytes(rows)
-    this.#queue.push({ rows, bytes })
-    this.#bytes += bytes
+  /** Rows of some of the tables. A trace fills three of them, and logs and metrics one each. */
+  add(rows: Partial<TelemetryRows>) {
+    for (const table of [...BEFORE_REQUESTS, 'requests'] as const)
+      for (const row of rows[table] ?? []) {
+        const json = JSON.stringify(row)
+        const bytes = Buffer.byteLength(json)
+        this.#queue.push({ table, json, bytes })
+        this.#bytes += bytes
+      }
   }
 
   /** Starts writing everything that is waiting. When already writing, returns the current round. */
@@ -64,50 +64,53 @@ export class BatchWriter {
 
   async #writeAll() {
     while (this.#queue.length > 0) {
-      const batch = this.#nextBatch()
-      if (!(await this.#write(merge(batch)))) {
-        const lost = merge([...batch, ...this.#queue])
+      const { batch, bytes } = this.#nextBatch()
+      if (!(await this.#write(batch))) {
+        const lost = Object.groupBy([...batch, ...this.#queue], ({ table }) => table)
         this.log.error('Stopped before ClickHouse came back, waiting data was lost', {
-          requests: lost.requests.length,
-          logs: lost.logs.length,
-          metricPoints: lost.metric_points.length,
+          requests: lost.requests?.length ?? 0,
+          logs: lost.logs?.length ?? 0,
+          metricPoints: lost.metric_points?.length ?? 0,
         })
         this.#queue = []
         this.#bytes = 0
         return
       }
-      this.#bytes -= batch.reduce((sum, entry) => sum + entry.bytes, 0)
+      this.#bytes -= bytes
     }
   }
 
   #nextBatch() {
     let bytes = 0
-    const end = this.#queue.findIndex((entry) => {
-      bytes += entry.bytes
-      return bytes >= MAX_BATCH_BYTES
-    })
-    return this.#queue.splice(0, end === -1 ? this.#queue.length : end + 1)
+    let size = 0
+    while (size < this.#queue.length && bytes < MAX_BATCH_BYTES) bytes += this.#queue[size++]!.bytes
+    return { batch: this.#queue.splice(0, size), bytes }
   }
 
   /** False when the process had to stop before the write worked */
-  async #write(rows: TelemetryRows) {
+  async #write(batch: Line[]) {
+    const lines = Object.groupBy(batch, ({ table }) => table)
     // The same token on every retry, so a batch that was written but whose answer was lost is not counted twice
     const token = crypto.randomUUID()
+    const insert = (table: Table) =>
+      this.#insert(
+        table,
+        (lines[table] ?? []).map(({ json }) => json),
+        token,
+      )
     const since = Date.now()
+    let warnedAt = 0
     for (let failures = 0; !this.#giveUp.signal.aborted; failures++) {
       try {
-        await Promise.all([
-          this.#insert('spans', rows.spans, token),
-          this.#insert('exceptions', rows.exceptions, token),
-          this.#insert('logs', rows.logs, token),
-          this.#insert('metric_points', rows.metric_points, token),
-        ])
-        // The UI starts from requests. Writing them last means every request in the list can be opened in full.
-        await this.#insert('requests', rows.requests, token)
+        await Promise.all(BEFORE_REQUESTS.map(insert))
+        await insert('requests')
         if (failures > 0) this.log.info('Writing to ClickHouse works again', { waitedMs: Date.now() - since })
         return true
       } catch (error) {
-        if (failures === 0) this.log.warn('Cannot write to ClickHouse, retrying until it works', { error })
+        if (Date.now() - warnedAt >= WARNING_INTERVAL_MS) {
+          warnedAt = Date.now()
+          this.log.warn('Cannot write to ClickHouse, retrying until it works', { error })
+        }
         const delay = Math.min(FIRST_RETRY_MS * 2 ** failures, MAX_RETRY_MS)
         await sleep(delay, undefined, { signal: this.#giveUp.signal }).catch(() => {})
       }
@@ -116,18 +119,18 @@ export class BatchWriter {
   }
 
   /** Rows the database rejects are found by splitting in half and then skipped, so one row never loses or blocks the whole batch */
-  async #insert<T extends keyof TelemetryRows>(table: T, rows: TelemetryRows[T], token: string) {
+  async #insert(table: Table, lines: string[], token: string) {
     try {
-      await this.clickhouse.insert(table, rows, { token, signal: this.#giveUp.signal })
+      await this.clickhouse.insertLines(table, lines, { token, signal: this.#giveUp.signal })
     } catch (error) {
       if (!isInvalidData(error)) throw error
-      if (rows.length === 1) {
+      if (lines.length === 1) {
         this.log.error('ClickHouse rejected this row, skipping it', { table, error })
         return
       }
-      const middle = rows.length >> 1
-      await this.#insert(table, rows.slice(0, middle) as TelemetryRows[T], `${token}a`)
-      await this.#insert(table, rows.slice(middle) as TelemetryRows[T], `${token}b`)
+      const middle = lines.length >> 1
+      await this.#insert(table, lines.slice(0, middle), `${token}a`)
+      await this.#insert(table, lines.slice(middle), `${token}b`)
     }
   }
 }

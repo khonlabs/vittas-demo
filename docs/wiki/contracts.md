@@ -71,9 +71,24 @@ Pages hide what a member cannot do. Wrap every button that changes something in 
 3. Add a line to `apps/web/src/lib/settings-sections.ts` with `only: 'admin'` or `only: 'operator'`, and create `routes/_app/settings.<name>.tsx` with `staticData: { worksWithoutData: true }`.
 4. The worker reads the same value from `context.settings` in its `JobContext`. It gets `null` when nothing is set.
 
+## What the receiver makes of OTLP
+
+`apps/ingest/src/otlp` reads protobuf and JSON, plain or compressed with gzip, deflate or zstd. What it reads is not always what was sent.
+
+| What was sent | What becomes of it |
+| --- | --- |
+| Text with a NUL or half of an emoji | `cleanText` in `packages/contracts` puts `U+FFFD` there, because PostgreSQL refuses both. `TextSchema` does the same for `POST /v1/deploys` |
+| A text above 8,192 characters, a stack above 32,768, or a name that every row repeats, such as the service, above 256 | It is cut |
+| A list or an object in an attribute | JSON |
+| A span that starts or ends more than 7 days ago or an hour from now, or a log or data point from then | It is skipped, and the answer says how many were |
+| More than 50,000 spans, exceptions, logs and data points in one request, or 1,000,000 parts of any kind | 413 for the whole request. SDKs send around 512 at once, and a Collector around 8,192 |
+| A request while the [memory is full](sampling.md#resilience) | 503, before anything of it is read |
+
+`routeOf` in `packages/core` names the route of a request from `http.route`. Without one it takes the path and puts `:id` in place of IDs. A 404 or 405 without `http.route` is an address that the app doesn't have, and all of those share the route `(no route)`, or a scanner would add hundreds. The trace still shows the path that was asked for.
+
 ## Write telemetry
 
-`clickhouse.insert(table, rows, { token })`. The same token means the same batch, which the database accepts once. Use it when a write may be retried. Without a token every call is a new batch.
+`clickhouse.insert(table, rows, { token })`, or `insertLines` for rows that are JSON already. The same token means the same batch, which the database accepts once. Use it when a write may be retried. Without a token every call is a new batch.
 
 ## Rules for background jobs
 

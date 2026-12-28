@@ -269,3 +269,24 @@ Stack trace:
 
 test('text that is no stack trace has no frames', () =>
   expect(parseStack('It broke\nlook at the log')).toEqual([]))
+
+test('a line number that no file has becomes one that the database takes', () =>
+  expect(parseStack(`Error: x\n    at pay (/srv/src/pay.js:${'9'.repeat(30)}:5)`)).toMatchObject([
+    { fn: 'pay', line: 2 ** 32 - 1 },
+  ]))
+
+test('a stack trace of nothing but line breaks takes no time', () => {
+  const start = performance.now()
+  for (let i = 0; i < 100; i++) parseStack('\n'.repeat(32_000))
+  expect(performance.now() - start).toBeLessThan(200)
+})
+
+test.each([
+  ['a call in JavaScript', `    at ${' ('.repeat(16_000)}`],
+  ['a path in JavaScript', `    at ${'/src'.repeat(8_000)}:1`],
+  ['a path in PHP', `${' in a:1'.repeat(4_500)}`],
+])('a long line that only looks like %s takes no time', (_, stacktrace) => {
+  const start = performance.now()
+  parseStack(stacktrace)
+  expect(performance.now() - start).toBeLessThan(200)
+})

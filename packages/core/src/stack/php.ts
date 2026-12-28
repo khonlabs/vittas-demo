@@ -1,7 +1,7 @@
 import type { StackFrame } from '@vittas/contracts'
 
 /** `LogicException: Out of stock in app/Services/Stock.php:28`, and the message can have more lines and the same words */
-const THROWN_AT = /^.* in (?<file>.+):(?<line>\d+)\r?\nStack trace:$/gm
+const THROWN_AT = /^.* in (?<file>(?:(?! in ).)+):(?<line>\d+)\r?\nStack trace:$/gm
 
 /** `#0 app/Http/Controllers/OrderController.php(28): App\Services\Stock->take()`, which ends with `#9 {main}` */
 const CALL =
@@ -15,7 +15,7 @@ const ENTRY = /(?:^|\/)(?:public\/index\.php|artisan)$/
 /** Only the SDK leaves out the path of the machine */
 const relativeFile = (file: string) =>
   file.startsWith('/')
-    ? (/.*\/((?:app|src|routes|resources)\/.+)$/.exec(file)?.[1] ?? file.split('/').slice(-2).join('/'))
+    ? (/^.*\/((?:app|src|routes|resources)\/.+)$/.exec(file)?.[1] ?? file.split('/').slice(-2).join('/'))
     : file
 
 /** Leaves out the namespace, because the file says it too */

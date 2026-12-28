@@ -13,22 +13,34 @@ const templatePath = (path: string) =>
     .map((segment) => (VARIABLE_SEGMENT.test(segment) ? ':id' : segment))
     .join('/') || '/'
 
+/** 404 and 405 without a route: nothing in the app has this address. Scanners try endless ones, so together they are one route. */
+const UNMATCHED_STATUS = new Set(['404', '405'])
+const UNMATCHED_PATH = '(no route)'
+
+const pathOf = (attributes: Span['attributes']) => {
+  if (attributes['http.route']) return attributes['http.route']
+  if (UNMATCHED_STATUS.has(attributes['http.response.status_code'] ?? '')) return UNMATCHED_PATH
+  return templatePath(attributes['url.path'] ?? '/')
+}
+
 const nameOf = ({ attributes: a, layer, name }: Span): Omit<Route, 'id'> => {
   const operation = a['graphql.operation.name']
   const method = a['http.request.method']
   // Every GraphQL request has the same URL, so the operation is the route: `QUERY Feed`
   if (operation && layer !== 'job')
     return { method: (a['graphql.operation.type'] ?? 'query').toUpperCase(), path: operation }
-  if (method && layer !== 'job') {
-    const path = a['http.route'] ?? templatePath(a['url.path'] ?? '/')
-    return { method: method.toUpperCase(), path }
-  }
+  if (method && layer !== 'job') return { method: method.toUpperCase(), path: pathOf(a) }
   return { method: 'JOB', path: a['messaging.destination.name'] ?? name }
 }
 
+/** Every step of a request repeats its route. An emoji cut in half would make it text that no database takes. */
+const short = (name: string) => name.slice(0, 256).toWellFormed()
+
 /** A route is a method and path of one service. Its id stays the same across deploys. */
 export function routeOf(entry: Span): Route {
-  const { method, path } = nameOf(entry)
+  const name = nameOf(entry)
+  const method = short(name.method)
+  const path = short(name.path)
   return { id: shortHash([entry.service, method, path]), method, path }
 }
 

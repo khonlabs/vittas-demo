@@ -2,7 +2,7 @@ import type { LayerTimes, Process, StackFrame } from '@vittas/contracts'
 import { FW, type Layer } from '@vittas/semantics'
 import { fingerprintOf, groupingOf } from './fingerprint'
 import { type Route, routeLabel, routeOf } from './route'
-import type { Span } from './span'
+import type { RawException, Span } from './span'
 import { parseStack } from './stack'
 
 export type AssembledSpan = Span & {
@@ -60,9 +60,16 @@ type Node = {
   parent: Node | null
   children: Node[]
   depth: number
+  /** How many requests and jobs are around it, with itself */
+  entryDepth: number
+  /** Everything below a node follows it directly, until and with the one at `end` */
+  position: number
+  end: number
   isEntry: boolean
   /** The request or job this span worked for, which is itself for an entry */
   entry: Node | null
+  /** Where the work began that this was waited for in: the first span, or a job from a queue */
+  start: Node
 }
 
 type Interval = [start: number, end: number]
@@ -120,24 +127,37 @@ function buildNodes(received: Span[]) {
     (span) => span.parentSpanId,
   )
   const nodes: Node[] = []
+  const unvisited = new Set(spans)
   const visit = (span: Span, parent: Node | null): Node => {
-    const children = childrenOf.get(span.spanId) ?? []
-    const node: Node = {
+    unvisited.delete(span)
+    const children = (childrenOf.get(span.spanId) ?? []).filter((child) => unvisited.has(child))
+    const node = {
       span: { ...span, selfMs: selfTime(span, children) },
       parent,
-      children: [],
       depth: parent ? parent.depth + 1 : 0,
+      position: nodes.length,
       isEntry: isEntrySpan(span, parent?.span ?? null),
       entry: parent?.entry ?? null,
+      entryDepth: parent?.entryDepth ?? 0,
+    } as Node
+    if (node.isEntry) {
+      node.entry = node
+      node.entryDepth++
     }
-    if (node.isEntry) node.entry = node
+    node.start = parent && !isQueued(node) ? parent.start : node
     nodes.push(node)
     node.children = children.map((child) => visit(child, node))
+    node.end = nodes.length - 1
     return node
   }
   for (const span of spans) if (!parentOf(span)) visit(span, null)
+  // What is left are spans that are the parent of each other, which is broken data but still happened
+  for (const span of unvisited) visit(span, null)
   return nodes
 }
+
+/** Work from a queue. Whoever queued it had already moved on, so it is not part of their time or their failure. */
+const isQueued = ({ span, isEntry }: Node) => isEntry && span.kind === 'consumer'
 
 const endOf = ({ startMs, durationMs }: Span) => startMs + durationMs
 
@@ -151,14 +171,15 @@ function selfTimeBefore(end: number, { span, children }: Node) {
   )
 }
 
-/** Work from a queue. Whoever queued it had already moved on, so it is not part of their time or their failure. */
-const isQueued = ({ span, isEntry }: Node) => isEntry && span.kind === 'consumer'
+/** Every request adds up what is below it, so two services that call each other without an end would take minutes */
+const MAX_REQUESTS_BELOW = 30
 
 function sumLayers(root: Node, include: (node: Node) => boolean): LayerTimes {
   const times: Partial<Record<Layer, number>> = {}
   const end = endOf(root.span)
   const visit = (node: Node) => {
     if (node !== root && (isQueued(node) || !include(node))) return
+    if (node.entryDepth - root.entryDepth > MAX_REQUESTS_BELOW) return
     // The clock of another machine says nothing about when this request ended
     const time = node.span.service === root.span.service ? selfTimeBefore(end, node) : node.span.selfMs
     times[node.span.layer] = (times[node.span.layer] ?? 0) + time
@@ -171,7 +192,7 @@ function sumLayers(root: Node, include: (node: Node) => boolean): LayerTimes {
 function statusCodeOf({ attributes: a, layer }: Span) {
   if (layer === 'job') return null
   const code = Number(a['http.response.status_code'])
-  return Number.isInteger(code) && code > 0 ? code : null
+  return Number.isInteger(code) && code >= 100 && code <= 999 ? code : null
 }
 
 function bytesOf({ attributes }: Span, name: 'http.request.body.size' | 'http.response.body.size') {
@@ -188,18 +209,48 @@ function isRefused({ span }: Node) {
   return !span.failed && status >= 400 && status < 500
 }
 
-type FoundException = ExceptionRecord & { node: Node }
 type RouteOfNode = (node: Node) => Route | null
+type Recorded = Omit<RawException, 'stacktrace'> & { node: Node; stack: StackFrame[] }
+type FoundException = ExceptionRecord & { node: Node }
+
+/** An error that nothing caught is recorded once more where it left the app, which says nothing about where it happened */
+const innermostFirst = ({ node: a }: Recorded, { node: b }: Recorded) =>
+  Number(isUncaught(a.span)) - Number(isUncaught(b.span)) || b.depth - a.depth || a.position - b.position
 
 /**
- * The same exception is recorded at every layer it passes. It happened at the innermost one,
- * but that is often a library that does not know where the app called it, so use the stack of an outer layer that has app frames.
- * When nothing caught it, it is recorded once more where it left the app, which says nothing about where it happened.
+ * The same exception is recorded by every layer it passes, and by every step of a request that ran into it.
+ * Two requests that failed in the same way have one each, unless one of them waited for the other.
+ */
+function groupOccurrences(recorded: Recorded[]) {
+  const occurrences: Recorded[][] = []
+  const ofEntry = new Map<string, Recorded[]>()
+  const latest = new Map<string, Recorded[]>()
+  // Backwards, so that all layers below one come right before it
+  for (const exception of recorded.toReversed()) {
+    const { node, type, message } = exception
+    const inEntry = [node.entry?.position, type, message].join('\0')
+    const inWork = [node.start.position, type, message].join('\0')
+    const before = latest.get(inWork)
+    const camePast = before && before.at(-1)!.node.position <= node.end
+    let occurrence = camePast ? before : ofEntry.get(inEntry)
+    if (!occurrence) {
+      occurrence = []
+      occurrences.push(occurrence)
+      ofEntry.set(inEntry, occurrence)
+    }
+    occurrence.push(exception)
+    latest.set(inWork, occurrence)
+  }
+  return occurrences.map((occurrence) => occurrence.toSorted(innermostFirst))
+}
+
+/**
+ * An exception happened at the innermost layer, but that is often a library that does not know where the app called it,
+ * so use the stack of an outer layer that has app frames.
  */
 function collectExceptions(nodes: Node[], routeOfNode: RouteOfNode): FoundException[] {
-  const found = nodes
+  const recorded = nodes
     .filter(({ span, entry }) => isUncaught(span) || !entry || !isRefused(entry))
-    .toSorted((a, b) => Number(isUncaught(a.span)) - Number(isUncaught(b.span)) || b.depth - a.depth)
     .flatMap((node) =>
       node.span.exceptions.map(({ stacktrace, ...exception }) => ({
         ...exception,
@@ -207,33 +258,37 @@ function collectExceptions(nodes: Node[], routeOfNode: RouteOfNode): FoundExcept
         stack: parseStack(stacktrace),
       })),
     )
-  const occurrences = Map.groupBy(found, ({ type, message }) => `${type}\0${message}`)
-  return [...occurrences.values()].map((sameException) => {
-    const innermost = sameException[0]!
-    const { node, type, message, process } = innermost
-    const { stack } = sameException.find(({ stack }) => stack.some((frame) => frame.inApp)) ?? innermost
-    const route = routeOfNode(node)
-    const grouping = groupingOf({ type, message, stack, route: route && routeLabel(route) })
-    return {
-      node,
-      span: node.span,
-      route,
-      type,
-      message,
-      stack,
-      fingerprint: fingerprintOf(node.span.service, grouping),
-      process,
-      uncaught: sameException.some(({ node }) => isUncaught(node.span)),
-    }
-  })
+  return groupOccurrences(recorded)
+    .toSorted(([a], [b]) => innermostFirst(a!, b!))
+    .map((occurrence) => {
+      const innermost = occurrence[0]!
+      const { node, type, message, process } = innermost
+      const { stack } = occurrence.find(({ stack }) => stack.some((frame) => frame.inApp)) ?? innermost
+      const route = routeOfNode(node)
+      const grouping = groupingOf({ type, message, stack, route: route && routeLabel(route) })
+      return {
+        node,
+        span: node.span,
+        route,
+        type,
+        message,
+        stack,
+        fingerprint: fingerprintOf(node.span.service, grouping),
+        process,
+        uncaught: occurrence.some(({ node }) => isUncaught(node.span)),
+      }
+    })
 }
 
-const isWithin = (node: Node, ancestor: Node) => {
-  for (let current: Node | null = node; current; current = current.parent) {
-    if (current === ancestor) return true
-    if (isQueued(current)) return false
-  }
-  return false
+/** The innermost error under each node, without the errors of jobs that were only put in a queue */
+function fingerprintsByNode(exceptions: FoundException[]) {
+  const fingerprints = new Map<Node, string>()
+  for (const { node, fingerprint } of exceptions)
+    for (let above: Node | null = node; above && !fingerprints.has(above);) {
+      fingerprints.set(above, fingerprint)
+      above = above === above.start ? null : above.parent
+    }
+  return fingerprints
 }
 
 /**
@@ -245,21 +300,26 @@ function withFramework(spans: Span[]) {
   return spans.map((s) => (s.framework ? s : { ...s, framework: known.get(s.service) ?? '' }))
 }
 
-type AssembleOptions = {
-  /** An earlier part of this trace already has the start, so requests that arrive later are downstream services */
-  rootSeen?: boolean
+/** What the parts of a trace that were passed on before say about one that arrives later */
+export type EarlierParts = {
+  /** They had the start, so requests that arrive later are downstream services */
+  rootSeen: boolean
+  /** They had the very first span, and the answer to every call and every job in a queue. So a step without its parent is late, and not of work that still runs. */
+  complete: boolean
 }
+export const NO_EARLIER_PARTS: EarlierParts = { rootSeen: false, complete: false }
 
 /** Assembles the spans of one trace into requests and errors. Works even when some spans are missing. */
 export function assembleTrace(
   spans: [Span, ...Span[]],
-  { rootSeen = false }: AssembleOptions = {},
+  { rootSeen, complete } = NO_EARLIER_PARTS,
 ): AssembledTrace {
   const nodes = buildNodes(withFramework(spans))
   const entries = nodes.filter((node) => node.isEntry)
   const routes = new Map(entries.map((node) => [node, routeOf(node.span)]))
   const routeOfNode: RouteOfNode = ({ entry }) => (entry && routes.get(entry)) ?? null
   const exceptions = collectExceptions(nodes, routeOfNode)
+  const fingerprints = fingerprintsByNode(exceptions)
   const requests = entries.map((node): RequestRecord => {
     const statusCode = statusCodeOf(node.span)
     const failed = node.span.failed || (statusCode ?? 0) >= 500
@@ -273,12 +333,13 @@ export function assembleTrace(
       failed,
       layers: sumLayers(node, () => true),
       serviceLayers: sumLayers(node, (n) => n.span.service === node.span.service),
-      fingerprint: failed ? (exceptions.find((e) => isWithin(e.node, node))?.fingerprint ?? null) : null,
+      fingerprint: failed ? (fingerprints.get(node) ?? null) : null,
     }
   })
   return {
     traceId: spans[0].traceId,
-    unfinished: nodes.some((node) => !node.parent && node.span.parentSpanId !== null && !node.isEntry),
+    unfinished:
+      !complete && nodes.some((node) => !node.parent && node.span.parentSpanId !== null && !node.isEntry),
     spans: nodes.map((node) => ({ ...node.span, route: routeOfNode(node) })),
     requests,
     exceptions: exceptions.map(({ node: _node, ...record }) => record),

@@ -1,11 +1,11 @@
 import { join } from 'node:path'
-import { gunzipSync } from 'node:zlib'
+import { gunzipSync, inflateSync, zstdDecompressSync } from 'node:zlib'
 import { type ReportDeployInput, ReportDeployInputSchema } from '@vittas/contracts'
 import type { Logger } from '@vittas/runtime'
 import { API_KEY_HEADER } from '@vittas/semantics'
 import { Elysia, ElysiaError, HTTPError, problem } from 'elysia'
 import type { KeyResolver } from './api-keys'
-import { MalformedPayload } from './otlp/decode'
+import { MalformedPayload, TooLarge } from './otlp/decode'
 import type { OtlpFormat } from './otlp/response'
 import { logs, metrics, type Signal, traces } from './otlp/signals'
 import type { Pipeline } from './pipeline/pipeline'
@@ -16,8 +16,11 @@ export const MAX_BODY_BYTES = 16 * 1024 * 1024
 class Unauthorized extends HTTPError.id('unauthorized', 401) {
   readonly detail = `The API key in the ${API_KEY_HEADER} header is wrong or has been revoked`
 }
-/* OTLP exporters in every language retry on 503 with `retry-after`. On 500 they drop the batch at once. */
-const RETRY_LATER = { 'retry-after': '5' }
+/**
+ * OTLP exporters in every language retry on 503. On 500 they drop the batch at once.
+ * The one for JavaScript also drops it when it should wait longer than its timeout has left.
+ */
+const RETRY_LATER = { 'retry-after': '1' }
 class Overloaded extends HTTPError.id('overloaded', 503) {
   readonly detail = 'The processing backlog is full. Send again later.'
   readonly headers = RETRY_LATER
@@ -52,13 +55,27 @@ const SDK_FILE = /^(?:(?!\.)[\w@.-]+\/)*(?!\.)[\w@.-]+$/
 const formatOf = (headers: Headers): OtlpFormat =>
   headers.get('content-type')?.includes('json') ? 'json' : 'protobuf'
 
-async function readBody(request: Request) {
-  const body = new Uint8Array(await request.arrayBuffer())
-  if (request.headers.get('content-encoding') !== 'gzip') return body
+type Decompress = (body: Uint8Array, limit: { maxOutputLength: number }) => Uint8Array
+const DECOMPRESSORS = new Map<string, Decompress>([
+  ['gzip', gunzipSync],
+  ['deflate', inflateSync],
+  ['zstd', zstdDecompressSync],
+])
+
+class UnsupportedEncoding extends HTTPError.id('unsupported-encoding', 415) {
+  readonly headers = { 'accept-encoding': [...DECOMPRESSORS.keys()].join(', ') }
+}
+
+function decompressed(sent: Uint8Array, headers: Headers) {
+  const encoding = headers.get('content-encoding')?.toLowerCase() ?? 'identity'
+  if (encoding === 'identity') return sent
+  const decompress = DECOMPRESSORS.get(encoding)
+  if (!decompress) throw new UnsupportedEncoding(`Cannot read data compressed with ${encoding}`)
   try {
-    return new Uint8Array(gunzipSync(body, { maxOutputLength: MAX_BODY_BYTES }))
+    return new Uint8Array(decompress(sent, { maxOutputLength: MAX_BODY_BYTES }))
   } catch (cause) {
-    throw new MalformedPayload('Cannot decompress the gzip data, or it is too large', { cause })
+    if (cause instanceof RangeError) throw new TooLarge(`One request can have ${MAX_BODY_BYTES} bytes`)
+    throw new MalformedPayload(`Cannot decompress the ${encoding} data`, { cause })
   }
 }
 
@@ -70,6 +87,10 @@ export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: D
     })
     if (!owner) throw new Unauthorized()
     return owner.projectId
+  }
+
+  const refuseWhenFull = () => {
+    if (!pipeline.accepting()) throw new Overloaded()
   }
 
   /**
@@ -84,12 +105,15 @@ export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: D
     const received = new RecentMap<number>(REMEMBERED_PAYLOADS)
     return async ({ request }: { request: Request }) => {
       const projectId = await authenticate(request)
+      refuseWhenFull()
+      const sent = new Uint8Array(await request.arrayBuffer())
+      // Again, because the others that were read at the same time may have filled it
+      refuseWhenFull()
       const format = formatOf(request.headers)
-      const body = await readBody(request)
+      const body = decompressed(sent, request.headers)
       const payload = `${projectId}:${Bun.hash(body)}`
       const known = received.get(payload)
       if (known !== undefined) return respond(format, known)
-      if (!pipeline.accepting()) throw new Overloaded()
       const { items, rejected } = read(body, format)
       accept(projectId, items)
       received.set(payload, rejected)

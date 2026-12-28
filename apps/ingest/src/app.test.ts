@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test'
 import { mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { create, fromBinary, toBinary } from '@bufbuild/protobuf'
+import { deflateSync, gzipSync, zstdCompressSync } from 'node:zlib'
+import { create, fromBinary, fromJson, toBinary } from '@bufbuild/protobuf'
 import { DEFAULT_SAMPLING_POLICY, type ReportDeployInput } from '@vittas/contracts'
 import type { Log, MetricPoint, Span } from '@vittas/core'
 import { createLogger } from '@vittas/runtime'
@@ -29,6 +30,8 @@ import {
 const TRACE_ID = '5b8efff798038103d269b633813fc60c'
 const SPAN_ID = 'eee19b7ec3c1b174'
 const START = BigInt(Date.now()) * 1_000_000n
+const GZIP = { 'content-encoding': 'gzip' }
+const PROTOBUF = { 'content-type': 'application/x-protobuf' }
 const attribute = (key: string, stringValue: string) => ({ key, value: { stringValue } })
 
 const jsonBody = (span = {}) => ({
@@ -119,7 +122,21 @@ const protobufBody = () =>
     }),
   )
 
-function setup({ full = false, databaseDown = false, sdkDirectory = '' } = {}) {
+/** One span with a great many empty attributes, which take two bytes each in protobuf */
+function emptyAttributes(count: number) {
+  const field = (tag: number, body: Uint8Array) => {
+    const length = []
+    for (let rest = body.length; rest > 0; rest = Math.floor(rest / 128))
+      length.push((rest % 128) + (rest >= 128 ? 128 : 0))
+    return Buffer.concat([Buffer.from([tag, ...length]), body])
+  }
+  const attributes = Buffer.alloc(count * 2, Buffer.from([0x4a, 0]))
+  // Field 2 of the span's scope, in field 2 of its resource, in field 1 of the request
+  return gzipSync(field(0x0a, field(0x12, field(0x12, attributes))))
+}
+
+/** `room` is how many spans fit in the backlog */
+function setup({ room = Number.POSITIVE_INFINITY, databaseDown = false, sdkDirectory = '' } = {}) {
   const received: Span[] = []
   const logs: Log[] = []
   const points: MetricPoint[] = []
@@ -131,7 +148,7 @@ function setup({ full = false, databaseDown = false, sdkDirectory = '' } = {}) {
     },
   }
   const pipeline = {
-    accepting: () => !full,
+    accepting: () => received.length < room,
     acceptSpans: (_: string, spans: Span[]) => void received.push(...spans),
     acceptLogs: (_: string, items: Log[]) => void logs.push(...items),
     acceptMetrics: (_: string, items: MetricPoint[]) => void points.push(...items),
@@ -159,18 +176,13 @@ function setup({ full = false, databaseDown = false, sdkDirectory = '' } = {}) {
 }
 
 describe('POST /v1/traces', () => {
-  test('protobuf, JSON with older attribute names, and gzip all give the same spans', async () => {
-    const protobuf = { 'content-type': 'application/x-protobuf' }
+  test('protobuf, JSON with older attribute names or names of enums, and every compression all give the same spans', async () => {
     const receive = async (...message: Parameters<ReturnType<typeof setup>['send']>) => {
       const { received, send } = setup()
       expect((await send(...message)).status).toBe(200)
       return received[0]
     }
-    const [first, second, third] = await Promise.all([
-      receive(JSON.stringify(jsonBody())),
-      receive(protobufBody(), protobuf),
-      receive(Bun.gzipSync(protobufBody()), { ...protobuf, 'content-encoding': 'gzip' }),
-    ])
+    const first = await receive(JSON.stringify(jsonBody()))
     expect(first).toMatchObject({
       traceId: TRACE_ID,
       parentSpanId: null,
@@ -182,8 +194,110 @@ describe('POST /v1/traces', () => {
       failed: true,
       exceptions: [{ type: 'TypeError', message: 'boom', stacktrace: '' }],
     })
-    expect(second).toEqual(first!)
-    expect(third).toEqual(first!)
+    const named = jsonBody({ kind: 'SPAN_KIND_SERVER', status: { code: 'STATUS_CODE_ERROR' } })
+    expect(await receive(JSON.stringify(named))).toEqual(first!)
+    expect(await receive(protobufBody(), PROTOBUF)).toEqual(first!)
+    const compressed = [
+      ['gzip', gzipSync],
+      ['deflate', deflateSync],
+      ['ZSTD', zstdCompressSync],
+    ] as const
+    for (const [encoding, compress] of compressed) {
+      const headers = { ...PROTOBUF, 'content-encoding': encoding }
+      expect(await receive(new Uint8Array(compress(protobufBody())), headers)).toEqual(first!)
+    }
+  })
+
+  test('text that a database refuses is cleaned in every place, and cutting leaves no half of an emoji', async () => {
+    const { received, logs, deploys, send } = setup()
+    const broken = 'a\0b\ud83d'
+    const clean = 'a\ufffdb\ufffd'
+    const exception = [
+      attribute('exception.type', broken),
+      attribute('exception.message', `${'x'.repeat(8_191)}\u{1f600}`),
+      attribute('exception.stacktrace', broken),
+    ]
+    const body = jsonBody({
+      name: broken,
+      status: { code: 2, message: broken },
+      attributes: [attribute(broken, broken), attribute('fw.name', broken), attribute('fw.native', broken)],
+      events: [{ name: 'exception', attributes: exception }],
+    })
+    body.resourceSpans[0]!.resource.attributes = [
+      'service.name',
+      'service.version',
+      'deployment.environment.name',
+      'service.instance.id',
+      'host.name',
+      'process.runtime.name',
+    ].map((name) => attribute(name, broken))
+    await send(JSON.stringify(body))
+    const process = { host: clean, runtime: clean, uptimeMs: 0 }
+    expect(received).toMatchObject([
+      {
+        name: clean,
+        service: clean,
+        serviceVersion: clean,
+        environment: clean,
+        instance: clean,
+        framework: clean,
+        native: clean,
+        statusMessage: clean,
+        attributes: { [clean]: clean },
+        exceptions: [{ type: clean, message: `${'x'.repeat(8_191)}\ufffd`, stacktrace: clean, process }],
+      },
+    ])
+
+    const record = {
+      timeUnixNano: String(START),
+      body: { stringValue: broken },
+      attributes: [attribute('a', broken)],
+    }
+    const scopeLogs = [{ scope: { name: broken }, logRecords: [record] }]
+    await send(JSON.stringify({ resourceLogs: [{ scopeLogs }] }), {}, '/v1/logs')
+    expect(logs).toMatchObject([{ message: clean, logger: clean, attributes: { a: clean } }])
+
+    const deploy = {
+      service: broken,
+      version: broken,
+      environment: broken,
+      commit: broken,
+      message: broken,
+      author: broken,
+      filesChanged: [broken],
+    }
+    await send(JSON.stringify(deploy), {}, '/v1/deploys')
+    expect(deploys as unknown[]).toEqual([
+      { ...Object.fromEntries(Object.keys(deploy).map((field) => [field, clean])), filesChanged: [clean] },
+    ])
+  })
+
+  test('a list or an object becomes readable JSON, however deep it is', async () => {
+    const list = (...values: object[]) => ({ arrayValue: { values } })
+    const nested = Array.from({ length: 30 }).reduce<object>((inner) => list(inner), { stringValue: '"' })
+    const attributes = [
+      { key: 'ids', value: list({ intValue: '7' }, { stringValue: 'x' }, { boolValue: true }, {}) },
+      { key: 'order', value: { kvlistValue: { values: [{ key: 'lines', value: list(list()) }] } } },
+      { key: 'exact', value: list({ intValue: '9007199254740993' }, { doubleValue: 0.5 }) },
+      { key: 'nested', value: nested },
+      { key: 'constructor', value: { stringValue: 'Order' } },
+      { key: 'empty' },
+    ]
+    const { received, send } = setup()
+    await send(JSON.stringify(jsonBody({ attributes })))
+    // OTLP has ids in hex, and the usual JSON of protobuf in base64
+    const [traceId, spanId] = [TRACE_ID, SPAN_ID].map((id) => Buffer.from(id, 'hex').toString('base64'))
+    const request = fromJson(ExportTraceServiceRequestSchema, jsonBody({ attributes, traceId, spanId }))
+    await send(toBinary(ExportTraceServiceRequestSchema, request), PROTOBUF)
+    const expected = {
+      ids: '[7,"x",true,null]',
+      order: '{"lines":[[]]}',
+      exact: '["9007199254740993",0.5]',
+      nested: `${'['.repeat(30)}"\\""${']'.repeat(30)}`,
+      constructor: 'Order',
+      empty: '',
+    }
+    expect(received.map(({ attributes }) => attributes)).toEqual([expected, expected])
   })
 
   test('an exception knows the process it happened in, as far as the app tells', async () => {
@@ -224,15 +338,48 @@ describe('POST /v1/traces', () => {
     expect(points[0]!.instance).toBe('shop-1:42')
   })
 
-  test('invalid spans are skipped, and the answer says how many', async () => {
+  test('spans with an invalid id or time are skipped, and the answer says how many', async () => {
     const { received, send } = setup()
-    const response = await send(JSON.stringify(jsonBody({ startTimeUnixNano: '1000', traceId: 'xyz' })))
-    expect(await response.json()).toMatchObject({ partialSuccess: { rejectedSpans: '1' } })
-    expect(received).toEqual([])
+    const DAY = 86_400_000_000_000n
+    const body = jsonBody()
+    const { spans } = body.resourceSpans[0]!.scopeSpans[0]!
+    spans.push(
+      { ...spans[0]!, traceId: 'xyz' },
+      { ...spans[0]!, startTimeUnixNano: '1000' },
+      // A clock that jumped while the span was open would make a partition of its own
+      { ...spans[0]!, endTimeUnixNano: String(START + 30n * DAY) },
+    )
+    const response = await send(JSON.stringify(body))
+    expect(await response.json()).toMatchObject({ partialSuccess: { rejectedSpans: '3' } })
+    expect(received).toHaveLength(1)
+  })
+
+  test('a list that is null is an empty one', async () => {
+    const { received, send } = setup()
+    const span = jsonBody({ attributes: null, events: null, status: null, parentSpanId: null })
+    const nothing = [{ scopeSpans: null }, { scopeSpans: [{ spans: null }] }]
+    const body = { resourceSpans: [...span.resourceSpans, ...nothing] }
+    expect((await send(JSON.stringify(body))).status).toBe(200)
+    expect((await send('{"resourceSpans":null}')).status).toBe(200)
+    expect(received).toMatchObject([{ attributes: {}, exceptions: [], failed: false }])
+  })
+
+  test('names that every row repeats are cut to a length that only a mistake has', async () => {
+    const { received, send } = setup()
+    const body = jsonBody()
+    const long = 'x'.repeat(100_000)
+    body.resourceSpans[0]!.resource.attributes = [
+      attribute('service.name', long),
+      attribute('service.version', long),
+      attribute('host.name', long),
+    ]
+    await send(JSON.stringify(body))
+    const name = 'x'.repeat(256)
+    expect(received).toMatchObject([{ service: name, serviceVersion: name, instance: name }])
   })
 
   test('answers in protobuf when the request is protobuf', async () => {
-    const response = await setup().send(protobufBody(), { 'content-type': 'application/x-protobuf' })
+    const response = await setup().send(protobufBody(), PROTOBUF)
     expect(response.headers.get('content-type')).toBe('application/x-protobuf')
     const body = fromBinary(ExportTraceServiceResponseSchema, new Uint8Array(await response.arrayBuffer()))
     expect(body.partialSuccess).toBeUndefined()
@@ -242,10 +389,25 @@ describe('POST /v1/traces', () => {
     ['a missing key', '{}', { [API_KEY_HEADER]: '' }, 401],
     ['a wrong key', '{}', { [API_KEY_HEADER]: 'vt_no' }, 401],
     ['broken JSON', '{', {}, 400],
-    ['broken protobuf', 'not protobuf', { 'content-type': 'application/x-protobuf' }, 400],
-    ['broken gzip', 'not gzip', { 'content-encoding': 'gzip' }, 400],
+    ['broken protobuf', 'not protobuf', PROTOBUF, 400],
+    ['broken gzip', 'not gzip', GZIP, 400],
+    ['a compression that is not supported', '{}', { 'content-encoding': 'br' }, 415],
+    ['data that is too large once decompressed', gzipSync(Buffer.alloc(20_000_000)), GZIP, 413],
+    [
+      'more spans than one request can have',
+      JSON.stringify({ resourceSpans: [{ scopeSpans: [{ spans: Array(50_001).fill({}) }] }] }),
+      {},
+      413,
+    ],
+    [
+      'more apps than one request can have',
+      JSON.stringify({ resourceSpans: Array(50_001).fill({}) }),
+      {},
+      413,
+    ],
+    ['more parts than any real data has', emptyAttributes(7_000_000), { ...PROTOBUF, ...GZIP }, 413],
   ])('%s', async (_, body, headers, status) => {
-    const response = await setup().send(body, headers as Record<string, string>)
+    const response = await setup().send(body as string, headers as Record<string, string>)
     expect(response.status).toBe(status)
     expect(response.headers.get('content-type')).toContain('application/problem+json')
   })
@@ -262,18 +424,25 @@ describe('POST /v1/traces', () => {
   })
 
   test.each([
-    ['a full backlog', { full: true }],
+    ['a full backlog', { room: 0 }],
     ['an API key that cannot be checked because the database is down', { databaseDown: true }],
   ])('%s makes the SDK send again instead of losing the data', async (_, state) => {
     const { received, send } = setup(state)
     const response = await send(JSON.stringify(jsonBody()))
     expect(response.status).toBe(503)
-    expect(response.headers.get('retry-after')).toBe('5')
+    expect(response.headers.get('retry-after')).toBe('1')
     expect(received).toEqual([])
+  })
+
+  test('batches that arrive at the same moment do not all go into the last free place', async () => {
+    const { received, send } = setup({ room: 1 })
+    const statusOf = async (name: string) => (await send(JSON.stringify(jsonBody({ name })))).status
+    const statuses = await Promise.all(['a', 'b', 'c'].map(statusOf))
+    expect(statuses.filter((status) => status === 503)).toHaveLength(2)
+    expect(received).toHaveLength(1)
   })
 })
 
-const PROTOBUF = { 'content-type': 'application/x-protobuf' }
 const text = (value: string) => ({ value: { case: 'stringValue' as const, value } })
 
 describe('POST /v1/logs', () => {
@@ -356,6 +525,11 @@ describe('POST /v1/logs', () => {
     await send(
       logsBody(
         { ...observed, severityText: 'WARNING', body: { stringValue: 'Disk is almost full' } },
+        { ...observed, severityNumber: 'SEVERITY_NUMBER_ERROR2', body: { stringValue: 'Disk is slow' } },
+        { ...observed, severityText: 'CRITICAL', body: { stringValue: 'Disk is full' } },
+        { ...observed, severityText: 'NOTICE', body: { stringValue: 'Disk was changed' } },
+        { ...observed, severityText: 'err', body: { stringValue: 'Disk is gone' } },
+        { ...observed, severityText: 'Verbose', body: { stringValue: 'Disk is fine' } },
         { ...observed, eventName: 'user.signed_in' },
         {
           ...observed,
@@ -367,6 +541,11 @@ describe('POST /v1/logs', () => {
     )
     expect(logs.map(({ level, message, traceId }) => [level, message, traceId])).toEqual([
       ['warn', 'Disk is almost full', null],
+      ['error', 'Disk is slow', null],
+      ['fatal', 'Disk is full', null],
+      ['info', 'Disk was changed', null],
+      ['error', 'Disk is gone', null],
+      ['debug', 'Disk is fine', null],
       ['info', 'user.signed_in', null],
       ['info', '{"step":"refund"}', null],
     ])

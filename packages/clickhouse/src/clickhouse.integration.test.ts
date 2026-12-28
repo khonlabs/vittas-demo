@@ -1,4 +1,6 @@
 import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { cp, mkdtemp } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type AssembledTrace, assembleTrace, dayOf, type Span } from '@vittas/core'
 import { connectClickHouse, isInvalidData } from './client'
@@ -12,6 +14,7 @@ import { storedBytes, storedRecords, usageByDay } from './usage'
 
 const OPTIONS = { url: 'http://localhost:8123', username: 'vittas', password: 'vittas' }
 const DATABASE = `test_${crypto.randomUUID().replaceAll('-', '')}`
+const OLDER_DATABASE = `${DATABASE}_older`
 const PROJECT = '0197b1a0-0000-7000-8000-000000000001'
 const MIGRATIONS = join(import.meta.dir, '../migrations')
 
@@ -90,7 +93,8 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  await admin.client.command({ query: `DROP DATABASE IF EXISTS ${DATABASE}` })
+  for (const database of [DATABASE, OLDER_DATABASE])
+    await admin.client.command({ query: `DROP DATABASE IF EXISTS ${database}` })
   await Promise.all([admin.close(), db.close()])
 })
 
@@ -173,11 +177,8 @@ test('writing the same batch again with the same token does not raise the number
   expect(await count('requests', 'count()')).toBe(2)
 })
 
-test('text cut through an emoji does not block the whole batch, and data of the wrong type is not mistaken for a database outage', async () => {
-  const cut = assembleTrace([{ ...root, traceId: 'f'.repeat(32), name: '🔥'.slice(0, 1) }])
-  await db.insert('spans', toRows(PROJECT, cut, { keep: true, reason: 'baseline' }).spans)
-
-  const { requests } = toRows(PROJECT, cut, { keep: false, reason: null })
+test('data of the wrong type is not mistaken for a database outage', async () => {
+  const { requests } = toRows(PROJECT, assembleTrace([root]), { keep: false, reason: null })
   const wrong = [{ ...requests[0]!, duration_ms: 'very slow' as never }]
   expect(isInvalidData(await db.insert('requests', wrong).catch((error) => error))).toBe(true)
   const offline = connectClickHouse({ ...OPTIONS, url: 'http://localhost:1', database: DATABASE })
@@ -201,6 +202,38 @@ test('a group of errors knows its first and latest occurrence, even when traces 
     first_occurrence: { environment: 'default', service_version: '1.0.0' },
     latest_occurrence: { trace_id: '2'.repeat(32), service_version: '1.1.0', type: 'Error', method: 'GET' },
   })
+})
+
+test('errors and versions whose text PostgreSQL refuses are gone after the update, and the others are still there', async () => {
+  const migrations = await mkdtemp(join(tmpdir(), 'vittas-older-'))
+  await cp(MIGRATIONS, migrations, {
+    recursive: true,
+    filter: (source) => !source.endsWith('0010_unreadable_text.sql'),
+  })
+  await admin.client.command({ query: `CREATE DATABASE ${OLDER_DATABASE}` })
+  const old = connectClickHouse({ ...OPTIONS, database: OLDER_DATABASE })
+  await migrateClickHouse(old.client, migrations)
+  const [exception] = root.exceptions
+  const received = [
+    assembleTrace([root]),
+    assembleTrace([{ ...root, exceptions: [{ ...exception!, message: 'invalid byte \0' }] }]),
+    assembleTrace([{ ...root, serviceVersion: '1.\0', exceptions: [{ ...exception!, message: 'boom' }] }]),
+  ].map((trace) => toRows(PROJECT, trace, { keep: false, reason: null }))
+  for (const { requests, exceptions } of received) {
+    await old.insert('requests', requests)
+    await old.insert('exceptions', exceptions)
+  }
+
+  expect(await migrateClickHouse(old.client, MIGRATIONS)).toEqual(['0010_unreadable_text.sql'])
+  const groups = await selectErrorGroups(old.query).execute()
+  expect(groups.map((group) => group.latest_occurrence.message)).toEqual(["it's 'quoted'"])
+  const versions = await old.query
+    .table('service_versions')
+    .select(['service_version'])
+    .groupBy('service_version')
+    .execute()
+  expect(versions).toEqual([{ service_version: '1.2.0' }])
+  await old.close()
 })
 
 describe('usage', () => {

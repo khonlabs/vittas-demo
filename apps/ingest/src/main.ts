@@ -16,6 +16,9 @@ const IngestEnvSchema = z.object({
   TRACE_MAX_AGE_MS: z.coerce.number().int().min(1_000).default(60_000),
 })
 
+/** An upload that stalled must not use up the time that is left to write what was received */
+const UPLOAD_GRACE_MS = 5_000
+
 const log = createLogger('ingest')
 const env = readEnv()
 const options = parseEnv(IngestEnvSchema)
@@ -52,7 +55,8 @@ const server = Bun.serve({
 log.info('Ready to receive OTLP', { port: server.port })
 
 onShutdown(log, async () => {
-  await server.stop()
+  await Promise.race([server.stop(), Bun.sleep(UPLOAD_GRACE_MS)])
+  await server.stop(true)
   await pipeline.stop()
   await Promise.all([postgres.close(), clickhouse.close()])
 })
