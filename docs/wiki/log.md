@@ -97,3 +97,4 @@ Only add to the end of this file, one line per piece of work: the date, what cha
 - 2026-12-28 Going back to an older version is a deploy, and what CI reports never changes history. See [ADR 0045](decisions/0045-a-deploy-is-a-change-of-the-running-version.md)
 - 2026-12-28 Pages no longer jump while they load, and refresh by themselves after a change. An unknown address answers in 60 to 250 ms instead of 3 seconds. A request whose caller left says "No answer". See [Screens and writing](ui.md)
 - 2026-12-28 An import that ends early changes nothing, an update whose migration fails says so, and the backup also has a secret that is in `.env`. See [Operate](operations.md)
+- 2026-12-28 The files of SDK 0.11.0 and an export of the schema are kept for 0.14.0. The next change to an SDK raises `SDK_VERSION`
