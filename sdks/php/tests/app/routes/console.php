@@ -26,6 +26,8 @@ Artisan::command('sync:failing {amount}', function (int $amount): void {
     foreach (range(1, $amount) as $row) {
         rescue(fn () => Http::get('http://127.0.0.1:9/rates'), report: false);
         if ($row % intdiv($amount, 2) === 0) {
+            // What waits to be sent takes a different amount of memory each time
+            Vittas::flush();
             gc_collect_cycles();
             $this->line('Holds '.memory_get_usage());
         }

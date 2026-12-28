@@ -25,6 +25,13 @@ const mails = traceService(
   },
   'mails',
 )
+function sendLater() {
+  const sending = mails.connect()
+  sending.catch(() => console.log('handled'))
+  return sending
+}
+const letters = traceService({ send: sendLater.bind(undefined) }, 'letters')
+
 async function welcome() {
   await mails.sendAll()
 }
@@ -49,12 +56,22 @@ const crashes: Record<string, () => unknown> = {
   'gives up': () => process.exit(1),
   'returns a failure that it handled': () =>
     traceCall(startJob({ name: 'welcome', native: 'job' }), () => void mails.send()),
+  'returns a failure that it handled, from a bound function': () =>
+    traceCall(startJob({ name: 'welcome', native: 'job' }), () => void letters.send()),
   'logs who called': () =>
     traceCall(startJob({ name: 'welcome', native: 'job' }), welcome).catch((error: Error) =>
       console.log(error),
     ),
   'handles its rejections': () => {
-    process.on('unhandledRejection', () => console.log('handled'))
+    // Like a server that is listening
+    const open = setInterval(() => {}, 1_000)
+    process.on('unhandledRejection', () => {
+      console.log('handled')
+      setTimeout(() => {
+        console.log('still running')
+        clearInterval(open)
+      }, 100)
+    })
     setTimeout(async () => connect(), 10)
   },
 }
@@ -62,4 +79,3 @@ const crashes: Record<string, () => unknown> = {
 console.log('starting')
 traceCall(startJob({ name: 'migrate', native: 'job' }), () => {})
 crashes[process.env.CRASH ?? process.env.WITHOUT_SDK!]!()
-setTimeout(() => console.log('still running'), 200)

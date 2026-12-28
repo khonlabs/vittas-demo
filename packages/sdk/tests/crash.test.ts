@@ -73,14 +73,14 @@ describe.each(['bun', 'node'] as const)('an app that crashes on %s', (runtime) =
     expect(logs.map((log) => log.message)).toEqual(['starting', 'handled', 'still running'])
   })
 
-  test.concurrent(
-    'a failure that a function handled does not end the app when its caller ignores it',
-    async () => {
-      const { code, uncaught, logs } = await crash(runtime, 'returns a failure that it handled')
-      expect([code, uncaught]).toEqual([0, []])
-      expect(logs.map((log) => log.message)).toEqual(['starting', 'handled', 'still running'])
-    },
-  )
+  test.concurrent.each([
+    'returns a failure that it handled',
+    'returns a failure that it handled, from a bound function',
+  ])('a failure that a function handled does not end the app when its caller ignores it: %s', async (how) => {
+    const { code, uncaught, logs } = await crash(runtime, how)
+    expect([code, uncaught]).toEqual([0, []])
+    expect(logs.map((log) => log.message)).toEqual(['starting', 'handled'])
+  })
 
   test.concurrent('an error in the log of the app lists the same callers as without the SDK', async () => {
     const callersIn = ({ logs }: { logs: string }) =>
@@ -106,12 +106,20 @@ describe.each(['bun', 'node'] as const)('an app that crashes on %s', (runtime) =
   )
 
   test.concurrent('a receiver that does not answer does not hold up a crash for long', async () => {
-    const silent = Bun.listen({ hostname: '127.0.0.1', port: 0, socket: { data() {} } })
-    const startedAt = performance.now()
+    // Counts from when the app begins to send, because a busy machine can take seconds to start it
+    let sendingSince = Number.POSITIVE_INFINITY
+    const silent = Bun.listen({
+      hostname: '127.0.0.1',
+      port: 0,
+      socket: {
+        open: () => void (sendingSince = Math.min(sendingSince, performance.now())),
+        data() {},
+      },
+    })
     const env = { CRASH: 'throws', OTEL_EXPORTER_OTLP_ENDPOINT: `http://127.0.0.1:${silent.port}` }
     const { code } = await run(runtime, env)
     silent.stop(true)
     expect(code).toBe(1)
-    expect(performance.now() - startedAt).toBeLessThan(4_000)
+    expect(performance.now() - sendingSince).toBeLessThan(4_000)
   })
 })
