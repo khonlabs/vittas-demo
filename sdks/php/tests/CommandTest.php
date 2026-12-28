@@ -118,7 +118,8 @@ final class CommandTest extends AppTestCase
         preg_match_all('/Holds (\d+)/', $command->log(), $held);
         $calls = array_filter(self::receiver()->traceOf('sync:failing')->spans, static fn ($span) => $span->hasFailed);
 
-        self::assertLessThan(500_000, $held[1][1] - $held[1][0]);
+        // A failure that stays takes 10 KB, so a thousand of them would take 10 MB. Laravel and what is on its way take up to 2.
+        self::assertLessThan(5_000_000, $held[1][1] - $held[1][0]);
         self::assertCount(2_000, $calls);
     }
 
