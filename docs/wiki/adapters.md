@@ -147,6 +147,7 @@ An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK
 - Up to 16 MB wait, compressed, which is about 200,000 steps. After that new data is dropped, and the log of the app says so once
 - An answer such as 400 or 500 means that Vittas will never take the batch, so it is dropped. A 404, a 429 and everything above 500 is tried again, because proxies answer that while the service behind them restarts, such as Traefik with 404 and Cloudflare with 521
 - An app that ends waits once, up to 2 seconds, for its last data, and not at all when Vittas was not answering anyway. Apart from that, sending does not keep a process alive. Only opening a connection does, for up to 5 seconds when a firewall drops it, because neither runtime can let go of that
+- An app that is stuck in an endless loop does not stop on Ctrl-C or SIGTERM, only on SIGKILL, because the handler of a signal has to wait for the app. Every app with a handler of its own has this too. Without ours, each restart would lose the last second of data
 - Many servers call `process.exit(0)` as soon as they are closed. After SIGTERM or SIGINT, `send-now.ts` then sends what Vittas has not confirmed yet, as after a [crash](#errors-that-end-the-app). Reading the metrics takes a moment that such an app may not give, so the last 30 seconds of a counter can be missing
 - One log line has at most 8,192 characters of text and 16,384 of values next to it. The rest of a large object is left out
 
