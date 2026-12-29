@@ -173,6 +173,8 @@ An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK
 
 When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. The route is still worth having, because it says which endpoint was too slow for its caller, so Hono says there which route it has got to. On Bun, Elysia and Hono finish their work anyway, so such a request has the status that the app gave it.
 
+Two cases on `node:http` need the error as well. A library such as multer or `response.download()` says with an error that the caller left, and an app then answers with 500 to nobody. `saysCallerLeft` knows such an error, so neither it nor the answer is a failure. And when an error comes after the answer has begun, the caller gets a part of it. That request failed, and keeps the status that was sent, such as 200.
+
 ### How big requests and answers are
 
 The request span has `http.request.body.size` and `http.response.body.size`, the names of OpenTelemetry, for the data transfer on the Requests page. Only bodies count, not headers. A size that is not certain is left out, and the page then says for how many requests it is known.
@@ -278,6 +280,7 @@ A router of Express is a list of layers, and each layer has one function of the 
 - A router is looked at when a request enters it, because it can be added to at any time and made inside a handler
 - The pattern of a route is put together from the routers on the way to it. `router` 2.3 keeps the path of each layer, and Express 4 keeps a `RegExp` that says where each parameter was. Between them there is only a function that matches, so `paths.ts` asks it about a made up address and sees what comes back
 - A guard that rejects a request runs before its route. The adapter then looks for the route that it would have been, or every rejected request would be without one. Something that answers on a path of its own, such as `app.use('/graphql', …)`, does not get the name of a catch-all route behind it
+- A browser asks with `OPTIONS` before it uses a route of another site, and `cors()` answers that in front of all routes. It counts for the route that has the path, whatever its method
 - Express 4 does not wait for a `Promise`. The failure of an `async` handler is recorded, and Node.js or Bun still treats it as they do without the SDK. A function that is not `async` and returns a `Promise` that fails is not marked as failed
 - An app from another copy of Express that is mounted inside has no steps of its own, because its layers have other methods
 
@@ -329,7 +332,7 @@ An error that happens after the answer has started, such as a stream that breaks
 - React makes a copy of an error in a server component, without its message. `failure.ts` knows it by its digest
 - A page that is made again after its caller got an older one is a job when it fails, under that request
 - Server actions have no span. `actions.ts` sees them in the storage that Next.js runs them in
-- `original-frames.ts` reads the source maps of the build, because names and files are new in each one. `function-around.ts` finds the name of the function in the source, because a map only has names of variables. A map above 10 MB is not read, because that blocks the app
+- `original-frames.ts` reads the source maps of the build, because names and files are new in each one. `function-around.ts` finds the name of the function in the source, because a map only has names of variables. `source-map.ts` reads a map without keeping it, because the `SourceMap` of Node.js takes ten times the memory of the file, which ended an app with a small heap. Only the places that were asked for are kept. A map above 10 MB is not read, because that blocks the app
 - The package has a second entry for the Edge runtime and the browser, `unmeasured.ts`, where every function does nothing. Next.js builds `instrumentation.ts` and shared files for them as well
 
 ### TanStack Start
@@ -349,10 +352,12 @@ The build of Start turns the app into one server and bundles this package with i
 - A failed step waits for the status of the answer, as in Hono. Start answers with 200 when a server function fails or a part of a page can't be drawn, so then the error fails the request without the status. How the outermost function around a server function ended is what its caller got
 - A page is over when Start has sent its last part or the caller has left, also on Bun
 - A validator with a Standard Schema makes Start throw all its problems as JSON. Another error takes its place, with the fields and rules
+- Start answers with 200 when a validator refuses the input too, where other frameworks say 400. So the adapter takes it for a 400, but only for the function that the caller asked for, and only when the error lists the fields. Any other error of a validator can be one of the app, such as a list of countries that did not load, and input that the app made itself is its own mistake
 - Vite and Nitro answer files on the same server. `isShared` in the rules of the framework leaves out every request on `node:http` that never reached the adapter and has no step
 - With source maps for the server, `rules.ts` turns the lines of an error back into those of the source, also when Nitro has built the output of Vite once more
 - A file with a server function goes to the browser too, with everything around the function. The `browser` condition of the package gives it `unmeasured.ts`, which does nothing. Bundlers for Cloudflare Workers take that one as well
 - Nitro bundles `pg`, and then nothing can be put around it. `traceDeps: ['pg']` keeps it a package of its own. Libraries that publish through `diagnostics_channel` are seen either way
+- Nitro puts libraries into files in `_libs`, with source maps that are empty. `rules.ts` gives them a path in `node_modules`, so they never look like code of the app
 - While Start writes pages to files during a build, nothing is measured
 - The tests build a real app. `same-answers.test.ts` compares it with and without the SDK
 

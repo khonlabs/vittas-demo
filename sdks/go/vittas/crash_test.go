@@ -83,5 +83,7 @@ func TestACrashIsToldOnce(t *testing.T) {
 		failed := crashAndStartAgain(t, how)
 		testkit.Equal(t, len(failed), 1)
 		testkit.Equal(t, failed[0].Name, name)
+		// What runs a job, such as the library of a queue, often catches its panics
+		testkit.Equal(t, failed[0].Attributes["fw.uncaught"] == "true", how != "job")
 	}
 }

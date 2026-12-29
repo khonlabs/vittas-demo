@@ -3,6 +3,8 @@ wait for the libraries that this needs."""
 
 import functools
 import os
+import re
+import sys
 import threading
 import time
 from collections.abc import Sequence
@@ -34,6 +36,8 @@ from .settings import Settings, Signal
 _METRICS_INTERVAL = 30.0
 # How much longer the app may take to exit in order to send the last data
 _EXIT_TIMEOUT = 2.0
+# The same for a process that the app only copied for one piece of work, while a request waits for it
+_COPY_EXIT_TIMEOUT = 0.5
 # How much of that a number can take that the app reads from somewhere else
 _READ_TIMEOUT = 0.5
 # Vittas leads from a counter to the requests behind it, and on its own OpenTelemetry remembers only one of them
@@ -84,6 +88,8 @@ class _Metrics:
         collect = safely(reader.collect)
         while True:
             bell.wait(_METRICS_INTERVAL)
+            if bell is not self._bell:
+                bell.sleep()
             if self._is_stopped:
                 bell.tell()
                 return
@@ -99,6 +105,19 @@ class _Metrics:
         self._bell.ask(_READ_TIMEOUT)
 
 
+# Libraries that measure the requests that the SDK measures already. Vittas would show each of them twice.
+_WEB = re.compile(r"^opentelemetry\.instrumentation\.(?:asgi|django|fastapi|flask|starlette|wsgi)(?:\.|$)")
+
+
+class _Offered(TracerProvider):
+    """What other libraries get from the SDK."""
+
+    def get_tracer(self, instrumenting_module_name: str, *args: Any, **options: Any) -> trace.Tracer:
+        if _WEB.match(instrumenting_module_name or ""):
+            return trace.NoOpTracer()
+        return super().get_tracer(instrumenting_module_name, *args, **options)
+
+
 class Destination:
     def __init__(self, settings: Settings, resource: AppResource) -> None:
         self._resource = resource
@@ -112,12 +131,12 @@ class Destination:
         numbers = outbox("metrics", _encode_metrics)
         self.tracer = OwnTracer(spans.add, resource, InstrumentationScope(SCOPE, SDK_VERSION))
         # The receiver decides which traces to keep, so the stats count every request
-        self._provider = TracerProvider(sampler=ALWAYS_ON, resource=resource, shutdown_on_exit=False)
+        self._provider = _Offered(sampler=ALWAYS_ON, resource=resource, shutdown_on_exit=False)
         self._provider.add_span_processor(Cleaner(spans.add))
         self._sends_logs = settings.sends("logs")
         self._metrics = _Metrics(resource, numbers) if settings.sends("metrics") else None
         self._sender = Sender(self._connection, [spans, self._lines, numbers], look=pools.look)
-        self._process = os.getpid()
+        self._process = self._original = os.getpid()
         if hasattr(os, "register_at_fork"):
             os.register_at_fork(after_in_child=self._start_again)
 
@@ -147,11 +166,16 @@ class Destination:
         if self._metrics is not None:
             self._metrics.stop()
 
+    def _is_helper(self) -> bool:
+        """The workers of most servers are copies as well, but not made with `multiprocessing`."""
+        library = sys.modules.get("multiprocessing.process")
+        return self._process != self._original and library is not None and library.parent_process() is not None
+
     def flush(self) -> None:
         if self._process != os.getpid():
             # A copy of the process that has to stop before it did anything
             return
-        until = time.monotonic() + _EXIT_TIMEOUT
+        until = time.monotonic() + (_COPY_EXIT_TIMEOUT if self._is_helper() else _EXIT_TIMEOUT)
         if self._metrics is not None:
             self._metrics.collect()
         if not self._sender.flush(max(until - time.monotonic(), 0)):

@@ -14,8 +14,6 @@ var names = core.Names{Middleware: "mux.MiddlewareFunc", Guard: "auth middleware
 // A function of the app: a handler, or what a middleware made around the next one
 type step struct {
 	http.Handler
-	// Its router, or the one around that
-	app      *mux.Router
 	function *core.Function
 	options  core.StepOptions
 	// It is the handler of the route
@@ -28,10 +26,17 @@ func (s *step) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.Handler.ServeHTTP(w, r)
 		return
 	}
+	// A middleware such as a cache can collect the answer in a writer of its own too, and goes on with the same request
+	if nethttp.IsFromTheApp(request, w) && !request.IsAbout(r.Method, r.URL.Path) {
+		nethttp.ServeFromTheApp(s, w, r, noRoute)
+		return
+	}
 	// Mux finds the whole route before it calls the first function
-	route := routeOf(r)
-	request.FoundRoute(s.app, r.URL.Path, route)
-	nethttp.Run(request, s.describe(r.Method, route), s.Handler, w, r, nil)
+	route := mux.CurrentRoute(r)
+	template := templateOf(route)
+	// A `http.StripPrefix` can lead back to the same router, so only the route says how much of the path was taken away
+	request.FoundRoute(route, r.URL.Path, template)
+	nethttp.Run(request, s.describe(r.Method, template), s.Handler, w, r, nil)
 }
 
 func (s *step) describe(method, route string) core.StepOptions {
@@ -46,8 +51,7 @@ func (s *step) describe(method, route string) core.StepOptions {
 
 // The template of the route, with those of the routers around it, such as `/orders/{id}`.
 // A route that only looks at something else, such as the host, has none.
-func routeOf(r *http.Request) string {
-	route := mux.CurrentRoute(r)
+func templateOf(route *mux.Route) string {
 	if route == nil {
 		return ""
 	}

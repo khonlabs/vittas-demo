@@ -22,7 +22,15 @@ Names of functions, services, background work, logs, metrics and everything else
 
 ## See the service layer
 
-A `fiber.Ctx` is a context, so you can give it to your services: `orders.Find(c, id)`.
+Give your services the context of the request:
+
+```go
+order, err := orders.Find(c.Context(), strings.Clone(c.Params("id")))
+```
+
+A `fiber.Ctx` is a context too, but Fiber uses it for the next request as soon as this one ends. A library that still reads it by then, such as go-redis while it opens a connection, gets the values of someone else.
+
+`vittas.Go(c, ...)` is safe, because it copies the values of `c` first. It can't do that for a context that you made from `c`, such as `context.WithTimeout(c, ...)`. Make that one from `c.Context()`.
 
 ## Outgoing requests
 

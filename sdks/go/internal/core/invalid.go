@@ -2,7 +2,6 @@ package core
 
 import (
 	"encoding/json"
-	"errors"
 	"reflect"
 	"regexp"
 	"strings"
@@ -28,8 +27,7 @@ func invalidFields(err error) string {
 }
 
 func problemsIn(err error) (problems []string) {
-	var wrongType *json.UnmarshalTypeError
-	if errors.As(err, &wrongType) && err == error(wrongType) {
+	if wrongType, ok := err.(*json.UnmarshalTypeError); ok && wrongType != nil {
 		return []string{describeProblem(wrongType.Field, "Expected "+jsonType(wrongType.Type))}
 	}
 	list := reflect.ValueOf(err)

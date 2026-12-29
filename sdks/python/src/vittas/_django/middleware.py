@@ -11,7 +11,7 @@ from django.core.handlers import base
 from django.http import HttpRequest
 
 from vittas._core.files import is_app_module
-from vittas._core.functions import measured, module_of, patch
+from vittas._core.functions import measured, patch
 from vittas._core.passage import Halves, Passage, behind, halves_of
 from vittas._core.runtime import layer_named
 from vittas._core.safely import safely
@@ -25,24 +25,40 @@ _HOOKS = {"process_view", "process_exception", "process_template_response"}
 _ways_on: weakref.WeakSet[Respond] = weakref.WeakSet()
 
 
+def _is_way_on(function: Any) -> bool:
+    # Django may have adapted it to `async`
+    return isinstance(function, AsyncToSync | SyncToAsync) or function in _ways_on
+
+
+def _name_of_function(middleware: Any) -> tuple[str, str]:
+    """Some put `@functools.wraps(get_response)` on what they make, and then it has the name of the one behind it."""
+    layer = middleware
+    while (inner := getattr(layer, "__wrapped__", None)) is not None:
+        if _is_way_on(inner) and inspect.isfunction(layer):
+            return layer.__code__.co_qualname, layer.__globals__["__name__"]
+        layer = inner
+    return middleware.__qualname__, middleware.__module__
+
+
 @safely
 def _describe(middleware: Any) -> StepOptions | None:
     """Middleware of libraries runs in every request and seldom matters, so it is only sent when it does."""
-    # One that has nothing to do can give back what it got, which Django may have adapted to `async`
-    if isinstance(middleware, AsyncToSync | SyncToAsync) or middleware in _ways_on:
+    # One that has nothing to do can give back what it got
+    if _is_way_on(middleware):
         return None
     while isinstance(middleware, functools.partial):
         middleware = middleware.func
-    is_function = inspect.isroutine(middleware)
-    source = middleware if is_function else type(middleware)
+    if inspect.isroutine(middleware):
+        name, module = _name_of_function(middleware)
+    else:
+        name, module = type(middleware).__qualname__, type(middleware).__module__
     # A function makes the middleware as another function, and only the outer one has a name that says something
-    name = source.__qualname__.partition(".<locals>")[0]
-    module = source.__module__
+    name = name.partition(".<locals>")[0]
     return StepOptions(
         name,
         layer_named(name, "middleware"),
         "MIDDLEWARE",
-        module_of(source),
+        {"fw.module": module} if module != "__main__" else {},
         is_lazy=not is_app_module(module),
     )
 

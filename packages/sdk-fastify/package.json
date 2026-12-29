@@ -21,6 +21,7 @@
     "@opentelemetry/sdk-trace": "catalog:opentelemetry"
   },
   "devDependencies": {
+    "@fastify/express": "^4.0.14",
     "@fastify/rate-limit": "^10.3.0",
     "@fastify/view": "^11.1.0",
     "@fastify/websocket": "^11.2.0",

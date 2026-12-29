@@ -63,6 +63,33 @@ def test_secrets_are_hidden_in_the_message_and_in_the_values(write: Write) -> No
     assert "abc123" not in str(line)
 
 
+FAILED_QUERY = "Failed query: insert into users values ($1)\nparams: ada@example.com"
+
+
+def test_an_error_that_is_only_text_shows_no_values_of_the_database(write: Write) -> None:
+    (line,) = write(lambda: log.error(FAILED_QUERY, extra={"error": FAILED_QUERY, "tried": [FAILED_QUERY]}))
+    shape = "Failed query: insert into users values ($1)"
+    assert line.message == shape
+    assert line.attributes == {"error": shape, "tried": [shape]}
+
+
+def test_a_line_that_is_no_error_stays_as_the_app_wrote_it(write: Write) -> None:
+    (line,) = write(lambda: log.warning("Slow query\nparams: %s", "https://tea.example/orders/12345?page=2"))
+    assert line.message == "Slow query\nparams: https://tea.example/orders/12345?page=2"
+
+
+def test_the_stack_of_an_exception_stays_whole_next_to_an_error(write: Write) -> None:
+    def fail() -> None:
+        try:
+            raise ValueError("no tea")
+        except ValueError:
+            log.exception("It broke")
+
+    (line,) = write(fail)
+    assert line.attributes["exception.message"] == "no tea"
+    assert ".fail\nValueError: no tea" in line.attributes["exception.stacktrace"]
+
+
 def test_a_secret_is_hidden_whatever_kind_of_value_it_is(write: Write) -> None:
     (line,) = write(lambda: log.info("here", extra={"pin_token": 1234, "password": ["a", "b"], "max_tokens": 50}))
     assert line.attributes == {"pin_token": "[Redacted]", "password": "[Redacted]", "max_tokens": 50}
@@ -71,6 +98,85 @@ def test_a_secret_is_hidden_whatever_kind_of_value_it_is(write: Write) -> None:
 def test_the_path_in_a_line_of_django_shows_nobody(write: Write) -> None:
     line = write(lambda: logging.getLogger("django.request").warning("Not Found: %s", "/users/ada@shop.test/"))[0]
     assert line.message == "Not Found: /users/:id/"
+
+
+@pytest.mark.parametrize(
+    ("logger", "level", "text", "values", "shown"),
+    [
+        (
+            "django.security.csrf",
+            logging.WARNING,
+            "Forbidden (%s): %s",
+            ("CSRF cookie not set.", "/reset/c2VjcmV0-9d1/ada lovelace@x"),
+            "Forbidden (CSRF cookie not set.): /reset/:id/:id",
+        ),
+        (
+            "gunicorn.error",
+            logging.ERROR,
+            "Error handling request %s %s",
+            ("GET", "/orders/ada@example.com?email=ada@example.com"),
+            "Error handling request GET /orders/:id",
+        ),
+        (
+            "gunicorn.error",
+            logging.WARNING,
+            "Invalid request from ip=10.0.0.7: Invalid HTTP Header: 'ada@example.com'",
+            (),
+            "Invalid request: Invalid HTTP Header",
+        ),
+        (
+            "httpx",
+            logging.INFO,
+            'HTTP Request: %s %s "%s %d %s"',
+            ("GET", "https://api.example.com/users/ada@example.com?key=1", "HTTP/1.1", 200, "OK"),
+            'HTTP Request: GET https://api.example.com/users/:id "HTTP/1.1 200 OK"',
+        ),
+        (
+            "urllib3.connectionpool",
+            logging.WARNING,
+            "Retrying (%r) after connection broken by '%r': %s",
+            (2, ValueError("no answer from https://ada@example.com/a?b=c"), "/v1/teas?name=ada"),
+            "Retrying (2) after connection broken by ''ValueError: no answer from https://example.com/a'': /v1/teas",
+        ),
+        (
+            "celery.app.trace",
+            logging.ERROR,
+            "Task %(name)s[%(id)s] %(description)s: %(exc)s",
+            {"name": "pay", "id": "1", "description": "raised unexpected", "exc": "ValueError('ada@example.com')"},
+            "Task pay[1] raised unexpected: ValueError",
+        ),
+        (
+            "celery.app.trace",
+            logging.INFO,
+            "Task %(name)s[%(id)s] succeeded in %(runtime)ss: %(return_value)s",
+            {"name": "pay", "id": "1", "runtime": 0.5, "return_value": "'ada@example.com'"},
+            "Task pay[1] succeeded in 0.5s: ?",
+        ),
+        ("uvicorn.error", logging.INFO, "Uvicorn running on %s", ("http://0.0.0.0:8000",), None),
+        # An app can use this name for its own lines
+        ("django", logging.INFO, "Told %s", ("ada@example.com about /orders/12345678?page=2",), None),
+    ],
+)
+def test_a_line_that_a_library_writes_shows_no_values(
+    write: Write, logger: str, level: int, text: str, values: Any, shown: str | None
+) -> None:
+    library = logging.getLogger(logger)
+    handler = logging.StreamHandler(io.StringIO())
+    library.addHandler(handler)
+    before = library.level
+    library.setLevel(logging.INFO)
+    try:
+        # A map in the place of the values has names in the text
+        (line,) = write(lambda: library.log(level, text, *(values if isinstance(values, tuple) else (values,))))
+    finally:
+        library.removeHandler(handler)
+        library.setLevel(before)
+    assert line.message == (shown or text % values)
+
+
+def test_the_path_in_a_line_of_flask_shows_nobody_whatever_the_method_is(write: Write) -> None:
+    (line,) = write(lambda: log.error("Exception on %s [%s]", "/orders/ada@example.com", "M-SEARCH"))
+    assert line.message == "Exception on /orders/:id [M-SEARCH]"
 
 
 def test_a_line_whose_values_do_not_fit_is_still_sent(write: Write, monkeypatch: pytest.MonkeyPatch) -> None:

@@ -1,4 +1,6 @@
+import { tracingChannel } from 'node:diagnostics_channel'
 import { Readable } from 'node:stream'
+import express from '@fastify/express'
 import rateLimit from '@fastify/rate-limit'
 import view from '@fastify/view'
 import websocket from '@fastify/websocket'
@@ -90,9 +92,9 @@ app.get('/teapot', async () => {
 app.get('/passed-on', async () => {
   throw new Error('pass it on')
 })
-/** Answers with a callback, as in Express */
+/** Answers with a callback, as in Express. A timer counts from the start of the round of the event loop, so it can fire some ms early. */
 app.get('/callback', (_request, reply) => {
-  setTimeout(() => reply.send({ done: true }), 3)
+  setTimeout(() => reply.send({ done: true }), 10)
 })
 app.get('/callback-error', (_request, reply) => {
   setTimeout(() => reply.send(new Error('The callback failed')), 1)
@@ -120,6 +122,21 @@ app.get('/chat', { websocket: true }, (socket) => {
       socket.send('received')
     }),
   )
+})
+
+await app.register(async (plugin) => {
+  await plugin.register(express)
+  plugin.get('/legacy/:id', () => orders.find(500))
+})
+/** Tools such as Sentry listen for failed handlers, and take their time before Fastify goes on */
+tracingChannel('fastify.request.handler').error.subscribe((message) => {
+  const { request } = message as { request: FastifyRequest }
+  if (request.url !== '/reported') return
+  const end = performance.now() + 4
+  while (performance.now() < end);
+})
+app.get('/reported', async function failLoudly() {
+  throw new Error('Nobody expected this')
 })
 
 /** Libraries for databases return a query like this. It starts when someone waits for it. */
