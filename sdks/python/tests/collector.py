@@ -100,7 +100,10 @@ class Collector:
         self.lines: list[Line] = []
         self.metrics: list[tuple[str, dict[str, Any], Any, dict[str, Any]]] = []
         self.requests: list[tuple[str, dict[str, str]]] = []
+        self.bodies: list[bytes] = []
         self.status = 200
+        # What an answer has in its head besides the status
+        self.headers: dict[str, str] = {}
         self._changed = threading.Condition()
         collector = self
 
@@ -109,13 +112,15 @@ class Collector:
 
             def do_POST(self) -> None:
                 body = self.rfile.read(int(self.headers["content-length"]))
+                collector.bodies.append(body)
                 if self.headers.get("content-encoding") == "gzip":
                     body = gzip.decompress(body)
                 collector.requests.append((self.path, {k.lower(): v for k, v in self.headers.items()}))
                 if collector.status == 200:
                     collector._receive(self.path, body)
                 self.send_response(collector.status)
-                self.send_header("content-length", "0")
+                for name, value in {**collector.headers, "content-length": "0"}.items():
+                    self.send_header(name, value)
                 self.end_headers()
 
             def log_message(self, *_: Any) -> None:
@@ -221,3 +226,4 @@ class Collector:
             self.lines.clear()
             self.metrics.clear()
             self.requests.clear()
+            self.bodies.clear()

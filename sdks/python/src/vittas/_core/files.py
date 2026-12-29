@@ -10,6 +10,8 @@ OWN_PACKAGE = __name__.partition(".")[0]
 
 _LIBRARY_FOLDERS = ("site-packages", "dist-packages")
 _STANDARD_LIBRARY = {Path(sysconfig.get_path(name)).resolve() for name in ("stdlib", "platstdlib")}
+# An app can have the SDK next to its own code
+_OWN_FOLDER = Path(__file__).resolve().parents[1]
 # Where `uvicorn` and other tools are that run an app
 _TOOLS = Path(sysconfig.get_path("scripts")).resolve()
 
@@ -30,7 +32,7 @@ def library_file(file: str) -> str | None:
         if parts[index] in _LIBRARY_FOLDERS:
             return "/".join(parts[index:])
     path = Path(file).resolve()
-    for folder in _STANDARD_LIBRARY:
+    for folder in (*_STANDARD_LIBRARY, _OWN_FOLDER):
         if path.is_relative_to(folder):
             return f"{folder.name}/{path.relative_to(folder).as_posix()}"
     return f"bin/{path.name}" if path.parent == _TOOLS else None

@@ -1,0 +1,227 @@
+"""What happens to data on its way to Vittas, also when Vittas is away or says no."""
+
+import signal
+import threading
+import time
+from collections.abc import Callable, Iterator, Sequence
+from typing import Any
+
+import pytest
+from collector import Collector
+
+from vittas._send import connection as connections
+from vittas._send import outbox as outboxes
+from vittas._send.bell import Bell
+from vittas._send.connection import Answer, Connection
+from vittas._send.outbox import Outbox, Sender
+
+
+@pytest.fixture(autouse=True)
+def _working(collector: Collector) -> Iterator[None]:
+    collector.clear()
+    yield
+    collector.status, collector.headers = 200, {}
+
+
+@pytest.fixture
+def warnings(monkeypatch: pytest.MonkeyPatch) -> list[str]:
+    """What the app hears."""
+    said: list[str] = []
+    monkeypatch.setattr(connections, "warn", said.append)
+    return said
+
+
+@pytest.fixture
+def connection(collector: Collector, warnings: list[str]) -> Connection:
+    return Connection(collector.endpoint, "key")
+
+
+def _encode(items: Sequence[Any]) -> bytes:
+    return b"".join(items)
+
+
+def _outbox(connection: Connection, collector: Collector, encode: Callable[..., bytes] = _encode) -> Outbox:
+    return Outbox("traces", f"{collector.endpoint}/none", encode, connection)
+
+
+def _nothing() -> None:
+    pass
+
+
+def test_a_batch_waits_until_vittas_is_back_and_then_comes_with_the_same_bytes(
+    collector: Collector, connection: Connection, warnings: list[str]
+) -> None:
+    outbox = _outbox(connection, collector)
+    collector.status = 503
+    for number in range(4):
+        outbox.add(b"%d" % number)
+        outbox.pack()
+        assert outbox.deliver() == 0
+    assert warnings == [f"{collector.endpoint} answered HTTP 503 instead of accepting traces"]
+    first = collector.bodies[0]
+    assert collector.bodies == [first] * 4
+
+    collector.status = 200
+    assert outbox.deliver() is None
+    assert outbox.is_empty
+    # Vittas knows by the bytes which batches it already has
+    assert collector.bodies[4] == first
+    assert len(collector.bodies) == 8
+    assert warnings[1:] == ["Sending data works again"]
+
+
+def test_a_short_restart_is_not_worth_a_warning(
+    collector: Collector, connection: Connection, warnings: list[str]
+) -> None:
+    collector.status = 502
+    assert connection.send("traces", collector.endpoint, b"").is_away
+    assert connection.send("traces", collector.endpoint, b"").is_away
+    collector.status = 200
+    assert not connection.send("traces", collector.endpoint, b"").is_away
+    assert (warnings, connection.is_away) == ([], False)
+
+
+@pytest.mark.parametrize("status", [400, 401, 413, 500])
+def test_a_batch_that_vittas_refuses_does_not_keep_the_next_one_waiting(
+    collector: Collector, connection: Connection, warnings: list[str], status: int
+) -> None:
+    outbox = _outbox(connection, collector)
+    outbox.add(b"bad")
+    outbox.pack()
+    collector.status = status
+    assert outbox.deliver() is None
+    assert outbox.is_empty
+    assert len(warnings) == 1
+
+
+@pytest.mark.parametrize(("asked", "rest"), [("7", 7), ("9999", 60), ("soon", 0), ("-1", 0)])
+def test_a_proxy_can_ask_for_a_rest_but_not_for_one_without_end(
+    collector: Collector, connection: Connection, asked: str, rest: float
+) -> None:
+    collector.status, collector.headers = 429, {"retry-after": asked}
+    assert connection.send("traces", collector.endpoint, b"") == Answer(is_away=True, rest=rest)
+
+
+def test_a_redirect_is_not_followed_and_says_where_the_data_belongs(
+    collector: Collector, connection: Connection, warnings: list[str]
+) -> None:
+    collector.status, collector.headers = 301, {"location": "https://vittas.test/v1/traces"}
+    connection.send("traces", collector.endpoint, b"")
+    assert len(collector.requests) == 1
+    assert warnings == [
+        f"{collector.endpoint} answered HTTP 301 instead of accepting traces. "
+        "It wants the data at https://vittas.test/v1/traces"
+    ]
+
+
+def test_a_problem_with_every_kind_of_data_is_said_once(
+    collector: Collector, connection: Connection, warnings: list[str]
+) -> None:
+    collector.status = 401
+    connection.send("traces", collector.endpoint, b"")
+    connection.send("logs", collector.endpoint, b"")
+    assert len(warnings) == 1
+    collector.status = 200
+    connection.send("traces", collector.endpoint, b"")
+    assert len(warnings) == 1
+    connection.send("logs", collector.endpoint, b"")
+    assert warnings[1:] == ["Sending data works again"]
+
+
+def test_a_password_in_the_address_is_never_shown(warnings: list[str]) -> None:
+    connection = Connection("http://shop:hunter2@127.0.0.1:1", "key")
+    connection.give_up()
+    assert "http://127.0.0.1:1" in warnings[0]
+    assert "hunter2" not in warnings[0]
+
+
+def test_memory_has_an_end_while_vittas_is_away(
+    collector: Collector, connection: Connection, warnings: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(outboxes, "_MAX_ITEMS", 10)
+    monkeypatch.setattr(outboxes, "_MAX_WAITING", 1)
+    outbox = _outbox(connection, collector)
+    outbox.add(b"first")
+    outbox.pack()
+    for number in range(20):
+        outbox.add(b"%d" % number)
+    outbox.pack()
+    assert warnings == ["There is more data than can be sent or kept, so some of it is dropped"]
+    while not outbox.is_empty:
+        outbox.pack()
+        outbox.deliver()
+    # What came first is kept, because it says how the trouble began
+    assert len(collector.bodies) == 2
+
+
+def test_a_batch_that_is_too_large_is_split(
+    collector: Collector, connection: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(outboxes, "_MAX_BODY", 10)
+    outbox = _outbox(connection, collector)
+    for _ in range(8):
+        outbox.add(b"abcd")
+    outbox.pack()
+    outbox.deliver()
+    assert len(collector.bodies) == 4
+
+
+def test_flush_sends_everything_and_says_so(collector: Collector, connection: Connection) -> None:
+    outbox = _outbox(connection, collector)
+    sender = Sender(connection, [outbox], look=_nothing)
+    for number in range(5_000):
+        outbox.add(b"%d" % number)
+    assert sender.flush(5)
+    assert outbox.is_empty
+
+
+def test_flush_does_not_wait_for_a_receiver_that_is_known_to_be_away(warnings: list[str]) -> None:
+    connection = Connection("http://127.0.0.1:1", "key")
+    outbox = Outbox("traces", "http://127.0.0.1:1/v1/traces", _encode, connection)
+    sender = Sender(connection, [outbox], look=_nothing)
+    outbox.add(b"1")
+    assert not sender.flush(5)
+    began = time.monotonic()
+    assert not sender.flush(5)
+    assert time.monotonic() - began < 1
+    assert not outbox.is_empty
+
+
+def test_the_thread_goes_on_after_a_batch_that_cannot_be_encoded(collector: Collector, connection: Connection) -> None:
+    def encode(items: Sequence[Any]) -> bytes:
+        if b"bad" in items:
+            raise ValueError("no")
+        return _encode(items)
+
+    outbox = _outbox(connection, collector, encode)
+    sender = Sender(connection, [outbox], look=_nothing)
+    outbox.add(b"bad")
+    assert sender.flush(5)
+    outbox.add(b"good")
+    assert sender.flush(5)
+    assert len(collector.bodies) == 1
+
+
+def test_a_signal_can_ask_while_it_interrupts_the_ringing() -> None:
+    """As when an app has to stop, which can happen at any point of our code."""
+    bell, is_over = Bell(), threading.Event()
+
+    def answer() -> None:
+        while not is_over.is_set():
+            bell.wait(1)
+            bell.tell()
+
+    def ask(*_: Any) -> None:
+        asked.append(bell.ask(5))
+        signal.setitimer(signal.ITIMER_REAL, 0.0005)
+
+    asked: list[bool] = []
+    before = signal.signal(signal.SIGALRM, ask)
+    threading.Thread(target=answer, daemon=True).start()
+    signal.setitimer(signal.ITIMER_REAL, 0.0005)
+    while len(asked) < 200:
+        bell.ring()
+    signal.setitimer(signal.ITIMER_REAL, 0)
+    signal.signal(signal.SIGALRM, before)
+    is_over.set()
+    assert all(asked)

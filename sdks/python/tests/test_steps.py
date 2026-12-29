@@ -2,9 +2,12 @@
 
 import contextlib
 import gc
+import inspect
+import threading
 import time
 import weakref
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from typing import Any
 
 import pytest
@@ -295,3 +298,58 @@ def test_a_metric_leads_to_what_was_measured_in_it(collector: Collector) -> None
     # A trace leads to how its process did
     (_, _, _, process) = collector.metrics[0]
     assert {trace.resource["service.instance.id"] for trace in traces.values()} == {process["service.instance.id"]}
+
+
+def test_a_method_stays_what_it_was_for_everyone_who_looks_at_it() -> None:
+    class Plain:
+        def read(self, order: int, *, fast: bool = False) -> str:
+            """Reads an order."""
+            return f"{order} {fast}"
+
+        @classmethod
+        def make(cls) -> "Plain":
+            return cls()
+
+    signatures = [inspect.signature(function) for function in (Plain.read, Plain.make)]
+    Plain.read.event = "read"  # type: ignore[attr-defined]
+    measured = trace(Plain)
+    assert measured is Plain
+    assert [inspect.signature(function) for function in (Plain.read, Plain.make)] == signatures
+    assert (Plain.read.__doc__, Plain.read.event) == ("Reads an order.", "read")  # type: ignore[attr-defined]
+    assert Plain.make().read(1, fast=True) == "1 True"
+
+
+def test_an_exception_that_cannot_say_what_it_is_stays_the_exception_of_the_app(measure: Measure) -> None:
+    class SilentError(Exception):
+        def __str__(self) -> str:
+            raise RuntimeError("cannot say")
+
+    raised = []
+
+    def work() -> None:
+        try:
+            with trace("step"):
+                raise SilentError
+        except SilentError as error:
+            raised.append(error)
+            raise
+
+    request = measure(work)
+    assert len(raised) == 1
+    assert request.failed
+    assert request.step("step")["error.type"].endswith("SilentError")
+
+
+def test_steps_in_another_thread_belong_to_the_job_that_started_it(measure: Measure) -> None:
+    @trace
+    def brew() -> None:
+        time.sleep(0.025)
+
+    def work() -> None:
+        with ThreadPoolExecutor(1) as pool:
+            pool.submit(brew).result()
+        thread = threading.Thread(target=brew)
+        thread.start()
+        thread.join()
+
+    assert [step.name for step in measure(work).children] == ["brew", "brew"]

@@ -50,20 +50,35 @@ def project_file(start: Path) -> Mapping[str, object]:
     return project if isinstance(project, dict) else {}
 
 
+def _git_folder(start: Path) -> Path | None:
+    for folder in (start, *start.parents):
+        git = folder / ".git"
+        if git.is_dir():
+            return git
+        if git.is_file():
+            # A second checkout or a repository inside another one only says where its own part is
+            return folder / git.read_text(encoding="utf-8").strip().removeprefix("gitdir: ")
+    return None
+
+
 def _checked_out_commit(start: Path) -> str | None:
     """What is checked out, for an app that is updated with `git pull`."""
-    git = next((folder / ".git" for folder in (start, *start.parents) if (folder / ".git").is_dir()), None)
-    if git is None:
+    git = _git_folder(start)
+    if git is None or not (git / "HEAD").is_file():
         return None
     head = (git / "HEAD").read_text(encoding="utf-8").strip()
     branch = head.removeprefix("ref: ")
     if branch == head:
         return head
-    if (git / branch).exists():
-        return (git / branch).read_text(encoding="utf-8").strip()
-    # Git moves branches that have not changed for a while into one file
-    packed = (git / "packed-refs").read_text(encoding="utf-8").splitlines()
-    return next((line.split(" ")[0] for line in packed if line.endswith(f" {branch}")), None)
+    # All checkouts of a repository share their branches
+    shared = git / "commondir"
+    branches = git / shared.read_text(encoding="utf-8").strip() if shared.is_file() else git
+    if (branches / branch).is_file():
+        return (branches / branch).read_text(encoding="utf-8").strip()
+    # Git moves branches that have not changed for a while into one file. A new repository has no commit at all.
+    packed = branches / "packed-refs"
+    lines = packed.read_text(encoding="utf-8").splitlines() if packed.is_file() else []
+    return next((line.split(" ")[0] for line in lines if line.endswith(f" {branch}")), None)
 
 
 def _code_in(root: Path) -> Iterator[Path]:
@@ -86,7 +101,8 @@ def _hash_of(root: Path) -> str | None:
     code or the libraries. Files that an app writes while it runs, such as uploads, don't count."""
     if root == root.parent:
         return None
-    files = list(_code_in(root))
+    # Not a link that leads nowhere, or something that waits until someone writes into it
+    files = [file for file in _code_in(root) if file.is_file()]
     if not files or sum(file.stat().st_size for file in files) > _MAX_BYTES:
         return None
     code = hashlib.sha256()
@@ -105,11 +121,10 @@ def _is_deployed(environment: str) -> bool:
     return Path("/.dockerenv").exists() or Path("/run/.containerenv").exists()
 
 
-def deployed_version(env: Mapping[str, str], environment: str) -> str | None:
+def deployed_version(env: Mapping[str, str], environment: str, folder: Path) -> str | None:
     for name in _COMMIT_VARIABLES:
         if _COMMIT.fullmatch(env.get(name, "")):
             return env[name][:_SHORT]
-    folder = Path.cwd()
     if _is_deployed(environment):
         try:
             commit = _checked_out_commit(folder)

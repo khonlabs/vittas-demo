@@ -164,7 +164,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - The writer that chi has for middleware, `middleware.WrapResponseWriter`, is not the same as the one below it. It has no `CloseNotify`, hides the error of a flush, and after `WriteHeader(0)` it swallows the 500 that comes next, so the caller gets an empty 200
 - `NotFound(nil)` gives a chi router back its default page. A function around `nil` breaks every unknown route
 - `Find` of chi adds each pattern that it finds to the context it is given, so never give it the one of the request
+- Gorilla Mux calls the outer function of each middleware for every request, and gives it `nil` for a route without a handler. `Walk` never ends when a router is inside itself, unless its function returns `SkipRouter`
 - `http.MaxBytesReader` closes the connection only when it gets the writer of `net/http` itself, by a method that no other package can have
+- `http.ServeMux` writes the pattern and the values of the path into the request that it gets, partly into private fields. Whoever has another copy finds neither. `mux.Handler(r)` gives the handler and the pattern without running anything
+- Two `http.HandlerFunc` can't be compared, not even as an `any`. Go panics
 - `request.WithContext` makes a copy. `net/http` deletes the temporary files of an upload only when the form is in the request that it made itself, so they stay on the disk when a handler parsed the copy
 - Echo 5 writes the route into `Pattern` of the request, for middleware of `net/http` around it. Since 5.3 a group with middleware also gets routes for unknown addresses
 - Echo 5 puts all functions together again whenever one is added, and asks those of `Pre` last. A context keeps the logger that the app had when it was made, also when the app gets another one
@@ -199,6 +202,12 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Celery needs kombu to accept the version of `redis`, which it only checks when a worker starts
 - Celery hands the arguments of a task to `logging` in `extra={"data": ...}`, where its own format never shows them
 - `asyncio.wait_for` runs what it waits for in a task of its own before Python 3.12, so context variables that are set in there are gone after it
+- Older versions of Starlette, such as the one that FastAPI 0.115 comes with, give middleware the rest of the app by its name, `app=`. Later ones give it as the first argument
+- FastAPI reads the parameters of a dependency with `inspect.signature`, which asks `__class__`. What stands in for a class must not say that it is one
+- `sys.getrefcount` tells whether anything besides its class holds on to a method. The usual number is different in each version of Python, so `_fastapi/services.py` measures it at the start
+- An exception holds its stack, and the stack holds all variables. Keeping one in an object that a variable leads to makes a circle, and a request with large data stays in memory until the garbage collector runs
+- `queue.SimpleQueue.put` and `_thread.lock` can be used in a signal handler. `threading.Condition`, `Event` and `queue.Queue` can wait there for a lock that the interrupted code holds
+- `logging`, and the usual handler that passes its lines to Loguru, find the caller of a line by the file name of each frame. So a function that goes around `logging` has to look as if it were in its file
 - A `gc` callback can run while the library of the metrics holds its lock. It may only write down what it saw
 
 ## OpenTelemetry for Python
@@ -206,7 +215,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Making protobuf objects for each attribute takes longer than measuring a request. Attributes are mostly the same, so `_send/encode.py` keeps their bytes
 - Its spans take a lock for every attribute and are copied when they end
 - A counter remembers one exemplar. A `View` with another reservoir changes that
-- Its exporters log every failure, and try again for longer than an app wants to wait when it stops
+- Its exporters log every failure, drop a batch after a few tries, and try again for longer than an app wants to wait when it stops. So the SDK sends by itself
+- Metrics keep counting from the numbers of the original in a copy of the process. A new `MeterProvider` in the copy starts at zero
+- `trace.set_tracer_provider` works once. The SDK only calls it when the first request comes, so an app can set its own up after `vittas(app)`
 
 ## Spring Boot
 

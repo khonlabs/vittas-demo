@@ -87,11 +87,6 @@ class _Receiver(StandIn):
         self.__doc__ = receiver.__doc__
         self._options = options_of(name_of(receiver), "provider", "signal receiver", receiver, is_lazy=True)
 
-    @property  # type: ignore[misc]
-    def __class__(self) -> type:
-        """For `isinstance`."""
-        return type(self.__wrapped__)
-
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
         if iscoroutinefunction(self.__wrapped__):
             return self._run_async(*args, **kwargs)

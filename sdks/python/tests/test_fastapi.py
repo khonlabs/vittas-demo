@@ -2,19 +2,24 @@
 
 import asyncio
 import contextlib
+import gc
 import logging
+import weakref
 from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
+from apps import fastapi_corners
 from apps.fastapi_shop import make_app
 from asgi import Answer, ask, talk
 from collector import Collector, Span
 from compare import assert_same_answers
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 
 from vittas import flush
 from vittas import trace as measured
+from vittas._core import safely
+from vittas._fastapi import middleware
 from vittas.fastapi import vittas
 
 JSON = {"content-type": "application/json"}
@@ -339,9 +344,125 @@ def test_waiting_for_a_thread_shows_up(app: Any, collector: Collector) -> None:
     collector.clear()
     asyncio.run(rush())
     flush()
-    waits = [span.ms for trace in collector.traces() for span in trace.walk() if span.name == "wait for a thread"]
-    assert len([ms for ms in waits if ms > 20]) >= 10
+    waits = [span for trace in collector.traces() for span in trace.walk() if span.name == "wait for a thread"]
+    assert len([wait for wait in waits if wait.ms > 20]) >= 10
+    # Vittas would show a second request for each of them when one arrives before its own request does
+    assert {wait.kind for wait in waits} == {"internal"}
 
 
-def test_the_app_answers_the_same_with_and_without_the_sdk() -> None:
-    assert_same_answers("fastapi")
+@pytest.mark.parametrize("app", ["fastapi", "fastapi-corners"])
+def test_the_app_answers_the_same_with_and_without_the_sdk(app: str) -> None:
+    assert_same_answers(app)
+
+
+CORNERS = {
+    "/tenants/a/users/1": "GET /tenants/{tenant}/users/{user}",
+    "/shops/a/teas/oolong": "GET /shops/{shop}/teas/{tea}",
+    "/given/twice": "GET /given/twice",
+}
+
+
+@pytest.fixture(scope="module")
+def corners(app: Any) -> Any:
+    return vittas(fastapi_corners.make_app())
+
+
+def _send(app: Any, collector: Collector, *request: Any) -> Span:
+    collector.clear()
+    asyncio.run(ask(app, *request))
+    flush()
+    (found,) = collector.traces()
+    return found
+
+
+@pytest.mark.parametrize("path", CORNERS)
+def test_a_route_is_found_behind_middleware_that_passes_a_copy_of_the_request(
+    corners: Any, collector: Collector, path: str
+) -> None:
+    assert _send(corners, collector, "GET", path).name == CORNERS[path]
+
+
+def test_a_route_of_another_host_has_its_path(corners: Any, collector: Collector) -> None:
+    assert _send(corners, collector, "GET", "/part/4", b"", {"host": "north.shop.test"}).name == "GET /part/{number}"
+
+
+def test_a_name_that_the_caller_chose_is_not_shown_in_a_rejected_field(corners: Any, collector: Collector) -> None:
+    request = _send(corners, collector, "POST", "/prices", b'{"prices":{"my-secret-tea":"x"}}', JSON)
+    assert request.step("Prices (body)")["fw.invalid"] == "body.prices.*: int_parsing"
+    assert "secret" not in repr(collector.spans)
+
+
+def test_a_caller_that_leaves_while_it_sends_its_body_is_no_failure(app: Any, collector: Collector) -> None:
+    async def read(request: Request) -> int:
+        return len(await request.body())
+
+    async def leave(_: Any = None) -> Any:
+        return {"type": "http.disconnect"}
+
+    async def nothing(_: Any) -> None:
+        pass
+
+    app.post("/leaves")(read)
+    collector.clear()
+    about = {
+        "type": "http",
+        "method": "POST",
+        "path": "/leaves",
+        "query_string": b"",
+        "headers": [],
+        "http_version": "1.1",
+    }
+    with contextlib.suppress(Exception):
+        asyncio.run(app(about, leave, nothing))
+    flush()
+    (request,) = collector.traces()
+    assert not any(step.failed or step.errors for step in request.walk())
+
+
+def test_a_request_that_is_over_is_freed_right_away(app: Any, collector: Collector) -> None:
+    """Without waiting for the garbage collector, which stops the whole app while it works."""
+    alive: weakref.WeakSet[Request] = weakref.WeakSet()
+
+    async def hold(request: Request) -> None:
+        alive.add(request)
+
+    app.get("/hold")(hold)
+
+    async def run() -> int:
+        for _ in range(5):
+            await ask(app, "GET", "/hold")
+        return len(alive)
+
+    gc.collect()
+    gc.disable()
+    try:
+        assert asyncio.run(run()) == 0
+    finally:
+        gc.enable()
+
+
+def test_an_app_whose_middleware_we_cannot_measure_runs_with_its_own(
+    app: Any, collector: Collector, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(middleware._Innermost, "__init__", None)
+    monkeypatch.setattr(safely, "_has_reported", False)
+    shop = vittas(make_app())
+    answer = asyncio.run(ask(shop, "GET", "/orders/1"))
+    assert (answer.status, dict(answer.headers)["x-stamp"]) == (200, "one")
+    assert "Please report this" in capfd.readouterr().err
+    flush()
+    assert _send(shop, collector, "GET", "/orders/1").name == "GET /orders/{order_id}"
+
+
+def test_middleware_that_cannot_be_made_fails_as_it_does_without_us(
+    app: Any, monkeypatch: pytest.MonkeyPatch, capfd: pytest.CaptureFixture[str]
+) -> None:
+    def broken(app: Any) -> Any:
+        raise ValueError("not this way")
+
+    monkeypatch.setattr(safely, "_has_reported", False)
+    shop = vittas(FastAPI())
+    shop.add_middleware(broken)
+    answer = asyncio.run(ask(shop, "GET", "/"))
+    assert (answer.status, answer.error) == (0, "ValueError: not this way")
+    assert capfd.readouterr().err == ""

@@ -6,35 +6,25 @@ import enum
 import json
 import logging
 import math
+import os
+import re
 import threading
 import uuid
-from collections.abc import Callable, Iterator, Mapping
-from contextlib import contextmanager
-from typing import Any
+from collections.abc import Callable, Mapping, Sequence
+from typing import Any, TypeVar
 
-from opentelemetry.context import get_current
-
-from vittas._core.clean import HIDDEN, hide_secrets, is_secret
+from vittas._core.clean import HIDDEN, clean_path, hide_secrets, is_secret
 from vittas._core.failure import Failure
 from vittas._core.imports import when_imported
 from vittas._core.safely import safely
+from vittas._core.step import current_span
 
-try:
-    from opentelemetry.exporter.otlp.proto.http.log_exporter import OTLPLogExporter
-    from opentelemetry.logs import SeverityNumber, set_logger_provider
-    from opentelemetry.sdk.logs import LoggerProvider
-    from opentelemetry.sdk.logs.export import BatchLogRecordProcessor
-except ImportError:
-    # Before OpenTelemetry 1.46
-    from opentelemetry._logs import SeverityNumber, set_logger_provider  # type: ignore[assignment]
-    from opentelemetry.exporter.otlp.proto.http._log_exporter import OTLPLogExporter  # type: ignore[assignment]
-    from opentelemetry.sdk._logs import LoggerProvider  # type: ignore[assignment]
-    from opentelemetry.sdk._logs.export import BatchLogRecordProcessor  # type: ignore[assignment]
+from .encode import Line
+from .quiet import is_unheard
 
-__all__ = ["BatchLogRecordProcessor", "LoggerProvider", "OTLPLogExporter", "capture", "unheard"]
-
-# How deep to look for secrets in what was logged
+# How deep to look into what was logged, and how many values to take from it. The rest is a payload, not a description.
 _MAX_NESTING = 6
+_MAX_VALUES = 1_000
 
 # Lines about requests, which are sent as requests already. These also have IP addresses and query strings in them.
 _ACCESS_LOGS = {
@@ -59,15 +49,20 @@ _NOT_FROM_APP = {
     "status_code",
     "taskName",
 }
+# Such as `max_tokens`, which counts something
+_IS_COUNT = re.compile(r"tokens$|(?:count|length|size)$", re.IGNORECASE)
 
+# The least number that Python has for a level, its name, and the number that OpenTelemetry has for it
 _LEVELS = [
-    (logging.CRITICAL, "fatal", SeverityNumber.FATAL),
-    (logging.ERROR, "error", SeverityNumber.ERROR),
-    (logging.WARNING, "warn", SeverityNumber.WARN),
-    (logging.INFO, "info", SeverityNumber.INFO),
-    (logging.DEBUG, "debug", SeverityNumber.DEBUG),
-    (-math.inf, "trace", SeverityNumber.TRACE),
+    (logging.CRITICAL, "fatal", 21),
+    (logging.ERROR, "error", 17),
+    (logging.WARNING, "warn", 13),
+    (logging.INFO, "info", 9),
+    (logging.DEBUG, "debug", 5),
+    (-math.inf, "trace", 1),
 ]
+
+F = TypeVar("F", bound=Callable[..., Any])
 
 
 class _Thread(threading.local):
@@ -76,77 +71,97 @@ class _Thread(threading.local):
     line: object | None = None
     # The same as the app wrote it, once any of its handlers did
     written: logging.LogRecord | None = None
-    # The SDK sends data, and what the HTTP client says about it does not belong into the log of the app
-    is_unheard = False
+    # Whether a place that Loguru writes to took the line
+    is_taken = False
 
 
 _thread = _Thread()
 
 
-@contextmanager
-def unheard() -> Iterator[None]:
-    _thread.is_unheard = True
-    try:
-        yield
-    finally:
-        _thread.is_unheard = False
+class _Copy:
+    """Takes what an app logged, before the app changes it. That can be any value. Objects are left out, because what
+    they say about themselves can be private."""
 
+    def __init__(self) -> None:
+        self._left = _MAX_VALUES
 
-def _without_secrets(value: object, name: str = "", depth: int = 0) -> Any:
-    """What an app logged can be any value. Gives nothing for objects, because what they say about themselves can be
-    private."""
-    match value:
-        case bool() | int() | float():
-            return value
-        case str() if not isinstance(value, enum.Enum):
-            return HIDDEN if is_secret(name) else hide_secrets(value)
-        case enum.Enum():
-            return _without_secrets(value.value, name, depth)
-        case datetime.date() | datetime.time() | datetime.timedelta() | decimal.Decimal() | uuid.UUID():
-            return HIDDEN if is_secret(name) else str(value)
-        case Mapping() | list() | tuple() | set() | frozenset() if is_secret(name):
-            return HIDDEN
-        case Mapping() | list() | tuple() | set() | frozenset() if depth == _MAX_NESTING:
+    def of(self, value: object, depth: int = 0) -> Any:
+        self._left -= 1
+        if self._left < 0:
             return None
-        case Mapping():
-            inside = {str(key): _without_secrets(item, str(key), depth + 1) for key, item in value.items()}
-            return {key: item for key, item in inside.items() if item is not None}
-        case list() | tuple() | set() | frozenset():
-            items = (_without_secrets(item, "", depth + 1) for item in value)
-            return [item for item in items if item is not None]
-    return None
+        match value:
+            case enum.Enum():
+                return self.of(value.value, depth)
+            case bool() | int() | float() | str():
+                return value
+            case datetime.date() | datetime.time() | datetime.timedelta() | decimal.Decimal() | uuid.UUID():
+                return str(value)
+            case Mapping() | list() | tuple() | set() | frozenset() if depth == _MAX_NESTING:
+                return None
+            case Mapping():
+                inside = {}
+                for key, item in value.items():
+                    if self._left <= 0:
+                        break
+                    if (copied := self.of(item, depth + 1)) is not None:
+                        inside[str(key)] = copied
+                return inside
+            case list() | tuple() | set() | frozenset():
+                items = []
+                for item in value:
+                    if self._left <= 0:
+                        break
+                    if (copied := self.of(item, depth + 1)) is not None:
+                        items.append(copied)
+                return items
+        return None
 
 
-class _Lines:
-    def __init__(self, provider: LoggerProvider) -> None:
-        self._provider = provider
-        self._loggers: dict[str, Any] = {}
+def _without_secrets(value: Any, name: str = "") -> Any:
+    if isinstance(value, bool):
+        return value
+    if is_secret(name) and not (isinstance(value, int | float) and _IS_COUNT.search(name)):
+        return HIDDEN
+    if isinstance(value, str):
+        return hide_secrets(value)
+    if isinstance(value, dict):
+        return {key: _without_secrets(item, key) for key, item in value.items()}
+    if isinstance(value, list):
+        return [_without_secrets(item) for item in value]
+    return value
 
-    def send(
-        self,
-        logger: str,
-        level: float,
-        at: float,
-        message: str,
-        values: Mapping[str, object],
-        error: BaseException | None,
-    ) -> None:
-        """Sends one line that the app already wrote."""
-        attributes = _without_secrets(values)
-        if error is not None:
-            attributes.update(Failure(error).describe())
-        name, severity = next((name, severity) for least, name, severity in _LEVELS if level >= least)
-        if logger not in self._loggers:
-            self._loggers[logger] = self._provider.get_logger(logger)
-        self._loggers[logger].emit(
-            timestamp=int(at * 1e9),
-            # The step that wrote a line is worth showing, however short it was, and this asks for its ID
-            context=get_current(),
-            severity_number=severity,
-            severity_text=name,
-            body=hide_secrets(message.strip()),
-            attributes=attributes,
-        )
+
+@safely
+def _clean(line: Line) -> Line:
+    return line._replace(message=hide_secrets(line.message.strip()), values=_without_secrets(line.values))
+
+
+def clean_lines(lines: Sequence[Line]) -> list[Line]:
+    """Searching for secrets takes longer than writing the line did, so the app does not wait for it."""
+    return [cleaned for line in lines if (cleaned := _clean(line)) is not None]
+
+
+Send = Callable[[Line], None]
+
+
+def _send_line(
+    send: Send,
+    logger: str,
+    level: float,
+    at: float,
+    message: str,
+    values: Mapping[str, object],
+    error: BaseException | None,
+) -> None:
+    """Sends one line that the app already wrote."""
+    copied = _Copy().of(values)
+    if error is not None:
+        copied.update(Failure(error).describe())
+    name, severity = next((name, severity) for least, name, severity in _LEVELS if level >= least)
+    # The step that wrote a line is worth showing, however short it was, and this asks for its ID
+    span = current_span()
+    place = None if span is None else span.get_span_context()
+    send(Line(logger, int(at * 1e9), severity, name, message, copied, place))
 
 
 def _structured(message: object) -> dict[str, Any] | None:
@@ -163,8 +178,13 @@ def _structured(message: object) -> dict[str, Any] | None:
 _OF_STRUCTLOG = {"event", "exc_info", "exception", "level", "logger", "timestamp"}
 
 
-def _is_about_request(record: logging.LogRecord) -> bool:
-    return record.name in _ACCESS_LOGS or (record.name == "uvicorn.error" and _WEBSOCKET_OPENED in str(record.msg))
+def _is_wanted(record: logging.LogRecord) -> bool:
+    is_about_request = record.name in _ACCESS_LOGS or (
+        record.name == "uvicorn.error" and _WEBSOCKET_OPENED in str(record.msg)
+    )
+    # Another thread can write a line once more for the one that wrote it first
+    is_repeated = record.process == os.getpid() and record.thread != threading.get_ident()
+    return not (is_about_request or is_repeated or record.name.startswith("opentelemetry."))
 
 
 def _values_of(record: logging.LogRecord) -> dict[str, Any]:
@@ -177,28 +197,47 @@ def _values_of(record: logging.LogRecord) -> dict[str, Any]:
     return values
 
 
+def _message_of(record: logging.LogRecord) -> str:
+    try:
+        if record.name == "django.request" and isinstance(record.args, tuple):
+            # Django says which path had a problem, such as `/reset-password/<token>`
+            shown = (clean_path(arg) if isinstance(arg, str) and arg[:1] == "/" else arg for arg in record.args)
+            return str(record.msg) % tuple(shown)
+        return record.getMessage()
+    except Exception:
+        # The values don't fit the text. The handler of the app has said so.
+        return str(record.msg)
+
+
 @safely
-def _send_record(lines: _Lines, record: logging.LogRecord) -> None:
-    if _is_about_request(record) or record.name.startswith("opentelemetry."):
+def _send_record(send: Send, record: logging.LogRecord) -> None:
+    if not _is_wanted(record):
         return
     values = _values_of(record)
     if (written := _structured(record.msg)) is not None:
         message = written["event"]
         values.update(
-            {key: value for key, value in written.items() if key not in _OF_STRUCTLOG and not key.startswith("_")}
+            {key: value for key, value in written.items() if key not in _OF_STRUCTLOG and not str(key).startswith("_")}
         )
     else:
-        message = record.getMessage()
+        message = _message_of(record)
     error = record.exc_info[1] if isinstance(record.exc_info, tuple) else None
-    lines.send(record.name, record.levelno, record.created, message, values, error)
+    _send_line(send, record.name, record.levelno, record.created, message, values, error)
 
 
-def _capture_logging(lines: _Lines) -> None:
+def _like_logging(function: F) -> F:
+    """Whoever looks for the code that wrote a line goes past everything that is in the file of `logging`."""
+    function.__code__ = function.__code__.replace(co_filename=logging.__file__)
+    return function
+
+
+def _capture_logging(send: Send) -> None:
     """Sends a line when any handler of the app has written it. What the settings of the app leave out is not sent."""
     call_all, handle = logging.Logger.callHandlers, logging.Handler.handle
 
+    @_like_logging
     def call_handlers(self: logging.Logger, record: logging.LogRecord) -> None:
-        if _thread.is_unheard:
+        if is_unheard():
             return
         if _thread.line is not None:
             call_all(self, record)
@@ -207,10 +246,11 @@ def _capture_logging(lines: _Lines) -> None:
         try:
             call_all(self, record)
             if _thread.written is not None:
-                _send_record(lines, _thread.written)
+                _send_record(send, _thread.written)
         finally:
             _thread.line = _thread.written = None
 
+    @_like_logging
     def handle_one(self: logging.Handler, record: logging.LogRecord) -> Any:
         kept: Any = handle(self, record)
         if kept and record is _thread.line:
@@ -223,9 +263,10 @@ def _capture_logging(lines: _Lines) -> None:
 
 
 @safely
-def _send_loguru(lines: _Lines, record: Mapping[str, Any]) -> None:
+def _send_loguru(send: Send, record: Mapping[str, Any]) -> None:
     error = record["exception"].value if record["exception"] else None
-    lines.send(
+    _send_line(
+        send,
         record["name"] or "loguru",
         record["level"].no,
         record["time"].timestamp(),
@@ -235,31 +276,38 @@ def _send_loguru(lines: _Lines, record: Mapping[str, Any]) -> None:
     )
 
 
-def _capture_loguru(lines: _Lines) -> None:
+def _capture_loguru(send: Send) -> None:
     """The usual way is to add a place to write to, but `logger.remove()` in the settings of an app takes it away."""
     from loguru._handler import Handler  # type: ignore[import-not-found,unused-ignore]
 
     original: Callable[..., None] = Handler.emit
+    # It opens this only for a line that the place wants
+    lock: Callable[..., Any] = Handler._protected_lock
     latest = threading.local()
 
     def emit(self: Any, record: Mapping[str, Any], *args: Any, **kwargs: Any) -> None:
-        # Every place that the line is written to gets the same record
-        if _thread.line is not None or getattr(latest, "record", None) is record:
+        # Every place that the line is written to gets the same record, with the same object for the time
+        if _thread.line is not None or getattr(latest, "time", None) is record["time"]:
             original(self, record, *args, **kwargs)
             return
         _thread.line = record
-        latest.record = record
+        _thread.is_taken = False
         try:
             original(self, record, *args, **kwargs)
-            _send_loguru(lines, record)
         finally:
             _thread.line = None
+        if _thread.is_taken:
+            latest.time = record["time"]
+            _send_loguru(send, record)
+
+    def protected_lock(self: Any) -> Any:
+        _thread.is_taken = True
+        return lock(self)
 
     Handler.emit = emit  # type: ignore[method-assign]
+    Handler._protected_lock = protected_lock  # type: ignore[method-assign]
 
 
-def capture(provider: LoggerProvider) -> None:
-    set_logger_provider(provider)
-    lines = _Lines(provider)
-    _capture_logging(lines)
-    when_imported("loguru._handler", lambda: _capture_loguru(lines))
+def capture(send: Send) -> None:
+    _capture_logging(send)
+    when_imported("loguru._handler", lambda: _capture_loguru(send))

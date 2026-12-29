@@ -4,6 +4,7 @@ import (
 	"net/http"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/nethttp"
 )
 
 // The first middleware of every router
@@ -23,26 +24,8 @@ func (r *Router) serve(next http.Handler) http.Handler {
 			outer.FoundRoute(r, visit.path, visit.findRoute())
 			return
 		}
-		r.measure(next, w, request)
+		ctx, measured := core.StartRequest(ctx, core.FromHTTP(request))
+		visit := newVisit(ctx, measured, request, r)
+		nethttp.Serve(visit, measured, next, w, request, visit.findRoute)
 	})
-}
-
-func (r *Router) measure(next http.Handler, w http.ResponseWriter, request *http.Request) {
-	ctx, measured := core.StartRequest(request.Context(), core.FromHTTP(request))
-	visit := newVisit(ctx, measured, request, r)
-	answer := &writer{ResponseWriter: w}
-	if core.Upgrades(request) {
-		answer.upgraded = func() { measured.Upgraded(visit.findRoute()) }
-	}
-	returned := false
-	defer func() {
-		if !returned {
-			measured.Crash(visit.findRoute())
-		}
-	}()
-	next.ServeHTTP(answer.likeTheOneBelow(), request.WithContext(visit))
-	returned = true
-	// `net/http` answers with this status when the app says nothing
-	answer.answered(http.StatusOK)
-	measured.End(core.Answer{Route: visit.findRoute(), Status: answer.status, Size: answer.size, Writer: answer})
 }

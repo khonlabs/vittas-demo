@@ -18,24 +18,33 @@ class _Watch(MetaPathFinder):
     def find_spec(self, name: str, path: Sequence[str] | None, target: ModuleType | None = None) -> ModuleSpec | None:
         if name not in _waiting:
             return None
-        found = (finder.find_spec(name, path, target) for finder in sys.meta_path if finder is not self)
-        spec = next((spec for spec in found if spec is not None), None)
-        if spec is not None and spec.loader is not None:
-            _tell_when_loaded(spec, name)
-        return spec
+        for finder in sys.meta_path:
+            # Python leaves out those without this function as well
+            find = None if finder is self else getattr(finder, "find_spec", None)
+            if find is not None and (spec := find(name, path, target)) is not None:
+                _tell_when_loaded(spec, name)
+                return spec  # type: ignore[no-any-return]
+        return None
+
+
+_watch = _Watch()
 
 
 @safely
 def _tell_when_loaded(spec: ModuleSpec, name: str) -> None:
     loader = spec.loader
-    load = loader.exec_module  # type: ignore[union-attr]
+    if loader is None:
+        return
+    load = loader.exec_module
 
     def exec_module(module: ModuleType) -> None:
         load(module)
-        for work in _waiting.pop(name, ()):
-            work()
+        # All modules in one zip file share a loader
+        if module.__name__ == name:
+            for work in _waiting.pop(name, ()):
+                work()
 
-    loader.exec_module = exec_module  # type: ignore[union-attr, method-assign]
+    loader.exec_module = exec_module  # type: ignore[method-assign]
 
 
 def when_imported(name: str, work: Callable[[], None]) -> None:
@@ -43,6 +52,6 @@ def when_imported(name: str, work: Callable[[], None]) -> None:
     if name in sys.modules:
         safely(work)()
         return
-    if not _waiting:
-        sys.meta_path.insert(0, _Watch())
+    if _watch not in sys.meta_path:
+        sys.meta_path.insert(0, _watch)
     _waiting[name].append(safely(work))

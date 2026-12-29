@@ -3,13 +3,11 @@
 import sys
 from types import TracebackType
 
-from opentelemetry.context import get_current
-
 from vittas._core.entry import Outcome
 from vittas._core.failure import Failure
 from vittas._core.runtime import running
 from vittas._core.safely import safely
-from vittas._core.step import Step, StepOptions
+from vittas._core.step import Step, StepOptions, current_span
 
 
 @safely
@@ -19,8 +17,9 @@ def record_uncaught(error: BaseException) -> None:
     runtime = running()
     if runtime is None:
         return
+    runtime.settle()
     options = StepOptions("App process", "provider", "process", {"fw.uncaught": True})
-    step = Step(runtime, options, parent=get_current())
+    step = Step(runtime, options, parent=current_span())
     Failure(error).record(step.span, "provider", Outcome.FAILED)
     step.keep()
     step.end()
