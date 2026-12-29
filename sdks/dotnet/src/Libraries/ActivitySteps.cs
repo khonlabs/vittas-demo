@@ -113,7 +113,8 @@ internal static partial class ActivitySteps
             new StepOptions(activity.DisplayName, Layer.Job, library.Native),
             new Entry(sending, activity.TraceId),
             activity.SpanId,
-            activity.HasRemoteParent ? activity.ParentSpanId : default
+            // Unlike the IDs of a message, an activity around it in this app is one that Vittas does not know
+            activity.Parent == null ? activity.ParentSpanId : default
         );
     }
 
