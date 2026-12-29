@@ -1,6 +1,6 @@
-import { layerOf, nameOf, NOTABLE_MS, type StepOptions } from '@vittas/sdk'
+import { type AnyFunction, layerOf, nameOf, NOTABLE_MS, type StepOptions } from '@vittas/sdk'
 import { FW, NATIVE } from '@vittas/semantics'
-import { type HookName, HOOKS, type Request } from './fastify'
+import { type HookName, HOOKS, type Request, type RouteOptions } from './fastify'
 
 const { fastify: native } = NATIVE
 
@@ -20,21 +20,29 @@ export function describeHook(
     layer: layerOf(name, 'middleware'),
     native: `${kind} hook`,
     attributes: attributesOf(prefix),
-    // The caller already has the answer when `onResponse` runs
+    // The caller does not wait for `onResponse`
     notableMs: name && kind !== 'onResponse' ? undefined : NOTABLE_MS,
   }
 }
 
-export const describeHandler = (
-  handler: (...args: never[]) => unknown,
-  { method, routeOptions }: Request,
-  prefix?: string,
-): StepOptions => ({
-  name: nameOf(handler, MEANINGLESS) || `${method} ${routeOptions.url}`,
-  layer: 'handler',
-  native: native.handler,
-  attributes: attributesOf(prefix),
-})
+/** Empty when the app gave it none */
+export const nameOfHandler = (handler: unknown) =>
+  typeof handler === 'function' ? nameOf(handler as AnyFunction, MEANINGLESS) : ''
+
+/** Most is known when the route is added. Only one for several methods is called after the method of each request. */
+export function describeHandler(
+  { method, url, prefix }: Omit<RouteOptions, 'handler'>,
+  own: string,
+): (request: Request) => StepOptions {
+  const description = {
+    name: own || `${String(method)} ${url}`,
+    layer: 'handler',
+    native: native.handler,
+    attributes: attributesOf(prefix),
+  } satisfies StepOptions
+  if (own || typeof method === 'string') return () => description
+  return (request) => ({ ...description, name: `${request.method} ${url}` })
+}
 
 /** The functions that answer when no handler did */
 export function describeFallback(
