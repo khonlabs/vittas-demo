@@ -30,6 +30,8 @@ type logHandler struct {
 	attributes []attribute.KeyValue
 	// The groups that the next values belong to
 	groups []string
+	// The error that the app gave to the logger itself, as in `logger.With("error", err)`
+	err error
 }
 
 // LogHandler sends what a handler of `log/slog` writes. The default logger needs no such call.
@@ -64,22 +66,22 @@ func (h *logHandler) send(ctx context.Context, record slog.Record) {
 }
 
 func (h *logHandler) WithAttrs(attributes []slog.Attr) slog.Handler {
-	line := logLine{attributes: slices.Clone(h.attributes)}
+	line := logLine{attributes: slices.Clone(h.attributes), err: h.err}
 	for _, attribute := range attributes {
 		h.add(&line, h.groups, attribute)
 	}
-	return &logHandler{h.Handler.WithAttrs(attributes), h.replace, line.attributes, h.groups}
+	return &logHandler{h.Handler.WithAttrs(attributes), h.replace, line.attributes, h.groups, line.err}
 }
 
 func (h *logHandler) WithGroup(name string) slog.Handler {
 	if name == "" {
 		return h
 	}
-	return &logHandler{h.Handler.WithGroup(name), h.replace, h.attributes, append(slices.Clip(h.groups), name)}
+	return &logHandler{h.Handler.WithGroup(name), h.replace, h.attributes, append(slices.Clip(h.groups), name), h.err}
 }
 
 func (h *logHandler) read(record slog.Record) logLine {
-	line := logLine{at: record.Time, level: levelOfSlog(record.Level), logger: "slog", attributes: slices.Clone(h.attributes)}
+	line := logLine{at: record.Time, level: levelOfSlog(record.Level), logger: "slog", attributes: slices.Clone(h.attributes), err: h.err}
 	if message := h.replaced(nil, slog.String(slog.MessageKey, record.Message)); message.Key != "" {
 		line.message = message.Value.String()
 	}

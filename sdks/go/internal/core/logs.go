@@ -168,6 +168,10 @@ func attributeOf(value any) attribute.Value {
 			items = append(items, attribute.KeyValue{Key: attribute.Key(key), Value: attributeOf(item)})
 		}
 		return attribute.MapValue(items...)
+	case json.Marshaler:
+	case error:
+		// JSON shows most errors as `{}`, so `log/slog` writes their text
+		return attribute.StringValue(clean.Message(value.Error()))
 	}
 	text, err := json.Marshal(value)
 	if err != nil {

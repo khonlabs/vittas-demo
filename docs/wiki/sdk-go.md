@@ -72,6 +72,7 @@ The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a
 - **The route is known as soon as the mux is asked**, so a guard that rejects a request asks it on the way out. Asking takes a second search in the mux, which is well under a microsecond
 - **A mux tells its route once in a request.** A handler for batches sends other requests through the same mux, and the caller still asked for `/batch`
 - **A function that a guard returned is not named after it.** In `mux.Handle("/a", RequireUser(create))` the name that Go knows is `RequireUser`, so the step has the name of the route. `CreateOrder(store)` keeps its name
+- **A function that makes many handlers names none of them.** With `mux.Handle("GET /a", wrap(list))`, every step would be called `wrap`. As soon as a second pattern leads to the same name, both have the name of their route
 - **The request that the app gets is a copy, and what is new in it goes back**, because without the SDK every function has the same one. Only fields that changed are written, or a goroutine that a middleware left behind would read the request while it is written
 - A mux that nobody can see, behind middleware without `Chain`, still leaves its pattern in the request when no function made another copy. When it did, the route is lost, and the SDK says so once in the terminal
 
@@ -92,7 +93,7 @@ The name of a function decides its layer, as in Express. `Describe` in `function
 | --- | --- |
 | `database/sql`, with GORM, sqlx, Ent and others on top | `vittassql` stands between it and the driver. It answers for whatever a driver can't do in the way that `database/sql` would have, so nothing changes for the app |
 | pgx 5 | Its own tracer interface |
-| go-redis 9 | Its own hooks |
+| go-redis 9 | Its own hooks. What the server refuses while a connection opens is no failure, because go-redis asks for more than most servers know |
 
 - A query is done when its rows were read, because many drivers read them while the app asks
 - Nothing is measured outside a request or a job, such as migrations while the app starts

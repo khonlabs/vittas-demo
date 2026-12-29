@@ -71,14 +71,20 @@ func (h hook) ProcessPipelineHook(next redis.ProcessPipelineHook) redis.ProcessP
 }
 
 func (h hook) measure(ctx context.Context, options core.StepOptions, first redis.Cmder, work func(context.Context) error) error {
+	isGreeting := false
 	switch first.Name() {
 	// What go-redis says to the database when it has opened a connection
 	case "hello", "client", "auth", "select", "readonly":
 		options = h.database.Lazy("greet the database")
+		isGreeting = true
 	}
 	ctx, step := core.StartStep(ctx, options)
 	defer step.End(nil)
 	err := work(ctx)
+	if isGreeting {
+		// It asks for more than many servers know, and goes on without that. When it cannot go on, the command that needed the connection fails.
+		return err
+	}
 	// How go-redis says that there is no such key, which is no failure
 	if !errors.Is(err, redis.Nil) {
 		step.End(err)

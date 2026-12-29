@@ -5,6 +5,7 @@ import (
 	"strconv"
 	"time"
 
+	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/propagation"
 )
 
@@ -92,8 +93,9 @@ func Go(ctx context.Context, name string, run func(context.Context)) {
 		defer func() {
 			goroutine.leave()
 			if value := recover(); value != nil {
-				step.panicked(value)
 				// Nothing catches this, so the process ends before the request does
+				step.Describe(attribute.Bool("fw.uncaught", true))
+				step.panicked(value)
 				step.entry.decide(failed)
 				PanicAgain(value)
 			}

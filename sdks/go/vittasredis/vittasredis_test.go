@@ -90,3 +90,33 @@ func TestAKeyThatDoesNotExistIsNoFailure(t *testing.T) {
 	testkit.Equal(t, steps.Find(t, "GET").Failed, false)
 	testkit.Equal(t, steps.Find(t, "NO-SUCH-COMMAND").Failed, true)
 }
+
+// Newer versions of go-redis ask every new connection for `CLIENT MAINT_NOTIFICATIONS`, and go on when the server does not know that
+func TestWhatTheServerDoesNotKnowAboutAConnectionIsNoFailure(t *testing.T) {
+	ask := func(ctx context.Context, connection *redis.Conn) error {
+		if connection.Do(ctx, "client", "no-such-thing").Err() == nil {
+			t.Error("the server knows it")
+		}
+		return nil
+	}
+	for name, options := range map[string]*redis.Options{
+		"the connection works":          {OnConnect: ask},
+		"the connection cannot be used": {Password: "wrong", MaxRetries: -1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			options.Addr = client.Options().Addr
+			fresh := vittasredis.Trace(redis.NewClient(options))
+			defer fresh.Close()
+			var problem error
+			steps := trace(t, func(ctx context.Context) error {
+				problem = fresh.Ping(ctx).Err()
+				return nil
+			})
+			for _, step := range steps {
+				if isExpected := problem != nil && step.Name == "PING"; step.Failed != isExpected {
+					t.Errorf("%s failed: %v, although the command gave %v", step.Name, step.Failed, problem)
+				}
+			}
+		})
+	}
+}
