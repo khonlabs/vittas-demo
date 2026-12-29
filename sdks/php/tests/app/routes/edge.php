@@ -11,12 +11,15 @@ use GuzzleHttp\Promise\Utils;
 use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Message;
+use Illuminate\Redis\Events\CommandExecuted;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
 use Vittas\Laravel\Vittas;
 
@@ -137,6 +140,34 @@ Route::get('/query-in-front', function (): string {
     Order::count();
 
     return 'counted';
+});
+Route::get('/after-commit', function (): string {
+    DB::transaction(function (): void {
+        DB::transaction(function (): void {
+            DB::afterCommit(function (): void {
+                usleep(20_000);
+                Order::count();
+            });
+        });
+        DB::afterCommit(fn () => throw new RuntimeException('The email of the order was not sent'));
+    });
+
+    return 'never';
+});
+Route::get('/redis-listener/{asks}', function (string $asks): int {
+    if ($asks === 'yes') {
+        Redis::enableEvents();
+    }
+    $heard = 0;
+    Event::listen(CommandExecuted::class, function () use (&$heard): void {
+        $heard++;
+    });
+    Redis::connection()->listen(function () use (&$heard): void {
+        $heard++;
+    });
+    Redis::set('user:12345', 'ann');
+
+    return $heard;
 });
 Route::get('/pretend', fn () => count(DB::pretend(fn () => Order::query()->delete())));
 Route::get('/logged-query', function (): string {

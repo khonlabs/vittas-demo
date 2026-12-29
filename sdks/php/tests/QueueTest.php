@@ -28,6 +28,30 @@ final class QueueTest extends AppTestCase
         self::assertSame('SendReceipt', $trace->parentOf('send Receipt')?->name);
     }
 
+    public function test_a_job_that_another_job_sent_says_that_its_parent_ran_somewhere_else(): void
+    {
+        [$trace] = self::sendAndWork('twice');
+        $jobs = array_values(array_filter($trace->spans, static fn ($span) => $span->name === 'SendReceipt'));
+
+        self::assertCount(2, $jobs);
+        self::assertSame($jobs[0]->id, $jobs[1]->parentId);
+        // Otherwise Vittas takes the second one for a part of the first
+        self::assertSame([true, true], array_column($jobs, 'hasRemoteParent'));
+        self::assertFalse($trace->get('send Receipt')->hasRemoteParent);
+    }
+
+    public function test_a_job_passes_on_whether_others_keep_the_trace(): void
+    {
+        $app = self::app();
+        foreach (['00', '01'] as $flags) {
+            [$sent] = self::trace('GET', '/api/queue/passes-on', app: $app, flags: $flags);
+            $app->artisan(['queue:work', '--stop-when-empty', '--sleep=0']);
+            $job = self::receiver()->trace($sent->root()->traceId, 'SendReceipt')->get('SendReceipt');
+
+            self::assertSame("00-{$job->traceId}-{$job->id}-{$flags}", file_get_contents("{$app->storage}/traceparent"));
+        }
+    }
+
     public function test_a_job_says_which_queue_and_attempt_it_is_and_how_long_it_waited(): void
     {
         [$trace] = self::sendAndWork('fine');

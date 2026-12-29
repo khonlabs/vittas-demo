@@ -13,6 +13,9 @@ final class Span
 
     public readonly ?string $parentId;
 
+    /** The span says that its parent ran in another process. */
+    public readonly bool $hasRemoteParent;
+
     public readonly string $name;
 
     public readonly int $kind;
@@ -44,6 +47,7 @@ final class Span
         $this->traceId = $span['traceId'];
         $this->id = $span['spanId'];
         $this->parentId = $span['parentSpanId'] ?? null;
+        $this->hasRemoteParent = (($span['flags'] ?? 0) & 0x300) === 0x300;
         $this->name = $span['name'];
         $this->kind = $span['kind'];
         $this->startedAt = $span['startTimeUnixNano'] / 1e6;

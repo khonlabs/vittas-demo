@@ -285,6 +285,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `Kernel::setGlobalMiddleware()` also gives the router the groups and aliases of the kernel again. What a package told the router itself, such as with `Route::pushMiddlewareToGroup()`, is lost, also when it is a guard
 - `$app->booted()` callbacks run before the event `bootstrapped: BootProviders`, so a listener of that event comes after what packages still add there
 - `Request::getPathInfo()` remembers its answer, so calling it early makes a later change of `REQUEST_URI` do nothing
+- `TransactionCommitted` comes after everything that waited for the commit has run, not right after the commit. When one of those throws, it never comes. What waits runs in the order of the transactions, those inside first
+- `RedisManager::enableEvents()` turns the events of Redis on for everyone who listens, not only for the caller
 - `JobProcessed` comes while the alarm of the job's `timeout` still runs. A listener that takes long gets the worker killed after the job has succeeded
 - `DatabaseQueue::bulk()` and the one of SQS make payloads without the events `JobQueueing` and `JobQueued`
 - `Mailer` asks `MessageSending` listeners with `until()`, so the first one that returns anything keeps the ones after it from running
