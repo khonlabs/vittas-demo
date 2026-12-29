@@ -90,9 +90,9 @@ app.get('/teapot', async () => {
 app.get('/passed-on', async () => {
   throw new Error('pass it on')
 })
-/** Answers with a callback, as in Express. A timer can fire a little early, and the test wants at least 2 ms. */
+/** Answers with a callback, as in Express. A timer counts from the start of the round of the event loop, so it can fire some ms early. */
 app.get('/callback', (_request, reply) => {
-  setTimeout(() => reply.send({ done: true }), 3)
+  setTimeout(() => reply.send({ done: true }), 10)
 })
 app.get('/callback-error', (_request, reply) => {
   setTimeout(() => reply.send(new Error('The callback failed')), 1)
