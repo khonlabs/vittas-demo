@@ -71,7 +71,7 @@ class StepOptions:
 
 _STEP = create_key("vittas-step")
 # Where OpenTelemetry looks for the span that work belongs to
-(_SPAN,) = trace.set_span_in_context(trace.INVALID_SPAN, Context())
+(SPAN,) = trace.set_span_in_context(trace.INVALID_SPAN, Context())
 # Protects what threads change together, for much shorter than a lock of its own would take to make for each step
 _lock = make_lock()
 
@@ -198,6 +198,10 @@ class Step:
         event = None if self.entry is None else self.entry.event_of(error)
         return Failure(error, self.options.server, event=event, is_answer=is_answer)
 
+    @property
+    def around(self) -> "Step | None":
+        return self._around
+
     @safely
     def end_quietly(self) -> None:
         """Ends the step after someone else has said how it went."""
@@ -236,9 +240,6 @@ class Step:
 
         if self.entry is None or not self.entry.when_decided(record):
             record(Outcome.UNKNOWN)
-            if self.entry is not None and (self._around is None or self._around.has_ended):
-                # The exception passes through no other step from here
-                self.entry.forget()
 
     def _decide(self) -> None:
         with _lock:
@@ -269,7 +270,7 @@ class StepSpan(Span):
     def context(self, within: Context) -> Context:
         runtime = running()
         if runtime is not None and runtime.is_offered:
-            return Context({**within, _SPAN: self, _STEP: self})
+            return Context({**within, SPAN: self, _STEP: self})
         # The app has its own spans, and would find ours between them
         return Context({**within, _STEP: self})
 
@@ -359,7 +360,7 @@ def start_step(options: StepOptions, context: Context, started_at: int | None = 
     place = _place_in(context)
     around = None if place is None else place.step
     # Mostly the two are the same, because no library made a span in between
-    parent = place if around is not None and context.get(_SPAN) is place else current_span(context)
+    parent = place if around is not None and context.get(SPAN) is place else current_span(context)
     if parent is None:
         return None
     if around is not None:
@@ -384,12 +385,27 @@ def start_step(options: StepOptions, context: Context, started_at: int | None = 
     return step
 
 
+def go_back(outer: Context, inner: Context) -> None:
+    """Leaves a step. What the app has put into the context inside of it stays, such as a span of its own that one
+    hook starts and another one ends."""
+    # Not `detach`, which complains when a generator goes on in another context
+    context = get_current()
+    if context is inner or context is outer:
+        attach(outer)
+        return
+    ours = {key for key, each in inner.items() if each is not outer.get(key)}
+    if not isinstance(context.get(SPAN), StepSpan):
+        ours.discard(SPAN)
+    of_app = {key: each for key, each in context.items() if key not in ours}
+    attach(Context({**of_app, **{key: outer[key] for key in ours if key in outer}}))
+
+
 class measure:  # noqa: N801
     """Makes a step of the work inside `with`. The step is nothing outside of a request or job.
 
     A class, because `contextlib` takes several times longer and adds itself to every stack trace."""
 
-    __slots__ = ("_options", "_outer", "step")
+    __slots__ = ("_inner", "_options", "_outer", "step")
 
     def __init__(self, options: StepOptions | None) -> None:
         # There are none when something went wrong while they were made
@@ -402,7 +418,8 @@ class measure:  # noqa: N801
             if self._options is not None:
                 self.step = start_step(self._options, self._outer)
             if self.step is not None:
-                attach(self.step.context(self._outer))
+                self._inner = self.step.context(self._outer)
+                attach(self._inner)
         except Exception:
             report_mistake()
         return self.step
@@ -411,8 +428,7 @@ class measure:  # noqa: N801
         self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None
     ) -> Literal[False]:
         if self.step is not None:
-            # Not `detach`, which complains when a generator goes on in another context
-            attach(self._outer)
+            go_back(self._outer, self._inner)
             self.step.end(error)
         return False
 
@@ -421,7 +437,7 @@ class measure_turns:  # noqa: N801
     """One step of work that takes turns with whoever uses it, such as an answer that is made in parts.
     Each turn runs inside `with`, and `end` says that there are no more."""
 
-    __slots__ = ("_has_started", "_is_always_ended", "_options", "_outer", "step")
+    __slots__ = ("_has_started", "_inner", "_is_always_ended", "_options", "_outer", "step")
 
     def __init__(self, options: StepOptions | None, *, is_always_ended: bool = False) -> None:
         self._options = options
@@ -440,7 +456,8 @@ class measure_turns:  # noqa: N801
                 if self.step is not None and self.step.entry is not None and not self._is_always_ended:
                     self.step.entry.end_at_the_latest(self.step)
             if self.step is not None:
-                attach(self.step.context(self._outer))
+                self._inner = self.step.context(self._outer)
+                attach(self._inner)
         except Exception:
             report_mistake()
         return self.step
@@ -449,7 +466,7 @@ class measure_turns:  # noqa: N801
         self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None
     ) -> Literal[False]:
         if self.step is not None:
-            attach(self._outer)
+            go_back(self._outer, self._inner)
         return False
 
     def end(self, error: BaseException | None = None) -> None:

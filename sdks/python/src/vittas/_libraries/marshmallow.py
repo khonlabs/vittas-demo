@@ -1,12 +1,13 @@
 """The schemas of marshmallow, also with webargs, Flask-Smorest and APIFlask."""
 
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
+from itertools import islice
 from typing import Any
 
 from marshmallow import Schema, ValidationError, fields
 
 from vittas._core.functions import module_of, name_of, patch
-from vittas._core.invalid import remember_fields
+from vittas._core.invalid import MAX_READ, remember_fields
 from vittas._core.safely import safely
 from vittas._core.step import StepOptions, current_step, measure
 
@@ -23,6 +24,10 @@ class _Rule:
 _INVALID = _Rule("invalid")
 
 
+def _first(problems: Mapping[Any, Any]) -> Iterable[tuple[Any, Any]]:
+    return islice(problems.items(), MAX_READ)
+
+
 def _in_field(field: Any, problems: Any) -> Any:
     """marshmallow only keeps the messages, and the app can write those itself. So a rule is known when it has the
     message that the field comes with."""
@@ -33,10 +38,10 @@ def _in_field(field: Any, problems: Any) -> Any:
     if isinstance(field, fields.Nested):
         return _in_schema(field.schema, problems, is_list=field.many or field.schema.many)
     if isinstance(field, fields.List):
-        return {position: _in_field(field.inner, inside) for position, inside in problems.items()}
+        return {position: _in_field(field.inner, inside) for position, inside in _first(problems)}
     if isinstance(field, fields.Mapping) and field.value_field is not None:
         # The caller chose the keys, so they become positions
-        pairs = [pair for pair in problems.values() if isinstance(pair, Mapping)]
+        pairs = [pair for _, pair in _first(problems) if isinstance(pair, Mapping)]
         return {
             position: _in_field(field.value_field, pair["value"]) if "value" in pair else _INVALID
             for position, pair in enumerate(pairs)
@@ -46,10 +51,14 @@ def _in_field(field: Any, problems: Any) -> Any:
 
 def _in_schema(schema: Schema, problems: Mapping[Any, Any], *, is_list: bool) -> Any:
     if is_list and all(isinstance(position, int) for position in problems):
-        return {position: _in_schema(schema, inside, is_list=False) for position, inside in problems.items()}
+        return {position: _in_schema(schema, inside, is_list=False) for position, inside in _first(problems)}
     declared = {**schema.fields, **{field.data_key: field for field in schema.fields.values() if field.data_key}}
     # The caller chose the other names, so they are values
-    whole = [_INVALID if name == "_schema" else _Rule("undeclared field") for name in problems if name not in declared]
+    whole = [
+        _INVALID if name == "_schema" else _Rule("undeclared field")
+        for name, _ in _first(problems)
+        if name not in declared
+    ]
     known = {name: _in_field(declared[name], inside) for name, inside in problems.items() if name in declared}
     return {**known, "__all__": whole}
 

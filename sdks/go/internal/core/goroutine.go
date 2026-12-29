@@ -19,17 +19,24 @@ var occupied sync.Map
 // The context gets the labels too, because `pprof.Do` goes back to those that it finds there.
 func occupy(ctx context.Context) (context.Context, goroutine) {
 	before := labelsOfGoroutine()
-	if _, isOurs := occupied.Load(before); before != nil && !isOurs {
+	// A goroutine that a request started keeps the empty ones of that request for as long as it runs
+	if !areEmpty(before) {
 		// The app gave this goroutine labels itself, and its profiles have to stay as they are
 		return ctx, goroutine{}
 	}
-	ctx = pprof.WithLabels(ctx, pprof.LabelSet{})
+	ctx = &labeledContext{pprof.WithLabels(ctx, pprof.LabelSet{}), ctx}
 	pprof.SetGoroutineLabels(ctx)
 	labels := labelsOfGoroutine()
 	if labels != nil {
 		occupied.Store(labels, ctx)
 	}
 	return ctx, goroutine{labels, before}
+}
+
+type labeledContext struct {
+	context.Context
+	// The context without the labels
+	original context.Context
 }
 
 func (g goroutine) leave() {

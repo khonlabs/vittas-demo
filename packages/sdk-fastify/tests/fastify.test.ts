@@ -95,6 +95,23 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
     expect(failuresOf(spans)).toEqual([])
   })
 
+  test.concurrent(
+    'a failure counts as one next to the plugin for Express, which hides that an answer was sent',
+    async () => {
+      const { status, spans } = await app.request('/legacy/7')
+      expect(status).toBe(500)
+      expect(requestOf(spans).attributes['http.response.status_code']).toBe('500')
+      expect(failuresOf(spans)).toEqual(['orders.find', 'GET /legacy/:id', 'GET /legacy/:id'])
+    },
+  )
+
+  test.concurrent('what happens between the handler and the answer is not a second handler', async () => {
+    const { spans } = await app.request('/reported')
+    const handlers = spans.filter((span) => span.layer === 'handler')
+    expect(handlers.map((span) => span.name)).toEqual(['failLoudly'])
+    expect(spans.map((span) => span.name)).toContain('write response')
+  })
+
   test.concurrent('a hook that another plugin adds to a route is a step too', async () => {
     const { status, spans } = await app.request('/limited')
     expect(status).toBe(429)
@@ -185,7 +202,7 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
   test.concurrent('making a view and a large answer are steps of their own', async () => {
     const [view, large] = await Promise.all([app.request('/view'), app.request('/large')])
     expect(view.body).toStartWith('<p>Hello Ada</p>')
-    expect(view.outline.slice(0, 2)).toEqual(['request GET /view', '  handler GET /view'])
+    expect(ownLines(view.outline).slice(0, 2)).toEqual(['request GET /view', '  handler GET /view'])
     expect(large.outline).toContain('  request write response')
   })
 
@@ -225,7 +242,7 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
     async () => {
       const { outline: lines, spans } = await app.request('/inject')
       expect(requestOf(spans).attributes['http.route']).toBe('/inject')
-      expect(lines.slice(0, 3)).toEqual([
+      expect(ownLines(lines).slice(0, 3)).toEqual([
         'request GET /inject',
         '  handler askItself',
         '    handler getOrder',
@@ -251,10 +268,9 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
     // Until the handler is done and its steps have been sent
     await Bun.sleep(1_500)
     const spans = app.collector.spans.filter((span) => span.traceId === traceId)
-    expect(outline(spans).filter((line) => !COMMON.test(line))).toEqual([
-      'request GET /leave',
-      '  handler takeTime',
-    ])
+    const lines = outline(spans)
+    expect(ownLines(lines)).toEqual(['request GET /leave', '  handler takeTime'])
+    expect(lines).not.toContain('  request write response')
   })
 
   test.concurrent.each([

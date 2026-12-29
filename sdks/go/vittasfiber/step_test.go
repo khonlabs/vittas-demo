@@ -10,6 +10,8 @@ import (
 	"testing"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/adaptor"
+	"github.com/gofiber/fiber/v3/middleware/session"
 	"github.com/valyala/fasthttp"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/testkit"
@@ -39,6 +41,17 @@ request GET /health
 	testkit.Equal(t, collector.Send(t, http.MethodGet, listen(outer)+"/inner/health", "").Trace.Outline(), strings.TrimSpace(`
 request GET /inner/health
   handler vittasfiber_test.Tenant`))
+}
+
+func TestMiddlewareOfFiberIsKnownByItsPackage(t *testing.T) {
+	sessions, _ := session.NewWithStore()
+	app := vittasfiber.New(fiber.Config{})
+	app.Use(sessions, adaptor.HTTPMiddleware(func(next http.Handler) http.Handler { return next }))
+	app.Get("/", adaptor.HTTPHandler(http.NotFoundHandler()))
+	testkit.Equal(t, collector.Send(t, http.MethodGet, listen(app)+"/", "").Trace.Outline(), strings.TrimSpace(`
+request GET /
+  middleware session
+  handler GET /`))
 }
 
 func TestAHandlerOfAnotherLibraryIsKnownByItsRoute(t *testing.T) {

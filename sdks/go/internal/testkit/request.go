@@ -24,6 +24,9 @@ func NewTraceID() string {
 	return hex(id)
 }
 
+// The step of the caller that a request belongs to
+const callerID = "00f067aa0ba902b7"
+
 // Send sends a request to the app at `address`, as a part of a trace that only this test knows.
 // A header is written as `Name: value`.
 func (c *Collector) Send(t *testing.T, method, address, body string, headers ...string) Answer {
@@ -33,7 +36,7 @@ func (c *Collector) Send(t *testing.T, method, address, body string, headers ...
 		t.Fatal(err)
 	}
 	id := NewTraceID()
-	request.Header.Set("Traceparent", "00-"+id+"-00f067aa0ba902b7-01")
+	request.Header.Set("Traceparent", "00-"+id+"-"+callerID+"-01")
 	if body != "" {
 		request.Header.Set("Content-Type", "application/json")
 	}

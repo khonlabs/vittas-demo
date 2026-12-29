@@ -1,3 +1,4 @@
+import functools
 import time
 
 from asgiref.sync import iscoroutinefunction, markcoroutinefunction
@@ -79,3 +80,13 @@ class Modern:
 
     async def __call__(self, request):
         return await self.get_response(request)
+
+
+def choose_shop(get_response):
+    """Copies the name of what comes behind it, as if it were a decorator."""
+
+    @functools.wraps(get_response)
+    def middleware(request):
+        return get_response(request)
+
+    return middleware

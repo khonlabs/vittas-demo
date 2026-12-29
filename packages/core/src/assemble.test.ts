@@ -6,6 +6,7 @@ const span = (spanId: string, parentSpanId: string | null, patch: Partial<Span> 
   traceId: 't1',
   spanId,
   parentSpanId,
+  hasRemoteParent: false,
   instance: '',
   name: spanId,
   kind: 'internal',
@@ -144,6 +145,34 @@ describe('assembleTrace', () => {
     expect(checkout).toMatchObject({ isRoot: true, failed: false, layers: { request: 15, external: 5 } })
     expect(charge).toMatchObject({ isRoot: true, failed: true, layers: { job: 100 } })
     expect(charge?.fingerprint).toBeString()
+  })
+
+  test('a job that another job queued counts on its own', () => {
+    const job = (spanId: string, parentSpanId: string | null, patch: Partial<Span> = {}) =>
+      span(spanId, parentSpanId, { kind: 'consumer', layer: 'job', hasRemoteParent: true, ...patch })
+    const { requests } = assembleTrace([
+      job('first', null),
+      job('next', 'first', { startMs: 1020, failed: true }),
+      job('last', 'next', { startMs: 1040 }),
+    ])
+    expect(requests.map(({ entry, failed }) => [entry.spanId, failed])).toEqual([
+      ['first', false],
+      ['next', true],
+      ['last', false],
+    ])
+  })
+
+  test('work that two libraries measure, one inside the other, counts once', () => {
+    const inside = { startMs: 1002, durationMs: 5 }
+    const { requests } = assembleTrace([
+      request('request', null, { hasRemoteParent: true }),
+      request('of the app', 'request', inside),
+      // A framework that passes the request on to itself reads the trace from its headers once more
+      request('passed on', 'request', { ...inside, hasRemoteParent: true }),
+      span('job', null, { kind: 'consumer', layer: 'job', hasRemoteParent: true }),
+      span('job of the app', 'job', { kind: 'consumer', ...inside }),
+    ])
+    expect(requests.map(({ entry }) => entry.spanId)).toEqual(['request', 'job'])
   })
 
   test('a message that the sender waits for is part of the request, like a call to another service', () => {

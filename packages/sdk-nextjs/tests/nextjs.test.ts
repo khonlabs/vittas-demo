@@ -34,7 +34,7 @@ describe.each([
   test.concurrent('a page is a step with the work of its components and of the proxy before it', async () => {
     const { status, outline, spans } = await app.request('/orders/7')
     expect(status).toBe(200)
-    expect(outline).toEqual([
+    expect(always(outline)).toEqual([
       'request GET /orders/[id]',
       '  middleware proxy',
       '  handler page /orders/[id]',

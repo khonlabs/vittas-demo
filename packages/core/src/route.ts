@@ -17,10 +17,21 @@ const templatePath = (path: string) =>
 const UNMATCHED_STATUS = new Set(['404', '405'])
 const UNMATCHED_PATH = '(no route)'
 
+/** `/orders/%ZZ` is no address, so the framework refuses it before it looks for a route */
+function isUnreadable(path: string) {
+  try {
+    decodeURI(path)
+    return false
+  } catch {
+    return true
+  }
+}
+
 const pathOf = (attributes: Span['attributes']) => {
   if (attributes['http.route']) return attributes['http.route']
-  if (UNMATCHED_STATUS.has(attributes['http.response.status_code'] ?? '')) return UNMATCHED_PATH
-  return templatePath(attributes['url.path'] ?? '/')
+  const { 'http.response.status_code': status = '', 'url.path': path = '/' } = attributes
+  if (UNMATCHED_STATUS.has(status) || (status === '400' && isUnreadable(path))) return UNMATCHED_PATH
+  return templatePath(path)
 }
 
 const nameOf = ({ attributes: a, layer, name }: Span): Omit<Route, 'id'> => {

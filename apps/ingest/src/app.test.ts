@@ -176,6 +176,43 @@ function setup({ room = Number.POSITIVE_INFINITY, databaseDown = false, sdkDirec
 }
 
 describe('POST /v1/traces', () => {
+  test('a span says that its parent ran in another process only when the app is sure of it', async () => {
+    const { received, send } = setup()
+    const parentSpanId = 'c'.repeat(16)
+    const flags = [undefined, null, 1, 0x100, 0x200, 0x300, 0x301]
+    for (const flag of flags) await send(JSON.stringify(jsonBody({ parentSpanId, flags: flag })))
+    const request = create(ExportTraceServiceRequestSchema, {
+      resourceSpans: [
+        {
+          scopeSpans: [
+            {
+              spans: [
+                {
+                  traceId: Buffer.from(TRACE_ID, 'hex'),
+                  spanId: Buffer.from(SPAN_ID, 'hex'),
+                  startTimeUnixNano: START,
+                  endTimeUnixNano: START,
+                  flags: 0x300,
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    })
+    await send(toBinary(ExportTraceServiceRequestSchema, request), PROTOBUF)
+    expect(received.map((span) => span?.hasRemoteParent)).toEqual([
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+    ])
+  })
+
   test('protobuf, JSON with older attribute names or names of enums, and every compression all give the same spans', async () => {
     const receive = async (...message: Parameters<ReturnType<typeof setup>['send']>) => {
       const { received, send } = setup()
