@@ -61,10 +61,11 @@ function hideRefusedValue(text: string, [before, after]: (typeof REFUSED_VALUES)
 }
 
 /** The message of an error, without the values that databases and ORMs write into theirs */
-export function cleanErrorMessage(message: string) {
-  const text = message.slice(0, MAX_TEXT_LENGTH * 2)
+export function cleanErrorMessage(message: string, length = MAX_TEXT_LENGTH) {
+  const text = message.slice(0, length * 2)
   const values = text.search(VALUES_AFTER)
-  return cleanText(REFUSED_VALUES.reduce(hideRefusedValue, values === -1 ? text : text.slice(0, values)))
+  const kept = values === -1 ? text : text.slice(0, values)
+  return cleanText(REFUSED_VALUES.reduce(hideRefusedValue, kept), length)
 }
 
 /** The lines of a stack that say where in the code it was */

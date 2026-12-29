@@ -1,7 +1,7 @@
 import type { StackFrame } from '@vittas/contracts'
 
-/** V8's `at fn (file:line:col)` or `at file:line:col` */
-const FRAME = /^\s*at (?:async )?(?:(?<fn>(?:(?! \().)+) \()?(?<file>.+?):(?<line>\d+)(?::\d+)?\)?$/
+/** V8's `at fn (file:line:col)` or `at file:line:col`. Bun writes `at <parse> (:0)` for text that is not JSON, which is no file. */
+const FRAME = /^\s*at (?:async )?(?:(?<fn>(?:(?! \().)+) \()?(?<file>.+?)(?<!\():(?<line>\d+)(?::\d+)?\)?$/
 
 /** `Object.handler [as onRequest]` changes with the caller */
 const ALIAS = / \[as [^\]]+\]$/
