@@ -14,6 +14,7 @@ public record Span(
     String parentId,
     String name,
     String kind,
+    int flags,
     long start,
     long end,
     Map<String, String> attributes,
@@ -24,6 +25,11 @@ public record Span(
 
   public String get(String attribute) {
     return attributes.get(attribute);
+  }
+
+  /** Whether what it goes under is from another process. */
+  public boolean isAskedFromOutside() {
+    return (flags & 0x300) == 0x300;
   }
 
   public String layer() {

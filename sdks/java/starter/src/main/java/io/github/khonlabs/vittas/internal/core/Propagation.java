@@ -1,6 +1,8 @@
 package io.github.khonlabs.vittas.internal.core;
 
 import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
+import io.opentelemetry.api.trace.TraceFlags;
 import io.opentelemetry.api.trace.propagation.W3CTraceContextPropagator;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.propagation.TextMapGetter;
@@ -67,7 +69,7 @@ public final class Propagation {
    */
   public static void send(Step step, UnaryOperator<String> read, BiConsumer<String, String> write) {
     if (step != Step.NONE && read.apply(TRACE) == null) {
-      send(Step.contextOf(step.asSpan), write);
+      send(step.asSpan, step, write);
     }
   }
 
@@ -81,9 +83,30 @@ public final class Propagation {
     }
   }
 
-  private static void send(Context context, BiConsumer<String, String> header) {
+  private static void send(Span span, Step step, BiConsumer<String, String> header) {
+    SpanContext known = span.getSpanContext();
+    SpanContext sent =
+        SpanContext.create(
+            known.getTraceId(), known.getSpanId(), flagsOf(step), known.getTraceState());
     W3CTraceContextPropagator.getInstance()
-        .inject(context, header, (headers, name, value) -> headers.accept(name, value));
+        .inject(
+            Context.root().with(Span.wrap(sent)),
+            header,
+            (headers, name, value) -> headers.accept(name, value));
+  }
+
+  /**
+   * Whether the next service should record the trace. The SDK itself always does, but it must not
+   * overrule what the OpenTelemetry of the app has decided, or whoever called the app. The next
+   * service would record, and pay for, traces that nobody asked for.
+   */
+  private static TraceFlags flagsOf(Step step) {
+    SpanContext own =
+        Tracing.running().isOffered() ? SpanContext.getInvalid() : Span.current().getSpanContext();
+    if (own.isValid()) {
+      return own.getTraceFlags();
+    }
+    return step.entry() == null ? TraceFlags.getSampled() : step.entry().flags();
   }
 
   /**
@@ -93,7 +116,8 @@ public final class Propagation {
   public static Map<String, String> headers() {
     Map<String, String> headers = new TreeMap<>();
     if (Tracing.running() != null) {
-      Safely.run(() -> send(Step.contextForSdk(), headers::put));
+      Safely.run(
+          () -> send(Span.fromContext(Step.contextForSdk()), Step.currentForSdk(), headers::put));
     }
     if (!headers.isEmpty()) {
       headers.put(SENT_AT, String.valueOf(System.currentTimeMillis()));

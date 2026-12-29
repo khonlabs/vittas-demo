@@ -99,7 +99,7 @@ public final class Step {
    * Starts a request or job. They are always sent, and can go on with the trace of another service.
    */
   static Step startEntry(StepOptions options, Span parent) {
-    Step step = new Step(options, null, new Entry(), parent, Clock.start());
+    Step step = new Step(options, null, new Entry(parent), parent, Clock.start());
     step.entry.begin(step);
     step.isKept = true;
     return step;
@@ -162,13 +162,17 @@ public final class Step {
     return in(Context.current());
   }
 
+  /** The step that this thread works on, also after the app has let an exception escape. */
+  static Step currentForSdk() {
+    Step step = current();
+    return step == NONE && Aftermath.step() != null ? Aftermath.step() : step;
+  }
+
   /** What a line of the log or a value of a metric belongs to when this thread makes it. */
   public static Context contextForSdk() {
     Context context = Context.current();
-    Step step = in(context);
-    if (step == NONE && Aftermath.step() != null) {
-      step = Aftermath.step();
-    } else if (Tracing.running().isOffered()) {
+    Step step = currentForSdk();
+    if (Tracing.running().isOffered() && step == in(context)) {
       return context;
     }
     return step == NONE ? Context.root() : step.contextIn(Context.root()).with(step.asSpan);

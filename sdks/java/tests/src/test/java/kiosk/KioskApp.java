@@ -38,6 +38,12 @@ public class KioskApp {
       return "hello";
     }
 
+    /** What another service would hear about the trace. */
+    @GetMapping("/ask")
+    String ask() {
+      return Vittas.headers().get("traceparent");
+    }
+
     @GetMapping("/sold-out")
     String soldOut() {
       throw new IllegalStateException("Nothing is left");

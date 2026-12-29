@@ -95,6 +95,7 @@ public final class Collector {
         hex(span.getParentSpanId()),
         span.getName(),
         span.getKind().name().replace("SPAN_KIND_", "").toLowerCase(),
+        span.getFlags(),
         span.getStartTimeUnixNano(),
         span.getEndTimeUnixNano(),
         read(span.getAttributesList()),

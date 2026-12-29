@@ -170,6 +170,22 @@ class ProcessTest {
   }
 
   @Test
+  void tellsOtherServicesWhatTheOpenTelemetryOfTheAppDecided() {
+    try (Program kiosk =
+        new Program(
+            KioskApp.class,
+            KEY,
+            here(),
+            "--spring.profiles.active=own-telemetry",
+            "--own.share=0",
+            "--own.receiver=" + Collector.SHARED.address())) {
+      Answer answer = kiosk.client().get("/ask");
+      assertThat(answer.body()).startsWith("00-" + answer.traceId()).endsWith("-00");
+      assertThat(answer.trace().has("KioskController.ask")).isTrue();
+    }
+  }
+
+  @Test
   void letsTheAppSetUpOpenTelemetryForItselfAtAnyTime() {
     try (Program kiosk =
         new Program(KioskApp.class, KEY, here(), "--spring.profiles.active=late-telemetry")) {
