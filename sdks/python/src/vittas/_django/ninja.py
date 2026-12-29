@@ -69,7 +69,9 @@ def _report(error: Exception, answer: Any) -> None:
     step = current_step()
     if step is None or step.entry is None:
         return
-    step.entry.answer(error, answer.status_code)
+    # A handler that forgot its answer gives nothing, and Django raises an exception about that
+    if answer is not None:
+        step.entry.answer(error, answer.status_code)
     # The functions around the checks make an answer by themselves instead of raising the exception
     if step.options.layer == "guard":
         step.report(step.failure_of(error))

@@ -261,7 +261,6 @@ heard = []
 def write_once(request):
     """Nobody else holds on to the ledger, so the next request must not reach it."""
     ledger = Ledger(heard)
-    request.ledger = ledger
     order_placed.connect(ledger.write)
     order_placed.send(sender=Order, order=Order(pk=7, product="tea"))
     count = len(heard)
