@@ -253,3 +253,52 @@ func TestAfterTheNextFunctionWorkBelongsToTheMiddlewareAgain(t *testing.T) {
 	line := collector.Logs(t, func(line testkit.Log) bool { return line.Message == "after the handler" })[0]
 	testkit.Equal(t, line.SpanID, trace.Find(t, "span of the app").ID)
 }
+
+type ownValidator struct{ Rules }
+
+func TestAHandlerFindsTheTypesOfTheAppInEcho(t *testing.T) {
+	withAndWithout(t, func(_ *testing.T, e *echo.Echo) string {
+		e.Validator = &ownValidator{}
+		e.Renderer = &echo.TemplateRenderer{}
+		e.GET("/", func(c *echo.Context) error {
+			_, isValidator := c.Echo().Validator.(*ownValidator)
+			_, isRenderer := c.Echo().Renderer.(*echo.TemplateRenderer)
+			return c.JSON(http.StatusOK, []bool{isValidator, isRenderer})
+		})
+		recorder := httptest.NewRecorder()
+		e.ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/", nil))
+		return recorder.Body.String()
+	})
+}
+
+func TestServicesOfAHandlerStayInItNextToASpanOfTheApp(t *testing.T) {
+	e := vittasecho.New()
+	e.Use(func(next echo.HandlerFunc) echo.HandlerFunc {
+		return func(c *echo.Context) error {
+			ctx, span := otel.Tracer("app").Start(c.Request().Context(), "span of the app")
+			defer span.End()
+			c.SetRequest(c.Request().WithContext(ctx))
+			return next(c)
+		}
+	}, Tenant)
+	e.GET("/orders/:id", (&Orders{}).Get)
+	server := httptest.NewServer(e)
+	defer server.Close()
+	trace := collector.Send(t, http.MethodGet, server.URL+"/orders/7", "").Trace
+	testkit.Equal(t, trace.Find(t, "vittasecho_test.find").ParentID, trace.Find(t, "vittasecho_test.Orders.Get").ID)
+}
+
+func TestTheLogOfAPanicNamesTheCodeThatFailed(t *testing.T) {
+	e := vittasecho.New()
+	var stack string
+	e.HTTPErrorHandler = func(_ *echo.Context, err error) { stack = err.Error() }
+	e.Use(middleware.RecoverWithConfig(middleware.RecoverConfig{DisableStackAll: true}))
+	for range 15 {
+		e.Use(Tenant)
+	}
+	e.GET("/", failingHandler)
+	e.ServeHTTP(httptest.NewRecorder(), httptest.NewRequest(http.MethodGet, "/", nil))
+	testkit.Equal(t, strings.Contains(stack, "failingHandler"), true)
+}
+
+func failingHandler(*echo.Context) error { panic("the printer is on fire") }

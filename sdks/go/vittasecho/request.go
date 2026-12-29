@@ -60,13 +60,18 @@ func (t *tracer) measureAdded(added [][]echo.MiddlewareFunc) (isDone bool) {
 
 func (t *tracer) serve(next echo.HandlerFunc) echo.HandlerFunc {
 	return func(c *echo.Context) error {
-		// An app sets its validator and renderer after it made the app
+		// An app can set its error handler after it made the app
 		t.firstRequest.Do(func() { traceValues(t.echo) })
 		c.SetLogger(t.logger.of(c.Logger()))
 		ctx := c.Request().Context()
 		response, err := echo.UnwrapResponse(c.Response())
+		if err != nil {
+			return next(c)
+		}
 		// This app belongs to another one that is measured already
-		if err != nil || core.RequestIn(ctx) != nil {
+		if request := core.RequestIn(ctx); request != nil {
+			path := c.Request().URL.Path
+			defer func() { request.FoundRoute(t, path, routeOf(c)) }()
 			return next(c)
 		}
 		ctx, request := core.StartRequest(ctx, core.FromHTTP(c.Request()))
@@ -95,23 +100,13 @@ func (t *tracer) serve(next echo.HandlerFunc) echo.HandlerFunc {
 	}
 }
 
-// Gives the request another context until `goBack`. That takes a copy of the request, so what the app keeps in the copy
-// has to go back too: the server deletes the files of an upload, and middleware around Echo reads the pattern and the form.
+// Gives the request another context until `goBack`. That takes a copy of the request.
 func goInto(ctx context.Context, c *echo.Context) (goBack func()) {
 	original := c.Request()
 	request := original.WithContext(ctx)
 	c.SetRequest(request)
 	return func() {
-		// Only what has changed, because the app may read the original somewhere else at the same time
-		if original.Pattern != request.Pattern {
-			original.Pattern = request.Pattern
-		}
-		if original.Form == nil && request.Form != nil {
-			original.Form, original.PostForm = request.Form, request.PostForm
-		}
-		if original.MultipartForm == nil && request.MultipartForm != nil {
-			original.MultipartForm = request.MultipartForm
-		}
+		core.HandBack(original, request)
 		// Unless the app has put another one in its place
 		if c.Request() == request {
 			c.SetRequest(original)

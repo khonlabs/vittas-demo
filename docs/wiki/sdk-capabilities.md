@@ -102,6 +102,7 @@ These are the same in all of them, and tests prove each one with the real framew
 - An error that nobody catches is sent by the next start, because Go runs nothing after such a panic. What the app panics with inside `vittas.Go` and `vittas.RunJob` is sent right away
 - An error has no stack of its own. It starts where the error was returned
 - Echo 4 and Fiber 2 are not supported. Their types are different ones, so each would be one more adapter to keep, for a version that gets no new features. Echo 4 gets no more updates after 2026
+- Templates in Gin and Echo, and the validator of Echo, need one line, because an app can ask for their type. See [The SDK for Go](sdk-go.md#frameworks)
 - gRPC is a server of its own next to the web framework. `vittas.RunJob` in an interceptor measures it
 - Go writes a crash to one file only. When the app calls `debug.SetCrashOutput` after the SDK, that error is not sent
 

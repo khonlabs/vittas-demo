@@ -118,12 +118,12 @@ func newApp() http.Handler {
 	e.Logger = slog.New(slog.NewJSONHandler(io.Discard, nil))
 	e.Pre(middleware.RemoveTrailingSlash())
 	e.Use(middleware.Recover(), middleware.CORS("*"))
-	e.Validator = Rules{validator.New()}
+	e.Validator = vittasecho.Rules(Rules{validator.New()})
 	e.HTTPErrorHandler = AnswerErrors
-	e.Renderer = &echo.TemplateRenderer{Template: template.Must(template.New("page").Funcs(template.FuncMap{"wait": func() string {
+	e.Renderer = vittasecho.Views(&echo.TemplateRenderer{Template: template.Must(template.New("page").Funcs(template.FuncMap{"wait": func() string {
 		time.Sleep(2 * time.Millisecond)
 		return "Hello"
-	}}).Parse(`<h1>{{wait}}</h1>`))}
+	}}).Parse(`<h1>{{wait}}</h1>`))})
 	e.GET("/", func(c *echo.Context) error { return c.String(http.StatusOK, "Hello") })
 	e.GET("/page", func(c *echo.Context) error { return c.Render(http.StatusOK, "page", nil) })
 	e.GET("/large", func(c *echo.Context) error { return c.JSON(http.StatusOK, slowJSON{}) })
@@ -298,7 +298,7 @@ func TestAnAppInsideAnotherOneBelongsToTheSameRequest(t *testing.T) {
 	server := httptest.NewServer(outside)
 	defer server.Close()
 	testkit.Equal(t, collector.Send(t, http.MethodGet, server.URL+"/inside", "").Trace.Outline(), strings.TrimSpace(`
-request GET /*
+request GET /inside
   handler WrapHandler
   handler GET /inside`))
 }
