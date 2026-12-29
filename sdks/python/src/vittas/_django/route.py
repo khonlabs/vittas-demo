@@ -4,7 +4,7 @@ import functools
 import re
 
 from django.http import HttpRequest
-from django.urls import Resolver404, resolve
+from django.urls import resolve
 
 from vittas._core.safely import safely
 
@@ -38,10 +38,11 @@ def _readable(route: str) -> str:
 def route_of(request: HttpRequest) -> str | None:
     match = request.resolver_match
     if match is None:
-        # Something answered before Django looked for the view, or there is none
+        # Something answered before Django looked for the view
         try:
             match = resolve(request.path_info, getattr(request, "urlconf", None))
-        except Resolver404:
+        except Exception:
+            # Mostly there is none. A path converter is code of the app, which can fail as well.
             return None
     prefix = request.META.get("SCRIPT_NAME", "").rstrip("/")
     return f"{prefix}{_readable(match.route)}"

@@ -46,10 +46,20 @@ Python can replace any function while the app runs. So everything is measured fr
 
 | Part | How it gets its step |
 | --- | --- |
+| Requests | Over ASGI, the messages between server and app. Over WSGI, the server gets an object that reads the answer and closes it. It is made for each request, because an app can give one answer to several requests |
 | Middleware | Django joins it with one function for each part, which is replaced |
 | Permissions | Mixins, `@login_required` and other decorators, the classes of Django REST Framework, `auth` in Django Ninja |
 | Views, forms, templates, signals, tasks | The functions of Django that call them. Only receivers of the app are shown, and not the signals for every row |
 | Queries | Below the ORM and raw cursors, so with any driver |
+
+- **What a request leaves in the context lets go of it at the end.** A thread or timer that goes on has the same context, and would keep the request and its answer in memory
+- **Nothing is kept by view, form or receiver.** An app can make them while it runs, and Django forgets a receiver when nobody else holds it. So `options.py` only remembers names
+- **A request that the app makes to itself**, as with the test client, shows its steps inside the one around it, and does not change its route, status or errors
+- **The route is only looked up again when a middleware answered first.** That runs the path converters of the app, so not after Django found no view
+- **A class of REST Framework only gets steps on functions.** A `staticmethod` in place of a method gets other arguments
+- **Another library may have come first.** Sentry puts functions in place of the methods of a middleware, and `adrf` makes the request of REST Framework by itself. So the adapter asks for what Django and REST Framework need, and not for how it is made
+
+`tests/answers.py` asks one app everything with and without the SDK, over WSGI and ASGI, and compares the answers. A case that was wrong once belongs in there.
 
 ## Databases and other libraries
 
@@ -94,4 +104,5 @@ The SDK runs beside it and shares nothing, whichever of the two starts first. On
 - **Functions without `@trace`.** Python can call a function for every call in the process, which is what a profiler does, and it slows down all code. FastAPI's dependencies say which objects are services, and Django has nothing like it
 - **Generators with `@trace`.** They do their work while someone else reads them, so their time would be the one of the reader
 - **The way from a request to a task of Django in another process.** A task is stored with its arguments only, and changing those would change what the app sees
+- **Permissions and throttles of `django-ninja-extra`.** It has its own way to run them. Its handlers have steps
 - The rest is in the [README](../../sdks/python/README.md#what-it-does-not-measure)

@@ -1,7 +1,10 @@
 """What a view of Django uses: the body of the request, forms, templates, signals and tasks."""
 
+import functools
+import sys
 from typing import Any
 
+from asgiref.sync import iscoroutinefunction
 from django.core.exceptions import ValidationError
 from django.db.models.signals import post_init, pre_init
 from django.dispatch import Signal
@@ -15,6 +18,8 @@ from vittas._core.safely import safely
 from vittas._core.stand_in import StandIn
 from vittas._core.step import Step, StepOptions, current_step, measure
 
+from .options import options_of
+
 _BODY = StepOptions("parse body", "pipe", "request.POST", is_lazy=True)
 _WRITE = StepOptions("write response", "request", "JsonResponse", is_lazy=True)
 _VIEW = StepOptions("render view", "request", "Template.render()", is_lazy=True)
@@ -26,7 +31,7 @@ _EACH_ROW = (pre_init, post_init)
 @safely
 def _form(form: Any, *_: Any) -> StepOptions:
     kind = type(form)
-    return StepOptions(f"{kind.__qualname__} (body)", "pipe", "Django form", module_of(kind), is_lazy=True)
+    return options_of(f"{kind.__qualname__} (body)", "pipe", "Django form", kind, is_lazy=True)
 
 
 @safely
@@ -77,11 +82,20 @@ class _Receiver(StandIn):
 
     def __init__(self, receiver: Any) -> None:
         super().__init__(receiver)
-        options = StepOptions(name_of(receiver), "provider", "signal receiver", module_of(receiver), is_lazy=True)
-        self._run = measured(receiver, options)
+        # Python finds these on the class, and never asks for them in `__getattr__`
+        self.__module__ = receiver.__module__
+        self.__doc__ = receiver.__doc__
+        self._options = options_of(name_of(receiver), "provider", "signal receiver", receiver, is_lazy=True)
 
     def __call__(self, *args: Any, **kwargs: Any) -> Any:
-        return self._run(*args, **kwargs)
+        if iscoroutinefunction(self.__wrapped__):
+            return self._run_async(*args, **kwargs)
+        with measure(self._options):
+            return self.__wrapped__(*args, **kwargs)
+
+    async def _run_async(self, *args: Any, **kwargs: Any) -> Any:
+        with measure(self._options):
+            return await self.__wrapped__(*args, **kwargs)
 
 
 @safely
@@ -112,18 +126,18 @@ def _run_task(task: Any) -> Any:
     return measure(None) if options is None else job_right_here(options)
 
 
-def _measure_tasks() -> None:
-    from django.tasks.base import Task
+def _measure_tasks(module: str) -> None:
+    Task = sys.modules[module].Task  # noqa: N806
 
     def around(original: Any) -> Any:
-        def call(self: Task, *args: Any, **kwargs: Any) -> Any:
+        def call(self: Any, *args: Any, **kwargs: Any) -> Any:
             with _run_task(self):
                 return original(self, *args, **kwargs)
 
         return call
 
     def around_async(original: Any) -> Any:
-        async def acall(self: Task, *args: Any, **kwargs: Any) -> Any:
+        async def acall(self: Any, *args: Any, **kwargs: Any) -> Any:
             with _run_task(self):
                 return await original(self, *args, **kwargs)
 
@@ -140,4 +154,6 @@ def measure_work() -> None:
     when_imported("django.forms.forms", _measure_forms)
     when_imported("django.template.backends.django", _measure_templates)
     when_imported("django.template.backends.jinja2", _measure_jinja)
-    when_imported("django.tasks.base", _measure_tasks)
+    # Django has tasks since version 6, and the package that they come from works with older ones
+    for module in ("django.tasks.base", "django_tasks.base"):
+        when_imported(module, functools.partial(_measure_tasks, module))
