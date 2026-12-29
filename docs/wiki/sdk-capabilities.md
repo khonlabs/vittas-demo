@@ -15,7 +15,7 @@ The three frameworks for Node.js share `packages/sdk` with NestJS, so a differen
 | Adding it | A module | `vittas(app)` | A call, or another way to make the app | `vittas(FastAPI())`, or a line in `INSTALLED_APPS` | A dependency, no code | A package, no code |
 | `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes | Yes, as properties | Yes, as `config/vittas.php` |
 | Without a key: one warning, and the app runs unmeasured | Yes | Yes | Yes | Yes | Yes | Yes |
-| In an app with its own OpenTelemetry | Runs beside it | Runs beside it | Adds only its steps to it | Adds only its steps to it | Adds only its steps to it, also with the agent and Micrometer Tracing | Not possible |
+| In an app with its own OpenTelemetry | Runs beside it | Runs beside it | Adds only its steps to it | Adds only its steps to it | Runs beside it, also with the agent and Micrometer Tracing | Not possible |
 | Version from the commit, or from the code | Yes | Yes | Yes | Yes | Yes | Yes |
 | Machine, runtime and start of the process | Yes | Yes | Yes | Yes | Yes | Yes, without the start |
 
@@ -78,7 +78,7 @@ The three frameworks for Node.js share `packages/sdk` with NestJS, so a differen
 These are the same in all of them, and tests prove each one with the real frameworks.
 
 - Batches every second, compressed, with a limit on memory. The app never waits for them. PHP forgets everything after a request, so there it is one batch for each request, after the answer. One warning when the receiver stops answering, and one when it works again
-- In JavaScript, data waits while Vittas is away or busy, up to 16 MB of it, and arrives when it is back. Go, Python and Java try for about five seconds, and PHP only in a process that goes on after a request, with up to 8 MB. An answer of 404 counts as away in all of them, because proxies such as Traefik give it while the service behind them restarts
+- In JavaScript and Java, data waits while Vittas is away or busy, up to 16 MB of each kind, and arrives when it is back. Go and Python try for about five seconds, and PHP only in a process that goes on after a request, with up to 8 MB. An answer of 404 counts as away in all of them, because proxies such as Traefik give it while the service behind them restarts
 - What is still waiting is sent when the app stops. Go leaves signals to the app, so it needs `defer vittas.Flush()`
 - Only attributes on a list are sent. Bodies, headers, query strings, values in SQL and Redis keys never are. IDs, keys and emails in a path become `:id`, and values that a database repeats in its errors become `?`
 - Every app answers the same with and without the SDK, also for errors, streams, `HEAD` and unknown routes
@@ -116,7 +116,7 @@ These are the same in all of them, and tests prove each one with the real framew
 **Java**
 
 - Requests to Spring WebFlux, for the reason in [the SDK for Java](sdk-java.md#what-is-not-measured-and-why)
-- Methods that Spring can't replace: `final` ones and calls of a bean to itself
+- Methods that Spring can't replace: `final` ones and calls of a bean to itself. Beans whose class others could tell from the one in its place, by [these rules](sdk-java.md#what-must-not-change)
 - Clients that the code makes itself, such as `RestClient.create()`, because no one tells Spring about them
 - Work on threads with a `PriorityBlockingQueue`, which compares the tasks of the app with each other, so nothing can be put around them
 - gRPC, MongoDB commands, Jedis and Kafka Streams. Repositories of Spring Data show up for any database, so the time in MongoDB has a name

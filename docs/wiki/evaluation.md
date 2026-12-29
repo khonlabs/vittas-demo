@@ -134,6 +134,18 @@ A small run on a shared machine, without a network, a database, logs or metrics.
 
 Most of what is left is OpenTelemetry making, copying and encoding spans, and freeing their memory. `BenchmarkRequest` in `internal/core` counts only the work inside a request, which went from 44 to 33 microseconds for six functions. The data takes 14% more bytes, because it is compressed at the fastest level.
 
+### The SDK for Spring Boot 0.13.0 against 0.12.0
+
+A small run on a shared machine with Spring Boot 3.5, Tomcat and an H2 database in memory. Three processes with the same app get 2,000 requests each in turns, twelve times. The numbers are CPU time of the process in microseconds per request, without the compiler of Java, as the lower quarter of the rounds.
+
+| Work | No SDK | 0.12.0 adds | 0.13.0 adds |
+| --- | --- | --- | --- |
+| instant answer | 40 | 35 | 20 |
+| two repositories in a transaction, and a line of the log | 115 | 115 | 90 |
+| a body with `@Valid` | 55 | 40 | 25 |
+
+The clock counts in steps of 5 microseconds. The difference comes from sending: the SDK packs OTLP itself, sends fewer and larger batches, and compresses them at the fastest level. What is left is mostly OpenTelemetry making and copying spans.
+
 ## What one ingest can take
 
 `bun run eval:capacity` runs the image users install, with one CPU for ingest and one for ClickHouse. It raises the load in steps of 20 seconds until ingest refuses data or falls more than 15 seconds behind, three times from an empty database. The data is generated and compressed beforehand, so the sender uses almost no CPU.
