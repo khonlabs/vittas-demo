@@ -157,6 +157,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - uvicorn writes the address of every WebSocket, with its query string, to `uvicorn.error` and not to `uvicorn.access`
 - uWSGI prints every exception through `sys.excepthook`, so there it says nothing about the end of the process
 - Django makes an answer from an exception in every middleware, so none of them sees one. Only `response_for_exception` does
+- `str()` of the `Resolver404` of Django lists every route of the app, which takes over a millisecond with 200 routes
+- Django gives a signal the receivers that are still alive, and forgets one when nothing else holds it. A function that points at itself, also through an attribute, stays until Python looks for circles
+- Over ASGI, Django 5.2 holds on to every request until Python looks for circles, and Django 6 to those that crashed. The middleware for users does it too, so a test for memory leaves it out
+- A server for WSGI checks the type of what `wsgi.file_wrapper` made, so nothing can be put around that
 - `psycopg.connect` is a method that is bound when psycopg is imported, so replacing `Connection.connect` does not change it. `sql.as_string` is missing in psycopg 3.2.1
 - The pool of asyncpg can't be weakly referenced
 - Celery needs kombu to accept the version of `redis`, which it only checks when a worker starts

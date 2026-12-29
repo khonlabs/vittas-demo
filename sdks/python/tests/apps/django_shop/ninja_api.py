@@ -29,6 +29,10 @@ class SoldOut(Exception):
     pass
 
 
+class Forgotten(Exception):
+    pass
+
+
 api = NinjaAPI()
 orders = Router()
 
@@ -38,12 +42,19 @@ def answer_sold_out(request, error):
     return JsonResponse({"problem": "sold out"}, status=409)
 
 
+@api.exception_handler(Forgotten)
+def answer_nothing(request, error):
+    return None
+
+
 @orders.get("/{int:order_id}", response=OrderOut)
 def show(request, order_id: int, size: int = 1):
     if order_id == 13:
         raise SoldOut
     if order_id == 500:
         raise RuntimeError("the ninja broke")
+    if order_id == 15:
+        raise Forgotten
     if order_id == 14:
         return {"id": "x"}
     return Order.objects.get(pk=order_id)
