@@ -322,6 +322,7 @@ These differences are left:
 - A rejected request says which part was wrong, because Fastify leaves it on the error. `rejection.ts` replaces the message where it quotes what the caller sent, also when the app answers with a 5xx or puts the error in the `cause` of its own
 - What `addHook` gets is replaced right there. The hooks, handler and error handler in the options of a route are not, because plugins read those options and an app can change them until it starts. `routes.ts` replaces them right before the first request of each route, in the object that Fastify itself runs them from. That object is internal. A version of Fastify that keeps it elsewhere loses these steps and nothing else
 - Each reply has its own `send`, which tells when the app answers. A hook of ours for that would change what `reply.send()` throws into the app, see [Fastify in the stack notes](stack-notes.md#express-koa-and-fastify-adapters-only)
+- A step ends when the caller leaves, so a handler that hangs is still seen. When its function fails with an error of the app after that, `failLate` adds a step with the name of the first and "after the caller left", because a span that was sent can't take an error anymore
 - The SDK offers itself as the OpenTelemetry of the process in `onReady`, so an app that sets up its own after `vittas()` comes first
 
 `same-app.ts` is one app that runs with and without the SDK, and a test compares every answer on Bun and Node.js. A case that was wrong once belongs in there.

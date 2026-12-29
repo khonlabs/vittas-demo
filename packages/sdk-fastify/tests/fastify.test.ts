@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { connect } from 'node:net'
 import { always, launchTracedApp, outline, sizesOf, type TracedApp } from '@vittas/testing/traced-app'
 
 const post = (body: unknown, headers = {}): RequestInit => ({
@@ -254,6 +255,39 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
     const { outline: lines } = await app.request('/both', { method: 'PATCH' })
     expect(ownLines(lines)).toEqual(['request PATCH /both', '  handler PATCH /both'])
   })
+
+  /** The steps that failed after the caller left in the middle of an upload */
+  async function failedAfterLeaving(path: string) {
+    const traceId = crypto.randomUUID().replaceAll('-', '')
+    const caller = connect(Number(new URL(app.url).port), 'localhost')
+    const headers = ['host: a', 'content-type: application/x-part', 'content-length: 100']
+    const parent = `traceparent: 00-${traceId}-00f067aa0ba902b7-01`
+    caller.write([`POST ${path} HTTP/1.1`, ...headers, parent, '', 'a part'].join('\r\n'))
+    setTimeout(() => caller.destroy(), 50)
+    const ofTrace = (all: Spans) => all.filter((span) => span.traceId === traceId)
+    await app.collector.waitFor((all) => ofTrace(all).filter((span) => span.kind === 'server'))
+    // Until the function is done and its steps have been sent
+    await Bun.sleep(1_500)
+    const spans = ofTrace(app.collector.spans)
+    expect(spans.map((span) => span.name)).toContain('saveFile')
+    return spans.flatMap(({ name, exceptions }) =>
+      exceptions.map((exception) => [name, exception['exception.message']]),
+    )
+  }
+
+  test.concurrent.each(['/part/upload', '/part/wrapped'])(
+    'a caller that leaves during %s is no failure',
+    async (path) => {
+      expect(await failedAfterLeaving(path)).toEqual([])
+    },
+  )
+
+  test.concurrent.each(['/part/bug', '/part/callback'])(
+    'an error of the app in %s counts once, also when the caller has left',
+    async (path) => {
+      expect(await failedAfterLeaving(path)).toEqual([['saveFile after the caller left', 'The disk is full']])
+    },
+  )
 
   test.concurrent('a caller that leaves early adds no steps that never ran', async () => {
     const traceId = crypto.randomUUID().replaceAll('-', '')

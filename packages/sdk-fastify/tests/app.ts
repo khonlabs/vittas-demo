@@ -164,6 +164,27 @@ app.get('/leave', async function takeTime() {
   await wait(150)
   return 'nobody hears this'
 })
+/** The body of these is never complete, because the caller leaves */
+app.addContentTypeParser('application/x-part', (_request, body, done) => done(null, body))
+const readAll = async (body: unknown) => {
+  for await (const _ of body as Readable);
+}
+app.post('/part/upload', async function saveFile(request) {
+  await readAll(request.body)
+})
+app.post('/part/wrapped', async function saveFile(request) {
+  await readAll(request.body).catch((cause: unknown) => {
+    throw new Error('The upload failed', { cause })
+  })
+})
+app.post('/part/bug', async function saveFile(request) {
+  await readAll(request.body).catch(() => {})
+  await wait(20)
+  throw new Error('The disk is full')
+})
+app.post('/part/callback', function saveFile(request, reply) {
+  request.raw.once('close', () => setTimeout(() => reply.send(new Error('The disk is full')), 20))
+})
 /** Answers a wrong input like an error of its own, and repeats the input as some validators do */
 app.post(
   '/quote',
