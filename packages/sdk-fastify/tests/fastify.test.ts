@@ -242,7 +242,7 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
     async () => {
       const { outline: lines, spans } = await app.request('/inject')
       expect(requestOf(spans).attributes['http.route']).toBe('/inject')
-      expect(lines.slice(0, 3)).toEqual([
+      expect(ownLines(lines).slice(0, 3)).toEqual([
         'request GET /inject',
         '  handler askItself',
         '    handler getOrder',
@@ -268,10 +268,9 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
     // Until the handler is done and its steps have been sent
     await Bun.sleep(1_500)
     const spans = app.collector.spans.filter((span) => span.traceId === traceId)
-    expect(outline(spans).filter((line) => !COMMON.test(line))).toEqual([
-      'request GET /leave',
-      '  handler takeTime',
-    ])
+    const lines = outline(spans)
+    expect(ownLines(lines)).toEqual(['request GET /leave', '  handler takeTime'])
+    expect(lines).not.toContain('  request write response')
   })
 
   test.concurrent.each([
