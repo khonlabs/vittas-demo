@@ -6,6 +6,7 @@ from typing import Any
 import httpx
 
 from vittas._core.functions import patch
+from vittas._core.safely import safely
 from vittas._core.step import measure_turns
 
 from .outgoing import answered, describe, headers_to_add
@@ -56,6 +57,7 @@ def _start(request: httpx.Request) -> measure_turns:
     return measure_turns(describe(request.method, str(request.url), "httpx"))
 
 
+@safely
 def _with_trace(request: httpx.Request) -> httpx.Request:
     """A copy, because the app can look at its request again, or send it to another service."""
     added = headers_to_add(request.headers)
@@ -73,7 +75,7 @@ def _around(original: Any) -> Any:
         around = _start(request)
         try:
             with around as step:
-                response: httpx.Response = original(self, _with_trace(request))
+                response: httpx.Response = original(self, _with_trace(request) or request)
                 answered(step, response.status_code)
         except BaseException as error:
             around.end(error)
@@ -90,7 +92,7 @@ def _around_async(original: Any) -> Any:
         around = _start(request)
         try:
             with around as step:
-                response: httpx.Response = await original(self, _with_trace(request))
+                response: httpx.Response = await original(self, _with_trace(request) or request)
                 answered(step, response.status_code)
         except BaseException as error:
             around.end(error)

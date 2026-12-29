@@ -1,4 +1,5 @@
 import { counter, traceService } from '@vittas/nextjs'
+import { z } from 'zod'
 
 export const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -17,4 +18,8 @@ async function place(item: FormDataEntryValue | null) {
   return { id: '8', amount: 1 }
 }
 
-export const orders = traceService({ find, place }, 'orders')
+const Order = z.strictObject({ amount: z.number() })
+
+const check = (sent: unknown) => Order.parse(sent)
+
+export const orders = traceService({ find, place, check }, 'orders')

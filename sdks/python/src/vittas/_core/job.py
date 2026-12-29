@@ -3,20 +3,24 @@
 from types import TracebackType
 from typing import Literal
 
-from opentelemetry.context import Context, attach, get_current
+from opentelemetry.context import attach, get_current
+from opentelemetry.trace import Span
 
 from .entry import Entry, Outcome
 from .runtime import running
 from .safely import report_mistake, safely
-from .step import Step, StepOptions, current_step
+from .step import Step, StepOptions, current_span, current_step
 
 
 @safely
-def start_job(options: StepOptions, parent: Context | None = None, started_at: int | None = None) -> Step | None:
+def start_job(
+    options: StepOptions, sender: Span | None = None, started_at: int | None = None, around: Entry | None = None
+) -> Step | None:
     runtime = running()
     if runtime is None:
         return None
-    step = Step(runtime, options, entry=Entry(), parent=parent or Context(), started_at=started_at)
+    runtime.settle()
+    step = Step(runtime, options, entry=Entry(around), parent=sender, started_at=started_at)
     # A lazy one is only a job when it turns out that there was something to do
     if not options.is_lazy:
         step.keep()
@@ -29,6 +33,8 @@ def end_job(step: Step, error: BaseException | None = None) -> None:
     entry = step.entry
     if entry is None or step.has_ended:
         return
+    if isinstance(error, step.options.expected):
+        error = None
     failure = step.failure_of(error) if error is not None else step.reported() or entry.hidden
     if failure is None:
         entry.decide(Outcome.SUCCEEDED)
@@ -42,17 +48,18 @@ def end_job(step: Step, error: BaseException | None = None) -> None:
 class job:  # noqa: N801
     """Makes a job of the work inside `with`."""
 
-    __slots__ = ("_options", "_outer", "_parent", "step")
+    __slots__ = ("_around", "_options", "_outer", "_sender", "step")
 
-    def __init__(self, options: StepOptions, parent: Context | None = None) -> None:
+    def __init__(self, options: StepOptions, sender: Span | None = None, around: Entry | None = None) -> None:
         self._options = options
-        self._parent = parent
+        self._around = around
+        self._sender = sender
         self.step: Step | None = None
 
     def __enter__(self) -> Step | None:
         try:
             self._outer = get_current()
-            self.step = start_job(self._options, self._parent)
+            self.step = start_job(self._options, self._sender, around=self._around)
             if self.step is not None:
                 attach(self.step.context(self._outer))
         except Exception:
@@ -77,4 +84,4 @@ def job_right_here(options: StepOptions) -> job:
     if around is None:
         return job(options)
     around.keep()
-    return job(options, get_current())
+    return job(options, current_span(), around.entry)

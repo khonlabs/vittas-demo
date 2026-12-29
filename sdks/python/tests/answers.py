@@ -72,6 +72,32 @@ FASTAPI: list[tuple[Any, ...]] = [
     ("OPTIONS", "/", b"", {"origin": "https://shop.test", "access-control-request-method": "GET"}),
     ("OPTIONS", "/", b"", {"origin": "https://other.test", "access-control-request-method": "GET"}),
 ]
+CORNERS: list[tuple[Any, ...]] = [
+    *[
+        ("GET", f"/given/{name}{boom}")
+        for name in ("swallow?x", "convert?x", "twice?x", "part?second=1", "caller?number=4", "logged?first=3")
+        for boom in ("", "&boom=value", "&boom=stop", "&boom=stop-async")
+    ],
+    ("GET", "/settings"),
+    ("GET", "/settings?page=3&size=2"),
+    ("GET", "/settings?size=x"),
+    ("GET", "/tree"),
+    ("GET", "/behind"),
+    ("GET", "/closed"),
+    ("POST", "/prices", b'{"prices":{"tea":1}}', JSON),
+    ("POST", "/prices", b'{"prices":{"tea":"x"}}', JSON),
+    ("GET", "/group"),
+    ("GET", "/tasks"),
+    ("GET", "/parts"),
+    ("GET", "/nothing"),
+    ("GET", "/tenants/a/users/1"),
+    ("PUT", "/tenants/a/users/1"),
+    ("DELETE", "/tenants/a/users/1"),
+    ("GET", "/tenants/a/users/x"),
+    ("GET", "/shops/a/teas/oolong"),
+    ("GET", "/shops/a/nothing"),
+    ("GET", "/part/4", b"", {"host": "north.shop.test"}),
+]
 CONVERSATIONS = [
     ("/chat/tea",),
     ("/chat/tea", "1", "2"),
@@ -216,16 +242,18 @@ async def talk_all(app: Any) -> list[Any]:
     return [(said, await talk(app, *said)) for said in CONVERSATIONS * 2]
 
 
-def ask_fastapi(is_measured: bool) -> list[Any]:
-    from apps.fastapi_shop import make_app
+def ask_fastapi(kind: str, is_measured: bool) -> list[Any]:
+    from apps import fastapi_corners, fastapi_shop
 
-    app = make_app()
+    app = fastapi_corners.make_app() if kind == "corners" else fastapi_shop.make_app()
     if is_measured:
         from vittas.fastapi import vittas
 
         app = vittas(app)
 
     async def all_of() -> list[Any]:
+        if kind == "corners":
+            return await ask_all(app, CORNERS)
         return [*await ask_all(app, FASTAPI), *await talk_all(app)]
 
     return asyncio.run(all_of())
@@ -244,7 +272,7 @@ def main() -> None:
     logging.disable(logging.CRITICAL)
     framework, _, kind = sys.argv[1].partition("-")
     is_measured = "OTEL_EXPORTER_OTLP_HEADERS" in os.environ
-    answers = ask_django(kind) if framework == "django" else ask_fastapi(is_measured)
+    answers = ask_django(kind) if framework == "django" else ask_fastapi(kind, is_measured)
     json.dump(answers, sys.stdout, default=repr, indent=1)
 
 

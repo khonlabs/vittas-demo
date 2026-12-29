@@ -55,7 +55,16 @@ def _own_name(folder: Path) -> str:
     return name if isinstance(name, str) else re.sub(r"^(?:app|code|src|workspace)$", "", folder.name)
 
 
+def _current_folder() -> Path:
+    try:
+        return Path.cwd()
+    except OSError:
+        # Someone deleted it while the app runs
+        return Path("/")
+
+
 def describe_app(framework: str, settings: Settings, fallback_name: str) -> AppResource:
+    folder = _current_folder()
     options = settings.options
     declared = settings.declared_attributes
     environment = (
@@ -68,15 +77,13 @@ def describe_app(framework: str, settings: Settings, fallback_name: str) -> AppR
         "process.runtime.name": sys.implementation.name,
         "process.runtime.version": platform.python_version(),
         **declared,
-        "service.name": options.get("service")
-        or declared.get("service.name")
-        or fallback_name
-        or _own_name(Path.cwd()),
+        "service.name": options.get("service") or declared.get("service.name") or fallback_name or _own_name(folder),
         "deployment.environment.name": environment,
         "service.version": options.get("version")
         or declared.get("service.version")
-        or deployed_version(settings.env, environment)
+        or deployed_version(settings.env, environment, folder)
         or "",
         "fw.name": framework,
     }
-    return AppResource({name: value for name, value in values.items() if value})
+    # An app can set a number here, such as a version
+    return AppResource({name: str(value) for name, value in values.items() if value})

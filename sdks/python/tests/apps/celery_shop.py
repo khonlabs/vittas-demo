@@ -41,3 +41,8 @@ def order(self, tea: str) -> None:
 @app.task(throws=(OutOfStockError,))
 def look(tea: str) -> None:
     raise OutOfStockError(f"No {tea} left")
+
+
+@app.task
+def sell(tea: str) -> None:
+    raise OutOfStockError(f"No {tea} left")

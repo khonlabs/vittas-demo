@@ -22,8 +22,8 @@ const MAX_FIELDS = 20
 const UNDECLARED =
   /^(?:unrecognized_keys|object\.unknown|additionalProperties|unevaluatedProperties|noUnknown)/
 
-/** Where each library keeps its list: Zod and Valibot, Joi, Yup, Fastify, and express-openapi-validator */
-const LISTS = ['issues', 'details', 'inner', 'validation', 'errors']
+/** Where each library keeps its list: Zod and Valibot, Joi, Yup, and Fastify */
+const LISTS = ['issues', 'details', 'inner', 'validation']
 
 /** Positions in a list and keys of a map are not names of fields */
 const isFieldName = (key: string) => /^[A-Za-z_]\w*$/.test(key)
@@ -65,12 +65,29 @@ const isProblems = (value: unknown): value is Problem[] =>
     (each) => typeof each === 'object' && each !== null && ('path' in each || 'instancePath' in each),
   )
 
+type Read = (field: string) => unknown
+
+/** What GraphQL and others did not get done is called `errors` too, with a path that has nothing to do with input */
+function openApiProblems(read: Read) {
+  const errors = read('errors')
+  return isProblems(errors) && errors.every(({ errorCode }) => typeof errorCode === 'string')
+    ? errors
+    : undefined
+}
+
+/** Yup stops at the first problem, and then the error is the problem itself */
+function onlyProblem(read: Read): Problem[] | undefined {
+  const inner = read('inner')
+  const isOnly = read('name') === 'ValidationError' && Array.isArray(inner) && inner.length === 0
+  return isOnly ? [{ path: read('path'), type: read('type') }] : undefined
+}
+
 /**
  * The fields that a validator did not accept and the rules they broke, such as `amount: Expected number`, from the error it made.
  * Never the value, and not the message either, because an app can write the value into it. `read` gives a field of the error.
  */
-export function invalidFields(read: (field: string) => unknown): string | undefined {
-  const problems = LISTS.map(read).find(isProblems)
+export function invalidFields(read: Read): string | undefined {
+  const problems = LISTS.map(read).find(isProblems) ?? openApiProblems(read) ?? onlyProblem(read)
   if (!problems) return undefined
   // Fastify says which part of the request it checked
   const context = read('validationContext')

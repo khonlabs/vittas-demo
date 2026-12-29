@@ -6,7 +6,7 @@ from typing import Any, TypeVar, overload
 
 from .functions import C, F, is_generator, measure_class, measured, service_function, wrap
 from .job import job as job_step
-from .propagation import context_of_message, message_headers
+from .propagation import message_headers, sender_of_message
 from .safely import safely
 from .step import StepOptions, current_step, measure
 
@@ -67,7 +67,7 @@ class job(job_step):  # noqa: N801
     __slots__ = ("_name",)
 
     def __init__(self, name: str, headers: Mapping[str, str] | None = None) -> None:
-        super().__init__(StepOptions(name, "job", "job"), context_of_message(headers) if headers else None)
+        super().__init__(StepOptions(name, "job", "job"), sender_of_message(headers) if headers else None)
         self._name = name
 
     def __call__(self, function: F) -> F:

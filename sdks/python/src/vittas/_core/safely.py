@@ -1,5 +1,6 @@
 """Keeps mistakes of the SDK away from the app."""
 
+import contextlib
 import functools
 import sys
 import traceback
@@ -12,20 +13,21 @@ T = TypeVar("T")
 
 def warn(message: str) -> None:
     """Tells the developer about something that they have to act on. It is about Vittas, not about the app."""
-    # Python under Windows and some servers has no place for errors
-    if sys.stderr is not None:
+    # There may be no place for errors, or one that is closed or full
+    with contextlib.suppress(Exception):
         print(f"[vittas] {message}", file=sys.stderr, flush=True)  # noqa: T201
 
 
 _has_reported = False
 
 
-def report_mistake() -> None:
-    """Says once that something went wrong here, and is called while an exception is handled."""
+def report_mistake(error: BaseException | None = None) -> None:
+    """Says once that something went wrong here. Without `error`, it is the exception that is being handled."""
     global _has_reported
     if not _has_reported:
         _has_reported = True
-        warn(f"Could not measure a step. Your app keeps working as usual. Please report this: {traceback.format_exc()}")
+        trace = "".join(traceback.format_exception(error or sys.exception()))
+        warn(f"Could not measure a step. Your app keeps working as usual. Please report this: {trace}")
 
 
 def safely(measure: Callable[P, T]) -> Callable[P, T | None]:

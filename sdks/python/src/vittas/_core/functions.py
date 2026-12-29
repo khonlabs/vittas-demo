@@ -1,5 +1,6 @@
 """Puts steps around functions and classes of the app."""
 
+import contextlib
 import functools
 import inspect
 import re
@@ -22,14 +23,15 @@ _MEASURED = "__vittas_measured__"
 
 
 def is_measured_function(function: object) -> bool:
-    # A decorator of the app copies everything that is on a function, so the mark says which one it is for
-    return getattr(function, _MEASURED, None) is getattr(function, "__func__", function)
+    # A decorator of the app copies everything that is on a function, so the mark says which one it is for.
+    # With the function itself in it, Python could not free a function before it looks for such circles.
+    return getattr(function, _MEASURED, None) == id(getattr(function, "__func__", function))
 
 
 def wrap(function: F, around: Callable[..., Any]) -> F:
     """Makes `around` look like the function, for people as well as for libraries that read its parameters."""
     functools.update_wrapper(around, function)
-    setattr(around, _MEASURED, around)
+    setattr(around, _MEASURED, id(around))
     return around  # type: ignore[return-value]
 
 
@@ -117,17 +119,26 @@ def service_function(function: Callable[..., Any], name: str | None = None) -> S
     )
 
 
-def measure_class(kind: C) -> C:
+def measure_class(kind: C, is_wanted: Callable[[type, str], bool | None] = lambda *_: True) -> C:
     """Measures every public method of a class of the app. Each class only changes the methods that it defines,
     because a copy of an inherited one could come before the one that Python would choose."""
-    for name, value in list(vars(kind).items()):
-        if name.startswith("_"):
+    for name in list(vars(kind)):
+        if name.startswith("_") or not is_wanted(kind, name):
             continue
-        is_bound = isinstance(value, staticmethod | classmethod)
+        value = vars(kind)[name]
+        # Not a decorator of the app that is built on one of these
+        is_bound = type(value) in {staticmethod, classmethod}
         function = value.__func__ if is_bound else value
         if not inspect.isfunction(function) or not is_of_app(function.__code__):
             continue
         options = StepOptions(f"{kind.__name__}.{name}", "provider", "service method", module_of(kind), is_lazy=True)
-        if (replaced := measured(function, options)) is not function:
-            setattr(kind, name, type(value)(replaced) if is_bound else replaced)
+        replaced: Any = measured(function, options)
+        if replaced is not function:
+            if is_bound:
+                replaced = type(value)(replaced)
+                # What decorators of the app have put on it
+                vars(replaced).update({**vars(value), **vars(replaced)})
+            # A class of the app can refuse to be changed
+            with contextlib.suppress(Exception):
+                setattr(kind, name, replaced)
     return kind

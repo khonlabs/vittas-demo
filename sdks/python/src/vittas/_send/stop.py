@@ -50,8 +50,16 @@ def _watch_uvicorn(flush: Flush) -> None:
 def _watch_children(library: str, flush: Flush) -> None:
     """A process that copied itself ends without the functions of `atexit`, but has a list of its own."""
     util = importlib.import_module(library)
+
+    def at_exit(flush: Flush) -> None:
+        util.Finalize(None, flush, exitpriority=0)
+
     # A copy starts with an empty list
-    util.register_after_fork(flush, lambda flush: util.Finalize(None, flush, exitpriority=0))
+    util.register_after_fork(flush, at_exit)
+    process = importlib.import_module(library.replace("util", "process"))
+    if getattr(process.current_process(), "_parent_pid", None) is not None:
+        # The SDK starts in a copy
+        at_exit(flush)
 
 
 def _watch_uwsgi(flush: Flush) -> None:

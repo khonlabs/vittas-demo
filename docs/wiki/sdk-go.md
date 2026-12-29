@@ -6,7 +6,8 @@
 | --- | --- |
 | `internal/core` | Starts OpenTelemetry, creates steps, records errors, reads loggers, measures the process, sends OTLP. `internal/clean` removes personal data, by [the list](../../sdks/cleaning.json) that the SDKs of all languages follow |
 | `vittas` | What an app can call itself, and `vittassql` for `database/sql` |
-| `vittasgin`, `vittaschi`, `vittasmux`, `vittasecho`, `vittasfiber` | One adapter for each framework |
+| `internal/nethttp` | What adapters on top of `net/http` share: the writer, serving a request and running one step |
+| `vittasgin`, `vittaschi`, `vittasmux`, `vittasecho`, `vittasfiber`, `vittashttp` | One adapter for each framework, and one for `net/http` alone |
 | `vittaspgx`, `vittasredis`, `vittasgqlgen` | pgx, go-redis and gqlgen |
 
 Each adapter is a module of its own, so an app with Gin does not download Fiber. Inside the repository `replace` points them at the code next to them, and packing removes that line.
@@ -32,6 +33,7 @@ Middleware is two steps in all of them, before and after the functions behind it
 | Gorilla Mux | It joins middleware again for every request, from a list in a private field of each router. `vittasmux.Handler(r)` puts ones that measure in that list, and a last one that gets the handler of the route. Routers inside are found with `Walk`. The field has been the same since 1.6.1, and an app is left as it was when it is not there |
 | Echo | It joins all functions again whenever the app adds one. The adapter waits for that moment, puts steps around the new ones and lets Echo start over. The binder and serializer of Echo and the error handler of the app are fields, and get their steps at the first request, because the app can set them after it made the app. Echo reads its logger at every request, so that field is only replaced while the app adds functions, and each request gets a logger that sends, made from the one that the app has at that moment. A middleware that panics when Echo calls it a second time stays without a step |
 | Fiber | Its routes have a list of functions, which gets replaced right before the first request, when the routes of mounted apps are in place. The first function of the app starts the request and answers its error the way Fiber does. What the SDK knows about the request is in its `Locals`, so a restarted routing, a mounted app and an app that gets the request from another one all find it, and it is gone when the request goes back. After a timeout, only the function that took too long uses the context, so the SDK leaves it alone. Text of a request is only valid until it ends, so everything that is kept is copied |
+| `net/http` | `vittashttp.Handler` goes around the app. A `http.ServeMux` can say what it will do with a request, so the adapter asks it first and puts the step around the whole mux. The mux and its handlers stay those of the app. Middleware needs `vittashttp.Chain` |
 
 ### Gin
 
@@ -42,7 +44,7 @@ Middleware is two steps in all of them, before and after the functions behind it
 
 ### chi
 
-The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a writer what it can do, such as `http.Flusher`, and go by the answer. So `writer.go` can do what the one below can, no less and no more, and hands every call on as it is.
+The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a writer what it can do, such as `http.Flusher`, and go by the answer. So `writer.go` in `internal/nethttp` can do what the one below can, no less and no more, and hands every call on as it is.
 
 ### Gorilla Mux
 
@@ -56,6 +58,14 @@ The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a
 
 - **A validator needs `vittasecho.Rules`, and templates need `vittasecho.Views`.** They are types of the app, and a handler may ask for them, as in `c.Echo().Validator.(*Validator)`. The reason is the same as for the templates of Gin
 - **An app inside another one** shows its own routes, as in Gin
+
+### net/http
+
+- **The route is known as soon as the mux is asked**, so a guard that rejects a request asks it on the way out. Asking takes a second search in the mux, which is well under a microsecond
+- **A mux tells its route once in a request.** A handler for batches sends other requests through the same mux, and the caller still asked for `/batch`
+- **A function that a guard returned is not named after it.** In `mux.Handle("/a", RequireUser(create))` the name that Go knows is `RequireUser`, so the step has the name of the route. `CreateOrder(store)` keeps its name
+- **The request that the app gets is a copy, and what is new in it goes back**, because without the SDK every function has the same one. Only fields that changed are written, or a goroutine that a middleware left behind would read the request while it is written
+- A mux that nobody can see, behind middleware without `Chain`, still leaves its pattern in the request when no function made another copy. When it did, the route is lost, and the SDK says so once in the terminal
 
 ### All of them
 

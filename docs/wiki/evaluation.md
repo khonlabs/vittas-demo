@@ -179,6 +179,18 @@ A small run on a shared machine with Spring Boot 3.5, Tomcat and an H2 database 
 
 The clock counts in steps of 5 microseconds. The difference comes from sending: the SDK packs OTLP itself, sends fewer and larger batches, and compresses them at the fastest level. What is left is mostly OpenTelemetry making and copying spans.
 
+### SDK 0.13.0 against 0.12.0 with FastAPI
+
+A small run on a shared machine with Python 3.13, without a network or a database. Requests go straight into the app, one after the other. It has two dependencies and a service, and traces, logs and metrics are on. The numbers are CPU time per request in microseconds, as the median of three runs, each with its quickest of 80 rounds.
+
+| Work | No SDK | 0.12.0 adds | 0.13.0 adds | Less |
+| --- | --- | --- | --- | --- |
+| instant answer | 64 | 87 | 83 | about the same |
+| the same behind four middleware | 184 | 183 | 167 | 9% |
+| a route that fails | 55 | 171 | 160 | 6% |
+
+What is left is spread over making, cleaning and sending spans, and no part of it stands out.
+
 ## What one ingest can take
 
 `bun run eval:capacity` runs the image users install, with one CPU for ingest and one for ClickHouse. It raises the load in steps of 20 seconds until ingest refuses data or falls more than 15 seconds behind, three times from an empty database. The data is generated and compressed beforehand, so the sender uses almost no CPU.

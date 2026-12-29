@@ -21,9 +21,24 @@ def _join(problems: Iterable[str]) -> str:
     return "\n".join(list(dict.fromkeys(problems))[:_MAX])
 
 
+def _is_from(error: BaseException, *names: str) -> bool:
+    return any(f"{kind.__module__}.{kind.__qualname__}" in names for kind in type(error).__mro__)
+
+
+# Exceptions of an app can have something of their own with the same name
+_WITH_ERRORS = (
+    "pydantic_core._pydantic_core.ValidationError",
+    "pydantic.v1.error_wrappers.ValidationError",
+    "fastapi.exceptions.ValidationException",
+    "ninja.errors.ValidationError",
+)
+
+
 def _errors_in(error: BaseException) -> list[Mapping[str, Any]]:
     """What Pydantic found, also when FastAPI or Django Ninja made another exception from it."""
-    found = getattr(error, "errors", None)
+    if not _is_from(error, *_WITH_ERRORS):
+        return []
+    found = error.errors  # type: ignore[attr-defined]
     if callable(found):
         found = found()
     if not isinstance(found, list | tuple):
@@ -57,10 +72,6 @@ def _in_django(details: object, path: tuple[object, ...] = ()) -> Iterable[str]:
         yield _describe(path, code if isinstance(code, str) else "invalid")
 
 
-def _is_from(error: BaseException, *names: str) -> bool:
-    return any(f"{kind.__module__}.{kind.__qualname__}" in names for kind in type(error).__mro__)
-
-
 def invalid_fields(error: BaseException) -> str:
     """Gives an empty text when the exception is not about the input."""
     if isinstance(error, json.JSONDecodeError):
@@ -75,12 +86,9 @@ def invalid_fields(error: BaseException) -> str:
     return ""
 
 
-def describe_validation(error: BaseException) -> str:
-    """The messages of these exceptions contain what the caller sent. Empty for all others."""
+def describe_validation(error: BaseException, fields: str) -> str:
+    """The messages of these exceptions contain what the caller sent. Empty for the others."""
     if isinstance(error, json.JSONDecodeError):
-        return ""
-    fields = invalid_fields(error)
-    if not fields:
         return ""
     title = getattr(error, "title", None)
     count = f"{len(fields.splitlines())} validation error{'s' if chr(10) in fields else ''}"

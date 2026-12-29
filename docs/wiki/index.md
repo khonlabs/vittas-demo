@@ -28,7 +28,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [AI explanations](explanations.md): what is sent to the AI, how we check that nothing is made up, and measured accuracy
 - [AI assistants](assistants.md): the MCP server, how Claude, ChatGPT and others connect, and how to add a tool
 - [Framework adapters](adapters.md): shared attributes, the SDK for JavaScript with its adapters, and how to add a framework
-- [The SDK for Go](sdk-go.md): Gin, chi, Gorilla Mux, Echo and Fiber, and how it gets around what Go does not allow
+- [The SDK for Go](sdk-go.md): Gin, chi, Gorilla Mux, Echo, Fiber and `net/http`, and how it gets around what Go does not allow
 - [The SDK for Python](sdk-python.md): FastAPI and Django, and how it gets into an app without slowing it down
 - [The SDK for Java](sdk-java.md): Spring Boot, and why WebFlux is left out
 - [The SDK for PHP](sdk-php.md): Laravel, and how it copes with an app that starts again for every request
@@ -96,6 +96,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0051 Never replace what the app can compare](decisions/0051-never-replace-what-the-app-can-compare.md)
 - [0052 Listen to Next.js instead of wrapping it](decisions/0052-listen-to-next-js.md)
 - [0053 The SDK for Java runs beside the OpenTelemetry of the app, and sends by itself](decisions/0053-the-java-sdk-runs-beside-opentelemetry.md)
+- [0054 The SDK for Python runs beside the app and sends by itself](decisions/0054-python-runs-beside-the-app.md)
 
 ## History and sources
 

@@ -24,14 +24,20 @@ def _database(connection: Connection) -> Database:
     return postgres("asyncpg", connection._params.database, host, port)
 
 
+def _first(given: Any) -> Any:
+    return next(iter(given), None) if isinstance(given, list | tuple) else given
+
+
 def _planned(options: dict[str, Any]) -> Database:
     """The database that an app wants to connect to."""
     url = urlsplit(options.get("dsn") or "")
+    # There can be several servers, of which it takes the first one that answers
+    server = urlsplit(f"//{_first(url.netloc.rpartition('@')[2].split(','))}")
     return postgres(
         "asyncpg",
         options.get("database") or url.path.strip("/"),
-        options.get("host") or url.hostname,
-        options.get("port") or url.port,
+        _first(options.get("host")) or server.hostname,
+        _first(options.get("port")) or server.port,
     )
 
 

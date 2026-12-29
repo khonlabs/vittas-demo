@@ -10,31 +10,31 @@ Next.js has [a section of its own](#nextjs), because an app in it is not made of
 
 ## Setup
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | Adding it | A module | `vittas(app)` | A call, or another way to make the app | `vittas(FastAPI())`, or a line in `INSTALLED_APPS` | A dependency, no code | A package, no code |
 | `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes | Yes, as properties | Yes, as `config/vittas.php` |
 | Without a key: one warning, and the app runs unmeasured | Yes | Yes | Yes | Yes | Yes | Yes |
-| In an app with its own OpenTelemetry | Runs beside it | Runs beside it | Adds only its steps to it | Adds only its steps to it | Runs beside it, also with the agent and Micrometer Tracing | Not possible |
+| In an app with its own OpenTelemetry | Runs beside it | Runs beside it | Adds only its steps to it | Runs beside it | Runs beside it, also with the agent and Micrometer Tracing | Not possible |
 | Version from the commit, or from the code | Yes | Yes | Yes | Yes | Yes | Yes |
 | Machine, runtime and start of the process | Yes | Yes | Yes | Yes | Yes | Yes, without the start |
 
 ## Requests and their steps
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | Route pattern, status, address, size of both bodies | Yes | Yes | Yes | Yes | Yes | Yes |
 | Route pattern when a guard rejected the request | Yes | Yes | Yes | Yes | Yes | Yes |
 | Trace continues from and to other services | Yes | Yes | Yes | Yes | Yes | Yes |
-| Middleware | One step | Two steps in Koa, before and after the rest. One in Express and Fastify | Two steps | Two steps | Two steps | Two steps |
+| Middleware | One step | Two steps in Koa, before and after the rest. One in Express and Fastify | Two steps. One line with `net/http` | Two steps | Two steps | Two steps |
 | Guards | Their own kind | By their name | By their name | By their name and `fastapi.security`. Permissions and decorators of Django, REST Framework and Ninja are their own kind | By their name, and each filter of Spring Security | By their name |
 | Interceptors | Yes | Hooks of Fastify | Not a part of the frameworks | Not a part of the frameworks | Yes | Not a part of the framework |
-| Reading and checking the body | Yes, by argument | Yes | Yes. chi has no such part, only its package `render`, and Gorilla Mux has none | Yes | Yes, by argument | Yes, by form request |
+| Reading and checking the body | Yes, by argument | Yes | Yes. chi has no such part, only its package `render`, and Gorilla Mux and `net/http` have none | Yes | Yes, by argument | Yes, by form request |
 | Fields that were rejected, with the rule and never the value | Yes | Yes | Yes | Yes | Yes | Yes |
 | Handler, and who answered instead of it | Yes | Yes | Yes | Yes | Yes | Yes |
 | Services | Yes | One line for each service | One line for each function | Yes for what `Depends` gives in FastAPI. One line for each other class or function | Yes | Yes with a PHP extension, or one line for each piece of work |
-| Handlers of errors | Yes | Yes. Koa has none apart from middleware | Yes. Gin, chi and Gorilla Mux have none | Yes | Yes | No |
-| Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part, only its package `render`, and Gorilla Mux has none | Yes | Yes | Views, with the queries in them, and sending a stream |
+| Handlers of errors | Yes | Yes. Koa has none apart from middleware | Yes. Gin, chi, Gorilla Mux and `net/http` have none | Yes | Yes | No |
+| Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part, only its package `render`, and Gorilla Mux and `net/http` have none | Yes | Yes | Views, with the queries in them, and sending a stream |
 | Where a step comes from | The module | The path of the router, or the plugin | The package | The module | The package | The namespace |
 
 ## TanStack Start
@@ -54,7 +54,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 
 ## Beyond HTTP
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes, with Strawberry and Graphene | Yes | Yes with Lighthouse, and resolvers with the extension |
 | Messages of a WebSocket | Yes | One line | One line | Yes, also Channels | Yes, also STOMP | No |
@@ -65,7 +65,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 
 ## Errors
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | Once, at the deepest step, with the root cause | Yes | Yes | Yes | Yes | Yes | Yes |
 | Behind a 4xx it is no failure | Yes | Yes | Yes | Yes | Yes | Yes |
@@ -75,7 +75,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 
 ## Databases, logs and metrics
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | SQL without its values | `pg`, `postgres`, `mysql2`, `Bun.sql` | The same | `database/sql` and pgx, one line | The ORM of Django, SQLAlchemy, asyncpg, psycopg 3 | Everything over JDBC | Everything over Eloquent and `DB` |
 | Redis, only the name of the command | `ioredis`, `redis`, `Bun.redis` | The same | go-redis, one line | `redis` | Lettuce | phpredis and Predis |
@@ -93,7 +93,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 These are the same in all of them, and tests prove each one with the real frameworks.
 
 - Batches every second, compressed, with a limit on memory. The app never waits for them. PHP forgets everything after a request, so there it is one batch for each request, after the answer. One warning when the receiver stops answering, and one when it works again
-- In JavaScript and Java, data waits while Vittas is away or busy, up to 16 MB of each kind, and arrives when it is back. Go and Python try for about five seconds, and PHP only in a process that goes on after a request, with up to 8 MB. An answer of 404 counts as away in all of them, because proxies such as Traefik give it while the service behind them restarts
+- In JavaScript, Python and Java, data waits while Vittas is away or busy, up to 16 MB of each kind, and arrives when it is back. Go tries for about five seconds, and PHP only in a process that goes on after a request, with up to 8 MB. An answer of 404 counts as away in all of them, because proxies such as Traefik give it while the service behind them restarts
 - What is still waiting is sent when the app stops. Go leaves signals to the app, so it needs `defer vittas.Flush()`
 - Only attributes on a list are sent. Bodies, headers, query strings, values in SQL and Redis keys never are. IDs, keys and emails in a path become `:id`, and values that a database repeats in its errors become `?`
 - Every app answers the same with and without the SDK, also for errors, streams, `HEAD` and unknown routes
@@ -151,6 +151,7 @@ It shares `packages/sdk` with the others, so everything about databases, logs, m
 - An error that nobody catches is sent by the next start, because Go runs nothing after such a panic. What the app panics with inside `vittas.Go` and `vittas.RunJob` is sent right away
 - An error has no stack of its own. It starts where the error was returned
 - Echo 4 and Fiber 2 are not supported. Their types are different ones, so each would be one more adapter to keep, for a version that gets no new features. Echo 4 gets no more updates after 2026
+- Middleware of `net/http` needs `vittashttp.Chain`, because an app joins it by calling one function with the other, and nothing can look into the result
 - Templates in Gin and Echo, and the validator of Echo, need one line, because an app can ask for their type. See [The SDK for Go](sdk-go.md#frameworks)
 - gRPC is a server of its own next to the web framework. `vittas.RunJob` in an interceptor measures it
 - Go writes a crash to one file only. When the app calls `debug.SetCrashOutput` after the SDK, that error is not sent
@@ -159,6 +160,7 @@ It shares `packages/sdk` with the others, so everything about databases, logs, m
 
 - Services in Django, and those that FastAPI does not get from `Depends`, need `@trace`, because the app makes them itself and nothing sees it. Python could tell about every call in the process, but that slows down all code
 - A task of Django that runs in another process has a trace of its own. Django stores the arguments of a task and has no place for anything else
+- A method that calls itself, or that the app also keeps somewhere else, such as in a list of handlers, gets no step without `@trace`. Its time shows up in the step around it
 - What a generator with `@trace` does, because it works while someone else reads from it
 - gRPC, Kafka and RabbitMQ have many clients in Python, and none belongs to these frameworks. `job(..., headers=...)` measures them
 - MongoDB, SQLAlchemy 1, and drivers such as psycopg2 and PyMySQL without an ORM. psycopg 3 and SQLAlchemy 2 are what new apps start with

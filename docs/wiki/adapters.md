@@ -24,12 +24,12 @@ The names each framework uses are in `NATIVE` in `packages/semantics/src/framewo
 
 ## Two levels of connecting
 
-1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [Laravel](../sources/2026-12-27-laravel-sdk.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md), then [Next.js](../sources/2026-12-29-nextjs-sdk.md) and [TanStack Start](../sources/2026-12-29-tanstack-start-sdk.md), then [Gorilla Mux](../sources/2026-12-29-gorilla-mux-sdk.md)
+1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [Laravel](../sources/2026-12-27-laravel-sdk.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md), then [Next.js](../sources/2026-12-29-nextjs-sdk.md), [TanStack Start](../sources/2026-12-29-tanstack-start-sdk.md), [`net/http`](../sources/2026-12-29-net-http-sdk.md) and [Gorilla Mux](../sources/2026-12-29-gorilla-mux-sdk.md)
 
    | Language | Frameworks |
    | --- | --- |
    | JavaScript and TypeScript | Elysia 1, NestJS 11 and 12, Hono 4 and 5, Express 4.17 and 5, Fastify 5, Koa 2.13 and 3, Next.js 15 and 16, TanStack Start 1.169 with React |
-   | Go 1.26 | Gin 1.11, chi 5.2, Gorilla Mux 1.8, Echo 5.2, Fiber 3.6, and everything later with the same major version |
+   | Go 1.26 | Gin 1.11, chi 5.2, Gorilla Mux 1.8, Echo 5.2, Fiber 3.6, and everything later with the same major version. Also `net/http` without a framework |
    | Python 3.11 | FastAPI 0.115, Django 5.2, and everything later. Django REST Framework 3.16, Django Ninja 1.4 and Channels 4.2 with Django |
    | Java 17 | Spring Boot 3.5 and 4 with Spring MVC |
    | PHP 8.2 | Laravel 12 and 13 |
@@ -58,7 +58,8 @@ export default vittas(handler)
 r := gin.Default()
 vittasgin.Use(r)            // before the first route
 r := vittaschi.NewRouter()  // in place of the function of the framework, as with Echo and Fiber
-http.ListenAndServe(":3000", vittasmux.Handler(r))  // where the router goes to the server
+http.ListenAndServe(":3000", vittashttp.Handler(mux))
+http.ListenAndServe(":3000", vittasmux.Handler(r))
 ```
 
 ```python
@@ -366,7 +367,8 @@ Rules that are on purpose and not obvious from the code:
 - Small steps that end within 1 ms, don't fail and call nothing else are not sent. This only covers providers, fields of GraphQL, param decorators, body parsing, what Elysia does itself after the handler, opening and closing a WebSocket, and middleware without a name in NestJS. Their span is only made when something needs it, because an app has far more of these than of all other steps
 - Steps go at most 100 deep. A loop that calls itself, such as polling with `setTimeout`, puts every round inside the one before it, and would fill the memory
 - The stack of an error is read when its request is over, or a second after the step failed. Until then `processor.ts` holds the step back, because the text of a stack is made when someone first reads it, and what an app adds to the message after that would be missing in its own log. What ends after it in the same trace waits too, so a job never arrives without the step that made it fail. At 1,000 waiting steps all of them go, because a loop that fails without a pause keeps every timer from running
-- An error records its deepest cause, but the stack is joined up to the app's own code. What the caller got decides whether an error is one of the app: behind a 4xx it is not, even if the error itself says nothing. Every adapter except the one for NestJS holds a failed step back until the answer is known for this. In NestJS only the request waits, because its exception filters come right after the step. The receiver [does the same](error-grouping.md) for every framework. `RpcException`, `WsException` and `GraphQLError` are no errors of the app either
+- An error records its deepest cause, but the stack is joined up to the app's own code. What the caller got decides whether an error is one of the app: behind a 4xx it is not, even if the error itself says nothing. The adapters hold a failed step back until the answer is known for this, except in two. In NestJS only the request waits, because its exception filters come right after the step. In Next.js nothing waits, because it does not say what a function was called for, so a step that failed shows as failed behind a 4xx too. The receiver [does the same](error-grouping.md) for every framework. `RpcException`, `WsException` and `GraphQLError` are no errors of the app either
+- The error of a validator is sent as the fields and the rules they broke, such as `Invalid input at amount: Expected number`, whatever the caller got. Joi, Valibot and Yup write the value into their messages, and Zod the names of undeclared fields. `invalid.ts` knows the libraries
 - Outside HTTP there is no status, so a message fails when an error reaches the end and no filter for that kind of error caught it
 - Most frameworks don't say which middleware checks permissions, so we go by its name. The `layers` option corrects it
 

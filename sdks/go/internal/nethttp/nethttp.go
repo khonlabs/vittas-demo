@@ -4,6 +4,7 @@ package nethttp
 import (
 	"context"
 	"net/http"
+	"regexp"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
@@ -56,8 +57,33 @@ func Run(request *core.HTTPRequest, options core.StepOptions, function http.Hand
 }
 
 // Without the SDK, all functions of an app share one request. A request with another context is a copy, so whoever has
-// the first one gets what the app changed in the copy, such as the pattern, the form and the values of the path.
-// The server needs this as well. It deletes the uploaded files of the request that it knows, and leaves others on the disk for ever.
+// the first one gets what the app and its mux found out with the copy. The server needs this as well. It deletes the
+// uploaded files of the request that it knows, and leaves others on the disk for ever.
+//
+// Only what is new is written, because a goroutine that the app left behind may still read the first one.
 func giveBack(given, used *http.Request) {
-	*given = *used.WithContext(given.Context())
+	if given.Method != used.Method {
+		given.Method = used.Method
+	}
+	if given.URL != used.URL {
+		given.URL = used.URL
+	}
+	if given.Form == nil && used.Form != nil {
+		given.Form = used.Form
+	}
+	if given.PostForm == nil && used.PostForm != nil {
+		given.PostForm = used.PostForm
+	}
+	if given.MultipartForm == nil && used.MultipartForm != nil {
+		given.MultipartForm = used.MultipartForm
+	}
+	if given.Pattern != used.Pattern {
+		given.Pattern = used.Pattern
+		for _, wildcard := range wildcards.FindAllStringSubmatch(used.Pattern, -1) {
+			given.SetPathValue(wildcard[1], used.PathValue(wildcard[1]))
+		}
+	}
 }
+
+// The names in a pattern of `http.ServeMux`, such as `id` in `/orders/{id}` and `path` in `/files/{path...}`
+var wildcards = regexp.MustCompile(`\{(\w+)(?:\.\.\.)?\}`)

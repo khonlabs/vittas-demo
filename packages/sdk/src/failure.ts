@@ -140,7 +140,12 @@ const typeOf = (error: Error) => {
   return typeof type === 'string' && type ? type : 'Error'
 }
 
+const invalidIn = (error: Error) => safely(() => invalidFields((field) => readField(error, field)))
+
+/** Validators quote what the caller sent in their messages, so the fields and rules take their place */
 const messageOf = (error: Error) => {
+  const invalid = invalidIn(error)
+  if (invalid) return `Invalid input at ${invalid.replaceAll('\n', ', ')}`
   const message = readField(error, 'message')
   return typeof message === 'string' ? cleanErrorMessage(message) : ''
 }
@@ -262,11 +267,10 @@ export function recordFailure(span: Span, thrown: unknown, answeredWith?: number
   const status = answeredWith ?? statusOf(thrown)
   const error = toError(thrown)
   span.setAttribute('error.type', thrown instanceof Error ? typeOf(thrown) : (status?.toString() ?? 'Error'))
-  if ((status ?? 500) < 500) {
-    const invalid = thrown instanceof Error && invalidFields((field) => readField(thrown, field))
-    if (invalid) span.setAttribute(FW.invalid, invalid)
-    return
-  }
+  // Also when it counts as an error, because a step often ends before anyone knows what the caller gets
+  const invalid = causeChain(error).map(invalidIn).find(Boolean)
+  if (invalid) span.setAttribute(FW.invalid, invalid)
+  if ((status ?? 500) < 500) return
   setFailed(span, error)
   recordException(span, thrown, error)
 }

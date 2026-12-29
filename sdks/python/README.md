@@ -63,7 +63,7 @@ with trace("render the invoice"):
     ...
 ```
 
-What FastAPI gets from `Depends()` shows up without it.
+What FastAPI gets from `Depends()` shows up without it, except for methods that call themselves or that your app also keeps somewhere else, such as in a list of handlers.
 
 ## Settings
 
@@ -177,11 +177,11 @@ This works in a container or with `APP_ENV=production`, so what you change on yo
 
 ## With your own OpenTelemetry
 
-An app that already sets up OpenTelemetry keeps its setup. The SDK then only adds its steps to it, and your setup has to send to Vittas and keep every trace. Set yours up before Vittas. Remove it to let this SDK do all of it, which shows more.
+An app that sets up OpenTelemetry keeps it as it is, also with Sentry. The SDK runs beside it, sends its own data to Vittas, and adds nothing to yours. Spans that your app makes itself only go where your setup sends them. Without a setup of your own, they go to Vittas.
 
 ## Servers
 
-What is still waiting is sent when the server stops, and each worker process sends its own data. uWSGI needs `--enable-threads --lazy-apps`, as for anything else with a thread.
+While Vittas is away, such as for an update, your data waits in memory, up to 16 MB for each of traces, logs and metrics, and is sent when it is back. What is still waiting is sent when the server stops, and each worker process sends its own data. uWSGI needs `--enable-threads --lazy-apps`, as for anything else with a thread.
 
 ## What it does not measure
 

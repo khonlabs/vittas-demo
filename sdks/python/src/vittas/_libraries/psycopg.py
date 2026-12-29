@@ -61,6 +61,11 @@ def _end(name: str) -> Callable[[Any], Any]:
     return lambda original: measured(original, describe)
 
 
+def _in_two_phases(name: str) -> Callable[[Any], Any]:
+    """Of a transaction in more than one database."""
+    return lambda original: measured(original, lambda connection, *_: _database(connection).step(name))
+
+
 def _begin_block(transaction: Any) -> StepOptions:
     """Of `with connection.transaction()`. One inside another one is a savepoint."""
     is_first = transaction.connection.info.transaction_status is TransactionStatus.IDLE
@@ -94,6 +99,9 @@ def measure_library() -> None:
     for connection in (Connection, AsyncConnection):
         patch(connection, "commit", _end("COMMIT"))
         patch(connection, "rollback", _end("ROLLBACK"))
+        patch(connection, "tpc_prepare", _in_two_phases("PREPARE TRANSACTION"))
+        patch(connection, "tpc_commit", _in_two_phases("COMMIT PREPARED"))
+        patch(connection, "tpc_rollback", _in_two_phases("ROLLBACK PREPARED"))
         _measure_connecting(connection)
     # A second name for the same method, which still leads to the one from before
     psycopg.connect = Connection.connect

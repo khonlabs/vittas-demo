@@ -3,29 +3,34 @@
 from typing import Any
 
 from vittas._core.functions import patch
+from vittas._core.runtime import running
+from vittas._core.safely import safely
 
-_SIGNALS = {"tracing": "tracer_provider", "metrics": "meter_provider", "logs": "logger_provider"}
 
-
+@safely
 def _hush(config: Any) -> None:
-    """Every request would show up twice, once from each. An app that gave a destination of its own keeps it."""
-    for signal, provider in _SIGNALS.items():
-        if config.get(provider) is None:
-            config[signal] = False
-
-
-def hush_own_telemetry(app: Any) -> None:
-    telemetry = getattr(app, "_native_telemetry", None)
-    if telemetry is None:
+    """Every request would show up twice, once from each. An app that gave a destination of its own keeps it, and so
+    does one that has set up OpenTelemetry."""
+    runtime = running()
+    if runtime is None:
         return
-    _hush(telemetry.config)
+    # FastAPI asks before the request reaches us
+    runtime.settle()
+    if runtime.is_offered and config.get("tracer_provider") is None:
+        config["tracing"] = False
+
+
+def hush_own_telemetry() -> None:
+    try:
+        from fastapi.telemetry._asgi import NativeTelemetry
+    except ImportError:
+        return
 
     def enabled(original: Any) -> Any:
         def ask(self: Any) -> Any:
-            # Also in other apps that this one holds
             _hush(self.config)
             return original(self)
 
         return ask
 
-    patch(type(telemetry), "enabled", enabled)
+    patch(NativeTelemetry, "enabled", enabled)
