@@ -196,6 +196,22 @@ func TestAHandlerHasTheBestNameThatIsKnown(t *testing.T) {
 	testkit.Equal(t, strings.Contains(sent.Outline(), "handler GET /hidden/{id}"), true)
 }
 
+// Many apps turn all of their functions into handlers with a single one
+func adapt(work func(http.ResponseWriter, *http.Request) error) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) { _ = work(w, r) }
+}
+
+func TestAFunctionThatMakesManyHandlersNamesNoneOfThem(t *testing.T) {
+	work := func(http.ResponseWriter, *http.Request) error { return nil }
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /adapted", adapt(work))
+	mux.HandleFunc("GET /adapted/{id}", adapt(work))
+	nameOf := func(path string) string { return trace(t, vittashttp.Handler(mux), path).Outline() }
+	testkit.Equal(t, nameOf("/adapted"), "request GET /adapted\n  handler adapt")
+	testkit.Equal(t, nameOf("/adapted/1"), "request GET /adapted/{id}\n  handler GET /adapted/{id}")
+	testkit.Equal(t, nameOf("/adapted"), "request GET /adapted\n  handler GET /adapted")
+}
+
 func TestABodyThatIsWrongNamesItsFields(t *testing.T) {
 	step := collector.Send(t, "POST", app.URL+"/orders", `{"amount":"secret"}`).Trace.Find(t, "CreateOrder")
 	testkit.Equal(t, step.Attributes["fw.invalid"], "amount: Expected number")

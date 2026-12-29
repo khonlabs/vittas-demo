@@ -1,9 +1,12 @@
 package vittasredis_test
 
 import (
+	"bufio"
 	"cmp"
 	"context"
+	"net"
 	"os"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -89,4 +92,56 @@ func TestAKeyThatDoesNotExistIsNoFailure(t *testing.T) {
 	})
 	testkit.Equal(t, steps.Find(t, "GET").Failed, false)
 	testkit.Equal(t, steps.Find(t, "NO-SUCH-COMMAND").Failed, true)
+}
+
+func TestAGreetingThatAnOlderRedisRefusesIsNoFailure(t *testing.T) {
+	address := olderRedis(t)
+	steps := trace(t, func(ctx context.Context) error {
+		older := vittasredis.Trace(redis.NewClient(&redis.Options{Addr: address}))
+		defer older.Close()
+		return older.Ping(ctx).Err()
+	})
+	testkit.Equal(t, steps.Find(t, "PING").Failed, false)
+	for _, step := range steps {
+		testkit.Equal(t, step.Failed, false)
+	}
+}
+
+// Only knows PING, so it refuses everything that go-redis says first
+func olderRedis(t *testing.T) (address string) {
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = listener.Close() })
+	go func() {
+		for {
+			connection, err := listener.Accept()
+			if err != nil {
+				return
+			}
+			go func() {
+				defer connection.Close()
+				lines := bufio.NewScanner(connection)
+				for lines.Scan() {
+					// Every command is a list, which starts with how many texts it has
+					texts, isCommand := strings.CutPrefix(lines.Text(), "*")
+					if !isCommand {
+						continue
+					}
+					count, _ := strconv.Atoi(texts)
+					answer := "-ERR unknown command\r\n"
+					for range count {
+						lines.Scan()
+						lines.Scan()
+						if strings.EqualFold(lines.Text(), "ping") {
+							answer = "+PONG\r\n"
+						}
+					}
+					_, _ = connection.Write([]byte(answer))
+				}
+			}()
+		}
+	}()
+	return listener.Addr().String()
 }
