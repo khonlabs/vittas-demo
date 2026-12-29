@@ -32,6 +32,12 @@ export const CALLER_LEFT = 499
 /** How `pipeline()` and `response.sendFile()` say it */
 const LEFT_CODES: unknown[] = ['ERR_STREAM_PREMATURE_CLOSE', 'ECONNABORTED']
 
+function isAboutCaller(error: Error & { code?: unknown }) {
+  // Multer has no code for it
+  const isAborted = error.name === 'AbortError' || error.message === 'Request aborted'
+  return isAborted || LEFT_CODES.includes(error.code)
+}
+
 /**
  * Whether an error only says that the caller left during an upload or a download, which is no failure of the app.
  * Any other error is one, also when nobody waits for the answer anymore.
@@ -41,11 +47,10 @@ export function saysCallerLeft(response: ServerResponse, error: unknown) {
   const { socket } = request
   // Libraries can hear of it before the request and the response do
   if (response.writableFinished || !socket?.destroyed || !(error instanceof Error)) return false
+  // An app that gives up its answer with `response.destroy(error)` closes the connection with its own error
+  if (error === response.errored) return isAboutCaller(error)
   // Writing to a caller who has left fails, such as with EPIPE
-  if (error === request.errored || error === socket.errored) return true
-  // Multer has no code for it
-  const isAborted = error.name === 'AbortError' || error.message === 'Request aborted'
-  return isAborted || LEFT_CODES.includes((error as { code?: unknown }).code)
+  return error === request.errored || error === socket.errored || isAboutCaller(error)
 }
 
 /** A step that answers itself or loses the connection never calls the next one, so it ends together with the response */

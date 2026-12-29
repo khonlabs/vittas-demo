@@ -38,6 +38,14 @@ app.get('/broken', async function writeReport(_, response, next) {
   await wait(5)
   next(new Error('The report broke'))
 })
+app.get('/given-up', async function writeReport(_, response, next) {
+  response.write('part')
+  await wait(5)
+  const error = new Error('The report was given up')
+  response.destroy(error)
+  // Whoever waits for the answer hears of it when the connection is closed
+  response.once('close', () => next(error))
+})
 app.use(((error, _request, response, next) => {
   if (response.headersSent) return next(error)
   response.status(500).send('failed')
