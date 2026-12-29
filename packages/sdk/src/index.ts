@@ -1,3 +1,4 @@
+export { whenAnswered } from './answered'
 export { now } from './clock'
 export { recordFailure, statusInJob } from './failure'
 export { type Schema, traceGraphQL, traceResolver } from './graphql'
@@ -20,7 +21,17 @@ export { type Carrier, receiveContext, sendContext } from './propagation'
 export { describeQueueJob, isLongAgo, linkQueue, traceQueue } from './queues'
 export { quietly } from './quiet'
 export { type Answer, RequestSpan } from './request-span'
-export { endWithResponse, failWithResponse, type Next, setError, setRoute, traceMiddleware } from './response'
+export {
+  endWithNext,
+  endWithResponse,
+  errorIn,
+  failWithResponse,
+  isInRequest,
+  type Next,
+  setError,
+  setRoute,
+  traceMiddleware,
+} from './response'
 export { getRuntime, type RequestLayer } from './runtime'
 export { safely } from './safely'
 export { flush, offer, start, startAlone } from './start'
