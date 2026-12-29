@@ -1,14 +1,13 @@
 package io.github.khonlabs.vittas.internal.service;
 
+import io.github.khonlabs.vittas.internal.core.Moment;
 import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.core.Step;
+import io.github.khonlabs.vittas.internal.spring.BeanReplacer;
 import io.github.khonlabs.vittas.internal.spring.Fields;
 import io.github.khonlabs.vittas.internal.spring.Proxies;
-import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
-import java.lang.reflect.Method;
 import java.util.Collection;
-import java.util.List;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.PriorityBlockingQueue;
@@ -19,9 +18,7 @@ import org.aopalliance.intercept.MethodInvocation;
 import org.springframework.aop.Advisor;
 import org.springframework.aop.ProxyMethodInvocation;
 import org.springframework.aop.framework.Advised;
-import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
-import org.springframework.beans.factory.support.RootBeanDefinition;
 import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.core.task.TaskDecorator;
 import org.springframework.scheduling.annotation.AsyncAnnotationAdvisor;
@@ -31,9 +28,13 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
  * Lets work on another thread belong to the request or job that started it, such as a method with
  * {@code @Async}. Java itself forgets who asked for it.
  */
-record ThreadSteps(ConfigurableListableBeanFactory beans) implements BeanPostProcessor {
+final class ThreadSteps extends BeanReplacer<ExecutorService> {
 
-  private static final String CONTEXT = ThreadSteps.class.getName();
+  private static final String MOMENT = ThreadSteps.class.getName();
+
+  ThreadSteps(ConfigurableListableBeanFactory beans) {
+    super(ExecutorService.class, beans);
+  }
 
   /** Before the executor starts, because it does not look at its decorator again after that. */
   @Override
@@ -61,9 +62,10 @@ record ThreadSteps(ConfigurableListableBeanFactory beans) implements BeanPostPro
 
   private static TaskDecorator around(TaskDecorator present, BooleanSupplier mayWrap) {
     return task -> {
-      Runnable continuing =
-          Step.isInside() && mayWrap.getAsBoolean() ? Step.contextNow().wrap(task) : task;
-      return present == null ? continuing : present.decorate(continuing);
+      // The app can cast what its own decorator gets, so that one goes first
+      Runnable decorated = present == null ? task : present.decorate(task);
+      return Safely.get(
+          () -> mayWrap.getAsBoolean() ? Moment.now().wrap(decorated) : decorated, decorated);
     };
   }
 
@@ -72,12 +74,7 @@ record ThreadSteps(ConfigurableListableBeanFactory beans) implements BeanPostPro
     if (bean instanceof Advised proxy) {
       Safely.run(() -> followAsync(proxy));
     }
-    // Only one that the app knows by its interface can be replaced
-    return bean instanceof ExecutorService executor
-            && !comparesTasks(executor)
-            && Safely.get(() -> isKnownByInterface(name), false)
-        ? trace(executor)
-        : bean;
+    return super.postProcessAfterInitialization(bean, name);
   }
 
   /**
@@ -97,59 +94,51 @@ record ThreadSteps(ConfigurableListableBeanFactory beans) implements BeanPostPro
 
   private static Object onThreadOfCaller(MethodInvocation call) throws Throwable {
     if (Step.isInside() && call instanceof ProxyMethodInvocation shared) {
-      shared.setUserAttribute(CONTEXT, Step.contextNow());
+      shared.setUserAttribute(MOMENT, Moment.now());
     }
     return call.proceed();
   }
 
   private static Object onOtherThread(MethodInvocation call) throws Throwable {
-    boolean isLeft =
-        call instanceof ProxyMethodInvocation shared
-            && shared.getUserAttribute(CONTEXT) instanceof Context;
-    if (!isLeft) {
-      return call.proceed();
+    if (call instanceof ProxyMethodInvocation shared
+        && shared.getUserAttribute(MOMENT) instanceof Moment moment) {
+      try (Scope ignored = moment.resume()) {
+        return call.proceed();
+      }
     }
-    Context context = (Context) ((ProxyMethodInvocation) call).getUserAttribute(CONTEXT);
-    try (Scope ignored = context.makeCurrent()) {
-      return call.proceed();
-    }
+    return call.proceed();
   }
 
-  private boolean isKnownByInterface(String name) {
-    if (!beans.containsBeanDefinition(name)
-        || !(beans.getMergedBeanDefinition(name) instanceof RootBeanDefinition definition)) {
-      return false;
+  @Override
+  protected Object replace(ExecutorService executor, String name) {
+    if (comparesTasks(executor)) {
+      return executor;
     }
-    Method maker = definition.getResolvedFactoryMethod();
-    return maker != null && maker.getReturnType().isInterface();
+    return executor.getClass() == ThreadPoolExecutor.class
+        ? new TracedPool((ThreadPoolExecutor) executor)
+        : Proxies.around(executor, ThreadSteps::handOver);
   }
 
-  private static Object trace(ExecutorService executor) {
-    return Proxies.standIn(
-        executor,
-        (standIn, called, arguments) -> {
-          boolean isWork =
-              switch (called.getName()) {
-                case "execute", "submit", "invokeAll", "invokeAny" -> Step.isInside();
-                default -> false;
-              };
-          if (isWork) {
-            arguments[0] = continuing(Step.contextNow(), arguments[0]);
-          }
-          return called.getName().equals("equals")
-              ? standIn == arguments[0]
-              : Proxies.call(executor, called, arguments);
-        });
+  private static Object handOver(MethodInvocation call) throws Throwable {
+    switch (call.getMethod().getName()) {
+      case "execute", "submit", "invokeAll", "invokeAny" ->
+          Safely.run(() -> {
+            Object[] arguments = call.getArguments();
+            arguments[0] = continuing(arguments[0]);
+          });
+      default -> {}
+    }
+    return call.proceed();
   }
 
-  private static Object continuing(Context context, Object work) {
+  private static Object continuing(Object work) {
+    Moment moment = Moment.now();
     if (work instanceof Collection<?> all) {
-      List<Object> each = all.stream().<Object>map(one -> continuing(context, one)).toList();
-      return each;
+      return all.stream().map(ThreadSteps::continuing).toList();
     }
     if (work instanceof Callable<?> callable) {
-      return context.wrap(callable);
+      return moment.wrap(callable);
     }
-    return work instanceof Runnable runnable ? context.wrap(runnable) : work;
+    return work instanceof Runnable runnable ? moment.wrap(runnable) : work;
   }
 }

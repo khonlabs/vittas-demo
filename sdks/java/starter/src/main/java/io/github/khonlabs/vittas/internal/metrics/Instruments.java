@@ -35,7 +35,8 @@ public final class Instruments {
                 .setUnit(unit)
                 .setDescription(description)
                 .build());
-    return (value, attributes) -> measure(made, counter -> counter.add(value, read(attributes)));
+    return (value, attributes) ->
+        measure(made, counter -> counter.add(value, read(attributes), Step.contextForSdk()));
   }
 
   public static Histogram histogram(String name, String unit, String description) {
@@ -43,7 +44,7 @@ public final class Instruments {
         make(meter ->
             meter.histogramBuilder(name).setUnit(unit).setDescription(description).build());
     return (value, attributes) ->
-        measure(made, histogram -> histogram.record(value, read(attributes)));
+        measure(made, histogram -> histogram.record(value, read(attributes), Step.contextForSdk()));
   }
 
   public static void gauge(String name, String unit, String description, DoubleSupplier read) {

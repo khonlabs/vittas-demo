@@ -14,7 +14,7 @@ public final class Step {
 
   /** Work outside of a request or job is not measured, and has this step. */
   public static final Step NONE =
-      new Step(null, StepOptions.of("", Layer.PROVIDER, ""), null, null, Clock.start());
+      new Step(StepOptions.of("", Layer.PROVIDER, ""), null, null, null, Clock.start());
 
   /**
    * Work that ends faster than this and calls nothing else does not help explain a slow request.
@@ -28,7 +28,6 @@ public final class Step {
    */
   private static final int MAX_DEPTH = 100;
 
-  private final Tracing tracing;
   private StepOptions options;
   private final Step around;
   private final Entry entry;
@@ -36,13 +35,17 @@ public final class Step {
   private final Clock clock;
   private final long startedAt;
 
-  /** What it goes under: a span that the app made with OpenTelemetry, or a trace from elsewhere. */
-  private final Context parent;
+  /** What it goes under: a step, a span that the app made around it, or one of another service. */
+  private final Span parent;
 
   /** Stands for this step wherever OpenTelemetry looks for the current span. */
   final StepSpan asSpan = new StepSpan(this);
 
   private Span span;
+
+  /** Something ran inside it, although that may have been too short to be sent. */
+  private boolean isUsed;
+
   private boolean isKept;
   private boolean hasEnded;
   private long endedAt;
@@ -53,13 +56,7 @@ public final class Step {
   /** What the app said about it with {@code Vittas.recordError}. */
   private Failure reported;
 
-  private Step(Tracing tracing, StepOptions options, Step around, Context parent, Clock clock) {
-    this(tracing, options, around, around == null ? null : around.entry, parent, clock);
-  }
-
-  private Step(
-      Tracing tracing, StepOptions options, Step around, Entry entry, Context parent, Clock clock) {
-    this.tracing = tracing;
+  private Step(StepOptions options, Step around, Entry entry, Span parent, Clock clock) {
     this.options = options;
     this.around = around;
     this.entry = entry;
@@ -80,44 +77,31 @@ public final class Step {
   }
 
   private static Step startIn(Context context, StepOptions options) {
-    Tracing tracing = Tracing.running();
-    Span current = Span.fromContextOrNull(context);
-    // The trace of another service is not a request of this one
-    if (tracing == null || current == null || !current.isRecording()) {
-      return NONE;
-    }
     Step around = StepContext.stepIn(context);
-    if (around != null && around.depth == MAX_DEPTH) {
+    if (around == null || around.depth == MAX_DEPTH) {
       return NONE;
     }
-    Clock clock = around == null ? Clock.start() : around.clock;
-    Span parent = around == null || around.isBelow(current) ? current : around.forOthers();
-    Step step = new Step(tracing, options, around, Context.root().with(parent), clock);
-    // Spans that others start inside can reach us only when the SDK set up OpenTelemetry itself
-    if (!options.isLazy() || !tracing.ownsSpans()) {
+    Span app = around.appSpanIn(context);
+    Span parent = app == null ? around.asSpan : app;
+    Step step = new Step(options, around, around.entry, parent, around.clock);
+    around.use();
+    if (!options.isLazy()) {
       step.keep();
-      step.span();
     }
     return step;
+  }
+
+  private synchronized void use() {
+    isUsed = true;
   }
 
   /**
    * Starts a request or job. They are always sent, and can go on with the trace of another service.
    */
-  static Step startEntry(Tracing tracing, StepOptions options, Context parent) {
-    Step step = new Step(tracing, options, null, new Entry(), parent, Clock.start());
+  static Step startEntry(StepOptions options, Span parent) {
+    Step step = new Step(options, null, new Entry(), parent, Clock.start());
     step.entry.begin(step);
     step.isKept = true;
-    step.span();
-    return step;
-  }
-
-  /** The request that the app measures by itself, which the steps of the SDK go under. */
-  static Step foreignEntry(Tracing tracing, StepOptions options, Span span) {
-    Step step = new Step(tracing, options, null, new Entry(), Context.root(), Clock.start());
-    step.entry.begin(step);
-    step.isKept = true;
-    step.span = span;
     return step;
   }
 
@@ -149,35 +133,22 @@ public final class Step {
     T run() throws E;
   }
 
-  /**
-   * What OpenTelemetry gets for the current span while this step runs. An app that uses it by
-   * itself gets the span itself, because its agent does not know the one that stands for a step.
-   */
-  Span forOthers() {
-    return tracing.ownsSpans() ? asSpan : span();
-  }
-
-  /**
-   * Whether the app made this span by itself, somewhere inside the step. The agent also gives the
-   * span of a step that this one is in.
-   */
-  boolean isBelow(Span current) {
-    if (current instanceof StepSpan) {
-      return false;
+  /** The span that the app itself put around the work of a context inside this step, or nothing. */
+  Span appSpanIn(Context context) {
+    if (!Tracing.running().isOffered()) {
+      return null;
     }
-    String id = current.getSpanContext().getSpanId();
-    for (Step step = this; step != null && !tracing.ownsSpans(); step = step.around) {
-      if (step.span().getSpanContext().getSpanId().equals(id)) {
-        return false;
-      }
-    }
-    return true;
+    Span current = Span.fromContext(context);
+    boolean isOfApp =
+        !(current instanceof StepSpan)
+            // The app can also start a trace of its own in the middle of a request
+            && current.getSpanContext().getTraceId().equals(span().getSpanContext().getTraceId());
+    return isOfApp ? current : null;
   }
 
   /** Says whether this thread works on a request or job, so that a step can start. */
   public static boolean isInside() {
-    Span current = Span.fromContextOrNull(Context.current());
-    return Tracing.running() != null && current != null && current.isRecording();
+    return current() != NONE;
   }
 
   /** The step that work in a context belongs to. */
@@ -191,12 +162,14 @@ public final class Step {
     return in(Context.current());
   }
 
-  /**
-   * For work that this thread leaves to another one, and that belongs to the step of this moment.
-   */
-  public static Context contextNow() {
+  /** What a line of the log or a value of a metric belongs to when this thread makes it. */
+  public static Context contextForSdk() {
     Context context = Context.current();
-    return in(context).contextIn(context);
+    if (Tracing.running().isOffered()) {
+      return context;
+    }
+    Step step = in(context);
+    return step == NONE ? Context.root() : Context.root().with(step.asSpan);
   }
 
   /** Makes this the step that further work on this thread belongs to, until the scope is closed. */
@@ -230,11 +203,12 @@ public final class Step {
   /** Most lazy steps are never sent, so the span is made when something first needs it. */
   synchronized Span span() {
     if (span == null) {
+      Tracing tracing = Tracing.running();
       span =
           tracing
               .tracer()
               .spanBuilder(options.name())
-              .setParent(parent)
+              .setParent(Context.root().with(parent))
               .setSpanKind(options.kind())
               .setStartTimestamp(startedAt, TimeUnit.NANOSECONDS)
               .setAttribute(Names.FRAMEWORK, tracing.framework())
@@ -359,7 +333,7 @@ public final class Step {
    * ran inside it.
    */
   public synchronized boolean discard() {
-    if (isKept) {
+    if (isKept || isUsed) {
       return false;
     }
     hasEnded = true;

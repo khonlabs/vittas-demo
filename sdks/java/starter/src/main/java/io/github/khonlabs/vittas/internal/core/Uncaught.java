@@ -44,6 +44,7 @@ public final class Uncaught {
           tracing
               .tracer()
               .spanBuilder(name)
+              .setParent(Step.contextForSdk())
               .setAttribute(Names.FRAMEWORK, tracing.framework())
               .setAttribute(Names.LAYER, Layer.PROVIDER.id())
               .setAttribute(Names.NATIVE, "process")

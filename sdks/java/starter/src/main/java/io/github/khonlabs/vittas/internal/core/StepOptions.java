@@ -27,6 +27,11 @@ public record StepOptions(
     return new StepOptions(name, layer, nativeName, kind, attributes, true);
   }
 
+  /** What a function does after those behind it. Most do nothing then. */
+  public StepOptions afterwards() {
+    return named(name + " after next()").lazy();
+  }
+
   /** Nobody waits for the work that this step asks for, such as with a message in a queue. */
   public StepOptions forLater() {
     return new StepOptions(name, layer, nativeName, SpanKind.PRODUCER, attributes, isLazy);

@@ -7,7 +7,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.function.Predicate;
-import java.util.regex.Pattern;
 
 /** Looks through an exception and everything that caused it. */
 public final class Causes {
@@ -19,13 +18,14 @@ public final class Causes {
    * Code between two methods of the app that says nothing about what went wrong: the SDK, proxies
    * and reflection. An exception in a repository can have fifty of them before the app comes.
    */
-  private static final Pattern NOISE =
-      Pattern.compile(
-          "^(?:"
-              + "io\\.github\\.khonlabs\\.vittas\\.internal\\."
-              + "|java\\.lang\\.reflect\\.|jdk\\.internal\\.reflect\\.|jdk\\.proxy\\d*\\."
-              + "|org\\.springframework\\.(?:aop|cglib)\\."
-              + ")|\\$\\$SpringCGLIB\\$\\$");
+  private static final List<String> NOISE =
+      List.of(
+          "io.github.khonlabs.vittas.internal.",
+          "java.lang.reflect.",
+          "jdk.internal.reflect.",
+          "jdk.proxy",
+          "org.springframework.aop.",
+          "org.springframework.cglib.");
 
   private Causes() {}
 
@@ -100,9 +100,13 @@ public final class Causes {
 
   private static void addTo(Set<StackTraceElement> stack, Throwable thrown) {
     for (StackTraceElement frame : thrown.getStackTrace()) {
-      if (!NOISE.matcher(frame.getClassName()).find()) {
+      if (!isNoise(frame.getClassName())) {
         stack.add(frame);
       }
     }
+  }
+
+  private static boolean isNoise(String type) {
+    return NOISE.stream().anyMatch(type::startsWith) || type.contains("$$SpringCGLIB$$");
   }
 }

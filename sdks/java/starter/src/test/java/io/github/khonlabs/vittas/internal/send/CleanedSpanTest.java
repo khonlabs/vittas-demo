@@ -10,7 +10,6 @@ import io.opentelemetry.sdk.trace.ReadableSpan;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.data.SpanData;
 import java.sql.SQLException;
-import java.util.List;
 import org.junit.jupiter.api.Test;
 
 class CleanedSpanTest {
@@ -33,7 +32,7 @@ class CleanedSpanTest {
     query.setStatus(StatusCode.ERROR, taken.getMessage());
     query.end();
 
-    SpanData sent = CleanedSpan.cleanAll(List.of(((ReadableSpan) query).toSpanData())).get(0);
+    SpanData sent = CleanedSpan.clean(((ReadableSpan) query).toSpanData());
 
     assertThat(sent.getName()).isEqualTo("INSERT members");
     assertThat(sent.getAttributes().asMap())

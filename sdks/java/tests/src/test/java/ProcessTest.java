@@ -126,27 +126,42 @@ class ProcessTest {
     }
   }
 
+  /** Both send the whole request, and neither shows up in what the other one sends. */
   @Test
-  void addsItsStepsToTheOpenTelemetryOfTheApp() {
+  void runsBesideTheOpenTelemetryOfTheApp() {
     try (Program kiosk =
         new Program(
             KioskApp.class,
             KEY,
-            to("http://localhost:1"),
+            here(),
             "--spring.profiles.active=own-telemetry",
             "--own.receiver=" + Collector.SHARED.address())) {
-      kiosk.client().get("/");
+      Answer answer = kiosk.client().get("/");
       Span own = Collector.SHARED.span("own request");
-      assertThat(own.attributes())
-          .containsEntry("http.request.method", "GET")
-          .containsEntry("http.route", "/")
-          .containsEntry("http.response.status_code", "200");
-      assertThat(Collector.SHARED.spans)
-          .filteredOn(span -> span.parentId().equals(own.id()))
-          .extracting(Span::name)
-          .contains("KioskController.hello");
       assertThat(own.app()).containsEntry("service.name", "set-by-the-app");
-      assertThat(kiosk.count("This app already sets up OpenTelemetry")).isEqualTo(1);
+      assertThat(own.attributes()).isEmpty();
+      assertThat(Collector.SHARED.trace(own.traceId()).spans()).containsExactly(own);
+      assertThat(answer.trace().outline())
+          .isEqualTo("request GET /\n  middleware ownRequests\n  handler KioskController.hello");
+      assertThat(kiosk.output()).doesNotContain("[vittas]");
+    }
+  }
+
+  @Test
+  void letsTheAppSetUpOpenTelemetryForItselfAtAnyTime() {
+    try (Program kiosk =
+        new Program(KioskApp.class, KEY, here(), "--spring.profiles.active=late-telemetry")) {
+      assertThat(kiosk.client().get("/").trace().has("KioskController.hello")).isTrue();
+      assertThat(kiosk.output()).contains("The app has its own").doesNotContain("[vittas]");
+    }
+  }
+
+  @Test
+  void keepsReadingTheLogAfterTheAppSetItUpAgain() {
+    try (Program kiosk = new Program(KioskApp.class, KEY, here())) {
+      Answer answer = kiosk.client().get("/new-log");
+      assertThat(Collector.SHARED.log(line -> line.traceId().equals(answer.traceId())).text())
+          .isEqualTo("The old one was full");
     }
   }
 }

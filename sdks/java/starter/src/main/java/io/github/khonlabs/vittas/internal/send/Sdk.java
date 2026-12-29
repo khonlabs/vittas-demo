@@ -6,20 +6,17 @@ import io.github.khonlabs.vittas.internal.core.Tracing;
 import io.opentelemetry.api.GlobalOpenTelemetry;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.trace.Tracer;
-import io.opentelemetry.api.trace.TracerProvider;
-import io.opentelemetry.sdk.OpenTelemetrySdk;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
+import java.util.Queue;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.function.Consumer;
-import java.util.logging.Logger;
-import java.util.stream.Stream;
 
 /**
  * Starts the SDK once for the whole process.
  *
- * <p>That takes two steps. The settings are known before the app has made anything, and only once
- * it has made everything is it clear whether it uses OpenTelemetry by itself.
+ * <p>That takes three steps. The settings are known before the app has made anything. The SDK sends
+ * once the app has made everything, and only when the app is ready is it clear whether it uses
+ * OpenTelemetry by itself.
  */
 public final class Sdk {
 
@@ -27,30 +24,35 @@ public final class Sdk {
   public static final String VERSION =
       Objects.requireNonNullElse(Sdk.class.getPackage().getImplementationVersion(), "unknown");
 
-  /** They print a warning for each batch that cannot be sent. {@link Connection} says it once. */
-  private static final List<Logger> NOISY =
-      Stream.of(
-              "io.opentelemetry.exporter.internal.http.HttpExporter",
-              "io.opentelemetry.exporter.otlp.internal.HttpExporter")
-          .map(Logger::getLogger)
-          .toList();
-
   private record Plan(String framework, Settings settings) {}
 
   private static Plan plan;
   private static volatile OpenTelemetry telemetry;
   private static volatile Runnable flush = () -> {};
-  private static List<Consumer<OpenTelemetry>> waiting = new ArrayList<>();
+
+  /**
+   * Without a lock, because the log of the app comes by here, and whoever holds the lock of its
+   * logger may be waiting for this class.
+   */
+  private static final Queue<Consumer<OpenTelemetry>> WAITING = new ConcurrentLinkedQueue<>();
+
   private static boolean hasWarned;
 
   private Sdk() {}
 
   /** Does the work once the SDK sends data, which can be right now or never. */
-  public static synchronized void whenStarted(Consumer<OpenTelemetry> work) {
-    if (telemetry == null) {
-      waiting.add(work);
-    } else {
-      Safely.run(() -> work.accept(telemetry));
+  public static void whenStarted(Consumer<OpenTelemetry> work) {
+    WAITING.add(work);
+    if (telemetry != null) {
+      doWaiting();
+    }
+  }
+
+  private static void doWaiting() {
+    Consumer<OpenTelemetry> work;
+    while ((work = WAITING.poll()) != null) {
+      Consumer<OpenTelemetry> next = work;
+      Safely.run(() -> next.accept(telemetry));
     }
   }
 
@@ -97,24 +99,41 @@ public final class Sdk {
    * <p>Measuring must never stop an app from starting, so wrong settings only cause a warning and
    * the app runs unmeasured.
    *
-   * @param others what the app already measures itself with, or nothing. Then the SDK only adds its
-   *     steps, and they are sent the way the app sends the rest.
-   * @return whether the SDK now sends traces, logs and metrics by itself, and did not before
+   * @return whether it did not run before
    */
-  public static synchronized boolean start(OpenTelemetry others) {
-    if (plan == null || Tracing.running() != null && Tracing.running().ownsSpans()) {
+  public static synchronized boolean start() {
+    if (plan == null || Tracing.running() != null) {
       return false;
     }
     try {
-      if (others != null || hasAgent()) {
-        join(others == null ? GlobalOpenTelemetry.get() : others);
-        return false;
-      }
-      return Tracing.running() == null && connect();
+      Pipeline pipeline = new Pipeline(plan.framework(), plan.settings());
+      OpenTelemetry own = pipeline.build();
+      flush = pipeline::flush;
+      Tracing.start(new Tracing(plan.framework(), tracerOf(own), false));
+      telemetry = own;
+      doWaiting();
+      return true;
     } catch (Throwable mistake) {
       Safely.warn("Could not start. Your app keeps running without sending anything: " + mistake);
       return false;
     }
+  }
+
+  /**
+   * Lets libraries that use OpenTelemetry send to Vittas as well, if the place where they look for
+   * it is still free. An app that measures itself with OpenTelemetry keeps it, and the SDK runs
+   * beside it.
+   */
+  public static synchronized void offer() {
+    if (Tracing.running() == null || hasAgent()) {
+      return;
+    }
+    try {
+      GlobalOpenTelemetry.set(telemetry);
+    } catch (IllegalStateException taken) {
+      return;
+    }
+    Tracing.start(new Tracing(plan.framework(), Tracing.running().tracer(), true));
   }
 
   /** The agent of OpenTelemetry measures an app from outside, so no bean tells about it. */
@@ -128,42 +147,6 @@ public final class Sdk {
     } catch (ClassNotFoundException missing) {
       return false;
     }
-  }
-
-  private static boolean connect() {
-    Pipeline pipeline = new Pipeline(plan.framework(), plan.settings());
-    OpenTelemetrySdk own = pipeline.build();
-    try {
-      GlobalOpenTelemetry.set(own);
-    } catch (IllegalStateException taken) {
-      OpenTelemetry others = GlobalOpenTelemetry.get();
-      // A library that asked for it too early leaves one behind that does nothing
-      if (others.getTracerProvider() != TracerProvider.noop()) {
-        own.close();
-        join(others);
-        return false;
-      }
-    }
-    NOISY.forEach(logger -> logger.setFilter(line -> false));
-    flush = pipeline::flush;
-    run(own, true);
-    return true;
-  }
-
-  private static void join(OpenTelemetry others) {
-    if (Tracing.running() == null) {
-      Safely.warn(
-          "This app already sets up OpenTelemetry, so only framework steps are added and sent the"
-              + " way you configured");
-    }
-    run(others, false);
-  }
-
-  private static void run(OpenTelemetry with, boolean ownsSpans) {
-    telemetry = with;
-    Tracing.start(new Tracing(plan.framework(), tracerOf(with), ownsSpans));
-    waiting.forEach(work -> Safely.run(() -> work.accept(with)));
-    waiting = List.of();
   }
 
   private static Tracer tracerOf(OpenTelemetry telemetry) {

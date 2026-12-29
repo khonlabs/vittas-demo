@@ -1,6 +1,5 @@
 package io.github.khonlabs.vittas.internal.core;
 
-import io.opentelemetry.context.Context;
 import io.opentelemetry.context.Scope;
 import java.util.concurrent.CompletionStage;
 import java.util.function.UnaryOperator;
@@ -50,12 +49,9 @@ public final class Job {
   }
 
   private static Step start(StepOptions options, UnaryOperator<String> headers) {
-    Tracing tracing = Tracing.running();
-    if (tracing == null) {
-      return Step.NONE;
-    }
-    Context parent = Propagation.receiveQueued(headers);
-    return Step.startEntry(tracing, options, parent);
+    return Tracing.running() == null
+        ? Step.NONE
+        : Step.startEntry(options, Propagation.receiveQueued(headers));
   }
 
   /**

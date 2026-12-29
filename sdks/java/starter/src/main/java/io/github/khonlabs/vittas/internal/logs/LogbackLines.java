@@ -4,25 +4,58 @@ import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.LoggerContext;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.classic.spi.LoggerContextListener;
 import ch.qos.logback.classic.spi.ThrowableProxy;
-import ch.qos.logback.core.AppenderBase;
+import ch.qos.logback.core.UnsynchronizedAppenderBase;
+import io.github.khonlabs.vittas.internal.core.Safely;
 import io.opentelemetry.api.logs.Severity;
 import java.util.HashMap;
 import java.util.Map;
 import org.slf4j.LoggerFactory;
 
-/** Sees every line of an app that logs with Logback, which is the default of Spring Boot. */
-public final class LogbackLines extends AppenderBase<ILoggingEvent> {
+/**
+ * Sees every line of an app that logs with Logback, which is the default of Spring Boot. Threads do
+ * not wait for each other here.
+ */
+public final class LogbackLines extends UnsynchronizedAppenderBase<ILoggingEvent> {
 
   private static final String NAME = "vittas";
+
+  /** Logback forgets every appender when the app loads its settings again. */
+  private static final LoggerContextListener AGAIN =
+      new LoggerContextListener() {
+        @Override
+        public boolean isResetResistant() {
+          return true;
+        }
+
+        @Override
+        public void onReset(LoggerContext context) {
+          Safely.run(() -> addTo(context));
+        }
+
+        @Override
+        public void onStart(LoggerContext context) {}
+
+        @Override
+        public void onStop(LoggerContext context) {}
+
+        @Override
+        public void onLevelChange(Logger logger, Level level) {}
+      };
 
   private LogbackLines() {}
 
   /** Goes next to the appenders of the app, so its output stays the same. */
   public static void capture() {
-    if (!(LoggerFactory.getILoggerFactory() instanceof LoggerContext context)) {
-      return;
+    if (LoggerFactory.getILoggerFactory() instanceof LoggerContext context) {
+      context.removeListener(AGAIN);
+      context.addListener(AGAIN);
+      addTo(context);
     }
+  }
+
+  private static void addTo(LoggerContext context) {
     LogbackLines lines = new LogbackLines();
     lines.setName(NAME);
     lines.setContext(context);

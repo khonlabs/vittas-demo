@@ -1,5 +1,6 @@
 import static org.assertj.core.api.Assertions.assertThat;
 
+import attic.AtticApp;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,6 +64,50 @@ class SameAnswersTest {
     return answers;
   }
 
+  /** What an app sees of itself when it does things that few apps do. */
+  private static Map<String, String> lookAround(ConfigurableApplicationContext app) {
+    Client attic = Apps.clientOf(app);
+    Map<String, String> answers = new LinkedHashMap<>();
+    for (String path :
+        List.of(
+            "/clock",
+            "/bell",
+            "/lamp",
+            "/box",
+            "/wardrobe",
+            "/guests",
+            "/guests/none",
+            "/guests/left",
+            "/guests/changed",
+            "/crew",
+            "/lift",
+            "/unpack",
+            "/call/template",
+            "/call/client",
+            "/call/reactive",
+            "/call/signed",
+            "/doors",
+            "/later",
+            "/creak",
+            "/slam",
+            "/stairs/up",
+            "/seen",
+            "/leave",
+            "/files/a/b",
+            "/german",
+            "/again",
+            "/bytes",
+            "/elsewhere",
+            "/asleep",
+            "/cats",
+            "/dogs",
+            "/dogs/fed")) {
+      ask(answers, attic, "GET", path, "");
+    }
+    ask(answers, attic, "POST", "/prices", "{\"prices\":{\"Ada Lovelace\":\"x\"}}");
+    return answers;
+  }
+
   private static void ask(
       Map<String, String> answers,
       Client shop,
@@ -87,7 +132,9 @@ class SameAnswersTest {
   void answersTheSameAsWithoutTheSdk() {
     for (String[] properties :
         new String[][] {
-          {}, {"server.servlet.context-path=/shop", "spring.mvc.problemdetails.enabled=true"}
+          {},
+          {"server.servlet.context-path=/shop", "spring.mvc.problemdetails.enabled=true"},
+          {"spring.main.lazy-initialization=true"}
         }) {
       try (ConfigurableApplicationContext plain = Apps.plain(ShopApp.class, properties);
           ConfigurableApplicationContext measured = Apps.measured(ShopApp.class, properties)) {
@@ -98,6 +145,22 @@ class SameAnswersTest {
             .forEach((question, answer) ->
                 assertThat(answer).as(question).isEqualTo(expected.get(question)));
       }
+    }
+  }
+
+  @Test
+  void anAppFindsEverythingTheWayItPutItThere() {
+    try (ConfigurableApplicationContext plain = Apps.plain(AtticApp.class, AtticApp.SETTINGS);
+        ConfigurableApplicationContext measured =
+            Apps.measured(AtticApp.class, AtticApp.SETTINGS)) {
+      Map<String, String> expected = lookAround(plain);
+      // Not one of them may be the same only because it does not work at all
+      assertThat(expected.get("GET /clock ")).startsWith("200").endsWith("true");
+      assertThat(expected.get("GET /unpack ")).endsWith("1 of 1true0");
+      assertThat(expected.get("GET /call/signed ")).contains("00-1111");
+      lookAround(measured)
+          .forEach((question, answer) ->
+              assertThat(answer).as(question).isEqualTo(expected.get(question)));
     }
   }
 
