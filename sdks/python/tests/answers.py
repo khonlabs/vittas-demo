@@ -219,6 +219,86 @@ DJANGO: list[tuple[Any, ...]] = [
     ("DELETE", "/ninja/orders/1", b"", {"authorization": "Bearer broken"}),
     ("DELETE", "/ninja/orders/1", b"", {"authorization": "Bearer admin"}),
 ]
+FLASK: list[tuple[Any, ...]] = [
+    *[
+        ("GET", path)
+        for path in [
+            "/",
+            "/orders/1",
+            "/orders/2",
+            "/orders/9",
+            "/orders/500",
+            "/orders/x",
+            "/orders/1/",
+            "/none",
+            "/orders",
+            "/members",
+            "/moved",
+            "/stock",
+            "/bad-gateway",
+            "/sign-in",
+            "/account",
+            "/nothing",
+            "/late/",
+            "/late",
+            "/page",
+            "/broken-page",
+            "/stream-page",
+            "/stream",
+            "/stream?broken",
+            "/closing",
+            "/closing?broken=1",
+            "/file",
+            "/async/1",
+            "/async/9",
+            "/thread",
+            "/ask-itself",
+            "/letters/a",
+            "/letters/z",
+            "/environ",
+            "/raw",
+            "/taken",
+            "/lambda",
+            "/shelves/a",
+            "/pages",
+            "/teas/green",
+            "/teas/none",
+            "/static/nothing",
+            "/api/status/1",
+            "/api/status/9",
+            "/api/status/500",
+            "/admin/users/1",
+            "/admin/users/x",
+            "/admin/crash",
+            "/wsgi/late",
+            "/wsgi/list",
+            "/wsgi/write",
+            "/wsgi/crash",
+        ]
+    ],
+    ("HEAD", "/"),
+    ("HEAD", "/stream"),
+    ("HEAD", "/shelves/a"),
+    ("OPTIONS", "/orders/1"),
+    ("OPTIONS", "/shelves/a"),
+    ("DELETE", "/orders/1"),
+    ("DELETE", "/letters/z"),
+    ("PURGE", "/shelves/a"),
+    ("POST", "/shelves/a"),
+    ("POST", "/pages"),
+    ("POST", "/orders", b'{"items":[{"product":"tea","howMany":2}]}', JSON),
+    ("POST", "/orders", b'{"items":[{"howMany":99}],"evil":1,"prices":{"tea":"x"}}', JSON),
+    ("POST", "/orders", b"{", JSON),
+    ("POST", "/orders", b"x"),
+    ("POST", "/import", b'[{"product":1}]', JSON),
+    ("POST", "/form", b"product=tea&amount=2", FORM),
+    ("POST", "/form", b"amount=99", FORM),
+    ("GET", "/account", b"", {"x-key": "admin"}),
+    ("GET", "/file", b"", {"range": "bytes=1-2"}),
+    *[("GET", "/", b"", {name: "1"}) for name in ("x-closed", "x-broken", "x-stamp", "x-teardown", "x-no-session")],
+    ("GET", "/", b"", {"upgrade": "websocket"}),
+    ("GET", "/", b"", {"x-forwarded-for": "1.2.3.4", "x-forwarded-proto": "https"}),
+]
 # These are different in every run
 _CHANGING = re.compile(r"\b(date|last-modified|etag)\b", re.IGNORECASE)
 
@@ -229,7 +309,12 @@ def _comparable(answer: Answer) -> dict[str, Any]:
         # Django puts random bytes into it
         about["body"] = gzip.decompress(answer.body)
         about["headers"] = [header for header in answer.headers if header[0] != "Content-Length"]
-    about["headers"] = [header for header in about["headers"] if not _CHANGING.search(header[0])]
+    about["headers"] = [
+        # Flask signs its cookies with the time
+        (name, re.sub(r"^(session=[^.;]*\.)[^;]+", r"\1", value))
+        for name, value in about["headers"]
+        if not _CHANGING.search(name)
+    ]
     return about
 
 
@@ -268,11 +353,25 @@ def ask_django(kind: str) -> list[Any]:
     return [(request, _comparable(wsgi.ask(app, *request))) for request in DJANGO * 2]
 
 
+def ask_flask(is_measured: bool) -> list[Any]:
+    from apps.flask_shop import make_app
+
+    app = make_app()
+    if is_measured:
+        from vittas.flask import vittas
+
+        app = vittas(app)
+    return [(request, _comparable(wsgi.ask(app, *request))) for request in FLASK * 2]
+
+
 def main() -> None:
     logging.disable(logging.CRITICAL)
     framework, _, kind = sys.argv[1].partition("-")
     is_measured = "OTEL_EXPORTER_OTLP_HEADERS" in os.environ
-    answers = ask_django(kind) if framework == "django" else ask_fastapi(kind, is_measured)
+    if framework == "flask":
+        answers = ask_flask(is_measured)
+    else:
+        answers = ask_django(kind) if framework == "django" else ask_fastapi(kind, is_measured)
     json.dump(answers, sys.stdout, default=repr, indent=1)
 
 

@@ -55,6 +55,7 @@ The page writes the code for you, with the address and API key already filled in
 | Go's `net/http` without a framework | Install the [SDK for Go](sdks/go/README.md) and give `vittashttp.Handler(mux)` to your server |
 | FastAPI 0.115 | Install the [SDK for Python](sdks/python/README.md) and make your app with `vittas(FastAPI())` |
 | Django 5.2, also with REST Framework or Ninja | Install the [SDK for Python](sdks/python/README.md) and add `vittas.django` to `INSTALLED_APPS` |
+| Flask 3.0 | Install the [SDK for Python](sdks/python/README.md) and make your app with `vittas(Flask(__name__))` |
 | Spring Boot 3.5 or 4 | Add the [starter](sdks/java/README.md) to your build. No code changes |
 | Laravel 12 or 13 | Install the [package](sdks/php/README.md) with Composer. No code changes |
 | ASP.NET Core on .NET 10 or 11 | Install the [package](sdks/dotnet/README.md) from your Vittas and add `builder.Services.AddVittas()` |

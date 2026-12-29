@@ -170,6 +170,10 @@ Vittas compares requests before and after each deploy, so it has to know when th
 
 This works in a container or with `APP_ENV=production`, so what you change on your own machine is not a deploy. To name a version yourself, set `OTEL_RESOURCE_ATTRIBUTES=service.version=...` with every deploy.
 
+## When Vittas is away or slow
+
+Your app does not notice. What it measured waits in memory, up to 16 MB each of traces, logs and metrics, and is sent when Vittas is back. The SDK says in your terminal when it cannot send for longer than a moment, when it works again, and how much was lost if there was more than it keeps.
+
 ## When your app stops or crashes
 
 Data is sent every second. End `main` with `defer vittas.Flush()`, so that the last second is not lost when your app stops. The SDK leaves signals such as `SIGTERM` to your app.

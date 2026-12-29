@@ -45,6 +45,7 @@ def _start(framework: str, options: Options, name: str) -> None:
             destination.tracer,
             layers=settings.layers,
             flush=destination.flush,
+            stop=destination.stop,
             offer=safely(destination.offer),
         )
     )
@@ -76,7 +77,7 @@ def start_for(framework: str, options: Options, name: str = "") -> bool:
 
 
 def start(**options: Unpack[Options]) -> None:
-    """For a process that has no FastAPI or Django, such as the worker of a queue. Calling it again does nothing."""
+    """For a process that has no web app, such as the worker of a queue. Calling it again does nothing."""
     start_for("", options)
 
 

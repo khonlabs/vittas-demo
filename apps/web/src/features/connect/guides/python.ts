@@ -28,6 +28,19 @@ app = vittas(FastAPI())`,
       },
     ],
   },
+  flask: {
+    title: 'Wrap your app where you create it',
+    note: 'For Flask 3.0 and later. To see the time spent in a service, put @trace from vittas above it.',
+    snippets: [
+      {
+        title: 'app.py',
+        code: `from flask import Flask
+from vittas.flask import vittas
+
+app = vittas(Flask(__name__))`,
+      },
+    ],
+  },
 }
 
 /** Asks for the file and not for a name, because anyone can take a name on PyPI that is only known here. */

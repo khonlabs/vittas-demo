@@ -1,0 +1,245 @@
+package core
+
+import (
+	"bytes"
+	"compress/gzip"
+	"context"
+	"errors"
+	"io"
+	"net/http"
+	"strconv"
+	"sync"
+	"time"
+
+	sdklog "go.opentelemetry.io/otel/sdk/log"
+	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/metricdata"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+)
+
+const (
+	// Enough for about 200,000 steps, because they are compressed. Dropping new data is better than using memory without end.
+	maxWaitingBytes = 16 << 20
+	// Vittas takes at most 16 MB at a time, before compression
+	maxBodyBytes = 8 << 20
+	sendTimeout  = 5 * time.Second
+	// Most restarts of Vittas take a moment. Later tries come less often, but an app still notices soon that it is back.
+	firstRest   = time.Second
+	longestRest = 5 * time.Second
+	// A proxy that limits requests can ask for a longer rest, but not for one without end
+	longestAskedRest = time.Minute
+)
+
+// Batches of one kind of data on their way to Vittas, one after the other. A batch waits here until Vittas has it,
+// so a restart of Vittas loses nothing. Sending a batch twice is safe, because Vittas knows the bytes it already has.
+//
+// The exporters of OpenTelemetry send a batch and wait for the answer, and meanwhile their queue overflows.
+// So this stands in for the network: they only write the data, and get their answer at once.
+type outbox struct {
+	signal     signal
+	connection *connection
+	client     *http.Client
+
+	mutex   sync.Mutex
+	changed *sync.Cond
+	waiting []*http.Request
+	bytes   int64
+	// How many batches came in and how many are done with, since the start
+	posted, settled int
+}
+
+func newOutbox(signal signal, connection *connection, transport http.RoundTripper) *outbox {
+	o := &outbox{signal: signal, connection: connection, client: &http.Client{Transport: transport, Timeout: sendTimeout}}
+	o.changed = sync.NewCond(&o.mutex)
+	go o.work()
+	return o
+}
+
+var errTooLarge = errors.New("the data is larger than Vittas takes at a time")
+
+// RoundTrip keeps the request of an exporter for later.
+func (o *outbox) RoundTrip(request *http.Request) (*http.Response, error) {
+	defer request.Body.Close()
+	if request.ContentLength > maxBodyBytes {
+		return nil, errTooLarge
+	}
+	body, err := compress(request.Body)
+	if err != nil {
+		return nil, err
+	}
+	// The exporter gives up on its own request long before this one has to
+	batch, err := http.NewRequest(request.Method, request.URL.String(), bytes.NewReader(body))
+	if err != nil {
+		return nil, err
+	}
+	batch.Header = request.Header.Clone()
+	batch.Header.Set("Content-Encoding", "gzip")
+
+	o.mutex.Lock()
+	defer o.mutex.Unlock()
+	o.waiting = append(o.waiting, batch)
+	o.bytes += batch.ContentLength
+	o.posted++
+	o.changed.Broadcast()
+	return &http.Response{StatusCode: http.StatusOK, Header: http.Header{}, Body: http.NoBody, Request: request}, nil
+}
+
+var compressors = sync.Pool{New: func() any {
+	writer, _ := gzip.NewWriterLevel(nil, gzip.BestSpeed)
+	return writer
+}}
+
+// The exporters can compress too, but only so well that it is most of the work of sending
+func compress(from io.Reader) ([]byte, error) {
+	var body bytes.Buffer
+	writer := compressors.Get().(*gzip.Writer)
+	defer compressors.Put(writer)
+	writer.Reset(&body)
+	if _, err := io.Copy(writer, from); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	// It can wait for long, and a buffer has up to twice the memory that it needs
+	return bytes.Clone(body.Bytes()), nil
+}
+
+func (o *outbox) isFull() bool {
+	o.mutex.Lock()
+	defer o.mutex.Unlock()
+	return o.bytes >= maxWaitingBytes
+}
+
+func (o *outbox) work() {
+	for tries := 0; ; tries++ {
+		batch := o.first()
+		status, asked := o.send(batch)
+		again := o.connection.answered(o.signal, status)
+		o.mutex.Lock()
+		if !again {
+			o.waiting[0] = nil
+			o.waiting = o.waiting[1:]
+			o.bytes -= batch.ContentLength
+			o.settled++
+		}
+		// Also when it failed, because then nobody has to wait for it
+		o.changed.Broadcast()
+		o.mutex.Unlock()
+		if again {
+			time.Sleep(restAfter(tries, asked))
+		} else {
+			tries = -1
+		}
+	}
+}
+
+func (o *outbox) first() *http.Request {
+	o.mutex.Lock()
+	defer o.mutex.Unlock()
+	for len(o.waiting) == 0 {
+		o.changed.Wait()
+	}
+	return o.waiting[0]
+}
+
+// The status is 0 when nobody answered
+func (o *outbox) send(batch *http.Request) (status int, retryAfter string) {
+	defer safely()
+	request := batch.Clone(context.Background())
+	request.Body, _ = batch.GetBody()
+	response, err := o.client.Do(request)
+	if err != nil {
+		return 0, ""
+	}
+	defer response.Body.Close()
+	// A connection is only used again when the answer was read
+	_, _ = io.CopyN(io.Discard, response.Body, 64<<10)
+	return response.StatusCode, response.Header.Get("Retry-After")
+}
+
+func restAfter(tries int, asked string) time.Duration {
+	rest := min(firstRest<<min(tries, 10), longestRest)
+	// It can also be a date, and then this is 0
+	seconds, _ := strconv.Atoi(asked)
+	return max(rest, time.Duration(min(seconds, int(longestAskedRest/time.Second)))*time.Second)
+}
+
+// Waits until everything that is here now has arrived, unless Vittas is not answering anyway
+func (o *outbox) flush(ctx context.Context) {
+	defer context.AfterFunc(ctx, func() {
+		o.mutex.Lock()
+		defer o.mutex.Unlock()
+		o.changed.Broadcast()
+	})()
+	o.mutex.Lock()
+	defer o.mutex.Unlock()
+	last := o.posted
+	for o.settled < last && ctx.Err() == nil && !o.connection.isAway(o.signal) {
+		o.changed.Wait()
+	}
+}
+
+// Has the exporter write a batch into the outbox. One that is too large goes in halves, and so does one with something
+// in it that cannot be written, so that everything else still arrives.
+func post[Item any](to *outbox, batch []Item, export func([]Item) error) {
+	if len(batch) == 0 {
+		return
+	}
+	if to.isFull() {
+		to.connection.losses.add(to.signal, len(batch))
+		return
+	}
+	err := export(batch)
+	if err == nil {
+		return
+	}
+	if len(batch) == 1 {
+		to.connection.unwritable(to.signal, err)
+		return
+	}
+	half := len(batch) / 2
+	post(to, batch[:half], export)
+	post(to, batch[half:], export)
+}
+
+// These say that everything went well, because OpenTelemetry would print each error
+
+type spanExporter struct {
+	sdktrace.SpanExporter
+	queue  *queue
+	outbox *outbox
+}
+
+func (e spanExporter) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnlySpan) error {
+	post(e.outbox, spans, func(some []sdktrace.ReadOnlySpan) error {
+		// Writing takes no time worth a limit, and a limit that has passed would lose the data
+		return e.SpanExporter.ExportSpans(context.WithoutCancel(ctx), some)
+	})
+	e.queue.leave(len(spans))
+	return nil
+}
+
+type logExporter struct {
+	sdklog.Exporter
+	queue  *queue
+	outbox *outbox
+}
+
+func (e logExporter) Export(ctx context.Context, lines []sdklog.Record) error {
+	post(e.outbox, lines, func(some []sdklog.Record) error { return e.Exporter.Export(context.WithoutCancel(ctx), some) })
+	e.queue.leave(len(lines))
+	return nil
+}
+
+type metricExporter struct {
+	sdkmetric.Exporter
+	outbox *outbox
+}
+
+func (e metricExporter) Export(ctx context.Context, values *metricdata.ResourceMetrics) error {
+	post(e.outbox, []*metricdata.ResourceMetrics{values}, func(some []*metricdata.ResourceMetrics) error {
+		return e.Exporter.Export(context.WithoutCancel(ctx), some[0])
+	})
+	return nil
+}

@@ -38,7 +38,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | B. SDKs for Express, Fastify, Koa, Go (Gin, chi, Echo, Fiber) and Spring Boot, served by the receiver | Done, see [What each SDK can do](sdk-capabilities.md). Needs SDK 0.7.0 |
 | B. SDK for [Gorilla Mux](sdk-go.md#gorilla-mux) | Done. Needs SDK 0.13.0 |
 | B. SDK for Laravel on PHP, served by the receiver | Done, see [The SDK for PHP](sdk-php.md). Needs SDK 0.8.0 |
-| B. [SDK for Python](sdk-python.md) with FastAPI and Django | Done. Needs SDK 0.8.0 |
+| B. [SDK for Python](sdk-python.md) with FastAPI, Django and Flask | Done. Needs SDK 0.8.0, and 0.13.0 for Flask |
 | B. The SDK for JavaScript [runs beside the OpenTelemetry of the app](decisions/0050-run-beside-the-opentelemetry-of-the-app.md) and [never replaces what the app can compare](decisions/0051-never-replace-what-the-app-can-compare.md), first of all for NestJS | Done. Needs SDK 0.12.0, and 0.13.0 for Elysia, Express and Fastify |
 | B. [SDK for Next.js](adapters.md#nextjs) 15 and 16, on Node.js and Bun | Done. Needs SDK 0.13.0 |
 | B. SDK for [TanStack Start](adapters.md#tanstack-start) with React | Done. Needs SDK 0.13.0 |
@@ -68,7 +68,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 
 ### B. SDKs and adapters
 
-Done for 19 frameworks. Publishing to npm is left, which needs the project owner's account. See [ADR 0014](decisions/0014-serve-sdk-from-ingest.md). The other languages come from the receiver, see [ADR 0036](decisions/0036-receiver-is-the-registry-for-go-and-java.md) and [ADR 0042](decisions/0042-python-installs-a-file.md).
+Done for 20 frameworks. Publishing to npm is left, which needs the project owner's account. See [ADR 0014](decisions/0014-serve-sdk-from-ingest.md). The other languages come from the receiver, see [ADR 0036](decisions/0036-receiver-is-the-registry-for-go-and-java.md) and [ADR 0042](decisions/0042-python-installs-a-file.md).
 
 The overhead that [Evaluation](evaluation.md#sdk-overhead) measured is the one for Elysia and NestJS. The others only had one short run by hand, with 0.1 to 0.5 ms more CPU per request, and [0.8 to 2.3 ms](sdk-php.md#overhead) for Laravel. `eval:overhead` has to include them before anyone quotes a number. How accurate [error grouping](error-grouping.md#accuracy) is for Go, Python, Java, PHP and .NET was not measured.
 

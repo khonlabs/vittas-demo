@@ -314,5 +314,8 @@ func TestWorkInTheBackgroundGoesOnAfterTheAnswer(t *testing.T) {
 func TestTheTimeOfAViewIsAStep(t *testing.T) {
 	answer := get(t, "/slow-view")
 	testkit.Equal(t, answer.Body, "<h1>slow</h1>")
-	testkit.Equal(t, answer.Trace.Find(t, "render page").Attributes["fw.native"], "c.HTML")
+	step := answer.Trace.Find(t, "render page")
+	testkit.Equal(t, step.Attributes["fw.native"], "c.HTML")
+	// Vittas would count a server span as one more request
+	testkit.Equal(t, step.Kind.String(), "SPAN_KIND_INTERNAL")
 }

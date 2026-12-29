@@ -208,7 +208,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
-      # It also installs the SDK in apps with Gin, Spring Boot, FastAPI, Django, Laravel and ASP.NET Core
+      # It also installs the SDK in apps with Gin, Spring Boot, FastAPI, Django, Flask, Laravel and ASP.NET Core
       - uses: actions/setup-go@v7
         with:
           go-version: stable

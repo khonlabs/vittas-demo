@@ -4,7 +4,8 @@ Never the value, and not the message either, because it can contain the value.""
 import json
 import re
 from collections.abc import Iterable, Mapping
-from typing import Any
+from typing import Any, TypeVar
+from weakref import WeakKeyDictionary
 
 # Enough to see what is wrong, even when every item of a long list is
 _MAX = 20
@@ -72,6 +73,18 @@ def _in_django(details: object, path: tuple[object, ...] = ()) -> Iterable[str]:
         yield _describe(path, code if isinstance(code, str) else "invalid")
 
 
+# Libraries whose exceptions do not tell which names the app declared
+_REMEMBERED = ("marshmallow.exceptions.ValidationError", "wtforms.validators.ValidationError")
+_remembered: WeakKeyDictionary[BaseException, str] = WeakKeyDictionary()
+E = TypeVar("E", bound=BaseException)
+
+
+def remember_fields(error: E, details: object) -> E:
+    """For an exception of `_REMEMBERED`. `details` has the problems of each field, as in Django."""
+    _remembered[error] = _join(_in_django(details))
+    return error
+
+
 def invalid_fields(error: BaseException) -> str:
     """Gives an empty text when the exception is not about the input."""
     if isinstance(error, json.JSONDecodeError):
@@ -83,6 +96,9 @@ def invalid_fields(error: BaseException) -> str:
     if _is_from(error, "django.core.exceptions.ValidationError"):
         inside = error.error_dict if hasattr(error, "error_dict") else error.error_list  # type: ignore[attr-defined]
         return _join(_in_django(inside))
+    if _is_from(error, *_REMEMBERED):
+        # The text of the others can have names in it that the caller chose
+        return _remembered.get(error, "invalid")
     return ""
 
 

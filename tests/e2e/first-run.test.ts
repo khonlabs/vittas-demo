@@ -148,6 +148,17 @@ const OTHERS: [string, UserApp, string[]][] = [
     ['require_user', 'find_order'],
   ],
   [
+    'Flask',
+    {
+      name: 'flask',
+      port: 4922,
+      choice: 'Flask',
+      edits: 'app.py',
+      launch: 'uv run gunicorn app:app --bind 0.0.0.0:$PORT',
+    },
+    ['require_user', 'find_order'],
+  ],
+  [
     'Laravel',
     { name: 'laravel', port: 4917, choice: 'Laravel', launch: 'php -S 0.0.0.0:4917 -t public' },
     ['RequireUser', 'OrderController@show'],
@@ -156,13 +167,13 @@ const OTHERS: [string, UserApp, string[]][] = [
     'ASP.NET Core',
     {
       name: 'aspnet',
-      port: 4921,
+      port: 4923,
       choice: 'ASP.NET Core',
       creates: 'nuget.config',
       edits: 'Program.cs',
       merge: (code, existing) => existing.replace(code.split('\n')[0]!, code),
       build: 'dotnet publish --output out',
-      launch: 'dotnet out/Shop.dll --urls http://localhost:4921',
+      launch: 'dotnet out/Shop.dll --urls http://localhost:4923',
     },
     ['RequireUser', 'route handler'],
   ],

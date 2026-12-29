@@ -27,6 +27,7 @@ The originals that the [wiki](../wiki/index.md) summarizes. Add new files, never
 | [2026-12-28-export-of-one-organization.md](2026-12-28-export-of-one-organization.md) | Export and import only one organization or project, for customers of a cloud version |
 | [2026-12-28-sign-up.md](2026-12-28-sign-up.md) | Signing up for a cloud version, a variable that turns it off, and what someone without an organization sees |
 | [2026-12-29-gorilla-mux-sdk.md](2026-12-29-gorilla-mux-sdk.md) | An SDK for Gorilla Mux |
+| [2026-12-29-flask-sdk.md](2026-12-29-flask-sdk.md) | An SDK for Flask, and trying every SDK in a real backend |
 | [2026-12-29-nextjs-sdk.md](2026-12-29-nextjs-sdk.md) | An SDK for Next.js that learns from the mistakes of the earlier ones |
 | [2026-12-29-net-http-sdk.md](2026-12-29-net-http-sdk.md) | An SDK for Go's `net/http` without a framework |
 | [2026-12-29-dotnet-sdk.md](2026-12-29-dotnet-sdk.md) | An SDK for .NET with a formal proof, and a real backend for every SDK |

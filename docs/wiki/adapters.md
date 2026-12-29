@@ -24,13 +24,13 @@ The names each framework uses are in `NATIVE` in `packages/semantics/src/framewo
 
 ## Two levels of connecting
 
-1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [Laravel](../sources/2026-12-27-laravel-sdk.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md), then [Next.js](../sources/2026-12-29-nextjs-sdk.md), [TanStack Start](../sources/2026-12-29-tanstack-start-sdk.md), [`net/http`](../sources/2026-12-29-net-http-sdk.md), [Gorilla Mux](../sources/2026-12-29-gorilla-mux-sdk.md) and [ASP.NET Core](../sources/2026-12-29-dotnet-sdk.md)
+1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [Laravel](../sources/2026-12-27-laravel-sdk.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md), then [Next.js](../sources/2026-12-29-nextjs-sdk.md), [TanStack Start](../sources/2026-12-29-tanstack-start-sdk.md), [`net/http`](../sources/2026-12-29-net-http-sdk.md) and [Gorilla Mux](../sources/2026-12-29-gorilla-mux-sdk.md), then [Flask](../sources/2026-12-29-flask-sdk.md) and [ASP.NET Core](../sources/2026-12-29-dotnet-sdk.md)
 
    | Language | Frameworks |
    | --- | --- |
    | JavaScript and TypeScript | Elysia 1, NestJS 11 and 12, Hono 4 and 5, Express 4.17 and 5, Fastify 5, Koa 2.13 and 3, Next.js 15 and 16, TanStack Start 1.169 with React |
    | Go 1.26 | Gin 1.11, chi 5.2, Gorilla Mux 1.8, Echo 5.2, Fiber 3.6, and everything later with the same major version. Also `net/http` without a framework |
-   | Python 3.11 | FastAPI 0.115, Django 5.2, and everything later. Django REST Framework 3.16, Django Ninja 1.4 and Channels 4.2 with Django |
+   | Python 3.11 | FastAPI 0.115, Django 5.2, Flask 3.0, and everything later. Django REST Framework 3.16, Django Ninja 1.4 and Channels 4.2 with Django |
    | Java 17 | Spring Boot 3.5 and 4 with Spring MVC |
    | PHP 8.2 | Laravel 12 and 13 |
    | .NET 10 | ASP.NET Core 10 and 11 |
@@ -65,6 +65,7 @@ http.ListenAndServe(":3000", vittasmux.Handler(r))
 
 ```python
 app = vittas(FastAPI())                 # from vittas.fastapi
+app = vittas(Flask(__name__))           # from vittas.flask
 INSTALLED_APPS = ["vittas.django", ...]  # in the settings of Django
 ```
 
@@ -411,5 +412,7 @@ The reasons are in [ADR 0020](decisions/0020-keep-every-sdk-file.md).
 3. Compare the answers of that app with and without the SDK, also for errors, streams, `HEAD` and unknown routes
 4. When the framework knows something that Node.js can't tell, such as which requests are only files, give `startAlone()` its `FrameworkRules`
 5. Add its ID to `NPM_ADAPTERS`, `GO_ADAPTERS` or `PYTHON_ADAPTERS` in `packages/semantics/src/sdk.ts`. TypeScript then points to where the Connect page needs example code, in `apps/web/src/features/connect/guides`
+
+6. Build a backend with the framework outside this repository, the way a team would: several files, a database, login, checking the input, a service that calls another one, a queue. Follow the Connect page to add the SDK, run it on a real server and send it real traffic. Then compare what Vittas shows with what was sent. The project owner [asked for this](../sources/2026-12-29-flask-sdk.md) for every SDK. It finds what tests of one step can't, such as a step that Vittas counted as a request of its own
 
 How the SDK reaches users is in [ADR 0014](decisions/0014-serve-sdk-from-ingest.md) for npm, [ADR 0036](decisions/0036-receiver-is-the-registry-for-go-and-java.md) for Go and Java, which PHP and .NET follow, and [ADR 0042](decisions/0042-python-installs-a-file.md) for Python.

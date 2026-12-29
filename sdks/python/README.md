@@ -1,6 +1,6 @@
 # Vittas for Python
 
-Sends every step of a [FastAPI](https://fastapi.tiangolo.com) or [Django](https://www.djangoproject.com) app to Vittas: middleware, permissions, checking the input, views, services, database queries and outgoing requests. Also sends its logs and metrics. Needs Python 3.11 or later.
+Sends every step of a [FastAPI](https://fastapi.tiangolo.com), [Django](https://www.djangoproject.com) or [Flask](https://flask.palletsprojects.com) app to Vittas: middleware, permissions, checking the input, views, services, database queries and outgoing requests. Also sends its logs and metrics. Needs Python 3.11 or later.
 
 The SDK reads the address and API key from the variables of the Connect page, or from the `.env` in the folder where your app runs. When something is missing, it says so once in your terminal, and your app runs as usual.
 
@@ -42,6 +42,19 @@ INSTALLED_APPS = [
 
 Django REST Framework, Django Ninja, Channels and the tasks of Django 6 are measured as well, also with the `django-tasks` package for older versions. Commands such as `migrate` and `shell`, and the tests of your app, send nothing.
 
+## Flask
+
+For Flask 3.0 and later. Wrap your app where you make it, also inside a function such as `create_app()`:
+
+```python
+from flask import Flask
+from vittas.flask import vittas
+
+app = vittas(Flask(__name__))
+```
+
+You get the same app back. Hooks, blueprints, class-based views, error handlers, Flask-Login, Flask-WTF, Flask-SQLAlchemy, Flask-RESTful and marshmallow are measured as they are. It works with gunicorn, uWSGI, waitress and `flask run`. Commands such as `flask db upgrade` and `flask shell` send nothing.
+
 ## Services
 
 Python has no container that makes your services, so mark the ones that you want to see:
@@ -67,7 +80,7 @@ What FastAPI gets from `Depends()` shows up without it, except for methods that 
 
 ## Settings
 
-The variables of the Connect page are enough. Everything can also be set in code, with `vittas(FastAPI(), service="shop")` or `VITTAS = {"service": "shop"}` in the settings of Django:
+The variables of the Connect page are enough. Everything can also be set in code, with `vittas(FastAPI(), service="shop")`, the same for Flask, or `VITTAS = {"service": "shop"}` in the settings of Django:
 
 | Option | In place of | What it does |
 | --- | --- | --- |
@@ -78,7 +91,7 @@ The variables of the Connect page are enough. Everything can also be set in code
 | `environment` | `APP_ENV` or `ENVIRONMENT` | Such as `production` |
 | `logs=False` | `OTEL_LOGS_EXPORTER=none` | Sends no logs |
 | `metrics=False` | `OTEL_METRICS_EXPORTER=none` | Sends no metrics |
-| `layers={"tenant": "guard"}` | | Says what a middleware or dependency is, see below |
+| `layers={"tenant": "guard"}` | | Says what a middleware, hook or dependency is, see below |
 | | `OTEL_SDK_DISABLED=true` | Turns everything off |
 
 A name such as `require_user` or `TenantPermission` says that it is a guard, and so does everything in `fastapi.security`. When the guess is wrong, say it yourself with `layers`. The layers are `middleware`, `guard`, `pipe`, `handler` and `provider`.
@@ -173,6 +186,7 @@ This works in a container or with `APP_ENV=production`, so what you change on yo
 | --- | --- |
 | Databases | Everything through the ORM of Django or SQLAlchemy 2, asyncpg, psycopg 3 |
 | Redis | `redis`, also with asyncio |
+| Checking the input | marshmallow 3.22, and WTForms with or without Flask-WTF |
 | Outgoing requests | httpx, requests, urllib3, aiohttp. The other service continues the trace |
 
 ## With your own OpenTelemetry
@@ -193,6 +207,8 @@ While Vittas is away, such as for an update, your data waits in memory, up to 16
 - `urllib.request`. With `stream=True` in requests, a step ends when the headers are there
 - What a WebSocket sends without being asked
 - Under WSGI, that a caller left before the answer
+- WebSockets in Flask, such as with Flask-Sock and Flask-SocketIO
+- A WSGI middleware around `app.wsgi_app` has no step of its own. Its time is in the request
 
 Time spent in these shows up in the step that calls them.
 

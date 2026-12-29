@@ -204,6 +204,8 @@ func TestSpansOfOtherInstrumentationKeepValuesInTheApp(t *testing.T) {
 	query := trace.Find(t, "SELECT members")
 	testkit.Equal(t, query.Attributes["db.query.text"], "SELECT * FROM members WHERE email = ?")
 	testkit.Equal(t, query.Exceptions[0]["exception.message"], `invalid input syntax for type integer: "?"`)
+	// These are random, and can have the name in them
+	query.TraceID, query.ID, query.ParentID = "", "", ""
 	if text := fmt.Sprint(query); strings.Contains(text, "ada") {
 		t.Errorf("a value was sent\n%s", text)
 	}

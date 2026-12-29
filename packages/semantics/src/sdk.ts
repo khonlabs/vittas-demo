@@ -26,7 +26,7 @@ export const GO_ADAPTERS = ['gin', 'echo', 'fiber', 'chi', 'mux', 'http'] as con
 export type GoAdapter = (typeof GO_ADAPTERS)[number]
 
 /** Frameworks whose adapter is in the Python package */
-export const PYTHON_ADAPTERS = ['fastapi', 'django'] as const satisfies KnownFramework[]
+export const PYTHON_ADAPTERS = ['fastapi', 'django', 'flask'] as const satisfies KnownFramework[]
 
 export type PythonAdapter = (typeof PYTHON_ADAPTERS)[number]
 

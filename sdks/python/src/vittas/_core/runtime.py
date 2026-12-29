@@ -23,6 +23,8 @@ class Runtime:
     tracer: Tracer
     layers: Mapping[str, Layer] = field(default_factory=dict)
     flush: Callable[[], None] = lambda: None
+    # For a process that turns out not to run the app
+    stop: Callable[[], None] = lambda: None
     # Lets libraries that use OpenTelemetry send to Vittas, unless the app has set it up for itself. Says whether
     # they do.
     offer: Callable[[], bool | None] = lambda: False

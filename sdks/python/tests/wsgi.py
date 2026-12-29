@@ -1,6 +1,7 @@
 """Talks to an app like a server for WSGI does, and keeps everything that it says."""
 
 import io
+from collections.abc import Callable
 from typing import Any
 
 from asgi import Answer
@@ -34,9 +35,16 @@ def environ(method: str, path: str, body: bytes = b"", headers: dict[str, str] |
 def ask(app: Any, method: str, path: str, body: bytes = b"", headers: dict[str, str] | None = None) -> Answer:
     answer = Answer()
 
-    def start_response(status: str, headers: list[tuple[str, str]], _: Any = None) -> None:
+    def start_response(status: str, headers: list[tuple[str, str]], _: Any = None) -> Callable[[bytes], None]:
         answer.status = int(status.partition(" ")[0])
         answer.headers = headers
+
+        # An old way to answer, which some middleware still uses
+        def write(part: bytes) -> None:
+            answer.messages.append("part")
+            answer.body += part
+
+        return write
 
     try:
         parts = app(environ(method, path, body, headers), start_response)
