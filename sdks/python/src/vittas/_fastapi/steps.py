@@ -18,17 +18,20 @@ from opentelemetry.context import get_current
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
 from starlette.exceptions import WebSocketException
+from starlette.requests import ClientDisconnect
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from vittas._core.asgi import App
 from vittas._core.files import is_app_module
 from vittas._core.functions import measured, module_of, name_of, name_of_type, patch
+from vittas._core.known import Known
 from vittas._core.runtime import layer_named
 from vittas._core.safely import safely
 from vittas._core.stand_in import StandIn
-from vittas._core.step import Step, StepOptions, current_step, measure, start_step
+from vittas._core.step import Step, StepOptions, current_step, is_notable, measure, start_step
 
 from .callables import measured_dependency, measured_stream
+from .fields import declared_path
 from .services import measure_service
 
 _THREAD = StepOptions("wait for a thread", "request", "thread pool", is_lazy=True)
@@ -36,11 +39,11 @@ _PARAMETERS = StepOptions("check parameters", "pipe", "Pydantic model")
 _WRITE = StepOptions("write response", "request", "JSONResponse", is_lazy=True)
 _ENCODE = StepOptions("write response", "request", "jsonable_encoder", is_lazy=True)
 _VIEW = StepOptions("render view", "request", "Jinja2Templates", is_lazy=True)
-_BODY = StepOptions("parse body", "pipe", "request.body()", is_lazy=True)
-_JSON = StepOptions("parse body", "pipe", "request.json()", is_lazy=True)
-_FORM = StepOptions("parse body", "pipe", "request.form()", is_lazy=True)
-# Too short to be sent, unless it took long
-_NOTABLE_NS = 1_000_000
+# A caller who leaves before all of the body arrived is no mistake of the app
+_LEFT = (ClientDisconnect,)
+_BODY = StepOptions("parse body", "pipe", "request.body()", is_lazy=True, expected=_LEFT)
+_JSON = StepOptions("parse body", "pipe", "request.json()", is_lazy=True, expected=_LEFT)
+_FORM = StepOptions("parse body", "pipe", "request.form()", is_lazy=True, expected=_LEFT)
 
 
 def _dependency(call: Any) -> StepOptions:
@@ -58,13 +61,13 @@ def _dependency(call: Any) -> StepOptions:
 
 
 def _handler(call: Any) -> StepOptions:
-    return StepOptions(name_of(call), "handler", "path operation", module_of(call))
+    return StepOptions(name_of(call), "handler", "path operation", module_of(call), expected=_LEFT)
 
 
 class _SocketEndpoint(StandIn):
     """Runs for as long as the connection is open, so it is no step. Each message is a job."""
 
-    async def __call__(self, *args: Any, **kwargs: Any) -> Any:
+    async def __call__(self, /, *args: Any, **kwargs: Any) -> Any:
         try:
             return await self.__wrapped__(*args, **kwargs)
         except WebSocketDisconnect:
@@ -82,26 +85,21 @@ def _report(error: Exception) -> None:
         step.report(step.failure_of(error, is_answer=isinstance(error, WebSocketException)))
 
 
-# Dependencies that stay as they are
-_unmeasured: dict[int, Any] = {}
+_dependencies = Known(lambda call: measured_dependency(call, _dependency(call), measure_service))
 
 
 @safely
 def _prepare_dependencies(dependant: Any) -> None:
     """FastAPI describes each function once, when the app starts. The stand-ins go into that description."""
     for inside in dependant.dependencies:
-        call = inside.call
-        if call is None or isinstance(call, StandIn) or _unmeasured.get(id(call)) is call:
-            continue
-        inside.call = measured_dependency(call, _dependency(call), measure_service)
-        if inside.call is call:
-            _unmeasured[id(call)] = call
+        if inside.call is not None and not isinstance(inside.call, StandIn):
+            inside.call = _dependencies.of(inside.call)
 
 
 @safely
 def _prepare_endpoint(dependant: Any, request: Any) -> None:
     call = dependant.call
-    if call is None or isinstance(call, StandIn):
+    if request is None or call is None or isinstance(call, StandIn):
         return
     is_socket = isinstance(request, WebSocket)
     dependant.call = _SocketEndpoint(call) if is_socket else measured_stream(call, _handler(call))
@@ -117,9 +115,9 @@ def _report_parameters(errors: list[Any]) -> None:
 
 def _measure_dependencies() -> None:
     def each(original: Any) -> Any:
-        async def solve_dependencies(**given: Any) -> Any:
-            _prepare_dependencies(given["dependant"])
-            return await original(**given)
+        async def solve_dependencies(*, dependant: Any, **given: Any) -> Any:
+            _prepare_dependencies(dependant)
+            return await original(dependant=dependant, **given)
 
         return solve_dependencies
 
@@ -128,10 +126,9 @@ def _measure_dependencies() -> None:
     inner = utils.solve_dependencies
 
     def all_of_request(_: Any) -> Any:
-        async def solve_dependencies(**given: Any) -> Any:
-            if given["request"] is not None:
-                _prepare_endpoint(given["dependant"], given["request"])
-            solved = await inner(**given)
+        async def solve_dependencies(*, dependant: Any, request: Any, **given: Any) -> Any:
+            _prepare_endpoint(dependant, request)
+            solved = await inner(dependant=dependant, request=request, **given)
             if solved.errors:
                 _report_parameters(solved.errors)
             return solved
@@ -141,41 +138,40 @@ def _measure_dependencies() -> None:
     patch(fastapi.routing, "solve_dependencies", all_of_request)
 
 
-# By the first field and the place. The fields live as long as the app.
-_models: dict[tuple[int, str], tuple[Any, StepOptions]] = {}
+def _model(place: str) -> Known[StepOptions]:
+    """What checks these fields. FastAPI makes the list of them once for each route."""
+
+    def describe(fields: Any) -> StepOptions:
+        types = (field.field_info.annotation for field in (fields if isinstance(fields, list) else [fields]))
+        return StepOptions(f"{', '.join(map(name_of_type, types))} ({place})", "pipe", "Pydantic model", is_lazy=True)
+
+    return Known(describe)
 
 
 @safely
-def _model(fields: list[Any], place: str) -> StepOptions:
-    key = id(fields[0]), place
-    known = _models.get(key)
-    if known is None or known[0] is not fields[0]:
-        names = ", ".join(name_of_type(field.field_info.annotation) for field in fields)
-        known = _models[key] = fields[0], StepOptions(f"{names} ({place})", "pipe", "Pydantic model", is_lazy=True)
-    return known[1]
-
-
-@safely
-def _report_body(step: Step, errors: list[Any]) -> None:
-    step.report(step.failure_of(RequestValidationError(errors)))
+def _report_body(step: Step, errors: list[Any], fields: list[Any], *, is_named: bool) -> None:
+    named = [{**each, "loc": declared_path(fields, each["loc"], is_named=is_named)} for each in errors]
+    step.report(step.failure_of(RequestValidationError(named)))
 
 
 def _measure_validation() -> None:
+    read = safely(_model("body").of)
+    written = safely(_model("response").of)
+
     def body(original: Any) -> Any:
-        async def request_body_to_args(**given: Any) -> Any:
-            with measure(_model(given["body_fields"], "body")) as step:
-                values, errors = await original(**given)
+        async def request_body_to_args(*, body_fields: list[Any], **given: Any) -> Any:
+            with measure(read(body_fields)) as step:
+                values, errors = await original(body_fields=body_fields, **given)
                 if errors and step is not None:
-                    _report_body(step, errors)
+                    _report_body(step, errors, body_fields, is_named=given.get("embed_body_fields", True))
                 return values, errors
 
         return request_body_to_args
 
     def answer(original: Any) -> Any:
-        async def serialize_response(**given: Any) -> Any:
-            field = given.get("field")
-            with measure(_ENCODE if field is None else _model([field], "response")):
-                return await original(**given)
+        async def serialize_response(*, field: Any = None, **given: Any) -> Any:
+            with measure(_ENCODE if field is None else written(field)):
+                return await original(field=field, **given)
 
         return serialize_response
 
@@ -184,20 +180,12 @@ def _measure_validation() -> None:
 
 
 def _measure_endpoints() -> None:
-    known: dict[int, tuple[Any, StepOptions]] = {}
-
-    @safely
-    def options_of(call: Any) -> StepOptions:
-        # An endpoint does not have to be hashable, and it lives as long as the app
-        found = known.get(id(call))
-        if found is None or found[0] is not call:
-            found = known[id(call)] = (call, _handler(call))
-        return found[1]
+    options_of = safely(Known(_handler).of)
 
     def endpoint(original: Any) -> Any:
-        async def run_endpoint_function(**given: Any) -> Any:
-            with measure(options_of(given["dependant"].call)):
-                return await original(**given)
+        async def run_endpoint_function(*, dependant: Any, **given: Any) -> Any:
+            with measure(options_of(dependant.call)):
+                return await original(dependant=dependant, **given)
 
         return run_endpoint_function
 
@@ -232,7 +220,7 @@ def _measure_threads(original: Any) -> Any:
 
         @functools.wraps(function)
         def run(*given: Any) -> Any:
-            if time.time_ns() - asked_at >= _NOTABLE_NS and (step := start_step(_THREAD, context, asked_at)):
+            if is_notable(time.time_ns() - asked_at) and (step := start_step(_THREAD, context, asked_at)):
                 step.end()
             return function(*given)
 

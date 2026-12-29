@@ -270,6 +270,7 @@ def test_work_of_a_streamed_answer_belongs_to_its_request(trace: Trace) -> None:
     assert request["http.response.body.size"] == len(b"one two three")
     write = request.step("write response")
     assert write.children[-1].name == "SELECT django_shop_order"
+    assert (request.kind, write.kind) == ("server", "internal")
 
 
 def test_rest_framework_shows_guards_and_serializers(trace: Trace) -> None:

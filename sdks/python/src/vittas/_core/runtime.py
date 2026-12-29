@@ -4,17 +4,16 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
 from typing import Any, Protocol
 
-from opentelemetry.context import Context
-from opentelemetry.trace import Span, SpanKind
+from opentelemetry.trace import Span, SpanContext, SpanKind
 
 from .layer import Layer, layer_of
 
 
 class Tracer(Protocol):
-    """Makes the spans of steps, such as a tracer of OpenTelemetry."""
+    """Makes the spans of steps."""
 
     def start_span(
-        self, name: str, context: Context, kind: SpanKind, attributes: dict[str, Any], *, start_time: int
+        self, name: str, parent: SpanContext | None, kind: SpanKind, attributes: dict[str, Any], *, start_time: int
     ) -> Span: ...
 
 
@@ -22,10 +21,20 @@ class Tracer(Protocol):
 class Runtime:
     framework: str
     tracer: Tracer
-    # Whether the SDK set up OpenTelemetry itself. If not, the app decides what is sent and where to.
-    owns_provider: bool
     layers: Mapping[str, Layer] = field(default_factory=dict)
     flush: Callable[[], None] = lambda: None
+    # Lets libraries that use OpenTelemetry send to Vittas, unless the app has set it up for itself. Says whether
+    # they do.
+    offer: Callable[[], bool | None] = lambda: False
+    # Whether spans of others belong between our steps. If not, neither of the two sees the other.
+    is_offered: bool = False
+    _is_settled: bool = False
+
+    def settle(self) -> None:
+        """Before the first request or job. An app can set up OpenTelemetry after it started the SDK, until then."""
+        if not self._is_settled:
+            self.is_offered = bool(self.offer())
+            self._is_settled = True
 
 
 _running: Runtime | None = None

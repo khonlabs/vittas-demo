@@ -2,6 +2,7 @@
 
 import functools
 import re
+from collections.abc import Callable
 from urllib.parse import urlsplit
 
 from opentelemetry.context import Context
@@ -111,8 +112,8 @@ def _clean(span: ReadableSpan) -> ReadableSpan:
 
 
 class Cleaner(SpanProcessor):
-    def __init__(self, following: SpanProcessor) -> None:
-        self._following = following
+    def __init__(self, send: Callable[[ReadableSpan], None]) -> None:
+        self._send = send
 
     @safely
     def on_start(self, span: Span, parent_context: Context | None = None) -> None:
@@ -127,10 +128,4 @@ class Cleaner(SpanProcessor):
         except Exception:
             report_mistake()
             return
-        self._following.on_end(span)
-
-    def shutdown(self) -> None:
-        self._following.shutdown()
-
-    def force_flush(self, timeout_millis: int = 30_000) -> bool:
-        return self._following.force_flush(timeout_millis)
+        self._send(span)

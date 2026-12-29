@@ -63,6 +63,11 @@ class Query:
         await asyncio.sleep(0)
         raise KettleError("the kettle broke")
 
+    @strawberry.field
+    def returned(self) -> str | None:
+        # The library for GraphQL takes that for an exception that was raised
+        return KettleError("the kettle broke")  # type: ignore[return-value]
+
     @strawberry.field(permission_classes=[IsOwner])
     def sales(self) -> int | None:
         return 1
@@ -121,7 +126,7 @@ def test_an_operation_without_a_name_is_named_after_its_field(query: Ask) -> Non
     assert query('mutation { order(name: "oolong") }')[0].name == "mutation order"
 
 
-@pytest.mark.parametrize("field", ["broken", "slowlyBroken"])
+@pytest.mark.parametrize("field", ["broken", "slowlyBroken", "returned"])
 def test_an_exception_makes_the_request_fail_although_the_status_is_200(query: Ask, field: str) -> None:
     request, answer = query(f"{{ {field} }}")
     assert answer["errors"][0]["message"] == "the kettle broke"
@@ -139,3 +144,7 @@ def test_an_error_that_is_made_for_the_caller_is_no_failure(query: Ask, asked: s
     request, answer = query(asked)
     assert answer["errors"]
     assert not any(step.failed for step in request.walk())
+
+
+def test_an_operation_without_a_name_shows_the_real_name_of_its_field(query: Ask) -> None:
+    assert query('mutation { mine: order(name: "oolong") }')[0].name == "mutation order"

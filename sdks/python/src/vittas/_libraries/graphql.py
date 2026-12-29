@@ -46,6 +46,14 @@ def _fail(around: measure_turns, error: BaseException) -> None:
     step.fail(failure)
 
 
+def _end(around: measure_turns, value: object) -> None:
+    # GraphQL raises an exception that a function returns
+    if isinstance(value, Exception):
+        _fail(around, value)
+    else:
+        around.end()
+
+
 async def _wait_for(result: Awaitable[Any], around: measure_turns) -> Any:
     try:
         with around:
@@ -53,7 +61,7 @@ async def _wait_for(result: Awaitable[Any], around: measure_turns) -> Any:
     except BaseException as error:
         _fail(around, error)
         raise
-    around.end()
+    _end(around, value)
     return value
 
 
@@ -74,7 +82,7 @@ def _measured(resolve: Callable[..., Any], name: str, *, is_root: bool) -> Calla
             raise
         if step is not None and inspect.isawaitable(result):
             return _wait_for(result, around)
-        around.end()
+        _end(around, result)
         return result
 
     return run
@@ -84,7 +92,7 @@ def _only_reads(resolve: Any) -> bool:
     """What Strawberry and Graphene put on fields that the app has no function for."""
     while isinstance(resolve, functools.partial):
         resolve = resolve.func
-    return getattr(resolve, "_is_default", False) or resolve.__module__ == "graphene.types.resolver"
+    return getattr(resolve, "_is_default", False) or getattr(resolve, "__module__", "") == "graphene.types.resolver"
 
 
 @safely
@@ -99,8 +107,10 @@ def _measure_schema(schema: GraphQLSchema) -> None:
         if not isinstance(kind, GraphQLObjectType) or kind.name.startswith("__"):
             continue
         for name, field in kind.fields.items():
-            if field.resolve is not None and not _only_reads(field.resolve):
-                field.resolve = _measured(field.resolve, f"{kind.name}.{name}", is_root=kind in roots)
+            # Some libraries read whole lists from the database by themselves, when a field of a query asks for one
+            is_root = kind in roots
+            if field.resolve is not None and (is_root or not _only_reads(field.resolve)):
+                field.resolve = _measured(field.resolve, f"{kind.name}.{name}", is_root=is_root)
 
 
 def _validate(original: Any) -> Any:

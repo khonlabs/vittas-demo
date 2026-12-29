@@ -3,13 +3,13 @@
 The ones of OpenTelemetry protect every attribute with a lock and copy the span when it ends. A step is written by one
 thread and then never again, so it needs neither, and a request has many of them."""
 
+import os
 import random
 import time
 from collections.abc import Callable, Mapping
 from typing import Any
 
 from opentelemetry import trace
-from opentelemetry.context import Context
 from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import Event, ReadableSpan
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
@@ -19,6 +19,11 @@ from opentelemetry.util.types import AttributeValue
 from vittas._core.failure import Failure
 
 _SAMPLED = TraceFlags(TraceFlags.SAMPLED)
+# An app can make the numbers of `random` repeat themselves, such as for a model, and a copy of the process would go on
+# with the same ones
+_ids = random.Random()
+if hasattr(os, "register_at_fork"):
+    os.register_at_fork(after_in_child=_ids.seed)
 
 
 class OwnSpan(ReadableSpan, trace.Span):
@@ -80,17 +85,21 @@ class OwnTracer:
         self._scope = scope
 
     def start_span(
-        self, name: str, context: Context, kind: SpanKind, attributes: dict[str, AttributeValue], *, start_time: int
+        self,
+        name: str,
+        parent: SpanContext | None,
+        kind: SpanKind,
+        attributes: dict[str, AttributeValue],
+        *,
+        start_time: int,
     ) -> OwnSpan:
-        around = trace.get_current_span(context).get_span_context()
-        parent = around if around.is_valid else None
         return OwnSpan(
             self._on_end,
             attributes,
             name=name,
             context=SpanContext(
-                parent.trace_id if parent else random.getrandbits(128),
-                random.getrandbits(64),
+                parent.trace_id if parent else _ids.getrandbits(128) or 1,
+                _ids.getrandbits(64) or 1,
                 is_remote=False,
                 trace_flags=_SAMPLED,
                 trace_state=parent.trace_state if parent else None,

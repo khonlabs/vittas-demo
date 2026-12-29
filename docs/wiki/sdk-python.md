@@ -21,6 +21,7 @@ Python can replace any function while the app runs. So everything is measured fr
 - **Functions of the app are replaced by a `StandIn` when a framework looks at them.** It is equal to the function, has the same hash and everything else that the function has. FastAPI uses functions as keys, in `dependency_overrides` and to call each dependency once, and Django returns the receivers of a signal to whoever sent it
 - **The current step is in a `ContextVar`**, so it follows `await` and tasks by itself. A thread starts without any, so `_core/threads.py` hands over the trace and nothing else
 - **An exception is read where it was raised**, because frameworks clear its stack when they have made an answer. Its cause is what `raise ... from ...` names. Python also notes what else was going on, but `except KeyError: raise OrderMissing(...)` is about the order
+- **Only the request itself is a server span.** Vittas counts each one as a request. So steps that share its layer, such as writing the response or waiting for a thread, are internal
 - **A job can go on for hours**, so a request or job only keeps what is still open. An exception holds all variables of the functions that it passed through, so its text is taken out at once and only the last 32 stay until the end, to notice when one passes another step. If they stayed longer, they and their request would hold on to each other, and Python would free neither before its next search for such circles. What a failed step means is only known at the end, but no more than 200 wait for it. The app went on after those before, so it has dealt with them
 
 ### FastAPI
@@ -31,10 +32,14 @@ Python can replace any function while the app runs. So everything is measured fr
 | --- | --- |
 | Middleware | The app puts its middleware together at the first request. Each class is replaced then, in the same order |
 | Dependencies and endpoints | FastAPI describes every function once, when the app starts. The stand-ins go into that description, and one that FastAPI would run in another way is left out |
-| Services | What a dependency gives, and the objects it uses itself, when their class belongs to the app and doesn't hold data |
+| Services | What a dependency gives, and the objects it uses itself, when their class belongs to the app and doesn't hold data. A method that calls itself, or that the app keeps somewhere else too, is left alone |
 | Checking the input, making the answer | The functions of FastAPI that do it |
 | Waiting for a thread | Functions without `async` share 40 threads, and a slow one lets all others wait |
 | Messages of a WebSocket | A job from one message to the next. An app can receive in one task and work in another, which does not see what the first one puts into its context. So all of them have one object for the socket, which knows the message that is being handled. A task that was started for one message stays with it |
+
+`fastapi.py` only imports FastAPI, and everything else in `_fastapi/setup.py` is loaded once the SDK is on. So when a new version of FastAPI has moved something, the steps are missing, and the app still starts. If the middleware can't be put together with our steps, it is put together without them.
+
+`apps/fastapi_corners.py` is an app with habits that are easy to break, and `test_fastapi.py` compares its answers with and without the SDK. See [ADR 0054](decisions/0054-python-runs-beside-the-app.md).
 
 ### Django
 
@@ -74,15 +79,26 @@ Python can replace any function while the app runs. So everything is measured fr
 
 ## Sending
 
-The exporter of OpenTelemetry for spans took more time than measuring them, because it makes an object for every attribute. `_send/encode.py` writes the same protobuf and remembers the bytes of attributes that it wrote before. A test reads the result back with the classes of OpenTelemetry. Batches, logs and metrics are still the ones of OpenTelemetry.
+`_send/destination.py` puts these together:
+
+| File | Job |
+| --- | --- |
+| `outbox.py` | One list for each kind of data, and the one thread that sends. A batch stays until Vittas has accepted it, and is sent again as the same bytes |
+| `connection.py` | One request to the receiver, and what the app hears when it fails |
+| `bell.py` | Wakes the thread, and lets `flush()` wait for it. Works in a signal handler that interrupts itself, where a lock of `threading` would wait forever |
+| `encode.py` | Writes spans and lines as protobuf. The one of OpenTelemetry took more time than measuring, because it makes an object for every attribute. This one remembers the bytes of attributes that it wrote before, and a test compares both |
+| `own_span.py` | The span of a step, which is lighter than one of OpenTelemetry. `cleaned_span.py` is for spans that others make |
+| `metrics.py` | The numbers of the app. OpenTelemetry adds them up, in a thread of its own, so one that takes long to read keeps nothing else waiting |
+
 
 - **Each server ends in its own way.** Python runs `atexit` when it ends by itself, but not after a signal, not in a process that was copied, and not in uWSGI. `_send/stop.py` has one function for each, and `test_servers.py` proves that the last request arrives with uvicorn and gunicorn, with workers, threads and `preload_app`
 - **Servers copy a process that already runs.** Every copy gets an ID of its own, so its metrics are not mixed with those of others. A thread of the original can hold a lock at that moment, and no thread in the copy would ever open it, so `_core/locks.py` opens all of them there
+- **A copy starts with nothing to send.** What the original has not sent yet is not its own, and its counters begin at zero
 - **A line of the log is sent when a handler of the app has taken it**, because each handler has a level and filters of its own. Python tells nobody about that, so `_send/logs.py` stands in for the function that every handler goes through. What a library hands over next to a line without writing it, such as the arguments of a task of Celery, is left out
 
 ## Apps with their own OpenTelemetry
 
-An app that has set up a `TracerProvider` before the SDK starts keeps it, and gets the steps added. FastAPI measures requests by itself since 0.142 as soon as OpenTelemetry is there. That would show every request twice, so it is turned off, unless the app gave it a destination of its own.
+The SDK runs beside it and shares nothing, whichever of the two starts first. Only when the place for traces is still free at the first request, the SDK takes it, so that libraries which use OpenTelemetry show up in Vittas. See [ADR 0054](decisions/0054-python-runs-beside-the-app.md). FastAPI measures requests by itself since 0.142 as soon as OpenTelemetry is there. That would show every request twice, so it is turned off, unless the app gave it a destination of its own.
 
 ## What is not measured, and why
 

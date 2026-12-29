@@ -5,10 +5,11 @@ import errno
 import re
 import socket
 from collections.abc import Iterator
+from typing import NamedTuple
 
 from .clean import MAX_TEXT, clean_message
 from .files import library_file
-from .invalid import describe_validation
+from .invalid import describe_validation, invalid_fields
 
 # A cause that leads back to itself must not hang
 _ENOUGH = 32
@@ -57,21 +58,26 @@ def is_same(one: BaseException, other: BaseException) -> bool:
     return any(cause is other for cause in causes_of(one)) or any(cause is one for cause in causes_of(other))
 
 
-def sql_state_of(error: BaseException) -> str:
+def _sql_state_in(chain: list[BaseException]) -> str:
     """The code that databases give an error, such as `23505`. Empty for other exceptions."""
-    for cause in causes_of(error):
+    for cause in chain:
         # psycopg and asyncpg, then psycopg2
-        state = getattr(cause, "sqlstate", None) or getattr(cause, "pgcode", None)
-        if isinstance(state, str) and len(state) == 5:
-            return state
+        for name in ("sqlstate", "pgcode"):
+            try:
+                state = getattr(cause, name, None)
+            except Exception:
+                # Code of the app
+                continue
+            if isinstance(state, str) and len(state) == 5:
+                return state
     return ""
 
 
-def is_constraint(error: BaseException) -> bool:
+def _is_constraint(chain: list[BaseException], sql_state: str) -> bool:
     """Says whether data broke a rule of a table, such as an email address that is already taken.
     Databases number their errors by the SQL standard, and Python names this one for all of them."""
-    return sql_state_of(error).startswith("23") or any(
-        kind.__name__ == "IntegrityError" for cause in causes_of(error) for kind in type(cause).__mro__
+    return sql_state.startswith("23") or any(
+        kind.__name__ == "IntegrityError" for cause in chain for kind in type(cause).__mro__
     )
 
 
@@ -88,44 +94,67 @@ _ADDRESSES = [
 ]
 
 
-def _address_in(error: BaseException) -> str | None:
-    texts = [_text_of(cause) for cause in _everything_behind(error)]
+class _Text(NamedTuple):
+    """What an exception says about itself. Asked once, because that runs code of the app and can take long."""
+
+    error: BaseException
+    text: str
+    # The fields of the input that were not accepted
+    invalid: str
+
+
+def _read(error: BaseException) -> _Text:
+    """The message can fail as well. It can also be as long as what someone sent."""
+    try:
+        if invalid := invalid_fields(error):
+            return _Text(error, describe_validation(error, invalid) or str(error)[: 2 * MAX_TEXT], invalid)
+        text = str(error)
+        if type(error) is KeyError and not _NAME.fullmatch(text):
+            # The key is the whole message. One that the app has written itself is a name.
+            text = "?"
+        return _Text(error, text[: 2 * MAX_TEXT], "")
+    except Exception:
+        return _Text(error, "The exception could not say what it is", "")
+
+
+_NAME = re.compile(r"'[A-Za-z_][\w.-]*'|\d{1,3}")
+
+
+def _why_unreachable(cause: _Text, everything: list[BaseException]) -> str | None:
+    error, text = cause.error, cause.text
+    if isinstance(error, socket.gaierror) or _POSTGRES_HOST.search(text):
+        return "Unknown host"
+    if isinstance(error, ConnectionRefusedError) or "Connect call failed" in text:
+        return "Connection refused"
+    if "Connection refused" in text and _POSTGRES.search(text):
+        return "Connection refused"
+    if isinstance(error, OSError) and error.errno in _NO_ROUTE:
+        return "No route to host"
+    if _CONNECT_TIMEOUT.search(type(error).__name__):
+        return "Connect timed out"
+    if isinstance(error, TimeoutError) and any(_CONNECT_TIMEOUT.search(type(each).__name__) for each in everything):
+        return "Connect timed out"
+    return None
+
+
+def _address_in(texts: list[_Text]) -> str | None:
     for pattern in _ADDRESSES:
-        for text in texts:
-            if found := pattern.search(text):
+        for each in texts:
+            if found := pattern.search(each.text):
                 return f"{found['host']}:{found['port']}"
     return None
 
 
-def _why_unreachable(error: BaseException, root: BaseException) -> str | None:
-    text = _text_of(root)
-    if isinstance(root, socket.gaierror) or _POSTGRES_HOST.search(text):
-        return "Unknown host"
-    if isinstance(root, ConnectionRefusedError) or "Connect call failed" in text:
-        return "Connection refused"
-    if _POSTGRES.search(text) and "Connection refused" in text:
-        return "Connection refused"
-    if isinstance(root, OSError) and root.errno in _NO_ROUTE:
-        return "No route to host"
-    if isinstance(root, TimeoutError) and any(
-        _CONNECT_TIMEOUT.search(type(cause).__name__) for cause in _everything_behind(error)
-    ):
-        return "Connect timed out"
-    if _CONNECT_TIMEOUT.search(type(root).__name__):
-        return "Connect timed out"
-    return None
-
-
-def _root_and_reason(error: BaseException) -> tuple[BaseException, str | None]:
-    for cause in _everything_behind(error):
-        if (reason := _why_unreachable(error, cause)) is not None:
-            return cause, reason
-    return causes_of(error)[-1], None
-
-
-def root_of(error: BaseException) -> BaseException:
-    """The exceptions around the root cause only say which libraries it passed."""
-    return _root_and_reason(error)[0]
+def _message_of(root: _Text, reason: str | None, texts: list[_Text], server: str | None) -> str:
+    if reason is None:
+        return clean_message(root.text)
+    if found := _POSTGRES.search(root.text) or _POSTGRES_HOST.search(root.text):
+        address = ":".join(found.groups())
+    else:
+        address = server or _address_in(texts) or ""
+    if reason == "Unknown host":
+        address = re.sub(r":\d+$", "", address)
+    return f"{reason}: {address}" if address else clean_message(root.text)
 
 
 def name_of(kind: type) -> str:
@@ -134,30 +163,35 @@ def name_of(kind: type) -> str:
     return kind.__qualname__ if module in {"builtins", "__main__"} else f"{module}.{kind.__qualname__}"
 
 
-def type_of(error: BaseException) -> str:
-    return sql_state_of(error) or name_of(type(root_of(error)))
+class Explanation(NamedTuple):
+    """What went wrong, without values that nobody else may read."""
+
+    type: str
+    message: str = ""
+    # The declared fields that were not accepted, and the rules they broke
+    invalid: str = ""
+    # The data broke a rule of a table
+    is_constraint: bool = False
 
 
-def _text_of(error: BaseException) -> str:
-    """The message is code of the app, which can fail as well. It can also be as long as what someone sent."""
-    try:
-        return describe_validation(error) or str(error)[: 2 * MAX_TEXT]
-    except Exception:
-        return "The exception could not say what it is"
-
-
-def message_of(error: BaseException, server: str | None = None) -> str:
-    """What went wrong, without values that nobody else may read.
+def explain(error: BaseException, server: str | None = None) -> tuple[Explanation, BaseException]:
+    """Also gives the root cause. The exceptions around it only say which libraries it passed.
 
     `server` is where the step went. Python only says that a connection was refused, and not by whom."""
-    root, reason = _root_and_reason(error)
-    text = _text_of(root)
-    if reason is None:
-        return clean_message(text)
-    if found := _POSTGRES.search(text) or _POSTGRES_HOST.search(text):
-        address = ":".join(found.groups())
+    chain, everything = causes_of(error), list(_everything_behind(error))
+    texts: list[_Text] = []
+    for each in everything:
+        texts.append(cause := _read(each))
+        if (reason := _why_unreachable(cause, everything)) is not None:
+            texts += map(_read, everything[len(texts) :])
+            break
     else:
-        address = server or _address_in(error) or ""
-    if reason == "Unknown host":
-        address = re.sub(r":\d+$", "", address)
-    return f"{reason}: {address}" if address else clean_message(text)
+        cause, reason = next((each for each in texts if each.error is chain[-1]), None) or _read(chain[-1]), None
+    sql_state = _sql_state_in(chain)
+    about = Explanation(
+        sql_state or name_of(type(cause.error)),
+        _message_of(cause, reason, texts, server),
+        texts[0].invalid,
+        _is_constraint(chain, sql_state),
+    )
+    return about, cause.error

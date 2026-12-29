@@ -53,6 +53,7 @@ class Exchange:
     What the app does after that belongs to the trace, but not to the time of the request."""
 
     def __init__(self, scope: Scope, receive: Receive, send: Send, route: Route) -> None:
+        # A middleware can go on with a copy that has another path, and that is the one that the route is in
         self.scope = scope
         self._receive = receive
         self._send = send
@@ -61,6 +62,7 @@ class Exchange:
         self._size = 0
         # What the app says about a file that the server sends by itself
         self._length: int | None = None
+        self._is_whole = False
         # The caller closed the connection, before the answer started and while it was sent
         self._has_left = False
         self._is_cut = False
@@ -80,8 +82,12 @@ class Exchange:
             if current_step(request.outer) is not None:
                 request.leave()
             raise
-        self._end()
-        request.leave()
+        else:
+            self._end()
+            request.leave()
+        finally:
+            # The scope leads here, so Python could not free both until it looks for such circles
+            self.scope = {}
 
     async def receive(self) -> Message:
         message = await self._receive()
@@ -95,29 +101,31 @@ class Exchange:
         except Exception:
             self._is_cut = True
             raise
+        self._follow(message)
+
+    @safely
+    def _follow(self, message: Message) -> None:
         kind = message["type"]
         if kind == "http.response.body":
             self._size += len(message.get("body", b""))
             if not message.get("more_body", False):
+                self._is_whole = True
                 self._end()
         elif kind == "http.response.start":
             self._status = message["status"]
             self._length = _length_of(message.get("headers", ()))
         elif kind == "http.response.pathsend":
             self._size = self._length or 0
+            self._is_whole = True
             self._end()
 
     @safely
     def _fail(self, error: BaseException) -> None:
-        request = self._request
-        if request.step.has_ended:
-            return
         # A server can also stop the work of a request that nobody waits for
         if self._is_cut or not isinstance(error, Exception):
             self._has_left = self._status is None
         else:
             self.break_off(error)
-            request.step.report(request.step.failure_of(error))
         self._end()
 
     @safely
@@ -131,8 +139,13 @@ class Exchange:
 
     @safely
     def break_off(self, error: BaseException) -> None:
-        """The answer has started with a good status, and then something went wrong. The caller gets half of it."""
+        """An exception that nothing in the app has made an answer from. What goes around the app can still do that,
+        and then the status says whether the request failed. When the answer has already started, its status says that
+        all is well, but the caller gets half of it."""
         step = self._request.step
-        is_half = self._status is not None and not step.has_ended and not self._is_cut
-        if is_half and step.entry is not None and isinstance(error, Exception):
+        if step.entry is None or step.has_ended or self._is_cut or not isinstance(error, Exception):
+            return
+        if self._status is None:
+            step.entry.cause = step.failure_of(error)
+        elif not self._is_whole:
             step.entry.hidden = step.failure_of(error)

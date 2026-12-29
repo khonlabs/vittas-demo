@@ -1,17 +1,19 @@
 """Tasks of Celery. A task continues the trace of whoever asked for it, also in another process."""
 
+import sys
 import time
 from datetime import datetime
 from typing import Any
 
 from celery import signals
 from celery.app.base import Celery
+from celery.exceptions import Retry
 from opentelemetry.trace import SpanKind
 from opentelemetry.util.types import AttributeValue
 
 from vittas._core.functions import measured, module_of, patch
 from vittas._core.job import job, job_right_here
-from vittas._core.propagation import MESSAGE_HEADERS, context_of_message, message_headers, waited_ms
+from vittas._core.propagation import MESSAGE_HEADERS, message_headers, sender_of_message, waited_ms
 from vittas._core.safely import safely
 from vittas._core.step import StepOptions
 
@@ -48,37 +50,44 @@ def _start(task: Any = None, **_: Any) -> None:
         attributes["celery.task.waited_ms"] = max(min(waited, _ms_after(request.eta)), 0) if request.eta else waited
     options = StepOptions(task.name, "job", "@task", attributes)
     # With `task_always_eager`, the app does it while the request waits
-    work = job_right_here(options) if request.is_eager else job(options, context_of_message(headers))
+    work = job_right_here(options) if request.is_eager else job(options, sender_of_message(headers))
     work.__enter__()
-    # Every run has a request of its own
-    setattr(request, _JOB, work)
+    # Every run has a request of its own. An app can run a task while it handles an exception.
+    setattr(request, _JOB, (work, sys.exc_info()[1]))
 
 
-def _report(request: Any, error: BaseException | None) -> None:
+def _report(task: Any, request: Any, error: BaseException | None) -> None:
     """Right away, because Celery takes the stack out of an exception before it says that the task has ended."""
-    work: job | None = getattr(request, _JOB, None)
-    if work is not None and work.step is not None and error is not None:
+    work, _ = getattr(request, _JOB, (None, None))
+    if isinstance(error, Retry):
+        # A task that wants to run again has failed, if it says why
+        error = error.exc if isinstance(error.exc, BaseException) else None
+    # A task can name exceptions that are a normal way for it to end
+    is_failure = error is not None and not isinstance(error, tuple(task.throws or ()))
+    if work is not None and work.step is not None and is_failure:
         work.step.report(work.step.failure_of(error))
 
 
 @safely
 def _fail(sender: Any = None, exception: BaseException | None = None, **_: Any) -> None:
-    # A task can name exceptions that are a normal way for it to end
-    if not isinstance(exception, tuple(sender.throws or ())):
-        _report(sender.request, exception)
+    _report(sender, sender.request, exception)
 
 
 @safely
-def _retry(request: Any = None, reason: Any = None, **_: Any) -> None:
-    """A task that wants to run again has failed, if it says why."""
-    _report(request, getattr(reason, "exc", None))
+def _retry(sender: Any = None, request: Any = None, reason: Any = None, **_: Any) -> None:
+    _report(sender, request, reason)
 
 
 @safely
 def _end(task: Any = None, **_: Any) -> None:
-    work: job | None = getattr(task.request, _JOB, None)
-    if work is not None:
-        work.__exit__(None, None, None)
+    work, outer_error = getattr(task.request, _JOB, (None, None))
+    if work is None:
+        return
+    # Celery says nothing about an exception that goes on to the code that ran the task
+    error = sys.exc_info()[1]
+    if error is not outer_error:
+        _report(task, task.request, error)
+    work.__exit__(None, None, None)
 
 
 def measure_library() -> None:

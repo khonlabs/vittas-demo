@@ -6,12 +6,13 @@ from collections import defaultdict
 from collections.abc import Callable, Iterable
 from typing import NamedTuple, TypeVar
 
-from opentelemetry.metrics import CallbackOptions, Observation
+from opentelemetry.metrics import Observation
 
 from vittas._core.locks import make_lock
+from vittas._core.safely import safely
 
 from . import process
-from .metrics import meter
+from .metrics import observe
 
 Pool = TypeVar("Pool")
 
@@ -39,9 +40,11 @@ def watch_pool(name: str, pool: Pool, read: Callable[[Pool], Use]) -> None:
     """Measures a pool for as long as the app has it. Pools with the same name are added up."""
     reference = weakref.ref(pool)
 
+    read_safely = safely(read)
+
     def read_if_alive() -> Use | None:
         alive = reference()
-        return None if alive is None else read(alive)
+        return None if alive is None else read_safely(alive)
 
     with _lock:
         _known.append(_Watched(name, read_if_alive))
@@ -77,20 +80,21 @@ def _averages() -> dict[str, Use]:
 def measure_pools() -> None:
     latest: dict[str, Use] = {}
 
-    def used(_: CallbackOptions) -> Iterable[Observation]:
+    def used() -> Iterable[Observation]:
         latest.clear()
         latest.update(_averages())
         for name, use in latest.items():
             yield Observation(use.used, {"db.client.connection.pool.name": name, "db.client.connection.state": "used"})
 
-    def waiting(_: CallbackOptions) -> Iterable[Observation]:
+    def waiting() -> Iterable[Observation]:
         for name, use in latest.items():
             yield Observation(use.waiting, {"db.client.connection.pool.name": name})
 
     # In this order, because the second one says what the first one read
-    meter().create_observable_gauge(
-        "db.client.connection.count", [used], "{connection}", "Busy with a query or a transaction"
-    )
-    meter().create_observable_gauge(
-        "db.client.connection.pending_requests", [waiting], "{request}", "Queries that wait until one is free"
+    observe("db.client.connection.count", used, unit="{connection}", description="Busy with a query or a transaction")
+    observe(
+        "db.client.connection.pending_requests",
+        waiting,
+        unit="{request}",
+        description="Queries that wait until one is free",
     )
