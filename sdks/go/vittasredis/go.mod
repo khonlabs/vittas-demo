@@ -3,7 +3,7 @@ module github.com/khonlabs/vittas-poc/sdks/go/vittasredis
 go 1.26.0
 
 require (
-	github.com/khonlabs/vittas-poc/sdks/go v0.12.0
+	github.com/khonlabs/vittas-poc/sdks/go v0.13.0
 	github.com/redis/go-redis/v9 v9.10.0
 )
 

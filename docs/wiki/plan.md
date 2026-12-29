@@ -38,7 +38,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | B. SDKs for Express, Fastify, Koa, Go (Gin, chi, Echo, Fiber) and Spring Boot, served by the receiver | Done, see [What each SDK can do](sdk-capabilities.md). Needs SDK 0.7.0 |
 | B. SDK for Laravel on PHP, served by the receiver | Done, see [The SDK for PHP](sdk-php.md). Needs SDK 0.8.0 |
 | B. [SDK for Python](sdk-python.md) with FastAPI and Django | Done. Needs SDK 0.8.0 |
-| B. The SDK for JavaScript [runs beside the OpenTelemetry of the app](decisions/0050-run-beside-the-opentelemetry-of-the-app.md) and [never replaces what the app can compare](decisions/0051-never-replace-what-the-app-can-compare.md), first of all for NestJS | Done. Needs SDK 0.12.0 |
+| B. The SDK for JavaScript [runs beside the OpenTelemetry of the app](decisions/0050-run-beside-the-opentelemetry-of-the-app.md) and [never replaces what the app can compare](decisions/0051-never-replace-what-the-app-can-compare.md), first of all for NestJS | Done. Needs SDK 0.12.0, and 0.13.0 for Express |
 | [Normal and Advanced](decisions/0034-two-views-of-the-same-data.md) views of the same data, and one [Requests](ui.md#requests) page for everything about requests | Done, see [Screens and writing](ui.md#normal-and-advanced). [Data transfer](adapters.md#how-big-requests-and-answers-are) needs SDK 0.6.0 |
 | Every screen rebuilt with [fewer pages](decisions/0035-fewer-pages-and-public-links.md), and [sharing](ui.md#sharing) as a link, as Markdown or in public | Done |
 | Error grouping with measured accuracy, reopening issues that happen again | Done, see [Error grouping](error-grouping.md) |
