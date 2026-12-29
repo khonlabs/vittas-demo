@@ -1,5 +1,6 @@
 import {
   type Context,
+  context,
   createContextKey,
   defaultTextMapGetter,
   defaultTextMapSetter,
@@ -17,10 +18,20 @@ export type Carrier = Record<string, unknown>
 
 export const propagator = new W3CTraceContextPropagator()
 
+/**
+ * Whether this app keeps the trace is up to its own OpenTelemetry, when it has one.
+ * Without it, this finds our span, which has what the caller said.
+ */
+function withFlagOfApp(from: Context) {
+  const ours = trace.getSpanContext(from)
+  const own = trace.getSpanContext(context.active())
+  return ours && own ? trace.setSpanContext(from, { ...ours, traceFlags: own.traceFlags }) : from
+}
+
 /** What a message has to carry so that whoever handles it continues the current trace. Empty outside a trace. */
 export function sendContext(from: Context = contexts.active()): Record<string, string> {
   const carrier: Record<string, string> = {}
-  propagator.inject(from, carrier, defaultTextMapSetter)
+  propagator.inject(withFlagOfApp(from), carrier, defaultTextMapSetter)
   return carrier
 }
 

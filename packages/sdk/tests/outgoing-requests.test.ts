@@ -91,3 +91,26 @@ describe.each(['bun', 'node'] as const)('requests to other services, on %s', (ru
     })
   })
 })
+
+describe.each(['bun', 'node'] as const)('an app on %s whose own OpenTelemetry', (runtime) => {
+  test.concurrent.each([
+    ['0', '01', '00'],
+    ['1', '00', '01'],
+  ])('keeps %s of all traces decides what others are told, not its caller', async (ratio, came, sent) => {
+    await using app = await launchTracedApp(`${import.meta.dir}/outgoing-app.ts`, {
+      runtime,
+      env: { OWN_RATIO: ratio },
+    })
+    for (const client of ['fetch', 'node:http']) {
+      const headers = {
+        traceparent: `00-${crypto.randomUUID().replaceAll('-', '')}-00f067aa0ba902b7-${came}`,
+      }
+      const { body, spans } = await app.request(`/${client}/${encodeURIComponent('sends no header')}`, {
+        headers,
+      })
+      const step = spans.find(({ layer }) => layer === 'external')!
+      expect(JSON.parse(JSON.parse(body))).toEqual([`00-${step.traceId}-${step.id}-${sent}`])
+      expect(spans.filter(({ kind }) => kind === 'server')).toHaveLength(2)
+    }
+  })
+})

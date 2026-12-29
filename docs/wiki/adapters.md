@@ -147,7 +147,7 @@ These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-c
 | A request to another service with `fetch`, undici or `node:http` | The runtime announces it on a `diagnostics_channel`, in `outgoing-requests.ts`. Nothing is wrapped, so it does not matter which library loads first |
 
 - The other service continues the trace. When the app sends a `traceparent` itself, that one stays, unless it is the one that came with the request, or one that we just gave to the app. The OpenTelemetry of the app can be in the same trace as we are, so the ID of the trace doesn't tell
-- The other service hears what our caller said about keeping the trace, and `01` when the trace starts here. Every request is recorded either way. See [ADR 0056](decisions/0056-pass-on-what-the-caller-said-about-sampling.md)
+- The other service hears what the app's own OpenTelemetry decided about keeping the trace, or else what our caller said, and `01` when there is neither. Every request is recorded either way. See [ADR 0056](decisions/0056-pass-on-what-the-caller-said-about-sampling.md)
 - A request that the app gives up with an `AbortSignal` did not fail, unless it took too long
 - An answer that the app does not read is over when it came, because its connection can stay open for much longer. On Bun, a long one that `fetch` got and nobody reads has no step at all
 - HTTP/2 servers have no request
