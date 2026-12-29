@@ -50,10 +50,18 @@ internal sealed class LogProvider : ILoggerProvider
             {
                 return;
             }
-            // An app throws from here when its template does not fit the values, and other loggers report that
+            string text;
+            try
+            {
+                text = formatter(state, exception);
+            }
+            catch (Exception)
+            {
+                // The template does not fit, or a value has no text. The other loggers tell the app about that mistake
+                return;
+            }
             Safely.Run(() =>
             {
-                var text = formatter(state, exception);
                 if (string.IsNullOrWhiteSpace(text) && exception == null)
                 {
                     return;

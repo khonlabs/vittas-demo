@@ -139,6 +139,7 @@ internal sealed class Metric(string scope, string name, MetricKind kind, string 
                     output.Message(5, () => WriteNumbers(output));
                     break;
                 case MetricKind.Histogram:
+                    // One whose buckets grow with the values, so nobody has to say which ones to expect
                     output.Message(
                         10,
                         () =>

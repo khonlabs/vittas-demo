@@ -128,7 +128,28 @@ public static class Vittas
     public static void Gauge(string name, Func<double> read, string? unit = null, string? description = null)
     {
         ArgumentNullException.ThrowIfNull(read);
-        Meters.Watch(name, unit, description, () => read());
+        var hasFailed = false;
+        Meters.Watch(
+            name,
+            unit,
+            description,
+            () =>
+            {
+                try
+                {
+                    return read();
+                }
+                catch (Exception thrown)
+                {
+                    if (!hasFailed)
+                    {
+                        hasFailed = true;
+                        Safely.Warn($"The gauge {name} has no value, because reading it failed: {thrown.Message}");
+                    }
+                    return null;
+                }
+            }
+        );
     }
 
     /// <summary>
