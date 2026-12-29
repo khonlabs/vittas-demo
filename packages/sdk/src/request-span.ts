@@ -50,6 +50,8 @@ export type RequestMetadata = RPCMetadata & {
   isForNobody?: boolean
   /** It has reached the framework, or something that was measured belongs to it */
   isHandled?: boolean
+  /** The route as far as the framework knows it. The caller can leave before the framework is done with the request. */
+  routeSoFar?: () => string | undefined
 }
 
 export const currentMetadata = () => getRPCMetadata(contexts.active()) as RequestMetadata | undefined
@@ -115,11 +117,11 @@ export class RequestSpan {
   readonly #startedAt = now()
   readonly #startTime = epochOf(this.#startedAt)
 
-  constructor(request: Request, native: string) {
+  constructor(request: Request, native: string, routeSoFar?: () => string | undefined) {
     const outer = contexts.active()
     this.#method = request.method
     this.#metadata = getRPCMetadata(outer)
-    if (this.#metadata) this.#metadata.isHandled = true
+    if (this.#metadata) Object.assign(this.#metadata, { isHandled: true, routeSoFar })
     this.#own = this.#metadata ? undefined : this.#start(request, native, outer)
     // When the app calls itself, that request is another one than the one that came in
     this.context = this.#own ? trace.setSpan(outer, this.#own) : deleteRPCMetadata(outer)

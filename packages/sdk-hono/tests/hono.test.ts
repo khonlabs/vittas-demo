@@ -227,6 +227,18 @@ describe.each(['bun', 'node'] as const)('Hono app on %s', (runtime) => {
     expect(waited.native).toBe('c.req.text()')
     expect(waited.durationMs).toBeGreaterThan(10)
   })
+
+  test.concurrent('a request has its route when the caller gives up before the answer', async () => {
+    const answer = fetch(`${app.url}/statements/2026`, { signal: AbortSignal.timeout(100) })
+    await expect(answer).rejects.toThrow('timed out')
+    const [request] = await app.collector.waitFor((spans) =>
+      spans.filter(
+        ({ kind, attributes }) => kind === 'server' && attributes['url.path'] === '/statements/:id',
+      ),
+    )
+    expect(request!.name).toBe('GET /statements/:year')
+    expect(request!.failed).toBe(false)
+  })
 })
 
 /** Answers that depend on how the app treats its functions, its errors and its streams */
