@@ -671,7 +671,7 @@ for (const [name, build] of Object.entries(apps)) {
 
 const server = createServer((request, response) => {
   const listener = listeners.get(String(request.headers.app))
-  if (listener) listener(request, response)
+  if (typeof listener === 'function') listener(request, response)
   else response.writeHead(404).end('No such app')
 })
 server.listen(Number(process.env.PORT), () => console.log('listening'))
