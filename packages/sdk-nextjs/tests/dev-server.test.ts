@@ -47,7 +47,7 @@ describe('a Next.js app in next dev', () => {
         ['GET /api/orders/[id]', 0],
       ])
       const { exceptions } = answer.spans.find(({ name, failed }) => failed && name === 'orders.find')!
-      expect(exceptions[0]!['exception.stacktrace']).toMatch(/find \(lib\/orders\.ts:9:\d+\)/)
+      expect(exceptions[0]!['exception.stacktrace']).toMatch(/find \(lib\/orders\.ts:10:\d+\)/)
     },
     SLOW,
   )
