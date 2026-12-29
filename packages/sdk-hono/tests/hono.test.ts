@@ -133,6 +133,27 @@ describe.each(['bun', 'node'] as const)('Hono app on %s', (runtime) => {
     expect(handler.attributes['error.type']).toBe('OrderMissing')
   })
 
+  test.concurrent('a request whose error handler fails too is a failure with status 500', async () => {
+    const { status, spans } = await app.request('/broken')
+    expect(status).toBe(500)
+    expect(requestOf(spans).failed).toBe(true)
+    expect(requestOf(spans).attributes['http.response.status_code']).toBe('500')
+    const recorded = spans.filter((span) => span.exceptions.length > 0)
+    expect(recorded.map((span) => span.exceptions[0]!['exception.message'])).toEqual([
+      'Not even onError helps',
+    ])
+  })
+
+  test.concurrent('a body that is not JSON fails the request, but no piece of it is sent', async () => {
+    const { status, spans } = await app.request('/import', { method: 'POST', body: 'hunter2 is my password' })
+    expect(status).toBe(500)
+    const { exceptions } = spans.find((span) => span.exceptions.length > 0)!
+    expect(exceptions[0]!['exception.type']).toBe('SyntaxError')
+    expect(
+      JSON.stringify(spans.map(({ exceptions, statusMessage }) => [exceptions, statusMessage])),
+    ).not.toContain('hunter2')
+  })
+
   test.concurrent('a timeout is recorded at the middleware that gave up', async () => {
     const { status, spans, outline } = await app.request('/slow')
     expect(status).toBe(504)
@@ -161,6 +182,9 @@ describe.each(['bun', 'node'] as const)('Hono app on %s', (runtime) => {
     ['GET', '/auth/callback/google', '/auth/*'],
     ['GET', '/legacy/a/b', '/legacy/*'],
     ['GET', '/nope', undefined],
+    ['GET', '/cached/7?hit=1', '/cached/:id'],
+    ['GET', '/closed/7', '/closed/*'],
+    ['GET', '/cached/7', '/cached/:id'],
   ])('%s %s has the route %s', async (method, path, route) => {
     const { spans } = await app.request(path, { method })
     expect(requestOf(spans).attributes['http.route']).toBe(route!)
@@ -226,6 +250,12 @@ const REQUESTS: [path: string, init?: RequestInit][] = [
   ['/nope'],
   ['/', { method: 'HEAD' }],
   ['/', { method: 'DELETE' }],
+  ['/broken'],
+  ['/import', post({ id: 1 })],
+  ['/cached/7?hit=1'],
+  ['/router'],
+  ['/telemetry'],
+  ['/late/nothing'],
 ]
 
 test.each(['bun', 'node'] as const)(
@@ -245,5 +275,15 @@ test.each(['bun', 'node'] as const)(
       )
     expect(await answersOf(traced)).toEqual(await answersOf(without))
     expect(without.collector.spans).toEqual([])
+    expect(traced.logs).not.toContain('Please report this')
   },
 )
+
+// Bun keeps such answers in memory without the SDK too
+test('an answer can be freed while work that its request started goes on', async () => {
+  await using app = await launchTracedApp(`${import.meta.dir}/app.ts`, { runtime: 'node' })
+  for (let count = 0; count < 20; count++) await (await fetch(`${app.url}/kept`)).text()
+  const kept = await (await fetch(`${app.url}/kept/count`)).text()
+  // The connection may still know the last one
+  expect(Number(kept)).toBeLessThanOrEqual(1)
+})

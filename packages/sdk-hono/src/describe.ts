@@ -1,4 +1,4 @@
-import { layerOf, nameOf, type RequestLayer } from '@vittas/sdk'
+import { isAsync, layerOf, nameOf, type RequestLayer } from '@vittas/sdk'
 import { NATIVE } from '@vittas/semantics'
 import type { Handler } from './hono'
 
@@ -12,6 +12,8 @@ export type Description = {
   native: string
   /** Hono tells middleware from handlers in the same way in `showRoutes()` */
   isMiddleware: boolean
+  /** Every call makes a Promise that nobody else has */
+  isAsync: boolean
   /** Comes from an app that answers its own errors, so an error never leaves this function */
   answersErrors: boolean
 }
@@ -41,7 +43,7 @@ function read(handler: Handler): Description {
   const original = originalOf(handler)
   const own = nameOf(original, MEANINGLESS)
   const isMiddleware = original.length > 1
-  const common = { isMiddleware, answersErrors: original !== handler }
+  const common = { isMiddleware, isAsync: isAsync(handler), answersErrors: original !== handler }
   if (isMiddleware && (!own || own === VALIDATOR) && isValidator(original))
     return { ...common, name: VALIDATOR, layer: 'pipe', native: native.pipe }
   const layer = layerOf(own, BUILT_IN[own] ?? 'middleware')

@@ -1,11 +1,15 @@
+import { setFlagsFromString } from 'node:v8'
+import { runInNewContext } from 'node:vm'
 import { serve } from '@hono/node-server'
 import { zValidator } from '@hono/zod-validator'
+import { ProxyTracerProvider, trace } from '@opentelemetry/api'
 import { traceService, vittas } from '@vittas/hono'
-import { type Context, Hono, type Next } from 'hono'
+import { type Context, type Handler, Hono, type Next } from 'hono'
 import { bodyLimit } from 'hono/body-limit'
 import { HTTPException } from 'hono/http-exception'
 import { mount } from 'hono/mount'
 import { requestId } from 'hono/request-id'
+import { RegExpRouter } from 'hono/router/reg-exp-router'
 import { streamText } from 'hono/streaming'
 import { timeout } from 'hono/timeout'
 import { z } from 'zod'
@@ -53,10 +57,23 @@ const reports = new Hono()
     throw new Error('No sales yet')
   })
 
-const app = vittas(new Hono())
+/** Answers that something still holds on to, such as work that a request has left behind */
+const answers: WeakRef<Response>[] = []
+
+setFlagsFromString('--expose-gc')
+const collectGarbage = process.versions.bun
+  ? () => Bun.gc(true)
+  : (runInNewContext('gc') as (options?: object) => void)
+
+const router = new RegExpRouter<[Handler, never]>()
+// Wrapping an app twice changes nothing
+const app = vittas(vittas(new Hono({ router: router as never })))
+// As a library such as Sentry does when the app adds it
+const isOwnTelemetryFirst = trace.setGlobalTracerProvider(new ProxyTracerProvider())
 
 app.use(requestId({ generator: () => 'fixed' }))
 app.onError(function toJson(error, c) {
+  if (error.message === 'Not even onError helps') throw error
   if (error instanceof HTTPException) return error.getResponse()
   if (error instanceof OrderMissing) return c.json({ error: error.message }, 404)
   return c.json({ error: error.message }, 500)
@@ -100,7 +117,39 @@ app
     c.res.headers.set('x-files', '1')
   })
   .route('/reports', reports)
+  .get('/broken', () => {
+    throw new Error('Not even onError helps')
+  })
+  .post('/import', async (c) => c.json(await c.req.json()))
+  .get('/cached/*', async function cache(c, next) {
+    if (c.req.query('hit')) return c.text('from the cache')
+    await next()
+  })
+  .get('/cached/:id', (c) => c.text('new'))
+  .get('/router', (c) => c.json({ isSame: app.router === (router as never), name: app.router.name }))
+  .get('/telemetry', (c) => c.json({ isOwnTelemetryFirst }))
+  .get('/kept', (c) => {
+    void wait(60_000)
+    const answer = c.text('x'.repeat(1_000))
+    answers.push(new WeakRef(answer))
+    return answer
+  })
+  .get('/kept/count', async (c) => {
+    // What was used in this turn cannot be collected before the next one
+    await wait(10)
+    collectGarbage()
+    return c.text(String(answers.filter((answer) => answer.deref()).length))
+  })
+  .use('/late/*', async (c, next) => {
+    await next()
+    c.req.addValidatedData('query', {})
+  })
 
+// Answers before the route behind it
+app.route(
+  '/closed',
+  new Hono().all('*', (c) => c.text('Back soon')).get('/:id', (c) => c.text('never')),
+)
 app.basePath('/api/v1').get('/status', (c) => c.text('fine'))
 app.all(
   '/legacy/*',
