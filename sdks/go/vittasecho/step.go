@@ -11,14 +11,9 @@ import (
 var names = core.Names{Middleware: "echo.MiddlewareFunc", Guard: "echo-jwt middleware", Handler: "echo.HandlerFunc"}
 
 // Puts steps around the functions of a route before Echo joins them into one
-type router struct {
-	echo.Router
-	tracer *tracer
-}
+type router struct{ echo.Router }
 
 func (r router) Add(route echo.Route) (echo.RouteInfo, error) {
-	// Most apps have set their own by now
-	r.tracer.traceLogger()
 	route.Middlewares = slices.Clone(route.Middlewares)
 	measureAll(route.Middlewares)
 	// Without a handler, Echo answers such a route by itself
@@ -62,7 +57,7 @@ func measure(handler echo.HandlerFunc, options core.StepOptions, describe func(*
 		}
 		inside, passage := core.RequestIn(ctx).Enter(ctx, options)
 		if inside != ctx {
-			c.SetRequest(c.Request().WithContext(inside))
+			defer goInto(inside, c)()
 		}
 		returned := false
 		defer passage.Catch(&returned)
