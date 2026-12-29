@@ -1,5 +1,8 @@
+from typing import ClassVar
+
 from django.http import HttpResponse
-from django.urls import include, path, re_path
+from django.urls import include, path, re_path, register_converter
+from django.urls.converters import StringConverter
 from rest_framework.routers import DefaultRouter
 
 from . import api, views
@@ -11,7 +14,29 @@ handler500 = views.failed
 router = DefaultRouter()
 router.register("orders", api.OrderViewSet)
 
+
+class NameConverter(StringConverter):
+    """Looks for what the address means, as some apps do in their database."""
+
+    asked: ClassVar[list[str]] = []
+
+    def to_python(self, value):
+        self.asked.append(value)
+        if value == "nobody":
+            raise ValueError
+        return value
+
+
+register_converter(NameConverter, "name")
+
 urlpatterns = [
+    path("people/<name:name>/", lambda request, name: HttpResponse("found")),
+    path("same/", views.same),
+    path("ask-itself/", views.ask_itself),
+    path("receivers/", views.receivers),
+    path("ledger-once/", views.write_once),
+    path("wrong-letter/", views.wrong_letter),
+    path("api/hours/", api.Hours.as_view()),
     path("", views.index),
     path("orders/<int:order_id>/", views.show_order),
     path("orders/", views.place_order),

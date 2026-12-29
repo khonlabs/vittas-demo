@@ -22,12 +22,12 @@ var _ chi.Router = (*Router)(nil)
 //	r := vittaschi.NewRouter()
 func NewRouter(options ...vittas.Options) *Router {
 	core.Start("chi", options...)
-	mux := chi.NewRouter()
+	router := &Router{chi.NewRouter()}
 	if core.Started() {
 		traceValues()
-		mux.Use(serve)
+		router.Mux.Use(router.serve)
 	}
-	return &Router{mux}
+	return router
 }
 
 // Use adds middleware, see `chi.Mux.Use`.
@@ -65,10 +65,15 @@ func (r *Router) Route(pattern string, add func(chi.Router)) chi.Router {
 func (r *Router) Mount(pattern string, handler http.Handler) {
 	switch mounted := handler.(type) {
 	case *Router:
+		// Chi only shares its pages for unknown routes with a router of its own type
 		r.Mux.Mount(pattern, mounted.Mux)
-	case nil, *chi.Mux:
-		// A router of chi itself has to stay one, so that both agree on what a route is
-		r.Mux.Mount(pattern, handler)
+	case chi.Routes:
+		// It has to stay what it is, so that chi can look into it. The step goes around it, as middleware does.
+		mux := r.Mux
+		if core.Started() {
+			mux = mux.With(measureRouter(pattern, mounted)).(*chi.Mux)
+		}
+		mux.Mount(pattern, handler)
 	default:
 		r.Mux.Mount(pattern, measureHandler(handler))
 	}
@@ -144,10 +149,10 @@ func (r *Router) Trace(pattern string, handler http.HandlerFunc) {
 
 // NotFound answers requests without a route, see `chi.Mux.NotFound`.
 func (r *Router) NotFound(handler http.HandlerFunc) {
-	r.Mux.NotFound(measureHandler(handler).ServeHTTP)
+	r.Mux.NotFound(measureFallback(handler, "not found"))
 }
 
 // MethodNotAllowed answers requests whose route has other methods, see `chi.Mux.MethodNotAllowed`.
 func (r *Router) MethodNotAllowed(handler http.HandlerFunc) {
-	r.Mux.MethodNotAllowed(measureHandler(handler).ServeHTTP)
+	r.Mux.MethodNotAllowed(measureFallback(handler, "method not allowed"))
 }

@@ -1,9 +1,14 @@
 """What Vittas gets from each kind of request to a Django app, over WSGI and over ASGI."""
 
 import asyncio
+import functools
+import gc
 import logging
 import os
-from collections.abc import Callable
+import threading
+import time
+import weakref
+from collections.abc import Callable, Iterator
 from typing import Any
 
 import django
@@ -13,7 +18,8 @@ from asgi import ask, talk
 from collector import Collector, Span
 from compare import assert_same_answers
 
-from vittas import flush
+from vittas import flush, job
+from vittas._core.step import current_step
 
 JSON = {"content-type": "application/json"}
 FORM = {"content-type": "application/x-www-form-urlencoded"}
@@ -212,6 +218,11 @@ def test_what_the_caller_did_wrong_is_no_failure(trace: Trace) -> None:
         ("/taken/", "INSERT django_shop_order", "UNIQUE constraint failed: django_shop_order.email"),
         ("/check/", "check", "1 validation error\namount: wrong"),
         ("/stream/?broken", "write response", "the pot is empty"),
+        (
+            "/wrong-letter/",
+            "GET /wrong-letter/",
+            "'ascii' codec can't encode character '\\xe9' in position 3: ordinal not in range(128)",
+        ),
         ("/async-stream/?broken", "write response", "the pot is empty"),
         (
             "/nothing/",
@@ -318,7 +329,6 @@ def test_a_failure_in_ninja_is_recorded_once(trace: Trace) -> None:
     assert recorded(broken) == [("Token", "RuntimeError", "the lock broke")]
 
 
-@pytest.mark.skipif(django.VERSION < (6,), reason="Django has tasks since version 6")
 def test_a_task_is_a_job_and_its_failure_is_not_the_one_of_the_request(trace: Trace) -> None:
     request = trace("GET", "/task/")
     good, bad = [span for span in request.walk() if span.name == "send_receipt"]
@@ -366,6 +376,113 @@ def test_every_message_of_a_consumer_is_a_job(apps: Apps, collector: Collector) 
     flush()
     (job,) = collector.traces()
     assert recorded(job) == [("Chat.websocket_receive", "RuntimeError", "the chat broke")]
+
+
+def test_a_request_that_the_app_makes_to_itself_does_not_change_the_one_around_it(trace: Trace) -> None:
+    request = trace("GET", "/ask-itself/")
+    assert (request.name, request["http.response.status_code"], request.failed) == ("GET /ask-itself/", 200, False)
+
+
+def test_an_answer_that_several_requests_share_ends_each_of_them(apps: Apps, collector: Collector) -> None:
+    flush()
+    collector.clear()
+    first = apps["wsgi"](wsgi.environ("GET", "/same/"), lambda *_: None)
+    second = apps["wsgi"](wsgi.environ("GET", "/same/"), lambda *_: None)
+    first.close()
+    time.sleep(0.03)
+    second.close()
+    flush()
+    assert sorted(request.ms > 30 for request in collector.traces()) == [False, True]
+
+
+def test_the_view_is_looked_up_once(trace: Trace) -> None:
+    from apps.django_shop.urls import NameConverter
+
+    # `CommonMiddleware` looks for an address without a slash by itself
+    for name, route in (("ann", "GET /people/<name:name>/"), ("nobody", "GET")):
+        NameConverter.asked.clear()
+        assert trace("GET", f"/people/{name}/").name == route
+        assert NameConverter.asked == [name]
+
+
+def test_views_that_make_their_own_request_have_all_steps(trace: Trace) -> None:
+    assert inside(trace("GET", "/api/hours/")).splitlines()[1:] == ["  Hours.get [handler: API view]"]
+
+
+def test_a_hook_that_another_library_replaced_is_still_a_step(trace: Trace) -> None:
+    from apps.django_shop.middleware import Maintenance
+    from django.core.handlers.wsgi import WSGIHandler
+
+    hook = Maintenance(lambda _: None).process_view
+
+    @functools.wraps(hook)
+    def measured_by_others(*args: Any) -> Any:
+        return hook(*args)
+
+    measured_by_others.__self__ = hook.__self__  # type: ignore[attr-defined]
+    adapted = WSGIHandler().adapt_method_mode(False, measured_by_others)
+    assert adapted is not measured_by_others
+    assert adapted.__self__ is hook.__self__
+
+
+def test_a_stored_procedure_is_a_step(apps: Apps) -> None:
+    from django.db import connection
+    from django.db.backends.utils import CursorWrapper
+
+    class Cursor:
+        # SQLite has no procedures
+        def callproc(self, name: str) -> str:
+            step = current_step()
+            assert step is not None
+            return f"{step.options.name} {step.options.layer}"
+
+    with job("close the books"):
+        assert CursorWrapper(Cursor(), connection).callproc("close_books") == "CALL close_books db"
+
+
+@pytest.fixture
+def without_garbage_collection() -> Iterator[None]:
+    gc.disable()
+    yield
+    gc.enable()
+
+
+@pytest.mark.parametrize(
+    ("kind", "path"),
+    # Over ASGI, Django itself holds on to a request that crashed, and before version 6 to every one
+    [("wsgi", "/crash/"), *[(kind, path) for kind in ("wsgi", "asgi") for path in ("/", "/signal/", "/stream/")]],
+)
+@pytest.mark.usefixtures("apps", "without_garbage_collection")
+def test_a_request_is_let_go_when_it_has_ended(monkeypatch: pytest.MonkeyPatch, kind: str, path: str) -> None:
+    """Python frees it at once, although a thread that it started goes on."""
+    from django.core.handlers.asgi import ASGIHandler, ASGIRequest
+    from django.core.handlers.wsgi import WSGIHandler, WSGIRequest
+    from django.test import override_settings
+
+    if kind == "asgi" and django.VERSION < (6,):
+        pytest.skip("Django keeps every request until Python looks for circles")
+    seen: list[weakref.ref[Any]] = []
+    stop = threading.Event()
+    request_class = WSGIRequest if kind == "wsgi" else ASGIRequest
+    make = request_class.__init__
+
+    def make_and_follow(self: Any, *args: Any) -> None:
+        make(self, *args)
+        seen.append(weakref.ref(self))
+        threading.Thread(target=lambda: stop.wait(10)).start()
+
+    monkeypatch.setattr(request_class, "__init__", make_and_follow)
+    # Its lines hold the request, and pytest holds the lines
+    monkeypatch.setattr(logging.getLogger("django.request"), "disabled", True)
+    # The middleware for users makes a circle by itself
+    with override_settings(MIDDLEWARE=[]):
+        if kind == "wsgi":
+            wsgi.ask(WSGIHandler(), "GET", path)
+        else:
+            asyncio.run(ask(ASGIHandler(), "GET", path))
+    alive = [request() for request in seen]
+    stop.set()
+    assert alive == [None]
 
 
 @pytest.mark.parametrize("kind", ["wsgi", "asgi"])
