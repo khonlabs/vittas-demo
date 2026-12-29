@@ -303,6 +303,67 @@ request GET /inside
   handler GET /inside`))
 }
 
+func TestEachPartOfABatchIsARequestOfItsOwn(t *testing.T) {
+	e := vittasecho.New()
+	e.GET("/orders/:id", func(c *echo.Context) error {
+		if c.Param("id") == "2" {
+			return errors.New("the order is broken")
+		}
+		return c.String(http.StatusOK, "order")
+	})
+	e.POST("/batch", func(c *echo.Context) error {
+		var all sync.WaitGroup
+		for _, path := range []string{"/orders/1", "/orders/2", "/nothing"} {
+			part, err := http.NewRequestWithContext(c.Request().Context(), http.MethodGet, path, nil)
+			if err != nil {
+				return err
+			}
+			all.Go(func() { e.ServeHTTP(httptest.NewRecorder(), part) })
+		}
+		all.Wait()
+		return c.String(http.StatusOK, "done")
+	})
+	server := httptest.NewServer(e)
+	defer server.Close()
+	trace := collector.Send(t, http.MethodPost, server.URL+"/batch", "").Trace
+	parents, requests := map[string]string{}, []string{}
+	for _, span := range trace {
+		parents[span.ID] = span.Name
+	}
+	for _, span := range trace {
+		if span.Layer() == "request" {
+			requests = append(requests, fmt.Sprintf("%s %s in %q", span.Name, span.Attributes["http.response.status_code"], parents[span.ParentID]))
+		}
+		for range span.Exceptions {
+			requests = append(requests, span.Name+" failed")
+		}
+	}
+	slices.Sort(requests)
+	testkit.Equal(t, strings.Join(requests, "\n"), strings.TrimSpace(`
+GET /orders/:id 200 in "POST /batch"
+GET /orders/:id 500 in "POST /batch"
+GET /orders/:id failed
+GET 404 in "POST /batch"
+POST /batch 200 in ""`))
+}
+
+func TestARequestThatAHandlerMovesToAnotherRouteCountsOnce(t *testing.T) {
+	e := vittasecho.New()
+	e.GET("/new", func(c *echo.Context) error { return c.String(http.StatusOK, "new") })
+	e.GET("/old", func(c *echo.Context) error {
+		moved := c.Request().Clone(c.Request().Context())
+		moved.URL.Path = "/new"
+		e.ServeHTTP(c.Response(), moved)
+		return nil
+	})
+	server := httptest.NewServer(e)
+	defer server.Close()
+	testkit.Equal(t, collector.Send(t, http.MethodGet, server.URL+"/old", "").Trace.Outline(), strings.TrimSpace(`
+request GET /new
+  handler GET /old
+  handler GET /new`))
+}
+
 func TestWhatEchoWritesWhileItStartsIsSent(t *testing.T) {
 	e := vittasecho.NewWithConfig(echo.Config{Logger: slog.New(slog.NewJSONHandler(io.Discard, nil))})
 	e.Logger.Error("the port is taken")
