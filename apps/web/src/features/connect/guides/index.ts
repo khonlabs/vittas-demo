@@ -40,6 +40,7 @@ export function guideFor(setup: Setup, endpoint: string): GuideStep[] {
     case 'echo':
     case 'fiber':
     case 'chi':
+    case 'mux':
     case 'http':
       return goGuide(setup, endpoint)
     case 'fastapi':
