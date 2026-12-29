@@ -46,6 +46,8 @@ export type RequestMetadata = RPCMetadata & {
   exchange?: Exchange
   /** The app answers with an error because of this. The status says whether that is a failure. */
   error?: unknown
+  /** The caller left first, and the app only answers because of that. Nobody gets this answer. */
+  isForNobody?: boolean
   /** It has reached the framework, or something that was measured belongs to it */
   isHandled?: boolean
 }

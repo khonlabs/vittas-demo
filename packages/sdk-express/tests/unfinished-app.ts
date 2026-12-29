@@ -1,0 +1,45 @@
+import { pipeline } from 'node:stream'
+import { vittas } from '@vittas/express'
+import type Express from 'express'
+
+/** Requests that end before the whole answer has arrived, because of the caller or because of the app */
+const { default: express }: { default: typeof Express } = await import(process.env.EXPRESS ?? 'express')
+
+const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
+
+const app = vittas(express())
+
+/** Longer than what a connection holds, so it only ends when the caller reads it */
+async function* rows() {
+  for (;;) {
+    yield 'row\n'.repeat(5_000)
+    await wait(1)
+  }
+}
+
+app.get('/download', (_, response, next) => {
+  response.download(process.execPath, (error) => error && next(error))
+})
+app.get('/export', (_, response, next) => {
+  pipeline(rows(), response, (error) => error && next(error))
+})
+/** Multer does the same */
+app.post('/upload', function readFile(request, _response, next) {
+  request.on('aborted', () => next(new Error('Request aborted')))
+  request.resume()
+})
+app.post('/failed-upload', function readFile(request, _response, next) {
+  request.on('aborted', () => next(new Error('The disk is full')))
+  request.resume()
+})
+app.get('/broken', async function writeReport(_, response, next) {
+  response.write('part')
+  await wait(5)
+  next(new Error('The report broke'))
+})
+app.use(((error, _request, response, next) => {
+  if (response.headersSent) return next(error)
+  response.status(500).send('failed')
+}) satisfies Express.ErrorRequestHandler)
+
+app.listen(Number(process.env.PORT), () => console.log('listening'))

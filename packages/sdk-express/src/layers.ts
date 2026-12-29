@@ -1,11 +1,13 @@
 import {
   type AnyFunction,
+  CALLER_LEFT,
   chain,
   contexts,
   endWithNext,
   failWithResponse,
   now,
   safely,
+  saysCallerLeft,
   startStep,
   type Step,
   traceMiddleware,
@@ -31,7 +33,10 @@ const BUILT_IN = ['query', 'expressInit']
 const endOf = (step: Step, response: Response) => (error?: unknown) => {
   if (error === undefined) return step.end()
   const endedAt = now()
-  safely(() => failWithResponse(response, (answeredWith) => step.end(error, endedAt, answeredWith)))
+  safely(() => {
+    const status = saysCallerLeft(response, error) ? CALLER_LEFT : undefined
+    failWithResponse(response, (answeredWith) => step.end(error, endedAt, status ?? answeredWith))
+  })
 }
 
 type Started = { step: Step; end: (error?: unknown) => void }

@@ -173,6 +173,8 @@ An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK
 
 When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. On Bun, Elysia and Hono finish their work anyway, so such a request has the status that the app gave it.
 
+Two cases on `node:http` need the error as well. A library such as multer or `response.download()` says with an error that the caller left, and an app then answers with 500 to nobody. `saysCallerLeft` knows such an error, so neither it nor the answer is a failure. And when an error comes after the answer has begun, the caller gets a part of it. That request failed, and keeps the status that was sent, such as 200.
+
 ### How big requests and answers are
 
 The request span has `http.request.body.size` and `http.response.body.size`, the names of OpenTelemetry, for the data transfer on the Requests page. Only bodies count, not headers. A size that is not certain is left out, and the page then says for how many requests it is known.
@@ -278,6 +280,7 @@ A router of Express is a list of layers, and each layer has one function of the 
 - A router is looked at when a request enters it, because it can be added to at any time and made inside a handler
 - The pattern of a route is put together from the routers on the way to it. `router` 2.3 keeps the path of each layer, and Express 4 keeps a `RegExp` that says where each parameter was. Between them there is only a function that matches, so `paths.ts` asks it about a made up address and sees what comes back
 - A guard that rejects a request runs before its route. The adapter then looks for the route that it would have been, or every rejected request would be without one. Something that answers on a path of its own, such as `app.use('/graphql', …)`, does not get the name of a catch-all route behind it
+- A browser asks with `OPTIONS` before it uses a route of another site, and `cors()` answers that in front of all routes. It counts for the route that has the path, whatever its method
 - Express 4 does not wait for a `Promise`. The failure of an `async` handler is recorded, and Node.js or Bun still treats it as they do without the SDK. A function that is not `async` and returns a `Promise` that fails is not marked as failed
 - An app from another copy of Express that is mounted inside has no steps of its own, because its layers have other methods
 

@@ -2,7 +2,7 @@ import type { ServerResponse } from 'node:http'
 import { whenAnswered } from './answered'
 import { contexts } from './contexts'
 import { endWhenSettled, failureOf } from './promises'
-import { currentMetadata, type RequestMetadata } from './request-span'
+import { currentExchange, currentMetadata, type RequestMetadata } from './request-span'
 import { safely } from './safely'
 import type { EndFailed, Step, Timed } from './step'
 
@@ -25,6 +25,26 @@ function waitingFor(response: ServerResponse): Waiting {
 }
 
 const isGone = (response: ServerResponse) => response.closed || response.destroyed
+
+/** The status that nginx writes to its log when the caller did not wait for the answer */
+export const CALLER_LEFT = 499
+
+/** How `pipeline()` and `response.sendFile()` say it */
+const LEFT_CODES: unknown[] = ['ERR_STREAM_PREMATURE_CLOSE', 'ECONNABORTED']
+
+/**
+ * Whether an error only says that the caller left during an upload or a download, which is no failure of the app.
+ * Any other error is one, also when nobody waits for the answer anymore.
+ */
+export function saysCallerLeft(response: ServerResponse, error: unknown) {
+  const { req: request } = response
+  // Libraries can hear of it before the request and the response do
+  if (response.writableFinished || !request.socket?.destroyed) return false
+  if (!(error instanceof Error)) return false
+  // Multer has no code for it
+  const isAborted = error.name === 'AbortError' || error.message === 'Request aborted'
+  return error === request.errored || isAborted || LEFT_CODES.includes((error as { code?: unknown }).code)
+}
 
 /** A step that answers itself or loses the connection never calls the next one, so it ends together with the response */
 export function endWithResponse(response: ServerResponse, step: Step) {
@@ -107,11 +127,16 @@ export function traceMiddleware(
 /** Whether what runs now belongs to a request on `node:http` */
 export const isInRequest = () => currentMetadata() !== undefined
 
-const describeRequest = (facts: Pick<RequestMetadata, 'route' | 'error'>) =>
+const describeRequest = (facts: Pick<RequestMetadata, 'route' | 'error' | 'isForNobody'>) =>
   void Object.assign(currentMetadata() ?? {}, facts)
 
 /** The route pattern for the request span, such as `/orders/:id`. Without it every id would become its own route. */
 export const setRoute = (route: string) => describeRequest({ route })
 
 /** An error that the app is about to answer. Its own status says less than the one that the caller gets. */
-export const setError = (error: unknown) => describeRequest({ error: failureOf(error) })
+export function setError(thrown: unknown) {
+  const error = failureOf(thrown)
+  const response = currentExchange()?.response
+  if (!response || !saysCallerLeft(response, error)) describeRequest({ error })
+  else if (!response.headersSent) describeRequest({ isForNobody: true })
+}

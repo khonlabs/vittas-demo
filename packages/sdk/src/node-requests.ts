@@ -56,14 +56,16 @@ function openRequest(scheme: string, request: IncomingMessage, response: ServerR
       // A span that never ends is never sent
       if (rules?.isShared && !metadata.isHandled) return
       // Without them the caller left before there was an answer, and the status is only what the framework starts with, such as 404 in Koa
-      const isAnswered = response.headersSent
+      const isAnswered = response.headersSent && !metadata.isForNobody
       const statusCode = sentStatus(response)
       delete metadata.exchange
       const route = metadata.route ?? safely(() => rules?.routeOf?.(request))
       describeAnswer(span, method, isAnswered ? statusCode : undefined, route)
       if (isAnswered) span.setAttributes(sentSize(method, (response as Counted)._contentLength))
-      if (isAnswered && statusCode >= 500 && metadata.error !== undefined)
-        recordFailure(span, metadata.error, statusCode)
+      // The error came after the answer had begun, so the caller got a part of it and a status that says nothing about that
+      const isCut = statusCode < 400 && !response.writableFinished
+      if (isAnswered && (statusCode >= 500 || isCut) && metadata.error !== undefined)
+        recordFailure(span, metadata.error, isCut ? 500 : statusCode)
       span.end(startTime + now() - startedAt)
     },
   }
