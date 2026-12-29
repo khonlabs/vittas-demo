@@ -1,3 +1,4 @@
+import { setImmediate } from 'node:timers'
 import {
   type AnyFunction,
   counter,
@@ -5,17 +6,21 @@ import {
   gauge,
   getRuntime,
   histogram,
+  offer,
   safely,
   start,
+  startAlone,
   traceGraphQL,
   traceJob,
   traceQueue,
   traceService,
   type VittasOptions,
 } from '@vittas/sdk'
-import type { App } from './koa'
-import { traceMiddleware } from './middleware'
-import { follow, stateOf } from './request'
+import type { App, Context, Run } from './koa'
+import type { RequestState } from './request'
+import { follow } from './states'
+import { timeApp } from './timing'
+import { watchContexts } from './watch-contexts'
 
 export {
   counter,
@@ -29,35 +34,46 @@ export {
   type VittasOptions,
 }
 
+/**
+ * The work of all functions of the app. Koa makes the answer in what it gives to `then`, so that is where the time of it is.
+ * Nobody else may listen to the work: a failure that Koa and the app leave unhandled has to end the process, as it does without the SDK.
+ */
+class Work implements Promise<unknown> {
+  readonly [Symbol.toStringTag] = 'Promise'
+  readonly #work: Promise<unknown>
+  readonly #state: RequestState
+
+  constructor(work: Promise<unknown>, state: RequestState) {
+    this.#work = work
+    this.#state = state
+  }
+
+  // eslint-disable-next-line unicorn/no-thenable -- it stands for a Promise
+  then: Promise<unknown>['then'] = (respond, onError) =>
+    this.#work.then(respond && ((value) => this.#state.write(() => respond(value))), onError)
+
+  catch: Promise<unknown>['catch'] = (onError) => this.#work.catch(onError)
+
+  finally: Promise<unknown>['finally'] = (onSettled) => this.#work.finally(onSettled)
+}
+
+// An app that joins its functions by itself can ask for this
+Object.setPrototypeOf(Work.prototype, Promise.prototype)
+
+const traced = new WeakSet<App>()
+
 function traceApp(app: App) {
-  const { middleware } = app
-  for (const [position, each] of middleware.entries()) middleware[position] = traceMiddleware(app, each)
-
-  const use = app.use.bind(app)
-  app.use = (added) =>
-    // Koa says itself what is wrong with anything else
-    use(typeof added === 'function' ? (safely(() => traceMiddleware(app, added)) ?? added) : added)
-
+  if (traced.has(app)) return
+  traced.add(app)
+  timeApp(app)
+  watchContexts(app.context)
   const handleRequest = app.handleRequest.bind(app)
-  app.handleRequest = (context, run) => {
-    const state = safely(() => follow(app, context))
-    if (!state) return handleRequest(context, run)
-    const handled = handleRequest(context, async (own) => {
-      await run(own)
-      state.answered()
-    })
-    handled.then(
-      () => safely(() => state.written()),
-      () => {},
-    )
-    return handled
+  const handleFollowed = (context: Context, run: Run) => {
+    const state = safely(() => follow(context))
+    return handleRequest(context, state ? (...given) => new Work(run(...given), state) : run)
   }
-
-  const { onerror } = app.context
-  app.context.onerror = function onErrorTraced(this: Parameters<typeof stateOf>[0], error) {
-    if (error) safely(() => stateOf(this)?.notWritten(error))
-    onerror.call(this as never, error)
-  }
+  // It is a method of the class, so it is not one of the fields that the app finds on its own
+  Object.defineProperty(app, 'handleRequest', { value: handleFollowed, configurable: true, writable: true })
 }
 
 /** Every version of Koa has these */
@@ -72,9 +88,12 @@ type KoaApp = { use: AnyFunction; callback: AnyFunction; middleware: unknown[] }
  * ```
  */
 export function vittas<A extends KoaApp>(app: A, options?: VittasOptions): A {
-  start('koa', options)
+  startAlone('koa', options)
   // An app that sends no traces is left as it was
-  if (getRuntime()) safely(() => traceApp(app as unknown as App))
+  if (!getRuntime()) return app
+  // An app can set up its own OpenTelemetry right after this, and that one comes first
+  setImmediate(offer)
+  safely(() => traceApp(app as unknown as App))
   return app
 }
 

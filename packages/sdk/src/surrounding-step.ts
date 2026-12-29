@@ -1,7 +1,8 @@
 import type { Context } from '@opentelemetry/api'
+import { FW } from '@vittas/semantics'
 import { now } from './clock'
 import { contexts } from './contexts'
-import { endWhenSettled } from './promises'
+import { endWhenSettled, markNew } from './promises'
 import { safely } from './safely'
 import { type EndFailed, NOTABLE_MS, startStep, type Step, type StepOptions, type Timed } from './step'
 import { MovingContext } from './step-context'
@@ -17,7 +18,7 @@ class StepsOfFunction extends MovingContext {
 }
 
 type Watch = {
-  onFail: (end: EndFailed) => void
+  onFail: (end: EndFailed, error: unknown) => void
   /** The last error that the function answered itself and so did not throw */
   answeredError?: () => unknown
 }
@@ -27,7 +28,7 @@ type Watch = {
  * Those are two steps, so neither of them counts the time of the others. The second one is only sent when it did something.
  */
 export class SurroundingStep implements Timed {
-  readonly #options: StepOptions
+  #options: StepOptions
   readonly #watch: Watch
   /** What the function runs in, also after `next()` */
   readonly context: StepsOfFunction
@@ -54,11 +55,27 @@ export class SurroundingStep implements Timed {
     this.#step.describe({ name })
   }
 
-  /** The functions behind this one become its siblings, not its children */
+  /** For a framework that tells only later what the function is */
+  describe(options: StepOptions) {
+    this.#options = options
+    const { name, layer, native, attributes } = options
+    this.#step.describe({ name, attributes: { ...attributes, [FW.layer]: layer, [FW.native]: native } })
+  }
+
+  /** The functions behind this one become its siblings, not its children. Each call in between would be one more line in the stack of their errors. */
   next<T>(next: () => T): T {
     this.#step.end()
     this.#state = 'waiting'
-    return endWhenSettled(this.#step, this.#step.exit(next), (error) =>
+    const around = contexts.enter(this.#step.exit(() => contexts.active()))
+    let passed: T
+    try {
+      passed = next()
+    } finally {
+      contexts.enter(around)
+    }
+    // Every function that can return a Promise of its own is timed, so any other one is what the framework has just made
+    if (passed instanceof Promise) markNew(passed)
+    return endWhenSettled(this.#step, passed, (error) =>
       safely(() => {
         this.#passingError = error
         this.#resume()
@@ -92,7 +109,7 @@ export class SurroundingStep implements Timed {
       const step = this.#step
       const endedAt = now()
       if (error === undefined) step.end()
-      else this.#watch.onFail((answeredWith) => step.end(error, endedAt, answeredWith))
+      else this.#watch.onFail((answeredWith) => step.end(error, endedAt, answeredWith), error)
     })
   }
 }

@@ -17,6 +17,9 @@ final class Sender
 
     private const TIMEOUT = 2_000;
 
+    /** In seconds. Longer than this is too long to have every request wait for it. */
+    private const SLOW = 1;
+
     /** More than this waits only while the receiver does not answer. */
     private const MAX_WAITING = 8_000_000;
 
@@ -26,21 +29,27 @@ final class Sender
     /** @var list<array{Signal, string}> */
     private array $waiting = [];
 
+    private int $size = 0;
+
     public function __construct(
         private readonly string $endpoint,
         private readonly string $apiKey,
         private readonly Connection $connection,
     ) {}
 
-    /** @param  array<string, mixed>  $payload */
-    public function add(Signal $signal, array $payload): void
+    /** @param  string  $payload  what OTLP calls a request, in JSON */
+    public function add(Signal $signal, string $payload): void
     {
-        $flags = JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE;
-        $this->waiting[] = [$signal, (string) gzencode((string) json_encode($payload, $flags), 1)];
-        $size = array_sum(array_map(static fn (array $batch) => strlen($batch[1]), $this->waiting));
+        $this->keep($signal, (string) gzencode($payload, 1));
+    }
+
+    private function keep(Signal $signal, string $body): void
+    {
+        $this->waiting[] = [$signal, $body];
+        $this->size += strlen($body);
         // The oldest data goes first. Better than using memory without end.
-        while ($size > self::MAX_WAITING && $this->waiting !== []) {
-            $size -= strlen(array_shift($this->waiting)[1]);
+        while ($this->size > self::MAX_WAITING && $this->waiting !== []) {
+            $this->size -= strlen(array_shift($this->waiting)[1]);
         }
     }
 
@@ -52,19 +61,21 @@ final class Sender
         $this->connection->startTrying();
         $batches = $this->waiting;
         $this->waiting = [];
+        $this->size = 0;
         $answers = [];
+        $startedAt = hrtime(true);
         foreach ($this->post($batches) as $index => $status) {
             [$signal] = $batches[$index];
             $answers[$signal->value][] = $status;
             if (Connection::isTemporary($status)) {
-                $this->waiting[] = $batches[$index];
+                $this->keep(...$batches[$index]);
             }
         }
         $this->connection->report(array_map(
             // No answer at all is worse than any other
             static fn (array $statuses) => in_array(0, $statuses, true) ? 0 : max($statuses),
             $answers,
-        ));
+        ), isSlow: hrtime(true) - $startedAt > self::SLOW * 1e9);
     }
 
     /**
@@ -80,8 +91,9 @@ final class Sender
         }
         do {
             $status = curl_multi_exec($this->requests, $running);
-            if ($running > 0) {
-                curl_multi_select($this->requests, 0.1);
+            if ($running > 0 && curl_multi_select($this->requests, 0.1) === -1) {
+                // There is nothing to wait for yet
+                usleep(1_000);
             }
         } while ($running > 0 && $status === CURLM_OK);
         $answers = [];

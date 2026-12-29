@@ -64,7 +64,9 @@ final class ServiceSteps
             $declaring = $method->getDeclaringClass()->getName();
             // A generator runs while someone reads from it, long after the method has returned
             $name = $declaring.'::'.$method->getName();
-            $isWork = ! $method->isConstructor() && ! $method->isGenerator() && Code::isOfApp($declaring);
+            // PHP calls those with two underscores by itself, also many times for one line of code
+            $isMagic = str_starts_with($method->getName(), '__') && $method->getName() !== '__invoke';
+            $isWork = ! $isMagic && ! $method->isGenerator() && Code::isOfApp($declaring);
             if ($isWork && ! isset(self::$seen[$name])) {
                 self::$seen[$name] = true;
                 self::hook($declaring, $method->getName());

@@ -14,6 +14,8 @@ export const NPM_ADAPTERS = [
   'express',
   'fastify',
   'koa',
+  'nextjs',
+  'tanstack-start',
 ] as const satisfies KnownFramework[]
 
 export type NpmAdapter = (typeof NPM_ADAPTERS)[number]

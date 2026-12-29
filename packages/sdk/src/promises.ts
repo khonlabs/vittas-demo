@@ -61,8 +61,10 @@ class Known extends Existing {
   }
 }
 
-/** Says that an `async` function has just made this Promise, so nobody else has seen it */
-export const markNew = (promise: object) => Known.set(promise, 'new')
+/** Says that an `async` function has just made this Promise, so nobody else has seen it. One that the SDK has seen before is not new. */
+export function markNew(promise: object) {
+  if (!Known.get(promise)) Known.set(promise, 'new')
+}
 
 /** Listens to a Promise. Returns the one that follows it, for the app to listen to, and what will be known about both. */
 function follow(result: Promise<unknown>, end: EndStep) {

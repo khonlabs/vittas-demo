@@ -35,7 +35,15 @@ final class Failure
         private readonly string $stack,
         private readonly string $sqlState,
         private readonly ?string $invalid,
+        /** The app caught it, and nobody else has seen it. */
+        private readonly bool $isUnknown = false,
     ) {}
+
+    /** @param  string  $type  the general one, because no more is known */
+    public static function caught(string $type): self
+    {
+        return new self($type, '', '', '', null, isUnknown: true);
+    }
 
     /**
      * What an exception is about. The same one always gives the same object, also inside another one.
@@ -112,7 +120,7 @@ final class Failure
             return;
         }
         $step->markFailed($this->message);
-        if (! $this->isRecorded) {
+        if (! $this->isRecorded && ! $this->isUnknown) {
             $this->isRecorded = true;
             $step->addException($this->describe());
         }
@@ -127,8 +135,8 @@ final class Failure
         return $this->isDeclared || match ($layer) {
             Layer::External => true,
             // Databases number their errors by the SQL standard, and 23 is for data that breaks a rule,
-            // such as an email address that is already taken
-            Layer::Db => $outcome !== Outcome::Rejected || ! str_starts_with($this->sqlState, '23'),
+            // such as an email address that is already taken. One that nobody has seen can be that too.
+            Layer::Db => $outcome !== Outcome::Rejected || ! ($this->isUnknown || str_starts_with($this->sqlState, '23')),
             Layer::Provider => $outcome === Outcome::Failed || $outcome === Outcome::Unknown,
             default => $outcome !== Outcome::Rejected && $outcome !== Outcome::Abandoned,
         };

@@ -6,7 +6,7 @@ The project owner asked that every SDK can do at least what the one for NestJS d
 - **One line** has to be written by the app, because the language or the framework gives no other way
 - **No** has its reason [below](#what-is-missing-and-why)
 
-The three frameworks for Node.js share `packages/sdk` with NestJS, so a difference there comes from the framework. [Framework adapters](adapters.md), [the SDK for Go](sdk-go.md), [the SDK for Python](sdk-python.md), [the SDK for Java](sdk-java.md) and [the SDK for PHP](sdk-php.md) say how it works inside.
+Next.js has [a section of its own](#nextjs), because an app in it is not made of the same parts. The other frameworks for Node.js share `packages/sdk` with NestJS, so a difference there comes from the framework. [Framework adapters](adapters.md), [the SDK for Go](sdk-go.md), [the SDK for Python](sdk-python.md), [the SDK for Java](sdk-java.md) and [the SDK for PHP](sdk-php.md) say how it works inside.
 
 ## Setup
 
@@ -36,6 +36,21 @@ The three frameworks for Node.js share `packages/sdk` with NestJS, so a differen
 | Handlers of errors | Yes | Yes. Koa has none apart from middleware | Yes. Gin and chi have none | Yes | Yes | No |
 | Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part, only its package `render` | Yes | Yes | Views, with the queries in them, and sending a stream |
 | Where a step comes from | The module | The path of the router, or the plugin | The package | The module | The package | The namespace |
+
+## TanStack Start
+
+It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables say about logs, metrics, databases, queues, GraphQL and errors holds for it too. This is what differs.
+
+| | TanStack Start |
+| --- | --- |
+| Adding it | `vittas(handler)` in `src/server.ts` |
+| Middleware | Two steps, of every request, of a route and of a server function |
+| Guards | By their name, also for `beforeLoad` |
+| Handler | Loaders, server functions, server routes and drawing the page |
+| Services | A server function that another one or a loader calls needs nothing. One line for each other service |
+| Making the answer | The drawing of a page, with what it loads while it is sent |
+| A failure although the status is 200 | Server functions, and parts of a page that fail while it is sent |
+| Where a step comes from | The file of a server function |
 
 ## Beyond HTTP
 
@@ -84,17 +99,51 @@ These are the same in all of them, and tests prove each one with the real framew
 - Every app answers the same with and without the SDK, also for errors, streams, `HEAD` and unknown routes
 - Steps go at most 100 deep, and those that take under 1 ms and say nothing are left out
 
+## Next.js
+
+It shares `packages/sdk` with the others, so everything about databases, logs, metrics, sending, privacy, queues and GraphQL is as in the column of Express, Fastify and Koa. What differs:
+
+| | Next.js |
+| --- | --- |
+| Adding it | Two exports in `instrumentation.ts` |
+| Route pattern | Yes, also when `proxy.ts` answered |
+| Middleware and guards | `proxy.ts` is one step, because an app has only one |
+| Reading and checking the body | No, a handler does that itself |
+| Handler | Pages, route handlers, API routes, server actions, `getServerSideProps`, `getStaticProps` |
+| Services | One line for each service |
+| Work that goes on after the answer | `after()`, and pages that are made again |
+| Errors | In the source and not in the build, with source maps |
+| A failure although the status is 200 | Yes, for a part of a page that is streamed |
+
 ## What is missing, and why
 
 **Every framework on JavaScript**
 
 - On Bun, a streamed request of Hono ends when the handler returns, and so does one of Elysia with a `ReadableStream` that the app made itself. Bun does not say when it has sent an answer
 
+**TanStack Start**
+
+- Middleware without a name is called after where it is, such as `request middleware`. The name of its variable is gone after the build, and a plugin for Vite that keeps it would be one more thing to set up
+- The time of the browser, such as a loader that runs there when someone follows a link. The server functions that it calls are requests of their own
+- Solid and Vue. Their pages are drawn by other libraries
+- `pg` in an app that Nitro builds, without a line in `vite.config.ts` that leaves it out of the bundle
+- React Server Components have no steps of their own. Start calls them experimental
+- Cloudflare Workers, because the SDK needs `node:http`, files and timers that go on after an answer
+
 **Express, Fastify and Koa**
 
 - Services need `traceService`, because these frameworks have no container that makes them. The app creates its objects itself, and nothing sees it
 - The rejected fields need the error of the validator to reach the framework. A function that catches it and answers itself hides the reason
-- Functions joined with `koa-compose` are one step, because it only returns the joined one
+- Functions joined with `koa-compose` are one step, because it only returns the joined one. A router inside is seen
+
+**Next.js**
+
+- The Edge runtime is not measured. It has no `node:http` and no sockets, so that would be another SDK
+- Platforms that stop the app after each answer are not supported, because what was collected would never be sent
+- The parts of a page are one step. Next.js has no span for a component, and wrapping components would change what React sees
+- A server action is called `server action` when a form is sent without JavaScript, because its name is only in the body. Next.js 15.0 does not say at all when one runs
+- An error in `after()` is only a log line, because Next.js doesn't report it
+- Errors point to built files when the build has no source maps, which is the default of Next.js 15
 
 **Go**
 
@@ -102,6 +151,7 @@ These are the same in all of them, and tests prove each one with the real framew
 - An error that nobody catches is sent by the next start, because Go runs nothing after such a panic. What the app panics with inside `vittas.Go` and `vittas.RunJob` is sent right away
 - An error has no stack of its own. It starts where the error was returned
 - Echo 4 and Fiber 2 are not supported. Their types are different ones, so each would be one more adapter to keep, for a version that gets no new features. Echo 4 gets no more updates after 2026
+- Templates in Gin and Echo, and the validator of Echo, need one line, because an app can ask for their type. See [The SDK for Go](sdk-go.md#frameworks)
 - gRPC is a server of its own next to the web framework. `vittas.RunJob` in an interceptor measures it
 - Go writes a crash to one file only. When the app calls `debug.SetCrashOutput` after the SDK, that error is not sent
 
@@ -129,4 +179,5 @@ These are the same in all of them, and tests prove each one with the real framew
 - Handlers of exceptions are functions in a private list of Laravel, and nothing tells when one runs. The exception, its step and the answer are there
 - Messages of a WebSocket go to Reverb, a server of its own next to the app
 - When an app catches an exception of the database itself, only its general type is known, because Laravel has no event for a failed query
+- With Apache's `mod_php`, the caller waits until the data is sent, because nothing there can end an answer before
 - When the process started says nothing in PHP-FPM, where a pool of processes takes the requests and counts as one

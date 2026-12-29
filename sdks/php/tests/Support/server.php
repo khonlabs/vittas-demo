@@ -11,6 +11,11 @@ $folder = getenv('RECEIVED');
 if (str_starts_with($path, '/v1/')) {
     $status = (int) (@file_get_contents("{$folder}/status") ?: 200);
     $body = file_get_contents('php://input');
+    // One process can get two requests and answers them one after the other, so only one kind of data waits.
+    // The time of two would add up to more than the SDK waits for an answer.
+    if ($path === '/v1/traces') {
+        usleep(1_000 * (int) @file_get_contents("{$folder}/delay"));
+    }
     $isGzip = ($_SERVER['HTTP_CONTENT_ENCODING'] ?? '') === 'gzip';
     // Several processes receive at the same time
     $file = sprintf('%s/%s-%s-%s', $folder, basename($path), hrtime(true), getmypid());

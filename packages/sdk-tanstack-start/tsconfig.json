@@ -1,0 +1,10 @@
+{
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    // Points at the code directly instead of node_modules, so TypeScript can bundle the types of these packages into the adapter
+    "paths": { "@vittas/sdk": ["../sdk/src/index.ts"], "@vittas/semantics": ["../semantics/src/index.ts"] },
+    "jsx": "react-jsx",
+    "lib": ["ES2024", "DOM", "DOM.Iterable"]
+  },
+  "include": ["src", "tests"]
+}

@@ -8,7 +8,7 @@ import { cleanErrorMessage, cleanStack } from './error-text'
 import { exceptionOf } from './failure'
 import { cleanLogged } from './logged-value'
 import { isQuiet, quietly } from './quiet'
-import { getRuntime } from './runtime'
+import { aside, getRuntime } from './runtime'
 import { safely } from './safely'
 import { cleanText } from './secrets'
 import { keepEnclosing } from './step'
@@ -48,7 +48,7 @@ function emit({ level, message, logger, attributes, error }: LogLine) {
 
 /** Sends a line that the app already wrote. Looking at the line can run code of the app, which may log again. */
 export function sendLine(describe: () => LogLine) {
-  if (!isQuiet()) safely(() => quietly(() => emit(describe())))
+  if (!isQuiet()) safely(() => quietly(() => aside(() => emit(describe()))))
 }
 
 /**

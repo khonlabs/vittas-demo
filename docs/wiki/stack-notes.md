@@ -99,6 +99,17 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `JSON.parse` puts a piece of the text into its error, on Node.js and Bun, and `c.req.json()` passes it on. `error-text.ts` hides it
 - Hono 5 only has ES modules. `app.mount()` became `mount()` in `hono/mount`, and `hono/bun` became the package `@hono/bun`
 
+## TanStack Start (adapter)
+
+- `createServerFn` answers a call with status 200 when the function throws an `Error`, unless it set another one with `setResponseStatus`. Only the body says that it failed
+- The browser can only call a server function that a page uses. Any other gets 500 with `Server function info not found`
+- An error inside `Suspense` only reaches `onError` of React. The page still has status 200
+- The mark on the middleware of `createCsrfMiddleware()` is only there outside production
+- `vite dev` on Bun gives code that Vite handles React for Node.js, while packages that Bun loads itself get React for Bun. Those are two modules
+- Middleware that `createStart()` makes inside its function is new for every request
+- A page is sent with Start's own times in it, such as `u:1798547569468`, so two answers are never the same byte for byte
+- `beforeAll(fn)` of `bun test` does not start a `$` command that `fn` returns. Use `async` and `await`
+
 ## Express, Koa and Fastify (adapters only)
 
 - A layer of Express 4 keeps the `RegExp` of its path, and one of `router` 2.3 keeps the path itself. `router` 2.0 to 2.2 only keep a function that matches it
@@ -108,7 +119,11 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `new Error()` keeps 10 stack lines, and each layer of Express already takes several of them. A function of ours around each one hides the code of the app
 - Express 4 ignores the `Promise` of a handler. An error in it reaches no error handler
 - `koa-router` 14 does not run what `router.use()` got when the prefix of the router has a parameter
-- `koa-compose` returns one function and does not say which ones are inside
+- `koa-compose` returns one function and does not say which ones are inside. It reads the list of functions again for every request, so the app can change it while it runs
+- `@koa/router` and `koa-router` 10 to 16 set `ctx.matched`, then `ctx.router`, then join `layer.stack` of what matched and call the first function, all in the same turn. Since 16, middleware for all paths that did not match can run too, and `exclusive: 'specificity'` picks the route with the fewest parameters
+- `@koa/router` 14.0.0 and `koa-router` 14.0.0 answer 500 to everything when a route has the path `''`
+- `koa-mount` sets `ctx.mountPath` before it shortens `ctx.path`. It puts the path back for what comes behind it, but `ctx.mountPath` stays
+- Koa 2 never answers `throw undefined`
 - Fastify calls some hooks from inside others, although they come after one another. It shows an error to the `onError` hooks after the function that threw it has settled
 - Bun does not count the size of an answer when `writeHead` got the length and `write` and `end` follow. With Fastify 5.0.0, which does that, the size is missing there
 - Fastify copies the hooks of a route when the app starts, and not when the route is added. A plugin can still add a guard to the list in the options until then, so replacing that list earlier loses the guard
@@ -117,6 +132,24 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - An `onError` hook does not hear about errors that the handler of unknown routes or another error handler throws
 - With an `async` `validatorCompiler`, a hook that refuses and answers at once can crash the process without the SDK. With the hooks of the SDK before it, the caller gets a 500
 - Elysia 2 does not answer `HEAD` for a `.get` route. Gradle asks with `HEAD` before it downloads, so the receiver has a route for it
+
+## Next.js (adapter only)
+
+- It answers every error that is thrown with 500, whatever `status` the error has
+- It ignores nothing that OpenTelemetry offers globally: it writes `http.route`, `next.route` and exceptions on whatever span is active, also ours
+- After the proxy it reads the trace back from the headers into an empty context. What was in the context before is gone
+- When `proxy.ts` throws, it answers 500, then tries to answer once more and sets `statusCode` to 404. Node.js keeps what was sent in `_header`, and Bun doesn't, so there the request has status 404
+- It prints "Ready" before it has run `instrumentation.ts`
+- It calls `require` for its manifests several times in every request. The hook of `@opentelemetry/instrumentation` looks up the file of every `require`, which took about 0.2 ms of each request, so `packages/sdk/src/pg.ts` has a small one of its own that only looks at `pg`
+- It needs `typescript` to build an app in TypeScript, and finds one through `NODE_PATH` too
+- With `cacheComponents`, `Date.now()`, `new Date()`, `Math.random()` and the functions for random bytes stop a page that is made in advance. `performance.now()` does not. `next build` never calls `register`, so this only shows on a running server
+- It patches `console` for that before the app starts, and says that a later patch is on its own
+- `onRequestError` comes twice for a page that is made again
+- 15.5 ends with `process.exit(0)` right after a signal, so the last metrics are lost there. 16 waits
+- `next dev` runs its server in a child process, which stays when the parent gets SIGKILL. It also writes an `AGENTS.md`, unless `agentRules` is false
+- Turbopack writes source maps with sections, which `SourceMap` of `node:module` does not read on Bun. Its own maps say where files were when Next.js itself was built
+- `outputFileTracingIncludes` did not reliably add source maps to the standalone output with Turbopack, so our README copies the folder
+- `AsyncLocalStorage.exit` of Bun calls `run(undefined, ...)`, so whoever wraps `run` gets those calls too
 
 ## Go
 
@@ -215,6 +248,15 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Laravel 12.0.0 does not run any command with `symfony/console` 7.4, which came out later, and `--prefer-lowest` takes a version of `guzzlehttp/promises` that breaks `Http::pool()`. So the oldest version is tested with `symfony/console` 7.3 and everything else as new as it can be
 - Middleware of a route can't be a function that is written in place, only a class, a name or a group
 - Laravel has no event for a query that failed. Version 12.0 has none for connecting again either
+- `ConnectionEstablished` comes again for the same connection after `DB::reconnect()`, and Octane does that before each request. A `beforeExecuting` callback that is added there every time runs once more with each of them
+- `Kernel::setGlobalMiddleware()` also gives the router the groups and aliases of the kernel again. What a package told the router itself, such as with `Route::pushMiddlewareToGroup()`, is lost, also when it is a guard
+- `$app->booted()` callbacks run before the event `bootstrapped: BootProviders`, so a listener of that event comes after what packages still add there
+- `Request::getPathInfo()` remembers its answer, so calling it early makes a later change of `REQUEST_URI` do nothing
+- `JobProcessed` comes while the alarm of the job's `timeout` still runs. A listener that takes long gets the worker killed after the job has succeeded
+- `DatabaseQueue::bulk()` and the one of SQS make payloads without the events `JobQueueing` and `JobQueued`
+- `Mailer` asks `MessageSending` listeners with `until()`, so the first one that returns anything keeps the ones after it from running
+- `Artisan`'s `Kernel::all()` creates every command of the app that has no `#[AsCommand]`, and runs their constructors
+- PHP crashes when it frees a list of objects that is linked a few hundred thousand deep
 - `queue:work` does not say that a job ended when it can't write to `failed_jobs`
 - A `TypeError` names the file and line of the caller in its message, so the same mistake would be another issue on every server and after every edit
 - Since PHP 8.4, the name of a closure has the path and line where it is written. The name of a class without a name always had

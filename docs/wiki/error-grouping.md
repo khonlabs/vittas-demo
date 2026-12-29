@@ -88,7 +88,7 @@ The numbers count pairs of errors. Precision is the share of pairs we grouped th
 - Moving or renaming a function creates a new group
 - A shared HTTP client outside a shared folder merges two destinations that fail in the same way
 - Two databases of one service whose pools are both full become one group, because `pg` doesn't name the database
-- Minified code has lost its function names. We suggest running the app with `node --enable-source-maps`
+- Minified code has lost its function names. The SDK for Next.js [reads the source maps](adapters.md#nextjs) itself. For other bundlers we suggest running the app with `node --enable-source-maps`
 - Bun leaves functions that end with `return other()` out of the stack, so the place moves to the caller, or the route is used
 - Stacks of languages other than JavaScript, Go, Python, Java and PHP are not read, so the type, message and route are used
 - The accuracy for Go, Python, Java and PHP was not measured. The samples above are all from JavaScript, and tests only prove that the right place is found in their stacks

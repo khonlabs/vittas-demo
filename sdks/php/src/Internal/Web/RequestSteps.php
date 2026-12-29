@@ -16,6 +16,7 @@ use Illuminate\Routing\Contracts\ControllerDispatcher as ControllerDispatcherCon
 use Illuminate\Routing\ControllerDispatcher;
 use Illuminate\Routing\Events\RouteMatched;
 use Illuminate\Routing\Route;
+use Symfony\Component\HttpFoundation\Exception\SuspiciousOperationException;
 use Symfony\Component\HttpFoundation\Response;
 use Throwable;
 use Vittas\Laravel\Internal\Clean\Address;
@@ -23,10 +24,12 @@ use Vittas\Laravel\Internal\Core\Clock;
 use Vittas\Laravel\Internal\Core\Entry;
 use Vittas\Laravel\Internal\Core\Kind;
 use Vittas\Laravel\Internal\Core\Layer;
+use Vittas\Laravel\Internal\Core\Memory;
 use Vittas\Laravel\Internal\Core\Names;
 use Vittas\Laravel\Internal\Core\Outcome;
 use Vittas\Laravel\Internal\Core\Parentage;
 use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Started;
 use Vittas\Laravel\Internal\Core\Step;
 use Vittas\Laravel\Internal\Send\Sdk;
 
@@ -55,11 +58,14 @@ final class RequestSteps
             ? new TracedCallableDispatcher($app)
             : $own);
         TracedEngine::watch($app);
-        $app->booted(static function () use ($app, $names): void {
+        Started::then($app, static function () use ($app, $names): void {
             $events = $app->make('events');
-            $events->listen(RouteMatched::class, Safely::listener(
-                static fn (RouteMatched $event) => MiddlewareSteps::watchRoute($app->make('router'), $event->route, $names),
-            ));
+            $events->listen(RouteMatched::class, static function (RouteMatched $event) use ($app, $names): void {
+                $thrown = Safely::run(static fn () => MiddlewareSteps::watchRoute($app->make('router'), $event->route, $names));
+                if ($thrown !== null) {
+                    throw $thrown;
+                }
+            });
             $events->listen(RequestHandled::class, Safely::listener(
                 static fn (RequestHandled $event) => self::$running?->handled($event->request, $event->response),
             ));
@@ -82,12 +88,23 @@ final class RequestSteps
         $startedAt = is_numeric($startedAt) ? Clock::fromSeconds((float) $startedAt) : null;
         self::start($app, $app->make('request'), $sdk, $startedAt);
         $boot = Step::start('boot the app', Layer::Request, 'service providers', isLazy: true, startedAt: $startedAt);
-        $app->booted(Safely::listener(static function () use ($app, $sdk, $boot): void {
+        Started::then($app, static function () use ($app, $sdk, $boot): void {
             $boot?->end();
             self::watchKernel($app, $sdk);
-        }));
-        // Also runs after `exit`, after an error that PHP can't go on from, and when the caller has left
-        register_shutdown_function(Safely::listener(static fn () => self::end($sdk)));
+        });
+        self::endWithProcess($sdk);
+    }
+
+    /**
+     * Also runs after `exit`, after an error that PHP can't go on from, and when the caller has left. The second one
+     * makes it the last of all, because functions of the app can still write a part of the answer.
+     */
+    public static function endWithProcess(Sdk $sdk): void
+    {
+        register_shutdown_function(static fn () => register_shutdown_function(Safely::listener(static function () use ($sdk): void {
+            Memory::makeRoom();
+            self::$running === null ? $sdk->flush() : self::end($sdk);
+        })));
     }
 
     /** Starts one of many requests, in an app that is running already. */
@@ -108,6 +125,7 @@ final class RequestSteps
             }
             $request->finish(isSent: false);
             $sdk->endEntry($request->entry);
+            self::closeAnswer();
             $sdk->flush();
         }
     }
@@ -116,7 +134,9 @@ final class RequestSteps
     {
         $length = $request->headers->get('Content-Length');
         $isWithoutBody = in_array($request->getRealMethod(), ['GET', 'HEAD'], true);
-        $attributes = [Names::METHOD => $request->getRealMethod(), Names::PATH => Address::shapeOf($request->getPathInfo())];
+        // A request remembers its path once someone asks, and the app can still change it
+        $path = (clone $request)->getPathInfo();
+        $attributes = [Names::METHOD => $request->getRealMethod(), Names::PATH => Address::shapeOf($path)];
         if (is_numeric($length) || $isWithoutBody) {
             $attributes[Names::REQUEST_SIZE] = (int) $length;
         }
@@ -143,6 +163,16 @@ final class RequestSteps
         }
     }
 
+    /** Laravel does this when it has sent the answer. After `exit`, the caller would wait until the SDK has sent its data. */
+    private static function closeAnswer(): void
+    {
+        foreach (['fastcgi_finish_request', 'litespeed_finish_request'] as $close) {
+            if (function_exists($close)) {
+                $close();
+            }
+        }
+    }
+
     /** @param  bool  $isSent  whether Laravel sent the whole answer, instead of something that stopped it */
     private function finish(bool $isSent): void
     {
@@ -150,22 +180,39 @@ final class RequestSteps
             return;
         }
         $at = Clock::now();
-        $status = $this->response?->getStatusCode() ?? (int) http_response_code();
+        // Octane has no other answer than the one of Laravel
+        $status = $this->response?->getStatusCode() ?? ((int) http_response_code() ?: 500);
+        // Nobody got an answer when the caller has left
         $hasLeft = ! $isSent && connection_aborted() === 1;
-        $route = $this->entry->isDescribed() ? null : $this->route($status);
-        $method = $this->request->getMethod();
+        Safely::run(fn () => $this->describe($status, $hasLeft));
+        $this->entry->decide($hasLeft ? Outcome::Abandoned : Outcome::of($status), $at);
+    }
+
+    private function describe(int $status, bool $hasLeft): void
+    {
+        $method = $this->method();
+        $route = $this->entry->isDescribed() ? null : $this->route($method, $status);
         if ($route !== null) {
             $this->entry->root->rename("{$method} {$route}");
         }
         $this->entry->root->describe([
             Names::METHOD => $method,
             Names::ROUTE => $route,
-            // Nobody got an answer when the caller has left
             Names::STATUS => $hasLeft ? null : $status,
             Names::RESPONSE_SIZE => $hasLeft ? null : $this->size($method),
             ...$this->address(),
         ]);
-        $this->entry->decide($hasLeft ? Outcome::Abandoned : Outcome::of($status), $at);
+    }
+
+    /** What the app sees, such as `PUT` for a form that says so. */
+    private function method(): string
+    {
+        try {
+            return $this->request->getMethod();
+        } catch (SuspiciousOperationException) {
+            // The caller asked for a method that can't be one
+            return $this->request->getRealMethod();
+        }
     }
 
     /**
@@ -191,25 +238,25 @@ final class RequestSteps
     }
 
     /** The pattern, such as `/orders/{id}`. Without it, every ID would become its own route. */
-    private function route(int $status): ?string
+    private function route(string $method, int $status): ?string
     {
         $route = $this->request->route();
         // A fallback takes every address that no route has
         if ($status === 404 && ($route === null || $route->isFallback)) {
             return null;
         }
-        if ($route === null || $this->request->isMethod('OPTIONS')) {
-            $route = $status === 405 ? null : $this->findRoute();
+        if ($route === null || $method === 'OPTIONS') {
+            $route = $status === 405 ? null : $this->findRoute($method);
         }
 
         return $route === null ? null : '/'.ltrim($route->uri(), '/');
     }
 
     /** Finds the route of a request that was answered before Laravel looked for one, such as by CORS. */
-    private function findRoute(): ?Route
+    private function findRoute(string $method): ?Route
     {
         $request = $this->request->duplicate();
-        if ($request->isMethod('OPTIONS')) {
+        if ($method === 'OPTIONS') {
             $request->setMethod((string) $request->headers->get('Access-Control-Request-Method', 'GET'));
         }
         try {

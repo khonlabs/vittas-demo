@@ -1,4 +1,4 @@
-# 0052 The SDK for Java runs beside the OpenTelemetry of the app, and sends by itself
+# 0053 The SDK for Java runs beside the OpenTelemetry of the app, and sends by itself
 
 Status: accepted (2026-12-29). Does for Java what [ADR 0050](0050-run-beside-the-opentelemetry-of-the-app.md) and [ADR 0047](0047-send-what-is-not-confirmed-at-the-end.md) decided for JavaScript.
 

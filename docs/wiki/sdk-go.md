@@ -29,7 +29,7 @@ Middleware is two steps in all of them, before and after the functions behind it
 | --- | --- |
 | Gin | A `gin.Context` has the chain of its route in a private field. The adapter puts one that measures in its place, prepared once for each route. The field has been the same since the first version, and an app is left as it was when it is not there |
 | chi | It joins middleware as soon as it gets it, so nothing can be found afterwards. `vittaschi.NewRouter()` is a `chi.Router` that measures each function on its way into the real one. A router of chi itself is one step. Chi finds a route one router at a time, so when a guard answers, `visit.go` asks the last router that the request got to for the rest of the pattern |
-| Echo | It joins all functions again whenever the app adds one. The adapter waits for that moment, puts steps around the new ones and lets Echo start over. The binder, validator and renderer are fields of Echo, and get their steps at the first request, because the app sets them after it made the app. Echo reads its logger at every request, so that field is only replaced while the app adds functions, and each request gets a logger that sends, made from the one that the app has at that moment. A middleware that panics when Echo calls it a second time stays without a step |
+| Echo | It joins all functions again whenever the app adds one. The adapter waits for that moment, puts steps around the new ones and lets Echo start over. The binder and serializer of Echo and the error handler of the app are fields, and get their steps at the first request, because the app can set them after it made the app. Echo reads its logger at every request, so that field is only replaced while the app adds functions, and each request gets a logger that sends, made from the one that the app has at that moment. A middleware that panics when Echo calls it a second time stays without a step |
 | Fiber | Its routes have a list of functions, which gets replaced right before the first request, when the routes of mounted apps are in place. The first function of the app starts the request and answers its error the way Fiber does. What the SDK knows about the request is in its `Locals`, so a restarted routing, a mounted app and an app that gets the request from another one all find it, and it is gone when the request goes back. After a timeout, only the function that took too long uses the context, so the SDK leaves it alone. Text of a request is only valid until it ends, so everything that is kept is copied |
 
 ### Gin
@@ -43,6 +43,11 @@ Middleware is two steps in all of them, before and after the functions behind it
 
 The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a writer what it can do, such as `http.Flusher`, and go by the answer. So `writer.go` can do what the one below can, no less and no more, and hands every call on as it is.
 
+### Echo
+
+- **A validator needs `vittasecho.Rules`, and templates need `vittasecho.Views`.** They are types of the app, and a handler may ask for them, as in `c.Echo().Validator.(*Validator)`. The reason is the same as for the templates of Gin
+- **An app inside another one** shows its own routes, as in Gin
+
 ### All of them
 
 - A request gets a new context, so the app works with a copy of the `http.Request`. The server only deletes the uploaded files of the one it made, so `core.HandBack` gives it what the app has read. Without that, every large upload stays on the disk
@@ -51,8 +56,6 @@ The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a
 - A value that could not be read is no failure when the app went on without it, such as `?page=x` in an app that then shows the first page
 
 The name of a function decides its layer, as in Express. `Describe` in `function.go` turns what the compiler calls it into what people write, such as `orders.Handler.Get`. A function that another one returned has the name of the one that made it, such as `RequireRole` for `RequireRole("admin")`.
-
-A request gets the context of the SDK with `WithContext`, which copies it. The server never sees that copy, so it would not delete the files of a large upload. `goInto` in the adapter for Echo hands the files, the form and the pattern back to the original.
 
 `http.TimeoutHandler` around a router answers 503 by itself and drops what the app writes later. So a request whose time was up counts as 503 when the writer below all others is the one of that handler.
 

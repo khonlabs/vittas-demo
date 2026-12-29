@@ -26,5 +26,6 @@ The originals that the [wiki](../wiki/index.md) summarizes. Add new files, never
 | [2026-12-27-team-alerts.md](2026-12-27-team-alerts.md) | Alerts of the organization, whose settings count for everyone in the team |
 | [2026-12-28-export-of-one-organization.md](2026-12-28-export-of-one-organization.md) | Export and import only one organization or project, for customers of a cloud version |
 | [2026-12-28-sign-up.md](2026-12-28-sign-up.md) | Signing up for a cloud version, a variable that turns it off, and what someone without an organization sees |
+| [2026-12-29-nextjs-sdk.md](2026-12-29-nextjs-sdk.md) | An SDK for Next.js that learns from the mistakes of the earlier ones |
 
 The thesis is a Google Doc, linked from the project instructions. When the advisors send feedback or a new PDF, add it here as a file before summarizing it in the wiki.

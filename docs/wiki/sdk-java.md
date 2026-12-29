@@ -57,7 +57,7 @@ An app must not be able to tell whether it has the SDK. `SameAnswersTest` starts
 
 ## Apps with their own OpenTelemetry
 
-Many Java apps have the agent, the starter of OpenTelemetry or Micrometer Tracing. The SDK runs beside them and shares nothing, see [ADR 0052](decisions/0052-the-java-sdk-runs-beside-opentelemetry.md). `Tracing.isOffered` says whether the SDK also is what the API of OpenTelemetry finds in this app. Only then do its steps show up as the current span.
+Many Java apps have the agent, the starter of OpenTelemetry or Micrometer Tracing. The SDK runs beside them and shares nothing, see [ADR 0053](decisions/0053-the-java-sdk-runs-beside-opentelemetry.md). `Tracing.isOffered` says whether the SDK also is what the API of OpenTelemetry finds in this app. Only then do its steps show up as the current span.
 
 ## What is not measured, and why
 

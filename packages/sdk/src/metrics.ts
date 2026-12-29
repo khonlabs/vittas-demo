@@ -1,5 +1,5 @@
 import type { Counter, Histogram, Meter, MetricOptions } from '@opentelemetry/api'
-import { getRuntime, whenStarted } from './runtime'
+import { aside, getRuntime, whenStarted } from './runtime'
 import { safely } from './safely'
 
 /**
@@ -24,7 +24,7 @@ export function onceStarted<Instrument>(create: (meter: Meter) => Instrument) {
  */
 export function counter(name: string, options?: MetricOptions): Counter {
   const instrument = onceStarted((meter) => meter.createCounter(name, options))
-  return { add: (value, attributes, context) => instrument()?.add(value, attributes, context) }
+  return { add: (value, attributes, context) => aside(() => instrument()?.add(value, attributes, context)) }
 }
 
 /**
@@ -37,7 +37,9 @@ export function counter(name: string, options?: MetricOptions): Counter {
  */
 export function histogram(name: string, options?: MetricOptions): Histogram {
   const instrument = onceStarted((meter) => meter.createHistogram(name, options))
-  return { record: (value, attributes, context) => instrument()?.record(value, attributes, context) }
+  return {
+    record: (value, attributes, context) => aside(() => instrument()?.record(value, attributes, context)),
+  }
 }
 
 /**
