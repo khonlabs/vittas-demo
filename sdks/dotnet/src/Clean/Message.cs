@@ -94,12 +94,14 @@ internal static partial class Message
             "Cannot read floating point value here: "
         ),
         // .NET itself, when it reads a number, a date, an enum or a key of a dictionary
-        Of("""((?:input string|String|Requested value|given key|DateTime represented by the string) )'(?:.*'( was | is )|.*)""", "$1'?'$2", " was "),
+        Of("""((?:input string|[Ss]tring|Requested value|given key|DateTime represented by the string) )'(?:.*'( was | is )|.*)""", "$1'?'$2", " was "),
         Of("""(same key has already been added\. Key: ).*""", "$1?", "Key: "),
+        Of(""" \('.*'\)( must )""", " ('?')$1", "') must "),
+        Of("""( must (?:not )?be (?:equal|greater|less)[a-z ]* )'.*'""", "$1'?'", " must "),
         Of("""(Actual value was ).*""", "$1?.", "Actual value was "),
         // ASP.NET Core, when it binds the arguments of a handler
         Of("""(Failed to bind parameter "[^"]*" from ")(?:.*"|.*)""", "$1?\"", "Failed to bind parameter "),
-        Of("""((?:The )?value )'(?:.*'( is (?:not valid|invalid))|.*)""", "$1'?'$2", "value '"),
+        Of("""((?:The )?value )'(?!\?')(?:.*'( is (?:not valid|invalid))|.*)""", "$1'?'$2", "value '"),
         // System.Text.Json quotes the letter that it stopped at, and names the keys of a dictionary in its path
         Of("""'[^\n]{1,8}?'( is (?:an )?invalid )""", "'?'$1", "invalid "),
         Of("""(Path: )(?<path>\$.*?)( \| LineNumber: )""", "$1$$$2", " | LineNumber: "),

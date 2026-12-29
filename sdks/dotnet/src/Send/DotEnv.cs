@@ -8,7 +8,10 @@ namespace KhonLabs.VittasSdk.Send;
 /// </summary>
 internal static partial class DotEnv
 {
-    [GeneratedRegex("""^\s*(?:export\s+)?(?<name>OTEL_\w+)\s*=\s*(?:(?<quote>["'])(?<text>.*)\k<quote>|(?<text>.*?))\s*$""")]
+    /// <summary>The value can have quotes around it and a comment behind it, as in <c>NAME='tea house' # the shop</c>.</summary>
+    [GeneratedRegex(
+        """^\s*(?:export\s+)?(?<name>OTEL_\w+)\s*=\s*(?:(?<quote>["'])(?<text>.*?)\k<quote>|(?<text>[^\s#"'].*?|))\s*(?:(?<=\s)#.*)?$"""
+    )]
     private static partial Regex Line { get; }
 
     public static Dictionary<string, string> Read(string path)

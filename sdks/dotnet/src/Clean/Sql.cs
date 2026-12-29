@@ -14,7 +14,7 @@ internal sealed partial class Sql
     public const int MaxLength = 16_384;
 
     [GeneratedRegex(
-        """\G(?:0x(?>[\da-f]+)|(?>\d+)(?:\.(?>\d+))?(?:e[+-]?(?>\d+))?)""",
+        """\G(?:0[xob](?>[\da-f_]+)|(?>\d[\d_]*)(?:\.(?>[\d_]+))?(?:e[+-]?(?>\d+))?)""",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
     private static partial Regex Number { get; }
@@ -188,6 +188,12 @@ internal sealed partial class Sql
         {
             at++;
             SkipQuoted('\'', true);
+        }
+        // Text in the letters of a country, and bytes
+        else if (first is 'N' or 'n' or 'X' or 'x' or 'B' or 'b' && at + 1 < text.Length && text[at + 1] == '\'')
+        {
+            at++;
+            SkipQuoted('\'', escapes);
         }
         else if (isOracle && Skip(OracleQuote))
         {

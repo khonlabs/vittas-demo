@@ -11,6 +11,7 @@ internal sealed partial class Settings(VittasOptions options, Func<string, strin
 {
     /// <summary>The header that carries the key of the project.</summary>
     public const string ApiKeyHeader = "x-vittas-key";
+    private static readonly string[] HeaderVariables = ["OTEL_EXPORTER_OTLP_HEADERS", "OTEL_EXPORTER_OTLP_TRACES_HEADERS"];
     private const string DefaultEndpoint = "http://localhost:4318";
 
     /// <summary>The end of an address that someone copied with the path of one kind of data.</summary>
@@ -38,12 +39,15 @@ internal sealed partial class Settings(VittasOptions options, Func<string, strin
 
     private static string KeyOf(VittasOptions options, Func<string, string?> variable)
     {
-        if (!string.IsNullOrWhiteSpace(options.ApiKey))
-        {
-            return options.ApiKey.Trim();
-        }
-        var headers = variable("OTEL_EXPORTER_OTLP_HEADERS") ?? variable("OTEL_EXPORTER_OTLP_TRACES_HEADERS") ?? "";
-        return PairsOf(headers).GetValueOrDefault(ApiKeyHeader, "");
+        var key = string.IsNullOrWhiteSpace(options.ApiKey)
+            ? HeaderVariables
+                .Select(name => PairsOf(variable(name) ?? "").GetValueOrDefault(ApiKeyHeader, ""))
+                .FirstOrDefault(value => value.Length > 0) ?? ""
+            : options.ApiKey.Trim();
+        // The message does not show it, because it ends up in a log
+        return key.All(letter => letter is > ' ' and < (char)127)
+            ? key
+            : throw new FormatException("The API key has letters that no key has. Copy it again from the Connect page");
     }
 
     /// <summary>What the app says about itself in the variables of OpenTelemetry.</summary>
@@ -78,11 +82,12 @@ internal sealed partial class Settings(VittasOptions options, Func<string, strin
         }
         var given = First(options.Endpoint, "OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT");
         var root = given.Length == 0 ? DefaultEndpoint : given;
+        Checked(root);
         return Checked($"{SignalPath.Replace(root, "", 1)}/v1/{signal.Id()}");
     }
 
     private static Uri Checked(string address) =>
-        Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https"
+        Uri.TryCreate(address, UriKind.Absolute, out var uri) && uri.Scheme is "http" or "https" && uri.Port > 0
             ? uri
             : throw new FormatException($"\"{address}\" is not an address, such as {DefaultEndpoint}");
 
