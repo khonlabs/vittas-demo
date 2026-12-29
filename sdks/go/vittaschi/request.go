@@ -18,7 +18,9 @@ func (r *Router) serve(next http.Handler) http.Handler {
 		}
 		if outer := core.RequestIn(ctx); outer != nil {
 			// The app of another framework is around this one, and measures the request itself
-			next.ServeHTTP(w, request.WithContext(newVisit(ctx, outer, request, r)))
+			visit := newVisit(ctx, outer, request, r)
+			next.ServeHTTP(w, request.WithContext(visit))
+			outer.FoundRoute(r, visit.path, visit.findRoute())
 			return
 		}
 		r.measure(next, w, request)

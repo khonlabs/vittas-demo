@@ -101,12 +101,21 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 ## Express, Koa and Fastify (adapters only)
 
-- Before `router` 2.3, a layer of Express does not keep the path that it was added on, only a function that matches it
+- A layer of Express 4 keeps the `RegExp` of its path, and one of `router` 2.3 keeps the path itself. `router` 2.0 to 2.2 only keep a function that matches it
+- In Express 5, each router has a prototype object of its own, and the class is behind it. Look for the methods by walking up
+- Express counts the parameters of a function to tell an error handler from the rest. A stand-in needs the same `length`
+- `req.route` stays set after the route called `next()`, so it does not say which route is running
+- `new Error()` keeps 10 stack lines, and each layer of Express already takes several of them. A function of ours around each one hides the code of the app
 - Express 4 ignores the `Promise` of a handler. An error in it reaches no error handler
 - `koa-router` 14 does not run what `router.use()` got when the prefix of the router has a parameter
 - `koa-compose` returns one function and does not say which ones are inside
 - Fastify calls some hooks from inside others, although they come after one another. It shows an error to the `onError` hooks after the function that threw it has settled
 - Bun does not count the size of an answer when `writeHead` got the length and `write` and `end` follow. With Fastify 5.0.0, which does that, the size is missing there
+- Fastify copies the hooks of a route when the app starts, and not when the route is added. A plugin can still add a guard to the list in the options until then, so replacing that list earlier loses the guard
+- Plugins such as `@fastify/websocket` replace the handler in their `onRoute` hook, and the name of the function that the app wrote is gone after that
+- `reply.send()` throws into the caller when the answer can't be turned into JSON. As soon as the app has one `preSerialization` or `onSend` hook, the error goes to the error handler instead, so an SDK can't add such a hook unseen
+- An `onError` hook does not hear about errors that the handler of unknown routes or another error handler throws
+- With an `async` `validatorCompiler`, a hook that refuses and answers at once can crash the process without the SDK. With the hooks of the SDK before it, the caller gets a 500
 - Elysia 2 does not answer `HEAD` for a `.get` route. Gradle asks with `HEAD` before it downloads, so the receiver has a route for it
 
 ## Go
@@ -128,6 +137,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Echo 5 puts all functions together again whenever one is added, and asks those of `Pre` last. A context keeps the logger that the app had when it was made, also when the app gets another one
 - Fiber reuses the memory of a request. A text from `c.Params()` changes after the request, so copy it. A route for all methods is copied for each one, and the copies share one list of functions
 - `conn.Config()` of pgx copies every setting. Calling it for each query costs more than the measuring
+- `http.Request.WithContext` makes a copy, and `net/http` deletes the uploaded files of the original only. A middleware that calls it before the form is read leaves every file over the limit in the temporary folder
+- `gin.HandleContext` empties `c.Errors` and `c.Keys` in the middle of a request, and the functions of the first route go on afterwards
+- `strconv`, `time`, `encoding/json` for numbers, Sonic, jsoniter and goccy/go-yaml put what the caller sent into their errors. `message.go` hides it
 - go-redis sends `HELLO` and other commands of its own through the hooks when it opens a connection, inside the request that needed it
 - gqlgen calls `InterceptResponse` for a query that does not fit the schema too, with an operation that is `nil`
 

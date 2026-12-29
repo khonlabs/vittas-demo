@@ -10,7 +10,13 @@ export type Request = {
   routeOptions: { url?: string }
 }
 
-export type Reply = { raw: ServerResponse; request: Request }
+export type Reply = {
+  raw: ServerResponse
+  request: Request
+  /** Whether the caller has an answer, or the app gives it without Fastify */
+  sent: boolean
+  send: (payload: unknown) => unknown
+}
 
 /** The hooks that a request passes, in this order. The last argument is always a callback, also for async functions, which ignore it. */
 export const HOOKS = [
@@ -28,11 +34,14 @@ export type HookName = (typeof HOOKS)[number]
 
 export const isRequestHook = (name: string): name is HookName => HOOKS.some((hook) => hook === name)
 
-export type Done = (error?: unknown) => void
+/** Some hooks also pass on another body or answer */
+export type Done = (error?: unknown, value?: unknown) => void
 
-export type RouteOptions = Partial<Record<HookName, AnyFunction | AnyFunction[]>> & {
+export type RouteOptions = {
+  method: string | string[]
+  /** With the prefix of the plugin */
+  url: string
   handler: AnyFunction
-  errorHandler?: AnyFunction
   /** Of the plugin that added the route */
   prefix?: string
 }

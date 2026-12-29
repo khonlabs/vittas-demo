@@ -22,6 +22,10 @@ test.each([
   expect(cleanErrorMessage(message)).toBe(clean)
 })
 
+test('the parameter that Express could not read is hidden', () => {
+  expect(cleanErrorMessage("Failed to decode param 'hunter2%'")).toBe("Failed to decode param '?'")
+})
+
 test('a stack keeps its lines of code, and only the message of the first error', () => {
   const stack = [
     'Error: Failed query: insert into users values ($1)',

@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"slices"
 	"sync"
 	"time"
 
@@ -26,6 +27,8 @@ type StepOptions struct {
 	Attributes []attribute.KeyValue
 	// Kind is only for a step whose layer does not say it.
 	Kind trace.SpanKind
+	// It is what a middleware does after the functions behind it, see Passage
+	afterNext bool
 	// Lazy steps are only sent when they took a millisecond, failed, or something ran inside them.
 	Lazy bool
 	// Function is where the code of the step is. An error in Go does not say where it was made, so this has to.
@@ -64,7 +67,9 @@ type Step struct {
 }
 
 // StartStep starts a step inside the request or job of the context. Outside of one it gives nil, which can be used like any other step.
-func StartStep(ctx context.Context, options StepOptions) (_ context.Context, step *Step) {
+func StartStep(ctx context.Context, options StepOptions) (inside context.Context, step *Step) {
+	// Also when something goes wrong here, the app goes on with its own context
+	inside = ctx
 	defer safely()
 	runtime := running.Load()
 	if runtime == nil {
@@ -137,12 +142,16 @@ func (s *Step) start(ctx context.Context) trace.Span {
 	if s.parent != nil {
 		ctx = trace.ContextWithSpan(ctx, s.parent)
 	}
-	attributes := append([]attribute.KeyValue{
+	attributes := slices.Concat(options.Attributes, []attribute.KeyValue{
 		attribute.String("fw.name", s.runtime.framework),
 		attribute.String("fw.layer", string(options.Layer)),
 		attribute.String("fw.native", options.Native),
-	}, options.Attributes...)
-	_, span := s.runtime.tracer.Start(ctx, options.Name,
+	})
+	name := options.Name
+	if options.afterNext {
+		name += " after next()"
+	}
+	_, span := s.runtime.tracer.Start(ctx, name,
 		trace.WithTimestamp(s.startedAt), trace.WithSpanKind(kind), trace.WithAttributes(attributes...))
 	return span
 }

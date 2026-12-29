@@ -25,9 +25,9 @@ func (s *step) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.Handler.ServeHTTP(w, r)
 		return
 	}
-	inside, passage := visit.request.Enter(ctx, s.arrive(visit, r))
+	inside, replaced, passage := visit.request.Enter(ctx, s.arrive(visit, r))
 	given := r
-	if inside != ctx {
+	if replaced {
 		r = r.WithContext(inside)
 	}
 	returned := false

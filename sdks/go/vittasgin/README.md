@@ -25,6 +25,17 @@ Names of functions, services, background work, logs, metrics and everything else
 
 A `*gin.Context` is a context, so you can give it to your services: `orders.Find(c, id)`.
 
+## Templates
+
+To see how long your templates take, say so after they are loaded:
+
+```go
+r.LoadHTMLGlob("views/*")
+r.HTMLRender = vittasgin.Views(r.HTMLRender)
+```
+
 ## Limits
 
+- A group that was made before `vittasgin.Use` keeps the functions it had then, so its routes are not measured
+- Gin answers a redirect for a missing or extra slash before it calls any function, so nobody can measure that one
 - `c.HandlerNames()` lists the functions of the SDK around yours. `c.HandlerName()` still gives the name of your handler

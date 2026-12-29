@@ -1,6 +1,7 @@
 package vittaschi_test
 
 import (
+	"context"
 	"net/http"
 	"net/http/httptest"
 	"slices"
@@ -11,6 +12,7 @@ import (
 	"github.com/go-chi/chi/v5"
 	"github.com/go-chi/chi/v5/middleware"
 
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/testkit"
 	"github.com/khonlabs/vittas-poc/sdks/go/vittaschi"
 )
@@ -89,6 +91,34 @@ func TestARouterInsideAnAppThatIsNotMeasuredIsMeasured(t *testing.T) {
 	outside.Mount("/a", inside)
 	testkit.Equal(t, trace(t, outside, "/a/1").Outline(), "request GET /a/{id}\n  guard RequireUser")
 	testkit.Equal(t, trace(t, http.StripPrefix("/api", outside), "/api/a/1").Outline(), "request GET /a/{id}\n  guard RequireUser")
+}
+
+func TestARouterInsideAnAppOfAnotherFrameworkSaysItsRoute(t *testing.T) {
+	inside := vittaschi.NewRouter()
+	inside.With(RequireUser("admin")).Get("/a/{id}", text("a"))
+	outside := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		ctx, request := core.StartRequest(r.Context(), core.FromHTTP(r))
+		http.StripPrefix("/shop", inside).ServeHTTP(w, r.WithContext(ctx))
+		request.End(core.Answer{Route: "/shop/*any", Status: http.StatusUnauthorized, Writer: w})
+	})
+	testkit.Equal(t, trace(t, outside, "/shop/a/1").Outline(), "request GET /shop/a/{id}\n  guard RequireUser")
+}
+
+// Go cannot compare two of these, and panics when it is asked to
+type listContext struct {
+	context.Context
+	values []string
+}
+
+func TestAContextThatCannotBeComparedIsLeftAlone(t *testing.T) {
+	r := vittaschi.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			next.ServeHTTP(w, r.WithContext(listContext{r.Context(), []string{"acme"}}))
+		})
+	}, Tenant)
+	r.Get("/", text("fine"))
+	testkit.Equal(t, trace(t, r, "/").Entry().Attributes["http.response.status_code"], "200")
 }
 
 func TestWalkingThroughARouterFindsTheSameRoutes(t *testing.T) {

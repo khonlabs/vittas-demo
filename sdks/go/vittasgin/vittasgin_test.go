@@ -103,6 +103,7 @@ func newApp(measure func(*gin.Engine)) *gin.Engine {
 	measure(r)
 	r.HandleMethodNotAllowed = true
 	r.SetHTMLTemplate(template.Must(template.New("page").Parse("<h1>{{.}}</h1>")))
+	r.HTMLRender = vittasgin.Views(r.HTMLRender)
 	orders := &Orders{}
 	r.GET("/", func(c *gin.Context) { c.String(http.StatusOK, "Hello") })
 	api := r.Group("/orders", Tenant, RequireUser("admin"))
