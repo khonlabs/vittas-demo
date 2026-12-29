@@ -90,7 +90,7 @@ app.get('/teapot', async () => {
 app.get('/passed-on', async () => {
   throw new Error('pass it on')
 })
-/** Answers with a callback, as in Express */
+/** Answers with a callback, as in Express. A timer can fire a little early, and the test wants at least 2 ms. */
 app.get('/callback', (_request, reply) => {
   setTimeout(() => reply.send({ done: true }), 3)
 })
