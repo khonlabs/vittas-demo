@@ -153,9 +153,7 @@ func flushAll(outlets []outlet) {
 			left[outlet.outbox.signal] = outlet.left()
 		}
 	}
-	if list := listOf(left); list != "" {
-		Warn("%s have not reached %s yet, and are lost if your app ends now", list, outlets[0].outbox.connection.target)
-	}
+	outlets[0].outbox.connection.sayLeft(left)
 }
 
 func (o outlet) left() int {

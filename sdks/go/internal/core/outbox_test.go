@@ -363,6 +363,19 @@ func said(t *testing.T, work func()) string {
 	return string(text)
 }
 
+func TestReadingTheMetricsAgainIsNoNewLoss(t *testing.T) {
+	c := newConnection("vittas")
+	text := said(t, func() {
+		c.sayLeft(map[signal]int{forMetrics: 1})
+		c.sayLeft(map[signal]int{forMetrics: 2})
+		c.sayLeft(map[signal]int{})
+		c.sayLeft(map[signal]int{forMetrics: 1})
+	})
+	if count := strings.Count(text, "have not reached"); count != 2 {
+		t.Errorf("it said %q", text)
+	}
+}
+
 func TestAnAppThatEndsTooSoonSaysHowMuchIsLost(t *testing.T) {
 	release := make(chan struct{})
 	r := startReceiver(t, func(int) int { <-release; return http.StatusOK })
@@ -373,6 +386,13 @@ func TestAnAppThatEndsTooSoonSaysHowMuchIsLost(t *testing.T) {
 	text := said(t, func() { flushAll([]outlet{sending}) })
 	if !strings.Contains(text, "5000 steps have not reached "+r.URL) {
 		t.Errorf("it said %q", text)
+	}
+	if text := said(t, func() { flushAll([]outlet{sending}) }); text != "" {
+		t.Errorf("it said %q again", text)
+	}
+	measure(tracer, "work")
+	if text := said(t, func() { flushAll([]outlet{sending}) }); !strings.Contains(text, "5001 steps have not reached") {
+		t.Errorf("it said %q after one more", text)
 	}
 	close(release)
 	if text := said(t, func() { flushAll([]outlet{sending}) }); strings.Contains(text, "steps have not") {
