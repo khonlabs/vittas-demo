@@ -39,6 +39,11 @@ describe('JavaScript', () => {
       'app Page @ app/orders/page.tsx:3',
     ]))
 
+  test('the place in the text that `JSON.parse` of Bun could not read is not a file', () =>
+    expect(parseStack('  at <parse> (:0)\n  at json (unknown)\n  at /app/src/orders.ts:7:3')).toEqual([
+      { fn: '<anonymous>', file: 'src/orders.ts', line: 7, inApp: true },
+    ]))
+
   test('a folder with parentheses is not taken for Java', () =>
     expect(shown('    at /srv/shop/(cart)/page.js:3:1')).toEqual(['app <anonymous> @ (cart)/page.js:3']))
 })

@@ -8,15 +8,16 @@ const MAX_DEPTH = 6
 /**
  * What an app logged next to a message, without secrets. Numbers and booleans are never secrets.
  * One line can have a whole order in it, so what comes after about `maxLength` characters is left out.
+ * `cleanString` can take more than secrets out of every text.
  */
-export function cleanLogged(logged: unknown, maxLength: number) {
+export function cleanLogged(logged: unknown, maxLength: number, cleanString = cleanText) {
   let left = maxLength
   const clean = (value: unknown, name: string, depth: number): unknown => {
     left -= name.length + VALUE_LENGTH
     if (typeof value === 'number' || typeof value === 'boolean') return value
     if (isSecretName(name)) return HIDDEN
     if (typeof value === 'string') {
-      const text = cleanText(value, Math.max(left, 0))
+      const text = cleanString(value, Math.max(left, 0))
       left -= text.length
       return text
     }
