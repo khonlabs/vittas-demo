@@ -37,6 +37,13 @@ public record StepOptions(
     return new StepOptions(name, layer, nativeName, SpanKind.PRODUCER, attributes, isLazy);
   }
 
+  /**
+   * Other steps are in this layer too, such as writing the answer, and only the request arrived.
+   */
+  static StepOptions request(String method, Attributes about) {
+    return new StepOptions(method, Layer.REQUEST, "HTTP request", SpanKind.SERVER, about, false);
+  }
+
   public StepOptions named(String newName) {
     return new StepOptions(newName, layer, nativeName, kind, attributes, isLazy);
   }

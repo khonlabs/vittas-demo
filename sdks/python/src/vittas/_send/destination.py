@@ -67,6 +67,7 @@ class _Metrics:
     def __init__(self, resource: AppResource, outbox: Outbox) -> None:
         self._resource = resource
         self._outbox = outbox
+        self._is_stopped = False
         self.start()
         process.measure_process()
         pools.measure_pools()
@@ -83,10 +84,18 @@ class _Metrics:
         collect = safely(reader.collect)
         while True:
             bell.wait(_METRICS_INTERVAL)
+            if self._is_stopped:
+                bell.tell()
+                return
             collect()
             bell.tell()
 
+    def stop(self) -> None:
+        self._is_stopped = True
+
     def collect(self) -> None:
+        if self._is_stopped:
+            return
         self._bell.ask(_READ_TIMEOUT)
 
 
@@ -132,6 +141,11 @@ class Destination:
         if isinstance(trace.get_tracer_provider(), trace.ProxyTracerProvider):
             trace.set_tracer_provider(self._provider)
         return trace.get_tracer_provider() is self._provider
+
+    def stop(self) -> None:
+        """Sends no more numbers about this process. What the app has written to its log still arrives."""
+        if self._metrics is not None:
+            self._metrics.stop()
 
     def flush(self) -> None:
         if self._process != os.getpid():

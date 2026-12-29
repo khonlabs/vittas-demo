@@ -10,9 +10,9 @@ Next.js has [a section of its own](#nextjs), because an app in it is not made of
 
 ## Setup
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django, Flask | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
-| Adding it | A module | `vittas(app)` | A call, or another way to make the app | `vittas(FastAPI())`, or a line in `INSTALLED_APPS` | A dependency, no code | A package, no code |
+| Adding it | A module | `vittas(app)` | A call, or another way to make the app | `vittas(FastAPI())`, `vittas(Flask(__name__))`, or a line in `INSTALLED_APPS` | A dependency, no code | A package, no code |
 | `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes | Yes, as properties | Yes, as `config/vittas.php` |
 | Without a key: one warning, and the app runs unmeasured | Yes | Yes | Yes | Yes | Yes | Yes |
 | In an app with its own OpenTelemetry | Runs beside it | Runs beside it | Adds only its steps to it | Runs beside it | Runs beside it, also with the agent and Micrometer Tracing | Not possible |
@@ -21,13 +21,13 @@ Next.js has [a section of its own](#nextjs), because an app in it is not made of
 
 ## Requests and their steps
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django, Flask | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | Route pattern, status, address, size of both bodies | Yes | Yes | Yes | Yes | Yes | Yes |
 | Route pattern when a guard rejected the request | Yes | Yes | Yes | Yes | Yes | Yes |
 | Trace continues from and to other services | Yes | Yes | Yes | Yes | Yes | Yes |
 | Middleware | One step | Two steps in Koa, before and after the rest. One in Express and Fastify | Two steps | Two steps | Two steps | Two steps |
-| Guards | Their own kind | By their name | By their name | By their name and `fastapi.security`. Permissions and decorators of Django, REST Framework and Ninja are their own kind | By their name, and each filter of Spring Security | By their name |
+| Guards | Their own kind | By their name | By their name | By their name and `fastapi.security`. Permissions and decorators of Django, REST Framework and Ninja, and Flask-Login, are their own kind | By their name, and each filter of Spring Security | By their name |
 | Interceptors | Yes | Hooks of Fastify | Not a part of the frameworks | Not a part of the frameworks | Yes | Not a part of the framework |
 | Reading and checking the body | Yes, by argument | Yes | Yes. chi has no such part, only its package `render` | Yes | Yes, by argument | Yes, by form request |
 | Fields that were rejected, with the rule and never the value | Yes | Yes | Yes | Yes | Yes | Yes |
@@ -54,10 +54,10 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 
 ## Beyond HTTP
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django, Flask | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes, with Strawberry and Graphene | Yes | Yes with Lighthouse, and resolvers with the extension |
-| Messages of a WebSocket | Yes | One line | One line | Yes, also Channels | Yes, also STOMP | No |
+| Messages of a WebSocket | Yes | One line | One line | Yes, also Channels. Not in Flask | Yes, also STOMP | No |
 | Queues that continue the trace | BullMQ | One line, with BullMQ | One line, with any queue that has headers | Celery. One line for any queue that has headers | Kafka and RabbitMQ | Every driver of Laravel. One line for others |
 | Schedules and events | Yes | One line | One line | Celery and the signals of Django. One line for others | Yes | Schedules and commands. Listeners with the extension |
 | Work that goes on after the answer | Yes | Yes | One line | Yes | Yes | Yes |
@@ -65,7 +65,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 
 ## Errors
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django, Flask | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | Once, at the deepest step, with the root cause | Yes | Yes | Yes | Yes | Yes | Yes |
 | Behind a 4xx it is no failure | Yes | Yes | Yes | Yes | Yes | Yes |
@@ -75,7 +75,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 
 ## Databases, logs and metrics
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django, Flask | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | SQL without its values | `pg`, `postgres`, `mysql2`, `Bun.sql` | The same | `database/sql` and pgx, one line | The ORM of Django, SQLAlchemy, asyncpg, psycopg 3 | Everything over JDBC | Everything over Eloquent and `DB` |
 | Redis, only the name of the command | `ioredis`, `redis`, `Bun.redis` | The same | go-redis, one line | `redis` | Lettuce | phpredis and Predis |
@@ -157,7 +157,8 @@ It shares `packages/sdk` with the others, so everything about databases, logs, m
 
 **Python**
 
-- Services in Django, and those that FastAPI does not get from `Depends`, need `@trace`, because the app makes them itself and nothing sees it. Python could tell about every call in the process, but that slows down all code
+- Services in Django and Flask, and those that FastAPI does not get from `Depends`, need `@trace`, because the app makes them itself and nothing sees it. Python could tell about every call in the process, but that slows down all code
+- WebSockets in Flask, which has none itself. Its extensions each run them in another way
 - A task of Django that runs in another process has a trace of its own. Django stores the arguments of a task and has no place for anything else
 - A method that calls itself, or that the app also keeps somewhere else, such as in a list of handlers, gets no step without `@trace`. Its time shows up in the step around it
 - What a generator with `@trace` does, because it works while someone else reads from it

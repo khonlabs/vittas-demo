@@ -146,6 +146,17 @@ const OTHERS: [string, UserApp, string[]][] = [
     ['require_user', 'find_order'],
   ],
   [
+    'Flask',
+    {
+      name: 'flask',
+      port: 4922,
+      choice: 'Flask',
+      edits: 'app.py',
+      launch: 'uv run gunicorn app:app --bind 0.0.0.0:$PORT',
+    },
+    ['require_user', 'find_order'],
+  ],
+  [
     'Laravel',
     { name: 'laravel', port: 4917, choice: 'Laravel', launch: 'php -S 0.0.0.0:4917 -t public' },
     ['RequireUser', 'OrderController@show'],

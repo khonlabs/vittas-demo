@@ -74,8 +74,7 @@ public final class HttpRequest {
     if (Tracing.running() == null) {
       return null;
     }
-    StepOptions options =
-        StepOptions.of(incoming.method(), Layer.REQUEST, "HTTP request").with(incoming.describe());
+    StepOptions options = StepOptions.request(incoming.method(), incoming.describe());
     Step root = Step.startEntry(options, Propagation.receive(incoming.headers()));
     return new HttpRequest(incoming.method(), root);
   }

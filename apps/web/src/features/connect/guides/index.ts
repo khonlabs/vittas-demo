@@ -43,6 +43,7 @@ export function guideFor(setup: Setup, endpoint: string): GuideStep[] {
       return goGuide(setup, endpoint)
     case 'fastapi':
     case 'django':
+    case 'flask':
       return pythonGuide(setup, endpoint)
     case 'spring':
       return springGuide(endpoint)

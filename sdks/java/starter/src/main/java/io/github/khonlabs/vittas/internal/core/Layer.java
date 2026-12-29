@@ -5,7 +5,7 @@ import java.util.Locale;
 
 /** The common layers of every framework, in the order a request passes them. */
 public enum Layer {
-  REQUEST(SpanKind.SERVER),
+  REQUEST(SpanKind.INTERNAL),
   JOB(SpanKind.CONSUMER),
   MIDDLEWARE(SpanKind.INTERNAL),
   GUARD(SpanKind.INTERNAL),

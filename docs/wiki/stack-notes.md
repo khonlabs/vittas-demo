@@ -207,6 +207,15 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `logging`, and the usual handler that passes its lines to Loguru, find the caller of a line by the file name of each frame. So a function that goes around `logging` has to look as if it were in its file
 - A `gc` callback can run while the library of the metrics holds its lock. It may only write down what it saw
 
+## Flask
+
+- Flask holds on to a request that had no route or that crashed until Python looks for circles, also without the SDK. `routing_exception` leads back to the request
+- Flask-RESTful puts its own `handle_exception` on the app, and keeps the one that it found there. It still calls `log_exception`
+- Flask-RESTful 0.3.10 fails with Flask 3.2, which is not released yet. That version also gives its context to its methods, and redirects with 303
+- An app with `app.run(debug=True)` is loaded twice, and the first process only watches files. `WERKZEUG_RUN_MAIN` tells them apart
+- The order of the methods in `Allow` differs from one start to the next, because Werkzeug keeps them in a set
+- Werkzeug's development server writes the address of every request, with its query string, to the logger `werkzeug`, which also has what the server says about itself
+
 ## OpenTelemetry for Python
 
 - Making protobuf objects for each attribute takes longer than measuring a request. Attributes are mostly the same, so `_send/encode.py` keeps their bytes

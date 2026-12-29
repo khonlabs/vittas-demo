@@ -191,6 +191,22 @@ A small run on a shared machine with Python 3.13, without a network or a databas
 
 What is left is spread over making, cleaning and sending spans, and no part of it stands out.
 
+### SDK 0.13.0 with Flask
+
+The shop of the tests with SQLite, Flask 3.1 on Python 3.13, called without a server. CPU time per request in microseconds, as the median of five processes on a shared machine.
+
+| Request | No SDK | 0.13.0 adds |
+| --- | --- | --- |
+| Instant answer | 55 | 74 |
+| The same behind hooks | 109 | 233 |
+| 1 query | 408 | 632 |
+| A template | 865 | 339 |
+| A body with a marshmallow schema | 268 | 291 |
+| No such page | 168 | 276 |
+| A view that fails | 725 | 974 |
+
+The request with a query adds the most, because SQLAlchemy opens, reads, ends and closes its session, and each part is a step.
+
 ## What one ingest can take
 
 `bun run eval:capacity` runs the image users install, with one CPU for ingest and one for ClickHouse. It raises the load in steps of 20 seconds until ingest refuses data or falls more than 15 seconds behind, three times from an empty database. The data is generated and compressed beforehand, so the sender uses almost no CPU.

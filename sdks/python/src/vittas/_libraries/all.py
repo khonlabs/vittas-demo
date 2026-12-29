@@ -11,12 +11,14 @@ _LIBRARIES = {
     "celery.app.base": "celery",
     "graphql": "graphql",
     "httpx": "httpx",
+    "marshmallow": "marshmallow",
     "psycopg": "psycopg",
     "psycopg_pool": "psycopg_pool",
     "redis": "redis",
     "requests": "requests",
     "sqlalchemy.engine": "sqlalchemy",
     "urllib3": "urllib3",
+    "wtforms.form": "wtforms",
 }
 
 

@@ -37,8 +37,8 @@ type StepOptions struct {
 	StartedAt time.Time
 }
 
+// Other steps are in the layer of the request too, such as writing the answer, and only the request itself arrived.
 var kinds = map[Layer]trace.SpanKind{
-	Request:  trace.SpanKindServer,
 	Job:      trace.SpanKindConsumer,
 	DB:       trace.SpanKindClient,
 	External: trace.SpanKindClient,

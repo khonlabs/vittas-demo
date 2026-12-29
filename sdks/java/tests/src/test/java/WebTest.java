@@ -225,6 +225,8 @@ class WebTest {
   void measuresHowLongAViewTakes() {
     Span view = shop.get("/view").trace().find("render view");
     assertThat(view.milliseconds()).isGreaterThan(3);
+    // Vittas would count it as a request of its own
+    assertThat(view.kind()).isEqualTo("internal");
   }
 
   @Test

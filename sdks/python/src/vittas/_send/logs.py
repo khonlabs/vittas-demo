@@ -35,9 +35,12 @@ _ACCESS_LOGS = {
     "gunicorn.access",
     "hypercorn.access",
     "uvicorn.access",
+    "werkzeug",
 }
 # uvicorn writes who opened a WebSocket into the log of its own work
 _WEBSOCKET_OPENED = '"WebSocket %s"'
+# What Flask writes about a view that failed. The path can be one such as `/reset-password/<token>`.
+_FLASK_FAILED = re.compile(r"(Exception on )(/.*)( \[\w+\])", re.DOTALL)
 # What Python itself, servers and frameworks put on a line, which is not what the app wanted to say with it
 _NOT_FROM_APP = {
     *logging.LogRecord("", 0, "", 0, "", (), None).__dict__,
@@ -203,7 +206,10 @@ def _message_of(record: logging.LogRecord) -> str:
             # Django says which path had a problem, such as `/reset-password/<token>`
             shown = (clean_path(arg) if isinstance(arg, str) and arg[:1] == "/" else arg for arg in record.args)
             return str(record.msg) % tuple(shown)
-        return record.getMessage()
+        message = record.getMessage()
+        if message.startswith("Exception on /") and (failed := _FLASK_FAILED.fullmatch(message)):
+            return f"{failed[1]}{clean_path(failed[2])}{failed[3]}"
+        return message
     except Exception:
         # The values don't fit the text. The handler of the app has said so.
         return str(record.msg)

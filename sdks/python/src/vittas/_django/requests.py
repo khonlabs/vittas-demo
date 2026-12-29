@@ -1,6 +1,6 @@
 """The outermost part of an app, which every request goes through."""
 
-from collections.abc import AsyncIterator, Iterator, Mapping
+from collections.abc import AsyncIterator, Iterator
 from typing import Any
 
 from django.contrib.staticfiles.handlers import StaticFilesHandlerMixin
@@ -15,9 +15,10 @@ from opentelemetry.context import Context, attach, create_key, get_current
 
 from vittas._core.asgi import Exchange, Receive, Scope, Send
 from vittas._core.functions import patch
-from vittas._core.request import HTTPRequest, Incoming, size_in, split_host, start_request
+from vittas._core.request import HTTPRequest, size_in
 from vittas._core.safely import safely
 from vittas._core.step import StepOptions, current_step, measure_turns
+from vittas._core.wsgi import begin, follow_parts
 from vittas._send.process import loop_delay
 
 from .route import route_of
@@ -65,28 +66,12 @@ class _Seen:
         self.response = response
         # The server reads a file by itself
         if isinstance(response, StreamingHttpResponse) and not _is_file(response):
-            follow = _follow_async if response.is_async else _follow
-            response._iterator = follow(response._iterator)
+            parts = response._iterator
+            response._iterator = _follow_async(parts) if response.is_async else follow_parts(parts, _STREAM)
 
 
 def _is_file(response: HttpResponseBase) -> bool:
     return getattr(response, "file_to_stream", None) is not None
-
-
-def _follow(parts: Iterator[Any]) -> Iterator[Any]:
-    """The app makes the parts while the server sends them, which is after Django is done with the request."""
-    turns = measure_turns(_STREAM)
-    while True:
-        try:
-            with turns:
-                part = next(parts, _END)
-        except BaseException as error:
-            turns.end(error)
-            raise
-        if part is _END:
-            turns.end()
-            return
-        yield part
 
 
 async def _follow_async(parts: AsyncIterator[Any]) -> AsyncIterator[Any]:
@@ -174,28 +159,6 @@ class _Sending:
         self._response.close()
 
 
-def _text(environ: Mapping[str, Any], name: str) -> str:
-    """Servers read the bytes of a path as if they were Latin."""
-    return str(environ.get(name, "")).encode("latin-1", "replace").decode("utf-8", "replace")
-
-
-@safely
-def _begin(environ: Mapping[str, Any]) -> HTTPRequest | None:
-    host, port = split_host(environ["HTTP_HOST"]) if environ.get("HTTP_HOST") else (environ.get("SERVER_NAME"), None)
-    names = {"traceparent": "HTTP_TRACEPARENT", "tracestate": "HTTP_TRACESTATE"}
-    return start_request(
-        Incoming(
-            method=environ["REQUEST_METHOD"],
-            scheme=environ.get("wsgi.url_scheme", "http"),
-            path=_text(environ, "SCRIPT_NAME") + _text(environ, "PATH_INFO"),
-            host=host,
-            port=port,
-            size=size_in(environ.get("CONTENT_LENGTH")),
-            headers={name: environ[key] for name, key in names.items() if key in environ},
-        )
-    )
-
-
 def _size(response: HttpResponseBase, sent: int) -> int | None:
     if _is_file(response):
         return size_in(response.get("Content-Length"))
@@ -235,7 +198,7 @@ def _measure_wsgi(original: Any) -> Any:
         seen = _Seen()
         # The next request comes in the same thread
         with _Within(seen):
-            request = _begin(environ)
+            request = begin(environ)
             if request is None:
                 return original(self, environ, start_response)
             try:

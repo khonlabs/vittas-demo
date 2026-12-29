@@ -1,4 +1,4 @@
-"""Sends every step of a FastAPI or Django app to Vittas.
+"""Sends every step of a FastAPI, Django or Flask app to Vittas.
 
 `vittas.fastapi` and `vittas.django` measure an app by themselves. What is here is for the rest of its code."""
 

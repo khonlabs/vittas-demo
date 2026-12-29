@@ -1,14 +1,14 @@
 # The SDK for Python
 
-`sdks/python` is one package with an adapter for FastAPI 0.115 and one for Django 5.2, and later versions of both. It has what `packages/sdk` and `packages/sdk-nestjs` have for NestJS, with the same attributes and the same rules. [Framework adapters](adapters.md) explains those, and this page has what is different in Python. How to use it is in its [README](../../sdks/python/README.md).
+`sdks/python` is one package with an adapter for FastAPI 0.115, one for Django 5.2 and one for Flask 3.0, and later versions of each. It has what `packages/sdk` and `packages/sdk-nestjs` have for NestJS, with the same attributes and the same rules. [Framework adapters](adapters.md) explains those, and this page has what is different in Python. How to use it is in its [README](../../sdks/python/README.md).
 
 | Part of `src/vittas` | Job |
 | --- | --- |
-| `__init__.py`, `fastapi.py`, `django` | All that an app may import |
+| `__init__.py`, `fastapi.py`, `django`, `flask.py` | All that an app may import |
 | `_start.py` | Puts the other parts together, once for each process |
 | `_core` | Creates steps, records errors, carries the trace on, removes personal data by [the list](../../sdks/cleaning.json) that the SDKs of all languages follow. Knows no framework and sends nothing |
 | `_send` | Sends OTLP, finds the version, reads loggers, measures the process, notices when it ends |
-| `_fastapi`, `_django` | One adapter each. Django REST Framework, Django Ninja and Channels are files in `_django` |
+| `_fastapi`, `_django`, `_flask` | One adapter each. Django REST Framework, Django Ninja and Channels are files in `_django`, and Flask-Login is one in `_flask`. Django and Flask share `_core/wsgi.py`, which follows an answer until the server has read it |
 | `_libraries` | One file for each library, for databases, queues, GraphQL and outgoing requests |
 
 It is one package and not one for each framework, because a Python app installs what it needs by itself and nothing has to be left out of a build. A file for a library is only imported when the app imports that library, which `_core/imports.py` waits for.
@@ -62,6 +62,26 @@ Python can replace any function while the app runs. So everything is measured fr
 
 `tests/answers.py` asks one app everything with and without the SDK, over WSGI and ASGI, and compares the answers. A case that was wrong once belongs in there.
 
+### Flask
+
+`vittas(app)` returns the same app and puts nothing into it. The functions of the class `Flask` are replaced once for the process, so blueprints, extensions and hooks that come later are seen too. An app that was not given to `vittas` in the same process is measured as well.
+
+| Part | How it gets its step |
+| --- | --- |
+| Requests | `Flask.__call__` and `Flask.wsgi_app`, because an app can put middleware around the second one. The request ends when the server has read the last part of the answer |
+| Hooks, views, error handlers, teardown | Flask asks `ensure_sync` for each function right before it calls it. The name of the function that asks says what it is for |
+| Login | Flask-Login loads the user when something first asks for it, which is the step `load user`. A caller who isn't logged in was stopped by `login_required` |
+| Body, forms, templates, JSON | The functions of Flask, Werkzeug, WTForms and marshmallow that do it |
+| Errors | `Flask.log_exception`, which also runs when Flask-RESTful handles the error |
+
+- **The lists of the app stay as they are.** Extensions read `before_request_funcs` and `view_functions`, and compare what is in there. So no function is replaced in them
+- **An answer that is a list, or the server's own object for a file, reaches the server unchanged.** Everything else gets an object around it that also closes it
+- **The first exception that nobody handled is the cause.** A hook after the request can fail because of it, and Flask then only tells about the hook
+- **A request that the app makes to itself with the test client** ends when its last byte was handed over, because many callers never close that answer
+- **The process that only watches files sends nothing**, with `flask run --debug` and `app.run(debug=True)`. With the second one, the app is loaded in it too
+
+`tests/apps/flask_shop.py` has the habits that are easy to break. The tests also pass with Flask 3.0 and Werkzeug 3.1.
+
 ## Databases and other libraries
 
 | Library | How it is measured |
@@ -72,6 +92,7 @@ Python can replace any function while the app runs. So everything is measured fr
 | `redis` | The two methods that send a command or a pipeline |
 | httpx, requests, urllib3, aiohttp | The method that sends one request. The step ends when the body was read |
 | Celery | Its own signals, and headers with the trace in the message. Tested with workers that use processes, threads and one at a time |
+| marshmallow, WTForms | The method that checks. The fields that were wrong and the rules are kept, without names that the caller chose. A schema inside another one belongs to its step |
 | graphql-core, with Strawberry, Graphene or Ariadne | The resolvers of the app, from the first operation on, which every server begins by checking the schema |
 
 - When one library is built on another, such as SQLAlchemy on psycopg, only the outer one makes a step
@@ -102,8 +123,10 @@ The SDK runs beside it and shares nothing, whichever of the two starts first. On
 
 ## What is not measured, and why
 
-- **Functions without `@trace`.** Python can call a function for every call in the process, which is what a profiler does, and it slows down all code. FastAPI's dependencies say which objects are services, and Django has nothing like it
+- **Functions without `@trace`.** Python can call a function for every call in the process, which is what a profiler does, and it slows down all code. FastAPI's dependencies say which objects are services, and Django and Flask have nothing like it
 - **Generators with `@trace`.** They do their work while someone else reads them, so their time would be the one of the reader
 - **The way from a request to a task of Django in another process.** A task is stored with its arguments only, and changing those would change what the app sees
 - **Permissions and throttles of `django-ninja-extra`.** It has its own way to run them. Its handlers have steps
+- **WebSockets in Flask.** Each extension has its own way to run them, and the request goes on for as long as the socket is open. A request that becomes a WebSocket is left out
+- **WSGI middleware.** It is a function around the app, and nothing says what belongs to it and what to the app inside
 - The rest is in the [README](../../sdks/python/README.md#what-it-does-not-measure)

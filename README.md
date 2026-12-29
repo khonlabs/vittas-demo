@@ -53,6 +53,7 @@ The page writes the code for you, with the address and API key already filled in
 | chi 5.2, Echo 5.2, Fiber 3.6 | Install the [SDK for Go](sdks/go/README.md) and make your app with its `NewRouter()` or `New()` |
 | FastAPI 0.115 | Install the [SDK for Python](sdks/python/README.md) and make your app with `vittas(FastAPI())` |
 | Django 5.2, also with REST Framework or Ninja | Install the [SDK for Python](sdks/python/README.md) and add `vittas.django` to `INSTALLED_APPS` |
+| Flask 3.0 | Install the [SDK for Python](sdks/python/README.md) and make your app with `vittas(Flask(__name__))` |
 | Spring Boot 3.5 or 4 | Add the [starter](sdks/java/README.md) to your build. No code changes |
 | Laravel 12 or 13 | Install the [package](sdks/php/README.md) with Composer. No code changes |
 | Other frameworks for Node.js, such as hapi | Install OpenTelemetry and start your app with one more flag. No code changes |
