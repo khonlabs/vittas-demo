@@ -31,7 +31,7 @@ internal sealed class EndpointSteps(RequestDelegate middleware)
         var step = options == Nothing ? null : Safely.Get(() => trace.Begin(options), null);
         return Work.Run(
             trace,
-            () => middleware(context),
+            [StackTraceHidden] () => middleware(context),
             thrown =>
             {
                 if (step != null)

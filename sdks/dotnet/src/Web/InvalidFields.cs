@@ -3,6 +3,9 @@ using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
 using KhonLabs.VittasSdk.Clean;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Abstractions;
+using Microsoft.AspNetCore.Mvc.Infrastructure;
+using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.DependencyInjection;
 
@@ -24,16 +27,11 @@ internal static partial class InvalidFields
 
     public static string In(ActionContext context)
     {
-        var known = context.HttpContext.RequestServices.GetService<IModelMetadataProvider>();
+        var known = context.HttpContext.RequestServices.GetService<IModelMetadataProvider>() as ModelMetadataProvider;
         var parameters = new Dictionary<string, ModelMetadata>(StringComparer.OrdinalIgnoreCase);
-        foreach (var parameter in context.ActionDescriptor.Parameters.Concat(context.ActionDescriptor.BoundProperties))
+        foreach (var parameter in known == null ? [] : ParametersOf(context.ActionDescriptor))
         {
-            if (known != null)
-            {
-                parameters[parameter.BindingInfo?.BinderModelName ?? parameter.Name] = known.GetMetadataForType(
-                    parameter.ParameterType
-                );
-            }
+            parameters[parameter.BindingInfo?.BinderModelName ?? parameter.Name] = Describe(parameter, known!);
         }
         var invalid = context.ModelState.Where(field => field.Value is { ValidationState: ModelValidationState.Invalid });
         var fields = WithoutRepetition([.. invalid], context)
@@ -42,6 +40,21 @@ internal static partial class InvalidFields
             .Take(InvalidInput.MaxFields);
         return string.Join('\n', fields);
     }
+
+    private static IEnumerable<ParameterDescriptor> ParametersOf(ActionDescriptor action)
+    {
+        var handlers = (action as CompiledPageActionDescriptor)?.HandlerMethods.SelectMany(handler => handler.Parameters);
+        return action.Parameters.Concat(action.BoundProperties).Concat(handlers ?? []);
+    }
+
+    /// <summary>With the rules that are at the parameter itself, as in <c>[Range(1, 9)] int count</c>.</summary>
+    private static ModelMetadata Describe(ParameterDescriptor parameter, ModelMetadataProvider known) =>
+        parameter switch
+        {
+            IParameterInfoParameterDescriptor argument => known.GetMetadataForParameter(argument.ParameterInfo),
+            IPropertyInfoParameterDescriptor { PropertyInfo: var property } => known.GetMetadataForProperty(property, property.PropertyType),
+            _ => known.GetMetadataForType(parameter.ParameterType),
+        };
 
     /// <summary>
     /// When ASP.NET Core cannot read a body, it says so for the field, for the parameter as a whole, and sometimes for

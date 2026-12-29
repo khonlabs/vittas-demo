@@ -44,8 +44,8 @@ internal sealed class ActionSteps(RequestTrace trace)
     /// <summary>The controller threw something, and nobody knows yet what.</summary>
     private bool hasFailed;
 
-    /// <summary>The answer was written, and the next event says whether that went well.</summary>
-    private Step? written;
+    /// <summary>It is over, and only a later event says whether that went well.</summary>
+    private Step? undecided;
 
     public static void Hear(object? data)
     {
@@ -136,7 +136,7 @@ internal sealed class ActionSteps(RequestTrace trace)
                 Of(heard.ActionContext)?.Begin(Method(heard.HandlerMethodDescriptor));
                 break;
             case AfterHandlerMethodEventData heard:
-                Of(heard.ActionContext)?.EndMethod(Part.Page, heard.Result == null);
+                Of(heard.ActionContext)?.EndHandler(heard.HandlerMethodDescriptor, heard.Result);
                 break;
 
             case BeforeExceptionFilterOnException heard:
@@ -147,12 +147,14 @@ internal sealed class ActionSteps(RequestTrace trace)
                 break;
 
             case BeforeResultFilterOnResultExecutionEventData heard:
+                Of(heard.ResultExecutingContext)?.Learn(null);
                 Of(heard.ResultExecutingContext)?.Enter(Part.Result, heard.Filter);
                 break;
             case AfterResultFilterOnResultExecutionEventData heard:
                 Of(heard.ResultExecutedContext)?.Leave(heard.Filter, heard.ResultExecutedContext.Exception);
                 break;
             case BeforeResultFilterOnResultExecutingEventData heard:
+                Of(heard.ResultExecutingContext)?.Learn(null);
                 Of(heard.ResultExecutingContext)?.Begin(Filter(Part.Result, heard.Filter));
                 break;
             case AfterResultFilterOnResultExecutingEventData heard:
@@ -166,6 +168,7 @@ internal sealed class ActionSteps(RequestTrace trace)
                 break;
 
             case BeforeActionResultEventData heard:
+                Of(heard.ActionContext)?.Learn(null);
                 Of(heard.ActionContext)?.Begin(Write);
                 break;
             case AfterActionResultEventData heard:
@@ -278,12 +281,27 @@ internal sealed class ActionSteps(RequestTrace trace)
         }
     }
 
-    private void EndWriting()
+    /// <summary>One that returns nothing gives nothing as well when it has thrown.</summary>
+    private void EndHandler(HandlerMethodDescriptor handler, object? result)
+    {
+        if (result == null && handler.MethodInfo.ReturnType is var type && (type == typeof(void) || type == typeof(Task)))
+        {
+            EndUndecided(Part.Page);
+        }
+        else
+        {
+            EndMethod(Part.Page, result == null);
+        }
+    }
+
+    private void EndWriting() => EndUndecided(Part.Result);
+
+    private void EndUndecided(Part part)
     {
         trace.Stop(open);
-        written = open;
+        undecided = open;
         open = null;
-        BeginAround(Part.Result);
+        BeginAround(part);
     }
 
     /// <summary>An async filter starts, and calls what is behind it.</summary>
@@ -318,8 +336,8 @@ internal sealed class ActionSteps(RequestTrace trace)
 
     private void Learn(Exception? thrown)
     {
-        written?.End(thrown);
-        written = null;
+        undecided?.End(thrown);
+        undecided = null;
         if (thrown != null && hasFailed)
         {
             hasFailed = false;

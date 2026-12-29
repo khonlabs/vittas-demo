@@ -1,0 +1,3 @@
+@page "/stock/{shelf}"
+@model Tests.StockModel
+<p>@Model.Shelf @(Model.Fails ? throw new InvalidOperationException("page broke") : "is full")</p>

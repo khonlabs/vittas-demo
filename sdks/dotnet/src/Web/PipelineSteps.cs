@@ -121,7 +121,7 @@ internal sealed class PipelineSteps : IStartupFilter
             {
                 return next(context);
             }
-            return Work.Run(exchange.Trace, () => next(context), thrown => RequestListener.PipelineIsOver(context, exchange, thrown));
+            return Work.Run(exchange.Trace, [StackTraceHidden] () => next(context), thrown => RequestListener.PipelineIsOver(context, exchange, thrown));
         }
     }
 
@@ -138,7 +138,7 @@ internal sealed class PipelineSteps : IStartupFilter
                 var passage = exchange == null ? null : Safely.Get(() => exchange.Enter(this, options, afterwards), null);
                 return passage == null
                     ? middleware(context)
-                    : Work.Run(exchange!.Trace, () => middleware(context), thrown => exchange.Leave(passage, thrown));
+                    : Work.Run(exchange!.Trace, [StackTraceHidden] () => middleware(context), thrown => exchange.Leave(passage, thrown));
             };
 
         /// <summary>What the middleware itself calls.</summary>
@@ -153,7 +153,7 @@ internal sealed class PipelineSteps : IStartupFilter
                     return next(context);
                 }
                 Safely.Run(passage.GoOn);
-                return Work.Run(exchange!.Trace, () => next(context), passage.ComeBack);
+                return Work.Run(exchange!.Trace, [StackTraceHidden] () => next(context), passage.ComeBack);
             };
     }
 }
