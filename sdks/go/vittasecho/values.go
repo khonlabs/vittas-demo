@@ -4,6 +4,7 @@ import (
 	"context"
 	"io"
 	"log/slog"
+	"sync/atomic"
 
 	"github.com/labstack/echo/v5"
 
@@ -31,8 +32,8 @@ func traceValues(e *echo.Echo) {
 
 func traceErrorHandler(handle echo.HTTPErrorHandler) echo.HTTPErrorHandler {
 	options := core.AnsweringErrors(core.Describe(handle))
-	// Every app has this one, and it only writes a short text
-	options.Lazy = options.Lazy || options.Name == "DefaultHTTPErrorHandler"
+	// The ones of Echo itself only write a short text
+	options.Lazy = options.Lazy || options.Name == "DefaultHTTPErrorHandler" || options.Name == "ProblemDetailsHTTPErrorHandler"
 	return func(c *echo.Context, err error) {
 		_ = core.Measure(c.Request().Context(), options, func() error {
 			handle(c, err)
@@ -42,19 +43,22 @@ func traceErrorHandler(handle echo.HTTPErrorHandler) echo.HTTPErrorHandler {
 }
 
 // Echo has a logger of its own, which does not write to the default one of the package `log/slog`.
-// It reads that field at every request, so the field may only change while the app sets itself up.
-func (t *tracer) traceLogger() {
-	if t.echo.Logger != t.logger {
-		t.logger = traced(t.echo.Logger)
-		t.echo.Logger = t.logger
-	}
-}
+// An app can give it another one at any time, so this remembers which one it was made from.
+type tracedLogger struct{ known atomic.Pointer[loggerPair] }
 
-func traced(logger *slog.Logger) *slog.Logger {
-	if logger == nil {
+type loggerPair struct{ given, traced *slog.Logger }
+
+// Gives a logger that writes the same and also sends its lines
+func (l *tracedLogger) of(given *slog.Logger) *slog.Logger {
+	if given == nil {
 		return nil
 	}
-	return slog.New(core.LogHandler(logger.Handler()))
+	known := l.known.Load()
+	if known == nil || given != known.given && given != known.traced {
+		known = &loggerPair{given, slog.New(core.LogHandler(given.Handler()))}
+		l.known.Store(known)
+	}
+	return known.traced
 }
 
 type binder struct{ echo.Binder }
