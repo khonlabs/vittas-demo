@@ -27,8 +27,16 @@ public final class Proxies {
       new ClassValue<>() {
         @Override
         protected Class<?>[] computeValue(Class<?> type) {
-          return Stream.of(ClassUtils.getAllInterfacesForClass(type))
-              .filter(part -> Modifier.isPublic(part.getModifiers()))
+          List<Class<?>> all =
+              Stream.of(ClassUtils.getAllInterfacesForClass(type))
+                  .<Class<?>>map(part -> part)
+                  .filter(part -> Modifier.isPublic(part.getModifiers()))
+                  .toList();
+          // Java finds the class for a single interface much faster, and most drivers name those
+          // that another one already includes
+          return all.stream()
+              .filter(part ->
+                  all.stream().noneMatch(other -> other != part && part.isAssignableFrom(other)))
               .toArray(Class<?>[]::new);
         }
       };
