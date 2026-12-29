@@ -58,13 +58,16 @@ describe.each([
     expect(found).toEqual({ status: '500', failed: true, errors: ['The disk is full'] })
   })
 
-  test.concurrent(
-    'an answer that broke off because of an error is a failure with the status that was sent',
-    async () => {
-      await fetch(`${app.url}/broken`)
+  test.concurrent.each([
+    ['/broken', 'The report broke'],
+    ['/given-up', 'The report was given up'],
+  ])(
+    'an answer that broke off because of an error is a failure with the status that was sent: %s',
+    async (path, message) => {
+      await fetch(app.url + path)
         .then((response) => response.text())
         .catch(() => {})
-      expect(await traceOf('/broken')).toEqual({ status: '200', failed: true, errors: ['The report broke'] })
+      expect(await traceOf(path)).toEqual({ status: '200', failed: true, errors: [message] })
     },
   )
 })

@@ -68,13 +68,12 @@ func (t *tracer) serve(next echo.HandlerFunc) echo.HandlerFunc {
 		if err != nil {
 			return next(c)
 		}
-		// This app belongs to another one that is measured already
-		if request := core.RequestIn(ctx); request != nil {
+		if request := core.RequestIn(ctx); request != nil && !t.isPartOfBatch(ctx, response) {
 			path := c.Request().URL.Path
 			defer func() { request.FoundRoute(t, path, routeOf(c)) }()
 			return next(c)
 		}
-		ctx, request := core.StartRequest(ctx, core.FromHTTP(c.Request()))
+		ctx, request := core.StartRequest(context.WithValue(ctx, t, true), core.FromHTTP(c.Request()))
 		goBack := goInto(ctx, c)
 		if core.Upgrades(c.Request()) {
 			response.ResponseWriter = upgradeWriter{response.ResponseWriter, func() { request.Upgraded(routeOf(c)) }}
@@ -98,6 +97,17 @@ func (t *tracer) serve(next echo.HandlerFunc) echo.HandlerFunc {
 		request.End(core.Answer{Route: routeOf(c), Status: status, Size: response.Size, Writer: response})
 		return nil
 	}
+}
+
+// Says whether a handler of this app has made a request of its own and given it to the app, as for each part of a batch.
+// Such a one has its own answer. What comes with the answer of the first request still belongs to that one, whether
+// this app is inside another one or the handler only moves its request to another route.
+func (t *tracer) isPartOfBatch(ctx context.Context, response *echo.Response) bool {
+	if ctx.Value(t) == nil {
+		return false
+	}
+	_, err := echo.UnwrapResponse(response.ResponseWriter)
+	return err != nil
 }
 
 // Gives the request another context until `goBack`. That takes a copy of the request.

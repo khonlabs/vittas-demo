@@ -29,6 +29,14 @@ e.Validator = vittasecho.Rules(&Validator{})
 e.Renderer = vittasecho.Views(&echo.TemplateRenderer{Template: pages})
 ```
 
+## Proxy
+
+`middleware.Proxy` has a client of its own. With this line it has a step, and the app behind it continues the trace:
+
+```go
+e.Use(middleware.ProxyWithConfig(middleware.ProxyConfig{Balancer: balancer, Transport: vittas.Transport(nil)}))
+```
+
 ## Limits
 
 - Echo 4 is not supported. It gets no more updates after 31 December 2026
