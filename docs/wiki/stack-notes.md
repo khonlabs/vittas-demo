@@ -82,6 +82,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - In NestJS 11, the `Observable` that a streaming gRPC handler gets has a hidden member, and the call hangs when the handler gets another one in its place
 - `getError()` of a `KafkaRetriableException` returns the exception itself, so code that looks for the innermost error has to stop somewhere
 - The logger calls a message that is a function only in some versions and formats. Calling it a second time to read the line would count twice in an app that counts there
+- The exceptions of nestjs-zod only say `Validation failed` or `Internal Server Error`. The error of Zod is behind `getZodError()`, and `cause` is empty
 - NestJS takes a provider with a `then` for a `Promise`, and waits for it
 - NestJS creates providers in an order that depends on how many microtasks each one takes, so one more `await` around `instantiateClass` changes it. Its `instanceDecorator` is not in 11.0.0 yet
 - `AsyncLocalStorage` is a getter of `node:async_hooks` on Node.js, and classes of an app can be providers next to it. Wrapping its methods stops the process, because every step calls them

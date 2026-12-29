@@ -173,7 +173,7 @@ An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK
 
 When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. The route is still worth having, because it says which endpoint was too slow for its caller, so Hono says there which route it has got to. On Bun, Elysia and Hono finish their work anyway, so such a request has the status that the app gave it.
 
-Two cases on `node:http` need the error as well. A library such as multer or `response.download()` says with an error that the caller left, and an app then answers with 500 to nobody. `saysCallerLeft` knows such an error, so neither it nor the answer is a failure. And when an error comes after the answer has begun, the caller gets a part of it. That request failed, and keeps the status that was sent, such as 200.
+Two cases on `node:http` need the error as well. A library such as multer or `response.download()` says with an error that the caller left, and an app then answers with 500 to nobody. `caller-left.ts` knows such an error, so neither it, the answer nor a step that failed with it is a failure. A step often hears of it when the request is over already, so the request keeps the errors of its connection. And when an error comes after the answer has begun, the caller gets a part of it. That request failed, and keeps the status that was sent, such as 200.
 
 ### How big requests and answers are
 
@@ -240,6 +240,7 @@ A provider can be a class or an object of any library, and others may already ha
 - An inherited method with a name that starts with `_`, which is a part of a library, or with a decorator that the SDK does not know, because the app may look for it only on the class that has it. The same goes for a parent that asks what its child has written itself, as in `if (this.beforeSave !== Crud.prototype.beforeSave)`
 - A method that `for...in` finds, as in classes in the old style, when the object came from a factory. `EventEmitter2` is one
 - A `Proxy`
+- A logger, which is anything with `error`, `warn` and `log` or `info`, because a line belongs to the step that logs and not to the logger
 - A connection to a database, a queue or a broker, and what a class of the app inherits from one, because the driver is timed anyway. Most are an `EventEmitter`
 
 Their work counts in the step that called them.
@@ -247,6 +248,10 @@ Their work counts in the step that called them.
 An inherited method that is timed becomes a method of the child, with the name of the child in its steps. It looks up the one of the parent at every call, because the app can replace that later, as plugins of an ORM and `jest.spyOn(Parent.prototype, 'find')` do.
 
 NestJS hands the handler of a route to guards and interceptors, which may look up what a decorator saved for that function. So the class keeps the method that the app wrote, and only the call is replaced, in `handlers.ts`.
+
+A guard that is a plain object is only a step when it takes long, and such an interceptor never is. nestjs-cls adds one of each to every request.
+
+NestJS and Fastify end the answer when a `StreamableFile` or a stream breaks in the middle, and tell nobody. So `middleware.ts` listens to what is given to `reply`.
 
 NestJS creates providers in an order that depends on how often each of them waits. The SDK listens to the `Promise` of `instantiateClass` and does not wait for it, or the order would change.
 
