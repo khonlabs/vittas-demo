@@ -131,7 +131,7 @@ To name a version yourself, set `OTEL_RESOURCE_ATTRIBUTES=service.version=...` w
 
 ## With your own OpenTelemetry
 
-An app that sets up `@vercel/otel`, Sentry or its own OpenTelemetry in `register` keeps it. Its spans still go where they went before, and Vittas gets its own.
+An app that sets up its own OpenTelemetry in `register`, such as with `@vercel/otel`, keeps it. Its spans still go where they went before, and Vittas gets its own.
 
 ## What it can't see
 
