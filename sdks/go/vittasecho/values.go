@@ -11,19 +11,14 @@ import (
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
 
-// What reads a request and writes an answer is in fields of Echo that an app may replace
+// What reads a request and writes an answer is in fields of Echo that an app may replace. Its own types stay in there,
+// because a handler can ask for them, as in `c.Echo().Validator.(*Rules)`, and that panics when it finds another one.
 func traceValues(e *echo.Echo) {
-	if e.Binder != nil {
-		e.Binder = binder{e.Binder}
+	if own, isOfEcho := e.Binder.(*echo.DefaultBinder); isOfEcho {
+		e.Binder = binder{own}
 	}
-	if e.Validator != nil {
-		e.Validator = validator{e.Validator}
-	}
-	if e.JSONSerializer != nil {
-		e.JSONSerializer = serializer{e.JSONSerializer}
-	}
-	if e.Renderer != nil {
-		e.Renderer = renderer{e.Renderer}
+	if own, isOfEcho := e.JSONSerializer.(*echo.DefaultJSONSerializer); isOfEcho {
+		e.JSONSerializer = serializer{own}
 	}
 	if e.HTTPErrorHandler != nil {
 		e.HTTPErrorHandler = traceErrorHandler(e.HTTPErrorHandler)
@@ -69,6 +64,11 @@ func (b binder) Bind(c *echo.Context, target any) error {
 	})
 }
 
+// Rules shows how long the validator of an app takes, and which fields it did not accept:
+//
+//	e.Validator = vittasecho.Rules(&Validator{})
+func Rules(own echo.Validator) echo.Validator { return validator{own} }
+
 type validator struct{ echo.Validator }
 
 // It gets no context, so its step belongs to the request on its goroutine
@@ -98,6 +98,11 @@ func (s serializer) Serialize(c *echo.Context, value any, indent string) error {
 		return s.JSONSerializer.Serialize(c, value, indent)
 	})
 }
+
+// Views shows how long the pages of an app take:
+//
+//	e.Renderer = vittasecho.Views(&echo.TemplateRenderer{Template: pages})
+func Views(own echo.Renderer) echo.Renderer { return renderer{own} }
 
 type renderer struct{ echo.Renderer }
 

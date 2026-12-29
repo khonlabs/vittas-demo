@@ -20,7 +20,7 @@ app.listen(3000)
 
 `vittas()` reads the address and API key from the `.env` you copied from the Connect page, so there is nothing else to fill in. Call it before `app.listen()` or `app.callback()`.
 
-Routes and handlers are seen in `@koa/router` 10 or later and `koa-router` 10 or later. With another router, all of it is one step. An app that you add with `koa-mount` is hidden from the app around it, so wrap that one with `vittas()` too.
+Routes and handlers are seen in `@koa/router` 10 or later and `koa-router` 10 or later. It does not matter where you add them, also with `koa-mount` or `koa-compose`. With another router, all of it is one step. The middleware of an app that you add with `koa-mount` is hidden from the app around it, so wrap that one with `vittas()` too.
 
 ## Names in a trace
 
@@ -30,7 +30,7 @@ Functions show up with their own names, so give your middleware one.
 app.use(async function checkSession(ctx, next) { /* ... */ })
 ```
 
-A name such as `checkSession` or `requireAdmin` says that it is a guard. When the guess is wrong, say it yourself: `vittas(new Koa(), { layers: { checkStock: 'middleware' } })`. Functions without a name are only sent when they take 1 ms or longer. Functions that you join with `koa-compose` yourself are one step, because it hides them.
+A name such as `checkSession` or `requireAdmin` says that it is a guard. When the guess is wrong, say it yourself: `vittas(new Koa(), { layers: { checkStock: 'middleware' } })`. Functions without a name are only sent when they take 1 ms or longer. Functions that you join with `koa-compose` yourself are one step, because it hides them. Only a router among them is seen.
 
 ## See the service layer
 

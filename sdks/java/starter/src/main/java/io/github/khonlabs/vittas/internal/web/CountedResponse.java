@@ -52,17 +52,26 @@ final class CountedResponse extends HttpServletResponseWrapper {
   public void reset() {
     super.reset();
     exchange.forgetWritten();
+    // The app can choose again between bytes and text
+    stream = null;
+    writer = null;
   }
 
   @Override
   public void sendError(int status) throws IOException {
     super.sendError(status);
-    exchange.forgetWritten();
+    exchange.leaveToServer();
   }
 
   @Override
   public void sendError(int status, String message) throws IOException {
     super.sendError(status, message);
+    exchange.leaveToServer();
+  }
+
+  @Override
+  public void sendRedirect(String location) throws IOException {
+    super.sendRedirect(location);
     exchange.forgetWritten();
   }
 
@@ -120,6 +129,23 @@ final class CountedResponse extends HttpServletResponseWrapper {
     @Override
     public boolean checkError() {
       return real.checkError();
+    }
+
+    /** Jetty writes numbers and dates in the language of the answer, and others in that of Java. */
+    @Override
+    public PrintWriter format(String format, Object... arguments) {
+      return hasOwnFormat()
+          ? format(getLocale(), format, arguments)
+          : super.format(format, arguments);
+    }
+
+    private boolean hasOwnFormat() {
+      try {
+        return real.getClass().getMethod("format", String.class, Object[].class).getDeclaringClass()
+            != PrintWriter.class;
+      } catch (NoSuchMethodException impossible) {
+        return false;
+      }
     }
   }
 

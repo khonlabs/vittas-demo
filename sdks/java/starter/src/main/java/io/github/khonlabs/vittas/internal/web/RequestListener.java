@@ -1,7 +1,6 @@
 package io.github.khonlabs.vittas.internal.web;
 
 import io.github.khonlabs.vittas.internal.core.Safely;
-import io.github.khonlabs.vittas.internal.core.Tracing;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletRequestEvent;
 import jakarta.servlet.ServletRequestListener;
@@ -16,10 +15,7 @@ record RequestListener(Routes routes) implements ServletRequestListener {
   @Override
   public void requestInitialized(ServletRequestEvent event) {
     Aftermath.end();
-    Tracing tracing = Tracing.running();
-    if (tracing != null
-        && tracing.ownsSpans()
-        && event.getServletRequest() instanceof HttpServletRequest request) {
+    if (event.getServletRequest() instanceof HttpServletRequest request) {
       Safely.run(() -> Exchange.start(request));
     }
   }

@@ -47,7 +47,7 @@ class RabbitTest {
             """
             request POST /parcels
               handler ParcelController.send
-                provider Sender.send
+                provider RabbitSender.send
                   external send %1$s
                     job %1$s
                       handler Driver.deliver\

@@ -1,0 +1,39 @@
+{
+  "name": "@vittas/nextjs",
+  "version": "0.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "exports": {
+    ".": {
+      "edge-light": "./src/unmeasured.ts",
+      "browser": "./src/unmeasured.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "peerDependencies": {
+    "next": "^15.0.0 || ^16.0.0"
+  },
+  "dependencies": {
+    "@opentelemetry/api": "catalog:opentelemetry",
+    "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
+    "@opentelemetry/core": "catalog:opentelemetry",
+    "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
+    "@opentelemetry/resources": "catalog:opentelemetry",
+    "@opentelemetry/sdk-logs": "catalog:opentelemetry",
+    "@opentelemetry/sdk-metrics": "catalog:opentelemetry",
+    "@opentelemetry/sdk-trace": "catalog:opentelemetry"
+  },
+  "devDependencies": {
+    "@types/bun": "catalog:",
+    "@types/node": "^26.6.12",
+    "@types/react": "catalog:",
+    "@vittas/sdk": "workspace:*",
+    "@vittas/semantics": "workspace:*",
+    "@vittas/testing": "workspace:*",
+    "next": "^16.5.3",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "typescript": "^7.1.2"
+  }
+}

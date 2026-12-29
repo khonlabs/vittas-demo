@@ -70,19 +70,25 @@ final class Jobs
      * Laravel can say twice how the same work ended, and only the first time counts.
      *
      * @param  bool  $hasFailed  for work that says so without an exception
+     * @return bool whether that was a trace of its own, which can be sent now
      */
-    public function end(object $owner, ?Throwable $thrown = null, bool $hasFailed = false): void
+    public function end(object $owner, ?Throwable $thrown = null, bool $hasFailed = false): bool
     {
         $last = end($this->running);
         if ($last === false || $last[0] !== $owner) {
-            return;
+            return false;
         }
         array_pop($this->running);
         if ($last[1] instanceof Step) {
+            if ($hasFailed) {
+                $last[1]->markFailed();
+            }
             $last[1]->end($thrown);
         } elseif ($last[1] !== null) {
             $this->endEntry($last[1], $thrown, $hasFailed || $thrown !== null);
         }
+
+        return $last[1] instanceof Entry;
     }
 
     private function endEntry(Entry $entry, ?Throwable $thrown, bool $hasFailed): void
@@ -94,6 +100,5 @@ final class Jobs
         }
         $entry->decide($hasFailed ? Outcome::Failed : Outcome::Succeeded);
         $this->sdk->endEntry($entry);
-        $this->sdk->flushSometimes();
     }
 }

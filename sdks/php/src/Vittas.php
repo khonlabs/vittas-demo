@@ -59,7 +59,8 @@ final class Vittas
      */
     public static function job(string $name, callable $work, array $headers = []): mixed
     {
-        $jobs = Safely::run(static fn () => Sdk::running() === null ? null : new Jobs(Sdk::running()));
+        $sdk = Sdk::running();
+        $jobs = $sdk === null ? null : new Jobs($sdk);
         $owner = new \stdClass;
         Safely::run(static fn () => $jobs?->begin(
             $owner,
@@ -71,14 +72,19 @@ final class Vittas
             ),
             isMessage: true,
         ));
+        $end = Safely::listener(static function (?Throwable $thrown) use ($jobs, $owner, $sdk): void {
+            if ($jobs?->end($owner, $thrown) === true) {
+                $sdk?->flushSometimes();
+            }
+        });
         try {
             $result = $work();
         } catch (Throwable $thrown) {
-            Safely::run(static fn () => $jobs?->end($owner, $thrown));
+            $end($thrown);
 
             throw $thrown;
         }
-        Safely::run(static fn () => $jobs?->end($owner));
+        $end(null);
 
         return $result;
     }

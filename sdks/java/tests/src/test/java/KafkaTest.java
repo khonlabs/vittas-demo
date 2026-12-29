@@ -47,7 +47,7 @@ class KafkaTest {
             """
             request POST /parcels
               handler ParcelController.send
-                provider Sender.send
+                provider KafkaSender.send
                   external send parcels
                     job parcels
                       handler Driver.deliver\

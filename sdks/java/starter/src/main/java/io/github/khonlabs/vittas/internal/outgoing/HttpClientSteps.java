@@ -1,13 +1,18 @@
 package io.github.khonlabs.vittas.internal.outgoing;
 
+import io.github.khonlabs.vittas.internal.spring.BeanReplacer;
 import java.net.http.HttpClient;
-import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 
 /** Measures the client that comes with Java, when it is a bean. */
-final class HttpClientSteps implements BeanPostProcessor {
+final class HttpClientSteps extends BeanReplacer<HttpClient> {
+
+  HttpClientSteps(ConfigurableListableBeanFactory beans) {
+    super(HttpClient.class, beans);
+  }
 
   @Override
-  public Object postProcessAfterInitialization(Object bean, String name) {
-    return bean instanceof HttpClient client ? TracedHttpClient.of(client) : bean;
+  protected Object replace(HttpClient client, String name) {
+    return TracedHttpClient.of(client);
   }
 }

@@ -2,6 +2,7 @@ package io.github.khonlabs.vittas.internal.web;
 
 import io.github.khonlabs.vittas.internal.core.Layer;
 import io.github.khonlabs.vittas.internal.core.Safely;
+import io.github.khonlabs.vittas.internal.core.StepOptions;
 import io.github.khonlabs.vittas.internal.spring.Classes;
 import io.github.khonlabs.vittas.internal.spring.Fields;
 import jakarta.servlet.DispatcherType;
@@ -38,6 +39,9 @@ final class FilterSteps implements ServletContextInitializer, Ordered {
               + "|WsFilter|ServerHttpObservationFilter|WebMvcTelemetryProducingFilter"
               + "|OpenTelemetryHandlerMappingFilter");
 
+  /** Spring Security measures its own filters, and this one only leads to them. */
+  private static final String DOOR_TO_SECURITY = "springSecurityFilterChain";
+
   private final WebNames names;
   private final Routes routes;
 
@@ -57,8 +61,7 @@ final class FilterSteps implements ServletContextInitializer, Ordered {
   @Override
   public void onStartup(ServletContext context) {
     context.addListener(new RequestListener(routes));
-    FilterRegistration.Dynamic filter =
-        context.addFilter("vittas", new RequestFilter(routes, false));
+    FilterRegistration.Dynamic filter = context.addFilter("vittas", new RequestFilter(routes));
     filter.setAsyncSupported(true);
     filter.addMappingForUrlPatterns(EnumSet.allOf(DispatcherType.class), false, "/*");
     context.addListener(new BeforeFiltersStart(context));
@@ -106,22 +109,21 @@ final class FilterSteps implements ServletContextInitializer, Ordered {
     if (!((found == null ? call(holder, "getFilter") : found) instanceof Filter filter)) {
       return;
     }
-    // Spring Security measures its own filters, and this one only leads to them
-    boolean isDoor = filter instanceof DelegatingFilterProxy;
+    boolean isProxy = filter instanceof DelegatingFilterProxy;
     boolean isTrivial =
         Classes.isFramework(filter.getClass())
             && TRIVIAL.matcher(filter.getClass().getSimpleName()).matches();
     boolean isOwn = filter instanceof RequestFilter || filter instanceof TracedFilter;
-    if (isDoor || isTrivial || isOwn) {
+    if (isProxy && name.equals(DOOR_TO_SECURITY) || isTrivial || isOwn) {
       return;
     }
     Method setter = ReflectionUtils.findMethod(holder.getClass(), "setFilter", Filter.class);
     if (setter != null) {
+      StepOptions options =
+          names.describe(filter.getClass(), name, Layer.MIDDLEWARE, "servlet Filter");
+      // A proxy has the name of the bean that it leads to
       ReflectionUtils.invokeMethod(
-          setter,
-          holder,
-          new TracedFilter(
-              filter, names.describe(filter.getClass(), name, Layer.MIDDLEWARE, "servlet Filter")));
+          setter, holder, new TracedFilter(filter, isProxy ? options.named(name) : options));
     }
   }
 

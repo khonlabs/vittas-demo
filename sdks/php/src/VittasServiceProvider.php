@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Vittas\Laravel;
 
 use Illuminate\Support\ServiceProvider;
+use Vittas\Laravel\Internal\Core\Memory;
 use Vittas\Laravel\Internal\Core\Reports;
 use Vittas\Laravel\Internal\Core\Safely;
 use Vittas\Laravel\Internal\Database\QuerySteps;
@@ -33,8 +34,8 @@ final class VittasServiceProvider extends ServiceProvider
     /** Watches from here on, because what other packages do while they start takes time as well. */
     public function register(): void
     {
-        $this->mergeConfigFrom(self::CONFIG, 'vittas');
         Safely::run(function (): void {
+            $this->mergeConfigFrom(self::CONFIG, 'vittas');
             $sdk = Sdk::start($this->app);
             if ($sdk !== null) {
                 $this->watch($sdk);
@@ -73,6 +74,7 @@ final class VittasServiceProvider extends ServiceProvider
             $commands->watch();
             ScheduleJobs::watch($this->app, $jobs, $commands);
             register_shutdown_function(Safely::listener(static function () use ($commands, $sdk): void {
+                Memory::makeRoom();
                 $commands->finish();
                 $sdk->flush();
             }));

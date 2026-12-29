@@ -23,8 +23,8 @@ final class AppResource
      */
     private const SIGNS_OF_DEPLOY = ['composer.lock', 'vendor/composer/installed.php', 'bootstrap/cache/config.php'];
 
-    /** @return list<array{key: string, value: array<string, string|float|bool>}> */
-    public static function describe(Application $app, Settings $settings, Shared $shared): array
+    /** @return string the attributes as OTLP writes them in JSON */
+    public static function describe(Application $app, Settings $settings, Shared $shared): string
     {
         $host = (string) gethostname();
         $name = $app->make('config')->get('app.name');
@@ -45,7 +45,7 @@ final class AppResource
         $values = [...$given, ...$settings->declaredAttributes(), ...$declared, 'fw.name' => 'laravel'];
         $values[self::VERSION] ??= self::versionOf($app->basePath(), $settings->text('commit'), $values[self::ENVIRONMENT], $shared);
 
-        return Otlp::attributes(array_filter($values, static fn (string $value) => $value !== ''));
+        return Otlp::json(Otlp::attributes(array_filter($values, static fn (string $value) => $value !== '')));
     }
 
     private static function versionOf(string $folder, string $commit, string $environment, Shared $shared): string

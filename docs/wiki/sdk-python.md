@@ -38,7 +38,7 @@ Python can replace any function while the app runs. So everything is measured fr
 
 `fastapi.py` only imports FastAPI, and everything else in `_fastapi/setup.py` is loaded once the SDK is on. So when a new version of FastAPI has moved something, the steps are missing, and the app still starts. If the middleware can't be put together with our steps, it is put together without them.
 
-`apps/fastapi_corners.py` is an app with habits that are easy to break, and `test_fastapi.py` compares its answers with and without the SDK. See [ADR 0053](decisions/0053-python-runs-beside-the-app.md).
+`apps/fastapi_corners.py` is an app with habits that are easy to break, and `test_fastapi.py` compares its answers with and without the SDK. See [ADR 0054](decisions/0054-python-runs-beside-the-app.md).
 
 ### Django
 
@@ -97,7 +97,7 @@ Python can replace any function while the app runs. So everything is measured fr
 
 ## Apps with their own OpenTelemetry
 
-The SDK runs beside it and shares nothing, whichever of the two starts first. Only when the place for traces is still free at the first request, the SDK takes it, so that libraries which use OpenTelemetry show up in Vittas. See [ADR 0053](decisions/0053-python-runs-beside-the-app.md). FastAPI measures requests by itself since 0.142 as soon as OpenTelemetry is there. That would show every request twice, so it is turned off, unless the app gave it a destination of its own.
+The SDK runs beside it and shares nothing, whichever of the two starts first. Only when the place for traces is still free at the first request, the SDK takes it, so that libraries which use OpenTelemetry show up in Vittas. See [ADR 0054](decisions/0054-python-runs-beside-the-app.md). FastAPI measures requests by itself since 0.142 as soon as OpenTelemetry is there. That would show every request twice, so it is turned off, unless the app gave it a destination of its own.
 
 ## What is not measured, and why
 

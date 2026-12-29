@@ -7,7 +7,7 @@ namespace Vittas\Laravel\Internal\Core;
 /** The step of another service, or of an earlier request, that a request or job goes on from. */
 final class Parentage
 {
-    private const HEADER = '/^[\da-f]{2}-(?!0{32})([\da-f]{32})-(?!0{16})([\da-f]{16})-[\da-f]{2}/D';
+    private const HEADER = '/^(?!ff)[\da-f]{2}-(?!0{32})([\da-f]{32})-(?!0{16})([\da-f]{16})-[\da-f]{2}(?=-|$)/D';
 
     /** A trace with a longer gap in the middle says little about either end, so the job gets a trace of its own. */
     private const MAX_WAIT = 60_000;

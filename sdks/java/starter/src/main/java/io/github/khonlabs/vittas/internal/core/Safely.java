@@ -23,6 +23,18 @@ public final class Safely {
     }
   }
 
+  /**
+   * @param otherwise makes up for a mistake
+   */
+  public static void run(Runnable work, Runnable otherwise) {
+    try {
+      work.run();
+    } catch (Throwable mistake) {
+      otherwise.run();
+      report(mistake);
+    }
+  }
+
   public static <T> T get(Supplier<T> work, T otherwise) {
     try {
       return work.get();
@@ -33,12 +45,16 @@ public final class Safely {
   }
 
   private static void report(Throwable mistake) {
-    if (HAS_WARNED.compareAndSet(false, true)) {
-      StringWriter stack = new StringWriter();
-      mistake.printStackTrace(new PrintWriter(stack));
-      warn(
-          "Could not measure a step. Your app keeps working as usual. Please report this: "
-              + stack);
+    try {
+      if (HAS_WARNED.compareAndSet(false, true)) {
+        StringWriter stack = new StringWriter();
+        mistake.printStackTrace(new PrintWriter(stack));
+        warn(
+            "Could not measure a step. Your app keeps working as usual. Please report this: "
+                + stack);
+      }
+    } catch (Throwable worse) {
+      // Such as no memory left even for the warning. The app may still get by.
     }
   }
 

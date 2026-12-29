@@ -4,9 +4,9 @@ declare(strict_types=1);
 
 namespace Vittas\Laravel\Internal\Work;
 
+use Illuminate\Console\Application as Artisan;
 use Illuminate\Console\Events\CommandFinished;
 use Illuminate\Console\Events\CommandStarting;
-use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Foundation\Console\ClosureCommand;
 use ReflectionProperty;
@@ -27,6 +27,8 @@ final class Commands
 
     private bool $hasFailed = false;
 
+    private ?Artisan $artisan = null;
+
     public function __construct(
         private readonly Application $app,
         private readonly Jobs $jobs,
@@ -34,6 +36,9 @@ final class Commands
 
     public function watch(): void
     {
+        Artisan::starting(Safely::listener(function (Artisan $artisan): void {
+            $this->artisan = $artisan;
+        }));
         $events = $this->app->make('events');
         $events->listen(CommandStarting::class, Safely::listener(function (CommandStarting $event): void {
             $command = $this->find($event->command);
@@ -49,7 +54,7 @@ final class Commands
                 // Laravel tells only after this what the exception was, and then the process ends
                 $this->hasFailed = true;
             } elseif ($this->running !== []) {
-                $this->jobs->end(array_pop($this->running));
+                $this->jobs->end(array_pop($this->running), hasFailed: $event->exitCode !== 0);
             }
         }));
     }
@@ -72,9 +77,10 @@ final class Commands
         return $command !== null && self::isOfApp($command);
     }
 
+    /** Asks for this one only. Making a list would create every command of the app, whatever their constructors do. */
     private function find(?string $name): ?Command
     {
-        return $name === null ? null : $this->app->make(Kernel::class)->all()[$name] ?? null;
+        return $name !== null && $this->artisan?->has($name) === true ? $this->artisan->get($name) : null;
     }
 
     private static function isOfApp(Command $command): bool

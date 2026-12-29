@@ -15,9 +15,13 @@ use Vittas\Laravel\Internal\Send\Sdk;
 /** With Octane, one process of PHP answers many requests, and each has a copy of the app. */
 final class OctaneSteps
 {
+    private static ?bool $isRunning = null;
+
+    /** A program that Octane starts, such as `php artisan`, gets the same variable and is not a server. */
     public static function isRunning(): bool
     {
-        return (bool) ($_SERVER['LARAVEL_OCTANE'] ?? getenv('LARAVEL_OCTANE'));
+        return self::$isRunning ??= basename((string) ($_SERVER['argv'][0] ?? '')) !== 'artisan'
+            && (bool) ($_SERVER['LARAVEL_OCTANE'] ?? getenv('LARAVEL_OCTANE'));
     }
 
     public static function watch(Application $app, Sdk $sdk): void
@@ -33,5 +37,7 @@ final class OctaneSteps
             static fn (WorkerErrorOccurred $event) => RequestSteps::end($sdk, $event->exception),
         ));
         $events->listen(WorkerStopping::class, Safely::listener(static fn () => $sdk->flush()));
+        // An error that PHP can't go on from ends the worker in the middle of a request
+        RequestSteps::endWithProcess($sdk);
     }
 }

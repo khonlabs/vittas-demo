@@ -41,6 +41,8 @@ final class RedisCommands implements CommandListener {
         last.remove();
         return;
       }
+      // The answer to a command that the app no longer waits for may never come
+      step.endWithEntry();
       Pipeline alone = new Pipeline(step, Step.current(), event.getCommand());
       last.set(alone);
       event.getContext().put(STEP, alone);
