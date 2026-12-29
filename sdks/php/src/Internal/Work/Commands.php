@@ -54,7 +54,7 @@ final class Commands
                 // Laravel tells only after this what the exception was, and then the process ends
                 $this->hasFailed = true;
             } elseif ($this->running !== []) {
-                $this->jobs->end(array_pop($this->running));
+                $this->jobs->end(array_pop($this->running), hasFailed: $event->exitCode !== 0);
             }
         }));
     }

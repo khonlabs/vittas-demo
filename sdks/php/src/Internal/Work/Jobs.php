@@ -79,6 +79,9 @@ final class Jobs
         }
         array_pop($this->running);
         if ($last[1] instanceof Step) {
+            if ($hasFailed) {
+                $last[1]->markFailed();
+            }
             $last[1]->end($thrown);
         } elseif ($last[1] !== null) {
             $this->endEntry($last[1], $thrown, $hasFailed || $thrown !== null);
@@ -94,6 +97,5 @@ final class Jobs
         }
         $entry->decide($hasFailed ? Outcome::Failed : Outcome::Succeeded);
         $this->sdk->endEntry($entry);
-        $this->sdk->flushSometimes();
     }
 }

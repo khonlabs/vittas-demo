@@ -86,4 +86,30 @@ final class DatabaseTest extends AppTestCase
         self::assertSame(['COMMIT'], array_column($trace->exceptions(), 'name'));
         self::assertSame('23000', $trace->get('COMMIT')->attribute('error.type'));
     }
+
+    public function test_a_query_that_the_app_puts_in_front_of_another_is_a_step_of_its_own(): void
+    {
+        [$trace] = self::trace('GET', '/edge/query-in-front');
+        $queries = array_values(array_filter($trace->spans, static fn ($span) => $span->attribute('fw.layer') === 'db' && $span->name !== 'connect'));
+
+        self::assertCount(2, $queries);
+        self::assertSame([false, false], array_column($queries, 'hasFailed'));
+    }
+
+    public function test_a_query_whose_error_the_app_catches_has_failed_and_ends_when_something_else_starts(): void
+    {
+        [$trace] = self::trace('GET', '/edge/other-database');
+        $failed = $trace->get('SELECT nowhere');
+        $connect = array_values(array_filter($trace->spans, static fn ($span) => $span->name === 'connect'))[1];
+
+        self::assertTrue($failed->hasFailed);
+        self::assertLessThanOrEqual($connect->startedAt, $failed->startedAt + $failed->duration);
+    }
+
+    public function test_queries_that_laravel_only_collects_have_not_run(): void
+    {
+        [$trace] = self::trace('GET', '/edge/pretend');
+
+        self::assertNull($trace->find('DELETE orders'));
+    }
 }

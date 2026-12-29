@@ -157,6 +157,14 @@ final class CommandTest extends AppTestCase
         self::assertCount($before + 1, array_filter(self::receiver()->spans(), static fn ($span) => $span->name === 'hello'));
     }
 
+    public function test_a_command_inside_of_another_that_fails_has_failed(): void
+    {
+        $trace = self::runCommand('orders:audit');
+
+        self::assertTrue($trace->get('orders:close')->hasFailed);
+        self::assertFalse($trace->root()->hasFailed);
+    }
+
     private static function runCommand(string ...$arguments): Trace
     {
         self::app()->artisan(array_values($arguments));

@@ -3,15 +3,20 @@
 /* What few apps do, and what an SDK must not break. */
 
 use App\Enums\Plan;
+use App\Http\Controllers\ClosedController;
 use App\Http\Middleware\AddHeader;
 use App\Jobs\SendReceipt;
 use App\Models\Order;
 use GuzzleHttp\Promise\Utils;
+use Illuminate\Database\QueryException;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Message;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Mail;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Route;
 use Vittas\Laravel\Vittas;
 
@@ -85,4 +90,63 @@ Route::get('/promises', function (Request $request) {
 });
 Route::get('/fatal', function (): void {
     eval('interface A {} class B implements A { abstract function x(); }');
+});
+Route::get('/closed', [ClosedController::class, 'show']);
+Route::get('/enum-queue', fn () => Queue::connection('sync')->push(new SendReceipt('one'), '', Plan::Free));
+Route::get('/bulk', function (): string {
+    Queue::bulk([new SendReceipt('one'), new SendReceipt('two')]);
+
+    return 'sent';
+});
+Route::get('/rolled-back', function (): string {
+    rescue(fn () => DB::transaction(function (): never {
+        SendReceipt::dispatch('one')->afterCommit();
+        throw new RuntimeException('No');
+    }), report: false);
+
+    return 'nothing sent';
+});
+Route::get('/mail-stopped', function (): string {
+    Mail::raw('Hi', fn (Message $message) => $message->to('nobody@example.com'));
+
+    return 'nothing sent';
+});
+Route::get('/mail-down', function (): string {
+    config(['mail.mailers.down' => ['transport' => 'smtp', 'host' => '127.0.0.1', 'port' => 9]]);
+    rescue(fn () => Mail::mailer('down')->raw('Hi', fn (Message $message) => $message->to('me@example.com')), report: false);
+
+    return 'nothing sent';
+});
+Route::get('/other-database', function (): string {
+    config(['database.connections.other' => config('database.connections.sqlite')]);
+    rescue(fn () => DB::select('select * from nowhere'), report: false);
+    usleep(50_000);
+    DB::connection('other')->select('select 1');
+
+    return 'found';
+});
+Route::get('/query-in-front', function (): string {
+    $isInside = false;
+    DB::beforeExecuting(function () use (&$isInside): void {
+        if (! $isInside) {
+            $isInside = true;
+            DB::statement('pragma foreign_keys = on');
+            $isInside = false;
+        }
+    });
+    Order::count();
+
+    return 'counted';
+});
+Route::get('/pretend', fn () => count(DB::pretend(fn () => Order::query()->delete())));
+Route::get('/logged-query', function (): string {
+    try {
+        DB::select('select * from nowhere where email = ?', ['ann@example.com']);
+    } catch (QueryException $thrown) {
+        Log::error($thrown);
+        Log::error('It failed: '.$thrown->getMessage());
+        Log::error('It failed', ['error' => $thrown, 'text' => $thrown->getMessage()]);
+    }
+
+    return 'logged';
 });

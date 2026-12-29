@@ -23,4 +23,13 @@ final class InstrumentsTest extends TestCase
         self::assertEquals(5_000, array_sum(array_column($points, 'asDouble')));
         self::assertSame(['otel.metric.overflow' => true], Span::read($last['attributes']));
     }
+
+    public function test_a_number_below_zero_is_no_amount(): void
+    {
+        $instruments = new Instruments;
+        $instruments->count('orders', '', '', -3, []);
+        $instruments->record('duration', '', '', -3);
+
+        self::assertSame([], $instruments->take());
+    }
 }

@@ -46,8 +46,13 @@ final class QuerySteps
     /** @var WeakMap<Connection, true> */
     private WeakMap $watched;
 
-    /** The query that runs now. */
-    private ?Step $query = null;
+    /**
+     * The queries that have started. More than one when the app puts a query of its own in front of each,
+     * and after one that failed.
+     *
+     * @var list<array{Step, Connection, string}>
+     */
+    private array $queries = [];
 
     private ?Step $commit = null;
 
@@ -79,7 +84,7 @@ final class QuerySteps
         if (! isset($this->watched[$connection])) {
             $this->watched[$connection] = true;
             $connection->beforeExecuting(Safely::listener(
-                fn (string $sql, array $bindings, Connection $connection) => $this->open(self::startQuery($sql, $connection)),
+                fn (string $sql, array $bindings, Connection $connection) => $this->begin($sql, $connection),
             ));
         }
         // Laravel connects when the first query needs it
@@ -98,15 +103,14 @@ final class QuerySteps
     {
         return function () use ($connect, $connection): mixed {
             // The query waits for this, and has not really started yet
-            $query = $this->query?->isOpen() === true ? $this->query : null;
-            $this->query = null;
+            $query = $this->waiting($connection);
             $query?->stopWaiting();
             $step = Safely::run(static fn () => self::start('connect', $connection));
-            $end = function (?Throwable $thrown) use ($step, $query): void {
+            $end = static function (?Throwable $thrown) use ($step, $query): void {
                 $step?->end($thrown);
                 $query?->restart();
                 // After an exception too, because Laravel tries to connect once more
-                $this->open($query);
+                $query?->waitFor('query', PDOException::class);
             };
             try {
                 $pdo = $connect();
@@ -121,10 +125,31 @@ final class QuerySteps
         };
     }
 
-    private function open(?Step $query): void
+    private function begin(string $sql, Connection $connection): void
     {
-        $this->query = $query;
-        $query?->waitFor('query', PDOException::class);
+        // Laravel only collects these, and runs none of them
+        $query = $connection->pretending() ? null : self::startQuery($sql, $connection);
+        if ($query !== null) {
+            $this->queries = array_values(array_filter($this->queries, static fn (array $other) => $other[0]->isOpen()));
+            $this->queries[] = [$query, $connection, $sql];
+            $query->waitFor('query', PDOException::class);
+        }
+    }
+
+    /**
+     * The last query of a connection that has not ended.
+     *
+     * @param  string|null  $sql  only when it is this one
+     */
+    private function waiting(Connection $connection, ?string $sql = null): ?Step
+    {
+        foreach (array_reverse($this->queries) as [$query, $itsConnection, $itsSql]) {
+            if ($query->isOpen() && $itsConnection === $connection && ($sql === null || $itsSql === $sql)) {
+                return $query;
+            }
+        }
+
+        return null;
     }
 
     /** A rule that the database checks at the end of a transaction makes this fail. */
@@ -136,12 +161,13 @@ final class QuerySteps
 
     private function executed(QueryExecuted $event): void
     {
+        if ($event->connection->pretending()) {
+            return;
+        }
         // A connection that the app made itself does not say when a query starts
-        $step = $this->query !== null && $this->query->isOpen()
-            ? $this->query
-            : self::startQuery($event->sql, $event->connection, Clock::now() - Clock::fromMilliseconds($event->time ?? 0));
-        $this->query = null;
-        $step?->end();
+        $query = $this->waiting($event->connection, $event->sql)
+            ?? self::startQuery($event->sql, $event->connection, Clock::now() - Clock::fromMilliseconds($event->time ?? 0));
+        $query?->end();
     }
 
     private static function startQuery(string $sql, Connection $connection, ?int $startedAt = null): ?Step

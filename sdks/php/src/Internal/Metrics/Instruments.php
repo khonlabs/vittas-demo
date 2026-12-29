@@ -103,7 +103,8 @@ final class Instruments
         float $value,
         array $attributes,
     ): void {
-        if (! is_finite($value)) {
+        // OpenTelemetry has no place for less than nothing in these two
+        if (! is_finite($value) || $value < 0) {
             return;
         }
         $metrics[$name] ??= ['unit' => $unit, 'description' => $description, 'points' => []];

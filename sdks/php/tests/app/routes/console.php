@@ -15,6 +15,7 @@ Artisan::command('receipts:listen {trace}', function (string $trace): void {
         Vittas::job('receipts', fn () => Order::count(), ['traceparent' => $trace, 'vittas-sent-at' => (string) (microtime(true) * 1000)]);
     }
 });
+Artisan::command('orders:audit', fn () => Artisan::call('orders:close', ['how' => 'fail']) && false);
 Artisan::command('receipts:work', fn () => $this->call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]));
 Artisan::command('sync:many {amount}', function (int $amount): void {
     foreach (range(1, $amount) as $row) {

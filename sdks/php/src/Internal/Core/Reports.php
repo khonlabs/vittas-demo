@@ -37,8 +37,10 @@ final class Reports
     private static function receive(Throwable $thrown, Sdk $sdk): void
     {
         $entry = Entry::current();
-        if ($entry !== null && $entry->root->native === Commands::NATIVE && $entry->root->age() > self::LONG) {
+        $isFromApp = self::isFromApp();
+        if ($isFromApp && $entry !== null && $entry->root->native === Commands::NATIVE && $entry->root->age() > self::LONG) {
             // A command that listens for something may never end, and this can't wait for that
+            $entry->failureOf($thrown);
             self::sendAlone($thrown, $entry->root->name(), Commands::NATIVE, [], $sdk);
 
             return;
@@ -52,7 +54,7 @@ final class Reports
             return;
         }
         $failure = $entry->failureOf($thrown);
-        $failure->isDeclared = $failure->isDeclared || self::isFromApp();
+        $failure->isDeclared = $failure->isDeclared || $isFromApp;
         if (! $failure->hasStep) {
             $entry->now()->report($failure);
         }

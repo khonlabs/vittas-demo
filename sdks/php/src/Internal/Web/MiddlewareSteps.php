@@ -8,6 +8,7 @@ use Closure;
 use Illuminate\Foundation\Http\Kernel;
 use Illuminate\Routing\Route;
 use Illuminate\Routing\Router;
+use ReflectionProperty;
 use Throwable;
 use Vittas\Laravel\Internal\Core\Entry;
 use Vittas\Laravel\Internal\Core\Safely;
@@ -45,33 +46,48 @@ final class MiddlewareSteps
     {
         $steps = new self(self::withoutOwn($kernel->getGlobalMiddleware()), $names);
         // The app can have added some in the meantime, and Laravel looks at the list again after the answer
-        $kernel->setGlobalMiddleware($steps->mark(
-            static fn () => $kernel->setGlobalMiddleware(self::withoutOwn($kernel->getGlobalMiddleware())),
+        self::replaceGlobal($kernel, $steps->mark(
+            static fn () => self::replaceGlobal($kernel, self::withoutOwn($kernel->getGlobalMiddleware())),
         ));
     }
 
-    /** The middleware of a route, which Laravel is about to run. */
-    public static function watchRoute(Router $router, Route $route, MiddlewareNames $names): void
+    /**
+     * `setGlobalMiddleware()` also gives the router the groups and short names of the kernel again, which throws away
+     * what packages told the router itself, such as a guard of their own.
+     *
+     * @param  list<mixed>  $middleware
+     */
+    private static function replaceGlobal(Kernel $kernel, array $middleware): void
+    {
+        (new ReflectionProperty(Kernel::class, 'middleware'))->setValue($kernel, $middleware);
+    }
+
+    /**
+     * The middleware of a route, which Laravel is about to run.
+     *
+     * @return Throwable|null of the app, such as from the constructor of a controller. Laravel would come to the
+     *                        same one in a moment, after it has made the controller once more
+     */
+    public static function watchRoute(Router $router, Route $route, MiddlewareNames $names): ?Throwable
     {
         $known = $route->computedMiddleware;
         if (is_array($known) && self::withoutOwn($known) !== array_values($known)) {
             // From a request that ended before its first middleware. Octane keeps the route.
-            $known = $route->computedMiddleware = null;
+            $route->computedMiddleware = null;
         }
         try {
             // Without groups and short names, and in the order in which they run
             $middleware = array_values($router->gatherRouteMiddleware($route));
             $computed = $route->computedMiddleware;
-        } catch (Throwable) {
-            // Laravel gets the same exception in a moment, unless it finds a list that is only half made
-            $route->computedMiddleware = $known;
-
-            return;
+        } catch (Throwable $thrown) {
+            return $thrown;
         }
         $steps = new self($middleware, $names);
         $route->computedMiddleware = $steps->mark(static function () use ($route, $computed): void {
             $route->computedMiddleware = $computed;
         });
+
+        return null;
     }
 
     /**

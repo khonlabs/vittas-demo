@@ -202,7 +202,7 @@ final class Step
     /**
      * Laravel is going to say when it worked, and not when it failed.
      *
-     * @param  string  $kind  of which there is only one at a time
+     * @param  string  $kind  An exception ends no more than one of each
      * @param  class-string  $failure  the exception that it can fail with
      */
     public function waitFor(string $kind, string $failure): void

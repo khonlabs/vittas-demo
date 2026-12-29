@@ -75,6 +75,16 @@ final class LogTest extends AppTestCase
         self::assertCount(3_000, self::linesOf($trace->root()->traceId));
     }
 
+    public function test_the_query_that_laravel_puts_into_an_exception_is_not_in_the_log(): void
+    {
+        [$trace] = self::trace('GET', '/edge/logged-query');
+        $lines = self::linesOf($trace->root()->traceId);
+
+        self::assertCount(3, $lines);
+        self::assertStringContainsString('no such table: nowhere', (string) json_encode($lines[2]));
+        self::assertStringNotContainsString('ann@example.com', (string) json_encode($lines));
+    }
+
     /** @return list<array{logger: string, line: array<string, mixed>, attributes: array<string, mixed>}> */
     private static function linesOf(string $traceId): array
     {

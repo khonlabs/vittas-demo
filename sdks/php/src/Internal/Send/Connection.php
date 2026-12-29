@@ -72,8 +72,9 @@ final class Connection
      * Remembers how it went.
      *
      * @param  array<string, int>  $answers  the status for each kind of data, or 0 when there was no answer
+     * @param  bool  $isSlow  whether it took so long that others should not try right now
      */
-    public function report(array $answers): void
+    public function report(array $answers, bool $isSlow = false): void
     {
         $known = $this->state['problems'] ?? [];
         $problems = $known;
@@ -87,6 +88,11 @@ final class Connection
             [$about, $message] = $this->explain($signal, $status);
             $found ??= in_array($about, $problems, true) || in_array(self::EVERYTHING, $problems, true) ? null : $message;
             $problems[] = $about;
+        }
+        if ($isSlow) {
+            $found ??= in_array(self::EVERYTHING, $known, true) ? null : "{$this->target} takes long to answer."
+                .' Some data is left out, so that your app does not have to wait for it.';
+            $problems[] = self::EVERYTHING;
         }
         $problems = array_values(array_unique($problems));
         if ($problems === [] && $known === []) {

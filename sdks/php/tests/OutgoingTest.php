@@ -83,6 +83,20 @@ final class OutgoingTest extends AppTestCase
         self::assertNotNull($trace->find('GET '.self::host().'/own'));
     }
 
+    public function test_an_email_that_the_app_stops_was_not_sent(): void
+    {
+        [$trace] = self::trace('GET', '/edge/mail-stopped');
+
+        self::assertNull($trace->find('send mail'));
+    }
+
+    public function test_an_email_whose_error_the_app_catches_has_failed(): void
+    {
+        [$trace] = self::trace('GET', '/edge/mail-down');
+
+        self::assertTrue($trace->get('send mail')->hasFailed);
+    }
+
     private static function host(): string
     {
         return str_replace('http://', '', self::receiver()->address);

@@ -60,6 +60,9 @@ final class TransparencyTest extends AppTestCase
         yield 'numbers with odd values' => ['GET', '/edge/counter'];
         yield 'a request inside of a request' => ['GET', '/edge/nested'];
         yield 'a command inside of a request' => ['GET', '/edge/artisan'];
+        yield 'an address that the app changes' => ['GET', '/edge/old-address'];
+        yield 'a controller that turns everyone away' => ['GET', '/edge/closed'];
+        yield 'a queue whose name is an enum' => ['GET', '/edge/enum-queue'];
         yield 'an error that php can not go on from' => ['GET', '/edge/fatal'];
     }
 
@@ -85,8 +88,17 @@ final class TransparencyTest extends AppTestCase
             return substr_count((string) file_get_contents("{$app->storage}/terminated"), 'yes');
         };
 
-        self::assertSame(2, $times(self::appWith(['IS_UNUSUAL' => '1', 'WITHOUT_SDK' => '1'])));
-        self::assertSame(2, $times(self::appWith(['IS_UNUSUAL' => '1'])));
+        // One for all requests and one for the group of the route, twice
+        self::assertSame(4, $times(self::appWith(['IS_UNUSUAL' => '1', 'WITHOUT_SDK' => '1'])));
+        self::assertSame(4, $times(self::appWith(['IS_UNUSUAL' => '1'])));
+    }
+
+    public function test_a_controller_that_can_not_be_made_is_tried_once(): void
+    {
+        $app = self::appWith([]);
+        $app->send('GET', '/edge/closed');
+
+        self::assertSame('once ', file_get_contents("{$app->storage}/opened"));
     }
 
     public function test_the_log_file_of_the_app_is_the_same(): void

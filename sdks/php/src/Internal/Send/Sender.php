@@ -17,6 +17,9 @@ final class Sender
 
     private const TIMEOUT = 2_000;
 
+    /** In seconds. Longer than this is too long to have every request wait for it. */
+    private const SLOW = 1;
+
     /** More than this waits only while the receiver does not answer. */
     private const MAX_WAITING = 8_000_000;
 
@@ -60,6 +63,7 @@ final class Sender
         $this->waiting = [];
         $this->size = 0;
         $answers = [];
+        $startedAt = hrtime(true);
         foreach ($this->post($batches) as $index => $status) {
             [$signal] = $batches[$index];
             $answers[$signal->value][] = $status;
@@ -71,7 +75,7 @@ final class Sender
             // No answer at all is worse than any other
             static fn (array $statuses) => in_array(0, $statuses, true) ? 0 : max($statuses),
             $answers,
-        ));
+        ), isSlow: hrtime(true) - $startedAt > self::SLOW * 1e9);
     }
 
     /**

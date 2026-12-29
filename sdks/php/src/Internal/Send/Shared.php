@@ -10,16 +10,21 @@ namespace Vittas\Laravel\Internal\Send;
  */
 final class Shared
 {
+    /** In bytes. More than the SDK writes. */
+    private const MAX_SIZE = 65_536;
+
     private readonly string $prefix;
+
+    /** Other people on the machine can write there too. */
+    private readonly bool $isPublic;
 
     /** @param  string  $folder  of the app, which several machines can have in common */
     public function __construct(string $folder, string $app)
     {
         // Such as a container whose files can't be changed
-        $isUsable = @is_dir($folder) && is_writable($folder);
-        $this->prefix = $isUsable
+        $this->isPublic = ! @is_dir($folder) || ! is_writable($folder);
+        $this->prefix = ! $this->isPublic
             ? "{$folder}/vittas-".self::shorten((string) gethostname()).'-'
-            // Other people on the machine can write there, and not change the files of each other
             : sys_get_temp_dir().'/vittas-'.self::shorten($app.(function_exists('posix_geteuid') ? posix_geteuid() : '')).'-';
     }
 
@@ -32,7 +37,8 @@ final class Shared
     public function read(string $name): array
     {
         $file = $this->prefix.$name.'.json';
-        $text = @is_file($file) ? @file_get_contents($file) : false;
+        $isOurs = @is_file($file) && (! $this->isPublic || ! function_exists('posix_geteuid') || @fileowner($file) === posix_geteuid());
+        $text = $isOurs ? @file_get_contents($file, length: self::MAX_SIZE) : false;
         $values = $text === false ? null : json_decode($text, true);
 
         return is_array($values) ? $values : [];

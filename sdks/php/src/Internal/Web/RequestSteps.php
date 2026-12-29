@@ -4,10 +4,8 @@ declare(strict_types=1);
 
 namespace Vittas\Laravel\Internal\Web;
 
-use Closure;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Contracts\Http\Kernel as KernelContract;
-use Illuminate\Foundation\Bootstrap\BootProviders;
 use Illuminate\Foundation\Events\Terminating;
 use Illuminate\Foundation\Http\Events\RequestHandled;
 use Illuminate\Foundation\Http\Kernel;
@@ -31,6 +29,7 @@ use Vittas\Laravel\Internal\Core\Names;
 use Vittas\Laravel\Internal\Core\Outcome;
 use Vittas\Laravel\Internal\Core\Parentage;
 use Vittas\Laravel\Internal\Core\Safely;
+use Vittas\Laravel\Internal\Core\Started;
 use Vittas\Laravel\Internal\Core\Step;
 use Vittas\Laravel\Internal\Send\Sdk;
 
@@ -59,27 +58,19 @@ final class RequestSteps
             ? new TracedCallableDispatcher($app)
             : $own);
         TracedEngine::watch($app);
-        self::whenStarted($app, static function () use ($app, $names): void {
+        Started::then($app, static function () use ($app, $names): void {
             $events = $app->make('events');
-            $events->listen(RouteMatched::class, Safely::listener(
-                static fn (RouteMatched $event) => MiddlewareSteps::watchRoute($app->make('router'), $event->route, $names),
-            ));
+            $events->listen(RouteMatched::class, static function (RouteMatched $event) use ($app, $names): void {
+                $thrown = Safely::run(static fn () => MiddlewareSteps::watchRoute($app->make('router'), $event->route, $names));
+                if ($thrown !== null) {
+                    throw $thrown;
+                }
+            });
             $events->listen(RequestHandled::class, Safely::listener(
                 static fn (RequestHandled $event) => self::$running?->handled($event->request, $event->response),
             ));
             $events->listen(Terminating::class, Safely::listener(static fn () => self::$running?->finish(isSent: true)));
         });
-    }
-
-    /**
-     * After all providers and what they left for later. A package can still add middleware or a listener there,
-     * and what the SDK does to a list has to come last.
-     *
-     * @param  Closure(): void  $work
-     */
-    private static function whenStarted(Application $app, Closure $work): void
-    {
-        $app->make('events')->listen('bootstrapped: '.BootProviders::class, Safely::listener($work));
     }
 
     private static function watchKernel(Application $app, Sdk $sdk): void
@@ -97,7 +88,7 @@ final class RequestSteps
         $startedAt = is_numeric($startedAt) ? Clock::fromSeconds((float) $startedAt) : null;
         self::start($app, $app->make('request'), $sdk, $startedAt);
         $boot = Step::start('boot the app', Layer::Request, 'service providers', isLazy: true, startedAt: $startedAt);
-        self::whenStarted($app, static function () use ($app, $sdk, $boot): void {
+        Started::then($app, static function () use ($app, $sdk, $boot): void {
             $boot?->end();
             self::watchKernel($app, $sdk);
         });
@@ -143,7 +134,9 @@ final class RequestSteps
     {
         $length = $request->headers->get('Content-Length');
         $isWithoutBody = in_array($request->getRealMethod(), ['GET', 'HEAD'], true);
-        $attributes = [Names::METHOD => $request->getRealMethod(), Names::PATH => Address::shapeOf($request->getPathInfo())];
+        // A request remembers its path once someone asks, and the app can still change it
+        $path = (clone $request)->getPathInfo();
+        $attributes = [Names::METHOD => $request->getRealMethod(), Names::PATH => Address::shapeOf($path)];
         if (is_numeric($length) || $isWithoutBody) {
             $attributes[Names::REQUEST_SIZE] = (int) $length;
         }

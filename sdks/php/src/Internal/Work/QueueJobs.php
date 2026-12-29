@@ -57,7 +57,8 @@ final class QueueJobs
             $steps->endLost();
             $sdk->flush();
         }));
-        // Comes before each time that the worker looks for a job, also when there was none for a while
+        // Comes before each time that the worker looks for a job, also when there was none for a while. Sending waits
+        // for this, because right after a job its timeout still counts, and would stop a worker that sends slowly
         $events->listen(Looping::class, Safely::listener(static function () use ($steps, $sdk): void {
             $steps->endLost();
             $sdk->flushSometimes();
