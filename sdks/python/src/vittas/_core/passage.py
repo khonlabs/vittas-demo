@@ -8,9 +8,10 @@ import time
 from types import TracebackType
 from typing import Literal, NamedTuple
 
-from opentelemetry.context import Context, attach, create_key, get_current
+from opentelemetry.context import Context, create_key
 
 from .causes import is_same
+from .context import attach, get_current
 from .locks import make_lock
 from .safely import report_mistake
 from .step import Step, StepOptions, StepSpan, current_step, is_inside, is_notable, start_step

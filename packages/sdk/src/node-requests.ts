@@ -11,6 +11,7 @@ import { recordFailure } from './failure'
 import { shapeOf } from './path'
 import { receiveContext } from './propagation'
 import { describeAnswer, type RequestMetadata, startRequest } from './request-span'
+import { isAnswered } from './response'
 import { getRuntime } from './runtime'
 import { safely } from './safely'
 import { type AnyFunction, wrapFunction } from './wrap-function'
@@ -56,13 +57,13 @@ function openRequest(scheme: string, request: IncomingMessage, response: ServerR
       // A span that never ends is never sent
       if (rules?.isShared && !metadata.isHandled) return
       // Without them the caller left before there was an answer, and the status is only what the framework starts with, such as 404 in Koa
-      const isAnswered = response.headersSent
+      const answered = isAnswered(response)
       const statusCode = sentStatus(response)
       delete metadata.exchange
       const route = metadata.route ?? safely(() => rules?.routeOf?.(request) ?? metadata.routeSoFar?.())
-      describeAnswer(span, method, isAnswered ? statusCode : undefined, route)
-      if (isAnswered) span.setAttributes(sentSize(method, (response as Counted)._contentLength))
-      if (isAnswered && statusCode >= 500 && metadata.error !== undefined)
+      describeAnswer(span, method, answered ? statusCode : undefined, route)
+      if (answered) span.setAttributes(sentSize(method, (response as Counted)._contentLength))
+      if (answered && statusCode >= 500 && metadata.error !== undefined)
         recordFailure(span, metadata.error, statusCode)
       span.end(startTime + now() - startedAt)
     },

@@ -131,6 +131,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Plugins such as `@fastify/websocket` replace the handler in their `onRoute` hook, and the name of the function that the app wrote is gone after that
 - `reply.send()` throws into the caller when the answer can't be turned into JSON. As soon as the app has one `preSerialization` or `onSend` hook, the error goes to the error handler instead, so an SDK can't add such a hook unseen
 - An `onError` hook does not hear about errors that the handler of unknown routes or another error handler throws
+- `@fastify/express` gives every response a `headersSent` of its own that is always false. `isAnswered` in `packages/sdk` asks the getter of `node:http` instead
+- Fastify answers a path that it can't decode with a 400 before any hook, so such a request has no route
+- `@fastify/otel`, which Sentry uses, puts a function named `handlerWrapped` in place of every handler when it was set up first
 - With an `async` `validatorCompiler`, a hook that refuses and answers at once can crash the process without the SDK. With the hooks of the SDK before it, the caller gets a 500
 - Elysia 2 does not answer `HEAD` for a `.get` route. Gradle asks with `HEAD` before it downloads, so the receiver has a route for it
 
@@ -208,6 +211,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A server for WSGI checks the type of what `wsgi.file_wrapper` made, so nothing can be put around that
 - `psycopg.connect` is a method that is bound when psycopg is imported, so replacing `Connection.connect` does not change it. `sql.as_string` is missing in psycopg 3.2.1
 - The pool of asyncpg can't be weakly referenced
+- Sentry replaces `run` of a thread by an object that calls `run.__func__` when there is one, so what we put there has to be a method
+- `sentry-sdk` fails with the current Strawberry before 2.30
+- A task of Celery with a time limit that ends in the middle of a query of psycopg can fail with `another command is already in progress`, just as often without the SDK
+- gevent copies the running greenlets with a fork. One that ends in the copy makes `threading` print a `KeyError`
 - Celery needs kombu to accept the version of `redis`, which it only checks when a worker starts
 - Celery hands the arguments of a task to `logging` in `extra={"data": ...}`, where its own format never shows them
 - `asyncio.wait_for` runs what it waits for in a task of its own before Python 3.12, so context variables that are set in there are gone after it
