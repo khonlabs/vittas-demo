@@ -23,9 +23,8 @@ func NewWithConfig(config echo.Config, options ...vittas.Options) *echo.Echo {
 	if config.Router == nil {
 		config.Router = echo.New().Router()
 	}
-	t := &tracer{}
-	config.Router = router{config.Router, t}
-	t.echo = echo.NewWithConfig(config)
+	config.Router = router{config.Router}
+	t := &tracer{echo: echo.NewWithConfig(config)}
 	t.echo.Pre(t.build)
 	return t.echo
 }
