@@ -135,7 +135,7 @@ These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-c
 
 An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK leaves it alone and works beside it, with a tracer, a context and an exporter of its own. The reasons are in [ADR 0050](decisions/0050-run-beside-the-opentelemetry-of-the-app.md).
 
-- Where the app has nothing, `offer.ts` puts the SDK there, so spans, logs and metrics of its libraries go to Vittas. NestJS does this right before it creates the first provider, so an app that sets itself up while its modules load comes first
+- Where the app has nothing, `offer.ts` puts the SDK there, so spans, logs and metrics of its libraries go to Vittas. NestJS does this right before it creates the first provider, and Elysia when it compiles the app, so an app that sets itself up before then comes first
 - Spans of other libraries pass `processor.ts`, which only lets the attributes on its list through
 
 ### Sending
@@ -192,7 +192,11 @@ Every batch also names the machine (`host.name`), the runtime with its version, 
 
 An answer that breaks its own response schema counts as an error of the app, although Elysia answers 422 as if the caller made it.
 
-With the SDK on, Bun no longer answers constant routes by itself, as with any other hook in the app. They lose the `ETag` header that Bun adds, and `304` with it.
+What Elysia makes of an error can quote what the caller sent. `errors.ts` replaces the message of a body that could not be read and of a value that does not match its schema, whatever status the app answers with. It names the field of the schema and the rule.
+
+Bun can answer constant routes by itself, and then nothing could count the request. So `constant-answers.ts` gives Bun a function for each of them, which sends the same answer. They lose the `ETag` header that Bun adds, and `304` with it. A page that Bun bundles is left to Bun and has no trace.
+
+Our hooks go into a copy of the options of a route, because an app can use the same object for several routes. `edge-cases.test.ts` runs one app with and without the SDK and compares every answer. A case that was wrong once belongs in there.
 
 ### NestJS
 

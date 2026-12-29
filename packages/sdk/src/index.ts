@@ -41,9 +41,11 @@ export {
 export { MovingContext } from './step-context'
 export { SurroundingStep } from './surrounding-step'
 export {
+  addStep,
   type AnyFunction,
   type Around,
   type Latest,
+  type Measured,
   originalOf,
   traceCall,
   traceFunction,
