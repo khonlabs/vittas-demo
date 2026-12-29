@@ -7,7 +7,7 @@ Layer = Literal["request", "job", "middleware", "guard", "pipe", "handler", "pro
 
 # Names that people use for functions that check permissions, and for those that read or check input
 _GUARD = re.compile(
-    r"auth|guard|permission|jwt|csrf|(?<![a-z])acl|rbac|current_?(?:\w+_)?user|login_?required", re.IGNORECASE
+    r"auth|guard|permission|jwt|csrf|(?<![a-z])acl|rbac|current_?(?:\w{1,40}_)?user|login_?required", re.IGNORECASE
 )
 _CHECK = re.compile(r"(?:require|ensure|verify|check|is|has|can|only|protect|restrict)(?=[A-Z_])")
 _PIPE = re.compile(r"valid|schema|parse|sanitiz", re.IGNORECASE)

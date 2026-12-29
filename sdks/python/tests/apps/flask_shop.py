@@ -95,17 +95,17 @@ class Shelf(MethodView):
     init_every_request = False
 
     def get(self, name):
-        return {"shelf": name}
+        return {"letters": len(name)}
 
     async def post(self, name):
-        return {"added": name}, 201
+        return {"letters": len(name)}, 201
 
 
 class Page(View):
     methods = ["GET", "POST"]
 
     def dispatch_request(self):
-        return f"page {request.method}"
+        return "page"
 
 
 def timed(view):
