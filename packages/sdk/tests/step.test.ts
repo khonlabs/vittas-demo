@@ -1,9 +1,9 @@
 import { afterAll, afterEach, describe, expect, setSystemTime, test } from 'bun:test'
 import { EventEmitter } from 'node:events'
 import type { ServerResponse } from 'node:http'
-import { context, propagation, trace } from '@opentelemetry/api'
+import { context, INVALID_SPAN_CONTEXT, propagation, trace } from '@opentelemetry/api'
 import { hrTimeToMilliseconds } from '@opentelemetry/core'
-import { type Next, RequestSpan, startStep, traceMiddleware } from '../src'
+import { addStep, type Next, RequestSpan, startStep, traceMiddleware, traceService } from '../src'
 import { recordSpans } from './recorder'
 
 const recorder = recordSpans()
@@ -30,6 +30,27 @@ test.each([-3_600_000, 5_000])(
     for (const { duration } of spans) expect(hrTimeToMilliseconds(duration)).toBeWithin(0, 100)
   },
 )
+
+test('a span inside a context that answers every key with a span does not break the app', async () => {
+  // The one of `@elysiajs/opentelemetry` does
+  const foreign = {
+    getValue: () => trace.wrapSpanContext(INVALID_SPAN_CONTEXT),
+    setValue: () => foreign,
+    deleteValue: () => foreign,
+  }
+  const spans = await recorder.inRequest(() =>
+    context.with(foreign, () => trace.getTracer('app').startSpan('query').end()),
+  )
+  expect(spans.map(({ name }) => name)).toEqual(['query'])
+})
+
+test('a method of `traceService` that is a handler too has a step for each', async () => {
+  const { list } = traceService({ list: () => Promise.resolve(1) }, 'orders')
+  const handler = addStep(list, () => startStep({ name: 'handler', layer: 'handler', native: 'test' }))
+  const spans = await recorder.inRequest(() => handler())
+  expect(spans.map(({ name }) => name)).toContain('handler')
+  expect(handler.name).toBe('list')
+})
 
 describe('traceMiddleware', () => {
   const step = (name: string) => startStep({ name, layer: 'middleware', native: 'test' })

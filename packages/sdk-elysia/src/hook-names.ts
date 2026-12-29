@@ -19,7 +19,9 @@ const UNNAMED = new Set([
   'error',
 ])
 
-export const ownName = (name: string) => (UNNAMED.has(name) ? undefined : name)
+/** A class can have a static property with this name */
+export const ownName = ({ name }: { name: unknown }) =>
+  typeof name === 'string' && !UNNAMED.has(name) ? name : undefined
 
 /** The same number that Elysia puts on every hook of a plugin that has a name */
 const checksumOf = ({ name, seed }: Plugin) => checksum(`${name}${JSON.stringify(seed)}`)
@@ -52,18 +54,17 @@ export type HookLabel = {
   module?: string
 }
 
-/** A key that came from data, such as an id, is no name for a step */
-const IDENTIFIER = /^[A-Za-z_$][\w$]{0,30}$/
 const MAX_KEYS = 3
 
-/** What a hook adds to the context, such as `user, tenant` */
-export const addedKeys = (value: unknown) =>
-  typeof value === 'object' && value !== null
-    ? Object.keys(value)
-        .filter((key) => IDENTIFIER.test(key))
-        .slice(0, MAX_KEYS)
-        .join(', ')
-    : ''
+/** What a hook adds to the context, such as `user, tenant`. A key that its code does not have came from data, as in `({ query }) => ({ ...query })`. */
+export function addedKeys(value: unknown, { fn }: Hook) {
+  if (typeof value !== 'object' || value === null) return ''
+  const words = new Set(fn.toString().match(/[\w$]+/g))
+  return Object.keys(value)
+    .filter((key) => words.has(key))
+    .slice(0, MAX_KEYS)
+    .join(', ')
+}
 
 /** Most hooks in Elysia are functions without a name, so the app around them has to say what they are */
 export function hookLabels(app: App) {
@@ -82,7 +83,7 @@ export function hookLabels(app: App) {
   return (hook: Hook): HookLabel => {
     const known = labels.get(hook.fn)
     if (known) return known
-    const label: HookLabel = { name: ownName(hook.fn.name) ?? macroOf(hook), module: pluginOf(hook) }
+    const label: HookLabel = { name: ownName(hook.fn) ?? macroOf(hook), module: pluginOf(hook) }
     labels.set(hook.fn, label)
     return label
   }

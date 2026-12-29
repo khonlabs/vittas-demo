@@ -1,50 +1,51 @@
-import {
-  type AnyFunction,
-  endWhenSettled,
-  NOTABLE_MS,
-  safely,
-  startJob,
-  type StepOptions,
-  traceCall,
-} from '@vittas/sdk'
-import type { App, Route } from './app'
-import { surround } from './hooks'
-import { isIterating, trackIterator } from './stream'
+import { endWhenSettled, NOTABLE_MS, startJob, type Step, type StepOptions } from '@vittas/sdk'
+import type { AnyFunction } from '@vittas/sdk'
+import type { App, ElysiaContext, Route } from './app'
+import { isIterating, WatchedStream } from './stream'
+import { isOurs, wrap } from './wrap'
 
-type Methods = Record<string, unknown>
-
-function traceMethod(owner: Methods, method: string, job: Omit<StepOptions, 'layer'>) {
-  const original = owner[method]
-  if (typeof original !== 'function') return
-  const traced = surround(original as AnyFunction, (run) =>
-    traceCall(startJob(job), run, (step, answer) => {
-      if (!isIterating(answer)) return endWhenSettled(step, answer)
-      // A message handler can answer with several messages by being a generator
-      safely(() => trackIterator(answer, () => step))
-      return answer
-    }),
-  )
-  Reflect.set(owner, method, traced)
+/** A message handler can answer with several messages by being a generator */
+function endJob<T>(step: Step, answer: T): T {
+  if (!isIterating(answer)) return endWhenSettled(step, answer)
+  new WatchedStream(answer, { open: () => step, close: (_, error) => step.end(error) })
+  return answer
 }
+
+function traceMethod(
+  owner: Record<string, unknown>,
+  method: string,
+  jobOf: (args: unknown[]) => Omit<StepOptions, 'layer'>,
+) {
+  const original = owner[method]
+  if (typeof original !== 'function' || isOurs(original as AnyFunction)) return
+  Reflect.set(
+    owner,
+    method,
+    wrap(original as AnyFunction, (args) => startJob(jobOf(args)), endJob),
+  )
+}
+
+/** The route of each connection, by the request that asked for it. Routes can share the object that has their methods. */
+const routes = new WeakMap<Request, string>()
+
+export const rememberSocket = (request: Request, { path }: Route) => void routes.set(request, path)
 
 /** A connection can stay open for hours, so every message is a trace of its own. Elysia looks these methods up on each call. */
 export function traceSocket({ path, hooks: { websocket } }: Route) {
   if (!websocket) return
-  const socket = websocket as Methods
-  const name = `WS ${path}`
-  traceMethod(socket, 'message', { name: `${name} message`, native: 'WebSocket message' })
-  for (const event of ['open', 'close']) {
-    traceMethod(socket, event, {
-      name: `${name} ${event}`,
+  for (const event of ['message', 'open', 'drain', 'close']) {
+    traceMethod(websocket as Record<string, unknown>, event, ([socket]) => ({
+      name: `WS ${routes.get((socket as { data: ElysiaContext }).data.request) ?? path} ${event}`,
       native: `WebSocket ${event}`,
-      notableMs: NOTABLE_MS,
-    })
+      notableMs: event === 'message' ? undefined : NOTABLE_MS,
+    }))
   }
 }
 
 /** Jobs of `@elysiajs/cron`, which keeps them in the store */
 export function traceCron({ singleton }: App) {
-  for (const [name, job] of Object.entries((singleton.store.cron ?? {}) as Record<string, Methods>)) {
-    traceMethod(job, 'fn', { name, native: 'cron' })
+  for (const [name, job] of Object.entries(singleton.store.cron ?? {})) {
+    if (typeof job === 'object' && job !== null)
+      traceMethod(job as Record<string, unknown>, 'fn', () => ({ name, native: 'cron' }))
   }
 }

@@ -15,7 +15,6 @@ const APPS = (['bun', 'node'] as const).flatMap((runtime) =>
 describe.each(APPS)('Elysia app on %s, %s', (runtime, setting) => {
   // With `aot: false` Elysia answers 500 to a body that it cannot read, and does not say that the body was wrong
   const unreadableStatus = setting === 'dynamic' ? 500 : 400
-  const readingBody = setting === 'dynamic' ? 'read request' : 'parse body'
   let app: TracedApp
   beforeAll(async () => {
     app = await launchTracedApp(APP, { runtime, env: { SETTING: setting } })
@@ -131,7 +130,7 @@ describe.each(APPS)('Elysia app on %s, %s', (runtime, setting) => {
     async () => {
       const unreadable = await app.request('/basket', post('{"items":'))
       expect(unreadable.status).toBe(unreadableStatus)
-      expect(unreadable.outline).toContain(`  pipe ${readingBody}`)
+      expect(unreadable.outline).toContain('  pipe parse body')
       expect(unreadable.spans.some((span) => span.failed)).toBe(setting === 'dynamic')
 
       const endless = await app.request('/loop')
