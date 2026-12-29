@@ -90,7 +90,7 @@ Changing the slug of a project keeps the old one in `project.former_slugs`, so l
 | More than 50,000 spans, exceptions, logs and data points in one request, or 1,000,000 parts of any kind | 413 for the whole request. SDKs send around 512 at once, and a Collector around 8,192. In a histogram, 40 buckets count as one more data point |
 | A request while the [memory is full](sampling.md#resilience) | 503, before anything of it is read |
 
-`routeOf` in `packages/core` names the route of a request from `http.route`. Without one it takes the path and puts `:id` in place of IDs. A 404 or 405 without `http.route` is an address that the app doesn't have, and all of those share the route `(no route)`, or a scanner would add hundreds. The trace still shows the path that was asked for.
+`routeOf` in `packages/core` names the route of a request from `http.route`. Without one it takes the path and puts `:id` in place of IDs. A 404 or 405 without `http.route` is an address that the app doesn't have, and all of those share the route `(no route)`, or a scanner would add hundreds. A 400 without `http.route` for a path that can't be decoded, such as `/orders/%ZZ`, belongs there too. The trace still shows the path that was asked for.
 
 ## Write telemetry
 
