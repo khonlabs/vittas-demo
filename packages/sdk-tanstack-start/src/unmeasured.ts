@@ -8,6 +8,7 @@ const asIs = <T>(value: T) => value
 const nothing = () => {}
 
 export const vittas: typeof server.vittas = asIs
+export const startVittas: typeof server.startVittas = nothing
 export const traceService: typeof server.traceService = asIs
 export const traceQueue: typeof server.traceQueue = asIs
 export const traceGraphQL: typeof server.traceGraphQL = asIs

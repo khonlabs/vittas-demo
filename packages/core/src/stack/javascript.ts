@@ -8,9 +8,15 @@ const ALIAS = / \[as [^\]]+\]$/
 
 const LIBRARY = /(?:^node:|^bun:|^internal\/|(?:^|[\\/])node_modules[\\/]|^native$|^<anonymous>$)/
 
-/** Drops the machine's path, so different install locations give the same file name. Without a known code folder, keeps the last folder. */
+const ABSOLUTE = /^(?:[\\/]|\w+:)/
+
+/**
+ * Drops the machine's path, so different install locations give the same file name. Without a known code folder, keeps the last folder.
+ * An SDK that reads source maps already gives the path in the app, such as `app/orders/[id]/page.tsx`.
+ */
 const relativeFile = (file: string) =>
-  /^(?:.*[\\/])?((?:src|dist|build)[\\/].+)$/.exec(file)?.[1] ?? file.split(/[\\/]/).slice(-2).join('/')
+  /^(?:.*[\\/])?((?:src|dist|build)[\\/].+)$/.exec(file)?.[1] ??
+  (ABSOLUTE.test(file) ? file.split(/[\\/]/).slice(-2).join('/') : file)
 
 export const javascriptFrames = (stacktrace: string): StackFrame[] =>
   stacktrace.split('\n').flatMap((line) => {

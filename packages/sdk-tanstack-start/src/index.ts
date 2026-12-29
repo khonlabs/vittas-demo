@@ -8,6 +8,7 @@ import {
   histogram,
   offer,
   safely,
+  start,
   startAlone,
   traceCall,
   traceGraphQL,
@@ -18,6 +19,7 @@ import {
 } from '@vittas/sdk'
 import { tracePages } from './page'
 import { RequestTrace } from './request'
+import { rules } from './rules'
 import type { ServerEntry, StartInstance } from './start'
 import { traceStartContext, traceStartInstance } from './start-context'
 
@@ -74,6 +76,9 @@ function traceEntry<E extends ServerEntry>(entry: E): E {
   return tracedEntry
 }
 
+/** For a process without a web server, such as one that only works through a queue. An app that goes through `vittas()` does not need it. */
+export const startVittas = (options?: VittasOptions) => start('tanstack-start', options)
+
 /**
  * Sends every step of a TanStack Start app to Vittas, with its logs and metrics. It goes around the server entry in `src/server.ts`.
  *
@@ -86,7 +91,7 @@ function traceEntry<E extends ServerEntry>(entry: E): E {
 export function vittas<E extends ServerEntry>(entry: E, options?: VittasOptions): E {
   // While the app is built, Start calls it to write its pages to files. Nobody is waiting for those.
   if (traced.has(entry) || process.env.TSS_PRERENDERING === 'true') return entry
-  startAlone('tanstack-start', options, { isShared: true })
+  startAlone('tanstack-start', options, rules)
   // An app that sends no traces is left as it was
   if (!getRuntime()) return entry
   // An app can set up its own OpenTelemetry right after this, and that one comes first

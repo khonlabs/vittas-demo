@@ -1,6 +1,6 @@
 import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
-import { join } from 'node:path'
+import { basename, join } from 'node:path'
 import { NPM_ADAPTERS, type NpmAdapter, SDK_VERSION, sdkFile } from '@vittas/semantics'
 import { $ } from 'bun'
 import { build } from 'tsdown'
@@ -18,15 +18,31 @@ const resolveCatalog = (dependencies: Dependencies) =>
     }),
   )
 
-const exportsOf = (extension: 'mjs' | 'cjs', types: 'd.mts' | 'd.cts') => ({
-  types: `./dist/index.${types}`,
-  default: `./dist/index.${extension}`,
+/** A source file, or one for each condition, such as another file for the browser */
+type Entry = string | Record<string, string>
+
+const builtFrom = (source: string) => ({
+  import: { types: `./dist/${nameOf(source)}.d.mts`, default: `./dist/${nameOf(source)}.mjs` },
+  require: { types: `./dist/${nameOf(source)}.d.cts`, default: `./dist/${nameOf(source)}.cjs` },
 })
+const nameOf = (source: string) => basename(source, '.ts')
+
+const sourcesOf = (entry: Entry) => (typeof entry === 'string' ? [entry] : [...new Set(Object.values(entry))])
+
+/** `default` comes last, so what it stands for is written in its place */
+const exportsOf = (entry: Entry) => {
+  if (typeof entry === 'string') return builtFrom(entry)
+  const { default: usual, ...conditions } = entry
+  return {
+    ...Object.fromEntries(Object.entries(conditions).map(([name, source]) => [name, builtFrom(source)])),
+    ...builtFrom(usual!),
+  }
+}
 
 /** The same as what would go to npm, and can be installed right away */
 async function pack(framework: NpmAdapter) {
   const source = join(root, 'packages', `sdk-${framework}`)
-  const { name, license, dependencies, peerDependencies } = await Bun.file(
+  const { name, license, dependencies, exports, peerDependencies } = await Bun.file(
     join(source, 'package.json'),
   ).json()
   const staging = await mkdtemp(join(tmpdir(), 'vittas-sdk-'))
@@ -34,7 +50,7 @@ async function pack(framework: NpmAdapter) {
     await build({
       cwd: source,
       config: false,
-      entry: 'src/index.ts',
+      entry: sourcesOf(exports['.']),
       outDir: join(staging, 'dist'),
       format: ['esm', 'cjs'],
       platform: 'node',
@@ -56,7 +72,7 @@ async function pack(framework: NpmAdapter) {
           version: SDK_VERSION,
           license,
           type: 'module',
-          exports: { '.': { import: exportsOf('mjs', 'd.mts'), require: exportsOf('cjs', 'd.cts') } },
+          exports: { '.': exportsOf(exports['.']) },
           files: ['dist'],
           // OpenTelemetry does not support older versions
           engines: { node: '>=22.15.0' },
