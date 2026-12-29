@@ -663,11 +663,15 @@ const apps: Record<string, () => { callback(): Listener } | Listener> = {
       ctx.body = 'listens'
     }),
 }
-const listeners: Record<string, Listener> = {}
+const listeners = new Map<string, Listener>()
 for (const [name, build] of Object.entries(apps)) {
   const app = build()
-  listeners[name] = typeof app === 'function' ? app : app.callback()
+  listeners.set(name, typeof app === 'function' ? app : app.callback())
 }
 
-const server = createServer((request, response) => listeners[String(request.headers.app)]!(request, response))
+const server = createServer((request, response) => {
+  const listener = listeners.get(String(request.headers.app))
+  if (listener) listener(request, response)
+  else response.writeHead(404).end('No such app')
+})
 server.listen(Number(process.env.PORT), () => console.log('listening'))
