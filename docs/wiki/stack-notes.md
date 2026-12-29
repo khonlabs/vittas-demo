@@ -137,6 +137,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Echo 5 puts all functions together again whenever one is added, and asks those of `Pre` last. A context keeps the logger that the app had when it was made, also when the app gets another one
 - Fiber reuses the memory of a request. A text from `c.Params()` changes after the request, so copy it. A route for all methods is copied for each one, and the copies share one list of functions
 - `conn.Config()` of pgx copies every setting. Calling it for each query costs more than the measuring
+- `http.Request.WithContext` makes a copy, and `net/http` deletes the uploaded files of the original only. A middleware that calls it before the form is read leaves every file over the limit in the temporary folder
+- `gin.HandleContext` empties `c.Errors` and `c.Keys` in the middle of a request, and the functions of the first route go on afterwards
+- `strconv`, `time`, `encoding/json` for numbers, Sonic, jsoniter and goccy/go-yaml put what the caller sent into their errors. `message.go` hides it
 - go-redis sends `HELLO` and other commands of its own through the hooks when it opens a connection, inside the request that needed it
 - gqlgen calls `InterceptResponse` for a query that does not fit the schema too, with an operation that is `nil`
 

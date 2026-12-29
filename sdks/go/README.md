@@ -185,6 +185,6 @@ Go has only one place for such a file. When your app calls `debug.SetCrashOutput
 
 ## Data it never collects
 
-Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log. Databases repeat values in their errors, such as an email that is already taken. Those become `?`.
+Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log. Databases repeat values in their errors, such as an email that is already taken, and so does Go when it cannot read a number or JSON. Those become `?`.
 
 A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data. Hide it with `ReplaceAttr` in the `slog.HandlerOptions` of your logger, and Vittas doesn't get it either. A handler that you wrote yourself hides nothing from Vittas, which reads the line before that handler does.

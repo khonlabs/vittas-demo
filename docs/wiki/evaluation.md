@@ -122,6 +122,17 @@ A small run without a database measures the CPU time of the process under full l
 | creating with a schema | 7 to 15% | 2 to 12% |
 
 On Bun that is about 11% less. On Node.js it is about 5%, which is hardly more than the noise. What is left is mostly making and sending spans, which all SDKs for JavaScript share.
+### SDK 0.13.0 against 0.12.0 with Gin
+
+A small run on a shared machine, without a network, a database, logs or metrics. It is the CPU time of the process in microseconds per request, as the median of five rounds in random order with `GOMAXPROCS=2`.
+
+| Work | No SDK | 0.12.0 adds | 0.13.0 adds | Less |
+| --- | --- | --- | --- | --- |
+| instant answer | 6 | 43 | 38 | 10% |
+| five middleware, a service and JSON | 9 | 113 | 102 | 10% |
+| the same middleware and an error with 500 | 7 | 172 | 154 | 10% |
+
+Most of what is left is OpenTelemetry making, copying and encoding spans, and freeing their memory. `BenchmarkRequest` in `internal/core` counts only the work inside a request, which went from 44 to 33 microseconds for six functions. The data takes 14% more bytes, because it is compressed at the fastest level.
 
 ### The Koa adapter in SDK 0.13.0 against 0.12.0
 

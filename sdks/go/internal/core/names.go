@@ -51,7 +51,8 @@ func Binding(target any, part, native string) StepOptions {
 	name := "bind"
 	if target != nil {
 		kind := reflect.TypeOf(target)
-		for kind.Kind() == reflect.Pointer || kind.Kind() == reflect.Slice {
+		// A type with a name can contain itself, as in `type tree []tree`
+		for kind.Name() == "" && (kind.Kind() == reflect.Pointer || kind.Kind() == reflect.Slice) {
 			kind = kind.Elem()
 		}
 		if kind.Name() != "" && kind.PkgPath() != "" {
