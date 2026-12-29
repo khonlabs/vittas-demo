@@ -1,4 +1,4 @@
-import type { Attributes, AttributeValue } from '@opentelemetry/api'
+import type { Attributes } from '@opentelemetry/api'
 import { layerOf, NOTABLE_MS, type StepOptions } from '@vittas/sdk'
 import { FALLBACKS, nameOfHandler } from './next'
 
@@ -13,7 +13,7 @@ const describeRender = (route: string): StepOptions => ({
   notableMs: NOTABLE_MS,
 })
 
-const textOf = (attribute: AttributeValue | undefined) => (typeof attribute === 'string' ? attribute : '')
+const textOf = (attribute: unknown) => (typeof attribute === 'string' ? attribute : '')
 
 const routeOf = ({ attributes }: NextSpan) => textOf(attributes['next.route'])
 
