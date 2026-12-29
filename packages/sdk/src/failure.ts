@@ -1,9 +1,9 @@
 import { type Span, type SpanContext, SpanStatusCode } from '@opentelemetry/api'
 import type { ReadableSpan } from '@opentelemetry/sdk-trace'
 import { FW } from '@vittas/semantics'
-import { cleanErrorMessage, framesIn, MAX_STACK_LENGTH } from './error-text'
+import { cleanErrorMessage, framesIn, MAX_STACK_LENGTH, withoutFrames } from './error-text'
 import { invalidFields } from './invalid'
-import { getRuntime } from './runtime'
+import { aside, getRuntime } from './runtime'
 import { safely } from './safely'
 
 /** An error can be inside another one, and that one inside itself, which must not hang */
@@ -21,6 +21,8 @@ function readField(thrown: object, field: string): unknown {
 type State = {
   /** The step that each error was last recorded in. The same one passes through several steps of a trace but is a single event. */
   recordedIn: WeakMap<object, SpanContext>
+  /** The same for a copy of an error, by its trace and its digest. The oldest is forgotten first. */
+  recordedDigests: Set<string>
   /** What still has to be read before a span can be sent */
   unread: WeakMap<object, (() => void)[]>
 }
@@ -28,7 +30,14 @@ type State = {
 /** An app can have several copies of the SDK, because a bundler puts one into each of its files. A copy sends what another one has recorded. */
 const KEY = Symbol.for('vittas.failures')
 const shared = globalThis as { [KEY]?: State }
-const { recordedIn, unread } = (shared[KEY] ??= { recordedIn: new WeakMap(), unread: new WeakMap() })
+const { recordedIn, recordedDigests, unread } = (shared[KEY] ??= {
+  recordedIn: new WeakMap(),
+  recordedDigests: new Set(),
+  unread: new WeakMap(),
+})
+
+/** A copy comes right after its error, while the same page is made */
+const MAX_DIGESTS = 1_000
 
 const asStatus = (value: unknown) =>
   typeof value === 'number' && value >= 100 && value < 600 ? value : undefined
@@ -42,8 +51,9 @@ const contentOf = (thrown: object) => {
 /** How a job of BullMQ says that it goes on later */
 const PUT_OFF = /^bullmq:(?:movedTo|rateLimitExceeded)/
 
-/** How `redirect()`, `notFound()` and Next.js itself leave a component. The digest of any other error is a number. */
-const NEXT_SIGNAL = /^[A-Z][A-Z_]+(?:;|$)/
+/** The digests with which `redirect()`, `notFound()` and Next.js itself leave a component. An app can give its own errors a digest too. */
+const NEXT_SIGNAL =
+  /^(?:NEXT_|DYNAMIC_SERVER_USAGE|BAILOUT_TO_CLIENT_SIDE_RENDERING|HANGING_PROMISE_REJECTION|INSTANT_VALIDATION_ERROR)/
 
 /**
  * Errors that are part of how the app works, over protocols without a status:
@@ -135,11 +145,18 @@ const messageOf = (error: Error) => {
   return typeof message === 'string' ? cleanErrorMessage(message) : ''
 }
 
+/** What a caller sent can be in a message, also lines that look like frames. A message that changed later is not in the stack. */
+function withoutMessage(stack: string, message: unknown) {
+  if (typeof message !== 'string' || !message) return stack
+  const start = stack.indexOf(message)
+  return start === -1 ? stack : stack.slice(start + message.length)
+}
+
 /** `Error.prepareStackTrace` lets a library turn the stack into anything */
 function framesOf(error: Error) {
   const stack = readField(error, 'stack')
   if (typeof stack !== 'string') return []
-  const frames = framesIn(stack)
+  const frames = framesIn(withoutMessage(stack, readField(error, 'message')))
   return safely(() => getRuntime()?.rules?.originalFrames?.(frames)) ?? frames
 }
 
@@ -153,7 +170,7 @@ type Root = ReturnType<typeof describeRoot>
 
 /** The stack continues to the app's code, because the root cause is often in a library without any app frames */
 const stackOf = (chain: Chain, { 'exception.type': type, 'exception.message': message }: Root) => ({
-  'exception.stacktrace': [`${type}: ${message}`, ...chain.flatMap(framesOf)]
+  'exception.stacktrace': [`${type}: ${withoutFrames(message)}`, ...chain.flatMap(framesOf)]
     .join('\n')
     .slice(0, MAX_STACK_LENGTH),
 })
@@ -179,7 +196,7 @@ function addException(span: Span, error: Error) {
   if (!span.isRecording()) return
   const chain = causeChain(error)
   const root = describeRoot(chain)
-  span.addEvent('exception', root)
+  aside(() => span.addEvent('exception', root))
   const { attributes } = (span as Span & ReadableSpan).events.at(-1)!
   const reads = unread.get(span) ?? []
   reads.push(() => Object.assign(attributes!, stackOf(chain, root)))
@@ -210,6 +227,20 @@ function toError(thrown: unknown) {
 const setFailed = (span: Span, error: Error) =>
   span.setStatus({ code: SpanStatusCode.ERROR, message: messageOf(causeChain(error)[0]) })
 
+/**
+ * React gives the page a copy of an error in a server component, without its message and its stack, but with the same digest.
+ * Next.js can add a number of its own to that, as in `1214225044@E7`. Returns whether the error or a copy of it was here before.
+ */
+function isCopy(thrown: unknown, traceId: string) {
+  const digest = thrown instanceof Error ? readField(thrown, 'digest') : undefined
+  if (typeof digest !== 'string') return false
+  const key = `${traceId} ${digest.split('@', 1)[0]}`
+  if (recordedDigests.has(key)) return true
+  if (recordedDigests.size === MAX_DIGESTS) recordedDigests.delete(recordedDigests.values().next().value!)
+  recordedDigests.add(key)
+  return false
+}
+
 /** Records an error, unless another step of the trace has it already. The step does not have to fail because of it. */
 export function recordException(span: Span, thrown: unknown, error = toError(thrown)) {
   const step = span.spanContext()
@@ -217,6 +248,7 @@ export function recordException(span: Span, thrown: unknown, error = toError(thr
   const event = typeof thrown === 'object' && thrown !== null ? thrown : error
   if (!span.isRecording() || recordedIn.get(event)?.traceId === step.traceId) return
   recordedIn.set(event, step)
+  if (isCopy(thrown, step.traceId)) return
   addException(span, error)
 }
 

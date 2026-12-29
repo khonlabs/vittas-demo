@@ -57,7 +57,7 @@ export const vittas = ({
     }
   },
   async onRequestError(error, request, context) {
-    safely(() => recordRequestError(error, request.headers))
+    safely(() => recordRequestError(error, request.headers, context))
     await onRequestError?.(error, request, context)
   },
 })

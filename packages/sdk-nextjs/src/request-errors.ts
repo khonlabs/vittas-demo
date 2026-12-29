@@ -1,5 +1,14 @@
 import { type Context, type Span, trace } from '@opentelemetry/api'
-import { contexts, currentExchange, failEntry, recordException, type Step } from '@vittas/sdk'
+import {
+  contexts,
+  currentExchange,
+  failEntry,
+  isAborted,
+  recordException,
+  startJob,
+  type Step,
+  stepThatThrew,
+} from '@vittas/sdk'
 
 /**
  * Where the errors of a request belong, by its headers, the only thing of a request that Next.js passes to `onRequestError` as it is.
@@ -49,6 +58,25 @@ export function rememberHandler(step: Step) {
   recordOnce(step.span)
 }
 
+type RequestErrorContext = {
+  routePath: string
+  /** Such as `render` or `action` */
+  routeType: string
+  /** Set when a page is made again, which is `stale` when the caller has got an older one already */
+  revalidateReason?: string
+}
+
 /** An error that Next.js reports. A page often has status 200 by then, and shows the error in one part of it, so the status says nothing. */
-export const recordRequestError = (error: unknown, headers: object) =>
-  contexts.with(places.get(headers) ?? contexts.active(), () => failEntry(error, 500))
+export function recordRequestError(error: unknown, headers: object, about: RequestErrorContext) {
+  const place = places.get(headers) ?? contexts.active()
+  const isRunning = contexts.with(place, currentExchange) !== undefined
+  if (!isRunning || about.revalidateReason === 'stale') recordLate(error, place, about)
+  else contexts.with(place, () => failEntry(error, 500))
+}
+
+/** The caller got an older copy of the page and the new one failed, or the answer was over by then. So the request itself went well. */
+function recordLate(error: unknown, parent: Context, { routeType, routePath }: RequestErrorContext) {
+  // Next.js reports some of them twice, and work that is given up because the caller has left did not fail
+  if (stepThatThrew(error) || isAborted(error)) return
+  startJob({ name: `${routeType} ${routePath}`, native: 'work after the answer', parent })?.end(error)
+}

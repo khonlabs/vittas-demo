@@ -124,6 +124,22 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Bun does not count the size of an answer when `writeHead` got the length and `write` and `end` follow. With Fastify 5.0.0, which does that, the size is missing there
 - Elysia 2 does not answer `HEAD` for a `.get` route. Gradle asks with `HEAD` before it downloads, so the receiver has a route for it
 
+## Next.js (adapter only)
+
+- It answers every error that is thrown with 500, whatever `status` the error has
+- It ignores nothing that OpenTelemetry offers globally: it writes `http.route`, `next.route` and exceptions on whatever span is active, also ours
+- After the proxy it reads the trace back from the headers into an empty context. What was in the context before is gone
+- When `proxy.ts` throws, it answers 500, then tries to answer once more and sets `statusCode` to 404. Node.js keeps what was sent in `_header`, and Bun doesn't, so there the request has status 404
+- It prints "Ready" before it has run `instrumentation.ts`
+- With `cacheComponents`, `Date.now()`, `new Date()`, `Math.random()` and the functions for random bytes stop a page that is made in advance. `performance.now()` does not. `next build` never calls `register`, so this only shows on a running server
+- It patches `console` for that before the app starts, and says that a later patch is on its own
+- `onRequestError` comes twice for a page that is made again
+- 15.5 ends with `process.exit(0)` right after a signal, so the last metrics are lost there. 16 waits
+- `next dev` runs its server in a child process, which stays when the parent gets SIGKILL. It also writes an `AGENTS.md`, unless `agentRules` is false
+- Turbopack writes source maps with sections, which `SourceMap` of `node:module` does not read on Bun. Its own maps say where files were when Next.js itself was built
+- `outputFileTracingIncludes` did not reliably add source maps to the standalone output with Turbopack, so our README copies the folder
+- `AsyncLocalStorage.exit` of Bun calls `run(undefined, ...)`, so whoever wraps `run` gets those calls too
+
 ## Go
 
 - The default logger of `log/slog` writes through the package `log`, and `slog.SetDefault` makes `log` write to the new logger. Put a handler around the default one and both wait for each other without end

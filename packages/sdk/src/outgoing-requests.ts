@@ -57,9 +57,10 @@ function answered(request: object, status: number | undefined) {
 }
 
 /** The app gave up on purpose, for example because its own caller has left. A time limit is no purpose. */
-const isAborted = (error: unknown) =>
+export const isAborted = (error: unknown) =>
   error instanceof Error &&
-  error.name === 'AbortError' &&
+  // The second one is the reason in the `request.signal` of Next.js
+  (error.name === 'AbortError' || error.name === 'ResponseAborted') &&
   (error.cause as Error | undefined)?.name !== 'TimeoutError'
 
 const end = (request: object, error?: unknown) =>

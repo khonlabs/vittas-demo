@@ -6,7 +6,7 @@ The project owner asked that every SDK can do at least what the one for NestJS d
 - **One line** has to be written by the app, because the language or the framework gives no other way
 - **No** has its reason [below](#what-is-missing-and-why)
 
-The three frameworks for Node.js share `packages/sdk` with NestJS, so a difference there comes from the framework. [Framework adapters](adapters.md), [the SDK for Go](sdk-go.md), [the SDK for Python](sdk-python.md), [the SDK for Java](sdk-java.md) and [the SDK for PHP](sdk-php.md) say how it works inside.
+Next.js has [a section of its own](#nextjs), because an app in it is not made of the same parts. The other frameworks for Node.js share `packages/sdk` with NestJS, so a difference there comes from the framework. [Framework adapters](adapters.md), [the SDK for Go](sdk-go.md), [the SDK for Python](sdk-python.md), [the SDK for Java](sdk-java.md) and [the SDK for PHP](sdk-php.md) say how it works inside.
 
 ## Setup
 
@@ -99,6 +99,22 @@ These are the same in all of them, and tests prove each one with the real framew
 - Every app answers the same with and without the SDK, also for errors, streams, `HEAD` and unknown routes
 - Steps go at most 100 deep, and those that take under 1 ms and say nothing are left out
 
+## Next.js
+
+It shares `packages/sdk` with the others, so everything about databases, logs, metrics, sending, privacy, queues and GraphQL is as in the column of Express, Fastify and Koa. What differs:
+
+| | Next.js |
+| --- | --- |
+| Adding it | Two exports in `instrumentation.ts` |
+| Route pattern | Yes, also when `proxy.ts` answered |
+| Middleware and guards | `proxy.ts` is one step, because an app has only one |
+| Reading and checking the body | No, a handler does that itself |
+| Handler | Pages, route handlers, API routes, server actions, `getServerSideProps`, `getStaticProps` |
+| Services | One line for each service |
+| Work that goes on after the answer | `after()`, and pages that are made again |
+| Errors | In the source and not in the build, with source maps |
+| A failure although the status is 200 | Yes, for a part of a page that is streamed |
+
 ## What is missing, and why
 
 **Every framework on JavaScript**
@@ -119,6 +135,15 @@ These are the same in all of them, and tests prove each one with the real framew
 - Services need `traceService`, because these frameworks have no container that makes them. The app creates its objects itself, and nothing sees it
 - The rejected fields need the error of the validator to reach the framework. A function that catches it and answers itself hides the reason
 - Functions joined with `koa-compose` are one step, because it only returns the joined one
+
+**Next.js**
+
+- The Edge runtime is not measured. It has no `node:http` and no sockets, so that would be another SDK
+- Platforms that stop the app after each answer are not supported, because what was collected would never be sent
+- The parts of a page are one step. Next.js has no span for a component, and wrapping components would change what React sees
+- A server action is called `server action` when a form is sent without JavaScript, because its name is only in the body. Next.js 15.0 does not say at all when one runs
+- An error in `after()` is only a log line, because Next.js doesn't report it
+- Errors point to built files when the build has no source maps, which is the default of Next.js 15
 
 **Go**
 

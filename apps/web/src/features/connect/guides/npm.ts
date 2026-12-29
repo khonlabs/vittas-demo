@@ -83,6 +83,18 @@ const app = vittas(new Koa())`,
       },
     ],
   },
+  nextjs: {
+    title: 'Create this file next to your app folder',
+    note: 'For Next.js 15 and 16. When app is inside src, this file goes into src too. On Next.js 15, also set experimental.serverSourceMaps to true in next.config.ts, so errors point to your own files.',
+    snippets: [
+      {
+        title: 'instrumentation.ts',
+        code: `import { vittas } from '@vittas/nextjs'
+
+export const { register, onRequestError } = vittas()`,
+      },
+    ],
+  },
   'tanstack-start': {
     title: 'Create this file, or wrap the entry in the one you have',
     note: 'For TanStack Start 1.169 and later with React. To see the time spent in each service, also call traceService(OrderService).',
@@ -110,11 +122,15 @@ export default vittas(handler)`,
   },
 }
 
+const READS_ENV_BY_ITSELF: ReadonlySet<NpmAdapter> = new Set(['nextjs'])
+
 /** The receiver hands out the SDK itself, so no account or registry is needed. */
 export const npmGuide = (adapter: NpmAdapter, endpoint: string): GuideStep[] => [
   {
     title: 'Install the SDK',
-    note: 'On Node.js, use npm install and start your app with node --env-file=.env.',
+    note: READS_ENV_BY_ITSELF.has(adapter)
+      ? 'On Node.js, use npm install.'
+      : 'On Node.js, use npm install and start your app with node --env-file=.env.',
     snippets: [{ title: 'Terminal', code: `bun add ${endpoint}/sdk/${sdkFile(adapter)}` }],
   },
   CODE[adapter],

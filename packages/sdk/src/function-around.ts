@@ -1,14 +1,36 @@
+/** Calls that work through a list or wait for something. What they get is not the function that the variable is named after. */
+const CALLBACK = String.raw`[\w$.]*\.(?:every|filter|find|findIndex|flatMap|forEach|map|reduce|some|sort|then|toSorted)\(`
+
+/** `(id) => {`, `async (id) => {`, `function (id) {` or `id => {`, also when the parameters go on in the next lines */
+const VALUE = String.raw`(?:async\b\s*)?(?:function\b|(?:<[^>]*>)?\((?:[^()=]|\([^()]*\))*$|(?:<[^>]*>)?\(.*\).*=>|[\w$]+\s*=>)`
+
+/** Also inside a call, such as `cache(async (id) => {` */
+const WRAPPED = String.raw`(?!${CALLBACK})(?:[\w$.]+(?:<[^>]*>)?\((?!.*;$))*`
+
+const MODIFIERS = String.raw`(?:(?:public|private|protected|static|override|readonly|async|get|set)\s+)*\*?`
+
 /** The ways to write a function that has a name, at the start of a line */
 const FUNCTIONS = [
   /^(?:export\s+)?(?:default\s+)?(?:async\s+)?function\s*\*?\s*(?<name>[\w$]+)/,
-  // Also inside a call, such as `cache(async (id) => {`
-  /^(?:export\s+)?(?:const|let|var)\s+(?<name>[\w$]+)(?:\s*:[^=]+)?\s*=\s*(?:[\w$.]+\()*(?:async\b|function\b|\(|[\w$]+\s*=>)/,
+  new RegExp(
+    String.raw`^(?:export\s+)?(?:const|let|var)\s+(?<name>[\w$]+)(?:\s*:.+?)?\s*=\s*${WRAPPED}${VALUE}`,
+  ),
   // A method, or a function in an object
-  /^(?:(?:public|private|protected|static|override|async|get|set)\s+)*(?!(?:if|for|while|switch|catch|with)\b)(?<name>[\w$]+)\((?:(?!=>|\bfunction\b).)*\{$/,
-  /^(?<name>[\w$]+)\s*:\s*(?:async\b|function\b|\([^)]*\)\s*=>)/,
+  new RegExp(
+    String.raw`^${MODIFIERS}(?!(?:if|for|while|switch|catch|with|function)\b)(?<name>#?[\w$]+)(?:<[^(]*>)?\((?:(?!=>|\bfunction\b).)*\{$`,
+  ),
+  // In a class, and in an object
+  new RegExp(String.raw`^${MODIFIERS}(?<name>#?[\w$]+)(?:\s*:.+?)?\s*=\s*${VALUE}`),
+  new RegExp(String.raw`^(?<name>[\w$]+)\s*:\s*${WRAPPED}${VALUE}`),
+  /^export\s+(?<name>default)\b/,
 ]
 
-const nameIn = (text: string) => {
+/** Code is written in lines that people can read, and anything longer is data */
+const MAX_LINE_LENGTH = 300
+
+/** `closing` is the line that ends the list which this one opens. Without an arrow, `const total = (` only starts a calculation. */
+function nameIn(text: string, closing: string) {
+  if (text.length > MAX_LINE_LENGTH || (/[=(]\s*\($/.test(text) && !closing.includes('=>'))) return undefined
   for (const pattern of FUNCTIONS) {
     const name = pattern.exec(text)?.groups?.name
     if (name) return name
@@ -21,19 +43,25 @@ const indentOf = (line: string) => line.length - line.trimStart().length
 /** The end of a list that began further up, such as the arguments of the function that we look for */
 const isClosing = (line: string) => /^[)\]}]/.test(line)
 
+/** Code that runs when its file is loaded, as Python calls it */
+const TOP_LEVEL = '<module>'
+
 /**
  * The name of the function that a line of the source is in. A build gives functions new names, and they change with every build.
  * Goes up from the line to the first function that is less indented, so it needs no parser for every kind of file that Next.js can build.
  */
 export function functionAround(source: string[], line: number) {
   let indent = Number.POSITIVE_INFINITY
+  let closing = ''
   for (let index = line; index >= 0; index--) {
     const text = source[index]?.trim()
     if (!text || indentOf(source[index]!) >= indent) continue
-    const name = nameIn(text)
+    const name = nameIn(text, closing)
     if (name) return name
-    indent = indentOf(source[index]!) + (isClosing(text) ? 1 : 0)
-    if (indent === 0) return undefined
+    const isEnd = isClosing(text)
+    closing = isEnd ? text : ''
+    indent = indentOf(source[index]!) + (isEnd ? 1 : 0)
+    if (indent === 0) break
   }
-  return undefined
+  return TOP_LEVEL
 }

@@ -182,9 +182,11 @@ function enterWithApp(manager: ContextManager) {
 function placeOf(context: Context) {
   const span = trace.getSpan(context)
   if (span instanceof StepSpan) return span.context
-  const active = contexts.active()
   const { isRemote, spanId } = span?.spanContext() ?? {}
-  return isRemote && spanId === trace.getSpanContext(active)?.spanId ? active : context
+  if (!isRemote) return context
+  // The proxy of the app may have put another trace there, for the services that it calls
+  const { traceparent } = currentExchange()?.request.headers ?? {}
+  return String(traceparent).includes(spanId!) ? contexts.active() : context
 }
 
 function enterSteps(manager: ContextManager) {
