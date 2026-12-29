@@ -192,6 +192,15 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Laravel 12.0.0 does not run any command with `symfony/console` 7.4, which came out later, and `--prefer-lowest` takes a version of `guzzlehttp/promises` that breaks `Http::pool()`. So the oldest version is tested with `symfony/console` 7.3 and everything else as new as it can be
 - Middleware of a route can't be a function that is written in place, only a class, a name or a group
 - Laravel has no event for a query that failed. Version 12.0 has none for connecting again either
+- `ConnectionEstablished` comes again for the same connection after `DB::reconnect()`, and Octane does that before each request. A `beforeExecuting` callback that is added there every time runs once more with each of them
+- `Kernel::setGlobalMiddleware()` also gives the router the groups and aliases of the kernel again. What a package told the router itself, such as with `Route::pushMiddlewareToGroup()`, is lost, also when it is a guard
+- `$app->booted()` callbacks run before the event `bootstrapped: BootProviders`, so a listener of that event comes after what packages still add there
+- `Request::getPathInfo()` remembers its answer, so calling it early makes a later change of `REQUEST_URI` do nothing
+- `JobProcessed` comes while the alarm of the job's `timeout` still runs. A listener that takes long gets the worker killed after the job has succeeded
+- `DatabaseQueue::bulk()` and the one of SQS make payloads without the events `JobQueueing` and `JobQueued`
+- `Mailer` asks `MessageSending` listeners with `until()`, so the first one that returns anything keeps the ones after it from running
+- `Artisan`'s `Kernel::all()` creates every command of the app that has no `#[AsCommand]`, and runs their constructors
+- PHP crashes when it frees a list of objects that is linked a few hundred thousand deep
 - `queue:work` does not say that a job ended when it can't write to `failed_jobs`
 - A `TypeError` names the file and line of the caller in its message, so the same mistake would be another issue on every server and after every edit
 - Since PHP 8.4, the name of a closure has the path and line where it is written. The name of a class without a name always had

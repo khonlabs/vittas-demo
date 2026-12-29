@@ -129,4 +129,5 @@ These are the same in all of them, and tests prove each one with the real framew
 - Handlers of exceptions are functions in a private list of Laravel, and nothing tells when one runs. The exception, its step and the answer are there
 - Messages of a WebSocket go to Reverb, a server of its own next to the app
 - When an app catches an exception of the database itself, only its general type is known, because Laravel has no event for a failed query
+- With Apache's `mod_php`, the caller waits until the data is sent, because nothing there can end an answer before
 - When the process started says nothing in PHP-FPM, where a pool of processes takes the requests and counts as one
