@@ -99,6 +99,17 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `JSON.parse` puts a piece of the text into its error, on Node.js and Bun, and `c.req.json()` passes it on. `error-text.ts` hides it
 - Hono 5 only has ES modules. `app.mount()` became `mount()` in `hono/mount`, and `hono/bun` became the package `@hono/bun`
 
+## TanStack Start (adapter)
+
+- `createServerFn` answers a call with status 200 when the function throws an `Error`, unless it set another one with `setResponseStatus`. Only the body says that it failed
+- The browser can only call a server function that a page uses. Any other gets 500 with `Server function info not found`
+- An error inside `Suspense` only reaches `onError` of React. The page still has status 200
+- The mark on the middleware of `createCsrfMiddleware()` is only there outside production
+- `vite dev` on Bun gives code that Vite handles React for Node.js, while packages that Bun loads itself get React for Bun. Those are two modules
+- Middleware that `createStart()` makes inside its function is new for every request
+- A page is sent with Start's own times in it, such as `u:1798547569468`, so two answers are never the same byte for byte
+- `beforeAll(fn)` of `bun test` does not start a `$` command that `fn` returns. Use `async` and `await`
+
 ## Express, Koa and Fastify (adapters only)
 
 - Before `router` 2.3, a layer of Express does not keep the path that it was added on, only a function that matches it

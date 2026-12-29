@@ -1,3 +1,4 @@
+import { createRequire } from 'node:module'
 import {
   type AnyFunction,
   contexts,
@@ -88,9 +89,17 @@ const traceString = (render: AnyFunction) =>
     }
   })
 
+/** With `vite dev` on Bun, Vite gives this file React for Node.js, while the router loads the one for Bun */
+const loadedByBun = () =>
+  process.versions.bun && process.env.TSS_DEV_SERVER === 'true'
+    ? [createRequire(import.meta.url)('react-dom/server') as typeof ReactDOMServer]
+    : []
+
 /** Start calls these on the module of React each time, and nothing else says when a page is drawn or what went wrong in it */
 export function tracePages() {
-  replaceMethod(ReactDOMServer, 'renderToReadableStream', traceReadable)
-  replaceMethod(ReactDOMServer, 'renderToPipeableStream', tracePipeable)
-  replaceMethod(ReactDOMServer, 'renderToString', traceString)
+  for (const module of [ReactDOMServer, ...loadedByBun()]) {
+    replaceMethod(module, 'renderToReadableStream', traceReadable)
+    replaceMethod(module, 'renderToPipeableStream', tracePipeable)
+    replaceMethod(module, 'renderToString', traceString)
+  }
 }

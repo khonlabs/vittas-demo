@@ -24,11 +24,11 @@ The names each framework uses are in `NATIVE` in `packages/semantics/src/framewo
 
 ## Two levels of connecting
 
-1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [Laravel](../sources/2026-12-27-laravel-sdk.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md)
+1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [Laravel](../sources/2026-12-27-laravel-sdk.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md), then [TanStack Start](../sources/2026-12-29-tanstack-start-sdk.md)
 
    | Language | Frameworks |
    | --- | --- |
-   | JavaScript and TypeScript | Elysia 1, NestJS 11 and 12, Hono 4 and 5, Express 4.17 and 5, Fastify 5, Koa 2.13 and 3 |
+   | JavaScript and TypeScript | Elysia 1, NestJS 11 and 12, Hono 4 and 5, Express 4.17 and 5, Fastify 5, Koa 2.13 and 3, TanStack Start 1.169 with React |
    | Go 1.26 | Gin 1.11, chi 5.2, Echo 5.2, Fiber 3.6, and everything later with the same major version |
    | Python 3.11 | FastAPI 0.115, Django 5.2, and everything later. Django REST Framework 3.16, Django Ninja 1.4 and Channels 4.2 with Django |
    | Java 17 | Spring Boot 3.5 and 4 with Spring MVC |
@@ -46,6 +46,9 @@ new Elysia().use(vittas())
 
 // @vittas/hono, @vittas/express, @vittas/fastify and @vittas/koa, where the app is made
 const app = vittas(new Hono())
+
+// @vittas/tanstack-start, in src/server.ts
+export default vittas(handler)
 ```
 
 ```go
@@ -105,6 +108,7 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 | `packages/sdk-hono` | Asks the app's router and times the functions that it finds. Nothing is added to the app |
 | `packages/sdk-express` | Times the functions in the layers of every router. Nothing is added to the app |
 | `packages/sdk-koa` | Times what the app gives to `app.use()`, and the functions of a router when the first request reaches it |
+| `packages/sdk-tanstack-start` | Goes around the server entry of the app and times what Start is about to run, each time before it does |
 | `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts hooks of its own before them |
 
 ### Steps
@@ -123,7 +127,7 @@ These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-c
 | What | How it is seen |
 | --- | --- |
 | A request that comes in, on `node:http` and `node:https` | `emit` of the server is wrapped, in `node-requests.ts`. Whatever the app listens to on the request and the answer runs in the context of the request |
-| A request that comes in, on Bun with Elysia and Hono | Their adapters open it, with `request-span.ts` |
+| A request that comes in, on Bun with Elysia, Hono and TanStack Start | Their adapters open it, with `request-span.ts` |
 | A request to another service with `fetch`, undici or `node:http` | The runtime announces it on a `diagnostics_channel`, in `outgoing-requests.ts`. Nothing is wrapped, so it does not matter which library loads first |
 
 - The other service continues the trace. When the app sends a `traceparent` itself, that one stays, unless it is ours that the app only passed on
@@ -275,6 +279,30 @@ A router of Express is a list of layers, and each layer has one function. The ad
 - Fastify does not show which hooks and routes were added before, so `vittas()` comes right after `fastify()`. Plugins inherit the methods that the adapter replaced, whatever their encapsulation
 - Reading the body, checking schemas and making the answer are done by Fastify itself, so their time is what lies between two functions of the app, as in Elysia
 - A rejected request says which part was wrong, because Fastify leaves it on the error
+
+### TanStack Start
+
+The build of Start turns the app into one server and bundles this package with it, because it names `@tanstack/react-start` as a peer. What the adapter needs has no public hook, so `start.ts` in `packages/sdk-tanstack-start` has the shape of everything it uses.
+
+| What | How it is seen |
+| --- | --- |
+| Middleware of every request | `#tanstack-start-entry` is the `src/start.ts` of the app after the build. The adapter loads it with the first request, as Start does, and replaces the functions in the options of the middleware |
+| Routes with their loaders, `beforeLoad` and server routes | Start enters its context right before it looks at the route. The adapter goes around that, gets the router of the request and times what is in its routes, once for all requests |
+| Server functions with their middleware and validators | Start adds the list of a function to the list of the app when it calls it. The adapter gives it a list of its own, whose `concat` sees both |
+| Drawing a page | The functions of `react-dom/server`, which Start calls on the module each time |
+
+- Start knows middleware by its object and runs it once for each request, so the objects stay and only the function in their options is another one
+- A server function is the handler when the caller asked for it, and a provider when a loader or another function calls it
+- The route of a server function has its file and name in place of the hash in its address. They are known after its first call, so before that a call which a middleware for every request rejects has no route
+- A failed step waits for the status of the answer, as in Hono. Start answers with 200 when a server function fails or a part of a page can't be drawn, so then the error fails the request without the status. How the outermost function around a server function ended is what its caller got
+- A page is over when Start has sent its last part or the caller has left, also on Bun
+- A validator with a Standard Schema makes Start throw all its problems as JSON. Another error takes its place, with the fields and rules
+- Vite and Nitro answer files on the same server. `isShared` in the rules of the framework leaves out every request on `node:http` that never reached the adapter
+- With source maps for the server, `rules.ts` turns the lines of an error back into those of the source, also when Nitro has built the output of Vite once more
+- A file with a server function goes to the browser too, with everything around the function. The `browser` condition of the package gives it `unmeasured.ts`, which does nothing. Bundlers for Cloudflare Workers take that one as well
+- Nitro bundles `pg`, and then nothing can be put around it. `traceDeps: ['pg']` keeps it a package of its own. Libraries that publish through `diagnostics_channel` are seen either way
+- While Start writes pages to files during a build, nothing is measured
+- The tests build a real app. `same-answers.test.ts` compares it with and without the SDK
 
 ### Databases
 

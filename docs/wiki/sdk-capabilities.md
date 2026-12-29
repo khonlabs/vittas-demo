@@ -37,6 +37,21 @@ The three frameworks for Node.js share `packages/sdk` with NestJS, so a differen
 | Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part | Yes | Yes | Views, with the queries in them, and sending a stream |
 | Where a step comes from | The module | The path of the router, or the plugin | The package | The module | The package | The namespace |
 
+## TanStack Start
+
+It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables say about logs, metrics, databases, queues, GraphQL and errors holds for it too. This is what differs.
+
+| | TanStack Start |
+| --- | --- |
+| Adding it | `vittas(handler)` in `src/server.ts` |
+| Middleware | Two steps, of every request, of a route and of a server function |
+| Guards | By their name, also for `beforeLoad` |
+| Handler | Loaders, server functions, server routes and drawing the page |
+| Services | A server function that another one or a loader calls needs nothing. One line for each other service |
+| Making the answer | The drawing of a page, with what it loads while it is sent |
+| A failure although the status is 200 | Server functions, and parts of a page that fail while it is sent |
+| Where a step comes from | The file of a server function |
+
 ## Beyond HTTP
 
 | | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
@@ -89,6 +104,15 @@ These are the same in all of them, and tests prove each one with the real framew
 **Every framework on JavaScript**
 
 - On Bun, a streamed request of Hono ends when the handler returns, and so does one of Elysia with a `ReadableStream` that the app made itself. Bun does not say when it has sent an answer
+
+**TanStack Start**
+
+- Middleware without a name is called after where it is, such as `request middleware`. The name of its variable is gone after the build, and a plugin for Vite that keeps it would be one more thing to set up
+- The time of the browser, such as a loader that runs there when someone follows a link. The server functions that it calls are requests of their own
+- Solid and Vue. Their pages are drawn by other libraries
+- `pg` in an app that Nitro builds, without a line in `vite.config.ts` that leaves it out of the bundle
+- React Server Components have no steps of their own. Start calls them experimental
+- Cloudflare Workers, because the SDK needs `node:http`, files and timers that go on after an answer
 
 **Express, Fastify and Koa**
 
