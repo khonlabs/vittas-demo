@@ -44,8 +44,12 @@ const MAX_LEFTOVER_MS = 60_000
 /** Enough for calls that are made together and waited for later. A step that runs as long as the app must not remember every call. */
 const MAX_FORGETS = 1_000
 
-/** A new span from outside the SDK calls this when it starts, so the step around it has to be sent too */
-export const keepEnclosing = (parent: Context) => enclosing(parent)?.keep()
+/** Something from outside the SDK calls this when it starts, such as a span, so the step around it has to be sent too */
+export function keepEnclosing(parent: Context) {
+  const step = enclosing(parent)
+  // The context can be one that a library made. That of `@elysiajs/opentelemetry` returns a span for every key that it is asked for.
+  if (step && 'keep' in step) step.keep()
+}
 
 /** One framework step that a request passes through */
 export class Step {

@@ -57,6 +57,13 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `precompile: true` changes more than the time of compiling. Some wrong inputs get a 500 in place of a 422, so the SDK never turns it on or off
 - Up to 1.4.20, a constant answer whose route has a parser, a `transform`, a `beforeHandle` and an `afterHandle` skips all of them, and its schemas too
 - Older versions export fewer classes, such as no `InvalidFileType` in 1.4.10, and make `fetch` a function that replaces itself in place of a getter
+- A hook that a route has as an option is read by its shape. As a bare function, `resolve` adds to the context. As an object without `subType`, what it returns becomes the answer and the handler never runs
+- `add` changes the options object that the app passed in. Without the SDK, a frozen one throws, and one that is used again for another route can lose a guard inside a nested list
+- Anything in `.wrap()` stops Bun from answering constant routes by itself. The code that Elysia writes instead cannot send a Promise twice, a page that Bun bundles, or a `Response` with `precompile: true`
+- `throw undefined` breaks the error handling of Elysia. On Bun the caller gets a 500, and on Node.js the process ends, also without the SDK
+- On Node.js, a constant answer that is a Promise has a body only the first time, and a `HEAD` for a stream has a `Content-Length` that is no number, also without the SDK
+- The `data` of a WebSocket is a copy of the context, so the two only share what is inside, such as `request`
+- `@elysiajs/opentelemetry` makes a context that returns a span for every key that it is asked for
 - `request.url` is no address when the caller sends no `Host`, as old load balancers do with HTTP/1.0, or a wrong one. Elysia still answers, so never pass it to `new URL()`
 
 ## NestJS (adapter only)
@@ -86,6 +93,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - An app with its own `onError` that is added with `app.route()` gets its handlers wrapped in functions without a name. The original is in `__COMPOSED_HANDLER`
 - `next()` can be called without waiting for it, twice, or after the answer was sent, as `timeout()` does. The functions behind it then run on after the request has ended
 - A second `.then` on the promise of `next()` cuts the list of callers off an error on Bun. Return the promise that was chained
+- `SmartRouter` and `RegExpRouter` assign `this.match` during the first request. What wraps `match` has to survive that
+- Before version 5, Hono lets what is not an `Error`, such as `throw 'text'`, out of `fetch`. Version 5 makes it an `Error` and calls `onError`
+- Hono 4 accepts a route without a function and fails when it is requested. Hono 5 refuses it at the start
+- `JSON.parse` puts a piece of the text into its error, on Node.js and Bun, and `c.req.json()` passes it on. `error-text.ts` hides it
 - Hono 5 only has ES modules. `app.mount()` became `mount()` in `hono/mount`, and `hono/bun` became the package `@hono/bun`
 
 ## Express, Koa and Fastify (adapters only)

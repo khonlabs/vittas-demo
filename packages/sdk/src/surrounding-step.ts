@@ -29,7 +29,8 @@ type Watch = {
 export class SurroundingStep implements Timed {
   readonly #options: StepOptions
   readonly #watch: Watch
-  readonly #context: StepsOfFunction
+  /** What the function runs in, also after `next()` */
+  readonly context: StepsOfFunction
   /** An error that was there before belongs to another function */
   #oldError: unknown
   /** An error of the functions behind this one, which passes through it on the way out */
@@ -42,11 +43,11 @@ export class SurroundingStep implements Timed {
     this.#watch = watch
     this.#oldError = watch.answeredError?.()
     this.#step = step
-    this.#context = new StepsOfFunction(step.context)
+    this.context = new StepsOfFunction(step.context)
   }
 
   run<T>(fn: () => T): T {
-    return contexts.with(this.#context, fn)
+    return contexts.with(this.context, fn)
   }
 
   rename(name: string) {
@@ -75,7 +76,7 @@ export class SurroundingStep implements Timed {
     )
     if (!step) return
     this.#step = step
-    this.#context.current = step.context
+    this.context.current = step.context
   }
 
   end(thrown?: unknown) {

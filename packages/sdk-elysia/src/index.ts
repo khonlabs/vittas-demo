@@ -4,9 +4,10 @@ import {
   gauge,
   getRuntime,
   histogram,
+  offer,
   safely,
   start,
-  type StepOptions,
+  startAlone,
   traceGraphQL,
   traceJob,
   traceQueue,
@@ -15,13 +16,13 @@ import {
 } from '@vittas/sdk'
 import { NATIVE } from '@vittas/semantics'
 import type { AnyElysia } from 'elysia'
-import { type App, instrument, type Route, type Tracer } from './app'
-import { traceCron, traceSocket } from './background'
+import { type App, type ElysiaContext, instrument, type Route } from './app'
+import { rememberSocket, traceCron, traceSocket } from './background'
 import { ownName } from './hook-names'
-import { surround, traceHooks } from './hooks'
-import { currentRequest, RequestTrace } from './request'
-import { findRoute } from './routes'
-import { isIterating } from './stream'
+import { hookTracer } from './hooks'
+import { currentRequest, RequestTrace, type Role } from './request'
+import { findRoute, rootOf } from './routes'
+import { wrapInRequest } from './wrap'
 
 export {
   counter,
@@ -35,8 +36,8 @@ export {
   type VittasOptions,
 }
 
-/** A stream is not turned into bytes at once but part by part, in a step of its own */
-const isWhole = (value: unknown) => !isIterating(value)
+/** Elysia answers with whatever the handler returns */
+const HANDLER: Role = { answers: () => true }
 
 function handlerNative({ method, hooks }: Route) {
   if (method === 'WS') return 'WebSocket upgrade'
@@ -51,47 +52,49 @@ function handlerNative({ method, hooks }: Route) {
  * ```
  */
 export function vittas(options?: VittasOptions) {
-  start('elysia', options)
+  startAlone('elysia', options)
   return <Elysia extends AnyElysia>(elysia: Elysia): Elysia => {
     // Without a key nothing is sent, so the app is left as it was
     if (!getRuntime()) return elysia
     const app = elysia as unknown as App
-    const { trace, traceCheck } = traceHooks(app)
+    const hooks = hookTracer(app)
 
-    const tracer: Tracer = {
-      handler: (handler, routeOf) =>
-        surround(handler, (run, context) => {
-          const request = currentRequest()
-          const route = routeOf()
-          if (!request || !route) return run()
-          const step: StepOptions = {
-            name: ownName(handler.name) ?? request.nameOf(route),
-            layer: 'handler',
-            native: handlerNative(route),
-          }
-          const returned = (value: unknown) => {
-            if (isIterating(value)) request.stream(value)
-          }
-          return request.call({ route, step, returned, answers: isWhole }, run, context)
-        }),
-      hooks: trace,
-      beforeCheck: traceCheck,
-      added: (route) => {
-        if (route.method === 'WS') traceSocket(route)
-      },
-      request:
-        (handle) =>
-        (request, ...rest) => {
-          // An app and a plugin that both use the SDK share the request
-          const requestTrace = currentRequest()?.isFor(request)
-            ? undefined
-            : safely(() => new RequestTrace(request, (from) => findRoute(app, from)))
-          return requestTrace ? requestTrace.run(() => handle(request, ...rest)) : handle(request, ...rest)
+    safely(() =>
+      instrument(app, {
+        hooks,
+        handler: (handler, routeOf) =>
+          wrapInRequest(handler, ([argument]) => {
+            const context = argument as ElysiaContext
+            const request = currentRequest()
+            const route = request?.routeOf(routeOf(), rootOf(app) !== app)
+            if (!request || !route) return undefined
+            if (route.method === 'WS') rememberSocket(context.request, route)
+            const name = ownName(handler) ?? request.nameOf(route)
+            return request.call(HANDLER, { name, layer: 'handler', native: handlerNative(route) }, context)
+          }),
+        added: (route) => {
+          if (route.method === 'WS') traceSocket(route)
         },
-      error: (error) => safely(() => currentRequest()?.failed(error)),
-    }
-    safely(() => instrument(app, tracer))
-    return elysia.onStart(() => safely(() => traceCron(app))) as Elysia
+        ready: () =>
+          safely(() => {
+            Object.assign(app.event, hooks(app.event))
+            traceCron(app)
+            // By now a plugin that sets up OpenTelemetry for the app has done so
+            offer()
+          }),
+        request:
+          (handle) =>
+          (request, ...rest) => {
+            // An app and a plugin that both use the SDK share the request
+            const trace = currentRequest()?.isFor(request)
+              ? undefined
+              : safely(() => new RequestTrace(request, (from) => findRoute(app, from)))
+            return trace ? trace.run(() => handle(request, ...rest)) : handle(request, ...rest)
+          },
+        error: (error) => safely(() => currentRequest()?.failed(error)),
+      }),
+    )
+    return elysia
   }
 }
 

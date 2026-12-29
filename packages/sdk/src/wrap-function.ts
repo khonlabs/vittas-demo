@@ -19,7 +19,7 @@ export const originalOf = <F extends AnyFunction>(fn: F) => (originals.get(fn) a
  * Whether every call makes a Promise that nobody else has. The class of a function alone does not say so,
  * because decorators and libraries such as `mimic-function` give their own function the prototype of the one they stand in for.
  */
-const isAsync = (fn: AnyFunction) =>
+export const isAsync = (fn: AnyFunction) =>
   Object.prototype.toString.call(fn) === '[object AsyncFunction]' &&
   /^async\b/.test(Function.prototype.toString.call(fn))
 
@@ -85,17 +85,30 @@ export type Finish<S extends Measured = Step> = <T>(step: S, result: T) => T
 /** Finds what to call each time, for a function that the app can replace later where the wrapper does not stand */
 export type Latest = () => AnyFunction
 
+/** Returns nothing for a call that is not measured */
+export type Start<F extends AnyFunction, S extends Measured> = (
+  args: Parameters<F>,
+  self: unknown,
+) => S | undefined
+
 /**
- * Times every call of a function as one step. The return value and thrown errors are the same as without timing.
- * `start` returns nothing for a call that is not measured, and `finish` is for frameworks that return something other than a Promise.
+ * Times every call of a function as one step, unless it has one already. The return value and thrown errors are the same as without timing.
+ * `finish` is for frameworks that return something other than a Promise.
  */
-export function traceFunction<F extends AnyFunction, S extends Measured = Step>(
+export const traceFunction = <F extends AnyFunction, S extends Measured = Step>(
   original: F,
-  start: (args: Parameters<F>, self: unknown) => S | undefined,
+  start: Start<F, S>,
+  finish?: Finish<S>,
+  latest?: Latest,
+): F => (originals.has(original) ? original : addStep(original, start, finish, latest))
+
+/** The same for a function that needs one more step, such as a method of `traceService` that is the handler of a route too */
+export function addStep<F extends AnyFunction, S extends Measured = Step>(
+  original: F,
+  start: Start<F, S>,
   finish: Finish<S> = endWhenSettled,
   latest?: Latest,
 ): F {
-  if (originals.has(original)) return original
   const isNew = isAsync(original)
   const { wrapper } = {
     wrapper(this: unknown, ...args: Parameters<F>) {

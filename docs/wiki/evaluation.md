@@ -66,6 +66,36 @@ The SDK adds about a quarter less in total. Two more runs, which another process
 
 Memory stays about the same: 245 MB instead of 249 on Node.js, and 144 MB instead of 139 on Bun, where the app alone takes 200 and 107.
 
+### SDK 0.13.0 against 0.12.0 with Hono
+
+A small run with Hono 5.0.6 and no database measures the CPU time of the process under full load, with 32 requests at a time and traces, logs and metrics on. It is the median of seven rounds in random order. The numbers are microseconds per request.
+
+| Runtime | Work | No SDK | 0.12.0 adds | 0.13.0 adds | Less |
+| --- | --- | --- | --- | --- | --- |
+| Bun | instant answer | 10 | 51 | 54 | about the same |
+| Bun | five middleware and a validator | 30 | 201 | 118 | 41% |
+| Bun | reading a JSON body | 13 | 64 | 63 | about the same |
+| Node.js | instant answer | 34 | 82 | 77 | about the same |
+| Node.js | five middleware and a validator | 100 | 305 | 204 | 33% |
+| Node.js | reading a JSON body | 39 | 94 | 73 | 22%, with rounds that overlap |
+
+What is left is mostly making, cleaning and sending spans, which all SDKs for JavaScript share.
+
+### The Elysia adapter in SDK 0.13.0 against 0.12.0
+
+This one is a quick comparison and not part of `bun run eval:overhead`: 48,000 requests of each kind go straight into the `fetch` of one app, 20 at a time, without a network in between. The numbers are CPU time per request in microseconds, as the average of two runs in turns.
+
+| Runtime | Work | No SDK | 0.12.0 adds | 0.13.0 adds |
+| --- | --- | --- | --- | --- |
+| Bun | Instant answer | 1 | 23 | 24 |
+| Bun | `async` handler | 2 | 31 | 24 |
+| Bun | Three hooks, `derive` and two schemas | 3 | 67 | 60 |
+| Node.js | Instant answer | 8 | 38 | 33 |
+| Node.js | `async` handler | 9 | 41 | 34 |
+| Node.js | Three hooks, `derive` and two schemas | 15 | 95 | 84 |
+
+Most of what is left is making the spans and turning them into JSON, which every adapter shares.
+
 ## What one ingest can take
 
 `bun run eval:capacity` runs the image users install, with one CPU for ingest and one for ClickHouse. It raises the load in steps of 20 seconds until ingest refuses data or falls more than 15 seconds behind, three times from an empty database. The data is generated and compressed beforehand, so the sender uses almost no CPU.
