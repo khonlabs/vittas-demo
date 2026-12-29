@@ -5,6 +5,8 @@ import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.boot.jdbc.metadata.DataSourcePoolMetadata;
 import org.springframework.boot.jdbc.metadata.DataSourcePoolMetadataProvider;
 import org.springframework.context.ConfigurableApplicationContext;
@@ -186,6 +188,32 @@ class ServiceTest {
     assertThat(used.attributes())
         .containsEntry("db.client.connection.state", "used")
         .containsKey("db.client.connection.pool.name");
+  }
+
+  /** A line about a failure often has the text of the exception in it. */
+  @Test
+  void hidesTheValuesOfADatabaseInLinesAboutFailures() {
+    String id = newEmail();
+    String text = "Failed query: insert into users values ($1)\nparams: " + id;
+    MDC.put("reason", text);
+    LoggerFactory.getLogger("shop.Import").atError().addKeyValue("cause", text).log(text);
+    MDC.clear();
+    LoggerFactory.getLogger("shop.Import").info("Imported " + id);
+    Log failed = Collector.SHARED.log(line -> line.text().startsWith("Failed query"));
+    assertThat(failed.text()).isEqualTo("Failed query: insert into users values ($1)");
+    assertThat(failed.toString()).doesNotContain(id);
+    assertThat(failed.attributes().values())
+        .contains("Failed query: insert into users values ($1)");
+    // Other lines are the words of the app
+    Collector.SHARED.log(line -> line.text().equals("Imported " + id));
+  }
+
+  @Test
+  void hidesWhatTheCallerSentInTheWarningsOfSpring() {
+    Answer answer = shop.get("/orders?page=ada@example.com");
+    assertThat(answer.status()).isEqualTo(400);
+    Log line = Collector.SHARED.log(log -> log.traceId().equals(answer.traceId()));
+    assertThat(line.text()).startsWith("Resolved [").endsWith("For input string: \"?\"]");
   }
 
   /** Spring Boot reads them from a private field of the pool. */

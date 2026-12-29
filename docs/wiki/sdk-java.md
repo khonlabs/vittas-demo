@@ -26,6 +26,8 @@ Spring makes nearly everything in an app and says when. So the starter needs no 
 - **Parts inside of Spring change once every bean is ready.** The app can still look at them and put its own in while it starts, and `AfterStartup` waits for that
 - **What an exception means is known at the end.** `ErrorSteps` hears about it before the app makes an answer of it, and never answers by itself. Until then a request or job keeps only what is still open and its last 100 failures, [as in Go](sdk-go.md#what-stays-in-memory)
 - **Work on another thread is wrapped**, so that it knows its request. A `PriorityBlockingQueue` compares the tasks of the app with each other and cannot compare a wrapper, so the SDK leaves such threads alone
+- **A text that repeats input is cleaned by its shape.** `Message` knows how Java, Spring, Jackson and each driver write about a value that they refused. It also cleans lines at the level of an error and those of libraries, because Hibernate, Tomcat and Spring write the same texts to the log. Texts of the app itself are sent as they are
+- **The SDK records every trace, and does not ask others to.** `Propagation` passes on the decision of the app's own OpenTelemetry, then the flag of the caller, and says that the trace is recorded only when it starts here
 - **A line of the log is cut before it waits to be sent**, because thousands of long ones would fill the memory while the receiver is gone. The search for secrets in it runs on the thread that sends
 
 - **Sending never holds up the app.** A thread of the app puts what it measured into a queue without a lock. `Batches` packs it on another thread, and `Outbox` keeps each batch until Vittas has confirmed it. A full queue drops steps before it drops requests

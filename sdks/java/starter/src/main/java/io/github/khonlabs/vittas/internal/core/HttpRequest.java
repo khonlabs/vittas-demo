@@ -7,6 +7,7 @@ import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.ContextKey;
 import io.opentelemetry.context.Scope;
+import java.util.Set;
 import java.util.function.UnaryOperator;
 
 /**
@@ -14,6 +15,30 @@ import java.util.function.UnaryOperator;
  * of them is a step.
  */
 public final class HttpRequest {
+
+  /** Those of HTTP, and what WebDAV and caches add. */
+  private static final Set<String> METHODS =
+      Set.of(
+          "GET",
+          "HEAD",
+          "POST",
+          "PUT",
+          "PATCH",
+          "DELETE",
+          "OPTIONS",
+          "TRACE",
+          "CONNECT",
+          "QUERY",
+          "PROPFIND",
+          "PROPPATCH",
+          "MKCOL",
+          "COPY",
+          "MOVE",
+          "LOCK",
+          "UNLOCK",
+          "REPORT",
+          "SEARCH",
+          "PURGE");
 
   private final String method;
   private final Step root;
@@ -42,10 +67,15 @@ public final class HttpRequest {
       long size,
       UnaryOperator<String> headers) {
 
+    /** Anyone can make one up, and it would be a route of its own. */
+    String knownMethod() {
+      return METHODS.contains(method) ? method : "_OTHER";
+    }
+
     private Attributes describe() {
       AttributesBuilder attributes =
           Attributes.builder()
-              .put(Names.METHOD, method)
+              .put(Names.METHOD, knownMethod())
               .put(Names.PATH, Address.shapeOf(path))
               .put(Names.SCHEME, scheme)
               .put(Names.SERVER, host);
@@ -75,11 +105,11 @@ public final class HttpRequest {
       return null;
     }
     StepOptions options =
-        StepOptions.of(incoming.method(), Layer.REQUEST, "HTTP request")
+        StepOptions.of(incoming.knownMethod(), Layer.REQUEST, "HTTP request")
             .received()
             .with(incoming.describe());
     Step root = Step.startEntry(options, Propagation.receive(incoming.headers()));
-    return new HttpRequest(incoming.method(), root);
+    return new HttpRequest(incoming.knownMethod(), root);
   }
 
   private synchronized Step now() {

@@ -88,6 +88,8 @@ In tests with `@SpringBootTest` the SDK stays off, unless the test sets a key it
 | `@Async`, `@EventListener` | A step in the request that started it, also after the answer was sent |
 | `@HttpExchange`, `RestClient`, `RestTemplate`, `WebClient` | A step for every request. The other service continues the trace |
 
+Every request and message that your app sends says in its `traceparent` whether the trace is recorded. That is what the OpenTelemetry of your app decided for it, or else what the caller said. Vittas always gets the whole trace.
+
 A message that waited longer than a minute gets its own trace. The time and errors of a job count for the job alone, not for the request that sent it.
 
 When `@Valid` rejects a request, the step says which fields were wrong and which rules they broke, such as `items[].amount: Min`. What the caller sent never leaves the app.
@@ -183,6 +185,7 @@ An app without OpenTelemetry can use its API, such as `GlobalOpenTelemetry.getTr
 - Jedis, Redis listeners, MongoDB, Kafka Streams, gRPC and the AMQP 1.0 client of Spring Boot 4.2
 - Work on threads that take the most important task first, with a `PriorityBlockingQueue`. It compares the tasks of your app with each other, so nothing can be put around them
 - Requests to Actuator on a port of its own
+- What a `@MessageExceptionHandler` makes of an exception. The message counts as failed, also when the handler answered it. A STOMP message whose body cannot be read has no trace
 - The time to read further rows of a large result after the query answered
 - Everything after the first result of a GraphQL subscription
 - A native image. It is not supported
@@ -195,4 +198,6 @@ Your app does not notice. What it measured waits in memory, up to 16 MB each of 
 
 Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log. Databases repeat values in their errors, such as an email that is already taken. Those become `?`.
 
-A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data. What a pattern or a layout of Logback or Log4j hides does not count here, because the SDK reads a line before they do.
+Java, Spring, Jackson and the drivers of databases also repeat what the caller sent, as in `For input string: "ada"`. That becomes `?` as well, and the fields and rules take the place of a message about a request that was refused. What your own code writes into the message of an exception is sent, so leave an email or a name out of it.
+
+A line of the log that your app writes is sent the way it is. Lines at the level of an error and those of Spring, Tomcat, Hibernate and other libraries are cleaned like the message of an exception, because they often have one in them. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data. What a pattern or a layout of Logback or Log4j hides does not count here, because the SDK reads a line before they do.

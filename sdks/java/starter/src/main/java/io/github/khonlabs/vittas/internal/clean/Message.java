@@ -5,7 +5,10 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
-/** The text of an exception, which repeats values that must not leave the app. */
+/**
+ * The text of an exception, which repeats values that must not leave the app. Lines of the log
+ * about one have the same text in them.
+ */
 public final class Message {
 
   /**
@@ -29,7 +32,27 @@ public final class Message {
           Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
 
   /**
-   * How a database says that it does not accept a value. The value goes to the last quote, because
+   * The same in the language of the machine, because the driver of PostgreSQL translates its words.
+   * The first line starts with how bad it is, such as {@code FEHLER:}.
+   */
+  private static final Pattern ROW_IN_ANOTHER_LANGUAGE =
+      Pattern.compile(
+          "((?<!\\p{L})[\\p{Lu}\\p{Lo}ー]{2,30}: [^\\n]*+)\\n  [\\p{L}ー][^\\n:：]{0,30}[:：].*+",
+          Pattern.DOTALL);
+
+  /** A query in the message of Spring or Hibernate, which can have values in it. */
+  private static final Pattern QUERY =
+      Pattern.compile(
+          "(?:(?<=SQL (?:grammar )?\\[)|(?<=\\[)(?:select|insert|update|delete|merge|with|call)\\s)"
+              + ".*?(?=\\](?:[;:\\]]? |\\]?$))",
+          Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
+  /** The path of the caller, in the words of Spring. */
+  private static final Pattern RESOURCE =
+      Pattern.compile("(?<=No static resource )\\S*?(?=\\.(?:[\\s\\]]|$))");
+
+  /**
+   * How a library says that it does not accept a value. The value goes to the last quote, because
    * it can have quotes itself, and to the end of the text when that was cut.
    *
    * @param signs what the text has in it when the pattern can fit. Looking for them takes far less
@@ -109,20 +132,90 @@ public final class Message {
               "$1?$2",
               "Cannot parse uuid ",
               "Cannot parse date here: ",
-              "Cannot read floating point value here: "));
+              "Cannot read floating point value here: "),
+          // The drivers of databases and Redis
+          Refusal.of("(Bad value for type [^:\\n]{1,60}: ).*+", "$1?", "Bad value for type "),
+          Refusal.of("( at position \\d++ in SQL ).*+", "$1?", " in SQL "),
+          Refusal.of("(time zone )\"[^\"]*+\"", "$1\"?\"", "time zone \""),
+          Refusal.of(
+              "(unknown command [^\\n]{0,99}?, with args beginning with: ).*+",
+              "$1?",
+              "with args beginning with: "),
+          // Java, when it reads a number, a date or a name
+          Refusal.of("(For input string: )\"(?:.*\"|.*+)", "$1\"?\"", "For input string: "),
+          Refusal.of("(Invalid UUID string: ).*+", "$1?", "Invalid UUID string: "),
+          Refusal.of(
+              "(No enum constant (?:[a-z_][\\w$]*+\\.)*+[\\w$]++\\.).*+",
+              "$1?",
+              "No enum constant "),
+          Refusal.of("(Text )'.*'( could not be parsed)", "$1'?'$2", " could not be parsed"),
+          Refusal.of("(Unparseable date: )\"(?:.*\"|.*+)", "$1\"?\"", "Unparseable date: "),
+          Refusal.of(
+              "(Unknown time-zone ID: |ZoneId, invalid format: |no protocol: | index \\d++: ).*+",
+              "$1?",
+              "Unknown time-zone ID: ",
+              "ZoneId, invalid format: ",
+              "no protocol: ",
+              " index "),
+          Refusal.of("( near index \\d++\\n).*+", "$1?", " near index "),
+          Refusal.of(
+              "(Duplicate key ).*?(\\(attempted merging values ).*+",
+              "$1? $2?)",
+              "(attempted merging values "),
+          // Jackson
+          Refusal.of(
+              "(Unrecognized token )'.*?'(: was expecting )", "$1'?'$2", "Unrecognized token "),
+          Refusal.of(
+              "(Unrecognized field )\".*?\"( \\(class )", "$1\"?\"$2", "Unrecognized field "),
+          Refusal.of("( from String )\"(?:.*\"(: )|.*+)", "$1\"?\"$2", " from String \""),
+          Refusal.of("(Numeric value )\\([^)]*+\\)", "$1(?)", "Numeric value ("),
+          Refusal.of("(\\(through reference chain: ).*+", "$1?)", "(through reference chain: "),
+          // Spring
+          Refusal.of("(rejected value )\\[.*?\\](; codes \\[)", "$1[?]$2", "rejected value ["),
+          Refusal.of(
+              "( for value |Invalid boolean value )\\[(?:.*\\]|.*+)",
+              "$1[?]",
+              " for value [",
+              "Invalid boolean value ["),
+          Refusal.of(
+              "(Invalid property )'.*?'( of bean class \\[[\\w.$]++\\]).*+",
+              "$1'?'$2",
+              "Invalid property '"),
+          Refusal.of(
+              "(Could not parse (?:Content-Type|'Accept' header) )\\[.*\\](: )",
+              "$1[?]$2",
+              "Could not parse "),
+          Refusal.of("(Invalid mime type )\"(?:.*\"|.*+)", "$1\"?\"", "Invalid mime type "),
+          Refusal.of("(Content-Type )'.*?'( is not supported)", "$1'?'$2", "Content-Type '"),
+          // What another service answered
+          Refusal.of(
+              "(\\b[45]\\d\\d [A-Za-z' -]{0,60}+(?:\"[^\"\\s]*+\")?: )\"(?:.*\"|.*+)",
+              "$1\"?\"",
+              ": \""),
+          // Tomcat
+          Refusal.of("( with value )\\[.*\\]( has been )", "$1[?]$2", " with value ["),
+          Refusal.of(
+              "(Invalid character found in [^\\[\\n]{1,40})\\[.*?\\](\\. )",
+              "$1[?]$2",
+              "Invalid character found in "));
 
   private Message() {}
 
   /** Hides values that a database repeats, the ids and queries of addresses, and secrets. */
   public static String clean(String message) {
     String text = ROW.matcher(Secrets.cut(message, 2 * MAX_LENGTH)).replaceFirst("").strip();
+    text = ROW_IN_ANOTHER_LANGUAGE.matcher(text).replaceFirst("$1");
+    text = QUERY.matcher(text).replaceAll(found -> quote(Sql.clean(found.group(), "")));
     for (Refusal refusal : REFUSALS) {
       text = refusal.hideIn(text);
     }
-    text =
-        URL.matcher(text)
-            .replaceAll(found -> Matcher.quoteReplacement(cleanAddress(found.group())));
+    text = RESOURCE.matcher(text).replaceAll(found -> quote(Address.shapeOf(found.group())));
+    text = URL.matcher(text).replaceAll(found -> quote(cleanAddress(found.group())));
     return Secrets.hide(text, MAX_LENGTH);
+  }
+
+  private static String quote(String replacement) {
+    return Matcher.quoteReplacement(replacement);
   }
 
   private static String cleanAddress(String found) {
