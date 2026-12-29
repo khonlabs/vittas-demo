@@ -202,7 +202,13 @@ describe('POST /v1/traces', () => {
     })
     await send(toBinary(ExportTraceServiceRequestSchema, request), PROTOBUF)
     expect(received.map((span) => span?.hasRemoteParent)).toEqual([
-      ...[false, false, false, false, false, true, true],
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
       true,
     ])
   })
