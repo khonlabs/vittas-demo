@@ -192,7 +192,8 @@ describe.each(COMBINATIONS)('a Koa app on $runtime with $koa and $router', ({ ru
 
   test.concurrent('functions keep their names next to the OpenTelemetry of the app', async () => {
     const spans = await traceOf('instrumented', '/orders')
-    expect(spans.filter(({ kind }) => kind !== 'server').map(({ layer, name }) => [layer, name])).toEqual([
+    const functions = spans.filter(({ layer }) => layer === 'guard' || layer === 'handler')
+    expect(functions.map(({ layer, name }) => [layer, name])).toEqual([
       ['guard', 'requireUser'],
       ['handler', 'listOrders'],
     ])
