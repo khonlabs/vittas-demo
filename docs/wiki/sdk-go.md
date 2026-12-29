@@ -75,12 +75,13 @@ The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a
 - **The route is known as soon as the mux is asked**, so a guard that rejects a request asks it on the way out. Asking takes a second search in the mux, which is well under a microsecond
 - **A mux tells its route once in a request.** A handler for batches sends other requests through the same mux, and the caller still asked for `/batch`
 - **A function that a guard returned is not named after it.** In `mux.Handle("/a", RequireUser(create))` the name that Go knows is `RequireUser`, so the step has the name of the route. `CreateOrder(store)` keeps its name
-- **The request that the app gets is a copy, and what is new in it goes back**, because without the SDK every function has the same one. Only fields that changed are written, or a goroutine that a middleware left behind would read the request while it is written
+- **The request that the app gets is a copy, and what is new in it goes back**, because without the SDK every function has the same one. Only fields that changed are written, or a goroutine that a middleware left behind would read the request while it is written. Nothing goes back while a function behind still runs, as after a timeout that the app made itself, because that function may write to its request
 - A mux that nobody can see, behind middleware without `Chain`, still leaves its pattern in the request when no function made another copy. When it did, the route is lost, and the SDK says so once in the terminal
 
 ### All of them
 
 - A request gets a new context, so the app works with a copy of the `http.Request`. The server only deletes the uploaded files of the one it made, so `core.HandBack` gives it what the app has read. Without that, every large upload stays on the disk
+- An answer can stop in the middle, as with `httputil.ReverseProxy` when the service behind it breaks off. The request keeps the status that was sent, such as 200, and counts as failed. It is no failure when the caller left
 - Only the innermost function catches a panic and throws it again. Each time adds lines to the stack that the app prints
 - A goroutine that a handler left behind starts work while the request moves on. So what a step goes under is asked once, and whoever asks for the id of a step makes sure that it is sent. A step under one that never comes holds the request back for a minute and marks it as slow
 - Middleware such as `otelgin` makes a server span of its own, and Vittas counts those as requests. `processor.go` turns one that starts inside a request into a part of it. This needs the setup of the SDK. In an app that sets up OpenTelemetry itself, such middleware has to go, as the README says

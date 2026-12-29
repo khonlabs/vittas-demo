@@ -7,9 +7,12 @@ import (
 	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
+	"sync"
 	"testing"
+	"testing/iotest"
 	"time"
 
 	"go.opentelemetry.io/otel"
@@ -54,6 +57,24 @@ func rescue(next http.Handler) http.Handler {
 	})
 }
 
+// The SDK works with a copy of the request after the app has put a span of its own into the context
+func withSpan(r *http.Request) (inside *http.Request, end func()) {
+	ctx, span := otel.Tracer("shop").Start(r.Context(), "work of the app")
+	return r.WithContext(ctx), func() { span.End() }
+}
+
+type uncomparable []byte
+
+func (uncomparable) Read([]byte) (int, error) { return 0, io.EOF }
+func (uncomparable) Close() error             { return nil }
+
+// As a handler does that passes on what another service answers
+func failedCopy(w http.ResponseWriter, _ *http.Request) {
+	if _, err := io.Copy(w, iotest.ErrReader(io.ErrUnexpectedEOF)); err != nil {
+		http.Error(w, "the other service is away", http.StatusBadGateway)
+	}
+}
+
 func TestAnAppBehavesTheSameWithAndWithoutTheSDK(t *testing.T) {
 	type chain func(http.Handler, ...func(http.Handler) http.Handler) http.Handler
 	parse := http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) { _ = r.ParseForm(); r.URL.Path = "/changed" })
@@ -84,6 +105,39 @@ func TestAnAppBehavesTheSameWithAndWithoutTheSDK(t *testing.T) {
 				w.WriteHeader(http.StatusConflict)
 				_, _ = io.Copy(w, struct{ io.Reader }{strings.NewReader("copied")})
 			}), Logging))
+		}, "/"},
+		"an address and a body that a function behind changed": {func(chain chain) http.Handler {
+			behind := func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					r.Host, r.RemoteAddr, r.RequestURI, r.ContentLength = "shop.example", "203.0.113.7", "/before", 4
+					r.Header, r.Form = http.Header{"X-User": {"7"}}, url.Values{"page": {"3"}}
+					r.Body = io.NopCloser(strings.NewReader("body"))
+					next.ServeHTTP(w, r)
+				})
+			}
+			outside := func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					r, end := withSpan(r)
+					defer end()
+					next.ServeHTTP(w, r)
+					body, _ := io.ReadAll(r.Body)
+					fmt.Fprint(w, r.Host, r.RemoteAddr, r.RequestURI, r.ContentLength, r.Header, r.Form, string(body))
+				})
+			}
+			return chain(muxOf("/", text("a")), outside, behind)
+		}, "/?page=2"},
+		"a body that Go can't compare": {func(chain chain) http.Handler {
+			return chain(muxOf("/", text("a")), func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					r, end := withSpan(r)
+					defer end()
+					r.Body = uncomparable{}
+					next.ServeHTTP(w, r)
+				})
+			}, Logging)
+		}, "/"},
+		"a copy that fails before its first byte": {func(chain) http.Handler {
+			return muxOf("/", http.HandlerFunc(failedCopy))
 		}, "/"},
 		"a deadline": {func(chain) http.Handler {
 			return muxOf("/", http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
@@ -205,4 +259,46 @@ func TestWorkThatAMiddlewareLeftBehindCanReadItsRequest(t *testing.T) {
 	testkit.Equal(t, trace(t, app, "/a/1").Entry().Name, "GET /a/{id}")
 	close(stop)
 	<-done
+}
+
+// Only the race detector can see this
+func TestAHandlerThatGoesOnAfterATimeoutOfTheAppCanUseItsRequest(t *testing.T) {
+	var running sync.WaitGroup
+	impatient := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			done := make(chan struct{})
+			running.Go(func() {
+				defer close(done)
+				next.ServeHTTP(httptest.NewRecorder(), r)
+			})
+			select {
+			case <-done:
+			case <-time.After(time.Millisecond):
+				w.WriteHeader(http.StatusServiceUnavailable)
+			}
+		})
+	}
+	spanned := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			r, end := withSpan(r)
+			defer end()
+			next.ServeHTTP(w, r)
+		})
+	}
+	parse := func(_ http.ResponseWriter, r *http.Request) {
+		time.Sleep(time.Millisecond)
+		_ = r.ParseForm()
+	}
+	server := httptest.NewServer(vittashttp.Handler(vittashttp.Chain(muxOf("/", http.HandlerFunc(parse)), spanned, impatient)))
+	defer server.Close()
+	var callers sync.WaitGroup
+	for range 8 {
+		callers.Go(func() {
+			for range 25 {
+				testkit.AnswerOf(server.URL, "GET", "/?page=2", "")
+			}
+		})
+	}
+	callers.Wait()
+	running.Wait()
 }

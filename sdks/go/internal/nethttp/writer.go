@@ -53,7 +53,10 @@ func (w *writer) WriteString(body string) (int, error) {
 // ReadFrom lets the system send a file by itself when the writer below can do that.
 func (w *writer) ReadFrom(body io.Reader) (int64, error) {
 	written, err := io.Copy(w.ResponseWriter, body)
-	w.wrote(written)
+	// Without a first byte the app can still answer with an error
+	if written > 0 {
+		w.wrote(written)
+	}
 	return written, err
 }
 

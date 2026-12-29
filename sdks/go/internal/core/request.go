@@ -37,6 +37,8 @@ type Answer struct {
 	Status int
 	// Size of the body, or less than 0 when it is not known.
 	Size int64
+	// IsBroken says that the app stopped in the middle of the answer, so the caller got a part of it.
+	IsBroken bool
 	// Writer is what the app wrote the answer to, for a server of `net/http`.
 	Writer http.ResponseWriter
 }
@@ -194,6 +196,9 @@ func (r *HTTPRequest) End(answer Answer) {
 		answer.Status, answer.Size = http.StatusServiceUnavailable, -1
 	}
 	result := outcomeOf(answer.Status)
+	if answer.IsBroken {
+		result = failed
+	}
 	hasLeft := errors.Is(r.ctx.Err(), context.Canceled) && result == failed
 	if hasLeft {
 		result = abandoned
@@ -257,6 +262,16 @@ func (a Answer) sent(method string) int64 {
 // Crash ends a request that got no answer, because no function of the app caught the panic.
 func (r *HTTPRequest) Crash(route string) {
 	r.End(Answer{Route: route, Status: 500, Size: -1})
+}
+
+// IsRunning says whether a function of the app still works on the request, as it does after a timeout.
+func (r *HTTPRequest) IsRunning() bool {
+	if r == nil {
+		return false
+	}
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	return r.current != nil
 }
 
 // Upgrades says whether the caller wants to go on with another protocol, such as WebSocket.
