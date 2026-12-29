@@ -228,6 +228,13 @@ class WebTest {
   }
 
   @Test
+  void countsTheStepsOfARequestAsPartsOfIt() {
+    Trace trace = shop.get("/own-span/view").trace();
+    assertThat(trace.find("render view").parentId()).isEqualTo(trace.find("own span").id());
+    assertThat(trace.spans()).filteredOn(span -> span.kind().equals("server")).hasSize(1);
+  }
+
+  @Test
   void showsBothControllersWhenOnePassesTheRequestOn() {
     Trace trace = shop.get("/forward").trace();
     assertThat(trace.has("SlowController.forward")).isTrue();

@@ -82,7 +82,7 @@ public class SlowController {
     throw new IllegalStateException("The disk is gone");
   }
 
-  @GetMapping("/view")
+  @GetMapping({"/view", "/own-span/view"})
   ModelAndView view() {
     View invoice =
         (model, request, response) -> {

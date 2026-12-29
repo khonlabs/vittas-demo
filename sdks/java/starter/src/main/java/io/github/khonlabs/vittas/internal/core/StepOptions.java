@@ -32,6 +32,11 @@ public record StepOptions(
     return named(name + " after next()").lazy();
   }
 
+  /** The request itself, and not a step of it. */
+  StepOptions received() {
+    return new StepOptions(name, layer, nativeName, SpanKind.SERVER, attributes, isLazy);
+  }
+
   /** Nobody waits for the work that this step asks for, such as with a message in a queue. */
   public StepOptions forLater() {
     return new StepOptions(name, layer, nativeName, SpanKind.PRODUCER, attributes, isLazy);
