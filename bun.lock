@@ -253,7 +253,6 @@
         "@opentelemetry/api": "catalog:opentelemetry",
         "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
         "@opentelemetry/core": "catalog:opentelemetry",
-        "@opentelemetry/instrumentation": "catalog:opentelemetry",
         "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
         "@opentelemetry/resources": "catalog:opentelemetry",
         "@opentelemetry/sdk-logs": "catalog:opentelemetry",
@@ -284,7 +283,6 @@
         "@opentelemetry/api": "catalog:opentelemetry",
         "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
         "@opentelemetry/core": "catalog:opentelemetry",
-        "@opentelemetry/instrumentation": "catalog:opentelemetry",
         "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
         "@opentelemetry/resources": "catalog:opentelemetry",
         "@opentelemetry/sdk-logs": "catalog:opentelemetry",
@@ -311,7 +309,6 @@
         "@opentelemetry/api": "catalog:opentelemetry",
         "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
         "@opentelemetry/core": "catalog:opentelemetry",
-        "@opentelemetry/instrumentation": "catalog:opentelemetry",
         "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
         "@opentelemetry/resources": "catalog:opentelemetry",
         "@opentelemetry/sdk-logs": "catalog:opentelemetry",
@@ -340,7 +337,6 @@
         "@opentelemetry/api": "catalog:opentelemetry",
         "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
         "@opentelemetry/core": "catalog:opentelemetry",
-        "@opentelemetry/instrumentation": "catalog:opentelemetry",
         "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
         "@opentelemetry/resources": "catalog:opentelemetry",
         "@opentelemetry/sdk-logs": "catalog:opentelemetry",
@@ -370,7 +366,6 @@
         "@opentelemetry/api": "catalog:opentelemetry",
         "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
         "@opentelemetry/core": "catalog:opentelemetry",
-        "@opentelemetry/instrumentation": "catalog:opentelemetry",
         "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
         "@opentelemetry/resources": "catalog:opentelemetry",
         "@opentelemetry/sdk-logs": "catalog:opentelemetry",
@@ -398,7 +393,6 @@
         "@opentelemetry/api": "catalog:opentelemetry",
         "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
         "@opentelemetry/core": "catalog:opentelemetry",
-        "@opentelemetry/instrumentation": "catalog:opentelemetry",
         "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
         "@opentelemetry/resources": "catalog:opentelemetry",
         "@opentelemetry/sdk-logs": "catalog:opentelemetry",
@@ -430,7 +424,6 @@
         "@opentelemetry/api": "catalog:opentelemetry",
         "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
         "@opentelemetry/core": "catalog:opentelemetry",
-        "@opentelemetry/instrumentation": "catalog:opentelemetry",
         "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
         "@opentelemetry/resources": "catalog:opentelemetry",
         "@opentelemetry/sdk-logs": "catalog:opentelemetry",
@@ -481,7 +474,6 @@
         "@opentelemetry/api": "catalog:opentelemetry",
         "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
         "@opentelemetry/core": "catalog:opentelemetry",
-        "@opentelemetry/instrumentation": "catalog:opentelemetry",
         "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
         "@opentelemetry/resources": "catalog:opentelemetry",
         "@opentelemetry/sdk-logs": "catalog:opentelemetry",
@@ -498,6 +490,7 @@
         "next": "^16.5.3",
         "react": "catalog:",
         "react-dom": "catalog:",
+        "typescript": "^7.1.2",
       },
       "peerDependencies": {
         "next": "^15.0.0 || ^16.0.0",
@@ -570,7 +563,6 @@
       "@opentelemetry/api": "^1.10.0",
       "@opentelemetry/context-async-hooks": "^3.2.0",
       "@opentelemetry/core": "^3.2.0",
-      "@opentelemetry/instrumentation": "^0.303.0",
       "@opentelemetry/otlp-transformer": "^0.303.0",
       "@opentelemetry/resources": "^3.2.0",
       "@opentelemetry/sdk-logs": "^3.2.0",
@@ -1103,13 +1095,9 @@
 
     "@opentelemetry/api": ["@opentelemetry/api@1.10.0", "", {}, "sha512-lMkyes8iHrG+mk6WH7X70MdCLI2RS0FwNBY1PyQ8UemaijE2m5mv5A0Niy3HtbYTFrgkUEQjFMXmSAk2hQDuPQ=="],
 
-    "@opentelemetry/api-config": ["@opentelemetry/api-config@0.303.0", "", {}, "sha512-tpMc1X29W4e7YH8BzHxXPZJUXVQ8QwEngXUVq0QgzlgB8IhBIh7MvZ8EO8t1HWAo1Jo3ZX0FEqEMYpHwn2DBzw=="],
-
     "@opentelemetry/context-async-hooks": ["@opentelemetry/context-async-hooks@3.2.0", "", { "peerDependencies": { "@opentelemetry/api": ">=1.0.0 <1.11.0" } }, "sha512-ce43U2ucbiyYvHwIZY25l1F07ildh0YOGczVkaGONfJNNwG7Ztvea5XKQiBkzgRITk53GiBoeo4MQz/QPh8b7Q=="],
 
     "@opentelemetry/core": ["@opentelemetry/core@3.2.0", "", { "dependencies": { "@opentelemetry/semantic-conventions": "^1.29.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.10.0 <1.11.0" } }, "sha512-Hh6syhhRVNkgHAnFbW8Hcw/To9OfPkPhJpM6YHLloVZA9qNpnhTozadMFZf0yk6rEea05vymb4zWHnZfYEi+Qg=="],
-
-    "@opentelemetry/instrumentation": ["@opentelemetry/instrumentation@0.303.0", "", { "dependencies": { "@opentelemetry/api-config": "0.303.0", "import-in-the-middle": "^3.0.0", "require-in-the-middle": "^8.0.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.10.0 <1.11.0" } }, "sha512-BTCCgUDsRu9qwlnHUci2sqgfijGenAMbWCH0lbekfHZWj22Gor2ijXy2IJhBf7Bb0M11XCRoGbfOuVAEwVuMHA=="],
 
     "@opentelemetry/otlp-transformer": ["@opentelemetry/otlp-transformer@0.303.0", "", { "dependencies": { "@opentelemetry/core": "3.2.0", "@opentelemetry/resources": "3.2.0", "@opentelemetry/sdk-logs": "3.2.0", "@opentelemetry/sdk-metrics": "3.2.0", "@opentelemetry/sdk-trace": "3.2.0" }, "peerDependencies": { "@opentelemetry/api": ">=1.10.0 <1.11.0" } }, "sha512-K+U69Hqx0dzgWo7Y1UhE3Y2W3JFAhO2kw++0eHcMMQNBBtooVf5RrvbwWfIrQV5iPitEQEBkp87eTMFz8bBwlA=="],
 
@@ -1653,8 +1641,6 @@
 
     "citty": ["citty@0.2.2", "", {}, "sha512-+6vJA3L98yv+IdfKGZHBNiGW5KHn22e/JwID0Strsz8h4S/csAu/OuICwxrg44k5MRiZHWIo8XXuJgQTriRP4w=="],
 
-    "cjs-module-lexer": ["cjs-module-lexer@2.3.0", "", {}, "sha512-lmNyBzi6iYiqyrExTctfmjd8tInx+dHu9PBomTfH5RXS53c27JMFJgzNv5TyAnm3PgGf+MLy0+Ws41/HlVxdKQ=="],
-
     "class-transformer": ["class-transformer@0.5.1", "", {}, "sha512-SQa1Ws6hUbfC98vKGxZH3KFY0Y1lm5Zm0SY8XX9zbK7FJCyVEac3ATW0RIpwzW+oOfmHE5PMPufDG9hCfoEOMw=="],
 
     "class-validator": ["class-validator@0.15.1", "", { "dependencies": { "@types/validator": "^13.15.3", "libphonenumber-js": "^1.11.1", "validator": "^13.15.22" } }, "sha512-LqoS80HBBSCVhz/3KloUly0ovokxpdOLR++Al3J3+dHXWt9sTKlKd4eYtoxhxyUjoe5+UcIM+5k9MIxyBWnRTw=="],
@@ -1813,8 +1799,6 @@
 
     "es-errors": ["es-errors@1.3.0", "", {}, "sha512-Zf5H2Kxt2xjTvbJvP2ZWLEICxA6j+hAmMzIlypy4xcBg1vKVnx89Wy0GbS+kf5cwCVFFzdCFh2XSCFNULS6csw=="],
 
-    "es-module-lexer": ["es-module-lexer@3.0.6", "", {}, "sha512-dxejjGGOnn4W1HOwgTTXHJS6aFcjtxe78wgC5RqzukY/OtlU7xkXmWN0EwNfYvMO1obVaWVrghLsyqm8ego/qw=="],
-
     "es-object-atoms": ["es-object-atoms@1.1.2", "", { "dependencies": { "es-errors": "^1.3.0" } }, "sha512-HWcBoN6NileqtSydK2FqHbS/LoDd2pqrnQHLyJzBj4kOp/ky2MWMN694xOfkK8/SnUsW2DH7EfyVlydKCsm1Zw=="],
 
     "es-toolkit": ["es-toolkit@1.53.2", "", {}, "sha512-iUqZ+NlwH4jUgRmXZUxFBsV/9762TQEa1O4IXLFBmDEjVHScBytKuseX23I0+v9ShZ5MYxEx6WKNzm6IPnex8g=="],
@@ -1960,8 +1944,6 @@
     "ieee754": ["ieee754@1.2.1", "", {}, "sha512-dcyqhDvX1C46lXZcVqCpK+FtMRQVdIMN6/Df5js2zouUsqG7I6sFxitIC+7KYK29KdXOLHdu9zL4sFnoVQnqaA=="],
 
     "ignore": ["ignore@5.3.2", "", {}, "sha512-hsBTNUqQTDwkWtcdYI2i06Y/nUBEsNEDJKjWdigLvegy8kDuJAS8uRlpkkcQpyEXL0Z/pjDy5HBmMjRCJ2gq+g=="],
-
-    "import-in-the-middle": ["import-in-the-middle@3.7.2", "", { "dependencies": { "cjs-module-lexer": "^2.2.0", "es-module-lexer": "^3.0.4", "module-details-from-path": "^1.0.4" } }, "sha512-tBo4Mp1GpNam7jDZqMTKPW0ahC5EtlitIRU5O6Bfbk+GXC7ac6cwlQu2j/f7cevrXEisZQ+VlPMsDtvVJd4xoQ=="],
 
     "import-without-cache": ["import-without-cache@0.4.1", "", {}, "sha512-vXoV9PjKHEednCUu01e98TkImxy67e3BJXbTIOmIq4Hyzw3IAwYRcuPkfeTzJzwyyts4kjuA73x+pWJLc4f86A=="],
 
@@ -2154,8 +2136,6 @@
     "minimist": ["minimist@1.2.8", "", {}, "sha512-2yyAR8qBkN3YuheJanUpWC5U3bb5osDywNB8RzDVlDwDHbocAJveqqj1u8+SVD7jkWT4yvsHCpWqqWqAxb0zCA=="],
 
     "modern-tar": ["modern-tar@0.8.7", "", {}, "sha512-q17gyzLiCw2wf/Rcl5c3EA5ynB2hOHb5+qMpbaILOQBaTiBx9bumfXC5sMk0wQrVoLtlBhW77dJTnLArlczsGg=="],
-
-    "module-details-from-path": ["module-details-from-path@1.0.4", "", {}, "sha512-EGWKgxALGMgzvxYF1UyGTy0HXX/2vHLkw6+NvDKW2jypWbHpjQuj4UMcqQWXHERJhVGKikolT06G3bcKe4fi7w=="],
 
     "ms": ["ms@2.1.3", "", {}, "sha512-6FlzubTLZG3J2a/NVCAleEhjzq5oxgHyaCU9yYXvcLsvoVaHJq/s5xXI6/XXP6tz7R9xAOtHnSO/tXtF3WRTlA=="],
 
@@ -2354,8 +2334,6 @@
     "require-directory": ["require-directory@2.1.1", "", {}, "sha512-fGxEI7+wsG9xrvdjsrlmL22OMTTiHRwAMroiEeMgq8gzoLC/PQr7RsRDSTLUg/bZAZtF+TVIkHc6/4RIKrui+Q=="],
 
     "require-from-string": ["require-from-string@2.0.2", "", {}, "sha512-Xf0nWe6RseziFMu+Ap9biiUbmplq6S9/p+7w7YXP/JBHhrUDDUhwa+vANyubuqfZWTveU//DYVGsDG7RKL/vEw=="],
-
-    "require-in-the-middle": ["require-in-the-middle@8.0.1", "", { "dependencies": { "debug": "^4.3.5", "module-details-from-path": "^1.0.3" } }, "sha512-QT7FVMXfWOYFbeRBF6nu+I6tr2Tf3u0q8RIEjNob/heKY/nh7drD/k7eeMFmSQgnTtCzLDcCu/XEnpW2wk4xCQ=="],
 
     "reselect": ["reselect@5.4.0", "", {}, "sha512-ctMQkknXkJENJBshtyFPQ649/icfW2AwdPI5yKPUaRXeCgjm0a+TSfVv+KCin5BrvMp6j58VCnfU4gDXiFEQEQ=="],
 

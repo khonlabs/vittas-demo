@@ -120,6 +120,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - After the proxy it reads the trace back from the headers into an empty context. What was in the context before is gone
 - When `proxy.ts` throws, it answers 500, then tries to answer once more and sets `statusCode` to 404. Node.js keeps what was sent in `_header`, and Bun doesn't, so there the request has status 404
 - It prints "Ready" before it has run `instrumentation.ts`
+- It calls `require` for its manifests several times in every request. The hook of `@opentelemetry/instrumentation` looks up the file of every `require`, which took about 0.2 ms of each request, so `packages/sdk/src/pg.ts` has a small one of its own that only looks at `pg`
+- It needs `typescript` to build an app in TypeScript, and finds one through `NODE_PATH` too
 - With `cacheComponents`, `Date.now()`, `new Date()`, `Math.random()` and the functions for random bytes stop a page that is made in advance. `performance.now()` does not. `next build` never calls `register`, so this only shows on a running server
 - It patches `console` for that before the app starts, and says that a later patch is on its own
 - `onRequestError` comes twice for a page that is made again

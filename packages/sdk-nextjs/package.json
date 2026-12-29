@@ -18,7 +18,6 @@
     "@opentelemetry/api": "catalog:opentelemetry",
     "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
     "@opentelemetry/core": "catalog:opentelemetry",
-    "@opentelemetry/instrumentation": "catalog:opentelemetry",
     "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
     "@opentelemetry/resources": "catalog:opentelemetry",
     "@opentelemetry/sdk-logs": "catalog:opentelemetry",
@@ -34,6 +33,7 @@
     "@vittas/testing": "workspace:*",
     "next": "^16.5.3",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "typescript": "^7.1.2"
   }
 }

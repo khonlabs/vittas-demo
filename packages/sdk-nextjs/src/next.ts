@@ -53,5 +53,7 @@ export function requireFromNext(path: string): unknown {
 
 const INSTRUMENTATION = /[\\/]server[\\/]instrumentation\.js$/
 
+let folder: string | undefined
+
 /** The folder that `next build` wrote to, usually `.next`. Next.js has loaded `instrumentation.ts` from there. */
-export const buildFolder = () => loadedFile(INSTRUMENTATION)?.replace(INSTRUMENTATION, '')
+export const buildFolder = () => (folder ??= loadedFile(INSTRUMENTATION)?.replace(INSTRUMENTATION, ''))
