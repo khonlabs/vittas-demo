@@ -12,6 +12,7 @@ from typing import Any
 
 from opentelemetry.context import _SUPPRESS_INSTRUMENTATION_KEY, Context, attach
 
+from vittas._core.forks import is_only_copied
 from vittas._core.safely import report_mistake, safely
 
 from .bell import Bell
@@ -108,6 +109,8 @@ class Sender:
         self._tries = 0
         for outbox in self._outboxes:
             outbox.belong_to(self._bell)
+        if is_only_copied():
+            return
         threading.Thread(target=self._run, args=(self._bell,), name="vittas", daemon=True).start()
 
     def start_again(self) -> None:

@@ -1,19 +1,20 @@
 """What a server and an app tell each other about a request, for every framework that speaks WSGI."""
 
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
-from typing import Any
+from typing import Any, Self
+
+from opentelemetry.context import Context, create_key
 
 from .context import attach, get_current
 from .entry import Event
 from .request import HTTPRequest, Incoming, size_in, split_host, start_request
 from .safely import safely
-from .step import StepOptions, current_step, measure, measure_turns
+from .step import Step, StepOptions, current_step, go_back, measure, measure_turns
 
 Environ = MutableMapping[str, Any]
 App = Callable[[Any, Any], Iterable[bytes]]
 
-# Where the server and everything around the app can find the request that is being measured
-_PLACE = "vittas"
+_EXCHANGE = create_key("vittas-exchange")
 _CLOSE = StepOptions("close response", "provider", "response.close()", is_lazy=True)
 # Says that an answer has no more parts
 _END = object()
@@ -68,8 +69,17 @@ class Exchange:
         # The exception that the framework made the answer from
         self._raised: Event | None = None
         self._is_unhandled = False
+        self._is_answer = False
         # The app sent it to itself, while it answers another one
         self._is_inside = False
+        # What the server sends by itself
+        self._file: object = None
+        # When the request opened a WebSocket
+        self.conversation: Any = None
+
+    @property
+    def step(self) -> Step:
+        return self._request.step
 
     def route(self) -> str | None:
         """Which route the app chose. Asked at the end."""
@@ -79,12 +89,24 @@ class Exchange:
         """Forgets what the framework made of the request. It leads here, so Python could not free both until it looks
         for such circles."""
 
-    @staticmethod
-    def of(environ: Environ) -> "Exchange | None":
-        """An app can have others inside, which get the same request."""
-        exchange = environ.get(_PLACE)
-        # A server or library can use what it knows about a request again
-        return exchange if isinstance(exchange, Exchange) and not exchange._request.step.has_ended else None
+    def status_of(self, error: BaseException) -> int:
+        """What the server answers for an exception that nothing in the app has an answer for."""
+        return 500
+
+    @classmethod
+    def of(cls, environ: Environ) -> Self | None:
+        """An app can have others inside, which get the same request. Nothing of ours is in `environ`, because apps
+        write it down or send it to a queue."""
+        exchange = get_current().get(_EXCHANGE)
+        if not isinstance(exchange, cls):
+            return None
+        # Work that goes on after the request still has its context
+        return exchange if not exchange.step.has_ended and exchange._is_for(environ) else None
+
+    def _is_for(self, environ: Environ) -> bool:
+        """Middleware can hand on a copy, or put something else in place of the body, but seldom does both. An app that
+        sends a request to itself does."""
+        return environ is self._environ or environ.get("wsgi.input", self) is self._body
 
     def run(self, app: App, environ: Environ, start_response: Callable[..., Any]) -> Iterable[bytes]:
         """Runs the app like the server would, so every exception goes on to the server."""
@@ -93,7 +115,10 @@ class Exchange:
             return app(environ, start_response)
         self._request: HTTPRequest = request
         self._is_inside = current_step(request.outer) is not None
-        environ[_PLACE] = self
+        self._environ, self._body = environ, environ.get("wsgi.input")
+        request.context = Context({**request.context, _EXCHANGE: self})
+        attach(request.context)
+        self._watch_files(environ)
 
         def start(status: str, headers: list[tuple[str, str]], *more: Any, **named: Any) -> Callable[[bytes], Any]:
             write = start_response(status, headers, *more, **named)
@@ -111,13 +136,29 @@ class Exchange:
             self._break_off(error)
             raise
         finally:
+            if self.conversation is not None:
+                self.conversation.end()
             # The next request comes in the same thread
             request.leave()
         return self._follow(environ, answer) or answer
 
     @safely
     def _start(self, status: str, headers: list[tuple[str, str]]) -> None:
-        self._status, self._headers = int(status[:3]), headers
+        self._status, self._headers = int(status.split(" ", 1)[0]), headers
+
+    @safely
+    def _watch_files(self, environ: Environ) -> None:
+        """A server that gets its own kind of object sends the file by itself. In most servers that is a class. uWSGI
+        has a function, and only knows the file again when it gets the same object."""
+        make = environ.get("wsgi.file_wrapper")
+        if make is None or isinstance(make, type):
+            return
+
+        def make_file(*given: Any, **named: Any) -> Any:
+            self._file = make(*given, **named)
+            return self._file
+
+        environ["wsgi.file_wrapper"] = make_file
 
     @safely
     def _follow(self, environ: Environ, answer: Iterable[bytes]) -> Iterable[bytes] | None:
@@ -127,8 +168,7 @@ class Exchange:
             self._end()
             return None
         file = environ.get("wsgi.file_wrapper")
-        if isinstance(file, type) and isinstance(answer, file):
-            # A server that gets its own kind of object sends the file by itself
+        if answer is self._file or (isinstance(file, type) and isinstance(answer, file)):
             self._size = self._length() or 0
             self._end()
             return None
@@ -147,14 +187,14 @@ class Exchange:
             self._end()
 
     @safely
-    def note(self, error: BaseException, *, is_unhandled: bool = False) -> None:
+    def note(self, error: BaseException, *, is_unhandled: bool = False, is_answer: bool = False) -> None:
         """An exception that the framework makes an answer from. When the app has nothing for it, this is what went
-        wrong, although more can fail while the error page is made."""
+        wrong, although more can fail while the error page is made. `is_answer` is for one that has an answer in it."""
         step = self._request.step
         if step.entry is not None and not self._is_unhandled:
             self._is_unhandled = is_unhandled
             step.entry.cause = step.failure_of(error)
-            self._raised = step.entry.event_of(error)
+            self._raised, self._is_answer = step.entry.event_of(error), is_answer
 
     @safely
     def _break_off(self, error: BaseException) -> None:
@@ -164,8 +204,7 @@ class Exchange:
         if step.entry is not None and not step.has_ended:
             step.entry.hidden = step.failure_of(error)
             if not self._size:
-                # A server answers with 500 for an app that raises an exception
-                self._status = 500
+                self._status = self.status_of(error)
         self._end()
 
     @safely
@@ -173,11 +212,19 @@ class Exchange:
         request, status = self._request, 500 if self._status is None else self._status
         if request.step.has_ended:
             return
-        if self._raised is not None and 300 <= status < 400:
-            # Such as one that says who has to sign in first
+        if self._raised is not None and (300 <= status < 400 or status == 204 or (self._is_answer and status < 400)):
+            # Such as one that says who has to sign in first, or that there is nothing to change
             self._raised.is_expected = True
         request.end(status, self.route(), self._size)
+        self._environ, self._body = {}, None
         self.let_go()
+
+    @safely
+    def switch_protocols(self) -> None:
+        """The caller and the app go on with a WebSocket, which can take hours."""
+        self._status, self._size = 101, 0
+        self._end()
+        go_back(self._request.outer, self._request.context)
 
 
 class _Answer:
@@ -211,6 +258,10 @@ class _Answer:
             attach(outer)
         exchange._count(part)
         return part
+
+    def __del__(self) -> None:
+        # Middleware can forget to close an answer that it does not use
+        self._exchange._end()
 
     def close(self) -> None:
         exchange, outer = self._exchange, get_current()

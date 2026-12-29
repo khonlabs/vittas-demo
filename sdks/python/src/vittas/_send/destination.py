@@ -10,14 +10,16 @@ from collections.abc import Sequence
 from typing import Any
 
 from opentelemetry import trace
+from opentelemetry.context import Context
 from opentelemetry.exporter.otlp.proto.common.metrics_encoder import encode_metrics
-from opentelemetry.sdk.metrics import Counter, MeterProvider, SimpleFixedSizeExemplarReservoir
+from opentelemetry.sdk.metrics import Counter, ExemplarFilter, MeterProvider, SimpleFixedSizeExemplarReservoir
 from opentelemetry.sdk.metrics.export import MetricReader, MetricsData
 from opentelemetry.sdk.metrics.view import View
 from opentelemetry.sdk.trace import TracerProvider
-from opentelemetry.sdk.trace.sampling import ALWAYS_ON
+from opentelemetry.sdk.trace.sampling import ALWAYS_ON, Decision, ParentBased, Sampler, SamplingResult
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 
+from vittas._core.forks import in_each_copy, is_only_copied
 from vittas._core.safely import safely
 from vittas._version import SDK_VERSION
 
@@ -41,6 +43,29 @@ _READ_TIMEOUT = 0.5
 _COUNTED = View(
     instrument_type=Counter,
     exemplar_reservoir_factory=lambda _: functools.partial(SimpleFixedSizeExemplarReservoir, size=4),
+)
+
+
+class _InTrace(ExemplarFilter):
+    """Leads from a number to every trace, because Vittas also gets those that others do not keep."""
+
+    def should_sample(self, value: float, time_unix_nano: int, attributes: Any, context: Context) -> bool:
+        return trace.get_current_span(context).get_span_context().is_valid
+
+
+class _RecordOnly(Sampler):
+    """For a trace that whoever started it does not keep. Vittas gets it, and other services hear what was decided."""
+
+    def should_sample(self, parent_context: Context | None, *_: Any, **__: Any) -> SamplingResult:
+        state = trace.get_current_span(parent_context).get_span_context().trace_state
+        return SamplingResult(Decision.RECORD_ONLY, trace_state=state)
+
+    def get_description(self) -> str:
+        return "RecordOnly"
+
+
+_KEEPS_DECISION = ParentBased(
+    ALWAYS_ON, remote_parent_not_sampled=_RecordOnly(), local_parent_not_sampled=_RecordOnly()
 )
 
 
@@ -76,9 +101,13 @@ class _Metrics:
     def start(self) -> None:
         """Counts from zero, also in a copy of the process. Otherwise it would add what the original has counted."""
         reader = _Reader(self._outbox)
-        provider = MeterProvider([reader], resource=self._resource, shutdown_on_exit=False, views=[_COUNTED])
+        provider = MeterProvider(
+            [reader], resource=self._resource, exemplar_filter=_InTrace(), shutdown_on_exit=False, views=[_COUNTED]
+        )
         metrics.connect(provider.get_meter(SCOPE, SDK_VERSION))
         self._bell = Bell()
+        if is_only_copied():
+            return
         threading.Thread(target=self._run, args=(self._bell, reader), name="vittas-metrics", daemon=True).start()
 
     def _run(self, bell: Bell, reader: MetricReader) -> None:
@@ -126,19 +155,17 @@ class Destination:
         numbers = outbox("metrics", _encode_metrics)
         self.tracer = OwnTracer(spans.add, resource, InstrumentationScope(SCOPE, SDK_VERSION))
         # The receiver decides which traces to keep, so the stats count every request
-        self._provider = _Offered(sampler=ALWAYS_ON, resource=resource, shutdown_on_exit=False)
+        self._provider = _Offered(sampler=_KEEPS_DECISION, resource=resource, shutdown_on_exit=False)
         self._provider.add_span_processor(Cleaner(spans.add))
         self._sends_logs = settings.sends("logs")
         self._metrics = _Metrics(resource, numbers) if settings.sends("metrics") else None
         self._sender = Sender(self._connection, [spans, self._lines, numbers], look=pools.look)
         self._process = os.getpid()
-        if hasattr(os, "register_at_fork"):
-            os.register_at_fork(after_in_child=self._start_again)
+        in_each_copy(self._start_again)
 
     def _encode_lines(self, lines: Sequence[Any]) -> bytes:
         return encode_lines(self._resource, logs.clean_lines(lines))
 
-    @safely
     def _start_again(self) -> None:
         self._sender.start_again()
         if self._metrics is not None:
@@ -162,8 +189,8 @@ class Destination:
             self._metrics.stop()
 
     def flush(self) -> None:
-        if self._process != os.getpid():
-            # A copy of the process that has to stop before it did anything
+        if self._process != os.getpid() or is_only_copied():
+            # Either a copy that has to stop before it did anything, or what it was copied from
             return
         until = time.monotonic() + _EXIT_TIMEOUT
         if self._metrics is not None:
