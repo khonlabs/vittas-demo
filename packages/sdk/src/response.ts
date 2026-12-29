@@ -1,5 +1,6 @@
 import type { ServerResponse } from 'node:http'
 import { whenAnswered } from './answered'
+import { saysCallerLeft } from './caller-left'
 import { contexts } from './contexts'
 import { endWhenSettled, failureOf } from './promises'
 import { currentExchange, currentMetadata, type RequestMetadata } from './request-span'
@@ -25,28 +26,6 @@ function waitingFor(response: ServerResponse): Waiting {
 }
 
 const isGone = (response: ServerResponse) => response.closed || response.destroyed
-
-/** The status that nginx writes to its log when the caller did not wait for the answer */
-export const CALLER_LEFT = 499
-
-/** How `pipeline()` and `response.sendFile()` say it */
-const LEFT_CODES: unknown[] = ['ERR_STREAM_PREMATURE_CLOSE', 'ECONNABORTED']
-
-/**
- * Whether an error only says that the caller left during an upload or a download, which is no failure of the app.
- * Any other error is one, also when nobody waits for the answer anymore.
- */
-export function saysCallerLeft(response: ServerResponse, error: unknown) {
-  const { req: request } = response
-  const { socket } = request
-  // Libraries can hear of it before the request and the response do
-  if (response.writableFinished || !socket?.destroyed || !(error instanceof Error)) return false
-  // Writing to a caller who has left fails, such as with EPIPE
-  if (error === request.errored || error === socket.errored) return true
-  // Multer has no code for it
-  const isAborted = error.name === 'AbortError' || error.message === 'Request aborted'
-  return isAborted || LEFT_CODES.includes((error as { code?: unknown }).code)
-}
 
 /** A step that answers itself or loses the connection never calls the next one, so it ends together with the response */
 export function endWithResponse(response: ServerResponse, step: Step) {

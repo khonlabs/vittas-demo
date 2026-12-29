@@ -5,6 +5,7 @@ import { type Context, trace } from '@opentelemetry/api'
 import { RPCType, setRPCMetadata } from '@opentelemetry/core'
 import { watchAnswer } from './answered'
 import { receivedSize, sentSize } from './body-size'
+import { lostConnection } from './caller-left'
 import { epochOf, now } from './clock'
 import { contexts } from './contexts'
 import { recordFailure } from './failure'
@@ -58,6 +59,7 @@ function openRequest(scheme: string, request: IncomingMessage, response: ServerR
       // Without them the caller left before there was an answer, and the status is only what the framework starts with, such as 404 in Koa
       const isAnswered = response.headersSent && !metadata.isForNobody
       const statusCode = sentStatus(response)
+      metadata.connection = lostConnection(response)
       delete metadata.exchange
       const route = metadata.route ?? safely(() => rules?.routeOf?.(request) ?? metadata.routeSoFar?.())
       describeAnswer(span, method, isAnswered ? statusCode : undefined, route)

@@ -1,6 +1,7 @@
 import { type Attributes, type Context, ROOT_CONTEXT, type Span, SpanKind, trace } from '@opentelemetry/api'
 import { getRPCMetadata } from '@opentelemetry/core'
 import { FW, type Layer } from '@vittas/semantics'
+import { CALLER_LEFT, saysCallerLeftIn } from './caller-left'
 import { epochOf, now } from './clock'
 import { contexts } from './contexts'
 import { recordFailure, statusInJob } from './failure'
@@ -147,9 +148,10 @@ export class Step {
     const { failsEntry } = this.#options
     // What GraphQL answers is all that its caller gets, also when it comes over a WebSocket and is a job
     const isJob = this.job === this && failsEntry === undefined
-    recordFailure(this.span, error, answeredWith ?? (isJob ? statusInJob(error) : undefined))
+    const left = saysCallerLeftIn(this.context, error) ? CALLER_LEFT : undefined
+    recordFailure(this.span, error, left ?? answeredWith ?? (isJob ? statusInJob(error) : undefined))
     const entry = failsEntry ? entrySpanIn(this.context) : undefined
-    if (entry) recordFailure(entry, error)
+    if (entry) recordFailure(entry, error, left)
   }
 
   /** Calls `forget` when this step is over, for a call inside it that nobody has waited for by then. Returns how to cancel that. */
