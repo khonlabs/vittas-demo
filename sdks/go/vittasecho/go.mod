@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/go-playground/validator/v10 v10.30.6
-	github.com/khonlabs/vittas-poc/sdks/go v0.12.0
+	github.com/khonlabs/vittas-poc/sdks/go v0.13.0
 	github.com/labstack/echo/v5 v5.2.0
 )
 

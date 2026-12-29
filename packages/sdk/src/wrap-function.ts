@@ -19,7 +19,7 @@ export const originalOf = <F extends AnyFunction>(fn: F) => (originals.get(fn) a
  * Whether every call makes a Promise that nobody else has. The class of a function alone does not say so,
  * because decorators and libraries such as `mimic-function` give their own function the prototype of the one they stand in for.
  */
-const isAsync = (fn: AnyFunction) =>
+export const isAsync = (fn: AnyFunction) =>
   Object.prototype.toString.call(fn) === '[object AsyncFunction]' &&
   /^async\b/.test(Function.prototype.toString.call(fn))
 
