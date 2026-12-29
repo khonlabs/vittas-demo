@@ -1,6 +1,6 @@
 # @vittas/tanstack-start
 
-Sends every step of a [TanStack Start](https://tanstack.com/start) app to Vittas: middleware, guards, `beforeLoad`, loaders, server functions, server routes, the drawing of pages, services, database queries and outgoing requests. Also sends its logs and metrics. Works with Start 1.169 or later on React, on Bun and on Node.js 22.15 or later.
+Sends every step of a [TanStack Start](https://tanstack.com/start) app to Vittas: middleware, guards, `beforeLoad`, loaders, server functions, server routes, the drawing of pages, services, database queries and outgoing requests. Also sends its logs and metrics. Works with Start 1.169 or later on React, on Bun and on Node.js 22.15 or later. Requests that the app makes with `fetch` need Bun 1.5 or later.
 
 Create `src/server.ts`, or wrap what yours exports:
 

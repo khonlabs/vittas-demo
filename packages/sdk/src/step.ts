@@ -1,4 +1,12 @@
-import { type Attributes, type Context, ROOT_CONTEXT, type Span, SpanKind, trace } from '@opentelemetry/api'
+import {
+  type Attributes,
+  type Context,
+  createContextKey,
+  ROOT_CONTEXT,
+  type Span,
+  SpanKind,
+  trace,
+} from '@opentelemetry/api'
 import { getRPCMetadata } from '@opentelemetry/core'
 import { FW, type Layer } from '@vittas/semantics'
 import { epochOf, now } from './clock'
@@ -225,8 +233,14 @@ export function startJob({ parent = ROOT_CONTEXT, ...options }: JobOptions): Ste
   return runtime && safely(() => new Step({ ...options, layer: 'job' }, parent, runtime))
 }
 
+const ENTRY = createContextKey('vittas.entry')
+
+/** Lets steps find the span of their request where the metadata of `node:http` is not there */
+export const withEntry = (inside: Context, span: Span) => inside.setValue(ENTRY, span)
+
 /** The request or job that a step belongs to */
-const entrySpanIn = (inside: Context) => enclosing(inside)?.job?.span ?? getRPCMetadata(inside)?.span
+const entrySpanIn = (inside: Context) =>
+  enclosing(inside)?.job?.span ?? (inside.getValue(ENTRY) as Span | undefined) ?? getRPCMetadata(inside)?.span
 
 /** For a request that only a later step can name, such as a GraphQL query. A request with a route keeps the name of its route. */
 export const describeEntry = ({ name, attributes }: { name: string; attributes: Attributes }) =>

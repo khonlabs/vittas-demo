@@ -171,7 +171,7 @@ An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK
 
 ### Requests without an answer
 
-When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. The route is still worth having, because it says which endpoint was too slow for its caller, so Hono says there which route it has got to. On Bun, Elysia and Hono finish their work anyway, so such a request has the status that the app gave it.
+When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. The route is still worth having, because it says which endpoint was too slow for its caller, so Hono and Elysia say there which route it has got to. On Bun, Elysia waits for `request.signal` and does the same, because a handler that never answers would not show up otherwise. Hono on Bun finishes its work anyway, so such a request has the status that the app gave it.
 
 ### How big requests and answers are
 
@@ -208,7 +208,9 @@ Every batch also names the machine (`host.name`), the runtime with its version, 
 | Streams | A step next to the handler from the first part to the last, in `stream.ts`, and the request ends with it. A `ReadableStream` that the app made itself is left alone, so on Bun its request ends when the handler returns it |
 | WebSocket messages and jobs of `@elysiajs/cron` | A trace of their own, in `background.ts`, because a connection can stay open for hours |
 
-An answer that breaks its own response schema counts as an error of the app, although Elysia answers 422 as if the caller made it.
+An answer that breaks its own response schema counts as an error of the app, although Elysia answers 422 as if the caller made it. So does a stream that breaks halfway, although its status was 200. A message or an answer of a WebSocket that breaks its schema never reaches a function of the app, so it has no trace.
+
+When no function of the app could tell the route, `routes.ts` asks the router of Elysia, and then puts the parameters that it found back into each pattern to see which one gives the path.
 
 What Elysia makes of an error can quote what the caller sent. `errors.ts` replaces the message of a body that could not be read and of a value that does not match its schema, whatever status the app answers with. It names the field of the schema and the rule.
 
@@ -365,6 +367,8 @@ These databases show up without any setup, and so do ORMs built on them, such as
 | The library publishes through `diagnostics_channel` | `postgres` 4.0, `mysql2` 3.20, `ioredis` 5.11, `redis` 5.12 |
 | Wrapping `query` of the client and `connect` of the pool, in `pg.ts` | `pg` 8.0.3 |
 | Wrapping Bun's client | `Bun.sql`, `Bun.redis` |
+
+`ioredis` announces a command when it writes it, which can be long after the app asked for it: with `lazyConnect`, automatic pipelining or while it connects again. So `ioredis.ts` also makes it write each command inside the work that made it. `libraries.ts` finds both packages, also when the app loads them after the SDK. In an app that is bundled together with its packages nothing can be found, and then `pg` is missing and such commands can land in another request.
 
 Every query of `pg` first asks a pool for a connection, so that is a step only when it took 1 ms or longer. A query that waited in the queue of the pool belongs to who asked for it, not to who gave the connection back. The shape of a statement is worked out once and kept for the next time, up to 500 statements for each kind of database.
 

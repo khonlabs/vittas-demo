@@ -7,6 +7,7 @@ import { describeUrl } from './path'
 import { sendContext } from './propagation'
 import { safely } from './safely'
 import { startStep, type Step } from './step'
+import { warn } from './warn'
 
 /** The headers of a request that is about to be sent */
 type Headers = { get(name: string): unknown; set(name: string, value: string): void }
@@ -161,5 +162,7 @@ function watchFetch() {
 /** Requests to other services. The runtime announces them, so nothing that the app calls has to be replaced. */
 export function traceOutgoingRequests() {
   watchNodeHttp()
+  if (process.versions.bun && Bun.semver.satisfies(Bun.version, '<1.5.0'))
+    return warn('Bun tells about requests made with `fetch` from version 1.5 on, so they are missing here.')
   watchFetch()
 }

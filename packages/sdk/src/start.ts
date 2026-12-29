@@ -11,6 +11,7 @@ import { traceBunClients } from './bun-clients'
 import { Connection, type SignalName } from './connection'
 import { traceDrivers } from './drivers'
 import { Exemplars, LinkingMeterProvider, LinkingMetricExporter } from './exemplars'
+import { traceLibraries } from './libraries'
 import { captureLoggers } from './loggers'
 import { CleaningLogProcessor } from './logs'
 import { traceNodeRequests } from './node-requests'
@@ -18,7 +19,6 @@ import { offerProviders } from './offer'
 import { apiKeyOf, endpointOf, isSent, type VittasOptions } from './options'
 import { Outbox } from './outbox'
 import { traceOutgoingRequests } from './outgoing-requests'
-import { tracePg } from './pg'
 import { flushAtEnd } from './process-end'
 import { CleaningProcessor } from './processor'
 import { describeApp } from './resource'
@@ -200,7 +200,7 @@ export function startAlone(framework: KnownFramework, options: VittasOptions = {
   const { runtime, flushNow } = connected
   setRuntime(runtime)
   const parts = [
-    tracePg,
+    traceLibraries,
     traceNodeRequests,
     traceOutgoingRequests,
     traceDrivers,

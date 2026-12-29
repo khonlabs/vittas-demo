@@ -1,6 +1,8 @@
 import { afterAll, expect, test } from 'bun:test'
+import { SpanKind, SpanStatusCode } from '@opentelemetry/api'
 import { buildSchema, graphql, type GraphQLObjectType } from 'graphql'
-import { traceGraphQL, traceJob } from '../src'
+import { RequestSpan, traceGraphQL, traceJob } from '../src'
+import { contexts } from '../src/contexts'
 import { recordSpans } from './recorder'
 
 const recorder = recordSpans()
@@ -83,4 +85,17 @@ test('an operation that comes without a request, such as over a WebSocket, is on
   expect(again!.spanContext().traceId).not.toBe(spans[0]!.spanContext().traceId)
   const failed = (await run('{ broken }')).find((span) => span.attributes['fw.layer'] === 'job')!
   expect([failed.name, failed.status.code]).toEqual(['query broken', 2])
+})
+
+test('a request that a framework without `node:http` hands over has its operation and its errors too', async () => {
+  const [span] = await recorder
+    .inRequest(async () => {
+      const request = new RequestSpan(new Request('http://localhost/graphql', { method: 'POST' }), 'test')
+      await contexts.with(request.context, () => graphql({ schema, source: 'query Broken { broken }' }))
+      request.end({ route: '/graphql', status: 200 })
+    })
+    .then((spans) => spans.filter(({ kind }) => kind === SpanKind.SERVER))
+  expect(span!.name).toBe('POST /graphql')
+  expect(span!.attributes['graphql.operation.name']).toBe('Broken')
+  expect(span!.status.code).toBe(SpanStatusCode.ERROR)
 })

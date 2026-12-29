@@ -17,7 +17,7 @@ import { recordFailure } from './failure'
 import { shapeOf } from './path'
 import { propagator } from './propagation'
 import { getRuntime } from './runtime'
-import { keepEnclosing } from './step'
+import { keepEnclosing, withEntry } from './step'
 
 const fromHeaders: TextMapGetter<Headers> = {
   get: (headers, key) => headers.get(key) ?? undefined,
@@ -121,8 +121,10 @@ export class RequestSpan {
     this.#metadata = getRPCMetadata(outer)
     if (this.#metadata) Object.assign(this.#metadata, { isHandled: true, routeSoFar })
     this.#own = this.#metadata ? undefined : this.#start(request, native, outer)
-    // When the app calls itself, that request is another one than the one that came in
-    this.context = this.#own ? trace.setSpan(outer, this.#own) : deleteRPCMetadata(outer)
+    // When the app calls itself, that request is another one than the one that came in, so it must not find the metadata
+    this.context = this.#own
+      ? withEntry(trace.setSpan(outer, this.#own), this.#own)
+      : withEntry(deleteRPCMetadata(outer), this.#metadata!.span)
   }
 
   #start({ method, url, headers }: Request, native: string, outer: Context) {

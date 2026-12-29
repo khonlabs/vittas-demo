@@ -29,6 +29,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `fetch` cuts a connection that is silent for 5 minutes, even with a longer `signal`. Turn that off with `timeout: false`, which the types don't know
 - `Bun.serve` cuts requests that take more than 10 seconds to answer. `web` sets `idleTimeout: 60`, because testing an AI connection takes longer
 - A package installed from a URL is locked by its checksum, in npm too. When the file behind the URL changes, a clean install stops with `Integrity check failed`. See [ADR 0020](decisions/0020-keep-every-sdk-file.md)
+- `fetch` publishes on the `undici` channels of `diagnostics_channel` only from 1.5.0 on. Before that, Bun also forgets a tracing channel that nobody holds, together with its subscribers, so `packages/sdk/src/channels.ts` holds them
+- Before 1.5.0, an answer made with `clone()` can lose its `content-type` for a `HEAD`, or get `application/octet-stream` when it had none. That is what the SDK for Elysia sends for a constant `Response` there
 - Older versions fail in ways that look like our bugs. On 1.4.5 the NestJS test app stops with `undefined is not an object (evaluating 'descriptor.value')`. Check `bun --version` first
 
 - In a Bun shell template, a line break starts a new command. Pass long commands as an array: `` $`docker ${args}` ``
@@ -63,6 +65,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `throw undefined` breaks the error handling of Elysia. On Bun the caller gets a 500, and on Node.js the process ends, also without the SDK
 - On Node.js, a constant answer that is a Promise has a body only the first time, and a `HEAD` for a stream has a `Content-Length` that is no number, also without the SDK
 - The `data` of a WebSocket is a copy of the context, so the two only share what is inside, such as `request`
+- With `aot: false`, a body that is no JSON gives the bare `SyntaxError` of `JSON.parse`, which looks like one of the app
+- An error of `open` in `.ws()` reaches `onError` while the request that asked for the connection still runs, with the context of that request
+- The router leaves `%2F` in a parameter in new versions of Elysia 1.4, and decodes everything else
+- `@elysiajs/opentelemetry` reads `OTEL_EXPORTER_OTLP_*` too. It writes the headers, cookies and bodies of every request into its spans, and sends them wherever these point
 - `@elysiajs/opentelemetry` makes a context that returns a span for every key that it is asked for
 - `request.url` is no address when the caller sends no `Host`, as old load balancers do with HTTP/1.0, or a wrong one. Elysia still answers, so never pass it to `new URL()`
 
@@ -140,7 +146,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - After the proxy it reads the trace back from the headers into an empty context. What was in the context before is gone
 - When `proxy.ts` throws, it answers 500, then tries to answer once more and sets `statusCode` to 404. Node.js keeps what was sent in `_header`, and Bun doesn't, so there the request has status 404
 - It prints "Ready" before it has run `instrumentation.ts`
-- It calls `require` for its manifests several times in every request. The hook of `@opentelemetry/instrumentation` looks up the file of every `require`, which took about 0.2 ms of each request, so `packages/sdk/src/pg.ts` has a small one of its own that only looks at `pg`
+- It calls `require` for its manifests several times in every request. The hook of `@opentelemetry/instrumentation` looks up the file of every `require`, which took about 0.2 ms of each request, so `packages/sdk/src/libraries.ts` has a small one of its own that only looks at `pg` and `ioredis`
 - It needs `typescript` to build an app in TypeScript, and finds one through `NODE_PATH` too
 - With `cacheComponents`, `Date.now()`, `new Date()`, `Math.random()` and the functions for random bytes stop a page that is made in advance. `performance.now()` does not. `next build` never calls `register`, so this only shows on a running server
 - It patches `console` for that before the app starts, and says that a later patch is on its own
@@ -448,6 +454,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - It works on Bun with `bun --preload @opentelemetry/auto-instrumentations-node/register`, and shows all Express layers
 - The `pg` instrumentation records a generic exception message. The database's real message is in the span status
 - `pg-pool` calls back in the async context of whoever gave the connection back, so a query that waited lands in another request. `packages/sdk/src/pg.ts` calls back in the context of whoever asked for it
+- `ioredis` publishes a command when it writes it, in the async context of whoever made it write, such as the first request with `lazyConnect`. `packages/sdk/src/ioredis.ts` writes it in the context of whoever made the command
 - `Date.now()` in SDK 3 only has 1 ms precision, so short steps sort wrongly. We set the start time ourselves in `packages/sdk/src/clock.ts`
 - `recordException` uses `error.code` as `exception.type` when there is one, so a PostgreSQL error has the type `23505` and not `DatabaseError`
 - A function that does `return promise` without `await` is missing from V8 stacks. So are all callers when a Promise has more than one listener, unless the second one is added after it failed
