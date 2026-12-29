@@ -29,12 +29,12 @@ final class JdbcAddress {
       Pattern.compile("^jdbc:(?:[\\w-]+:)*?(" + String.join("|", SYSTEMS.keySet()) + "):");
 
   /**
-   * Only the first server when there are several. A user can stand before it, and the name of an
-   * instance after it.
+   * Only the first server when there are several. A user can stand before it, with a password that
+   * has an @ in it, and the name of an instance after it.
    */
   private static final Pattern SERVER =
       Pattern.compile(
-          "(?:(?<!/)//|@)(?:[^/@,;?]*@)?(\\[[^]]+]|[^:/,;?\\\\\\s()]+)(?:\\\\[^:/;?]+)?(?::(\\d+))?"
+          "(?:(?<!/)//|@)(?:[^/,;?]*@)?(\\[[^]]+]|[^:/,;?\\\\\\s()]+)(?:\\\\[^:/;?]+)?(?::(\\d+))?"
               + "(?:,[^/;?]+)?");
 
   private static final Pattern NAME_AS_PROPERTY =
@@ -42,8 +42,10 @@ final class JdbcAddress {
           "[;?&(](?:database(?:Name)?|service_name)=([^;&)]+)", Pattern.CASE_INSENSITIVE);
 
   /** The last part of a path, or of what stands between colons. */
-  private static final Pattern NAME =
-      Pattern.compile("(?:^|[:/\\\\])([^:/\\\\;?@=()]+)(?:[;?].*)?$");
+  private static final Pattern NAME = Pattern.compile("(?:^|[:/\\\\])([^:/\\\\@=()]+)$");
+
+  /** Where the properties begin. One of them can be a password. */
+  private static final Pattern PROPERTIES = Pattern.compile("[;?].*$", Pattern.DOTALL);
 
   private JdbcAddress() {}
 
@@ -68,7 +70,7 @@ final class JdbcAddress {
     if (property.find()) {
       return property.group(1);
     }
-    Matcher name = NAME.matcher(address.substring(start));
+    Matcher name = NAME.matcher(PROPERTIES.matcher(address.substring(start)).replaceFirst(""));
     return name.find() ? name.group(1) : "";
   }
 }

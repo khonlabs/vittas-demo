@@ -199,6 +199,12 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Celery needs kombu to accept the version of `redis`, which it only checks when a worker starts
 - Celery hands the arguments of a task to `logging` in `extra={"data": ...}`, where its own format never shows them
 - `asyncio.wait_for` runs what it waits for in a task of its own before Python 3.12, so context variables that are set in there are gone after it
+- Older versions of Starlette, such as the one that FastAPI 0.115 comes with, give middleware the rest of the app by its name, `app=`. Later ones give it as the first argument
+- FastAPI reads the parameters of a dependency with `inspect.signature`, which asks `__class__`. What stands in for a class must not say that it is one
+- `sys.getrefcount` tells whether anything besides its class holds on to a method. The usual number is different in each version of Python, so `_fastapi/services.py` measures it at the start
+- An exception holds its stack, and the stack holds all variables. Keeping one in an object that a variable leads to makes a circle, and a request with large data stays in memory until the garbage collector runs
+- `queue.SimpleQueue.put` and `_thread.lock` can be used in a signal handler. `threading.Condition`, `Event` and `queue.Queue` can wait there for a lock that the interrupted code holds
+- `logging`, and the usual handler that passes its lines to Loguru, find the caller of a line by the file name of each frame. So a function that goes around `logging` has to look as if it were in its file
 - A `gc` callback can run while the library of the metrics holds its lock. It may only write down what it saw
 
 ## OpenTelemetry for Python
@@ -206,7 +212,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Making protobuf objects for each attribute takes longer than measuring a request. Attributes are mostly the same, so `_send/encode.py` keeps their bytes
 - Its spans take a lock for every attribute and are copied when they end
 - A counter remembers one exemplar. A `View` with another reservoir changes that
-- Its exporters log every failure, and try again for longer than an app wants to wait when it stops
+- Its exporters log every failure, drop a batch after a few tries, and try again for longer than an app wants to wait when it stops. So the SDK sends by itself
+- Metrics keep counting from the numbers of the original in a copy of the process. A new `MeterProvider` in the copy starts at zero
+- `trace.set_tracer_provider` works once. The SDK only calls it when the first request comes, so an app can set its own up after `vittas(app)`
 
 ## Spring Boot
 
@@ -215,6 +223,12 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - After an error in an asynchronous request, `isAsyncStarted()` of Tomcat throws in `requestDestroyed`
 - Tomcat writes an exception to its log after the last filter. Jetty tells listeners that a request has ended before it makes the page for an error, and before that line of its log
 - Spring Security puts its `FilterChainProxy` into another one. With Micrometer, the filters are also inside a decorator that names them by their class
+- Spring calls a private method with `@Scheduled`, `@EventListener` or `@KafkaListener` on the class that stands in for a bean, where every field is empty
+- With `@EnableWebSecurity(debug = true)`, a `DebugFilter` is around the filters of Spring Security as well. Only the innermost filter has the list
+- `LazyConnectionDataSourceProxy` and Hibernate open a connection when someone asks for its address, so ask with the first query and not with the commit
+- `HandlerMethodReturnValueHandlerComposite` looks whether a handler is an `AsyncHandlerMethodReturnValueHandler`, so an object in its place has to be one too
+- `spring.main.lazy-initialization` makes beans after the app has started. Whoever changes them once at the start misses those
+- Java allows no class of others in its own packages, so CGLIB can't make one for `java.util.concurrent.ThreadPoolExecutor`
 - An `ExecutorService` that is a bean makes Boot leave out its own executor, so `@Async` then runs on the threads of the scheduler
 - A client with an interceptor keeps every body in memory. A `ClientHttpRequestFactory` around the real one does not
 - `HikariDataSource.getPoolName()` is empty until the pool opens its first connection
@@ -230,6 +244,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 ## OpenTelemetry for Java
 
+- `GlobalOpenTelemetry.set` throws when it is called twice, so a library that takes the place first keeps the app from starting
+- Logback removes every appender when it reads its settings again, and Log4j makes a new configuration. Both tell a listener
 - `GlobalOpenTelemetry.set` throws when something was set before, and does nothing without a word under the agent
 - The agent copies the current span whenever a context is attached, and does not know a `Span` class of someone else
 - Its exporters log every failure through `java.util.logging`, and newer ones send metrics about themselves

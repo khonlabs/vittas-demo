@@ -33,7 +33,7 @@ def _query_for_value(connection: Connection, cursor: Any, statement: str, *_: An
 
 
 def _round_trip(name: str) -> Any:
-    return lambda original: measured(original, lambda connection: _database(connection.engine).step(name))
+    return lambda original: measured(original, lambda connection, *_: _database(connection.engine).step(name))
 
 
 def _read(pool: Any) -> Use:
@@ -54,4 +54,8 @@ def measure_library() -> None:
     patch(Connection, "_cursor_execute", lambda original: measured(original, _query_for_value))
     patch(Connection, "_commit_impl", _round_trip("COMMIT"))
     patch(Connection, "_rollback_impl", _round_trip("ROLLBACK"))
+    # A transaction in more than one database
+    patch(Connection, "_prepare_twophase_impl", _round_trip("PREPARE TRANSACTION"))
+    patch(Connection, "_commit_twophase_impl", _round_trip("COMMIT PREPARED"))
+    patch(Connection, "_rollback_twophase_impl", _round_trip("ROLLBACK PREPARED"))
     patch(Engine, "raw_connection", lambda original: measured(original, _connection))

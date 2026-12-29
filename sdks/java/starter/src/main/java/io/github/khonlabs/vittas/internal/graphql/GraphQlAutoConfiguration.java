@@ -6,6 +6,7 @@ import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.context.annotation.Fallback;
 import org.springframework.graphql.execution.GraphQlSource;
 
 /** Measures an API with Spring for GraphQL. */
@@ -14,8 +15,12 @@ import org.springframework.graphql.execution.GraphQlSource;
 @ConditionalOnClass({GraphQL.class, GraphQlSource.class})
 class GraphQlAutoConfiguration {
 
-  /** Spring Boot looks for beans of this type, and adds them to the API. */
+  /**
+   * Spring Boot looks for beans of this type, and adds them to the API. An app that injects its own
+   * still gets that one.
+   */
   @Bean
+  @Fallback
   static ResolverSteps vittasResolvers() {
     return new ResolverSteps();
   }

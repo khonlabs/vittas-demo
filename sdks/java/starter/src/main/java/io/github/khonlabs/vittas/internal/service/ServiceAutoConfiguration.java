@@ -27,4 +27,9 @@ class ServiceAutoConfiguration {
   static ServiceSteps vittasServices(BeanFactory beans) {
     return new ServiceSteps(new AppBeans(beans));
   }
+
+  @Bean(autowireCandidate = false)
+  static ServiceFields vittasServiceFields() {
+    return new ServiceFields();
+  }
 }

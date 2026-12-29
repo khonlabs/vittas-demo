@@ -1,62 +1,49 @@
 package io.github.khonlabs.vittas.internal.outgoing;
 
 import io.github.khonlabs.vittas.internal.core.Safely;
+import io.github.khonlabs.vittas.internal.spring.AfterStartup;
+import io.github.khonlabs.vittas.internal.spring.BeanReplacer;
 import io.github.khonlabs.vittas.internal.spring.Fields;
 import io.github.khonlabs.vittas.internal.spring.Proxies;
 import java.lang.reflect.Array;
 import java.lang.reflect.InvocationHandler;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
-import java.util.ArrayList;
-import java.util.List;
 import org.springframework.beans.factory.SmartInitializingSingleton;
-import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.util.ReflectionUtils;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestTemplate;
 
 /** Measures the clients of Spring MVC, and those that the app makes with a builder of Spring. */
-final class ClientSteps implements BeanPostProcessor, SmartInitializingSingleton {
+final class ClientSteps extends BeanReplacer<Object> implements SmartInitializingSingleton {
 
-  /** The app can still change them while it starts, and then has to find what it put there. */
-  private List<RestTemplate> waiting = new ArrayList<>();
+  private final AfterStartup templates =
+      new AfterStartup().change(RestTemplate.class, ClientSteps::trace);
+
+  ClientSteps(ConfigurableListableBeanFactory beans) {
+    super(Object.class, beans);
+  }
 
   @Override
-  public Object postProcessAfterInitialization(Object bean, String name) {
-    return Safely.get(
-        () -> {
-          if (bean instanceof RestClient client) {
-            return trace(client);
-          }
-          if (bean instanceof RestClient.Builder builder) {
-            return trace(builder);
-          }
-          if (bean instanceof RestTemplate template) {
-            trace(template);
-          }
-          return bean.getClass().getSimpleName().equals("RestTemplateBuilder") ? trace(bean) : bean;
-        },
-        bean);
+  protected Object replace(Object bean, String name) {
+    if (bean instanceof RestClient client) {
+      return trace(client);
+    }
+    if (bean instanceof RestClient.Builder builder) {
+      return trace(builder);
+    }
+    templates.add(bean);
+    return bean.getClass().getSimpleName().equals("RestTemplateBuilder") ? trace(bean) : bean;
   }
 
   @Override
   public void afterSingletonsInstantiated() {
-    List<RestTemplate> ready;
-    synchronized (this) {
-      ready = waiting;
-      waiting = null;
-    }
-    ready.forEach(this::trace);
+    templates.afterSingletonsInstantiated();
   }
 
-  private void trace(RestTemplate template) {
-    synchronized (this) {
-      if (waiting != null) {
-        waiting.add(template);
-        return;
-      }
-    }
+  private static void trace(RestTemplate template) {
     ClientHttpRequestFactory factory =
         Fields.read(template, "requestFactory", ClientHttpRequestFactory.class);
     if (factory != null) {
@@ -67,9 +54,11 @@ final class ClientSteps implements BeanPostProcessor, SmartInitializingSingleton
   private static RestClient trace(RestClient client) {
     ClientHttpRequestFactory factory =
         Fields.read(client, "clientRequestFactory", ClientHttpRequestFactory.class);
-    return factory == null || factory instanceof TracedRequests
-        ? client
-        : client.mutate().requestFactory(TracedRequests.of(factory, "RestClient")).build();
+    if (factory == null) {
+      return client;
+    }
+    ClientHttpRequestFactory traced = TracedRequests.of(factory, "RestClient");
+    return traced == factory ? client : client.mutate().requestFactory(traced).build();
   }
 
   /** For a builder that nobody changes any more. */
@@ -116,7 +105,7 @@ final class ClientSteps implements BeanPostProcessor, SmartInitializingSingleton
         new Class<?>[] {type},
         (standIn, called, arguments) -> {
           if (arguments != null && arguments[0] instanceof RestTemplate template) {
-            Safely.run(() -> trace(template));
+            templates.add(template);
             return null;
           }
           return called.getName().equals("equals")

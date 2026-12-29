@@ -4,14 +4,13 @@ import io.github.khonlabs.vittas.internal.clean.Message;
 import io.github.khonlabs.vittas.internal.clean.Secrets;
 import io.github.khonlabs.vittas.internal.core.Failure;
 import io.github.khonlabs.vittas.internal.core.Safely;
-import io.github.khonlabs.vittas.internal.core.Tracing;
+import io.github.khonlabs.vittas.internal.core.Step;
 import io.github.khonlabs.vittas.internal.send.Sdk;
 import io.opentelemetry.api.OpenTelemetry;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
 import io.opentelemetry.api.logs.LogRecordBuilder;
 import io.opentelemetry.api.logs.Severity;
-import io.opentelemetry.context.Context;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.TimeUnit;
@@ -53,8 +52,7 @@ record LogLine(
     // Many lines wait while the receiver is gone, and the rest of a very long one is not sent
     // anyway
     String text = message == null ? "" : Secrets.cut(message.strip(), 2 * Message.MAX_LENGTH);
-    // An app that uses OpenTelemetry by itself decides about its logs as well
-    if (!Tracing.running().ownsSpans() || text.isEmpty() && thrown == null) {
+    if (text.isEmpty() && thrown == null) {
       return;
     }
     LogRecordBuilder line =
@@ -62,7 +60,7 @@ record LogLine(
             .getLogsBridge()
             .get(logger)
             .logRecordBuilder()
-            .setContext(Context.current())
+            .setContext(Step.contextForSdk())
             .setTimestamp(at, TimeUnit.MILLISECONDS)
             .setSeverity(severity)
             .setSeverityText(severity.name().toLowerCase(Locale.ROOT))

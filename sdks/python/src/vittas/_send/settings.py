@@ -7,8 +7,8 @@ import sys
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Literal, TypedDict
-from urllib.parse import unquote, urlsplit, urlunsplit
+from typing import Literal, TypedDict, get_args
+from urllib.parse import SplitResult, unquote, urlsplit, urlunsplit
 
 from vittas._core.layer import Layer
 
@@ -46,32 +46,50 @@ class Options(TypedDict, total=False):
 
 def is_test() -> bool:
     """Tests run the app as well, and what they do is not what its users do."""
+    # A program that has Python inside can have none
+    program = Path(sys.argv[0] if sys.argv else "")
     return (
         "pytest" in sys.modules
-        or Path(sys.argv[0]).parent.name == "unittest"
-        or (Path(sys.argv[0]).name in {"manage.py", "django-admin"} and sys.argv[1:2] == ["test"])
+        or program.parent.name == "unittest"
+        or (program.name in {"manage.py", "django-admin"} and sys.argv[1:2] == ["test"])
     )
+
+
+# A line of `.env`. Behind the value there can be a comment.
+_VARIABLE = re.compile(
+    r"""\s*(?:export\s+)?(?P<name>OTEL_\w+)\s*=\s*(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<plain>.*?))\s*(?:(?<!\S)\#.*)?"""
+)
 
 
 def _read_file(path: Path) -> dict[str, str]:
     """Python does not read `.env`, and many apps load it only after they started. So what is missing is read from
     there, and only the variables of OpenTelemetry."""
-    found = {}
     try:
-        lines = path.read_text(encoding="utf-8").splitlines()
-    except (OSError, UnicodeDecodeError):
+        # Some editors put a mark in front of the text
+        lines = path.read_text(encoding="utf-8-sig", errors="replace").splitlines() if path.is_file() else []
+    except OSError:
         return {}
-    for line in lines:
-        name, separator, value = line.strip().removeprefix("export ").partition("=")
-        if separator and name.startswith("OTEL_"):
-            found[name.strip()] = value.strip().strip("\"'")
-    return found
+    found = filter(None, map(_VARIABLE.fullmatch, lines))
+    return {each["name"]: each["double"] or each["single"] or each["plain"] or "" for each in found}
 
 
 def _pairs(text: str) -> dict[str, str]:
     """Reads `service.version=1.2.0,team=shop`."""
     pairs = (pair.partition("=") for pair in text.split(","))
     return {name.strip(): unquote(value.strip()) for name, separator, value in pairs if separator}
+
+
+def _checked(address: str) -> SplitResult:
+    """Says what is wrong with an address while someone looks, and not each time that something is sent."""
+    parts = urlsplit(address)
+    try:
+        # Reading it is what raises an exception for `:80a`
+        is_fine = parts.scheme in {"http", "https"} and bool(parts.hostname) and parts.port != 0
+    except ValueError:
+        is_fine = False
+    if not is_fine:
+        raise ValueError(f'"{address}" is not an address, such as {DEFAULT_ENDPOINT}')
+    return parts
 
 
 @dataclass(frozen=True, slots=True)
@@ -91,21 +109,34 @@ class Settings:
 
     @property
     def api_key(self) -> str:
-        headers = _pairs(self.first("OTEL_EXPORTER_OTLP_HEADERS", "OTEL_EXPORTER_OTLP_TRACES_HEADERS"))
-        named = (value for name, value in headers.items() if name.lower() == API_KEY_HEADER)
-        return self.options.get("api_key") or next(named, "")
+        # The first variable can be for another place that the app sends to
+        named = [
+            value
+            for variable in ("OTEL_EXPORTER_OTLP_HEADERS", "OTEL_EXPORTER_OTLP_TRACES_HEADERS")
+            for name, value in _pairs(self.env.get(variable, "")).items()
+            if name.lower() == API_KEY_HEADER and value
+        ]
+        key = (self.options.get("api_key") or next(iter(named), "")).strip()
+        if not re.fullmatch(r"[!-~]*", key):
+            raise ValueError("The API key has a space or a letter in it that no key has. Copy it again")
+        return key
+
+    @property
+    def layers(self) -> Mapping[str, Layer]:
+        given = self.options.get("layers")
+        # In an app without type checks this can be anything
+        layers = given if isinstance(given, Mapping) else {}
+        return {name: layer for name, layer in layers.items() if layer in get_args(Layer)}
 
     def endpoint(self, signal: Signal) -> str:
         """The full address for sending one kind of data. Accepts the base address or one that already ends with
         `/v1/traces`."""
-        own = self.env.get(f"OTEL_EXPORTER_OTLP_{signal.upper()}_ENDPOINT")
-        given = self.options.get("endpoint")
+        own = self.env.get(f"OTEL_EXPORTER_OTLP_{signal.upper()}_ENDPOINT", "").strip()
+        given = (self.options.get("endpoint") or "").strip()
         if own and not given:
-            return own
-        base = given or self.first("OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT")
-        address = urlsplit(base or DEFAULT_ENDPOINT)
-        if not address.netloc:
-            raise ValueError(f'"{base}" is not an address, such as {DEFAULT_ENDPOINT}')
+            return _checked(own).geturl()
+        base = given or self.first("OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT").strip()
+        address = _checked(base or DEFAULT_ENDPOINT)
         path = f"{_SIGNAL_PATH.sub('', address.path)}/v1/{signal}"
         return urlunsplit((address.scheme, address.netloc, path, "", ""))
 

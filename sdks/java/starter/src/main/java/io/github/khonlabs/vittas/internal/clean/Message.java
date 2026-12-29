@@ -31,45 +31,85 @@ public final class Message {
   /**
    * How a database says that it does not accept a value. The value goes to the last quote, because
    * it can have quotes itself, and to the end of the text when that was cut.
+   *
+   * @param signs what the text has in it when the pattern can fit. Looking for them takes far less
+   *     time, and nearly every text has none.
    */
-  private record Refusal(Pattern pattern, String shape) {
+  private record Refusal(List<String> signs, Pattern pattern, String shape) {
 
-    static Refusal of(String pattern, String shape) {
-      return new Refusal(Pattern.compile(pattern, Pattern.DOTALL), shape);
+    static Refusal of(String pattern, String shape, String... signs) {
+      return new Refusal(List.of(signs), Pattern.compile(pattern, Pattern.DOTALL), shape);
+    }
+
+    String hideIn(String text) {
+      return signs.stream().anyMatch(text::contains)
+          ? pattern.matcher(text).replaceAll(shape)
+          : text;
     }
   }
 
   private static final List<Refusal> REFUSALS =
       List.of(
           // PostgreSQL
-          Refusal.of("(invalid input (?:syntax|value) for [^:\"]*+: )\"(?:.*\"|.*+)", "$1\"?\""),
+          Refusal.of("(Batch entry \\d++ )(?:.*?( was aborted)|.*+)", "$1?$2", "Batch entry "),
           Refusal.of(
-              "(malformed \\w++ literal: |in tsquery: |out of range: )\"(?:.*\"|.*+)", "$1\"?\""),
-          Refusal.of("\"[^\"]*+\"( is out of range for type)", "\"?\"$1"),
+              "(invalid input (?:syntax|value) for [^:\"]*+: )\"(?:.*\"|.*+)",
+              "$1\"?\"",
+              "invalid input "),
+          Refusal.of(
+              "(malformed \\w++ literal: |in tsquery: |out of range: )\"(?:.*\"|.*+)",
+              "$1\"?\"",
+              "malformed ",
+              "in tsquery: ",
+              "out of range: "),
+          Refusal.of(
+              "\"[^\"]*+\"( is out of range for type)", "\"?\"$1", " is out of range for type"),
           // MySQL and MariaDB
-          Refusal.of("(Duplicate entry )'(?:.*'( for key)|.*+)", "$1'?'$2"),
-          Refusal.of("([Ii]ncorrect \\w++ value: )'(?:.*'( for )|.*'|.*+)", "$1'?'$2"),
-          Refusal.of("(syntax to use near )'(?:.*'( at line )|.*+)", "$1'?'$2"),
+          Refusal.of("(Duplicate entry )'(?:.*'( for key)|.*+)", "$1'?'$2", "Duplicate entry "),
+          Refusal.of("([Ii]ncorrect \\w++ value: )'(?:.*'( for )|.*'|.*+)", "$1'?'$2", "ncorrect "),
+          Refusal.of(
+              "(syntax to use near )'(?:.*'( at line )|.*+)", "$1'?'$2", "syntax to use near "),
           // SQL Server
-          Refusal.of("(duplicate key value is )\\((?:.*\\)|.*+)", "$1(?)"),
-          Refusal.of("(converting the \\w++ value )'(?:.*'( to data type)|.*+)", "$1'?'$2"),
+          Refusal.of(
+              "(duplicate key value is )\\((?:.*\\)|.*+)", "$1(?)", "duplicate key value is "),
+          Refusal.of(
+              "(converting the \\w++ value )'(?:.*'( to data type)|.*+)",
+              "$1'?'$2",
+              "converting the "),
+          Refusal.of("(Truncated value: )'(?:.*'|.*+)", "$1'?'", "Truncated value: "),
           // MongoDB
-          Refusal.of("(dup key: )\\{(?:.*\\}|.*+)", "$1{?}"),
+          Refusal.of("(dup key: )\\{(?:.*\\}|.*+)", "$1{?}", "dup key: "),
           // H2
           Refusal.of(
               "((?:error converting|for column \"[^\\n]{1,200}?\":|Cannot parse \"[^\"\\n]{1,60}\" constant) )"
                   + "\"(?:.*\"|.*+)",
-              "$1\"?\""),
-          Refusal.of("(key violation: \"[^\\n]{1,500}?\\( /\\* )(?:.*\\)\"|.*+)", "$1?)\""),
+              "$1\"?\"",
+              "error converting ",
+              "for column ",
+              "Cannot parse "),
+          Refusal.of(
+              "(key violation: \"[^\\n]{1,500}?\\( /\\* )(?:.*\\)\"|.*+)",
+              "$1?)\"",
+              "key violation: "),
           // ClickHouse
           Refusal.of(
-              "((?:Cannot (?:parse|convert) string|Unknown element) )'(?:.*' |.*+)", "$1'?' "),
-          Refusal.of("(\\(parsed just )'(?:.*'\\)|.*+)", "$1'?')"),
-          Refusal.of("(\\bValue )[^\\n]{1,1000}?( cannot be parsed as )", "$1?$2"),
+              "((?:Cannot (?:parse|convert) string|Unknown element) )'(?:.*' |.*+)",
+              "$1'?' ",
+              "Cannot parse string ",
+              "Cannot convert string ",
+              "Unknown element "),
+          Refusal.of("(\\(parsed just )'(?:.*'\\)|.*+)", "$1'?')", "(parsed just "),
+          Refusal.of(
+              "(\\bValue )[^\\n]{1,1000}?( cannot be parsed as )",
+              "$1?$2",
+              " cannot be parsed as "),
           Refusal.of(
               "(Cannot (?:parse uuid|parse date here:|read floating point value here:) )"
                   + "(?:.*(: Cannot parse )|.*+)",
-              "$1?$2"));
+              "$1?$2",
+              "Cannot parse uuid ",
+              "Cannot parse date here: ",
+              "Cannot read floating point value here: "));
 
   private Message() {}
 
@@ -77,7 +117,7 @@ public final class Message {
   public static String clean(String message) {
     String text = ROW.matcher(Secrets.cut(message, 2 * MAX_LENGTH)).replaceFirst("").strip();
     for (Refusal refusal : REFUSALS) {
-      text = refusal.pattern().matcher(text).replaceAll(refusal.shape());
+      text = refusal.hideIn(text);
     }
     text =
         URL.matcher(text)

@@ -2,6 +2,7 @@ package io.github.khonlabs.vittas.internal.database;
 
 import io.github.khonlabs.vittas.internal.spring.WhenMeasured;
 import io.lettuce.core.event.command.CommandListener;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
@@ -16,8 +17,8 @@ import org.springframework.data.repository.core.support.RepositoryFactoryBeanSup
 class DatabaseAutoConfiguration {
 
   @Bean(autowireCandidate = false)
-  static DataSourceSteps vittasDataSources() {
-    return new DataSourceSteps();
+  static DataSourceSteps vittasDataSources(ConfigurableListableBeanFactory beans) {
+    return new DataSourceSteps(beans);
   }
 
   @Configuration(proxyBeanMethods = false)

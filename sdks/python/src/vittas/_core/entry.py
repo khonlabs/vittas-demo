@@ -4,8 +4,8 @@ import enum
 import threading
 from collections import deque
 from collections.abc import Callable, Mapping
-from dataclasses import dataclass
-from typing import TYPE_CHECKING
+from dataclasses import dataclass, field
+from typing import TYPE_CHECKING, Any
 
 from opentelemetry.util.types import AttributeValue
 
@@ -22,6 +22,9 @@ _MAX_UNDECIDED = 200
 # An exception holds on to all variables of the functions that it passed through, so only the latest ones are kept.
 # That is enough for as many parts of a request to fail at the same time.
 _MAX_KNOWN = 32
+# A small method can run thousands of times in one request. When it was too quick to be sent this often, measuring it
+# again only costs time.
+_MANY = 1_000
 
 
 class Outcome(enum.Enum):
@@ -49,15 +52,31 @@ class Event:
 
     is_expected: bool = False
     is_recorded: bool = False
+    # What was read from each exception. The app can have a slow or a strange way to turn one into text.
+    read: dict[object, Any] = field(default_factory=dict)
 
 
 class Entry:
     """Whether an exception in a step is a failure depends on how its request ends: a service that finds nothing
     raises one as well, and the caller gets a 404 for it. So the steps wait for the end."""
 
-    __slots__ = ("_known", "_lock", "_open", "_undecided", "attributes", "has_ended", "hidden", "name")
+    __slots__ = (
+        "_around",
+        "_known",
+        "_lock",
+        "_open",
+        "_quick",
+        "_undecided",
+        "attributes",
+        "cause",
+        "has_ended",
+        "hidden",
+        "name",
+    )
 
-    def __init__(self) -> None:
+    def __init__(self, around: "Entry | None" = None) -> None:
+        """`around` is the request that a job is done in, when it is not done somewhere else."""
+        self._around = around
         # See `make_lock`
         self._lock = threading.RLock()
         self._undecided: deque[Callable[[Outcome], None]] = deque()
@@ -65,9 +84,13 @@ class Entry:
         self._known: deque[tuple[BaseException, set[int], Event]] = deque(maxlen=_MAX_KNOWN)
         # Steps that nobody else ends for sure, in the order in which they started
         self._open: dict[Step, None] = {}
+        # How often each lazy step was not worth sending
+        self._quick: dict[str, int] = {}
         self.has_ended = False
         # What went wrong although the answer says that all is well, as in GraphQL
         self.hidden: Failure | None = None
+        # What went wrong before the framework made an answer from it. It only counts when the answer is a failure.
+        self.cause: Failure | None = None
         # What the caller asked for, when the address does not say it, as in GraphQL
         self.name = ""
         self.attributes: Mapping[str, AttributeValue] = {}
@@ -89,6 +112,18 @@ class Entry:
             if not self.has_ended:
                 self._open[step] = None
 
+    def count_quick(self, name: str) -> None:
+        self._quick[name] = self._quick.get(name, 0) + 1
+
+    def is_always_quick(self, name: str) -> bool:
+        return self._quick.get(name, 0) >= _MANY
+
+    def forget(self) -> None:
+        """Lets go of the exceptions. They lead to this entry as well, so Python could not free them until it looks for
+        such circles."""
+        with self._lock:
+            self._known.clear()
+
     def leave(self, step: "Step") -> None:
         self._open.pop(step, None)
 
@@ -98,8 +133,7 @@ class Entry:
             undecided, still_open = [*self._undecided], [*self._open]
             self._undecided.clear()
             self._open.clear()
-            # They lead to this entry as well, so Python could not free them until it looks for such circles
-            self._known.clear()
+            self.forget()
             self.has_ended = True
         for work in undecided:
             safely(work)(outcome)
@@ -112,7 +146,8 @@ class Entry:
             for known, its_causes, event in self._known:
                 if id(known) in causes or id(error) in its_causes:
                     return event
-            event = Event()
+            # An exception of a job goes on to the request around it, and still went wrong only once
+            event = Event() if self._around is None or self._around.has_ended else self._around.event_of(error)
             self._known.append((error, causes, event))
             return event
 

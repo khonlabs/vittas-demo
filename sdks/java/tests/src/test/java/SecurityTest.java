@@ -2,6 +2,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import bank.BankApp;
 import java.util.List;
+import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
@@ -106,5 +107,19 @@ class SecurityTest {
         + " "
         + answer.headers().keySet()
         + answer.body().replaceAll("\"timestamp\":\"[^\"]*\"", "");
+  }
+
+  @Test
+  void letsSpringSecurityCountItsOwnChecks() {
+    assertThat(countedIn(app)).isEqualTo(countedIn(plain));
+  }
+
+  /** What Spring counted for one request, up to what it does after the caller has the answer. */
+  private static Set<String> countedIn(ConfigurableApplicationContext app) {
+    BankApp.Counted counted = app.getBean(BankApp.Counted.class);
+    counted.clear();
+    Apps.clientOf(app).get("/vault", "Authorization", "MANAGER");
+    counted.await("spring.security.filterchains security filterchain after");
+    return counted.names();
   }
 }

@@ -3,6 +3,7 @@ package io.github.khonlabs.vittas.internal.web;
 import io.github.khonlabs.vittas.internal.core.Failure;
 import io.github.khonlabs.vittas.internal.core.HttpRequest;
 import io.github.khonlabs.vittas.internal.core.Passage;
+import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.core.Step;
 import io.github.khonlabs.vittas.internal.core.StepOptions;
 import io.opentelemetry.context.Scope;
@@ -24,7 +25,15 @@ final class Exchange {
   private final HttpRequest measured;
   private HttpServletResponse response;
   private String route;
+
+  /** The route for files matches every path that no controller has. */
+  private boolean isForFiles;
+
   private long written;
+
+  /** The server makes the answer, and may not have done so yet. */
+  private boolean isLeftToServer;
+
   private boolean hasEnded;
 
   /** The controller works from the end of one callback to the start of another. */
@@ -95,8 +104,8 @@ final class Exchange {
     return handler == Step.NONE ? activate() : handler.activate();
   }
 
-  Passage enter(StepOptions options) {
-    return Passage.enter(measured, options);
+  Passage enter(StepOptions options, StepOptions afterwards) {
+    return Passage.enter(measured, options, afterwards);
   }
 
   Step begin(StepOptions options) {
@@ -124,12 +133,18 @@ final class Exchange {
     written = 0;
   }
 
+  void leaveToServer() {
+    written = 0;
+    isLeftToServer = true;
+  }
+
   boolean hasRoute() {
     return route != null;
   }
 
-  void route(String found) {
+  void route(String found, boolean leadsToFiles) {
     route = found;
+    isForFiles = leadsToFiles;
   }
 
   void beginHandler(StepOptions options) {
@@ -199,15 +214,19 @@ final class Exchange {
       // The caller left while the controller was still working on another thread
       endHandler(null);
     }
-    boolean hasBody = isAnswered && status != HttpServletResponse.SC_SWITCHING_PROTOCOLS;
+    boolean isComplete = isAnswered && !(isLeftToServer && written == 0 && !response.isCommitted());
+    boolean isCounted = isComplete && status != HttpServletResponse.SC_SWITCHING_PROTOCOLS;
     measured.end(
-        new HttpRequest.Answer(routeFor(status, routes), status, hasBody ? written : -1, hasLeft));
+        new HttpRequest.Answer(
+            Safely.get(() -> routeFor(status, routes), route),
+            status,
+            isCounted ? written : -1,
+            hasLeft));
   }
 
   private String routeFor(int status, Routes routes) {
     if (status == HttpServletResponse.SC_NOT_FOUND) {
-      // The route for files matches every path that no controller has
-      return route != null && route.endsWith("/**") ? null : route;
+      return isForFiles ? null : route;
     }
     // A filter answered it before Spring looked for the route
     return route == null ? routes.search(request) : route;

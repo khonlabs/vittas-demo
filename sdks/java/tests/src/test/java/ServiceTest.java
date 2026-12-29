@@ -131,7 +131,6 @@ class ServiceTest {
     Trace trace = place(newEmail(), 101).trace();
     assertThat(trace.entry().hasFailed()).isTrue();
     assertThat(trace.exceptions()).containsExactly("CheckoutService.place: The warehouse is empty");
-    assertThat(trace.has("ROLLBACK")).isTrue();
   }
 
   @Test

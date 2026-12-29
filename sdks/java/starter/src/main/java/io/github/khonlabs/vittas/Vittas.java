@@ -2,6 +2,7 @@ package io.github.khonlabs.vittas;
 
 import io.github.khonlabs.vittas.internal.core.Job;
 import io.github.khonlabs.vittas.internal.core.Layer;
+import io.github.khonlabs.vittas.internal.core.Moment;
 import io.github.khonlabs.vittas.internal.core.Propagation;
 import io.github.khonlabs.vittas.internal.core.Step;
 import io.github.khonlabs.vittas.internal.core.StepOptions;
@@ -85,7 +86,7 @@ public final class Vittas {
    * as in {@code new Thread(Vittas.wrap(task))}.
    */
   public static Runnable wrap(Runnable task) {
-    return Step.contextNow().wrap(task);
+    return Moment.now().wrap(task);
   }
 
   /**

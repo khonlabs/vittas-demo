@@ -7,7 +7,7 @@ from multidict import CIMultiDict
 
 from vittas._core.functions import patch
 from vittas._core.safely import safely
-from vittas._core.step import measure_turns
+from vittas._core.step import StepOptions, measure_turns
 
 from .outgoing import answered, describe, headers_to_add
 
@@ -15,9 +15,15 @@ _STEP = "_vittas_step"
 
 
 @safely
-def _with_trace(headers: Any) -> Any:
+def _describe(session: ClientSession, method: str, url: Any) -> StepOptions | None:
+    return describe(method.upper(), str(session._build_url(url)), "aiohttp")
+
+
+@safely
+def _with_trace(session: ClientSession, headers: Any) -> Any:
     changed = CIMultiDict(headers or ())
-    changed.update(headers_to_add(changed) or {})
+    # The session can have some for all of its requests
+    changed.update(headers_to_add([*changed, *session.headers]) or {})
     return changed
 
 
@@ -30,10 +36,10 @@ def _follow(response: ClientResponse, around: measure_turns) -> None:
 
 def _around(original: Any) -> Any:
     async def _request(self: ClientSession, method: str, url: Any, *, headers: Any = None, **options: Any) -> Any:
-        around = measure_turns(describe(method, str(self._build_url(url)), "aiohttp"))
+        around = measure_turns(_describe(self, method, url))
         try:
             with around as step:
-                changed = headers if step is None else _with_trace(headers)
+                changed = headers if step is None else _with_trace(self, headers) or headers
                 response = await original(self, method, url, headers=changed, **options)
                 answered(step, response.status)
         except BaseException as error:
@@ -50,7 +56,8 @@ def _end(original: Any) -> Any:
     def let_go(self: ClientResponse) -> Any:
         around = getattr(self, _STEP, None)
         if around is not None:
-            around.end()
+            # The connection can break in the middle of the body
+            around.end(self.content.exception())
         return original(self)
 
     return let_go

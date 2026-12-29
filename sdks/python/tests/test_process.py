@@ -199,26 +199,33 @@ def test_settings_can_come_from_a_file(run: App, collector: Collector, tmp_path:
     assert collector.spans[-1].resource["service.name"] == "tea house"
 
 
-def test_an_app_with_its_own_opentelemetry_keeps_it(run: App, collector: Collector) -> None:
-    app = run("""
-        import time
+OWN_OPENTELEMETRY = """
         from opentelemetry import trace
         from opentelemetry.sdk.trace import TracerProvider
         from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
         provider = TracerProvider()
         provider.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter(formatter=lambda span: span.name + "\\n")))
         trace.set_tracer_provider(provider)
-
+"""
+OWN_START = """
         import vittas
         vittas.start()
-        with vittas.job("work"), vittas.trace("step"):
-            with trace.get_tracer("shop").start_as_current_span("own"):
-                pass
+"""
+
+
+@pytest.mark.parametrize("start", [OWN_OPENTELEMETRY + OWN_START, OWN_START + OWN_OPENTELEMETRY])
+def test_an_app_with_its_own_opentelemetry_keeps_it_and_vittas_runs_beside_it(
+    run: App, collector: Collector, start: str
+) -> None:
+    app = run(f"""{start}
+        tracer = trace.get_tracer("shop")
+        with tracer.start_as_current_span("own"), vittas.job("work"):
+            with tracer.start_as_current_span("own query"):
+                print(trace.get_current_span().parent is not None)
     """)
-    assert app.stdout.split() == ["own", "step", "work"]
-    assert len(said(app)) == 1
-    assert "already sets up OpenTelemetry" in said(app)[0]
-    assert not collector.spans
+    assert app.stdout.splitlines() == ["True", "own query", "own"]
+    assert said(app) == []
+    assert [span.name for span in collector.spans] == ["work"]
 
 
 def test_copies_of_the_process_send_what_they_measured(run: App, collector: Collector) -> None:
@@ -272,6 +279,84 @@ def test_a_copy_does_not_wait_for_what_a_thread_was_doing_when_it_was_made(run: 
     """)
     assert (app.returncode, app.stdout) == (0, "0\n"), app.stderr
     assert [span.name for span in collector.spans] == ["work"]
+
+
+def test_a_copy_counts_from_zero(run: App, collector: Collector) -> None:
+    app = run("""
+        import os, vittas
+        vittas.start()
+        orders = vittas.counter("orders")
+        orders.add(3)
+        child = os.fork()
+        if child == 0:
+            orders.add(1)
+            vittas.flush()
+            os._exit(0)
+        os.waitpid(child, 0)
+    """)
+    assert app.returncode == 0, app.stderr
+    assert sorted(point.as_int for name, _, point, _ in collector.metrics if name == "orders") == [1, 3]
+
+
+def test_a_number_that_takes_long_to_read_keeps_nothing_waiting(run: App, collector: Collector) -> None:
+    app = run("""
+        import time, vittas
+        vittas.start()
+        vittas.gauge("queue", lambda: time.sleep(30))
+        with vittas.job("work"):
+            pass
+        began = time.monotonic()
+        vittas.flush()
+        print(time.monotonic() - began)
+    """)
+    assert app.returncode == 0
+    assert float(app.stdout) < 1.5
+    assert [span.name for span in collector.spans] == ["work"]
+
+
+def test_nothing_is_lost_while_vittas_restarts(run: App, collector: Collector) -> None:
+    collector.status = 503
+
+    def come_back(_: subprocess.Popen[str]) -> None:
+        while len(collector.requests) < 3:
+            time.sleep(0.01)
+        time.sleep(0.1)
+        collector.status = 200
+
+    app = run(
+        """
+        import time, vittas
+        vittas.start()
+        for number in range(30):
+            with vittas.job(f"work {number}"):
+                time.sleep(0.1)
+        """,
+        come_back,
+        OTEL_METRICS_EXPORTER="none",
+    )
+    assert app.returncode == 0
+    assert sorted(span.name for span in collector.spans) == sorted(f"work {number}" for number in range(30))
+
+
+@pytest.mark.parametrize(
+    "broken",
+    [
+        "import fastapi.routing; del fastapi.routing.APIRoute",
+        "import starlette.applications; del starlette.applications.Starlette.build_middleware_stack",
+        "import os, tempfile; os.chdir(folder := tempfile.mkdtemp()); os.rmdir(folder)",
+        "import sys; sys.stderr = None",
+        "import sys; sys.argv = []",
+    ],
+)
+def test_an_app_runs_in_a_world_that_we_did_not_expect(run: App, broken: str) -> None:
+    app = run(f"""
+        from fastapi import FastAPI
+        import vittas.fastapi
+        {broken}
+        app = FastAPI()
+        print(vittas.fastapi.vittas(app) is app)
+    """)
+    assert (app.returncode, app.stdout) == (0, "True\n"), app.stderr
 
 
 def test_an_event_loop_is_only_watched_while_metrics_are_sent(run: App) -> None:
