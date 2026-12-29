@@ -36,7 +36,10 @@ class ProxiesTest {
   @ValueSource(
       classes = {
         PrivateListener.class,
+        PublicField.class,
         VisibleField.class,
+        Compared.class,
+        Signalled.class,
         FinalMethod.class,
         FinalService.class,
         HiddenConstructor.class,
@@ -45,6 +48,12 @@ class ProxiesTest {
       })
   void aClassThatOthersCanReachIntoIsLeftAlone(Class<?> type) {
     assertThat(Proxies.isReplaceable(type)).isFalse();
+  }
+
+  @ParameterizedTest
+  @ValueSource(classes = {UnusedField.class, Outer.Alone.class, Outer.WithParts.class})
+  void aClassWithPartsThatNobodyElseUsesIsReplaced(Class<?> type) {
+    assertThat(Proxies.isReplaceable(type)).isTrue();
   }
 }
 
@@ -66,8 +75,36 @@ class PrivateListener {
   private void on(String event) {}
 }
 
+class PublicField {
+  public int count = 3;
+}
+
 class VisibleField {
   int count = 3;
+}
+
+class Neighbor {
+  int read(VisibleField other) {
+    return other.count;
+  }
+}
+
+class UnusedField {
+  int count = 3;
+}
+
+class Compared {
+  private int count = 3;
+
+  boolean isMoreThan(Compared other) {
+    return count > other.count;
+  }
+}
+
+class Signalled {
+  synchronized void wake() {
+    notifyAll();
+  }
 }
 
 class FinalMethod {
@@ -83,5 +120,32 @@ class HiddenConstructor {
 class Outer {
   static class Nested {
     private final String secret = "letter".strip();
+  }
+
+  String open(Nested nested) {
+    return nested.secret;
+  }
+
+  static class Alone {
+    private final String secret = "letter".strip();
+
+    String open() {
+      return secret;
+    }
+  }
+
+  /** The object inside knows the real one, and never what is in its place. */
+  static class WithParts {
+    private int count;
+
+    class Part {
+      int raise() {
+        return ++count;
+      }
+    }
+
+    Part part() {
+      return new Part();
+    }
   }
 }

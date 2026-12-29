@@ -1,9 +1,12 @@
 import static org.assertj.core.api.Assertions.assertThat;
 
 import java.util.UUID;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.jdbc.metadata.DataSourcePoolMetadata;
+import org.springframework.boot.jdbc.metadata.DataSourcePoolMetadataProvider;
 import org.springframework.context.ConfigurableApplicationContext;
 import shop.ShopApp;
 import testkit.Apps;
@@ -183,5 +186,16 @@ class ServiceTest {
     assertThat(used.attributes())
         .containsEntry("db.client.connection.state", "used")
         .containsKey("db.client.connection.pool.name");
+  }
+
+  /** Spring Boot reads them from a private field of the pool. */
+  @Test
+  void keepsTheMetricsOfTheConnectionPool() {
+    shop.get("/orders");
+    DataSource pool = app.getBean(DataSource.class);
+    DataSourcePoolMetadata metadata =
+        app.getBean(DataSourcePoolMetadataProvider.class).getDataSourcePoolMetadata(pool);
+    assertThat(metadata.getIdle()).isPositive();
+    assertThat(metadata.getActive()).isNotNull();
   }
 }

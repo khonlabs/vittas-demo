@@ -42,7 +42,7 @@ public final class Collector {
 
   private final HttpServer server;
 
-  private Collector() {
+  public Collector() {
     try {
       server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     } catch (IOException thrown) {

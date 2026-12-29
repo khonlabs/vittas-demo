@@ -95,6 +95,11 @@ public final class HttpRequest {
     return new RequestContext(Context.current(), this).makeCurrent();
   }
 
+  /** The app has let an exception escape, see {@link Aftermath}. */
+  public void beginAftermath() {
+    Aftermath.begin(root);
+  }
+
   /** Starts a step of the request, which work on its threads belongs to until it ends. */
   public Step begin(StepOptions options) {
     Context context = Context.current();

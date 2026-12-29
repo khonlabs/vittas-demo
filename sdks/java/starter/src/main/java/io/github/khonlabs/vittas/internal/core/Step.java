@@ -165,11 +165,21 @@ public final class Step {
   /** What a line of the log or a value of a metric belongs to when this thread makes it. */
   public static Context contextForSdk() {
     Context context = Context.current();
-    if (Tracing.running().isOffered()) {
+    Step step = in(context);
+    if (step == NONE && Aftermath.step() != null) {
+      step = Aftermath.step();
+    } else if (Tracing.running().isOffered()) {
       return context;
     }
-    Step step = in(context);
-    return step == NONE ? Context.root() : Context.root().with(step.asSpan);
+    return step == NONE ? Context.root() : step.contextIn(Context.root()).with(step.asSpan);
+  }
+
+  /**
+   * A context for OpenTelemetry in which a span is the current one. Only its ID goes in, because
+   * the Java agent of OpenTelemetry forgets a span that it has not made itself.
+   */
+  static Context contextOf(Span span) {
+    return Context.root().with(Span.wrap(span.getSpanContext()));
   }
 
   /** Makes this the step that further work on this thread belongs to, until the scope is closed. */
@@ -208,7 +218,7 @@ public final class Step {
           tracing
               .tracer()
               .spanBuilder(options.name())
-              .setParent(Context.root().with(parent))
+              .setParent(contextOf(parent))
               .setSpanKind(options.kind())
               .setStartTimestamp(startedAt, TimeUnit.NANOSECONDS)
               .setAttribute(Names.FRAMEWORK, tracing.framework())

@@ -67,7 +67,7 @@ public final class Propagation {
    */
   public static void send(Step step, UnaryOperator<String> read, BiConsumer<String, String> write) {
     if (step != Step.NONE && read.apply(TRACE) == null) {
-      send(Context.root().with(step.asSpan), write);
+      send(Step.contextOf(step.asSpan), write);
     }
   }
 

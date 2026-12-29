@@ -38,6 +38,11 @@ public class KioskApp {
       return "hello";
     }
 
+    @GetMapping("/sold-out")
+    String soldOut() {
+      throw new IllegalStateException("Nothing is left");
+    }
+
     /** Reads the settings of the log again, as Logback does by itself when their file changes. */
     @GetMapping("/new-log")
     String newLog() {

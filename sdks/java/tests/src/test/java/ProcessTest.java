@@ -5,6 +5,7 @@ import kiosk.KioskApp;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.parallel.Execution;
 import org.junit.jupiter.api.parallel.ExecutionMode;
+import testkit.Client;
 import testkit.Client.Answer;
 import testkit.Collector;
 import testkit.Program;
@@ -143,6 +144,27 @@ class ProcessTest {
       assertThat(Collector.SHARED.trace(own.traceId()).spans()).containsExactly(own);
       assertThat(answer.trace().without("ownRequests after next()").outline())
           .isEqualTo("request GET /\n  middleware ownRequests\n  handler KioskController.hello");
+      assertThat(kiosk.output()).doesNotContain("[vittas]");
+    }
+  }
+
+  /** An exception used to leave something behind on the thread, and its next requests got lost. */
+  @Test
+  void runsBesideTheJavaAgentOfOpenTelemetry() {
+    Collector own = new Collector();
+    try (Program kiosk =
+        Program.withAgent(own, KioskApp.class, KEY, here(), "--server.tomcat.threads.max=1")) {
+      Client client = kiosk.client();
+      for (int round = 0; round < 3; round++) {
+        Answer failed = client.get("/sold-out");
+        assertThat(failed.trace().find("KioskController.soldOut").hasFailed()).isTrue();
+        assertThat(own.trace(failed.traceId()).entry().name()).isEqualTo("GET /sold-out");
+        Answer answer = client.get("/");
+        assertThat(answer.trace().outline())
+            .isEqualTo("request GET /\n  handler KioskController.hello");
+        assertThat(own.trace(answer.traceId()).entry().name()).isEqualTo("GET /");
+      }
+      assertThat(own.spans).noneMatch(span -> span.toString().contains("/v1/traces"));
       assertThat(kiosk.output()).doesNotContain("[vittas]");
     }
   }
