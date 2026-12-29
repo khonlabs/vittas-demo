@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vittas\Laravel\Tests;
 
+use Vittas\Laravel\Tests\Support\Receiver;
 use Vittas\Laravel\Tests\Support\Trace;
 
 final class OctaneTest extends AppTestCase
@@ -41,6 +42,28 @@ final class OctaneTest extends AppTestCase
         self::assertCount(1, $broken->exceptions());
         self::assertFalse($fine->root()->hasFailed);
         self::assertSame([], $fine->exceptions());
+    }
+
+    public function test_a_worker_that_connects_again_for_each_request_measures_each_query_once(): void
+    {
+        $traces = self::answer('/edge/reconnect', '/edge/reconnect', '/edge/reconnect');
+        $queries = array_filter($traces[2]->spans, static fn ($span) => $span->name === 'SELECT orders');
+
+        self::assertCount(4, $queries);
+        self::assertSame([null], array_values(array_unique(array_map(static fn ($span) => $span->attribute('error.type'), $queries))));
+    }
+
+    public function test_a_request_that_ends_its_worker_is_sent_and_has_failed(): void
+    {
+        $worker = self::app()->octane('/edge/fatal');
+        self::assertNotSame(0, $worker->wait());
+        $root = Receiver::waitFor('the request', static fn () => array_values(array_filter(
+            self::receiver()->spans(),
+            static fn ($span) => $span->name === 'GET /edge/fatal',
+        )))[0];
+
+        self::assertTrue($root->hasFailed);
+        self::assertSame(500, $root->attribute('http.response.status_code'));
     }
 
     /** Opening the connection and what is slow only once say nothing about the steps themselves. */

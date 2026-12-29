@@ -25,22 +25,39 @@ final class MiddlewareNames
 
     public function __construct(private readonly Settings $settings) {}
 
+    /** @var array<string, array{string, Layer, array<string, string>, bool}> what was found out about each one that has a name */
+    private array $known = [];
+
     /** Starts the step of one middleware, which Laravel gives as `Authenticate:sanctum`, an object or a function. */
     public function start(mixed $middleware, bool $isAfter = false): ?Step
     {
-        [$class, $name] = self::read($middleware);
-        // Everything that comes with Laravel is there in every app, and does nothing for most requests
-        $isOfApp = $class === null || Code::isOfApp($class);
-        $module = $class !== null && $isOfApp ? Code::moduleOf($class) : '';
-        $layer = $this->layerOf($class, explode(':', $name)[0]);
+        [$name, $layer, $attributes, $isOfApp] = is_string($middleware)
+            ? $this->known[$middleware] ??= $this->describe($middleware)
+            : $this->describe($middleware);
 
         return Step::start(
             $isAfter ? "{$name} after next()" : $name,
             $layer,
             $layer === Layer::Guard ? 'auth middleware' : 'middleware',
-            $module === '' ? [] : [Names::MODULE => $module],
+            $attributes,
             isLazy: $isAfter || ! $isOfApp,
         );
+    }
+
+    /** @return array{string, Layer, array<string, string>, bool} */
+    private function describe(mixed $middleware): array
+    {
+        [$class, $name] = self::read($middleware);
+        // Everything that comes with Laravel is there in every app, and does nothing for most requests
+        $isOfApp = $class === null || Code::isOfApp($class);
+        $module = $class !== null && $isOfApp ? Code::moduleOf($class) : '';
+
+        return [
+            $name,
+            $this->layerOf($class, explode(':', $name)[0]),
+            $module === '' ? [] : [Names::MODULE => $module],
+            $isOfApp,
+        ];
     }
 
     /** @return array{class-string|null, string} */

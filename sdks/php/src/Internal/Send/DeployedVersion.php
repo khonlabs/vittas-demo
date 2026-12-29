@@ -51,8 +51,8 @@ final class DeployedVersion
         return match (strtolower($environment)) {
             'production', 'prod' => true,
             'local', 'development', 'dev', 'testing', 'test' => false,
-            // Docker and Podman
-            default => file_exists('/.dockerenv') || file_exists('/run/.containerenv'),
+            // Docker and Podman. PHP warns when it may not look outside of the folder of the app.
+            default => @file_exists('/.dockerenv') || @file_exists('/run/.containerenv'),
         };
     }
 

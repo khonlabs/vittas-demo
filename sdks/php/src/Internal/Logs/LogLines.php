@@ -8,11 +8,11 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\QueryException;
 use Illuminate\Log\Events\MessageLogged;
 use Illuminate\Log\Logger;
-use Stringable;
 use Throwable;
 use Vittas\Laravel\Internal\Clean\Message;
 use Vittas\Laravel\Internal\Clean\Secrets;
 use Vittas\Laravel\Internal\Core\Clock;
+use Vittas\Laravel\Internal\Core\Code;
 use Vittas\Laravel\Internal\Core\Entry;
 use Vittas\Laravel\Internal\Core\Failure;
 use Vittas\Laravel\Internal\Core\Otlp;
@@ -77,7 +77,7 @@ final class LogLines
             $line['traceId'] = $step->entry->traceId;
             $line['spanId'] = $step->id();
         }
-        $sdk->outbox()->addLine($writer, $line);
+        $sdk->outbox()->addLine($writer, Otlp::json($line));
     }
 
     /**
@@ -92,7 +92,7 @@ final class LogLines
             $object = $frame['object'] ?? null;
             $logger ??= $object instanceof Logger ? $object : null;
             if ($logger !== null && isset($frame['class']) && ! self::isBetween($frame['class'])) {
-                return [$logger, $frame['class']];
+                return [$logger, Code::readable($frame['class'])];
             }
         }
 
@@ -139,10 +139,10 @@ final class LogLines
             return Secrets::HIDDEN;
         }
 
-        return Secrets::hide(match (true) {
-            is_string($value) || $value instanceof Stringable => (string) $value,
-            $value === null => 'null',
-            default => (string) json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PARTIAL_OUTPUT_ON_ERROR),
-        });
+        if ($value instanceof Throwable) {
+            return Code::readable($value::class).': '.Message::of($value, null);
+        }
+
+        return Secrets::hide(Message::withoutQuery(Otlp::text($value)));
     }
 }

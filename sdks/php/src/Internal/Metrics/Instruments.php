@@ -31,6 +31,9 @@ final class Instruments
     /** `AGGREGATION_TEMPORALITY_DELTA` of OTLP. */
     private const DELTA = 1;
 
+    /** For each metric and each time it is sent. A value such as the ID of a user would otherwise fill the memory. */
+    private const MAX_SERIES = 2_000;
+
     private const NOTHING = ['sum' => 0.0, 'count' => 0, 'zeros' => 0, 'buckets' => [], 'exemplars' => []];
 
     /** @var array<string, Metric> */
@@ -100,11 +103,19 @@ final class Instruments
         float $value,
         array $attributes,
     ): void {
-        if (! is_finite($value)) {
+        // OpenTelemetry has no place for less than nothing in these two
+        if (! is_finite($value) || $value < 0) {
             return;
         }
         $metrics[$name] ??= ['unit' => $unit, 'description' => $description, 'points' => []];
-        $point = &$metrics[$name]['points'][serialize($attributes)];
+        $attributes = self::readable($attributes);
+        $key = serialize($attributes);
+        if (! isset($metrics[$name]['points'][$key]) && count($metrics[$name]['points']) >= self::MAX_SERIES) {
+            // The name that OpenTelemetry gives to the rest, so the total stays right
+            $attributes = ['otel.metric.overflow' => true];
+            $key = serialize($attributes);
+        }
+        $point = &$metrics[$name]['points'][$key];
         $point ??= ['attributes' => $attributes] + self::NOTHING;
         $point['sum'] += $value;
         $point['count']++;
@@ -115,6 +126,17 @@ final class Instruments
             $point['zeros']++;
         }
         $point['exemplars'] = self::withRequest($point['exemplars'], $value);
+    }
+
+    /**
+     * An app can give anything, and two objects with the same value are the same series.
+     *
+     * @param  array<string, mixed>  $attributes
+     * @return array<string, string|int|float|bool>
+     */
+    private static function readable(array $attributes): array
+    {
+        return array_map(static fn (mixed $value) => is_scalar($value) ? $value : Otlp::text($value), $attributes);
     }
 
     /**

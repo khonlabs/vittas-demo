@@ -4,6 +4,10 @@ declare(strict_types=1);
 
 namespace Vittas\Laravel\Tests\Unit;
 
+use Illuminate\Translation\ArrayLoader;
+use Illuminate\Translation\Translator;
+use Illuminate\Validation\Factory;
+use Illuminate\Validation\ValidationException;
 use PDOException;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
@@ -163,5 +167,55 @@ final class MessageTest extends TestCase
         self::assertSame('api.example.com:8443/v1/bots/:id/send', Address::of('https://me:pw@api.example.com:8443/v1/bots/abc12345678/send?x=1#y')?->target);
         self::assertSame('https://example.com', Address::of('https://example.com')?->url);
         self::assertNull(Address::of('not an address'));
+    }
+
+    /** @return iterable<string, array{string, string}> */
+    public static function unreadable(): iterable
+    {
+        yield 'an enum' => ['"ann@example.com" is not a valid backing value for enum App\\Plan', '"?" is not a valid backing value for enum App\\Plan'];
+        yield 'a number for an enum' => ['41 is not a valid backing value for enum App\\Size', '"?" is not a valid backing value for enum App\\Size'];
+        yield 'a date' => [
+            'DateTime::__construct(): Failed to parse time string (ann (at) home) at position 0 (a): The timezone could not be found in the database',
+            'DateTime::__construct(): Failed to parse time string (?) at position 0 (?): The timezone could not be found in the database',
+        ];
+        yield 'a date of Carbon' => [
+            "Could not parse 'ann: 4': DateTimeImmutable::__construct(): Failed to parse time string (ann: 4) at position 0 (a): The timezone could not be found in the database",
+            "Could not parse '?'",
+        ];
+        yield 'an interval' => ['DateInterval::__construct(): Unknown or bad format (ann)', 'DateInterval::__construct(): Unknown or bad format (?)'];
+    }
+
+    #[DataProvider('unreadable')]
+    public function test_a_value_that_php_could_not_read_is_not_repeated(string $message, string $expected): void
+    {
+        self::assertSame($expected, Message::of(new RuntimeException($message), null));
+    }
+
+    public function test_input_that_was_not_accepted_is_not_in_the_message(): void
+    {
+        $validator = (new Factory(new Translator(new ArrayLoader, 'en')))->make([], []);
+        $validator->errors()->add('email', 'ann@example.com is taken');
+
+        self::assertSame('The given data was invalid.', Message::of(new ValidationException($validator), null));
+    }
+
+    public function test_queries_are_taken_out_of_the_text_of_exceptions_and_the_rest_stays(): void
+    {
+        $query = ' (Connection: pgsql, SQL: select * from users where email in (ann@example.com))';
+        $place = " in /app/Shop.php:4\nStack trace:\n#0 {main}";
+
+        self::assertSame("A{$place}\n\nNext B{$place}", Message::withoutQuery("A{$query}{$place}\n\nNext B{$query}{$place}"));
+        self::assertSame('It failed: A', Message::withoutQuery("It failed: A{$query}"));
+        self::assertSame('A (Connection: closed)', Message::withoutQuery('A (Connection: closed)'));
+    }
+
+    public function test_a_very_long_text_takes_no_time_and_is_not_lost(): void
+    {
+        $startedAt = microtime(true);
+        $text = 'It failed (Connection: pgsql, SQL: '.str_repeat('(a) in (1) ', 100_000);
+
+        self::assertSame('It failed', Message::clean($text));
+        self::assertNotSame('', Message::clean(str_repeat('(a) in (1) ', 100_000)));
+        self::assertLessThan(0.2, microtime(true) - $startedAt);
     }
 }

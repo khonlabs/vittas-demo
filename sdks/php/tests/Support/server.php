@@ -11,6 +11,7 @@ $folder = getenv('RECEIVED');
 if (str_starts_with($path, '/v1/')) {
     $status = (int) (@file_get_contents("{$folder}/status") ?: 200);
     $body = file_get_contents('php://input');
+    usleep(1_000 * (int) @file_get_contents("{$folder}/delay"));
     $isGzip = ($_SERVER['HTTP_CONTENT_ENCODING'] ?? '') === 'gzip';
     // Several processes receive at the same time
     $file = sprintf('%s/%s-%s-%s', $folder, basename($path), hrtime(true), getmypid());
