@@ -180,6 +180,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `gin.HandleContext` empties `c.Errors` and `c.Keys` in the middle of a request, and the functions of the first route go on afterwards
 - `strconv`, `time`, `encoding/json` for numbers, Sonic, jsoniter and goccy/go-yaml put what the caller sent into their errors. `message.go` hides it
 - go-redis sends `HELLO` and other commands of its own through the hooks when it opens a connection, inside the request that needed it
+- The batch processors of OpenTelemetry for Go export one batch at a time and wait for it, so a slow network limits them to one batch per round trip. The one for spans drops new ones when its queue is full, the one for logs the oldest. The count is only in a log that nobody sees
 - gqlgen calls `InterceptResponse` for a query that does not fit the schema too, with an operation that is `nil`
 
 ## FastAPI, Django and Python

@@ -128,7 +128,8 @@ func StartRequest(ctx context.Context, incoming Incoming) (inside context.Contex
 	}
 	runtime.firstEntry()
 	around, parent := enclosing(ctx), currentSpan(ctx)
-	options := StepOptions{Name: incoming.Method, Layer: Request, Native: "HTTP request", Attributes: incoming.describe()}
+	options := StepOptions{Name: incoming.Method, Layer: Request, Native: "HTTP request", Kind: trace.SpanKindServer,
+		Attributes: incoming.describe()}
 	started := &HTTPRequest{ctx: ctx, method: incoming.Method, path: incoming.Path}
 	step := &Step{runtime: runtime, options: options, entry: &entry{}, kept: true}
 	if parent != nil && !runtime.ownsProvider {

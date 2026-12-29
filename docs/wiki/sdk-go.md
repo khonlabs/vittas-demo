@@ -22,6 +22,14 @@ Go has no way to wrap a method while the app runs, and it does not tell who call
 - **Nothing runs after a panic that nobody catches.** Go can write its last words to a second file, so every process keeps one, and the next one that starts sends what it finds, under the version of the process that crashed. A panic in a request of Fiber, `RunJob` or `Go` is sent right away and goes on through `core.PanicAgain`. That name in the file tells the next process to leave it out
 - **A library keeps to itself what it was told.** What an app hides in its log with `ReplaceAttr` has to stay hidden here too, but `log/slog` shows nobody the options of its handlers, so the SDK reads that private field
 
+## Sending
+
+- **The exporters of OpenTelemetry write the data, and `outbox.go` sends it.** On their own they wait for the answer to each batch. Meanwhile their queue fills, and what has no room is dropped without a word. With 50 ms between the app and Vittas, 2,021 of 10,000 requests arrived. So the outbox stands in for the network: an exporter gets its answer at once, and the batch waits until Vittas has it, one after the other, with the rests and limits that [the SDK for JavaScript](adapters.md#sending) has
+- **There are two limits.** The queue holds 8,192 steps until they are written, and as many again for requests and jobs, so that those are still counted right. The outbox holds 16 MB of each kind, compressed. An app with a full outbox used 103 MB in all, and never waited
+- **What is lost is said**, at most once a minute and when the app ends: `Lost 139264 steps, because ...`. `queue.go` counts, because the queue of OpenTelemetry doesn't tell
+- **How much one app can send**: a core writes about 180,000 steps per second. On the way it is one batch of 2,048 for each round trip, so about 40,000 steps per second at 50 ms. Shorter peaks above that wait in the outbox. Measured by hand on a shared machine with 4 cores
+- A batch above 8 MB goes in halves, because Vittas takes 16 MB at a time. One with something that cannot be written does too, so only that is lost
+
 ## Frameworks
 
 Middleware is two steps in all of them, before and after the functions behind it, as in [Hono](adapters.md#hono).
