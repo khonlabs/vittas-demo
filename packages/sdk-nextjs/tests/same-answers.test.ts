@@ -84,7 +84,11 @@ describe.each(['node', 'bun'] as const)('a Next.js app on %s with the SDK', (run
   beforeAll(async () => {
     apps = await Promise.all(
       [undefined, 'OTEL_SDK_DISABLED', 'OWN_OPENTELEMETRY'].map((setting) =>
-        launchNextApp({ runtime, env: setting ? { [setting]: 'true' } : {} }),
+        launchNextApp({
+          runtime,
+          copy: `${runtime}-${setting ?? 'traced'}`,
+          env: setting ? { [setting]: 'true' } : {},
+        }),
       ),
     )
   }, 60_000)
