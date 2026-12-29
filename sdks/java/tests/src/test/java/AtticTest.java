@@ -111,7 +111,11 @@ class AtticTest {
 
   @Test
   void staysOneTraceAcrossServicesWhenTheCallerRecordsNothing() {
-    Trace trace = attic.getUnrecorded("/call/without").trace().without("Draft");
+    Trace trace =
+        attic
+            .getUnrecorded("/call/without")
+            .trace()
+            .without("Draft", "phone (path)", "traceparent (header)");
     assertThat(trace.outline())
         .isEqualTo(
             """
