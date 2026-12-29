@@ -155,7 +155,7 @@ An exception that ends your app is sent, with the last logs and steps, and so is
 
 ## Logs
 
-What your app writes with `logging`, loguru or structlog shows up in Vittas, at the step of the request that wrote it. Your terminal and your files look the same as before. Lines that your settings leave out, also with the level or a filter of a handler, are not sent either. `print` is no log.
+What your app writes with `logging`, loguru or structlog shows up in Vittas, at the step of the request that wrote it. Your terminal and your files look the same as before. Lines that your settings leave out, also with the level or a filter of a handler, are not sent either. `print` is no log. Secrets are hidden, and in lines at the level of an error also what a database says about the values that it was sent.
 
 ## Metrics
 

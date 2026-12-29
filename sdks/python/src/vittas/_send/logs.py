@@ -13,7 +13,7 @@ import uuid
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TypeVar
 
-from vittas._core.clean import HIDDEN, clean_path, hide_secrets, is_secret
+from vittas._core.clean import HIDDEN, clean_message, clean_path, hide_secrets, is_secret
 from vittas._core.failure import Failure
 from vittas._core.imports import when_imported
 from vittas._core.safely import safely
@@ -40,7 +40,7 @@ _ACCESS_LOGS = {
 # uvicorn writes who opened a WebSocket into the log of its own work
 _WEBSOCKET_OPENED = '"WebSocket %s"'
 # What Flask writes about a view that failed. The path can be one such as `/reset-password/<token>`.
-_FLASK_FAILED = re.compile(r"(Exception on )(/.*)( \[\w+\])", re.DOTALL)
+_FLASK_FAILED = re.compile(r"(Exception on )(/.*)( \[[^\]]*\])", re.DOTALL)
 # What Python itself, servers and frameworks put on a line, which is not what the app wanted to say with it
 _NOT_FROM_APP = {
     *logging.LogRecord("", 0, "", 0, "", (), None).__dict__,
@@ -55,10 +55,12 @@ _NOT_FROM_APP = {
 # Such as `max_tokens`, which counts something
 _IS_COUNT = re.compile(r"tokens$|(?:count|length|size)$", re.IGNORECASE)
 
-# The least number that Python has for a level, its name, and the number that OpenTelemetry has for it
+# The number that OpenTelemetry has for the level
+_ERROR = 17
+# The least number that Python has for a level, its name, and the number of OpenTelemetry
 _LEVELS = [
     (logging.CRITICAL, "fatal", 21),
-    (logging.ERROR, "error", 17),
+    (logging.ERROR, "error", _ERROR),
     (logging.WARNING, "warn", 13),
     (logging.INFO, "info", 9),
     (logging.DEBUG, "debug", 5),
@@ -120,23 +122,25 @@ class _Copy:
         return None
 
 
-def _without_secrets(value: Any, name: str = "") -> Any:
+def _cleaned(value: Any, clean: Callable[[str], str], name: str = "") -> Any:
     if isinstance(value, bool):
         return value
     if is_secret(name) and not (isinstance(value, int | float) and _IS_COUNT.search(name)):
         return HIDDEN
     if isinstance(value, str):
-        return hide_secrets(value)
+        return clean(value)
     if isinstance(value, dict):
-        return {key: _without_secrets(item, key) for key, item in value.items()}
+        return {key: _cleaned(item, clean, key) for key, item in value.items()}
     if isinstance(value, list):
-        return [_without_secrets(item) for item in value]
+        return [_cleaned(item, clean) for item in value]
     return value
 
 
 @safely
 def _clean(line: Line) -> Line:
-    return line._replace(message=hide_secrets(line.message.strip()), values=_without_secrets(line.values))
+    # Many apps write only the text of an exception, and a database puts what it was sent into it
+    clean = clean_message if line.severity >= _ERROR else hide_secrets
+    return line._replace(message=clean(line.message.strip()), values=_cleaned(line.values, clean))
 
 
 def clean_lines(lines: Sequence[Line]) -> list[Line]:

@@ -116,10 +116,11 @@ Python can replace any function while the app runs. So everything is measured fr
 - **Servers copy a process that already runs.** Every copy gets an ID of its own, so its metrics are not mixed with those of others. A thread of the original can hold a lock at that moment, and no thread in the copy would ever open it, so `_core/locks.py` opens all of them there
 - **A copy starts with nothing to send.** What the original has not sent yet is not its own, and its counters begin at zero
 - **A line of the log is sent when a handler of the app has taken it**, because each handler has a level and filters of its own. Python tells nobody about that, so `_send/logs.py` stands in for the function that every handler goes through. What a library hands over next to a line without writing it, such as the arguments of a task of Celery, is left out
+- **A line at the level of an error is cleaned like the message of an exception**, because many apps write only `str(error)`, and a database puts what it was sent into it. Below that level only secrets are hidden, and the rest stays as the app wrote it
 
 ## Apps with their own OpenTelemetry
 
-The SDK runs beside it and shares nothing, whichever of the two starts first. Only when the place for traces is still free at the first request, the SDK takes it, so that libraries which use OpenTelemetry show up in Vittas. See [ADR 0054](decisions/0054-python-runs-beside-the-app.md). FastAPI measures requests by itself since 0.142 as soon as OpenTelemetry is there. That would show every request twice, so it is turned off, unless the app gave it a destination of its own.
+The SDK runs beside it and shares nothing, whichever of the two starts first. Only when the place for traces is still free at the first request, the SDK takes it, so that libraries which use OpenTelemetry show up in Vittas. See [ADR 0054](decisions/0054-python-runs-beside-the-app.md). FastAPI measures requests by itself since 0.142 as soon as OpenTelemetry is there. That would show every request twice, so it is turned off, unless the app gave it a destination of its own. The SDK then stays apart from it, because an app can do that without telling the rest of the process. FastAPI can also set itself up from the variables of the Connect page, and that is turned off when they lead to Vittas.
 
 ## What is not measured, and why
 

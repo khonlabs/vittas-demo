@@ -38,6 +38,10 @@ class Runtime:
             self.is_offered = bool(self.offer())
             self._is_settled = True
 
+    def stay_apart(self) -> None:
+        """For an app that uses OpenTelemetry without setting it up for the whole process, which nobody else can see."""
+        self._is_settled = True
+
 
 _running: Runtime | None = None
 

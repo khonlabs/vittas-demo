@@ -63,6 +63,33 @@ def test_secrets_are_hidden_in_the_message_and_in_the_values(write: Write) -> No
     assert "abc123" not in str(line)
 
 
+FAILED_QUERY = "Failed query: insert into users values ($1)\nparams: ada@example.com"
+
+
+def test_an_error_that_is_only_text_shows_no_values_of_the_database(write: Write) -> None:
+    (line,) = write(lambda: log.error(FAILED_QUERY, extra={"error": FAILED_QUERY, "tried": [FAILED_QUERY]}))
+    shape = "Failed query: insert into users values ($1)"
+    assert line.message == shape
+    assert line.attributes == {"error": shape, "tried": [shape]}
+
+
+def test_a_line_that_is_no_error_stays_as_the_app_wrote_it(write: Write) -> None:
+    (line,) = write(lambda: log.warning("Slow query\nparams: %s", "https://tea.example/orders/12345?page=2"))
+    assert line.message == "Slow query\nparams: https://tea.example/orders/12345?page=2"
+
+
+def test_the_stack_of_an_exception_stays_whole_next_to_an_error(write: Write) -> None:
+    def fail() -> None:
+        try:
+            raise ValueError("no tea")
+        except ValueError:
+            log.exception("It broke")
+
+    (line,) = write(fail)
+    assert line.attributes["exception.message"] == "no tea"
+    assert ".fail\nValueError: no tea" in line.attributes["exception.stacktrace"]
+
+
 def test_a_secret_is_hidden_whatever_kind_of_value_it_is(write: Write) -> None:
     (line,) = write(lambda: log.info("here", extra={"pin_token": 1234, "password": ["a", "b"], "max_tokens": 50}))
     assert line.attributes == {"pin_token": "[Redacted]", "password": "[Redacted]", "max_tokens": 50}
@@ -71,6 +98,11 @@ def test_a_secret_is_hidden_whatever_kind_of_value_it_is(write: Write) -> None:
 def test_the_path_in_a_line_of_django_shows_nobody(write: Write) -> None:
     line = write(lambda: logging.getLogger("django.request").warning("Not Found: %s", "/users/ada@shop.test/"))[0]
     assert line.message == "Not Found: /users/:id/"
+
+
+def test_the_path_in_a_line_of_flask_shows_nobody_whatever_the_method_is(write: Write) -> None:
+    (line,) = write(lambda: log.error("Exception on %s [%s]", "/orders/ada@example.com", "M-SEARCH"))
+    assert line.message == "Exception on /orders/:id [M-SEARCH]"
 
 
 def test_a_line_whose_values_do_not_fit_is_still_sent(write: Write, monkeypatch: pytest.MonkeyPatch) -> None:
