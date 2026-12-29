@@ -74,7 +74,11 @@ func (h hook) measure(ctx context.Context, options core.StepOptions, first redis
 	switch first.Name() {
 	// What go-redis says to the database when it has opened a connection
 	case "hello", "client", "auth", "select", "readonly":
-		options = h.database.Lazy("greet the database")
+		_, step := core.StartStep(ctx, h.database.Lazy("greet the database"))
+		defer step.End(nil)
+		// It asks for things that an older Redis refuses, and does without them. A mistake that matters, such as
+		// a wrong password, comes back as the error of the command that needed the connection.
+		return work(ctx)
 	}
 	ctx, step := core.StartStep(ctx, options)
 	defer step.End(nil)

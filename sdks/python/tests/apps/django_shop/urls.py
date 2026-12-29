@@ -74,5 +74,6 @@ urlpatterns = [
     path("api/", include(router.urls)),
     path("api/status/", api.Status.as_view()),
     path("api/check/", api.check_order),
+    path("api/shelf/", api.check_shelf),
     path("ninja/", ninja_api.urls),
 ]

@@ -2,15 +2,26 @@ package core
 
 import (
 	"fmt"
-	"os"
 	"runtime/debug"
 	"sync"
+	"time"
 )
 
 // Warn tells the developer about something that they have to act on. It is about Vittas, not about the app.
+// When nobody reads the terminal of the app any more, writing to it can wait without end, and the app must not.
 func Warn(format string, values ...any) {
-	fmt.Fprintf(os.Stderr, "[vittas] "+format+"\n", values...)
+	written := make(chan struct{})
+	go func() {
+		defer close(written)
+		writeToTerminal([]byte(fmt.Sprintf("[vittas] "+format+"\n", values...)))
+	}()
+	select {
+	case <-written:
+	case <-time.After(maxWarning):
+	}
 }
+
+const maxWarning = 100 * time.Millisecond
 
 var warnOnce sync.Once
 

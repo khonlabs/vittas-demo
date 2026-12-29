@@ -42,6 +42,11 @@ func TestMain(m *testing.M) {
 	if os.Getenv("CRASH") != "" {
 		crash()
 	}
+	if how := os.Getenv("SURVIVE"); how != "" {
+		survives[how]()
+		vittas.Flush()
+		os.Exit(0)
+	}
 	collector = testkit.StartCollector()
 	vittas.Start()
 	vittas.Start()
@@ -312,6 +317,56 @@ func TestAClientCanStillCloseItsConnections(t *testing.T) {
 	testkit.Equal(t, closed, true)
 }
 
+// `net/http` promises that the values of trailers can be written while the body is sent
+func TestTrailersThatTheAppAddsWhileItSendsArrive(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = io.WriteString(w, r.Trailer.Get("X-Sum"))
+	}))
+	defer other.Close()
+	run(t, func(ctx context.Context) error {
+		reader, writer := io.Pipe()
+		request, _ := http.NewRequestWithContext(ctx, http.MethodPost, other.URL, reader)
+		request.Trailer = http.Header{"X-Sum": nil}
+		go func() {
+			_, _ = io.WriteString(writer, "a large file")
+			request.Trailer.Set("X-Sum", "42")
+			_ = writer.Close()
+		}()
+		response, err := (&http.Client{Transport: vittas.Transport(nil)}).Do(request)
+		if err != nil {
+			return err
+		}
+		defer response.Body.Close()
+		body, _ := io.ReadAll(response.Body)
+		testkit.Equal(t, string(body), "42")
+		testkit.Equal(t, response.Request, request)
+		return nil
+	})
+}
+
+func TestAnAnswerWithoutABodyStillSaysSo(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	defer other.Close()
+	trace := run(t, func(ctx context.Context) error {
+		request, _ := http.NewRequestWithContext(ctx, http.MethodGet, other.URL, nil)
+		response, err := vittas.Transport(nil).RoundTrip(request)
+		testkit.Equal(t, response.Body == http.NoBody, true)
+		return err
+	})
+	testkit.Equal(t, strings.HasPrefix(trace.Outline(), "job receipts\n  external GET 127.0.0.1"), true)
+}
+
+func TestARequestWithoutHeadersIsRefusedAndNotAPanic(t *testing.T) {
+	run(t, func(ctx context.Context) error {
+		request, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://bank/charges", nil)
+		request.Header = nil
+		_, err := vittas.Transport(nil).RoundTrip(request)
+		testkit.Equal(t, fmt.Sprint(err), "http: nil Request.Header")
+		return nil
+	})
+}
+
 type lineBroken int
 
 func (e lineBroken) Error() string { return fmt.Sprintf("line %d is broken", int(e)) }
@@ -431,6 +486,54 @@ func pay(ctx context.Context, address string) {
 	}
 }
 
+// An app often starts its worker when the first request needs it, and the worker then runs for as long as the app
+func TestAWorkerThatARequestStartedHasJobsOfItsOwn(t *testing.T) {
+	jobs, done := make(chan string), make(chan struct{})
+	run(t, func(context.Context) error {
+		go func() {
+			defer close(done)
+			for name := range jobs {
+				_ = vittas.RunJob(context.Background(), vittas.Job{Name: name}, func(context.Context) error {
+					log.Print("working on " + name)
+					return nil
+				})
+			}
+		}()
+		return nil
+	})
+	jobs <- "first"
+	jobs <- "second"
+	close(jobs)
+	<-done
+	lineOf := func(name string) testkit.Log {
+		return collector.Logs(t, func(line testkit.Log) bool { return line.Message == "working on "+name })[0]
+	}
+	for _, name := range []string{"first", "second"} {
+		line := lineOf(name)
+		if line.TraceID == "" {
+			t.Fatalf("the line of the %s job belongs to nothing", name)
+		}
+		testkit.Equal(t, collector.Trace(t, line.TraceID).Outline(), "job "+name)
+	}
+}
+
+func TestEveryErrorOfALineIsSent(t *testing.T) {
+	logger := slog.New(vittas.LogHandler(slog.NewJSONHandler(io.Discard, nil)))
+	// Loggers that got the error before the line
+	logger.With("error", &OrderMissing{8}).WithGroup("order").With("id", 8).Error("error of the logger")
+	logger.Error("two errors", "error", &OrderMissing{9}, "cause", errors.New("the bank is closed"))
+	lineOf := func(message string) testkit.Log {
+		return collector.Logs(t, func(line testkit.Log) bool { return line.Message == message })[0]
+	}
+	line := lineOf("error of the logger")
+	testkit.Equal(t, line.Attributes["exception.type"], "vittas_test.OrderMissing")
+	testkit.Equal(t, line.Attributes["exception.message"], "order 8 is missing")
+	testkit.Equal(t, line.Attributes["order.id"], "8")
+	line = lineOf("two errors")
+	testkit.Equal(t, line.Attributes["exception.message"], "order 9 is missing")
+	testkit.Equal(t, line.Attributes["cause"], "the bank is closed")
+}
+
 func TestThePackageLogIsSentToo(t *testing.T) {
 	run(t, func(context.Context) error {
 		log.Print("connected to postgres://app:s3cret@db/shop")
@@ -548,4 +651,53 @@ func TestALineThatPassesTwoWritersIsSentOnce(t *testing.T) {
 	log.Print("the end of " + message)
 	collector.Logs(t, func(line testkit.Log) bool { return line.Message == "the end of "+message })
 	testkit.Equal(t, len(collector.Logs(t, func(line testkit.Log) bool { return line.Message == message })), 1)
+}
+
+func TestALineAboutAnErrorHidesTheValuesInIt(t *testing.T) {
+	const query = "Failed query: insert into users values ($1)\nparams: ada@example.com"
+	logger := slog.New(vittas.LogHandler(slog.NewTextHandler(io.Discard, nil)))
+	lineOf := func(write func(id string)) testkit.Log {
+		id := testkit.NewTraceID()
+		write(id)
+		return collector.Logs(t, func(line testkit.Log) bool { return line.Attributes["id"] == id })[0]
+	}
+	line := lineOf(func(id string) {
+		logger.Error(query, "id", id, "reason", query, slog.Group("inside", "list", []string{query}), "at", 7)
+	})
+	testkit.Equal(t, line.Message, "Failed query: insert into users values ($1)")
+	testkit.Equal(t, strings.Contains(fmt.Sprint(line), "ada@"), false)
+	testkit.Equal(t, line.Attributes["at"], "7")
+	// Also when it is no error, but has one
+	line = lineOf(func(id string) { logger.Warn("trying again: "+query, "id", id, "error", errors.New(query)) })
+	testkit.Equal(t, strings.Contains(fmt.Sprint(line), "ada@"), false)
+	testkit.Equal(t, strings.Contains(line.Attributes["exception.stacktrace"], "vittas_test.go"), true)
+	// What the app writes on purpose stays as it is
+	line = lineOf(func(id string) { logger.Info("sent\nparams: none", "id", id) })
+	testkit.Equal(t, line.Message, "sent\nparams: none")
+}
+
+func TestOtherServicesHearWhetherTheCallerRecordsTheTrace(t *testing.T) {
+	for _, flag := range []string{"00", "01"} {
+		id := testkit.NewTraceID()
+		sent := map[string]string{}
+		headers := map[string]string{"traceparent": "00-" + id + "-00f067aa0ba902b7-" + flag}
+		_ = vittas.RunJob(context.Background(), vittas.Job{Name: "receipts", Headers: headers}, func(ctx context.Context) error {
+			sent["message"] = vittas.Headers(ctx)["traceparent"]
+			request, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://bank.example", nil)
+			response, _ := vittas.Transport(roundTrip(func(request *http.Request) { sent["request"] = request.Header.Get("traceparent") })).RoundTrip(request)
+			return response.Body.Close()
+		})
+		// Vittas gets all of it either way, and it stays one trace
+		trace := collector.Trace(t, id)
+		testkit.Equal(t, trace.Outline(), "job receipts\n  external GET bank.example")
+		testkit.Equal(t, sent["message"], "00-"+id+"-"+trace.Entry().ID+"-"+flag)
+		testkit.Equal(t, sent["request"], "00-"+id+"-"+trace.Find(t, "GET bank.example").ID+"-"+flag)
+	}
+}
+
+type roundTrip func(*http.Request)
+
+func (r roundTrip) RoundTrip(request *http.Request) (*http.Response, error) {
+	r(request)
+	return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
 }

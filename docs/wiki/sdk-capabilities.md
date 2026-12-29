@@ -79,7 +79,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | SQL without its values | `pg`, `postgres`, `mysql2`, `Bun.sql` | The same | `database/sql` and pgx, one line | The ORM of Django, SQLAlchemy, asyncpg, psycopg 3 | Everything over JDBC | Everything over Eloquent and `DB` | Npgsql, MySqlConnector, SqlClient, and everything over EF Core |
 | Redis, only the name of the command | `ioredis`, `redis`, `Bun.redis` | The same | go-redis, one line | `redis` | Lettuce | phpredis and Predis | StackExchange.Redis, one line |
-| Waiting for a connection | Yes | Yes | Yes | Yes | Yes | Opening it, because PHP has no pools | Yes |
+| Waiting for a connection | Yes | Yes | With pgx. With `database/sql` only as a metric | Yes | Yes | Opening it, because PHP has no pools | Yes |
 | Outgoing HTTP, with ids masked and no query string | Yes | Yes | Yes for the default client, one line for others | Yes, with httpx, requests, urllib3 and aiohttp | Yes for every client that is a bean | Yes for `Http`, one line for other clients of Guzzle | Yes for every `HttpClient` |
 | Logs at the step that wrote them, without secrets | `console`, pino, the logger of NestJS | `console`, pino | `log`, `log/slog` as its `ReplaceAttr` left it, the logger of Echo and Fiber. One line for zap, zerolog and logrus | `logging`, loguru, structlog, every line that a handler of the app wrote | SLF4J with Logback or Log4j, `java.util.logging` | Every channel of Laravel | `ILogger`, also with Serilog |
 | Memory, processor, garbage collection | Yes | Yes | Yes | Yes | Yes, and the heap | Yes. Garbage collection since PHP 8.3 | Yes, and the heap |

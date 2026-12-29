@@ -11,11 +11,13 @@ from django.core.handlers.wsgi import WSGIHandler
 from django.http import HttpRequest
 from django.http.response import HttpResponseBase, StreamingHttpResponse
 from django.urls import Resolver404
-from opentelemetry.context import Context, attach, create_key, get_current
+from opentelemetry.context import Context, create_key
 
 from vittas._core.asgi import Exchange, Receive, Scope, Send
+from vittas._core.context import attach, get_current
 from vittas._core.functions import patch
 from vittas._core.request import HTTPRequest, size_in
+from vittas._core.runtime import settle
 from vittas._core.safely import safely
 from vittas._core.step import StepOptions, current_step, measure_turns
 from vittas._core.wsgi import begin, follow_parts
@@ -110,23 +112,24 @@ class _Within:
 
 
 class _Sending:
-    """What the server gets in place of the answer. It reads the parts, and closes the answer when it has sent all of
-    them or when the caller has left.
+    """What the server gets in place of the answer, which another library can have put something around already. It
+    reads the parts, and closes the answer when it has sent all of them or when the caller has left.
 
     Made for each request, because an app can give the same answer to several requests at once."""
 
-    __slots__ = ("_request", "_response", "_seen", "_sent")
+    __slots__ = ("_answer", "_request", "_response", "_seen", "_sent")
 
-    def __init__(self, request: HTTPRequest, seen: _Seen, response: HttpResponseBase) -> None:
+    def __init__(self, request: HTTPRequest, seen: _Seen, response: HttpResponseBase, answer: Any) -> None:
         self._request = request
         self._seen = seen
         self._response = response
+        self._answer = answer
         # How much of a streamed answer went out so far
         self._sent = 0
 
     def __iter__(self) -> Iterator[bytes]:
         is_streamed = self._response.streaming and not _is_file(self._response)
-        return self._stream() if is_streamed else iter(self._response)
+        return self._stream() if is_streamed else iter(self._answer)
 
     def _stream(self) -> Iterator[bytes]:
         parts: Iterator[bytes] | None = None
@@ -135,7 +138,7 @@ class _Sending:
             attach(self._request.context)
             try:
                 if parts is None:
-                    parts = iter(self._response)
+                    parts = iter(self._answer)
                 part = next(parts, None)
             except BaseException as error:
                 self._break_off(error)
@@ -156,7 +159,7 @@ class _Sending:
 
     def close(self) -> None:
         _end(self._request, self._seen, self._response, self._sent)
-        self._response.close()
+        self._answer.close()
 
 
 def _size(response: HttpResponseBase, sent: int) -> int | None:
@@ -173,13 +176,14 @@ def _end(request: HTTPRequest, seen: _Seen, response: HttpResponseBase, sent: in
 
 @safely
 def _until_sent(request: HTTPRequest, seen: _Seen, answer: Any) -> Any:
-    if isinstance(answer, HttpResponseBase):
-        return _Sending(request, seen, answer)
-    # A server sends a file faster when it gets its own kind of object, and Django lets that one close the answer
-    file = seen.response
-    if file is not None:
-        file._resource_closers.append(lambda: _end(request, seen, file))
-    return answer
+    response = answer if isinstance(answer, HttpResponseBase) else seen.response
+    if response is None:
+        return answer
+    if answer is not response and _is_file(response):
+        # A server sends a file faster when it gets its own kind of object, and Django lets that one close the answer
+        response._resource_closers.append(lambda: _end(request, seen, response))
+        return answer
+    return _Sending(request, seen, response, answer)
 
 
 @safely
@@ -195,6 +199,7 @@ def _measure_wsgi(original: Any) -> Any:
         # The files that `runserver` serves say nothing about the app
         if isinstance(self, StaticFilesHandlerMixin):
             return original(self, environ, start_response)
+        settle()
         seen = _Seen()
         # The next request comes in the same thread
         with _Within(seen):
@@ -218,6 +223,7 @@ def _measure_asgi(original: Any) -> Any:
             await original(self, scope, receive, send)
             return
         _watch_loop()
+        settle()
         seen, outer = _Seen(), get_current()
         attach(Context({**outer, _SEEN: seen}))
         scope["vittas"] = exchange = Exchange(scope, receive, send, lambda _: seen.route())
