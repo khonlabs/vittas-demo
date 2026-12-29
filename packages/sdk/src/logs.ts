@@ -65,13 +65,14 @@ export function captureLine<T>(write: () => T, describe: () => LogLine): T {
 
 /** Takes secrets out of a line, wherever the logger put them. Returns about how long the line is. */
 function clean(record: ReadWriteLogRecord) {
-  const { body, attributes } = record
+  const { body, attributes, severityNumber = 0 } = record
   const { 'exception.message': message, 'exception.stacktrace': stack, ...values } = attributes
-  // The text of a line about an error has the message of the error in it
-  const cleanBody = message || stack ? cleanErrorMessage : cleanText
-  const text = typeof body === 'string' ? cleanBody(body) : ''
-  if (text) record.setBody(text)
-  const cleaned = cleanLogged(values, MAX_VALUES_LENGTH)
+  // A line about an error has the message of the error in it, and many only have that: `logger.error(error.message)`
+  const isAboutError = message || stack || severityNumber >= severityOf('error')
+  const cleanString = isAboutError ? cleanErrorMessage : cleanText
+  const text = typeof body === 'string' ? cleanString(body) : ''
+  if (body) record.setBody(text)
+  const cleaned = cleanLogged(values, MAX_VALUES_LENGTH, cleanString)
   const error = {
     ...(typeof message === 'string' && { 'exception.message': cleanErrorMessage(message) }),
     ...(typeof stack === 'string' && { 'exception.stacktrace': cleanStack(stack) }),

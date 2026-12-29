@@ -99,6 +99,10 @@ app
   .get('/teapot', () => {
     throw new HTTPException(418, { message: 'I am a teapot' })
   })
+  .get('/statements/:year', async (c) => {
+    await wait(300)
+    return c.text('done')
+  })
   .get('/slow', timeout(20), async (c) => {
     await wait(60)
     return c.text('too late')
