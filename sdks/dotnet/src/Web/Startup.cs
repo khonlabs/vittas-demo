@@ -1,0 +1,82 @@
+using System.Diagnostics;
+using KhonLabs.VittasSdk.Core;
+using KhonLabs.VittasSdk.Libraries;
+using KhonLabs.VittasSdk.Logs;
+using KhonLabs.VittasSdk.Metrics;
+using KhonLabs.VittasSdk.Send;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
+
+namespace KhonLabs.VittasSdk.Web;
+
+/// <summary>Starts to measure right before the app starts, and sends the last data when it has stopped.</summary>
+internal sealed class Startup(
+    IServiceProvider services,
+    IHostEnvironment environment,
+    IConfiguration configuration,
+    ILoggerFactory loggers
+) : IHostedLifecycleService
+{
+    private const string Framework = "aspnet";
+
+    public Task StartingAsync(CancellationToken cancellationToken)
+    {
+        try
+        {
+            Start();
+        }
+        catch (Exception mistake)
+        {
+            Safely.Warn($"Could not start. Your app keeps running without sending anything: {mistake.Message}");
+        }
+        return Task.CompletedTask;
+    }
+
+    private void Start()
+    {
+        var options = services.GetRequiredService<IOptions<VittasOptions>>().Value;
+        var file = DotEnv.Read(Path.Combine(environment.ContentRootPath, ".env"));
+        var settings = new Settings(
+            options,
+            name => configuration[name] ?? Environment.GetEnvironmentVariable(name) ?? file.GetValueOrDefault(name)
+        );
+        WebNames.Declared = new Dictionary<string, string>(options.Layers);
+        if (!Sdk.Start(Framework, settings, environment.ApplicationName, environment.EnvironmentName))
+        {
+            return;
+        }
+        if (services.GetService<DiagnosticListener>() is { } server)
+        {
+            RequestListener.ListenTo(server);
+        }
+        Listener.Start();
+        ActivitySteps.Start(options.Sources);
+        Uncaught.Watch();
+        if (settings.SendsLogs)
+        {
+            // Not with the services, because an app that clears the providers of ASP.NET Core would clear this one too
+            loggers.AddProvider(new LogProvider());
+        }
+        if (settings.SendsMetrics)
+        {
+            ProcessMetrics.Start();
+            Pools.Start();
+            Meters.Listen([.. options.Meters]);
+        }
+        AppDomain.CurrentDomain.ProcessExit += (_, _) => Sdk.Flush();
+    }
+
+    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StartedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+
+    /// <summary>By now every request and every job of the app is over.</summary>
+    public Task StoppedAsync(CancellationToken cancellationToken) => Task.Run(Sdk.Flush, CancellationToken.None);
+}

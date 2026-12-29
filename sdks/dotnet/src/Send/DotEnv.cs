@@ -1,0 +1,34 @@
+using System.Text.RegularExpressions;
+
+namespace KhonLabs.VittasSdk.Send;
+
+/// <summary>
+/// Reads the variables of OpenTelemetry from <c>.env</c>, where the Connect page tells people to put them. .NET does not
+/// read that file, so the rest of it is none of our business.
+/// </summary>
+internal static partial class DotEnv
+{
+    [GeneratedRegex("""^\s*(?:export\s+)?(?<name>OTEL_\w+)\s*=\s*(?:(?<quote>["'])(?<text>.*)\k<quote>|(?<text>.*?))\s*$""")]
+    private static partial Regex Line { get; }
+
+    public static Dictionary<string, string> Read(string path)
+    {
+        var variables = new Dictionary<string, string>(StringComparer.Ordinal);
+        try
+        {
+            foreach (var line in File.Exists(path) ? File.ReadLines(path) : [])
+            {
+                var found = Line.Match(line);
+                if (found.Success)
+                {
+                    variables[found.Groups["name"].Value] = found.Groups["text"].Value;
+                }
+            }
+        }
+        catch (Exception missing) when (missing is IOException or UnauthorizedAccessException)
+        {
+            // Most apps get their variables from the system
+        }
+        return variables;
+    }
+}

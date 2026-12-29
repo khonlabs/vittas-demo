@@ -1,0 +1,39 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <RootNamespace>KhonLabs.VittasSdk</RootNamespace>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
+    <AnalysisLevel>latest-recommended</AnalysisLevel>
+    <EnforceCodeStyleInBuild>true</EnforceCodeStyleInBuild>
+    <!-- What sends and listens lives as long as the process, and a comment is only about what needs one -->
+    <NoWarn>$(NoWarn);CA1001;CS1573</NoWarn>
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <Deterministic>true</Deterministic>
+    <!-- The same source gives the same file, whichever folder it is built in -->
+    <PathMap>$(MSBuildThisFileDirectory)=/vittas/</PathMap>
+    <DebugType>embedded</DebugType>
+    <!-- The version of the SDK says enough, and a commit would make every build another file -->
+    <IncludeSourceRevisionInInformationalVersion>false</IncludeSourceRevisionInInformationalVersion>
+  </PropertyGroup>
+
+  <PropertyGroup>
+    <PackageId>KhonLabs.Vittas.AspNetCore</PackageId>
+    <Version>0.13.0</Version>
+    <Authors>KhonLabs</Authors>
+    <Description>Sends every step of an ASP.NET Core app to Vittas, with its logs and metrics.</Description>
+    <PackageLicenseExpression>MIT</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageOutputPath>$(MSBuildThisFileDirectory)../package</PackageOutputPath>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- Part of every ASP.NET Core app, so installing the SDK downloads nothing else -->
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
+    <None Include="../README.md" Pack="true" PackagePath="/" />
+    <InternalsVisibleTo Include="KhonLabs.Vittas.Tests" />
+  </ItemGroup>
+
+</Project>

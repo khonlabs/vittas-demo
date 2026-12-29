@@ -1,0 +1,173 @@
+using System.Diagnostics;
+using KhonLabs.VittasSdk.Core;
+using KhonLabs.VittasSdk.Send;
+
+namespace KhonLabs.VittasSdk.Libraries;
+
+/// <summary>Turns activities, which many libraries make of their work, into steps and jobs.</summary>
+/// <remarks>
+/// A library only makes them when someone listens. So the app must not notice that someone does: an activity that is only
+/// made for the SDK never becomes <c>Activity.Current</c>, where OpenTelemetry of the app would take it for its own.
+/// </remarks>
+internal static class ActivitySteps
+{
+    private const string Key = "vittas.step";
+    private const string Thrown = "vittas.exception";
+
+    /// <param name="Native">What people call the library.</param>
+    /// <param name="IsAround">Other steps can happen inside its work.</param>
+    /// <param name="IsJob">It starts work that no request waits for.</param>
+    private sealed record Library(string Native, bool IsAround, bool IsJob);
+
+    private static readonly Dictionary<string, Library> Libraries = new()
+    {
+        ["Npgsql"] = new("Npgsql", false, false),
+        ["MySqlConnector"] = new("MySqlConnector", false, false),
+        ["MongoDB.Driver"] = new("MongoDB.Driver", true, false),
+        ["RabbitMQ.Client.Publisher"] = new("RabbitMQ.Client", false, false),
+        ["RabbitMQ.Client.Subscriber"] = new("RabbitMQ consumer", true, true),
+        ["MassTransit"] = new("MassTransit", true, true),
+        ["Quartz"] = new("Quartz job", true, true),
+    };
+
+    private static ActivityListener? listener;
+
+    /// <param name="sources">What the app wants to have as steps besides the libraries that are known.</param>
+    public static void Start(IEnumerable<string> sources)
+    {
+        if (listener != null)
+        {
+            return;
+        }
+        foreach (var source in sources)
+        {
+            Libraries.TryAdd(source, new Library(source, true, true));
+        }
+        listener = new ActivityListener
+        {
+            ShouldListenTo = source => Libraries.ContainsKey(source.Name),
+            Sample = (ref ActivityCreationOptions<ActivityContext> options) =>
+                IsWanted(options.Source) ? ActivitySamplingResult.AllData : ActivitySamplingResult.None,
+            SampleUsingParentId = (ref ActivityCreationOptions<string> options) =>
+                IsWanted(options.Source) ? ActivitySamplingResult.AllData : ActivitySamplingResult.None,
+            ActivityStarted = activity => Safely.Run(() => Begin(activity)),
+            ActivityStopped = activity => Safely.Run(() => End(activity)),
+            ExceptionRecorder = (activity, exception, ref _) => activity.SetCustomProperty(Thrown, exception),
+        };
+        ActivitySource.AddActivityListener(listener);
+    }
+
+    private static bool IsWanted(ActivitySource source) =>
+        Sdk.Running != null && (Place.IsInside || Libraries[source.Name].IsJob);
+
+    private static void Begin(Activity activity)
+    {
+        if (Sdk.Running is not { } sending)
+        {
+            return;
+        }
+        var library = Libraries[activity.Source.Name];
+        var parent = activity.Parent;
+        var step = StartStep(activity, library, sending);
+        if (step != Step.None)
+        {
+            activity.SetCustomProperty(Key, new Running(step, Place.Current));
+            if (library.IsAround)
+            {
+                Place.Current = step;
+            }
+        }
+        if (!activity.Recorded)
+        {
+            Activity.Current = parent;
+        }
+    }
+
+    private static Step StartStep(Activity activity, Library library, Sending sending)
+    {
+        var place = Place.Step;
+        if (place.Entry is { } entry)
+        {
+            // Some libraries tell about a call, and then about each part of it
+            return place.NativeName == library.Native && place.Layer is Layer.Db or Layer.External
+                ? Step.None
+                : Step.Start(
+                    new StepOptions(activity.DisplayName, LayerOf(activity), library.Native),
+                    place,
+                    activity.TraceId == entry.TraceId ? activity.SpanId : null
+                );
+        }
+        if (!library.IsJob || activity.Kind is ActivityKind.Client or ActivityKind.Producer)
+        {
+            return Step.None;
+        }
+        return Step.StartEntry(
+            new StepOptions(activity.DisplayName, Layer.Job, library.Native),
+            new Entry(sending, activity.TraceId),
+            activity.SpanId,
+            activity.HasRemoteParent ? activity.ParentSpanId : default
+        );
+    }
+
+    private static Layer LayerOf(Activity activity) =>
+        TagOf(activity, "db.system.name", "db.system") != null || activity.Source.Name is "Npgsql" or "MySqlConnector" ? Layer.Db
+        : activity.Kind is ActivityKind.Client or ActivityKind.Producer ? Layer.External
+        : Layer.Provider;
+
+    private static object? TagOf(Activity activity, params string[] names) =>
+        names.Select(activity.GetTagItem).FirstOrDefault(value => value != null);
+
+    private static void End(Activity activity)
+    {
+        if (activity.GetCustomProperty(Key) is not Running running)
+        {
+            return;
+        }
+        var step = running.Step;
+        if (ReferenceEquals(Place.Current, step))
+        {
+            Place.Current = running.Before;
+        }
+        Describe(step, activity);
+        var failure = FailureOf(activity);
+        if (!step.IsEntry)
+        {
+            step.End(failure);
+        }
+        else
+        {
+            Job.Finish(step, failure);
+        }
+    }
+
+    private static Failure? FailureOf(Activity activity)
+    {
+        if (activity.GetCustomProperty(Thrown) is Exception thrown)
+        {
+            return Failure.Of(thrown);
+        }
+        if (activity.Status != ActivityStatusCode.Error)
+        {
+            return null;
+        }
+        var type = TagOf(activity, "error.type", "db.response.status_code") as string;
+        return Failure.Without(type ?? "Error", activity.StatusDescription ?? "", later => later is System.Data.Common.DbException);
+    }
+
+    /// <summary>Only what is known to have no personal data in it, under the names that OpenTelemetry uses now.</summary>
+    private static void Describe(Step step, Activity activity)
+    {
+        step.Rename(activity.DisplayName);
+        if (step.Layer == Layer.Db)
+        {
+            step.Describe(Names.DatabaseSystem, TagOf(activity, "db.system.name", "db.system"));
+            step.Describe(Names.Database, TagOf(activity, "db.namespace", "db.name"));
+            step.Describe(Names.Operation, TagOf(activity, "db.operation.name"));
+            step.Describe(Names.Query, TagOf(activity, "db.query.text", "db.statement"));
+            step.Describe(Names.Server, TagOf(activity, "server.address", "net.peer.name"));
+            step.Describe(Names.Port, TagOf(activity, "server.port", "net.peer.port"));
+        }
+    }
+
+    private sealed record Running(Step Step, IPlace? Before);
+}
