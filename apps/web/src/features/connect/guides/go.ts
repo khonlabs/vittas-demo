@@ -49,6 +49,26 @@ const CODE: Record<GoAdapter, GuideStep> = {
     note: `For chi 5.2 and later. ${SERVICES}`,
     snippets: [mainFile([goPackage('chi')], '	r := vittaschi.NewRouter() // instead of chi.NewRouter()')],
   },
+  http: {
+    title: 'Put the SDK around your mux',
+    note: `Middleware goes into vittashttp.Chain(mux, Logging, RequireUser), so each one is a step. ${SERVICES}`,
+    snippets: [
+      {
+        title: 'main.go',
+        code: `import (
+	"net/http"
+	"${goPackage('http')}"
+)
+
+func main() {
+	mux := http.NewServeMux()
+	// Your routes
+
+	http.ListenAndServe(":3000", vittashttp.Handler(mux)) // instead of mux
+}`,
+      },
+    ],
+  },
 }
 
 const connecting = (name: string, code: string): Snippet[] => [

@@ -24,12 +24,12 @@ The names each framework uses are in `NATIVE` in `packages/semantics/src/framewo
 
 ## Two levels of connecting
 
-1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [Laravel](../sources/2026-12-27-laravel-sdk.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md), then [Next.js](../sources/2026-12-29-nextjs-sdk.md) and [TanStack Start](../sources/2026-12-29-tanstack-start-sdk.md)
+1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [Laravel](../sources/2026-12-27-laravel-sdk.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md), then [Next.js](../sources/2026-12-29-nextjs-sdk.md), [TanStack Start](../sources/2026-12-29-tanstack-start-sdk.md) and [`net/http`](../sources/2026-12-29-net-http-sdk.md)
 
    | Language | Frameworks |
    | --- | --- |
    | JavaScript and TypeScript | Elysia 1, NestJS 11 and 12, Hono 4 and 5, Express 4.17 and 5, Fastify 5, Koa 2.13 and 3, Next.js 15 and 16, TanStack Start 1.169 with React |
-   | Go 1.26 | Gin 1.11, chi 5.2, Echo 5.2, Fiber 3.6, and everything later with the same major version |
+   | Go 1.26 | Gin 1.11, chi 5.2, Echo 5.2, Fiber 3.6, and everything later with the same major version. Also `net/http` without a framework |
    | Python 3.11 | FastAPI 0.115, Django 5.2, and everything later. Django REST Framework 3.16, Django Ninja 1.4 and Channels 4.2 with Django |
    | Java 17 | Spring Boot 3.5 and 4 with Spring MVC |
    | PHP 8.2 | Laravel 12 and 13 |
@@ -58,6 +58,7 @@ export default vittas(handler)
 r := gin.Default()
 vittasgin.Use(r)            // before the first route
 r := vittaschi.NewRouter()  // in place of the function of the framework, as with Echo and Fiber
+http.ListenAndServe(":3000", vittashttp.Handler(mux))
 ```
 
 ```python
