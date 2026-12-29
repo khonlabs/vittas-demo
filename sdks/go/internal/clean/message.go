@@ -41,6 +41,12 @@ var refusals = []struct {
 	{regexp.MustCompile(`(\b(?:parsing(?: time)?|extra text:|invalid duration|unknown unit|in duration) )"(?:[^"\\]|\\.)*(?:"|$)`), `$1"?"`},
 	{regexp.MustCompile(`(\bcannot parse )"(?:[^"\\]|\\.)*"( as ")`), `$1"?"$2`},
 	{regexp.MustCompile(`((?:^|: )parse )"(?:[^"\\]|\\.)*"(: )`), `$1"?"$2`},
+	{regexp.MustCompile(`(\bunknown (?:field|object member name) )"(?:[^"\\]|\\.)*(?:"|$)`), `$1"?"`},
+	{regexp.MustCompile(`(\bParse(?:Addr|AddrPort|Prefix)\()"(?:[^"\\]|\\.)*"(\))`), `$1"?"$2`},
+	{regexp.MustCompile(`(?s)(\bunknown time zone ).*`), `$1?`},
+	// github.com/shopspring/decimal and github.com/google/uuid
+	{regexp.MustCompile(`(?s)(\bcan't convert ).*( to decimal\b)`), `$1?$2`},
+	{regexp.MustCompile(`(\binvalid urn prefix: )"(?:[^"\\]|\\.)*(?:"|$)`), `$1"?"`},
 	{regexp.MustCompile(`(cannot unmarshal number )\S+`), `$1?`},
 	// Sonic, jsoniter and goccy/go-yaml show a piece of the body
 	{regexp.MustCompile(`(?s)( ?"?at index \d+: [^\n\\]*)(?:\\n\\n|\n\n).*`), `$1`},
