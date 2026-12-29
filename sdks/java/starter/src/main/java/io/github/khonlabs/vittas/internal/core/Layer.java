@@ -5,7 +5,11 @@ import java.util.Locale;
 
 /** The common layers of every framework, in the order a request passes them. */
 public enum Layer {
-  REQUEST(SpanKind.SERVER),
+  /**
+   * Vittas counts each server span as a request, and this layer also has steps, such as writing the
+   * answer. So only {@link HttpRequest} makes a server span.
+   */
+  REQUEST(SpanKind.INTERNAL),
   JOB(SpanKind.CONSUMER),
   MIDDLEWARE(SpanKind.INTERNAL),
   GUARD(SpanKind.INTERNAL),
