@@ -1,5 +1,8 @@
 package shop;
 
+import io.opentelemetry.api.GlobalOpenTelemetry;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.context.Scope;
 import jakarta.servlet.Filter;
 import java.util.List;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
@@ -31,6 +34,22 @@ class WebConfig implements WebMvcConfigurer {
       Slow.work();
       chain.doFilter(request, response);
     });
+  }
+
+  /** Puts a span of the app itself around everything behind it. */
+  @Bean
+  FilterRegistrationBean<Filter> ownSpan() {
+    FilterRegistrationBean<Filter> registration =
+        new FilterRegistrationBean<>((request, response, chain) -> {
+          Span span = GlobalOpenTelemetry.getTracer("shop").spanBuilder("own span").startSpan();
+          try (Scope ignored = span.makeCurrent()) {
+            chain.doFilter(request, response);
+          } finally {
+            span.end();
+          }
+        });
+    registration.addUrlPatterns("/own-span/*");
+    return registration;
   }
 
   @Bean
