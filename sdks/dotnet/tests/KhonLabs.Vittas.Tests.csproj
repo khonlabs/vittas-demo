@@ -27,6 +27,7 @@
     <ProjectReference Include="../src/KhonLabs.Vittas.AspNetCore.csproj" />
     <!-- What the SDK writes is read with the schema of OpenTelemetry itself, the same files that the receiver uses -->
     <Protobuf Include="../../../apps/ingest/proto/**/*.proto" ProtoRoot="../../../apps/ingest/proto" GrpcServices="None" />
+    <Protobuf Include="Harness/shop.proto" GrpcServices="Both" />
     <None Include="../../cleaning.json" Link="cleaning.json" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
   </ItemGroup>

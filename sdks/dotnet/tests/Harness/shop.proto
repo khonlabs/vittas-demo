@@ -1,0 +1,12 @@
+syntax = "proto3";
+
+option csharp_namespace = "Tests.Harness.Rpc";
+package shop;
+
+service Stock {
+  rpc Get(Item) returns (Amount);
+  rpc Watch(Item) returns (stream Amount);
+}
+
+message Item { string id = 1; }
+message Amount { int32 left = 1; }
