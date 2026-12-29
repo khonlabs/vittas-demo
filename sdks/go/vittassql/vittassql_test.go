@@ -237,3 +237,35 @@ func TestEveryFormatOfAnAddressIsUnderstood(t *testing.T) {
 		testkit.Equal(t, found["server.address"]+":"+found["server.port"]+"/"+found["db.namespace"], want)
 	}
 }
+
+// A driver that only prepares, and whose statements take what `database/sql` does not know
+type listDriver struct{}
+
+func (listDriver) Open(string) (driver.Conn, error) { return listConn{}, nil }
+
+type listConn struct{ conn }
+
+func (listConn) Prepare(query string) (driver.Stmt, error) { return listStmt{stmt{query}}, nil }
+
+type listStmt struct{ stmt }
+
+func (listStmt) NumInput() int                            { return 1 }
+func (listStmt) CheckNamedValue(*driver.NamedValue) error { return nil }
+func (listStmt) Exec(values []driver.Value) (driver.Result, error) {
+	return driver.RowsAffected(len(values[0].([]int))), nil
+}
+
+func TestAStatementTakesTheValuesThatItKnows(t *testing.T) {
+	sql.Register("lists", listDriver{})
+	db, err := vittassql.Open("lists", "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer db.Close()
+	result, err := db.Exec("DELETE FROM orders WHERE id = ANY($1)", []int{1, 2, 3})
+	if err != nil {
+		t.Fatal(err)
+	}
+	count, _ := result.RowsAffected()
+	testkit.Equal(t, count, 3)
+}

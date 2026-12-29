@@ -2,7 +2,6 @@ package core
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"reflect"
 	"runtime"
@@ -80,7 +79,7 @@ func (f *failure) isFailure(layer Layer, outcome outcome) bool {
 		return true
 	case f.isAnswer:
 		return false
-	case outcome == abandoned && errors.Is(f.err, context.Canceled):
+	case outcome == abandoned && isWithin(f.err, context.Canceled):
 		return false
 	case layer == External:
 		return true
@@ -99,9 +98,12 @@ func (f *failure) isFailure(layer Layer, outcome outcome) bool {
 func isConstraint(err error) bool { return strings.HasPrefix(sqlState(err), "23") }
 
 func sqlState(err error) string {
-	var failed interface{ SQLState() string }
-	if errors.As(err, &failed) {
-		return failed.SQLState()
+	// The methods of an error can fail, such as on a pointer that is nil
+	defer func() { _ = recover() }()
+	for _, cause := range everythingIn(err) {
+		if failed, ok := cause.(interface{ SQLState() string }); ok {
+			return failed.SQLState()
+		}
 	}
 	for _, cause := range causes(err) {
 		if state := sqlStateField(cause); state != "" {
@@ -130,23 +132,45 @@ func causes(err error) []error {
 	const enough = 32
 	chain := []error{err}
 	for len(chain) < enough {
-		switch wrapped := err.(type) {
-		case interface{ Unwrap() error }:
-			err = wrapped.Unwrap()
-		case interface{ Unwrap() []error }:
-			err = nil
-			if all := wrapped.Unwrap(); len(all) > 0 {
-				err = all[0]
-			}
-		default:
+		inside := unwrap(err)
+		if len(inside) == 0 || inside[0] == nil {
 			return chain
 		}
-		if err == nil {
-			return chain
-		}
+		err = inside[0]
 		chain = append(chain, err)
 	}
 	return chain
+}
+
+// The errors right inside of this one
+func unwrap(err error) (inside []error) {
+	// Such as on a pointer that is nil
+	defer func() { _ = recover() }()
+	switch wrapped := err.(type) {
+	case interface{ Unwrap() error }:
+		return []error{wrapped.Unwrap()}
+	case interface{ Unwrap() []error }:
+		return wrapped.Unwrap()
+	}
+	return nil
+}
+
+// The error and all errors inside of it, in the order of `errors.Is`. That one, like `errors.As`, never comes back
+// from an error that has itself inside, and an app that never asks doesn't know that it has one.
+func everythingIn(err error) (found []error) {
+	const enough = 256
+	var look func(err error)
+	look = func(err error) {
+		if err == nil || len(found) == enough {
+			return
+		}
+		found = append(found, err)
+		for _, inside := range unwrap(err) {
+			look(inside)
+		}
+	}
+	look(err)
+	return found
 }
 
 // Types that only hold a text or another error

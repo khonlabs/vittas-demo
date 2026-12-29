@@ -96,6 +96,12 @@ func TestQueriesKeepOnlyTheirShape(t *testing.T) {
 			`SELECT "id" FROM t WHERE a = 'it\'s secret' AND b = 'secret'`,
 			`SELECT "id" FROM t WHERE a = ? AND b = ?`,
 		},
+		{"a comment inside of a comment", "postgresql", "SELECT /* a /* b */ secret */ 1", "SELECT ?"},
+		{"a comment ends at once in MySQL", "mysql", "SELECT /* a /* b */ total FROM t", "SELECT total FROM t"},
+		{"numbers in all their forms", "postgresql", "SELECT 1_000_777, 0b1011, 0o17, 1e5", "SELECT ?, ?, ?, ?"},
+		{"tags that are not in English", "postgresql", "SELECT $é$secret$é$", "SELECT ?"},
+		{"the quotes of Oracle", "oracle.db", "SELECT q'[it's secret]', nq'!it's secret!' FROM t", "SELECT ?, ? FROM t"},
+		{"a quote in a name of SQL Server", "microsoft.sql_server", "SELECT [it's] FROM t WHERE a = 'secret'", "SELECT [it's] FROM t WHERE a = ?"},
 		{"comments of MySQL", "mysql", "SELECT 1 # user=somchai\n FROM t", "SELECT ? FROM t"},
 		{"JSON operators", "postgresql", "SELECT data #> $1 FROM t", "SELECT data #> $1 FROM t"},
 		{"names that are not in English", "postgresql", "SELECT ชื่อ1 FROM t", "SELECT ชื่อ1 FROM t"},
@@ -188,6 +194,10 @@ func TestWhatTheCallerSentIsNotInErrorsOfParsing(t *testing.T) {
 		"[2:5] cannot unmarshal string into Go value\n   1 | id: 7\n>  2 | at: ada\n   ^": "[2:5] cannot unmarshal string into Go value",
 		`parse "http://a b/?key=1": invalid character " " in host name`:                   `parse "?": invalid character " " in host name`,
 		`cannot parse "config.yaml": it is empty`:                                         `cannot parse "config.yaml": it is empty`,
+		`sql: Scan error on column index 0, name "email": converting driver.Value type string ("a\"da@example.com") to a int64: invalid syntax`: `sql: Scan error on column index 0, name "email": converting driver.Value type string ("?") to a int64: invalid syntax`,
+		`json: invalid use of ,string struct tag, trying to unmarshal "secret" into int`:                                                        `json: invalid use of ,string struct tag, trying to unmarshal "?" into int`,
+		`ParseAddr("10.1.2.secret"): unexpected character (at "secret")`:                                                                        `ParseAddr("?"): unexpected character (at "?")`,
+		`invalid CIDR address: 10.2.3.4/secret`:                                                                                                 `invalid CIDR address: ?`,
 	} {
 		if got := Message(text); got != want {
 			t.Errorf("got\n%s\n\nwant\n%s", got, want)

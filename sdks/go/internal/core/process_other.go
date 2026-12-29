@@ -17,6 +17,10 @@ func processorTime() time.Duration {
 	return time.Duration((sample[0].Value.Float64() - sample[1].Value.Float64()) * float64(time.Second))
 }
 
+func writeToTerminal(text []byte) { _, _ = os.Stderr.Write(text) }
+
+func isOurs(os.FileInfo) bool { return true }
+
 func isRunning(process int) bool {
 	_, err := os.FindProcess(process)
 	return err == nil

@@ -28,6 +28,7 @@ const (
 	longestRest = 5 * time.Second
 	// A proxy that limits requests can ask for a longer rest, but not for one without end
 	longestAskedRest = time.Minute
+	maxRedirects     = 3
 )
 
 // Batches of one kind of data on their way to Vittas, one after the other. A batch waits here until Vittas has it,
@@ -49,10 +50,21 @@ type outbox struct {
 }
 
 func newOutbox(signal signal, connection *connection, transport http.RoundTripper) *outbox {
-	o := &outbox{signal: signal, connection: connection, client: &http.Client{Transport: transport, Timeout: sendTimeout}}
+	o := &outbox{signal: signal, connection: connection, client: &http.Client{Transport: transport, Timeout: sendTimeout, CheckRedirect: followOnlyAtHome}}
 	o.changed = sync.NewCond(&o.mutex)
 	go o.work()
 	return o
+}
+
+// A proxy that wants people to sign in answers with the address of its page. Following it would give the key to another
+// host, and the page would look as if Vittas had taken the data. Only another address of Vittas itself is followed,
+// such as the one with `https`, and only when the data goes there too.
+func followOnlyAtHome(next *http.Request, before []*http.Request) error {
+	first := before[0]
+	if next.Method == first.Method && next.URL.Hostname() == first.URL.Hostname() && len(before) < maxRedirects {
+		return nil
+	}
+	return http.ErrUseLastResponse
 }
 
 var errTooLarge = errors.New("the data is larger than Vittas takes at a time")

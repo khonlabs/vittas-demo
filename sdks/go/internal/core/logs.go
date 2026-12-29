@@ -175,6 +175,16 @@ func attributeOf(value any) attribute.Value {
 	if err != nil {
 		return attribute.StringValue("")
 	}
+	return attributeOfJSON(text)
+}
+
+// Reading a large object takes much longer than writing it, and one of some megabytes would never arrive.
+// So only its start is kept, as text.
+func attributeOfJSON(text []byte) attribute.Value {
+	if len(text) > maxValueLength {
+		// The cleaner makes it shorter, after it looked for secrets
+		return attribute.StringValue(string(text[:min(len(text), 2*maxValueLength)]))
+	}
 	return attributeOf(readJSON(text))
 }
 

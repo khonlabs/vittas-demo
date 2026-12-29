@@ -1,7 +1,8 @@
 package core
 
 import (
-	"errors"
+	"reflect"
+	"slices"
 	"sync"
 )
 
@@ -176,5 +177,12 @@ func isWithin(err, target error) (is bool) {
 			is = false
 		}
 	}()
-	return errors.Is(err, target)
+	canCompare := reflect.TypeOf(target).Comparable()
+	return slices.ContainsFunc(everythingIn(err), func(inside error) bool {
+		if canCompare && inside == target {
+			return true
+		}
+		asked, canSay := inside.(interface{ Is(error) bool })
+		return canSay && asked.Is(target)
+	})
 }

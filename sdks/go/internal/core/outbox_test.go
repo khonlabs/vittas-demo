@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -313,5 +314,33 @@ func TestABusyLogLosesNothingToASlowNetwork(t *testing.T) {
 	sending.sendAll()
 	if r.lines != lines {
 		t.Errorf("%d of %d lines arrived", r.lines, lines)
+	}
+}
+
+func TestTheKeyStaysWithVittasWhenAProxyWantsPeopleToSignIn(t *testing.T) {
+	var asked atomic.Int64
+	page := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Add(1) }))
+	defer page.Close()
+	proxy := httptest.NewServer(http.RedirectHandler(strings.Replace(page.URL, "127.0.0.1", "localhost", 1), http.StatusFound))
+	defer proxy.Close()
+	sending, tracer := startTraces(t, &receiver{Server: proxy})
+	measure(tracer, "work")
+	sending.sendAll()
+	if asked.Load() != 0 || !sending.outbox.connection.isKnown(forTraces) {
+		t.Errorf("the page was asked %d times, and the app was told: %v", asked.Load(), sending.outbox.connection.isKnown(forTraces))
+	}
+}
+
+func TestVittasCanMoveToAnotherAddressOfItsHost(t *testing.T) {
+	r := startReceiver(t, takesAll)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		http.Redirect(w, request, r.URL+request.URL.Path, http.StatusPermanentRedirect)
+	}))
+	defer proxy.Close()
+	sending, tracer := startTraces(t, &receiver{Server: proxy})
+	measure(tracer, "work")
+	sending.sendAll()
+	if got := r.got(); !slices.Equal(got, []string{"work"}) {
+		t.Errorf("got %q", got)
 	}
 }
