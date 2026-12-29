@@ -13,10 +13,9 @@ from vittas._core.functions import measured, module_of, name_of, patch
 from vittas._core.imports import when_imported
 from vittas._core.runtime import layer_named
 from vittas._core.safely import safely
-from vittas._core.step import StepOptions
+from vittas._core.step import StepOptions, measure
 
-# By the view and the method. The views live as long as the app.
-_known: dict[tuple[int, str], tuple[Any, StepOptions | None]] = {}
+from .options import options_of
 
 
 def _has_own_steps(view: Any) -> bool:
@@ -25,38 +24,41 @@ def _has_own_steps(view: Any) -> bool:
     return hasattr(view, "cls") or module.startswith("ninja.")
 
 
+@safely
 def _handler(view: Any, method: str) -> StepOptions | None:
     if _has_own_steps(view):
         return None
     kind = getattr(view, "view_class", None)
     if kind is None:
-        return StepOptions(name_of(view), "handler", "view", module_of(view))
+        return options_of(name_of(view), "handler", "view", view)
     # The caller can make up a method, and a class without `head` answers with `get`
     name = "get" if method == "head" and not hasattr(kind, "head") else method
     name = f"{kind.__qualname__}.{name}" if name in kind.http_method_names else kind.__qualname__
-    return StepOptions(name, "handler", "class-based view", module_of(kind))
+    return options_of(name, "handler", "class-based view", kind)
 
 
 def _measured_view(view: Any, run: Any) -> Any:
-    def describe(request: HttpRequest, *_: Any, **__: Any) -> StepOptions | None:
-        key = id(view), (request.method or "").lower()
-        found = _known.get(key)
-        if found is None or found[0] is not view:
-            found = view, _handler(view, key[1])
-            # Anything can be a method
-            if len(_known) < 10_000:
-                _known[key] = found
-        return found[1]
+    """Django makes one for every request and only calls it, so it does not have to look like the view."""
+    if iscoroutinefunction(run):
 
-    return measured(run, describe, is_async=iscoroutinefunction(run))
+        async def answer_async(request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+            with measure(_handler(view, (request.method or "").lower())):
+                return await run(request, *args, **kwargs)
+
+        return answer_async
+
+    def answer(request: HttpRequest, *args: Any, **kwargs: Any) -> Any:
+        with measure(_handler(view, (request.method or "").lower())):
+            return run(request, *args, **kwargs)
+
+    return answer
 
 
 def _measure_views(original: Any) -> Any:
     """Django calls this right before the view. What it gives back also opens and ends the transaction."""
 
     def make_view_atomic(self: BaseHandler, view: Any) -> Any:
-        run = original(self, view)
-        return safely(_measured_view)(view, run) or run
+        return _measured_view(view, original(self, view))
 
     return make_view_atomic
 
@@ -76,11 +78,15 @@ def _measured_page(page: Any, status: int) -> Any:
     return measured(page, StepOptions(name_of(page), "middleware", f"handler{status}", module_of(page)))
 
 
+def _outermost(test: Any) -> str:
+    return str(getattr(test, "__qualname__", name_of(test))).partition(".<locals>")[0]
+
+
 @safely
 def _check(test: Any) -> StepOptions:
     # `login_required` and `permission_required` bring a function without a name of its own
     is_named = inspect.isfunction(test) and is_app_module(test.__module__)
-    name = name_of(test) if is_named else test.__qualname__.partition(".<locals>")[0]
+    name = name_of(test) if is_named else _outermost(test)
     return StepOptions(name, layer_named(name, "guard"), "@user_passes_test", module_of(test), is_lazy=not is_named)
 
 

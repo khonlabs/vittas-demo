@@ -1,6 +1,7 @@
 """How Django REST Framework answers a request."""
 
-import functools
+import inspect
+import weakref
 from collections.abc import Callable, Iterator
 from typing import Any
 
@@ -16,7 +17,9 @@ from rest_framework.views import APIView
 from vittas._core.files import is_app_module
 from vittas._core.functions import is_measured_function, measured, module_of, name_of, patch
 from vittas._core.safely import safely
-from vittas._core.step import StepOptions, current_step, measure
+from vittas._core.step import Step, StepOptions, current_step, measure
+
+from .options import options_of
 
 _BODY = StepOptions("parse body", "pipe", "request.data", is_lazy=True)
 
@@ -27,20 +30,17 @@ def _all_of(kind: type[Any]) -> Iterator[type[Any]]:
         yield from _all_of(each)
 
 
-@functools.lru_cache(maxsize=1024)
-def _guard(kind: type, native: str, *, is_lazy: bool) -> StepOptions:
-    return StepOptions(kind.__qualname__, "guard", native, module_of(kind), is_lazy=is_lazy)
-
-
 def _measure_guard(owner: type, name: str, native: str) -> None:
     function = vars(owner).get(name)
-    if function is None or is_measured_function(function):
+    # What the class has in place of a method, such as a `staticmethod`, gets other arguments
+    if not inspect.isfunction(function) or is_measured_function(function):
         return
     # The ones that come with the framework only matter when they reject a request
     is_lazy = not is_app_module(owner.__module__)
 
     def describe(guard: Any, *_: Any, **__: Any) -> StepOptions | None:
-        options = _guard(type(guard), native, is_lazy=is_lazy)  # type: ignore[arg-type]
+        kind = type(guard)
+        options = options_of(kind.__qualname__, "guard", native, kind, is_lazy=is_lazy)
         around = current_step()
         # It asks the class that it is made from
         is_inside = around is not None and around.options.layer == "guard" and around.options.name == options.name
@@ -50,7 +50,7 @@ def _measure_guard(owner: type, name: str, native: str) -> None:
     setattr(owner, name, measured(function, describe, is_notable=has_refused))
 
 
-_known_views: set[type] = set()
+_known_views: weakref.WeakSet[type] = weakref.WeakSet()
 
 
 @safely
@@ -68,13 +68,12 @@ def _measure_guards(view: APIView) -> None:
         _measure_guard(kind, "allow_request", "throttle class")
 
 
-@functools.lru_cache(maxsize=4096)
 def _handler(kind: type, method: str, action: str) -> StepOptions:
     # A function with `@api_view` becomes a class with the name of the function
     if kind.__qualname__ == "WrappedAPIView":
-        return StepOptions(kind.__name__, "handler", "@api_view", module_of(kind))
+        return options_of(kind.__name__, "handler", "@api_view", kind)
     native = "view set" if action else "API view"
-    return StepOptions(f"{kind.__qualname__}.{action or method}", "handler", native, module_of(kind))
+    return options_of(f"{kind.__qualname__}.{action or method}", "handler", native, kind)
 
 
 @safely
@@ -84,17 +83,18 @@ def _measure_handler(view: APIView, request: Request) -> None:
     handler = getattr(view, method, None) if method in view.http_method_names else None
     if handler is not None:
         action = (getattr(view, "action_map", None) or {}).get(method, "")
-        setattr(view, method, measured(handler, _handler(type(view), method, action)))  # type: ignore[arg-type]
+        setattr(view, method, measured(handler, _handler(type(view), method, action)))
 
 
 def _prepare(original: Any) -> Any:
-    def initialize_request(self: APIView, request: Any, *args: Any, **kwargs: Any) -> Any:
-        _measure_guards(self)
-        made = original(self, request, *args, **kwargs)
-        _measure_handler(self, made)
-        return made
+    """The first thing that every view does with a request, also those of `adrf`."""
 
-    return initialize_request
+    def initial(self: APIView, request: Request, *args: Any, **kwargs: Any) -> Any:
+        _measure_guards(self)
+        _measure_handler(self, request)
+        return original(self, request, *args, **kwargs)
+
+    return initial
 
 
 @safely
@@ -129,34 +129,36 @@ def _measured_error_handler(handler: Any) -> Any:
 
 
 def _serializer(place: str) -> Callable[..., StepOptions]:
-    @functools.lru_cache(maxsize=1024)
-    def options_of(kind: type, *, is_list: bool) -> StepOptions:
-        name = f"list[{kind.__qualname__}]" if is_list else kind.__qualname__
-        return StepOptions(f"{name} ({place})", "pipe", "serializer", module_of(kind), is_lazy=True)
-
     def describe(serializer: BaseSerializer, *_: Any, **__: Any) -> StepOptions:
         is_list = isinstance(serializer, ListSerializer)
-        return options_of(type(serializer.child if is_list else serializer), is_list=is_list)  # type: ignore[arg-type]
+        kind = type(serializer.child if is_list else serializer)
+        name = f"list[{kind.__qualname__}]" if is_list else kind.__qualname__
+        return options_of(f"{name} ({place})", "pipe", "serializer", kind, is_lazy=True)
 
     return describe
+
+
+@safely
+def _report_input(serializer: BaseSerializer, step: Step) -> None:
+    """The view answers by itself, or does something else with it."""
+    step.report(step.failure_of(ValidationError(serializer._errors), is_answer=True))
 
 
 def _measure_validation(original: Any) -> Any:
     describe = safely(_serializer("body"))
 
-    def is_valid(self: BaseSerializer, **options: Any) -> bool:
+    def is_valid(self: BaseSerializer, *args: Any, **kwargs: Any) -> Any:
         with measure(describe(self)) as step:
-            is_good = original(self, **options)
+            is_good = original(self, *args, **kwargs)
             if not is_good and step is not None:
-                # The view answers by itself, or does something else with it
-                step.report(step.failure_of(ValidationError(self.errors), is_answer=True))
-            return bool(is_good)
+                _report_input(self, step)
+            return is_good
 
     return is_valid
 
 
 def measure_rest() -> None:
-    patch(APIView, "initialize_request", _prepare)
+    patch(APIView, "initial", _prepare)
     patch(APIView, "handle_exception", _measure_exceptions)
     patch(APIView, "get_exception_handler", _measure_error_handler)
     patch(Request, "_parse", lambda original: measured(original, _BODY))
@@ -170,5 +172,5 @@ def measure_rest() -> None:
 
 
 def _render(response: Any) -> StepOptions:
-    renderer = getattr(response, "accepted_renderer", None)
-    return StepOptions("write response", "request", type(renderer).__qualname__, is_lazy=True)
+    renderer = type(getattr(response, "accepted_renderer", None))
+    return options_of("write response", "request", renderer.__qualname__, None, is_lazy=True)

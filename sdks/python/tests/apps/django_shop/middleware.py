@@ -16,6 +16,11 @@ def add_time(get_response):
     return middleware
 
 
+def do_nothing(get_response):
+    """Turned off by its settings."""
+    return get_response
+
+
 class Maintenance:
     """Answers by itself, can look at the view, and hides one kind of exception."""
 

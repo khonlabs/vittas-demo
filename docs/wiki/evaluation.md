@@ -96,6 +96,21 @@ This one is a quick comparison and not part of `bun run eval:overhead`: 48,000 r
 
 Most of what is left is making the spans and turning them into JSON, which every adapter shares.
 
+### SDK 0.13.0 against 0.12.0 with Django
+
+CPU time that the SDK adds to a request, in microseconds. The shop of the tests with 10 middleware and SQLite, Django 6.1 on Python 3.13, called without a server, median of three runs. One run by hand on a shared machine, so differences below about 10% say nothing.
+
+| Request | WSGI, no SDK | 0.12.0 adds | 0.13.0 adds | ASGI, no SDK | 0.12.0 adds | 0.13.0 adds |
+| --- | --- | --- | --- | --- | --- | --- |
+| Instant answer | 99 | 219 | 188 | 1,520 | 519 | 433 |
+| 1 query | 563 | 389 | 335 | 2,243 | 657 | 598 |
+| A template | 652 | 398 | 331 | 2,525 | 655 | 626 |
+| REST Framework | 1,195 | 549 | 524 | 3,166 | 735 | 802 |
+| Django Ninja | 683 | 394 | 347 | 2,418 | 617 | 554 |
+| Signals | 799 | 436 | 320 | 1,670 | 630 | 498 |
+| No such page | 103 | 558 | 230 | 1,500 | 926 | 515 |
+| A form with a transaction | 1,624 | 572 | 457 | 2,759 | 954 | 868 |
+
 ## What one ingest can take
 
 `bun run eval:capacity` runs the image users install, with one CPU for ingest and one for ClickHouse. It raises the load in steps of 20 seconds until ingest refuses data or falls more than 15 seconds behind, three times from an empty database. The data is generated and compressed beforehand, so the sender uses almost no CPU.

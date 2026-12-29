@@ -6,10 +6,11 @@ from typing import Any
 from channels.consumer import AsyncConsumer, SyncConsumer, get_handler_name
 from channels.exceptions import StopConsumer
 
-from vittas._core.functions import module_of
 from vittas._core.job import job
 from vittas._core.safely import safely
 from vittas._core.step import StepOptions, measure
+
+from .options import options_of
 
 # Most apps do nothing when someone comes or leaves
 _LAZY = {"websocket.connect", "websocket.disconnect"}
@@ -19,7 +20,7 @@ _LAZY = {"websocket.connect", "websocket.disconnect"}
 def _describe(consumer: AsyncConsumer, message: Any) -> StepOptions:
     kind = type(consumer)
     name = f"{kind.__qualname__}.{get_handler_name(message)}"
-    return StepOptions(name, "job", "consumer", module_of(kind), is_lazy=message["type"] in _LAZY)
+    return options_of(name, "job", "consumer", kind, is_lazy=message["type"] in _LAZY)
 
 
 def _measure_dispatch(kind: type[AsyncConsumer]) -> None:
@@ -36,7 +37,11 @@ def _measure_dispatch(kind: type[AsyncConsumer]) -> None:
                 # How a consumer says that it is done
                 end = stop
         if end is not None:
-            raise end
+            try:
+                raise end
+            finally:
+                # It leads to this function, so they would hold on to each other
+                del end
 
     kind.dispatch = functools.update_wrapper(dispatch, getattr(original, "func", original))
 

@@ -5,6 +5,7 @@ from rest_framework.authentication import BaseAuthentication
 from rest_framework.decorators import api_view, permission_classes
 from rest_framework.exceptions import AuthenticationFailed
 from rest_framework.permissions import AllowAny, BasePermission, IsAuthenticated
+from rest_framework.request import Request
 from rest_framework.response import Response
 from rest_framework.throttling import BaseThrottle
 from rest_framework.views import APIView, exception_handler
@@ -67,6 +68,24 @@ class OrderViewSet(ModelViewSet):
 
     def get_permissions(self):
         return [IsAdmin()] if self.action == "destroy" else [AllowAny(), IsOwner()]
+
+
+class IsOpen(BasePermission):
+    @staticmethod
+    def has_permission(request, view):
+        return "x-late" not in request.headers
+
+
+class Hours(APIView):
+    """Makes the request by itself, as the views of `adrf` do."""
+
+    permission_classes = (IsOpen,)
+
+    def initialize_request(self, request, *args, **kwargs):
+        return Request(request, authenticators=self.get_authenticators())
+
+    def get(self, request):
+        return Response({"opens": 9})
 
 
 class Status(APIView):

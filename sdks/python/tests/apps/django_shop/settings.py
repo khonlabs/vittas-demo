@@ -24,6 +24,7 @@ MIDDLEWARE = [
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "apps.django_shop.middleware.do_nothing",
     "apps.django_shop.middleware.add_time",
     "apps.django_shop.middleware.Maintenance",
     "apps.django_shop.middleware.stamp",
