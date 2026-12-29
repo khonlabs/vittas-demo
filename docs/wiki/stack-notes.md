@@ -190,6 +190,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - FastAPI measures requests by itself since 0.142 when a `TracerProvider` is set
 - `contextlib.contextmanager` takes several times longer than a class with `__enter__`, and adds two lines to every stack
 - Frameworks clear the stack of an exception after they made an answer from it, and Celery before it says that a task failed. Read it while the exception is handled
+- gunicorn 23 loses the signal to stop for a worker that it started a few milliseconds before, because that one still has the handlers of the main process. It then waits for `graceful_timeout`, which is 30 seconds, and ends the worker by force. That happens without the SDK as well (1 of 160 stops under load), and somewhat more often with it, because starting its threads takes about 5 ms. The worker has not answered anything yet, so nothing is lost
 - uvicorn sends SIGTERM to itself again when it has stopped, so nothing in `atexit` runs. Processes of `multiprocessing` have a list of their own at the end, and uWSGI calls one function, `uwsgi.atexit`
 - uvicorn writes the address of every WebSocket, with its query string, to `uvicorn.error` and not to `uvicorn.access`
 - uWSGI prints every exception through `sys.excepthook`, so there it says nothing about the end of the process
