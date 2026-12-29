@@ -126,8 +126,10 @@ const cases: Record<string, (app: Express.Express) => unknown> = {
 type Answer = { status: number; headers: Record<string, string>; body: string }
 
 async function answersOf(name: string): Promise<Answer[]> {
+  const [, build] = Object.entries(cases).find(([known]) => known === name) ?? []
+  if (!build) throw new Error(`There is no case ${name}`)
   const app = vittas(express())
-  const made = cases[name]!(app) as string[] | { app: Express.Express; paths: string[] }
+  const made = build(app) as string[] | { app: Express.Express; paths: string[] }
   const { app: outer, paths } = Array.isArray(made) ? { app, paths: made } : made
   const server = createServer(
     outer as unknown as (request: IncomingMessage, response: ServerResponse) => void,
