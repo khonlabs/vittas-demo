@@ -202,7 +202,7 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
   test.concurrent('making a view and a large answer are steps of their own', async () => {
     const [view, large] = await Promise.all([app.request('/view'), app.request('/large')])
     expect(view.body).toStartWith('<p>Hello Ada</p>')
-    expect(view.outline.slice(0, 2)).toEqual(['request GET /view', '  handler GET /view'])
+    expect(ownLines(view.outline).slice(0, 2)).toEqual(['request GET /view', '  handler GET /view'])
     expect(large.outline).toContain('  request write response')
   })
 
