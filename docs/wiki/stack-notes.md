@@ -109,6 +109,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Middleware that `createStart()` makes inside its function is new for every request
 - A page is sent with Start's own times in it, such as `u:1798547569468`, so two answers are never the same byte for byte
 - `beforeAll(fn)` of `bun test` does not start a `$` command that `fn` returns. Use `async` and `await`
+- Nitro 3 writes a source map for each file in `_libs`, but with empty `mappings`
 
 ## Express, Koa and Fastify (adapters only)
 
