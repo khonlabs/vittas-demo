@@ -11,11 +11,13 @@ from django.core.handlers.wsgi import WSGIHandler
 from django.http import HttpRequest
 from django.http.response import HttpResponseBase, StreamingHttpResponse
 from django.urls import Resolver404
-from opentelemetry.context import Context, attach, create_key, get_current
+from opentelemetry.context import Context, create_key
 
 from vittas._core.asgi import Exchange, Receive, Scope, Send
+from vittas._core.context import attach, get_current
 from vittas._core.functions import patch
 from vittas._core.request import HTTPRequest, size_in
+from vittas._core.runtime import settle
 from vittas._core.safely import safely
 from vittas._core.step import StepOptions, current_step, measure_turns
 from vittas._core.wsgi import begin, follow_parts
@@ -195,6 +197,7 @@ def _measure_wsgi(original: Any) -> Any:
         # The files that `runserver` serves say nothing about the app
         if isinstance(self, StaticFilesHandlerMixin):
             return original(self, environ, start_response)
+        settle()
         seen = _Seen()
         # The next request comes in the same thread
         with _Within(seen):
@@ -218,6 +221,7 @@ def _measure_asgi(original: Any) -> Any:
             await original(self, scope, receive, send)
             return
         _watch_loop()
+        settle()
         seen, outer = _Seen(), get_current()
         attach(Context({**outer, _SEEN: seen}))
         scope["vittas"] = exchange = Exchange(scope, receive, send, lambda _: seen.route())

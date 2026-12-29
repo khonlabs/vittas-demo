@@ -10,10 +10,11 @@ from types import TracebackType
 from typing import Any, Literal
 
 from opentelemetry import trace
-from opentelemetry.context import Context, attach, create_key, get_current
+from opentelemetry.context import Context, create_key
 from opentelemetry.trace import Span, SpanContext, SpanKind, Status, StatusCode
 from opentelemetry.util.types import AttributeValue
 
+from .context import attach, get_current
 from .entry import Entry, Outcome
 from .failure import Failure
 from .layer import Layer
@@ -333,8 +334,10 @@ def current_span(context: Context | None = None) -> Span | None:
     """What work in this context goes under: a step, or the span of a library that was offered the SDK."""
     context = get_current() if context is None else context
     runtime = running()
-    span = trace.get_current_span(context) if runtime is not None and runtime.is_offered else _place_in(context)
-    return span if span is not None and span.is_recording() else None
+    if runtime is not None and runtime.is_offered and (span := trace.get_current_span(context)).is_recording():
+        return span
+    place = _place_in(context)
+    return place if place is not None and place.is_recording() else None
 
 
 def _is_part_of(options: StepOptions, around: Step) -> bool:

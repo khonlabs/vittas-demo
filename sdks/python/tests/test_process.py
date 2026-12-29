@@ -12,6 +12,7 @@ from typing import Any
 
 import pytest
 from collector import Collector
+from fastapi import FastAPI
 
 App = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -387,3 +388,61 @@ def test_the_tests_of_an_app_send_nothing(run: App, collector: Collector) -> Non
     app = run("import sys, types; sys.modules['pytest'] = types.ModuleType('pytest')\nimport vittas; vittas.start()")
     assert (app.returncode, app.stderr) == (0, "")
     assert not collector.requests
+
+
+OWN_FASTAPI = """
+        import asyncio
+        from asgi import ask
+        from fastapi import FastAPI
+        from opentelemetry import trace
+        from opentelemetry.sdk.trace import TracerProvider
+        from opentelemetry.sdk.trace.export import ConsoleSpanExporter, SimpleSpanProcessor
+        from vittas.fastapi import vittas
+"""
+measures_itself = pytest.mark.skipif(
+    not hasattr(FastAPI(), "_telemetry"), reason="FastAPI measures requests itself since 0.142"
+)
+
+
+@measures_itself
+def test_a_fastapi_app_with_a_destination_of_its_own_keeps_its_traces_whole(run: App, collector: Collector) -> None:
+    app = run(
+        f"""{OWN_FASTAPI}
+        own = TracerProvider()
+        line = lambda span: f"{{span.name}} {{span.parent is not None}}\\n"
+        own.add_span_processor(SimpleSpanProcessor(ConsoleSpanExporter(formatter=line)))
+        app = vittas(FastAPI(telemetry={{"tracer_provider": own, "operation_spans": False}}))
+
+        @app.get("/teas")
+        async def teas():
+            with own.get_tracer("shop").start_as_current_span("own"):
+                return trace.get_current_span().parent.span_id == asked[-1].span_id
+
+        asked = []
+
+        @app.middleware("http")
+        async def ask_first(request, call_next):
+            asked.append(trace.get_current_span().get_span_context())
+            return await call_next(request)
+
+        print(asyncio.run(ask(app, "GET", "/teas")).body.decode())
+        """,
+        PYTHONPATH=str(Path(__file__).parent),
+    )
+    assert app.returncode == 0, app.stderr
+    assert "true" in app.stdout
+    request = next(span for span in collector.spans if span.layer == "request")
+    assert (request.parent, request.name) == ("", "GET /teas")
+
+
+@measures_itself
+def test_fastapi_does_not_send_the_same_requests_to_vittas_itself(run: App) -> None:
+    app = run(
+        f"""{OWN_FASTAPI}
+        app = vittas(FastAPI())
+        print(app._telemetry["auto_configure"])
+        """,
+        PYTHONPATH=str(Path(__file__).parent),
+        FASTAPI_OTEL_AUTO_CONFIGURE="true",
+    )
+    assert (app.returncode, app.stdout) == (0, "False\n"), app.stderr

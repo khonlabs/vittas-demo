@@ -135,6 +135,33 @@ def test_a_password_in_the_address_is_never_shown(warnings: list[str]) -> None:
     assert "hunter2" not in warnings[0]
 
 
+def test_what_the_app_does_while_a_backlog_is_sent_is_not_lost(
+    collector: Collector, connection: Connection, warnings: list[str], monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(outboxes, "_MAX_ITEMS", 10)
+    monkeypatch.setattr(outboxes, "_MAX_BATCH", 6)
+    outbox = _outbox(connection, collector)
+    lines = _outbox(connection, collector)
+
+    def send(*_: object) -> Answer:
+        # The app goes on while each batch is on its way
+        if len(sent) < 5:
+            for number in range(6):
+                outbox.add(b"step %d" % number)
+                lines.add(b"line %d" % number)
+        sent.append(1)
+        return Answer(is_away=False)
+
+    sent: list[int] = []
+    monkeypatch.setattr(connection, "send", send)
+    for number in range(5):
+        outbox.add(b"%d" % number)
+        outbox.pack()
+    sender = Sender(connection, [outbox, lines], look=_nothing)
+    assert sender.flush(5)
+    assert warnings == []
+
+
 def test_memory_has_an_end_while_vittas_is_away(
     collector: Collector, connection: Connection, warnings: list[str], monkeypatch: pytest.MonkeyPatch
 ) -> None:

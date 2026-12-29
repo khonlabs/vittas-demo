@@ -38,12 +38,22 @@ class Runtime:
             self.is_offered = bool(self.offer())
             self._is_settled = True
 
+    def stay_apart(self) -> None:
+        """For an app that uses OpenTelemetry without setting it up for the whole process, which nobody else can see."""
+        self._is_settled = True
+
 
 _running: Runtime | None = None
 
 
 def running() -> Runtime | None:
     return _running
+
+
+def settle() -> None:
+    """Has to come before a request or job reads the context, because which one it is depends on this."""
+    if _running is not None:
+        _running.settle()
 
 
 def run(runtime: Runtime | None) -> None:
