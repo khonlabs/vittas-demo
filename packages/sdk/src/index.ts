@@ -1,3 +1,4 @@
+export { whenAnswered } from './answered'
 export { now } from './clock'
 export { recordException, recordFailure, statusInJob } from './failure'
 export { invalidFields } from './invalid'
@@ -22,7 +23,17 @@ export { originalFrames } from './original-frames'
 export { describeQueueJob, isLongAgo, linkQueue, traceQueue } from './queues'
 export { quietly } from './quiet'
 export { type Answer, currentExchange, type Exchange, RequestSpan } from './request-span'
-export { endWithResponse, failWithResponse, type Next, setError, setRoute, traceMiddleware } from './response'
+export {
+  endWithNext,
+  endWithResponse,
+  errorIn,
+  failWithResponse,
+  isInRequest,
+  type Next,
+  setError,
+  setRoute,
+  traceMiddleware,
+} from './response'
 export { getRuntime, type FrameworkRules, type RequestLayer } from './runtime'
 export { safely } from './safely'
 export { flush, offer, start, startAlone } from './start'
