@@ -481,6 +481,54 @@ func pay(ctx context.Context, address string) {
 	}
 }
 
+// An app often starts its worker when the first request needs it, and the worker then runs for as long as the app
+func TestAWorkerThatARequestStartedHasJobsOfItsOwn(t *testing.T) {
+	jobs, done := make(chan string), make(chan struct{})
+	run(t, func(context.Context) error {
+		go func() {
+			defer close(done)
+			for name := range jobs {
+				_ = vittas.RunJob(context.Background(), vittas.Job{Name: name}, func(context.Context) error {
+					log.Print("working on " + name)
+					return nil
+				})
+			}
+		}()
+		return nil
+	})
+	jobs <- "first"
+	jobs <- "second"
+	close(jobs)
+	<-done
+	lineOf := func(name string) testkit.Log {
+		return collector.Logs(t, func(line testkit.Log) bool { return line.Message == "working on "+name })[0]
+	}
+	for _, name := range []string{"first", "second"} {
+		line := lineOf(name)
+		if line.TraceID == "" {
+			t.Fatalf("the line of the %s job belongs to nothing", name)
+		}
+		testkit.Equal(t, collector.Trace(t, line.TraceID).Outline(), "job "+name)
+	}
+}
+
+func TestEveryErrorOfALineIsSent(t *testing.T) {
+	logger := slog.New(vittas.LogHandler(slog.NewJSONHandler(io.Discard, nil)))
+	// Loggers that got the error before the line
+	logger.With("error", &OrderMissing{8}).WithGroup("order").With("id", 8).Error("error of the logger")
+	logger.Error("two errors", "error", &OrderMissing{9}, "cause", errors.New("the bank is closed"))
+	lineOf := func(message string) testkit.Log {
+		return collector.Logs(t, func(line testkit.Log) bool { return line.Message == message })[0]
+	}
+	line := lineOf("error of the logger")
+	testkit.Equal(t, line.Attributes["exception.type"], "vittas_test.OrderMissing")
+	testkit.Equal(t, line.Attributes["exception.message"], "order 8 is missing")
+	testkit.Equal(t, line.Attributes["order.id"], "8")
+	line = lineOf("two errors")
+	testkit.Equal(t, line.Attributes["exception.message"], "order 9 is missing")
+	testkit.Equal(t, line.Attributes["cause"], "the bank is closed")
+}
+
 func TestThePackageLogIsSentToo(t *testing.T) {
 	run(t, func(context.Context) error {
 		log.Print("connected to postgres://app:s3cret@db/shop")

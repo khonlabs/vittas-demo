@@ -13,6 +13,7 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
+	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/clean"
@@ -222,12 +223,13 @@ func (r *HTTPRequest) End(answer Answer) {
 	if hidden != nil {
 		hidden.record(r.step, result)
 	}
-	if r.isForeign {
-		return
-	}
 	span := r.step.span
 	if route := r.foundRoute(); route != "" {
 		answer.Route = route
+	}
+	if r.isForeign {
+		tellRoute(span, answer.Route)
+		return
 	}
 	if answer.Route != "" {
 		span.SetName(r.method + " " + answer.Route)
@@ -244,6 +246,21 @@ func (r *HTTPRequest) End(answer Answer) {
 		span.SetStatus(codes.Error, "")
 	}
 	r.step.finish(false)
+}
+
+// What measures the request in place of the SDK, such as `otelhttp`, is often outside of the router and does not know the route.
+// Without it, Vittas has to guess, and an address such as `/users/ada` becomes a route of its own for each user.
+func tellRoute(span trace.Span, route string) {
+	server, ok := span.(sdktrace.ReadOnlySpan)
+	if !ok || route == "" || server.SpanKind() != trace.SpanKindServer {
+		return
+	}
+	for _, known := range server.Attributes() {
+		if known.Key == "http.route" {
+			return
+		}
+	}
+	span.SetAttributes(attribute.String("http.route", route))
 }
 
 // Says whether `http.TimeoutHandler` is around the app. It answers by itself when the time is up, and drops what the app writes.

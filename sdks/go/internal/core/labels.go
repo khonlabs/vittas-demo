@@ -9,3 +9,8 @@ import "unsafe"
 //
 //go:linkname labelsOfGoroutine runtime/pprof.runtime_getProfLabel
 func labelsOfGoroutine() unsafe.Pointer
+
+// `runtime/pprof` keeps them as a list and nothing else, which has two texts for each label
+func areEmpty(labels unsafe.Pointer) bool {
+	return labels == nil || len(*(*[][2]string)(labels)) == 0
+}
