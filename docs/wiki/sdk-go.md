@@ -55,7 +55,7 @@ The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a
 - **The route is known as soon as the mux is asked**, so a guard that rejects a request asks it on the way out. Asking takes a second search in the mux, which is well under a microsecond
 - **A mux tells its route once in a request.** A handler for batches sends other requests through the same mux, and the caller still asked for `/batch`
 - **A function that a guard returned is not named after it.** In `mux.Handle("/a", RequireUser(create))` the name that Go knows is `RequireUser`, so the step has the name of the route. `CreateOrder(store)` keeps its name
-- **The request that the app gets is a copy, and all of it goes back**, because without the SDK every function has the same one. `r.PathValue` needs private fields that only a copy of the whole request has
+- **The request that the app gets is a copy, and what is new in it goes back**, because without the SDK every function has the same one. Only fields that changed are written, or a goroutine that a middleware left behind would read the request while it is written
 - A mux that nobody can see, behind middleware without `Chain`, still leaves its pattern in the request when no function made another copy. When it did, the route is lost, and the SDK says so once in the terminal
 
 ### All of them

@@ -12,6 +12,8 @@ import (
 	"testing"
 	"time"
 
+	"go.opentelemetry.io/otel"
+
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/testkit"
 	"github.com/khonlabs/vittas-poc/sdks/go/vittashttp"
 )
@@ -170,4 +172,37 @@ func TestUploadedFilesAreDeletedAfterTheRequest(t *testing.T) {
 	server.Close()
 	left, _ := os.ReadDir(folder)
 	testkit.Equal(t, len(left), 0)
+}
+
+// Only the race detector can see this
+func TestWorkThatAMiddlewareLeftBehindCanReadItsRequest(t *testing.T) {
+	stop, done := make(chan struct{}), make(chan struct{})
+	audit := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			go func() {
+				defer close(done)
+				for {
+					select {
+					case <-stop:
+						return
+					default:
+						_, _, _, _ = r.Method, r.URL.Path, r.Body, r.Header
+					}
+				}
+			}()
+			next.ServeHTTP(w, r)
+		})
+	}
+	// Both ways in which the SDK works with a copy: around the app, and after the app has put a span of its own into the context
+	spanned := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			ctx, span := otel.Tracer("shop").Start(r.Context(), "work of the app")
+			defer span.End()
+			next.ServeHTTP(w, r.WithContext(ctx))
+		})
+	}
+	app := audit(vittashttp.Handler(vittashttp.Chain(muxOf("/a/{id}", text("a")), spanned, Logging)))
+	testkit.Equal(t, trace(t, app, "/a/1").Entry().Name, "GET /a/{id}")
+	close(stop)
+	<-done
 }

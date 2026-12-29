@@ -2,7 +2,10 @@ module github.com/khonlabs/vittas-poc/sdks/go/vittashttp
 
 go 1.26.0
 
-require github.com/khonlabs/vittas-poc/sdks/go v0.13.0
+require (
+	github.com/khonlabs/vittas-poc/sdks/go v0.13.0
+	go.opentelemetry.io/otel v1.48.0
+)
 
 require (
 	github.com/cenkalti/backoff/v7 v7.0.3 // indirect
@@ -12,7 +15,6 @@ require (
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/grpc-ecosystem/grpc-gateway/v2 v2.34.0 // indirect
 	go.opentelemetry.io/auto/sdk v1.2.2 // indirect
-	go.opentelemetry.io/otel v1.48.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp v0.24.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp v1.48.0 // indirect
 	go.opentelemetry.io/otel/exporters/otlp/otlptrace v1.48.0 // indirect
