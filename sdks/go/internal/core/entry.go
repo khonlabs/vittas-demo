@@ -2,7 +2,6 @@ package core
 
 import (
 	"errors"
-	"reflect"
 	"sync"
 )
 
@@ -170,7 +169,12 @@ func (e *entry) isNew(err error) bool {
 // An error that wraps another one tells about the same event
 func isSame(err, known error) bool { return isWithin(err, known) || isWithin(known, err) }
 
-func isWithin(err, target error) bool {
-	// Comparing some values panics, and `errors.Is` knows which ones
-	return reflect.TypeOf(target).Comparable() && errors.Is(err, target)
+func isWithin(err, target error) (is bool) {
+	// Comparing some values panics, such as a struct with a list behind an interface
+	defer func() {
+		if recover() != nil {
+			is = false
+		}
+	}()
+	return errors.Is(err, target)
 }

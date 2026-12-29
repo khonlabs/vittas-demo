@@ -40,26 +40,25 @@ func newPanic(value any) *failure {
 }
 
 func (f *failure) record(step *Step, outcome outcome) {
+	// The methods of the error are code of the app, and the step has to end whatever they do
+	defer safely()
 	span := step.Span()
-	span.SetAttributes(attribute.String("error.type", typeOf(f.err)))
+	kind := typeOf(f.err)
+	span.SetAttributes(attribute.String("error.type", kind))
 	if !f.isFailure(step.options.Layer, outcome) {
 		if invalid := invalidFields(f.err); invalid != "" {
 			span.SetAttributes(attribute.String("fw.invalid", invalid))
 		}
 		return
 	}
-	span.SetStatus(codes.Error, messageOf(f.err))
+	message := messageOf(f.err)
+	span.SetStatus(codes.Error, message)
 	if step.entry.isNew(f.err) {
-		f.addEvent(span)
+		span.AddEvent("exception", trace.WithAttributes(f.describe(kind, message)...))
 	}
 }
 
-func (f *failure) addEvent(span trace.Span) {
-	span.AddEvent("exception", trace.WithAttributes(f.describe()...))
-}
-
-func (f *failure) describe() []attribute.KeyValue {
-	kind, message := typeOf(f.err), messageOf(f.err)
+func (f *failure) describe(kind, message string) []attribute.KeyValue {
 	stack := f.stack
 	for _, err := range causes(f.err) {
 		if made := stackOf(err); len(made) > 0 {
@@ -88,7 +87,8 @@ func (f *failure) isFailure(layer Layer, outcome outcome) bool {
 	case layer == DB:
 		// Such as an email address that is already taken
 		return outcome != rejected || !isConstraint(f.err)
-	case layer == Provider:
+	// An app often goes on without what it did not find, or with a default for a value that is wrong
+	case layer == Provider || layer == Pipe:
 		return outcome == failed || outcome == unknown
 	default:
 		return outcome != rejected

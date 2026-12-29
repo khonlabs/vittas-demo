@@ -40,7 +40,8 @@ var allowed = map[attribute.Key]bool{
 var instrumentation = regexp.MustCompile(`otel|opentelemetry`)
 
 func isInstrumented(span sdktrace.ReadOnlySpan) bool {
-	return instrumentation.MatchString(span.InstrumentationScope().Name)
+	scope := span.InstrumentationScope().Name
+	return scope != Scope && instrumentation.MatchString(scope)
 }
 
 // Gives spans of other instrumentation the same shape as the steps of the SDK, without personal data
