@@ -329,7 +329,7 @@ An error that happens after the answer has started, such as a stream that breaks
 - React makes a copy of an error in a server component, without its message. `failure.ts` knows it by its digest
 - A page that is made again after its caller got an older one is a job when it fails, under that request
 - Server actions have no span. `actions.ts` sees them in the storage that Next.js runs them in
-- `original-frames.ts` reads the source maps of the build, because names and files are new in each one. `function-around.ts` finds the name of the function in the source, because a map only has names of variables. A map above 10 MB is not read, because that blocks the app
+- `original-frames.ts` reads the source maps of the build, because names and files are new in each one. `function-around.ts` finds the name of the function in the source, because a map only has names of variables. `source-map.ts` reads a map without keeping it, because the `SourceMap` of Node.js takes ten times the memory of the file, which ended an app with a small heap. Only the places that were asked for are kept. A map above 10 MB is not read, because that blocks the app
 - The package has a second entry for the Edge runtime and the browser, `unmeasured.ts`, where every function does nothing. Next.js builds `instrumentation.ts` and shared files for them as well
 
 ### TanStack Start
