@@ -92,14 +92,14 @@ async function joinAccounts({ here, file }: Stores) {
   }
 }
 
-/** A slug is part of every link, so only one that is taken here gets a number */
+/** A slug is part of every link, so only one that is taken here, or was before, gets a number */
 async function renameSlugs({ here, file }: Stores) {
   const [taken, projects] = await Promise.all([
-    here.select({ slug: project.slug }).from(project),
+    here.select({ slug: project.slug, formerSlugs: project.formerSlugs }).from(project),
     file.select({ id: project.id, slug: project.slug }).from(project),
   ])
-  const used = new Set([...taken, ...projects].map(({ slug }) => slug))
-  const conflicts = new Set(taken.map(({ slug }) => slug))
+  const conflicts = new Set(taken.flatMap(({ slug, formerSlugs }) => [slug, ...(formerSlugs ?? [])]))
+  const used = new Set([...conflicts, ...projects.map(({ slug }) => slug)])
   for (const { id, slug } of projects) {
     if (!conflicts.has(slug)) continue
     let n = 2

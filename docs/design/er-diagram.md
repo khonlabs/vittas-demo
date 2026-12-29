@@ -82,6 +82,7 @@ erDiagram
     uuid id PK
     uuid organization_id FK
     text slug UK
+    text_array former_slugs
     text name
     sample_status sample
     text_array health_check_paths

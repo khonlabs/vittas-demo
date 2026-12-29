@@ -241,6 +241,9 @@ test('what an organization has already stays, and only a name in a link that is 
   await using cloud = await createInstallation()
   const { client, organizationId, into, send } = await createCustomer(cloud)
   await into.projects.post({ name: 'Shop' })
+  // Links with this one still lead to a project that is here
+  await into.projects.post({ name: 'Blog' })
+  await client.projects({ project: 'blog' }).patch({ name: 'Diary', slug: 'diary' })
   const [own] = await cloud.db.postgres
     .insert(schema.destination)
     .values({ organizationId, kind: 'webhook', name: 'Ours', target: 'https://hooks.example.com/secret' })
@@ -249,7 +252,8 @@ test('what an organization has already stays, and only a name in a link that is 
 
   expect(await send(organizationFile)).toEqual(DONE)
   expect((await client.projects.get()).data!.map(({ slug }) => slug).toSorted()).toEqual([
-    'blog',
+    'blog-2',
+    'diary',
     'shop',
     'shop-2',
   ])
@@ -384,6 +388,7 @@ test.each<[string, string, (row: Row) => Row]>([
   ['a webhook that is not on the web', 'destination', (row) => ({ ...row, target: 'gopher://localhost' })],
   ['a rule over a year', 'alert_rule', (row) => ({ ...row, window_minutes: 525_600 })],
   ['a link that leads elsewhere', 'project', (row) => ({ ...row, slug: `../${String(row.slug)}` })],
+  ['an old link that leads elsewhere', 'project', (row) => ({ ...row, former_slugs: ['../shop'] })],
 ])('a file with %s is refused', async (_, table, change) => {
   await using cloud = await createInstallation()
   const { send } = await createCustomer(cloud)

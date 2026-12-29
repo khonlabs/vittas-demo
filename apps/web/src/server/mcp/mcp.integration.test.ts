@@ -28,6 +28,7 @@ import { eq } from 'drizzle-orm'
 import { createApp } from '../app'
 import { createAuth } from '../auth'
 import type { Context } from '../context'
+import { renameProject } from '../queries/projects'
 import { mcpAddress } from './address'
 import { createMcpEndpoint } from './endpoint'
 
@@ -408,6 +409,17 @@ test('an assistant reads what its user can read and nothing else', async () => {
       isError: true,
       answer: expect.stringContaining('list_projects'),
     })
+})
+
+test('an assistant that knows a project by a slug from before still finds it', async () => {
+  const app = assistant()
+  await allow(tak, app)
+  const { id, name } = (await db.postgres.query.project.findFirst({ where: { slug: 'shop' } }))!
+  await renameProject(db.postgres, id, { name, slug: 'store' })
+  expect((await app.call('list_projects')).answer).toMatchObject([{ project: 'store' }])
+  for (const project of ['shop', 'store'])
+    expect(await app.call('get_issue', { project, issue: issueId })).toMatchObject({ isError: false })
+  await renameProject(db.postgres, id, { name, slug: 'shop' })
 })
 
 /** A new organization of the user with one project of the same name */

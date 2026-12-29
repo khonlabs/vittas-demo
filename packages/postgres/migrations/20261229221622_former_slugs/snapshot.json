@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "caa1caa7-e2de-49f1-b3f4-89b21cfa7a68",
+  "prevIds": [
+    "afbb83ac-b0ad-46ae-a9c8-3f44bb2319cd"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "project",
+        "former_slugs"
+      ],
+      "writes": [
+        "s|col|public.project.former_slugs",
+        "n|col|public.project.former_slugs",
+        "e|col|public.project.former_slugs"
+      ],
+      "reads": [
+        "n|tbl|public.project",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "project",
+        "name": "former_slugs",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 1,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

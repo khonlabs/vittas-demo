@@ -26,6 +26,7 @@ classDiagram
   class Project {
     +uuid id
     +string slug
+    +string[] formerSlugs
     +string name
     +SampleStatus sample
     +string[] healthCheckPaths

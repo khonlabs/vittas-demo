@@ -22,11 +22,18 @@ export type RouteRef = z.infer<typeof RouteRefSchema>
 export const SampleStatusSchema = z.enum(['preparing', 'ready'])
 export type SampleStatus = z.infer<typeof SampleStatusSchema>
 
+/** An imported file has to follow it too, because it ends up in every link */
+export const SlugSchema = z
+  .string()
+  .regex(/^[a-z0-9]+(-[a-z0-9]+)*$/, 'Use lowercase letters, numbers and single dashes, such as my-shop')
+
 export const ProjectSchema = z.object({
   id: z.string(),
   organizationId: z.string(),
   /** Used in URLs of the web app and the API */
   slug: z.string(),
+  /** The ones it had before. Links with them still lead here, unless another project has that slug now. */
+  formerSlugs: z.array(z.string()),
   name: z.string(),
   /** Null means a real project */
   sample: SampleStatusSchema.nullable(),
@@ -44,7 +51,10 @@ export const CreateProjectInputSchema = z.object({
 })
 export type CreateProjectInput = z.infer<typeof CreateProjectInputSchema>
 
-export const RenameProjectInputSchema = CreateProjectInputSchema
+export const RenameProjectInputSchema = CreateProjectInputSchema.extend({
+  slug: SlugSchema.max(60, 'The slug is longer than 60 characters'),
+})
+export type RenameProjectInput = z.infer<typeof RenameProjectInputSchema>
 
 /** The organization that gets the project. The person who moves it must be able to create projects there. */
 export const MoveProjectInputSchema = ProjectSchema.pick({ organizationId: true })
