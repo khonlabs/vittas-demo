@@ -1,20 +1,27 @@
-import { endWhenSettled, invalidFields, traceFunction } from '@vittas/sdk'
+import { endWhenSettled, type Measured, safely, traceFunction } from '@vittas/sdk'
 import { NATIVE } from '@vittas/semantics'
 import { startHeldStep } from './held-step'
+import { refusalIn } from './invalid-input'
 import { currentRequest } from './request'
 import type { StandardSchema, Validator } from './start'
 
-const start = () =>
-  startHeldStep(
+function start(): Measured | undefined {
+  const request = currentRequest()
+  const isCalled = request?.isInside === false
+  const step = startHeldStep(
     { name: 'validate input', layer: 'pipe', native: NATIVE['tanstack-start'].pipe, notableMs: 1 },
-    currentRequest()?.isInside === false,
+    isCalled,
   )
-
-/** A Standard Schema does not throw. It returns the list of problems, and Start makes an error from it. */
-const problemsIn = (result: unknown) =>
-  invalidFields((field) =>
-    field === 'issues' ? (result as { issues?: unknown } | undefined)?.issues : undefined,
-  )
+  if (!step || !isCalled) return step
+  return {
+    context: step.context,
+    run: (fn) => step.run(fn),
+    end(error, endedAt) {
+      safely(() => request.refuseInput(error))
+      step.end(error, endedAt)
+    },
+  }
+}
 
 const traceSchema = ({ '~standard': schema }: StandardSchema): StandardSchema => ({
   '~standard': {
@@ -23,10 +30,7 @@ const traceSchema = ({ '~standard': schema }: StandardSchema): StandardSchema =>
       (...values: unknown[]) => schema.validate(...values) as unknown,
       start,
       (step, result) =>
-        endWhenSettled(step, result, (error, value) => {
-          const fields = problemsIn(value)
-          step.end(error ?? (fields && (currentRequest()?.reportInvalid(fields) ?? new Error(fields))))
-        }),
+        endWhenSettled(step, result, (error, value) => step.end(error ?? safely(() => refusalIn(value)))),
     ),
   },
 })

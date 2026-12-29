@@ -28,7 +28,7 @@ def _simplify(route: str) -> str:
 
 
 @functools.lru_cache(maxsize=1024)
-def _readable(route: str) -> str:
+def readable(route: str) -> str:
     path = _simplify(route) if _REGEX.search(route) else route
     # A group without a name leaves nothing behind
     return re.sub(r"/{2,}", "/", f"/{path}")
@@ -45,4 +45,4 @@ def route_of(request: HttpRequest) -> str | None:
             # Mostly there is none. A path converter is code of the app, which can fail as well.
             return None
     prefix = request.META.get("SCRIPT_NAME", "").rstrip("/")
-    return f"{prefix}{_readable(match.route)}"
+    return f"{prefix}{readable(match.route)}"

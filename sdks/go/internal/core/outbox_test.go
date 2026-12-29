@@ -10,9 +10,11 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -281,7 +283,7 @@ func TestABatchLargerThanVittasTakesArrivesInParts(t *testing.T) {
 func TestSomethingThatCannotBeWrittenTakesNothingElseWithIt(t *testing.T) {
 	to := &outbox{signal: forTraces, connection: newConnection("")}
 	var written []int
-	post(to, []int{1, 2, 3, 4, 5}, func(some []int) error {
+	post(context.Background(), to, []int{1, 2, 3, 4, 5}, func(_ context.Context, some []int) error {
 		if slices.Contains(some, 4) {
 			return errors.New("4 is broken")
 		}
@@ -313,5 +315,87 @@ func TestABusyLogLosesNothingToASlowNetwork(t *testing.T) {
 	sending.sendAll()
 	if r.lines != lines {
 		t.Errorf("%d of %d lines arrived", r.lines, lines)
+	}
+}
+
+func TestTheKeyStaysWithVittasWhenAProxyWantsPeopleToSignIn(t *testing.T) {
+	var asked atomic.Int64
+	page := httptest.NewServer(http.HandlerFunc(func(http.ResponseWriter, *http.Request) { asked.Add(1) }))
+	defer page.Close()
+	proxy := httptest.NewServer(http.RedirectHandler(strings.Replace(page.URL, "127.0.0.1", "localhost", 1), http.StatusFound))
+	defer proxy.Close()
+	sending, tracer := startTraces(t, &receiver{Server: proxy})
+	measure(tracer, "work")
+	sending.sendAll()
+	if asked.Load() != 0 || !sending.outbox.connection.isKnown(forTraces) {
+		t.Errorf("the page was asked %d times, and the app was told: %v", asked.Load(), sending.outbox.connection.isKnown(forTraces))
+	}
+}
+
+func TestVittasCanMoveToAnotherAddressOfItsHost(t *testing.T) {
+	r := startReceiver(t, takesAll)
+	proxy := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+		http.Redirect(w, request, r.URL+request.URL.Path, http.StatusPermanentRedirect)
+	}))
+	defer proxy.Close()
+	sending, tracer := startTraces(t, &receiver{Server: proxy})
+	measure(tracer, "work")
+	sending.sendAll()
+	if got := r.got(); !slices.Equal(got, []string{"work"}) {
+		t.Errorf("got %q", got)
+	}
+}
+
+// Keeps what the SDK says to people
+func said(t *testing.T, work func()) string {
+	before := os.Stderr
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = write
+	defer func() { os.Stderr = before }()
+	work()
+	// It is written on another goroutine
+	time.Sleep(200 * time.Millisecond)
+	_ = write.Close()
+	text, _ := io.ReadAll(read)
+	return string(text)
+}
+
+func TestReadingTheMetricsAgainIsNoNewLoss(t *testing.T) {
+	c := newConnection("vittas")
+	text := said(t, func() {
+		c.sayLeft(map[signal]int{forMetrics: 1})
+		c.sayLeft(map[signal]int{forMetrics: 2})
+		c.sayLeft(map[signal]int{})
+		c.sayLeft(map[signal]int{forMetrics: 1})
+	})
+	if count := strings.Count(text, "have not reached"); count != 2 {
+		t.Errorf("it said %q", text)
+	}
+}
+
+func TestAnAppThatEndsTooSoonSaysHowMuchIsLost(t *testing.T) {
+	release := make(chan struct{})
+	r := startReceiver(t, func(int) int { <-release; return http.StatusOK })
+	sending, tracer := startTraces(t, r)
+	for range 5_000 {
+		measure(tracer, "work")
+	}
+	text := said(t, func() { flushAll([]outlet{sending}) })
+	if !strings.Contains(text, "5000 steps have not reached "+r.URL) {
+		t.Errorf("it said %q", text)
+	}
+	if text := said(t, func() { flushAll([]outlet{sending}) }); text != "" {
+		t.Errorf("it said %q again", text)
+	}
+	measure(tracer, "work")
+	if text := said(t, func() { flushAll([]outlet{sending}) }); !strings.Contains(text, "5001 steps have not reached") {
+		t.Errorf("it said %q after one more", text)
+	}
+	close(release)
+	if text := said(t, func() { flushAll([]outlet{sending}) }); strings.Contains(text, "steps have not") {
+		t.Errorf("it said %q although everything arrived", text)
 	}
 }

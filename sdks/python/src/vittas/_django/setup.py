@@ -3,10 +3,11 @@
 import os
 import sys
 from pathlib import Path
+from types import FrameType
 from typing import cast
 
 from django.conf import settings
-from django.core.management import get_commands
+from django.core.management import ManagementUtility, get_commands
 
 from vittas._core.files import is_app_module
 from vittas._core.imports import when_imported
@@ -22,17 +23,30 @@ _RELOADED = {"runserver": "RUN_MAIN", "runserver_plus": "WERKZEUG_RUN_MAIN"}
 _is_measured = False
 
 
+def _command() -> list[str]:
+    """The command of Django that this process runs, with its arguments. Empty for a server."""
+    frame: FrameType | None = sys._getframe()
+    # A project can give `manage.py` another name, so Django itself says it
+    while frame is not None:
+        if frame.f_code is ManagementUtility.execute.__code__:
+            return list(frame.f_locals["self"].argv[1:])
+        frame = frame.f_back
+    # The project started Django before it runs the command
+    return sys.argv[1:] if Path(sys.argv[0]).name in {"manage.py", "django-admin", "__main__.py"} else []
+
+
 def _is_tool() -> bool:
     """Says whether this is a command such as `migrate`, which works on the app but does not run it."""
-    if Path(sys.argv[0]).name not in {"manage.py", "django-admin", "__main__.py"} or len(sys.argv) < 2:
+    command = _command()
+    if not command:
         return False
-    name = sys.argv[1]
+    name = command[0]
     if name in _RELOADED:
         # One process only watches the files, and starts another one with the app each time they change
-        return "--noreload" not in sys.argv and os.environ.get(_RELOADED[name]) != "true"
+        return "--noreload" not in command and os.environ.get(_RELOADED[name]) != "true"
     owner = get_commands().get(name)
-    # Commands of other libraries can run the app, such as the worker of a queue
-    return isinstance(owner, str) and owner.startswith("django.")
+    # Commands of other libraries can run the app, such as the worker of a queue. They can also bring their own `test`.
+    return name == "test" or (isinstance(owner, str) and owner.startswith("django."))
 
 
 def _name_of_app() -> str:

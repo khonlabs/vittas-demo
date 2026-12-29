@@ -3,6 +3,7 @@
 import asyncio
 import functools
 import gc
+import json
 import logging
 import os
 import threading
@@ -304,6 +305,16 @@ def test_rest_framework_says_which_fields_are_wrong(trace: Trace) -> None:
     assert trace("POST", "/api/orders/", b"{", JSON).step("parse body")["fw.invalid"] == "parse_error"
 
 
+@pytest.mark.parametrize("path", ["/api/shelf/", "/api/shelf/?raise"])
+def test_names_that_the_caller_chose_are_not_shown_as_fields(trace: Trace, path: str) -> None:
+    shelf = {"amounts": {"somchai": "many"}, "orders": [{"product": "cup", "amount": 99}]}
+
+    request = trace("POST", path, json.dumps(shelf).encode(), JSON)
+
+    assert request.step("ShelfSerializer (body)")["fw.invalid"] == "amounts.*: invalid\norders.*.amount: too_many"
+    assert "somchai" not in repr(request)
+
+
 def test_a_failure_in_rest_framework_is_recorded_once(trace: Trace) -> None:
     assert recorded(trace("GET", "/api/check/")) == [("check_order", "RuntimeError", "the api broke")]
 
@@ -377,6 +388,79 @@ def test_every_message_of_a_consumer_is_a_job(apps: Apps, collector: Collector) 
     flush()
     (job,) = collector.traces()
     assert recorded(job) == [("Chat.websocket_receive", "RuntimeError", "the chat broke")]
+
+
+def test_a_caller_who_leaves_a_websocket_is_no_failure(apps: Apps, collector: Collector) -> None:
+    from apps.django_shop.consumers import Chat, OldChat
+
+    def broken_by(error: Exception, app: Any) -> Any:
+        async def server(scope: Any, receive: Any, send: Any) -> None:
+            async def tell(message: Any) -> None:
+                if message["type"] == "websocket.send":
+                    raise error
+                await send(message)
+
+            await app(scope, receive, tell)
+
+        return server
+
+    # Servers raise a kind of `OSError` for a caller who is gone, and other exceptions for mistakes of the app
+    for error, is_failure in ((ConnectionResetError(), False), (RuntimeError("closed already"), True)):
+        for app, said in ((Chat.as_asgi(), '"hello"'), (OldChat.as_asgi(), "hello")):
+            flush()
+            collector.clear()
+            heard = asyncio.run(talk(broken_by(error, app), "/chat", said))
+            flush()
+            assert heard[-1].startswith(type(error).__name__)
+            (job,) = collector.traces()
+            assert job.failed == is_failure
+            assert len(recorded(job)) == is_failure
+
+
+def test_a_consumer_for_http_answers_one_request(apps: Apps, collector: Collector) -> None:
+    from apps.django_shop.consumers import app
+
+    trace_id, span_id = "ab" * 16, "cd" * 8
+
+    def requested(body: bytes) -> Span:
+        flush()
+        collector.clear()
+        headers = {"traceparent": f"00-{trace_id}-{span_id}-01"}
+        # Servers hand over a long body in parts
+        asyncio.run(ask(app, "POST", "/shops/tea/news/2/", body, headers, size_of_parts=2))
+        flush()
+        (found,) = collector.traces()
+        return found
+
+    request = requested(b"what is new")
+    assert (request.trace, request.parent) == (trace_id, span_id)
+    assert (request.name, request.kind) == ("POST /shops/<shop>/news/<int:page>/", "server")
+    assert (request["http.response.status_code"], request.failed) == (200, False)
+    # A part of the body is a step as well when it took long, such as when Python looks for circles meanwhile
+    (step,) = [each for each in request.children if each.children]
+    assert (step.name, step.layer) == ("News.http_request", "handler")
+    assert [each.name for each in step.children] == ["SELECT django_shop_order"]
+
+    request = requested(b"crash")
+    assert (request["http.response.status_code"], request.failed) == (500, True)
+    assert recorded(request) == [("News.http_request", "RuntimeError", "no news")]
+
+
+def test_middleware_that_copies_the_name_of_the_next_one_keeps_its_own(apps: Apps, collector: Collector) -> None:
+    from django.core.handlers.wsgi import WSGIHandler
+    from django.test import override_settings
+
+    names = ["choose_shop", "add_time", "choose_shop"]
+    with override_settings(MIDDLEWARE=[f"apps.django_shop.middleware.{name}" for name in names]):
+        app = WSGIHandler()
+    flush()
+    collector.clear()
+    wsgi.ask(app, "GET", "/orders/1/")
+    flush()
+    (request,) = collector.traces()
+    found = [step for step in request.children if step.layer == "middleware"]
+    assert [step.name for step in found] == names
+    assert {step["fw.module"] for step in found} == {"apps.django_shop.middleware"}
 
 
 def test_a_request_that_the_app_makes_to_itself_does_not_change_the_one_around_it(trace: Trace) -> None:

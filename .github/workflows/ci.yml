@@ -166,7 +166,8 @@ jobs:
         image: mcr.microsoft.com/mssql/server:2025-latest
         env: { ACCEPT_EULA: "Y", MSSQL_SA_PASSWORD: Vittas-2026 }
         ports: ["1433:1433"]
-        options: --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Vittas-2026 -Q 'SELECT 1'" --health-interval 5s --health-retries 24
+        # The server itself sometimes crashes while it starts. It works the next time, but only with an empty folder
+        options: --restart on-failure:3 --tmpfs /var/opt/mssql:uid=10001,gid=0,mode=770 --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Vittas-2026 -Q 'SELECT 1'" --health-interval 5s --health-retries 24
       mongo:
         image: mongo:8
         ports: ["27017:27017"]

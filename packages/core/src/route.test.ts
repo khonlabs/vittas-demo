@@ -43,6 +43,10 @@ test('addresses that the app does not have share one route, however many of them
   expect(unknown).toMatchObject({ method: 'GET', path: '(no route)' })
   expect(answered('404', '/.env').id).toBe(unknown.id)
   expect(answered('405', '/orders').id).toBe(unknown.id)
+  // The framework could not read this one, and did not get as far as a route
+  expect(answered('400', '/orders/%ZZ').id).toBe(unknown.id)
+  expect(answered('400', '/orders/%ZZ', { 'http.route': '/orders/:id' }).path).toBe('/orders/:id')
+  expect(answered('400', '/orders').path).toBe('/orders')
   // An order that does not exist is an answer of the app
   expect(answered('404', '/orders/7', { 'http.route': '/orders/:id' }).path).toBe('/orders/:id')
 })

@@ -14,10 +14,10 @@ const recordedIn = (spans: Spans) =>
     exceptions.map((exception) => [name, exception['exception.message']] as const),
   )
 
-/** These take less than 1 ms most of the time, and then they are only sent when they fail */
-const BY_CHANCE = /(?:pipe validate input|middleware request middleware)$/
+/** These are only sent when they take 1 ms or longer, which they do now and then on a busy machine */
+const BY_CHANCE = /^(?:validate input|request middleware|(?!readSession\b).+ after next\(\))$/
 
-const steps = (outline: string[]) => outline.filter((line) => !BY_CHANCE.test(line))
+const steps = (outline: string[]) => outline.filter((line) => !BY_CHANCE.test(line.replace(/^ *\w+ /, '')))
 
 beforeAll(buildApp)
 
@@ -77,7 +77,7 @@ describe.each(['bun', 'node'] as const)('a TanStack Start app that was built, on
       app.request('/both'),
       app.request('/api/cases/status', { method: 'PATCH' }),
     ])
-    expect(known.outline).toEqual([
+    expect(steps(known.outline)).toEqual([
       'request GET /api/orders/$orderId',
       '  middleware readSession',
       '  guard requireUser',
@@ -86,7 +86,7 @@ describe.each(['bun', 'node'] as const)('a TanStack Start app that was built, on
       '  middleware readSession after next()',
     ])
     expect(stranger.status).toBe(401)
-    expect(stranger.outline.slice(0, 3)).toEqual(known.outline.slice(0, 3))
+    expect(steps(stranger.outline).slice(0, 3)).toEqual(steps(known.outline).slice(0, 3))
     expect(stranger.outline).not.toContain('  handler GET /api/orders/$orderId')
     expect(both.outline).toContain('  handler GET /both')
     expect(both.outline).toContain('  handler page /both')
@@ -196,15 +196,41 @@ describe.each(['bun', 'node'] as const)('a TanStack Start app that was built, on
     expect(request!.failed).toBe(false)
   })
 
-  test.concurrent('wrong input says which field and never what was sent', async () => {
-    const [called, loaded] = await Promise.all([
-      app.request(...functions.get('getOrder', { id: 'secret-id' })),
-      app.request('/orders/5000'),
-    ])
-    expect(recordedIn(called.spans)).toEqual([['validate input', 'Invalid input at id: Expected number']])
-    expect(recordedIn(loaded.spans)).toEqual([['validate input', 'Invalid input at id: too_big']])
-    expect(Bun.inspect(called.spans)).not.toContain('secret-id')
-  })
+  test.concurrent(
+    'input that a validator refuses is no failure, and says which field was wrong',
+    async () => {
+      const wrong = { id: 'secret-input', amount: 'secret-input' }
+      const names = ['getOrder', 'checksInMiddleware', 'parsesItself', 'quotesInput']
+      const answers = await Promise.all(names.map((name) => app.request(...functions.get(name, wrong))))
+      for (const { status, spans } of answers) {
+        expect(status).toBe(200)
+        expect(failedIn(spans)).toEqual([])
+        expect(recordedIn(spans)).toEqual([])
+        expect(Bun.inspect(spans)).not.toContain('secret-input')
+      }
+      expect(answers.map(({ spans }) => stepOf(spans, 'validate input').attributes['fw.invalid'])).toEqual([
+        'id: Expected number',
+        'amount: Expected number',
+        'amount: Expected number',
+        undefined,
+      ])
+    },
+  )
+
+  test.concurrent(
+    'wrong input that the app made itself is a failure, and so is a validator that breaks',
+    async () => {
+      const [loaded, asked, broken] = await Promise.all([
+        app.request('/orders/5000'),
+        app.request(...functions.get('asksWrongly')),
+        app.request(...functions.get('breaksWhileChecking')),
+      ])
+      for (const { spans } of [loaded, asked, broken]) expect(requestOf(spans).failed).toBe(true)
+      expect(recordedIn(loaded.spans)).toEqual([['validate input', 'Invalid input at id: too_big']])
+      expect(recordedIn(asked.spans)).toEqual([['validate input', 'Invalid input at id: too_big']])
+      expect(recordedIn(broken.spans)).toEqual([['validate input', 'The list of countries is gone']])
+    },
+  )
 
   test.concurrent('a call that never reaches a function has its reason on the request', async () => {
     const { status, spans } = await app.request('/_serverFn/unknown', functions.get('getOrder')[1])
@@ -215,7 +241,11 @@ describe.each(['bun', 'node'] as const)('a TanStack Start app that was built, on
 
   test.concurrent('many requests at the same time keep their steps apart', async () => {
     const answers = await Promise.all(Array.from({ length: 20 }, (_, id) => app.request(`/orders/${id}`)))
-    for (const { outline } of answers) expect(steps(outline)).toHaveLength(9)
+    for (const { outline, spans } of answers) {
+      expect(steps(outline)).toHaveLength(9)
+      for (const { name, durationMs } of spans)
+        if (BY_CHANCE.test(name)) expect(durationMs).toBeGreaterThan(0.99)
+    }
   })
 
   test.concurrent('files that the build made are not requests of the app', async () => {

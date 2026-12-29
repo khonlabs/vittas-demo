@@ -2,20 +2,22 @@
 
 import inspect
 import weakref
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterator, Mapping
 from typing import Any
 
 from rest_framework.authentication import BaseAuthentication
 from rest_framework.exceptions import ValidationError
+from rest_framework.fields import DictField, ListField
 from rest_framework.permissions import BasePermission
 from rest_framework.request import Request
 from rest_framework.response import Response
-from rest_framework.serializers import BaseSerializer, ListSerializer
+from rest_framework.serializers import BaseSerializer, ListSerializer, Serializer
 from rest_framework.throttling import BaseThrottle
 from rest_framework.views import APIView
 
 from vittas._core.files import is_app_module
 from vittas._core.functions import is_measured_function, measured, module_of, name_of, patch
+from vittas._core.invalid import remember_fields
 from vittas._core.safely import safely
 from vittas._core.step import Step, StepOptions, current_step, measure
 
@@ -138,10 +140,32 @@ def _serializer(place: str) -> Callable[..., StepOptions]:
     return describe
 
 
+def _in_field(field: Any, details: Any) -> Any:
+    """What is wrong with a field. The caller chose the keys of a dictionary, so they become positions."""
+    if isinstance(details, list) and isinstance(field, ListSerializer):
+        return [_in_field(field.child, inside) for inside in details]
+    if not isinstance(details, Mapping):
+        return details
+    if isinstance(field, DictField):
+        return {position: _in_field(field.child, inside) for position, inside in enumerate(details.values())}
+    if isinstance(field, ListField):
+        return {position: _in_field(field.child, inside) for position, inside in details.items()}
+    if isinstance(field, Serializer):
+        return {name: _in_field(field.fields.get(name), inside) for name, inside in details.items()}
+    return details
+
+
+@safely
+def _remember_input(serializer: BaseSerializer, error: ValidationError) -> None:
+    remember_fields(error, _in_field(serializer, serializer._errors))
+
+
 @safely
 def _report_input(serializer: BaseSerializer, step: Step) -> None:
     """The view answers by itself, or does something else with it."""
-    step.report(step.failure_of(ValidationError(serializer._errors), is_answer=True))
+    error = ValidationError(serializer._errors)
+    _remember_input(serializer, error)
+    step.report(step.failure_of(error, is_answer=True))
 
 
 def _measure_validation(original: Any) -> Any:
@@ -149,7 +173,11 @@ def _measure_validation(original: Any) -> Any:
 
     def is_valid(self: BaseSerializer, *args: Any, **kwargs: Any) -> Any:
         with measure(describe(self)) as step:
-            is_good = original(self, *args, **kwargs)
+            try:
+                is_good = original(self, *args, **kwargs)
+            except ValidationError as error:
+                _remember_input(self, error)
+                raise
             if not is_good and step is not None:
                 _report_input(self, step)
             return is_good

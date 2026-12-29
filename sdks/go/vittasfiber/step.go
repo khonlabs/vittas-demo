@@ -15,7 +15,8 @@ var (
 
 	measuring = core.Describe(measure(nil, &core.Function{}, &fiber.Route{}))
 	// Where Fiber turns handlers of `net/http`, fasthttp and Express into its own
-	adapters = path.Join(path.Dir(core.Describe(fiber.New).File), "adapter.go")
+	fiberFolder = path.Dir(core.Describe(fiber.New).File)
+	adapters    = []string{path.Join(fiberFolder, "adapter.go"), path.Join(fiberFolder, "middleware/adaptor/adaptor.go")}
 )
 
 // Fiber keeps the functions of the app in its routes, and has put the routes of mounted apps together before the first request.
@@ -75,7 +76,7 @@ func keepOriginals(route *fiber.Route, originals []fiber.Handler) {
 
 func nameOf(function *core.Function) *core.Function {
 	// It does not tell the name of the function inside
-	if function.File == adapters {
+	if slices.Contains(adapters, function.File) {
 		return &core.Function{}
 	}
 	return function

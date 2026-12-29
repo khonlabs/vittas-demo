@@ -104,3 +104,15 @@ def check_order(request):
     if not serializer.is_valid():
         return Response({"problems": len(serializer.errors)}, status=422)
     return Response(serializer.validated_data)
+
+
+class ShelfSerializer(serializers.Serializer):
+    amounts = serializers.DictField(child=serializers.IntegerField())
+    orders = OrderSerializer(many=True)
+
+
+@api_view(["POST"])
+@permission_classes([AllowAny])
+def check_shelf(request):
+    serializer = ShelfSerializer(data=request.data)
+    return Response(serializer.is_valid(raise_exception="raise" in request.query_params), status=400)

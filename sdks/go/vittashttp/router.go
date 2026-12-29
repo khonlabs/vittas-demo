@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/nethttp"
 )
 
 // A `http.ServeMux`, or a type of the app that embeds one
@@ -21,6 +22,10 @@ func (m *router) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	request := core.RequestAround(r.Context())
 	if request == nil {
 		m.routes.ServeHTTP(w, r)
+		return
+	}
+	if isFromTheApp(request, w, r) {
+		nethttp.ServeFromTheApp(m, w, r, noRoute)
 		return
 	}
 	handler, pattern := m.find(r)
@@ -55,7 +60,7 @@ func (m *router) find(r *http.Request) (handler http.Handler, pattern string) {
 	}
 }
 
-// Only the first time in a request. A handler that sends other requests through the same mux, such as one for batches, is still the one that was asked for.
+// Only the first time in a request, because a mux can lead back to itself
 func (m *router) tell(request *core.HTTPRequest, r *http.Request, pattern string) {
 	if !request.IsRoutedBy(m) {
 		request.FoundRoute(m, r.URL.Path, routeOf(pattern))

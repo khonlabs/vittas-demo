@@ -1,5 +1,7 @@
 """What psycopg 3 sends to PostgreSQL."""
 
+import functools
+import inspect
 from collections.abc import Callable
 from typing import Any
 
@@ -81,13 +83,19 @@ def _end_block(transaction: Any, kind: type[BaseException] | None, *_: Any) -> S
     return _database(transaction.connection).step(name)
 
 
-def _connect(owner: type, conninfo: str = "", **options: Any) -> StepOptions:
+def _connect(conninfo: str = "", **options: Any) -> StepOptions:
     return database_for(conninfo, **options).step("connect").lazy()
 
 
 @safely
-def _measure_connecting(connection: Any) -> None:
-    connection.connect = classmethod(measured(connection.connect.__func__, _connect))
+def _measure_connecting(connection: Any, *, is_async: bool) -> None:
+    # The app can have put something of its own around the method already
+    original = inspect.getattr_static(connection, "connect")
+
+    def connect(kind: type, /, *args: Any, **kwargs: Any) -> Any:
+        return measured(original.__get__(None, kind), _connect, is_async=is_async)(*args, **kwargs)
+
+    connection.connect = classmethod(functools.update_wrapper(connect, connection.connect))
 
 
 def measure_library() -> None:
@@ -102,9 +110,9 @@ def measure_library() -> None:
         patch(connection, "tpc_prepare", _in_two_phases("PREPARE TRANSACTION"))
         patch(connection, "tpc_commit", _in_two_phases("COMMIT PREPARED"))
         patch(connection, "tpc_rollback", _in_two_phases("ROLLBACK PREPARED"))
-        _measure_connecting(connection)
+        _measure_connecting(connection, is_async=connection is AsyncConnection)
     # A second name for the same method, which still leads to the one from before
-    psycopg.connect = Connection.connect
+    patch(psycopg, "connect", lambda original: measured(original, _connect))
     for transaction, enter, leave in (
         (Transaction, "__enter__", "__exit__"),
         (AsyncTransaction, "__aenter__", "__aexit__"),

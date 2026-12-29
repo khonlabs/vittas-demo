@@ -15,19 +15,29 @@ class Answer:
 
 
 async def ask(
-    app: Any, method: str, path: str, body: bytes = b"", headers: dict[str, str] | None = None, **scope: Any
+    app: Any,
+    method: str,
+    path: str,
+    body: bytes = b"",
+    headers: dict[str, str] | None = None,
+    size_of_parts: int = 65_536,
+    **scope: Any,
 ) -> Answer:
     answer = Answer()
     path, _, query = path.partition("?")
     given = {"host": "shop.test", **(headers or {})}
     if body:
         given["content-length"] = str(len(body))
-    waiting = [{"type": "http.request", "body": body, "more_body": False}]
+    parts = [body[start : start + size_of_parts] for start in range(0, len(body) or 1, size_of_parts)]
+    waiting = [
+        {"type": "http.request", "body": part, "more_body": rest > 0}
+        for rest, part in zip(reversed(range(len(parts))), parts, strict=True)
+    ]
     is_done = asyncio.Event()
 
     async def receive() -> Any:
         if waiting:
-            return waiting.pop()
+            return waiting.pop(0)
         await is_done.wait()
         return {"type": "http.disconnect"}
 

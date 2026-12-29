@@ -24,7 +24,7 @@ class CheckoutController {
   }
 
   @PostMapping
-  Purchase place(@RequestParam String email, @RequestParam int amount) {
+  Purchase place(@RequestParam String email, @RequestParam int amount) throws InterruptedException {
     return checkout.place(email, amount);
   }
 
