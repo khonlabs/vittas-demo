@@ -34,7 +34,7 @@ func BenchmarkRequest(b *testing.B) {
 			if index == len(functions) {
 				return
 			}
-			_, passage := request.Enter(ctx, functions[index])
+			_, _, passage := request.Enter(ctx, functions[index])
 			run(index + 1)
 			passage.Leave(nil, true)
 		}

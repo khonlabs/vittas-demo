@@ -281,8 +281,9 @@ type tree []tree
 func TestTypesOfTheAppCanBeUnusual(t *testing.T) {
 	address := serve(t, func(r *gin.Engine) {
 		r.Use(func(c *gin.Context) {
-			c.Request = c.Request.WithContext(contextWithMap{c.Request.Context(), map[string]string{}})
+			c.Request = c.Request.WithContext(contextWithMap{c.Request.Context(), map[string]string{"user": "ada"}})
 		})
+		r.GET("/user", func(c *gin.Context) { c.String(http.StatusOK, c.Request.Context().(contextWithMap).values["user"]) })
 		r.POST("/tree", func(c *gin.Context) {
 			var given tree
 			_ = c.ShouldBindJSON(&given)
@@ -292,4 +293,5 @@ func TestTypesOfTheAppCanBeUnusual(t *testing.T) {
 	answer := collector.Send(t, http.MethodPost, address+"/tree", "[[],[]]")
 	testkit.Equal(t, answer.Body, "[[],[]]")
 	testkit.Equal(t, answer.Trace.Outline(), "request POST /tree\n  handler POST /tree")
+	testkit.Equal(t, collector.Send(t, http.MethodGet, address+"/user", "").Body, "ada")
 }

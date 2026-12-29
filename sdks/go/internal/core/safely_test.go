@@ -29,7 +29,7 @@ func TestAMistakeLeavesTheAppItsContext(t *testing.T) {
 		t.Errorf("a step got %v and %v", inside, step)
 	}
 	entered := &HTTPRequest{step: &Step{runtime: running.Load()}}
-	inside, passage := entered.Enter(ctx, StepOptions{Name: "Tenant"})
+	inside, _, passage := entered.Enter(ctx, StepOptions{Name: "Tenant"})
 	if inside != ctx || passage != nil {
 		t.Errorf("a function got %v and %v", inside, passage)
 	}

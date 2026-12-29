@@ -3,7 +3,6 @@ package core
 import (
 	"context"
 	"net/http"
-	"reflect"
 
 	"go.opentelemetry.io/otel/trace"
 )
@@ -35,28 +34,25 @@ const (
 )
 
 // Enter starts a function of the chain. It becomes a sibling of the function that called it, not a child.
-// The context stays the same, unless the app has put something else into it.
-func (r *HTTPRequest) Enter(ctx context.Context, options StepOptions) (inside context.Context, passage *Passage) {
+// The context stays the same, unless the app has put something else into it. `replaced` says so, because comparing
+// the two panics when the app has a context of a type that Go can't compare.
+func (r *HTTPRequest) Enter(ctx context.Context, options StepOptions) (inside context.Context, replaced bool, passage *Passage) {
 	if r == nil {
-		return ctx, nil
-	}
-	if !reflect.ValueOf(ctx).Comparable() {
-		// Adapters ask whether they got the same context back, and comparing one like this panics
-		ctx = &requestContext{ctx, r}
+		return ctx, false, nil
 	}
 	inside = ctx
 	defer safely()
 	if RequestIn(ctx) != r {
 		// The app went on with a new context
-		ctx = &requestContext{ctx, r}
+		ctx, replaced = &requestContext{ctx, r}, true
 	}
 	parent, follows := r.parentIn(ctx)
 	entered := &Passage{request: r, options: options, step: newStep(ctx, r.step.runtime, options, r.step, parent)}
 	r.enter(entered)
 	if !follows {
-		ctx = entered.step.within(ctx)
+		ctx, replaced = entered.step.within(ctx), true
 	}
-	return ctx, entered
+	return ctx, replaced, entered
 }
 
 // The span that the next function goes under. `follows` says that the context always gives the step that runs now.

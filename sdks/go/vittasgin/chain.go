@@ -107,8 +107,8 @@ func measure(handler gin.HandlerFunc, options core.StepOptions) gin.HandlerFunc 
 		request := core.RequestAround(ctx)
 		// What the function before this one reported is not the fault of this one
 		request.Report(newErrors(c, request))
-		inside, passage := request.Enter(ctx, options)
-		if inside != ctx {
+		inside, replaced, passage := request.Enter(ctx, options)
+		if replaced {
 			c.Request = c.Request.WithContext(inside)
 		}
 		returned := false
