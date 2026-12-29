@@ -76,6 +76,14 @@ public sealed class CleaningTests
     [InlineData("token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dBjftJeZ4CVPmB92K27uhbUJU1p1r was refused", "token [Redacted] was refused")]
     [InlineData("cannot open Server=db;User ID=sa;Password=hun ter2;Database=shop", "cannot open Server=db;User ID=sa;Password=[Redacted];Database=shop")]
     [InlineData("AccountName=shop;AccountKey=c2VjcmV0;EndpointSuffix=core.windows.net", "AccountName=shop;AccountKey=[Redacted];EndpointSuffix=core.windows.net")]
+    [InlineData("The access key is missing", "The access key is missing")]
+    [InlineData("No service for type 'Shop.Orders.OrderService' has been registered", "No service for type 'Shop.Orders.OrderService' has been registered")]
+    [InlineData("eyJson.Parser.Reader failed", "eyJson.Parser.Reader failed")]
+    [InlineData("Cannot find @types/node@22.1.0 or left-pad@1.3.0-rc.1", "Cannot find @types/node@22.1.0 or left-pad@1.3.0-rc.1")]
+    [InlineData("The decorator @app.route needs a path", "The decorator @app.route needs a path")]
+    [InlineData("no route to deploy@db-1", "no route to deploy@db-1")]
+    [InlineData("wrote to ada@mail.example.com.", "wrote to ?.")]
+    [InlineData("ada@example.com, bob@example.co.uk", "?, ?")]
     public void Messages_keep_what_explains_them(string message, string cleaned) => Assert.Equal(cleaned, Message.Clean(message));
 
     [Theory]

@@ -26,8 +26,11 @@ internal static partial class Message
         RegexOptions.IgnoreCase
     );
 
-    /// <summary>Such as the person who a mail server does not know. No error needs it to be understood.</summary>
-    private static readonly Regex Email = Make("""(?<![\w.+-])(?>[\w.+-]{1,64})@(?>[\w-]+)(?>(?:\.[\w-]+)+)""", RegexOptions.None);
+    /// <summary>
+    /// Such as the person who a mail server does not know. No error needs it to be understood. What has a version behind
+    /// the @ is a package.
+    /// </summary>
+    private static readonly Regex Email = Make("""(?<![\w.+-])(?>[\w.+-]{1,64})@(?!v?\d+\.\d)(?>[\w-]+)(?>(?:\.[\w-]+)+)""", RegexOptions.None);
 
     private static readonly Regex Url = Make("""\bhttps?://(?>[^\s"'<>]+)""", RegexOptions.None);
 

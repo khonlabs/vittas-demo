@@ -194,4 +194,4 @@ An app that is trimmed or compiled ahead of time works as well, and sends the sa
 
 Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log. Databases repeat values in their errors, such as an email that is already taken. Those become `?`. IDs, keys and email addresses in a path become `:id`.
 
-A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data. Lines at level `Error` and `Critical` often repeat what a database said, so they are cleaned like the errors above.
+A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data. Lines at level `Error` and `Critical` often repeat what a database said, so they are cleaned like the errors above. An email address in an error is always a `?`, also one that you wrote yourself, such as `Contact ?`, because the SDK cannot tell it from one of a customer.
