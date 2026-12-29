@@ -36,6 +36,18 @@ def _measure_reloader() -> None:
     patch(_reloader, "run_with_reloader", around)
 
 
+def _measure_sock() -> None:
+    from .socket import measure_sock
+
+    measure_sock()
+
+
+def _measure_socketio() -> None:
+    from .socket import measure_socketio
+
+    measure_socketio()
+
+
 def _measure_login() -> None:
     from .login import measure_login
 
@@ -50,3 +62,5 @@ def measure_framework() -> None:
     measure_work()
     when_imported("werkzeug._reloader", _measure_reloader)
     when_imported("flask_login.login_manager", _measure_login)
+    when_imported("simple_websocket.ws", _measure_sock)
+    when_imported("flask_socketio", _measure_socketio)

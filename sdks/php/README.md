@@ -141,7 +141,7 @@ A worker of a queue sends between its jobs, so sending never uses up the `timeou
 
 ## What it does not measure
 
-- **An app with its own OpenTelemetry.** The SDK does not use it, so both would send the same request. Send to Vittas with yours, or remove it and use this package, which shows more
+- **An app with its own OpenTelemetry.** The SDK does not use it and leaves it as it is. When yours also sends to Vittas, each request is there twice, so send only one of them there
 - Methods of your own classes without [the extension](#measure-your-services)
 - Handlers of exceptions in `bootstrap/app.php`. The exception itself is there
 - Resolvers of Lighthouse, except as methods of your classes with the extension

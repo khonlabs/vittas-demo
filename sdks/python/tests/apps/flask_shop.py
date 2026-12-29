@@ -374,8 +374,9 @@ def make_app():
 
     @app.get("/environ")
     def environ():
-        json.dumps({name: str(value) for name, value in request.environ.items() if name != "vittas"})
-        return sorted(name for name in request.environ if name != "vittas")
+        # Names with a dot are for the server and everything around the app
+        about = {name: value for name, value in request.environ.items() if "." not in name}
+        return json.loads(json.dumps(about))
 
     @app.get("/raw")
     def raw():

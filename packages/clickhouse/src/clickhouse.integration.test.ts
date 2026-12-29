@@ -26,6 +26,7 @@ const root: Span = {
   traceId: 'a'.repeat(32),
   spanId: 'b'.repeat(16),
   parentSpanId: null,
+  hasRemoteParent: false,
   instance: 'shop-1',
   name: 'GET /orders',
   kind: 'server',

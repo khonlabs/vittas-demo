@@ -57,7 +57,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 | | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django, Flask | Spring Boot | Laravel | ASP.NET Core |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes, with Strawberry and Graphene | Yes | Yes with Lighthouse, and resolvers with the extension | No |
-| Messages of a WebSocket | Yes | One line | One line | Yes, also Channels. Not in Flask | Yes, also STOMP | No | Yes, with SignalR |
+| Messages of a WebSocket | Yes | One line | One line | Yes, also Channels, Flask-Sock and Flask-SocketIO | Yes, also STOMP | No | Yes, with SignalR |
 | Queues that continue the trace | BullMQ | One line, with BullMQ | One line, with any queue that has headers | Celery. One line for any queue that has headers | Kafka and RabbitMQ | Every driver of Laravel. One line for others | RabbitMQ and MassTransit. One line for others |
 | Schedules and events | Yes | One line | One line | Celery and the signals of Django. One line for others | Yes | Schedules and commands. Listeners with the extension | Quartz. One line for others |
 | Work that goes on after the answer | Yes | Yes | One line | Yes | Yes | Yes | Yes |
@@ -159,7 +159,7 @@ It shares `packages/sdk` with the others, so everything about databases, logs, m
 **Python**
 
 - Services in Django and Flask, and those that FastAPI does not get from `Depends`, need `@trace`, because the app makes them itself and nothing sees it. Python could tell about every call in the process, but that slows down all code
-- WebSockets in Flask, which has none itself. Its extensions each run them in another way
+- WebSockets in Flask with other extensions than Flask-Sock and Flask-SocketIO, because Flask has none itself and each runs them in another way
 - A task of Django that runs in another process has a trace of its own. Django stores the arguments of a task and has no place for anything else
 - A method that calls itself, or that the app also keeps somewhere else, such as in a list of handlers, gets no step without `@trace`. Its time shows up in the step around it
 - What a generator with `@trace` does, because it works while someone else reads from it

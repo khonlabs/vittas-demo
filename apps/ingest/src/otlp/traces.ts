@@ -12,7 +12,11 @@ import {
 } from './attributes'
 import { decoder, hex } from './decode'
 import { ExportTraceServiceRequestSchema } from './gen/opentelemetry/proto/collector/trace/v1/trace_service_pb'
-import { Span_SpanKindSchema, Status_StatusCodeSchema } from './gen/opentelemetry/proto/trace/v1/trace_pb'
+import {
+  Span_SpanKindSchema,
+  SpanFlags,
+  Status_StatusCodeSchema,
+} from './gen/opentelemetry/proto/trace/v1/trace_pb'
 import {
   clean,
   cleanAttributes,
@@ -29,6 +33,7 @@ type OtlpSpan = {
   traceId: string
   spanId: string
   parentSpanId: string
+  flags: number
   name: string
   kind: number
   startNano: bigint
@@ -43,6 +48,7 @@ type JsonSpan = {
   traceId?: string | null
   spanId?: string | null
   parentSpanId?: string | null
+  flags?: number | string | null
   name?: string | null
   kind?: JsonEnum
   startTimeUnixNano?: string | number | null
@@ -69,6 +75,7 @@ export const decodeTraces = decoder(
           traceId: hex(span.traceId),
           spanId: hex(span.spanId),
           parentSpanId: hex(span.parentSpanId),
+          flags: span.flags,
           name: span.name,
           kind: span.kind,
           startNano: span.startTimeUnixNano,
@@ -91,6 +98,7 @@ export const decodeTraces = decoder(
           traceId: (span.traceId ?? '').toLowerCase(),
           spanId: (span.spanId ?? '').toLowerCase(),
           parentSpanId: (span.parentSpanId ?? '').toLowerCase(),
+          flags: Number(span.flags ?? 0),
           name: String(span.name ?? ''),
           kind: jsonEnum(Span_SpanKindSchema, span.kind),
           startNano: BigInt(span.startTimeUnixNano ?? 0),
@@ -112,6 +120,9 @@ export const decodeTraces = decoder(
 const KINDS: SpanKind[] = ['internal', 'internal', 'server', 'client', 'producer', 'consumer']
 const STATUS_ERROR = 2
 
+/** The app says where the parent ran, and it was another process */
+const REMOTE_PARENT = SpanFlags.CONTEXT_HAS_IS_REMOTE_MASK | SpanFlags.CONTEXT_IS_REMOTE_MASK
+
 export const normalizeTraces = normalizer((sender, span: OtlpSpan, now): Span | null => {
   const startMs = nanoToMs(span.startNano)
   const endMs = nanoToMs(span.endNano)
@@ -129,6 +140,7 @@ export const normalizeTraces = normalizer((sender, span: OtlpSpan, now): Span | 
     traceId: span.traceId,
     spanId: span.spanId,
     parentSpanId: SPAN_ID.test(span.parentSpanId) ? span.parentSpanId : null,
+    hasRemoteParent: (span.flags & REMOTE_PARENT) === REMOTE_PARENT,
     instance: sender.instance,
     name: clean(span.name),
     kind,

@@ -12,7 +12,9 @@ from collector import Collector
 HERE = Path(__file__).parent
 
 
-def _own_spans(app: str, endpoint: str, *, is_measured: bool = True, is_set_up: bool = True) -> list[str]:
+def _run(
+    app: str, endpoint: str, *, is_measured: bool = True, is_set_up: bool = True, sampler: str = "parentbased_always_on"
+) -> subprocess.CompletedProcess[str]:
     ran = subprocess.run(
         [sys.executable, HERE / "apps/beside.py", app],
         env={
@@ -21,6 +23,7 @@ def _own_spans(app: str, endpoint: str, *, is_measured: bool = True, is_set_up: 
             "OTEL_EXPORTER_OTLP_ENDPOINT": endpoint,
             "OTEL_EXPORTER_OTLP_HEADERS": "x-vittas-key=key",
             "OTEL_SDK_DISABLED": "false",
+            "OTEL_TRACES_SAMPLER": sampler,
             **({} if is_measured else {"WITHOUT_VITTAS": "1"}),
             **({} if is_set_up else {"WITHOUT_OWN": "1"}),
         },
@@ -31,7 +34,11 @@ def _own_spans(app: str, endpoint: str, *, is_measured: bool = True, is_set_up: 
     )
     assert ran.returncode == 0, ran.stderr
     assert "Skipping" not in ran.stderr
-    return sorted(ran.stdout.splitlines())
+    return ran
+
+
+def _own_spans(app: str, endpoint: str, *, is_measured: bool = True, is_set_up: bool = True) -> list[str]:
+    return sorted(_run(app, endpoint, is_measured=is_measured, is_set_up=is_set_up).stdout.splitlines())
 
 
 @pytest.mark.parametrize("app", ["fastapi", "django", "flask"])
@@ -59,3 +66,17 @@ def test_vittas_shows_a_request_once_when_the_app_only_turned_these_packages_on(
     assert not [span for span in collector.spans if str(span["fw.native"]).startswith("opentelemetry.")]
     assert request.step("own").parent == request.step("pour").id
     assert request.step("in a thread").parent == request.step("own").id
+
+
+@pytest.mark.parametrize("app", ["fastapi", "django", "flask"])
+@pytest.mark.parametrize(("sampler", "flag"), [("always_off", "00"), ("always_on", "01")])
+def test_the_next_service_hears_what_the_app_decided_and_vittas_gets_every_step(
+    collector: Collector, app: str, sampler: str, flag: str
+) -> None:
+    collector.clear()
+    ran = _run(app, collector.endpoint, sampler=sampler)
+    (said,) = (line for line in ran.stderr.splitlines() if line.startswith("said "))
+    assert set(said.split()[1:]) == {flag}
+    assert bool(ran.stdout) == (sampler == "always_on")
+    (request,) = (trace for trace in collector.traces() if trace.layer == "request" and "/teas" in trace.name)
+    assert request.step("pour").layer == "provider"

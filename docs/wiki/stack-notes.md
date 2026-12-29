@@ -203,6 +203,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - gunicorn 23 loses the signal to stop for a worker that it started a few milliseconds before, because that one still has the handlers of the main process. It then waits for `graceful_timeout`, which is 30 seconds, and ends the worker by force. That happens without the SDK as well (1 of 160 stops under load), and somewhat more often with it, because starting its threads takes about 5 ms. The worker has not answered anything yet, so nothing is lost
 - uvicorn sends SIGTERM to itself again when it has stopped, so nothing in `atexit` runs. Processes of `multiprocessing` have a list of their own at the end, and uWSGI calls one function, `uwsgi.atexit`
 - uvicorn writes the address of every WebSocket, with its query string, to `uvicorn.error` and not to `uvicorn.access`
+- uWSGI does not tell Python that it copies the process, so `os.register_at_fork` runs nothing there. `uwsgi.post_fork_hook` does, and `uwsgidecorators` replaces it with its own list, `postfork_chain`
+- uWSGI copies the lock of the interpreter as it is, so a thread that waits for it while the process is copied leaves the copy waiting forever, in about 2 of 30 starts
+- uWSGI calls `uwsgi.atexit` only in workers that are idle when it stops
+- `wsgi.file_wrapper` of uWSGI is a function and not a class, and what it returns has to reach uWSGI unchanged, or the whole file is read into memory
 - uWSGI prints every exception through `sys.excepthook`, so there it says nothing about the end of the process
 - Django makes an answer from an exception in every middleware, so none of them sees one. Only `response_for_exception` does
 - `str()` of the `Resolver404` of Django lists every route of the app, which takes over a millisecond with 200 routes
@@ -232,6 +236,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Flask-RESTful puts its own `handle_exception` on the app, and keeps the one that it found there. It still calls `log_exception`
 - Flask-RESTful 0.3.10 fails with Flask 3.2, which is not released yet. That version also gives its context to its methods, and redirects with 303
 - An app with `app.run(debug=True)` is loaded twice, and the first process only watches files. `WERKZEUG_RUN_MAIN` tells them apart
+- Flask-Sock keeps the request open for as long as the socket, and its view asks for the next message itself, so nothing else tells where a message ends
+- Flask-SocketIO sometimes answers a caller that polls and was refused only after 25 seconds, at the next ping, also without the SDK
 - The order of the methods in `Allow` differs from one start to the next, because Werkzeug keeps them in a set
 - Werkzeug's development server writes the address of every request, with its query string, to the logger `werkzeug`, which also has what the server says about itself
 
@@ -300,6 +306,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `Kernel::setGlobalMiddleware()` also gives the router the groups and aliases of the kernel again. What a package told the router itself, such as with `Route::pushMiddlewareToGroup()`, is lost, also when it is a guard
 - `$app->booted()` callbacks run before the event `bootstrapped: BootProviders`, so a listener of that event comes after what packages still add there
 - `Request::getPathInfo()` remembers its answer, so calling it early makes a later change of `REQUEST_URI` do nothing
+- `TransactionCommitted` comes after everything that waited for the commit has run, not right after the commit. When one of those throws, it never comes. What waits runs in the order of the transactions, those inside first
+- `RedisManager::enableEvents()` turns the events of Redis on for everyone who listens, not only for the caller
 - `JobProcessed` comes while the alarm of the job's `timeout` still runs. A listener that takes long gets the worker killed after the job has succeeded
 - `DatabaseQueue::bulk()` and the one of SQS make payloads without the events `JobQueueing` and `JobQueued`
 - `Mailer` asks `MessageSending` listeners with `until()`, so the first one that returns anything keeps the ones after it from running

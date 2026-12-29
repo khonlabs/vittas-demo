@@ -9,9 +9,11 @@ use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Database\Connection;
 use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Database\Events\QueryExecuted;
+use Illuminate\Database\Events\TransactionBeginning;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\Events\TransactionCommitting;
 use PDOException;
+use RuntimeException;
 use Throwable;
 use Vittas\Laravel\Internal\Clean\Sql;
 use Vittas\Laravel\Internal\Core\Clock;
@@ -72,9 +74,16 @@ final class QuerySteps
         $events->listen(TransactionCommitting::class, Safely::listener(
             static fn (TransactionCommitting $event) => $steps->beginCommit($event->connection),
         ));
-        $events->listen(TransactionCommitted::class, Safely::listener(static function () use ($steps): void {
-            $steps->commit?->end();
-            $steps->commit = null;
+        // Laravel says that a transaction is committed only after everything that waited for it has run too
+        $end = Safely::listener($steps->endCommit(...));
+        $events->listen(TransactionCommitted::class, $end);
+        $events->listen(TransactionBeginning::class, Safely::listener(static function (TransactionBeginning $event) use ($end): void {
+            try {
+                // At the start of each one, also of one inside another, this comes before all that waits for it
+                $event->connection->afterCommit($end);
+            } catch (RuntimeException) {
+                // A connection that the app made itself, where nothing can wait
+            }
         }));
     }
 
@@ -159,6 +168,12 @@ final class QuerySteps
     {
         $this->commit = self::start('COMMIT', $connection);
         $this->commit?->waitFor('commit', PDOException::class);
+    }
+
+    private function endCommit(): void
+    {
+        $this->commit?->end();
+        $this->commit = null;
     }
 
     private function executed(QueryExecuted $event): void

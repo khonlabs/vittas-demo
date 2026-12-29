@@ -24,12 +24,19 @@ own.add_span_processor(SimpleSpanProcessor(memory))
 if "WITHOUT_OWN" not in os.environ:
     trace.set_tracer_provider(own)
 tracer = trace.get_tracer("shop")
+# The end of `traceparent`, for a client that only Vittas measures
+flags: list[str] = []
+
+
+def call_the_next_service() -> None:
+    flags.append(vittas.headers().get("traceparent", "")[-2:])
 
 
 @vittas.trace
 def pour() -> str:
     # Long enough for a step that is only sent when it matters
     time.sleep(0.03)
+    call_the_next_service()
     with tracer.start_as_current_span("own"):
         thread = threading.Thread(target=in_a_thread)
         thread.start()
@@ -38,6 +45,7 @@ def pour() -> str:
 
 
 def in_a_thread() -> None:
+    call_the_next_service()
     with tracer.start_as_current_span("in a thread"):
         pass
 
@@ -110,6 +118,8 @@ def flask() -> None:
 APPS: dict[str, Callable[[], Any]] = {"fastapi": fastapi, "django": django, "flask": flask}
 APPS[sys.argv[1]]()
 vittas.flush()
+if is_measured:
+    sys.stderr.write(f"said {' '.join(flags)}\n")
 spans = memory.get_finished_spans()
 names = {span.context.span_id: span.name for span in spans if span.context}
 for span in spans:

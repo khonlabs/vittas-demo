@@ -76,11 +76,13 @@ Python can replace any function while the app runs. So everything is measured fr
 | Login | Flask-Login loads the user when something first asks for it, which is the step `load user`. A caller who isn't logged in was stopped by `login_required` |
 | Body, forms, templates, JSON | The functions of Flask, Werkzeug, WTForms and marshmallow that do it |
 | Errors | `Flask.log_exception`, which also runs when Flask-RESTful handles the error |
+| Messages of a WebSocket | With Flask-Sock, the request ends with 101 when the socket is open, and each message is a job until the app asks for the next one. With Flask-SocketIO, each event is a job, and the requests that only carry events are left out |
 
 - **The lists of the app stay as they are.** Extensions read `before_request_funcs` and `view_functions`, and compare what is in there. So no function is replaced in them
 - **An answer that is a list, or the server's own object for a file, reaches the server unchanged.** Everything else gets an object around it that also closes it
 - **The first exception that nobody handled is the cause.** A hook after the request can fail because of it, and Flask then only tells about the hook
 - **A request that the app makes to itself with the test client** ends when its last byte was handed over, because many callers never close that answer
+- **Nothing of ours is in `environ`.** Apps write it down, pickle it or send it to a queue. The request is found through the context instead
 - **The process that only watches files sends nothing**, with `flask run --debug` and `app.run(debug=True)`. With the second one, the app is loaded in it too
 
 `tests/apps/flask_shop.py` has the habits that are easy to break. The tests also pass with Flask 3.0 and Werkzeug 3.1.
@@ -118,9 +120,11 @@ Python can replace any function while the app runs. So everything is measured fr
 
 - **Each server ends in its own way.** Python runs `atexit` when it ends by itself, but not after a signal, not in a process that was copied, and not in uWSGI. `_send/stop.py` has one function for each, and `test_servers.py` proves that the last request arrives with uvicorn and gunicorn, with workers, threads and `preload_app`
 - **Servers copy a process that already runs.** Every copy gets an ID of its own, so its metrics are not mixed with those of others. A thread of the original can hold a lock at that moment, and no thread in the copy would ever open it, so `_core/locks.py` opens all of them there
+- **In uWSGI, the process that is only copied starts no thread.** uWSGI copies the lock of the interpreter as it is, so a thread that waits for it at that moment leaves the copy waiting forever. `_core/forks.py` knows that process, and starts our work in each copy
 - **A copy starts with nothing to send.** What the original has not sent yet is not its own, and its counters begin at zero. With gevent, a copy also gets our thread, which goes to sleep there for good. Ending it would write an error into the log of the app
 - **A copy made with `multiprocessing` waits half a second for Vittas when it ends**, and not 2, because the request that made it often waits for it
 - **`flush()` waits for what was there when it was called**, and not for what comes after. An app that is busy would never get to the end of that
+- **The decision to sample is passed on, and never followed.** Vittas gets every request, but the app that is called next hears the flag that this one was given. When the app has an OpenTelemetry of its own that decided about this request, its decision is the one that counts, also in threads. Only a trace that starts here, with nobody else deciding, says that it is sampled
 - **A line of the log is sent when a handler of the app has taken it**, because each handler has a level and filters of its own. Python tells nobody about that, so `_send/logs.py` stands in for the function that every handler goes through. What a library hands over next to a line without writing it, such as the arguments of a task of Celery, is left out
 - **A line at the level of an error is cleaned like the message of an exception**, because many apps write only `str(error)`, and a database puts what it was sent into it. Below that level only secrets are hidden, and the rest stays as the app wrote it
 - **A line that a library writes is cleaned at every level**, in `_send/library_lines.py`, because nobody chose what is on it. Gunicorn repeats the address of a request, Django the path, httpx the query, and Celery what a task returned or the text of its exception
@@ -141,6 +145,6 @@ The SDK runs beside it and shares nothing, whichever of the two starts first. On
 - **Generators with `@trace`.** They do their work while someone else reads them, so their time would be the one of the reader
 - **The way from a request to a task of Django in another process.** A task is stored with its arguments only, and changing those would change what the app sees
 - **Permissions and throttles of `django-ninja-extra`.** It has its own way to run them. Its handlers have steps
-- **WebSockets in Flask.** Each extension has its own way to run them, and the request goes on for as long as the socket is open. A request that becomes a WebSocket is left out
+- **WebSockets in Flask with other extensions** than Flask-Sock and Flask-SocketIO. Each has its own way to run them
 - **WSGI middleware.** It is a function around the app, and nothing says what belongs to it and what to the app inside
 - The rest is in the [README](../../sdks/python/README.md#what-it-does-not-measure)

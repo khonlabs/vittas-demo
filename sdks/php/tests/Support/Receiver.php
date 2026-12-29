@@ -131,12 +131,16 @@ final class Receiver
         return new Trace($spans());
     }
 
-    /** Traces of jobs, which nobody gave an ID. */
-    public function traceOf(string $name): Trace
+    /**
+     * The newest trace of a job, which nobody gave an ID.
+     *
+     * @param  list<string>  $known  IDs of the traces from before, so that a late trace is waited for
+     */
+    public function traceOf(string $name, array $known = []): Trace
     {
-        $root = self::waitFor("a trace of {$name}", function () use ($name) {
+        $root = self::waitFor("a trace of {$name}", function () use ($name, $known) {
             foreach (array_reverse($this->spans()) as $span) {
-                if ($span->name === $name && $span->attribute('fw.layer') === 'job') {
+                if ($span->name === $name && $span->attribute('fw.layer') === 'job' && ! in_array($span->traceId, $known, true)) {
                     return $span;
                 }
             }
