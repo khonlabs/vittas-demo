@@ -58,7 +58,7 @@ app.addHook('onSend', async function addTiming(_request, reply, payload) {
   return payload
 })
 app.addHook('onResponse', async function saveUsage() {
-  await wait(2)
+  await wait(20)
 })
 
 await app.register(view, { engine: { ejs }, root: `${process.cwd()}/tests/views` })
@@ -121,6 +121,46 @@ app.get('/chat', { websocket: true }, (socket) => {
     }),
   )
 })
+
+/** Libraries for databases return a query like this. It starts when someone waits for it. */
+const slowQuery = {
+  // eslint-disable-next-line unicorn/no-thenable -- the libraries do this too
+  then: (resolve: (value: unknown) => void) => void orders.find(1).then(({ id }) => resolve({ found: id })),
+}
+app.get('/query', function findFirst() {
+  return slowQuery
+})
+app.get('/inject', async function askItself() {
+  const { body } = await app.inject('/orders/7')
+  return { inside: body }
+})
+app.get(
+  '/late',
+  {
+    async onResponse() {
+      throw new Error('The usage was not saved')
+    },
+  },
+  (_request, reply) => reply.code(404).send('Nothing here'),
+)
+app.get('/leave', async function takeTime() {
+  await wait(150)
+  return 'nobody hears this'
+})
+/** Answers a wrong input like an error of its own, and repeats the input as some validators do */
+app.post(
+  '/quote',
+  {
+    validatorCompiler: () => (body) => ({ error: new Error(`body cannot be ${JSON.stringify(body)}`) }),
+    schema: { body: {} },
+    async errorHandler(error, request, reply) {
+      if (request.headers['x-wrap']) throw new Error('The input is wrong', { cause: error })
+      return reply.code(500).send('Sorry')
+    },
+  },
+  () => 'never',
+)
+app.route({ method: ['PUT', 'PATCH'], url: '/both', handler: async () => 'changed' })
 
 const members: FastifyPluginAsync = async (plugin) => {
   plugin.addHook('preHandler', async function loadTenant() {
