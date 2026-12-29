@@ -224,6 +224,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Flask-RESTful 0.3.10 fails with Flask 3.2, which is not released yet. That version also gives its context to its methods, and redirects with 303
 - An app with `app.run(debug=True)` is loaded twice, and the first process only watches files. `WERKZEUG_RUN_MAIN` tells them apart
 - Flask-Sock keeps the request open for as long as the socket, and its view asks for the next message itself, so nothing else tells where a message ends
+- Flask-SocketIO sometimes answers a caller that polls and was refused only after 25 seconds, at the next ping, also without the SDK
 - The order of the methods in `Allow` differs from one start to the next, because Werkzeug keeps them in a set
 - Werkzeug's development server writes the address of every request, with its query string, to the logger `werkzeug`, which also has what the server says about itself
 

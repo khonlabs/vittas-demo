@@ -12,6 +12,7 @@ from opentelemetry.context import Context
 from .context import attach, get_current
 from .files import is_of_app
 from .functions import patch
+from .propagation import with_decision
 from .safely import safely
 from .step import current_step
 
@@ -24,7 +25,7 @@ class _Carried:
 
     def __init__(self, work: Callable[..., Any], context: Context) -> None:
         self._work = work
-        self._context = context
+        self._context = with_decision(context)
 
     def __call__(self, /, *args: Any, **kwargs: Any) -> Any:
         outer = get_current()
