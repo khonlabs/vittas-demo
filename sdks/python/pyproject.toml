@@ -42,6 +42,7 @@ dev = [
   "psycopg[binary,pool]>=3.2",
   "python-multipart>=0.0.17",
   "redis>=6.1",
+  "sentry-sdk>=2.30",
   "sqlalchemy[asyncio]>=2.0.36",
   "strawberry-graphql>=0.290",
   "structlog>=24.4",

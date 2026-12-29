@@ -4,8 +4,8 @@ import { type HookName, HOOKS, type Request, type RouteOptions } from './fastify
 
 const { fastify: native } = NATIVE
 
-/** Names that a function gets from the option it was written in, such as `{ preHandler: async () => {} }` */
-const MEANINGLESS = [...HOOKS, 'handler', 'errorHandler']
+/** Names that a function gets from the option it was written in, such as `{ preHandler: async () => {} }`, or from `@fastify/otel`, which Sentry uses */
+const MEANINGLESS = [...HOOKS, 'handler', 'errorHandler', 'handlerWrapped']
 
 const attributesOf = (prefix: string | undefined) => (prefix ? { [FW.module]: prefix } : undefined)
 

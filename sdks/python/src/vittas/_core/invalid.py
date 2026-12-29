@@ -88,7 +88,8 @@ E = TypeVar("E", bound=BaseException)
 
 
 def remember_fields(error: E, details: object) -> E:
-    """For an exception that can't say it itself. `details` has the problems of each field, as in Django."""
+    """For an exception of `_REMEMBERED` or of Django REST Framework. `details` has the problems of each field, as in
+    Django."""
     _remembered[error] = _join(_in_django(details))
     return error
 
@@ -110,7 +111,8 @@ def invalid_fields(error: BaseException) -> str:
     if errors := _errors_in(error):
         return _join(_in_pydantic(errors))
     if _is_from(error, "rest_framework.exceptions.ValidationError", "rest_framework.exceptions.ParseError"):
-        return _join(_in_django(error.detail))  # type: ignore[attr-defined]
+        # A serializer can have keys in it that the caller chose
+        return _remembered.get(error) or _join(_in_django(error.detail))  # type: ignore[attr-defined]
     if _is_from(error, "django.core.exceptions.ValidationError"):
         inside = error.error_dict if hasattr(error, "error_dict") else error.error_list  # type: ignore[attr-defined]
         return _join(_in_django(inside))

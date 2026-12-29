@@ -60,12 +60,12 @@ func isOurs(handler gin.HandlerFunc) bool { return core.Describe(handler) == our
 func (t *tracer) serve(c *gin.Context) {
 	ctx := c.Request.Context()
 	// `HandleContext` starts again with the same request, and an app can be a part of another one
-	if request := core.RequestIn(ctx); request != nil {
+	if request := core.RequestIn(ctx); request != nil && !t.isSentByTheApp(c) {
 		t.run(c, request)
 		return
 	}
 	received := c.Request
-	ctx, request := core.StartRequest(ctx, core.FromHTTP(received))
+	ctx, request := core.StartRequest(context.WithValue(ctx, t, c), core.FromHTTP(received))
 	measured := received.WithContext(ctx)
 	c.Request = measured
 	// Middleware can put another writer in its place, such as one that compresses
@@ -83,6 +83,22 @@ func (t *tracer) serve(c *gin.Context) {
 	t.run(c, request)
 	returned = true
 	request.End(core.Answer{Route: c.FullPath(), Status: writer.Status(), Size: sizeOf(c, writer), Writer: writer})
+}
+
+// Says whether the app made this request while it answers another one, such as a handler that takes a batch of requests and
+// gives each of them to the engine. They can run at the same time, so each one is a request of its own, as over the network.
+// An app that only moves its request to another route goes on with the writer of Gin.
+func (t *tracer) isSentByTheApp(c *gin.Context) bool {
+	first, _ := c.Request.Context().Value(t).(*gin.Context)
+	if first == nil || first == c {
+		return false
+	}
+	writer, canUnwrap := c.Writer.(interface{ Unwrap() http.ResponseWriter })
+	if !canUnwrap {
+		return false
+	}
+	_, isOfGin := writer.Unwrap().(gin.ResponseWriter)
+	return !isOfGin
 }
 
 // Gin writes its own page for an unknown route after every function has returned

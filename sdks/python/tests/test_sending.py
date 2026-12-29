@@ -1,5 +1,6 @@
 """What happens to data on its way to Vittas, also when Vittas is away or says no."""
 
+import gzip
 import signal
 import threading
 import time
@@ -200,6 +201,56 @@ def test_flush_sends_everything_and_says_so(collector: Collector, connection: Co
         outbox.add(b"%d" % number)
     assert sender.flush(5)
     assert outbox.is_empty
+
+
+def test_flush_does_not_wait_for_what_the_app_adds_later(
+    collector: Collector, connection: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outbox = _outbox(connection, collector)
+
+    def send(_signal: str, _address: str, body: bytes) -> Answer:
+        # Lines of the log come faster than the network
+        outbox.add(b"later")
+        sent.append(gzip.decompress(body))
+        return Answer(is_away=False)
+
+    sent: list[bytes] = []
+    monkeypatch.setattr(connection, "send", send)
+    sender = Sender(connection, [outbox], look=_nothing)
+    outbox.add(b"first")
+    began = time.monotonic()
+    assert sender.flush(5)
+    assert time.monotonic() - began < 0.5
+    assert sent[0] == b"first"
+
+
+def test_a_thread_that_a_copy_of_the_process_still_has_sends_nothing(
+    collector: Collector, connection: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    outbox = _outbox(connection, collector)
+
+    def send(_signal: str, _address: str, body: bytes) -> Answer:
+        sent.append(gzip.decompress(body))
+        if len(sent) == 1:
+            # What happens in a copy while the original waits for Vittas. With gevent, its threads go on there.
+            sender.start_again()
+            outbox.add(b"of the copy")
+        return Answer(is_away=False)
+
+    sent: list[bytes] = []
+    monkeypatch.setattr(outboxes, "_MAX_BATCH", 1)
+    monkeypatch.setattr(connection, "send", send)
+    sender = Sender(connection, [outbox], look=_nothing)
+    for number in range(3):
+        outbox.add(b"%d" % number)
+    while not sent:
+        time.sleep(0.01)
+    assert sender.flush(5)
+    assert sent == [b"0", b"of the copy"]
+    # Also not when it would look for new work again
+    outbox.add(b"later")
+    time.sleep(1.2)
+    assert sent == [b"0", b"of the copy", b"later"]
 
 
 def test_flush_does_not_wait_for_a_receiver_that_is_known_to_be_away(warnings: list[str]) -> None:

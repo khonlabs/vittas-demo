@@ -25,11 +25,13 @@ export { describeQueueJob, isLongAgo, linkQueue, traceQueue } from './queues'
 export { quietly } from './quiet'
 export { type Answer, currentExchange, type Exchange, RequestSpan } from './request-span'
 export {
+  CALLER_LEFT,
   endWithNext,
   endWithResponse,
   errorIn,
   failWithResponse,
   isInRequest,
+  saysCallerLeft,
   type Next,
   setError,
   setRoute,

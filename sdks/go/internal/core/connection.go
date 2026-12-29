@@ -33,6 +33,7 @@ type connection struct {
 	problems map[signal]problem
 	failures map[signal]int
 	isSilent bool
+	left     map[signal]int
 
 	losses    losses
 	unwritten sync.Once
@@ -138,22 +139,41 @@ func (l *losses) add(signal signal, count int) {
 
 // Tells people right away what they would hear about later
 func (l *losses) say() {
-	var lost []string
 	l.mutex.Lock()
-	for _, signal := range []signal{forTraces, forLogs, forMetrics} {
-		if count := l.counts[signal]; count > 0 {
-			lost = append(lost, fmt.Sprintf("%d %s", count, units[signal]))
-		}
-	}
+	lost := listOf(l.counts)
 	clear(l.counts)
 	if l.report != nil {
 		l.report.Stop()
 		l.report = nil
 	}
 	l.mutex.Unlock()
-	if len(lost) > 0 {
-		Warn("Lost %s, because more data was waiting for %s than your app should keep in memory", strings.Join(lost, " and "), l.target)
+	if lost != "" {
+		Warn("Lost %s, because more data was waiting for %s than your app should keep in memory", lost, l.target)
 	}
+}
+
+// An app often sends everything twice as it ends, once in a hook of its framework and once in its own code.
+// Metrics alone are nothing new, because each time reads them again.
+func (c *connection) sayLeft(left map[signal]int) {
+	c.mutex.Lock()
+	defer c.mutex.Unlock()
+	list := listOf(left)
+	isNew := c.left == nil || c.left[forTraces] != left[forTraces] || c.left[forLogs] != left[forLogs]
+	if c.left = left; list == "" {
+		c.left = nil
+	} else if isNew {
+		Warn("%s have not reached %s yet, and are lost if your app ends now", list, c.target)
+	}
+}
+
+func listOf(counts map[signal]int) string {
+	var parts []string
+	for _, signal := range []signal{forTraces, forLogs, forMetrics} {
+		if count := counts[signal]; count > 0 {
+			parts = append(parts, fmt.Sprintf("%d %s", count, units[signal]))
+		}
+	}
+	return strings.Join(parts, " and ")
 }
 
 var units = map[signal]string{forTraces: "steps", forLogs: "log lines", forMetrics: "readings of metrics"}
