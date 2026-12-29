@@ -36,6 +36,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | Detect [deploys](decisions/0045-a-deploy-is-a-change-of-the-running-version.md) from versions in traces, also when an older one comes back, and accept `POST /v1/deploys` | Done |
 | B. SDK and adapters for Elysia v1, NestJS and Hono, framework choice on the first-run page | Done, see [adapters](adapters.md) |
 | B. SDKs for Express, Fastify, Koa, Go (Gin, chi, Echo, Fiber) and Spring Boot, served by the receiver | Done, see [What each SDK can do](sdk-capabilities.md). Needs SDK 0.7.0 |
+| B. SDK for [Gorilla Mux](sdk-go.md#gorilla-mux) | Done. Needs SDK 0.13.0 |
 | B. SDK for Laravel on PHP, served by the receiver | Done, see [The SDK for PHP](sdk-php.md). Needs SDK 0.8.0 |
 | B. [SDK for Python](sdk-python.md) with FastAPI and Django | Done. Needs SDK 0.8.0 |
 | B. The SDK for JavaScript [runs beside the OpenTelemetry of the app](decisions/0050-run-beside-the-opentelemetry-of-the-app.md) and [never replaces what the app can compare](decisions/0051-never-replace-what-the-app-can-compare.md), first of all for NestJS | Done. Needs SDK 0.12.0, and 0.13.0 for Elysia, Express and Fastify |

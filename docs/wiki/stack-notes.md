@@ -164,6 +164,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - The writer that chi has for middleware, `middleware.WrapResponseWriter`, is not the same as the one below it. It has no `CloseNotify`, hides the error of a flush, and after `WriteHeader(0)` it swallows the 500 that comes next, so the caller gets an empty 200
 - `NotFound(nil)` gives a chi router back its default page. A function around `nil` breaks every unknown route
 - `Find` of chi adds each pattern that it finds to the context it is given, so never give it the one of the request
+- Gorilla Mux calls the outer function of each middleware for every request, and gives it `nil` for a route without a handler. `Walk` never ends when a router is inside itself, unless its function returns `SkipRouter`
 - `http.MaxBytesReader` closes the connection only when it gets the writer of `net/http` itself, by a method that no other package can have
 - `http.ServeMux` writes the pattern and the values of the path into the request that it gets, partly into private fields. Whoever has another copy finds neither. `mux.Handler(r)` gives the handler and the pattern without running anything
 - Two `http.HandlerFunc` can't be compared, not even as an `any`. Go panics
