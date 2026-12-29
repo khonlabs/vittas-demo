@@ -40,7 +40,6 @@
     <!-- The libraries that the SDK measures -->
     <PackageReference Include="FluentValidation" Version="12.2.0" />
     <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
-    <PackageReference Include="MassTransit.RabbitMQ" Version="8.5.13" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="$(DotNetVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="$(DotNetVersion)" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />

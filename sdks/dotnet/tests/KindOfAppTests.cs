@@ -100,12 +100,12 @@ public sealed class KindOfAppTests
     {
         await using var app = await RunViews();
         var (answer, seen) = await app.Send(
-            new(HttpMethod.Post, path) { Content = new FormUrlEncodedContent([new("count", "777")]) }
+            new(HttpMethod.Post, path) { Content = new FormUrlEncodedContent([new("count", "-777")]) }
         );
 
         Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
         Assert.Contains(seen.Spans, span => span.Get("fw.invalid") is "count: Range");
-        Assert.DoesNotContain("777", string.Join(' ', seen.Spans));
+        Assert.DoesNotContain("-777", string.Join(' ', seen.Spans));
     }
 
     [Fact]

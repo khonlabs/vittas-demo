@@ -89,7 +89,7 @@ public sealed class StartedApp : IAsyncDisposable
         }
     }
 
-    public async Task<HttpClient> Client() => new() { BaseAddress = new Uri(await address.Task.WaitAsync(TimeSpan.FromSeconds(20))) };
+    public async Task<HttpClient> Client() => new() { BaseAddress = new Uri(await address.Task.WaitAsync(TimeSpan.FromSeconds(20))), Timeout = TimeSpan.FromSeconds(20) };
 
     /// <summary>Asks it to stop, as Docker does, and says how long that took.</summary>
     public async Task<TimeSpan> Stop()

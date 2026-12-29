@@ -10,6 +10,7 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/KhonLabs.Vittas.AspNetCore.csproj" />
+    <PackageReference Include="MassTransit.RabbitMQ" Version="8.5.13" />
   </ItemGroup>
 
 </Project>

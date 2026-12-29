@@ -62,7 +62,7 @@ public sealed class OpenTelemetryTests
                 exported
                     .Select(activity =>
                         $"{activity.Source.Name} {activity.DisplayName} {activity.Kind} {activity.Status} under {exported.FirstOrDefault(other => other.SpanId == activity.ParentSpanId)?.DisplayName}: "
-                        + string.Join(' ', activity.TagObjects.Where(tag => tag.Key is not ("server.port" or "url.full" or "url.query")).Select(tag => $"{tag.Key}={tag.Value}"))
+                        + string.Join(' ', activity.TagObjects.Where(tag => tag.Key is not ("server.port" or "network.peer.port" or "url.full" or "url.query")).Select(tag => $"{tag.Key}={tag.Value}"))
                     )
                     .Order()
             );

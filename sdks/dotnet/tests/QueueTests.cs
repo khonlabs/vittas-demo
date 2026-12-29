@@ -1,5 +1,4 @@
 using System.Text;
-using MassTransit;
 using Quartz;
 using RabbitMQ.Client;
 using RabbitMQ.Client.Events;
@@ -57,48 +56,32 @@ public sealed class QueueTests
         Assert.DoesNotContain("ada@example.com", string.Join(' ', seen.Spans));
     }
 
-    public sealed record OrderPlaced(string Id);
-
-    public sealed class OrderConsumer : IConsumer<OrderPlaced>
-    {
-        public async Task Consume(ConsumeContext<OrderPlaced> context)
-        {
-            await KhonLabs.Vittas.Trace("reserve stock", () => Task.Delay(5));
-            if (context.Message.Id == "bad")
-            {
-                throw new InvalidOperationException("order is bad");
-            }
-        }
-    }
-
-    [Theory]
-    [InlineData("good")]
-    [InlineData("bad")]
-    public async Task A_message_of_MassTransit_goes_on_with_the_trace_and_fails_with_its_exception(string id)
+    /// <summary>In a process of its own, because the SDK does less for MassTransit once a test has loaded OpenTelemetry.</summary>
+    [Fact]
+    public async Task A_message_of_MassTransit_goes_on_with_the_trace_and_fails_with_its_exception()
     {
         Databases.Need(5672);
-        await using var app = await Measured.Run(
-            builder => builder.Services.AddMassTransit(bus =>
-            {
-                bus.AddConsumer<OrderConsumer>();
-                bus.UsingRabbitMq((context, rabbit) => { rabbit.Host(new Uri(Databases.RabbitMq)); rabbit.ConfigureEndpoints(context, new DefaultEndpointNameFormatter($"vt-{Guid.NewGuid():N}-", false)); });
-            }),
-            app => app.MapPost("/", async (IPublishEndpoint bus) => { await bus.Publish(new OrderPlaced(id)); return "sent"; })
-        );
-        var (_, request) = await app.Send(new(HttpMethod.Post, "/"));
-        var seen = await Measured.Until(() =>
-            Measured.Vittas.SpansOf(request.Root.TraceId.Hex()) is var spans && spans.Any(span => span.Layer() == "job" && spans.Any(other => other.Name == "reserve stock") && spans.Any(other => other.Name.EndsWith(" receive", StringComparison.Ordinal))) ? new Seen(spans) : null
-        );
+        await using var vittas = await FakeVittas.Start();
+        await using var app = StartedApp.Start("masstransit", [.. StartedApp.Variables(vittas), ("RabbitMq", Databases.RabbitMq)]);
+        using var client = await app.Client();
+        (await client.PostAsync("/order/good", null)).EnsureSuccessStatusCode();
+        (await client.PostAsync("/order/bad", null)).EnsureSuccessStatusCode();
+        // It answers once both messages have been handled
+        await client.GetStringAsync("/wait");
+        await app.Stop();
+        var traces = vittas.Spans.GroupBy(span => span.TraceId.Hex()).Select(trace => new Seen([.. trace])).Where(trace => trace.Has("POST /order/{id}")).ToArray();
 
-        var job = seen.Spans.First(span => span.Layer() == "job");
-        Assert.Contains(seen.Spans, span => span.Get("fw.native") is "MassTransit" && span.Name.EndsWith("-Order process", StringComparison.Ordinal));
-        Assert.Equal(id == "bad", job.Failed());
-        if (id == "bad")
+        Assert.Equal(2, traces.Length);
+        foreach (var seen in traces)
         {
-            Assert.Equal("order is bad", job.Status.Message);
-            var stack = (string)Spans.ValueOf(seen.OnlyException.Event.Attributes, "exception.stacktrace")!;
-            Assert.Contains("OrderConsumer.Consume", stack);
+            var job = seen.Spans.First(span => span.Layer() == "job");
+            Assert.Contains(seen.Spans, span => span.Get("fw.native") is "MassTransit" && span.Name == "Order process");
+            Assert.StartsWith("POST /order/{id} > route handler > ", seen.PathTo("reserve stock"), StringComparison.Ordinal);
+            Assert.EndsWith(" > Order receive > Order process > reserve stock", seen.PathTo("reserve stock"), StringComparison.Ordinal);
         }
+        var bad = Assert.Single(traces, trace => trace.Spans.First(span => span.Layer() == "job").Failed());
+        Assert.Equal("order is bad", bad.Spans.First(span => span.Layer() == "job").Status.Message);
+        Assert.Contains("OrderConsumer.Consume", (string)Spans.ValueOf(bad.OnlyException.Event.Attributes, "exception.stacktrace")!);
     }
 
     [DisallowConcurrentExecution]
