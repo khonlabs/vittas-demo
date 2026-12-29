@@ -93,6 +93,16 @@ func (r *HTTPRequest) FoundRoute(app any, path, route string) {
 	r.route = r.prefix + route
 }
 
+// IsRoutedBy says whether this app was the last one that told its route.
+func (r *HTTPRequest) IsRoutedBy(app any) bool {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	return app == r.app
+}
+
+// FoundAnyRoute says whether an app told its route with FoundRoute.
+func (r *HTTPRequest) FoundAnyRoute() bool { return r.foundRoute() != "" }
+
 func (r *HTTPRequest) foundRoute() string {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()

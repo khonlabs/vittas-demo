@@ -28,7 +28,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [AI explanations](explanations.md): what is sent to the AI, how we check that nothing is made up, and measured accuracy
 - [AI assistants](assistants.md): the MCP server, how Claude, ChatGPT and others connect, and how to add a tool
 - [Framework adapters](adapters.md): shared attributes, the SDK for JavaScript with its adapters, and how to add a framework
-- [The SDK for Go](sdk-go.md): Gin, chi, Echo and Fiber, and how it gets around what Go does not allow
+- [The SDK for Go](sdk-go.md): Gin, chi, Echo, Fiber and `net/http`, and how it gets around what Go does not allow
 - [The SDK for Python](sdk-python.md): FastAPI, Django and Flask, and how it gets into an app without slowing it down
 - [The SDK for Java](sdk-java.md): Spring Boot, and why WebFlux is left out
 - [The SDK for PHP](sdk-php.md): Laravel, and how it copes with an app that starts again for every request

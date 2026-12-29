@@ -8,6 +8,7 @@ Sends every step of a Go app to Vittas: middleware, guards, body parsing, handle
 | [chi](https://go-chi.io) 5.2 or later | [`vittaschi`](vittaschi/README.md) |
 | [Echo](https://echo.labstack.com) 5.2 or later | [`vittasecho`](vittasecho/README.md) |
 | [Fiber](https://gofiber.io) 3.6 or later | [`vittasfiber`](vittasfiber/README.md) |
+| [`net/http`](https://pkg.go.dev/net/http) without a framework | [`vittashttp`](vittashttp/README.md) |
 | [pgx](https://github.com/jackc/pgx) 5.8 or later | [`vittaspgx`](vittaspgx/README.md) |
 | `database/sql`, and what is built on it, such as GORM, sqlx and Ent | [`vittassql`](#databases) |
 | [go-redis](https://github.com/redis/go-redis) 9.10 or later | [`vittasredis`](vittasredis/README.md) |

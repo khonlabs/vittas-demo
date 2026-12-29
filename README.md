@@ -51,6 +51,7 @@ The page writes the code for you, with the address and API key already filled in
 | TanStack Start 1.169 or later | Install the SDK and export `vittas(handler)` from `src/server.ts` |
 | Gin 1.11 | Install the [SDK for Go](sdks/go/README.md) and add `vittasgin.Use(r)` before your first route |
 | chi 5.2, Echo 5.2, Fiber 3.6 | Install the [SDK for Go](sdks/go/README.md) and make your app with its `NewRouter()` or `New()` |
+| Go's `net/http` without a framework | Install the [SDK for Go](sdks/go/README.md) and give `vittashttp.Handler(mux)` to your server |
 | FastAPI 0.115 | Install the [SDK for Python](sdks/python/README.md) and make your app with `vittas(FastAPI())` |
 | Django 5.2, also with REST Framework or Ninja | Install the [SDK for Python](sdks/python/README.md) and add `vittas.django` to `INSTALLED_APPS` |
 | Flask 3.0 | Install the [SDK for Python](sdks/python/README.md) and make your app with `vittas(Flask(__name__))` |

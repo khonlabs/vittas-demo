@@ -7,6 +7,7 @@ import (
 	"github.com/go-chi/chi/v5"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/nethttp"
 )
 
 var names = core.Names{Middleware: "http.Handler middleware", Guard: "jwtauth middleware", Handler: "http.HandlerFunc"}
@@ -19,27 +20,12 @@ type step struct {
 }
 
 func (s *step) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	ctx := r.Context()
-	visit := visitOf(ctx)
+	visit := visitOf(r.Context())
 	if visit == nil {
 		s.Handler.ServeHTTP(w, r)
 		return
 	}
-	inside, replaced, passage := visit.request.Enter(ctx, s.arrive(visit, r))
-	given := r
-	if replaced {
-		r = r.WithContext(inside)
-	}
-	returned := false
-	defer passage.Catch(&returned)
-	s.Handler.ServeHTTP(w, r)
-	returned = true
-	if r != given {
-		// The middleware before this one looks at its own request for what was found on the way, as the one of OpenTelemetry does
-		given.Pattern, given.Form, given.PostForm, given.MultipartForm = r.Pattern, r.Form, r.PostForm, r.MultipartForm
-	}
-	// A middleware that does not call the next one has answered by itself
-	passage.Leave(nil, true)
+	nethttp.Run(visit.request, s.arrive(visit, r), s.Handler, w, r, nil)
 }
 
 func measureAll(middlewares []func(http.Handler) http.Handler) []func(http.Handler) http.Handler {
