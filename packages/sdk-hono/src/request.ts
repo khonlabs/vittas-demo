@@ -155,7 +155,7 @@ export class RequestTrace implements Timed {
       const passOn: Next = () => {
         // Middleware that calls `next()` twice does not undo the first answer
         if (this.#answeredBy === position) this.#answeredBy = undefined
-        return step ? step.next(() => callNext(next)) : next()
+        return step ? step.next(next) : next()
       }
       if (!step) return handler(hono, passOn)
       let result: unknown
@@ -190,11 +190,4 @@ export class RequestTrace implements Timed {
     if (this.#failures) this.#step = surrounding
     return surrounding
   }
-}
-
-/** Hono makes a new Promise for every call, so nobody else has it */
-function callNext(next: Next) {
-  const passed = next()
-  if (passed instanceof Promise) markNew(passed)
-  return passed
 }

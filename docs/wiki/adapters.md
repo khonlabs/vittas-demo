@@ -104,7 +104,7 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 | `packages/sdk-nestjs` | Wraps what NestJS runs at its central call sites, so it works with both Express and Fastify, and with every kind of handler |
 | `packages/sdk-hono` | Asks the app's router and times the functions that it finds. Nothing is added to the app |
 | `packages/sdk-express` | Replaces the methods that Express runs its layers with. The functions of the app stay where they are |
-| `packages/sdk-koa` | Times what the app gives to `app.use()`, and the functions of a router when the first request reaches it |
+| `packages/sdk-koa` | Gives timed functions only to the code that runs them. The app always finds its own functions in its lists and routers |
 | `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts four hooks of its own before them |
 
 ### Steps
@@ -269,8 +269,25 @@ A router of Express is a list of layers, and each layer has one function of the 
 
 - Middleware is two steps, before and after `next()`, as in Hono
 - Koa makes the answer from `ctx.body` after all functions are done. For a large object this blocks the process, so it has a step of its own when it takes long
-- Every router keeps what `routerOf` in `koa.ts` reads. `@koa/router` and `koa-router` both do
-- Functions that `koa-compose` joined are one step, because it does not say which ones they are. An app that `koa-mount` adds needs its own `vittas()`
+- `app.middleware` is a view of the list of the app. Reading by position gives a timed function, because that is how Koa and `koa-mount` run them. Everything else, such as `includes`, `filter` and a loop, works on the functions of the app
+- Every router puts itself on `ctx.router` right before it joins the functions that match, and calls the first of them in the same turn. For just that long, `timeRouter` puts timed functions into the matched entries. So routers are seen wherever the app has them, also inside `koa-mount` and `koa-compose`
+- `ctx.mountPath` and `ctx.onerror` are watched in the same way, in `watch-contexts.ts`. What is put on a context becomes a field of it as before, and a getter of the app is left alone
+- The route is the last one that a request got to, unless there was an answer already when the handler called `next()`. The path that `koa-mount` takes off counts for it. What the app takes off by itself, such as `/en`, does not
+- A guard that rejects a request runs before its route, which is then looked up. Which routers are inside `koa-mount` or `koa-compose` is only known after a first request got to them, and until then a guard in front of them leaves the request without a route
+- The last function of an app without a router is its handler. When a router turns out to be inside, it becomes middleware
+- An error of a function belongs to its step. The request itself has one that no step knows, such as `next()` called twice
+- Work that stops because the caller left is not a failure. Any other error is one, also when nobody waits for the answer anymore
+- Koa listens to the work of all functions, and nobody else may. When its own error handler fails, that has to end the process as it does without the SDK
+- Functions that `koa-compose` joined are one step, because it does not say which ones they are. The middleware of an app that `koa-mount` adds needs its own `vittas()`
+
+These differences are left:
+
+- `app.middleware[0] === fn` is false, unlike `app.middleware.includes(fn)`
+- `'router' in ctx` and `'mountPath' in ctx` are always true
+- `ctx.render` is another function than `app.context.render`
+- `next()` settles a few turns later, so `Promise.race([next(), somethingDone])` can have another winner
+
+`tests/same.test.ts` runs many small apps with and without the adapter and compares the answers.
 
 ### Fastify
 

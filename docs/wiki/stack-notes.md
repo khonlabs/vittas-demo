@@ -108,7 +108,11 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `new Error()` keeps 10 stack lines, and each layer of Express already takes several of them. A function of ours around each one hides the code of the app
 - Express 4 ignores the `Promise` of a handler. An error in it reaches no error handler
 - `koa-router` 14 does not run what `router.use()` got when the prefix of the router has a parameter
-- `koa-compose` returns one function and does not say which ones are inside
+- `koa-compose` returns one function and does not say which ones are inside. It reads the list of functions again for every request, so the app can change it while it runs
+- `@koa/router` and `koa-router` 10 to 16 set `ctx.matched`, then `ctx.router`, then join `layer.stack` of what matched and call the first function, all in the same turn. Since 16, middleware for all paths that did not match can run too, and `exclusive: 'specificity'` picks the route with the fewest parameters
+- `@koa/router` 14.0.0 and `koa-router` 14.0.0 answer 500 to everything when a route has the path `''`
+- `koa-mount` sets `ctx.mountPath` before it shortens `ctx.path`. It puts the path back for what comes behind it, but `ctx.mountPath` stays
+- Koa 2 never answers `throw undefined`
 - Fastify calls some hooks from inside others, although they come after one another. It shows an error to the `onError` hooks after the function that threw it has settled
 - Bun does not count the size of an answer when `writeHead` got the length and `write` and `end` follow. With Fastify 5.0.0, which does that, the size is missing there
 - Fastify copies the hooks of a route when the app starts, and not when the route is added. A plugin can still add a guard to the list in the options until then, so replacing that list earlier loses the guard

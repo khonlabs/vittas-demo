@@ -94,7 +94,7 @@ These are the same in all of them, and tests prove each one with the real framew
 
 - Services need `traceService`, because these frameworks have no container that makes them. The app creates its objects itself, and nothing sees it
 - The rejected fields need the error of the validator to reach the framework. A function that catches it and answers itself hides the reason
-- Functions joined with `koa-compose` are one step, because it only returns the joined one
+- Functions joined with `koa-compose` are one step, because it only returns the joined one. A router inside is seen
 
 **Go**
 
