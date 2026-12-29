@@ -25,12 +25,8 @@ import (
 const (
 	// The first trace should show up as soon as the user tries a request
 	batchInterval = time.Second
-	// Above this, new spans and logs are dropped. Better than using memory without end while the receiver does not answer.
-	maxQueue = 8_192
-	maxBatch = 512
 	// Often enough to see a short peak, and rare enough to cost nothing
 	metricsInterval = 30 * time.Second
-	exportTimeout   = 5 * time.Second
 	// How much longer the app may take to exit in order to send the last data
 	exitTimeout = 2 * time.Second
 	// Longer text is a payload that slipped in, not a description of the problem
@@ -47,34 +43,35 @@ type destination struct {
 
 // One kind of data, and how to send what is waiting of it
 type outlet struct {
-	route *route
-	flush func(context.Context) error
+	outbox *outbox
+	// Has the exporter write what is still waiting for a full batch
+	pack func(context.Context) error
 }
 
-func (d *destination) routeOf(signal signal) (string, *route, *http.Client, error) {
+func (d *destination) outboxOf(signal signal) (string, *outbox, *http.Client, error) {
 	endpoint, err := d.options.endpointOf(signal, d.env)
 	// A copy, because the app can change the default one, and what it does to requests is not meant for these
 	transport := &http.Transport{Proxy: http.ProxyFromEnvironment, MaxIdleConnsPerHost: 1, IdleConnTimeout: 90 * time.Second}
-	route := &route{signal: signal, connection: d.connection, transport: transport}
-	return endpoint, route, &http.Client{Transport: route, Timeout: exportTimeout}, err
+	outbox := newOutbox(signal, d.connection, transport)
+	return endpoint, outbox, &http.Client{Transport: outbox}, err
 }
 
 func (d *destination) sendTraces() (sending outlet, provider *sdktrace.TracerProvider, batches sdktrace.SpanProcessor, err error) {
-	endpoint, route, client, err := d.routeOf(forTraces)
+	endpoint, outbox, client, err := d.outboxOf(forTraces)
 	if err != nil {
 		return
 	}
 	exporter, err := otlptracehttp.New(context.Background(),
-		otlptracehttp.WithEndpointURL(endpoint), otlptracehttp.WithHeaders(d.headers), otlptracehttp.WithHTTPClient(client),
-		otlptracehttp.WithRetry(otlptracehttp.RetryConfig(retries)))
+		otlptracehttp.WithEndpointURL(endpoint), otlptracehttp.WithHeaders(d.headers), otlptracehttp.WithHTTPClient(client))
 	if err != nil {
 		return
 	}
 	limits := sdktrace.NewSpanLimits()
 	limits.AttributeValueLengthLimit = maxValueLength
-	batches = sdktrace.NewBatchSpanProcessor(spanExporter{exporter, route},
-		sdktrace.WithBatchTimeout(batchInterval), sdktrace.WithMaxQueueSize(maxQueue),
-		sdktrace.WithMaxExportBatchSize(maxBatch), sdktrace.WithExportTimeout(exportTimeout))
+	queue := &queue{signal: forTraces, connection: d.connection}
+	batches = spanQueue{sdktrace.NewBatchSpanProcessor(spanExporter{exporter, queue, outbox},
+		sdktrace.WithBatchTimeout(batchInterval), sdktrace.WithMaxQueueSize(maxQueueOfEntries),
+		sdktrace.WithMaxExportBatchSize(maxBatch)), queue}
 	provider = sdktrace.NewTracerProvider(
 		// The receiver decides which traces to keep, so the stats count every request
 		sdktrace.WithSampler(sdktrace.AlwaysSample()),
@@ -82,56 +79,47 @@ func (d *destination) sendTraces() (sending outlet, provider *sdktrace.TracerPro
 		sdktrace.WithRawSpanLimits(limits),
 		sdktrace.WithSpanProcessor(cleaner{batches}),
 	)
-	return outlet{route, provider.ForceFlush}, provider, batches, nil
+	return outlet{outbox, provider.ForceFlush}, provider, batches, nil
 }
 
 func (d *destination) sendLogs() (outlet, error) {
-	endpoint, route, client, err := d.routeOf(forLogs)
+	endpoint, outbox, client, err := d.outboxOf(forLogs)
 	if err != nil {
 		return outlet{}, err
 	}
 	exporter, err := otlploghttp.New(context.Background(),
-		otlploghttp.WithEndpointURL(endpoint), otlploghttp.WithHeaders(d.headers), otlploghttp.WithHTTPClient(client),
-		otlploghttp.WithRetry(otlploghttp.RetryConfig(retries)))
+		otlploghttp.WithEndpointURL(endpoint), otlploghttp.WithHeaders(d.headers), otlploghttp.WithHTTPClient(client))
 	if err != nil {
 		return outlet{}, err
 	}
-	batches := sdklog.NewBatchProcessor(logExporter{exporter, route},
+	queue := &queue{signal: forLogs, connection: d.connection}
+	batches := logQueue{sdklog.NewBatchProcessor(logExporter{exporter, queue, outbox},
 		sdklog.WithExportInterval(batchInterval), sdklog.WithMaxQueueSize(maxQueue),
-		sdklog.WithExportMaxBatchSize(maxBatch), sdklog.WithExportTimeout(exportTimeout))
+		sdklog.WithExportMaxBatchSize(maxBatch)), queue}
 	provider := sdklog.NewLoggerProvider(sdklog.WithResource(d.resource),
 		// The cleaner makes them shorter, after it looked for secrets
 		sdklog.WithAttributeValueLengthLimit(2*maxValueLength), sdklog.WithProcessor(logCleaner{batches}))
 	otel.SetLoggerProvider(provider)
-	return outlet{route, provider.ForceFlush}, nil
+	return outlet{outbox, provider.ForceFlush}, nil
 }
 
 func (d *destination) sendMetrics() (outlet, error) {
-	endpoint, route, client, err := d.routeOf(forMetrics)
+	endpoint, outbox, client, err := d.outboxOf(forMetrics)
 	if err != nil {
 		return outlet{}, err
 	}
 	exporter, err := otlpmetrichttp.New(context.Background(),
-		otlpmetrichttp.WithEndpointURL(endpoint), otlpmetrichttp.WithHeaders(d.headers), otlpmetrichttp.WithHTTPClient(client),
-		otlpmetrichttp.WithRetry(otlpmetrichttp.RetryConfig(retries)))
+		otlpmetrichttp.WithEndpointURL(endpoint), otlpmetrichttp.WithHeaders(d.headers), otlpmetrichttp.WithHTTPClient(client))
 	if err != nil {
 		return outlet{}, err
 	}
-	reader := sdkmetric.NewPeriodicReader(metricExporter{exporter, route},
-		sdkmetric.WithInterval(metricsInterval), sdkmetric.WithTimeout(exportTimeout))
+	reader := sdkmetric.NewPeriodicReader(metricExporter{exporter, outbox},
+		sdkmetric.WithInterval(metricsInterval))
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithResource(d.resource), sdkmetric.WithReader(reader),
 		sdkmetric.WithExemplarFilter(fromRequest))
 	otel.SetMeterProvider(provider)
-	return outlet{route, provider.ForceFlush}, nil
+	return outlet{outbox, provider.ForceFlush}, nil
 }
-
-// The three packages of the exporters each have a type of their own for this
-var retries = struct {
-	Enabled         bool
-	InitialInterval time.Duration
-	MaxInterval     time.Duration
-	MaxElapsedTime  time.Duration
-}{true, 500 * time.Millisecond, 2 * time.Second, exportTimeout}
 
 // Sends everything that is waiting, unless the receiver is not answering anyway
 func flushAll(outlets []outlet) {
@@ -139,8 +127,11 @@ func flushAll(outlets []outlet) {
 	defer cancel()
 	var sending sync.WaitGroup
 	for _, outlet := range outlets {
-		if !outlet.route.connection.isFailing(outlet.route.signal) {
-			sending.Go(func() { _ = outlet.flush(ctx) })
+		if !outlet.outbox.connection.isAway(outlet.outbox.signal) {
+			sending.Go(func() {
+				_ = outlet.pack(ctx)
+				outlet.outbox.flush(ctx)
+			})
 		}
 	}
 	sent := make(chan struct{})
@@ -194,7 +185,11 @@ func (d *destination) start(framework string) error {
 	otel.SetTracerProvider(provider)
 	otel.SetTextMapPropagator(propagation.TraceContext{})
 	runtime := &Runtime{framework: framework, ownsProvider: true, tracer: tracerOf(provider), layers: d.options.Layers,
-		firstEntry: func() {}, flush: func() { flushAll(outlets) }}
+		firstEntry: func() {}, flush: func() {
+			flushAll(outlets)
+			// Perhaps the app has no other chance to say it
+			d.connection.losses.say()
+		}}
 	if sendsLogs {
 		captureLoggers()
 		// An app often sets its logger after it has started the SDK

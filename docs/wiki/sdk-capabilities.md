@@ -93,7 +93,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 These are the same in all of them, and tests prove each one with the real frameworks.
 
 - Batches every second, compressed, with a limit on memory. The app never waits for them. PHP forgets everything after a request, so there it is one batch for each request, after the answer. One warning when the receiver stops answering, and one when it works again
-- In JavaScript, Python and Java, data waits while Vittas is away or busy, up to 16 MB of each kind, and arrives when it is back. Go tries for about five seconds, and PHP only in a process that goes on after a request, with up to 8 MB. An answer of 404 counts as away in all of them, because proxies such as Traefik give it while the service behind them restarts
+- In JavaScript, Go, Python and Java, data waits while Vittas is away or busy, up to 16 MB of each kind, and arrives when it is back. PHP tries again only in a process that goes on after a request, with up to 8 MB. An answer of 404 counts as away in all of them, because proxies such as Traefik give it while the service behind them restarts
 - What is still waiting is sent when the app stops. Go leaves signals to the app, so it needs `defer vittas.Flush()`
 - Only attributes on a list are sent. Bodies, headers, query strings, values in SQL and Redis keys never are. IDs, keys and emails in a path become `:id`, and values that a database repeats in its errors become `?`
 - Every app answers the same with and without the SDK, also for errors, streams, `HEAD` and unknown routes

@@ -37,8 +37,9 @@ type StepOptions struct {
 	StartedAt time.Time
 }
 
+// Vittas counts each server span as a request. The layer of a request also has steps, such as writing the answer,
+// so only StartRequest makes a server span.
 var kinds = map[Layer]trace.SpanKind{
-	Request:  trace.SpanKindServer,
 	Job:      trace.SpanKindConsumer,
 	DB:       trace.SpanKindClient,
 	External: trace.SpanKindClient,

@@ -1,24 +1,26 @@
 package core
 
 import (
-	"bytes"
-	"compress/gzip"
-	"context"
 	"fmt"
-	"io"
 	"net/http"
+	"strings"
 	"sync"
-
-	sdklog "go.opentelemetry.io/otel/sdk/log"
-	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
-	"go.opentelemetry.io/otel/sdk/metric/metricdata"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
+	"time"
 )
 
-// `everything` means the other kinds of data cannot get through either, so there is no point in saying it three times
+const (
+	// Within the seconds that a restart of Vittas takes. Nobody has to know about those, nor about a connection that broke once.
+	minorFailures = 2
+	// How often an app that measures more than it can send says how much it lost
+	lossInterval = time.Minute
+)
+
 type problem struct {
-	message    string
+	message string
+	// The other kinds of data cannot get through either, so there is no point in saying it three times
 	everything bool
+	// The same data may get through later
+	passing bool
 }
 
 // Sending to one receiver. Reports when it starts to fail and when it works again, not on every batch,
@@ -26,32 +28,47 @@ type problem struct {
 type connection struct {
 	target string
 
-	mutex    sync.Mutex
+	mutex sync.Mutex
+	// What people were told about
 	problems map[signal]problem
+	failures map[signal]int
+	isSilent bool
+
+	losses    losses
+	unwritten sync.Once
 }
 
 func newConnection(target string) *connection {
-	return &connection{target: target, problems: map[signal]problem{}}
+	return &connection{target: target, problems: map[signal]problem{}, failures: map[signal]int{},
+		losses: losses{target: target, counts: map[signal]int{}}}
 }
 
 func (c *connection) explain(signal signal, status int) problem {
 	switch {
 	case status == 0:
-		return problem{everything: true, message: fmt.Sprintf(
+		return problem{everything: true, passing: true, message: fmt.Sprintf(
 			"Cannot send data to %s. Check that Vittas is running and the address is right. Your app keeps working as usual.", c.target)}
 	case status == http.StatusUnauthorized || status == http.StatusForbidden:
 		return problem{everything: true,
 			message: "The API key is wrong or has been revoked. Find the key on your project's Connect page."}
+	case status == http.StatusTooManyRequests || status > http.StatusInternalServerError:
+		return problem{everything: true, passing: true, message: fmt.Sprintf(
+			"Vittas at %s is busy or restarting. The data is kept and sent again until it gets through. Your app keeps working as usual.", c.target)}
 	default:
-		return problem{everything: status >= 500,
+		return problem{
+			// A mistake of Vittas, which it would make again with the same data
+			everything: status == http.StatusInternalServerError,
+			// Some proxies, such as Traefik, answer this while the service behind them restarts
+			passing: status == http.StatusNotFound,
 			message: fmt.Sprintf("%s answered HTTP %d instead of accepting %s", c.target, status, signal)}
 	}
 }
 
-func (c *connection) isFailing(signal signal) bool {
+// The last try did not get through, so the app should not wait for the next one when it ends
+func (c *connection) isAway(signal signal) bool {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
-	return c.isKnown(signal)
+	return c.isSilent || c.isKnown(signal)
 }
 
 func (c *connection) isKnown(signal signal) bool {
@@ -66,108 +83,84 @@ func (c *connection) isKnown(signal signal) bool {
 	return false
 }
 
-func (c *connection) report(signal signal, err error, status int) {
+// Takes the status that the receiver answered, or 0, and says whether the same data is worth sending again
+func (c *connection) answered(signal signal, status int) (again bool) {
 	c.mutex.Lock()
 	defer c.mutex.Unlock()
-	wasFailing := c.isKnown(signal)
-	if err != nil {
-		problem := c.explain(signal, status)
+	c.isSilent = status == 0
+	if status >= 200 && status < 300 {
+		c.worked(signal)
+		return false
+	}
+	problem := c.explain(signal, status)
+	c.failures[signal]++
+	if !problem.passing || c.failures[signal] > minorFailures {
+		wasKnown := c.isKnown(signal)
 		c.problems[signal] = problem
-		if !wasFailing {
+		if !wasKnown {
 			Warn("%s", problem.message)
 		}
-		return
 	}
+	return problem.passing
+}
+
+func (c *connection) worked(signal signal) {
+	wasKnown := c.isKnown(signal)
+	delete(c.failures, signal)
 	for failing, problem := range c.problems {
 		if failing == signal || problem.everything {
 			delete(c.problems, failing)
 		}
 	}
-	if wasFailing && len(c.problems) == 0 {
+	if wasKnown && len(c.problems) == 0 {
 		Warn("Sending data works again")
 	}
 }
 
-// One kind of data on its way to the receiver. The exporters say only in words what went wrong, so the status is read here.
-type route struct {
-	signal     signal
-	connection *connection
-	// The app can replace the default one, which would then see what the SDK sends
-	transport http.RoundTripper
-	status    int
+// Counts what had to be dropped, and says it from time to time. An app that loses data should not lose time as well,
+// so nothing is printed while the lock is held.
+type losses struct {
+	target string
+
+	mutex  sync.Mutex
+	counts map[signal]int
+	report *time.Timer
 }
 
-func (r *route) RoundTrip(request *http.Request) (*http.Response, error) {
-	r.status = 0
-	compressed, err := compress(request)
-	if err != nil {
-		return nil, err
+func (l *losses) add(signal signal, count int) {
+	l.mutex.Lock()
+	defer l.mutex.Unlock()
+	l.counts[signal] += count
+	if l.report == nil {
+		l.report = time.AfterFunc(lossInterval, l.say)
 	}
-	response, err := r.transport.RoundTrip(compressed)
-	if err == nil {
-		r.status = response.StatusCode
-		if r.status == http.StatusNotFound {
-			// Some proxies, such as Traefik, answer this while the service behind them restarts. The exporters try again after a 503.
-			response.StatusCode = http.StatusServiceUnavailable
+}
+
+// Tells people right away what they would hear about later
+func (l *losses) say() {
+	var lost []string
+	l.mutex.Lock()
+	for _, signal := range []signal{forTraces, forLogs, forMetrics} {
+		if count := l.counts[signal]; count > 0 {
+			lost = append(lost, fmt.Sprintf("%d %s", count, units[signal]))
 		}
 	}
-	return response, err
-}
-
-var compressors = sync.Pool{New: func() any {
-	writer, _ := gzip.NewWriterLevel(nil, gzip.BestSpeed)
-	return writer
-}}
-
-// The exporters can compress too, but only so well that it is most of the work of sending
-func compress(request *http.Request) (*http.Request, error) {
-	defer request.Body.Close()
-	var body bytes.Buffer
-	writer := compressors.Get().(*gzip.Writer)
-	defer compressors.Put(writer)
-	writer.Reset(&body)
-	if _, err := io.Copy(writer, request.Body); err != nil {
-		return nil, err
+	clear(l.counts)
+	if l.report != nil {
+		l.report.Stop()
+		l.report = nil
 	}
-	if err := writer.Close(); err != nil {
-		return nil, err
+	l.mutex.Unlock()
+	if len(lost) > 0 {
+		Warn("Lost %s, because more data was waiting for %s than your app should keep in memory", strings.Join(lost, " and "), l.target)
 	}
-	compressed := request.Clone(request.Context())
-	compressed.Header.Set("Content-Encoding", "gzip")
-	compressed.ContentLength = int64(body.Len())
-	compressed.Body, compressed.GetBody = io.NopCloser(&body), nil
-	return compressed, nil
 }
 
-// The error goes no further, because OpenTelemetry would print each one. Every kind of data is sent by one goroutine.
-func (r *route) send(work func() error) error {
-	r.connection.report(r.signal, work(), r.status)
-	return nil
-}
+var units = map[signal]string{forTraces: "steps", forLogs: "log lines", forMetrics: "readings of metrics"}
 
-type spanExporter struct {
-	sdktrace.SpanExporter
-	route *route
-}
-
-func (e spanExporter) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnlySpan) error {
-	return e.route.send(func() error { return e.SpanExporter.ExportSpans(ctx, spans) })
-}
-
-type logExporter struct {
-	sdklog.Exporter
-	route *route
-}
-
-func (e logExporter) Export(ctx context.Context, lines []sdklog.Record) error {
-	return e.route.send(func() error { return e.Exporter.Export(ctx, lines) })
-}
-
-type metricExporter struct {
-	sdkmetric.Exporter
-	route *route
-}
-
-func (e metricExporter) Export(ctx context.Context, values *metricdata.ResourceMetrics) error {
-	return e.route.send(func() error { return e.Exporter.Export(ctx, values) })
+// The same mistake would come back with every batch
+func (c *connection) unwritable(signal signal, err error) {
+	c.unwritten.Do(func() {
+		Warn("Something in your %s cannot be sent, and is left out. Please report this: %v", signal, err)
+	})
 }
