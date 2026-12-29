@@ -11,6 +11,9 @@ namespace Tests.Harness;
 /// <summary>The SDK runs once in a process, so all tests share one Vittas that it sends to.</summary>
 public sealed class Measured : IAsyncLifetime
 {
+    /// <summary>What an app declares is read once for the process, so every app has this one.</summary>
+    public static readonly ActivitySource Declared = new("Declared.Work");
+
     public static FakeVittas Vittas { get; private set; } = null!;
 
     public async ValueTask InitializeAsync() => Vittas = await FakeVittas.Start();
@@ -36,6 +39,7 @@ public sealed class Measured : IAsyncLifetime
             {
                 given.Endpoint = Vittas.Address;
                 given.ApiKey = FakeVittas.Key;
+                given.Sources.Add(Declared.Name);
                 options?.Invoke(given);
             });
         }

@@ -19,7 +19,8 @@ internal static partial class ActivitySteps
     /// <param name="Native">What people call the library.</param>
     /// <param name="IsAround">Other steps can happen inside its work.</param>
     /// <param name="IsJob">It starts work that no request waits for.</param>
-    private sealed record Library(string Native, bool IsAround, bool IsJob);
+    /// <param name="IsChained">It looks at <c>Activity.Current</c>, and tells about its work only when it finds its own there.</param>
+    private sealed record Library(string Native, bool IsAround, bool IsJob, bool IsChained = false);
 
     private static readonly Dictionary<string, Library> Libraries = new()
     {
@@ -28,7 +29,7 @@ internal static partial class ActivitySteps
         ["MongoDB.Driver"] = new("MongoDB.Driver", true, false),
         ["RabbitMQ.Client.Publisher"] = new("RabbitMQ.Client", false, false),
         ["RabbitMQ.Client.Subscriber"] = new("RabbitMQ consumer", true, true),
-        ["MassTransit"] = new("MassTransit", true, true),
+        ["MassTransit"] = new("MassTransit", true, true, true),
         ["Quartz"] = new("Quartz job", true, true),
     };
 
@@ -79,11 +80,16 @@ internal static partial class ActivitySteps
                 Place.Current = step;
             }
         }
-        if (!activity.Recorded)
+        if (!activity.Recorded && (!library.IsChained || AppHasOpenTelemetry.Value))
         {
             Activity.Current = parent;
         }
     }
+
+    /// <summary>It is loaded while the app starts, so before the first message comes.</summary>
+    private static readonly Lazy<bool> AppHasOpenTelemetry = new(() =>
+        AppDomain.CurrentDomain.GetAssemblies().Any(library => library.GetName().Name == "OpenTelemetry")
+    );
 
     private static Step StartStep(Activity activity, Library library, Sending sending)
     {
@@ -123,9 +129,16 @@ internal static partial class ActivitySteps
     }
 
     private static Layer LayerOf(Activity activity) =>
-        TagOf(activity, "db.system.name", "db.system") != null || activity.Source.Name is "Npgsql" or "MySqlConnector" ? Layer.Db
+        IsOfDatabase(activity) ? Layer.Db
         : activity.Kind is ActivityKind.Client or ActivityKind.Producer ? Layer.External
         : Layer.Provider;
+
+    private static bool IsOfDatabase(Activity activity) =>
+        activity.Source.Name is "Npgsql" or "MySqlConnector" || TagOf(activity, "db.system.name", "db.system") != null;
+
+    /// <summary>Quartz gives all of its jobs the same name, and has their own one in a tag.</summary>
+    private static string NameOf(Activity activity) =>
+        TagOf(activity, "quartz.job.name", "job.name") as string ?? activity.DisplayName;
 
     private static object? TagOf(Activity activity, params string[] names) =>
         names.Select(activity.GetTagItem).FirstOrDefault(value => value != null);
@@ -146,6 +159,11 @@ internal static partial class ActivitySteps
         if (!step.IsEntry)
         {
             step.End(failure);
+            if (failure != null && activity.Kind == ActivityKind.Consumer && step.Entry is { Root.Layer: Layer.Job } entry)
+            {
+                // A library that handles messages keeps the exception, and tells the one that brought it that all is well
+                entry.Fail(failure);
+            }
         }
         else
         {
@@ -163,6 +181,15 @@ internal static partial class ActivitySteps
         {
             return null;
         }
+        if (activity.Events.FirstOrDefault(happened => happened.Name == "exception") is { Name: not null } told && !IsOfDatabase(activity))
+        {
+            var texts = told.Tags.ToDictionary(tag => tag.Key, tag => tag.Value as string ?? "");
+            return Failure.Told(
+                texts.GetValueOrDefault(Names.ExceptionType, "Exception"),
+                texts.GetValueOrDefault(Names.ExceptionMessage, ""),
+                texts.GetValueOrDefault(Names.ExceptionStack, "")
+            );
+        }
         var type = TagOf(activity, "error.type", "db.response.status_code") as string;
         return Failure.Without(type ?? "Error", activity.StatusDescription ?? "", later => later is System.Data.Common.DbException);
     }
@@ -172,7 +199,7 @@ internal static partial class ActivitySteps
     {
         if (!IsConnecting(activity))
         {
-            step.Rename(activity.DisplayName);
+            step.Rename(NameOf(activity));
         }
         if (step.Layer == Layer.Db)
         {

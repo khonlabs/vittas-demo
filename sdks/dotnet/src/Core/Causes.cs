@@ -113,6 +113,16 @@ internal static class Causes
         return stack.ToString();
     }
 
+    /// <summary>The same from the text of an exception, without the messages that are in it.</summary>
+    public static string StackIn(string text, Problem problem) =>
+        $"{problem.Type}: {problem.Message}"
+        + string.Concat(
+            text.Split('\n')
+                .Select(line => line.Trim())
+                .Where(line => line.StartsWith("at ", StringComparison.Ordinal) && IsCode(line))
+                .Select(line => $"\n   {line}")
+        );
+
     /// <summary>Whether code that is not part of .NET had a part in it.</summary>
     public static bool HasCodeOfApp(Exception thrown) =>
         StackOf(thrown)

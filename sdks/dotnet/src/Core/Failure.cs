@@ -21,6 +21,10 @@ internal sealed class Failure
     /// <summary>The app may have given up on purpose, and then all went as it wanted.</summary>
     private readonly bool isGivenUp;
     private bool isExpected;
+    private string? stack;
+
+    /// <summary>A job can fail with what one of its steps failed with, and it still happened once.</summary>
+    private int isTold;
     private readonly long at = Clock.NanosecondsOf(DateTime.UtcNow);
 
     private Failure(Exception? thrown, string type, string message, Func<Exception, bool>? isIt, bool isGivenUp)
@@ -47,6 +51,11 @@ internal sealed class Failure
     public static Failure Without(string type, string message, Func<Exception, bool> isIt) =>
         new(null, type, message, isIt, false);
 
+    /// <summary>For a library that wrote down what the exception was, and kept it.</summary>
+    /// <param name="stack">What <c>ToString</c> gave, which starts with the message again.</param>
+    public static Failure Told(string type, string message, string stack) =>
+        new(null, type, message, null, false) { stack = stack };
+
     /// <summary>
     /// For another service that said no. That is a failure whatever the app made of it, and the number says it all.
     /// </summary>
@@ -71,7 +80,9 @@ internal sealed class Failure
         var isError = !isExpected && IsError(step.Layer, outcome);
         if (Thrown is not { } thrown)
         {
-            return (new Problem(type, Message.Clean(message), isError), null);
+            var told = new Problem(type, Message.Clean(message), isError);
+            var isNews = isError && stack != null && Interlocked.Exchange(ref isTold, 1) == 0;
+            return (told, isNews ? new ExceptionEvent(type, told.Message, Causes.StackIn(stack!, told), at) : null);
         }
         var problem = new Problem(TypeOf(thrown), MessageOf(thrown, step.ServerAddress()), isError);
         if (Causes.RootOf(thrown) is var root && InvalidInput.IsAbout(root))

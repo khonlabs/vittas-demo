@@ -19,6 +19,8 @@ internal sealed class Pipeline
     /// not do it more often than this.
     /// </summary>
     private const int Many = 2_048;
+
+    /// <summary>Vittas takes 16 MB at once, and a letter can have three bytes.</summary>
     private const long Heavy = 2 * 1024 * 1024;
 
     /// <summary>Often enough to see a short peak, and rare enough to cost nothing.</summary>
@@ -150,9 +152,10 @@ internal sealed class Pipeline
     private void Pack(Lane lane)
     {
         var items = lane.Take();
-        for (var start = 0; start < items.Count; start += Many)
+        for (int start = 0, count; start < items.Count; start += count)
         {
-            var batch = items.Skip(start).Take(Many);
+            count = CountOfBatch(items, start);
+            var batch = items.Skip(start).Take(count);
             ReadOnlyMemory<byte>? bytes = null;
             try
             {
@@ -162,12 +165,26 @@ internal sealed class Pipeline
             {
                 Safely.Report(mistake);
             }
-            lane.Post(Math.Min(Many, items.Count - start), bytes);
+            lane.Post(count, bytes);
         }
         lock (gate)
         {
             Monitor.PulseAll(gate);
         }
+    }
+
+    private static int CountOfBatch(IReadOnlyList<IItem> items, int start)
+    {
+        var count = 1;
+        for (long weight = items[start].Weight; count < Many && start + count < items.Count; count++)
+        {
+            weight += items[start + count].Weight;
+            if (weight > Heavy)
+            {
+                break;
+            }
+        }
+        return count;
     }
 
     /// <summary>Takes a third of the time of the usual level, for a batch that is a little larger.</summary>

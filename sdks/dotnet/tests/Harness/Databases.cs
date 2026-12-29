@@ -16,7 +16,10 @@ public static class Databases
     public const string RabbitMq = "amqp://guest:guest@127.0.0.1:5672";
     public const string Redis = "127.0.0.1:6379";
 
-    public static void Need(int port)
+    public static void Need(int port) =>
+        Assert.SkipUnless(IsThere(port) || Environment.GetEnvironmentVariable("CI") != null, $"Nothing runs on port {port}");
+
+    public static bool IsThere(int port)
     {
         var isThere = false;
         try
@@ -25,6 +28,6 @@ public static class Databases
             isThere = client.ConnectAsync("127.0.0.1", port).Wait(TimeSpan.FromSeconds(1));
         }
         catch (AggregateException) { }
-        Assert.SkipUnless(isThere || Environment.GetEnvironmentVariable("CI") != null, $"Nothing runs on port {port}");
+        return isThere;
     }
 }
