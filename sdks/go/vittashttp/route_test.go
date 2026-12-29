@@ -1,6 +1,8 @@
 package vittashttp_test
 
 import (
+	"context"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -127,4 +129,49 @@ func TestATimeoutAnswersForTheHandler(t *testing.T) {
 			testkit.Equal(t, entry.Attributes["http.response.status_code"], "503")
 		})
 	}
+}
+
+func TestAnAnswerThatStoppedInTheMiddleIsAFailureWithTheStatusThatWasSent(t *testing.T) {
+	for problem, exceptions := range map[any]int{http.ErrAbortHandler: 0, "fire": 1} {
+		for name, status := range map[string]string{"/half": "200", "/none": "500"} {
+			t.Run(fmt.Sprint(problem, name), func(t *testing.T) {
+				sent := trace(t, vittashttp.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					if r.URL.Path == "/half" {
+						fmt.Fprint(w, "half")
+						_ = http.NewResponseController(w).Flush()
+					}
+					panic(problem)
+				})), name)
+				testkit.Equal(t, sent.Entry().Attributes["http.response.status_code"], status)
+				testkit.Equal(t, sent.Entry().Failed, true)
+				testkit.Equal(t, len(sent.Exceptions()), exceptions)
+			})
+		}
+	}
+}
+
+func TestAnAnswerAfterAFailedCopyHasTheStatusOfTheApp(t *testing.T) {
+	entry := trace(t, vittashttp.Handler(http.HandlerFunc(failedCopy)), "/").Entry()
+	testkit.Equal(t, entry.Attributes["http.response.status_code"], "502")
+	testkit.Equal(t, entry.Failed, true)
+}
+
+func TestACallerWhoLeavesInTheMiddleOfTheAnswerIsNoFailure(t *testing.T) {
+	leave, id := make(chan struct{}), testkit.NewTraceID()
+	server := httptest.NewServer(vittashttp.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "half")
+		_ = http.NewResponseController(w).Flush()
+		close(leave)
+		<-r.Context().Done()
+		panic(http.ErrAbortHandler)
+	})))
+	defer server.Close()
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { <-leave; cancel() }()
+	request, _ := http.NewRequestWithContext(ctx, "GET", server.URL, nil)
+	request.Header.Set("traceparent", "00-"+id+"-00f067aa0ba902b7-01")
+	if response, err := server.Client().Do(request); err == nil {
+		response.Body.Close()
+	}
+	testkit.Equal(t, collector.Trace(t, id).Entry().Failed, false)
 }

@@ -114,6 +114,16 @@ func (p *Passage) Answered() bool {
 	return p.state == beforeNext
 }
 
+// IsLast says that no function behind this one still runs, as it does after a timeout.
+func (p *Passage) IsLast() bool {
+	if p == nil {
+		return true
+	}
+	p.request.mutex.Lock()
+	defer p.request.mutex.Unlock()
+	return p.request.current == p
+}
+
 // The functions behind this one have returned
 func (p *Passage) goOn() {
 	before := p.step
