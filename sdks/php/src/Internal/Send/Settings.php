@@ -75,7 +75,7 @@ final class Settings
         }
         $layer = Layer::tryFrom(strtolower($declared));
         if ($layer === null) {
-            Safely::warn("\"{$declared}\" is not a layer. The layer of {$name} is guessed instead");
+            Safely::warnOnce("\"{$declared}\" is not a layer. The layer of {$name} is guessed instead");
         }
 
         return $layer;

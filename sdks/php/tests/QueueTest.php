@@ -5,8 +5,10 @@ declare(strict_types=1);
 namespace Vittas\Laravel\Tests;
 
 use PDO;
+use PHPUnit\Framework\Attributes\RequiresPhpExtension;
 use Vittas\Laravel\Tests\Support\App;
 use Vittas\Laravel\Tests\Support\Process;
+use Vittas\Laravel\Tests\Support\Receiver;
 use Vittas\Laravel\Tests\Support\Trace;
 
 final class QueueTest extends AppTestCase
@@ -17,7 +19,8 @@ final class QueueTest extends AppTestCase
         $sent = $trace->get('queue SendReceipt');
         $job = $trace->get('SendReceipt');
 
-        self::assertSame($sent->id, $job->parentId);
+        // Both hang from the step that asked for it
+        self::assertSame($sent->parentId, $job->parentId);
         self::assertSame('external', $sent->attribute('fw.layer'));
         self::assertSame(4, $sent->kind);
         self::assertSame('job', $job->attribute('fw.layer'));
@@ -107,6 +110,49 @@ final class QueueTest extends AppTestCase
 
         self::assertSame(0, $worker->wait(), $worker->log());
         self::assertCount($before, self::receiver()->spans());
+    }
+
+    public function test_a_queue_that_does_not_answer_is_an_error_of_the_step_that_sends_the_job(): void
+    {
+        $app = self::appWith(['REDIS_PORT' => '9', 'REDIS_CLIENT' => extension_loaded('redis') ? 'phpredis' : 'predis']);
+        [$trace, $answer] = self::trace('GET', '/edge/queue-down', app: $app);
+
+        self::assertSame(500, $answer->status);
+        self::assertTrue($trace->get('queue SendReceipt')->hasFailed);
+        self::assertSame(['queue SendReceipt'], array_column($trace->exceptions(), 'name'));
+    }
+
+    public function test_jobs_that_are_sent_all_at_once_find_their_trace(): void
+    {
+        $app = self::appWith([]);
+        [$sent] = self::trace('GET', '/edge/bulk', app: $app);
+        $app->artisan(['queue:work', '--stop-when-empty', '--sleep=0']);
+        $trace = self::receiver()->trace($sent->root()->traceId, 'SendReceipt');
+
+        self::assertCount(2, array_filter($trace->spans, static fn ($span) => $span->name === 'SendReceipt'));
+        self::assertNotNull($trace->parentOf('SendReceipt'));
+    }
+
+    public function test_a_job_that_was_never_sent_has_no_step(): void
+    {
+        [$trace] = self::trace('GET', '/edge/rolled-back');
+
+        self::assertNull($trace->find('queue SendReceipt'));
+    }
+
+    /** Laravel stops a worker whose job takes too long, and still counts the time right after the job. */
+    #[RequiresPhpExtension('pcntl')]
+    public function test_a_receiver_that_is_slow_does_not_use_up_the_time_of_a_job(): void
+    {
+        $receiver = new Receiver;
+        $app = new App($receiver);
+        $app->send('GET', '/api/queue/nap');
+        $app->send('GET', '/api/queue/fine');
+        $receiver->answerAfter(1_500);
+        $worker = $app->artisan(['queue:work', '--stop-when-empty', '--sleep=0', '--tries=1']);
+
+        self::assertSame(0, $worker->wait(), $worker->log());
+        self::assertSame(2, substr_count($worker->log(), 'DONE'), $worker->log());
     }
 
     /** @return array{Trace, Process} */
