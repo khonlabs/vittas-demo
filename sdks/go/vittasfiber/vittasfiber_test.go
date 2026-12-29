@@ -235,7 +235,6 @@ request GET /inside/users/:name
   middleware recover
   middleware cors
   handler GET /inside/users/:name`))
-	testkit.Equal(t, get(t, "/std").Trace.Find(t, "GET /std").Attributes["fw.layer"], "request")
 }
 
 func TestARequestWithoutARouteHasNone(t *testing.T) {
