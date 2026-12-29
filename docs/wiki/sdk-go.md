@@ -49,6 +49,8 @@ Middleware is two steps in all of them, before and after the functions behind it
 - **Templates need `vittasgin.Views`.** An app may ask `r.HTMLRender` for its type, and that would panic when the SDK had put its own there. This follows [ADR 0051](decisions/0051-never-replace-what-the-app-can-compare.md)
 - **`c.Error` does not end a function**, so an error belongs to the function that ran when it was added. The app can empty the list, so the adapter remembers the last error and not how many there were
 - **An app inside another one** shows its own routes, such as `/shop/orders/:id` and not `/shop/*any`. `HTTPRequest.FoundRoute` puts what a `http.StripPrefix` took away back in front
+- **A request that the app makes for itself is one of its own**, such as each part of a batch that a handler gives to `engine.ServeHTTP`. They run at the same time, so in one chain their steps got mixed up, and the batch had the route of the last one. The adapter knows them by three things: the context belongs to a request, this engine has seen that request in another `*gin.Context`, and the writer is not one of Gin. The last one is there because a handler can also move its own request to another route
+- **After its time is up, a function no longer reads the `*gin.Context`.** Middleware such as `gin-contrib/timeout` runs the functions behind it on another goroutine and answers by itself, and reading then is a data race. The middleware finds their `c.Error` when it returns
 
 ### chi
 
@@ -80,6 +82,8 @@ The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a
 
 - A request gets a new context, so the app works with a copy of the `http.Request`. The server only deletes the uploaded files of the one it made, so `core.HandBack` gives it what the app has read. Without that, every large upload stays on the disk
 - Only the innermost function catches a panic and throws it again. Each time adds lines to the stack that the app prints
+- A goroutine that a handler left behind starts work while the request moves on. So what a step goes under is asked once, and whoever asks for the id of a step makes sure that it is sent. A step under one that never comes holds the request back for a minute and marks it as slow
+- Middleware such as `otelgin` makes a server span of its own, and Vittas counts those as requests. `processor.go` turns one that starts inside a request into a part of it. This needs the setup of the SDK. In an app that sets up OpenTelemetry itself, such middleware has to go, as the README says
 - A mistake in the SDK must leave the app with the context that it had. So a function that gives a context sets its result before `defer safely()`
 - A value that could not be read is no failure when the app went on without it, such as `?page=x` in an app that then shows the first page
 

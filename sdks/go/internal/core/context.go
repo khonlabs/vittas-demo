@@ -152,6 +152,16 @@ func currentSpan(ctx context.Context) trace.Span {
 	return span
 }
 
+// What new work in this context goes under. The request can move on to its next function at any moment,
+// so both have to come from the same answer.
+func surroundings(ctx context.Context) (parent trace.Span, around *Step) {
+	parent = currentSpan(ctx)
+	if own, isStep := parent.(stepSpan); isStep {
+		return parent, own.step
+	}
+	return parent, enclosing(ctx)
+}
+
 // WithTrace gives a context that OpenTelemetry can read too. The context of a framework, such as a `*gin.Context`, may not be one,
 // and code that has no context at all belongs to what its goroutine works on.
 func WithTrace(ctx context.Context) context.Context {
@@ -173,7 +183,12 @@ type stepSpan struct {
 	step *Step
 }
 
-func (s stepSpan) SpanContext() trace.SpanContext             { return s.step.Span().SpanContext() }
+// Whoever asks for the id refers to the step, so it has to be sent. Vittas waits a minute for one that never comes.
+func (s stepSpan) SpanContext() trace.SpanContext {
+	s.step.Keep()
+	return s.step.Span().SpanContext()
+}
+
 func (s stepSpan) IsRecording() bool                          { return true }
 func (s stepSpan) SetAttributes(values ...attribute.KeyValue) { s.step.Span().SetAttributes(values...) }
 func (s stepSpan) SetName(name string)                        { s.step.Span().SetName(name) }

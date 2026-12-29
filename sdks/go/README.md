@@ -186,7 +186,7 @@ Go has only one place for such a file. When your app calls `debug.SetCrashOutput
 
 - A function has to say itself that it wants to be measured, because Go has no way to wrap the methods of a type while the app runs. So the service layer needs `vittas.Trace`
 - Work that gets no `ctx` is matched to its request by its goroutine. This works up to Go 1.27, and not in an app that sets its own labels with `runtime/pprof`. Pass `ctx` on, and it always works
-- An app that already sets up OpenTelemetry keeps its setup. The SDK then only adds its steps to it. Remove middleware such as `otelgin` and `otelhttp` when you let this SDK do all of it, or you get every request twice
+- An app that already sets up OpenTelemetry keeps its setup. The SDK then only adds its steps to it. Remove middleware such as `otelgin` and `otelhttp` from such an app, or you get every request twice. In an app that leaves the setup to this SDK, they can stay
 - The SDK does not measure the server of gRPC. Use `vittas.RunJob` in an interceptor
 
 ## Data it never collects

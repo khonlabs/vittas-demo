@@ -17,6 +17,7 @@ import (
 	"go.opentelemetry.io/otel/propagation"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
+	"go.opentelemetry.io/otel/sdk/metric/exemplar"
 	"go.opentelemetry.io/otel/sdk/resource"
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
@@ -116,7 +117,7 @@ func (d *destination) sendMetrics() (outlet, error) {
 	reader := sdkmetric.NewPeriodicReader(metricExporter{exporter, outbox},
 		sdkmetric.WithInterval(metricsInterval))
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithResource(d.resource), sdkmetric.WithReader(reader),
-		sdkmetric.WithExemplarFilter(fromRequest))
+		sdkmetric.WithExemplarFilter(exemplar.TraceBasedFilter))
 	otel.SetMeterProvider(provider)
 	return outlet{outbox, provider.ForceFlush}, nil
 }

@@ -77,11 +77,11 @@ func StartStep(ctx context.Context, options StepOptions) (inside context.Context
 		return ctx, nil
 	}
 	traced := WithTrace(ctx)
-	parent := currentSpan(traced)
+	parent, around := surroundings(traced)
 	if parent == nil || !isLocal(parent) {
 		return ctx, nil
 	}
-	step = newStep(traced, runtime, options, enclosing(traced), parent)
+	step = newStep(traced, runtime, options, around, parent)
 	return step.within(ctx), step
 }
 

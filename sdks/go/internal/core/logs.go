@@ -77,8 +77,6 @@ func (c logCleaner) OnEmit(ctx context.Context, record *sdklog.Record) error {
 func place(ctx context.Context, record *sdklog.Record) {
 	defer safely()
 	ctx = WithTrace(ctx)
-	// The step that wrote a line is worth showing, however short it was
-	enclosing(ctx).Keep()
 	if span := trace.SpanContextFromContext(ctx); span.IsValid() {
 		record.SetTraceID(span.TraceID())
 		record.SetSpanID(span.SpanID())

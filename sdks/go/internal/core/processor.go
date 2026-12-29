@@ -47,20 +47,57 @@ func isInstrumented(span sdktrace.ReadOnlySpan) bool {
 // Gives spans of other instrumentation the same shape as the steps of the SDK, without personal data
 type cleaner struct{ sdktrace.SpanProcessor }
 
-func (c cleaner) OnStart(parent context.Context, span sdktrace.ReadWriteSpan) {
-	if span.InstrumentationScope().Name != Scope {
-		keepEnclosing(parent)
+// The id of the request around a span, only until the span ends
+const aroundKey = attribute.Key("vittas.around")
+
+// Vittas counts each server span as a request. Middleware such as `otelgin` makes one for a request that the SDK measures
+// already. When the caller sent a trace, it even goes under the caller and not under the request.
+func (c cleaner) OnStart(ctx context.Context, span sdktrace.ReadWriteSpan) {
+	if span.SpanKind() == trace.SpanKindServer && span.InstrumentationScope().Name != Scope {
+		markInside(ctx, span)
 	}
-	c.SpanProcessor.OnStart(parent, span)
+	c.SpanProcessor.OnStart(ctx, span)
 }
 
-// A span from outside the SDK starts, so the step around it has to be sent too
-func keepEnclosing(ctx context.Context) {
+func markInside(ctx context.Context, span sdktrace.ReadWriteSpan) {
 	defer safely()
-	enclosing(ctx).Keep()
+	request := RequestIn(ctx)
+	if request == nil {
+		return
+	}
+	if around := request.span.SpanContext(); around.TraceID() == span.SpanContext().TraceID() {
+		span.SetAttributes(aroundKey.String(around.SpanID().String()))
+	}
+}
+
+// A span that is a part of the request, and no request itself
+type insideSpan struct {
+	sdktrace.ReadOnlySpan
+	parent     trace.SpanContext
+	attributes []attribute.KeyValue
+}
+
+func (s insideSpan) SpanKind() trace.SpanKind         { return trace.SpanKindInternal }
+func (s insideSpan) Parent() trace.SpanContext        { return s.parent }
+func (s insideSpan) Attributes() []attribute.KeyValue { return s.attributes }
+
+func putInside(span sdktrace.ReadOnlySpan) sdktrace.ReadOnlySpan {
+	attributes := span.Attributes()
+	index := slices.IndexFunc(attributes, func(value attribute.KeyValue) bool { return value.Key == aroundKey })
+	if index < 0 {
+		return span
+	}
+	around, err := trace.SpanIDFromHex(attributes[index].Value.AsString())
+	if err != nil {
+		return span
+	}
+	return insideSpan{span, span.SpanContext().WithSpanID(around), slices.Delete(slices.Clone(attributes), index, index+1)}
 }
 
 func (c cleaner) OnEnd(span sdktrace.ReadOnlySpan) {
+	if span.SpanKind() == trace.SpanKindServer {
+		span = putInside(span)
+	}
 	if isInstrumented(span) {
 		span = cleanSpan(span)
 	}
