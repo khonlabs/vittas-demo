@@ -65,9 +65,13 @@ class Outbox:
         if count == _MAX_BATCH:
             self._bell.ring()
 
-    def pack(self, least: int = 1) -> None:
-        while len(self._items) >= least and sum(map(len, self._batches)) < _MAX_WAITING:
+    def pack(self, least: int = 1) -> bool:
+        """Says whether there was room for everything."""
+        while len(self._items) >= least:
+            if sum(map(len, self._batches)) >= _MAX_WAITING:
+                return False
             self._pack([self._items.popleft() for _ in range(min(len(self._items), _MAX_BATCH))])
+        return True
 
     def _pack(self, items: Sequence[Any]) -> None:
         body = safely(self._encode)(items)
@@ -84,11 +88,15 @@ class Outbox:
     def deliver(self, meanwhile: Callable[[], None] = lambda: None) -> float | None:
         """Sends batch by batch. When Vittas is away, gives how long it wants to be left alone."""
         # Those that are made meanwhile come next time, or a busy app would keep the other kinds of data waiting
-        for _ in range(len(self._batches)):
-            answer = self._connection.send(self._signal, self._address, self._batches[0])
+        batches = self._batches
+        for _ in range(len(batches)):
+            answer = self._connection.send(self._signal, self._address, batches[0])
             if answer.is_away:
                 return answer.rest
-            self._batches.popleft()
+            batches.popleft()
+            if batches is not self._batches:
+                # The process was copied meanwhile, and these belong to the original
+                break
             meanwhile()
         return None
 
@@ -126,16 +134,20 @@ class Sender:
         attach(Context({_SUPPRESS_INSTRUMENTATION_KEY: True}))
         while True:
             rest = self._rests_until - time.monotonic()
-            is_asked = bell.wait(min(rest, _INTERVAL) if rest > 0 else _INTERVAL)
+            pause = min(rest, _INTERVAL) if rest > 0 else _INTERVAL
+            is_asked = bell.wait(0 if bell.is_awaited else pause)
+            if bell is not self._bell:
+                bell.sleep()
+            is_done = False
             try:
                 self._look()
-                for outbox in self._outboxes:
-                    outbox.pack()
+                have_room = [outbox.pack() for outbox in self._outboxes]
                 if is_asked or time.monotonic() >= self._rests_until:
-                    self._deliver()
+                    is_done = self._deliver() and all(have_room)
             except Exception:
                 report_mistake()
-            if self._connection.is_away or all(outbox.is_empty for outbox in self._outboxes):
+            # Something can wait again already, because an app that still works adds more all the time
+            if is_done or self._connection.is_away:
                 bell.tell()
 
     def _pack_full_batches(self) -> None:
@@ -143,7 +155,8 @@ class Sender:
         for outbox in self._outboxes:
             outbox.pack(_MAX_BATCH)
 
-    def _deliver(self) -> None:
+    def _deliver(self) -> bool:
+        """Says whether Vittas took all batches."""
         rests = []
         for outbox in self._outboxes:
             rest = outbox.deliver(self._pack_full_batches)
@@ -154,7 +167,8 @@ class Sender:
                 break
         if not rests:
             self._tries = 0
-            return
+            return True
         usual = min(_FIRST_REST * 2**self._tries, _LONGEST_REST)
         self._tries = min(self._tries + 1, 10)
         self._rests_until = time.monotonic() + max(usual, *rests)
+        return False

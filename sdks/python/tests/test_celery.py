@@ -10,6 +10,7 @@ from typing import Any
 
 import pytest
 import redis
+from celery import signals
 from collector import Collector, Span
 
 from vittas import flush, job, start
@@ -127,3 +128,19 @@ def test_a_task_that_fails_right_away_is_a_failure_of_the_request(shop: Any, col
     task = trace.step("apps.celery_shop.sell")
     assert (trace.failed, task.failed) == (True, True)
     assert [(step.name, len(step.errors)) for step in trace.walk() if step.errors] == [(task.name, 1)]
+
+
+def test_the_trace_that_the_app_puts_into_a_message_by_itself_stays(shop: Any) -> None:
+    sent: list[Any] = []
+
+    def look(headers: Any = None, **_: Any) -> None:
+        sent.append({**headers})
+
+    signals.before_task_publish.connect(look)
+    own = f"00-{'ab' * 16}-{'cd' * 8}-01"
+    with job("work"):
+        shop.look.apply_async(("sencha",), headers={"traceparent": own})
+    signals.before_task_publish.disconnect(look)
+    (headers,) = sent
+    assert headers["traceparent"] == own
+    assert headers["vittas-traceparent"] not in {None, own}

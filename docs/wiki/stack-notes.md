@@ -202,6 +202,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A server for WSGI checks the type of what `wsgi.file_wrapper` made, so nothing can be put around that
 - `psycopg.connect` is a method that is bound when psycopg is imported, so replacing `Connection.connect` does not change it. `sql.as_string` is missing in psycopg 3.2.1
 - The pool of asyncpg can't be weakly referenced
+- Sentry replaces `run` of a thread by an object that calls `run.__func__` when there is one, so what we put there has to be a method
+- `sentry-sdk` fails with the current Strawberry before 2.30
+- A task of Celery with a time limit that ends in the middle of a query of psycopg can fail with `another command is already in progress`, just as often without the SDK
+- gevent copies the running greenlets with a fork. One that ends in the copy makes `threading` print a `KeyError`
 - Celery needs kombu to accept the version of `redis`, which it only checks when a worker starts
 - Celery hands the arguments of a task to `logging` in `extra={"data": ...}`, where its own format never shows them
 - `asyncio.wait_for` runs what it waits for in a task of its own before Python 3.12, so context variables that are set in there are gone after it
