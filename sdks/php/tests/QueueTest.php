@@ -52,6 +52,18 @@ final class QueueTest extends AppTestCase
         }
     }
 
+    public function test_a_job_passes_on_what_the_opentelemetry_of_the_app_decided(): void
+    {
+        $app = self::app();
+        foreach ([[0, '01', '00'], [1, '00', '01']] as [$keeps, $came, $goes]) {
+            [$sent] = self::trace('GET', "/edge/own-opentelemetry/{$keeps}/queue", app: $app, flags: $came);
+            $app->artisan(['queue:work', '--stop-when-empty', '--sleep=0']);
+            $job = self::receiver()->trace($sent->root()->traceId, 'SendReceipt')->get('SendReceipt');
+
+            self::assertSame("00-{$job->traceId}-{$job->id}-{$goes}", file_get_contents("{$app->storage}/traceparent"));
+        }
+    }
+
     public function test_a_job_says_which_queue_and_attempt_it_is_and_how_long_it_waited(): void
     {
         [$trace] = self::sendAndWork('fine');

@@ -21,6 +21,8 @@ use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Route;
+use OpenTelemetry\API\Trace\Span;
+use OpenTelemetry\API\Trace\SpanContext;
 use Vittas\Laravel\Vittas;
 
 Route::get('/reconnect', function () {
@@ -79,6 +81,16 @@ Route::get('/lines/{amount}', function (int $amount) {
 });
 Route::get('/traceparent', fn (Request $request) => Http::withHeaders(['traceparent' => '00-11111111111111111111111111111111-2222222222222222-01'])
     ->get($request->query('base').'/own')->json('traceparent'));
+Route::get('/own-opentelemetry/{keeps}/{what}', function (Request $request, int $keeps, string $what): ?string {
+    $scope = Span::wrap(SpanContext::create(str_repeat('3', 32), str_repeat('4', 16), $keeps))->activate();
+    try {
+        return $what === 'call'
+            ? Http::get($request->query('base').'/own')->json('traceparent')
+            : (string) Queue::push(new SendReceipt('passes-on'));
+    } finally {
+        $scope->detach();
+    }
+});
 Route::get('/late', fn () => 'late');
 Route::get('/enum', fn () => Plan::from('ann@example.com'));
 Route::get('/date', fn () => new DateTimeImmutable('born on 1990-01-02 at home'));

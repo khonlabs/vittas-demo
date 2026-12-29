@@ -36,6 +36,18 @@ final class OutgoingTest extends AppTestCase
         self::assertSame('00f067aa0ba902b7', $trace->root()->parentId);
     }
 
+    /** What came in says the opposite each time. */
+    #[TestWith([0, '01', '00'])]
+    #[TestWith([1, '00', '01'])]
+    public function test_the_opentelemetry_of_the_app_decides_first(int $keeps, string $came, string $goes): void
+    {
+        [$trace, $answer] = self::trace('GET', "/edge/own-opentelemetry/{$keeps}/call?base=".self::receiver()->address, flags: $came);
+        $call = $trace->get('GET '.self::host().'/own');
+
+        // Only the decision is taken from it, and the trace stays the one that Vittas knows
+        self::assertSame("00-{$call->traceId}-{$call->id}-{$goes}", $answer->body);
+    }
+
     public function test_a_trace_that_starts_here_is_one_to_keep(): void
     {
         $answer = self::app()->send('GET', '/api/http/ok?base='.self::receiver()->address);

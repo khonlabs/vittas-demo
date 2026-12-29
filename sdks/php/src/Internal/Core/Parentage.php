@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace Vittas\Laravel\Internal\Core;
 
+use OpenTelemetry\API\Trace\Span;
+
 /** The step of another service, or of an earlier request, that a request or job goes on from. */
 final class Parentage
 {
@@ -14,6 +16,8 @@ final class Parentage
 
     /** The only flag that says something about the trace, and not about how its ID was made. */
     private const SAMPLED = 1;
+
+    private static ?bool $hasOpenTelemetry = null;
 
     private function __construct(
         public readonly string $traceId,
@@ -36,13 +40,27 @@ final class Parentage
     }
 
     /**
-     * What lets whoever gets a request or message go on with the trace of a step. Whoever started the trace decides
-     * whether others keep it, or an app that keeps 1% of them would suddenly keep all. Vittas gets every step anyway.
+     * What lets whoever gets a request or message go on with the trace of a step. Others keep it when the app's own
+     * OpenTelemetry does, or else when whoever started the trace said so. Otherwise an app that keeps 1% of its traces
+     * would suddenly keep all. Vittas gets every step anyway.
      */
     public static function to(Step $step): string
     {
-        $flags = $step->entry->isSampled ? '01' : '00';
+        $flags = self::decisionOfApp() ?? $step->entry->isSampled ? '01' : '00';
 
         return "00-{$step->entry->traceId}-{$step->id()}-{$flags}";
+    }
+
+    /** Whether the OpenTelemetry of the app keeps the current request or job, if it has decided that. */
+    private static function decisionOfApp(): ?bool
+    {
+        // The app may not have the package
+        self::$hasOpenTelemetry ??= class_exists(Span::class);
+
+        return self::$hasOpenTelemetry ? Safely::run(static function (): ?bool {
+            $context = Span::getCurrent()->getContext();
+
+            return $context->isValid() ? $context->isSampled() : null;
+        }) : null;
     }
 }
