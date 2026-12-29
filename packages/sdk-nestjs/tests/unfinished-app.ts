@@ -1,5 +1,5 @@
 import 'reflect-metadata'
-import type { IncomingMessage } from 'node:http'
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import { Readable } from 'node:stream'
 import {
   type CallHandler,
@@ -9,6 +9,7 @@ import {
   type NestInterceptor,
   Post,
   Req,
+  Res,
   StreamableFile,
   UseInterceptors,
 } from '@nestjs/common'
@@ -52,6 +53,16 @@ class FilesController {
   @Get('broken')
   broken() {
     return new StreamableFile(Readable.from(breakingRows()))
+  }
+
+  /** Closes the connection with an error of its own, the way Koa does for a stream that broke */
+  @Get('given-up')
+  givenUp(@Res() answer: ServerResponse & { raw?: ServerResponse }) {
+    const response = answer.raw ?? answer
+    const error = new Error('The export broke')
+    response.write('a part')
+    response.destroy(error)
+    throw error
   }
 
   @Get('download')

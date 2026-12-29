@@ -60,6 +60,15 @@ describe.each([
     expect(errors).toEqual(['The disk is full'])
   })
 
+  test.concurrent('an error that the app closes the connection with is one of the app', async () => {
+    await fetch(`${app.url}/given-up`)
+      .then((response) => response.text())
+      .catch(() => {})
+    const { failed, errors } = await traceOf('/given-up')
+    expect(failed).toContain('FilesController.givenUp')
+    expect(errors).toEqual(['The export broke'])
+  })
+
   test.concurrent('a file that breaks in the middle fails its request, which has status 200', async () => {
     await fetch(`${app.url}/broken`)
       .then((response) => response.text())

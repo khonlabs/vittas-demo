@@ -10,10 +10,12 @@ export const CALLER_LEFT = 499
 const LEFT_CODES: unknown[] = ['ERR_STREAM_PREMATURE_CLOSE', 'ECONNABORTED']
 
 /** What the connection of a request failed with, or undefined while the caller is there or has the whole answer */
-export function lostConnection({ req: request, writableFinished }: ServerResponse) {
+export function lostConnection({ req: request, writableFinished, errored }: ServerResponse) {
   const { socket } = request
   // Libraries can hear of it before the request and the response do
-  return writableFinished || !socket?.destroyed ? undefined : [request.errored, socket.errored]
+  if (writableFinished || !socket?.destroyed) return undefined
+  // An app that gives up its answer with `response.destroy(error)` closes the connection with its own error
+  return [request.errored, socket.errored].filter((error) => error !== errored)
 }
 
 function isAboutConnection(error: unknown, connection: unknown[]) {
