@@ -159,6 +159,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Echo 5 writes the route into `Pattern` of the request, for middleware of `net/http` around it. Since 5.3 a group with middleware also gets routes for unknown addresses
 - Echo 5 puts all functions together again whenever one is added, and asks those of `Pre` last. A context keeps the logger that the app had when it was made, also when the app gets another one
 - Fiber reuses the memory of a request. A text from `c.Params()` changes after the request, so copy it. A route for all methods is copied for each one, and the copies share one list of functions
+- Fiber forgets a context that was set with `SetContext` when it releases its `Ctx`, also when that context belongs to an app around it. A new list in `route.Handlers` is not seen by an app that has copied the route before, so starting one app while another one serves the same routes is a race of the app itself
+- Fiber puts functions of the same path that are registered one after another into one route. `/*` and `/` match the same requests and stay apart
+- After a timeout, `c.IsAbandoned()` is true and the slow function still uses the context. Reading or setting anything in it is a race
+- Since Fiber 3.8, the OpenAPI middleware reads the names of functions from the private field `docHandlers` of a route, so whoever wraps the functions has to set it
 - `conn.Config()` of pgx copies every setting. Calling it for each query costs more than the measuring
 - `http.Request.WithContext` makes a copy, and `net/http` deletes the uploaded files of the original only. A middleware that calls it before the form is read leaves every file over the limit in the temporary folder
 - `gin.HandleContext` empties `c.Errors` and `c.Keys` in the middle of a request, and the functions of the first route go on afterwards
