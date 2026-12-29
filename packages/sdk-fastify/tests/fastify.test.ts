@@ -189,6 +189,87 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
     expect(large.outline).toContain('  request write response')
   })
 
+  /** Steps that run after the answer are not there yet when the request is */
+  const stepNamed = async (name: string, { spans }: { spans: Spans }) => {
+    const { traceId } = requestOf(spans)
+    const [step] = await app.collector.waitFor((all) =>
+      all.filter((span) => span.traceId === traceId && span.name === name),
+    )
+    return step!
+  }
+
+  test.concurrent('a hook after the answer is measured until it is done', async () => {
+    const answered = await app.request('/')
+    const step = await stepNamed('saveUsage', answered)
+    expect(step.durationMs).toBeGreaterThanOrEqual(15)
+  })
+
+  test.concurrent(
+    'an error after a 404 is a failure, because it is not why the answer was a 404',
+    async () => {
+      const answered = await app.request('/late')
+      const step = await stepNamed('onResponse hook', answered)
+      expect([step.failed, step.statusMessage]).toEqual([true, 'The usage was not saved'])
+      expect(requestOf(answered.spans).failed).toBe(false)
+    },
+  )
+
+  test.concurrent('a query that the handler returns runs inside the handler', async () => {
+    const { body, outline: lines } = await app.request('/query')
+    expect(JSON.parse(body)).toEqual({ found: 1 })
+    expect(ownLines(lines)).toEqual(['request GET /query', '  handler findFirst', '    provider orders.find'])
+  })
+
+  test.concurrent(
+    'a request that the app sends to itself does not change the route of the one around it',
+    async () => {
+      const { outline: lines, spans } = await app.request('/inject')
+      expect(requestOf(spans).attributes['http.route']).toBe('/inject')
+      expect(lines.slice(0, 3)).toEqual([
+        'request GET /inject',
+        '  handler askItself',
+        '    handler getOrder',
+      ])
+    },
+  )
+
+  test.concurrent('a route for several methods is called after the one of the request', async () => {
+    const { outline: lines } = await app.request('/both', { method: 'PATCH' })
+    expect(ownLines(lines)).toEqual(['request PATCH /both', '  handler PATCH /both'])
+  })
+
+  test.concurrent('a caller that leaves early adds no steps that never ran', async () => {
+    const traceId = crypto.randomUUID().replaceAll('-', '')
+    const leaving = fetch(`${app.url}/leave`, {
+      headers: { traceparent: `00-${traceId}-00f067aa0ba902b7-01` },
+      signal: AbortSignal.timeout(50),
+    })
+    await expect(leaving).rejects.toThrow()
+    await app.collector.waitFor((all) =>
+      all.filter((span) => span.traceId === traceId && span.kind === 'server'),
+    )
+    // Until the handler is done and its steps have been sent
+    await Bun.sleep(1_500)
+    const spans = app.collector.spans.filter((span) => span.traceId === traceId)
+    expect(outline(spans).filter((line) => !COMMON.test(line))).toEqual([
+      'request GET /leave',
+      '  handler takeTime',
+    ])
+  })
+
+  test.concurrent.each([
+    ['answers with a 500', {}],
+    ['puts inside an error of its own', { 'x-wrap': 'yes' }],
+  ])('a wrong input that the app %s is not sent', async (_, headers) => {
+    const { status, spans } = await app.request('/quote', post({ iban: 'my secret' }, headers))
+    expect(status).toBe(500)
+    const messages = spans.flatMap((span) => span.exceptions.map((error) => error['exception.message']))
+    expect(new Set(messages)).toEqual(new Set(['The schema does not allow this body']))
+    expect(JSON.stringify(spans, (__, value) => (typeof value === 'bigint' ? 0 : value))).not.toContain(
+      'secret',
+    )
+  })
+
   test.concurrent('a message of a WebSocket is a trace of its own', async () => {
     const socket = new WebSocket(`${app.url.replace('http', 'ws')}/chat`)
     await new Promise((resolve) => socket.addEventListener('open', resolve))
@@ -261,4 +342,25 @@ test.each(RUNTIMES)('an app on %s gives the same answers as without the SDK', as
     )
   expect(await answersOf(traced)).toEqual(await answersOf(without))
   expect(without.collector.spans).toEqual([])
+})
+
+test.each(RUNTIMES)('whatever an app on %s does, it works the same as without the SDK', async (runtime) => {
+  const start = (env?: Record<string, string>) =>
+    launchTracedApp(`${import.meta.dir}/same-app.ts`, { runtime, env })
+  await using without = await start({ OTEL_SDK_DISABLED: 'true' })
+  await using traced = await start()
+  const names = (await (await fetch(`${without.url}/cases`)).json()) as string[]
+  const answersOf = async ({ url }: TracedApp) => {
+    const answers: Record<string, unknown> = {}
+    // One after the other, because the last ones ask what happened before
+    for (const path of [...names.map((name) => `/cases/${name}`), '/mistakes', '/escaped']) {
+      const response = await fetch(url + encodeURI(path))
+      const { date, ...headers } = Object.fromEntries(response.headers)
+      answers[path] = { status: response.status, headers, body: await response.text() }
+    }
+    return answers
+  }
+  const [withSdk, plain] = await Promise.all([answersOf(traced), answersOf(without)])
+  expect(withSdk).toEqual(plain)
+  expect(traced.logs).not.toContain('[vittas]')
 })
