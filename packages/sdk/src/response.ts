@@ -38,12 +38,14 @@ const LEFT_CODES: unknown[] = ['ERR_STREAM_PREMATURE_CLOSE', 'ECONNABORTED']
  */
 export function saysCallerLeft(response: ServerResponse, error: unknown) {
   const { req: request } = response
+  const { socket } = request
   // Libraries can hear of it before the request and the response do
-  if (response.writableFinished || !request.socket?.destroyed) return false
-  if (!(error instanceof Error)) return false
+  if (response.writableFinished || !socket?.destroyed || !(error instanceof Error)) return false
+  // Writing to a caller who has left fails, such as with EPIPE
+  if (error === request.errored || error === socket.errored) return true
   // Multer has no code for it
   const isAborted = error.name === 'AbortError' || error.message === 'Request aborted'
-  return error === request.errored || isAborted || LEFT_CODES.includes((error as { code?: unknown }).code)
+  return isAborted || LEFT_CODES.includes((error as { code?: unknown }).code)
 }
 
 /** A step that answers itself or loses the connection never calls the next one, so it ends together with the response */

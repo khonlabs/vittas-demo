@@ -18,7 +18,8 @@ async function* rows() {
 }
 
 app.get('/download', (_, response, next) => {
-  response.download(process.execPath, (error) => error && next(error))
+  // Bun is often installed in a hidden folder, which Express does not send files from
+  response.download(process.execPath, 'app', { dotfiles: 'allow' }, (error) => error && next(error))
 })
 app.get('/export', (_, response, next) => {
   pipeline(rows(), response, (error) => error && next(error))

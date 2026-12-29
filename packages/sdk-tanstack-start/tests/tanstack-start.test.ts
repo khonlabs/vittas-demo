@@ -14,8 +14,10 @@ const recordedIn = (spans: Spans) =>
     exceptions.map((exception) => [name, exception['exception.message']] as const),
   )
 
-/** Checking an input takes less than 1 ms most of the time, and then it is only sent when it fails */
-const steps = (outline: string[]) => outline.filter((line) => !line.endsWith('pipe validate input'))
+/** These take less than 1 ms most of the time, and then they are only sent when they fail */
+const BY_CHANCE = /(?:pipe validate input|middleware request middleware)$/
+
+const steps = (outline: string[]) => outline.filter((line) => !BY_CHANCE.test(line))
 
 beforeAll(buildApp)
 
