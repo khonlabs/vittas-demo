@@ -98,15 +98,19 @@ public final class Propagation {
   /**
    * Whether the next service should record the trace. The SDK itself always does, but it must not
    * overrule what the OpenTelemetry of the app has decided, or whoever called the app. The next
-   * service would record, and pay for, traces that nobody asked for.
+   * service would record, and pay for, traces that nobody asked for. The other flags are about the
+   * ID of the trace, which that OpenTelemetry has another one for, so only its decision counts.
    */
   private static TraceFlags flagsOf(Step step) {
     SpanContext own =
         Tracing.running().isOffered() ? SpanContext.getInvalid() : Span.current().getSpanContext();
-    if (own.isValid()) {
-      return own.getTraceFlags();
+    TraceFlags asked = step.entry() == null ? TraceFlags.getSampled() : step.entry().flags();
+    if (!own.isValid()) {
+      return asked;
     }
-    return step.entry() == null ? TraceFlags.getSampled() : step.entry().flags();
+    int recorded = TraceFlags.getSampled().asByte();
+    int others = asked.asByte() & ~recorded;
+    return TraceFlags.fromByte((byte) (own.isSampled() ? others | recorded : others));
   }
 
   /**
