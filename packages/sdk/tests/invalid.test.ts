@@ -1,8 +1,10 @@
 import { afterAll, describe, expect, test } from 'bun:test'
+import { SpanStatusCode } from '@opentelemetry/api'
 import Joi from 'joi'
 import * as v from 'valibot'
 import * as yup from 'yup'
 import { z } from 'zod'
+import { exceptionOf } from '../src/failure'
 import { startStep } from '../src/step'
 import { recordSpans } from './recorder'
 
@@ -96,8 +98,33 @@ test('a long list with the same mistake in every item is one line, and there are
   expect(String(await invalidOf(wide.safeParse({}).error)).split('\n')).toHaveLength(20)
 })
 
-test('only a rejection says it, because data of the app itself that is wrong is an error like any other', async () => {
-  const { error } = z.object({ amount: z.number() }).safeParse({})
-  expect(await invalidOf(error, 500)).toBeUndefined()
-  expect(await invalidOf(new Error('no'), 400)).toBeUndefined()
+describe('an error of a validator that nobody answered with a 4xx', () => {
+  const amount = { amount: 'my secret', mySecretField: 1 }
+  const joi = Joi.object({ amount: Joi.string().pattern(/^\d+$/) })
+  test.each([
+    ['Zod', () => z.strictObject({ amount: z.number() }).parse(amount), 'Expected number, undeclared field'],
+    ['Valibot', () => v.parse(v.object({ amount: v.number() }), amount), 'Expected number'],
+    ['Joi', () => Joi.attempt(amount, joi), 'string.pattern.base'],
+    ['Yup', () => yup.object({ amount: yup.number() }).validateSync(amount), 'typeError'],
+  ])('from %s is a failure that names the fields and never what was sent', async (_, parse, rules) => {
+    for (const error of [thrownBy(parse), new Error('Cannot save', { cause: thrownBy(parse) })]) {
+      const [span] = await recorder.inRequest(() =>
+        startStep({ name: 'save', layer: 'provider', native: 'test' })!.end(error),
+      )
+      expect(span!.status.code).toBe(SpanStatusCode.ERROR)
+      expect(span!.attributes['fw.invalid']).toBe(`amount: ${rules.replace(', ', '\n')}`)
+      expect(span!.events[0]!.attributes!['exception.message']).toBe(`Invalid input at amount: ${rules}`)
+      expect(JSON.stringify([span!.attributes, span!.status, span!.events])).not.toMatch(/my ?secret/i)
+    }
+  })
+})
+
+test('errors that are not about input keep their message and name no fields', async () => {
+  const github = Object.assign(new Error('Could not resolve to a Repository'), {
+    errors: [{ type: 'NOT_FOUND', path: ['repository'], message: 'Could not resolve to a Repository' }],
+  })
+  for (const error of [new Error('no'), github]) {
+    expect(await invalidOf(error)).toBeUndefined()
+    expect(exceptionOf(error)['exception.message']).toBe(error.message)
+  }
 })

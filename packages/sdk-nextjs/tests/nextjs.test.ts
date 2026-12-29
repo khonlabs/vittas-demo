@@ -52,7 +52,7 @@ describe.each([
       ['page /orders/[id]', 0],
       ['GET /orders/[id]', 0],
     ])
-    expect(framesOf(spans)[0]).toMatch(/^at (?:async )?find \(lib\/orders\.ts:9:\d+\)$/)
+    expect(framesOf(spans)[0]).toMatch(/^at (?:async )?find \(lib\/orders\.ts:10:\d+\)$/)
     expect(framesOf(spans).join('\n')).toMatch(/OrderPage \(app\/orders\/\[id\]\/page\.tsx:23:\d+\)/)
   })
 
@@ -107,6 +107,25 @@ describe.each([
     if (step !== 'proxy' || options.runtime === 'node')
       expect(spans.find(({ kind }) => kind === 'server')!.failed).toBe(true)
   })
+
+  test.concurrent(
+    'a service that refuses input says which fields broke which rule, and never what was sent',
+    async () => {
+      const { status, spans } = await app.request('/api/orders', {
+        method: 'POST',
+        body: JSON.stringify({ amount: 'my secret', mySecretField: 1 }),
+      })
+      expect(status).toBe(400)
+      const step = spans.find(({ name }) => name === 'orders.check')!
+      expect(step.attributes['fw.invalid']).toBe('amount: Expected number\nundeclared field')
+      expect(step.exceptions[0]!['exception.message']).toBe(
+        'Invalid input at amount: Expected number, undeclared field',
+      )
+      expect(JSON.stringify(spans.map(({ attributes, exceptions }) => [attributes, exceptions]))).not.toMatch(
+        /my ?secret/i,
+      )
+    },
+  )
 
   test.concurrent('leaving a page with notFound or redirect is not an error', async () => {
     for (const [path, status] of [
