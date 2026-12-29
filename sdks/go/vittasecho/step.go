@@ -55,8 +55,8 @@ func measure(handler echo.HandlerFunc, options core.StepOptions, describe func(*
 		if describe != nil {
 			options = describe(c)
 		}
-		inside, passage := core.RequestIn(ctx).Enter(ctx, options)
-		if inside != ctx {
+		inside, replaced, passage := core.RequestIn(ctx).Enter(ctx, options)
+		if replaced {
 			defer goInto(inside, c)()
 		}
 		returned := false

@@ -1,8 +1,11 @@
 package core
 
 import (
+	"bytes"
+	"compress/gzip"
 	"context"
 	"fmt"
+	"io"
 	"net/http"
 	"sync"
 
@@ -96,7 +99,11 @@ type route struct {
 
 func (r *route) RoundTrip(request *http.Request) (*http.Response, error) {
 	r.status = 0
-	response, err := r.transport.RoundTrip(request)
+	compressed, err := compress(request)
+	if err != nil {
+		return nil, err
+	}
+	response, err := r.transport.RoundTrip(compressed)
 	if err == nil {
 		r.status = response.StatusCode
 		if r.status == http.StatusNotFound {
@@ -105,6 +112,31 @@ func (r *route) RoundTrip(request *http.Request) (*http.Response, error) {
 		}
 	}
 	return response, err
+}
+
+var compressors = sync.Pool{New: func() any {
+	writer, _ := gzip.NewWriterLevel(nil, gzip.BestSpeed)
+	return writer
+}}
+
+// The exporters can compress too, but only so well that it is most of the work of sending
+func compress(request *http.Request) (*http.Request, error) {
+	defer request.Body.Close()
+	var body bytes.Buffer
+	writer := compressors.Get().(*gzip.Writer)
+	defer compressors.Put(writer)
+	writer.Reset(&body)
+	if _, err := io.Copy(writer, request.Body); err != nil {
+		return nil, err
+	}
+	if err := writer.Close(); err != nil {
+		return nil, err
+	}
+	compressed := request.Clone(request.Context())
+	compressed.Header.Set("Content-Encoding", "gzip")
+	compressed.ContentLength = int64(body.Len())
+	compressed.Body, compressed.GetBody = io.NopCloser(&body), nil
+	return compressed, nil
 }
 
 // The error goes no further, because OpenTelemetry would print each one. Every kind of data is sent by one goroutine.
