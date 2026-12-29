@@ -26,8 +26,10 @@ Go has no way to wrap a method while the app runs, and it does not tell who call
 
 - **The exporters of OpenTelemetry write the data, and `outbox.go` sends it.** On their own they wait for the answer to each batch. Meanwhile their queue fills, and what has no room is dropped without a word. With 50 ms between the app and Vittas, 2,021 of 10,000 requests arrived. So the outbox stands in for the network: an exporter gets its answer at once, and the batch waits until Vittas has it, one after the other, with the rests and limits that [the SDK for JavaScript](adapters.md#sending) has
 - **There are two limits.** The queue holds 8,192 steps until they are written, and as many again for requests and jobs, so that those are still counted right. The outbox holds 16 MB of each kind, compressed. An app with a full outbox used 103 MB in all, and never waited
-- **What is lost is said**, at most once a minute and when the app ends: `Lost 139264 steps, because ...`. `queue.go` counts, because the queue of OpenTelemetry doesn't tell
+- **What is lost is said**, at most once a minute and when the app ends: `Lost 139264 steps, because ...`. An app that ends before Vittas has everything says how much is left: `5000 steps have not reached ... yet`. `queue.go` counts, because the queue of OpenTelemetry doesn't tell
 - **How much one app can send**: a core writes about 180,000 steps per second. On the way it is one batch of 2,048 for each round trip, so about 40,000 steps per second at 50 ms. Shorter peaks above that wait in the outbox. Measured by hand on a shared machine with 4 cores
+- **Only an address of the same host is followed**, and only with 307 and 308. A proxy that wants people to sign in would get the key otherwise, and its page would look as if Vittas had taken the data
+- **Nothing of the SDK waits for the terminal.** When nobody reads it any more, writing can wait for ever, so a message has 100 ms. It goes around `os.Stderr`, because Go ends a process whose terminal is gone
 - A batch above 8 MB goes in halves, because Vittas takes 16 MB at a time. One with something that cannot be written does too, so only that is lost
 
 ## Frameworks
@@ -75,7 +77,7 @@ The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a
 ### net/http
 
 - **The route is known as soon as the mux is asked**, so a guard that rejects a request asks it on the way out. Asking takes a second search in the mux, which is well under a microsecond
-- **A mux tells its route once in a request.** A handler for batches sends other requests through the same mux, and the caller still asked for `/batch`
+- **A request that a handler sends through the mux or the app is one of its own**, as in the other frameworks. The adapter sees it at the first thing of its own that the request passes, which can be a handler in `Chain`. A middleware that collects the answer in a writer of its own, such as a cache, goes on with what the caller asked for, so the method and the path tell the two apart
 - **A function that a guard returned is not named after it.** In `mux.Handle("/a", RequireUser(create))` the name that Go knows is `RequireUser`, so the step has the name of the route. `CreateOrder(store)` keeps its name
 - **A function that makes many handlers names none of them.** With `mux.Handle("GET /a", wrap(list))`, every step would be called `wrap`. As soon as a second pattern leads to the same name, both have the name of their route
 - **The request that the app gets is a copy, and what is new in it goes back**, because without the SDK every function has the same one. Only fields that changed are written, or a goroutine that a middleware left behind would read the request while it is written. Nothing goes back while a function behind still runs, as after a timeout that the app made itself, because that function may write to its request
@@ -83,11 +85,15 @@ The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a
 
 ### All of them
 
+- **When one of several functions fails, the ones that were canceled because of it are no failures.** What counts is that another failure of the request is not just `context canceled`. When nothing else failed, being canceled is what went wrong
+- **A caller who leaves is no failure, whatever the status**, such as at the end of a stream of events. Neither is what the app could not write to them. Any other error still counts
+- **What a function reports after its step has ended gets a step of its own**, such as behind a `http.TimeoutHandler` that gave up. By then the steps around it are sent
 - A request gets a new context, so the app works with a copy of the `http.Request`. The server only deletes the uploaded files of the one it made, so `core.HandBack` gives it what the app has read. Without that, every large upload stays on the disk
 - An answer can stop in the middle, as with `httputil.ReverseProxy` when the service behind it breaks off. The request keeps the status that was sent, such as 200, and counts as failed. It is no failure when the caller left
 - Only the innermost function catches a panic and throws it again. Each time adds lines to the stack that the app prints
 - A goroutine that a handler left behind starts work while the request moves on. So what a step goes under is asked once, and whoever asks for the id of a step makes sure that it is sent. A step under one that never comes holds the request back for a minute and marks it as slow
 - Middleware such as `otelgin` makes a server span of its own, and Vittas counts those as requests. `processor.go` turns one that starts inside a request into a part of it. This needs the setup of the SDK. In an app that sets up OpenTelemetry itself, such middleware has to go, as the README says
+- **The mark that a trace is recorded goes on as it came in**, in `propagator.go`. Other services go by it, and Vittas gets every step either way
 - A mistake in the SDK must leave the app with the context that it had. So a function that gives a context sets its result before `defer safely()`
 - A value that could not be read is no failure when the app went on without it, such as `?page=x` in an app that then shows the first page
 
@@ -111,7 +117,11 @@ The name of a function decides its layer, as in Express. `Describe` in `function
 
 A job can run for days, so a request or job keeps only what is still open and its last 100 failures. Whether a failure counts is only known at the end, and an app that went on after a hundred others has dealt with the first ones. The SDK for Java has the same limit.
 
-Reading its text is more than half of the work of measuring a query, so up to 1,000 of them are remembered, except those over 16 KB. Every other text is cut to twice its limit before the SDK looks for secrets in it.
+A connection can stay open for hours and pass the same middleware with every message, so a function that has returned is taken out of its request at once.
+
+Another goroutine can be changing a value that the app logs, and Go ends the process when a map is read at that moment. So `printed.go` looks only at what the text handler of `log/slog` looks at too. A line with JSON is read from what the handler of the app has printed.
+
+Reading its text is more than half of the work of measuring a query, so up to 1,000 of them are remembered, except those over 16 KB. Every other text is cut to twice its limit before the SDK looks for secrets in it. An error is compared with about 40 ways in which databases and libraries quote a value. Each has a few words that must be there, and looking for those first makes it 15 times as fast.
 
 ## Sending
 

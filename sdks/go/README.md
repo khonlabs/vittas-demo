@@ -133,7 +133,9 @@ Requests of the default client of `net/http` are measured by themselves. Another
 client := &http.Client{Transport: vittas.Transport(nil), Timeout: 5 * time.Second}
 ```
 
-They carry the trace on, so another app with Vittas or OpenTelemetry continues it.
+They carry the trace on, so another app with Vittas or OpenTelemetry continues it. When a caller says that it does not record a trace, the services behind your app hear that too. Vittas still gets all of it.
+
+The SDK gives the default client its transport when your app starts. Call `Handler` or `vittas.Start` before you use that client, and not while another goroutine does.
 
 ## Logs
 
@@ -180,7 +182,7 @@ Your app does not notice. What it measured waits in memory, up to 16 MB each of 
 
 ## When your app stops or crashes
 
-Data is sent every second. End `main` with `defer vittas.Flush()`, so that the last second is not lost when your app stops. The SDK leaves signals such as `SIGTERM` to your app.
+Data is sent every second. End `main` with `defer vittas.Flush()`, so that the last second is not lost when your app stops. It takes at most two seconds, and says in your terminal how much did not arrive in that time. The SDK leaves signals such as `SIGTERM` to your app.
 
 Go gives nobody a chance to act when a goroutine panics and nothing catches it. The SDK keeps what Go prints in a file and sends it when the app starts again, so this needs a disk that is still there after a restart. A panic inside of `vittas.Go` and `vittas.RunJob` is sent before the process ends.
 
@@ -190,11 +192,11 @@ Go has only one place for such a file. When your app calls `debug.SetCrashOutput
 
 - A function has to say itself that it wants to be measured, because Go has no way to wrap the methods of a type while the app runs. So the service layer needs `vittas.Trace`
 - Work that gets no `ctx` is matched to its request by its goroutine, until the request ends. Work that goes on after the answer needs `ctx` or `vittas.Go`. This works up to Go 1.27, and not in an app that sets its own labels with `runtime/pprof`. Pass `ctx` on, and it always works
-- An app that already sets up OpenTelemetry keeps its setup. The SDK then only adds its steps to it. Remove middleware such as `otelgin` and `otelhttp` from such an app, or you get every request twice. In an app that leaves the setup to this SDK, they can stay What your own setup sends is not cleaned by this SDK, such as the query strings that `otelhttp` collects, and logs and metrics are not sent then
+- An app that already sets up OpenTelemetry keeps its setup. The SDK then only adds its steps to it. Remove middleware such as `otelgin` and `otelhttp` from such an app, or you get every request twice. In an app that leaves the setup to this SDK, they can stay. What your own setup sends is not cleaned by this SDK, such as the query strings that `otelhttp` collects, and logs and metrics are not sent then
 - The SDK does not measure the server of gRPC. Use `vittas.RunJob` in an interceptor
 
 ## Data it never collects
 
 Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log. Databases repeat values in their errors, such as an email that is already taken, and so does Go when it cannot read a number or JSON. Those become `?`. In a path, whatever looks like an ID, a key or an email address becomes `:id`. Other words in it are sent, such as a username.
 
-A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data. Hide it with `ReplaceAttr` in the `slog.HandlerOptions` of your logger, and Vittas doesn't get it either. A handler that you wrote yourself hides nothing from Vittas, which reads the line before that handler does.
+A log is sent the way your app wrote it. Lines about an error are the exception. They often repeat the text of the error, so values that a database put there are taken out in the same way. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data. Hide it with `ReplaceAttr` in the `slog.HandlerOptions` of your logger, and Vittas doesn't get it either. A handler that you wrote yourself hides nothing from Vittas, which reads the line before that handler does.
