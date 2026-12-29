@@ -3,6 +3,8 @@ package core
 import (
 	"context"
 	"net/http"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // Passage is one function of the chain that a request passes through, such as a middleware.
@@ -26,29 +28,58 @@ type state int
 
 const (
 	beforeNext state = iota
+	// Its step has ended, and the function goes on
 	waiting
 	afterNext
 )
 
 // Enter starts a function of the chain. It becomes a sibling of the function that called it, not a child.
-// The context stays the same, unless something else has put a span into it.
-func (r *HTTPRequest) Enter(ctx context.Context, options StepOptions) (_ context.Context, passage *Passage) {
+// The context stays the same, unless the app has put something else into it. `replaced` says so, because comparing
+// the two panics when the app has a context of a type that Go can't compare.
+func (r *HTTPRequest) Enter(ctx context.Context, options StepOptions) (inside context.Context, replaced bool, passage *Passage) {
 	if r == nil {
-		return ctx, nil
+		return ctx, false, nil
 	}
+	inside = ctx
 	defer safely()
-	around := currentSpan(ctx)
-	span, isStep := around.(stepSpan)
-	isMoved := isStep && span.step == r.now()
-	if isStep || around == nil {
-		around = stepSpan{step: r.step}
+	if RequestIn(ctx) != r {
+		// The app went on with a new context
+		ctx, replaced = &requestContext{ctx, r}, true
 	}
-	passage = &Passage{request: r, options: options, step: newStep(ctx, r.step.runtime, options, r.step, around)}
-	r.enter(passage)
-	if !isMoved {
-		ctx = passage.step.within(ctx)
+	parent, follows := r.parentIn(ctx)
+	entered := &Passage{request: r, options: options, step: newStep(ctx, r.step.runtime, options, r.step, parent)}
+	r.enter(entered)
+	if !follows {
+		ctx, replaced = entered.step.within(ctx), true
 	}
-	return ctx, passage
+	return ctx, replaced, entered
+}
+
+// The span that the next function goes under. `follows` says that the context always gives the step that runs now.
+func (r *HTTPRequest) parentIn(ctx context.Context) (parent trace.Span, follows bool) {
+	found := currentSpan(ctx)
+	span, isStep := found.(stepSpan)
+	if !isStep {
+		return found, false
+	}
+	if ctx.Value(StepKey) == any(r) {
+		return r.span, true
+	}
+	// The app put its own span around the function before this one, so it is around this one as well
+	if span.step == r.now() && span.step.parent != nil {
+		return span.step.parent, false
+	}
+	return r.span, false
+}
+
+// The connection goes on with another protocol, and the function that made it do so still runs
+func (r *HTTPRequest) endCurrent() {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	if r.current != nil {
+		r.current.step.end(nil)
+		r.current.state = waiting
+	}
 }
 
 func (r *HTTPRequest) enter(passage *Passage) {
@@ -77,8 +108,7 @@ func (p *Passage) Step() *Step {
 func (p *Passage) goOn() {
 	before := p.step
 	options := p.options
-	options.Name += " after next()"
-	options.Lazy = true
+	options.afterNext, options.Lazy = true, true
 	p.step = newStep(context.Background(), before.runtime, options, before.around, before.parent)
 	p.state = afterNext
 }
@@ -91,7 +121,7 @@ func (p *Passage) Leave(err error, answered bool) {
 	defer safely()
 	var problem *failure
 	if err != nil {
-		problem = &failure{err: err, stack: callers(), function: p.options.Function}
+		problem = &failure{err: err, function: p.options.Function}
 	}
 	p.end(problem, answered)
 }
@@ -102,6 +132,9 @@ func (p *Passage) end(problem *failure, answered bool) {
 	passing := problem
 	if p.passing.isBehind(problem) {
 		problem = nil
+	}
+	if problem != nil && problem.stack == nil {
+		problem.stack = callers()
 	}
 	// Who answered the request is worth knowing, however fast it was
 	if p.state == beforeNext && answered {
@@ -137,6 +170,11 @@ func (p *Passage) Catch(returned *bool) {
 	if p == nil || *returned {
 		return
 	}
+	// A function behind this one has recorded the panic. Letting it pass keeps the stack short that the app prints.
+	if passing := p.passingPanic(); passing != nil {
+		p.finish(passing)
+		return
+	}
 	value := recover()
 	if value == nil {
 		// `runtime.Goexit` ends the goroutine without a panic
@@ -145,6 +183,20 @@ func (p *Passage) Catch(returned *bool) {
 	}
 	p.panicked(value)
 	panic(value)
+}
+
+func (p *Passage) passingPanic() *failure {
+	p.request.mutex.Lock()
+	defer p.request.mutex.Unlock()
+	if p.passing == nil || !p.passing.panicked {
+		return nil
+	}
+	return p.passing
+}
+
+func (p *Passage) finish(problem *failure) {
+	defer safely()
+	p.end(problem, true)
 }
 
 func (p *Passage) panicked(value any) {

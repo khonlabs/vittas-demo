@@ -25,6 +25,7 @@ var traceValues = sync.OnceFunc(func() {
 	traceBody(&binding.XML, "ShouldBindXML")
 	traceBody(&binding.YAML, "ShouldBindYAML")
 	traceBody(&binding.TOML, "ShouldBindTOML")
+	traceBody(&binding.ProtoBuf, "ShouldBind")
 	binding.Uri = uriBinding{binding.Uri}
 	json.API = codec{json.API}
 })
@@ -84,12 +85,11 @@ func (c codec) Marshal(value any) (text []byte, err error) {
 	return text, err
 }
 
-// Templates are loaded after the engine was made, so this waits for the first request
-func (t *tracer) traceViews() {
-	if t.engine.HTMLRender != nil {
-		t.engine.HTMLRender = views{t.engine.HTMLRender}
-	}
-}
+// Views shows how long the templates of an app take. Call it after they are loaded:
+//
+//	r.LoadHTMLGlob("views/*")
+//	r.HTMLRender = vittasgin.Views(r.HTMLRender)
+func Views(renderer render.HTMLRender) render.HTMLRender { return views{renderer} }
 
 type views struct{ render.HTMLRender }
 
