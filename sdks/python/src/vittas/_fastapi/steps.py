@@ -14,7 +14,6 @@ import starlette.responses
 from fastapi.dependencies import utils
 from fastapi.exceptions import RequestValidationError
 from fastapi.security.base import SecurityBase
-from opentelemetry.context import get_current
 from starlette.applications import Starlette
 from starlette.background import BackgroundTask
 from starlette.exceptions import WebSocketException
@@ -22,6 +21,7 @@ from starlette.requests import ClientDisconnect
 from starlette.websockets import WebSocket, WebSocketDisconnect
 
 from vittas._core.asgi import App
+from vittas._core.context import get_current
 from vittas._core.files import is_app_module
 from vittas._core.functions import measured, module_of, name_of, name_of_type, patch
 from vittas._core.known import Known

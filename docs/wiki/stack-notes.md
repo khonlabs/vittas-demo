@@ -109,6 +109,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Middleware that `createStart()` makes inside its function is new for every request
 - A page is sent with Start's own times in it, such as `u:1798547569468`, so two answers are never the same byte for byte
 - `beforeAll(fn)` of `bun test` does not start a `$` command that `fn` returns. Use `async` and `await`
+- Nitro 3 writes a source map for each file in `_libs`, but with empty `mappings`
 
 ## Express, Koa and Fastify (adapters only)
 
@@ -193,6 +194,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - FastAPI measures requests by itself since 0.142 when a `TracerProvider` is set
 - `contextlib.contextmanager` takes several times longer than a class with `__enter__`, and adds two lines to every stack
 - Frameworks clear the stack of an exception after they made an answer from it, and Celery before it says that a task failed. Read it while the exception is handled
+- gunicorn 23 loses the signal to stop for a worker that it started a few milliseconds before, because that one still has the handlers of the main process. It then waits for `graceful_timeout`, which is 30 seconds, and ends the worker by force. That happens without the SDK as well (1 of 160 stops under load), and somewhat more often with it, because starting its threads takes about 5 ms. The worker has not answered anything yet, so nothing is lost
 - uvicorn sends SIGTERM to itself again when it has stopped, so nothing in `atexit` runs. Processes of `multiprocessing` have a list of their own at the end, and uWSGI calls one function, `uwsgi.atexit`
 - uvicorn writes the address of every WebSocket, with its query string, to `uvicorn.error` and not to `uvicorn.access`
 - uWSGI prints every exception through `sys.excepthook`, so there it says nothing about the end of the process
@@ -203,6 +205,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - A server for WSGI checks the type of what `wsgi.file_wrapper` made, so nothing can be put around that
 - `psycopg.connect` is a method that is bound when psycopg is imported, so replacing `Connection.connect` does not change it. `sql.as_string` is missing in psycopg 3.2.1
 - The pool of asyncpg can't be weakly referenced
+- Sentry replaces `run` of a thread by an object that calls `run.__func__` when there is one, so what we put there has to be a method
+- `sentry-sdk` fails with the current Strawberry before 2.30
+- A task of Celery with a time limit that ends in the middle of a query of psycopg can fail with `another command is already in progress`, just as often without the SDK
+- gevent copies the running greenlets with a fork. One that ends in the copy makes `threading` print a `KeyError`
 - Celery needs kombu to accept the version of `redis`, which it only checks when a worker starts
 - Celery hands the arguments of a task to `logging` in `extra={"data": ...}`, where its own format never shows them
 - `asyncio.wait_for` runs what it waits for in a task of its own before Python 3.12, so context variables that are set in there are gone after it

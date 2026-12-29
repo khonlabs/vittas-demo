@@ -1,6 +1,7 @@
 package shop;
 
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -22,8 +23,12 @@ class Receipts {
     this.printers = printers;
   }
 
+  /**
+   * @param begun tells the caller that a thread has started with it
+   */
   @Async
-  CompletableFuture<Integer> send(String email) {
+  CompletableFuture<Integer> send(String email, CountDownLatch begun) {
+    begun.countDown();
     Slow.work();
     return CompletableFuture.supplyAsync(() -> print(email), printers);
   }
