@@ -16,6 +16,9 @@ from vittas._start import start_for
 
 # Folders that projects keep their settings in, which say nothing about the project
 _USUAL_NAMES = {"app", "backend", "config", "conf", "core", "project", "server", "settings", "src"}
+# Commands that run the app, with the variable that they set for the process that has it. The second is a popular one of
+# django-extensions.
+_RELOADED = {"runserver": "RUN_MAIN", "runserver_plus": "WERKZEUG_RUN_MAIN"}
 _is_measured = False
 
 
@@ -24,9 +27,9 @@ def _is_tool() -> bool:
     if Path(sys.argv[0]).name not in {"manage.py", "django-admin", "__main__.py"} or len(sys.argv) < 2:
         return False
     name = sys.argv[1]
-    if name == "runserver":
+    if name in _RELOADED:
         # One process only watches the files, and starts another one with the app each time they change
-        return "--noreload" not in sys.argv and os.environ.get("RUN_MAIN") != "true"
+        return "--noreload" not in sys.argv and os.environ.get(_RELOADED[name]) != "true"
     owner = get_commands().get(name)
     # Commands of other libraries can run the app, such as the worker of a queue
     return isinstance(owner, str) and owner.startswith("django.")
