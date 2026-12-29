@@ -1,4 +1,6 @@
-import { type AnyFunction, safely } from '@vittas/sdk'
+import { type AnyFunction, safely, warn } from '@vittas/sdk'
+import { keepConstantAnswers } from './constant-answers'
+import { markCheck, type TraceHooks } from './hooks'
 
 /** One function that runs at a point of the lifecycle, with what Elysia notes about it */
 export type Hook = { fn: AnyFunction; checksum?: number; subType?: string }
@@ -23,23 +25,29 @@ export type Plugin = { name?: string; seed?: unknown; dependencies?: Record<stri
 type HandleError = (context: ElysiaContext, error: unknown, ...rest: unknown[]) => unknown
 
 /** What Elysia hands to every function of the app */
-export type ElysiaContext = { request: Request; error?: unknown; body?: unknown }
+export type ElysiaContext = { request: Request; error?: unknown; body?: unknown; response?: unknown }
 
 export type Handle = (request: Request, ...rest: unknown[]) => unknown
 
+type Answer = Response | Promise<unknown> | object | undefined
+
 /** Parts of an app that Elysia uses itself and leaves out of its types */
 export type App = {
-  config: { aot?: boolean }
+  config: { aot?: boolean; strictPath?: boolean; serve?: { routes?: object } }
   dependencies: Record<string, Plugin[]>
   event: Hooks
-  extender: { macro: Record<string, unknown> }
+  extender: { macro: Record<string, unknown>; higherOrderFunctions: { fn: unknown }[] }
   singleton: { store: Record<string, unknown> }
   router: {
     history: Route[]
     http: Router
     dynamic: Router
     static: Partial<Record<string, Partial<Record<string, number>>>>
+    /** Constant answers for Bun, by path and method */
+    response: Record<string, Partial<Record<string, Answer>> | Answer>
   }
+  /** The app that uses this one as a plugin */
+  getParent?: () => App | null
   fetch: Handle
   handleError: HandleError
   add: (method: string, path: string, handler: unknown, hooks?: Hooks, ...rest: unknown[]) => void
@@ -48,16 +56,15 @@ export type App = {
   wrap: (wrap: (handle: Handle, request: Request) => Handle) => App
 }
 
-type Router = { find: (method: string, path: string) => { store: object } | null }
+type Router = { find: (method: string, path: string) => { store: { hooks?: Hooks } } | null }
 
 export type Tracer = {
   /** Puts ours around the handler. The route is known once Elysia has added it. */
   handler: (handler: AnyFunction, route: () => Route | undefined) => AnyFunction
-  /** Puts ours around every hook in the object. Called again with the same ones, it leaves them as they are. */
-  hooks: (hooks: Hooks) => void
-  /** Called with the hooks of a new route, before Elysia adds those of the app around it, to learn when it checks the schemas */
-  beforeCheck: (hooks: Hooks, route: () => Route | undefined) => void
+  hooks: TraceHooks
   added: (route: Route) => void
+  /** Called when the app is complete enough to answer, and again when it has changed */
+  ready: () => void
   request: (handle: Handle) => Handle
   error: (error: unknown) => void
 }
@@ -72,58 +79,77 @@ function fetchMaker(app: App): () => Handle {
   return () => fetch
 }
 
-/**
- * Puts the functions of the app inside ours. Elysia writes code for every route from what it can read about its functions,
- * and ours show the same source, so the code stays the same as without the SDK.
- * `.trace()` would be the official way, but it changes that code: streams are copied, and some errors become others.
- */
-export function instrument(app: App, tracer: Tracer) {
-  // Read first, so that an unknown version of Elysia fails here and its app is left as it was
+/** Every route goes through `add`, including those of groups and of plugins that the app uses */
+function traceRoutes(app: App, tracer: Tracer) {
   const add = app.add.bind(app)
   const applyMacro = app.applyMacro.bind(app)
-  const compile = app.compile.bind(app)
-  const makeFetch = fetchMaker(app)
   const seen = new WeakSet<Route>(app.router.history)
-  const isCompiled = app.config.aot !== false
 
-  // Every route goes through `add`, including those of groups and of plugins that the app uses
+  /** The hooks of a route with ours around them */
+  function tracedHooks(hooks: Hooks, handler: unknown, routeOf: () => Route | undefined) {
+    const traced = { ...hooks, ...tracer.hooks(hooks) }
+    // Up to Elysia 1.4.20, a constant answer with all kinds of hooks skips every one of them, so ours must not be the last kind.
+    // An app that listens with `.trace()` would find ours among its own.
+    const isMarked = typeof handler === 'function' && !app.event.trace && !hooks.trace
+    return isMarked ? { ...traced, ...markCheck(traced, routeOf) } : traced
+  }
+
   app.add = (method, path, handler, hooks = {}, ...rest) => {
     const added: { route?: Route } = {}
     const routeOf = () => added.route
-    const traced = typeof handler === 'function' ? tracer.handler(handler as AnyFunction, routeOf) : handler
-    safely(() => tracer.hooks(app.event))
-    // Inside `add`, Elysia puts the hooks of macros into those of the route, and may compile the route right after
+    safely(() => Object.assign(app.event, tracer.hooks(app.event)))
+    // The app may use its object with hooks for more than one route, so ours go into a copy
+    const own = { ...hooks }
     app.applyMacro = (target, ...nested) => {
-      applyMacro(target, ...nested)
-      if (nested.length > 0) return
-      safely(() => {
-        tracer.hooks(target)
-        // Up to Elysia 1.4.20, a constant answer with all kinds of hooks skips every one of them, so ours must not be the last kind
-        if (typeof handler === 'function') tracer.beforeCheck(target, routeOf)
-      })
+      if (target !== own) return applyMacro(target, ...nested)
+      // Inside `add`, Elysia puts the hooks of macros into those of the route, and may compile the route right after
+      applyMacro(hooks)
+      for (const key of Object.keys(own)) delete own[key]
+      Object.assign(own, safely(() => tracedHooks(hooks, handler, routeOf)) ?? hooks)
     }
     try {
-      add(method, path, traced, hooks, ...rest)
+      add(
+        method,
+        path,
+        typeof handler === 'function' ? tracer.handler(handler as AnyFunction, routeOf) : handler,
+        own,
+        ...rest,
+      )
     } finally {
       app.applyMacro = applyMacro
     }
-    // A route that replaces another one takes its place in the list
     const { history } = app.router
-    const route = [history.at(-1), ...history].find((known) => known && !seen.has(known))
+    const isNew = (route: Route | undefined) => route !== undefined && !seen.has(route)
+    // A route that replaces another one takes its place in the list
+    const route = isNew(history.at(-1)) ? history.at(-1) : history.find(isNew)
     if (!route) return
     seen.add(route)
     added.route = route
     safely(() => tracer.added(route))
   }
+}
+
+/** Our functions around every request. Elysia joins those of plugins into the ones of the app. */
+const wrappers = new WeakSet<object>()
+
+function traceRequests(app: App, tracer: Tracer) {
+  const compile = app.compile.bind(app)
+  const makeFetch = fetchMaker(app)
+  const isCompiled = app.config.aot !== false
 
   const setFetch = (fetch: Handle) => {
     // Elysia leaves out `.wrap()` when it does not compile
     const traced = isCompiled ? fetch : tracer.request(fetch)
     Object.defineProperty(app, 'fetch', { configurable: true, get: () => traced, set: setFetch })
   }
-  if (isCompiled) app.wrap((handle) => tracer.request(handle))
+  if (isCompiled) {
+    const wrapper = (handle: Handle) => tracer.request(handle)
+    wrappers.add(wrapper)
+    app.wrap(wrapper)
+    keepConstantAnswers(app, tracer.request, (fn) => wrappers.has(fn as object))
+  }
   app.compile = () => {
-    safely(() => tracer.hooks(app.event))
+    tracer.ready()
     compile()
     if (!isCompiled) setFetch(app.fetch)
     return app
@@ -131,27 +157,53 @@ export function instrument(app: App, tracer: Tracer) {
   Object.defineProperty(app, 'fetch', {
     configurable: true,
     get() {
-      safely(() => tracer.hooks(app.event))
+      tracer.ready()
       setFetch(makeFetch())
       return app.fetch
     },
     set: setFetch,
   })
+}
 
-  const traceErrors =
+function traceErrors(app: App, tracer: Tracer) {
+  const traced =
     (handleError: HandleError): HandleError =>
     (context, error, ...rest) => {
       tracer.error(error)
       return handleError(context, error, ...rest)
     }
-  let handleError = traceErrors(app.handleError)
+  let handleError = traced(app.handleError)
   // Elysia puts another function here when it compiles, while routes that were compiled before keep the one they got
   Object.defineProperty(app, 'handleError', {
     configurable: true,
     enumerable: true,
     get: () => handleError,
     set: (compiled: HandleError) => {
-      handleError = traceErrors(compiled)
+      handleError = traced(compiled)
     },
   })
+}
+
+/** What we need of an app. A version of Elysia without one of these keeps its app as it was. */
+const isKnown = ({ add, applyMacro, compile, wrap, handleError, router, event, extender }: App) =>
+  [add, applyMacro, compile, wrap, handleError].every((method) => typeof method === 'function') &&
+  Array.isArray(router?.history) &&
+  Array.isArray(extender?.higherOrderFunctions) &&
+  typeof event === 'object'
+
+const instrumented = new WeakSet<App>()
+
+/**
+ * Puts the functions of the app inside ours. Elysia writes code for every route from what it can read about its functions,
+ * and ours show the same source, so the code stays the same as without the SDK.
+ * `.trace()` would be the official way, but it changes that code: streams are copied, and some errors become others.
+ */
+export function instrument(app: App, tracer: Tracer) {
+  if (instrumented.has(app)) return
+  if (!isKnown(app))
+    return warn('This version of Elysia is not known yet. Your app works as usual, without traces.')
+  instrumented.add(app)
+  traceRoutes(app, tracer)
+  traceRequests(app, tracer)
+  traceErrors(app, tracer)
 }
