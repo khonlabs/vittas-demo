@@ -101,7 +101,11 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 ## Express, Koa and Fastify (adapters only)
 
-- Before `router` 2.3, a layer of Express does not keep the path that it was added on, only a function that matches it
+- A layer of Express 4 keeps the `RegExp` of its path, and one of `router` 2.3 keeps the path itself. `router` 2.0 to 2.2 only keep a function that matches it
+- In Express 5, each router has a prototype object of its own, and the class is behind it. Look for the methods by walking up
+- Express counts the parameters of a function to tell an error handler from the rest. A stand-in needs the same `length`
+- `req.route` stays set after the route called `next()`, so it does not say which route is running
+- `new Error()` keeps 10 stack lines, and each layer of Express already takes several of them. A function of ours around each one hides the code of the app
 - Express 4 ignores the `Promise` of a handler. An error in it reaches no error handler
 - `koa-router` 14 does not run what `router.use()` got when the prefix of the router has a parameter
 - `koa-compose` returns one function and does not say which ones are inside
@@ -135,6 +139,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - The checksum database is asked for every public module path. `GONOSUMDB` leaves one out
 - Gin has no public way to see the functions of a request one by one. `c.Handler()` gives the last of the chain. Since 1.13, `Recovery` also calls `c.Error`
 - chi joins middleware as soon as it gets it. One that is mounted has to stay a `*chi.Mux`, or both do not agree on what a route is
+- `request.WithContext` makes a copy. `net/http` deletes the temporary files of an upload only when the form is in the request that it made itself, so they stay on the disk when a handler parsed the copy
+- Echo 5 writes the route into `Pattern` of the request, for middleware of `net/http` around it. Since 5.3 a group with middleware also gets routes for unknown addresses
 - Echo 5 puts all functions together again whenever one is added, and asks those of `Pre` last. A context keeps the logger that the app had when it was made, also when the app gets another one
 - Fiber reuses the memory of a request. A text from `c.Params()` changes after the request, so copy it. A route for all methods is copied for each one, and the copies share one list of functions
 - `conn.Config()` of pgx copies every setting. Calling it for each query costs more than the measuring

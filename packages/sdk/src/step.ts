@@ -113,9 +113,14 @@ export class Step {
     return contexts.call(this.context, fn, undefined, [])
   }
 
-  /** Leaves this step before calling `fn`, so the next step is a sibling and not a child */
+  /** The context of what comes next, so the next step is a sibling and not a child */
+  get after() {
+    return contextAfter(this, this.#parent)
+  }
+
+  /** Leaves this step before calling `fn` */
   exit<T>(fn: () => T): T {
-    return contexts.with(contextAfter(this, this.#parent), fn)
+    return contexts.with(this.after, fn)
   }
 
   /** Adds what the framework tells only after the step has started */

@@ -1,5 +1,6 @@
 import type { ServerResponse } from 'node:http'
 import { whenAnswered } from './answered'
+import { contexts } from './contexts'
 import { endWhenSettled, failureOf } from './promises'
 import { currentMetadata, type RequestMetadata } from './request-span'
 import { safely } from './safely'
@@ -46,8 +47,34 @@ export type Next = (...signal: unknown[]) => unknown
 /** Values Express uses to skip a route or router. They are not errors. */
 const SKIP_SIGNALS: unknown[] = ['route', 'router']
 
+/** The error that a function gave to `next`. Express goes on as usual after anything that counts as false, such as `next(null)`. */
+export const errorIn = ([signal]: unknown[]) =>
+  signal && !SKIP_SIGNALS.includes(signal) ? signal : undefined
+
 /**
- * A `(req, res, next)` step ends when it calls `next` or answers itself, whichever comes first.
+ * What a `(req, res, next)` function gets as its `next`. The step ends when the function calls it or answers itself, whichever comes first.
+ * It adds one line to the stack of an error and not more, because Node.js lists only 10 and every function of a request adds its own.
+ */
+export function endWithNext(
+  step: Step,
+  response: ServerResponse,
+  next: Next,
+  end: (error?: unknown) => void,
+): Next {
+  safely(() => endWithResponse(response, step))
+  return (...signal) => {
+    end(errorIn(signal))
+    const inside = contexts.enter(step.after)
+    try {
+      return next(...signal)
+    } finally {
+      contexts.enter(inside)
+    }
+  }
+}
+
+/**
+ * Times a `(req, res, next)` function that is called with the `next` it gets here.
  * `end` can do something else with an error than recording it right away.
  */
 export function traceMiddleware(
@@ -58,27 +85,27 @@ export function traceMiddleware(
   end = (error?: unknown) => step?.end(error),
 ) {
   if (!step) return run(next)
-  safely(() => endWithResponse(response, step))
-  const fail = (error: unknown) => {
+  const leave = endWithNext(step, response, next, end)
+  let result: unknown
+  const around = contexts.enter(step.context)
+  try {
+    result = run(leave)
+  } catch (error) {
     end(error)
     throw error
+  } finally {
+    contexts.enter(around)
   }
-  const leave: Next = (...signal) => {
-    end(signal[0] && !SKIP_SIGNALS.includes(signal[0]) ? signal[0] : undefined)
-    return step.exit(() => next(...signal))
-  }
-  try {
-    const result = step.run(() => run(leave))
-    if (!(result instanceof Promise)) return result
-    // Only a failure ends it here. Most frameworks do not wait for middleware, and what it returns says nothing about when it is done.
-    const work: Timed = { run: (fn) => step.run(fn), end() {} }
-    return endWhenSettled(work, result, (error) => {
-      if (error !== undefined) end(error)
-    })
-  } catch (error) {
-    return fail(error)
-  }
+  if (!(result instanceof Promise)) return result
+  // Only a failure ends it here. Most frameworks do not wait for middleware, and what it returns says nothing about when it is done.
+  const work: Timed = { run: (fn) => step.run(fn), end() {} }
+  return endWhenSettled(work, result, (error) => {
+    if (error !== undefined) end(error)
+  })
 }
+
+/** Whether what runs now belongs to a request on `node:http` */
+export const isInRequest = () => currentMetadata() !== undefined
 
 const describeRequest = (facts: Pick<RequestMetadata, 'route' | 'error'>) =>
   void Object.assign(currentMetadata() ?? {}, facts)
