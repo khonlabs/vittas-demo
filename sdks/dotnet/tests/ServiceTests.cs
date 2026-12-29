@@ -99,13 +99,15 @@ public sealed class ServiceTests
                 app.MapGet("/fail-now", (IPrices prices) => prices.FailNow());
             }
         );
+        // The other test disposes one too, and may have run before
+        var disposed = Prices.Disposed;
         var (answer, seen) = await app.Get("/");
 
         Assert.Equal("3 1 5 2 9 e USD 1 3 3 hello", await answer.Content.ReadAsStringAsync());
         Assert.Equal("GET / > route handler > ServiceTests.Prices.Of", seen.PathTo("ServiceTests.Prices.Of"));
         Assert.Equal("service", seen["ServiceTests.Prices.Of"].Get("fw.native"));
         Assert.True(seen.Has("ServiceTests.Hidden.Hello"));
-        Assert.Equal(1, Prices.Disposed);
+        Assert.Equal(disposed + 1, Prices.Disposed);
 
         var (_, failed) = await app.Get("/fail");
         Assert.Equal("ServiceTests.Prices.Fail", failed.OnlyException.Step.Name);

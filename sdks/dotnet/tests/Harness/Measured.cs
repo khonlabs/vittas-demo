@@ -20,6 +20,16 @@ public sealed class Measured : IAsyncLifetime
 
     public ValueTask DisposeAsync() => Vittas.DisposeAsync();
 
+    /// <summary>
+    /// Every app has to be set up with this. The SDK takes its settings from the first one, and the tests run in any order.
+    /// </summary>
+    public static void Configure(KhonLabs.VittasOptions given)
+    {
+        given.Endpoint = Vittas.Address;
+        given.ApiKey = FakeVittas.Key;
+        given.Sources.Add(Declared.Name);
+    }
+
     /// <summary>Starts an app that a user could have written, with a real server.</summary>
     public static async Task<App> Run(
         Action<WebApplicationBuilder> build,
@@ -37,9 +47,7 @@ public sealed class Measured : IAsyncLifetime
         {
             builder.Services.AddVittas(given =>
             {
-                given.Endpoint = Vittas.Address;
-                given.ApiKey = FakeVittas.Key;
-                given.Sources.Add(Declared.Name);
+                Configure(given);
                 options?.Invoke(given);
             });
         }

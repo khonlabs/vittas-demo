@@ -176,7 +176,7 @@ public sealed class KindOfAppTests
     {
         var builder = WebApplication.CreateBuilder();
         builder.WebHost.UseTestServer();
-        builder.Services.AddVittas(given => (given.Endpoint, given.ApiKey) = (Measured.Vittas.Address, FakeVittas.Key));
+        builder.Services.AddVittas(Measured.Configure);
         await using var app = builder.Build();
         app.MapGet("/tested", () => "yes");
         await app.StartAsync();
@@ -214,7 +214,7 @@ public sealed class KindOfAppTests
         public void ConfigureServices(IServiceCollection services)
         {
             services.AddRouting();
-            services.AddVittas(given => (given.Endpoint, given.ApiKey) = (Measured.Vittas.Address, FakeVittas.Key));
+            services.AddVittas(Measured.Configure);
         }
 
         public void Configure(IApplicationBuilder app)
