@@ -24,7 +24,9 @@ func abilities(w http.ResponseWriter, r *http.Request) {
 	_, hijacks := w.(http.Hijacker)
 	_, pushes := w.(http.Pusher)
 	_, notifies := w.(interface{ CloseNotify() <-chan bool })
-	fmt.Fprint(w, r.Proto, " ", flushes, hijacks, pushes, notifies)
+	_, duplex := w.(interface{ EnableFullDuplex() error })
+	_, waits := w.(interface{ SetReadDeadline(time.Time) error })
+	fmt.Fprint(w, r.Proto, " ", flushes, hijacks, pushes, notifies, duplex, waits)
 }
 
 // The way in for a request whose writer or context is not the one of a server

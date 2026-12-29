@@ -48,6 +48,8 @@ type HTTPRequest struct {
 	ctx    context.Context
 	method string
 	step   *Step
+	// Writer is what the app got from the adapter to answer with, for a framework on top of `net/http`.
+	Writer http.ResponseWriter
 	// What its functions go under
 	span trace.Span
 	// The app measures its requests with OpenTelemetry by itself

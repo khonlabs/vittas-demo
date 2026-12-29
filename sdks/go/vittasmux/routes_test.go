@@ -63,6 +63,22 @@ func TestTheRouteIsTheTemplateOfTheApp(t *testing.T) {
 				r.ServeHTTP(w, request)
 			})
 		}, "GET", "/old/1", "/new/{id}", "200"},
+		"the same router behind a prefix": {func(r *mux.Router) {
+			r.HandleFunc("/a/{id}", text("a"))
+			r.PathPrefix("/v1").Handler(http.StripPrefix("/v1", r))
+		}, "GET", "/v1/a/1", "/v1/a/{id}", "200"},
+		"the same with a writer of the app": {func(r *mux.Router) {
+			r.HandleFunc("/a/{id}", text("a"))
+			r.PathPrefix("/v1").HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+				http.StripPrefix("/v1", r).ServeHTTP(&countingWriter{inner: w}, request)
+			})
+		}, "GET", "/v1/a/1", "/v1/a/{id}", "200"},
+		"a prefix that middleware takes away": {func(r *mux.Router) {
+			r.Use(func(next http.Handler) http.Handler { return http.StripPrefix("/api", next) })
+			inside := mux.NewRouter()
+			inside.HandleFunc("/a/{id}", text("a"))
+			r.PathPrefix("/api").Handler(inside)
+		}, "GET", "/api/a/1", "/api/a/{id}", "200"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			r := mux.NewRouter()
@@ -74,6 +90,96 @@ func TestTheRouteIsTheTemplateOfTheApp(t *testing.T) {
 			testkit.Equal(t, sent.Attributes["http.response.status_code"], each.status)
 		})
 	}
+}
+
+// Many writers of middleware have no `Unwrap`
+type countingWriter struct {
+	inner http.ResponseWriter
+	size  int
+}
+
+func (w *countingWriter) Header() http.Header    { return w.inner.Header() }
+func (w *countingWriter) WriteHeader(status int) { w.inner.WriteHeader(status) }
+func (w *countingWriter) Write(body []byte) (int, error) {
+	w.size += len(body)
+	return w.inner.Write(body)
+}
+
+func TestARequestThatAHandlerSendsThroughTheRouterIsOneOfItsOwn(t *testing.T) {
+	for name, make := range map[string]func(r *http.Request) *http.Request{
+		"a copy of its request": func(r *http.Request) *http.Request {
+			one := r.Clone(r.Context())
+			one.Method, one.URL.Path = "PUT", "/a/1"
+			return one
+		},
+		"a new one": func(r *http.Request) *http.Request {
+			one, _ := http.NewRequestWithContext(r.Context(), "PUT", "/a/1", nil)
+			return one
+		},
+		"one without a context": func(*http.Request) *http.Request { return httptest.NewRequest("PUT", "/a/1", nil) },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := mux.NewRouter()
+			r.HandleFunc("/a/{id}", func(w http.ResponseWriter, _ *http.Request) { http.Error(w, "broken", 500) }).Methods("PUT")
+			r.HandleFunc("/batch", func(w http.ResponseWriter, request *http.Request) {
+				answer := httptest.NewRecorder()
+				r.ServeHTTP(answer, make(request))
+				fmt.Fprint(w, answer.Code)
+			})
+			sent := trace(t, vittasmux.Handler(r), "/batch")
+			testkit.Equal(t, sent.Outline(), strings.TrimSpace(`
+request GET /batch
+  handler GET /batch
+    request PUT /a/{id}
+      handler PUT /a/{id}`))
+			testkit.Equal(t, sent.Entry().Failed, false)
+		})
+	}
+}
+
+func TestRequestsThatAHandlerSendsAtTheSameTimeStayApart(t *testing.T) {
+	r := mux.NewRouter()
+	r.Use(Tenant)
+	r.HandleFunc("/a/{wait}", func(_ http.ResponseWriter, request *http.Request) {
+		wait, _ := time.ParseDuration(mux.Vars(request)["wait"])
+		time.Sleep(wait)
+	})
+	r.HandleFunc("/batch", func(_ http.ResponseWriter, request *http.Request) {
+		var all sync.WaitGroup
+		for _, path := range []string{"/a/10ms", "/a/30ms"} {
+			time.Sleep(3 * time.Millisecond)
+			all.Go(func() {
+				one := request.Clone(request.Context())
+				one.URL.Path = path
+				r.ServeHTTP(httptest.NewRecorder(), one)
+			})
+		}
+		all.Wait()
+	})
+	inside := "\n    request GET /a/{wait}\n      middleware vittasmux_test.Tenant\n      handler GET /a/{wait}\n      middleware vittasmux_test.Tenant after next()"
+	testkit.Equal(t, trace(t, vittasmux.Handler(r), "/batch").Outline(),
+		"request GET /batch\n  middleware vittasmux_test.Tenant\n  handler GET /batch"+inside+inside+"\n  middleware vittasmux_test.Tenant after next()")
+}
+
+func TestARouterAsAHandlerIsNoStep(t *testing.T) {
+	inside := mux.NewRouter()
+	inside.Handle("/a", Report{})
+	for name, handler := range map[string]http.Handler{"as it is": inside, "measured": vittasmux.Handler(inside)} {
+		t.Run(name, func(t *testing.T) {
+			r := mux.NewRouter()
+			// It has nothing to do, and gives back the next one
+			r.Use(func(next http.Handler) http.Handler { return next })
+			r.PathPrefix("/").Handler(handler)
+			testkit.Equal(t, trace(t, vittasmux.Handler(r), "/a").Outline(), "request GET /a\n  handler vittasmux_test.Report")
+		})
+	}
+}
+
+func TestARouterThatIsNothingDoesNotStopTheApp(t *testing.T) {
+	r := mux.NewRouter()
+	r.Handle("/a", Report{})
+	r.PathPrefix("/admin").Handler((*mux.Router)(nil))
+	testkit.Equal(t, trace(t, vittasmux.Handler(r), "/a").Entry().Name, "GET /a")
 }
 
 // Sends one request and follows no redirect

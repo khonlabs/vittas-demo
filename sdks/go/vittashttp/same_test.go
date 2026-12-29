@@ -126,6 +126,30 @@ func TestAnAppBehavesTheSameWithAndWithoutTheSDK(t *testing.T) {
 			}
 			return chain(muxOf("/", text("a")), outside, behind)
 		}, "/?page=2"},
+		"values of the path from another router": {func(chain chain) http.Handler {
+			names := []string{"id", "user-id", "path", "*"}
+			// As the newest chi does
+			router := func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					r.Pattern = "/{id:[0-9]{1,3}}/{user-id}/{path...}/*"
+					for _, name := range names {
+						r.SetPathValue(name, "value of "+name)
+					}
+					next.ServeHTTP(w, r)
+				})
+			}
+			outside := func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					r, end := withSpan(r)
+					defer end()
+					next.ServeHTTP(w, r)
+					for _, name := range names {
+						fmt.Fprint(w, r.PathValue(name))
+					}
+				})
+			}
+			return chain(text("a"), outside, router)
+		}, "/"},
 		"a body that Go can't compare": {func(chain chain) http.Handler {
 			return chain(muxOf("/", text("a")), func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
