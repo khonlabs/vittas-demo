@@ -3,6 +3,8 @@ package io.github.khonlabs.vittas.internal.core;
 import static java.util.Comparator.comparing;
 
 import io.opentelemetry.api.common.Attributes;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.TraceFlags;
 import java.util.ArrayDeque;
 import java.util.Deque;
 import java.util.HashSet;
@@ -37,6 +39,9 @@ final class Entry {
 
   private Step root;
 
+  /** Whether the caller records the trace. Without a caller it starts here, and is recorded. */
+  private final TraceFlags flags;
+
   /** The app said what the request is, which tells more than its URL. */
   private boolean isDescribed;
 
@@ -56,6 +61,20 @@ final class Entry {
 
   /** What went wrong although the answer says that all is well, as in GraphQL. */
   private Failure hidden;
+
+  /**
+   * @param caller the span that asked for it, which can be an invalid one
+   */
+  Entry(Span caller) {
+    this.flags =
+        caller.getSpanContext().isValid()
+            ? caller.getSpanContext().getTraceFlags()
+            : TraceFlags.getSampled();
+  }
+
+  TraceFlags flags() {
+    return flags;
+  }
 
   synchronized boolean hasEnded() {
     return hasEnded;

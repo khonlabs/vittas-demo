@@ -99,10 +99,19 @@ public final class Causes {
   }
 
   private static void addTo(Set<StackTraceElement> stack, Throwable thrown) {
-    for (StackTraceElement frame : thrown.getStackTrace()) {
+    for (StackTraceElement frame : framesOf(thrown)) {
       if (!isNoise(frame.getClassName())) {
         stack.add(frame);
       }
+    }
+  }
+
+  /** An exception of the app can have code of its own here, and says what it is without a stack. */
+  private static StackTraceElement[] framesOf(Throwable thrown) {
+    try {
+      return Objects.requireNonNull(thrown.getStackTrace());
+    } catch (Throwable mistake) {
+      return new StackTraceElement[0];
     }
   }
 

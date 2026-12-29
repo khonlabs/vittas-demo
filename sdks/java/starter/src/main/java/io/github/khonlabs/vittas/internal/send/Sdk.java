@@ -106,6 +106,7 @@ public final class Sdk {
       return false;
     }
     try {
+      plan.settings().checkApiKey();
       Pipeline pipeline = new Pipeline(plan.framework(), plan.settings());
       OpenTelemetry own = pipeline.build();
       flush = pipeline::flush;

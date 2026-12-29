@@ -43,6 +43,15 @@ public record Client(String address) {
   }
 
   public Answer send(String method, String path, String body, String... headers) {
+    return ask("01", method, path, body, headers);
+  }
+
+  /** Asks like a service that does not record this trace. */
+  public Answer getUnrecorded(String path) {
+    return ask("00", "GET", path, "");
+  }
+
+  private Answer ask(String flags, String method, String path, String body, String... headers) {
     String traceId = UUID.randomUUID().toString().replace("-", "");
     HttpRequest.Builder request =
         HttpRequest.newBuilder(URI.create(address + path))
@@ -51,7 +60,7 @@ public record Client(String address) {
                 body.isEmpty()
                     ? HttpRequest.BodyPublishers.noBody()
                     : HttpRequest.BodyPublishers.ofString(body))
-            .header("traceparent", "00-" + traceId + "-" + CALLER + "-01")
+            .header("traceparent", "00-" + traceId + "-" + CALLER + "-" + flags)
             .header("Content-Type", "application/json");
     if (headers.length > 0) {
       request.headers(headers);

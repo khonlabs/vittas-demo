@@ -258,6 +258,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Tomcat writes an exception to its log after the last filter. Jetty tells listeners that a request has ended before it makes the page for an error, and before that line of its log
 - Spring Security puts its `FilterChainProxy` into another one. With Micrometer, the filters are also inside a decorator that names them by their class
 - Spring calls a private method with `@Scheduled`, `@EventListener` or `@KafkaListener` on the class that stands in for a bean, where every field is empty
+- Spring runs a `suspend` function of Kotlin behind a proxy with `Mono`. It starts later, and does not end with its caller
+- Spring Boot reads the metrics of HikariCP from the private field `pool` of the `HikariDataSource`, so an object in its place needs it too
 - With `@EnableWebSecurity(debug = true)`, a `DebugFilter` is around the filters of Spring Security as well. Only the innermost filter has the list
 - `LazyConnectionDataSourceProxy` and Hibernate open a connection when someone asks for its address, so ask with the first query and not with the commit
 - `HandlerMethodReturnValueHandlerComposite` looks whether a handler is an `AsyncHandlerMethodReturnValueHandler`, so an object in its place has to be one too
@@ -282,6 +284,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Logback removes every appender when it reads its settings again, and Log4j makes a new configuration. Both tell a listener
 - `GlobalOpenTelemetry.set` throws when something was set before, and does nothing without a word under the agent
 - The agent copies the current span whenever a context is attached, and does not know a `Span` class of someone else
+- A scope that is closed while a newer one is open does nothing. The older context then stays on the thread, and the agent takes the next requests for a part of it
+- The agent measures every `java.net.http.HttpClient`, also the one of an SDK. Its code has no switch to leave one out, but it records nothing below a parent that is not sampled
 - Its exporters log every failure through `java.util.logging`, and newer ones send metrics about themselves
 - Version 1.49, which Boot 3.5 has, sends with threads that keep the process alive. An app without a web server then never ends
 
