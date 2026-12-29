@@ -49,7 +49,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 | Handler | Loaders, server functions, server routes and drawing the page |
 | Services | A server function that another one or a loader calls needs nothing. One line for each other service |
 | Making the answer | The drawing of a page, with what it loads while it is sent |
-| A failure although the status is 200 | Server functions, and parts of a page that fail while it is sent |
+| A failure although the status is 200 | Server functions, unless their validator refused the input, and parts of a page that fail while it is sent |
 | Where a step comes from | The file of a server function |
 
 ## Beyond HTTP
