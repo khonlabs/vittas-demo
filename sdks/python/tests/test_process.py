@@ -281,6 +281,36 @@ def test_a_copy_does_not_wait_for_what_a_thread_was_doing_when_it_was_made(run: 
     assert [span.name for span in collector.spans] == ["work"]
 
 
+@pytest.mark.parametrize("is_sentry_first", [True, False])
+def test_threads_do_their_work_when_sentry_measures_them_as_well(
+    run: App, collector: Collector, is_sentry_first: bool
+) -> None:
+    app = run(f"""
+        import threading, time, sentry_sdk, vittas
+
+        starts = [sentry_sdk.init, vittas.start]
+        for start in starts if {is_sentry_first} else reversed(starts):
+            start()
+
+        @vittas.trace
+        def send_mail():
+            time.sleep(0.01)
+            print("sent")
+
+        class Mailer(threading.Thread):
+            def run(self):
+                send_mail()
+
+        with vittas.job("work"):
+            for thread in threading.Thread(target=send_mail), Mailer(), threading.Timer(0, send_mail):
+                thread.start()
+                thread.join()
+    """)
+    assert (app.stdout, app.stderr) == ("sent\n" * 3, "")
+    (work,) = collector.traces()
+    assert [step.name for step in work.children] == ["send_mail"] * 3
+
+
 def test_a_copy_counts_from_zero(run: App, collector: Collector) -> None:
     app = run("""
         import os, vittas
