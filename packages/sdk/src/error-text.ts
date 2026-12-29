@@ -18,11 +18,13 @@ const VALUES_AFTER = new RegExp(
   'i',
 )
 
-/** What databases write around a value that they refuse. The value itself can have any text in it, also a quote. */
+/** What databases, `JSON.parse` and Express write around a value that they refuse. The value itself can have any text in it, also a quote. */
 const REFUSED_VALUES: [before: RegExp, after: string][] = [
   // JSON.parse of Node.js and of Bun, which show the text around the mistake
   [/Unexpected token (?='[^]{1,2}', (?:\.{3})?"[^]*is not valid JSON)/, ' is not valid JSON'],
   [/JSON Parse error: Unexpected identifier "/, '"'],
+  // Express, for a parameter in the address with a wrong %
+  [/Failed to decode param '/, "'"],
   // PostgreSQL
   [/invalid input (?:syntax|value) for [^:"\n]{1,130}: "/, '"'],
   [/malformed \w{1,30} literal: "/, '"'],

@@ -103,7 +103,7 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 | `packages/sdk-elysia` | Puts the functions that the app gives to Elysia inside ours, so Elysia itself runs unchanged. See [ADR 0023](decisions/0023-wrap-elysia-instead-of-trace.md) |
 | `packages/sdk-nestjs` | Wraps what NestJS runs at its central call sites, so it works with both Express and Fastify, and with every kind of handler |
 | `packages/sdk-hono` | Asks the app's router and times the functions that it finds. Nothing is added to the app |
-| `packages/sdk-express` | Times the functions in the layers of every router. Nothing is added to the app |
+| `packages/sdk-express` | Replaces the methods that Express runs its layers with. The functions of the app stay where they are |
 | `packages/sdk-koa` | Times what the app gives to `app.use()`, and the functions of a router when the first request reaches it |
 | `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts four hooks of its own before them |
 
@@ -135,7 +135,7 @@ These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-c
 
 An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK leaves it alone and works beside it, with a tracer, a context and an exporter of its own. The reasons are in [ADR 0050](decisions/0050-run-beside-the-opentelemetry-of-the-app.md).
 
-- Where the app has nothing, `offer.ts` puts the SDK there, so spans, logs and metrics of its libraries go to Vittas. NestJS does this right before it creates the first provider, so an app that sets itself up while its modules load comes first
+- Where the app has nothing, `offer.ts` puts the SDK there, so spans, logs and metrics of its libraries go to Vittas. NestJS does this right before it creates the first provider, and Elysia when it compiles the app, so an app that sets itself up before then comes first. Express has no such moment, so there it waits for the first request
 - Spans of other libraries pass `processor.ts`, which only lets the attributes on its list through
 
 ### Sending
@@ -192,7 +192,11 @@ Every batch also names the machine (`host.name`), the runtime with its version, 
 
 An answer that breaks its own response schema counts as an error of the app, although Elysia answers 422 as if the caller made it.
 
-With the SDK on, Bun no longer answers constant routes by itself, as with any other hook in the app. They lose the `ETag` header that Bun adds, and `304` with it.
+What Elysia makes of an error can quote what the caller sent. `errors.ts` replaces the message of a body that could not be read and of a value that does not match its schema, whatever status the app answers with. It names the field of the schema and the rule.
+
+Bun can answer constant routes by itself, and then nothing could count the request. So `constant-answers.ts` gives Bun a function for each of them, which sends the same answer. They lose the `ETag` header that Bun adds, and `304` with it. A page that Bun bundles is left to Bun and has no trace.
+
+Our hooks go into a copy of the options of a route, because an app can use the same object for several routes. `edge-cases.test.ts` runs one app with and without the SDK and compares every answer. A case that was wrong once belongs in there.
 
 ### NestJS
 
@@ -250,14 +254,16 @@ Hono has one kind of function for everything, and its middleware calls the next 
 
 ### Express
 
-A router of Express is a list of layers, and each layer has one function. The adapter replaces that function where it is, so the order, the number of parameters and the handling of errors stay those of Express.
+A router of Express is a list of layers, and each layer has one function of the app. Express runs every layer through a few methods that all layers share. The adapter replaces those methods, and never a function of the app, so `layer.handle` stays what the app gave.
 
 - Middleware is over when it calls `next()`, because it does not get control back. So it is one step, unlike in Hono and Koa
-- A router can be added to at any time, so its layers are looked at when a request enters it. The routers inside it follow the same way
-- The pattern of a route is put together from the routers on the way to it. Before `router` 2.3, Express does not keep the path that a router was added on. The adapter makes it from the address and the parameters, by putting `:tenant` back where its value was
-- A guard that rejects a request runs before its route. The adapter then asks the router which route it would have been, or every rejected request would be without one
-- Express 4 does not wait for a `Promise`. A handler that fails that way often ends the process, and the SDK changes nothing about it
-- Functions that `app.param()` got inside a mounted app are not seen
+- A router is looked at when a request enters it, because it can be added to at any time and made inside a handler
+- The pattern of a route is put together from the routers on the way to it. `router` 2.3 keeps the path of each layer, and Express 4 keeps a `RegExp` that says where each parameter was. Between them there is only a function that matches, so `paths.ts` asks it about a made up address and sees what comes back
+- A guard that rejects a request runs before its route. The adapter then looks for the route that it would have been, or every rejected request would be without one. Something that answers on a path of its own, such as `app.use('/graphql', …)`, does not get the name of a catch-all route behind it
+- Express 4 does not wait for a `Promise`. The failure of an `async` handler is recorded, and Node.js or Bun still treats it as they do without the SDK. A function that is not `async` and returns a `Promise` that fails is not marked as failed
+- An app from another copy of Express that is mounted inside has no steps of its own, because its layers have other methods
+
+`tests/same.test.ts` runs one app with and without the adapter and compares the answers.
 
 ### Koa
 

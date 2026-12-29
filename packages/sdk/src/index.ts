@@ -21,7 +21,17 @@ export { type Carrier, receiveContext, sendContext } from './propagation'
 export { describeQueueJob, isLongAgo, linkQueue, traceQueue } from './queues'
 export { quietly } from './quiet'
 export { type Answer, RequestSpan } from './request-span'
-export { endWithResponse, failWithResponse, type Next, setError, setRoute, traceMiddleware } from './response'
+export {
+  endWithNext,
+  endWithResponse,
+  errorIn,
+  failWithResponse,
+  isInRequest,
+  type Next,
+  setError,
+  setRoute,
+  traceMiddleware,
+} from './response'
 export { getRuntime, type RequestLayer } from './runtime'
 export { safely } from './safely'
 export { flush, offer, start, startAlone } from './start'
@@ -42,10 +52,12 @@ export {
 export { MovingContext } from './step-context'
 export { SurroundingStep } from './surrounding-step'
 export {
+  addStep,
   type AnyFunction,
   type Around,
   isAsync,
   type Latest,
+  type Measured,
   originalOf,
   traceCall,
   traceFunction,

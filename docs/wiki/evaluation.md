@@ -81,6 +81,36 @@ A small run with Hono 5.0.6 and no database measures the CPU time of the process
 
 What is left is mostly making, cleaning and sending spans, which all SDKs for JavaScript share.
 
+### The Elysia adapter in SDK 0.13.0 against 0.12.0
+
+This one is a quick comparison and not part of `bun run eval:overhead`: 48,000 requests of each kind go straight into the `fetch` of one app, 20 at a time, without a network in between. The numbers are CPU time per request in microseconds, as the average of two runs in turns.
+
+| Runtime | Work | No SDK | 0.12.0 adds | 0.13.0 adds |
+| --- | --- | --- | --- | --- |
+| Bun | Instant answer | 1 | 23 | 24 |
+| Bun | `async` handler | 2 | 31 | 24 |
+| Bun | Three hooks, `derive` and two schemas | 3 | 67 | 60 |
+| Node.js | Instant answer | 8 | 38 | 33 |
+| Node.js | `async` handler | 9 | 41 | 34 |
+| Node.js | Three hooks, `derive` and two schemas | 15 | 95 | 84 |
+
+Most of what is left is making the spans and turning them into JSON, which every adapter shares.
+
+### The Express adapter in SDK 0.13.0 against 0.12.0
+
+This one is a quick comparison and not part of `bun run eval:overhead`. One app on Express 5 has a few middleware, a router and a service, with traces, logs and metrics on. The numbers are CPU time per request in microseconds, as the median of seven rounds on Bun and five on Node.js.
+
+| Runtime | Work | No SDK | 0.12.0 adds | 0.13.0 adds |
+| --- | --- | --- | --- | --- |
+| Bun | Instant answer | 56 | 110 | 97 |
+| Bun | A route in a router | 50 | 136 | 120 |
+| Bun | A route that fails | 46 | 194 | 162 |
+| Node.js | Instant answer | 125 | 138 | 116 |
+| Node.js | A route in a router | 122 | 194 | 171 |
+| Node.js | A route that fails | 115 | 231 | 226 |
+
+Most of what is left is making the spans and turning them into JSON, which every adapter shares.
+
 ### SDK 0.13.0 against 0.12.0 with Fastify
 
 A small run without a database measures the CPU time of the process under full load, in three runs with five rounds each. The table says how much less CPU time the SDK adds to a request.
