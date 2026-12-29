@@ -60,6 +60,16 @@ internal sealed class Startup(
         {
             // Not with the services, because an app that clears the providers of ASP.NET Core would clear this one too
             loggers.AddProvider(new LogProvider());
+            if (loggers is LogsBeside beside)
+            {
+                beside.SendsLines = true;
+            }
+            else if (loggers is not LoggerFactory)
+            {
+                Safely.Warn(
+                    $"The logs of this app may be missing, because {loggers.GetType().Name} was added later. Call AddVittas after it"
+                );
+            }
         }
         if (settings.SendsMetrics)
         {

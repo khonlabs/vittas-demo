@@ -1,5 +1,6 @@
 import { cp, rm } from 'node:fs/promises'
 import { SDK_VERSION } from '@vittas/semantics'
+import { buildDotnet, indexDotnet, packDotnet } from './dotnet'
 import { indexGo, packGo } from './go'
 import { buildJava, indexJava, packJava } from './java'
 import { packJavaScript } from './javascript'
@@ -17,12 +18,12 @@ import { packPython } from './python'
  *   bun scripts/pack-sdk/main.ts --keep   adds the current version to the published files, before a release
  */
 const isRelease = process.argv.includes('--keep')
-if (isRelease) await buildJava()
+if (isRelease) await Promise.all([buildJava(), buildDotnet()])
 
 await rm(output, { recursive: true, force: true })
 await cp(published, output, { recursive: true })
-await Promise.all([packJavaScript(), packGo(), packJava(), packPhp(), packPython()])
+await Promise.all([packJavaScript(), packGo(), packDotnet(), packJava(), packPhp(), packPython()])
 if (isRelease) await cp(output, published, { recursive: true })
 // These change with every version, so they are made again each time
-await Promise.all([indexGo(), indexJava(), indexPhp()])
+await Promise.all([indexGo(), indexDotnet(), indexJava(), indexPhp()])
 console.log(`SDK ${SDK_VERSION} is ready to serve from ${output}`)

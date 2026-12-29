@@ -16,6 +16,10 @@ internal sealed class LogProvider : ILoggerProvider
     private static bool IsKnownAnyway(string category) =>
         category is "Microsoft.AspNetCore.Hosting.Diagnostics" or "Microsoft.EntityFrameworkCore.Database.Command";
 
+    /// <summary>While <see cref="LogsBeside"/> has a line on this thread, which it sends itself.</summary>
+    [ThreadStatic]
+    public static bool IsPassedOn;
+
     public ILogger CreateLogger(string categoryName) =>
         new Logger(
             categoryName,
@@ -46,7 +50,7 @@ internal sealed class LogProvider : ILoggerProvider
             Func<TState, Exception?, string> formatter
         )
         {
-            if (!IsEnabled(logLevel) || Sdk.Running is not { } sending)
+            if (IsPassedOn || !IsEnabled(logLevel) || Sdk.Running is not { } sending)
             {
                 return;
             }

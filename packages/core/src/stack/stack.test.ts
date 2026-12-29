@@ -277,6 +277,64 @@ Stack trace:
     ]))
 })
 
+describe('.NET', () => {
+  test('names the class without its namespace, and leaves out the folder of the build machine', () =>
+    expect(
+      shown(`System.InvalidOperationException: Out of stock
+   at Shop.Orders.OrderService.Place(NewOrder order, CancellationToken stop) in /src/Shop/Orders/OrderService.cs:line 41
+   at Shop.Repository\`1.Find[T](Int32 id) in C:\\work\\shop\\Data\\Repository.cs:line 7
+   at Npgsql.NpgsqlCommand.ExecuteReader(CommandBehavior behavior)
+   at MassTransit.Consumer.Run() in /_/src/MassTransit/Consumer.cs:line 3
+   at lambda_method7(Closure, Object, HttpContext)
+   at Microsoft.AspNetCore.Routing.EndpointMiddleware.Invoke(HttpContext httpContext)`),
+    ).toEqual([
+      'app OrderService.Place @ Orders/OrderService.cs:41',
+      'app Repository.Find @ Data/Repository.cs:7',
+      'lib NpgsqlCommand.ExecuteReader @ Npgsql.NpgsqlCommand:0',
+      'lib Consumer.Run @ MassTransit/Consumer.cs:3',
+      'lib lambda_method7 @ :0',
+      'lib EndpointMiddleware.Invoke @ Microsoft.AspNetCore.Routing.EndpointMiddleware:0',
+    ]))
+
+  test('what the compiler moved into another class counts as the code that it is in', () =>
+    expect(
+      shown(`   at Shop.Orders.<>c__DisplayClass4_0.<Place>b__2() in /app/Orders.cs:line 1
+   at Shop.Orders.<>c.<<Place>b__4_1>d.MoveNext() in /app/Orders.cs:line 2
+   at Shop.Orders.<PlaceAsync>d__3.MoveNext() in /app/Orders.cs:line 3
+   at Program.<<Main>$>g__Find|0_1(Int32 id) in /app/Program.cs:line 4
+   at Program.<>c.<<Main>$>b__0_0(Int32 id) in /app/Program.cs:line 5
+   at Shop.Order..ctor(String name) in /app/Order.cs:line 6`),
+    ).toEqual([
+      'app Orders.Place @ app/Orders.cs:1',
+      'app Orders.Place @ app/Orders.cs:2',
+      'app Orders.PlaceAsync @ app/Orders.cs:3',
+      'app Program.Find @ app/Program.cs:4',
+      'app Program.Main @ app/Program.cs:5',
+      'app Order..ctor @ app/Order.cs:6',
+    ]))
+
+  test('starts with the exception that caused the others, as .NET prints them', () =>
+    expect(
+      shown(`Shop.CheckoutException: Could not place the order
+ ---> System.InvalidOperationException: Out of stock
+   at Shop.Stock.Take(Int32 count) in /app/Stock.cs:line 33
+   --- End of inner exception stack trace ---
+   at Shop.Checkout.Place() in /app/Checkout.cs:line 20
+--- End of stack trace from previous location ---
+   at Shop.CheckoutController.Place() in /app/CheckoutController.cs:line 9`),
+    ).toEqual([
+      'app Stock.Take @ app/Stock.cs:33',
+      'app Checkout.Place @ app/Checkout.cs:20',
+      'app CheckoutController.Place @ app/CheckoutController.cs:9',
+    ]))
+
+  test('an app that was built without symbols is still told apart from libraries', () =>
+    expect(
+      shown(`   at Shop.Stock.Take(Int32 count)
+   at System.Threading.Tasks.Task.Execute()`),
+    ).toEqual(['app Stock.Take @ Shop.Stock:0', 'lib Task.Execute @ System.Threading.Tasks.Task:0']))
+})
+
 test('text that is no stack trace has no frames', () =>
   expect(parseStack('It broke\nlook at the log')).toEqual([]))
 

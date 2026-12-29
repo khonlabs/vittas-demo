@@ -45,12 +45,24 @@ type Dependencies = {
 /**
  * Serves the SDK from the same place that receives data, so it installs without an account or a registry.
  * Bun, npm, uv and pip get a file, `go` finds a module proxy at `/sdk/go`, Maven and Gradle a repository at
- * `/sdk/maven`, and Composer one at `/sdk/composer`.
+ * `/sdk/maven`, Composer one at `/sdk/composer`, and NuGet a feed at `/sdk/nuget`.
  * Older versions stay available, because an app installs the exact file it has locked.
  *
  * No part of a path may start with a dot, so nothing outside of the folder can be read.
  */
 const SDK_FILE = /^(?:(?!\.)[\w@.-]+\/)*(?!\.)[\w@.-]+$/
+
+/** NuGet only accepts full addresses here, so the feed has the one that it was asked at. */
+function nugetFeed(request: Request) {
+  const address = new URL('.', request.url)
+  // The proxy that adds HTTPS talks to the receiver without it
+  if (request.headers.get('x-forwarded-proto') === 'https') address.protocol = 'https:'
+  const resources = [
+    { '@id': address.href, '@type': 'PackageBaseAddress/3.0.0' },
+    { '@id': new URL('registration/', address).href, '@type': 'RegistrationsBaseUrl/3.6.0' },
+  ]
+  return { version: '3.0.0', resources }
+}
 
 const formatOf = (headers: Headers): OtlpFormat =>
   headers.get('content-type')?.includes('json') ? 'json' : 'protobuf'
@@ -134,6 +146,7 @@ export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: D
       return problem(500)
     })
     .get('/health', () => ({ status: 'ok' }))
+    .get('/sdk/nuget/index.json', ({ request }) => nugetFeed(request))
     .get('/sdk/*', ({ params }) => findSdkFile(params['*']))
     .head('/sdk/*', ({ params }) => findSdkFile(params['*']))
     .post('/v1/traces', { parse: 'none' }, receive(traces, pipeline.acceptSpans))

@@ -19,6 +19,7 @@ const IN_PRODUCTION = {
   Python: 'APP_ENV=production',
   Java: 'the profile production',
   PHP: 'APP_ENV=production',
+  '.NET': 'ASPNETCORE_ENVIRONMENT=Production',
 }
 
 /** The Vittas SDK finds the version by itself, and one that nobody changes would hide it. */

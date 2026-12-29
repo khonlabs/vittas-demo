@@ -851,6 +851,16 @@ test('serves the SDK for every language and in every published version, without 
   }
 })
 
+test('tells NuGet the address that it was asked at, also behind a proxy that adds HTTPS', async () => {
+  const { app } = setup()
+  const ask = async (headers: Record<string, string> = {}) => {
+    const answer = await app.fetch(new Request('http://shop.example:4318/sdk/nuget/index.json', { headers }))
+    return (await answer.json()).resources[0]['@id']
+  }
+  expect(await ask()).toBe('http://shop.example:4318/sdk/nuget/')
+  expect(await ask({ 'x-forwarded-proto': 'https' })).toBe('https://shop.example:4318/sdk/nuget/')
+})
+
 test('serves nothing that is not a file of the SDK', async () => {
   const folder = await mkdtemp(join(tmpdir(), 'vittas-sdk-'))
   await Bun.write(join(folder, 'secret'), 'secret')

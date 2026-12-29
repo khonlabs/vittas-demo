@@ -16,11 +16,13 @@
   <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
     <DotNetVersion>10.0.16</DotNetVersion>
     <NpgsqlVersion>10.0.4</NpgsqlVersion>
+    <SerilogVersion>10.0.0</SerilogVersion>
   </PropertyGroup>
 
   <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
     <DotNetVersion>11.0.1</DotNetVersion>
     <NpgsqlVersion>11.0.0</NpgsqlVersion>
+    <SerilogVersion>11.0.1</SerilogVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -52,6 +54,7 @@
     <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
     <PackageReference Include="Quartz.Extensions.Hosting" Version="4.10.2" />
     <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
+    <PackageReference Include="Serilog.Extensions.Hosting" Version="$(SerilogVersion)" />
     <PackageReference Include="StackExchange.Redis" Version="3.6.0" />
   </ItemGroup>
 

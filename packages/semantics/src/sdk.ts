@@ -37,6 +37,7 @@ export const ADAPTERS = [
   ...PYTHON_ADAPTERS,
   'spring',
   'laravel',
+  'aspnet',
 ] as const satisfies KnownFramework[]
 
 export type Adapter = (typeof ADAPTERS)[number]
@@ -58,6 +59,9 @@ export const PYTHON_WHEEL = `${PYTHON_PACKAGE}-${SDK_VERSION}-py3-none-any.whl`
 
 /** The SDK for Laravel in a repository of Composer */
 export const COMPOSER_PACKAGE = 'vittas/laravel'
+
+/** The SDK for ASP.NET Core in a feed of NuGet, which the receiver serves at `/sdk/nuget/index.json` */
+export const NUGET_PACKAGE = 'KhonLabs.Vittas.AspNetCore'
 
 /** Starts the version of an app that does not say which commit it runs. The rest is made from its code, as in `build a1b2c3d`. */
 export const BUILD_PREFIX = 'build '

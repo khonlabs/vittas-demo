@@ -1,4 +1,5 @@
 import type { StackFrame } from '@vittas/contracts'
+import { dotnetFrames } from './dotnet'
 import { goFrames } from './go'
 import { javaFrames } from './java'
 import { javascriptFrames } from './javascript'
@@ -17,7 +18,8 @@ const MAX_LINE_NUMBER = 2 ** 32 - 1
  */
 export function parseStack(stacktrace: string): StackFrame[] {
   const text = stacktrace.split('\n', MAX_LINES).join('\n')
-  for (const parse of [goFrames, javaFrames, phpFrames, pythonFrames, javascriptFrames]) {
+  // .NET comes before Java, which would take its values for files
+  for (const parse of [goFrames, dotnetFrames, javaFrames, phpFrames, pythonFrames, javascriptFrames]) {
     const frames = parse(text)
     if (frames.length > 0)
       return frames

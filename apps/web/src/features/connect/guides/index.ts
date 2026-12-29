@@ -1,4 +1,5 @@
 import type { Setup } from '../snippets'
+import { aspnetGuide } from './aspnet'
 import { goGuide } from './go'
 import { laravelGuide } from './laravel'
 import { npmGuide } from './npm'
@@ -49,6 +50,8 @@ export function guideFor(setup: Setup, endpoint: string): GuideStep[] {
       return springGuide(endpoint)
     case 'laravel':
       return laravelGuide(endpoint)
+    case 'aspnet':
+      return aspnetGuide(endpoint)
     default:
       return npmGuide(setup, endpoint)
   }

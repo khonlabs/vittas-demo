@@ -1,5 +1,6 @@
 using KhonLabs;
 using KhonLabs.VittasSdk.Core;
+using KhonLabs.VittasSdk.Logs;
 using KhonLabs.VittasSdk.Services;
 using KhonLabs.VittasSdk.Web;
 using Microsoft.AspNetCore.Hosting;
@@ -14,7 +15,7 @@ public static class VittasExtensions
 {
     /// <summary>
     /// Sends every request of the app to Vittas, with its steps, logs and metrics. Needs nothing else than the variables of
-    /// the Connect page.
+    /// the Connect page. Call it after the libraries that write the log of the app, such as Serilog, were added.
     /// </summary>
     /// <param name="services">Those of the app, such as <c>builder.Services</c>.</param>
     /// <param name="configure">Changes what is sent. It wins over <c>appsettings.json</c> and over variables.</param>
@@ -42,6 +43,7 @@ public static class VittasExtensions
         services.Configure<HubOptions>(hubs => hubs.AddFilter<HubSteps>());
         services.TryAddSingleton<HubSteps>();
         ArgumentLog.Allow(services);
+        LogsBeside.Join(services);
         return services;
     }
 
@@ -68,22 +70,7 @@ public static class VittasExtensions
             Safely.Warn($"The methods of {WebNames.NameOf(type)} will be no steps, because {problem}");
             return services;
         }
-        var service = services[index];
-        // The container still makes the service itself, and disposes it
-        var key = new object();
-        services.Add(
-            service switch
-            {
-                { ImplementationInstance: { } instance } => new ServiceDescriptor(type, key, instance),
-                { ImplementationFactory: { } make } => new ServiceDescriptor(type, key, (all, _) => make(all), service.Lifetime),
-                _ => new ServiceDescriptor(type, key, service.ImplementationType!, service.Lifetime),
-            }
-        );
-        services[index] = new ServiceDescriptor(
-            type,
-            all => TracedService.Around(type, all.GetRequiredKeyedService<TService>(key)),
-            service.Lifetime
-        );
+        Around.Replace(services, services[index], service => TracedService.Around(type, (TService)service));
         return services;
     }
 }

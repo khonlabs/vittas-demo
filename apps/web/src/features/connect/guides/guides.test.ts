@@ -29,6 +29,13 @@ test('Composer is only told to allow an address without HTTPS', () => {
   expect(allows('https://vittas.example.com')).toBe(false)
 })
 
+test('NuGet is only told to allow an address without HTTPS', () => {
+  const allows = (endpoint: string) =>
+    snippetsOf('aspnet', endpoint)[0]!.code.includes('allowInsecureConnections="true"')
+  expect(allows(LOCAL)).toBe(true)
+  expect(allows('https://vittas.example.com')).toBe(false)
+})
+
 test('Gradle is only told to allow an address without HTTPS', () => {
   const allows = (endpoint: string) =>
     snippetsOf('spring', endpoint).some(({ code }) => code.includes('setAllowInsecureProtocol(true)'))
