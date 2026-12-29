@@ -56,9 +56,48 @@ func functionAt(address uintptr) *Function {
 	if found := runtime.FuncForPC(address); found != nil {
 		function.File, function.Line = found.FileLine(found.Entry())
 		function.read(found.Name())
+		if method, isValue := strings.CutSuffix(found.Name(), methodValue); isValue {
+			function.findMethod(found.Entry(), method)
+		}
 	}
 	functions.Store(address, function)
 	return function
+}
+
+// What the compiler adds to the name of a method that is used as a value, such as `h.Create`
+const methodValue = "-fm"
+
+// More than any package has. Without a limit, a method that is not there would be looked for in the whole app.
+const maxNeighbors = 20_000
+
+// A method that is used as a value is a function that the compiler wrote, which has no file. It calls the real one.
+// Go has no way to look up a function by its name, but the compiler puts those of a package next to each other.
+func (f *Function) findMethod(wrapper uintptr, name string) {
+	for address := wrapper; ; address++ {
+		// A short method can be copied into the one that calls it
+		found := runtime.FuncForPC(address)
+		if found == nil || found.Entry() != wrapper {
+			break
+		}
+		if found.Name() == name {
+			f.path = name
+			f.File, f.Line = found.FileLine(address)
+			return
+		}
+	}
+	entry := wrapper
+	for range maxNeighbors {
+		before := runtime.FuncForPC(entry - 1)
+		if before == nil || before.Entry() >= entry {
+			return
+		}
+		entry = before.Entry()
+		if found := runtime.FuncForPC(entry); found != nil && found.Name() == name {
+			f.path = name
+			f.File, f.Line = found.FileLine(entry)
+			return
+		}
+	}
 }
 
 var (
@@ -66,7 +105,9 @@ var (
 	// What the compiler adds for a function without a name, and for a method that is used as a value
 	generated = regexp.MustCompile(`^(?:func|gowrap|deferwrap)?\d+$|^func\d+(?:-range\d+)?$`)
 	// `RateLimitWithConfig(...)` and `RateLimit()` often return the same function
-	variant      = regexp.MustCompile(`With(?:Config|Options|Writer|Formatter)$`)
+	variant = regexp.MustCompile(`With(?:Config|Options|Writer|Formatter)$`)
+	// Only the package says what it does, as in `cors.New`, `session.NewWithStore`, `session.Middleware` or `echoprometheus.NewMiddleware`
+	unnamed      = regexp.MustCompile(`^(?:New)?(?:Middleware)?(?:With[A-Z]\w*)?$`)
 	majorVersion = regexp.MustCompile(`/v\d+$`)
 )
 
@@ -76,7 +117,7 @@ func (f *Function) read(full string) {
 	for typeArguments.MatchString(full) {
 		full = typeArguments.ReplaceAllString(full, "")
 	}
-	folder, last := path.Split(strings.TrimSuffix(full, "-fm"))
+	folder, last := path.Split(strings.TrimSuffix(full, methodValue))
 	parts := strings.Split(last, ".")
 	isClosure := false
 	for len(parts) > 1 && generated.MatchString(parts[len(parts)-1]) {
@@ -117,8 +158,7 @@ func (f *Function) madeBy(parts []string) string {
 	if own == "ToMiddleware" && len(parts) > 2 {
 		own = strings.TrimSuffix(parts[len(parts)-2], "Config")
 	}
-	// Fiber makes all of its middleware with a function like `cors.New`
-	if own == "New" || own == "" {
+	if own == "" || unnamed.MatchString(own) && parts[0] != "main" {
 		own = folderOf(f.File)
 	}
 	return own

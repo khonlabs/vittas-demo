@@ -82,7 +82,7 @@ func (r *HTTPRequest) Report(err error) {
 
 // Go runs work that the caller does not wait for, such as sending an email after the answer.
 func Go(ctx context.Context, name string, run func(context.Context)) {
-	inside, step := StartStep(context.WithoutCancel(ctx), StepOptions{Name: name, Layer: Provider, Native: "goroutine"})
+	inside, step := StartStep(lasting(ctx), StepOptions{Name: name, Layer: Provider, Native: "goroutine"})
 	if step == nil {
 		go run(inside)
 		return

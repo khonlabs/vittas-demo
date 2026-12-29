@@ -132,6 +132,37 @@ func requestContextOf(ctx context.Context) context.Context {
 	return nil
 }
 
+// Whatever a framework uses again for its next request, see KeepValues
+var keepers []func(context.Context) context.Context
+
+// KeepValues is for a framework whose own context serves the next request as soon as this one ends, such as Fiber.
+// `keep` gives a context with the same values that stays as it is, or nil for any other context.
+func KeepValues(keep func(context.Context) context.Context) {
+	learning.Lock()
+	defer learning.Unlock()
+	keepers = append(slices.Clip(keepers), keep)
+}
+
+// A context for work that goes on after its request. The SDK looks under what it has put around the context itself.
+// What the app put around it cannot be opened.
+func lasting(ctx context.Context) context.Context {
+	switch own := ctx.(type) {
+	case *stepContext:
+		return own.step.within(lasting(own.Context))
+	case *labeledContext:
+		return lasting(own.original)
+	}
+	learning.Lock()
+	known := keepers
+	learning.Unlock()
+	for _, keep := range known {
+		if kept := keep(ctx); kept != nil {
+			return kept
+		}
+	}
+	return context.WithoutCancel(ctx)
+}
+
 // Shows what the context of the request knows about its trace
 type openedContext struct {
 	context.Context

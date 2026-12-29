@@ -140,11 +140,20 @@ func newApp(measure func(*gin.Engine)) *gin.Engine {
 	})
 	r.GET("/later", func(c *gin.Context) {
 		copied := c.Copy()
-		vittas.Go(copied, "send email", func(ctx context.Context) { time.Sleep(20 * time.Millisecond) })
+		copied.Set("user", "42")
+		vittas.Go(copied, "send email", func(ctx context.Context) {
+			time.Sleep(20 * time.Millisecond)
+			if ctx.Err() == nil {
+				usersOfLaterWork <- ctx.Value("user")
+			}
+		})
 		c.Status(http.StatusAccepted)
 	})
 	return r
 }
+
+// What work in the background read after its request was over
+var usersOfLaterWork = make(chan any, 100)
 
 type slowText struct{}
 
@@ -309,6 +318,7 @@ func TestWorkInTheBackgroundGoesOnAfterTheAnswer(t *testing.T) {
 	request := answer.Trace.Entry()
 	step := collector.Step(t, request.TraceID, "send email")
 	testkit.Equal(t, step.End.After(request.End), true)
+	testkit.Equal(t, <-usersOfLaterWork, any("42"))
 }
 
 func TestTheTimeOfAViewIsAStep(t *testing.T) {
