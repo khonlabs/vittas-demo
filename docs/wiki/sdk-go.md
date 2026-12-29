@@ -66,6 +66,7 @@ The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a
 
 - **A validator needs `vittasecho.Rules`, and templates need `vittasecho.Views`.** They are types of the app, and a handler may ask for them, as in `c.Echo().Validator.(*Validator)`. The reason is the same as for the templates of Gin
 - **An app inside another one** shows its own routes, as in Gin
+- **A handler for batches gives each part to the app with `ServeHTTP`**, and each part is a request of its own. The SDK knows them by three things: the context belongs to a request, this app has seen that request already, and the answer does not go into one of Echo. A handler that only moves its request to another route passes its own answer on, so that counts once
 
 ### net/http
 
