@@ -100,7 +100,7 @@ final class FpmTest extends AppTestCase
 
     public function test_a_caller_does_not_wait_for_the_sdk_after_an_exit(): void
     {
-        self::receiver()->answerAfter(1_000);
+        self::receiver()->answerAfter(800);
         $traceId = bin2hex(random_bytes(16));
         $startedAt = microtime(true);
         $answer = (new Client)->sendRequest(self::connection(), self::request('/edge/exit', $traceId));
@@ -108,7 +108,7 @@ final class FpmTest extends AppTestCase
         self::receiver()->answerAfter(0);
 
         self::assertSame('bye and goodbye', $answer->getBody());
-        self::assertLessThan(0.7, $took);
+        self::assertLessThan(0.6, $took);
         self::assertSame('GET /edge/exit', self::receiver()->trace($traceId)->root()->name);
     }
 

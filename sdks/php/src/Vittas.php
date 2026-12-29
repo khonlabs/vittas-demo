@@ -73,9 +73,9 @@ final class Vittas
             isMessage: true,
         ));
         $end = Safely::listener(static function (?Throwable $thrown) use ($jobs, $owner, $sdk): void {
-            $jobs?->end($owner, $thrown);
-            // Inside of other work, that one sends it
-            Entry::current() === null && $sdk?->flushSometimes();
+            if ($jobs?->end($owner, $thrown) === true) {
+                $sdk?->flushSometimes();
+            }
         });
         try {
             $result = $work();

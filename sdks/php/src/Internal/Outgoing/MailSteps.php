@@ -24,8 +24,11 @@ final class MailSteps
     {
         $steps = new self;
         $events = $app->make('events');
-        // A listener of the app that stops an email comes first, and then Laravel does not ask this one
-        Started::then($app, static fn () => $events->listen(MessageSending::class, Safely::listener($steps->begin(...))));
+        $events->listen(MessageSending::class, Safely::listener($steps->begin(...)));
+        // A listener of the app can stop an email, and then Laravel does not ask this one. It has to come last.
+        Started::then($app, static fn () => $events->listen(MessageSending::class, Safely::listener(
+            static fn () => $steps->step?->waitFor('mail', TransportExceptionInterface::class),
+        )));
         $events->listen(MessageSent::class, Safely::listener(static function () use ($steps): void {
             $steps->step?->end();
             $steps->step = null;
@@ -42,6 +45,5 @@ final class MailSteps
             kind: Kind::Client,
             isAside: true,
         );
-        $this->step?->waitFor('mail', TransportExceptionInterface::class);
     }
 }

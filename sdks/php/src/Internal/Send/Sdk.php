@@ -51,12 +51,15 @@ final class Sdk
     /** What the app measures itself, such as with a query, must not start sending again. */
     private bool $isSending = false;
 
+    /** Whether a worker goes from job to job, and says itself when it has time. */
+    private bool $isInLoop = false;
+
     private function __construct(
         private readonly Application $app,
         public readonly Settings $settings,
         private readonly Shared $shared,
     ) {
-        $this->connection = new Connection($settings->endpoint(), $this->shared);
+        $this->connection = new Connection($settings->endpoint(), $this->shared, ! self::isWaitedFor());
         $this->sender = $this->newSender();
         $this->instruments = new Instruments;
         $this->process = new ProcessMetrics($this->instruments, $this->shared);
@@ -150,10 +153,39 @@ final class Sdk
         $entry->close();
     }
 
-    /** Whether nobody waits for an answer, so that sending in the middle of the work does no harm. */
-    private function isInBackground(): bool
+    /** Whether this process answers requests. */
+    private static function isWaitedFor(): bool
     {
-        return PHP_SAPI === 'cli' && ! OctaneSteps::isRunning();
+        return PHP_SAPI !== 'cli' || OctaneSteps::isRunning();
+    }
+
+    /** Whether sending in the middle of the work does no harm. */
+    private function canSendNow(): bool
+    {
+        return ! self::isWaitedFor() && ! $this->isInLoop;
+    }
+
+    /**
+     * A worker stops when a job takes longer than its timeout, and still counts right after the job. So nothing is sent
+     * until it looks for the next one.
+     */
+    public function waitForNextJob(): void
+    {
+        $this->isInLoop = true;
+    }
+
+    public function endLoop(): void
+    {
+        $this->isInLoop = false;
+    }
+
+    /** After a job of a queue. */
+    public function endJob(): void
+    {
+        if (! $this->isInLoop) {
+            // Such as `queue:work --once`, or a command that asks for one job at a time
+            $this->flushSometimes();
+        }
     }
 
     /** Something was added to what waits. */
@@ -161,10 +193,10 @@ final class Sdk
     {
         if (! $this->outbox->isFull()) {
             $this->flushLongWork();
-        } elseif ($this->isInBackground()) {
+        } elseif ($this->canSendNow()) {
             $this->flush();
         } elseif (! $this->isSending) {
-            // The caller of a request waits for its answer, so this is only packed, which takes a tenth of the memory
+            // Someone waits, so this is only packed, which takes a tenth of the memory
             $this->connection->load();
             $this->pack();
         }
@@ -173,7 +205,7 @@ final class Sdk
     /** Sends what a long job or command has so far. */
     private function flushLongWork(): void
     {
-        if (microtime(true) - $this->sentAt >= self::LONG && $this->isInBackground()) {
+        if (microtime(true) - $this->sentAt >= self::LONG && $this->canSendNow()) {
             $this->flush();
         }
     }

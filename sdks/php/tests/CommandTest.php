@@ -165,6 +165,14 @@ final class CommandTest extends AppTestCase
         self::assertFalse($trace->root()->hasFailed);
     }
 
+    #[RequiresPhpExtension('posix')]
+    public function test_a_message_is_sent_before_the_command_waits_for_the_next_one(): void
+    {
+        self::app()->artisan(['receipts:wait']);
+
+        self::assertCount(2, array_filter(self::receiver()->spans(), static fn ($span) => $span->name === 'late receipt'));
+    }
+
     private static function runCommand(string ...$arguments): Trace
     {
         self::app()->artisan(array_values($arguments));

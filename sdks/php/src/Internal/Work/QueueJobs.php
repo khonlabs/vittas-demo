@@ -30,11 +30,12 @@ final class QueueJobs
     private function __construct(
         private readonly Application $app,
         private readonly Jobs $jobs,
+        private readonly Sdk $sdk,
     ) {}
 
     public static function watch(Application $app, Sdk $sdk, Jobs $jobs): void
     {
-        $steps = new self($app, $jobs);
+        $steps = new self($app, $jobs, $sdk);
         $events = $app->make('events');
         $events->listen(JobProcessing::class, Safely::listener(
             static fn (JobProcessing $event) => $steps->begin($event->job, $event->connectionName),
@@ -55,21 +56,25 @@ final class QueueJobs
         ));
         $events->listen(WorkerStopping::class, Safely::listener(static function () use ($steps, $sdk): void {
             $steps->endLost();
+            $sdk->endLoop();
             $sdk->flush();
         }));
-        // Comes before each time that the worker looks for a job, also when there was none for a while. Sending waits
-        // for this, because right after a job its timeout still counts, and would stop a worker that sends slowly
+        // Comes before each time that the worker looks for a job, also when there was none for a while
         $events->listen(Looping::class, Safely::listener(static function () use ($steps, $sdk): void {
             $steps->endLost();
             $sdk->flushSometimes();
+            $sdk->waitForNextJob();
         }));
     }
 
     private function end(Job $job, ?Throwable $thrown = null): void
     {
-        $this->jobs->end($job, $thrown);
+        $isAlone = $this->jobs->end($job, $thrown);
         if ($this->running === $job) {
             $this->running = null;
+        }
+        if ($isAlone) {
+            $this->sdk->endJob();
         }
     }
 

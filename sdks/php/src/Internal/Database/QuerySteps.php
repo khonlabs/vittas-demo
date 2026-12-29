@@ -128,7 +128,9 @@ final class QuerySteps
     private function begin(string $sql, Connection $connection): void
     {
         // Laravel only collects these, and runs none of them
-        $query = $connection->pretending() ? null : self::startQuery($sql, $connection);
+        // Without events, Laravel would never say that it worked
+        $isQuiet = $connection->pretending() || $connection->getEventDispatcher() === null;
+        $query = $isQuiet ? null : self::startQuery($sql, $connection);
         if ($query !== null) {
             $this->queries = array_values(array_filter($this->queries, static fn (array $other) => $other[0]->isOpen()));
             $this->queries[] = [$query, $connection, $sql];
@@ -166,6 +168,8 @@ final class QuerySteps
         }
         // A connection that the app made itself does not say when a query starts
         $query = $this->waiting($event->connection, $event->sql)
+            // Another package can change the text on its way, such as to add a comment
+            ?? $this->waiting($event->connection)
             ?? self::startQuery($event->sql, $event->connection, Clock::now() - Clock::fromMilliseconds($event->time ?? 0));
         $query?->end();
     }

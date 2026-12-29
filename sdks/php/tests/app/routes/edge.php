@@ -150,3 +150,21 @@ Route::get('/logged-query', function (): string {
 
     return 'logged';
 });
+Route::get('/query-with-comment', function (): string {
+    DB::beforeExecuting(function (string &$query): void {
+        $query .= ' /* shop */';
+    });
+    Order::count();
+
+    return 'counted';
+});
+Route::get('/query-without-events', function (): string {
+    DB::unsetEventDispatcher();
+    Order::count();
+
+    return 'counted';
+});
+Route::get('/taken', function () {
+    rescue(fn () => DB::statement('insert into orders (id) select id from orders'), report: false);
+    abort(422);
+});

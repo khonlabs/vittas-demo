@@ -22,9 +22,6 @@ final class Message
         // H2 and ClickHouse
         .'|; SQL statement:\n|[:.] In scope |: while executing \'?(?i:function) ).*/s';
 
-    /** As text, an exception goes on with the place where it comes from. */
-    private const QUERY = '/ \(Connection: [^\n]{1,999}?, SQL: (?:.*?\)(?= in [^\n]+:\d+\nStack trace:)|.*)/s';
-
     /** Databases repeat the value that they did not accept. It ends at the last quote, or where the text was cut. */
     private const REPEATED_VALUES = [
         // PostgreSQL
@@ -88,10 +85,20 @@ final class Message
         ));
     }
 
-    /** Takes out the query that Laravel puts into the message of its exceptions, with the values of users in it. */
+    /** Takes out the queries that Laravel puts into the messages of its exceptions, with the values of users in them. */
     public static function withoutQuery(string $text): string
     {
-        return (string) preg_replace(self::QUERY, '', $text);
+        $text = substr($text, 0, 2 * Secrets::MAX_LENGTH);
+        $clean = '';
+        while (($start = strpos($text, ' (Connection: ')) !== false && ($query = strpos($text, ', SQL: ', $start)) !== false) {
+            $clean .= substr($text, 0, $start);
+            // As text, an exception goes on with the place where it comes from
+            $stack = strpos($text, "\nStack trace:\n", $query);
+            $end = $stack === false ? false : strrpos(substr($text, 0, $stack), ') in ');
+            $text = $end === false || $end < $query ? '' : substr($text, $end + 1);
+        }
+
+        return $clean.$text;
     }
 
     /** Hides queries and secrets, and cleans the addresses and paths in it. */
@@ -105,7 +112,7 @@ final class Message
 
                 return $url.substr($found[0], strlen($address));
             },
-            substr(Code::withoutRoot(self::withoutQuery($text)), 0, 2 * Secrets::MAX_LENGTH),
+            self::withoutQuery(Code::withoutRoot($text)),
         ));
     }
 

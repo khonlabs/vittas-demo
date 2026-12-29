@@ -42,8 +42,10 @@ class AppServiceProvider extends ServiceProvider
                 }
             });
         });
-        Event::listen(function (MessageSending $event): void {
+        Event::listen(function (MessageSending $event): bool {
             Order::count();
+
+            return true;
         });
     }
 }

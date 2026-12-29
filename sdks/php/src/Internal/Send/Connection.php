@@ -13,8 +13,6 @@ use Vittas\Laravel\Internal\Core\Safely;
  */
 final class Connection
 {
-    private const FILE = 'connection';
-
     /** In seconds. It doubles after each try. */
     private const LONGEST_PAUSE = 30;
 
@@ -30,13 +28,21 @@ final class Connection
     public function __construct(
         private readonly string $target,
         private readonly Shared $shared,
+        /** Nobody waits for this process, so it can take its time. */
+        private readonly bool $isInBackground = false,
     ) {}
+
+    /** Processes that answer requests stop sending sooner, which must not cost the others their data. */
+    private function file(): string
+    {
+        return $this->isInBackground ? 'connection-background' : 'connection';
+    }
 
     /** Reads what other processes have found out. */
     public function load(): void
     {
         /** @var array{problems?: list<string>, failures?: int, until?: float} $state */
-        $state = $this->shared->read(self::FILE);
+        $state = $this->shared->read($this->file());
         $this->state = $state;
     }
 
@@ -56,7 +62,7 @@ final class Connection
     {
         if (($this->state['failures'] ?? 0) > 0) {
             $this->state['until'] = microtime(true) + self::LONGEST_TRY;
-            $this->shared->write(self::FILE, $this->state);
+            $this->shared->write($this->file(), $this->state);
         }
     }
 
@@ -89,7 +95,7 @@ final class Connection
             $found ??= in_array($about, $problems, true) || in_array(self::EVERYTHING, $problems, true) ? null : $message;
             $problems[] = $about;
         }
-        if ($isSlow) {
+        if ($isSlow && ! $this->isInBackground) {
             $found ??= in_array(self::EVERYTHING, $known, true) ? null : "{$this->target} takes long to answer."
                 .' Some data is left out, so that your app does not have to wait for it.';
             $problems[] = self::EVERYTHING;
@@ -102,7 +108,7 @@ final class Connection
         $failures = $isPaused ? min(($this->state['failures'] ?? 0) + 1, 10) : 0;
         $pause = $isPaused ? min(2 ** ($failures - 1), self::LONGEST_PAUSE) : 0;
         $this->state = ['problems' => $problems, 'failures' => $failures, 'until' => microtime(true) + $pause];
-        $this->shared->write(self::FILE, $this->state);
+        $this->shared->write($this->file(), $this->state);
         if ($found !== null) {
             Safely::warn($found);
         } elseif ($problems === []) {

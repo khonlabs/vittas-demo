@@ -16,6 +16,13 @@ Artisan::command('receipts:listen {trace}', function (string $trace): void {
     }
 });
 Artisan::command('orders:audit', fn () => Artisan::call('orders:close', ['how' => 'fail']) && false);
+// A broker that has no more messages, until someone stops the command
+Artisan::command('receipts:wait', function (): void {
+    foreach (range(1, 2) as $receipt) {
+        Vittas::job('late receipt', fn () => usleep(1_050_000));
+    }
+    posix_kill(getmypid(), SIGKILL);
+});
 Artisan::command('receipts:work', fn () => $this->call('queue:work', ['--stop-when-empty' => true, '--sleep' => 0]));
 Artisan::command('sync:many {amount}', function (int $amount): void {
     foreach (range(1, $amount) as $row) {

@@ -128,4 +128,16 @@ final class SendingTest extends AppTestCase
         self::assertLessThan(2.5, microtime(true) - $startedAt);
         self::assertSame(1, substr_count($app->output(), 'takes long to answer'), $app->output());
     }
+
+    public function test_a_command_has_time_for_a_receiver_that_is_slow(): void
+    {
+        $receiver = new Receiver;
+        $app = new App($receiver);
+        $receiver->answerAfter(1_100);
+        $app->send('GET', '/api/health');
+        $app->artisan(['hello']);
+        $app->artisan(['hello']);
+
+        self::assertCount(2, array_filter($receiver->spans(), static fn ($span) => $span->name === 'hello'));
+    }
 }

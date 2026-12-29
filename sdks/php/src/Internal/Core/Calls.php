@@ -98,8 +98,6 @@ final class Calls
     private static function lose(array $call): void
     {
         [$step, , $failure, $passedAt] = $call;
-        $step->describe([Names::ERROR_TYPE => $failure]);
-        $step->markFailed();
-        $step->finish(null, $passedAt);
+        $step->finish(Failure::caught($failure), $passedAt);
     }
 }

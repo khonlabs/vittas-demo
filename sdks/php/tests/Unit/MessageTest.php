@@ -198,4 +198,24 @@ final class MessageTest extends TestCase
 
         self::assertSame('The given data was invalid.', Message::of(new ValidationException($validator), null));
     }
+
+    public function test_queries_are_taken_out_of_the_text_of_exceptions_and_the_rest_stays(): void
+    {
+        $query = ' (Connection: pgsql, SQL: select * from users where email in (ann@example.com))';
+        $place = " in /app/Shop.php:4\nStack trace:\n#0 {main}";
+
+        self::assertSame("A{$place}\n\nNext B{$place}", Message::withoutQuery("A{$query}{$place}\n\nNext B{$query}{$place}"));
+        self::assertSame('It failed: A', Message::withoutQuery("It failed: A{$query}"));
+        self::assertSame('A (Connection: closed)', Message::withoutQuery('A (Connection: closed)'));
+    }
+
+    public function test_a_very_long_text_takes_no_time_and_is_not_lost(): void
+    {
+        $startedAt = microtime(true);
+        $text = 'It failed (Connection: pgsql, SQL: '.str_repeat('(a) in (1) ', 100_000);
+
+        self::assertSame('It failed', Message::clean($text));
+        self::assertNotSame('', Message::clean(str_repeat('(a) in (1) ', 100_000)));
+        self::assertLessThan(0.2, microtime(true) - $startedAt);
+    }
 }

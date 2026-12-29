@@ -6,6 +6,8 @@ namespace Vittas\Laravel\Internal\Core;
 
 use Illuminate\Contracts\Debug\ExceptionHandler;
 use Illuminate\Contracts\Foundation\Application;
+use Illuminate\Foundation\Bootstrap\HandleExceptions;
+use Illuminate\Foundation\Console\Kernel;
 use Symfony\Component\Console\Exception\ExceptionInterface;
 use Throwable;
 use Vittas\Laravel\Internal\Send\Sdk;
@@ -19,6 +21,11 @@ final class Reports
 {
     /** The function `report()` is at most this far away from its listeners. */
     private const DEPTH = 12;
+
+    private const BY_APP = ['report' => null];
+
+    /** Laravel does this with an exception that nobody caught, and then the process ends. */
+    private const LAST = ['reportException' => Kernel::class, 'handleException' => HandleExceptions::class];
 
     /** In milliseconds. */
     private const LONG = 60_000;
@@ -37,8 +44,7 @@ final class Reports
     private static function receive(Throwable $thrown, Sdk $sdk): void
     {
         $entry = Entry::current();
-        $isFromApp = self::isFromApp();
-        if ($isFromApp && $entry !== null && $entry->root->native === Commands::NATIVE && $entry->root->age() > self::LONG) {
+        if ($entry !== null && $entry->root->native === Commands::NATIVE && $entry->root->age() > self::LONG && ! self::comesFrom(self::LAST)) {
             // A command that listens for something may never end, and this can't wait for that
             $entry->failureOf($thrown);
             self::sendAlone($thrown, $entry->root->name(), Commands::NATIVE, [], $sdk);
@@ -54,7 +60,7 @@ final class Reports
             return;
         }
         $failure = $entry->failureOf($thrown);
-        $failure->isDeclared = $failure->isDeclared || $isFromApp;
+        $failure->isDeclared = $failure->isDeclared || self::comesFrom(self::BY_APP);
         if (! $failure->hasStep) {
             $entry->now()->report($failure);
         }
@@ -64,10 +70,11 @@ final class Reports
         }
     }
 
-    private static function isFromApp(): bool
+    /** @param  array<string, class-string|null>  $functions  each with its class */
+    private static function comesFrom(array $functions): bool
     {
         foreach (debug_backtrace(DEBUG_BACKTRACE_IGNORE_ARGS, self::DEPTH) as $frame) {
-            if ($frame['function'] === 'report' && ! isset($frame['class'])) {
+            if (array_key_exists($frame['function'], $functions) && $functions[$frame['function']] === ($frame['class'] ?? null)) {
                 return true;
             }
         }

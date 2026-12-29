@@ -112,4 +112,28 @@ final class DatabaseTest extends AppTestCase
 
         self::assertNull($trace->find('DELETE orders'));
     }
+
+    public function test_a_query_that_another_package_changes_on_its_way_is_one_step(): void
+    {
+        [$trace] = self::trace('GET', '/edge/query-with-comment');
+        $queries = array_filter($trace->spans, static fn ($span) => $span->name === 'SELECT orders');
+
+        self::assertCount(1, $queries);
+        self::assertFalse($trace->get('SELECT orders')->hasFailed);
+    }
+
+    public function test_a_query_that_laravel_says_nothing_about_is_left_out_and_not_shown_as_failed(): void
+    {
+        [$trace] = self::trace('GET', '/edge/query-without-events');
+
+        self::assertNull($trace->find('SELECT orders'));
+    }
+
+    public function test_a_caught_query_can_be_what_the_caller_did_wrong(): void
+    {
+        [$trace] = self::trace('GET', '/edge/taken');
+
+        self::assertSame(422, $trace->root()->attribute('http.response.status_code'));
+        self::assertSame([], array_filter($trace->spans, static fn ($span) => $span->hasFailed));
+    }
 }
