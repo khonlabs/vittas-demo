@@ -130,6 +130,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Plugins such as `@fastify/websocket` replace the handler in their `onRoute` hook, and the name of the function that the app wrote is gone after that
 - `reply.send()` throws into the caller when the answer can't be turned into JSON. As soon as the app has one `preSerialization` or `onSend` hook, the error goes to the error handler instead, so an SDK can't add such a hook unseen
 - An `onError` hook does not hear about errors that the handler of unknown routes or another error handler throws
+- `@fastify/express` gives every response a `headersSent` of its own that is always false. `isAnswered` in `packages/sdk` asks the getter of `node:http` instead
+- Fastify answers a path that it can't decode with a 400 before any hook, so such a request has no route
+- `@fastify/otel`, which Sentry uses, puts a function named `handlerWrapped` in place of every handler when it was set up first
 - With an `async` `validatorCompiler`, a hook that refuses and answers at once can crash the process without the SDK. With the hooks of the SDK before it, the caller gets a 500
 - Elysia 2 does not answer `HEAD` for a `.get` route. Gradle asks with `HEAD` before it downloads, so the receiver has a route for it
 

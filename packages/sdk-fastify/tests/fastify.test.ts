@@ -95,6 +95,23 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
     expect(failuresOf(spans)).toEqual([])
   })
 
+  test.concurrent(
+    'a failure counts as one next to the plugin for Express, which hides that an answer was sent',
+    async () => {
+      const { status, spans } = await app.request('/legacy/7')
+      expect(status).toBe(500)
+      expect(requestOf(spans).attributes['http.response.status_code']).toBe('500')
+      expect(failuresOf(spans)).toEqual(['orders.find', 'GET /legacy/:id', 'GET /legacy/:id'])
+    },
+  )
+
+  test.concurrent('what happens between the handler and the answer is not a second handler', async () => {
+    const { spans } = await app.request('/reported')
+    const handlers = spans.filter((span) => span.layer === 'handler')
+    expect(handlers.map((span) => span.name)).toEqual(['failLoudly'])
+    expect(spans.map((span) => span.name)).toContain('write response')
+  })
+
   test.concurrent('a hook that another plugin adds to a route is a step too', async () => {
     const { status, spans } = await app.request('/limited')
     expect(status).toBe(429)
