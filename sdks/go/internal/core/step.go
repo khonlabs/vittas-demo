@@ -103,8 +103,7 @@ func newStep(ctx context.Context, runtime *Runtime, options StepOptions, around 
 	if step.depth > maxDepth {
 		return nil
 	}
-	// Spans that others start inside can reach us only when the SDK set up OpenTelemetry itself
-	if !options.Lazy || !runtime.ownsProvider {
+	if !options.Lazy {
 		step.span = step.start(ctx)
 		step.Keep()
 	}

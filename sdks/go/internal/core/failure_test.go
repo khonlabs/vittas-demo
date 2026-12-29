@@ -48,7 +48,7 @@ func record(t *testing.T, work func(ctx context.Context)) map[string]sdktrace.Re
 	t.Helper()
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(cleaner{recorder}))
-	before := running.Swap(&Runtime{framework: "http", ownsProvider: true, tracer: tracerOf(provider), firstEntry: func() {}})
+	before := running.Swap(&Runtime{framework: "http", isLeading: always, tracer: tracerOf(provider), firstEntry: func() {}})
 	defer running.Store(before)
 	ctx, request := StartRequest(context.Background(), Incoming{Method: "GET", Headers: propagation.MapCarrier{}})
 	work(ctx)

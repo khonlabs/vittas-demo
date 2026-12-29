@@ -28,7 +28,7 @@ func (c movingRequest) Value(key any) any {
 func TestWorkOfAnotherGoroutineGoesUnderAStepThatIsSent(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(cleaner{recorder}))
-	before := running.Swap(&Runtime{framework: "gin", ownsProvider: true, tracer: tracerOf(provider), firstEntry: func() {}})
+	before := running.Swap(&Runtime{framework: "gin", isLeading: always, tracer: tracerOf(provider), firstEntry: func() {}})
 	defer running.Store(before)
 	ways := map[string]func(context.Context){
 		"a step": func(ctx context.Context) {

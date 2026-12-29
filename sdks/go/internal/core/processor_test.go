@@ -14,7 +14,7 @@ import (
 func TestARequestThatOtherMiddlewareMeasuresTooIsCountedOnce(t *testing.T) {
 	recorder := tracetest.NewSpanRecorder()
 	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(cleaner{recorder}))
-	before := running.Swap(&Runtime{framework: "gin", ownsProvider: true, tracer: tracerOf(provider), firstEntry: func() {}})
+	before := running.Swap(&Runtime{framework: "gin", isLeading: always, tracer: tracerOf(provider), firstEntry: func() {}})
 	defer running.Store(before)
 	for name, headers := range map[string]propagation.MapCarrier{
 		"a caller without a trace": {},

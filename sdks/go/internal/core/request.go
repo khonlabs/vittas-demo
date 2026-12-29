@@ -13,7 +13,6 @@ import (
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
-	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/clean"
@@ -52,9 +51,7 @@ type HTTPRequest struct {
 	// Writer is what the app got from the adapter to answer with, for a framework on top of `net/http`.
 	Writer http.ResponseWriter
 	// What its functions go under
-	span trace.Span
-	// The app measures its requests with OpenTelemetry by itself
-	isForeign bool
+	span      trace.Span
 	goroutine goroutine
 
 	mutex sync.Mutex
@@ -144,20 +141,15 @@ func StartRequest(ctx context.Context, incoming Incoming) (inside context.Contex
 		return ctx, nil
 	}
 	runtime.firstEntry()
-	parent, around := surroundings(ctx)
+	_, around := surroundings(ctx)
 	options := StepOptions{Name: incoming.Method, Layer: Request, Native: "HTTP request", Kind: trace.SpanKindServer,
 		Attributes: incoming.describe()}
 	started := &HTTPRequest{ctx: ctx, method: incoming.Method, path: incoming.Path}
-	callers := propagation.TraceContext{}.Extract(ctx, incoming.Headers)
+	callers := propagation.TraceContext{}.Extract(onlyOurs(ctx), incoming.Headers)
 	step := &Step{runtime: runtime, options: options, entry: newEntry(callers), kept: true}
-	if parent != nil && !runtime.ownsProvider {
-		started.isForeign = true
-		step.span = parent
-	} else {
-		// An app can send a request to itself, from a step that is too short to be sent on its own
-		around.Keep()
-		step.begin(callers)
-	}
+	// An app can send a request to itself, from a step that is too short to be sent on its own
+	around.Keep()
+	step.begin(callers)
 	started.step, started.span = step, stepSpan{step: step}
 	inside, started.goroutine = occupy(&requestContext{ctx, started})
 	return inside, started
@@ -242,10 +234,6 @@ func (r *HTTPRequest) End(answer Answer) {
 	if route := r.foundRoute(); route != "" {
 		answer.Route = route
 	}
-	if r.isForeign {
-		tellRoute(span, answer.Route)
-		return
-	}
 	if answer.Route != "" {
 		span.SetName(r.method + " " + answer.Route)
 		span.SetAttributes(attribute.String("http.route", answer.Route))
@@ -260,21 +248,6 @@ func (r *HTTPRequest) End(answer Answer) {
 		span.SetStatus(codes.Error, "")
 	}
 	r.step.finish(false)
-}
-
-// What measures the request in place of the SDK, such as `otelhttp`, is often outside of the router and does not know the route.
-// Without it, Vittas has to guess, and an address such as `/users/ada` becomes a route of its own for each user.
-func tellRoute(span trace.Span, route string) {
-	server, ok := span.(sdktrace.ReadOnlySpan)
-	if !ok || route == "" || server.SpanKind() != trace.SpanKindServer {
-		return
-	}
-	for _, known := range server.Attributes() {
-		if known.Key == "http.route" {
-			return
-		}
-	}
-	span.SetAttributes(attribute.String("http.route", route))
 }
 
 // Says whether `http.TimeoutHandler` is around the app. It answers by itself when the time is up, and drops what the app writes.
@@ -328,13 +301,40 @@ func (r *HTTPRequest) Upgraded(route string) {
 // SendContext gives the headers that let whoever receives them continue the trace of the context.
 func SendContext(ctx context.Context, headers propagation.TextMapCarrier) {
 	defer safely()
-	if ctx = WithTrace(ctx); currentSpan(ctx) != nil {
-		// The app may have set one that sends more, such as baggage
+	if ctx = WithTrace(ctx); currentSpan(ctx) != nil && !isSentByApp(ctx, headers) {
 		all := propagation.MapCarrier{}
-		otel.GetTextMapPropagator().Inject(ctx, all)
-		propagator{}.Inject(ctx, all)
+		if isLeading() {
+			// The app may have set one that sends more, such as baggage
+			otel.GetTextMapPropagator().Inject(ctx, all)
+			propagator{}.Inject(ctx, all)
+		} else {
+			injectBeside(ctx, all)
+		}
 		for name, value := range all {
 			headers.Set(name, value)
 		}
 	}
+}
+
+// The next service can have the same setup as this app, and record what its caller records. So what the app decided for its own
+// trace goes with ours, or it would pay for spans there that it chose not to have. Vittas gets every step either way.
+func injectBeside(ctx context.Context, headers propagation.TextMapCarrier) {
+	ours, app := onlyOurs(ctx), trace.SpanContextFromContext(ctx)
+	if !app.IsValid() {
+		propagator{}.Inject(ours, headers)
+		return
+	}
+	own := trace.SpanContextFromContext(ours).WithTraceFlags(app.TraceFlags())
+	propagation.TraceContext{}.Inject(trace.ContextWithSpanContext(ours, own), headers)
+}
+
+// There is room for one trace in the headers, and an app with its own OpenTelemetry decided to have it there.
+// Headers that a proxy passes on from its caller don't count.
+func isSentByApp(ctx context.Context, headers propagation.TextMapCarrier) bool {
+	if isLeading() {
+		return false
+	}
+	own := trace.SpanContextFromContext(ctx)
+	sent := trace.SpanContextFromContext(propagation.TraceContext{}.Extract(context.Background(), headers))
+	return own.IsValid() && own.TraceID() == sent.TraceID()
 }

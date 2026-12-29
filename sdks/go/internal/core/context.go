@@ -45,7 +45,9 @@ func (c *stepContext) Value(key any) any {
 	case StepKey:
 		return c.step
 	case spanKey:
-		return stepSpan{step: c.step}
+		if isLeading() {
+			return stepSpan{step: c.step}
+		}
 	}
 	return c.Context.Value(key)
 }
@@ -63,7 +65,9 @@ func (c *requestContext) Value(key any) any {
 	case StepKey, requestKey{}:
 		return c.request
 	case spanKey:
-		return stepSpan{step: c.request.now()}
+		if isLeading() {
+			return stepSpan{step: c.request.now()}
+		}
 	}
 	return c.Context.Value(key)
 }
@@ -177,10 +181,24 @@ func (c *openedContext) Value(key any) any {
 	return c.Context.Value(key)
 }
 
-// The span that new work in this context goes under
+// The span that new work in this context goes under. The ones of an app with its own OpenTelemetry are not for Vittas.
 func currentSpan(ctx context.Context) trace.Span {
-	span, _ := ctx.Value(spanKey).(trace.Span)
-	return span
+	if isLeading() {
+		span, _ := ctx.Value(spanKey).(trace.Span)
+		return span
+	}
+	if step := stepIn(ctx); step != nil {
+		return stepSpan{step: step}
+	}
+	return nil
+}
+
+// OpenTelemetry finds the span that `currentSpan` gives in this context, and nothing of the app
+func onlyOurs(ctx context.Context) context.Context {
+	if isLeading() {
+		return ctx
+	}
+	return trace.ContextWithSpan(ctx, currentSpan(ctx))
 }
 
 // What new work in this context goes under. The request can move on to its next function at any moment,
@@ -196,7 +214,7 @@ func surroundings(ctx context.Context) (parent trace.Span, around *Step) {
 // WithTrace gives a context that OpenTelemetry can read too. The context of a framework, such as a `*gin.Context`, may not be one,
 // and code that has no context at all belongs to what its goroutine works on.
 func WithTrace(ctx context.Context) context.Context {
-	if ctx.Value(spanKey) != nil {
+	if currentSpan(ctx) != nil {
 		return ctx
 	}
 	if step := enclosing(ctx); step != nil {

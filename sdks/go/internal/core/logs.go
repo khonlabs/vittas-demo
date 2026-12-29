@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
@@ -48,8 +47,8 @@ type logLine struct {
 // Sends a line that the app already wrote
 func (l logLine) send(ctx context.Context) {
 	defer safely()
-	message := strings.TrimSpace(l.message)
-	if runtime := running.Load(); runtime == nil || !runtime.ownsProvider || message == "" && l.err == nil {
+	message, runtime := strings.TrimSpace(l.message), running.Load()
+	if runtime == nil || runtime.loggers == nil || message == "" && l.err == nil {
 		return
 	}
 	var record log.Record
@@ -61,7 +60,7 @@ func (l logLine) send(ctx context.Context) {
 	if l.err != nil {
 		record.AddAttributes((&failure{err: l.err, stack: callers()}).describe(typeOf(l.err), messageOf(l.err))...)
 	}
-	otel.GetLoggerProvider().Logger(l.logger).Emit(ctx, record)
+	runtime.loggers.Logger(l.logger).Emit(ctx, record)
 }
 
 // Every line passes here, also those of loggers that send to OpenTelemetry themselves
@@ -76,8 +75,7 @@ func (c logCleaner) OnEmit(ctx context.Context, record *sdklog.Record) error {
 // Most lines are written without a context
 func place(ctx context.Context, record *sdklog.Record) {
 	defer safely()
-	ctx = WithTrace(ctx)
-	if span := trace.SpanContextFromContext(ctx); span.IsValid() {
+	if span := trace.SpanContextFromContext(onlyOurs(WithTrace(ctx))); span.IsValid() {
 		record.SetTraceID(span.TraceID())
 		record.SetSpanID(span.SpanID())
 		record.SetTraceFlags(span.TraceFlags())

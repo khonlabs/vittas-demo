@@ -15,7 +15,7 @@ Next.js has [a section of its own](#nextjs), because an app in it is not made of
 | Adding it | A module | `vittas(app)` | A call, or another way to make the app | `vittas(FastAPI())`, `vittas(Flask(__name__))`, or a line in `INSTALLED_APPS` | A dependency, no code | A package, no code | `AddVittas()` |
 | `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes | Yes, as properties | Yes, as `config/vittas.php` | Yes, also `appsettings.json` |
 | Without a key: one warning, and the app runs unmeasured | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| In an app with its own OpenTelemetry | Runs beside it | Runs beside it | Adds only its steps to it | Runs beside it | Runs beside it, also with the agent and Micrometer Tracing | Not possible | Runs beside it |
+| In an app with its own OpenTelemetry | Runs beside it | Runs beside it | Runs beside it | Runs beside it | Runs beside it, also with the agent and Micrometer Tracing | Not possible | Runs beside it |
 | Version from the commit, or from the code | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Machine, runtime and start of the process | Yes | Yes | Yes | Yes | Yes | Yes, without the start | Yes |
 

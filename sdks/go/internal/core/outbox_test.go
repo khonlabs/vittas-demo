@@ -18,7 +18,6 @@ import (
 	"testing"
 	"time"
 
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/sdk/resource"
@@ -297,12 +296,12 @@ func TestSomethingThatCannotBeWrittenTakesNothingElseWithIt(t *testing.T) {
 
 func TestABusyLogLosesNothingToASlowNetwork(t *testing.T) {
 	r := startReceiver(t, func(int) int { time.Sleep(100 * time.Millisecond); return http.StatusOK })
-	sending, err := destinationOf(r).sendLogs()
+	sending, loggers, err := destinationOf(r).sendLogs()
 	if err != nil {
 		t.Fatal(err)
 	}
 	const lines = 30_000
-	logger := otel.GetLoggerProvider().Logger("test")
+	logger := loggers.Logger("test")
 	start := time.Now()
 	for index := range lines {
 		if index%100 == 0 {
