@@ -8,6 +8,7 @@ import java.net.http.HttpResponse.BodyHandlers;
 import org.springframework.http.HttpEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.MediaType;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -38,12 +39,12 @@ class PhoneController {
     ((SimpleClientHttpRequestFactory) template.getRequestFactory()).setReadTimeout(5_000);
   }
 
-  @GetMapping("/caller")
+  @GetMapping(path = "/caller", produces = MediaType.TEXT_PLAIN_VALUE)
   String caller(@RequestHeader String traceparent) {
     return traceparent;
   }
 
-  @GetMapping("/call/{phone}")
+  @GetMapping(path = "/call/{phone}", produces = MediaType.TEXT_PLAIN_VALUE)
   String call(@PathVariable String phone, HttpServletRequest request) throws Exception {
     String address = "http://localhost:" + request.getLocalPort() + "/caller";
     return switch (phone) {
