@@ -13,13 +13,13 @@ import { useOrganizations } from '~/lib/scope'
 import { ChangeAccess } from './change-access'
 import { DEVICE_CLIENTS, ONLINE_CLIENTS } from './clients'
 
-export function AssistantsPage() {
+export function McpPage() {
   const { address, connected } = useSuspenseQuery(queries.assistants()).data
   return (
     <>
       <PageHeader
-        title="AI assistants"
-        note="Ask Claude, ChatGPT or another assistant why your backend broke. It reads the organizations you choose, and it can't change anything."
+        title="MCP"
+        note="Connect Claude, ChatGPT or another AI assistant over the Model Context Protocol, and ask it why your backend broke. It reads the organizations you choose, and it can't change anything."
       />
       <div className="space-y-section">
         {connected.length > 0 && <Connected assistants={connected} />}

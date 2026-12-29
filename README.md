@@ -83,7 +83,7 @@ The version has to be the one your app sends as `service.version`. A service tha
 
 ## Connect an AI assistant
 
-Open **My account > AI assistants**, copy the address into Claude, ChatGPT, Grok, Gemini, Claude Code, Codex or any other app that supports MCP, then sign in, choose which of your organizations it can read, and allow it. You can change that or disconnect it at any time.
+Open **My account > MCP**, copy the address into Claude, ChatGPT, Grok, Gemini, Claude Code, Codex or any other app that supports MCP, then sign in, choose which of your organizations it can read, and allow it. You can change that or disconnect it at any time.
 
 Assistants on the web need [your own domain with HTTPS](#use-your-own-domain-with-https). Assistants on the machine that runs Vittas, such as Claude Code, work right away.
 
