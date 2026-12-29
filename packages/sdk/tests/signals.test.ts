@@ -115,6 +115,21 @@ describe.each(['bun', 'node'] as const)('logs and metrics on %s', (runtime) => {
     ])
   })
 
+  test.concurrent('the text of an error that an app logs has no values of a database in it', async () => {
+    const { traceId, logs } = await sentAfter('/refused', { runtime })
+    const query = 'Failed query: insert into users values ($1)'
+    const written = logs.filter((log) => log.traceId === traceId)
+    expect(written.map(({ message }) => message).toSorted()).toEqual([
+      query,
+      `could not sign up: ${query}`,
+      // What an app writes at other levels is its own
+      'sizes\nparams: 3',
+    ])
+    expect(written.find(({ message }) => message === query)!.attributes).toEqual({
+      reason: `refused: ${query}`,
+    })
+  })
+
   test.concurrent('an app can turn logs and metrics off and still send its traces', async () => {
     const env = { OTEL_LOGS_EXPORTER: 'none', OTEL_METRICS_EXPORTER: 'none' }
     const { logs, metrics, spans } = await sentAfter('/console', { runtime, env })
