@@ -16,7 +16,7 @@ export {
 } from './methods'
 export { counter, gauge, histogram } from './metrics'
 export type { VittasOptions } from './options'
-export { chain, type EndStep, endWhenSettled, failureOf } from './promises'
+export { chain, type EndStep, endWhenSettled, failureOf, markNew } from './promises'
 export { type Carrier, receiveContext, sendContext } from './propagation'
 export { describeQueueJob, isLongAgo, linkQueue, traceQueue } from './queues'
 export { quietly } from './quiet'

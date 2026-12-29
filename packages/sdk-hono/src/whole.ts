@@ -13,8 +13,9 @@ const note = (response: Response) => {
   return response
 }
 
-/** Remembers which answers of this request have their whole body in memory */
+/** Remembers which answers of this request have their whole body in memory. Only Bun needs it, because `node:http` tells the size by itself. */
 export function noteWhole(hono: Context) {
+  if (!process.versions.bun) return
   for (const name of WHOLE) {
     const answer = hono[name]
     // An HTML template with something to wait for answers later
