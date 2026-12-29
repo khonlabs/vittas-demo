@@ -3,30 +3,30 @@ package vittaschi
 import (
 	"net/http"
 	"strings"
-	"sync"
 
 	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/render"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
 
 var names = core.Names{Middleware: "http.Handler middleware", Guard: "jwtauth middleware", Handler: "http.HandlerFunc"}
 
-// A handler of the app, or what a middleware made around the next one
+// A function of the app: a handler, or what a middleware made around the next one
 type step struct {
 	http.Handler
-	options core.StepOptions
-	// For a function without a name, which is known by the route
-	describe func(*http.Request) core.StepOptions
+	// Tells the visit where the request is, and says what this step is
+	arrive func(*visit, *http.Request) core.StepOptions
 }
 
 func (s *step) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	ctx, options := r.Context(), s.options
-	if s.describe != nil {
-		options = s.describe(r)
+	ctx := r.Context()
+	visit := visitOf(ctx)
+	if visit == nil {
+		s.Handler.ServeHTTP(w, r)
+		return
 	}
-	inside, passage := core.RequestIn(ctx).Enter(ctx, options)
+	inside, passage := visit.request.Enter(ctx, s.arrive(visit, r))
+	given := r
 	if inside != ctx {
 		r = r.WithContext(inside)
 	}
@@ -34,11 +34,13 @@ func (s *step) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	defer passage.Catch(&returned)
 	s.Handler.ServeHTTP(w, r)
 	returned = true
+	if r != given {
+		// The middleware before this one looks at its own request for what was found on the way, as the one of OpenTelemetry does
+		given.Pattern, given.Form, given.PostForm, given.MultipartForm = r.Pattern, r.Form, r.PostForm, r.MultipartForm
+	}
 	// A middleware that does not call the next one has answered by itself
 	passage.Leave(nil, true)
 }
-
-func patternOf(r *http.Request) string { return chi.RouteContext(r.Context()).RoutePattern() }
 
 func measureAll(middlewares []func(http.Handler) http.Handler) []func(http.Handler) http.Handler {
 	if !core.Started() {
@@ -48,13 +50,14 @@ func measureAll(middlewares []func(http.Handler) http.Handler) []func(http.Handl
 	for index, each := range middlewares {
 		function := core.Describe(each)
 		options := names.Between(function, "")
-		var describe func(r *http.Request) core.StepOptions
-		if function.Name == "" {
-			describe = func(r *http.Request) core.StepOptions {
-				return names.Between(function, strings.TrimSuffix(patternOf(r), "/*"))
+		arrive := func(visit *visit, r *http.Request) core.StepOptions {
+			visit.pass(r)
+			if function.Name == "" {
+				return names.Between(function, strings.TrimSuffix(visit.routing.RoutePattern(), "/*"))
 			}
+			return options
 		}
-		measured[index] = func(next http.Handler) http.Handler { return &step{each(next), options, describe} }
+		measured[index] = func(next http.Handler) http.Handler { return &step{each(next), arrive} }
 	}
 	return measured
 }
@@ -64,24 +67,36 @@ func measureHandler(handler http.Handler) http.Handler {
 		return handler
 	}
 	function := core.Describe(handler)
-	if function.Name != "" {
-		return &step{Handler: handler, options: names.Last(function, "", "")}
-	}
-	return &step{Handler: handler, describe: func(r *http.Request) core.StepOptions {
-		return names.Last(function, r.Method, patternOf(r))
+	options := names.Last(function, "", "")
+	return &step{handler, func(visit *visit, r *http.Request) core.StepOptions {
+		route := visit.arrive()
+		if function.Name == "" {
+			return names.Last(function, r.Method, route)
+		}
+		return options
 	}}
 }
 
-// The package `render` keeps what reads a request and writes an answer in variables that an app may replace
-var traceValues = sync.OnceFunc(func() {
-	decode, respond := render.Decode, render.Respond
-	render.Decode = func(r *http.Request, target any) error {
-		return core.Measure(r.Context(), core.Binding(target, "body", "render.Decode"), func() error { return decode(r, target) })
+// Measures a function that answers when there is no route. Chi has one of its own when the app gives it nothing.
+func measureFallback(handler http.HandlerFunc, name string) http.HandlerFunc {
+	if handler == nil || !core.Started() {
+		return handler
 	}
-	render.Respond = func(w http.ResponseWriter, r *http.Request, value any) {
-		_ = core.Measure(r.Context(), core.Writing("write response", "render.Respond"), func() error {
-			respond(w, r, value)
-			return nil
-		})
+	options := names.Last(core.Describe(handler), name, "")
+	measured := &step{handler, func(visit *visit, r *http.Request) core.StepOptions {
+		visit.pass(r)
+		return options
+	}}
+	return measured.ServeHTTP
+}
+
+// Measures a router that is not one of this package, so nothing is known about the functions in it
+func measureRouter(pattern string, router chi.Routes) func(http.Handler) http.Handler {
+	options := core.StepOptions{Name: "router on " + pattern, Layer: core.Handler, Native: "chi.Router", Lazy: true}
+	return func(next http.Handler) http.Handler {
+		return &step{next, func(visit *visit, _ *http.Request) core.StepOptions {
+			visit.enter(router)
+			return options
+		}}
 	}
-})
+}
