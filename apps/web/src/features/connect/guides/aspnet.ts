@@ -43,7 +43,7 @@ builder.Services.AddVittas();`,
     snippets: {
       Interface: [
         {
-          title: 'Program.cs, after the service was added',
+          title: 'After the service was added',
           code: `builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.TraceWithVittas<IOrderService>();`,
         },

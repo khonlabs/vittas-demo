@@ -53,6 +53,7 @@
     "test:python": "bun scripts/test-python.ts",
     "test:java": "mvn --file sdks/java verify",
     "test:php": "composer --working-dir=sdks/php lint && composer --working-dir=sdks/php test",
+    "test:dotnet": "sdks/dotnet/formal/check.sh && dotnet run --project sdks/dotnet/tests --framework net10.0 && dotnet run --project sdks/dotnet/tests --framework net11.0",
     "test:e2e": "docker compose build && bun install --cwd tests/e2e --frozen-lockfile && bun run --cwd tests/e2e test",
     "eval:fingerprint": "bun packages/core/evaluation/compare.ts",
     "eval:regressions": "bun apps/worker/evaluation/regressions.ts",

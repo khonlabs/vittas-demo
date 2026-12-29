@@ -6,36 +6,36 @@ The project owner asked that every SDK can do at least what the one for NestJS d
 - **One line** has to be written by the app, because the language or the framework gives no other way
 - **No** has its reason [below](#what-is-missing-and-why)
 
-Next.js has [a section of its own](#nextjs), because an app in it is not made of the same parts. The other frameworks for Node.js share `packages/sdk` with NestJS, so a difference there comes from the framework. [Framework adapters](adapters.md), [the SDK for Go](sdk-go.md), [the SDK for Python](sdk-python.md), [the SDK for Java](sdk-java.md) and [the SDK for PHP](sdk-php.md) say how it works inside.
+Next.js has [a section of its own](#nextjs), because an app in it is not made of the same parts. The other frameworks for Node.js share `packages/sdk` with NestJS, so a difference there comes from the framework. [Framework adapters](adapters.md), [the SDK for Go](sdk-go.md), [the SDK for Python](sdk-python.md), [the SDK for Java](sdk-java.md) [the SDK for PHP](sdk-php.md) and [the SDK for .NET](sdk-dotnet.md) say how it works inside.
 
 ## Setup
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel |
-| --- | --- | --- | --- | --- | --- | --- |
-| Adding it | A module | `vittas(app)` | A call, or another way to make the app | `vittas(FastAPI())`, or a line in `INSTALLED_APPS` | A dependency, no code | A package, no code |
-| `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes | Yes, as properties | Yes, as `config/vittas.php` |
-| Without a key: one warning, and the app runs unmeasured | Yes | Yes | Yes | Yes | Yes | Yes |
-| In an app with its own OpenTelemetry | Runs beside it | Runs beside it | Adds only its steps to it | Runs beside it | Runs beside it, also with the agent and Micrometer Tracing | Not possible |
-| Version from the commit, or from the code | Yes | Yes | Yes | Yes | Yes | Yes |
-| Machine, runtime and start of the process | Yes | Yes | Yes | Yes | Yes | Yes, without the start |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel | ASP.NET Core |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Adding it | A module | `vittas(app)` | A call, or another way to make the app | `vittas(FastAPI())`, or a line in `INSTALLED_APPS` | A dependency, no code | A package, no code | `AddVittas()` |
+| `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes | Yes, as properties | Yes, as `config/vittas.php` | Yes, also `appsettings.json` |
+| Without a key: one warning, and the app runs unmeasured | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| In an app with its own OpenTelemetry | Runs beside it | Runs beside it | Adds only its steps to it | Runs beside it | Runs beside it, also with the agent and Micrometer Tracing | Not possible | Runs beside it |
+| Version from the commit, or from the code | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Machine, runtime and start of the process | Yes | Yes | Yes | Yes | Yes | Yes, without the start | Yes |
 
 ## Requests and their steps
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel |
-| --- | --- | --- | --- | --- | --- | --- |
-| Route pattern, status, address, size of both bodies | Yes | Yes | Yes | Yes | Yes | Yes |
-| Route pattern when a guard rejected the request | Yes | Yes | Yes | Yes | Yes | Yes |
-| Trace continues from and to other services | Yes | Yes | Yes | Yes | Yes | Yes |
-| Middleware | One step | Two steps in Koa, before and after the rest. One in Express and Fastify | Two steps. One line with `net/http` | Two steps | Two steps | Two steps |
-| Guards | Their own kind | By their name | By their name | By their name and `fastapi.security`. Permissions and decorators of Django, REST Framework and Ninja are their own kind | By their name, and each filter of Spring Security | By their name |
-| Interceptors | Yes | Hooks of Fastify | Not a part of the frameworks | Not a part of the frameworks | Yes | Not a part of the framework |
-| Reading and checking the body | Yes, by argument | Yes | Yes. chi has no such part, only its package `render`, and Gorilla Mux and `net/http` have none | Yes | Yes, by argument | Yes, by form request |
-| Fields that were rejected, with the rule and never the value | Yes | Yes | Yes | Yes | Yes | Yes |
-| Handler, and who answered instead of it | Yes | Yes | Yes | Yes | Yes | Yes |
-| Services | Yes | One line for each service | One line for each function | Yes for what `Depends` gives in FastAPI. One line for each other class or function | Yes | Yes with a PHP extension, or one line for each piece of work |
-| Handlers of errors | Yes | Yes. Koa has none apart from middleware | Yes. Gin, chi, Gorilla Mux and `net/http` have none | Yes | Yes | No |
-| Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part, only its package `render`, and Gorilla Mux and `net/http` have none | Yes | Yes | Views, with the queries in them, and sending a stream |
-| Where a step comes from | The module | The path of the router, or the plugin | The package | The module | The package | The namespace |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel | ASP.NET Core |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Route pattern, status, address, size of both bodies | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Route pattern when a guard rejected the request | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Trace continues from and to other services | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Middleware | One step | Two steps in Koa, before and after the rest. One in Express and Fastify | Two steps. One line with `net/http` | Two steps | Two steps | Two steps | Two steps |
+| Guards | Their own kind | By their name | By their name | By their name and `fastapi.security`. Permissions and decorators of Django, REST Framework and Ninja are their own kind | By their name, and each filter of Spring Security | By their name | Authentication, authorization and authorization filters are their own kind. By their name for others |
+| Interceptors | Yes | Hooks of Fastify | Not a part of the frameworks | Not a part of the frameworks | Yes | Not a part of the framework | Every kind of filter of MVC. Those of endpoints count as part of the handler |
+| Reading and checking the body | Yes, by argument | Yes | Yes. chi has no such part, only its package `render`, and Gorilla Mux and `net/http` have none | Yes | Yes, by argument | Yes, by form request | Yes, all arguments together |
+| Fields that were rejected, with the rule and never the value | Yes | Yes | Yes | Yes | Yes | Yes | Yes, also FluentValidation. Not for `AddValidation()` in minimal APIs |
+| Handler, and who answered instead of it | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Services | Yes | One line for each service | One line for each function | Yes for what `Depends` gives in FastAPI. One line for each other class or function | Yes | Yes with a PHP extension, or one line for each piece of work | One line for each interface, or for each piece of work |
+| Handlers of errors | Yes | Yes. Koa has none apart from middleware | Yes. Gin, chi, Gorilla Mux and `net/http` have none | Yes | Yes | No | Yes, as the middleware or filter that they are |
+| Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part, only its package `render`, and Gorilla Mux and `net/http` have none | Yes | Yes | Views, with the queries in them, and sending a stream | Yes |
+| Where a step comes from | The module | The path of the router, or the plugin | The package | The module | The package | The namespace | The namespace |
 
 ## TanStack Start
 
@@ -54,46 +54,46 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 
 ## Beyond HTTP
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel |
-| --- | --- | --- | --- | --- | --- | --- |
-| GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes, with Strawberry and Graphene | Yes | Yes with Lighthouse, and resolvers with the extension |
-| Messages of a WebSocket | Yes | One line | One line | Yes, also Channels | Yes, also STOMP | No |
-| Queues that continue the trace | BullMQ | One line, with BullMQ | One line, with any queue that has headers | Celery. One line for any queue that has headers | Kafka and RabbitMQ | Every driver of Laravel. One line for others |
-| Schedules and events | Yes | One line | One line | Celery and the signals of Django. One line for others | Yes | Schedules and commands. Listeners with the extension |
-| Work that goes on after the answer | Yes | Yes | One line | Yes | Yes | Yes |
-| gRPC | Yes | Not a part of the frameworks | No | No | No | Not a part of the framework |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel | ASP.NET Core |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes, with Strawberry and Graphene | Yes | Yes with Lighthouse, and resolvers with the extension | No |
+| Messages of a WebSocket | Yes | One line | One line | Yes, also Channels | Yes, also STOMP | No | Yes, with SignalR |
+| Queues that continue the trace | BullMQ | One line, with BullMQ | One line, with any queue that has headers | Celery. One line for any queue that has headers | Kafka and RabbitMQ | Every driver of Laravel. One line for others | RabbitMQ and MassTransit. One line for others |
+| Schedules and events | Yes | One line | One line | Celery and the signals of Django. One line for others | Yes | Schedules and commands. Listeners with the extension | Quartz. One line for others |
+| Work that goes on after the answer | Yes | Yes | One line | Yes | Yes | Yes | Yes |
+| gRPC | Yes | Not a part of the frameworks | No | No | No | Not a part of the framework | Yes |
 
 ## Errors
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel |
-| --- | --- | --- | --- | --- | --- | --- |
-| Once, at the deepest step, with the root cause | Yes | Yes | Yes | Yes | Yes | Yes |
-| Behind a 4xx it is no failure | Yes | Yes | Yes | Yes | Yes | Yes |
-| A failure although the status is 200, as in GraphQL | Yes | Yes | Yes | Yes | Yes | Yes, also what the app gives to `report()` |
-| What ends the process, and why the app did not start | Yes, before it ends | Yes, before it ends | When the app starts again | Yes, before it ends | Yes, before it ends | Yes, before it ends |
-| Grouped into issues by the place in the code | Yes | Yes | Yes | Yes | Yes | Yes |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel | ASP.NET Core |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Once, at the deepest step, with the root cause | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| Behind a 4xx it is no failure | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| A failure although the status is 200, as in GraphQL | Yes | Yes | Yes | Yes | Yes | Yes, also what the app gives to `report()` | Yes for gRPC, and what the app gives to `Vittas.RecordError` |
+| What ends the process, and why the app did not start | Yes, before it ends | Yes, before it ends | When the app starts again | Yes, before it ends | Yes, before it ends | Yes, before it ends | Yes, before it ends |
+| Grouped into issues by the place in the code | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 
 ## Databases, logs and metrics
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel |
-| --- | --- | --- | --- | --- | --- | --- |
-| SQL without its values | `pg`, `postgres`, `mysql2`, `Bun.sql` | The same | `database/sql` and pgx, one line | The ORM of Django, SQLAlchemy, asyncpg, psycopg 3 | Everything over JDBC | Everything over Eloquent and `DB` |
-| Redis, only the name of the command | `ioredis`, `redis`, `Bun.redis` | The same | go-redis, one line | `redis` | Lettuce | phpredis and Predis |
-| Waiting for a connection | Yes | Yes | Yes | Yes | Yes | Opening it, because PHP has no pools |
-| Outgoing HTTP, with ids masked and no query string | Yes | Yes | Yes for the default client, one line for others | Yes, with httpx, requests, urllib3 and aiohttp | Yes for every client that is a bean | Yes for `Http`, one line for other clients of Guzzle |
-| Logs at the step that wrote them, without secrets | `console`, pino, the logger of NestJS | `console`, pino | `log`, `log/slog` as its `ReplaceAttr` left it, the logger of Echo and Fiber. One line for zap, zerolog and logrus | `logging`, loguru, structlog, every line that a handler of the app wrote | SLF4J with Logback or Log4j, `java.util.logging` | Every channel of Laravel |
-| Memory, processor, garbage collection | Yes | Yes | Yes | Yes | Yes, and the heap | Yes. Garbage collection since PHP 8.3 |
-| What makes everything wait | Event loop delay | Event loop delay | Scheduling delay and goroutines | Event loop delay and threads | Threads | Processes of PHP-FPM, and requests that wait for one, since PHP 8.4.28 and 8.5.13 |
-| Database pools | Yes | Yes | Yes | Yes | HikariCP | PHP has none |
-| The app's own counters, histograms and gauges | Yes | Yes | Yes | Yes | Yes | Yes |
-| What is counted or timed leads to its request, since 0.8.0 | Yes | Yes | Yes | Yes | Yes | Yes |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django | Spring Boot | Laravel | ASP.NET Core |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| SQL without its values | `pg`, `postgres`, `mysql2`, `Bun.sql` | The same | `database/sql` and pgx, one line | The ORM of Django, SQLAlchemy, asyncpg, psycopg 3 | Everything over JDBC | Everything over Eloquent and `DB` | Npgsql, MySqlConnector, SqlClient, and everything over EF Core |
+| Redis, only the name of the command | `ioredis`, `redis`, `Bun.redis` | The same | go-redis, one line | `redis` | Lettuce | phpredis and Predis | StackExchange.Redis, one line |
+| Waiting for a connection | Yes | Yes | Yes | Yes | Yes | Opening it, because PHP has no pools | Yes |
+| Outgoing HTTP, with ids masked and no query string | Yes | Yes | Yes for the default client, one line for others | Yes, with httpx, requests, urllib3 and aiohttp | Yes for every client that is a bean | Yes for `Http`, one line for other clients of Guzzle | Yes for every `HttpClient` |
+| Logs at the step that wrote them, without secrets | `console`, pino, the logger of NestJS | `console`, pino | `log`, `log/slog` as its `ReplaceAttr` left it, the logger of Echo and Fiber. One line for zap, zerolog and logrus | `logging`, loguru, structlog, every line that a handler of the app wrote | SLF4J with Logback or Log4j, `java.util.logging` | Every channel of Laravel | `ILogger`, also with Serilog |
+| Memory, processor, garbage collection | Yes | Yes | Yes | Yes | Yes, and the heap | Yes. Garbage collection since PHP 8.3 | Yes, and the heap |
+| What makes everything wait | Event loop delay | Event loop delay | Scheduling delay and goroutines | Event loop delay and threads | Threads | Processes of PHP-FPM, and requests that wait for one, since PHP 8.4.28 and 8.5.13 | Threads, and work that waits for one |
+| Database pools | Yes | Yes | Yes | Yes | HikariCP | PHP has none | Npgsql and MySqlConnector |
+| The app's own counters, histograms and gauges | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
+| What is counted or timed leads to its request, since 0.8.0 | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 
 ## Sending, privacy and safety
 
 These are the same in all of them, and tests prove each one with the real frameworks.
 
 - Batches every second, compressed, with a limit on memory. The app never waits for them. PHP forgets everything after a request, so there it is one batch for each request, after the answer. One warning when the receiver stops answering, and one when it works again
-- In JavaScript, Python and Java, data waits while Vittas is away or busy, up to 16 MB of each kind, and arrives when it is back. Go tries for about five seconds, and PHP only in a process that goes on after a request, with up to 8 MB. An answer of 404 counts as away in all of them, because proxies such as Traefik give it while the service behind them restarts
+- In JavaScript, Python, Java and .NET, data waits while Vittas is away or busy, up to 16 MB of each kind, and arrives when it is back. Go tries for about five seconds, and PHP only in a process that goes on after a request, with up to 8 MB. An answer of 404 counts as away in all of them, because proxies such as Traefik give it while the service behind them restarts
 - What is still waiting is sent when the app stops. Go leaves signals to the app, so it needs `defer vittas.Flush()`
 - Only attributes on a list are sent. Bodies, headers, query strings, values in SQL and Redis keys never are. IDs, keys and emails in a path become `:id`, and values that a database repeats in its errors become `?`
 - Every app answers the same with and without the SDK, also for errors, streams, `HEAD` and unknown routes
@@ -183,3 +183,12 @@ It shares `packages/sdk` with the others, so everything about databases, logs, m
 - When an app catches an exception of the database itself, only its general type is known, because Laravel has no event for a failed query
 - With Apache's `mod_php`, the caller waits until the data is sent, because nothing there can end an answer before
 - When the process started says nothing in PHP-FPM, where a pool of processes takes the requests and counts as one
+
+**.NET**
+
+- Services need `TraceWithVittas`, because the container can only hand out another object for an interface, and code that casts it to its class would break. Classes without an interface need `Vittas.Trace`
+- GraphQL has a server in .NET that many use, Hot Chocolate. Its operations are requests to one route here
+- Branches made with `Map` and `UseWhen` are one step, and the fields that `AddValidation()` rejects in a minimal API are not known. See [the SDK for .NET](sdk-dotnet.md#what-is-not-measured-and-why)
+- StackExchange.Redis tells about commands only to whoever asked that connection, so the app has to hand it over
+- The pool of SqlClient, and drivers such as the one of SQLite without EF Core
+- Native AOT was not tried

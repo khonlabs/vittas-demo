@@ -65,6 +65,11 @@ public sealed class CleaningTests
     [InlineData("login failed at https://api.bank.com/charges/42?key=secret", "login failed at https://api.bank.com/charges/:id")]
     [InlineData("wrong password=hunter2", "wrong password=[Redacted]")]
     [InlineData("Order 42 was not found", "Order 42 was not found")]
+    [InlineData("A timeout occurred after 1497ms selecting a server using CompositeServerSelector{ x }. Client view is { ClusterId : \"1\" }.", "A timeout occurred after 1497ms selecting a server")]
+    [InlineData("Timeout performing GET (5000ms), next: GET user:ada, inst: 0, qu: 0", "Timeout performing GET (5000ms)")]
+    [InlineData("Timeout awaiting response (outbound=0KiB, inbound=0KiB, 5015ms elapsed, timeout is 5000ms), command=GET, next: GET user:ada", "Timeout awaiting response (outbound=0KiB, inbound=0KiB, 5015ms elapsed, timeout is 5000ms)")]
+    [InlineData("No connection is active/available to service this operation: GET user:ada; UnableToConnect on redis:6379/Interactive", "No connection is active/available to service this operation")]
+    [InlineData("UnableToConnect (0-read, 0-sent) on 127.0.0.1:6999/Interactive, Initializing/NotStarted, last: NONE", "UnableToConnect on 127.0.0.1:6999")]
     [InlineData("Failed to bind parameter \"int id\" from \"ada\".", "Failed to bind parameter \"int id\" from \"?\".")]
     [InlineData("Duplicate entry 'ada@example", "Duplicate entry '?'")]
     public void Messages_keep_what_explains_them(string message, string cleaned) => Assert.Equal(cleaned, Message.Clean(message));
@@ -115,7 +120,7 @@ public sealed class CleaningTests
     [InlineData("\""), InlineData("token=\\\""), InlineData("token=[\\"), InlineData("\\"), InlineData("Value "), InlineData("for column \"")]
     [InlineData("key violation: \""), InlineData("dup key: {"), InlineData("syntax to use near '"), InlineData("duplicate key value is (")]
     [InlineData("\n"), InlineData("\n params"), InlineData("/"), InlineData("http://a/"), InlineData("Path: $"), InlineData("String '"), InlineData(" was "), InlineData("'x' is invalid ")]
-    [InlineData("Error converting value: Path "), InlineData("Path '"), InlineData("key values '{")]
+    [InlineData("Error converting value: Path "), InlineData("Path '"), InlineData("key values '{"), InlineData("Timeout performing "), InlineData("A timeout occurred after "), InlineData("x (-read, ")]
     public void Text_that_someone_else_wrote_does_not_hold_up_the_app(string part)
     {
         var text = string.Concat(Enumerable.Repeat(part, 1_000_000 / part.Length));

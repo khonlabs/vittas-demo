@@ -27,17 +27,15 @@ const LIBRARY = new RegExp(
 function partsOf(call: string) {
   const inside = />g__(\w+)\|/.exec(call)?.[1]
   const written = /<+(\w[^<>]*)>/.exec(call)?.[1]
-  const plain = call
-    .replace(/\[.*$/, '')
-    .split('.<')[0]!
-    .replaceAll(/`\d+/g, '')
+  const plain = call.replace(/\[.*$/, '').split('.<')[0]!.replaceAll(/`\d+/g, '')
   const names = plain.split(/(?<!\.)\.(?=.)/)
   const method = inside ?? written ?? names.pop() ?? plain
   return { type: names, method }
 }
 
 /** The folder of the build machine says nothing, and is another one in the next build */
-const relativeFile = (file: string) => file.replaceAll('\\', '/').split('/').filter(Boolean).slice(-2).join('/')
+const relativeFile = (file: string) =>
+  file.replaceAll('\\', '/').split('/').filter(Boolean).slice(-2).join('/')
 
 function frameOf(groups: Record<string, string>): StackFrame & { isLibrary: boolean } {
   const { call = '', file, line } = groups
@@ -54,13 +52,20 @@ function frameOf(groups: Record<string, string>): StackFrame & { isLibrary: bool
 
 /** .NET prints the exception that caused the others first, and so does the SDK. */
 export function dotnetFrames(stacktrace: string): StackFrame[] {
-  const found = stacktrace.split('\n').flatMap((line) => FRAME.exec(line)?.groups ?? [])
+  const found = stacktrace.split('\n').flatMap((line) => {
+    const groups = FRAME.exec(line)?.groups
+    return groups ? [groups] : []
+  })
   const isDotnet = found.some(
-    ({ file, values = '' }) => file !== undefined || values === '' || (values.includes(' ') && !JAVA.test(values)),
+    ({ file, values = '' }) =>
+      file !== undefined || values === '' || (values.includes(' ') && !JAVA.test(values)),
   )
   if (!isDotnet) return []
   const frames = found.map(frameOf)
   // An app that was built without symbols has no files at all
   const hasFiles = frames.some(({ inApp, isLibrary }) => inApp && !isLibrary)
-  return frames.map(({ isLibrary, ...frame }) => ({ ...frame, inApp: !isLibrary && (frame.inApp || !hasFiles) }))
+  return frames.map(({ isLibrary, ...frame }) => ({
+    ...frame,
+    inApp: !isLibrary && (frame.inApp || !hasFiles),
+  }))
 }

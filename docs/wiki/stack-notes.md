@@ -254,6 +254,18 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Its exporters log every failure through `java.util.logging`, and newer ones send metrics about themselves
 - Version 1.49, which Boot 3.5 has, sends with threads that keep the process alive. An app without a web server then never ends
 
+## .NET and NuGet
+
+- `dotnet add package` asks **every** source in `nuget.config` for the versions of the package, also for one that `packageSourceMapping` says comes from elsewhere. A source without `RegistrationsBaseUrl` stops it with an error, so ours has one with a single entry. NuGet keeps the answers for 30 minutes, until `dotnet nuget locals http-cache --clear`
+- NuGet keeps every package that it has seen in `~/.nuget/packages` by its version. Building the same version again changes nothing for an app until that folder is deleted
+- Serilog replaces the `ILoggerFactory` of ASP.NET Core and ignores `AddProvider`, unless it was added with `writeToProviders: true`
+- ASP.NET Core gives a request an `Activity` only when a logger or someone else listens. Listening changes `traceId` in the `ProblemDetails` of an app that has no logger at all
+- `ActivityContext.IsRemote` of a parent, as RabbitMQ.Client sets it, depends on settings of the whole process. A parent from outside is known by `Activity.Parent == null`
+- MassTransit reads `Activity.Current` between its own steps. Someone who listens to it and takes its activity away breaks the steps after it
+- Exceptions of StackExchange.Redis go on with the next command and its key, and those of MongoDB with the state of every server. Both are different each time, and the key can be about a person
+- `EF Core` wraps an outage in `InvalidOperationException: An exception has been raised that is likely due to a transient failure`. Only the exception inside says which server it was
+- `AddValidation()` of .NET 10 writes the 400 of a minimal API from inside of its filter, and tells nobody which fields were wrong
+
 ## Laravel and Composer
 
 - Laravel 12.0.0 does not run any command with `symfony/console` 7.4, which came out later, and `--prefer-lowest` takes a version of `guzzlehttp/promises` that breaks `Http::pool()`. So the oldest version is tested with `symfony/console` 7.3 and everything else as new as it can be

@@ -25,15 +25,15 @@ public sealed class DatabaseTests
             _ => (new SqlConnection(Databases.SqlServer), 1433, "SqlClient"),
         };
 
-    private static async Task<int> Run(string system, string sql, bool isAsync = true, CancellationToken stop = default)
+    private static async Task<int> Run(string system, string sql, bool isAsync = true)
     {
         var (connection, _, _) = Open(system);
         await using (connection)
         {
-            await connection.OpenAsync(stop);
+            await connection.OpenAsync();
             await using var command = connection.CreateCommand();
             command.CommandText = sql;
-            return isAsync ? await command.ExecuteNonQueryAsync(stop) : command.ExecuteNonQuery();
+            return isAsync ? await command.ExecuteNonQueryAsync() : command.ExecuteNonQuery();
         }
     }
 
@@ -129,10 +129,15 @@ public sealed class DatabaseTests
         await using var app = await Measured.Run(app =>
             app.MapGet("/", async () =>
             {
+                await using var connection = Open(system).Connection;
+                await connection.OpenAsync();
+                await using var command = connection.CreateCommand();
+                command.CommandText = sql;
+                // Not before the connection is open, which can take a while
                 using var stop = new CancellationTokenSource(300);
                 try
                 {
-                    await Run(system, sql, true, stop.Token);
+                    await command.ExecuteNonQueryAsync(stop.Token);
                 }
                 catch (Exception) when (stop.IsCancellationRequested) { }
                 return "stopped";

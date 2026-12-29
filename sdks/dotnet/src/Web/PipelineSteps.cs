@@ -132,7 +132,7 @@ internal sealed class PipelineSteps : IStartupFilter
         /// <summary>What the server or the middleware in front calls.</summary>
         public RequestDelegate Around(RequestDelegate middleware) =>
             [StackTraceHidden]
-            (context) =>
+        (context) =>
             {
                 var exchange = Exchange.Of(context);
                 var passage = exchange == null ? null : Safely.Get(() => exchange.Enter(this, options, afterwards), null);
@@ -144,7 +144,7 @@ internal sealed class PipelineSteps : IStartupFilter
         /// <summary>What the middleware itself calls.</summary>
         public RequestDelegate Before(RequestDelegate next) =>
             [StackTraceHidden]
-            (context) =>
+        (context) =>
             {
                 var exchange = Exchange.Of(context);
                 var passage = exchange == null ? null : Safely.Get(() => exchange.Of(this), null);

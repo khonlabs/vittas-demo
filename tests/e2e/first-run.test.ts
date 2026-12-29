@@ -67,6 +67,8 @@ type UserApp = {
   choice: string
   /** The file the page says to edit */
   edits?: string
+  /** A file that is on the page as a whole */
+  creates?: string
   /** What the user makes of the code on the page and the code of that file. Without it, the code from the page goes on top. */
   merge?: (code: string, existing: string) => string
   /** Compiles the app after the edit */
@@ -150,6 +152,20 @@ const OTHERS: [string, UserApp, string[]][] = [
     { name: 'laravel', port: 4917, choice: 'Laravel', launch: 'php -S 0.0.0.0:4917 -t public' },
     ['RequireUser', 'OrderController@show'],
   ],
+  [
+    'ASP.NET Core',
+    {
+      name: 'aspnet',
+      port: 4921,
+      choice: 'ASP.NET Core',
+      creates: 'nuget.config',
+      edits: 'Program.cs',
+      merge: (code, existing) => existing.replace(code.split('\n')[0]!, code),
+      build: 'dotnet publish --output out',
+      launch: 'dotnet out/Shop.dll --urls http://localhost:4921',
+    },
+    ['RequireUser', 'route handler'],
+  ],
 ]
 
 const codeBlock = (title: string) => page.getByRole('figure', { name: title })
@@ -157,13 +173,14 @@ const codeOf = (title: string) => codeBlock(title).locator('pre').innerText()
 const hasCode = async (title: string) => (await codeBlock(title).count()) > 0
 
 /** Follows the connect page with an app that doesn't know Vittas. It only uses the text on the page, so a wrong instruction fails the test. */
-async function followGuide({ name, port, choice, edits, merge, build, launch }: UserApp) {
+async function followGuide({ name, port, choice, creates, edits, merge, build, launch }: UserApp) {
   const directory = await mkdtemp(join(tmpdir(), `vittas-e2e-${name}-`))
   await cp(join(import.meta.dir, 'apps', name), directory, { recursive: true })
   await page.getByRole('button', { name: choice, exact: true }).click()
   const env = await codeOf('.env')
   expect(env).toContain(`OTEL_EXPORTER_OTLP_ENDPOINT=${INGEST}`)
   await Bun.write(join(directory, '.env'), env.replace('my-api', name).replace('vt_YOUR_API_KEY', apiKey))
+  if (creates) await Bun.write(join(directory, creates), await codeOf(creates))
   if (edits) {
     const file = Bun.file(join(directory, edits))
     const existing = (await file.exists()) ? await file.text() : ''
@@ -181,6 +198,8 @@ async function followGuide({ name, port, choice, edits, merge, build, launch }: 
         PORT: String(port),
         // The page changes the settings of Go, and those of the person who runs this test have to stay
         GOENV: join(directory, 'go.env'),
+        // NuGet would take a package that has the same version from an earlier run
+        NUGET_PACKAGES: join(directory, 'packages'),
       },
       stdout: 'ignore',
       stderr: 'inherit',
@@ -207,7 +226,7 @@ const panel = () => page.getByRole('dialog')
 
 /** The receiver waits for a trace to complete before writing it, so the list of requests stays empty for a few seconds */
 async function openLatestTrace({ name }: UserApp, filter = '') {
-  const link = page.getByRole('link', { name: /\/orders\/(:id|{id}|<int:id>)/ }).first()
+  const link = page.getByRole('link', { name: /\/orders\/(:id|{id}|{id:int}|<int:id>)/ }).first()
   for (const deadline = Date.now() + 20_000; Date.now() < deadline;) {
     await page.goto(`${WEB}/requests?list=requests&service=${name}${filter}`)
     const found = await link.waitFor({ timeout: 2_000 }).then(

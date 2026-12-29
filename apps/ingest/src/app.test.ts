@@ -855,7 +855,8 @@ test('tells NuGet the address that it was asked at, also behind a proxy that add
   const { app } = setup()
   const ask = async (headers: Record<string, string> = {}) => {
     const answer = await app.fetch(new Request('http://shop.example:4318/sdk/nuget/index.json', { headers }))
-    return (await answer.json()).resources[0]['@id']
+    const { resources } = (await answer.json()) as { resources: { '@id': string }[] }
+    return resources[0]!['@id']
   }
   expect(await ask()).toBe('http://shop.example:4318/sdk/nuget/')
   expect(await ask({ 'x-forwarded-proto': 'https' })).toBe('https://shop.example:4318/sdk/nuget/')

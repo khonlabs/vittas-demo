@@ -7,6 +7,9 @@
 **/.venv
 **/.*_cache
 **/vendor
+sdks/dotnet/**/bin
+sdks/dotnet/**/obj
+sdks/dotnet/package
 **/.tanstack
 **/.env*
 **/*.log

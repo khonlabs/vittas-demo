@@ -67,6 +67,12 @@ internal static partial class Message
         Of("""(Truncated value: )'(?:.*'|.*)""", "$1'?'", "Truncated value: "),
         // MongoDB
         Of("""(dup key: )\{(?:.*\}|.*)""", "$1{?}", "dup key: "),
+        // Its client goes on with the state of every server, which is different each time
+        Of("""(A timeout occurred after \S+ selecting a server) .*""", "$1", "A timeout occurred after "),
+        // StackExchange.Redis goes on with the next command, whose key can be about a person, and with counts of everything
+        Of("""((?:Timeout (?:performing|awaiting)|The message timed out in the backlog) .{1,200}?ms\)).*""", "$1", "ms)"),
+        Of("""( to service this operation)\b.*""", "$1", " to service this operation"),
+        Of("""^(\w+) \([^)]*\) on ([^\s/]+)/.*""", "$1 on $2", "-read, "),
         // H2
         Of(
             """((?:error converting|for column "[^\n]{1,200}?":|Cannot parse "[^"\n]{1,60}" constant) )"(?:.*"|.*)""",

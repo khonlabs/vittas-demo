@@ -127,6 +127,17 @@ describe('groupingOf', () => {
     'SQLSTATE[HY000]: General error: 2006 MySQL server has gone away',
     'php_network_getaddresses: getaddrinfo for redis failed: Name or service not known',
     "cURL error 7: Failed to connect to stock port 8080 after 0 ms: Couldn't connect to server",
+    'Connection refused (10.0.3.12:8080)',
+    'Name or service not known (stock.internal:8080)',
+    "The connection pool has been exhausted, either raise 'Max Pool Size' (currently 100) or 'Timeout' (currently 15 seconds) in your connection string.",
+    'Unable to connect to any of the specified MySQL hosts.',
+    'A network-related or instance-specific error occurred while establishing a connection to SQL Server. The server was not found or was not accessible.',
+    'Timeout expired.  The timeout period elapsed prior to obtaining a connection from the pool.  This may have occurred because all pooled connections were in use.',
+    'It was not possible to connect to the redis server(s). Error connecting right now.',
+    'UnableToConnect on redis:6379',
+    'No connection is active/available to service this operation',
+    'Connection failed, host queue:5672',
+    'A timeout occurred after 30000ms selecting a server',
   ])('no connection to be had is one issue across functions and routes: %s', (message) => {
     const list = 'OrdersService.list (/srv/app/src/orders/orders.service.ts:9:1)'
     expect(of(at(create), message, 'POST /orders', 'Error')).toBe(

@@ -49,6 +49,13 @@ internal static class Causes
             OperationCanceledException => inner is TimeoutException,
             // Names the field
             JsonException => true,
+            // Such as `Connection failed, host queue:5672`
+            _ when inner is SocketException => cause.GetType().Namespace is { } library
+                && (
+                    library.StartsWith("StackExchange.Redis", StringComparison.Ordinal)
+                    || library.StartsWith("RabbitMQ.Client", StringComparison.Ordinal)
+                    || library.StartsWith("MongoDB.Driver", StringComparison.Ordinal)
+                ),
             _ when InvalidInput.IsAbout(cause) => true,
             _ => false,
         };

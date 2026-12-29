@@ -39,7 +39,11 @@ export async function packDotnet() {
   await addToOutput(`${target}.${SDK_VERSION}.sources.zip`, await sources(), (zip) => unzipSync(zip))
   // Another version of .NET compiles the same code to other bytes, so only the sources are compared
   await addToOutput(`${target}.${SDK_VERSION}.nupkg`, packed, () => null)
-  await addToOutput(`${target}.nuspec`, new Uint8Array(unzipSync(packed)[`${NUGET_PACKAGE}.nuspec`]!), () => null)
+  await addToOutput(
+    `${target}.nuspec`,
+    new Uint8Array(unzipSync(packed)[`${NUGET_PACKAGE}.nuspec`]!),
+    () => null,
+  )
 }
 
 /** Tells NuGet which versions there are */

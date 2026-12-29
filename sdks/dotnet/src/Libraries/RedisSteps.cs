@@ -94,7 +94,7 @@ internal static class RedisSteps
     {
         var found = notes.Session.GetType().GetMethod("FinishProfiling")!.Invoke(notes.Session, null) as IEnumerable;
         var commands = (found ?? Array.Empty<object>()).Cast<object>().Select(Read).OrderBy(command => command.StartedAt).ToArray();
-        for (var first = 0; first < commands.Length; )
+        for (var first = 0; first < commands.Length;)
         {
             // An app can send thousands before the answer to the first one arrives, and they are a single step
             var end = commands[first].EndedAt;

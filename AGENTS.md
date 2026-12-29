@@ -29,7 +29,7 @@ Only the conversation with the project owner is in Thai. Their own words stay in
 | `bun run seed` | Creates 3 sample systems with 24 hours of data (start `dev` and create the first account first) |
 | `bun run test` | Tests that don't need a database |
 | `bun run test:integration` | Tests with a real PostgreSQL and ClickHouse (run `bun run infra` first) |
-| `bun run test:go` / `bun run test:python` / `bun run test:java` / `bun run test:php` | Tests of the SDKs for Go, Python, Java and PHP. What they need is in [Local development](docs/wiki/development.md#the-sdks-for-other-languages) |
+| `bun run test:go` / `bun run test:python` / `bun run test:java` / `bun run test:php` / `bun run test:dotnet` | Tests of the SDKs for Go, Python, Java, PHP and .NET. What they need is in [Local development](docs/wiki/development.md#the-sdks-for-other-languages) |
 | `bun run test:e2e` | Installs from scratch with Docker, then follows the screens in a browser |
 | `bun run eval:fingerprint` | Measures how accurate error grouping is. Run it whenever you change `fingerprint.ts`, `message.ts` or the `stack` folder |
 | `bun run eval:regressions` | Measures how accurate the before and after comparison is. Run it whenever you change `compare.ts`, `compare-deploy.ts` or `regressions.ts` |
@@ -49,7 +49,7 @@ Only the conversation with the project owner is in Thai. Their own words stay in
 - `packages/semantics` has attribute names and layers, `contracts` the Zod schemas of the API, `core` the trace logic without I/O
 - `packages/ai` asks a language model about the evidence, then checks that its answer made nothing up
 - `packages/sdk` is the core of the SDK that goes into users' apps, and `sdk-elysia`, `sdk-nestjs`, `sdk-hono`, `sdk-express`, `sdk-fastify`, `sdk-koa`, `sdk-nextjs` and `sdk-tanstack-start` are its adapters
-- `sdks/go`, `sdks/python`, `sdks/java` and `sdks/php` are the same SDK for apps in Go, in Python, with Spring Boot and with Laravel. A change to what the SDK sends has to be made in all of them
+- `sdks/go`, `sdks/python`, `sdks/java`, `sdks/php` and `sdks/dotnet` are the same SDK for apps in Go, in Python, with Spring Boot, with Laravel and with ASP.NET Core. A change to what the SDK sends has to be made in all of them
 - `packages/postgres`, `clickhouse`, `alerts`, `runtime`, `simulator`, `testing`
 - `evaluation` has the experiments of chapter 4 and the shop they run on. Nothing imports from it
 - [Architecture](docs/design/architecture.md) shows which package and folder may import which, what each must not contain, and where to start when adding a feature

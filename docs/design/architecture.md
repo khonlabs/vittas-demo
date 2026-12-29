@@ -100,6 +100,7 @@ Some folders are not in the diagram, because they are written in other languages
 | `sdks/python` | The SDK for FastAPI and Django. `_core` knows nothing about a framework or library, and each one has a module of its own. See [The SDK for Python](../wiki/sdk-python.md) | Dependencies other than OpenTelemetry and `requests`. An import of a framework or library that the app may not have, outside its own module |
 | `sdks/java` | The SDK for Spring Boot. `internal/core` knows nothing about Spring. See [The SDK for Java](../wiki/sdk-java.md) | Dependencies that the app has to install, other than OpenTelemetry |
 | `sdks/php` | The SDK for Laravel. `Internal/Core` and `Internal/Send` make and send the steps, and the other folders each follow one part of Laravel. See [The SDK for PHP](../wiki/sdk-php.md) | Dependencies other than Laravel |
+| `sdks/dotnet` | The SDK for ASP.NET Core. `Core` knows nothing about ASP.NET Core, and `formal` has the models of what threads share. See [The SDK for .NET](../wiki/sdk-dotnet.md) | Any dependency. A name of a class of a library, because an app may not have it |
 
 `scripts/pack-sdk` makes the files that install all of them from the receiver.
 

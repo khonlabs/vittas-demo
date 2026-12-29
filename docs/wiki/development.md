@@ -1,6 +1,6 @@
 # Local development
 
-You need Bun 1.5 and Docker. Only the SDKs for Go, Python, Java and PHP need more, see [below](#the-sdks-for-other-languages).
+You need Bun 1.5 and Docker. Only the SDKs for Go, Python, Java, PHP and .NET need more, see [below](#the-sdks-for-other-languages).
 
 ```sh
 bun install
@@ -21,8 +21,8 @@ The databases of `bun run dev` are called `vittas-dev`, apart from a system inst
 | Unit | `*.test.ts` next to the code | Logic without I/O, mostly `packages/core` |
 | Integration | `*.integration.test.ts` | Queries, migrations and the API. Each file gets its own databases from `createTestDatabases()`, so files can run at the same time. Creating and migrating them takes under a second, but can go over the 5 seconds that Bun allows a hook when the disk is slow, so the script allows 30 |
 | Real app with the SDK | `packages/sdk*/tests` | `launchTracedApp()` runs an app as its own process on Bun or Node.js and returns the steps it sent |
-| Go, Python, Java and PHP | `sdks/go`, `sdks/python/tests`, `sdks/java/tests`, `sdks/php/tests` | `bun run test:go`, `bun run test:python`, `bun run test:java` and `bun run test:php`. Real apps too, with a receiver inside the test that keeps what they send |
-| Whole system | `tests/e2e` | The first install, with the real Docker images and a real browser. It needs Go, uv, Java 21 with Maven and PHP 8.3 with Composer, because it installs those SDKs as well |
+| Go, Python, Java, PHP and .NET | `sdks/go`, `sdks/python/tests`, `sdks/java/tests`, `sdks/php/tests`, `sdks/dotnet/tests` | `bun run test:go`, `bun run test:python`, `bun run test:java`, `bun run test:php` and `bun run test:dotnet`. Real apps too, with a receiver inside the test that keeps what they send |
+| Whole system | `tests/e2e` | The first install, with the real Docker images and a real browser. It needs Go, uv, Java 21 with Maven, PHP 8.3 with Composer and .NET 10, because it installs those SDKs as well |
 
 `bun run load-test` runs the real receiver with temporary databases, and proves that the numbers don't change with sampling and that memory has a ceiling. The latest results are in [Tail-based sampling](sampling.md). Run it again when you change `apps/ingest`.
 
@@ -32,15 +32,15 @@ The experiments of chapter 4 are in `evaluation`. They take 16 to 45 minutes eac
 
 ## The SDKs for other languages
 
-Everything else works without these tools. Without a built jar the receiver has no SDK for Java, and the build says so.
+Everything else works without these tools. Without a built jar the receiver has no SDK for Java, and without a built package none for .NET. The build says so.
 
-| | Go | Python | Java | PHP |
-| --- | --- | --- | --- | --- |
-| You need | Go 1.26 or later, a C compiler for its race detector, and [golangci-lint](https://golangci-lint.run) 2 | [uv](https://docs.astral.sh/uv/), which also gets Python | Java 21 or later and Maven 3.9. The SDK itself runs on Java 17, but its formatter does not | PHP 8.3 or later with `curl`, `pdo_sqlite`, `pdo_mysql` and `pcntl`, and Composer 2. The SDK itself runs on PHP 8.2. Run `composer install --working-dir=sdks/php` first |
-| Servers for the tests | `bun run infra` for PostgreSQL and Redis | The same | Redis from `bun run infra`, and RabbitMQ with `docker run -d -p 5672:5672 rabbitmq:4-alpine`. Without them those tests are skipped, except in CI | None. The tests start `redis-server` and PHP-FPM when they are installed. Those about services need the extension `opentelemetry` in the folder for extensions, but not turned on. Without these three, a few tests are skipped, except in CI |
-| All checks | `bun run test:go`, which also runs `go vet` and the linter | `bun run test:python`, which also runs ruff and mypy | `bun run test:java` | `bun run test:php`, which also runs Pint and PHPStan |
-| Format | `gofmt` | `uv run ruff format` in `sdks/python` | `mvn -f sdks/java spotless:apply` | `sdks/php/vendor/bin/pint` |
-| With another version of a framework | `go get -modfile=/tmp/newer.mod -u ./... && go test -modfile=/tmp/newer.mod ./...` in the folder of the module, after `cp go.mod /tmp/newer.mod` and the same for `go.sum` | `bun run test:python --oldest`, which takes the lowest versions in `pyproject.toml`. For newer ones, `uv lock --upgrade` in `sdks/python` | `bun run test:java -Dspring-boot.version=4.2.1 -Drabbitmq=rabbitmq`, where the second is the name of the starter since 4.2. `-Dserver=jetty` changes the server | In a copy of the folder, `composer config policy.advisories.block false`, because old versions have known holes, and then `composer update --with laravel/framework:12.0.0 --with symfony/console:~7.3.0` |
+| | Go | Python | Java | PHP | .NET |
+| --- | --- | --- | --- | --- | --- |
+| You need | Go 1.26 or later, a C compiler for its race detector, and [golangci-lint](https://golangci-lint.run) 2 | [uv](https://docs.astral.sh/uv/), which also gets Python | Java 21 or later and Maven 3.9. The SDK itself runs on Java 17, but its formatter does not | PHP 8.3 or later with `curl`, `pdo_sqlite`, `pdo_mysql` and `pcntl`, and Composer 2. The SDK itself runs on PHP 8.2. Run `composer install --working-dir=sdks/php` first | .NET 10 and 11, and Java 11 or later, which runs the program that checks [the models](sdk-dotnet.md#what-is-proven-and-what-is-tested) |
+| Servers for the tests | `bun run infra` for PostgreSQL and Redis | The same | Redis from `bun run infra`, and RabbitMQ with `docker run -d -p 5672:5672 rabbitmq:4-alpine`. Without them those tests are skipped, except in CI | None. The tests start `redis-server` and PHP-FPM when they are installed. Those about services need the extension `opentelemetry` in the folder for extensions, but not turned on. Without these three, a few tests are skipped, except in CI | PostgreSQL, MySQL, SQL Server, MongoDB, Redis and RabbitMQ on their usual ports, with the passwords in `tests/Harness/Databases.cs`. The job `dotnet` in `ci.yml` starts them all. Without one its tests are skipped, except in CI |
+| All checks | `bun run test:go`, which also runs `go vet` and the linter | `bun run test:python`, which also runs ruff and mypy | `bun run test:java` | `bun run test:php`, which also runs Pint and PHPStan | `bun run test:dotnet`, which checks the models first. The build fails on a warning of the analyzers of .NET |
+| Format | `gofmt` | `uv run ruff format` in `sdks/python` | `mvn -f sdks/java spotless:apply` | `sdks/php/vendor/bin/pint` | `dotnet format whitespace sdks/dotnet/src` |
+| With another version of a framework | `go get -modfile=/tmp/newer.mod -u ./... && go test -modfile=/tmp/newer.mod ./...` in the folder of the module, after `cp go.mod /tmp/newer.mod` and the same for `go.sum` | `bun run test:python --oldest`, which takes the lowest versions in `pyproject.toml`. For newer ones, `uv lock --upgrade` in `sdks/python` | `bun run test:java -Dspring-boot.version=4.2.1 -Drabbitmq=rabbitmq`, where the second is the name of the starter since 4.2. `-Dserver=jetty` changes the server | In a copy of the folder, `composer config policy.advisories.block false`, because old versions have known holes, and then `composer update --with laravel/framework:12.0.0 --with symfony/console:~7.3.0` | The tests always run with .NET 10 and 11 |
 
 To install the SDK for Java from your own receiver, build it before the receiver:
 

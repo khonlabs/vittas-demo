@@ -29,5 +29,6 @@ The originals that the [wiki](../wiki/index.md) summarizes. Add new files, never
 | [2026-12-29-gorilla-mux-sdk.md](2026-12-29-gorilla-mux-sdk.md) | An SDK for Gorilla Mux |
 | [2026-12-29-nextjs-sdk.md](2026-12-29-nextjs-sdk.md) | An SDK for Next.js that learns from the mistakes of the earlier ones |
 | [2026-12-29-net-http-sdk.md](2026-12-29-net-http-sdk.md) | An SDK for Go's `net/http` without a framework |
+| [2026-12-29-dotnet-sdk.md](2026-12-29-dotnet-sdk.md) | An SDK for .NET with a formal proof, and a real backend for every SDK |
 
 The thesis is a Google Doc, linked from the project instructions. When the advisors send feedback or a new PDF, add it here as a file before summarizing it in the wiki.

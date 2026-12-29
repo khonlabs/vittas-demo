@@ -24,7 +24,7 @@ export const RUNTIME_METRICS = {
   },
 } as const
 
-/** What the SDKs for Go, Java, Python and PHP measure in place of the event loop and `v8js`. Units and descriptions are in their code. */
+/** What the SDKs for Go, Java, Python, PHP and .NET measure in place of the event loop and `v8js`. Units and descriptions are in their code. */
 export const GO_METRICS = {
   garbageCollection: 'go.gc.pause.duration',
   schedulingDelay: 'go.schedule.duration.p99',
@@ -45,6 +45,13 @@ export const PHP_METRICS = {
   garbageCollection: 'php.gc.duration',
   processes: 'php.fpm.process.count',
   requestQueue: 'php.fpm.queue.length',
+} as const
+
+export const DOTNET_METRICS = {
+  heap: 'dotnet.gc.last_collection.heap.size',
+  garbageCollection: 'dotnet.gc.pause.time',
+  threads: 'dotnet.thread_pool.thread.count',
+  threadQueue: 'dotnet.thread_pool.queue.length',
 } as const
 
 export type RuntimeMetric = (typeof RUNTIME_METRICS)[keyof typeof RUNTIME_METRICS]

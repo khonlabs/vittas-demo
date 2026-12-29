@@ -32,6 +32,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [The SDK for Python](sdk-python.md): FastAPI and Django, and how it gets into an app without slowing it down
 - [The SDK for Java](sdk-java.md): Spring Boot, and why WebFlux is left out
 - [The SDK for PHP](sdk-php.md): Laravel, and how it copes with an app that starts again for every request
+- [The SDK for .NET](sdk-dotnet.md): ASP.NET Core, what is proven about it, and what is only tested
 - [What each SDK can do](sdk-capabilities.md): every SDK next to the one for NestJS, with the reasons for what is missing
 
 ## Running it for real
@@ -97,6 +98,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0052 Listen to Next.js instead of wrapping it](decisions/0052-listen-to-next-js.md)
 - [0053 The SDK for Java runs beside the OpenTelemetry of the app, and sends by itself](decisions/0053-the-java-sdk-runs-beside-opentelemetry.md)
 - [0054 The SDK for Python runs beside the app and sends by itself](decisions/0054-python-runs-beside-the-app.md)
+- [0055 The SDK for .NET listens to .NET and sends by itself, and its core is proven](decisions/0055-the-dotnet-sdk-sends-by-itself.md)
 
 ## History and sources
 

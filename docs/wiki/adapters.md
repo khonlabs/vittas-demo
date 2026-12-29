@@ -18,13 +18,13 @@ Three more are optional. `fw.module` is the module or plugin a step comes from, 
 
 The SDK also sends logs and metrics, the same way for every framework. See [Logs and metrics](logs-and-metrics.md).
 
-There is one SDK for each language, with the same attributes, limits and rules. This page has what they share and the one for JavaScript and TypeScript. [Go](sdk-go.md), [Python](sdk-python.md), [Java](sdk-java.md) and [PHP](sdk-php.md) have pages that say how those work inside. [What each SDK can do](sdk-capabilities.md) compares them, with the reasons for what is missing.
+There is one SDK for each language, with the same attributes, limits and rules. This page has what they share and the one for JavaScript and TypeScript. [Go](sdk-go.md), [Python](sdk-python.md), [Java](sdk-java.md), [PHP](sdk-php.md) and [.NET](sdk-dotnet.md) have pages that say how those work inside. [What each SDK can do](sdk-capabilities.md) compares them, with the reasons for what is missing.
 
 The names each framework uses are in `NATIVE` in `packages/semantics/src/frameworks.ts`, shown on the Connect page.
 
 ## Two levels of connecting
 
-1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [Laravel](../sources/2026-12-27-laravel-sdk.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md), then [Next.js](../sources/2026-12-29-nextjs-sdk.md), [TanStack Start](../sources/2026-12-29-tanstack-start-sdk.md), [`net/http`](../sources/2026-12-29-net-http-sdk.md) and [Gorilla Mux](../sources/2026-12-29-gorilla-mux-sdk.md)
+1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [Laravel](../sources/2026-12-27-laravel-sdk.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md), then [Next.js](../sources/2026-12-29-nextjs-sdk.md), [TanStack Start](../sources/2026-12-29-tanstack-start-sdk.md), [`net/http`](../sources/2026-12-29-net-http-sdk.md), [Gorilla Mux](../sources/2026-12-29-gorilla-mux-sdk.md) and [ASP.NET Core](../sources/2026-12-29-dotnet-sdk.md)
 
    | Language | Frameworks |
    | --- | --- |
@@ -33,6 +33,7 @@ The names each framework uses are in `NATIVE` in `packages/semantics/src/framewo
    | Python 3.11 | FastAPI 0.115, Django 5.2, and everything later. Django REST Framework 3.16, Django Ninja 1.4 and Channels 4.2 with Django |
    | Java 17 | Spring Boot 3.5 and 4 with Spring MVC |
    | PHP 8.2 | Laravel 12 and 13 |
+   | .NET 10 | ASP.NET Core 10 and 11 |
 2. **Without an adapter.** An app with standard OpenTelemetry gets the layers its instrumentation reports. `packages/core/src/infer-layer.ts` reads `express.type`, `fastify.type`, `nestjs.type`, `koa.type` and others
 
 ## Usage
@@ -67,6 +68,10 @@ app = vittas(FastAPI())                 # from vittas.fastapi
 INSTALLED_APPS = ["vittas.django", ...]  # in the settings of Django
 ```
 
+```csharp
+builder.Services.AddVittas();
+```
+
 Spring Boot and Laravel need nothing in the code, because the starter and the package set themselves up.
 
 Nothing has to be passed in. The adapter reads the standard OpenTelemetry variables from `.env`, the same ones the Connect page gives to copy. The values that can be overridden are in `packages/sdk/src/options.ts`. Bun and Next.js read `.env` themselves, Node.js with `--env-file`, and the SDKs for the other languages read the variables of OpenTelemetry from it. Laravel reads it for the whole app.
@@ -90,6 +95,8 @@ The other languages follow the same order.
 | Go | The executable, where `go build` wrote it | The executable | Nothing | `APP_ENV=production` |
 | Python | | The `.py` files and the lockfile | The version in `pyproject.toml` | `APP_ENV=production` |
 | Java | `git.properties` | The classes and libraries | `spring.application.version` | The profile `production` |
+
+.NET does too, with the commit that `dotnet build` wrote into the app, then an ID made from the IDs that the compiler gave the app and its libraries, then the version of the project. In place of `NODE_ENV` is `ASPNETCORE_ENVIRONMENT=Production`, which is what counts when nobody sets it.
 
 PHP does too, with the commit that git has checked out or that Deployer wrote into `REVISION`, then an ID made from the app's folders and `composer.lock`. It has nothing in place of `package.json`.
 
@@ -350,7 +357,7 @@ The build of Start turns the app into one server and bundles this package with i
 
 ### Databases
 
-These databases show up without any setup, and so do ORMs built on them, such as Drizzle and TypeORM. [Go](sdk-go.md#databases), [Python](sdk-python.md#databases) and [Java](sdk-java.md#databases) have their own, and PHP has [everything that goes through Laravel](../../sdks/php/README.md#databases-it-sees-by-itself).
+These databases show up without any setup, and so do ORMs built on them, such as Drizzle and TypeORM. [Go](sdk-go.md#databases), [Python](sdk-python.md#databases) and [Java](sdk-java.md#databases) have their own, PHP has [everything that goes through Laravel](../../sdks/php/README.md#databases-it-sees-by-itself), and [.NET](../../sdks/dotnet/README.md#databases-it-sees-by-itself) has every driver that tells about itself.
 
 | How | Library and lowest version |
 | --- | --- |
@@ -375,7 +382,7 @@ Rules that are on purpose and not obvious from the code:
 ## Requirements
 
 - In JavaScript, Bun comes first, and it must also run on supported Node.js versions (22.15 and later, as OpenTelemetry requires). Parts that use Bun's API have to skip themselves without Bun
-- The only dependencies are OpenTelemetry and `packages/semantics`, because it is installed in users' apps. `scripts/pack-sdk/javascript.ts` fails if any other gets in. The SDK for PHP only needs Laravel. The others only need OpenTelemetry and the framework or driver that the app has anyway, and the one for Python also names `requests`, which OpenTelemetry brings along and it uses itself
+- The only dependencies are OpenTelemetry and `packages/semantics`, because it is installed in users' apps. `scripts/pack-sdk/javascript.ts` fails if any other gets in. The SDK for PHP only needs Laravel, and the one for .NET needs nothing. The others only need OpenTelemetry and the framework or driver that the app has anyway, and the one for Python also names `requests`, which OpenTelemetry brings along and it uses itself
 - If the SDK fails or the destination doesn't answer, the app must not slow down or break. Code that runs inside the app's calls goes through `safely()` in `packages/sdk`, so a mistake in it costs one measurement and nothing else
 - An app answers the same with and without the SDK, byte for byte, and its errors reach it as they were thrown. An error keeps its list of callers, which `chain()` in `packages/sdk` takes care of, because `.then` cuts it on Bun
 - Bodies, headers, query strings and values in SQL are never collected. `packages/sdk/src/processor.ts` only sends attributes on its list. Logs are the words of the app itself, so they are sent, without [the secrets in them](logs-and-metrics.md#secrets)
@@ -383,12 +390,12 @@ Rules that are on purpose and not obvious from the code:
 - The message of an error loses its secrets and the values that a database refused, in `error-text.ts`. In a path, ids, keys and email addresses become `:id`, in `path.ts`
 - Every trace is sent. The SDK doesn't sample, because the receiver decides. See [ADR 0004](decisions/0004-count-every-request.md)
 - Tests with the real frameworks check the layers and order of spans on both Bun and Node.js
-- An adapter works with the oldest version that its `peerDependencies` allow. Only import what that version exports, or the app does not start. In Go, `go.mod` has the oldest version, and in Python, Java and PHP the tests run with the oldest and the newest
+- An adapter works with the oldest version that its `peerDependencies` allow. Only import what that version exports, or the app does not start. In Go, `go.mod` has the oldest version, and in Python, Java, PHP and .NET the tests run with the oldest and the newest
 - What one SDK can do, the others can too, unless the language or the framework makes it impossible. Then its README says so, and [What each SDK can do](sdk-capabilities.md) has the reason
 
 ## Changing the SDK
 
-The SDK has its own version, `SDK_VERSION` in `packages/semantics/src/sdk.ts`, for all adapters and languages together. Go has it in `sdks/go/internal/core/runtime.go` and the `go.mod` files, Python in `pyproject.toml` and `_version.py`, Java in its three `pom.xml`, and PHP in `sdks/php/src/Internal/Send/Sdk.php`. Packing fails when they differ. A published version never changes, because apps lock the file by its checksum.
+The SDK has its own version, `SDK_VERSION` in `packages/semantics/src/sdk.ts`, for all adapters and languages together. Go has it in `sdks/go/internal/core/runtime.go` and the `go.mod` files, Python in `pyproject.toml` and `_version.py`, Java in its three `pom.xml`, PHP in `sdks/php/src/Internal/Send/Sdk.php`, and .NET in its `.csproj`. Packing fails when they differ. A published version never changes, because apps lock the file by its checksum.
 
 - The first change after a release raises `SDK_VERSION`. Later changes keep that number until it is published. Forgetting it fails the build of `ingest` with a message that says so. A new version of tsdown or OpenTelemetry counts as a change too, when it ends up in the package
 - `bun run sdk:keep` adds the current version to `packages/sdk/published`, right before a release. See [Release a version](development.md#release-a-version)
@@ -405,4 +412,4 @@ The reasons are in [ADR 0020](decisions/0020-keep-every-sdk-file.md).
 4. When the framework knows something that Node.js can't tell, such as which requests are only files, give `startAlone()` its `FrameworkRules`
 5. Add its ID to `NPM_ADAPTERS`, `GO_ADAPTERS` or `PYTHON_ADAPTERS` in `packages/semantics/src/sdk.ts`. TypeScript then points to where the Connect page needs example code, in `apps/web/src/features/connect/guides`
 
-How the SDK reaches users is in [ADR 0014](decisions/0014-serve-sdk-from-ingest.md) for npm, [ADR 0036](decisions/0036-receiver-is-the-registry-for-go-and-java.md) for Go and Java, which PHP follows, and [ADR 0042](decisions/0042-python-installs-a-file.md) for Python.
+How the SDK reaches users is in [ADR 0014](decisions/0014-serve-sdk-from-ingest.md) for npm, [ADR 0036](decisions/0036-receiver-is-the-registry-for-go-and-java.md) for Go and Java, which PHP and .NET follow, and [ADR 0042](decisions/0042-python-installs-a-file.md) for Python.

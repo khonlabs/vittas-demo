@@ -1,5 +1,6 @@
 import type { MetricDetail, MetricKind, MetricSummary, TraceMetrics } from '@vittas/contracts'
 import {
+  DOTNET_METRICS,
   GO_METRICS,
   JVM_METRICS,
   PHP_METRICS,
@@ -13,11 +14,13 @@ import { bytes, decimal, ms, percent, times } from './format'
 const RUNTIME: Record<string, string> = {
   [RUNTIME_METRICS.memory.name]: 'Memory',
   [JVM_METRICS.heap]: 'Heap in use',
+  [DOTNET_METRICS.heap]: 'Heap in use',
   [RUNTIME_METRICS.garbageCollection.name]: 'Garbage collection',
   [GO_METRICS.garbageCollection]: 'Garbage collection',
   [JVM_METRICS.garbageCollection]: 'Garbage collection',
   [PYTHON_METRICS.garbageCollection]: 'Garbage collection',
   [PHP_METRICS.garbageCollection]: 'Garbage collection',
+  [DOTNET_METRICS.garbageCollection]: 'Garbage collection',
   [RUNTIME_METRICS.cpu.name]: 'Processor use',
   [RUNTIME_METRICS.eventLoopDelay.name]: 'Event loop delay',
   [PYTHON_METRICS.eventLoopDelay]: 'Event loop delay',
@@ -25,6 +28,8 @@ const RUNTIME: Record<string, string> = {
   [GO_METRICS.goroutines]: 'Goroutines',
   [JVM_METRICS.threads]: 'Threads',
   [PYTHON_METRICS.threads]: 'Threads',
+  [DOTNET_METRICS.threads]: 'Threads',
+  [DOTNET_METRICS.threadQueue]: 'Waiting for a thread',
   [PHP_METRICS.processes]: 'PHP processes',
   [PHP_METRICS.requestQueue]: 'Waiting for a process',
   [RUNTIME_METRICS.connections.name]: 'Database connections',

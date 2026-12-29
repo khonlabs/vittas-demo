@@ -27,11 +27,14 @@ jobs:
         with:
           fetch-depth: 0
       - uses: oven-sh/setup-bun@v2
-      # Builds the SDK for Java, with the same Java as the image
+      # Build the SDKs for Java and .NET, with the same versions as the image
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
       - run: bun install --frozen-lockfile
       - name: The SDK of this release is kept in the repository
         run: bun run sdk:keep && test -z "$(git status --porcelain packages/sdk/published)"

@@ -62,6 +62,21 @@ const NO_CONNECTION = new RegExp(
     String.raw`SQLSTATE\[HY000\]: General error: (?:2006|2013|7 server closed|7 no connection)\b`,
     'php_network_getaddresses: ',
     String.raw`cURL error (?:6|7|28: (?:Connection|Resolving|Failed to connect))\b`,
+    // .NET, whose HTTP client has the address at the end, then Npgsql, MySqlConnector, SqlClient, the clients of Redis,
+    // RabbitMQ and MongoDB
+    String.raw`(?:Name or service not known|Resource temporarily unavailable|No such host is known\.?)(?: \(|$)`,
+    'The connection pool has been exhausted, ',
+    'Unable to connect to any of the specified MySQL hosts',
+    String.raw`Connect Timeout expired\.`,
+    'A network-related or instance-specific error occurred while establishing a connection to SQL Server',
+    String.raw`Timeout expired\. +The timeout period elapsed prior to obtaining a connection from the pool`,
+    'It was not possible to connect to the redis server',
+    'UnableToConnect on ',
+    'The message timed out in the backlog attempting to send because no connection became available',
+    'No connection (?:is active/available|\\([^)]*\\) is active/available) to service this operation',
+    'None of the specified endpoints were reachable$',
+    'Connection failed, host ',
+    String.raw`A timeout occurred after \S+ selecting a server$`,
   ].join('|')})`,
 )
 

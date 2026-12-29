@@ -142,6 +142,59 @@ jobs:
         run: composer lint
       - run: composer test -- --fail-on-skipped
 
+  dotnet:
+    name: .NET SDK (${{ matrix.dotnet }})
+    strategy:
+      fail-fast: false
+      matrix:
+        dotnet: ["10.0", "11.0"]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: postgres:19.0-alpine
+        env: { POSTGRES_PASSWORD: vittas }
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-retries 12
+      mysql:
+        image: mysql:9
+        env: { MYSQL_ROOT_PASSWORD: vittas, MYSQL_DATABASE: shop }
+        ports: ["3306:3306"]
+        # It listens on the network only when it has set itself up
+        options: --health-cmd "mysqladmin ping --host 127.0.0.1 --password=vittas" --health-interval 5s --health-retries 24
+      sqlserver:
+        image: mcr.microsoft.com/mssql/server:2025-latest
+        env: { ACCEPT_EULA: "Y", MSSQL_SA_PASSWORD: Vittas-2026 }
+        ports: ["1433:1433"]
+        options: --health-cmd "/opt/mssql-tools18/bin/sqlcmd -C -S localhost -U sa -P Vittas-2026 -Q 'SELECT 1'" --health-interval 5s --health-retries 24
+      mongo:
+        image: mongo:8
+        ports: ["27017:27017"]
+      redis:
+        image: redis:8-alpine
+        ports: ["6379:6379"]
+      rabbitmq:
+        image: rabbitmq:4-alpine
+        ports: ["5672:5672"]
+        options: --health-cmd "rabbitmq-diagnostics -q ping" --health-interval 5s --health-timeout 10s --health-retries 12
+    steps:
+      - uses: actions/checkout@v7
+      # The SDK is built with 10, and the tests have both
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: |
+            10.0.x
+            11.0.x
+      # For the program that proves the models
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 21
+      - name: The models hold
+        run: sdks/dotnet/formal/check.sh
+      - name: The code does what they say, and works in real apps
+        run: dotnet run --project sdks/dotnet/tests --framework net${{ matrix.dotnet }}
+
   install:
     name: Clean install (${{ matrix.platform }})
     strategy:
@@ -155,7 +208,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
-      # It also installs the SDK in apps with Gin, Spring Boot, FastAPI, Django and Laravel
+      # It also installs the SDK in apps with Gin, Spring Boot, FastAPI, Django, Laravel and ASP.NET Core
       - uses: actions/setup-go@v7
         with:
           go-version: stable
@@ -169,6 +222,9 @@ jobs:
         with:
           php-version: "8.4"
           tools: composer
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
       - run: bun install --cwd tests/e2e --frozen-lockfile
       - run: bun run --cwd tests/e2e playwright install --with-deps --only-shell chromium
       - run: bun run test:e2e
