@@ -50,6 +50,8 @@ internal static class Sdk
                 var pipeline = new Pipeline(settings, app, Meters.Read, Meters.LookAtProcess);
                 pipeline.Start();
                 Use(new Sending(framework, settings, pipeline));
+                // For an app that ends without stopping its host
+                AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush();
                 return true;
             }
             catch (Exception mistake)

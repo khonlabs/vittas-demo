@@ -67,7 +67,6 @@ internal sealed class Startup(
             Pools.Start();
             Meters.Listen([.. options.Meters]);
         }
-        AppDomain.CurrentDomain.ProcessExit += (_, _) => Sdk.Flush();
     }
 
     public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;

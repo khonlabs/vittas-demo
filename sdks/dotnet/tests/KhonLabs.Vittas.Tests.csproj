@@ -24,7 +24,11 @@
   </PropertyGroup>
 
   <ItemGroup>
+    <Compile Remove="Started/**" />
+    <Content Remove="Started/**" />
     <ProjectReference Include="../src/KhonLabs.Vittas.AspNetCore.csproj" />
+    <!-- An app that tests start as a process of its own -->
+    <ProjectReference Include="Started/Started.csproj" ReferenceOutputAssembly="false" />
     <!-- What the SDK writes is read with the schema of OpenTelemetry itself, the same files that the receiver uses -->
     <Protobuf Include="../../../apps/ingest/proto/**/*.proto" ProtoRoot="../../../apps/ingest/proto" GrpcServices="None" />
     <Protobuf Include="Harness/shop.proto" GrpcServices="Both" />
