@@ -42,3 +42,29 @@ func BenchmarkRequest(b *testing.B) {
 		request.End(Answer{Route: "/orders/:id", Status: 200, Size: 10})
 	}
 }
+
+// Like the messages of a WebSocket that go through the mux of the app, where the next one starts before the last one ends
+func TestALongRequestForgetsFunctionsThatHaveEnded(t *testing.T) {
+	provider := sdktrace.NewTracerProvider(sdktrace.WithSpanProcessor(cleaner{nothing{}}))
+	before := running.Swap(&Runtime{framework: "http", ownsProvider: true, tracer: tracerOf(provider), firstEntry: func() {}})
+	defer running.Store(before)
+	ctx, request := StartRequest(context.Background(), Incoming{Method: "GET", Path: "/socket", Headers: propagation.MapCarrier{}})
+	_, _, last := request.Enter(ctx, StepOptions{Name: "first"})
+	for range 1000 {
+		_, _, next := request.Enter(ctx, StepOptions{Name: "next"})
+		last.Leave(nil, true)
+		last = next
+	}
+	kept := 0
+	for passage := request.current; passage != nil; passage = passage.outer {
+		kept++
+	}
+	if kept != 1 {
+		t.Errorf("%d functions are still in memory", kept)
+	}
+	last.Leave(nil, true)
+	if request.current != nil {
+		t.Error("A function is still running")
+	}
+	request.End(Answer{Status: 101})
+}

@@ -157,12 +157,24 @@ func (p *Passage) end(problem *failure, answered bool) {
 	p.step.end(problem)
 	// After a timeout, the functions behind this one still run
 	if p.request.current != p {
+		p.request.forget(p)
 		return
 	}
 	p.request.current = p.outer
 	if p.outer != nil {
 		p.outer.passing = passing
 		p.outer.goOn()
+	}
+}
+
+// A WebSocket can send its messages through the same mux for hours, several at a time. Without this, each function
+// would keep the ones from before in memory for as long as the request takes.
+func (r *HTTPRequest) forget(ended *Passage) {
+	for later := r.current; later != nil; later = later.outer {
+		if later.outer == ended {
+			later.outer = ended.outer
+			return
+		}
 	}
 }
 

@@ -52,16 +52,24 @@ func (t *transport) RoundTrip(request *http.Request) (*http.Response, error) {
 	if step == nil {
 		return next.RoundTrip(request)
 	}
-	// A transport must not change the request that it was given
-	sent := request.Clone(ctx)
-	SendContext(ctx, propagation.HeaderCarrier(sent.Header))
+	// A transport must not change the request that it was given. Only the headers are copied, because the app
+	// may write the values of its trailers while the body is sent.
+	sent := request.WithContext(ctx)
+	if request.Header != nil {
+		sent.Header = request.Header.Clone()
+		SendContext(ctx, propagation.HeaderCarrier(sent.Header))
+	}
 	response, err := next.RoundTrip(sent)
+	if response != nil && response.Request == sent {
+		response.Request = request
+	}
 	if err != nil {
 		step.End(err)
 		return response, err
 	}
 	step.answered(response.StatusCode)
-	if response.Body == nil || response.StatusCode == http.StatusSwitchingProtocols {
+	// Apps compare a body with `http.NoBody`
+	if response.Body == nil || response.Body == http.NoBody || response.StatusCode == http.StatusSwitchingProtocols {
 		step.End(nil)
 		return response, nil
 	}

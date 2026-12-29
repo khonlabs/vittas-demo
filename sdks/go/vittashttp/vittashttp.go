@@ -32,8 +32,12 @@ func Chain(handler http.Handler, middlewares ...func(http.Handler) http.Handler)
 	chained := measured(handler)
 	behind := routerIn(chained)
 	for _, middleware := range slices.Backward(middlewares) {
-		// One that is turned off gives back what it got
-		if made := middleware(chained); made != chained {
+		made := middleware(chained)
+		switch {
+		case isNothing(made):
+			chained = made
+		// One that is turned off gives back what it got. Two functions cannot be compared.
+		case isNothing(chained) || made != chained:
 			chained = &step{made, describeMiddleware(middleware), behind}
 		}
 	}
@@ -43,20 +47,22 @@ func Chain(handler http.Handler, middlewares ...func(http.Handler) http.Handler)
 // Puts a step around a handler, unless it takes care of that itself. A mux has a step for each of its handlers.
 // This does not depend on whether the SDK runs, because an app often makes its routes before it calls Handler.
 func measured(handler http.Handler) http.Handler {
+	if isNothing(handler) {
+		return handler
+	}
 	switch known := handler.(type) {
 	case *server, *step, *router:
 		return handler
 	case routes:
 		return &router{known}
-	case http.HandlerFunc:
-		if known == nil {
-			// `http.ServeMux` refuses it, and has to see that there is nothing
-			return handler
-		}
-	case nil:
-		return nil
 	}
 	return &step{handler, func(r *http.Request) core.StepOptions { return describeHandler(handler, r, r.Pattern) }, nil}
+}
+
+// `http.ServeMux` refuses these, and has to see that there is nothing
+func isNothing(handler http.Handler) bool {
+	function, isFunction := handler.(http.HandlerFunc)
+	return handler == nil || isFunction && function == nil
 }
 
 // The mux that a chain of middleware leads to, if it leads to one
