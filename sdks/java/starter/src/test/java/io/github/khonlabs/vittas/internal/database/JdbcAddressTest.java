@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import io.github.khonlabs.vittas.internal.core.Database;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 
 /** Which database an address leads to. */
 class JdbcAddressTest {
@@ -42,5 +43,20 @@ class JdbcAddressTest {
   void readsTheAddressesOfEachDriver(
       String address, String system, String name, String host, int port) {
     assertThat(JdbcAddress.read(address)).isEqualTo(new Database("JDBC", system, name, host, port));
+  }
+
+  @ParameterizedTest
+  @ValueSource(
+      strings = {
+        "jdbc:sqlserver://db:1433;user=sa;password=Abc:Secret99",
+        "jdbc:sqlserver://db;password={a;b:Secret99}",
+        "jdbc:mysql://db:3306/?user=app&password=pa/Secret99",
+        "jdbc:mysql://app:p/Secret99@db:3306/shop",
+        "jdbc:postgresql://db/?user=a&password=x/Secret99",
+        "jdbc:clickhouse://db:8123?password=a/Secret99",
+        "jdbc:oracle:thin:scott/p@a@Secret99@host:1521/orcl",
+      })
+  void neverTakesAPasswordForAName(String address) {
+    assertThat(JdbcAddress.read(address).toString()).doesNotContain("Secret99");
   }
 }

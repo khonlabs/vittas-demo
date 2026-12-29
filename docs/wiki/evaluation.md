@@ -167,6 +167,18 @@ This one is a quick comparison and not part of `bun run eval:overhead`. One app 
 
 Rounds of the same version are up to 20 microseconds apart, so only the middleware without a name on Node.js is clearly faster. The rest is about the same. Most of it is making the spans and turning them into JSON, which every adapter shares.
 
+### The SDK for Spring Boot 0.13.0 against 0.12.0
+
+A small run on a shared machine with Spring Boot 3.5, Tomcat and an H2 database in memory. Three processes with the same app get 2,000 requests each in turns, twelve times. The numbers are CPU time of the process in microseconds per request, without the compiler of Java, as the lower quarter of the rounds.
+
+| Work | No SDK | 0.12.0 adds | 0.13.0 adds |
+| --- | --- | --- | --- |
+| instant answer | 40 | 35 | 20 |
+| two repositories in a transaction, and a line of the log | 115 | 115 | 90 |
+| a body with `@Valid` | 55 | 40 | 25 |
+
+The clock counts in steps of 5 microseconds. The difference comes from sending: the SDK packs OTLP itself, sends fewer and larger batches, and compresses them at the fastest level. What is left is mostly OpenTelemetry making and copying spans.
+
 ## What one ingest can take
 
 `bun run eval:capacity` runs the image users install, with one CPU for ingest and one for ClickHouse. It raises the load in steps of 20 seconds until ingest refuses data or falls more than 15 seconds behind, three times from an empty database. The data is generated and compressed beforehand, so the sender uses almost no CPU.

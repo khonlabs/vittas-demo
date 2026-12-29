@@ -3,7 +3,6 @@ package io.github.khonlabs.vittas.internal.core;
 import io.github.khonlabs.vittas.internal.clean.Address;
 import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.common.AttributesBuilder;
-import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
 import io.opentelemetry.context.Context;
 import io.opentelemetry.context.ContextKey;
@@ -19,16 +18,12 @@ public final class HttpRequest {
   private final String method;
   private final Step root;
 
-  /** The app measures its requests with OpenTelemetry by itself. */
-  private final boolean isForeign;
-
   /** What runs now, or nothing while the framework itself works. */
   private Step current;
 
-  private HttpRequest(String method, Step root, boolean isForeign) {
+  private HttpRequest(String method, Step root) {
     this.method = method;
     this.root = root;
-    this.isForeign = isForeign;
   }
 
   /**
@@ -76,19 +71,13 @@ public final class HttpRequest {
 
   /** Starts a request, or gives nothing when the SDK does not run. */
   public static HttpRequest start(Incoming incoming) {
-    Tracing tracing = Tracing.running();
-    if (tracing == null) {
+    if (Tracing.running() == null) {
       return null;
     }
     StepOptions options =
         StepOptions.of(incoming.method(), Layer.REQUEST, "HTTP request").with(incoming.describe());
-    Span current = Span.fromContextOrNull(Context.current());
-    if (!tracing.ownsSpans() && current != null) {
-      Step root = Step.foreignEntry(tracing, options, current);
-      return new HttpRequest(incoming.method(), root, true);
-    }
-    Step root = Step.startEntry(tracing, options, Propagation.receive(incoming.headers()));
-    return new HttpRequest(incoming.method(), root, false);
+    Step root = Step.startEntry(options, Propagation.receive(incoming.headers()));
+    return new HttpRequest(incoming.method(), root);
   }
 
   private synchronized Step now() {
@@ -107,9 +96,8 @@ public final class HttpRequest {
   /** Starts a step of the request, which work on its threads belongs to until it ends. */
   public Step begin(StepOptions options) {
     Context context = Context.current();
-    Span around = Span.fromContextOrNull(context);
     // The app can put a span of its own around some of the steps
-    boolean isWithinApp = around != null && now().isBelow(around);
+    boolean isWithinApp = now().appSpanIn(context) != null;
     Step step = Step.start(isWithinApp ? context : root.contextIn(Context.root()), options);
     now(step == Step.NONE ? null : step);
     return step;
@@ -148,27 +136,11 @@ public final class HttpRequest {
     if (hidden != null) {
       hidden.record(root, outcome);
     }
-    if (isForeign) {
-      describeForeign(answer);
-      return;
-    }
     describe(answer);
     if (outcome == Outcome.FAILED) {
       root.span().setStatus(StatusCode.ERROR);
     }
     root.finish(false);
-  }
-
-  /** Micrometer has other names for what Vittas knows a request by. */
-  private void describeForeign(Answer answer) {
-    AttributesBuilder known = Attributes.builder().put(Names.METHOD, method);
-    if (answer.route() != null) {
-      known.put(Names.ROUTE, answer.route());
-    }
-    if (!answer.hasLeft()) {
-      known.put(Names.STATUS, (long) answer.status());
-    }
-    root.span().setAllAttributes(known.build());
   }
 
   private void describe(Answer answer) {

@@ -215,6 +215,12 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - After an error in an asynchronous request, `isAsyncStarted()` of Tomcat throws in `requestDestroyed`
 - Tomcat writes an exception to its log after the last filter. Jetty tells listeners that a request has ended before it makes the page for an error, and before that line of its log
 - Spring Security puts its `FilterChainProxy` into another one. With Micrometer, the filters are also inside a decorator that names them by their class
+- Spring calls a private method with `@Scheduled`, `@EventListener` or `@KafkaListener` on the class that stands in for a bean, where every field is empty
+- With `@EnableWebSecurity(debug = true)`, a `DebugFilter` is around the filters of Spring Security as well. Only the innermost filter has the list
+- `LazyConnectionDataSourceProxy` and Hibernate open a connection when someone asks for its address, so ask with the first query and not with the commit
+- `HandlerMethodReturnValueHandlerComposite` looks whether a handler is an `AsyncHandlerMethodReturnValueHandler`, so an object in its place has to be one too
+- `spring.main.lazy-initialization` makes beans after the app has started. Whoever changes them once at the start misses those
+- Java allows no class of others in its own packages, so CGLIB can't make one for `java.util.concurrent.ThreadPoolExecutor`
 - An `ExecutorService` that is a bean makes Boot leave out its own executor, so `@Async` then runs on the threads of the scheduler
 - A client with an interceptor keeps every body in memory. A `ClientHttpRequestFactory` around the real one does not
 - `HikariDataSource.getPoolName()` is empty until the pool opens its first connection
@@ -230,6 +236,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 ## OpenTelemetry for Java
 
+- `GlobalOpenTelemetry.set` throws when it is called twice, so a library that takes the place first keeps the app from starting
+- Logback removes every appender when it reads its settings again, and Log4j makes a new configuration. Both tell a listener
 - `GlobalOpenTelemetry.set` throws when something was set before, and does nothing without a word under the agent
 - The agent copies the current span whenever a context is attached, and does not know a `Span` class of someone else
 - Its exporters log every failure through `java.util.logging`, and newer ones send metrics about themselves

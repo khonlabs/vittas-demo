@@ -1,7 +1,8 @@
 package io.github.khonlabs.vittas.internal.web;
 
+import io.github.khonlabs.vittas.internal.spring.AfterStartup;
 import io.github.khonlabs.vittas.internal.spring.WhenMeasured;
-import org.springframework.beans.factory.ListableBeanFactory;
+import jakarta.servlet.Filter;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnWebApplication;
@@ -18,7 +19,8 @@ import org.springframework.security.web.FilterChainProxy;
 class SecurityAutoConfiguration {
 
   @Bean(autowireCandidate = false)
-  static SecuritySteps vittasSecurity(ListableBeanFactory beans, Environment environment) {
-    return new SecuritySteps(beans, new WebNames(environment::getProperty));
+  static AfterStartup vittasSecurity(Environment environment) {
+    SecuritySteps steps = new SecuritySteps(new WebNames(environment::getProperty));
+    return new AfterStartup().change(Filter.class, steps::trace);
   }
 }

@@ -2,6 +2,7 @@ package io.github.khonlabs.vittas.internal.service;
 
 import io.github.khonlabs.vittas.internal.core.Job;
 import io.github.khonlabs.vittas.internal.core.Layer;
+import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.core.Step;
 import io.github.khonlabs.vittas.internal.core.StepOptions;
 import io.github.khonlabs.vittas.internal.spring.Classes;
@@ -44,7 +45,12 @@ final class ServiceSteps extends StaticMethodMatcherPointcutAdvisor {
   private Object measure(MethodInvocation call) throws Throwable {
     Class<?> type = AopUtils.getTargetClass(call.getThis());
     MethodClassKey key = new MethodClassKey(call.getMethod(), type);
-    Work work = known.computeIfAbsent(key, unknown -> describe(call.getMethod(), type));
+    Work work =
+        Safely.get(
+            () -> known.computeIfAbsent(key, unknown -> describe(call.getMethod(), type)), null);
+    if (work == null) {
+      return call.proceed();
+    }
     if (work.job() == null || Step.isInside()) {
       return Step.measure(work.step(), call::proceed);
     }

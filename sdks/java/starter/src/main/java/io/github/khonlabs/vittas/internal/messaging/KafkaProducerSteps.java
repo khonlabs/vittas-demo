@@ -73,10 +73,9 @@ final class KafkaProducerSteps {
   /** Lets whoever handles the message continue the trace. */
   private static void address(Headers headers) {
     try {
-      Propagation.headers()
-          .forEach((name, value) ->
-              // A message that is passed on still has those of the one before it
-              headers.remove(name).add(name, value.getBytes(StandardCharsets.UTF_8)));
+      Propagation.sendQueued(
+          name -> KafkaListenerJobs.valueOf(headers, name),
+          (name, value) -> headers.remove(name).add(name, value.getBytes(StandardCharsets.UTF_8)));
     } catch (IllegalStateException sentBefore) {
       // Kafka locks the headers of a message that it has sent, and an app can send it again
     }

@@ -41,6 +41,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | B. The SDK for JavaScript [runs beside the OpenTelemetry of the app](decisions/0050-run-beside-the-opentelemetry-of-the-app.md) and [never replaces what the app can compare](decisions/0051-never-replace-what-the-app-can-compare.md), first of all for NestJS | Done. Needs SDK 0.12.0, and 0.13.0 for Elysia, Express and Fastify |
 | B. [SDK for Next.js](adapters.md#nextjs) 15 and 16, on Node.js and Bun | Done. Needs SDK 0.13.0 |
 | B. SDK for [TanStack Start](adapters.md#tanstack-start) with React | Done. Needs SDK 0.13.0 |
+| B. The SDK for Java [runs beside the OpenTelemetry of the app and sends by itself](decisions/0053-the-java-sdk-runs-beside-opentelemetry.md), and [leaves alone what the app could notice](sdk-java.md#what-must-not-change) | Done. Needs SDK 0.13.0 |
 | [Normal and Advanced](decisions/0034-two-views-of-the-same-data.md) views of the same data, and one [Requests](ui.md#requests) page for everything about requests | Done, see [Screens and writing](ui.md#normal-and-advanced). [Data transfer](adapters.md#how-big-requests-and-answers-are) needs SDK 0.6.0 |
 | Every screen rebuilt with [fewer pages](decisions/0035-fewer-pages-and-public-links.md), and [sharing](ui.md#sharing) as a link, as Markdown or in public | Done |
 | Error grouping with measured accuracy, reopening issues that happen again | Done, see [Error grouping](error-grouping.md) |

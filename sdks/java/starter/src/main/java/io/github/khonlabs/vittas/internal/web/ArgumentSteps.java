@@ -6,15 +6,14 @@ import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.core.Step;
 import io.github.khonlabs.vittas.internal.core.StepOptions;
 import io.github.khonlabs.vittas.internal.spring.Classes;
+import io.github.khonlabs.vittas.internal.spring.Fields;
 import java.lang.annotation.Annotation;
-import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.stream.Stream;
 import org.springframework.core.MethodParameter;
 import org.springframework.core.annotation.AnnotationUtils;
-import org.springframework.core.convert.ConversionService;
 import org.springframework.http.HttpEntity;
 import org.springframework.util.StringUtils;
 import org.springframework.validation.annotation.ValidationAnnotationUtils;
@@ -30,111 +29,82 @@ import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.method.annotation.ModelAttributeMethodProcessor;
 import org.springframework.web.method.annotation.RequestParamMethodArgumentResolver;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
+import org.springframework.web.method.support.HandlerMethodArgumentResolverComposite;
 import org.springframework.web.method.support.ModelAndViewContainer;
-import org.springframework.web.method.support.UriComponentsContributor;
 import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandlerAdapter;
-import org.springframework.web.util.UriComponentsBuilder;
 
 /**
  * Measures how the arguments of a controller are read from the request and checked. Each of them is
  * a step of its own, so a request that was rejected says which part was wrong.
+ *
+ * <p>It takes the place of the object that Spring keeps its resolvers in, and the app still finds
+ * every resolver as it was.
  */
-final class ArgumentSteps {
+final class ArgumentSteps extends HandlerMethodArgumentResolverComposite {
 
-  private ArgumentSteps() {}
+  private static final String FIELD = "argumentResolvers";
+
+  /** Nothing for an argument that is not worth a step. */
+  private final Map<MethodParameter, Optional<StepOptions>> descriptions =
+      new ConcurrentHashMap<>();
+
+  private ArgumentSteps(HandlerMethodArgumentResolverComposite present) {
+    addResolvers(present.getResolvers());
+  }
 
   static void trace(RequestMappingHandlerAdapter adapter) {
-    List<HandlerMethodArgumentResolver> resolvers = adapter.getArgumentResolvers();
-    if (resolvers != null) {
-      adapter.setArgumentResolvers(resolvers.stream().map(ArgumentSteps::trace).toList());
+    var present = Fields.read(adapter, FIELD, HandlerMethodArgumentResolverComposite.class);
+    if (present != null) {
+      Fields.write(adapter, FIELD, new ArgumentSteps(present));
     }
   }
 
-  private static HandlerMethodArgumentResolver trace(HandlerMethodArgumentResolver resolver) {
-    if (resolver instanceof Traced) {
-      return resolver;
+  @Override
+  public Object resolveArgument(
+      MethodParameter parameter,
+      ModelAndViewContainer container,
+      NativeWebRequest request,
+      WebDataBinderFactory binders)
+      throws Exception {
+    Exchange exchange = Exchange.of(request);
+    if (exchange == null || !exchange.pauseHandler()) {
+      return super.resolveArgument(parameter, container, request, binders);
     }
-    return resolver instanceof UriComponentsContributor contributor
-        ? new TracedContributor(resolver, contributor)
-        : new Traced(resolver);
-  }
-
-  private static class Traced implements HandlerMethodArgumentResolver {
-
-    private final HandlerMethodArgumentResolver resolver;
-
-    /** Nothing for an argument that is not worth a step. */
-    private final Map<MethodParameter, Optional<StepOptions>> descriptions =
-        new ConcurrentHashMap<>();
-
-    Traced(HandlerMethodArgumentResolver resolver) {
-      this.resolver = resolver;
-    }
-
-    @Override
-    public boolean supportsParameter(MethodParameter parameter) {
-      return resolver.supportsParameter(parameter);
-    }
-
-    @Override
-    public Object resolveArgument(
-        MethodParameter parameter,
-        ModelAndViewContainer container,
-        NativeWebRequest request,
-        WebDataBinderFactory binders)
-        throws Exception {
-      Exchange exchange = Exchange.of(request);
-      if (exchange == null || !exchange.pauseHandler()) {
-        return resolver.resolveArgument(parameter, container, request, binders);
-      }
-      Step step =
-          Safely.get(
-              () ->
-                  descriptions
-                      .computeIfAbsent(parameter, unknown -> describe(resolver, unknown))
-                      .map(exchange::begin)
-                      .orElse(Step.NONE),
-              Step.NONE);
-      try {
-        Object value = resolver.resolveArgument(parameter, container, request, binders);
-        exchange.end(step, null);
-        exchange.resumeHandler();
-        return value;
-      } catch (Throwable thrown) {
-        Safely.run(() -> explain(step, thrown, parameter));
-        exchange.end(step, thrown);
-        throw thrown;
-      }
-    }
-
-    private static void explain(Step step, Throwable thrown, MethodParameter parameter) {
-      String name = parameter.getParameterName();
-      String invalid = InvalidFields.in(thrown, name == null ? "" : name);
-      if (invalid != null) {
-        step.describe(Names.INVALID, invalid);
-      }
+    Step step = begin(exchange, parameter);
+    try {
+      Object value = super.resolveArgument(parameter, container, request, binders);
+      exchange.end(step, null);
+      exchange.resumeHandler();
+      return value;
+    } catch (Throwable thrown) {
+      Safely.run(() -> explain(step, thrown, parameter));
+      exchange.end(step, thrown);
+      throw thrown;
     }
   }
 
-  /** Spring builds links to controllers with the same objects that read their arguments. */
-  private static final class TracedContributor extends Traced implements UriComponentsContributor {
+  private Step begin(Exchange exchange, MethodParameter parameter) {
+    return Safely.get(
+        () ->
+            descriptions
+                .computeIfAbsent(parameter, unknown -> describe(resolverOf(unknown), unknown))
+                .map(exchange::begin)
+                .orElse(Step.NONE),
+        Step.NONE);
+  }
 
-    private final UriComponentsContributor contributor;
+  private HandlerMethodArgumentResolver resolverOf(MethodParameter parameter) {
+    return getResolvers().stream()
+        .filter(resolver -> resolver.supportsParameter(parameter))
+        .findFirst()
+        .orElse(this);
+  }
 
-    TracedContributor(
-        HandlerMethodArgumentResolver resolver, UriComponentsContributor contributor) {
-      super(resolver);
-      this.contributor = contributor;
-    }
-
-    @Override
-    public void contributeMethodArgument(
-        MethodParameter parameter,
-        Object value,
-        UriComponentsBuilder builder,
-        Map<String, Object> variables,
-        ConversionService conversion) {
-      contributor.contributeMethodArgument(parameter, value, builder, variables, conversion);
+  private static void explain(Step step, Throwable thrown, MethodParameter parameter) {
+    String name = parameter.getParameterName();
+    String invalid = InvalidFields.in(thrown, name == null ? "" : name);
+    if (invalid != null) {
+      step.describe(Names.INVALID, invalid);
     }
   }
 

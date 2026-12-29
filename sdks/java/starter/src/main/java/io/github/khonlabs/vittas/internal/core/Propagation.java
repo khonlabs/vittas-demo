@@ -14,8 +14,11 @@ import java.util.function.UnaryOperator;
 /** Carries a trace from one service to the next in the headers of what they send each other. */
 public final class Propagation {
 
+  /** The name that every tool has agreed on. */
+  private static final String TRACE = "traceparent";
+
   /** When a message was sent, in milliseconds since 1970. */
-  public static final String SENT_AT = "vittas-sent-at";
+  private static final String SENT_AT = "vittas-sent-at";
 
   /**
    * A trace with a longer gap in the middle says little about either end, so the job gets a trace
@@ -39,33 +42,48 @@ public final class Propagation {
   private Propagation() {}
 
   /** Reads the headers of a request. {@code headers} gives the value of one, or nothing. */
-  static Context receive(UnaryOperator<String> headers) {
-    return W3CTraceContextPropagator.getInstance().extract(Context.root(), headers, GETTER);
+  static Span receive(UnaryOperator<String> headers) {
+    return Span.fromContext(
+        W3CTraceContextPropagator.getInstance().extract(Context.root(), headers, GETTER));
   }
 
   /** Reads the headers of a message, which may have waited in a queue for a long time. */
-  static Context receiveQueued(UnaryOperator<String> headers) {
+  static Span receiveQueued(UnaryOperator<String> headers) {
     String sentAt = headers.apply(SENT_AT);
     if (sentAt != null && sentAt.matches("\\d{1,18}")) {
       long waited = System.currentTimeMillis() - Long.parseLong(sentAt);
       if (waited > MAX_WAIT.toMillis()) {
-        return Context.root();
+        return Span.getInvalid();
       }
     }
     return receive(headers);
   }
 
-  /** Gives each header that lets whoever receives a request continue the trace of a step. */
-  public static void send(Step step, BiConsumer<String, String> header) {
-    send(step.contextIn(Context.current()), header);
+  /**
+   * Lets whoever receives a request continue the trace of a step. An app that says itself which
+   * trace a request belongs to is right.
+   *
+   * @param read gives the value of a header that the request already has, or nothing
+   */
+  public static void send(Step step, UnaryOperator<String> read, BiConsumer<String, String> write) {
+    if (step != Step.NONE && read.apply(TRACE) == null) {
+      send(Context.root().with(step.asSpan), write);
+    }
+  }
+
+  /**
+   * Lets whoever handles a message continue the trace of this thread. A message that is passed on
+   * can still have the headers that the SDK gave it before.
+   */
+  public static void sendQueued(UnaryOperator<String> read, BiConsumer<String, String> write) {
+    if (read.apply(TRACE) == null || read.apply(SENT_AT) != null) {
+      headers().forEach(write);
+    }
   }
 
   private static void send(Context context, BiConsumer<String, String> header) {
-    Span span = Span.fromContextOrNull(context);
-    if (Tracing.running() != null && span != null && span.isRecording()) {
-      W3CTraceContextPropagator.getInstance()
-          .inject(context, header, (headers, name, value) -> headers.accept(name, value));
-    }
+    W3CTraceContextPropagator.getInstance()
+        .inject(context, header, (headers, name, value) -> headers.accept(name, value));
   }
 
   /**
@@ -74,7 +92,9 @@ public final class Propagation {
    */
   public static Map<String, String> headers() {
     Map<String, String> headers = new TreeMap<>();
-    Safely.run(() -> send(Context.current(), headers::put));
+    if (Tracing.running() != null) {
+      Safely.run(() -> send(Step.contextForSdk(), headers::put));
+    }
     if (!headers.isEmpty()) {
       headers.put(SENT_AT, String.valueOf(System.currentTimeMillis()));
     }

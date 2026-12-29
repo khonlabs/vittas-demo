@@ -8,48 +8,62 @@ import io.github.khonlabs.vittas.internal.core.Step;
 import io.github.khonlabs.vittas.internal.spring.Proxies;
 import io.opentelemetry.context.Scope;
 import java.io.IOException;
-import java.net.URI;
-import org.springframework.http.HttpMethod;
+import java.util.stream.Stream;
+import org.aopalliance.intercept.MethodInterceptor;
+import org.aopalliance.intercept.MethodInvocation;
+import org.springframework.aop.framework.Advised;
+import org.springframework.http.HttpHeaders;
 import org.springframework.http.client.ClientHttpRequest;
 import org.springframework.http.client.ClientHttpRequestFactory;
 import org.springframework.http.client.ClientHttpResponse;
 
 /**
- * Makes the requests of a client. An interceptor would be simpler, but Spring keeps the whole body
- * in memory for one, and a large file may not fit.
+ * Goes around what makes the requests of a client. An interceptor would be simpler, but Spring
+ * keeps the whole body in memory for one, and a large file may not fit.
  *
  * @param client the class that the app uses, such as {@code RestClient}
  */
-record TracedRequests(ClientHttpRequestFactory factory, String client)
-    implements ClientHttpRequestFactory {
+record TracedRequests(String client) implements MethodInterceptor {
 
-  /** Gives back the same one when it is already measured. */
+  /** Gives back the same one when it is already measured, or cannot be. */
   static ClientHttpRequestFactory of(ClientHttpRequestFactory factory, String client) {
-    return factory instanceof TracedRequests ? factory : new TracedRequests(factory, client);
+    boolean isTraced =
+        factory instanceof Advised known
+            && Stream.of(known.getAdvisors())
+                .anyMatch(advisor -> advisor.getAdvice() instanceof TracedRequests);
+    return isTraced
+        ? factory
+        : (ClientHttpRequestFactory) Proxies.around(factory, new TracedRequests(client));
   }
 
   @Override
-  public ClientHttpRequest createRequest(URI uri, HttpMethod method) throws IOException {
-    ClientHttpRequest request = factory.createRequest(uri, method);
-    // Only some requests can send a body piece by piece, and Spring asks for their interface
-    return Safely.get(
-        () ->
-            (ClientHttpRequest)
-                Proxies.standIn(
-                    request,
-                    (standIn, called, arguments) ->
-                        called.getName().equals("execute")
-                            ? execute(request)
-                            : Proxies.call(request, called, arguments)),
-        request);
+  public Object invoke(MethodInvocation call) throws Throwable {
+    Object made = call.proceed();
+    return call.getMethod().getName().equals("createRequest")
+            && made instanceof ClientHttpRequest request
+        ? Safely.get(() -> trace(request), request)
+        : made;
+  }
+
+  /** Only some requests can send a body piece by piece, and Spring asks for their interface. */
+  private Object trace(ClientHttpRequest request) {
+    return Proxies.standIn(
+        request,
+        (standIn, called, arguments) ->
+            called.getName().equals("execute")
+                ? execute(request)
+                : Proxies.call(request, called, arguments));
   }
 
   private ClientHttpResponse execute(ClientHttpRequest request) throws IOException {
-    if (!Library.isMeasured()) {
+    Step step =
+        Library.start(
+            () -> Outgoing.describe(request.getMethod().name(), request.getURI(), client));
+    if (step == Step.NONE) {
       return request.execute();
     }
-    Step step = Step.start(Outgoing.describe(request.getMethod().name(), request.getURI(), client));
-    Safely.run(() -> Propagation.send(step, request.getHeaders()::set));
+    HttpHeaders headers = request.getHeaders();
+    Safely.run(() -> Propagation.send(step, headers::getFirst, headers::set));
     try (Scope ignored = step.activate()) {
       ClientHttpResponse response = request.execute();
       Outgoing.answered(step, response.getStatusCode().value());

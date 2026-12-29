@@ -25,6 +25,7 @@ import org.springframework.amqp.rabbit.core.RabbitTemplate;
 import org.springframework.amqp.rabbit.listener.AbstractMessageListenerContainer;
 import org.springframework.beans.factory.config.BeanPostProcessor;
 import org.springframework.util.ObjectUtils;
+import org.springframework.util.StringUtils;
 
 /** Finds what sends and receives messages of RabbitMQ. */
 final class RabbitSteps implements BeanPostProcessor {
@@ -93,12 +94,16 @@ final class RabbitSteps implements BeanPostProcessor {
     public Message postProcessMessage(
         Message message, Correlation correlation, String exchange, String routingKey) {
       // Without an exchange, the message goes to the queue with this name
-      String destination = exchange.isEmpty() ? routingKey : exchange;
-      Step step = Library.start(() -> Broker.RABBITMQ.send(destination));
+      Step step =
+          Library.start(
+              () -> Broker.RABBITMQ.send(StringUtils.hasLength(exchange) ? exchange : routingKey));
       if (step != Step.NONE) {
         try (Scope ignored = step.activate()) {
-          Safely.run(
-              () -> Propagation.headers().forEach(message.getMessageProperties()::setHeader));
+          MessageProperties properties = message.getMessageProperties();
+          Safely.run(() ->
+              Propagation.sendQueued(
+                  name -> Objects.toString(properties.getHeaders().get(name), null),
+                  properties::setHeader));
         }
         step.end();
       }

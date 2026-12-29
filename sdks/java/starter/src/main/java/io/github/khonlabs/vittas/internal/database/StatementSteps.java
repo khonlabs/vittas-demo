@@ -51,6 +51,9 @@ final class StatementSteps implements InvocationHandler {
       case "addBatch":
         batch = batch == null ? text : batch;
         break;
+      case "clearBatch":
+        batch = null;
+        break;
       case "execute", "executeQuery", "executeUpdate", "executeLargeUpdate":
         return measure(method, arguments, text);
       case "executeBatch", "executeLargeBatch":

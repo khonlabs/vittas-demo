@@ -1,6 +1,8 @@
 package io.github.khonlabs.vittas.internal.logs;
 
+import io.github.khonlabs.vittas.internal.core.Safely;
 import io.opentelemetry.api.logs.Severity;
+import java.beans.PropertyChangeListener;
 import java.util.Map;
 import org.apache.logging.log4j.LogManager;
 import org.apache.logging.log4j.core.LogEvent;
@@ -14,15 +16,28 @@ public final class Log4jLines extends AbstractAppender {
 
   private static final String NAME = "vittas";
 
+  /** Log4j has a new object for its settings when the app loads them again. */
+  private static final PropertyChangeListener AGAIN =
+      change -> {
+        if (LoggerContext.PROPERTY_CONFIG.equals(change.getPropertyName())) {
+          Safely.run(() -> addTo((LoggerContext) change.getSource()));
+        }
+      };
+
   private Log4jLines() {
     super(NAME, null, null, true, Property.EMPTY_ARRAY);
   }
 
   /** Goes next to the appenders of the app, so its output stays the same. */
   public static void capture() {
-    if (!(LogManager.getContext(false) instanceof LoggerContext context)) {
-      return;
+    if (LogManager.getContext(false) instanceof LoggerContext context) {
+      context.removePropertyChangeListener(AGAIN);
+      context.addPropertyChangeListener(AGAIN);
+      addTo(context);
     }
+  }
+
+  private static void addTo(LoggerContext context) {
     Log4jLines lines = new Log4jLines();
     lines.start();
     for (LoggerConfig logger : context.getConfiguration().getLoggers().values()) {

@@ -16,7 +16,6 @@ import io.opentelemetry.sdk.trace.data.EventData;
 import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.data.StatusData;
 import java.net.URI;
-import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -67,10 +66,6 @@ final class CleanedSpan extends DelegatingSpanData {
             span.getStatus().getStatusCode(), Message.clean(span.getStatus().getDescription()));
   }
 
-  static List<SpanData> cleanAll(Collection<SpanData> spans) {
-    return spans.stream().map(CleanedSpan::clean).filter(Objects::nonNull).toList();
-  }
-
   /**
    * Libraries that measure other libraries. Spans that the app makes itself are sent as they are.
    */
@@ -78,7 +73,7 @@ final class CleanedSpan extends DelegatingSpanData {
     return span.getInstrumentationScopeInfo().getName().startsWith("io.opentelemetry.");
   }
 
-  private static SpanData clean(SpanData span) {
+  static SpanData clean(SpanData span) {
     if (!isInstrumented(span)) {
       return span;
     }
@@ -91,13 +86,15 @@ final class CleanedSpan extends DelegatingSpanData {
     String name = span.getName();
     String url = given.get(Names.URL);
     if (url != null) {
+      String method = Objects.requireNonNullElse(given.get(Names.METHOD), "request");
       try {
         Address address = Address.of(URI.create(url));
-        name = given.get(Names.METHOD) + " " + address.target();
+        name = method + " " + address.target();
         kept.put(Names.URL, address.url());
       } catch (IllegalArgumentException notAnAddress) {
-        // Not sent, instead of sending it as it is
-        return null;
+        // It can have a secret anywhere
+        name = method;
+        kept.remove(Names.URL);
       }
     }
     String path = given.get(Names.PATH);

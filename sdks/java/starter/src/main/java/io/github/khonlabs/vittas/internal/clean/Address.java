@@ -34,7 +34,11 @@ public record Address(String url, String target) {
 
   /** Parts of a path that are ids, keys or emails, such as {@code /bot<token>/sendMessage}. */
   private static boolean isVariable(String segment) {
-    long digits = segment.chars().filter(letter -> letter >= '0' && letter <= '9').count();
+    int digits = 0;
+    for (int index = 0; index < segment.length(); index++) {
+      char letter = segment.charAt(index);
+      digits += letter >= '0' && letter <= '9' ? 1 : 0;
+    }
     return digits > 0 && (digits == segment.length() || segment.length() >= 8)
         || segment.length() >= 32
         || segment.contains("@");

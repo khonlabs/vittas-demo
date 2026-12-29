@@ -1,6 +1,7 @@
 package io.github.khonlabs.vittas.internal.outgoing;
 
 import io.github.khonlabs.vittas.internal.spring.WhenMeasured;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnClass;
 import org.springframework.context.annotation.Bean;
@@ -16,8 +17,8 @@ import org.springframework.web.reactive.function.client.WebClient;
 class OutgoingAutoConfiguration {
 
   @Bean(autowireCandidate = false)
-  static HttpClientSteps vittasHttpClients() {
-    return new HttpClientSteps();
+  static HttpClientSteps vittasHttpClients(ConfigurableListableBeanFactory beans) {
+    return new HttpClientSteps(beans);
   }
 
   @Configuration(proxyBeanMethods = false)
@@ -28,8 +29,8 @@ class OutgoingAutoConfiguration {
         "org.springframework.web.client.support.RestClientHttpServiceGroupConfigurer";
 
     @Bean(autowireCandidate = false)
-    static ClientSteps vittasClients() {
-      return new ClientSteps();
+    static ClientSteps vittasClients(ConfigurableListableBeanFactory beans) {
+      return new ClientSteps(beans);
     }
 
     @Bean
@@ -51,8 +52,8 @@ class OutgoingAutoConfiguration {
             + ".WebClientHttpServiceGroupConfigurer";
 
     @Bean(autowireCandidate = false)
-    static WebClientSteps vittasWebClients() {
-      return new WebClientSteps();
+    static WebClientSteps vittasWebClients(ConfigurableListableBeanFactory beans) {
+      return new WebClientSteps(beans);
     }
 
     @Bean
