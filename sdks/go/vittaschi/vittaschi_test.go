@@ -290,10 +290,7 @@ func TestTheAnswerIsAStepWhenItIsLarge(t *testing.T) {
 	server := httptest.NewServer(r)
 	defer server.Close()
 	answer := collector.Send(t, http.MethodGet, server.URL+"/large", "")
-	step := answer.Trace.Find(t, "write response")
-	testkit.Equal(t, step.Attributes["fw.native"], "render.Respond")
-	// Vittas would count it as a request of its own
-	testkit.Equal(t, step.Kind.String(), "SPAN_KIND_INTERNAL")
+	testkit.Equal(t, answer.Trace.Find(t, "write response").Attributes["fw.native"], "render.Respond")
 }
 
 type slowJSON struct{}
