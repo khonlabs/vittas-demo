@@ -1,5 +1,6 @@
 package shop;
 
+import java.util.concurrent.CountDownLatch;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.HttpStatus;
@@ -23,16 +24,17 @@ class CheckoutService {
   }
 
   @Transactional
-  Purchase place(String email, int amount) {
+  Purchase place(String email, int amount) throws InterruptedException {
     if (amount > 100) {
       throw new IllegalStateException("The warehouse is empty");
     }
     LOG.info("Placing an order of {} for {}", prices.priceOf(amount), email);
     Purchase purchase = purchases.save(new Purchase(email, amount));
-    receipts.send(email);
-    // Lets the receipt start before the transaction ends, so the steps always come in the same
-    // order
-    Slow.work();
+    CountDownLatch begun = new CountDownLatch(1);
+    receipts.send(email, begun);
+    // The transaction ends after this, so the steps always come in the same order. A busy machine
+    // can take long to start a thread.
+    begun.await();
     return purchase;
   }
 
