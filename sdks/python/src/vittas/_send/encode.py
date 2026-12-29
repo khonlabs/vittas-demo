@@ -1,23 +1,29 @@
-"""Writes spans the way OTLP wants them, as protobuf.
+"""Writes spans and lines of the log the way OTLP wants them, as protobuf.
 
 The encoder of OpenTelemetry makes an object for every attribute, which costs an app more than measuring the request
 did. Most of what our spans say is the same every time, so here each attribute is written once and then used again.
-The numbers are those of the fields in `opentelemetry/proto/trace/v1/trace.proto`, which never change."""
+The numbers are those of the fields in `opentelemetry/proto/trace/v1/trace.proto` and `logs/v1/logs.proto`, which never
+change."""
 
 import functools
 import struct
 import time
 from collections import defaultdict
-from collections.abc import Iterable, Mapping, Sequence
-from typing import Any
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from typing import Any, NamedTuple, TypeVar
 
+from opentelemetry.sdk.resources import Resource
 from opentelemetry.sdk.trace import ReadableSpan
 from opentelemetry.sdk.util.instrumentation import InstrumentationScope
 from opentelemetry.trace import SpanContext, Status, StatusCode
 
+from vittas._core.safely import safely
+
+Item = TypeVar("Item")
+
 # Longer text is a payload that slipped in, not a description of the problem
 MAX_LENGTH = 16_384
-# While one thread works, no other can, also not the one that answers requests. So it stops after this many spans.
+# While one thread works, no other can, also not the one that answers requests. So it stops after this many.
 _TURN = 128
 # Whether the parent of a span is in another process
 _IS_LOCAL = 0x100
@@ -159,17 +165,60 @@ def encode_spans(spans: Sequence[ReadableSpan]) -> bytes:
     message = []
     for scopes in resources.values():
         ((first, *_), *_) = scopes.values()
-        resource = _bytes(b"\x0a", b"".join(_attributes(b"\x0a", first.resource.attributes)))
-        groups = [
-            _bytes(b"\x12", b"".join([_scope(group[0].instrumentation_scope), *_in_turns(group)]))
-            for group in scopes.values()
-        ]
-        message.append(_bytes(b"\x0a", b"".join([resource, *groups])))
+        groups = [(group[0].instrumentation_scope, _in_turns(_span, group)) for group in scopes.values()]
+        message.append(_group(first.resource, groups))
     return b"".join(message)
 
 
-def _in_turns(spans: Sequence[ReadableSpan]) -> Iterable[bytes]:
-    for index, span in enumerate(spans, 1):
-        yield _span(span)
+def _group(resource: Resource, scopes: Iterable[tuple[InstrumentationScope | None, Iterable[bytes]]]) -> bytes:
+    """What one app sends, by the library that it comes from."""
+    parts = [_bytes(b"\x0a", b"".join(_attributes(b"\x0a", resource.attributes)))]
+    parts += (_bytes(b"\x12", b"".join([_scope(scope), *items])) for scope, items in scopes)
+    return _bytes(b"\x0a", b"".join(parts))
+
+
+def _in_turns(write: Callable[[Item], bytes], items: Iterable[Item]) -> Iterable[bytes]:
+    # One that can't be written must not cost the others
+    write_safely = safely(write)
+    for index, item in enumerate(items, 1):
+        yield write_safely(item) or b""
         if index % _TURN == 0:
             time.sleep(0)
+
+
+class Line(NamedTuple):
+    """One line of a log."""
+
+    logger: str
+    at: int
+    """In nanoseconds since 1970."""
+    severity: int
+    """The number that OpenTelemetry has for the level."""
+    level: str
+    message: str
+    values: Mapping[str, Any]
+    span: SpanContext | None
+    """Where it was written."""
+
+
+def _line(line: Line) -> bytes:
+    parts = [
+        _times(0x09, line.at, 0x59, line.at),
+        _kind(0x10, line.severity),
+        _text(b"\x1a", line.level),
+        _bytes(b"\x2a", _value(line.message)),
+        *_attributes(b"\x32", line.values),
+    ]
+    if line.span is not None:
+        parts.append(b"\x4a\x10%b\x52\x08%b" % (_trace_id(line.span), _span_id(line.span)))
+    return _bytes(b"\x12", b"".join(parts))
+
+
+def encode_lines(resource: Resource, lines: Iterable[Line]) -> bytes:
+    """The same for a log. Lines of the same logger stay together."""
+    by_logger: dict[str, list[Line]] = defaultdict(list)
+    for line in lines:
+        by_logger[line.logger].append(line)
+    return _group(
+        resource, [(InstrumentationScope(logger), _in_turns(_line, some)) for logger, some in by_logger.items()]
+    )

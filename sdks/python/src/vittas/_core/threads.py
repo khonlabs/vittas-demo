@@ -1,6 +1,7 @@
 """Lets work that a request hands to a thread stay a part of its trace. Python starts a thread without any context."""
 
 import functools
+import inspect
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
@@ -24,7 +25,7 @@ class _Carried:
         self._work = work
         self._context = context
 
-    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+    def __call__(self, /, *args: Any, **kwargs: Any) -> Any:
         outer = get_current()
         attach(self._context)
         try:
@@ -38,9 +39,14 @@ def _carry(work: Callable[..., Any]) -> Callable[..., Any] | None:
     return None if current_step() is None else _Carried(work, get_current())
 
 
+def _shares_objects(executor: ThreadPoolExecutor) -> bool:
+    """Not the one that runs work in other interpreters, which can only be sent there as a copy."""
+    return not any(kind.__module__ == "concurrent.futures.interpreter" for kind in type(executor).__mro__)
+
+
 def _submit(original: Any) -> Any:
     def submit(self: ThreadPoolExecutor, fn: Callable[..., Any], /, *args: Any, **kwargs: Any) -> Any:
-        return original(self, _carry(fn) or fn, *args, **kwargs)
+        return original(self, (_carry(fn) if _shares_objects(self) else None) or fn, *args, **kwargs)
 
     return submit
 
@@ -55,7 +61,7 @@ def _is_work_of_app(thread: threading.Thread) -> bool:
         work = thread.function
     while isinstance(work, functools.partial):
         work = work.func
-    code = getattr(work, "__code__", None)
+    code = getattr(inspect.unwrap(work), "__code__", None)
     return code is not None and is_of_app(code)
 
 
@@ -76,7 +82,12 @@ def _follow(thread: threading.Thread) -> None:
 def _start(original: Any) -> Any:
     def start(self: threading.Thread) -> None:
         _follow(self)
-        original(self)
+        try:
+            original(self)
+        except BaseException:
+            # It never ran, so it still holds on to itself
+            vars(self).pop("run", None)
+            raise
 
     return start
 

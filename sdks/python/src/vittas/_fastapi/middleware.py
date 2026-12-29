@@ -14,7 +14,8 @@ from vittas._core.files import is_app_module
 from vittas._core.functions import module_of, name_of
 from vittas._core.passage import Halves, Passage, behind, halves_of
 from vittas._core.runtime import layer_named
-from vittas._core.safely import safely
+from vittas._core.safely import report_mistake, safely
+from vittas._core.stand_in import StandIn
 from vittas._core.step import StepOptions
 
 from .requests import Requests
@@ -23,7 +24,7 @@ CallNext = Callable[[Request], Any]
 
 
 @safely
-def _describe(kind: type, function: object) -> Halves:
+def _describe(kind: object, function: object) -> Halves:
     """Middleware of libraries runs in every request and seldom matters, so it is only sent when it does."""
     is_function = function is not None
     source = function if is_function else kind
@@ -39,34 +40,66 @@ def _describe(kind: type, function: object) -> Halves:
     )
 
 
-class _Behind:
-    """What a middleware calls next. It looks like the app itself, because some middleware reads its attributes."""
+class _Part(StandIn):
+    """Goes around one part of the app. Looks like that part, because some middleware reads what is behind it, and
+    others follow `app` from one part to the next to see which there are."""
+
+    __wrapped__: App
 
     def __init__(self, app: App) -> None:
-        self._app = app
+        super().__init__(app)
+
+    @property
+    def app(self) -> App:
+        return self.__wrapped__
+
+
+class _Behind(_Part):
+    """What a middleware calls next."""
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         with behind():
-            await self._app(scope, receive, send)
-
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._app, name)
+            await self.__wrapped__(scope, receive, send)
 
 
-class _Around:
+class _Around(_Part):
     def __init__(self, middleware: App, halves: Halves) -> None:
-        self._app = middleware
+        super().__init__(middleware)
         self._halves = halves
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
         if scope["type"] == "lifespan":
-            await self._app(scope, receive, send)
+            await self.__wrapped__(scope, receive, send)
             return
         with Passage(self._halves):
-            await self._app(scope, receive, send)
+            await self.__wrapped__(scope, receive, send)
 
-    def __getattr__(self, name: str) -> Any:
-        return getattr(self._app, name)
+
+class _Innermost(_Part):
+    """Sees what the app did before any middleware changes it."""
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        exchange = scope.get("vittas")
+        if not isinstance(exchange, Exchange):
+            await self.__wrapped__(scope, receive, send)
+            return
+        # A middleware can go on with a copy that has another path, and that is the one that the route is in
+        exchange.scope = scope
+        is_whole = False
+
+        async def tell(message: Message) -> None:
+            nonlocal is_whole
+            is_whole = message["type"] == "http.response.body" and not message.get("more_body", False)
+            await send(message)
+
+        try:
+            await self.__wrapped__(scope, receive, tell)
+        except BaseException as error:
+            # Some middleware ends the answer properly even if the app stopped in the middle, and then nobody can tell.
+            # A background task runs in here as well, after the answer.
+            if not is_whole:
+                exchange.break_off(error)
+            raise
 
 
 @safely
@@ -85,39 +118,37 @@ def _measure_dispatch(middleware: BaseHTTPMiddleware, halves: Halves) -> None:
     middleware.dispatch_func = run
 
 
-def _make(app: App, kind: Any, args: Any, kwargs: Any) -> App:
+class _Factory:
     """Stands where the class of the middleware was, and is called when the app is put together."""
-    halves = _describe(kind, kwargs.get("dispatch"))
-    if halves is None:
-        return kind(app, *args, **kwargs)  # type: ignore[no-any-return]
-    if isinstance(kind, type) and issubclass(kind, BaseHTTPMiddleware):
-        middleware = kind(app, *args, **kwargs)
-        _measure_dispatch(middleware, halves)
-        return middleware
-    return _Around(kind(_Behind(app), *args, **kwargs), halves)
+
+    def __init__(self, kind: Any) -> None:
+        self._kind = kind
+
+    def __call__(self, *args: Any, **kwargs: Any) -> App:
+        kind = self._kind
+        halves = _describe(kind, kwargs.get("dispatch"))
+        if halves is None:
+            return kind(*args, **kwargs)  # type: ignore[no-any-return]
+        if isinstance(kind, type) and issubclass(kind, BaseHTTPMiddleware):
+            middleware = kind(*args, **kwargs)
+            _measure_dispatch(middleware, halves)
+            return middleware
+        if args:
+            app, *others = args
+            return _Around(kind(_Behind(app), *others, **kwargs), halves)
+        # Older versions of Starlette give the rest of the app by its name
+        return _Around(kind(**{**kwargs, "app": _Behind(kwargs["app"])}), halves)
 
 
-def _watch_answer(app: App) -> App:
-    """Some middleware ends the answer properly even if the app stopped in the middle, and then nobody can tell."""
-
-    async def run(scope: Scope, receive: Receive, send: Send) -> None:
-        is_whole = False
-
-        async def tell(message: Message) -> None:
-            nonlocal is_whole
-            is_whole = message["type"] == "http.response.body" and not message.get("more_body", False)
-            await send(message)
-
-        try:
-            await app(scope, receive, tell)
-        except BaseException as error:
-            exchange = scope.get("vittas")
-            # A background task runs in here as well, after the answer
-            if isinstance(exchange, Exchange) and not is_whole:
-                exchange.break_off(error)
-            raise
-
-    return run
+@safely
+def _measured(declared: list[Middleware]) -> list[Middleware]:
+    # The types say that a middleware is a class, although any function that makes one will do
+    kinds: Any = [_Factory(each.cls) for each in declared]
+    innermost: Any = _Innermost
+    return [
+        *(Middleware(kind, *each.args, **each.kwargs) for kind, each in zip(kinds, declared, strict=True)),
+        Middleware(innermost),
+    ]
 
 
 def measure_middleware(kind: type[Starlette]) -> None:
@@ -126,11 +157,16 @@ def measure_middleware(kind: type[Starlette]) -> None:
 
     def build_middleware_stack(self: Starlette) -> App:
         declared = self.user_middleware
-        measured = [Middleware(_make, kind=each.cls, args=each.args, kwargs=each.kwargs) for each in declared]
-        self.user_middleware = [*measured, Middleware(_watch_answer)]
+        self.user_middleware = _measured(declared) or declared
         try:
             return Requests(original(self))
+        except Exception as error:
+            problem = error
         finally:
             self.user_middleware = declared
+        # If the mistake is in the app, it happens here again, as it does with every request
+        stack = original(self)
+        report_mistake(problem)
+        return Requests(stack)
 
     kind.build_middleware_stack = build_middleware_stack  # type: ignore[method-assign]

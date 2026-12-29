@@ -46,7 +46,7 @@ class _Measured(StandIn):
 
 
 class _Function(_Measured):
-    def __call__(self, *args: Any, **kwargs: Any) -> Any:
+    def __call__(self, /, *args: Any, **kwargs: Any) -> Any:
         with measure(self._options):
             value = self.__wrapped__(*args, **kwargs)
             if self._given is not None:
@@ -55,7 +55,7 @@ class _Function(_Measured):
 
 
 class _AsyncFunction(_Measured):
-    async def __call__(self, *args: Any, **kwargs: Any) -> Any:
+    async def __call__(self, /, *args: Any, **kwargs: Any) -> Any:
         with measure(self._options):
             value = await self.__wrapped__(*args, **kwargs)
             if self._given is not None:
@@ -66,7 +66,7 @@ class _AsyncFunction(_Measured):
 class _Generator(_Measured):
     """Two steps, because the request runs between them. The second one often says how a transaction ended."""
 
-    def __call__(self, *args: Any, **kwargs: Any) -> Generator[Any, Any, Any]:
+    def __call__(self, /, *args: Any, **kwargs: Any) -> Generator[Any, Any, Any]:
         generator = self.__wrapped__(*args, **kwargs)
         with measure(self._options):
             try:
@@ -98,13 +98,17 @@ class _Generator(_Measured):
                     if thrown is None or not is_same(error, thrown):
                         raise
                     passing = error
-            raise passing
+            try:
+                raise passing
+            finally:
+                # An exception leads to the functions that it passed through, so this one must not lead to it
+                passing = thrown = None  # type: ignore[assignment]
 
 
 class _AsyncGenerator(_Measured):
     """The same for `async def`."""
 
-    async def __call__(self, *args: Any, **kwargs: Any) -> AsyncGenerator[Any, Any]:
+    async def __call__(self, /, *args: Any, **kwargs: Any) -> AsyncGenerator[Any, Any]:
         generator = self.__wrapped__(*args, **kwargs)
         with measure(self._options):
             try:
@@ -120,8 +124,9 @@ class _AsyncGenerator(_Measured):
             try:
                 answer = yield value
             except GeneratorExit:
-                with measure(after):
-                    await generator.aclose()
+                if not generator.ag_running:
+                    with measure(after):
+                        await generator.aclose()
                 raise
             except BaseException as error:
                 thrown = error
@@ -135,13 +140,17 @@ class _AsyncGenerator(_Measured):
                     if thrown is None or not is_same(error, thrown):
                         raise
                     passing = error
-            raise passing
+            try:
+                raise passing
+            finally:
+                # An exception leads to the functions that it passed through, so this one must not lead to it
+                passing = thrown = None  # type: ignore[assignment]
 
 
 class _Stream(_Measured):
     """An endpoint that yields its answer in parts. It is one step, from the first part to the last."""
 
-    def __call__(self, *args: Any, **kwargs: Any) -> Generator[Any, None, None]:
+    def __call__(self, /, *args: Any, **kwargs: Any) -> Generator[Any, None, None]:
         turns = measure_turns(self._options)
         with turns:
             parts = self.__wrapped__(*args, **kwargs)
@@ -165,7 +174,7 @@ class _Stream(_Measured):
 
 
 class _AsyncStream(_Measured):
-    async def __call__(self, *args: Any, **kwargs: Any) -> AsyncGenerator[Any, None]:
+    async def __call__(self, /, *args: Any, **kwargs: Any) -> AsyncGenerator[Any, None]:
         turns = measure_turns(self._options)
         with turns:
             parts = self.__wrapped__(*args, **kwargs)
@@ -177,8 +186,10 @@ class _AsyncStream(_Measured):
                     break
                 yield part
         except GeneratorExit:
-            with turns:
-                await parts.aclose()
+            # When it is not waiting for us, Python can only end it later
+            if not parts.ag_running:
+                with turns:
+                    await parts.aclose()
             turns.end()
             raise
         except BaseException as error:

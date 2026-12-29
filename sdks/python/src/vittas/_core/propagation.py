@@ -4,8 +4,11 @@ import time
 from collections.abc import Mapping
 
 from opentelemetry import trace
-from opentelemetry.context import Context, get_current
+from opentelemetry.context import Context
+from opentelemetry.trace import Span
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
+
+from .step import current_span
 
 # When a message was sent, in milliseconds since 1970
 _SENT_AT = "vittas-sent-at"
@@ -17,9 +20,10 @@ _format = TraceContextTextMapPropagator()
 MESSAGE_HEADERS = ("traceparent", "tracestate", _SENT_AT)
 
 
-def received_context(headers: Mapping[str, str], outer: Context | None = None) -> Context:
-    """The trace that a request or message belongs to. Without a sender, it is the one that `outer` is in."""
-    return _format.extract(headers, outer or Context())
+def sender_in(headers: Mapping[str, str]) -> Span | None:
+    """The span in another service or process that a request or message comes from."""
+    sender = trace.get_current_span(_format.extract(headers, Context()))
+    return sender if sender.get_span_context().is_valid else None
 
 
 def waited_ms(headers: Mapping[str, str]) -> int | None:
@@ -30,19 +34,15 @@ def waited_ms(headers: Mapping[str, str]) -> int | None:
         return None
 
 
-def context_of_message(headers: Mapping[str, str]) -> Context:
-    return Context() if (waited_ms(headers) or 0) > _MAX_WAIT_MS else received_context(headers)
-
-
-def is_measured() -> bool:
-    return trace.get_current_span().is_recording()
+def sender_of_message(headers: Mapping[str, str]) -> Span | None:
+    return None if (waited_ms(headers) or 0) > _MAX_WAIT_MS else sender_in(headers)
 
 
 def trace_headers() -> dict[str, str]:
     """What a request to another service has to carry so that it continues this trace."""
     headers: dict[str, str] = {}
-    if is_measured():
-        _format.inject(headers, get_current())
+    if (span := current_span()) is not None:
+        _format.inject(headers, trace.set_span_in_context(span, Context()))
     return headers
 
 

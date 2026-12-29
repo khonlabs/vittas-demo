@@ -96,7 +96,8 @@ def _is_variable(segment: str) -> bool:
     """Parts of a path that are ids, keys or people, such as `/bot<token>/sendMessage`."""
     if len(segment) >= 32 or "@" in segment:
         return True
-    digits = sum(letter.isdigit() for letter in segment)
+    # Most are words, and every request has some
+    digits = 0 if segment.isalpha() else sum(map(str.isdigit, segment))
     return digits > 0 and (digits == len(segment) or len(segment) >= 8)
 
 
@@ -111,9 +112,9 @@ def clean_url(address: SplitResult) -> Address:
     return Address(f"{address.scheme}://{target}", target)
 
 
-_URL_IN_TEXT = re.compile(r"\bhttps?://[^\s\"'<>]++")
-# How urllib3 says which page it wanted, in the middle of its message
-_PATH_IN_TEXT = re.compile(r"(?<=with url: )/\S*+")
+_URL_IN_TEXT = re.compile(r"\b(?:https?|wss?|ftp)://[^\s\"'<>]++")
+# How urllib3 says which page it wanted, in the middle of its message, and any other address with a query
+_PATH_IN_TEXT = re.compile(r"(?<=with url: )/\S*+|(?<![\w:/.])/[^\s?\"'<>]*+\?[^\s\"'<>]*+")
 # What databases and their libraries add, with the values that were sent
 _DETAILS = re.compile(
     r"(?:\n[^\S\n]*+(?:(?i:detail|where|params|\[?parameters):|(?:CONTEXT|HINT|LINE \d++):|\[SQL: )"
@@ -152,6 +153,16 @@ _REPEATED_VALUES = [
         r"(Cannot (?:parse uuid|parse date here:|read floating point value here:) )(?:.*(?=: Cannot parse )|.*)",
         r"\1?",
     ),
+    (r"(invalid value )\".*\"(?= for \")", r'\1"?"'),
+    # Redis, which repeats the whole command
+    (r"(unknown command .{0,99}?, with args beginning with: ).*", r"\1?"),
+    (r"(Command # \d++ \(\w++ ).*(?=\) of pipeline caused error: )", r"\1?"),
+    # Python itself, when the app reads a number, a date or a choice from what the caller sent
+    (r"((?:invalid literal for \w++\(\) with base \d++|could not convert string to (?:float|complex)): ).*", r"\1?"),
+    (r"((?:Invalid isoformat string|Invalid (?:date|time|datetime) string): ).*", r"\1?"),
+    (r"(time data ).*(?= does not match format )", r"\1?"),
+    (r"(unconverted data remains: ).*", r"\1?"),
+    (r"\A.*(?= is not a valid \w++\Z)", "?"),
     # asyncpg and Django, which look at a value before the database does
     (r"(invalid input for query argument [^:\n]{1,64}+: |expected a number but got ).*", r"\1?"),
 ]
@@ -207,6 +218,14 @@ _MYSQL = re.compile(
 _LIKE_MYSQL = {"mysql", "mariadb", "clickhouse"}
 
 
+# SQLite reads text in double quotes as a value, unless there is a column with that name
+_SQLITE_VALUE = re.compile(r'"(?!\w*+")')
+
+
+def _shape_in_sqlite(found: re.Match[str]) -> str:
+    return "?" if _SQLITE_VALUE.match(found[0]) else _shape(found)
+
+
 def _shape(found: re.Match[str]) -> str:
     match found.lastgroup:
         case "space":
@@ -220,7 +239,8 @@ def _shape(found: re.Match[str]) -> str:
 def clean_sql(query: str, system: str) -> str:
     """Replaces every value in a query with `?`, leaving only its shape.
     Comments are removed because apps often put data in them."""
-    return (_MYSQL if system in _LIKE_MYSQL else _STANDARD_SQL).sub(_shape, query[:MAX_SQL]).strip(" ")
+    pattern = _MYSQL if system in _LIKE_MYSQL else _STANDARD_SQL
+    return pattern.sub(_shape_in_sqlite if system == "sqlite" else _shape, query[:MAX_SQL]).strip(" ")
 
 
 _OPERATION = re.compile(r"\W*(\w+)")

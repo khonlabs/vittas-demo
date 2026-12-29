@@ -27,15 +27,22 @@ class Requests:
             await self.app(scope, receive, send)
         elif scope["type"] == "http":
             _watch_loop()
-            scope["vittas"] = exchange = Exchange(scope, receive, send, route_of)
-            await exchange.run(self.app)
+            await self._run(scope, Exchange(scope, receive, send, partial(route_of, scope.get("app"))))
         elif scope["type"] == "websocket":
-            scope["vittas"] = socket = Socket(scope, receive, send)
-            await socket.run(self.app)
+            _watch_loop()
+            await self._run(scope, Socket(scope, receive, send, partial(route_of, scope.get("app"))))
         elif scope["type"] == "lifespan":
             await self._live(scope, receive, send)
         else:
             await self.app(scope, receive, send)
+
+    async def _run(self, scope: Scope, connection: Exchange | Socket) -> None:
+        scope["vittas"] = connection
+        try:
+            await connection.run(self.app)
+        finally:
+            # The scope and the connection lead to each other, and a server can keep the scope for a while
+            scope.pop("vittas", None)
 
     async def _live(self, scope: Scope, receive: Receive, send: Send) -> None:
         """Runs from the start of the app to its end."""

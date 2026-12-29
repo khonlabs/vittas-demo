@@ -114,3 +114,16 @@ def test_a_task_that_runs_right_away_is_a_part_of_the_request(shop: Any, collect
     flush()
     (trace,) = collector.traces()
     assert [(step.name, step.layer) for step in trace.children] == [("serve the tea", "job")]
+
+
+def test_a_task_that_fails_right_away_is_a_failure_of_the_request(shop: Any, collector: Collector) -> None:
+    collector.clear()
+    shop.app.conf.update(task_always_eager=True, task_eager_propagates=True)
+    with pytest.raises(shop.OutOfStockError), job("work"):
+        shop.sell.delay("matcha")
+    shop.app.conf.update(task_always_eager=False, task_eager_propagates=False)
+    flush()
+    (trace,) = collector.traces()
+    task = trace.step("apps.celery_shop.sell")
+    assert (trace.failed, task.failed) == (True, True)
+    assert [(step.name, len(step.errors)) for step in trace.walk() if step.errors] == [(task.name, 1)]

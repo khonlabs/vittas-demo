@@ -1,28 +1,32 @@
-"""Sending to one receiver. Reports when it starts to fail and when it works again, not on every batch,
+"""The way to the receiver. Reports when it starts to fail and when it works again, not on every batch,
 which would bury the app's own log."""
 
 import os
-import time
-from typing import Any, NamedTuple
+from collections.abc import Mapping
+from typing import NamedTuple
+from urllib.parse import urlsplit
 
 import requests
 
-from vittas._core.locks import make_lock
 from vittas._core.safely import warn
+from vittas._version import SDK_VERSION
 
-from .logs import unheard
-from .settings import Signal
+from .quiet import unheard
+from .settings import API_KEY_HEADER, Signal
 
-EXPORT_TIMEOUT = 5.0
-# The receiver may just be restarting
-_FIRST_PAUSE = 0.5
-_LONGEST_PAUSE = 2.0
+# A receiver that takes longer has a problem, and holding on to it helps nobody
+_TIMEOUT = 5.0
+# How many times nobody answers before the app hears about it. A short restart is nothing to act on.
+_PATIENCE = 3
+# A proxy that limits requests can ask for a longer rest, but not for one without end
+_LONGEST_ASKED_REST = 60.0
 
 
-class _Problem(NamedTuple):
-    message: str
-    # The other kinds of data cannot get through either, so there is no point in saying it three times
-    is_everything: bool
+class Answer(NamedTuple):
+    # Whether the same batch can work later
+    is_away: bool
+    # How long the receiver wants to be left alone, in seconds
+    rest: float = 0.0
 
 
 def _is_temporary(status: int) -> bool:
@@ -32,87 +36,96 @@ def _is_temporary(status: int) -> bool:
 
 
 class Connection:
-    def __init__(self, target: str) -> None:
-        self._target = target
-        self._lock = make_lock()
-        self._problems: dict[Signal, _Problem] = {}
+    def __init__(self, address: str, api_key: str) -> None:
+        parts = urlsplit(address)
+        self._target = f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}"
+        self._headers = {
+            API_KEY_HEADER: api_key,
+            "content-encoding": "gzip",
+            "content-type": "application/x-protobuf",
+            "user-agent": f"vittas-python/{SDK_VERSION}",
+        }
+        # The variable that the exporters of OpenTelemetry read as well
+        self._certificate = os.environ.get("OTEL_EXPORTER_OTLP_CERTIFICATE") or None
+        # How many times in a row, for each kind of data
+        self._failures: dict[Signal, int] = {}
+        # Whether nobody answered the last time
+        self.is_silent = False
+        self._problems: dict[Signal, str] = {}
+        self._has_dropped = False
+        self.open()
 
-    def _explain(self, signal: Signal, status: int | None) -> _Problem:
+    def open(self) -> None:
+        """Also in a copy of the process. With the connections of the original, both would read each other's answers."""
+        self._session = requests.Session()
+
+    @property
+    def is_away(self) -> bool:
+        """Whether there is no point in waiting for it."""
+        return any(failures >= _PATIENCE for failures in self._failures.values())
+
+    def send(self, signal: Signal, address: str, body: bytes) -> Answer:
+        status, headers = self._post(address, body)
+        self.is_silent = status is None
+        if status is None or _is_temporary(status):
+            self._failures[signal] = self._failures.get(signal, 0) + 1
+            if self._failures[signal] >= _PATIENCE:
+                self._say(signal, self._explain(signal, status))
+            asked = headers.get("retry-after", "")
+            return Answer(is_away=True, rest=min(float(asked), _LONGEST_ASKED_REST) if asked.isdecimal() else 0.0)
+        self._failures.pop(signal, None)
+        if status < 300:
+            self._works(signal)
+        else:
+            self._say(signal, self._explain(signal, status, headers.get("location", "")))
+        return Answer(is_away=False)
+
+    def _post(self, address: str, body: bytes) -> tuple[int | None, Mapping[str, str]]:
+        try:
+            with (
+                unheard(),
+                self._session.post(
+                    address,
+                    data=body,
+                    headers=self._headers,
+                    timeout=_TIMEOUT,
+                    verify=self._certificate,
+                    # It would arrive as a GET without the data
+                    allow_redirects=False,
+                ) as response,
+            ):
+                return response.status_code, response.headers
+        except Exception:
+            return None, {}
+
+    def _explain(self, signal: Signal, status: int | None, location: str = "") -> str:
         if status is None:
-            return _Problem(
+            return (
                 f"Cannot send data to {self._target}. Check that Vittas is running and the address is right. "
-                "Your app keeps working as usual.",
-                is_everything=True,
+                "Your app keeps working as usual."
             )
         if status in {401, 403}:
-            return _Problem(
-                "The API key is wrong or has been revoked. Find the key on your project's Connect page.",
-                is_everything=True,
-            )
-        return _Problem(
-            f"{self._target} answered HTTP {status} instead of accepting {signal}", is_everything=status >= 500
-        )
+            return "The API key is wrong or has been revoked. Find the key on your project's Connect page."
+        hint = f". It wants the data at {location}" if location else ""
+        return f"{self._target} answered HTTP {status} instead of accepting {signal}{hint}"
 
-    def is_failing(self, signal: Signal) -> bool:
-        return signal in self._problems or any(problem.is_everything for problem in self._problems.values())
-
-    def report(self, signal: Signal, status: int | None) -> None:
-        with self._lock:
-            was_failing = self.is_failing(signal)
-            if status is None or status >= 300:
-                self._problems[signal] = problem = self._explain(signal, status)
-                message = None if was_failing else problem.message
-            else:
-                self._problems = {
-                    failing: problem
-                    for failing, problem in self._problems.items()
-                    if failing != signal and not problem.is_everything
-                }
-                message = "Sending data works again" if was_failing and not self._problems else None
-        if message:
+    def _say(self, signal: Signal, message: str) -> None:
+        is_known = message in self._problems.values()
+        self._problems[signal] = message
+        if not is_known:
             warn(message)
 
+    def _works(self, signal: Signal) -> None:
+        if self._problems.pop(signal, None) is not None and not self._problems:
+            self._has_dropped = False
+            warn("Sending data works again")
 
-class Route(requests.Session):
-    """One kind of data on its way to the receiver.
+    def give_up(self) -> None:
+        """The app may end now, and then nobody would hear why its data is missing."""
+        if not self._problems:
+            self._say("traces", self._explain("traces", None))
 
-    The exporters of OpenTelemetry write every failure to the log of the app, and try again for longer than an app
-    wants to wait when it stops. So they always hear that it went well, and this decides about the rest."""
-
-    def __init__(self, signal: Signal, connection: Connection) -> None:
-        super().__init__()
-        self._signal = signal
-        self._connection = connection
-        self._process = os.getpid()
-
-    def is_failing(self) -> bool:
-        return self._connection.is_failing(self._signal)
-
-    def send(self, request: requests.PreparedRequest, **options: Any) -> requests.Response:
-        if self._process != os.getpid():
-            # Another process shares the open connections, and both would read each other's answers
-            self._process = os.getpid()
-            for prefix in list(self.adapters):
-                self.mount(prefix, requests.adapters.HTTPAdapter())
-        self._connection.report(self._signal, self._deliver(request, options))
-        answer = requests.Response()
-        answer.status_code = 200
-        answer._content = b""
-        answer.request = request
-        return answer
-
-    def _deliver(self, request: requests.PreparedRequest, options: dict[str, Any]) -> int | None:
-        until = time.monotonic() + EXPORT_TIMEOUT
-        pause = _FIRST_PAUSE
-        while True:
-            options["timeout"] = max(until - time.monotonic(), 0.1)
-            try:
-                with unheard(), super().send(request, **options) as response:
-                    status: int | None = response.status_code
-            except requests.RequestException:
-                status = None
-            is_final = status is not None and not _is_temporary(status)
-            if is_final or self.is_failing() or time.monotonic() + pause > until:
-                return status
-            time.sleep(pause)
-            pause = min(pause * 2, _LONGEST_PAUSE)
+    def dropped(self) -> None:
+        if not self._has_dropped:
+            self._has_dropped = True
+            warn("There is more data than can be sent or kept, so some of it is dropped")

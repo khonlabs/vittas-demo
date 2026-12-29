@@ -63,6 +63,63 @@ def test_secrets_are_hidden_in_the_message_and_in_the_values(write: Write) -> No
     assert "abc123" not in str(line)
 
 
+def test_a_secret_is_hidden_whatever_kind_of_value_it_is(write: Write) -> None:
+    (line,) = write(lambda: log.info("here", extra={"pin_token": 1234, "password": ["a", "b"], "max_tokens": 50}))
+    assert line.attributes == {"pin_token": "[Redacted]", "password": "[Redacted]", "max_tokens": 50}
+
+
+def test_the_path_in_a_line_of_django_shows_nobody(write: Write) -> None:
+    line = write(lambda: logging.getLogger("django.request").warning("Not Found: %s", "/users/ada@shop.test/"))[0]
+    assert line.message == "Not Found: /users/:id/"
+
+
+def test_a_line_whose_values_do_not_fit_is_still_sent(write: Write, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(logging, "raiseExceptions", False)
+    (line,) = write(lambda: log.info("%s and %s", *["tea"]))
+    assert line.message == "%s and %s"
+
+
+def test_a_line_shows_the_app_as_the_place_that_wrote_it(write: Write) -> None:
+    said = io.StringIO()
+    handler = logging.StreamHandler(said)
+    handler.setFormatter(logging.Formatter("%(filename)s %(funcName)s"))
+    log.addHandler(handler)
+
+    def work() -> None:
+        log.info("here")
+
+    write(work)
+    log.removeHandler(handler)
+    assert said.getvalue() == "test_logs.py work\n"
+
+
+def test_a_line_that_goes_from_logging_to_loguru_is_sent_once(write: Write) -> None:
+    from loguru import logger
+
+    class Intercept(logging.Handler):
+        def emit(self, record: logging.LogRecord) -> None:
+            logger.opt(exception=record.exc_info).log(record.levelname, record.getMessage())
+
+    logger.remove()
+    said = io.StringIO()
+    logger.add(said, format="{message}")
+    intercept = Intercept()
+    log.addHandler(intercept)
+    lines = write(lambda: log.warning("only once"))
+    log.removeHandler(intercept)
+    assert [line.message for line in lines] == ["only once"]
+    assert said.getvalue() == "only once\n"
+
+
+def test_what_a_place_of_loguru_leaves_out_is_not_sent(write: Write) -> None:
+    from loguru import logger
+
+    logger.remove()
+    logger.add(io.StringIO(), filter=lambda record: "private" not in record["message"])
+    lines = write(lambda: (logger.info("private matters"), logger.info("open matters")))
+    assert [line.message for line in lines] == ["open matters"]
+
+
 def test_an_exception_comes_with_its_line_and_does_not_make_the_job_fail(write: Write, collector: Collector) -> None:
     def work() -> None:
         try:

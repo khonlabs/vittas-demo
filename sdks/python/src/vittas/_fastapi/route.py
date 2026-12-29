@@ -1,13 +1,15 @@
 """Which route a request went to, written like `/orders/{order_id}`."""
 
-import inspect
-from collections.abc import Iterable
+from collections.abc import Iterable, Mapping
 from typing import Any
 
-from starlette.routing import Match, Mount
+from starlette.routing import Host, Match, Mount
 
 from vittas._core.asgi import Scope
 from vittas._core.safely import safely
+
+# What the router notes about its choice
+_CHOICE = {"app_root_path", "endpoint", "fastapi", "path_params", "route"}
 
 
 def _pattern(route: object, context: object = None) -> str | None:
@@ -18,17 +20,21 @@ def _pattern(route: object, context: object = None) -> str | None:
     return None
 
 
-def _chosen(scope: Scope) -> str | None:
-    """What the router noted. Only the routes of FastAPI itself have always said which one they are."""
-    endpoint = scope["endpoint"]
-    context = (scope.get("fastapi") or {}).get("effective_route_context")
-    if getattr(original := getattr(context, "original_route", None), "endpoint", None) is endpoint:
-        return _pattern(original, context)
-    routes = [scope.get("route"), *getattr(scope.get("app"), "routes", ())]
-    return _pattern(next((route for route in routes if getattr(route, "endpoint", None) is endpoint), None))
+def _noted(scope: Scope, root: str) -> str | None:
+    """What the router chose."""
+    route, notes = scope.get("route"), scope.get("fastapi")
+    if not isinstance(notes, Mapping):
+        return _pattern(route)
+    if isinstance(file := notes.get("frontend_path"), str):
+        # `app.frontend` serves files, and is no route
+        return f"{scope['path'].removeprefix(root).removesuffix(file).rstrip('/')}/{{path}}"
+    context = notes.get("effective_route_context")
+    is_for_route = getattr(context, "original_route", None) is route
+    return _pattern(route, context if is_for_route else None)
 
 
 def _would_choose(routes: Iterable[Any], scope: Scope) -> str | None:
+    """Asks the routes in the same order as the router."""
     partial: str | None = None
     for each in routes:
         route, context = each, None
@@ -37,33 +43,37 @@ def _would_choose(routes: Iterable[Any], scope: Scope) -> str | None:
             match, inside, route, context = route._match(scope)
         if match is Match.NONE:
             continue
-        if isinstance(route, Mount):
-            return _within({**scope, **inside})
+        if isinstance(route, Mount | Host):
+            return _within(route, {**scope, **inside})
         if match is Match.FULL:
-            return _with_root(scope, _pattern(route, context))
+            return _pattern(route, context)
         partial = partial or _pattern(route, context)
-    return _with_root(scope, partial)
+    return partial
 
 
-def _within(scope: Scope) -> str | None:
+def _within(mounted: Mount | Host, scope: Scope) -> str | None:
     """A part of the app that has its own routes, or that only serves files."""
-    routes = getattr(scope["endpoint"], "routes", None)
-    return _with_root(scope, "/{path}") if routes is None else _would_choose(routes, scope)
+    whole = mounted.path_format if isinstance(mounted, Mount) else "/{path}"
+    if not mounted.routes:
+        return whole
+    inside = _would_choose(mounted.routes, scope)
+    return inside and whole.removesuffix("/{path}") + inside
 
 
-def _with_root(scope: Scope, pattern: str | None) -> str | None:
-    root = scope.get("root_path", "")
+def _with_root(scope: Scope, root: str, pattern: str | None) -> str | None:
     # A proxy may have taken this part away, and then the caller sees a path that the app does not
-    return f"{root}{pattern}" if pattern and scope["path"].startswith(root) else pattern
+    has_root = scope["path"] == root or scope["path"].startswith(f"{root}/")
+    return f"{root}{pattern}" if pattern and has_root else pattern
 
 
 @safely
-def route_of(scope: Scope) -> str | None:
-    # The routes write into the scope while they are asked
-    copy = {name: value for name, value in scope.items() if name != "fastapi"}
-    if "endpoint" not in scope:
-        # Something answered before the router, or there is no such route
-        return _would_choose(scope["app"].routes, copy)
-    if found := _chosen(scope):
-        return _with_root(scope, found)
-    return None if inspect.isroutine(scope["endpoint"]) else _within(copy)
+def route_of(app: Any, scope: Scope) -> str | None:
+    """`app` is the one that got the request, which can hold others."""
+    here = scope.get("root_path", "")
+    root = scope.get("app_root_path", here)
+    if here == root and (found := _noted(scope, root)) is not None:
+        return _with_root(scope, root, found)
+    # An app inside another one only knows its own part of the path, and which values the other part had.
+    # It is also possible that something answered before the router, or that there is no such route.
+    asked = {name: value for name, value in scope.items() if name not in _CHOICE}
+    return _with_root(scope, root, _would_choose(getattr(app, "routes", ()), {**asked, "root_path": root}))
