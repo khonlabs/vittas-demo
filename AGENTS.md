@@ -48,7 +48,7 @@ Only the conversation with the project owner is in Thai. Their own words stay in
 - `apps/web` is the web app and API (`src/server`), `apps/ingest` receives OTLP, `apps/worker` runs background jobs, `apps/migrate` prepares the databases
 - `packages/semantics` has attribute names and layers, `contracts` the Zod schemas of the API, `core` the trace logic without I/O
 - `packages/ai` asks a language model about the evidence, then checks that its answer made nothing up
-- `packages/sdk` is the core of the SDK that goes into users' apps, and `sdk-elysia`, `sdk-nestjs`, `sdk-hono`, `sdk-express`, `sdk-fastify` and `sdk-koa` are its adapters
+- `packages/sdk` is the core of the SDK that goes into users' apps, and `sdk-elysia`, `sdk-nestjs`, `sdk-hono`, `sdk-express`, `sdk-fastify`, `sdk-koa` and `sdk-nextjs` are its adapters
 - `sdks/go`, `sdks/python`, `sdks/java` and `sdks/php` are the same SDK for apps in Go, in Python, with Spring Boot and with Laravel. A change to what the SDK sends has to be made in all of them
 - `packages/postgres`, `clickhouse`, `alerts`, `runtime`, `simulator`, `testing`
 - `evaluation` has the experiments of chapter 4 and the shop they run on. Nothing imports from it

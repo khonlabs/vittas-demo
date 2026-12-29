@@ -2,6 +2,7 @@ import type { IncomingMessage } from 'node:http'
 import { type FrameworkRules, originalFrames } from '@vittas/sdk'
 import { manifestReader } from './manifest'
 import { buildFolder, chosenRoute } from './next'
+import { leaveWorkUnit } from './work-units'
 
 const pathOf = ({ url = '' }: IncomingMessage) => url.split('?', 1)[0]!
 
@@ -46,4 +47,5 @@ export const rules: FrameworkRules = {
     const build = buildFolder()
     return build ? originalFrames(frames, build) : frames
   },
+  aside: leaveWorkUnit,
 }

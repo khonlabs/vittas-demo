@@ -34,6 +34,11 @@ describe('JavaScript', () => {
       'app Page @ app/orders/[id]/page.tsx:3',
     ]))
 
+  test('a file that webpack names while the app is developed is the one of the app', () =>
+    expect(shown('    at Page (webpack-internal:///(rsc)/./app/orders/page.tsx:3:1)')).toEqual([
+      'app Page @ app/orders/page.tsx:3',
+    ]))
+
   test('a folder with parentheses is not taken for Java', () =>
     expect(shown('    at /srv/shop/(cart)/page.js:3:1')).toEqual(['app <anonymous> @ (cart)/page.js:3']))
 })

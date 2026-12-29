@@ -16,6 +16,8 @@ export type FrameworkRules = {
   routeOf(request: IncomingMessage): string | undefined
   /** The lines of a stack as they are in the code that the app is written in, for a framework that builds it */
   originalFrames(frames: string[]): string[]
+  /** Runs work of the SDK where the framework does not take it for work of the app */
+  aside<T>(work: () => T): T
 }
 
 export type Runtime = {
@@ -47,6 +49,15 @@ export const getRuntime = () => (known ??= shared[KEY])
 export const setRuntime = (runtime: Runtime | undefined) => {
   known = shared[KEY] = runtime
   if (runtime) for (const work of shared[WAITING]?.splice(0) ?? []) work()
+}
+
+/**
+ * For what reads the clock or makes an ID. Next.js stops making a page in advance when something in it does that,
+ * because the page would then be another one each time, and the app would answer 500 only because it is measured.
+ */
+export function aside<T>(work: () => T): T {
+  const rules = getRuntime()?.rules
+  return rules ? rules.aside(work) : work()
 }
 
 /** Runs once the SDK has started. Without an API key that never happens. */

@@ -24,11 +24,11 @@ The names each framework uses are in `NATIVE` in `packages/semantics/src/framewo
 
 ## Two levels of connecting
 
-1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [Laravel](../sources/2026-12-27-laravel-sdk.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md)
+1. **With an adapter.** The app gets every step, including guards, pipes, providers and the time of each hook. The project owner chose [Elysia and NestJS](../sources/2026-12-25-adapter-scope.md), then [Hono](../sources/2026-12-26-hono-adapter.md), then [eight more](../sources/2026-12-26-more-frameworks.md), then [Laravel](../sources/2026-12-27-laravel-sdk.md), then [FastAPI and Django](../sources/2026-12-27-python-sdk.md), then [Next.js](../sources/2026-12-29-nextjs-sdk.md)
 
    | Language | Frameworks |
    | --- | --- |
-   | JavaScript and TypeScript | Elysia 1, NestJS 11 and 12, Hono 4 and 5, Express 4.17 and 5, Fastify 5, Koa 2.13 and 3 |
+   | JavaScript and TypeScript | Elysia 1, NestJS 11 and 12, Hono 4 and 5, Express 4.17 and 5, Fastify 5, Koa 2.13 and 3, Next.js 15 and 16 |
    | Go 1.26 | Gin 1.11, chi 5.2, Echo 5.2, Fiber 3.6, and everything later with the same major version |
    | Python 3.11 | FastAPI 0.115, Django 5.2, and everything later. Django REST Framework 3.16, Django Ninja 1.4 and Channels 4.2 with Django |
    | Java 17 | Spring Boot 3.5 and 4 with Spring MVC |
@@ -46,6 +46,9 @@ new Elysia().use(vittas())
 
 // @vittas/hono, @vittas/express, @vittas/fastify and @vittas/koa, where the app is made
 const app = vittas(new Hono())
+
+// @vittas/nextjs, in instrumentation.ts
+export const { register, onRequestError } = vittas()
 ```
 
 ```go
@@ -61,7 +64,7 @@ INSTALLED_APPS = ["vittas.django", ...]  # in the settings of Django
 
 Spring Boot and Laravel need nothing in the code, because the starter and the package set themselves up.
 
-Nothing has to be passed in. The adapter reads the standard OpenTelemetry variables from `.env`, the same ones the Connect page gives to copy. The values that can be overridden are in `packages/sdk/src/options.ts`. Bun reads `.env` itself, Node.js with `--env-file`, and the SDKs for the other languages read the variables of OpenTelemetry from it. Laravel reads it for the whole app.
+Nothing has to be passed in. The adapter reads the standard OpenTelemetry variables from `.env`, the same ones the Connect page gives to copy. The values that can be overridden are in `packages/sdk/src/options.ts`. Bun and Next.js read `.env` themselves, Node.js with `--env-file`, and the SDKs for the other languages read the variables of OpenTelemetry from it. Laravel reads it for the whole app.
 
 ### The version of the app
 
@@ -105,6 +108,7 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 | `packages/sdk-hono` | Asks the app's router and times the functions that it finds. Nothing is added to the app |
 | `packages/sdk-express` | Times the functions in the layers of every router. Nothing is added to the app |
 | `packages/sdk-koa` | Times what the app gives to `app.use()`, and the functions of a router when the first request reaches it |
+| `packages/sdk-nextjs` | Listens to the spans that Next.js makes, and to `instrumentation.ts`. See [ADR 0052](decisions/0052-listen-to-next-js.md) |
 | `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts hooks of its own before them |
 
 ### Steps
@@ -276,6 +280,18 @@ A router of Express is a list of layers, and each layer has one function. The ad
 - Reading the body, checking schemas and making the answer are done by Fastify itself, so their time is what lies between two functions of the app, as in Elysia
 - A rejected request says which part was wrong, because Fastify leaves it on the error
 
+### Next.js
+
+- Next.js has no place where an app is made, so nothing can be wrapped. It makes spans of its own through the global OpenTelemetry, and `spans.ts` turns those that run code of the app into steps. `describe.ts` has the list. The spans are documented, and `next.ts` has everything else that we read from it
+- When the app has its own OpenTelemetry, that one gets the spans as before, and each one that matters gets a step beside it
+- Next.js asks to make a page in advance and gives up when something in it reads the clock or makes an ID, with `cacheComponents`. Whatever the SDK does there goes through `aside()` in `runtime.ts`, or a page that works answers 500 only because it is measured. `cached-pages.test.ts` proves this, on a server that runs, because `next build` does not start the SDK
+- Errors come from `onRequestError`, with the headers of their request as the only thing that says where they belong. React may go on with a page from the work of another request, so the running step says less
+- React makes a copy of an error in a server component, without its message. `failure.ts` knows it by its digest
+- A page that is made again after its caller got an older one is a job when it fails, under that request
+- Server actions have no span. `actions.ts` sees them in the storage that Next.js runs them in
+- `original-frames.ts` reads the source maps of the build, because names and files are new in each one. `function-around.ts` finds the name of the function in the source, because a map only has names of variables. A map above 10 MB is not read, because that blocks the app
+- The package has a second entry for the Edge runtime and the browser, `unmeasured.ts`, where every function does nothing. Next.js builds `instrumentation.ts` and shared files for them as well
+
 ### Databases
 
 These databases show up without any setup, and so do ORMs built on them, such as Drizzle and TypeORM. [Go](sdk-go.md#databases), [Python](sdk-python.md#databases) and [Java](sdk-java.md#databases) have their own, and PHP has [everything that goes through Laravel](../../sdks/php/README.md#databases-it-sees-by-itself).
@@ -329,6 +345,7 @@ The reasons are in [ADR 0020](decisions/0020-keep-every-sdk-file.md).
 1. Create `packages/sdk-<framework>` that calls `start()` and creates steps with `startStep()` from `packages/sdk`. In Go it is a module in `sdks/go` that uses `internal/core`, and in Python a folder next to `_core`
 2. Write a real app in `tests/app.ts` and compare the `outline` you get from `launchTracedApp()` in `packages/testing`. In Go, `internal/testkit` does the same inside a test, and in Python `tests/collector.py`
 3. Compare the answers of that app with and without the SDK, also for errors, streams, `HEAD` and unknown routes
-4. Add its ID to `NPM_ADAPTERS`, `GO_ADAPTERS` or `PYTHON_ADAPTERS` in `packages/semantics/src/sdk.ts`. TypeScript then points to where the Connect page needs example code, in `apps/web/src/features/connect/guides`
+4. When the framework knows something that Node.js can't tell, such as which requests are only files, give `startAlone()` its `FrameworkRules`
+5. Add its ID to `NPM_ADAPTERS`, `GO_ADAPTERS` or `PYTHON_ADAPTERS` in `packages/semantics/src/sdk.ts`. TypeScript then points to where the Connect page needs example code, in `apps/web/src/features/connect/guides`
 
 How the SDK reaches users is in [ADR 0014](decisions/0014-serve-sdk-from-ingest.md) for npm, [ADR 0036](decisions/0036-receiver-is-the-registry-for-go-and-java.md) for Go and Java, which PHP follows, and [ADR 0042](decisions/0042-python-installs-a-file.md) for Python.

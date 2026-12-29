@@ -217,18 +217,23 @@ classDiagram
   class KoaAdapter {
     +vittas(app, options) Koa
   }
+  class NextAdapter {
+    +vittas(options) Instrumentation
+  }
   ElysiaAdapter ..> Runtime : starts
   NestAdapter ..> Runtime : starts
   HonoAdapter ..> Runtime : starts
   ExpressAdapter ..> Runtime : starts
   FastifyAdapter ..> Runtime : starts
   KoaAdapter ..> Runtime : starts
+  NextAdapter ..> Runtime : starts
   ElysiaAdapter ..> Step : creates
   NestAdapter ..> Step : creates
   HonoAdapter ..> Step : creates
   ExpressAdapter ..> Step : creates
   FastifyAdapter ..> Step : creates
   KoaAdapter ..> Step : creates
+  NextAdapter ..> Step : creates
   Step ..> StepOptions
   Runtime *-- CleaningProcessor
   CleaningProcessor --> Batches : collects spans

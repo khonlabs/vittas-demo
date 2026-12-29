@@ -1,11 +1,8 @@
-import type { AsyncLocalStorage } from 'node:async_hooks'
 import type { IncomingMessage } from 'node:http'
 import { currentExchange, endWhenSettled, type Exchange, safely, startStep, traceCall } from '@vittas/sdk'
 import { manifestReader } from './manifest'
-import { isForAppPage, requireFromNext } from './next'
-
-/** What Next.js keeps about the work that is running, such as whether it is a server action or a page */
-type WorkUnit = { type?: string; phase?: string }
+import { isForAppPage } from './next'
+import { type WorkUnit, type WorkUnits, workUnits } from './work-units'
 
 type Actions = { node?: Record<string, { exportedName?: string }> }
 
@@ -32,16 +29,14 @@ function startAction(unit: WorkUnit | undefined) {
 /** `next dev` loads `instrumentation.ts` again when it changes */
 const KEY = Symbol.for('vittas.nextjs')
 
-type Storage = AsyncLocalStorage<WorkUnit> & { [KEY]?: true }
+type Storage = WorkUnits & { [KEY]?: true }
 
 /**
  * Next.js has no span for a server action, but it runs each one inside this storage.
  * Without the storage, as in 15.0, what an action does shows right under its request.
  */
 export function traceActions() {
-  const { workUnitAsyncStorage: storage } = (requireFromNext(
-    'app-render/work-unit-async-storage.external.js',
-  ) ?? {}) as { workUnitAsyncStorage?: Storage }
+  const storage: Storage | undefined = workUnits()
   if (!storage || storage[KEY]) return
   storage[KEY] = true
   const run = storage.run.bind(storage) as (unit: WorkUnit | undefined, work: () => unknown) => unknown

@@ -68,6 +68,13 @@ export function cleanErrorMessage(message: string) {
 /** The lines of a stack that say where in the code it was */
 export const framesIn = (stack: string) => stack.split('\n').filter((line) => FRAME.test(line))
 
+/** What is left of a text without lines that look like them, because whoever reads the stack could not tell which ones are real */
+export const withoutFrames = (text: string) =>
+  text
+    .split('\n')
+    .filter((line) => !FRAME.test(line))
+    .join('\n')
+
 /** A stack begins with the message of the error, and can have those of its causes further down */
 export function cleanStack(stack: string) {
   const start = stack.search(FIRST_FRAME)

@@ -152,6 +152,21 @@ describe.each([
       expect(outline.filter((line) => line.includes('page /orders'))).toHaveLength(1)
   })
 
+  test.concurrent(
+    'a page that is made again after its answer fails on its own, and not its request',
+    async () => {
+      await Bun.sleep(1_000)
+      const { status, spans } = await app.request('/aging')
+      expect(status).toBe(200)
+      const job = await app.collector.waitFor(() =>
+        app.collector.spans.filter(({ name }) => name === 'render /aging'),
+      )
+      expect(job[0]!.traceId).toBe(spans[0]!.traceId)
+      expect(framesOf(job)[0]).toMatch(/^at AgingPage \(app\/aging\/page\.tsx:8:/)
+      expect(spans.find(({ kind }) => kind === 'server')!.failed).toBe(false)
+    },
+  )
+
   test.concurrent('files that the build made are not requests', async () => {
     const page = await (await fetch(`${app.url}/client`)).text()
     const file = /\/_next\/static\/[^"]+\.js/.exec(page)![0]

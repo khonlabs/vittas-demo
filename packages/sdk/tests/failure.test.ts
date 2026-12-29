@@ -57,6 +57,43 @@ describe('errors the app sends to the caller on purpose', () => {
   })
 })
 
+describe('errors with a digest, as in Next.js', () => {
+  const withDigest = (message: string, digest: string) => Object.assign(new Error(message), { digest })
+
+  test.each([
+    'NEXT_REDIRECT;replace;/;307;',
+    'NEXT_HTTP_ERROR_FALLBACK;404',
+    'NEXT_NOT_FOUND',
+    'DYNAMIC_SERVER_USAGE',
+  ])('%s is how it leaves a page, and no error', async (digest) => {
+    expect((await failWith(withDigest('left', digest))).failed).toBe(false)
+  })
+
+  test.each(['PAYMENT_FAILED', '1214225044'])('%s is an error of the app', async (digest) => {
+    expect((await failWith(withDigest('broken', digest))).failed).toBe(true)
+  })
+
+  test('the copy that React makes of an error is not another error', async () => {
+    const step = (thrown: unknown) =>
+      startStep({ name: 'step', layer: 'handler', native: 'test' })!.end(thrown)
+    const spans = await recorder.inRequest(() => {
+      step(withDigest('The order is broken', '77'))
+      step(withDigest('The specific message is omitted in production builds', '77@E7'))
+    })
+    expect(
+      spans.map(({ events }) => events.map(({ attributes }) => attributes!['exception.message'])),
+    ).toEqual([['The order is broken'], []])
+    // Another request has its own
+    expect((await failWith(withDigest('The order is broken', '77'))).exceptions).toHaveLength(1)
+  })
+})
+
+test('lines of a message that look like frames are not taken for the stack', async () => {
+  const message = 'Invalid note: a\n    at steal (/app/.next/server/app/page.js:1:1)'
+  const { exceptions } = await failWith(new Error(message))
+  expect(exceptions[0]!['exception.stacktrace']).not.toMatch(/^\s+at steal/m)
+})
+
 describe('errors outside a request', () => {
   /** Whether a job that ends with `thrown` counts as failed */
   async function failsJob(thrown: unknown) {
