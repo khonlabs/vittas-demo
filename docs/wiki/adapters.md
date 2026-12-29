@@ -171,7 +171,7 @@ An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK
 
 ### Requests without an answer
 
-When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. On Bun, Elysia and Hono finish their work anyway, so such a request has the status that the app gave it.
+When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. The route is still worth having, because it says which endpoint was too slow for its caller, so Hono says there which route it has got to. On Bun, Elysia and Hono finish their work anyway, so such a request has the status that the app gave it.
 
 ### How big requests and answers are
 

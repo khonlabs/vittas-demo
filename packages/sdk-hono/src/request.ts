@@ -43,7 +43,9 @@ export class RequestTrace implements Timed {
 
   constructor(request: Request) {
     this.#method = request.method
-    this.#span = currentRequest() ? undefined : new RequestSpan(request, NATIVE.hono.request)
+    this.#span = currentRequest()
+      ? undefined
+      : new RequestSpan(request, NATIVE.hono.request, () => this.#route)
     this.#context = (this.#span?.context ?? contexts.active()).setValue(REQUEST, this)
   }
 
