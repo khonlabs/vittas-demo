@@ -42,6 +42,11 @@ func TestMain(m *testing.M) {
 	if os.Getenv("CRASH") != "" {
 		crash()
 	}
+	if how := os.Getenv("SURVIVE"); how != "" {
+		survives[how]()
+		vittas.Flush()
+		os.Exit(0)
+	}
 	collector = testkit.StartCollector()
 	vittas.Start()
 	vittas.Start()

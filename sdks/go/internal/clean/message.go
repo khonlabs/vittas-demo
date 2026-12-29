@@ -42,6 +42,12 @@ var refusals = []struct {
 	{regexp.MustCompile(`(\bcannot parse )"(?:[^"\\]|\\.)*"( as ")`), `$1"?"$2`},
 	{regexp.MustCompile(`((?:^|: )parse )"(?:[^"\\]|\\.)*"(: )`), `$1"?"$2`},
 	{regexp.MustCompile(`(cannot unmarshal number )\S+`), `$1?`},
+	// What `database/sql` says about a value of a row, and Go about other text
+	{regexp.MustCompile(`(converting driver\.Value type \S+ )\("(?:[^"\\]|\\.)*(?:"\)|$)`), `$1("?")`},
+	{regexp.MustCompile(`(trying to unmarshal )"(?:[^"\\]|\\.)*(?:"|$)`), `$1"?"`},
+	{regexp.MustCompile(`(\bParse(?:Addr|AddrPort|Prefix))\("(?:[^"\\]|\\.)*(?:"\)|$)`), `$1("?")`},
+	{regexp.MustCompile(`(\(at )"(?:[^"\\]|\\.)*(?:"\)|$)`), `$1"?")`},
+	{regexp.MustCompile(`(invalid CIDR address: )\S+`), `$1?`},
 	// Sonic, jsoniter and goccy/go-yaml show a piece of the body
 	{regexp.MustCompile(`(?s)( ?"?at index \d+: [^\n\\]*)(?:\\n\\n|\n\n).*`), `$1`},
 	{regexp.MustCompile(`(?s)(error found in #\d+ byte of ).*`), `$1?`},

@@ -62,7 +62,9 @@ func (d *destination) sendTraces() (sending outlet, provider *sdktrace.TracerPro
 		return
 	}
 	exporter, err := otlptracehttp.New(context.Background(),
-		otlptracehttp.WithEndpointURL(endpoint), otlptracehttp.WithHeaders(d.headers), otlptracehttp.WithHTTPClient(client))
+		otlptracehttp.WithEndpointURL(endpoint), otlptracehttp.WithHeaders(d.headers), otlptracehttp.WithHTTPClient(client),
+		// The outbox does it, also when a variable of the app asks for it. Vittas can't read what was compressed twice.
+		otlptracehttp.WithCompression(otlptracehttp.NoCompression))
 	if err != nil {
 		return
 	}
@@ -88,7 +90,8 @@ func (d *destination) sendLogs() (outlet, error) {
 		return outlet{}, err
 	}
 	exporter, err := otlploghttp.New(context.Background(),
-		otlploghttp.WithEndpointURL(endpoint), otlploghttp.WithHeaders(d.headers), otlploghttp.WithHTTPClient(client))
+		otlploghttp.WithEndpointURL(endpoint), otlploghttp.WithHeaders(d.headers), otlploghttp.WithHTTPClient(client),
+		otlploghttp.WithCompression(otlploghttp.NoCompression))
 	if err != nil {
 		return outlet{}, err
 	}
@@ -109,7 +112,8 @@ func (d *destination) sendMetrics() (outlet, error) {
 		return outlet{}, err
 	}
 	exporter, err := otlpmetrichttp.New(context.Background(),
-		otlpmetrichttp.WithEndpointURL(endpoint), otlpmetrichttp.WithHeaders(d.headers), otlpmetrichttp.WithHTTPClient(client))
+		otlpmetrichttp.WithEndpointURL(endpoint), otlpmetrichttp.WithHeaders(d.headers), otlpmetrichttp.WithHTTPClient(client),
+		otlpmetrichttp.WithCompression(otlpmetrichttp.NoCompression))
 	if err != nil {
 		return outlet{}, err
 	}

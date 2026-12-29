@@ -2,6 +2,7 @@ package core
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"io"
 	stdlog "log"
@@ -11,7 +12,6 @@ import (
 	"runtime"
 	"slices"
 	"strings"
-	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/otel/attribute"
@@ -26,7 +26,9 @@ type replaceAttr = func(groups []string, value slog.Attr) slog.Attr
 type logHandler struct {
 	slog.Handler
 	// What the app hides in its own log has to stay hidden here as well
-	replace    replaceAttr
+	replace replaceAttr
+	// It writes values the way `fmt` does
+	isText     bool
 	attributes []attribute.KeyValue
 	// The groups that the next values belong to
 	groups []string
@@ -37,7 +39,15 @@ func LogHandler(next slog.Handler) slog.Handler {
 	if _, isKnown := next.(*logHandler); isKnown {
 		return next
 	}
-	return &logHandler{Handler: next, replace: replacementOf(next)}
+	return &logHandler{Handler: next, replace: replacementOf(next), isText: writesText(next)}
+}
+
+func writesText(handler slog.Handler) bool {
+	switch handler.(type) {
+	case *slog.TextHandler, defaultHandler:
+		return true
+	}
+	return false
 }
 
 // `log/slog` gives nobody the options of its handlers
@@ -68,14 +78,14 @@ func (h *logHandler) WithAttrs(attributes []slog.Attr) slog.Handler {
 	for _, attribute := range attributes {
 		h.add(&line, h.groups, attribute)
 	}
-	return &logHandler{h.Handler.WithAttrs(attributes), h.replace, line.attributes, h.groups}
+	return &logHandler{h.Handler.WithAttrs(attributes), h.replace, h.isText, line.attributes, h.groups}
 }
 
 func (h *logHandler) WithGroup(name string) slog.Handler {
 	if name == "" {
 		return h
 	}
-	return &logHandler{h.Handler.WithGroup(name), h.replace, h.attributes, append(slices.Clip(h.groups), name)}
+	return &logHandler{h.Handler.WithGroup(name), h.replace, h.isText, h.attributes, append(slices.Clip(h.groups), name)}
 }
 
 func (h *logHandler) read(record slog.Record) logLine {
@@ -119,7 +129,11 @@ func (h *logHandler) add(line *logLine, groups []string, value slog.Attr) {
 			line.err = err
 			return
 		}
-		line.attributes = append(line.attributes, attribute.KeyValue{Key: attribute.Key(name), Value: attributeOf(value.Value.Any())})
+		read := attributeOf
+		if h.isText {
+			read = printedValue
+		}
+		line.attributes = append(line.attributes, attribute.KeyValue{Key: attribute.Key(name), Value: read(value.Value.Any())})
 	case slog.KindInt64:
 		line.attributes = append(line.attributes, attribute.Int64(name, value.Value.Int64()))
 	case slog.KindFloat64:
@@ -148,50 +162,65 @@ func levelOfSlog(given slog.Level) level {
 	}
 }
 
-// Without a logger of its own, an app writes `slog.Info` through the package `log`.
-// While the default logger is replaced, `log` writes to that logger, and both would wait for each other.
+// Without a logger of its own, an app writes `slog.Info` through the package `log`. `slog.SetDefault` makes `log` write to
+// the new logger, also when that is ours with a value of the app, as in `slog.SetDefault(slog.With("team", "shop"))`.
+// Then both lead to each other, and `log` waits for its own lock without end.
 type defaultHandler struct {
 	slog.Handler
-	isReplaced *atomic.Bool
-	meanwhile  slog.Handler
+	// What `log` wrote to and how before that
+	output io.Writer
+	flags  int
+	direct *stdlog.Logger
 }
 
 func (h defaultHandler) Handle(ctx context.Context, record slog.Record) error {
-	if h.isReplaced.Load() {
-		return h.Handler.Handle(ctx, record)
+	// Asking `log` for its writer needs the lock, so this goes first
+	if comesFromLog() {
+		return h.direct.Output(0, record.Message)
 	}
-	return h.meanwhile.Handle(ctx, record)
+	if isOf(stdlog.Writer(), "*slog.handlerWriter") {
+		stdlog.SetOutput(h.output)
+		stdlog.SetFlags(h.flags)
+	}
+	return h.Handler.Handle(ctx, record)
 }
 
 func (h defaultHandler) WithAttrs(attributes []slog.Attr) slog.Handler {
-	return defaultHandler{h.Handler.WithAttrs(attributes), h.isReplaced, h.meanwhile.WithAttrs(attributes)}
+	h.Handler = h.Handler.WithAttrs(attributes)
+	return h
 }
 
 func (h defaultHandler) WithGroup(name string) slog.Handler {
-	return defaultHandler{h.Handler.WithGroup(name), h.isReplaced, h.meanwhile.WithGroup(name)}
+	h.Handler = h.Handler.WithGroup(name)
+	return h
+}
+
+func comesFromLog() bool {
+	return slices.ContainsFunc(callers(), func(address uintptr) bool {
+		// An address is where a call returns to, which can be the start of something else
+		return runtime.FuncForPC(address-1).Name() == "log/slog.(*handlerWriter).Write"
+	})
 }
 
 // Sends what the app writes with `log/slog` and `log`. Each of them can have been set anew since the last call.
 func captureLoggers() {
 	defer safely()
 	handler, output, flags := slog.Default().Handler(), stdlog.Writer(), stdlog.Flags()
-	var isReplaced atomic.Bool
+	original, isKnown := output.(*logOutput)
+	if !isKnown {
+		original = &logOutput{output}
+	}
 	if _, isKnown := handler.(*logHandler); !isKnown {
 		if isOf(handler, "*slog.defaultHandler") {
-			handler = defaultHandler{handler, &isReplaced, slog.NewTextHandler(output, nil)}
+			handler = defaultHandler{handler, original, flags, stdlog.New(original.Writer, "", flags)}
 		}
 		slog.SetDefault(slog.New(LogHandler(handler)))
 	}
 	// The logger of the app gets the lines of `log` as well, and goes on to do so
-	if isOf(output, "*slog.handlerWriter") {
-		return
+	if !isOf(output, "*slog.handlerWriter") {
+		stdlog.SetOutput(original)
 	}
-	if _, isKnown := output.(*logOutput); !isKnown {
-		output = &logOutput{output}
-	}
-	stdlog.SetOutput(output)
 	stdlog.SetFlags(flags)
-	isReplaced.Store(true)
 }
 
 // For types that a package does not export
@@ -272,14 +301,15 @@ var (
 func readLine(text string) (line logLine) {
 	defer safely()
 	line = logLine{at: time.Now(), level: levelInfo, logger: "log", message: text}
-	fields, isObject := readJSON([]byte(text)).(map[string]any)
-	if !isObject {
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal([]byte(text), &fields); err != nil || fields == nil {
 		return line
 	}
 	take := func(names ...string) (text string) {
 		for _, name := range names {
-			if value, isText := fields[name].(string); isText && text == "" {
-				text = value
+			var value *string
+			if text == "" && json.Unmarshal(fields[name], &value) == nil && value != nil {
+				text = *value
 				delete(fields, name)
 			}
 		}
@@ -296,7 +326,7 @@ func readLine(text string) (line logLine) {
 	}
 	for name, value := range fields {
 		if !slices.Contains(ownFields, name) {
-			line.attributes = append(line.attributes, attribute.KeyValue{Key: attribute.Key(name), Value: attributeOf(value)})
+			line.attributes = append(line.attributes, attribute.KeyValue{Key: attribute.Key(name), Value: attributeOfJSON(value)})
 		}
 	}
 	return line

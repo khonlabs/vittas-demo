@@ -196,7 +196,19 @@ func (c *tracedConn) CheckNamedValue(value *driver.NamedValue) error {
 	if conn, ok := c.Conn.(driver.NamedValueChecker); ok {
 		return conn.CheckNamedValue(value)
 	}
+	if !c.runsWithoutPreparing() {
+		// The statement decides. It can take values that `database/sql` would refuse here, and would not have asked about.
+		return nil
+	}
 	return driver.ErrSkip
+}
+
+func (c *tracedConn) runsWithoutPreparing() bool {
+	switch c.Conn.(type) {
+	case driver.ExecerContext, driver.QueryerContext, driver.Execer, driver.Queryer: //nolint:staticcheck // Old drivers have only these
+		return true
+	}
+	return false
 }
 
 type tracedTx struct {
@@ -255,7 +267,10 @@ func (s *tracedStmt) CheckNamedValue(value *driver.NamedValue) error {
 	if statement, ok := s.Stmt.(driver.NamedValueChecker); ok {
 		return statement.CheckNamedValue(value)
 	}
-	return s.conn.CheckNamedValue(value)
+	if conn, ok := s.conn.Conn.(driver.NamedValueChecker); ok {
+		return conn.CheckNamedValue(value)
+	}
+	return driver.ErrSkip
 }
 
 func (s *tracedStmt) ColumnConverter(index int) driver.ValueConverter {

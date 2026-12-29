@@ -16,6 +16,10 @@ func Serve(ctx context.Context, request *core.HTTPRequest, app http.Handler, w h
 	if core.Upgrades(r) {
 		answer.upgraded = func() { request.Upgraded(findRoute()) }
 	}
+	if r.Trailer == nil && r.ContentLength < 0 {
+		// The server adds trailers that nobody announced after the body. Both requests have to know the same ones.
+		r.Trailer = http.Header{}
+	}
 	inside := r.WithContext(ctx)
 	returned := false
 	defer func() {

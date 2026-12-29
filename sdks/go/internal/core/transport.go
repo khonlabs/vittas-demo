@@ -14,14 +14,25 @@ import (
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/clean"
 )
 
-type transport struct{ next http.RoundTripper }
+type transport struct {
+	// Nothing for the one of `http.DefaultTransport`
+	next http.RoundTripper
+	// What the default was when this one was made
+	original http.RoundTripper
+}
+
+// Marks a request that went through this transport already
+type passedKey struct{ by *transport }
 
 // Transport measures the requests that an HTTP client sends. `next` is what sends them, and may be nil.
 func Transport(next http.RoundTripper) http.RoundTripper {
 	if _, isKnown := next.(*transport); isKnown {
 		return next
 	}
-	return &transport{next}
+	if known, isKnown := http.DefaultTransport.(*transport); next == nil && isKnown {
+		return known
+	}
+	return &transport{next, http.DefaultTransport}
 }
 
 // `http.Get` and the others like it use this client. An app that gave it a transport wants that one.
@@ -31,29 +42,56 @@ func traceDefaultClient() {
 	}
 }
 
-func (t *transport) sender() http.RoundTripper {
-	if t.next == nil {
-		// Read each time, because an app can replace it at any moment
-		return http.DefaultTransport
+// What sends the request, and the context for it. The default is read each time, because an app can replace it at any moment.
+// It can also have put this one there, by itself or inside another one, and then the default leads back here.
+func (t *transport) sender(ctx context.Context) (http.RoundTripper, context.Context) {
+	if t.next != nil {
+		return t.next, ctx
 	}
-	return t.next
+	switch current := http.DefaultTransport.(type) {
+	case *http.Transport:
+		return current, ctx
+	case *transport:
+		if current == t {
+			return t.original, ctx
+		}
+	}
+	return http.DefaultTransport, context.WithValue(ctx, passedKey{t}, true)
 }
 
 // CloseIdleConnections is what `http.Client` looks for when the app calls its method with this name.
 func (t *transport) CloseIdleConnections() {
-	if next, keepsConnections := t.sender().(interface{ CloseIdleConnections() }); keepsConnections {
+	sender := t.next
+	if sender == nil {
+		// Another one can lead back here
+		sender = t.original
+		if current, isPlain := http.DefaultTransport.(*http.Transport); isPlain {
+			sender = current
+		}
+	}
+	if next, keepsConnections := sender.(interface{ CloseIdleConnections() }); keepsConnections {
 		next.CloseIdleConnections()
 	}
 }
 
 func (t *transport) RoundTrip(request *http.Request) (*http.Response, error) {
-	next := t.sender()
+	if request.Context().Value(passedKey{t}) != nil {
+		return t.original.RoundTrip(request)
+	}
+	if other, isOurs := http.DefaultTransport.(*transport); t.next == nil && isOurs && other != t {
+		// That one measures the request
+		return other.RoundTrip(request)
+	}
 	ctx, step := StartStep(request.Context(), describeOutgoing(request.Method, request.URL, "net/http client"))
+	next, passed := t.sender(ctx)
 	if step == nil {
+		if passed != ctx {
+			request = request.WithContext(passed)
+		}
 		return next.RoundTrip(request)
 	}
 	// A transport must not change the request that it was given
-	sent := request.Clone(ctx)
+	sent := request.Clone(passed)
 	SendContext(ctx, propagation.HeaderCarrier(sent.Header))
 	response, err := next.RoundTrip(sent)
 	if err != nil {
@@ -61,7 +99,8 @@ func (t *transport) RoundTrip(request *http.Request) (*http.Response, error) {
 		return response, err
 	}
 	step.answered(response.StatusCode)
-	if response.Body == nil || response.StatusCode == http.StatusSwitchingProtocols {
+	// An app can ask whether the body is `http.NoBody`
+	if response.Body == nil || response.Body == http.NoBody || response.StatusCode == http.StatusSwitchingProtocols {
 		step.End(nil)
 		return response, nil
 	}

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -205,4 +206,22 @@ func TestWorkThatAMiddlewareLeftBehindCanReadItsRequest(t *testing.T) {
 	testkit.Equal(t, trace(t, app, "/a/1").Entry().Name, "GET /a/{id}")
 	close(stop)
 	<-done
+}
+
+func TestTrailersThatNobodyAnnouncedReachTheApp(t *testing.T) {
+	app := httptest.NewServer(vittashttp.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = io.WriteString(w, r.Trailer.Get("Checksum"))
+	})))
+	defer app.Close()
+	connection, err := net.Dial("tcp", app.Listener.Addr().String())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer connection.Close()
+	_, _ = io.WriteString(connection, "POST / HTTP/1.1\r\nHost: app\r\nTransfer-Encoding: chunked\r\nConnection: close\r\n\r\n1\r\na\r\n0\r\nChecksum: abc\r\n\r\n")
+	answer, _ := io.ReadAll(connection)
+	if !strings.HasSuffix(string(answer), "\r\n\r\nabc") {
+		t.Errorf("got %q", answer)
+	}
 }

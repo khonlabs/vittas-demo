@@ -118,10 +118,15 @@ func (r *HTTPRequest) now() *Step {
 	return r.current.step
 }
 
+// Longer than every method of HTTP and WebDAV
+const maxMethod = 32
+
 // StartRequest starts the span that all steps of a request go under.
 func StartRequest(ctx context.Context, incoming Incoming) (inside context.Context, request *HTTPRequest) {
 	inside = ctx
 	defer safely()
+	// It becomes a name, and a caller can write anything there
+	incoming.Method = incoming.Method[:min(len(incoming.Method), maxMethod)]
 	runtime := running.Load()
 	if runtime == nil {
 		return ctx, nil
@@ -274,6 +279,7 @@ func (r *HTTPRequest) Upgraded(route string) {
 
 // SendContext gives the headers that let whoever receives them continue the trace of the context.
 func SendContext(ctx context.Context, headers propagation.TextMapCarrier) {
+	defer safely()
 	if ctx = WithTrace(ctx); currentSpan(ctx) != nil {
 		otel.GetTextMapPropagator().Inject(ctx, headers)
 	}
