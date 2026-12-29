@@ -94,6 +94,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0049 Customers move their own data, in a file without people or secrets](decisions/0049-customers-move-their-own-data.md)
 - [0050 The SDK for JavaScript runs beside the OpenTelemetry of the app](decisions/0050-run-beside-the-opentelemetry-of-the-app.md)
 - [0051 Never replace what the app can compare](decisions/0051-never-replace-what-the-app-can-compare.md)
+- [0053 The SDK for Python runs beside the app and sends by itself](decisions/0053-python-runs-beside-the-app.md)
 
 ## History and sources
 
