@@ -2,11 +2,13 @@
 package nethttp
 
 import (
+	"cmp"
 	"context"
 	"io"
 	"net/http"
 	"reflect"
 	"regexp"
+	"strings"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
@@ -19,6 +21,10 @@ func Serve(ctx context.Context, request *core.HTTPRequest, app http.Handler, w h
 		answer.upgraded = func() { request.Upgraded(findRoute()) }
 	}
 	inside := r.WithContext(ctx)
+	given := answer.likeTheOneBelow()
+	if request != nil {
+		request.Writer = given
+	}
 	returned := false
 	defer func() {
 		// After a timeout, a function that still runs may write to its request
@@ -34,7 +40,7 @@ func Serve(ctx context.Context, request *core.HTTPRequest, app http.Handler, w h
 		}
 		request.End(core.Answer{Route: findRoute(), Status: answer.status, Size: answer.size, IsBroken: true, Writer: answer})
 	}()
-	app.ServeHTTP(answer.likeTheOneBelow(), inside)
+	app.ServeHTTP(given, inside)
 	returned = true
 	// `net/http` answers with this status when the app says nothing
 	answer.answered(http.StatusOK)
@@ -97,7 +103,10 @@ func giveBack(given, used *http.Request) {
 	if given.Pattern != used.Pattern {
 		given.Pattern = used.Pattern
 		for _, wildcard := range wildcards.FindAllStringSubmatch(used.Pattern, -1) {
-			given.SetPathValue(wildcard[1], used.PathValue(wildcard[1]))
+			name := cmp.Or(strings.TrimSuffix(wildcard[1], "..."), "*")
+			if value := used.PathValue(name); value != "" {
+				given.SetPathValue(name, value)
+			}
 		}
 	}
 }
@@ -122,5 +131,6 @@ func isSame(one, other io.ReadCloser) bool {
 	return reflect.ValueOf(one).Comparable() && reflect.ValueOf(other).Comparable() && one == other
 }
 
-// The names in a pattern of `http.ServeMux`, such as `id` in `/orders/{id}` and `path` in `/files/{path...}`
-var wildcards = regexp.MustCompile(`\{(\w+)(?:\.\.\.)?\}`)
+// The names in a pattern, such as `id` in `/orders/{id}` and `path...` in `/files/{path...}`. Chi also has `{id:[0-9]+}` and `*`,
+// which has no name here.
+var wildcards = regexp.MustCompile(`\{([^:{}]+)[:}]|\*`)

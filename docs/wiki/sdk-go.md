@@ -62,7 +62,9 @@ The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a
 - **The lists change twice at most**, in `Handler` and at the first request, for what the app added in between. When nothing was added, nothing is written, because another server can be using the same router already
 - **The app finds its own things.** `GetHandler`, `Walk` and the page for unknown routes give what the app put there, so that page has no step. Only a middleware that asks for the type of `next` sees a function of the SDK
 - **A route without a handler has to stay one.** Mux answers 404 when the handler is `nil`, and a step around `nil` would be a panic
-- **Each step tells the request its route**, so the innermost router wins, also behind `http.StripPrefix`
+- **Each step tells the request its route**, so the innermost router wins, also behind `http.StripPrefix`. That one can lead back to the same router, so what was taken away is worked out for each route and not once for the router
+- **A request that a handler sends through the router is one of its own**, as in Gin and Echo. Only its writer tells it apart from a `http.StripPrefix` that leads back to the router, see `batch.go` in `internal/nethttp`. A writer that holds another one counts as the one of the caller, because showing two requests as one is better than counting one twice
+- **A nil router as a handler** stops `Walk` with a panic, so the SDK doesn't look into it. Without the SDK such an app starts too
 
 ### Echo
 
