@@ -104,6 +104,16 @@ func (p *Passage) Step() *Step {
 	return p.step
 }
 
+// Answered says that no function behind this one has run, so whatever the caller got came from here.
+func (p *Passage) Answered() bool {
+	if p == nil {
+		return false
+	}
+	p.request.mutex.Lock()
+	defer p.request.mutex.Unlock()
+	return p.state == beforeNext
+}
+
 // The functions behind this one have returned
 func (p *Passage) goOn() {
 	before := p.step
