@@ -96,6 +96,21 @@ This one is a quick comparison and not part of `bun run eval:overhead`: 48,000 r
 
 Most of what is left is making the spans and turning them into JSON, which every adapter shares.
 
+### The Express adapter in SDK 0.13.0 against 0.12.0
+
+This one is a quick comparison and not part of `bun run eval:overhead`. One app on Express 5 has a few middleware, a router and a service, with traces, logs and metrics on. The numbers are CPU time per request in microseconds, as the median of seven rounds on Bun and five on Node.js.
+
+| Runtime | Work | No SDK | 0.12.0 adds | 0.13.0 adds |
+| --- | --- | --- | --- | --- |
+| Bun | Instant answer | 56 | 110 | 97 |
+| Bun | A route in a router | 50 | 136 | 120 |
+| Bun | A route that fails | 46 | 194 | 162 |
+| Node.js | Instant answer | 125 | 138 | 116 |
+| Node.js | A route in a router | 122 | 194 | 171 |
+| Node.js | A route that fails | 115 | 231 | 226 |
+
+Most of what is left is making the spans and turning them into JSON, which every adapter shares.
+
 ### SDK 0.13.0 against 0.12.0 with Django
 
 CPU time that the SDK adds to a request, in microseconds. The shop of the tests with 10 middleware and SQLite, Django 6.1 on Python 3.13, called without a server, median of three runs. One run by hand on a shared machine, so differences below about 10% say nothing.

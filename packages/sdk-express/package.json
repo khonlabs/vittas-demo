@@ -29,6 +29,7 @@
     "@vittas/testing": "workspace:*",
     "express": "^5.3.0",
     "express-4": "npm:express@^4.22.3",
+    "router-2.2": "npm:router@2.2.0",
     "zod": "catalog:"
   }
 }
