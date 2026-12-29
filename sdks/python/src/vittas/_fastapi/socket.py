@@ -3,11 +3,11 @@
 import asyncio
 from typing import Any
 
-from opentelemetry.context import attach
 from starlette.websockets import WebSocketDisconnect
 
 from vittas._core.asgi import App, Message, Receive, Route, Scope, Send, begin
 from vittas._core.clean import clean_path
+from vittas._core.context import attach
 from vittas._core.functions import module_of
 from vittas._core.job import end_job, start_job
 from vittas._core.request import HTTPRequest

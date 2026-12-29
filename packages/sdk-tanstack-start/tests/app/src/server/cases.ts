@@ -1,5 +1,6 @@
 import { createMiddleware, createServerFn } from '@tanstack/react-start'
 import { setResponseStatus } from '@tanstack/react-start/server'
+import { z } from 'zod'
 import { getOrder } from './orders'
 
 /** Everything a server function can do besides returning a value. Each one is its own case, called by its name. */
@@ -90,6 +91,29 @@ const readsForm = createServerFn({ method: 'POST' })
     return { name }
   })
   .handler(({ data }) => `Hello ${data.name}`)
+/** What each kind of validator does with input that it does not accept */
+const Amount = z.object({ amount: z.number() })
+const checking = createMiddleware({ type: 'function' }).validator(Amount)
+const checksInMiddleware = createServerFn()
+  .middleware([checking])
+  .handler(() => 'never')
+const parsesItself = createServerFn()
+  .validator((input: unknown) => Amount.parse(input))
+  .handler(() => 'never')
+const quotesInput = createServerFn()
+  .validator({
+    '~standard': {
+      validate: (input: unknown) => ({ issues: [{ message: `Not accepted: ${JSON.stringify(input)}` }] }),
+    },
+  })
+  .handler(() => 'never')
+const breaksWhileChecking = createServerFn()
+  .validator((): string => {
+    throw new Error('The list of countries is gone')
+  })
+  .handler(() => 'never')
+/** The caller sent nothing wrong here */
+const asksWrongly = createServerFn().handler(() => getOrder({ data: { id: 5_000 } }))
 
 export const cases = {
   returnsNothing,
@@ -108,4 +132,9 @@ export const cases = {
   throwsOddMessage,
   throwsProxy,
   readsForm,
+  checksInMiddleware,
+  parsesItself,
+  quotesInput,
+  breaksWhileChecking,
+  asksWrongly,
 }

@@ -3,6 +3,7 @@ wait for the libraries that this needs."""
 
 import functools
 import os
+import re
 import threading
 import time
 from collections.abc import Sequence
@@ -99,6 +100,19 @@ class _Metrics:
         self._bell.ask(_READ_TIMEOUT)
 
 
+# Libraries that measure the requests that the SDK measures already. Vittas would show each of them twice.
+_WEB = re.compile(r"^opentelemetry\.instrumentation\.(?:asgi|django|fastapi|flask|starlette|wsgi)(?:\.|$)")
+
+
+class _Offered(TracerProvider):
+    """What other libraries get from the SDK."""
+
+    def get_tracer(self, instrumenting_module_name: str, *args: Any, **options: Any) -> trace.Tracer:
+        if _WEB.match(instrumenting_module_name or ""):
+            return trace.NoOpTracer()
+        return super().get_tracer(instrumenting_module_name, *args, **options)
+
+
 class Destination:
     def __init__(self, settings: Settings, resource: AppResource) -> None:
         self._resource = resource
@@ -112,7 +126,7 @@ class Destination:
         numbers = outbox("metrics", _encode_metrics)
         self.tracer = OwnTracer(spans.add, resource, InstrumentationScope(SCOPE, SDK_VERSION))
         # The receiver decides which traces to keep, so the stats count every request
-        self._provider = TracerProvider(sampler=ALWAYS_ON, resource=resource, shutdown_on_exit=False)
+        self._provider = _Offered(sampler=ALWAYS_ON, resource=resource, shutdown_on_exit=False)
         self._provider.add_span_processor(Cleaner(spans.add))
         self._sends_logs = settings.sends("logs")
         self._metrics = _Metrics(resource, numbers) if settings.sends("metrics") else None

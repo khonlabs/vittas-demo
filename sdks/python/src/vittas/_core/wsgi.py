@@ -3,8 +3,7 @@
 from collections.abc import Callable, Iterable, Iterator, MutableMapping
 from typing import Any
 
-from opentelemetry.context import attach, get_current
-
+from .context import attach, get_current
 from .entry import Event
 from .request import HTTPRequest, Incoming, size_in, split_host, start_request
 from .safely import safely

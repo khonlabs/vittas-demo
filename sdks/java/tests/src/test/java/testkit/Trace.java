@@ -21,6 +21,14 @@ public record Trace(List<Span> spans) {
               + "|((OpenEntityManagerInView|ConversionServiceExposing|ResourceUrlProviderExposing)"
               + "Interceptor|WebSocketUpgradeFilter)( after next\\(\\))?");
 
+  /**
+   * All that the apps in the tests do on purpose after the functions behind them takes at least
+   * this long, in milliseconds. A shorter step only means that the machine was busy just then. It
+   * can be the second time that a request comes by, because the server makes the page for an error
+   * behind the same filters.
+   */
+  private static final double SHORTEST_AFTERWARDS = 3;
+
   public Span entry() {
     return spans.stream()
         .filter(span -> spans.stream().noneMatch(other -> other.id().equals(span.parentId())))
@@ -58,6 +66,9 @@ public record Trace(List<Span> spans) {
     Map<String, List<Span>> children =
         spans.stream()
             .filter(span -> !OF_SPRING.matcher(span.name()).matches())
+            .filter(span ->
+                !span.name().endsWith(" after next()")
+                    || span.milliseconds() >= SHORTEST_AFTERWARDS)
             .sorted(Comparator.comparingLong(Span::start))
             .collect(Collectors.groupingBy(Span::parentId));
     List<String> lines = new ArrayList<>();

@@ -8,8 +8,9 @@ from concurrent.futures import ThreadPoolExecutor
 from types import MethodType
 from typing import Any
 
-from opentelemetry.context import Context, attach, get_current
+from opentelemetry.context import Context
 
+from .context import attach, get_current
 from .files import is_of_app
 from .functions import patch
 from .safely import safely
