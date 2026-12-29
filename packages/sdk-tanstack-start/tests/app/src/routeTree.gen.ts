@@ -11,11 +11,17 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AuthedRouteImport } from './routes/_authed'
+import { Route as BothRouteImport } from './routes/both'
 import { Route as BrokenRouteImport } from './routes/broken'
+import { Route as BrowserOnlyRouteImport } from './routes/browser-only'
+import { Route as FunctionsRouteImport } from './routes/functions'
 import { Route as StreamRouteImport } from './routes/stream'
 import { Route as AuthedAccountRouteImport } from './routes/_authed.account'
 import { Route as ApiExportRouteImport } from './routes/api.export'
+import { Route as ApiFunctionsRouteImport } from './routes/api.functions'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
+import { Route as PagesNameRouteImport } from './routes/pages.$name'
+import { Route as ApiCasesNameRouteImport } from './routes/api.cases.$name'
 import { Route as ApiOrdersOrderIdRouteImport } from './routes/api.orders.$orderId'
 
 const IndexRoute = IndexRouteImport.update({
@@ -27,9 +33,24 @@ const AuthedRoute = AuthedRouteImport.update({
   id: '/_authed',
   getParentRoute: () => rootRouteImport,
 } as any)
+const BothRoute = BothRouteImport.update({
+  id: '/both',
+  path: '/both',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const BrokenRoute = BrokenRouteImport.update({
   id: '/broken',
   path: '/broken',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const BrowserOnlyRoute = BrowserOnlyRouteImport.update({
+  id: '/browser-only',
+  path: '/browser-only',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const FunctionsRoute = FunctionsRouteImport.update({
+  id: '/functions',
+  path: '/functions',
   getParentRoute: () => rootRouteImport,
 } as any)
 const StreamRoute = StreamRouteImport.update({
@@ -47,9 +68,24 @@ const ApiExportRoute = ApiExportRouteImport.update({
   path: '/api/export',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiFunctionsRoute = ApiFunctionsRouteImport.update({
+  id: '/api/functions',
+  path: '/api/functions',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const OrdersOrderIdRoute = OrdersOrderIdRouteImport.update({
   id: '/orders/$orderId',
   path: '/orders/$orderId',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const PagesNameRoute = PagesNameRouteImport.update({
+  id: '/pages/$name',
+  path: '/pages/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ApiCasesNameRoute = ApiCasesNameRouteImport.update({
+  id: '/api/cases/$name',
+  path: '/api/cases/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
 const ApiOrdersOrderIdRoute = ApiOrdersOrderIdRouteImport.update({
@@ -60,71 +96,113 @@ const ApiOrdersOrderIdRoute = ApiOrdersOrderIdRouteImport.update({
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
+  '/both': typeof BothRoute
   '/broken': typeof BrokenRoute
+  '/browser-only': typeof BrowserOnlyRoute
+  '/functions': typeof FunctionsRoute
   '/stream': typeof StreamRoute
   '/account': typeof AuthedAccountRoute
   '/api/export': typeof ApiExportRoute
+  '/api/functions': typeof ApiFunctionsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/pages/$name': typeof PagesNameRoute
+  '/api/cases/$name': typeof ApiCasesNameRoute
   '/api/orders/$orderId': typeof ApiOrdersOrderIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/both': typeof BothRoute
   '/broken': typeof BrokenRoute
+  '/browser-only': typeof BrowserOnlyRoute
+  '/functions': typeof FunctionsRoute
   '/stream': typeof StreamRoute
   '/account': typeof AuthedAccountRoute
   '/api/export': typeof ApiExportRoute
+  '/api/functions': typeof ApiFunctionsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/pages/$name': typeof PagesNameRoute
+  '/api/cases/$name': typeof ApiCasesNameRoute
   '/api/orders/$orderId': typeof ApiOrdersOrderIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/_authed': typeof AuthedRouteWithChildren
+  '/both': typeof BothRoute
   '/broken': typeof BrokenRoute
+  '/browser-only': typeof BrowserOnlyRoute
+  '/functions': typeof FunctionsRoute
   '/stream': typeof StreamRoute
   '/_authed/account': typeof AuthedAccountRoute
   '/api/export': typeof ApiExportRoute
+  '/api/functions': typeof ApiFunctionsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
+  '/pages/$name': typeof PagesNameRoute
+  '/api/cases/$name': typeof ApiCasesNameRoute
   '/api/orders/$orderId': typeof ApiOrdersOrderIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
+    | '/both'
     | '/broken'
+    | '/browser-only'
+    | '/functions'
     | '/stream'
     | '/account'
     | '/api/export'
+    | '/api/functions'
     | '/orders/$orderId'
+    | '/pages/$name'
+    | '/api/cases/$name'
     | '/api/orders/$orderId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/both'
     | '/broken'
+    | '/browser-only'
+    | '/functions'
     | '/stream'
     | '/account'
     | '/api/export'
+    | '/api/functions'
     | '/orders/$orderId'
+    | '/pages/$name'
+    | '/api/cases/$name'
     | '/api/orders/$orderId'
   id:
     | '__root__'
     | '/'
     | '/_authed'
+    | '/both'
     | '/broken'
+    | '/browser-only'
+    | '/functions'
     | '/stream'
     | '/_authed/account'
     | '/api/export'
+    | '/api/functions'
     | '/orders/$orderId'
+    | '/pages/$name'
+    | '/api/cases/$name'
     | '/api/orders/$orderId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AuthedRoute: typeof AuthedRouteWithChildren
+  BothRoute: typeof BothRoute
   BrokenRoute: typeof BrokenRoute
+  BrowserOnlyRoute: typeof BrowserOnlyRoute
+  FunctionsRoute: typeof FunctionsRoute
   StreamRoute: typeof StreamRoute
   ApiExportRoute: typeof ApiExportRoute
+  ApiFunctionsRoute: typeof ApiFunctionsRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
+  PagesNameRoute: typeof PagesNameRoute
+  ApiCasesNameRoute: typeof ApiCasesNameRoute
   ApiOrdersOrderIdRoute: typeof ApiOrdersOrderIdRoute
 }
 
@@ -144,11 +222,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AuthedRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/both': {
+      id: '/both'
+      path: '/both'
+      fullPath: '/both'
+      preLoaderRoute: typeof BothRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/broken': {
       id: '/broken'
       path: '/broken'
       fullPath: '/broken'
       preLoaderRoute: typeof BrokenRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/browser-only': {
+      id: '/browser-only'
+      path: '/browser-only'
+      fullPath: '/browser-only'
+      preLoaderRoute: typeof BrowserOnlyRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/functions': {
+      id: '/functions'
+      path: '/functions'
+      fullPath: '/functions'
+      preLoaderRoute: typeof FunctionsRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/stream': {
@@ -172,11 +271,32 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof ApiExportRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/functions': {
+      id: '/api/functions'
+      path: '/api/functions'
+      fullPath: '/api/functions'
+      preLoaderRoute: typeof ApiFunctionsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/orders/$orderId': {
       id: '/orders/$orderId'
       path: '/orders/$orderId'
       fullPath: '/orders/$orderId'
       preLoaderRoute: typeof OrdersOrderIdRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/pages/$name': {
+      id: '/pages/$name'
+      path: '/pages/$name'
+      fullPath: '/pages/$name'
+      preLoaderRoute: typeof PagesNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/api/cases/$name': {
+      id: '/api/cases/$name'
+      path: '/api/cases/$name'
+      fullPath: '/api/cases/$name'
+      preLoaderRoute: typeof ApiCasesNameRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/api/orders/$orderId': {
@@ -203,10 +323,16 @@ const AuthedRouteWithChildren =
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AuthedRoute: AuthedRouteWithChildren,
+  BothRoute: BothRoute,
   BrokenRoute: BrokenRoute,
+  BrowserOnlyRoute: BrowserOnlyRoute,
+  FunctionsRoute: FunctionsRoute,
   StreamRoute: StreamRoute,
   ApiExportRoute: ApiExportRoute,
+  ApiFunctionsRoute: ApiFunctionsRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
+  PagesNameRoute: PagesNameRoute,
+  ApiCasesNameRoute: ApiCasesNameRoute,
   ApiOrdersOrderIdRoute: ApiOrdersOrderIdRoute,
 }
 export const routeTree = rootRouteImport

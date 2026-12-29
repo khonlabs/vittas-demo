@@ -13,7 +13,7 @@ import { traceDrivers } from './drivers'
 import { Exemplars, LinkingMeterProvider, LinkingMetricExporter } from './exemplars'
 import { captureLoggers } from './loggers'
 import { CleaningLogProcessor } from './logs'
-import { traceNodeRequests } from './node-requests'
+import { type ServerRules, traceNodeRequests } from './node-requests'
 import { offerProviders } from './offer'
 import { apiKeyOf, endpointOf, isSent, type VittasOptions } from './options'
 import { Outbox } from './outbox'
@@ -187,7 +187,7 @@ function connectOrWarn(framework: KnownFramework, options: VittasOptions) {
  * Measuring must never stop an app from starting, so wrong settings only cause a warning and the app runs unmeasured.
  * Libraries of the app that use OpenTelemetry send through the SDK only after `offer()`.
  */
-export function startAlone(framework: KnownFramework, options: VittasOptions = {}) {
+export function startAlone(framework: KnownFramework, options: VittasOptions = {}, rules?: ServerRules) {
   if (getRuntime()) return
   const connected = connectOrWarn(framework, options)
   if (!connected) return
@@ -195,7 +195,7 @@ export function startAlone(framework: KnownFramework, options: VittasOptions = {
   setRuntime(runtime)
   const parts = [
     tracePg,
-    traceNodeRequests,
+    () => traceNodeRequests(rules),
     traceOutgoingRequests,
     traceDrivers,
     traceBunClients,

@@ -86,7 +86,7 @@ function traceEntry<E extends ServerEntry>(entry: E): E {
 export function vittas<E extends ServerEntry>(entry: E, options?: VittasOptions): E {
   // While the app is built, Start calls it to write its pages to files. Nobody is waiting for those.
   if (traced.has(entry) || process.env.TSS_PRERENDERING === 'true') return entry
-  startAlone('tanstack-start', options)
+  startAlone('tanstack-start', options, { isShared: true })
   // An app that sends no traces is left as it was
   if (!getRuntime()) return entry
   // An app can set up its own OpenTelemetry right after this, and that one comes first

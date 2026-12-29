@@ -23,9 +23,7 @@ function traceHandler(last: Middleware | undefined) {
   traced.add(last)
   const { options } = last
   if (options.validator) options.validator = traceValidator(options.validator)
-  options.server = traceFunction(options.server!, ([input]) =>
-    startFunction((input as Input).serverFnMeta!),
-  )
+  options.server = traceFunction(options.server!, ([input]) => startFunction((input as Input).serverFnMeta!))
 }
 
 function traceFunctionList(list: Middleware[]) {

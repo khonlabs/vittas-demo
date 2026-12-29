@@ -2,7 +2,7 @@ import type { AsyncLocalStorage } from 'node:async_hooks'
 import { replaceMethod, safely, warn, wrapFunction } from '@vittas/sdk'
 import { FunctionMiddleware } from './functions'
 import { traceMiddleware } from './middleware'
-import { currentRequest } from './request'
+import { currentRequest, type RequestTrace } from './request'
 import { traceRoutes } from './routes'
 import type { StartContext, StartInstance, StartOptions } from './start'
 
@@ -10,10 +10,8 @@ import type { StartContext, StartInstance, StartOptions } from './start'
 const STORAGE = Symbol.for('tanstack-start:start-storage-context')
 
 /** The router is made for this request and used right after this, so its routes have to be ready by then */
-function watchRouter({ handlerType, getRouter }: StartContext) {
-  if (handlerType === 'serverFn') return currentRequest()?.expectFunction()
-  const request = currentRequest()
-  if (!request) return
+function watchRouter(request: RequestTrace, { handlerType, getRouter }: StartContext) {
+  if (handlerType === 'serverFn') return request.expectFunction()
   // Start waits for the same Promise and reports it when the app cannot make a router
   getRouter().then(
     (router) =>
@@ -39,13 +37,16 @@ export function traceStartContext() {
   if (!storage) return warn('TanStack Start was not found, so only whole requests are measured')
   replaceMethod(storage, 'run', (run) =>
     wrapFunction(run, (call, [context, fn, ...args]) => {
-      if (!currentRequest()) return call()
+      const request = currentRequest()
+      if (!request) return call()
       const traced = safely(() => withFunctions(context as StartContext)) ?? (context as StartContext)
       return call([
         traced,
         () => {
-          safely(() => watchRouter(traced))
-          return (fn as (...args: unknown[]) => unknown)(...args)
+          safely(() => watchRouter(request, traced))
+          const answer = (fn as (...args: unknown[]) => unknown)(...args)
+          if (answer instanceof Promise) answer.catch((error: unknown) => (request.refusal = error))
+          return answer
         },
       ])
     }),

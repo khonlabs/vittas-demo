@@ -14,7 +14,9 @@ const start = () =>
 
 /** A Standard Schema does not throw. It returns the list of problems, and Start makes an error from it. */
 const problemsIn = (result: unknown) =>
-  invalidFields((field) => (field === 'issues' ? (result as { issues?: unknown } | undefined)?.issues : undefined))
+  invalidFields((field) =>
+    field === 'issues' ? (result as { issues?: unknown } | undefined)?.issues : undefined,
+  )
 
 const traceSchema = ({ '~standard': schema }: StandardSchema): StandardSchema => ({
   '~standard': {

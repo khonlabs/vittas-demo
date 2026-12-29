@@ -22,11 +22,14 @@ export class RequestTrace implements Timed {
   #called: FunctionMeta | undefined
   #isFunctionCall = false
   #route: string | undefined
-  readonly #invalid = new Map<string, Error>()
+  /** Errors of the SDK that stand for something else, by what that is */
+  readonly #reports = new Map<string, Error>()
   /** Steps that failed and wait for what the caller gets. Missing once that is known. */
   #failures: EndFailed[] | undefined = []
   /** How the last step ended. Around a server function that is the outermost one, so this is what its caller gets. */
   outcome: unknown
+  /** What Start answers with 500 because of. The step that threw it has it too, unless there was none, such as for an unknown function. */
+  refusal: unknown
   /** A part of the page that could not be drawn */
   drawError: unknown
 
@@ -86,16 +89,21 @@ export class RequestTrace implements Timed {
 
   /**
    * What to send about an error. The one of a validator can quote what the caller sent, so another one takes its place.
-   * It passes several steps, and Start makes a new one from it, but it counts once.
+   * It passes several steps, and Start makes a new one from it, but it counts once. So does a text that was thrown.
    */
   reportOf(error: unknown): unknown {
     const fields = invalidFieldsIn(error)
-    return fields ? this.reportInvalid(fields, (error as Error).stack) : error
+    if (fields) return this.reportInvalid(fields, (error as Error).stack)
+    return typeof error === 'string' ? this.#reportOnce(error, () => new Error(error)) : error
   }
 
   reportInvalid(fields: string, stack?: string) {
-    const report = this.#invalid.get(fields) ?? invalidInput(fields, stack)
-    this.#invalid.set(fields, report)
+    return this.#reportOnce(fields, () => invalidInput(fields, stack))
+  }
+
+  #reportOnce(key: string, create: () => Error) {
+    const report = this.#reports.get(key) ?? create()
+    this.#reports.set(key, report)
     return report
   }
 
@@ -108,11 +116,14 @@ export class RequestTrace implements Timed {
 
   endWith(response: Response) {
     const { status } = response
+    const error = status >= 500 && !this.#failures?.length ? this.reportOf(this.refusal) : undefined
     this.#settle(status)
     const page = this.#router?.serverSsr
+    const end = () =>
+      this.#endSpan({ status, response, error: status < 400 ? this.#findHiddenError() : error })
     // The rest of a page follows while it is sent. Only Start knows when that is over.
-    if (page) page.onCleanup(() => safely(() => this.#endSpan({ status, response })))
-    else this.#endSpan({ status, response })
+    if (page) page.onCleanup(() => safely(end))
+    else end()
   }
 
   #settle(status: number) {
@@ -135,9 +146,10 @@ export class RequestTrace implements Timed {
   }
 
   #endSpan(answer: { status: number; response?: Response; error?: unknown }) {
-    this.#span.end({ error: this.#findHiddenError(), ...answer, route: this.route })
+    this.#span.end({ ...answer, route: this.route })
     this.#router = undefined
     this.outcome = undefined
+    this.refusal = undefined
     this.drawError = undefined
   }
 }

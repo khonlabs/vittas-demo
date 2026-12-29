@@ -32,8 +32,21 @@ function describeRequest(scheme: string, { method, url = '', headers }: Incoming
 /** Every way to answer with `node:http` leaves the length here, also the ones that do not add a header the app can read */
 type Counted = { _contentLength?: number | null }
 
+export type ServerRules = {
+  /**
+   * Others answer on the same server, such as Vite and Nitro with the files of the app.
+   * Only what reaches the framework is a request of the app, and that is known when it is over.
+   */
+  isShared?: boolean
+}
+
 /** Opens the span of a request. `inside` is the context for everything that the app does for it. */
-function openRequest(scheme: string, request: IncomingMessage, response: ServerResponse) {
+function openRequest(
+  scheme: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+  { isShared }: ServerRules,
+) {
   const { method = 'GET', headers } = request
   const startedAt = now()
   const startTime = epochOf(startedAt)
@@ -45,6 +58,8 @@ function openRequest(scheme: string, request: IncomingMessage, response: ServerR
     inside: setRPCMetadata(trace.setSpan(sender, span), metadata),
     fail: (error: unknown) => recordFailure(span, error),
     end() {
+      // A span that never ends is never sent
+      if (isShared && !metadata.isHandled) return
       // Without them the caller left before there was an answer, and the status is only what the framework starts with, such as 404 in Koa
       const isAnswered = response.headersSent
       const { statusCode } = response
@@ -81,11 +96,16 @@ function emitInside(
 const watched = new WeakSet<IncomingMessage>()
 
 /** Follows a request until its connection is done with it. The events are seen where they are sent, so the app finds no listeners but its own. */
-function watchRequest(scheme: string, request: IncomingMessage, response: ServerResponse) {
+function watchRequest(
+  scheme: string,
+  request: IncomingMessage,
+  response: ServerResponse,
+  rules: ServerRules,
+) {
   // The app can hand a request to another server of its own, with an event like the one of Node.js
   if (watched.has(request)) return undefined
   watched.add(request)
-  const { inside, fail, end } = openRequest(scheme, request, response)
+  const { inside, fail, end } = openRequest(scheme, request, response, rules)
   const answered = watchAnswer(response)
   emitInside(inside, request)
   emitInside(inside, response, (event, argument) => {
@@ -100,12 +120,13 @@ function watchRequest(scheme: string, request: IncomingMessage, response: Server
  * For apps on `node:http`, whichever framework is on top. A server says with an event that a request came in.
  * Node.js sends it from the connection, which carries one request after the other.
  */
-export function traceNodeRequests() {
+export function traceNodeRequests(rules: ServerRules = {}) {
   for (const [scheme, { Server }] of Object.entries({ http, https })) {
     Server.prototype.emit = wrapFunction(
       Server.prototype.emit as AnyFunction,
       (call, [event, request, response]) => {
-        const inside = event === 'request' ? safely(() => watchRequest(scheme, request, response)) : undefined
+        const inside =
+          event === 'request' ? safely(() => watchRequest(scheme, request, response, rules)) : undefined
         return inside ? contexts.with(inside, call) : call()
       },
     )

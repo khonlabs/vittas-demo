@@ -13,18 +13,24 @@ function Broken() {
 }
 
 export const Route = createFileRoute('/stream')({
-  validateSearch: (search): { broken?: boolean } => ({ broken: 'broken' in search }),
+  validateSearch: (search): { broken?: boolean } => (search.broken ? { broken: true } : {}),
   loader: () => ({ order: pause(30).then(() => orders.find(7)) }),
-  component: () => (
+  component: Stream,
+})
+
+function Stream() {
+  const { order } = Route.useLoaderData()
+  const { broken } = Route.useSearch()
+  return (
     <>
       <Suspense fallback="Loading">
-        <Await promise={Route.useLoaderData().order}>{({ total }) => <b>Total {total}</b>}</Await>
+        <Await promise={order}>{({ total }) => <b>Total {total}</b>}</Await>
       </Suspense>
-      {Route.useSearch().broken && (
+      {broken && (
         <Suspense fallback="Waiting">
           <Broken />
         </Suspense>
       )}
     </>
-  ),
-})
+  )
+}
