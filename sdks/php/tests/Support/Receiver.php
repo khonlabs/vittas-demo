@@ -37,7 +37,7 @@ final class Receiver
         file_put_contents("{$this->folder}/status", (string) $status);
     }
 
-    /** @param  int  $milliseconds  that each request has to wait */
+    /** @param  int  $milliseconds  that each request with traces has to wait */
     public function answerAfter(int $milliseconds): void
     {
         file_put_contents("{$this->folder}/delay", (string) $milliseconds);
