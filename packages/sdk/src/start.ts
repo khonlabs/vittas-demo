@@ -22,7 +22,7 @@ import { tracePg } from './pg'
 import { flushAtEnd } from './process-end'
 import { CleaningProcessor } from './processor'
 import { describeApp } from './resource'
-import { getRuntime, SCOPE, setRuntime } from './runtime'
+import { type FrameworkRules, getRuntime, SCOPE, setRuntime } from './runtime'
 import { measureRuntime } from './runtime-metrics'
 import { safely } from './safely'
 import { sendNow } from './send-now'
@@ -131,7 +131,12 @@ async function flushAll(connection: Connection, outlets: Outlet[]) {
 }
 
 /** Everything that can fail because of a wrong setting is in here, and nothing of the app has been touched when it does */
-function connect(framework: KnownFramework, apiKey: string, options: VittasOptions) {
+function connect(
+  framework: KnownFramework,
+  apiKey: string,
+  options: VittasOptions,
+  rules: FrameworkRules | undefined,
+) {
   const connection = new Connection(new URL(endpointOf('traces', options)).origin)
   const destination = { connection, resource: describeApp(framework, options), options, apiKey }
   const traces = sendTraces(destination)
@@ -145,6 +150,7 @@ function connect(framework: KnownFramework, apiKey: string, options: VittasOptio
       loggerOf: logs && ((name: string) => logs.provider.getLogger(name)),
       framework,
       layers: options.layers ?? {},
+      rules,
       offer: () => offerProviders(traces.provider, logs?.provider, metrics?.provider),
       flush: () => flushAll(connection, outlets),
     },
@@ -155,25 +161,25 @@ function connect(framework: KnownFramework, apiKey: string, options: VittasOptio
   }
 }
 
-/** Bun reads `.env` by itself, Node.js has to be told */
-const NEEDS_ENV_FILE = process.versions.bun ? '' : ', then start your app with node --env-file=.env'
+/** Bun and Next.js read `.env` by themselves, Node.js has to be told */
+const readsEnvFile = (framework: KnownFramework) => Boolean(process.versions.bun) || framework === 'nextjs'
 
 let warned = false
 
-function warnWithoutKey() {
+function warnWithoutKey(framework: KnownFramework) {
   if (!warned && process.env.NODE_ENV !== 'test')
     warn(
-      `No API key is set, so nothing is sent. Copy the values from the Connect page into .env${NEEDS_ENV_FILE}`,
+      `No API key is set, so nothing is sent. Copy the values from the Connect page into .env${readsEnvFile(framework) ? '' : ', then start your app with node --env-file=.env'}`,
     )
   warned = true
 }
 
-function connectOrWarn(framework: KnownFramework, options: VittasOptions) {
+function connectOrWarn(framework: KnownFramework, options: VittasOptions, rules: FrameworkRules | undefined) {
   if (process.env.OTEL_SDK_DISABLED === 'true') return undefined
   try {
     const apiKey = apiKeyOf(options)
-    if (apiKey) return connect(framework, apiKey, options)
-    warnWithoutKey()
+    if (apiKey) return connect(framework, apiKey, options, rules)
+    warnWithoutKey(framework)
   } catch (error) {
     warn(
       `Could not start. Your app keeps running without sending anything: ${error instanceof Error ? error.message : String(error)}`,
@@ -187,9 +193,9 @@ function connectOrWarn(framework: KnownFramework, options: VittasOptions) {
  * Measuring must never stop an app from starting, so wrong settings only cause a warning and the app runs unmeasured.
  * Libraries of the app that use OpenTelemetry send through the SDK only after `offer()`.
  */
-export function startAlone(framework: KnownFramework, options: VittasOptions = {}) {
+export function startAlone(framework: KnownFramework, options: VittasOptions = {}, rules?: FrameworkRules) {
   if (getRuntime()) return
-  const connected = connectOrWarn(framework, options)
+  const connected = connectOrWarn(framework, options, rules)
   if (!connected) return
   const { runtime, flushNow } = connected
   setRuntime(runtime)

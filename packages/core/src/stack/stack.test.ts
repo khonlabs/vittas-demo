@@ -29,6 +29,16 @@ describe('JavaScript', () => {
       'app main @ shop/server.js:3',
     ]))
 
+  test('a path that already starts at the app keeps all of its folders', () =>
+    expect(shown('    at Page (app/orders/[id]/page.tsx:3:1)')).toEqual([
+      'app Page @ app/orders/[id]/page.tsx:3',
+    ]))
+
+  test('a file that webpack names while the app is developed is the one of the app', () =>
+    expect(shown('    at Page (webpack-internal:///(rsc)/./app/orders/page.tsx:3:1)')).toEqual([
+      'app Page @ app/orders/page.tsx:3',
+    ]))
+
   test('a folder with parentheses is not taken for Java', () =>
     expect(shown('    at /srv/shop/(cart)/page.js:3:1')).toEqual(['app <anonymous> @ (cart)/page.js:3']))
 })

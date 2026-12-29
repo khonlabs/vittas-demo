@@ -172,4 +172,34 @@ final class RequestTest extends AppTestCase
         self::assertSame(PHP_VERSION, $resource['process.runtime.version']);
         self::assertStringStartsWith(gethostname().':', $resource['service.instance.id']);
     }
+
+    public function test_a_request_with_a_method_that_can_not_be_one_is_sent_too(): void
+    {
+        [$trace, $answer] = self::trace('POST', '/edge/method', ['X-HTTP-Method-Override' => 'a-b']);
+
+        self::assertGreaterThanOrEqual(400, $answer->status);
+        self::assertSame($answer->status, $trace->root()->attribute('http.response.status_code'));
+        self::assertSame('POST', $trace->root()->attribute('http.request.method'));
+    }
+
+    public function test_a_request_that_has_used_all_its_memory_is_sent_and_the_app_can_still_clean_up(): void
+    {
+        $app = self::appWith([]);
+        [$trace] = self::trace('GET', '/edge/memory', app: $app);
+
+        self::assertCount(1, $trace->exceptions());
+        self::assertCount(500, array_filter($trace->spans, static fn ($span) => $span->name === 'SELECT orders'));
+        self::assertFileExists("{$app->storage}/shutdown");
+        self::assertSame(1, substr_count($app->output(), 'Allowed memory size'), $app->output());
+    }
+
+    public function test_the_stack_of_the_app_gets_two_lines_for_each_middleware_and_no_more(): void
+    {
+        $plain = (int) self::appWith(['WITHOUT_SDK' => '1'])->send('GET', '/edge/depth')->body;
+        $trace = self::trace('GET', '/edge/depth');
+        $middleware = 11;
+
+        // Around the middleware of the app and of the route there is one function more than there are middleware
+        self::assertLessThanOrEqual($plain + 2 * ($middleware + 2) + 6, (int) $trace[1]->body);
+    }
 }

@@ -17,7 +17,7 @@ func main() {
 }
 ```
 
-`vittaschi.NewRouter()` takes the place of `chi.NewRouter()`. Use it for routers that you mount too, because chi joins the functions of a router as soon as it gets them. Of a router that `chi.NewRouter()` made, only the route is known.
+`vittaschi.NewRouter()` takes the place of `chi.NewRouter()`. Use it for routers that you mount too, because chi joins the functions of a router as soon as it gets them. A router that `chi.NewRouter()` made is one step, such as `router on /old`, with its route.
 
 It is a `chi.Router`. Where your code says `*chi.Mux`, change that to `chi.Router`.
 
@@ -34,4 +34,6 @@ http.Error(w, "Could not load the order", http.StatusInternalServerError)
 
 ## Limits
 
+- When you set the API key in code, give it to the router that you make first. Functions that a router gets before the SDK has started are not measured
+- After `http.MaxBytesReader` refused a body, the connection is not closed right away. `net/http` only does that for its own writer, so middleware such as `middleware.Logger` has the same effect
 - What `chi.Walk` and `docgen` show are the functions of the SDK around yours

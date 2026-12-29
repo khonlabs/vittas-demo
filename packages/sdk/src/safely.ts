@@ -4,9 +4,10 @@ let warned = false
 
 /** A mistake of the SDK, which people should tell us about. Once is enough. */
 export function reportMistake(error: unknown) {
-  if (!warned)
-    warn(`Could not measure a step. Your app keeps working as usual. Please report this: ${describe(error)}`)
+  if (warned) return
+  // Before the warning, because the app can have a `console` that fails here again
   warned = true
+  warn(`Could not measure a step. Your app keeps working as usual. Please report this: ${describe(error)}`)
 }
 
 /**

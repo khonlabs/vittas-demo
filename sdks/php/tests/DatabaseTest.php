@@ -52,7 +52,7 @@ final class DatabaseTest extends AppTestCase
         [$trace, $answer] = self::trace('GET', '/api/query/caught');
 
         self::assertSame(200, $answer->status);
-        self::assertSame('Illuminate\Database\QueryException', $trace->get('SELECT nowhere')->attribute('error.type'));
+        self::assertSame('PDOException', $trace->get('SELECT nowhere')->attribute('error.type'));
         self::assertSame($trace->get('SELECT nowhere')->parentId, $trace->get('SELECT orders')->parentId);
         self::assertNull($trace->get('SELECT orders')->attribute('error.type'));
     }
@@ -68,5 +68,72 @@ final class DatabaseTest extends AppTestCase
             $trace->exceptions()[0]->exception['exception.message'],
         );
         self::assertSame(9, $trace->exceptions()[0]->attribute('server.port'));
+    }
+
+    public function test_connecting_again_does_not_measure_the_next_queries_twice(): void
+    {
+        [$trace] = self::trace('GET', '/edge/reconnect');
+        $queries = array_values(array_filter($trace->spans, static fn ($span) => $span->name === 'SELECT orders'));
+
+        self::assertCount(4, $queries);
+        self::assertSame([null, null, null, null], array_map(static fn ($span) => $span->attribute('error.type'), $queries));
+    }
+
+    public function test_a_transaction_that_the_database_refuses_at_its_end_is_an_error_of_the_commit(): void
+    {
+        [$trace] = self::trace('GET', '/edge/commit');
+
+        self::assertSame(['COMMIT'], array_column($trace->exceptions(), 'name'));
+        self::assertSame('23000', $trace->get('COMMIT')->attribute('error.type'));
+    }
+
+    public function test_a_query_that_the_app_puts_in_front_of_another_is_a_step_of_its_own(): void
+    {
+        [$trace] = self::trace('GET', '/edge/query-in-front');
+        $queries = array_values(array_filter($trace->spans, static fn ($span) => $span->attribute('fw.layer') === 'db' && $span->name !== 'connect'));
+
+        self::assertCount(2, $queries);
+        self::assertSame([false, false], array_column($queries, 'hasFailed'));
+    }
+
+    public function test_a_query_whose_error_the_app_catches_has_failed_and_ends_when_something_else_starts(): void
+    {
+        [$trace] = self::trace('GET', '/edge/other-database');
+        $failed = $trace->get('SELECT nowhere');
+        $connect = array_values(array_filter($trace->spans, static fn ($span) => $span->name === 'connect'))[1];
+
+        self::assertTrue($failed->hasFailed);
+        self::assertLessThanOrEqual($connect->startedAt, $failed->startedAt + $failed->duration);
+    }
+
+    public function test_queries_that_laravel_only_collects_have_not_run(): void
+    {
+        [$trace] = self::trace('GET', '/edge/pretend');
+
+        self::assertNull($trace->find('DELETE orders'));
+    }
+
+    public function test_a_query_that_another_package_changes_on_its_way_is_one_step(): void
+    {
+        [$trace] = self::trace('GET', '/edge/query-with-comment');
+        $queries = array_filter($trace->spans, static fn ($span) => $span->name === 'SELECT orders');
+
+        self::assertCount(1, $queries);
+        self::assertFalse($trace->get('SELECT orders')->hasFailed);
+    }
+
+    public function test_a_query_that_laravel_says_nothing_about_is_left_out_and_not_shown_as_failed(): void
+    {
+        [$trace] = self::trace('GET', '/edge/query-without-events');
+
+        self::assertNull($trace->find('SELECT orders'));
+    }
+
+    public function test_a_caught_query_can_be_what_the_caller_did_wrong(): void
+    {
+        [$trace] = self::trace('GET', '/edge/taken');
+
+        self::assertSame(422, $trace->root()->attribute('http.response.status_code'));
+        self::assertSame([], array_filter($trace->spans, static fn ($span) => $span->hasFailed));
     }
 }

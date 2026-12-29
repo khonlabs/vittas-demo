@@ -1,3 +1,4 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   type Attributes,
   type Context,
@@ -36,11 +37,23 @@ function addressOf(url: string) {
   }
 }
 
+/** The two sides of a request on `node:http` */
+export type Exchange = { request: IncomingMessage; response: ServerResponse }
+
 /** What is known about a request on `node:http` before it ends. It is in the context, for whoever finds out more. */
 export type RequestMetadata = RPCMetadata & {
+  /** Let go of when the request is over, because a timer or a Promise that the app started in it can keep the context forever */
+  exchange?: Exchange
   /** The app answers with an error because of this. The status says whether that is a failure. */
   error?: unknown
+  /** It has reached the framework, or something that was measured belongs to it */
+  isHandled?: boolean
 }
+
+export const currentMetadata = () => getRPCMetadata(contexts.active()) as RequestMetadata | undefined
+
+/** The request on `node:http` that the running work belongs to, until it is over */
+export const currentExchange = () => currentMetadata()?.exchange
 
 type RequestStart = {
   method: string
@@ -96,7 +109,7 @@ export class RequestSpan {
   readonly #method: string
   /** Missing when the app runs on `node:http`, where `node-requests.ts` has opened the span and will end it */
   readonly #own: Span | undefined
-  readonly #metadata: RPCMetadata | undefined
+  readonly #metadata: RequestMetadata | undefined
   readonly #startedAt = now()
   readonly #startTime = epochOf(this.#startedAt)
 
@@ -104,6 +117,7 @@ export class RequestSpan {
     const outer = contexts.active()
     this.#method = request.method
     this.#metadata = getRPCMetadata(outer)
+    if (this.#metadata) this.#metadata.isHandled = true
     this.#own = this.#metadata ? undefined : this.#start(request, native, outer)
     // When the app calls itself, that request is another one than the one that came in
     this.context = this.#own ? trace.setSpan(outer, this.#own) : deleteRPCMetadata(outer)

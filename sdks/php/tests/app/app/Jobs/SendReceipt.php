@@ -22,6 +22,7 @@ class SendReceipt implements ShouldQueue
             'broken' => throw new RuntimeException('The printer is on fire'),
             'given-up' => $this->fail(new RuntimeException('Nobody wants this receipt')),
             'slow' => sleep(10),
+            'nap' => usleep(1_000_000),
             default => Mail::to('me@example.com')->send(new Receipt),
         };
     }

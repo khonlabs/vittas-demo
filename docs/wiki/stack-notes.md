@@ -99,6 +99,17 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `JSON.parse` puts a piece of the text into its error, on Node.js and Bun, and `c.req.json()` passes it on. `error-text.ts` hides it
 - Hono 5 only has ES modules. `app.mount()` became `mount()` in `hono/mount`, and `hono/bun` became the package `@hono/bun`
 
+## TanStack Start (adapter)
+
+- `createServerFn` answers a call with status 200 when the function throws an `Error`, unless it set another one with `setResponseStatus`. Only the body says that it failed
+- The browser can only call a server function that a page uses. Any other gets 500 with `Server function info not found`
+- An error inside `Suspense` only reaches `onError` of React. The page still has status 200
+- The mark on the middleware of `createCsrfMiddleware()` is only there outside production
+- `vite dev` on Bun gives code that Vite handles React for Node.js, while packages that Bun loads itself get React for Bun. Those are two modules
+- Middleware that `createStart()` makes inside its function is new for every request
+- A page is sent with Start's own times in it, such as `u:1798547569468`, so two answers are never the same byte for byte
+- `beforeAll(fn)` of `bun test` does not start a `$` command that `fn` returns. Use `async` and `await`
+
 ## Express, Koa and Fastify (adapters only)
 
 - A layer of Express 4 keeps the `RegExp` of its path, and one of `router` 2.3 keeps the path itself. `router` 2.0 to 2.2 only keep a function that matches it
@@ -122,6 +133,24 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - With an `async` `validatorCompiler`, a hook that refuses and answers at once can crash the process without the SDK. With the hooks of the SDK before it, the caller gets a 500
 - Elysia 2 does not answer `HEAD` for a `.get` route. Gradle asks with `HEAD` before it downloads, so the receiver has a route for it
 
+## Next.js (adapter only)
+
+- It answers every error that is thrown with 500, whatever `status` the error has
+- It ignores nothing that OpenTelemetry offers globally: it writes `http.route`, `next.route` and exceptions on whatever span is active, also ours
+- After the proxy it reads the trace back from the headers into an empty context. What was in the context before is gone
+- When `proxy.ts` throws, it answers 500, then tries to answer once more and sets `statusCode` to 404. Node.js keeps what was sent in `_header`, and Bun doesn't, so there the request has status 404
+- It prints "Ready" before it has run `instrumentation.ts`
+- It calls `require` for its manifests several times in every request. The hook of `@opentelemetry/instrumentation` looks up the file of every `require`, which took about 0.2 ms of each request, so `packages/sdk/src/pg.ts` has a small one of its own that only looks at `pg`
+- It needs `typescript` to build an app in TypeScript, and finds one through `NODE_PATH` too
+- With `cacheComponents`, `Date.now()`, `new Date()`, `Math.random()` and the functions for random bytes stop a page that is made in advance. `performance.now()` does not. `next build` never calls `register`, so this only shows on a running server
+- It patches `console` for that before the app starts, and says that a later patch is on its own
+- `onRequestError` comes twice for a page that is made again
+- 15.5 ends with `process.exit(0)` right after a signal, so the last metrics are lost there. 16 waits
+- `next dev` runs its server in a child process, which stays when the parent gets SIGKILL. It also writes an `AGENTS.md`, unless `agentRules` is false
+- Turbopack writes source maps with sections, which `SourceMap` of `node:module` does not read on Bun. Its own maps say where files were when Next.js itself was built
+- `outputFileTracingIncludes` did not reliably add source maps to the standalone output with Turbopack, so our README copies the folder
+- `AsyncLocalStorage.exit` of Bun calls `run(undefined, ...)`, so whoever wraps `run` gets those calls too
+
 ## Go
 
 - The default logger of `log/slog` writes through the package `log`, and `slog.SetDefault` makes `log` write to the new logger. Put a handler around the default one and both wait for each other without end
@@ -132,10 +161,18 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - The checksum database is asked for every public module path. `GONOSUMDB` leaves one out
 - Gin has no public way to see the functions of a request one by one. `c.Handler()` gives the last of the chain. Since 1.13, `Recovery` also calls `c.Error`
 - chi joins middleware as soon as it gets it. One that is mounted has to stay a `*chi.Mux`, or both do not agree on what a route is
+- The writer that chi has for middleware, `middleware.WrapResponseWriter`, is not the same as the one below it. It has no `CloseNotify`, hides the error of a flush, and after `WriteHeader(0)` it swallows the 500 that comes next, so the caller gets an empty 200
+- `NotFound(nil)` gives a chi router back its default page. A function around `nil` breaks every unknown route
+- `Find` of chi adds each pattern that it finds to the context it is given, so never give it the one of the request
+- `http.MaxBytesReader` closes the connection only when it gets the writer of `net/http` itself, by a method that no other package can have
 - `request.WithContext` makes a copy. `net/http` deletes the temporary files of an upload only when the form is in the request that it made itself, so they stay on the disk when a handler parsed the copy
 - Echo 5 writes the route into `Pattern` of the request, for middleware of `net/http` around it. Since 5.3 a group with middleware also gets routes for unknown addresses
 - Echo 5 puts all functions together again whenever one is added, and asks those of `Pre` last. A context keeps the logger that the app had when it was made, also when the app gets another one
 - Fiber reuses the memory of a request. A text from `c.Params()` changes after the request, so copy it. A route for all methods is copied for each one, and the copies share one list of functions
+- Fiber forgets a context that was set with `SetContext` when it releases its `Ctx`, also when that context belongs to an app around it. A new list in `route.Handlers` is not seen by an app that has copied the route before, so starting one app while another one serves the same routes is a race of the app itself
+- Fiber puts functions of the same path that are registered one after another into one route. `/*` and `/` match the same requests and stay apart
+- After a timeout, `c.IsAbandoned()` is true and the slow function still uses the context. Reading or setting anything in it is a race
+- Since Fiber 3.8, the OpenAPI middleware reads the names of functions from the private field `docHandlers` of a route, so whoever wraps the functions has to set it
 - `conn.Config()` of pgx copies every setting. Calling it for each query costs more than the measuring
 - `http.Request.WithContext` makes a copy, and `net/http` deletes the uploaded files of the original only. A middleware that calls it before the form is read leaves every file over the limit in the temporary folder
 - `gin.HandleContext` empties `c.Errors` and `c.Keys` in the middle of a request, and the functions of the first route go on afterwards
@@ -153,6 +190,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - uvicorn writes the address of every WebSocket, with its query string, to `uvicorn.error` and not to `uvicorn.access`
 - uWSGI prints every exception through `sys.excepthook`, so there it says nothing about the end of the process
 - Django makes an answer from an exception in every middleware, so none of them sees one. Only `response_for_exception` does
+- `str()` of the `Resolver404` of Django lists every route of the app, which takes over a millisecond with 200 routes
+- Django gives a signal the receivers that are still alive, and forgets one when nothing else holds it. A function that points at itself, also through an attribute, stays until Python looks for circles
+- Over ASGI, Django 5.2 holds on to every request until Python looks for circles, and Django 6 to those that crashed. The middleware for users does it too, so a test for memory leaves it out
+- A server for WSGI checks the type of what `wsgi.file_wrapper` made, so nothing can be put around that
 - `psycopg.connect` is a method that is bound when psycopg is imported, so replacing `Connection.connect` does not change it. `sql.as_string` is missing in psycopg 3.2.1
 - The pool of asyncpg can't be weakly referenced
 - Celery needs kombu to accept the version of `redis`, which it only checks when a worker starts
@@ -199,6 +240,15 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Laravel 12.0.0 does not run any command with `symfony/console` 7.4, which came out later, and `--prefer-lowest` takes a version of `guzzlehttp/promises` that breaks `Http::pool()`. So the oldest version is tested with `symfony/console` 7.3 and everything else as new as it can be
 - Middleware of a route can't be a function that is written in place, only a class, a name or a group
 - Laravel has no event for a query that failed. Version 12.0 has none for connecting again either
+- `ConnectionEstablished` comes again for the same connection after `DB::reconnect()`, and Octane does that before each request. A `beforeExecuting` callback that is added there every time runs once more with each of them
+- `Kernel::setGlobalMiddleware()` also gives the router the groups and aliases of the kernel again. What a package told the router itself, such as with `Route::pushMiddlewareToGroup()`, is lost, also when it is a guard
+- `$app->booted()` callbacks run before the event `bootstrapped: BootProviders`, so a listener of that event comes after what packages still add there
+- `Request::getPathInfo()` remembers its answer, so calling it early makes a later change of `REQUEST_URI` do nothing
+- `JobProcessed` comes while the alarm of the job's `timeout` still runs. A listener that takes long gets the worker killed after the job has succeeded
+- `DatabaseQueue::bulk()` and the one of SQS make payloads without the events `JobQueueing` and `JobQueued`
+- `Mailer` asks `MessageSending` listeners with `until()`, so the first one that returns anything keeps the ones after it from running
+- `Artisan`'s `Kernel::all()` creates every command of the app that has no `#[AsCommand]`, and runs their constructors
+- PHP crashes when it frees a list of objects that is linked a few hundred thousand deep
 - `queue:work` does not say that a job ended when it can't write to `failed_jobs`
 - A `TypeError` names the file and line of the caller in its message, so the same mistake would be another issue on every server and after every edit
 - Since PHP 8.4, the name of a closure has the path and line where it is written. The name of a class without a name always had

@@ -31,14 +31,7 @@ final class Entry
 
     private Step $now;
 
-    /**
-     * The query or email that is on its way. Laravel says when one starts and when it worked, but not when
-     * it failed. Nothing else runs inside, so one that is still open when something else starts has failed.
-     */
-    private ?Step $call = null;
-
-    /** @var list<class-string> the exceptions that such a call can fail with */
-    private array $callFailures = [];
+    public readonly Calls $calls;
 
     /** @var list<array{Step, non-empty-list<Failure>}> */
     private array $undecided = [];
@@ -70,6 +63,7 @@ final class Entry
         private readonly ?self $around,
     ) {
         $this->processId = (int) getmypid();
+        $this->calls = new Calls;
         $this->root = Step::root($this, $name, $layer, $native, $attributes, $kind, $startedAt);
         $this->now = $this->root;
     }
@@ -168,12 +162,7 @@ final class Entry
     /** Ends what is still open inside a step that ends, because an exception went past it. */
     public function leave(Step $step, ?Failure $failure): void
     {
-        if ($step === $this->call) {
-            $this->call = null;
-
-            return;
-        }
-        if ($this->isRunning($step)) {
+        if (! $this->calls->forget($step) && $this->isRunning($step)) {
             $this->returnTo($step, $failure);
             $this->now = $step->around ?? $step;
         }
@@ -182,7 +171,7 @@ final class Entry
     /** Ends everything that is still open inside of a step that goes on. */
     public function returnTo(Step $step, ?Failure $failure): void
     {
-        $this->loseCall();
+        $this->calls->leave($step);
         for ($open = $this->now; $open !== $step; $open = $open->around) {
             if ($open === null) {
                 return;
@@ -206,30 +195,6 @@ final class Entry
         return false;
     }
 
-    /** @param  class-string  ...$failures */
-    public function openCall(Step $call, string ...$failures): void
-    {
-        $this->call = $call;
-        $this->callFailures = array_values($failures);
-    }
-
-    /** Closes a call that failed without anyone telling what the exception was. */
-    public function loseCall(): void
-    {
-        $lost = $this->call;
-        if ($lost !== null) {
-            $this->call = null;
-            $lost->describe([Names::ERROR_TYPE => $this->callFailures[0]]);
-            $lost->finish(null);
-        }
-    }
-
-    /** Stops waiting for a call without ending it, because it has not really started. */
-    public function forgetCall(): void
-    {
-        $this->call = null;
-    }
-
     /**
      * What an exception is about, which can also tell why a call never ended.
      *
@@ -237,13 +202,11 @@ final class Entry
      */
     public function failureOf(Throwable $thrown, ?string $server = null): Failure
     {
-        $call = $this->call;
-        if ($call === null || ! Causes::hasOne(Causes::of($thrown), $this->callFailures)) {
-            return Failure::of($thrown, $server);
+        $calls = $this->calls->takeFailed($thrown);
+        $failure = Failure::of($thrown, $calls === [] ? $server : $calls[0]->server());
+        foreach ($calls as $call) {
+            $call->finish($failure);
         }
-        $failure = Failure::of($thrown, $call->server());
-        $this->call = null;
-        $call->finish($failure);
 
         return $failure;
     }
@@ -304,7 +267,7 @@ final class Entry
     /** Nothing belongs to this any more. */
     public function close(): void
     {
-        $this->loseCall();
+        $this->calls->leave($this->root);
         if (self::$current === $this) {
             self::$current = $this->around;
         }

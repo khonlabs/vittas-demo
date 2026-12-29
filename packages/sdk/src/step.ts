@@ -4,7 +4,7 @@ import { FW, type Layer } from '@vittas/semantics'
 import { epochOf, now } from './clock'
 import { contexts } from './contexts'
 import { recordFailure, statusInJob } from './failure'
-import { getRuntime, type Runtime } from './runtime'
+import { aside, getRuntime, type Runtime } from './runtime'
 import { reportMistake, safely } from './safely'
 import { contextAfter, enclosing, settle, StepContext } from './step-context'
 
@@ -81,12 +81,12 @@ export class Step {
     this.#notableMs = options.notableMs ?? 0
     if (this.#notableMs) return
     around?.keep()
-    this.#span = this.#startSpan()
+    this.#span = aside(() => this.#startSpan())
   }
 
   /** Most steps with `notableMs` are never sent, so the span is made when something first needs it */
   get span() {
-    return (this.#span ??= this.#startSpan())
+    return (this.#span ??= aside(() => this.#startSpan()))
   }
 
   #startSpan() {
@@ -197,7 +197,7 @@ export class Step {
   #endSpan(endedAt: number) {
     // Asking for the span can be what makes it, with its start
     const { span } = this
-    span.end(this.#startTime + endedAt - this.#startedAt)
+    aside(() => span.end(this.#startTime + endedAt - this.#startedAt))
   }
 }
 

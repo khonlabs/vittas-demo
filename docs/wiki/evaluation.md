@@ -122,6 +122,7 @@ A small run without a database measures the CPU time of the process under full l
 | creating with a schema | 7 to 15% | 2 to 12% |
 
 On Bun that is about 11% less. On Node.js it is about 5%, which is hardly more than the noise. What is left is mostly making and sending spans, which all SDKs for JavaScript share.
+
 ### SDK 0.13.0 against 0.12.0 with Gin
 
 A small run on a shared machine, without a network, a database, logs or metrics. It is the CPU time of the process in microseconds per request, as the median of five rounds in random order with `GOMAXPROCS=2`.
@@ -133,6 +134,21 @@ A small run on a shared machine, without a network, a database, logs or metrics.
 | the same middleware and an error with 500 | 7 | 172 | 154 | 10% |
 
 Most of what is left is OpenTelemetry making, copying and encoding spans, and freeing their memory. `BenchmarkRequest` in `internal/core` counts only the work inside a request, which went from 44 to 33 microseconds for six functions. The data takes 14% more bytes, because it is compressed at the fastest level.
+
+### SDK 0.13.0 against 0.12.0 with Django
+
+CPU time that the SDK adds to a request, in microseconds. The shop of the tests with 10 middleware and SQLite, Django 6.1 on Python 3.13, called without a server, median of three runs. One run by hand on a shared machine, so differences below about 10% say nothing.
+
+| Request | WSGI, no SDK | 0.12.0 adds | 0.13.0 adds | ASGI, no SDK | 0.12.0 adds | 0.13.0 adds |
+| --- | --- | --- | --- | --- | --- | --- |
+| Instant answer | 99 | 219 | 188 | 1,520 | 519 | 433 |
+| 1 query | 563 | 389 | 335 | 2,243 | 657 | 598 |
+| A template | 652 | 398 | 331 | 2,525 | 655 | 626 |
+| REST Framework | 1,195 | 549 | 524 | 3,166 | 735 | 802 |
+| Django Ninja | 683 | 394 | 347 | 2,418 | 617 | 554 |
+| Signals | 799 | 436 | 320 | 1,670 | 630 | 498 |
+| No such page | 103 | 558 | 230 | 1,500 | 926 | 515 |
+| A form with a transaction | 1,624 | 572 | 457 | 2,759 | 954 | 868 |
 
 ### The Koa adapter in SDK 0.13.0 against 0.12.0
 

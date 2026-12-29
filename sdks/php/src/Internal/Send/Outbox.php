@@ -13,20 +13,31 @@ final class Outbox
     /** Enough for one request to the receiver. */
     public const BATCH = 512;
 
+    /** An app that writes a lot to its log must not run out of memory because of what waits here. */
+    private const MAX_BYTES = 1_000_000;
+
     /** @var list<Step> */
     private array $steps = [];
 
-    /** @var array<string, list<array<string, mixed>>> by the logger that wrote them */
+    /** @var array<string, list<string>> by the logger that wrote them */
     private array $lines = [];
 
     private int $size = 0;
 
-    /** @param  Closure(int): void  $whenGrown  gets how much there is now */
+    private int $bytes = 0;
+
+    /** @param  Closure(): void  $whenGrown */
     public function __construct(private readonly Closure $whenGrown) {}
 
-    public function size(): int
+    public function hasBatch(): bool
     {
-        return $this->size;
+        return $this->size >= self::BATCH;
+    }
+
+    /** Whether it should not grow any more. */
+    public function isFull(): bool
+    {
+        return $this->size >= 2 * self::BATCH || $this->bytes >= self::MAX_BYTES;
     }
 
     public function addStep(Step $step): void
@@ -35,34 +46,27 @@ final class Outbox
         $this->grow();
     }
 
-    /** @param  array<string, mixed>  $line  a line of a log as OTLP writes it in JSON */
-    public function addLine(string $logger, array $line): void
+    /** @param  string  $line  a line of a log as OTLP writes it in JSON */
+    public function addLine(string $logger, string $line): void
     {
         $this->lines[$logger][] = $line;
+        $this->bytes += strlen($line);
         $this->grow();
     }
 
     private function grow(): void
     {
-        ($this->whenGrown)(++$this->size);
+        $this->size++;
+        ($this->whenGrown)();
     }
 
-    /** @return list<list<Step>> */
-    public function takeSteps(): array
+    /** @return array{list<Step>, array<string, list<string>>} the steps, and the lines by their logger */
+    public function take(): array
     {
-        $steps = $this->steps;
-        $this->steps = [];
-        $this->size = 0;
+        $taken = [$this->steps, $this->lines];
+        $this->steps = $this->lines = [];
+        $this->size = $this->bytes = 0;
 
-        return array_chunk($steps, self::BATCH);
-    }
-
-    /** @return array<string, list<array<string, mixed>>> */
-    public function takeLines(): array
-    {
-        $lines = $this->lines;
-        $this->lines = [];
-
-        return $lines;
+        return $taken;
     }
 }
