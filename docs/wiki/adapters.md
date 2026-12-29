@@ -125,6 +125,8 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 | `packages/sdk-tanstack-start` | Goes around the server entry of the app and times what Start is about to run, each time before it does |
 | `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts four hooks of its own before them |
 
+In Jest the SDK does nothing. Each test file is an app of its own there, but all share one `node:http`, so every file would measure the requests of all files before it.
+
 ### Steps
 
 These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-compare.md) and hold for every adapter.
@@ -144,7 +146,8 @@ These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-c
 | A request that comes in, on Bun with Elysia, Hono and TanStack Start | Their adapters open it, with `request-span.ts` |
 | A request to another service with `fetch`, undici or `node:http` | The runtime announces it on a `diagnostics_channel`, in `outgoing-requests.ts`. Nothing is wrapped, so it does not matter which library loads first |
 
-- The other service continues the trace. When the app sends a `traceparent` itself, that one stays, unless it is ours that the app only passed on
+- The other service continues the trace. When the app sends a `traceparent` itself, that one stays, unless it is the one that came with the request, or one that we just gave to the app. The OpenTelemetry of the app can be in the same trace as we are, so the ID of the trace doesn't tell
+- The other service hears what our caller said about keeping the trace, and `01` when the trace starts here. Every request is recorded either way. See [ADR 0056](decisions/0056-pass-on-what-the-caller-said-about-sampling.md)
 - A request that the app gives up with an `AbortSignal` did not fail, unless it took too long
 - An answer that the app does not read is over when it came, because its connection can stay open for much longer. On Bun, a long one that `fetch` got and nobody reads has no step at all
 - HTTP/2 servers have no request
@@ -297,6 +300,10 @@ A router of Express is a list of layers, and each layer has one function of the 
 - Work that stops because the caller left is not a failure. Any other error is one, also when nobody waits for the answer anymore
 - Koa listens to the work of all functions, and nobody else may. When its own error handler fails, that has to end the process as it does without the SDK
 - Functions that `koa-compose` joined are one step, because it does not say which ones they are. The middleware of an app that `koa-mount` adds needs its own `vittas()`
+- An app can give itself another list with `app.middleware = ...`, and that one is timed too
+- OpenTelemetry and Sentry put functions without a name in place of those that the app adds, inside `app.use()`. `given.ts` compares what goes in with what is there afterwards, so steps keep their names
+- A `next()` that Koa refuses, because it was called before, belongs to the function that called it. No function behind that one has failed with this error, which is how `SurroundingStep` knows
+- `routing-controllers` answers errors by itself, so a failed request has no error, unless `defaultErrorHandler` is `false`
 
 These differences are left:
 

@@ -4,7 +4,7 @@ import { type ISerializer, JsonLogsSerializer, JsonTraceSerializer } from '@open
 import type { Resource } from '@opentelemetry/resources'
 import { LoggerProvider, type ReadableLogRecord } from '@opentelemetry/sdk-logs'
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
-import { AlwaysOnSampler, type ReadableSpan, TracerProvider } from '@opentelemetry/sdk-trace'
+import { type ReadableSpan, TracerProvider } from '@opentelemetry/sdk-trace'
 import { type KnownFramework, SDK_VERSION } from '@vittas/semantics'
 import { Batches } from './batches'
 import { traceBunClients } from './bun-clients'
@@ -21,6 +21,7 @@ import { traceOutgoingRequests } from './outgoing-requests'
 import { tracePg } from './pg'
 import { flushAtEnd } from './process-end'
 import { CleaningProcessor } from './processor'
+import { recordEverything } from './propagation'
 import { describeApp } from './resource'
 import { type FrameworkRules, getRuntime, SCOPE, setRuntime } from './runtime'
 import { measureRuntime } from './runtime-metrics'
@@ -74,8 +75,7 @@ function sendTraces(destination: Destination) {
   const { batches, outlet } = batchesOf<ReadableSpan>('traces', destination, JsonTraceSerializer)
   const processor = new CleaningProcessor(batches)
   const provider = new TracerProvider({
-    // The receiver decides which traces to keep, so the stats count every request
-    sampler: new AlwaysOnSampler(),
+    sampler: recordEverything,
     resource: destination.resource,
     spanLimits: { attributeValueLengthLimit: MAX_VALUE_LENGTH },
     spanProcessors: [processor],
@@ -175,7 +175,8 @@ function warnWithoutKey(framework: KnownFramework) {
 }
 
 function connectOrWarn(framework: KnownFramework, options: VittasOptions, rules: FrameworkRules | undefined) {
-  if (process.env.OTEL_SDK_DISABLED === 'true') return undefined
+  // Every test file in Jest is an app of its own on the same Node.js, so each one would measure the requests of all others too
+  if (process.env.OTEL_SDK_DISABLED === 'true' || process.env.JEST_WORKER_ID) return undefined
   try {
     const apiKey = apiKeyOf(options)
     if (apiKey) return connect(framework, apiKey, options, rules)

@@ -47,6 +47,26 @@ test('addresses that the app does not have share one route, however many of them
   expect(answered('404', '/orders/7', { 'http.route': '/orders/:id' }).path).toBe('/orders/:id')
 })
 
+test.each([
+  ['401', '(no route)'],
+  ['302', '(no route)'],
+  ['501', '(no route)'],
+  // The caller left before there was an answer
+  ['', '(no route)'],
+  ['200', '/wp-login.php'],
+  ['304', '/wp-login.php'],
+  ['500', '/wp-login.php'],
+])('an address that no route of an app with our SDK has, answered with %j, is in %s', (status, path) => {
+  const attributes = {
+    'http.request.method': 'GET',
+    'http.response.status_code': status,
+    'url.path': '/wp-login.php',
+  }
+  expect(routeOf(entry({ ...attributes, 'fw.name': 'koa' })).path).toBe(path)
+  // Others may not send the route that they know
+  expect(routeOf(entry(attributes)).path).toBe('/wp-login.php')
+})
+
 test('the route of a GraphQL request is its operation, because every one of them has the same URL', () =>
   expect(
     routeOf(

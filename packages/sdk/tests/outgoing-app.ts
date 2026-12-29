@@ -68,6 +68,9 @@ const CASES: Record<string, (send: Send, request: IncomingMessage) => Promise<un
   'sends no header': (send) => send('/orders/42?token=secret', {}),
   'passes on what it got': (send, request) => send('/', headersOf(request)),
   'writes it by itself': (send) => send('/', { TraceParent: sendContext()[TRACE_PARENT]! }),
+  // As the OpenTelemetry of the app does, when it continues the same trace as the SDK
+  'traces by itself': (send) =>
+    send('/', { [TRACE_PARENT]: sendContext()[TRACE_PARENT]!.replace(/-\w{16}-/, `-${'2'.repeat(16)}-`) }),
   'asks for another trace': (send) => send('/', { [TRACE_PARENT]: OTHER }),
   broken: (send) => send('/broken', {}),
   'gives up': (send) => send('/slow', {}, AbortSignal.timeout(20)).catch((error: Error) => error.name),

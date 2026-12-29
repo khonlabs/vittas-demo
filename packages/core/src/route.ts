@@ -1,3 +1,4 @@
+import { FW } from '@vittas/semantics'
 import { shortHash } from './fingerprint'
 import type { Span } from './span'
 
@@ -17,9 +18,21 @@ const templatePath = (path: string) =>
 const UNMATCHED_STATUS = new Set(['404', '405'])
 const UNMATCHED_PATH = '(no route)'
 
+/** An app without a router answers with one of these, or breaks */
+const ANSWERS = /^(?:2\d\d|304|5(?!01)\d\d)$/
+
+/**
+ * Our SDKs send every route that they know. A guard in front of the router can reject or redirect any address,
+ * so without a route only an answer says that there is something at this one.
+ */
+const isUnmatched = (attributes: Span['attributes']) => {
+  const status = attributes['http.response.status_code'] ?? ''
+  return UNMATCHED_STATUS.has(status) || (!!attributes[FW.name] && !ANSWERS.test(status))
+}
+
 const pathOf = (attributes: Span['attributes']) => {
   if (attributes['http.route']) return attributes['http.route']
-  if (UNMATCHED_STATUS.has(attributes['http.response.status_code'] ?? '')) return UNMATCHED_PATH
+  if (isUnmatched(attributes)) return UNMATCHED_PATH
   return templatePath(attributes['url.path'] ?? '/')
 }
 

@@ -110,11 +110,17 @@ export function statusInJob(thrown: unknown) {
   }
 }
 
+/** Where Sequelize keeps the error of the driver. Others use the field for something else, which is not an error. */
+function originalOf(error: Error) {
+  const original = readField(error, 'original')
+  return original instanceof Error ? original : undefined
+}
+
 /** When several addresses cannot be reached, Node.js combines them in an AggregateError without a message */
 const causeOf = (error: Error) =>
   error instanceof AggregateError && !error.message
     ? (readField(error, 'errors') as unknown[] | undefined)?.[0]
-    : (readField(error, 'cause') ?? contentOf(error))
+    : (readField(error, 'cause') ?? originalOf(error) ?? contentOf(error))
 
 type Chain = [root: Error, ...Error[]]
 
