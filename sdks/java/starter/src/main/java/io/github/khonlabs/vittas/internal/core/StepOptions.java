@@ -42,7 +42,7 @@ public record StepOptions(
   }
 
   public StepOptions with(Attributes more) {
-    Attributes all = attributes.toBuilder().putAll(more).build();
+    Attributes all = attributes.isEmpty() ? more : attributes.toBuilder().putAll(more).build();
     return new StepOptions(name, layer, nativeName, kind, all, isLazy);
   }
 }

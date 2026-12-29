@@ -25,11 +25,11 @@ final class Batches<T> {
   /** The first trace should show up as soon as the user tries a request. */
   private static final long INTERVAL = TimeUnit.SECONDS.toNanos(1);
 
-  /** Enough to pack them right away. */
-  private static final int ENOUGH = 512;
-
-  /** A busy app fills larger batches, so that a slow connection can keep up with it. */
-  private static final int MAX_BATCH = 2_048;
+  /**
+   * So many are packed right away, and sent together. Sending costs more than packing, so an app
+   * that is busy should not do it more often than this.
+   */
+  private static final int BATCH = 2_048;
 
   /**
    * Above this, new items are dropped. Better than using memory without end while the app measures
@@ -67,7 +67,7 @@ final class Batches<T> {
       return;
     }
     queue.add(item);
-    if (count == ENOUGH) {
+    if (count == BATCH) {
       LockSupport.unpark(worker);
     }
   }
@@ -85,7 +85,7 @@ final class Batches<T> {
     while (!queue.isEmpty()) {
       List<T> batch = new ArrayList<>();
       T item;
-      while (batch.size() < MAX_BATCH && (item = queue.poll()) != null) {
+      while (batch.size() < BATCH && (item = queue.poll()) != null) {
         batch.add(item);
       }
       size.addAndGet(-batch.size());
