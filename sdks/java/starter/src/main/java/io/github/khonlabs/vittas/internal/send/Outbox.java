@@ -2,6 +2,12 @@ package io.github.khonlabs.vittas.internal.send;
 
 import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.core.Threads;
+import io.opentelemetry.api.trace.Span;
+import io.opentelemetry.api.trace.SpanContext;
+import io.opentelemetry.api.trace.TraceFlags;
+import io.opentelemetry.api.trace.TraceState;
+import io.opentelemetry.context.Context;
+import io.opentelemetry.context.Scope;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -35,6 +41,20 @@ final class Outbox {
 
   /** A proxy that limits requests can ask for a longer rest, but not for one without end. */
   private static final long LONGEST_ASKED_REST = 60_000;
+
+  /**
+   * The Java agent of OpenTelemetry measures every request of the process, and would show those of
+   * the SDK among the ones of the app. It records nothing below a request that nobody records.
+   */
+  private static final Context UNRECORDED =
+      Context.root()
+          .with(
+              Span.wrap(
+                  SpanContext.create(
+                      "0".repeat(31) + "1",
+                      "0".repeat(15) + "1",
+                      TraceFlags.getDefault(),
+                      TraceState.getDefault())));
 
   private final Signal signal;
   private final HttpClient client;
@@ -125,7 +145,7 @@ final class Outbox {
 
   /** Gives nothing when the receiver could not be reached. */
   private HttpResponse<?> send(byte[] batch) throws InterruptedException {
-    try {
+    try (Scope ignored = UNRECORDED.makeCurrent()) {
       return client.send(
           request.copy().POST(HttpRequest.BodyPublishers.ofByteArray(batch)).build(),
           HttpResponse.BodyHandlers.discarding());

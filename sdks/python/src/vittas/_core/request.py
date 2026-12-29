@@ -56,7 +56,7 @@ class Incoming:
 def split_host(host: str) -> tuple[str, int | None]:
     """Takes `localhost:8000` and `[::1]:8000` apart."""
     name, colon, port = host.rpartition(":")
-    if colon and port.isdecimal() and (":" not in name or name.endswith("]")):
+    if colon and port.isdecimal() and len(port) <= 5 and (":" not in name or name.endswith("]")):
         return name, int(port)
     return host, None
 

@@ -22,7 +22,10 @@ PHP starts the app again for every request, so starting has to be cheap and noth
 - **What it doesn't say is measured by standing in for an object** with `extend`: the two dispatchers that call controllers and closures, and the engine that renders views. An object that the app put there itself is left alone
 - **Middleware is a list that Laravel reads for each request.** The SDK puts a function of its own in front of each one and behind the last. They only watch, and are gone from the list before the first one runs, so the middleware gets the same objects and Laravel finds the list that it knows. This happens after everything has started, so what other packages add is measured too and never lost
 - **A failed query, email or job has no event.** The SDK remembers the calls that are open, and an exception of the right kind that passes ends the last one. A call that is still open when the step around it ends has failed, and the app caught the exception, so only its general type is known. A call that starts inside of another does not end it, because an app can put a query in front of every other
-- **A job hangs from the step that asked for it**, not from the one that puts it into the queue. With `afterCommit` that comes later or never, and `Queue::bulk()` does not tell about it
+- **A job hangs from the step that asked for it**, not from the one that puts it into the queue. With `afterCommit` that comes later or never, and `Queue::bulk()` does not tell about it. The span says that its parent ran in another process, so a job that another job asked for still counts on its own
+- **The sampled flag that goes out is the decision of the app's own OpenTelemetry**, or else the one that came in, also through a queue. Only when there is neither, the trace is one to keep, or an app behind this one that keeps 1% of its traces would suddenly keep all. Vittas gets every step either way
+- **The events of Redis stay off unless the app turns them on.** The SDK gives each connection events that nobody else hears. Otherwise Telescope, OpenTelemetry and the listeners of the app would record commands that they don't record without it
+- **`COMMIT` ends when the database is done**, not with what waited for it, such as sending a job or an email
 - **Everything is sent after the answer**, in one request for each kind of data. Shutting down also happens after `exit`, a fatal error and a caller that has left
 - **A process that lives longer** sends less often: a queue worker at most once a second between jobs, and a long command every 5 seconds. Octane sends after each answer. A worker of a queue sends only between two jobs, because Laravel still counts the timeout of a job right after it, and would stop the worker while it sends
 - **A command can go on for weeks**, so its trace stops at 4,096 steps. What a failed step means is only known at the end, but no more than 200 wait for it. The app went on after those before, so it has dealt with them
@@ -48,7 +51,19 @@ SDK 0.13.0 takes the same for a short request, within what such a run can tell. 
 
 ## Apps with their own OpenTelemetry
 
+Both can run in the same app. A shop with the extension and the instrumentation of OpenTelemetry for Laravel, PDO and Guzzle recorded the same spans with the SDK as without it, about 1,465 in a tour of 39 requests and 116 for a queue, and Vittas had every request and job. A call to another service then carries the trace of OpenTelemetry, because it writes the header last.
+
 The SDK does not add its steps to it, unlike in the other languages, for the reason in [ADR 0041](decisions/0041-php-sdk-sends-by-itself.md#consequences). Such an app sends to Vittas with what it has. Then the names of its stack traces are read too, because the SDK of OpenTelemetry writes them the way Java does.
+
+## Tried in a real shop
+
+On 2026-12-29, a shop with Sanctum, Horizon, Telescope, Pulse, Livewire, PostgreSQL and Redis was built outside the repository, once with the SDK and once without. It ran on PHP-FPM with nginx, on Octane with FrankenPHP, and on Apache.
+
+- All 39 kinds of requests had the same answer with and without the SDK, on all three
+- With 12 callers at once, Vittas had each of the 5,300 requests once. A single worker of Octane used as much memory after 1,400 requests as before
+- When Vittas hung for 5 seconds during 900 orders, Octane and Horizon lost nothing. PHP-FPM can't keep anything for later, so 114 of 900 requests were missing
+- No email address, password or token that the shop had seen was in any of 340,000 rows
+- Reloading PHP-FPM ends requests at once unless `process_control_timeout` is set, with and without the SDK. With it, nothing was lost
 
 ## What is not measured, and why
 

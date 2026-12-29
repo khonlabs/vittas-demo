@@ -119,6 +119,16 @@ class CleanTest {
             "for column \"",
             "key violation: \"",
             "\n Detail",
+            "\n  Detail",
+            "ERREUR: a\n",
+            "[select ",
+            "Text '",
+            "404 Not Found: ",
+            "rejected value [",
+            " with value [",
+            "Unrecognized token '",
+            "Invalid property '",
+            "No static resource ",
             "[{'")) {
       Message.clean(part.repeat(100_000));
     }
@@ -171,5 +181,60 @@ class CleanTest {
           """)
   void whatADriverRepeatsOfAQueryIsHidden(String message) {
     assertThat(Message.clean(message)).doesNotContain("ada");
+  }
+
+  /** What the caller sent is always {@code ada@x.com 7}. */
+  static Stream<Arguments> messagesOfJava() {
+    return Stream.of(
+            """
+            ERREUR: la valeur existe\\n  Détail : Clé (email)=(ada@x.com 7) existe déjà. => ERREUR: la valeur existe
+            エラー: 重複\\n  詳細: キー (email)=(ada@x.com 7) は既に存在 => エラー: 重複
+            ОШИБКА: повтор\\n  Подробности: Ключ "(email)=(ada@x.com 7)" уже есть => ОШИБКА: повтор
+            could not run [ERROR: a\\n  Detail: ada@x.com 7] [insert into t values (?)] => could not run [ERROR: a
+            Callback; bad SQL grammar [select * from t where a = 'ada@x.com 7'] => Callback; bad SQL grammar [select * from t where a = ?]
+            failed: Callback; bad SQL grammar [selct * from t where a = 'ada@x.com 7']] with root cause => failed: Callback; bad SQL grammar [selct * from t where a = ?]] with root cause
+            Callback; SQL [insert into t values ('ada@x.com 7')]; ERROR: x => Callback; SQL [insert into t values (?)]; ERROR: x
+            Bad value for type int : ada@x.com 7 => Bad value for type int : ?
+            Unterminated string literal started at position 34 in SQL select 'ada@x.com 7. Expected  char => Unterminated string literal started at position 34 in SQL ?
+            ERROR: time zone "ada@x.com 7" not recognized => ERROR: time zone "?" not recognized
+            ERR unknown command 'NOPE', with args beginning with: 'ada@x.com 7' => ERR unknown command 'NOPE', with args beginning with: ?
+            For input string: "ada@x.com 7" => For input string: "?"
+            For input string: "ada@x.com 7" under radix 16 => For input string: "?" under radix 16
+            Invalid UUID string: ada@x.com 7 => Invalid UUID string: ?
+            No enum constant shop.Order.Kind.ada@x.com 7 => No enum constant shop.Order.?
+            Text 'ada@x.com 7' could not be parsed at index 0 => Text '?' could not be parsed at index 0
+            Unparseable date: "ada@x.com 7" => Unparseable date: "?"
+            Unknown time-zone ID: ada@x.com 7 => Unknown time-zone ID: ?
+            no protocol: ada@x.com 7 => no protocol: ?
+            Illegal character in path at index 9: http://x/ ada@x.com 7 => Illegal character in path at index 9: ?
+            Unclosed group near index 11\\nada@x.com 7( => Unclosed group near index 11\\n?
+            Duplicate key ada@x.com 7 (attempted merging values ada@x.com 7 and 8) => Duplicate key ? (attempted merging values ?)
+            Unrecognized token 'ada@x.com 7': was expecting (JSON String) => Unrecognized token '?': was expecting (JSON String)
+            Unrecognized field "ada@x.com 7" (class shop.Order), not marked as ignorable => Unrecognized field "?" (class shop.Order), not marked as ignorable
+            Cannot deserialize value of type `int` from String "ada@x.com 7": not a valid `int` value => Cannot deserialize value of type `int` from String "?": not a valid `int` value
+            not valid (through reference chain: java.util.LinkedHashMap["ada@x.com 7"]) => not valid (through reference chain: ?)
+            on field 'age': rejected value [ada@x.com 7]; codes [typeMismatch] => on field 'age': rejected value [?]; codes [typeMismatch]
+            Failed to convert from type [java.lang.String] to type [shop.Kind] for value [ada@x.com 7] => Failed to convert from type [java.lang.String] to type [shop.Kind] for value [?]
+            Invalid boolean value [ada@x.com 7] => Invalid boolean value [?]
+            Invalid property 'email[ada@x.com 7]' of bean class [shop.Form]: 'email[ada@x.com 7]' is no list => Invalid property '?' of bean class [shop.Form]
+            Could not parse 'Accept' header [ada@x.com 7]: Invalid mime type "ada@x.com 7": does not contain '/' => Could not parse 'Accept' header [?]: Invalid mime type "?": does not contain '/'
+            Content-Type 'text/ada@x.com 7' is not supported => Content-Type '?' is not supported
+            No static resource users/ada@x.com. => No static resource users/:id.
+            No static resource favicon.ico. => No static resource favicon.ico.
+            404 Not Found: "{"error":"no ada@x.com 7"}" => 404 Not Found: "?"
+            500 Internal Server Error on GET request for "http://stock/items": "ada@x.com 7" => 500 Internal Server Error on GET request for "http://stock/items": "?"
+            Parameter [page] with value [%zzada@x.com 7] has been ignored. => Parameter [page] with value [?] has been ignored.
+            Order 7 of shop: could not be paid at index 3 => Order 7 of shop: could not be paid at index 3
+            Two things went wrong:\\n  the printer: no paper => Two things went wrong:\\n  the printer: no paper
+            """
+                .split("\n"))
+        .map(line -> line.replace("\\n", "\n").split(" => "))
+        .map(parts -> Arguments.of(parts[0], parts[1]));
+  }
+
+  @ParameterizedTest
+  @MethodSource("messagesOfJava")
+  void whatALibraryRepeatsOfTheInputIsHidden(String message, String shape) {
+    assertThat(Message.clean(message)).isEqualTo(shape);
   }
 }

@@ -11,6 +11,7 @@ import io.opentelemetry.sdk.OpenTelemetrySdk;
 import io.opentelemetry.sdk.resources.Resource;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.export.BatchSpanProcessor;
+import io.opentelemetry.sdk.trace.samplers.Sampler;
 import jakarta.servlet.Filter;
 import java.time.Duration;
 import org.springframework.beans.factory.annotation.Value;
@@ -48,11 +49,13 @@ class OwnTelemetry {
   }
 
   @Bean
-  OpenTelemetry openTelemetry(@Value("${own.receiver}") String receiver) {
+  OpenTelemetry openTelemetry(
+      @Value("${own.receiver}") String receiver, @Value("${own.share:1}") double share) {
     Attributes app = Attributes.of(AttributeKey.stringKey("service.name"), "set-by-the-app");
     return OpenTelemetrySdk.builder()
         .setTracerProvider(
             SdkTracerProvider.builder()
+                .setSampler(Sampler.parentBased(Sampler.traceIdRatioBased(share)))
                 .setResource(Resource.create(app))
                 .addSpanProcessor(
                     BatchSpanProcessor.builder(

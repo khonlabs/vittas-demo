@@ -90,6 +90,9 @@ export const traceMethods = (target: object, trace: Replace) =>
 
 type Class = abstract new (...args: never[]) => object
 
+/** A class inside an object is a value, and one that stands in for it could not reach its private members */
+const isClass = (fn: AnyFunction) => /^class\b/.test(Function.prototype.toString.call(fn))
+
 /** `import * as orders` has no constructor */
 const nameOfClass = (service: object) =>
   nameOf((typeof service === 'function' ? service : (service.constructor ?? Object)) as AnyFunction)
@@ -105,17 +108,22 @@ const nameOfClass = (service: object) =>
 export function traceService<C extends Class>(service: C): C
 export function traceService<T extends object>(service: T, name: string): T
 export function traceService(service: object, name = nameOfClass(service)) {
-  const trace = (method: string, fn: AnyFunction, latest?: Latest) => {
+  const trace = (fn: AnyFunction, stepName: string, latest?: Latest) => {
     const step = {
-      name: `${name}.${method}`,
+      name: stepName,
       layer: 'provider',
       native: 'service function',
       notableMs: NOTABLE_MS,
     } as const
     return traceFunction(fn, () => startStep(step), endWhenSettled, latest)
   }
-  traceMethods(service, trace)
-  if (typeof service === 'function') traceMethods(service.prototype, trace)
+  // An arrow function or an `async` one is the whole service
+  if (typeof service === 'function' && !service.prototype) return trace(service as AnyFunction, name)
+  const traceMethod: Replace = (method, fn, latest) =>
+    isClass(fn) ? undefined : trace(fn, `${name}.${method}`, latest)
+  // This runs while the app loads its files, and one that cannot be measured still has to load
+  safely(() => traceMethods(service, traceMethod))
+  if (typeof service === 'function') safely(() => traceMethods(service.prototype, traceMethod))
   return service
 }
 

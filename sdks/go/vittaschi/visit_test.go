@@ -137,3 +137,15 @@ func TestWalkingThroughARouterFindsTheSameRoutes(t *testing.T) {
 	}
 	testkit.Equal(t, strings.Join(routesOf(vittaschi.NewRouter()), "\n"), strings.Join(routesOf(chi.NewRouter()), "\n"))
 }
+
+func TestAnAnswerThatStoppedInTheMiddleIsAFailureWithTheStatusThatWasSent(t *testing.T) {
+	r := vittaschi.NewRouter()
+	r.Get("/half", func(w http.ResponseWriter, _ *http.Request) {
+		_, _ = w.Write([]byte("half"))
+		_ = http.NewResponseController(w).Flush()
+		panic(http.ErrAbortHandler)
+	})
+	entry := trace(t, r, "/half").Entry()
+	testkit.Equal(t, entry.Attributes["http.response.status_code"], "200")
+	testkit.Equal(t, entry.Failed, true)
+}

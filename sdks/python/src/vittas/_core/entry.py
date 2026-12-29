@@ -2,6 +2,7 @@
 
 import enum
 import threading
+import weakref
 from collections import deque
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass, field
@@ -19,8 +20,7 @@ if TYPE_CHECKING:
 # Work that goes on for hours can fail again and again. One exception passes through at most 100 steps, so when more
 # than this are waiting, the app has long dealt with the first ones.
 _MAX_UNDECIDED = 200
-# An exception holds on to all variables of the functions that it passed through, so only the latest ones are kept.
-# That is enough for as many parts of a request to fail at the same time.
+# Enough for as many parts of a request to fail at the same time.
 _MAX_KNOWN = 32
 # A small method can run thousands of times in one request. When it was too quick to be sent this often, measuring it
 # again only costs time.
@@ -56,6 +56,37 @@ class Event:
     read: dict[object, Any] = field(default_factory=dict)
 
 
+class _Mark:
+    """Goes away together with the exception that it is on."""
+
+    __slots__ = ("__weakref__",)
+
+    def __reduce__(self) -> tuple[Any, ...]:
+        # An exception can go to another process, where nobody may know this class
+        return bool, ()
+
+
+_MARK = "__vittas__"
+
+
+def _watch(error: BaseException) -> Callable[[], object]:
+    """Gives something as long as the exception is there. An exception holds on to all variables of the functions that
+    it passed through, such as an open file, so nothing here may keep it longer than the app does."""
+    try:
+        return weakref.ref(error)
+    except TypeError:
+        # Those of Python itself can't be watched
+        pass
+    try:
+        mark = vars(error).get(_MARK)
+        if not isinstance(mark, _Mark):
+            mark = vars(error)[_MARK] = _Mark()
+        return weakref.ref(mark)
+    except TypeError:
+        # A few that are written in another language can't carry anything either
+        return lambda: error
+
+
 class Entry:
     """Whether an exception in a step is a failure depends on how its request ends: a service that finds nothing
     raises one as well, and the caller gets a 404 for it. So the steps wait for the end."""
@@ -80,8 +111,8 @@ class Entry:
         # See `make_lock`
         self._lock = threading.RLock()
         self._undecided: deque[Callable[[Outcome], None]] = deque()
-        # Exceptions with the IDs of those that caused them, which nothing else can get while they are kept here
-        self._known: deque[tuple[BaseException, set[int], Event]] = deque(maxlen=_MAX_KNOWN)
+        # The ID of each exception and those of its causes, which nothing else can get while the first one is there
+        self._known: deque[tuple[Callable[[], object], int, set[int], Event]] = deque(maxlen=_MAX_KNOWN)
         # Steps that nobody else ends for sure, in the order in which they started
         self._open: dict[Step, None] = {}
         # How often each lazy step was not worth sending
@@ -118,12 +149,6 @@ class Entry:
     def is_always_quick(self, name: str) -> bool:
         return self._quick.get(name, 0) >= _MANY
 
-    def forget(self) -> None:
-        """Lets go of the exceptions. They lead to this entry as well, so Python could not free them until it looks for
-        such circles."""
-        with self._lock:
-            self._known.clear()
-
     def leave(self, step: "Step") -> None:
         self._open.pop(step, None)
 
@@ -133,7 +158,7 @@ class Entry:
             undecided, still_open = [*self._undecided], [*self._open]
             self._undecided.clear()
             self._open.clear()
-            self.forget()
+            self._known.clear()
             self.has_ended = True
         for work in undecided:
             safely(work)(outcome)
@@ -143,12 +168,12 @@ class Entry:
     def event_of(self, error: BaseException) -> Event:
         causes = {id(cause) for cause in causes_of(error)}
         with self._lock:
-            for known, its_causes, event in self._known:
-                if id(known) in causes or id(error) in its_causes:
+            for is_there, known, its_causes, event in self._known:
+                if (known in causes or id(error) in its_causes) and is_there() is not None:
                     return event
             # An exception of a job goes on to the request around it, and still went wrong only once
             event = Event() if self._around is None or self._around.has_ended else self._around.event_of(error)
-            self._known.append((error, causes, event))
+            self._known.append((_watch(error), id(error), causes, event))
             return event
 
     def answer(self, error: BaseException, status: int) -> None:

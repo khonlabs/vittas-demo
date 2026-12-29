@@ -18,6 +18,14 @@ final class Step
     /** Work that calls itself again and again would never stop going deeper. */
     private const MAX_DEPTH = 100;
 
+    /**
+     * What OTLP has to say whether the parent ran somewhere else. Without it, Vittas takes a job that another job
+     * put into the queue for a part of that one.
+     */
+    private const REMOTE_PARENT = 0x300;
+
+    private const LOCAL_PARENT = 0x100;
+
     private int $startedAt;
 
     private ?int $endedAt = null;
@@ -292,6 +300,7 @@ final class Step
         $parent = $this->around?->id() ?? $this->entry->parentId;
         if ($parent !== null) {
             $span['parentSpanId'] = $parent;
+            $span['flags'] = $this->around === null ? self::REMOTE_PARENT : self::LOCAL_PARENT;
         }
         if ($this->status !== null) {
             $span['status'] = ['code' => 2, 'message' => $this->status];

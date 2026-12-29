@@ -2,6 +2,7 @@
 
 import os
 import signal
+import socket
 import subprocess
 import sys
 import textwrap
@@ -280,6 +281,189 @@ def test_a_copy_does_not_wait_for_what_a_thread_was_doing_when_it_was_made(run: 
     """)
     assert (app.returncode, app.stdout) == (0, "0\n"), app.stderr
     assert [span.name for span in collector.spans] == ["work"]
+
+
+@pytest.mark.parametrize("is_sentry_first", [True, False])
+def test_threads_do_their_work_when_sentry_measures_them_as_well(
+    run: App, collector: Collector, is_sentry_first: bool
+) -> None:
+    app = run(f"""
+        import threading, time, sentry_sdk, vittas
+
+        starts = [sentry_sdk.init, vittas.start]
+        for start in starts if {is_sentry_first} else reversed(starts):
+            start()
+
+        @vittas.trace
+        def send_mail():
+            time.sleep(0.01)
+            print("sent")
+
+        class Mailer(threading.Thread):
+            def run(self):
+                send_mail()
+
+        with vittas.job("work"):
+            for thread in threading.Thread(target=send_mail), Mailer(), threading.Timer(0, send_mail):
+                thread.start()
+                thread.join()
+    """)
+    assert (app.stdout, app.stderr) == ("sent\n" * 3, "")
+    (work,) = collector.traces()
+    assert [step.name for step in work.children] == ["send_mail"] * 3
+
+
+def test_an_answer_in_parts_is_followed_when_sentry_put_something_around_it(run: App, collector: Collector) -> None:
+    app = run("""
+        import time, sentry_sdk
+        sentry_sdk.init()
+
+        import django
+        from django.conf import settings
+        from django.http import StreamingHttpResponse
+        from django.urls import path
+        from vittas import trace
+
+        @trace
+        def find_orders():
+            time.sleep(0.01)
+
+        def rows(request):
+            def make():
+                yield b"x" * 100
+                find_orders()
+                raise RuntimeError("half way")
+            return StreamingHttpResponse(make())
+
+        urlpatterns = [path("rows/", rows)]
+        settings.configure(ROOT_URLCONF=__name__, ALLOWED_HOSTS=["*"], INSTALLED_APPS=["vittas.django"])
+        django.setup()
+
+        from django.core.wsgi import get_wsgi_application
+        from wsgiref.util import setup_testing_defaults
+        environ = {"PATH_INFO": "/rows/"}
+        setup_testing_defaults(environ)
+        answer = get_wsgi_application()(environ, lambda *_: None)
+        try:
+            list(answer)
+        except RuntimeError as error:
+            print(error)
+        answer.close()
+    """)
+    assert (app.stdout, said(app)) == ("half way\n", [])
+    (request,) = collector.traces()
+    assert (request.name, request.failed, request["http.response.body.size"]) == ("GET /rows/", True, 100)
+    (writing,) = [step for step in request.children if step.name == "write response"]
+    assert [step.name for step in writing.children] == ["find_orders"]
+
+
+def test_a_time_limit_reaches_the_app_also_when_the_sdk_is_at_work(run: App, collector: Collector) -> None:
+    app = run("""
+        import random, signal, vittas
+        vittas.start()
+
+        class TooLate(Exception):
+            pass
+
+        def stop(*_):
+            raise TooLate
+
+        @vittas.trace
+        def look():
+            pass
+
+        signal.signal(signal.SIGALRM, stop)
+        random.seed(1)
+        seen = 0
+        for _ in range(300):
+            try:
+                with vittas.job("work"):
+                    signal.setitimer(signal.ITIMER_REAL, random.uniform(0.0005, 0.003))
+                    for _ in range(100_000):
+                        look()
+            except TooLate:
+                seen += 1
+        print(seen)
+    """)
+    assert (app.stdout, said(app)) == ("300\n", [])
+
+
+def test_a_copy_for_one_piece_of_work_ends_soon_when_vittas_is_silent(run: App, collector: Collector) -> None:
+    with socket.create_server(("127.0.0.1", 0)) as silent:
+        app = run(
+            """
+            import multiprocessing, time, vittas
+            vittas.start()
+
+            def work():
+                with vittas.job("work"):
+                    pass
+
+            process = multiprocessing.get_context("fork").Process(target=work)
+            began = time.monotonic()
+            process.start()
+            process.join()
+            print(time.monotonic() - began)
+            """,
+            OTEL_EXPORTER_OTLP_ENDPOINT=f"http://127.0.0.1:{silent.getsockname()[1]}",
+        )
+    assert float(app.stdout) < 1.5
+
+
+@pytest.mark.parametrize("command", ["migrate", "test"])
+def test_a_command_of_django_sends_nothing_whatever_the_project_calls_it(
+    run: App, collector: Collector, command: str
+) -> None:
+    app = run(f"""
+        import sys, vittas
+        from django.conf import settings
+        from django.core.management import ManagementUtility
+
+        sys.argv = ["shop", "{command}"]
+        databases = {{"default": {{"ENGINE": "django.db.backends.sqlite3", "NAME": ":memory:"}}}}
+        settings.configure(INSTALLED_APPS=["vittas.django"], DATABASES=databases)
+        ManagementUtility(sys.argv).execute()
+        with vittas.job("work"):
+            pass
+    """)
+    assert app.returncode == 0 or command == "test", app.stderr
+    assert (collector.spans, said(app)) == ([], [])
+
+
+def test_what_the_app_put_around_psycopg_keeps_working(run: App, collector: Collector) -> None:
+    app = run("""
+        import functools, psycopg, vittas
+
+        def around(name, original):
+            def connect(*args, **kwargs):
+                print(name)
+                return original(*args, **kwargs)
+            return functools.wraps(original)(connect)
+
+        class Method:
+            # What wrapt puts there, which the packages of OpenTelemetry use
+            def __init__(self, original):
+                self.original = original
+
+            def __get__(self, owner, kind):
+                return around(f"by {kind.__name__}", self.original.__get__(owner, kind))
+
+        class Tea(psycopg.Connection):
+            pass
+
+        psycopg.connect = around("by name", psycopg.connect)
+        psycopg.Connection.connect = Method(vars(psycopg.Connection)["connect"])
+        vittas.start()
+        with vittas.job("work"):
+            for connect in psycopg.connect, psycopg.Connection.connect, Tea.connect:
+                try:
+                    connect("host=127.0.0.1 port=1")
+                except psycopg.OperationalError:
+                    pass
+    """)
+    assert (app.stdout, said(app)) == ("by name\nby Connection\nby Tea\n", []), app.stderr
+    (work,) = collector.traces()
+    assert [step.name for step in work.children] == ["connect"] * 3
 
 
 def test_a_copy_counts_from_zero(run: App, collector: Collector) -> None:
