@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"encoding/xml"
 	"io"
+	"reflect"
 
 	"github.com/gofiber/fiber/v3"
 
@@ -31,7 +32,8 @@ func traceValues(config fiber.Config) fiber.Config {
 	if config.StructValidator != nil {
 		config.StructValidator = validator{config.StructValidator}
 	}
-	if config.Views != nil {
+	// Fiber leaves an engine alone that is a nil pointer, and compares engines to load each of them only once at a time
+	if engine := reflect.ValueOf(config.Views); engine.IsValid() && engine.Comparable() && (engine.Kind() != reflect.Pointer || !engine.IsNil()) {
 		config.Views = views{config.Views}
 	}
 	if handle := config.ErrorHandler; handle != nil {

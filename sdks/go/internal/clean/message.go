@@ -37,6 +37,15 @@ var refusals = []struct {
 	pattern *regexp.Regexp
 	shape   string
 }{
+	// What Go says about text that is no number or time, also with quotes in it
+	{regexp.MustCompile(`(\b(?:parsing(?: time)?|extra text:|invalid duration|unknown unit|in duration) )"(?:[^"\\]|\\.)*(?:"|$)`), `$1"?"`},
+	{regexp.MustCompile(`(\bcannot parse )"(?:[^"\\]|\\.)*"( as ")`), `$1"?"$2`},
+	{regexp.MustCompile(`((?:^|: )parse )"(?:[^"\\]|\\.)*"(: )`), `$1"?"$2`},
+	{regexp.MustCompile(`(cannot unmarshal number )\S+`), `$1?`},
+	// Sonic, jsoniter and goccy/go-yaml show a piece of the body
+	{regexp.MustCompile(`(?s)( ?"?at index \d+: [^\n\\]*)(?:\\n\\n|\n\n).*`), `$1`},
+	{regexp.MustCompile(`(?s)(error found in #\d+ byte of ).*`), `$1?`},
+	{regexp.MustCompile(`(?s)\n>? *\d+ \| .*`), ``},
 	// PostgreSQL
 	{regexp.MustCompile(`(?s)(invalid input (?:syntax|value) for [^:"]*: )"(?:.*"|.*)`), `$1"?"`},
 	{regexp.MustCompile(`(?s)(malformed \w+ literal: |in tsquery: |out of range: )"(?:.*"|.*)`), `$1"?"`},

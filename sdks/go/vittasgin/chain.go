@@ -1,7 +1,6 @@
 package vittasgin
 
 import (
-	"errors"
 	"reflect"
 	"strings"
 	"unsafe"
@@ -73,7 +72,7 @@ func (t *tracer) wrap(c *gin.Context, handlers gin.HandlersChain) gin.HandlersCh
 			traced = append(traced, measure(handler, names.Between(function, route)))
 			continue
 		}
-		measured := measure(handler, names.Last(function, c.Request.Method, route))
+		measured := measure(handler, answering(function, c.Request.Method, route))
 		// `c.Handler` and `c.HandlerName` give the last function, so the real one goes behind the one that measures it
 		traced = append(traced, func(c *gin.Context) {
 			*indexOf(c)++
@@ -81,6 +80,14 @@ func (t *tracer) wrap(c *gin.Context, handlers gin.HandlersChain) gin.HandlersCh
 		}, handler)
 	}
 	return traced
+}
+
+// The function of `NoRoute` or `NoMethod` answers requests with any method
+func answering(function *core.Function, method, route string) core.StepOptions {
+	if route == "" {
+		return names.Last(function, "unknown route", "")
+	}
+	return names.Last(function, method, route)
 }
 
 func describe(handler gin.HandlerFunc) *core.Function {
@@ -97,27 +104,17 @@ func describe(handler gin.HandlerFunc) *core.Function {
 func measure(handler gin.HandlerFunc, options core.StepOptions) gin.HandlerFunc {
 	return func(c *gin.Context) {
 		ctx := c.Request.Context()
-		request := core.RequestIn(ctx)
-		inside, passage := request.Enter(ctx, options)
-		if inside != ctx {
+		request := core.RequestAround(ctx)
+		// What the function before this one reported is not the fault of this one
+		request.Report(newErrors(c, request))
+		inside, replaced, passage := request.Enter(ctx, options)
+		if replaced {
 			c.Request = c.Request.WithContext(inside)
 		}
 		returned := false
 		defer passage.Catch(&returned)
 		handler(c)
 		returned = true
-		passage.Leave(reported(c, request), c.IsAborted() || c.Writer.Written())
+		passage.Leave(newErrors(c, request), c.IsAborted() || c.Writer.Written())
 	}
-}
-
-// What the function that just returned gave to `c.Error`. Functions behind it have returned before, and took theirs.
-func reported(c *gin.Context, request *core.HTTPRequest) error {
-	var added []error
-	for _, each := range c.Errors[request.TakeErrors(len(c.Errors)):] {
-		added = append(added, each.Err)
-	}
-	if len(added) == 1 {
-		return added[0]
-	}
-	return errors.Join(added...)
 }

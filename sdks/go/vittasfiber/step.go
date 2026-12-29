@@ -1,35 +1,59 @@
 package vittasfiber
 
 import (
-	"strings"
+	"path"
+	"reflect"
+	"slices"
 
 	"github.com/gofiber/fiber/v3"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
 
-var names = core.Names{Middleware: "fiber middleware", Guard: "keyauth middleware", Handler: "handler func"}
+var (
+	names = core.Names{Middleware: "fiber middleware", Guard: "keyauth middleware", Handler: "handler func"}
 
-// Puts a step around every function. Fiber keeps them in its routes, and has put the routes of mounted apps
-// together before the first request.
-func measureRoutes(app *fiber.App) {
-	ours := core.Describe((*tracer)(nil).serve)
-	// A route has a copy for each method, and they share one list of functions
-	measured := map[*fiber.Handler]bool{}
-	for _, routes := range app.Stack() {
+	measuring = core.Describe(measure(nil, &core.Function{}, &fiber.Route{}))
+	// Where Fiber turns handlers of `net/http`, fasthttp and Express into its own
+	adapters = path.Join(path.Dir(core.Describe(fiber.New).File), "adapter.go")
+)
+
+// Fiber keeps the functions of the app in its routes, and has put the routes of mounted apps together before the first request.
+// A mistake here must not reach that request, and leaves the other routes as they were.
+func (t *tracer) prepare() {
+	defer func() {
+		if mistake := recover(); mistake != nil {
+			core.Warn("Could not measure every function of the app. Your app keeps working as usual. Please report this: %v", mistake)
+		}
+	}()
+	traceLogger()
+	serving := core.Describe(t.serve)
+	for _, routes := range t.app.Stack() {
 		for _, route := range routes {
-			originals := originalsOf(route)
-			for index := range route.Handlers {
-				place := &route.Handlers[index]
-				function := core.Describe(originals[index])
-				if measured[place] || *place == nil || function == ours {
-					continue
-				}
-				measured[place] = true
-				*place = measure(*place, describe(function))
-			}
+			measureRoute(route, serving)
 		}
 	}
+}
+
+func measureRoute(route *fiber.Route, serving *core.Function) {
+	originals := slices.Clone(originalsOf(route))
+	if len(originals) != len(route.Handlers) {
+		return
+	}
+	handlers := slices.Clone(route.Handlers)
+	for index, handler := range handlers {
+		switch function := core.Describe(handler); {
+		// Other requests read this route while they wait for the first one
+		case function == serving:
+			return
+		// An app that has served requests of its own before it was mounted is measured already
+		case function.File != measuring.File:
+			handlers[index] = measure(handler, nameOf(core.Describe(originals[index])), route)
+		}
+	}
+	keepOriginals(route, originals)
+	// A new list, because the app that the route was mounted from has the same one and may serve requests of its own
+	route.Handlers = handlers
 }
 
 func originalsOf(route *fiber.Route) []fiber.Handler {
@@ -40,34 +64,55 @@ func originalsOf(route *fiber.Route) []fiber.Handler {
 	return route.Handlers
 }
 
-func describe(function *core.Function) *core.Function {
-	// Fiber made this one around a handler of `net/http` or Express, whose name it does not tell
-	if strings.HasPrefix(function.Name, "adapt") && strings.HasSuffix(function.File, "/adapter.go") {
+// The OpenAPI middleware of Fiber 3.8 reads from the functions of a route what they do and which of them ask for a login.
+// Fiber has a field for the functions behind those that it calls, and gives nobody a way to set it.
+func keepOriginals(route *fiber.Route, originals []fiber.Handler) {
+	field := reflect.ValueOf(route).Elem().FieldByName("docHandlers")
+	if field.IsValid() && field.Type() == reflect.TypeFor[[]fiber.Handler]() {
+		*(*[]fiber.Handler)(field.Addr().UnsafePointer()) = originals
+	}
+}
+
+func nameOf(function *core.Function) *core.Function {
+	// It does not tell the name of the function inside
+	if function.File == adapters {
 		return &core.Function{}
 	}
 	return function
 }
 
-func measure(handler fiber.Handler, function *core.Function) fiber.Handler {
-	between, last := names.Between(function, ""), names.Last(function, "", "")
+func measure(handler fiber.Handler, function *core.Function, route *fiber.Route) fiber.Handler {
+	between, last := names.Between(function, route.Path), names.Last(function, route.Method, route.Path)
 	return func(c fiber.Ctx) error {
-		ctx, options := c.Context(), last
-		switch {
-		case c.IsMiddleware() && function.Name == "":
-			options = names.Between(function, c.Route().Path)
-		case c.IsMiddleware():
-			options = between
-		case function.Name == "":
-			options = names.Last(function, c.Method(), c.Route().Path)
+		// After a timeout, the answer is on its way and the context no longer belongs to this function alone
+		if c.IsAbandoned() {
+			return handler(c)
 		}
-		inside, passage := core.RequestIn(ctx).Enter(ctx, options)
-		if inside != ctx {
-			c.SetContext(inside)
+		current := exchangeOf(c)
+		if current == nil {
+			return handler(c)
+		}
+		options := last
+		if c.IsMiddleware() {
+			options = between
+		}
+		// A context that the app made from nothing stays as it is. Work in it is found by its goroutine.
+		ctx := c.Context()
+		if core.RequestIn(ctx) != current.request {
+			ctx = current.context
+		}
+		// Replaced when something else has put a span into the context, so the step gets one of its own
+		inside, replaced, passage := current.request.Enter(ctx, options)
+		if replaced {
+			setContext(inside, c)
 		}
 		returned := false
 		defer passage.Catch(&returned)
 		err := handler(c)
 		returned = true
+		if replaced && !c.IsAbandoned() && c.Context() == inside {
+			setContext(ctx, c)
+		}
 		// A middleware that does not call the next one has answered by itself
 		passage.Leave(err, true)
 		return err

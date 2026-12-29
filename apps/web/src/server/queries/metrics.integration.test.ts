@@ -37,8 +37,8 @@ test('a counter shows how much it grew, also across a restart and with several p
   const orders = total('orders.created')
   const started = NOW - 24 * 60 * MINUTE
   await store(
-    // Counting since yesterday, so the first 100 happened before this range
-    { ...orders, startMs: started, timeMs: NOW - 58 * MINUTE, value: 100 },
+    // Counting since yesterday, so the first 100 happened before this range, which starts up to two minutes less than an hour ago
+    { ...orders, startMs: started, timeMs: NOW - 50 * MINUTE, value: 100 },
     { ...orders, startMs: started, timeMs: NOW - 40 * MINUTE, value: 107 },
     // Restarted. It counts from zero again, and all of it is new.
     { ...orders, startMs: NOW - 30 * MINUTE, timeMs: NOW - 29 * MINUTE, value: 3 },

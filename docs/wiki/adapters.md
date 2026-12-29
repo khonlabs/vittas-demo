@@ -105,7 +105,7 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 | `packages/sdk-hono` | Asks the app's router and times the functions that it finds. Nothing is added to the app |
 | `packages/sdk-express` | Replaces the methods that Express runs its layers with. The functions of the app stay where they are |
 | `packages/sdk-koa` | Times what the app gives to `app.use()`, and the functions of a router when the first request reaches it |
-| `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts hooks of its own before them |
+| `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts four hooks of its own before them |
 
 ### Steps
 
@@ -276,7 +276,14 @@ A router of Express is a list of layers, and each layer has one function of the 
 
 - Fastify does not show which hooks and routes were added before, so `vittas()` comes right after `fastify()`. Plugins inherit the methods that the adapter replaced, whatever their encapsulation
 - Reading the body, checking schemas and making the answer are done by Fastify itself, so their time is what lies between two functions of the app, as in Elysia
-- A rejected request says which part was wrong, because Fastify leaves it on the error
+- A rejected request says which part was wrong, because Fastify leaves it on the error. `rejection.ts` replaces the message where it quotes what the caller sent, also when the app answers with a 5xx or puts the error in the `cause` of its own
+- What `addHook` gets is replaced right there. The hooks, handler and error handler in the options of a route are not, because plugins read those options and an app can change them until it starts. `routes.ts` replaces them right before the first request of each route, in the object that Fastify itself runs them from. That object is internal. A version of Fastify that keeps it elsewhere loses these steps and nothing else
+- Each reply has its own `send`, which tells when the app answers. A hook of ours for that would change what `reply.send()` throws into the app, see [Fastify in the stack notes](stack-notes.md#express-koa-and-fastify-adapters-only)
+- The SDK offers itself as the OpenTelemetry of the process in `onReady`, so an app that sets up its own after `vittas()` comes first
+
+`same-app.ts` is one app that runs with and without the SDK, and a test compares every answer on Bun and Node.js. A case that was wrong once belongs in there.
+
+An error that happens after the answer has started, such as a stream that breaks in the middle, is in no trace. `app.inject()` inside a request is a part of that request, and HTTP/2 has no requests, only steps.
 
 ### Databases
 

@@ -21,7 +21,7 @@ func TraceCaller(ctx *context.Context, err *error) (end func()) {
 	if function.isMethod {
 		native = "service method"
 	}
-	inside, step := StartStep(*ctx, StepOptions{Name: function.Name, Layer: Provider, Native: native, Lazy: true})
+	inside, step := StartStep(*ctx, StepOptions{Name: firstOf(function.Name, "anonymous function"), Layer: Provider, Native: native, Lazy: true})
 	if step == nil {
 		return end
 	}
@@ -54,9 +54,30 @@ func RecordError(ctx context.Context, err error) {
 	if step == nil || err == nil {
 		return
 	}
-	step.mutex.Lock()
-	defer step.mutex.Unlock()
-	step.reported = &failure{err: err, stack: callers()}
+	step.report(&failure{err: err, stack: callers()})
+}
+
+func (s *Step) report(problem *failure) {
+	s.mutex.Lock()
+	defer s.mutex.Unlock()
+	s.reported = problem
+}
+
+// Report says what went wrong in the function that runs now, for a framework where that does not end the function.
+func (r *HTTPRequest) Report(err error) {
+	if r == nil || err == nil {
+		return
+	}
+	defer safely()
+	r.mutex.Lock()
+	step, function := r.step, (*Function)(nil)
+	if r.current != nil {
+		step, function = r.current.step, r.current.options.Function
+	}
+	r.mutex.Unlock()
+	if step != nil {
+		step.report(&failure{err: err, stack: callers(), function: function})
+	}
 }
 
 // Go runs work that the caller does not wait for, such as sending an email after the answer.
@@ -148,16 +169,17 @@ func runJob(ctx, parent context.Context, options StepOptions, run func(context.C
 	return err
 }
 
-func startJob(ctx, parent context.Context, options StepOptions) (_ context.Context, step *Step) {
+func startJob(ctx, parent context.Context, options StepOptions) (inside context.Context, step *Step) {
+	inside = ctx
 	defer safely()
 	runtime := running.Load()
 	if runtime == nil {
 		return ctx, nil
 	}
 	runtime.firstEntry()
-	step = &Step{runtime: runtime, entry: &entry{}, kept: true, options: options}
-	step.begin(parent)
-	return step.within(ctx), step
+	started := &Step{runtime: runtime, entry: &entry{}, kept: true, options: options}
+	started.begin(parent)
+	return started.within(ctx), started
 }
 
 func (s *Step) endJob(err error) {

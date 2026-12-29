@@ -111,6 +111,11 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `koa-compose` returns one function and does not say which ones are inside
 - Fastify calls some hooks from inside others, although they come after one another. It shows an error to the `onError` hooks after the function that threw it has settled
 - Bun does not count the size of an answer when `writeHead` got the length and `write` and `end` follow. With Fastify 5.0.0, which does that, the size is missing there
+- Fastify copies the hooks of a route when the app starts, and not when the route is added. A plugin can still add a guard to the list in the options until then, so replacing that list earlier loses the guard
+- Plugins such as `@fastify/websocket` replace the handler in their `onRoute` hook, and the name of the function that the app wrote is gone after that
+- `reply.send()` throws into the caller when the answer can't be turned into JSON. As soon as the app has one `preSerialization` or `onSend` hook, the error goes to the error handler instead, so an SDK can't add such a hook unseen
+- An `onError` hook does not hear about errors that the handler of unknown routes or another error handler throws
+- With an `async` `validatorCompiler`, a hook that refuses and answers at once can crash the process without the SDK. With the hooks of the SDK before it, the caller gets a 500
 - Elysia 2 does not answer `HEAD` for a `.get` route. Gradle asks with `HEAD` before it downloads, so the receiver has a route for it
 
 ## Go
@@ -123,11 +128,22 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - The checksum database is asked for every public module path. `GONOSUMDB` leaves one out
 - Gin has no public way to see the functions of a request one by one. `c.Handler()` gives the last of the chain. Since 1.13, `Recovery` also calls `c.Error`
 - chi joins middleware as soon as it gets it. One that is mounted has to stay a `*chi.Mux`, or both do not agree on what a route is
+- The writer that chi has for middleware, `middleware.WrapResponseWriter`, is not the same as the one below it. It has no `CloseNotify`, hides the error of a flush, and after `WriteHeader(0)` it swallows the 500 that comes next, so the caller gets an empty 200
+- `NotFound(nil)` gives a chi router back its default page. A function around `nil` breaks every unknown route
+- `Find` of chi adds each pattern that it finds to the context it is given, so never give it the one of the request
+- `http.MaxBytesReader` closes the connection only when it gets the writer of `net/http` itself, by a method that no other package can have
 - `request.WithContext` makes a copy. `net/http` deletes the temporary files of an upload only when the form is in the request that it made itself, so they stay on the disk when a handler parsed the copy
 - Echo 5 writes the route into `Pattern` of the request, for middleware of `net/http` around it. Since 5.3 a group with middleware also gets routes for unknown addresses
 - Echo 5 puts all functions together again whenever one is added, and asks those of `Pre` last. A context keeps the logger that the app had when it was made, also when the app gets another one
 - Fiber reuses the memory of a request. A text from `c.Params()` changes after the request, so copy it. A route for all methods is copied for each one, and the copies share one list of functions
+- Fiber forgets a context that was set with `SetContext` when it releases its `Ctx`, also when that context belongs to an app around it. A new list in `route.Handlers` is not seen by an app that has copied the route before, so starting one app while another one serves the same routes is a race of the app itself
+- Fiber puts functions of the same path that are registered one after another into one route. `/*` and `/` match the same requests and stay apart
+- After a timeout, `c.IsAbandoned()` is true and the slow function still uses the context. Reading or setting anything in it is a race
+- Since Fiber 3.8, the OpenAPI middleware reads the names of functions from the private field `docHandlers` of a route, so whoever wraps the functions has to set it
 - `conn.Config()` of pgx copies every setting. Calling it for each query costs more than the measuring
+- `http.Request.WithContext` makes a copy, and `net/http` deletes the uploaded files of the original only. A middleware that calls it before the form is read leaves every file over the limit in the temporary folder
+- `gin.HandleContext` empties `c.Errors` and `c.Keys` in the middle of a request, and the functions of the first route go on afterwards
+- `strconv`, `time`, `encoding/json` for numbers, Sonic, jsoniter and goccy/go-yaml put what the caller sent into their errors. `message.go` hides it
 - go-redis sends `HELLO` and other commands of its own through the hooks when it opens a connection, inside the request that needed it
 - gqlgen calls `InterceptResponse` for a query that does not fit the schema too, with an operation that is `nil`
 
