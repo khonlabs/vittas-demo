@@ -47,6 +47,12 @@ const routes: Record<string, () => void | Promise<void>> = {
     logger.warn({ orderId: 42, card: '4242', cart: { items: 2 } }, 'retrying')
     logger.child({ requestId: 'r1' }).error(new Error('Bank is closed'))
   },
+  '/refused': () => {
+    const message = 'Failed query: insert into users values ($1)\nparams: ada@example.com'
+    logger.error({ reason: `refused: ${message}` }, message)
+    console.error('could not sign up:', message)
+    logger.info('sizes\nparams: 3')
+  },
   '/metrics': () => {
     ordersCreated.add(2, { plan: 'pro' })
     emailDuration.record(120)

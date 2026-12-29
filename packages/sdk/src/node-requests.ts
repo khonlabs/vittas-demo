@@ -59,7 +59,7 @@ function openRequest(scheme: string, request: IncomingMessage, response: ServerR
       const isAnswered = response.headersSent
       const statusCode = sentStatus(response)
       delete metadata.exchange
-      const route = metadata.route ?? safely(() => rules?.routeOf?.(request))
+      const route = metadata.route ?? safely(() => rules?.routeOf?.(request) ?? metadata.routeSoFar?.())
       describeAnswer(span, method, isAnswered ? statusCode : undefined, route)
       if (isAnswered) span.setAttributes(sentSize(method, (response as Counted)._contentLength))
       if (isAnswered && statusCode >= 500 && metadata.error !== undefined)
