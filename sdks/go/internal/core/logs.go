@@ -59,7 +59,7 @@ func (l logLine) send(ctx context.Context) {
 	record.SetBody(attribute.StringValue(message))
 	record.AddAttributes(l.attributes...)
 	if l.err != nil {
-		record.AddAttributes((&failure{err: l.err, stack: callers()}).describe()...)
+		record.AddAttributes((&failure{err: l.err, stack: callers()}).describe(typeOf(l.err), messageOf(l.err))...)
 	}
 	otel.GetLoggerProvider().Logger(l.logger).Emit(ctx, record)
 }

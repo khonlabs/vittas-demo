@@ -26,8 +26,8 @@ func (s *step) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	if s.describe != nil {
 		options = s.describe(r)
 	}
-	inside, passage := core.RequestIn(ctx).Enter(ctx, options)
-	if inside != ctx {
+	inside, replaced, passage := core.RequestIn(ctx).Enter(ctx, options)
+	if replaced {
 		r = r.WithContext(inside)
 	}
 	returned := false

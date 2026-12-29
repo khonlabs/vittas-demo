@@ -60,8 +60,8 @@ func measure(handler fiber.Handler, function *core.Function) fiber.Handler {
 		case function.Name == "":
 			options = names.Last(function, c.Method(), c.Route().Path)
 		}
-		inside, passage := core.RequestIn(ctx).Enter(ctx, options)
-		if inside != ctx {
+		inside, replaced, passage := core.RequestIn(ctx).Enter(ctx, options)
+		if replaced {
 			c.SetContext(inside)
 		}
 		returned := false

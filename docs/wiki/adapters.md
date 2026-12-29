@@ -103,9 +103,9 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 | `packages/sdk-elysia` | Puts the functions that the app gives to Elysia inside ours, so Elysia itself runs unchanged. See [ADR 0023](decisions/0023-wrap-elysia-instead-of-trace.md) |
 | `packages/sdk-nestjs` | Wraps what NestJS runs at its central call sites, so it works with both Express and Fastify, and with every kind of handler |
 | `packages/sdk-hono` | Asks the app's router and times the functions that it finds. Nothing is added to the app |
-| `packages/sdk-express` | Times the functions in the layers of every router. Nothing is added to the app |
+| `packages/sdk-express` | Replaces the methods that Express runs its layers with. The functions of the app stay where they are |
 | `packages/sdk-koa` | Times what the app gives to `app.use()`, and the functions of a router when the first request reaches it |
-| `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts hooks of its own before them |
+| `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts four hooks of its own before them |
 
 ### Steps
 
@@ -135,7 +135,7 @@ These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-c
 
 An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK leaves it alone and works beside it, with a tracer, a context and an exporter of its own. The reasons are in [ADR 0050](decisions/0050-run-beside-the-opentelemetry-of-the-app.md).
 
-- Where the app has nothing, `offer.ts` puts the SDK there, so spans, logs and metrics of its libraries go to Vittas. NestJS does this right before it creates the first provider, and Elysia when it compiles the app, so an app that sets itself up before then comes first
+- Where the app has nothing, `offer.ts` puts the SDK there, so spans, logs and metrics of its libraries go to Vittas. NestJS does this right before it creates the first provider, and Elysia when it compiles the app, so an app that sets itself up before then comes first. Express has no such moment, so there it waits for the first request
 - Spans of other libraries pass `processor.ts`, which only lets the attributes on its list through
 
 ### Sending
@@ -254,14 +254,16 @@ Hono has one kind of function for everything, and its middleware calls the next 
 
 ### Express
 
-A router of Express is a list of layers, and each layer has one function. The adapter replaces that function where it is, so the order, the number of parameters and the handling of errors stay those of Express.
+A router of Express is a list of layers, and each layer has one function of the app. Express runs every layer through a few methods that all layers share. The adapter replaces those methods, and never a function of the app, so `layer.handle` stays what the app gave.
 
 - Middleware is over when it calls `next()`, because it does not get control back. So it is one step, unlike in Hono and Koa
-- A router can be added to at any time, so its layers are looked at when a request enters it. The routers inside it follow the same way
-- The pattern of a route is put together from the routers on the way to it. Before `router` 2.3, Express does not keep the path that a router was added on. The adapter makes it from the address and the parameters, by putting `:tenant` back where its value was
-- A guard that rejects a request runs before its route. The adapter then asks the router which route it would have been, or every rejected request would be without one
-- Express 4 does not wait for a `Promise`. A handler that fails that way often ends the process, and the SDK changes nothing about it
-- Functions that `app.param()` got inside a mounted app are not seen
+- A router is looked at when a request enters it, because it can be added to at any time and made inside a handler
+- The pattern of a route is put together from the routers on the way to it. `router` 2.3 keeps the path of each layer, and Express 4 keeps a `RegExp` that says where each parameter was. Between them there is only a function that matches, so `paths.ts` asks it about a made up address and sees what comes back
+- A guard that rejects a request runs before its route. The adapter then looks for the route that it would have been, or every rejected request would be without one. Something that answers on a path of its own, such as `app.use('/graphql', …)`, does not get the name of a catch-all route behind it
+- Express 4 does not wait for a `Promise`. The failure of an `async` handler is recorded, and Node.js or Bun still treats it as they do without the SDK. A function that is not `async` and returns a `Promise` that fails is not marked as failed
+- An app from another copy of Express that is mounted inside has no steps of its own, because its layers have other methods
+
+`tests/same.test.ts` runs one app with and without the adapter and compares the answers.
 
 ### Koa
 
@@ -274,7 +276,14 @@ A router of Express is a list of layers, and each layer has one function. The ad
 
 - Fastify does not show which hooks and routes were added before, so `vittas()` comes right after `fastify()`. Plugins inherit the methods that the adapter replaced, whatever their encapsulation
 - Reading the body, checking schemas and making the answer are done by Fastify itself, so their time is what lies between two functions of the app, as in Elysia
-- A rejected request says which part was wrong, because Fastify leaves it on the error
+- A rejected request says which part was wrong, because Fastify leaves it on the error. `rejection.ts` replaces the message where it quotes what the caller sent, also when the app answers with a 5xx or puts the error in the `cause` of its own
+- What `addHook` gets is replaced right there. The hooks, handler and error handler in the options of a route are not, because plugins read those options and an app can change them until it starts. `routes.ts` replaces them right before the first request of each route, in the object that Fastify itself runs them from. That object is internal. A version of Fastify that keeps it elsewhere loses these steps and nothing else
+- Each reply has its own `send`, which tells when the app answers. A hook of ours for that would change what `reply.send()` throws into the app, see [Fastify in the stack notes](stack-notes.md#express-koa-and-fastify-adapters-only)
+- The SDK offers itself as the OpenTelemetry of the process in `onReady`, so an app that sets up its own after `vittas()` comes first
+
+`same-app.ts` is one app that runs with and without the SDK, and a test compares every answer on Bun and Node.js. A case that was wrong once belongs in there.
+
+An error that happens after the answer has started, such as a stream that breaks in the middle, is in no trace. `app.inject()` inside a request is a part of that request, and HTTP/2 has no requests, only steps.
 
 ### Databases
 

@@ -1,124 +1,150 @@
 import {
   type AnyFunction,
+  chain,
+  type EndStep,
   endWhenSettled,
+  failureOf,
+  nameOf,
   NOTABLE_MS,
   safely,
-  type StepOptions,
-  traceMiddleware,
+  type Step,
   wrapFunction,
 } from '@vittas/sdk'
 import { describeFallback, describeHandler, describeHook } from './describe'
-import { type Done, type HookName, HOOKS, type Reply, type Request, type RouteOptions } from './fastify'
-import { stateOf } from './request'
+import { type Done, type HookName, type Reply, type Request, type RouteOptions } from './fastify'
+import { type RequestState, stateOf, WORK } from './request'
 
 /** Fastify adds this to the HEAD route that it makes for every GET route */
 const BUILT_IN = ['headRouteOnSendHandler']
 
 type Call = {
-  request: Request
+  request: Request | undefined
   reply: Reply
+  start: (state: RequestState) => Step | undefined
+  run: (done?: Done) => unknown
   /** Only hooks have one */
   done?: Done
-  /** An error that was there before belongs to another function */
-  oldError?: unknown
+  /** The app itself calls this function, so it may keep and compare what it gets */
+  isCalledByApp?: boolean
 }
 
-/** A function is done when it calls back, when its Promise settles or when it answers, whichever comes first */
-function trace(
-  { request, reply, done = () => {}, oldError }: Call,
-  describe: () => StepOptions,
-  run: (done: Done) => unknown,
-) {
+/** The reply can be waited for too, until the caller has the answer. The function is done long before that. */
+function isWork(result: unknown, reply: Reply) {
+  if (typeof result !== 'object' || result === null || result === reply) return false
+  try {
+    return typeof (result as { then?: unknown }).then === 'function'
+  } catch {
+    // A strict Proxy. Fastify asks it too.
+    return false
+  }
+}
+
+/** A query can be a Promise too, but one that starts only when someone waits for it */
+const isPlainPromise = (result: unknown): result is Promise<unknown> =>
+  Object.getPrototypeOf(result) === Promise.prototype
+
+/** A function is done when it calls back, when what it returned settles or when it answers, whichever comes first */
+function trace({ request, reply, start, run, done, isCalledByApp = false }: Call) {
   const state = stateOf(request)
-  const step = state && safely(() => state.start(describe()))
+  const step = state && safely(() => start(state))
   if (!step) return run(done)
-  const end = (error?: unknown) => safely(() => state.end(step, error === oldError ? undefined : error))
-  return traceMiddleware(
-    step,
-    reply.raw,
-    done,
-    (leave) => {
-      const result = run(leave)
-      return result instanceof Promise ? endWhenSettled(step, result, end) : result
+  const end: EndStep = (error) => safely(() => state.end(step, error))
+  const leave =
+    done &&
+    ((...signal: Parameters<Done>) => {
+      end(signal[0] || undefined)
+      return step.exit(() => done(...signal))
+    })
+  let result: unknown
+  try {
+    result = step.run(() => run(leave))
+  } catch (error) {
+    end(failureOf(error))
+    throw error
+  }
+  if (!isWork(result, reply)) return result
+  if (isCalledByApp || !isPlainPromise(result)) return endWhenSettled(step, result, end)
+  // Only Fastify gets this one, and all it does is wait for it
+  return chain(
+    result,
+    (value) => {
+      end(undefined)
+      return value
     },
     end,
   )
 }
 
+const isFunction = (value: unknown): value is AnyFunction => typeof value === 'function'
+
 export function traceHook(hook: AnyFunction, kind: HookName, prefix?: string) {
-  if (BUILT_IN.includes(hook.name)) return hook
+  if (BUILT_IN.includes(nameOf(hook))) return hook
   const description = describeHook(hook, kind, prefix)
   return wrapFunction(hook, (call, args) => {
-    const [request, reply] = args
-    return trace(
-      { request, reply, done: args.at(-1) },
-      () => description,
-      (leave) => call([...args.slice(0, -1), leave]),
-    )
+    const [request, reply, value] = args
+    return trace({
+      request,
+      reply,
+      done: isFunction(args.at(-1)) ? args.at(-1) : undefined,
+      start(state) {
+        if (kind === 'onError') state.failed(value)
+        // The hooks before the answer is sent get it as text, so Fastify has just made that
+        if (kind === 'onSend') state.next(WORK.write)
+        return kind === 'onResponse' ? state.startLate(description) : state.start(description)
+      },
+      run: (leave) => (leave ? call([...args.slice(0, -1), leave]) : call()),
+    })
   })
 }
 
-/** A plugin for WebSocket calls the handler of its routes with a socket in place of the request, which has no trace */
-const traceHandler = (handler: AnyFunction, prefix?: string) =>
-  wrapFunction(handler, (call, [request, reply]) =>
-    trace(
-      { request, reply },
-      () => describeHandler(handler, request, prefix),
-      () => call(),
-    ),
+export function traceHandler(handler: AnyFunction, route: Omit<RouteOptions, 'handler'>, name: string) {
+  const describe = describeHandler(route, name)
+  return wrapFunction(handler, (call, [request, reply]) =>
+    trace({
+      request,
+      reply,
+      start: (state) => state.start(describe(request)),
+      run: () => call(),
+    }),
   )
-
-export const traceErrorHandler = (handler: AnyFunction, prefix?: string) =>
-  wrapFunction(handler, (call, [error, request, reply]) =>
-    trace(
-      { request, reply, oldError: error },
-      () => describeFallback(handler, 'error handler', prefix),
-      () => call(),
-    ),
-  )
-
-export const traceNotFoundHandler = (handler: AnyFunction, prefix?: string) =>
-  wrapFunction(handler, (call, [request, reply]) =>
-    trace(
-      { request, reply },
-      () => describeFallback(handler, 'not found handler', prefix),
-      () => call(),
-    ),
-  )
-
-/** Hooks can be given with the route or the handler for unknown routes, one or a list of them */
-export function traceHooksIn(options: Partial<RouteOptions>, prefix = options.prefix) {
-  for (const kind of HOOKS) {
-    const own = options[kind]
-    if (Array.isArray(own))
-      options[kind] = own.map((hook) => (typeof hook === 'function' ? traceHook(hook, kind, prefix) : hook))
-    else if (typeof own === 'function') options[kind] = traceHook(own, kind, prefix)
-  }
 }
 
-export function traceRoute(options: RouteOptions) {
-  traceHooksIn(options)
-  if (typeof options.handler === 'function') options.handler = traceHandler(options.handler, options.prefix)
-  if (typeof options.errorHandler === 'function')
-    options.errorHandler = traceErrorHandler(options.errorHandler, options.prefix)
+export function traceErrorHandler(handler: AnyFunction, prefix?: string) {
+  const description = describeFallback(handler, 'error handler', prefix)
+  return wrapFunction(handler, (call, [error, request, reply]) =>
+    trace({
+      request,
+      reply,
+      start(state) {
+        state.failed(error)
+        return state.start(description)
+      },
+      run: () => call(),
+    }),
+  )
 }
 
-/** `reply.view()` returns before the template is done, and then answers with it */
+export function traceNotFoundHandler(handler: AnyFunction, prefix?: string) {
+  const description = describeFallback(handler, 'not found handler', prefix)
+  return wrapFunction(handler, (call, [request, reply]) =>
+    trace({ request, reply, start: (state) => state.start(description), run: () => call() }),
+  )
+}
+
+/** `reply.view()` returns before the template is done, and then answers with it. An app can also have something else with this name. */
 export const traceView = (view: AnyFunction) =>
-  wrapFunction(view, (call, _, reply) => {
-    const state = stateOf((reply as Reply).request)
-    const step =
-      state &&
-      safely(() =>
+  wrapFunction(view, (call, _, reply) =>
+    trace({
+      request: (reply as Reply | undefined)?.request,
+      reply: reply as Reply,
+      start: (state) =>
         state.startInside({
           name: 'render view',
           layer: 'request',
           native: 'reply.view()',
           notableMs: NOTABLE_MS,
         }),
-      )
-    if (!step) return call()
-    const result: unknown = step.run(call)
-    const end = (error?: unknown) => safely(() => state.end(step, error))
-    return result instanceof Promise ? endWhenSettled(step, result, end) : result
-  })
+      run: () => call(),
+      isCalledByApp: true,
+    }),
+  )

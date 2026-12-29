@@ -5,15 +5,18 @@ import {
   gauge,
   getRuntime,
   histogram,
+  isInRequest,
+  offer,
   replaceMethod,
   safely,
   start,
+  startAlone,
+  traceFunction,
   traceGraphQL,
   traceJob,
   traceQueue,
   traceService,
   type VittasOptions,
-  wrapFunction,
 } from '@vittas/sdk'
 import { traceAnswers } from './answers'
 import { type App, routerOf } from './express'
@@ -34,14 +37,18 @@ export {
 
 function traceApp(app: App) {
   traceAnswers(app)
+  let isOffered = false
   replaceMethod(app, 'handle', (handle) =>
-    wrapFunction(handle as App['handle'], (call, [request, response]) => {
-      safely(() => {
-        follow(app, request, response)
-        const router = routerOf(app)
-        if (router) prepare(router)
-      })
-      return call()
+    traceFunction(handle as App['handle'], ([request, response]) => {
+      // Without a request on `node:http` there is no trace, such as with a made-up request in a test
+      if (!isInRequest()) return undefined
+      // By now the app has set up its own OpenTelemetry, if it has one. Going first would keep it from sending anything.
+      if (!isOffered) offer()
+      isOffered = true
+      follow(request, response)
+      const router = routerOf(app)
+      if (router) prepare(router)
+      return undefined
     }),
   )
 }
@@ -57,7 +64,7 @@ type ExpressApp = { use: AnyFunction; render: AnyFunction; response: object }
  * ```
  */
 export function vittas<A extends ExpressApp>(app: A, options?: VittasOptions): A {
-  start('express', options)
+  startAlone('express', options)
   // An app that sends no traces is left as it was
   if (getRuntime()) safely(() => traceApp(app as unknown as App))
   return app

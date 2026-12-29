@@ -2,6 +2,9 @@ package core
 
 import (
 	"context"
+	"slices"
+	"sync"
+	"sync/atomic"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -10,7 +13,7 @@ import (
 )
 
 // StepKey finds what work in a context belongs to: a step, or a request that moves on from one step to the next.
-// It is text because a `*gin.Context` and a `fiber.Ctx` are contexts too, and only text finds what was put in them.
+// It is text because a `fiber.Ctx` is a context too, and only text finds what was put in it.
 const StepKey = "vittas.step"
 
 // OpenTelemetry does not export the key of the current span, so ask which one it reads
@@ -71,8 +74,27 @@ func RequestIn(ctx context.Context) *HTTPRequest {
 	return request
 }
 
+// RequestAround also gives the request of this goroutine, when the app went on with a context that knows nothing about it.
+func RequestAround(ctx context.Context) *HTTPRequest {
+	if request := RequestIn(ctx); request != nil {
+		return request
+	}
+	return RequestIn(contextOf(labelsOfGoroutine()))
+}
+
 // The step that work in this context belongs to
 func enclosing(ctx context.Context) *Step {
+	if step := stepIn(ctx); step != nil {
+		return step
+	}
+	// Only once, because an app can make the two contexts lead to each other
+	if request := requestContextOf(ctx); request != nil {
+		return stepIn(request)
+	}
+	return nil
+}
+
+func stepIn(ctx context.Context) *Step {
 	switch found := ctx.Value(StepKey).(type) {
 	case *Step:
 		return found
@@ -80,6 +102,48 @@ func enclosing(ctx context.Context) *Step {
 		return found.now()
 	}
 	return nil
+}
+
+// The contexts of frameworks can hide the one of their request, see LookInside
+var insideOf atomic.Pointer[[]func(context.Context) context.Context]
+var learning sync.Mutex
+
+// LookInside is for a framework whose own context does not give what the context of its request has, such as Gin.
+// `find` gives that one, or nil for any other context. Call it once for each framework.
+func LookInside(find func(context.Context) context.Context) {
+	learning.Lock()
+	defer learning.Unlock()
+	var known []func(context.Context) context.Context
+	if before := insideOf.Load(); before != nil {
+		known = slices.Clone(*before)
+	}
+	known = append(known, find)
+	insideOf.Store(&known)
+}
+
+func requestContextOf(ctx context.Context) context.Context {
+	if known := insideOf.Load(); known != nil {
+		for _, find := range *known {
+			if request := find(ctx); request != nil {
+				return request
+			}
+		}
+	}
+	return nil
+}
+
+// Shows what the context of the request knows about its trace
+type openedContext struct {
+	context.Context
+	request context.Context
+}
+
+func (c *openedContext) Value(key any) any {
+	switch key {
+	case StepKey, spanKey, requestKey{}:
+		return c.request.Value(key)
+	}
+	return c.Context.Value(key)
 }
 
 // The span that new work in this context goes under
@@ -94,11 +158,13 @@ func WithTrace(ctx context.Context) context.Context {
 	if ctx.Value(spanKey) != nil {
 		return ctx
 	}
-	step := enclosing(ctx)
-	if step == nil {
-		step = enclosing(contextOf(labelsOfGoroutine()))
+	if step := enclosing(ctx); step != nil {
+		if request := requestContextOf(ctx); request != nil {
+			return &openedContext{ctx, request}
+		}
+		return step.within(ctx)
 	}
-	return step.within(ctx)
+	return enclosing(contextOf(labelsOfGoroutine())).within(ctx)
 }
 
 // Stands for the span of a step until someone needs it. The step itself decides when it ends.
