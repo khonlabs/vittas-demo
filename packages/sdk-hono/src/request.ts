@@ -2,6 +2,9 @@ import { type Context as TraceContext, createContextKey } from '@opentelemetry/a
 import {
   contexts,
   type EndFailed,
+  endWhenSettled,
+  failureOf,
+  markNew,
   NOTABLE_MS,
   RequestSpan,
   safely,
@@ -9,7 +12,6 @@ import {
   type StepOptions,
   SurroundingStep,
   type Timed,
-  traceCall,
 } from '@vittas/sdk'
 import { FW, NATIVE } from '@vittas/semantics'
 import { describe, VALIDATOR } from './describe'
@@ -23,12 +25,10 @@ const REQUEST = createContextKey('vittas.hono.request')
 export const currentRequest = () => contexts.active().getValue(REQUEST) as RequestTrace | undefined
 
 /** A path that matches everything says nothing about the request */
-const EVERYTHING = ['*', '/*']
+const matchesEverything = ({ path }: Route) => path === '*' || path === '/*'
 
 /** One request, from when Hono looks up the functions that it has to pass */
 export class RequestTrace implements Timed {
-  /** What the app answered with. A handler that fails or forgets to return leaves none. */
-  response: Response | undefined
   readonly #method: string
   /** Missing when the app calls itself with `app.request()`, because that is a part of the request it is answering */
   readonly #span: RequestSpan | undefined
@@ -38,8 +38,8 @@ export class RequestTrace implements Timed {
   #answeredBy: number | undefined
   #hono: Context | undefined
   #step: SurroundingStep | undefined
-  #failures: EndFailed[] = []
-  #done = false
+  /** Steps that failed and wait for what the caller gets. Missing once that is known. */
+  #failures: EndFailed[] | undefined = []
 
   constructor(request: Request) {
     this.#method = request.method
@@ -51,23 +51,34 @@ export class RequestTrace implements Timed {
     return contexts.with(this.#context, fn)
   }
 
-  end(error?: unknown) {
-    safely(() => {
-      this.#done = true
-      const { response } = this
-      // Hono finds some mistakes itself, such as a handler that forgot to return its answer, and only leaves them in the context
-      const unseen = this.#failures.length > 0 ? undefined : (error ?? this.#hono?.error)
-      const route = this.#route
-      const status = response && statusOf(response)
-      // What an error means is decided by `onError`, which may turn any error into a 404. When it answers with a success, the error itself has to say.
-      for (const end of this.#failures) end((status ?? 0) >= 400 ? status : undefined)
-      this.#span?.end({ route, error: unseen, status, response, isWhole: !!response && isWhole(response) })
-    })
+  /** The app gave no answer, because `onError` failed too. The server then answers with 500. */
+  end(error: unknown) {
+    this.#end(500, { error: this.#failures?.length ? undefined : error })
+  }
+
+  /** A handler that forgets to turn its data into an answer leaves none */
+  endWith(response: Response | undefined) {
+    // Hono finds some mistakes itself, such as a handler that forgot to return its answer, and only leaves them in the context
+    const error = this.#failures?.length ? undefined : this.#hono?.error
+    const status = response && safely(() => statusOf(response))
+    this.#end(status, { error, response, isWhole: !!response && isWhole(response) })
+  }
+
+  #end(status: number | undefined, answer: { error: unknown; response?: Response; isWhole?: boolean }) {
+    const failures = this.#failures ?? []
+    this.#failures = undefined
+    // Work that goes on after the answer keeps this object, and through these it would keep the whole answer in memory
+    this.#hono = undefined
+    this.#step = undefined
+    // What an error means is decided by `onError`, which may turn any error into a 404. When it answers with a success, the error itself has to say.
+    for (const end of failures) safely(() => end((status ?? 0) >= 400 ? status : undefined))
+    const route = safely(() => this.#route)
+    safely(() => this.#span?.end({ ...answer, route, status }))
   }
 
   #fail(end: EndFailed) {
-    if (this.#done) end()
-    else this.#failures.push(end)
+    if (this.#failures) this.#failures.push(end)
+    else end()
   }
 
   /** Replaces every function that this request passes with one that is timed. The router and its routes stay as they are. */
@@ -75,6 +86,8 @@ export class RequestTrace implements Timed {
     // Only the first question to the router is about this request
     if (this.#matches) return result
     const [matches, ...stash] = result
+    // A route can have no function, such as after a wrong import. Hono finds that out when it calls it.
+    if (matches.some(([[handler]]) => typeof handler !== 'function')) return result
     this.#matches = matches
     return [
       matches.map(([[handler, route], params], position): Match => [
@@ -86,23 +99,28 @@ export class RequestTrace implements Timed {
   }
 
   /**
-   * The route that the request was for, such as `/orders/:id`. A guard that rejects it runs before the handler,
+   * The route that the request was for, such as `/orders/:id`. A guard or a cache that answers runs before the handler,
    * so the handler is looked up from there. Without one, middleware such as `serveStatic()` on `/files/*` answered.
    */
   get #route() {
     if (this.#answeredBy === undefined || !this.#matches) return undefined
-    const [answer, ...behind] = this.#matches.slice(this.#answeredBy).map(([entry]) => entry)
-    if (answer![1].method !== 'ALL') return answer![1].path
-    const handler = [answer!, ...behind].find(([fn]) => !describe(fn).isMiddleware)
-    if (handler) return handler[1].path
-    const { path } = answer![1]
-    return EVERYTHING.includes(path) ? undefined : path
+    const behind = this.#matches.slice(this.#answeredBy).map(([entry]) => entry)
+    const [answering, own] = behind[0]!
+    if (!describe(answering).isMiddleware) return own.path
+    const handlers = behind.filter(([handler]) => !describe(handler).isMiddleware).map(([, route]) => route)
+    const meant = handlers.find((route) => !matchesEverything(route))
+    if (meant) return meant.path
+    if (!matchesEverything(own)) return own.path
+    // `app.get('*', ...)` says that the app has an answer to everything, and `app.use(...)` says nothing
+    return handlers[0]?.path ?? (own.method === 'ALL' ? undefined : own.path)
   }
 
   /** A validator tells which part of the request it checks only when that part is right, so the name is kept for the next requests */
   nameValidator(target: string) {
-    const [[handler]] = this.#matches![this.#answeredBy!]!
-    const description = describe(handler)
+    // Without one, middleware adds data of its own after `next()`
+    const answering = this.#answeredBy === undefined ? undefined : this.#matches?.[this.#answeredBy]
+    if (!answering) return
+    const description = describe(answering[0][0])
     if (description.name !== VALIDATOR) return
     description.name = `validate ${target}`
     this.#step?.rename(description.name)
@@ -129,30 +147,54 @@ export class RequestTrace implements Timed {
     }
   }
 
+  /** Calls the function of the app itself, because every call in between adds a line to the stack of its errors */
   #timed(handler: Handler, options: StepOptions, position: number): Handler {
+    const { isAsync } = describe(handler)
     return (hono, next) => {
-      safely(() => this.#start(hono, position))
-      const step = startStep(options)
-      if (!step) return handler(hono, next)
-      const { answersErrors } = describe(handler)
-      const own = new SurroundingStep(options, step, {
-        onFail: (end) => this.#fail(end),
-        answeredError: () => (answersErrors ? hono.error : undefined),
-      })
-      this.#step = own
+      const step = safely(() => this.#enter(handler, options, position, hono))
       const passOn: Next = () => {
         // Middleware that calls `next()` twice does not undo the first answer
         if (this.#answeredBy === position) this.#answeredBy = undefined
-        return own.next(next)
+        return step ? step.next(() => callNext(next)) : next()
       }
-      return traceCall(own, () => handler(hono, passOn))
+      if (!step) return handler(hono, passOn)
+      let result: unknown
+      const around = contexts.enter(step.context)
+      try {
+        result = handler(hono, passOn)
+      } catch (error) {
+        step.end(failureOf(error))
+        throw error
+      } finally {
+        contexts.enter(around)
+      }
+      if (isAsync) markNew(result as object)
+      return endWhenSettled(step, result)
     }
   }
 
-  #start(hono: Context, position: number) {
+  #enter(handler: Handler, options: StepOptions, position: number, hono: Context) {
     this.#answeredBy = position
-    if (this.#hono !== hono) noteWhole(hono)
-    this.#hono = hono
-    traceInput(hono, (target) => currentRequest()?.nameValidator(target))
+    if (this.#hono !== hono && this.#failures) {
+      this.#hono = hono
+      noteWhole(hono)
+      traceInput(hono, (target) => currentRequest()?.nameValidator(target))
+    }
+    const step = startStep(options)
+    if (!step) return undefined
+    const { answersErrors } = describe(handler)
+    const surrounding = new SurroundingStep(options, step, {
+      onFail: (end) => this.#fail(end),
+      answeredError: () => (answersErrors ? hono.error : undefined),
+    })
+    if (this.#failures) this.#step = surrounding
+    return surrounding
   }
+}
+
+/** Hono makes a new Promise for every call, so nobody else has it */
+function callNext(next: Next) {
+  const passed = next()
+  if (passed instanceof Promise) markNew(passed)
+  return passed
 }

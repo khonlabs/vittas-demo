@@ -239,6 +239,12 @@ Hono has one kind of function for everything, and its middleware calls the next 
 - What an error means is known once `onError` has answered, so a step that failed waits for the status of the answer. An error that becomes a 404 is not a failure
 - An app inside another with its own `onError` answers its errors itself, and nothing outside it sees them. They are read from the context
 - A validator has no name and only tells what it checks when that is right. It is called `validator` until the first request that passes it, then `validate json` or another part
+- When `onError` fails too, the server answers with 500, so the request failed with that status. Without a status it would look as if the caller had left
+- The route of a request is the one of the function that answered, or of the handler behind it when that was middleware. A guard or `cache()` on `/orders/*` that answers `/orders/7` counts for `/orders/:id`. Only when there is no such handler, the path of the middleware is the route
+- The router stays the object that the app made. Routers put a faster `match` in place of their own after the first request, so the adapter keeps a property there that takes the new one and stays in front of it
+- The Promise of an `async` handler and the one of `next()` are new at every call, so they are replaced and nothing has to be put on them. Any other Promise follows the rules under [Steps](#steps)
+- What a request leaves behind, such as a timer, keeps the `RequestTrace` in memory. So that one lets go of the context and the answer when the request ends
+- The SDK offers itself to libraries at the end of the turn in which the app is made, because `app.use(sentry(app))` sets up its own OpenTelemetry after `vittas()`. One that is set up after an `await` still comes too late
 - What a stream does while it is sent shows under the handler that started it. The stream has no step of its own, because the app can make one in any way, and timing it would mean putting it inside another
 - For the same reason a streamed request on Bun ends when the handler returns, not with the last part. Bun does not say when it has sent an answer, and a file that is put inside another stream loses its `content-disposition`. On Node.js the whole stream counts
 

@@ -66,6 +66,21 @@ The SDK adds about a quarter less in total. Two more runs, which another process
 
 Memory stays about the same: 245 MB instead of 249 on Node.js, and 144 MB instead of 139 on Bun, where the app alone takes 200 and 107.
 
+### SDK 0.13.0 against 0.12.0 with Hono
+
+A small run with Hono 5.0.6 and no database measures the CPU time of the process under full load, with 32 requests at a time and traces, logs and metrics on. It is the median of seven rounds in random order. The numbers are microseconds per request.
+
+| Runtime | Work | No SDK | 0.12.0 adds | 0.13.0 adds | Less |
+| --- | --- | --- | --- | --- | --- |
+| Bun | instant answer | 10 | 51 | 54 | about the same |
+| Bun | five middleware and a validator | 30 | 201 | 118 | 41% |
+| Bun | reading a JSON body | 13 | 64 | 63 | about the same |
+| Node.js | instant answer | 34 | 82 | 77 | about the same |
+| Node.js | five middleware and a validator | 100 | 305 | 204 | 33% |
+| Node.js | reading a JSON body | 39 | 94 | 73 | 22%, with rounds that overlap |
+
+What is left is mostly making, cleaning and sending spans, which all SDKs for JavaScript share.
+
 ### SDK 0.13.0 against 0.12.0 with Fastify
 
 A small run without a database measures the CPU time of the process under full load, in three runs with five rounds each. The table says how much less CPU time the SDK adds to a request.
