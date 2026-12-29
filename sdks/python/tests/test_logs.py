@@ -100,6 +100,80 @@ def test_the_path_in_a_line_of_django_shows_nobody(write: Write) -> None:
     assert line.message == "Not Found: /users/:id/"
 
 
+@pytest.mark.parametrize(
+    ("logger", "level", "text", "values", "shown"),
+    [
+        (
+            "django.security.csrf",
+            logging.WARNING,
+            "Forbidden (%s): %s",
+            ("CSRF cookie not set.", "/reset/c2VjcmV0-9d1/ada lovelace@x"),
+            "Forbidden (CSRF cookie not set.): /reset/:id/:id",
+        ),
+        (
+            "gunicorn.error",
+            logging.ERROR,
+            "Error handling request %s %s",
+            ("GET", "/orders/ada@example.com?email=ada@example.com"),
+            "Error handling request GET /orders/:id",
+        ),
+        (
+            "gunicorn.error",
+            logging.WARNING,
+            "Invalid request from ip=10.0.0.7: Invalid HTTP Header: 'ada@example.com'",
+            (),
+            "Invalid request: Invalid HTTP Header",
+        ),
+        (
+            "httpx",
+            logging.INFO,
+            'HTTP Request: %s %s "%s %d %s"',
+            ("GET", "https://api.example.com/users/ada@example.com?key=1", "HTTP/1.1", 200, "OK"),
+            'HTTP Request: GET https://api.example.com/users/:id "HTTP/1.1 200 OK"',
+        ),
+        (
+            "urllib3.connectionpool",
+            logging.WARNING,
+            "Retrying (%r) after connection broken by '%r': %s",
+            (2, ValueError("no answer from https://ada@example.com/a?b=c"), "/v1/teas?name=ada"),
+            "Retrying (2) after connection broken by ''ValueError: no answer from https://example.com/a'': /v1/teas",
+        ),
+        (
+            "celery.app.trace",
+            logging.ERROR,
+            "Task %(name)s[%(id)s] %(description)s: %(exc)s",
+            {"name": "pay", "id": "1", "description": "raised unexpected", "exc": "ValueError('ada@example.com')"},
+            "Task pay[1] raised unexpected: ValueError",
+        ),
+        (
+            "celery.app.trace",
+            logging.INFO,
+            "Task %(name)s[%(id)s] succeeded in %(runtime)ss: %(return_value)s",
+            {"name": "pay", "id": "1", "runtime": 0.5, "return_value": "'ada@example.com'"},
+            "Task pay[1] succeeded in 0.5s: ?",
+        ),
+        ("uvicorn.error", logging.INFO, "Uvicorn running on %s", ("http://0.0.0.0:8000",), None),
+        # An app can use this name for its own lines
+        ("django", logging.INFO, "Told %s", ("ada@example.com about /orders/12345678?page=2",), None),
+    ],
+)
+def test_a_line_that_a_library_writes_shows_no_values(
+    write: Write, logger: str, level: int, text: str, values: Any, shown: str | None
+) -> None:
+    library = logging.getLogger(logger)
+    handler = logging.StreamHandler(io.StringIO())
+    library.addHandler(handler)
+    before = library.level
+    library.setLevel(logging.INFO)
+    try:
+        # A map in the place of the values has names in the text
+        (line,) = write(lambda: library.log(level, text, *(values if isinstance(values, tuple) else (values,))))
+    finally:
+        library.removeHandler(handler)
+        library.setLevel(before)
+    assert line.message == (shown or text % values)
+
+
 def test_the_path_in_a_line_of_flask_shows_nobody_whatever_the_method_is(write: Write) -> None:
     (line,) = write(lambda: log.error("Exception on %s [%s]", "/orders/ada@example.com", "M-SEARCH"))
     assert line.message == "Exception on /orders/:id [M-SEARCH]"

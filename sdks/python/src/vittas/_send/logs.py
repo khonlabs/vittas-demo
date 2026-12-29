@@ -20,6 +20,7 @@ from vittas._core.safely import safely
 from vittas._core.step import current_span
 
 from .encode import Line
+from .library_lines import clean_text, is_from_library, text_of
 from .quiet import is_unheard
 
 # How deep to look into what was logged, and how many values to take from it. The rest is a payload, not a description.
@@ -136,10 +137,16 @@ def _cleaned(value: Any, clean: Callable[[str], str], name: str = "") -> Any:
     return value
 
 
+def _cleaner_of(line: Line) -> Callable[[str], str]:
+    if is_from_library(line.logger):
+        return clean_text
+    # Many apps write only the text of an exception, and a database puts what it was sent into it
+    return clean_message if line.severity >= _ERROR else hide_secrets
+
+
 @safely
 def _clean(line: Line) -> Line:
-    # Many apps write only the text of an exception, and a database puts what it was sent into it
-    clean = clean_message if line.severity >= _ERROR else hide_secrets
+    clean = _cleaner_of(line)
     return line._replace(message=clean(line.message.strip()), values=_cleaned(line.values, clean))
 
 
@@ -206,10 +213,8 @@ def _values_of(record: logging.LogRecord) -> dict[str, Any]:
 
 def _message_of(record: logging.LogRecord) -> str:
     try:
-        if record.name == "django.request" and isinstance(record.args, tuple):
-            # Django says which path had a problem, such as `/reset-password/<token>`
-            shown = (clean_path(arg) if isinstance(arg, str) and arg[:1] == "/" else arg for arg in record.args)
-            return str(record.msg) % tuple(shown)
+        if is_from_library(record.name):
+            return text_of(record)
         message = record.getMessage()
         if message.startswith("Exception on /") and (failed := _FLASK_FAILED.fullmatch(message)):
             return f"{failed[1]}{clean_path(failed[2])}{failed[3]}"
