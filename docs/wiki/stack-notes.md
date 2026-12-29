@@ -93,6 +93,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - An app with its own `onError` that is added with `app.route()` gets its handlers wrapped in functions without a name. The original is in `__COMPOSED_HANDLER`
 - `next()` can be called without waiting for it, twice, or after the answer was sent, as `timeout()` does. The functions behind it then run on after the request has ended
 - A second `.then` on the promise of `next()` cuts the list of callers off an error on Bun. Return the promise that was chained
+- `SmartRouter` and `RegExpRouter` assign `this.match` during the first request. What wraps `match` has to survive that
+- Before version 5, Hono lets what is not an `Error`, such as `throw 'text'`, out of `fetch`. Version 5 makes it an `Error` and calls `onError`
+- Hono 4 accepts a route without a function and fails when it is requested. Hono 5 refuses it at the start
+- `JSON.parse` puts a piece of the text into its error, on Node.js and Bun, and `c.req.json()` passes it on. `error-text.ts` hides it
 - Hono 5 only has ES modules. `app.mount()` became `mount()` in `hono/mount`, and `hono/bun` became the package `@hono/bun`
 
 ## Express, Koa and Fastify (adapters only)

@@ -14,6 +14,14 @@ test('secrets in the message of an error are hidden', () => {
   )
 })
 
+test.each([
+  [`Unexpected token 'h', "hunter2 is" is not valid JSON`, 'Unexpected token ? is not valid JSON'],
+  [`Unexpected token 'h', ..."{"a": hunter2 i"... is not valid JSON`, 'Unexpected token ? is not valid JSON'],
+  ['JSON Parse error: Unexpected identifier "hunter2"', 'JSON Parse error: Unexpected identifier "?"'],
+])('the piece of a body in %j is hidden', (message, clean) => {
+  expect(cleanErrorMessage(message)).toBe(clean)
+})
+
 test('a stack keeps its lines of code, and only the message of the first error', () => {
   const stack = [
     'Error: Failed query: insert into users values ($1)',
@@ -38,6 +46,7 @@ test.each([
   'Value ',
   'for column "',
   'key violation: "',
+  `Unexpected token 'h', "`,
 ])('a message of 1 MB made of %j takes no longer than its length', (part) => {
   const text = part.repeat(1_000_000 / part.length)
   const startedAt = performance.now()
