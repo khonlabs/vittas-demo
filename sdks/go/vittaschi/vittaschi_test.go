@@ -152,9 +152,20 @@ func newApp() http.Handler {
 	return r
 }
 
+func text(answer string) http.HandlerFunc {
+	return func(w http.ResponseWriter, _ *http.Request) { _, _ = io.WriteString(w, answer) }
+}
+
 func get(t *testing.T, path string, headers ...string) testkit.Answer {
 	t.Helper()
 	return collector.Send(t, http.MethodGet, app.URL+path, "", headers...)
+}
+
+func trace(t *testing.T, app http.Handler, path string, headers ...string) testkit.Trace {
+	t.Helper()
+	server := httptest.NewServer(app)
+	defer server.Close()
+	return collector.Send(t, http.MethodGet, server.URL+path, "", headers...).Trace
 }
 
 func TestEveryFunctionOfARouteIsAStep(t *testing.T) {
@@ -287,4 +298,31 @@ type slowJSON struct{}
 func (slowJSON) MarshalJSON() ([]byte, error) {
 	time.Sleep(2 * time.Millisecond)
 	return json.Marshal("slow")
+}
+
+func TestARouterOfChiItselfIsOneStep(t *testing.T) {
+	old := chi.NewRouter()
+	old.Get("/{id}", func(w http.ResponseWriter, r *http.Request) {
+		vittas.RecordError(r.Context(), errors.New("it is old"))
+		w.WriteHeader(http.StatusInternalServerError)
+	})
+	r := vittaschi.NewRouter()
+	r.Use(Tenant)
+	r.Mount("/old", old)
+	sent := trace(t, r, "/old/1")
+	testkit.Equal(t, sent.Outline(), strings.TrimSpace(`
+request GET /old/{id}
+  middleware vittaschi_test.Tenant
+  handler router on /old
+  middleware vittaschi_test.Tenant after next()`))
+	testkit.Equal(t, strings.Join(sent.Exceptions(), "\n"), "router on /old: error: it is old")
+}
+
+func TestTheFunctionForUnknownRoutesHasAName(t *testing.T) {
+	r := vittaschi.NewRouter()
+	r.NotFound(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNotFound) })
+	r.MethodNotAllowed(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusMethodNotAllowed) })
+	r.Post("/orders", text("created"))
+	testkit.Equal(t, trace(t, r, "/nowhere").Outline(), "request GET\n  handler not found")
+	testkit.Equal(t, trace(t, r, "/orders").Outline(), "request GET\n  handler method not allowed")
 }

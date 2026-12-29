@@ -112,6 +112,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - The checksum database is asked for every public module path. `GONOSUMDB` leaves one out
 - Gin has no public way to see the functions of a request one by one. `c.Handler()` gives the last of the chain. Since 1.13, `Recovery` also calls `c.Error`
 - chi joins middleware as soon as it gets it. One that is mounted has to stay a `*chi.Mux`, or both do not agree on what a route is
+- The writer that chi has for middleware, `middleware.WrapResponseWriter`, is not the same as the one below it. It has no `CloseNotify`, hides the error of a flush, and after `WriteHeader(0)` it swallows the 500 that comes next, so the caller gets an empty 200
+- `NotFound(nil)` gives a chi router back its default page. A function around `nil` breaks every unknown route
+- `Find` of chi adds each pattern that it finds to the context it is given, so never give it the one of the request
+- `http.MaxBytesReader` closes the connection only when it gets the writer of `net/http` itself, by a method that no other package can have
 - Echo 5 puts all functions together again whenever one is added, and asks those of `Pre` last. A context keeps the logger that the app had when it was made, also when the app gets another one
 - Fiber reuses the memory of a request. A text from `c.Params()` changes after the request, so copy it. A route for all methods is copied for each one, and the copies share one list of functions
 - `conn.Config()` of pgx copies every setting. Calling it for each query costs more than the measuring

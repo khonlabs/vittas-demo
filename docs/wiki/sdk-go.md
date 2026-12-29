@@ -28,9 +28,11 @@ Middleware is two steps in all of them, before and after the functions behind it
 | Framework | How its functions get their steps |
 | --- | --- |
 | Gin | A `gin.Context` has the chain of its route in a private field. The adapter puts one that measures in its place, prepared once for each route. The field has been the same since the first version, and an app is left as it was when it is not there |
-| chi | It joins middleware as soon as it gets it, so nothing can be found afterwards. `vittaschi.NewRouter()` is a `chi.Router` that measures each function on its way into the real one |
+| chi | It joins middleware as soon as it gets it, so nothing can be found afterwards. `vittaschi.NewRouter()` is a `chi.Router` that measures each function on its way into the real one. A router of chi itself is one step. Chi finds a route one router at a time, so when a guard answers, `visit.go` asks the last router that the request got to for the rest of the pattern |
 | Echo | It joins all functions again whenever the app adds one. The adapter waits for that moment, puts steps around the new ones and lets Echo start over. The binder, validator and renderer are fields of Echo, and get their steps at the first request, because the app sets them after it made the app. Echo reads its logger at every request, so that one is only replaced while the app adds functions and routes, and each request gets the logger that sends |
 | Fiber | Its routes have a list of functions, which are replaced right before the first request, when the routes of mounted apps are in place. Text of a request is only valid until it ends, so everything that is kept is copied |
+
+The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a writer what it can do, such as `http.Flusher`, and go by the answer. So `writer.go` can do what the one below can, no less and no more, and hands every call on as it is.
 
 The name of a function decides its layer, as in Express. `Describe` in `function.go` turns what the compiler calls it into what people write, such as `orders.Handler.Get`. A function that another one returned has the name of the one that made it, such as `RequireRole` for `RequireRole("admin")`.
 
