@@ -1,3 +1,5 @@
+using System.Collections.Concurrent;
+using System.Reflection;
 using KhonLabs.VittasSdk.Core;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -18,13 +20,20 @@ internal sealed class ActionSteps(RequestTrace trace)
     private static readonly StepOptions Bind = new StepOptions("bind arguments", Layer.Pipe, "model binding").Lazy();
     private static readonly StepOptions Write = new StepOptions("write response", Layer.Request, "IActionResult").Lazy();
 
-    /// <summary>What an async filter is part of, because only those of the same part come back one after the other.</summary>
+    /// <summary>
+    /// What a filter is called for. One filter can be called for several of them, and only the async filters of the same
+    /// part come back one after the other.
+    /// </summary>
     private enum Part
     {
         Resource,
         Action,
+        Page,
+        Exception,
         Result,
     }
+
+    private static readonly ConcurrentDictionary<(Type, Part), StepOptions> Filters = [];
 
     private sealed record AsyncFilter(Part Part, object Filter, StepOptions Afterwards);
 
@@ -34,6 +43,9 @@ internal sealed class ActionSteps(RequestTrace trace)
 
     /// <summary>The controller threw something, and nobody knows yet what.</summary>
     private bool hasFailed;
+
+    /// <summary>The answer was written, and the next event says whether that went well.</summary>
+    private Step? written;
 
     public static void Hear(object? data)
     {
@@ -58,13 +70,13 @@ internal sealed class ActionSteps(RequestTrace trace)
                 Of(heard.ResourceExecutedContext)?.Leave(heard.Filter, heard.ResourceExecutedContext.Exception);
                 break;
             case BeforeResourceFilterOnResourceExecutingEventData heard:
-                Of(heard.ResourceExecutingContext)?.Begin(Filter(heard.Filter));
+                Of(heard.ResourceExecutingContext)?.Begin(Filter(Part.Resource, heard.Filter));
                 break;
             case AfterResourceFilterOnResourceExecutingEventData heard:
                 Of(heard.ResourceExecutingContext)?.GoOnToBind(heard.ResourceExecutingContext.Result);
                 break;
             case BeforeResourceFilterOnResourceExecutedEventData heard:
-                Of(heard.ResourceExecutedContext)?.Return(heard.Filter, heard.ResourceExecutedContext.Exception);
+                Of(heard.ResourceExecutedContext)?.Return(Part.Resource, heard.Filter, heard.ResourceExecutedContext.Exception);
                 break;
             case AfterResourceFilterOnResourceExecutedEventData heard:
                 Of(heard.ResourceExecutedContext)?.ComeBackTo(Part.Resource);
@@ -79,13 +91,13 @@ internal sealed class ActionSteps(RequestTrace trace)
                 break;
             case BeforeActionFilterOnActionExecutingEventData heard:
                 Of(heard.ActionExecutingContext)?.Check(heard.ActionExecutingContext);
-                Of(heard.ActionExecutingContext)?.Begin(Filter(heard.Filter));
+                Of(heard.ActionExecutingContext)?.Begin(Filter(Part.Action, heard.Filter));
                 break;
             case AfterActionFilterOnActionExecutingEventData heard:
                 Of(heard.ActionExecutingContext)?.EndFilter(heard.ActionExecutingContext.Result);
                 break;
             case BeforeActionFilterOnActionExecutedEventData heard:
-                Of(heard.ActionExecutedContext)?.Return(heard.Filter, heard.ActionExecutedContext.Exception);
+                Of(heard.ActionExecutedContext)?.Return(Part.Action, heard.Filter, heard.ActionExecutedContext.Exception);
                 break;
             case AfterActionFilterOnActionExecutedEventData heard:
                 Of(heard.ActionExecutedContext)?.ComeBackTo(Part.Action);
@@ -96,39 +108,39 @@ internal sealed class ActionSteps(RequestTrace trace)
                 Of(heard.ActionContext)?.Begin(Method(heard.ActionContext));
                 break;
             case AfterControllerActionMethodEventData heard:
-                Of(heard.ActionContext)?.EndMethod(heard.Result == null);
+                Of(heard.ActionContext)?.EndMethod(Part.Action, heard.Result == null);
                 break;
 
             case BeforePageFilterOnPageHandlerExecutionEventData heard:
                 Of(heard.HandlerExecutionContext)?.Check(heard.HandlerExecutionContext);
-                Of(heard.HandlerExecutionContext)?.Enter(Part.Action, heard.Filter);
+                Of(heard.HandlerExecutionContext)?.Enter(Part.Page, heard.Filter);
                 break;
             case AfterPageFilterOnPageHandlerExecutionEventData heard:
                 Of(heard.HandlerExecutedContext)?.Leave(heard.Filter, heard.HandlerExecutedContext.Exception);
                 break;
             case BeforePageFilterOnPageHandlerExecutingEventData heard:
                 Of(heard.HandlerExecutingContext)?.Check(heard.HandlerExecutingContext);
-                Of(heard.HandlerExecutingContext)?.Begin(Filter(heard.Filter));
+                Of(heard.HandlerExecutingContext)?.Begin(Filter(Part.Page, heard.Filter));
                 break;
             case AfterPageFilterOnPageHandlerExecutingEventData heard:
                 Of(heard.HandlerExecutingContext)?.EndFilter(heard.HandlerExecutingContext.Result);
                 break;
             case BeforePageFilterOnPageHandlerExecutedEventData heard:
-                Of(heard.HandlerExecutedContext)?.Return(heard.Filter, heard.HandlerExecutedContext.Exception);
+                Of(heard.HandlerExecutedContext)?.Return(Part.Page, heard.Filter, heard.HandlerExecutedContext.Exception);
                 break;
             case AfterPageFilterOnPageHandlerExecutedEventData heard:
-                Of(heard.HandlerExecutedContext)?.ComeBackTo(Part.Action);
+                Of(heard.HandlerExecutedContext)?.ComeBackTo(Part.Page);
                 break;
             case BeforeHandlerMethodEventData heard:
                 Of(heard.ActionContext)?.Check(heard.ActionContext);
                 Of(heard.ActionContext)?.Begin(Method(heard.HandlerMethodDescriptor));
                 break;
             case AfterHandlerMethodEventData heard:
-                Of(heard.ActionContext)?.EndMethod(heard.Result == null);
+                Of(heard.ActionContext)?.EndMethod(Part.Page, heard.Result == null);
                 break;
 
             case BeforeExceptionFilterOnException heard:
-                Of(heard.ExceptionContext)?.Return(heard.Filter, heard.ExceptionContext.Exception);
+                Of(heard.ExceptionContext)?.Return(Part.Exception, heard.Filter, heard.ExceptionContext.Exception);
                 break;
             case AfterExceptionFilterOnExceptionEventData heard:
                 Of(heard.ExceptionContext)?.EndFilter(heard.ExceptionContext.Result);
@@ -141,13 +153,13 @@ internal sealed class ActionSteps(RequestTrace trace)
                 Of(heard.ResultExecutedContext)?.Leave(heard.Filter, heard.ResultExecutedContext.Exception);
                 break;
             case BeforeResultFilterOnResultExecutingEventData heard:
-                Of(heard.ResultExecutingContext)?.Begin(Filter(heard.Filter));
+                Of(heard.ResultExecutingContext)?.Begin(Filter(Part.Result, heard.Filter));
                 break;
             case AfterResultFilterOnResultExecutingEventData heard:
                 Of(heard.ResultExecutingContext)?.EndFilter(heard.ResultExecutingContext.Cancel ? heard.ResultExecutingContext : null);
                 break;
             case BeforeResultFilterOnResultExecutedEventData heard:
-                Of(heard.ResultExecutedContext)?.Return(heard.Filter, heard.ResultExecutedContext.Exception);
+                Of(heard.ResultExecutedContext)?.Return(Part.Result, heard.Filter, heard.ResultExecutedContext.Exception);
                 break;
             case AfterResultFilterOnResultExecutedEventData heard:
                 Of(heard.ResultExecutedContext)?.ComeBackTo(Part.Result);
@@ -157,7 +169,7 @@ internal sealed class ActionSteps(RequestTrace trace)
                 Of(heard.ActionContext)?.Begin(Write);
                 break;
             case AfterActionResultEventData heard:
-                Of(heard.ActionContext)?.ComeBackTo(Part.Result);
+                Of(heard.ActionContext)?.EndWriting();
                 break;
         }
     }
@@ -169,19 +181,19 @@ internal sealed class ActionSteps(RequestTrace trace)
     private static StepOptions Guard(IFilterMetadata filter) =>
         WebNames.Describe(filter.GetType(), Layer.Guard, "authorization filter");
 
-    private static StepOptions Filter(IFilterMetadata filter) =>
-        WebNames.Describe(
-            filter.GetType(),
-            Layer.Middleware,
-            filter switch
-            {
-                IExceptionFilter or IAsyncExceptionFilter => "exception filter",
-                IActionFilter or IAsyncActionFilter => "action filter",
-                IResourceFilter or IAsyncResourceFilter => "resource filter",
-                IPageFilter or IAsyncPageFilter => "page filter",
-                _ => "result filter",
-            }
-        );
+    private static StepOptions Filter(Part part, IFilterMetadata filter) =>
+        Filters.GetOrAdd((filter.GetType(), part), key => Describe(key.Item1, key.Item2));
+
+    private static StepOptions Describe(Type filter, Part part)
+    {
+        var options = WebNames.Describe(filter, Layer.Middleware, $"{part.ToString().ToLowerInvariant()} filter");
+        // One that comes from ActionFilterAttribute is called for all that this can do, and most have code for one of them
+        var method = part == Part.Page ? "OnPageHandlerExecut" : part == Part.Exception ? "OnException" : $"On{part}Execut";
+        var isWritten = filter
+            .GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic)
+            .Any(each => each.Name.Contains(method, StringComparison.Ordinal) && !WebNames.IsFramework(each.DeclaringType));
+        return isWritten ? options : options.Lazy();
+    }
 
     private static StepOptions Method(ActionContext context) =>
         context.ActionDescriptor is ControllerActionDescriptor action
@@ -248,28 +260,36 @@ internal sealed class ActionSteps(RequestTrace trace)
         }
         var fields = InvalidFields.In(context);
         open?.Describe(Names.Invalid, fields);
-        EndOpen(Failure.Refused($"Invalid input at {fields.Replace("\n", ", ", StringComparison.Ordinal)}"));
+        EndOpen(Failure.Refused(fields));
     }
 
-    private void EndMethod(bool hasThrown)
+    private void EndMethod(Part part, bool hasThrown)
     {
         hasFailed = hasThrown;
         // The exception comes with one of the next events
         EndOpen(hasThrown ? Failure.Without("Exception", "", _ => true) : null);
         if (!hasThrown)
         {
-            ComeBackTo(Part.Action);
+            ComeBackTo(part);
         }
         else
         {
-            BeginAround(Part.Action);
+            BeginAround(part);
         }
+    }
+
+    private void EndWriting()
+    {
+        trace.Stop(open);
+        written = open;
+        open = null;
+        BeginAround(Part.Result);
     }
 
     /// <summary>An async filter starts, and calls what is behind it.</summary>
     private void Enter(Part part, IFilterMetadata filter)
     {
-        var options = Filter(filter);
+        var options = Filter(part, filter);
         Begin(options);
         around.Push(new(part, filter, options.Afterwards()));
     }
@@ -289,15 +309,17 @@ internal sealed class ActionSteps(RequestTrace trace)
     }
 
     /// <summary>A filter that has two methods is called for the second time.</summary>
-    private void Return(IFilterMetadata filter, Exception? thrown)
+    private void Return(Part part, IFilterMetadata filter, Exception? thrown)
     {
         Learn(thrown);
-        var options = Filter(filter);
-        Begin(filter is IExceptionFilter or IAsyncExceptionFilter ? options : options.Afterwards());
+        var options = Filter(part, filter);
+        Begin(part == Part.Exception ? options : options.Afterwards());
     }
 
     private void Learn(Exception? thrown)
     {
+        written?.End(thrown);
+        written = null;
         if (thrown != null && hasFailed)
         {
             hasFailed = false;

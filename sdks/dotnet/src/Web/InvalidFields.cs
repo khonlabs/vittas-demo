@@ -1,6 +1,7 @@
 using System.Collections;
 using System.ComponentModel.DataAnnotations;
 using System.Text.RegularExpressions;
+using KhonLabs.VittasSdk.Clean;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.ModelBinding;
 using Microsoft.Extensions.DependencyInjection;
@@ -13,12 +14,13 @@ namespace KhonLabs.VittasSdk.Web;
 /// </summary>
 internal static partial class InvalidFields
 {
-    /// <summary>Enough to see what is wrong, even when every item of a long list is.</summary>
-    private const int Max = 20;
-
     /// <summary>One part of a path such as <c>$.items[0].price</c>.</summary>
     [GeneratedRegex("""\[(?<index>\d+)\]|\['[^']*'\]|\[[^\]]*\]|(?<name>[^.\[\]$]+)""")]
     private static partial Regex Part { get; }
+
+    /// <summary>How ASP.NET Core says that a value has the wrong type. All other messages are of the app.</summary>
+    [GeneratedRegex("""^The value .* is (?:not valid|invalid)|^The JSON |\bLineNumber: """, RegexOptions.Singleline)]
+    private static partial Regex Unreadable { get; }
 
     public static string In(ActionContext context)
     {
@@ -33,12 +35,31 @@ internal static partial class InvalidFields
                 );
             }
         }
-        var fields = context
-            .ModelState.Where(field => field.Value is { ValidationState: ModelValidationState.Invalid })
+        var invalid = context.ModelState.Where(field => field.Value is { ValidationState: ModelValidationState.Invalid });
+        var fields = WithoutRepetition([.. invalid], context)
             .SelectMany(field => ProblemsAt(field.Key, field.Value!, parameters))
             .Distinct()
-            .Take(Max);
+            .Take(InvalidInput.MaxFields);
         return string.Join('\n', fields);
+    }
+
+    /// <summary>
+    /// When ASP.NET Core cannot read a body, it says so for the field, for the parameter as a whole, and sometimes for
+    /// nothing in particular.
+    /// </summary>
+    private static KeyValuePair<string, ModelStateEntry?>[] WithoutRepetition(
+        KeyValuePair<string, ModelStateEntry?>[] fields,
+        ActionContext context
+    )
+    {
+        var body = context.ActionDescriptor.Parameters.FirstOrDefault(parameter =>
+            parameter.BindingInfo?.BindingSource == BindingSource.Body
+        );
+        var named = fields.Where(field => field.Key.Length > 0).ToArray();
+        var inside = named.Where(field => field.Key != body?.Name).ToArray();
+        return inside.Length > 0 ? inside
+            : named.Length > 0 ? named
+            : fields;
     }
 
     private static IEnumerable<string> ProblemsAt(
@@ -83,7 +104,7 @@ internal static partial class InvalidFields
                     parameters.GetValueOrDefault(name)
                     ?? parameters.Values.Select(type => PropertyOf(type, name)).FirstOrDefault(found => found != null);
             }
-            path.Add(at == null ? "*" : at.PropertyName ?? name);
+            path.Add(at == null ? "*" : at.Name ?? name);
         }
         return (string.Join('.', path), at);
     }
@@ -91,8 +112,9 @@ internal static partial class InvalidFields
     private static ModelMetadata? PropertyOf(ModelMetadata type, string name) =>
         typeof(IDictionary).IsAssignableFrom(type.ModelType)
             ? null
-            : type.Properties.FirstOrDefault(property =>
-                string.Equals(property.PropertyName, name, StringComparison.OrdinalIgnoreCase)
+            // A record keeps the rules at its constructor
+            : (type.BoundConstructor?.BoundConstructorParameters ?? []).Concat(type.Properties).FirstOrDefault(property =>
+                string.Equals(property.Name, name, StringComparison.OrdinalIgnoreCase)
                 || string.Equals(property.BinderModelName, name, StringComparison.OrdinalIgnoreCase)
             );
 
@@ -100,15 +122,15 @@ internal static partial class InvalidFields
     {
         var rules = metadata?.ValidatorMetadata.OfType<ValidationAttribute>().ToArray() ?? [];
         var broken = rules.FirstOrDefault(rule => SaysTheSame(rule, metadata!, error.ErrorMessage));
-        if (broken == null && metadata is { IsRequired: true } && error.ErrorMessage.Contains("required", StringComparison.Ordinal))
+        if (broken == null && error.ErrorMessage.EndsWith(" field is required.", StringComparison.Ordinal))
         {
             return "Required";
         }
-        if (broken == null && metadata != null && (error.Exception != null || rules.Length == 0))
+        if (broken == null && metadata != null && (error.Exception != null || Unreadable.IsMatch(error.ErrorMessage)))
         {
             return $"Expected {TypeOf(metadata.UnderlyingOrModelType)}";
         }
-        return broken == null ? "Not valid" : NameOf(broken);
+        return broken == null ? "Not valid" : InvalidInput.NameOf(broken);
     }
 
     private static bool SaysTheSame(ValidationAttribute rule, ModelMetadata metadata, string message)
@@ -122,12 +144,6 @@ internal static partial class InvalidFields
             // A rule of the app can need more than a name for its message
             return false;
         }
-    }
-
-    private static string NameOf(ValidationAttribute rule)
-    {
-        var name = rule.GetType().Name;
-        return name.EndsWith("Attribute", StringComparison.Ordinal) ? name[..^"Attribute".Length] : name;
     }
 
     private static string TypeOf(Type type) =>

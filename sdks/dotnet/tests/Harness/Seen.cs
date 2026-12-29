@@ -2,7 +2,7 @@ using Google.Protobuf;
 using OpenTelemetry.Proto.Common.V1;
 using OpenTelemetry.Proto.Trace.V1;
 
-namespace Vittas.Tests.Harness;
+namespace Tests.Harness;
 
 /// <summary>All that Vittas got about one request or job.</summary>
 public sealed record Seen(IReadOnlyList<Span> Spans)
@@ -12,6 +12,14 @@ public sealed record Seen(IReadOnlyList<Span> Spans)
     public Span this[string name] => Spans.Single(span => span.Name == name);
 
     public IEnumerable<string> Names => Spans.OrderBy(span => span.StartTimeUnixNano).ThenBy(span => span.EndTimeUnixNano).Select(span => span.Name);
+
+    /// <summary>The steps that are code of the app. Those of the framework are only there when they took a moment.</summary>
+    public IEnumerable<string> OfApp =>
+        Spans.Where(span => span.Get("fw.module") != null).OrderBy(span => span.StartTimeUnixNano).Select(span => span.Name);
+
+    /// <summary>However many steps an exception passes through, it happened once.</summary>
+    public (Span Step, Span.Types.Event Event) OnlyException =>
+        Spans.SelectMany(span => span.Events.Select(happened => (span, happened))).Single();
 
     public bool Has(string name) => Spans.Any(span => span.Name == name);
 

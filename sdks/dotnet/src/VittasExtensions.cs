@@ -41,6 +41,7 @@ public static class VittasExtensions
         services.Insert(0, ServiceDescriptor.Singleton<IStartupFilter, PipelineSteps>());
         services.Configure<HubOptions>(hubs => hubs.AddFilter<HubSteps>());
         services.TryAddSingleton<HubSteps>();
+        ArgumentLog.Allow(services);
         return services;
     }
 

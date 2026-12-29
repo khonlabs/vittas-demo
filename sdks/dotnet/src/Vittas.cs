@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using KhonLabs.VittasSdk.Core;
+using KhonLabs.VittasSdk.Libraries;
 using KhonLabs.VittasSdk.Metrics;
 using KhonLabs.VittasSdk.Send;
 
@@ -84,6 +85,25 @@ public static class Vittas
     {
         ArgumentNullException.ThrowIfNull(error);
         Safely.Run(() => Place.Step.Entry?.Report(Failure.Of(error)));
+    }
+
+    /// <summary>
+    /// Makes a step of each command that a connection of StackExchange.Redis sends. Call it once, where the app connects.
+    /// </summary>
+    /// <param name="connection">What <c>ConnectionMultiplexer.Connect</c> gives.</param>
+    /// <returns>The same connection.</returns>
+    public static T TraceRedis<T>(T connection)
+        where T : class
+    {
+        ArgumentNullException.ThrowIfNull(connection);
+        Safely.Run(() =>
+        {
+            if (RedisSteps.Measure(connection) is { } problem)
+            {
+                Safely.Warn($"The commands of Redis will be no steps, because {problem}");
+            }
+        });
+        return connection;
     }
 
     /// <summary>

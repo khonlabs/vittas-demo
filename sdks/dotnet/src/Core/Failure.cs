@@ -53,7 +53,9 @@ internal sealed class Failure
     public static Failure Answered(int status) => new(null, $"{status}", "", null, false);
 
     /// <summary>For input that was refused without an exception. The app answers what it wants.</summary>
-    public static Failure Refused(string message) => new(null, "InvalidInput", message, null, false) { isExpected = true };
+    /// <param name="fields">Those that were not accepted, one on each line.</param>
+    public static Failure Refused(string fields) =>
+        new(null, "InvalidInput", InvalidInput.MessageAbout(fields), null, false) { isExpected = true };
 
     /// <summary>Called under the lock of the request.</summary>
     public void Learn(Exception later)
@@ -72,6 +74,10 @@ internal sealed class Failure
             return (new Problem(type, Message.Clean(message), isError), null);
         }
         var problem = new Problem(TypeOf(thrown), MessageOf(thrown, step.ServerAddress()), isError);
+        if (Causes.RootOf(thrown) is var root && InvalidInput.IsAbout(root))
+        {
+            step.Describe(Names.Invalid, InvalidInput.In(root) is { Length: > 0 } fields ? fields : null);
+        }
         var isEvent = isError && (step.Entry?.IsNew(thrown) ?? true);
         return (problem, isEvent ? new ExceptionEvent(problem.Type, problem.Message, StackOf(thrown, problem), at) : null);
     }
@@ -103,7 +109,8 @@ internal sealed class Failure
         {
             Layer.External => !isGivenUp || Thrown != null || isUnanswered,
             // Such as an email address that is already taken
-            Layer.Db => outcome != Outcome.Rejected || Thrown == null || !Causes.IsConstraint(Thrown),
+            Layer.Db => outcome != Outcome.Rejected
+                || !(Thrown == null ? Causes.IsConstraintOfMySql(type) : Causes.IsConstraint(Thrown)),
             Layer.Provider => isUnanswered,
             _ => outcome != Outcome.Rejected,
         };
@@ -128,6 +135,10 @@ internal sealed class Failure
         try
         {
             var root = Causes.RootOf(thrown);
+            if (InvalidInput.IsAbout(root))
+            {
+                return InvalidInput.MessageAbout(InvalidInput.In(root));
+            }
             var text = Message.Clean(root.Message);
             // The address in it is the one of the socket, and the step knows the one that the app asked for
             return root is HttpRequestException { HttpRequestError: HttpRequestError.ConnectionError } && server != null

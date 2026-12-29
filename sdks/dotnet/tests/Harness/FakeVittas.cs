@@ -9,7 +9,7 @@ using OpenTelemetry.Proto.Logs.V1;
 using OpenTelemetry.Proto.Metrics.V1;
 using OpenTelemetry.Proto.Trace.V1;
 
-namespace Vittas.Tests.Harness;
+namespace Tests.Harness;
 
 /// <summary>Receives what the SDK sends, and reads it the way every receiver of OpenTelemetry does.</summary>
 public sealed class FakeVittas : IAsyncDisposable
@@ -22,7 +22,11 @@ public sealed class FakeVittas : IAsyncDisposable
     public Func<HttpContext, int> Answer { get; set; } = _ => 200;
 
     public ConcurrentQueue<(string Path, byte[] Body, string? Key)> Requests { get; } = [];
-    public ConcurrentQueue<Span> Spans { get; } = [];
+    private readonly ConcurrentDictionary<string, ConcurrentQueue<Span>> traces = [];
+
+    public IEnumerable<Span> Spans => traces.Values.SelectMany(spans => spans);
+
+    public Span[] SpansOf(string traceId) => traces.TryGetValue(traceId, out var spans) ? [.. spans] : [];
     public ConcurrentQueue<(string Scope, LogRecord Line)> Lines { get; } = [];
     public ConcurrentQueue<Metric> Metrics { get; } = [];
     public ConcurrentDictionary<string, string> Resource { get; } = [];
@@ -74,7 +78,7 @@ public sealed class FakeVittas : IAsyncDisposable
                     Remember(all.Resource.Attributes);
                     foreach (var span in all.ScopeSpans.SelectMany(scope => scope.Spans))
                     {
-                        Spans.Enqueue(span);
+                        traces.GetOrAdd(span.TraceId.Hex(), _ => []).Enqueue(span);
                     }
                 }
                 break;

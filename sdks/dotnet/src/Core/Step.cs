@@ -33,6 +33,8 @@ internal sealed class Step : IPlace
     /// <summary>It is worth sending, and so is everything around it.</summary>
     private bool isKept;
     private bool hasEnded;
+    private long? stoppedAt;
+    private Action? closing;
 
     /// <summary>It failed, and nobody knows yet what the caller got for it.</summary>
     private bool isUndecided;
@@ -46,7 +48,14 @@ internal sealed class Step : IPlace
         hasEnded = true;
     }
 
-    private Step(StepOptions options, Entry entry, Step? around, ActivitySpanId id, ActivitySpanId parentId)
+    private Step(
+        StepOptions options,
+        Entry entry,
+        Step? around,
+        ActivitySpanId id,
+        ActivitySpanId parentId,
+        long? startedAt = null
+    )
     {
         this.options = options;
         this.entry = entry;
@@ -56,7 +65,7 @@ internal sealed class Step : IPlace
         ParentId = parentId;
         Name = options.Name;
         attributes = options.Attributes == null ? null : [.. options.Attributes];
-        StartedAt = entry.Clock.Now;
+        StartedAt = startedAt ?? entry.Clock.Now;
     }
 
     public ActivitySpanId Id { get; }
@@ -107,9 +116,26 @@ internal sealed class Step : IPlace
         return step;
     }
 
-    private Step StartInside(StepOptions inside, ActivitySpanId id)
+    /// <summary>
+    /// Adds work that is over already, for a library that only tells about it later. It was inside the other step, whatever
+    /// the clock says that the library has used.
+    /// </summary>
+    public static void Record(StepOptions options, Step around, long startedAt, long endedAt)
     {
-        var step = new Step(inside, entry!, this, id, Id);
+        if (around.entry is not { } entry || around.depth >= MaxDepth)
+        {
+            return;
+        }
+        var now = entry.Clock.Now;
+        var start = Math.Clamp(startedAt, around.StartedAt, now);
+        var step = around.StartInside(options, ActivitySpanId.CreateRandom(), start);
+        step.stoppedAt = Math.Clamp(endedAt, start, now);
+        step.End();
+    }
+
+    private Step StartInside(StepOptions inside, ActivitySpanId id, long? startedAt = null)
+    {
+        var step = new Step(inside, entry!, this, id, Id, startedAt);
         lock (entry!.Gate)
         {
             isUsed = true;
@@ -214,6 +240,35 @@ internal sealed class Step : IPlace
         }
     }
 
+    /// <summary>The work is over now, but not yet known is how it went. Ends when that is.</summary>
+    public void Stop()
+    {
+        if (entry == null)
+        {
+            return;
+        }
+        lock (entry.Gate)
+        {
+            if (!hasEnded)
+            {
+                stoppedAt = entry.Clock.Now;
+            }
+        }
+    }
+
+    /// <summary>For what has to be added to the step before it is over.</summary>
+    public void BeforeEnd(Action work)
+    {
+        if (entry == null)
+        {
+            return;
+        }
+        lock (entry.Gate)
+        {
+            closing = hasEnded ? null : closing + work;
+        }
+    }
+
     public void End() => Finish(null);
 
     /// <summary>Ends a step that failed. What that means waits until it is known what the caller got for it.</summary>
@@ -227,6 +282,10 @@ internal sealed class Step : IPlace
         {
             return;
         }
+        if (Interlocked.Exchange(ref closing, null) is { } work)
+        {
+            Safely.Run(work);
+        }
         lock (entry.Gate)
         {
             if (hasEnded)
@@ -234,7 +293,7 @@ internal sealed class Step : IPlace
                 return;
             }
             hasEnded = true;
-            EndedAt = Math.Max(entry.Clock.Now, StartedAt);
+            EndedAt = Math.Max(stoppedAt ?? entry.Clock.Now, StartedAt);
             isUndecided = failure != null;
             if (failure == null)
             {

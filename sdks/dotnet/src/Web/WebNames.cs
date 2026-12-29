@@ -36,6 +36,8 @@ internal static partial class WebNames
     /// <param name="owner">What has the function, which says whether it is part of the app.</param>
     public static StepOptions Describe(string name, Type? owner, Layer usual, string nativeName)
     {
+        // `UseAuthorization` adds a class that is called AuthorizationMiddlewareInternal
+        name = IsFramework(owner) && name.EndsWith("Internal", StringComparison.Ordinal) ? name[..^"Internal".Length] : name;
         var options = new StepOptions(name, LayerOf(name, usual), nativeName);
         // Every app has these, and most of them do nothing for most requests
         return IsFramework(owner) ? options.Lazy() : options.In(owner?.Namespace);

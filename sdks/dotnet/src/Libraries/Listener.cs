@@ -32,10 +32,25 @@ internal sealed class Listener : IObserver<DiagnosticListener>
     {
         if (Heard.TryGetValue(library.Name, out var hear))
         {
-            // The library asks before each event, and outside of a request nobody wants to know
-            library.Subscribe(new Events(hear), (_, _, _) => Sdk.Running != null && Place.IsInside);
+            library.Subscribe(new Events(hear), (name, _, _) => IsWanted(name));
         }
     }
+
+    /// <summary>
+    /// The library asks before each event, and nobody wants to know what starts outside of a request. The end can come from
+    /// a thread that belongs to nothing, such as the one that stops a query because it takes too long.
+    /// </summary>
+    private static bool IsWanted(string name) =>
+        Sdk.Running != null
+        && (
+            Place.IsInside
+            || name.EndsWith(".Stop", StringComparison.Ordinal)
+            || name.EndsWith("After", StringComparison.Ordinal)
+            || name.EndsWith("Error", StringComparison.Ordinal)
+            || name.EndsWith("Executed", StringComparison.Ordinal)
+            || name.EndsWith("Canceled", StringComparison.Ordinal)
+            || name.EndsWith("Exception", StringComparison.Ordinal)
+        );
 
     public void OnCompleted() { }
 

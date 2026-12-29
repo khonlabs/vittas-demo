@@ -52,6 +52,7 @@ internal sealed class Startup(
         {
             RequestListener.ListenTo(server);
         }
+        ArgumentLog.ListenTo(loggers);
         Listener.Start();
         ActivitySteps.Start(options.Sources);
         Uncaught.Watch();

@@ -15,6 +15,7 @@ internal sealed class RequestTrace : IPlace
 
     /// <summary>What runs now, or nothing while the framework itself works.</summary>
     private Step? current;
+    private (Step Step, string Field)? refused;
     private int hasEnded;
 
     /// <summary>What goes on after the end is another matter, such as the messages on a connection.</summary>
@@ -65,7 +66,22 @@ internal sealed class RequestTrace : IPlace
         {
             return;
         }
-        step.End(failure);
+        step.End(failure ?? TakeRefused(step));
+        GoFrom(step);
+    }
+
+    /// <summary>Nothing more belongs to the step. Whoever knows how it went ends it.</summary>
+    public void Stop(Step? step)
+    {
+        if (step != null)
+        {
+            step.Stop();
+            GoFrom(step);
+        }
+    }
+
+    private void GoFrom(Step step)
+    {
         lock (entry.Gate)
         {
             if (current == step)
@@ -73,6 +89,34 @@ internal sealed class RequestTrace : IPlace
                 current = null;
             }
         }
+    }
+
+    /// <summary>The framework did not accept a field for the function that it was about to call.</summary>
+    public void Refuse(string field)
+    {
+        lock (entry.Gate)
+        {
+            if (current != null)
+            {
+                refused = (current, field);
+            }
+        }
+    }
+
+    private Failure? TakeRefused(Step step)
+    {
+        string field;
+        lock (entry.Gate)
+        {
+            if (refused is not { } found || found.Step != step)
+            {
+                return null;
+            }
+            field = found.Field;
+            refused = null;
+        }
+        step.Describe(Names.Invalid, field);
+        return Failure.Refused(field);
     }
 
     public Entry Entry => entry;

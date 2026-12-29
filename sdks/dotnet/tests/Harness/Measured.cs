@@ -1,11 +1,12 @@
 using System.Diagnostics;
 using KhonLabs.VittasSdk.Send;
-using Vittas.Tests.Harness;
+using Tests.Harness;
+using SpanKind = OpenTelemetry.Proto.Trace.V1.Span.Types.SpanKind;
 
 [assembly: AssemblyFixture(typeof(Measured))]
 [assembly: Xunit.v3.Parallelization(Mode = Xunit.Sdk.ParallelMode.None)]
 
-namespace Vittas.Tests.Harness;
+namespace Tests.Harness;
 
 /// <summary>The SDK runs once in a process, so all tests share one Vittas that it sends to.</summary>
 public sealed class Measured : IAsyncLifetime
@@ -26,7 +27,8 @@ public sealed class Measured : IAsyncLifetime
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { ApplicationName = typeof(Measured).Assembly.GetName().Name, EnvironmentName = "Production" });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
-        builder.Logging.ClearProviders();
+        // Every app has some log, and ASP.NET Core only gives requests a trace of their own when there is one
+        builder.Logging.ClearProviders().AddProvider(new SilentLog());
         build(builder);
         if (withVittas)
         {
@@ -52,23 +54,38 @@ public sealed class Measured : IAsyncLifetime
         var since = Stopwatch.StartNew();
         while (true)
         {
-            Sdk.Flush();
             if (look() is { } found)
             {
                 return found;
             }
             Assert.True(since.Elapsed < TimeSpan.FromSeconds(10), "Vittas never got it");
-            await Task.Delay(20);
+            await Flush();
+            await Task.Delay(5);
         }
     }
+
+    /// <summary>A flush holds its thread, and the app and Vittas share the pool with the test. So one is enough for all.</summary>
+    private static Task Flush()
+    {
+        lock (Flushing)
+        {
+            if (flush.IsCompleted)
+            {
+                flush = Task.Factory.StartNew(Sdk.Flush, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }
+            return flush;
+        }
+    }
+
+    private static readonly Lock Flushing = new();
+    private static Task flush = Task.CompletedTask;
 
     /// <summary>A trace is complete once its first span is there, because that one ends last.</summary>
     public static Task<Seen> Trace(string traceId, int entries = 1) =>
         Until(() =>
         {
-            var spans = Vittas.Spans.Where(span => span.TraceId.Hex() == traceId).ToArray();
-            var ends = spans.Count(span => span.Kind is OpenTelemetry.Proto.Trace.V1.Span.Types.SpanKind.Server or OpenTelemetry.Proto.Trace.V1.Span.Types.SpanKind.Consumer);
-            return ends >= entries ? new Seen(spans) : null;
+            var spans = Vittas.SpansOf(traceId);
+            return spans.Count(span => span.Kind is SpanKind.Server or SpanKind.Consumer) >= entries ? new Seen(spans) : null;
         });
 }
 
@@ -97,4 +114,18 @@ public sealed class App(WebApplication app) : IAsyncDisposable
         Client.Dispose();
         await app.DisposeAsync();
     }
+}
+
+public sealed class SilentLog : ILoggerProvider, ILogger
+{
+    public ILogger CreateLogger(string categoryName) => this;
+
+    public IDisposable? BeginScope<TState>(TState state)
+        where TState : notnull => null;
+
+    public bool IsEnabled(LogLevel logLevel) => true;
+
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) { }
+
+    public void Dispose() { }
 }

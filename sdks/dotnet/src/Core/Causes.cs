@@ -3,6 +3,7 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using KhonLabs.VittasSdk.Clean;
 
 namespace KhonLabs.VittasSdk.Core;
 
@@ -48,6 +49,7 @@ internal static class Causes
             OperationCanceledException => inner is TimeoutException,
             // Names the field
             JsonException => true,
+            _ when InvalidInput.IsAbout(cause) => true,
             _ => false,
         };
 
@@ -65,6 +67,10 @@ internal static class Causes
         // The SQL standard has 23 for it. SQL Server and SQLite have numbers of their own
         SqlStateOf(thrown).StartsWith("23", StringComparison.Ordinal)
         || Of(thrown).OfType<DbException>().Any(error => NumberOf(error) is 547 or 2601 or 2627 or 515);
+
+    /// <summary>MySqlConnector tells the number of an error, and not its exception.</summary>
+    public static bool IsConstraintOfMySql(string number) =>
+        number is "1022" or "1048" or "1062" or "1169" or "1216" or "1217" or "1451" or "1452" or "1557" or "1586" or "3819";
 
     private static int NumberOf(DbException error)
     {

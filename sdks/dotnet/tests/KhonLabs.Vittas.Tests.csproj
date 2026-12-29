@@ -3,12 +3,24 @@
   <PropertyGroup>
     <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
     <OutputType>Exe</OutputType>
-    <RootNamespace>Vittas.Tests</RootNamespace>
+    <RootNamespace>Tests</RootNamespace>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsPackable>false</IsPackable>
     <GenerateProgramFile>false</GenerateProgramFile>
+    <!-- A test that hangs is stopped as a whole -->
+    <NoWarn>$(NoWarn);xUnit1051</NoWarn>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net10.0'">
+    <DotNetVersion>10.0.16</DotNetVersion>
+    <NpgsqlVersion>10.0.4</NpgsqlVersion>
+  </PropertyGroup>
+
+  <PropertyGroup Condition="'$(TargetFramework)' == 'net11.0'">
+    <DotNetVersion>11.0.1</DotNetVersion>
+    <NpgsqlVersion>11.0.0</NpgsqlVersion>
   </PropertyGroup>
 
   <ItemGroup>
@@ -17,6 +29,26 @@
     <Protobuf Include="../../../apps/ingest/proto/**/*.proto" ProtoRoot="../../../apps/ingest/proto" GrpcServices="None" />
     <None Include="../../cleaning.json" Link="cleaning.json" CopyToOutputDirectory="PreserveNewest" />
     <Using Include="Xunit" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <!-- The libraries that the SDK measures -->
+    <PackageReference Include="FluentValidation" Version="12.2.0" />
+    <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
+    <PackageReference Include="MassTransit.RabbitMQ" Version="8.5.13" />
+    <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="$(DotNetVersion)" />
+    <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="$(DotNetVersion)" />
+    <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />
+    <PackageReference Include="Microsoft.EntityFrameworkCore.Sqlite" Version="$(DotNetVersion)" />
+    <PackageReference Include="MongoDB.Driver" Version="3.14.2" />
+    <PackageReference Include="MySqlConnector" Version="3.1.0" />
+    <PackageReference Include="Npgsql.EntityFrameworkCore.PostgreSQL" Version="$(NpgsqlVersion)" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.Http" Version="1.22.0" />
+    <PackageReference Include="Quartz.Extensions.Hosting" Version="4.10.2" />
+    <PackageReference Include="RabbitMQ.Client" Version="7.3.1" />
+    <PackageReference Include="StackExchange.Redis" Version="3.6.0" />
   </ItemGroup>
 
   <ItemGroup>

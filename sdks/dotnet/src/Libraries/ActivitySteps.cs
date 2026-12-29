@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Globalization;
+using System.Text.RegularExpressions;
 using KhonLabs.VittasSdk.Core;
 using KhonLabs.VittasSdk.Send;
 
@@ -9,7 +11,7 @@ namespace KhonLabs.VittasSdk.Libraries;
 /// A library only makes them when someone listens. So the app must not notice that someone does: an activity that is only
 /// made for the SDK never becomes <c>Activity.Current</c>, where OpenTelemetry of the app would take it for its own.
 /// </remarks>
-internal static class ActivitySteps
+internal static partial class ActivitySteps
 {
     private const string Key = "vittas.step";
     private const string Thrown = "vittas.exception";
@@ -92,7 +94,7 @@ internal static class ActivitySteps
             return place.NativeName == library.Native && place.Layer is Layer.Db or Layer.External
                 ? Step.None
                 : Step.Start(
-                    new StepOptions(activity.DisplayName, LayerOf(activity), library.Native),
+                    Describe(activity, library),
                     place,
                     activity.TraceId == entry.TraceId ? activity.SpanId : null
                 );
@@ -107,6 +109,17 @@ internal static class ActivitySteps
             activity.SpanId,
             activity.HasRemoteParent ? activity.ParentSpanId : default
         );
+    }
+
+    /// <summary>Opening a connection is free most of the time, because it comes from a pool.</summary>
+    private static bool IsConnecting(Activity activity) =>
+        activity.Source.Name == "MySqlConnector" && activity.OperationName == "Open"
+        || activity.Source.Name == "Npgsql" && activity.OperationName.StartsWith("CONNECT", StringComparison.Ordinal);
+
+    private static StepOptions Describe(Activity activity, Library library)
+    {
+        var options = new StepOptions(activity.DisplayName, LayerOf(activity), library.Native);
+        return IsConnecting(activity) ? options.Lazy() with { Name = "connect" } : options;
     }
 
     private static Layer LayerOf(Activity activity) =>
@@ -157,7 +170,10 @@ internal static class ActivitySteps
     /// <summary>Only what is known to have no personal data in it, under the names that OpenTelemetry uses now.</summary>
     private static void Describe(Step step, Activity activity)
     {
-        step.Rename(activity.DisplayName);
+        if (!IsConnecting(activity))
+        {
+            step.Rename(activity.DisplayName);
+        }
         if (step.Layer == Layer.Db)
         {
             step.Describe(Names.DatabaseSystem, TagOf(activity, "db.system.name", "db.system"));
@@ -165,9 +181,23 @@ internal static class ActivitySteps
             step.Describe(Names.Operation, TagOf(activity, "db.operation.name"));
             step.Describe(Names.Query, TagOf(activity, "db.query.text", "db.statement"));
             step.Describe(Names.Server, TagOf(activity, "server.address", "net.peer.name"));
-            step.Describe(Names.Port, TagOf(activity, "server.port", "net.peer.port"));
+            step.Describe(Names.Port, PortOf(activity));
         }
     }
+
+    /// <summary>Npgsql leaves it out, but its description of the database has it unless it is the usual one.</summary>
+    private static object? PortOf(Activity activity)
+    {
+        if (activity.Source.Name != "Npgsql" || activity.GetTagItem("server.address") == null)
+        {
+            return TagOf(activity, "server.port", "net.peer.port", "network.peer.port");
+        }
+        var source = activity.GetTagItem("db.npgsql.data_source") as string ?? "";
+        return Port.Match(source) is { Success: true } found ? int.Parse(found.Groups[1].Value, CultureInfo.InvariantCulture) : 5432;
+    }
+
+    [GeneratedRegex("""(?:^|;)Port=(\d{1,5})(?:;|$)""")]
+    private static partial Regex Port { get; }
 
     private sealed record Running(Step Step, IPlace? Before);
 }
