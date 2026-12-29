@@ -10,7 +10,6 @@
     "@opentelemetry/api": "catalog:opentelemetry",
     "@opentelemetry/context-async-hooks": "catalog:opentelemetry",
     "@opentelemetry/core": "catalog:opentelemetry",
-    "@opentelemetry/instrumentation": "catalog:opentelemetry",
     "@opentelemetry/otlp-transformer": "catalog:opentelemetry",
     "@opentelemetry/resources": "catalog:opentelemetry",
     "@opentelemetry/sdk-logs": "catalog:opentelemetry",

@@ -35,7 +35,7 @@ export {
   setRoute,
   traceMiddleware,
 } from './response'
-export { getRuntime, type FrameworkRules, type RequestLayer } from './runtime'
+export { type FrameworkRules, getRuntime, type RequestLayer } from './runtime'
 export { safely } from './safely'
 export { flush, offer, start, startAlone } from './start'
 export { contexts } from './contexts'

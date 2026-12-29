@@ -54,9 +54,12 @@ const REQUESTS: (readonly [path: string, init?: RequestInit])[] = [
  * The digest of an error is made from its stack, which has a line of ours on Bun.
  */
 const partsOf = (body: string) =>
-  body
-    .replaceAll(/<script.*?<\/script>|<!--.*?-->/gs, '')
-    .replaceAll(/<\/?(?:div|template)[^>]*>|Loading/g, '')
+  new HTMLRewriter()
+    .on('script, template', { element: (script) => void script.remove() })
+    .on('div', { element: (div) => void div.removeAndKeepContent() })
+    .onDocument({ comments: (comment) => void comment.remove() })
+    .transform(body)
+    .replaceAll('Loading', '')
     .replaceAll(/"digest":"\d+"/g, 'digest')
     .split(/\n|(?=<)/)
     .toSorted()

@@ -51,7 +51,13 @@ class BuiltFile {
   }
 }
 
-type Known = { built: BuiltFile | undefined; size: number; changedAt: number }
+type Known = {
+  built: BuiltFile | undefined
+  size: number
+  changedAt: number
+  /** By line and column. The same places fail over and over, and there are only as many as the code has. */
+  origins: Map<string, Origin | undefined>
+}
 
 /** The one that was used last is at the end */
 const files = new Map<string, Known>()
@@ -73,15 +79,18 @@ function read(path: string, size: number) {
 }
 
 /** Not every build makes source maps. While an app is developed, they change under the same name. */
-function builtFile(file: string) {
+function knownFile(file: string) {
   const path = `${file}.map`
   const { size, mtimeMs: changedAt } = statSync(path, { throwIfNoEntry: false }) ?? {}
   if (!size || !changedAt || size > MAX_MAP_BYTES) return undefined
-  const known = files.get(path)
+  const before = files.get(path)
   files.delete(path)
-  const built = known?.changedAt === changedAt ? known.built : read(path, size)
-  files.set(path, { built, size, changedAt })
-  return built
+  const known =
+    before?.changedAt === changedAt
+      ? before
+      : { built: read(path, size), size, changedAt, origins: new Map<string, Origin | undefined>() }
+  files.set(path, known)
+  return known
 }
 
 /** Next.js comes with maps of its own, which say where the file was when Next.js itself was built, outside of the app */
@@ -108,19 +117,36 @@ function pathOf(source: string, builtFile: string, appFolder: string) {
 const isOfBundler = (source: string) => /\/\?[^/]*$|^webpack:\/\/[^/]*\/(?:webpack\/|external )/.test(source)
 const BUNDLER_FOLDER = /(?:^|\/)\[turbopack\]\//
 
+/** Where code is in the source. Without a path, the bundler wrote it. */
+type Origin = { path?: string; line: number; column: number; name?: string }
+
+function describe(built: BuiltFile, file: string, line: number, column: number, build: string) {
+  const origin = built.originOf(line, column)
+  if (!origin) return undefined
+  const place = { line: origin.line + 1, column: origin.column + 1 }
+  const path = isOfBundler(origin.source) ? undefined : pathOf(origin.source, file, dirname(build))
+  if (!path || BUNDLER_FOLDER.test(path)) return place
+  return { ...place, path, name: origin.content && functionAround(origin.content, origin.line) }
+}
+
+function originIn(file: string, line: string, column: string, build: string): Origin | undefined {
+  const known = knownFile(file)
+  if (!known?.built) return undefined
+  const position = `${line}:${column}`
+  if (!known.origins.has(position))
+    known.origins.set(position, describe(known.built, file, Number(line) - 1, Number(column) - 1, build))
+  return known.origins.get(position)
+}
+
 function translate(frame: string, build: string) {
   if (frame.length > MAX_FRAME_LENGTH) return frame
-  const { isAsync = '', fn, file: address = '', line, column } = FRAME.exec(frame)?.groups ?? {}
+  const { isAsync = '', fn, file: address = '', line = '', column = '' } = FRAME.exec(frame)?.groups ?? {}
   const file = address && resolve(address.startsWith('file:') ? fileURLToPath(address) : address)
-  const origin = file.startsWith(build + sep)
-    ? builtFile(file)?.originOf(Number(line) - 1, Number(column) - 1)
-    : undefined
+  const origin = file.startsWith(build + sep) ? originIn(file, line, column, build) : undefined
   if (!origin) return frame
-  if (isOfBundler(origin.source)) return []
-  const path = pathOf(origin.source, file, dirname(build))
-  if (BUNDLER_FOLDER.test(path)) return []
-  const name = origin.content ? functionAround(origin.content, origin.line) : fn
-  const place = `${path}:${origin.line + 1}:${origin.column + 1}`
+  if (!origin.path) return []
+  const name = origin.name ?? fn
+  const place = `${origin.path}:${origin.line}:${origin.column}`
   return `    at ${isAsync}${name ? `${name} (${place})` : place}`
 }
 

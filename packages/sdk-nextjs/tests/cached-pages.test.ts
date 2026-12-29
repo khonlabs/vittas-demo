@@ -16,7 +16,9 @@ describe.each(['node', 'bun'] as const)('an app on %s that makes pages in advanc
     expect(outline).toEqual(
       expect.arrayContaining(['    provider orders.price', '    provider orders.check']),
     )
-    expect(app.collector.logs.map(({ message }) => message)).toContain(`order on-${runtime}`)
+    await app.collector.waitFor(() =>
+      app.collector.logs.filter(({ message }) => message === `order on-${runtime}`),
+    )
     expect(app.logs).not.toContain('unstable value')
   })
 })
