@@ -25,9 +25,9 @@ final class HttpSteps
 {
     public static function watch(Application $app): void
     {
-        $app->afterResolving(Factory::class, static function (Factory $http): void {
+        $app->afterResolving(Factory::class, Safely::listener(static function (Factory $http): void {
             $http->globalMiddleware(self::middleware('Http facade'));
-        });
+        }));
     }
 
     /**
@@ -37,18 +37,27 @@ final class HttpSteps
      */
     public static function middleware(string $client): Closure
     {
-        return static fn (callable $send) => static function (RequestInterface $request, array $options) use ($send, $client): PromiseInterface {
+        return static fn (callable $send) => static function (RequestInterface $request, array $options) use ($send, $client): mixed {
             $step = Safely::run(static fn () => self::start($request, $client));
             if ($step === null) {
                 return $send($request, $options);
             }
-            $request = Safely::run(static fn () => $request->withHeader('traceparent', Parentage::to($step))) ?? $request;
+            // An app that sends its own has another tracer, whose trace the other service belongs to
+            if (! $request->hasHeader('traceparent')) {
+                $request = $request->withHeader('traceparent', Parentage::to($step));
+            }
             try {
                 $answer = $send($request, $options);
             } catch (Throwable $thrown) {
                 Safely::run(static fn () => $step->end($thrown));
 
                 throw $thrown;
+            }
+
+            if (! $answer instanceof PromiseInterface) {
+                Safely::run(static fn () => self::answered($step, $answer));
+
+                return $answer;
             }
 
             return $answer->then(

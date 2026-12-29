@@ -139,6 +139,40 @@ final class CommandTest extends AppTestCase
         self::assertCount(1, $counts);
     }
 
+    public function test_only_the_command_that_runs_is_made(): void
+    {
+        $app = self::appWith([]);
+        self::assertFileDoesNotExist("{$app->storage}/made");
+        $app->artisan(['orders:close']);
+
+        self::assertFileDoesNotExist("{$app->storage}/made");
+    }
+
+    public function test_a_command_that_octane_or_its_app_starts_is_a_job_too(): void
+    {
+        $app = self::appWith([]);
+        $before = count(array_filter(self::receiver()->spans(), static fn ($span) => $span->name === 'hello'));
+        $app->artisan(['hello'], ['LARAVEL_OCTANE' => '1']);
+
+        self::assertCount($before + 1, array_filter(self::receiver()->spans(), static fn ($span) => $span->name === 'hello'));
+    }
+
+    public function test_a_command_inside_of_another_that_fails_has_failed(): void
+    {
+        $trace = self::runCommand('orders:audit');
+
+        self::assertTrue($trace->get('orders:close')->hasFailed);
+        self::assertFalse($trace->root()->hasFailed);
+    }
+
+    #[RequiresPhpExtension('posix')]
+    public function test_a_message_is_sent_before_the_command_waits_for_the_next_one(): void
+    {
+        self::app()->artisan(['receipts:wait']);
+
+        self::assertCount(2, array_filter(self::receiver()->spans(), static fn ($span) => $span->name === 'late receipt'));
+    }
+
     private static function runCommand(string ...$arguments): Trace
     {
         self::app()->artisan(array_values($arguments));

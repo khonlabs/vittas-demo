@@ -28,6 +28,10 @@ def _query(cursor: CursorWrapper, sql: Any, *_: Any) -> StepOptions:
     return _database_of(cursor.db).query(text)
 
 
+def _procedure(cursor: CursorWrapper, name: str, *_: Any, **__: Any) -> StepOptions:
+    return _database_of(cursor.db).step(f"CALL {name}")
+
+
 def _round_trip(name: str) -> Any:
     def describe(connection: BaseDatabaseWrapper) -> StepOptions | None:
         # There is nothing to end when no query needed a connection
@@ -43,6 +47,7 @@ def _connect(connection: BaseDatabaseWrapper) -> StepOptions:
 def measure_database() -> None:
     for name in ("_execute", "_executemany"):
         patch(CursorWrapper, name, lambda original: measured(original, _query))
+    patch(CursorWrapper, "callproc", lambda original: measured(original, _procedure))
     patch(BaseDatabaseWrapper, "connect", lambda original: measured(original, _connect))
     patch(BaseDatabaseWrapper, "_commit", _round_trip("COMMIT"))
     patch(BaseDatabaseWrapper, "_rollback", _round_trip("ROLLBACK"))

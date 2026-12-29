@@ -11,6 +11,7 @@ import { recordFailure } from './failure'
 import { shapeOf } from './path'
 import { receiveContext } from './propagation'
 import { describeAnswer, type RequestMetadata, startRequest } from './request-span'
+import { getRuntime } from './runtime'
 import { safely } from './safely'
 import { type AnyFunction, wrapFunction } from './wrap-function'
 
@@ -32,6 +33,12 @@ function describeRequest(scheme: string, { method, url = '', headers }: Incoming
 /** Every way to answer with `node:http` leaves the length here, also the ones that do not add a header the app can read */
 type Counted = { _contentLength?: number | null }
 
+/** Next.js can go on after its answer and set another status, which nobody gets. The headers say what was sent, where Node.js keeps them. */
+function sentStatus(response: ServerResponse) {
+  const { _header: headers } = response as { _header?: string | null }
+  return Number(/^HTTP\/\S+ (\d+)/.exec(headers ?? '')?.[1] ?? response.statusCode)
+}
+
 /** Opens the span of a request. `inside` is the context for everything that the app does for it. */
 function openRequest(scheme: string, request: IncomingMessage, response: ServerResponse) {
   const { method = 'GET', headers } = request
@@ -40,15 +47,20 @@ function openRequest(scheme: string, request: IncomingMessage, response: ServerR
   const sender = receiveContext(headers)
   const attributes = describeRequest(scheme, request)
   const span = startRequest({ method, native: 'HTTP request', startTime, attributes, sender })
-  const metadata: RequestMetadata = { type: RPCType.HTTP, span }
+  const rules = getRuntime()?.rules
+  const metadata: RequestMetadata = { type: RPCType.HTTP, span, exchange: { request, response } }
   return {
     inside: setRPCMetadata(trace.setSpan(sender, span), metadata),
     fail: (error: unknown) => recordFailure(span, error),
     end() {
+      // A span that never ends is never sent
+      if (rules?.isShared && !metadata.isHandled) return
       // Without them the caller left before there was an answer, and the status is only what the framework starts with, such as 404 in Koa
       const isAnswered = response.headersSent
-      const { statusCode } = response
-      describeAnswer(span, method, isAnswered ? statusCode : undefined, metadata.route)
+      const statusCode = sentStatus(response)
+      delete metadata.exchange
+      const route = metadata.route ?? safely(() => rules?.routeOf?.(request))
+      describeAnswer(span, method, isAnswered ? statusCode : undefined, route)
       if (isAnswered) span.setAttributes(sentSize(method, (response as Counted)._contentLength))
       if (isAnswered && statusCode >= 500 && metadata.error !== undefined)
         recordFailure(span, metadata.error, statusCode)
@@ -83,7 +95,7 @@ const watched = new WeakSet<IncomingMessage>()
 /** Follows a request until its connection is done with it. The events are seen where they are sent, so the app finds no listeners but its own. */
 function watchRequest(scheme: string, request: IncomingMessage, response: ServerResponse) {
   // The app can hand a request to another server of its own, with an event like the one of Node.js
-  if (watched.has(request)) return undefined
+  if (watched.has(request) || getRuntime()?.rules?.isMeasured?.(request) === false) return undefined
   watched.add(request)
   const { inside, fail, end } = openRequest(scheme, request, response)
   const answered = watchAnswer(response)

@@ -68,7 +68,7 @@ final class MetricTest extends AppTestCase
         self::assertCount(1, $receiver->requests('metrics'));
         self::assertGreaterThan(5_000_000, $receiver->metrics()['process.memory.usage']['gauge']['dataPoints'][0]['asDouble']);
 
-        $file = "{$app->storage}/framework/cache/vittas-process.json";
+        [$file] = glob("{$app->storage}/framework/cache/vittas-*-process.json") ?: [''];
         $state = json_decode((string) file_get_contents($file), true);
         $state['at'] -= 31;
         file_put_contents($file, json_encode($state));
@@ -91,6 +91,16 @@ final class MetricTest extends AppTestCase
 
         self::assertSame($instanceOf('traces', 'resourceSpans'), $instanceOf('metrics', 'resourceMetrics'));
         self::assertSame($instanceOf('traces', 'resourceSpans'), $instanceOf('logs', 'resourceLogs'));
+    }
+
+    public function test_a_value_that_can_not_be_text_costs_neither_the_trace_nor_the_number(): void
+    {
+        self::trace('GET', '/edge/counter');
+
+        self::assertSame(
+            ['plan' => 'free', 'tags' => '["a"]', 'who' => '{}', 'none' => 'null'],
+            Span::read(self::metric('odd')['sum']['dataPoints'][0]['attributes']),
+        );
     }
 
     /** @return array<string, mixed> */

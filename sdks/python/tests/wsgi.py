@@ -6,11 +6,10 @@ from typing import Any
 from asgi import Answer
 
 
-def ask(app: Any, method: str, path: str, body: bytes = b"", headers: dict[str, str] | None = None) -> Answer:
-    answer = Answer()
+def environ(method: str, path: str, body: bytes = b"", headers: dict[str, str] | None = None) -> dict[str, Any]:
     path, _, query = path.partition("?")
     given = {"host": "shop.test", **(headers or {})}
-    environ = {
+    return {
         "REQUEST_METHOD": method,
         "SCRIPT_NAME": "",
         "PATH_INFO": path,
@@ -31,12 +30,16 @@ def ask(app: Any, method: str, path: str, body: bytes = b"", headers: dict[str, 
         **{f"HTTP_{name.upper().replace('-', '_')}": value for name, value in given.items()},
     }
 
+
+def ask(app: Any, method: str, path: str, body: bytes = b"", headers: dict[str, str] | None = None) -> Answer:
+    answer = Answer()
+
     def start_response(status: str, headers: list[tuple[str, str]], _: Any = None) -> None:
         answer.status = int(status.partition(" ")[0])
         answer.headers = headers
 
     try:
-        parts = app(environ, start_response)
+        parts = app(environ(method, path, body, headers), start_response)
         try:
             for part in parts:
                 answer.messages.append("part")

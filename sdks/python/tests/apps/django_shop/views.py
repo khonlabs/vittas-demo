@@ -19,7 +19,7 @@ from django.views.generic import DetailView
 from .forms import OrderForm
 from .models import Order
 from .services import OrderMissing, OrderService
-from .signals import order_placed, tell_kitchen
+from .signals import Bell, Ledger, bell, order_placed, tell_courier, tell_kitchen
 
 log = logging.getLogger("shop")
 
@@ -226,6 +226,50 @@ def task(request):
 
     results = [send_receipt.enqueue(1), send_receipt.enqueue(13)]
     return JsonResponse([str(result.status) for result in results], safe=False)
+
+
+_same = HttpResponse("the same for everyone")
+
+
+def same(request):
+    return _same
+
+
+def ask_itself(request):
+    from django.test import Client
+
+    inside = Client(raise_request_exception=False)
+    statuses = [inside.get(path).status_code for path in ("/orders/1/", "/crash/", "/none/")]
+    return JsonResponse(statuses, safe=False)
+
+
+def receivers(request):
+    answers = order_placed.send_robust(sender=Order, order=Order(pk=7, product="tea"))
+    known = {tell_kitchen: "kitchen", tell_courier: "courier", bell: "bell"}
+    return JsonResponse(
+        [
+            [known[each], isinstance(each, Bell), each.__module__, each.__doc__, each.__qualname__, str(answer)]
+            for each, answer in answers
+        ],
+        safe=False,
+    )
+
+
+heard = []
+
+
+def write_once(request):
+    """Nobody else holds on to the ledger, so the next request must not reach it."""
+    ledger = Ledger(heard)
+    order_placed.connect(ledger.write)
+    order_placed.send(sender=Order, order=Order(pk=7, product="tea"))
+    count = len(heard)
+    heard.clear()
+    return HttpResponse(count)
+
+
+def wrong_letter(request):
+    return StreamingHttpResponse(iter(["ok", "caf\u00e9"]), content_type="text/plain", charset="ascii")
 
 
 def signal(request):

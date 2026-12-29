@@ -133,7 +133,11 @@ What PHP cannot go on from, such as a request that needs more memory than it may
 
 ## What it costs
 
-A request has its answer before anything is sent. Until then the SDK takes about 0.4 ms for a short request and 2 ms for one with a guard, Redis and three queries, on the machine where that one took 22 ms. Sending keeps the process of PHP busy for about 1 ms more, and at most two seconds when Vittas does not answer. Then only one request in a while tries again.
+A request has its answer before anything is sent. Until then the SDK takes about 0.4 ms for a short request and 2 ms for one with a guard, Redis and three queries, on the machine where that one took 22 ms. Sending keeps the process of PHP busy for about 1 ms more, and at most two seconds when Vittas does not answer. Then, and when it takes longer than a second, only one request in a while tries again, and the data of the others is left out.
+
+This needs PHP-FPM, FrankenPHP, LiteSpeed or Octane, which can end an answer before the work is done. With Apache's `mod_php` and `php artisan serve`, the caller waits for the sending too.
+
+A worker of a queue sends between its jobs, so sending never uses up the `timeout` of a job. A long job shows up when it has ended.
 
 ## What it does not measure
 
@@ -144,9 +148,14 @@ A request has its answer before anything is sent. Until then the SDK takes about
 - Ticks and concurrent tasks of Octane, and messages of Laravel Reverb
 - MongoDB, and queries over a connection of PDO that your code opened itself
 - The type of an exception of the database that your code catches. The step only says that the query failed
+- Queries of a connection without events, such as after `DB::unsetEventDispatcher()`, and connecting to a Redis that does not answer
+
+## What changes in your app
+
+Nothing that a caller or your code can see, with two exceptions. Laravel's events for Redis are on, so a listener for `*` gets those too. It must not use Redis itself, or it would call itself again and again. And the stack is about two functions deeper for each middleware.
 
 ## Data it never collects
 
 Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log. Neither does who gets an email, or what it says. Databases repeat values in their errors, such as an email that is already taken. Those become `?`. IDs, keys and email addresses in a path become `:id`.
 
-A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data.
+A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data. The query that Laravel puts into the message of an exception is left out, because it has the values in it.

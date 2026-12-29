@@ -20,11 +20,11 @@ final class RedisSteps
 {
     public static function watch(Application $app): void
     {
-        $app->afterResolving('redis', static function (object $redis): void {
+        $app->afterResolving('redis', Safely::listener(static function (object $redis): void {
             if ($redis instanceof RedisManager) {
                 $redis->enableEvents();
             }
-        });
+        }));
         $events = $app->make('events');
         $events->listen(CommandExecuted::class, Safely::listener(
             static fn (CommandExecuted $event) => self::start($event->command, (float) $event->time)?->end(),

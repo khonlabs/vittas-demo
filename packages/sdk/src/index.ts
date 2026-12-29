@@ -1,6 +1,7 @@
 export { whenAnswered } from './answered'
 export { now } from './clock'
-export { recordFailure, statusInJob } from './failure'
+export { recordException, recordFailure, statusInJob, stepThatThrew } from './failure'
+export { invalidFields } from './invalid'
 export { type Schema, traceGraphQL, traceResolver } from './graphql'
 export { layerOf, nameOf } from './layer-of'
 export { readValues } from './loggers'
@@ -18,9 +19,11 @@ export { counter, gauge, histogram } from './metrics'
 export type { VittasOptions } from './options'
 export { chain, type EndStep, endWhenSettled, failureOf, markNew } from './promises'
 export { type Carrier, receiveContext, sendContext } from './propagation'
+export { originalFrames } from './original-frames'
+export { isAborted } from './outgoing-requests'
 export { describeQueueJob, isLongAgo, linkQueue, traceQueue } from './queues'
 export { quietly } from './quiet'
-export { type Answer, RequestSpan } from './request-span'
+export { type Answer, currentExchange, type Exchange, RequestSpan } from './request-span'
 export {
   endWithNext,
   endWithResponse,
@@ -32,7 +35,7 @@ export {
   setRoute,
   traceMiddleware,
 } from './response'
-export { getRuntime, type RequestLayer } from './runtime'
+export { type FrameworkRules, getRuntime, type RequestLayer } from './runtime'
 export { safely } from './safely'
 export { flush, offer, start, startAlone } from './start'
 export { contexts } from './contexts'

@@ -6,14 +6,29 @@ namespace Vittas\Laravel\Internal\Core;
 
 use Closure;
 use Throwable;
+use Vittas\Laravel\Internal\Send\Shared;
 
 /** A mistake in the SDK costs a measurement, and never the answer of the app. */
 final class Safely
 {
     private const PREFIX = '[vittas] ';
 
-    /** The same mistake can come with every request. */
-    private static bool $hasWarned = false;
+    private const FILE = 'warnings';
+
+    /** In seconds. */
+    private const HOUR = 3_600;
+
+    /** @var array<string, int> the warnings that need no repeating, with the time until then */
+    private static array $said = [];
+
+    /** Where other processes find out what was said, because PHP forgets it after each request. */
+    private static ?Shared $shared = null;
+
+    public static function rememberIn(Shared $shared): void
+    {
+        self::$shared = $shared;
+        self::$said = [];
+    }
 
     /**
      * @template T
@@ -51,13 +66,26 @@ final class Safely
         error_log(self::PREFIX.$message);
     }
 
-    private static function warnAbout(Throwable $mistake): void
+    /** For what would come again with every request. Once in an hour is enough to find it in the log. */
+    public static function warnOnce(string $message): void
     {
-        if (self::$hasWarned) {
+        $key = hash('xxh64', $message);
+        $now = time();
+        if ((self::$said[$key] ?? 0) > $now) {
             return;
         }
-        self::$hasWarned = true;
-        self::warn('Could not measure a part of your app, which keeps working as usual: '
+        $said = self::$said + (self::$shared?->read(self::FILE) ?? []);
+        self::$said = array_filter($said, static fn (mixed $until) => is_int($until) && $until > $now);
+        if (! isset(self::$said[$key])) {
+            self::$said[$key] = $now + self::HOUR;
+            self::$shared?->write(self::FILE, self::$said);
+            self::warn($message);
+        }
+    }
+
+    private static function warnAbout(Throwable $mistake): void
+    {
+        self::warnOnce('Could not measure a part of your app, which keeps working as usual: '
             .$mistake::class.': '.$mistake->getMessage()
             .' in '.$mistake->getFile().':'.$mistake->getLine());
     }

@@ -4,7 +4,6 @@ declare(strict_types=1);
 
 namespace Vittas\Laravel\Internal\Web;
 
-use Closure;
 use Illuminate\Contracts\Validation\ValidatesWhenResolved;
 use Illuminate\Routing\Route;
 use ReflectionFunctionAbstract;
@@ -13,12 +12,13 @@ use Throwable;
 use Vittas\Laravel\Internal\Core\Code;
 use Vittas\Laravel\Internal\Core\Layer;
 use Vittas\Laravel\Internal\Core\Names;
-use Vittas\Laravel\Internal\Core\Safely;
 use Vittas\Laravel\Internal\Core\Step;
 
 /**
  * Measures how Laravel runs the function of a route. First it makes the arguments, and a `FormRequest`
  * among them checks what the user sent. Then the function runs, and Laravel makes an answer of its result.
+ *
+ * It is told about each of these and never calls anything itself, so it adds no line to the stack of an exception.
  */
 final class HandlerSteps
 {
@@ -29,8 +29,7 @@ final class HandlerSteps
         private readonly string $module,
     ) {}
 
-    /** @param  object  $controller */
-    public static function ofController(mixed $controller, string $method): self
+    public static function ofController(object $controller, string $method): self
     {
         $class = $controller::class;
         $name = Code::nameOf($class);
@@ -48,55 +47,39 @@ final class HandlerSteps
         return new self($name, '');
     }
 
-    /**
-     * @param  Closure(self): mixed  $dispatch
-     */
-    public function run(Closure $dispatch): mixed
+    public function resolve(ReflectionFunctionAbstract $function): void
     {
-        try {
-            $result = $dispatch($this);
-        } catch (Throwable $thrown) {
-            Safely::run(fn () => $this->step?->end($thrown));
-
-            throw $thrown;
-        }
-        Safely::run(function (): void {
-            $this->step?->end();
-            // Until the first middleware gets the answer
-            $this->step = Step::start('make the response', Layer::Request, 'Responsable', isLazy: true);
-        });
-
-        return $result;
+        $request = self::requestOf($function);
+        $this->step = Step::start(
+            $request === null ? 'resolve the arguments' : Code::nameOf($request),
+            Layer::Pipe,
+            'FormRequest',
+            $request === null || ! Code::isOfApp($request) ? [] : [Names::MODULE => Code::moduleOf($request)],
+            isLazy: $request === null,
+        );
     }
 
-    /**
-     * @param  Closure(): array<mixed>  $resolve
-     * @return array<mixed>
-     */
-    public function resolve(ReflectionFunctionAbstract $function, Closure $resolve): array
+    public function begin(): void
     {
-        Safely::run(function () use ($function): void {
-            $request = self::requestOf($function);
-            $this->step = Step::start(
-                $request === null ? 'resolve the arguments' : Code::nameOf($request),
-                Layer::Pipe,
-                'FormRequest',
-                $request === null || ! Code::isOfApp($request) ? [] : [Names::MODULE => Code::moduleOf($request)],
-                isLazy: $request === null,
-            );
-        });
-        $arguments = $resolve();
-        Safely::run(function (): void {
-            $this->step?->end();
-            $this->step = Step::start(
-                $this->name,
-                Layer::Handler,
-                'controller action',
-                $this->module === '' ? [] : [Names::MODULE => $this->module],
-            );
-        });
+        $this->step?->end();
+        $this->step = Step::start(
+            $this->name,
+            Layer::Handler,
+            'controller action',
+            $this->module === '' ? [] : [Names::MODULE => $this->module],
+        );
+    }
 
-        return $arguments;
+    public function fail(Throwable $thrown): void
+    {
+        $this->step?->end($thrown);
+    }
+
+    public function end(): void
+    {
+        $this->step?->end();
+        // Goes on until the first middleware gets the answer
+        Step::start('make the response', Layer::Request, 'Responsable', isLazy: true);
     }
 
     /** @return class-string|null */

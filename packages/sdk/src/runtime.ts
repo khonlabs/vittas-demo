@@ -1,3 +1,4 @@
+import type { IncomingMessage } from 'node:http'
 import type { Logger, Meter, Tracer } from '@opentelemetry/api'
 import type { Layer } from '@vittas/semantics'
 
@@ -7,6 +8,23 @@ export type RequestLayer = Extract<Layer, 'middleware' | 'guard' | 'pipe'>
 /** What the data of the SDK says about who made it */
 export const SCOPE = '@vittas/sdk'
 
+/** What a framework knows that Node.js cannot tell */
+export type FrameworkRules = {
+  /** Requests that say nothing about the app, such as for the files that its build made, are left out */
+  isMeasured?(request: IncomingMessage): boolean
+  /**
+   * Others answer on the same server, such as Vite and Nitro with the files of the app.
+   * Only what reaches the adapter, or has a step in it, is a request of the app, and that is known when it is over.
+   */
+  isShared?: boolean
+  /** Asked when the request is over, for a framework that does not say it with `setRoute` */
+  routeOf?(request: IncomingMessage): string | undefined
+  /** The lines of a stack as they are in the code that the app is written in, for a framework that builds it */
+  originalFrames?(frames: string[]): string[]
+  /** Runs work of the SDK where the framework does not take it for work of the app */
+  aside?<T>(work: () => T): T
+}
+
 export type Runtime = {
   tracer: Tracer
   meter: Meter
@@ -14,6 +32,7 @@ export type Runtime = {
   loggerOf?: (name: string) => Logger
   framework: string
   layers: Record<string, RequestLayer>
+  rules?: FrameworkRules
   /** Libraries that use OpenTelemetry send through the SDK from now on, unless the app has set it up for them */
   offer(): void
   flush(): Promise<void>
@@ -35,6 +54,15 @@ export const getRuntime = () => (known ??= shared[KEY])
 export const setRuntime = (runtime: Runtime | undefined) => {
   known = shared[KEY] = runtime
   if (runtime) for (const work of shared[WAITING]?.splice(0) ?? []) work()
+}
+
+/**
+ * For what reads the clock or makes an ID. Next.js stops making a page in advance when something in it does that,
+ * because the page would then be another one each time, and the app would answer 500 only because it is measured.
+ */
+export function aside<T>(work: () => T): T {
+  const rules = getRuntime()?.rules
+  return rules?.aside ? rules.aside(work) : work()
 }
 
 /** Runs once the SDK has started. Without an API key that never happens. */

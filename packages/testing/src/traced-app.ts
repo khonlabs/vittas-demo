@@ -230,6 +230,15 @@ type LaunchOptions = {
   env?: Record<string, string>
 }
 
+/** How to start an app that has a command of its own. It listens on `PORT` too. */
+type AppCommand = {
+  command: string[]
+  cwd: string
+  /** What it prints when it is ready */
+  ready: RegExp
+  env?: Record<string, string>
+}
+
 /** Node.js cannot read the TypeScript of packages in this repository, so bundle it into one file and leave libraries out */
 async function bundle(file: string) {
   const { outputs } = await Bun.build({
@@ -278,17 +287,21 @@ export async function freePort(): Promise<string> {
 /** The whole line, because an app that fails to start prints its own source, with this word in it */
 const READY = /^listening$/m
 
-/**
- * Starts a sample app as a separate process, because the SDK patches modules of the whole process and starts only once.
- * The file must be in the `tests/` folder of a package.
- */
-async function spawnTracedApp(file: string, { runtime = 'bun', env }: LaunchOptions) {
+/** A sample app that is one file in the `tests/` folder of a package */
+const commandOf = async (file: string, { runtime = 'bun', env }: LaunchOptions): Promise<AppCommand> => ({
+  command: [runtime, runtime === 'node' ? await buildForNode(file) : file],
+  // The package folder, like a real app, because Bun reads the decorator settings from the tsconfig in the working folder
+  cwd: join(dirname(file), '..'),
+  ready: READY,
+  env,
+})
+
+/** Starts a sample app as a separate process, because the SDK patches modules of the whole process and starts only once */
+async function spawnTracedApp({ command, cwd, ready: isReady, env }: AppCommand) {
   const collector = startCollector(API_KEY)
   const port = await freePort()
-  const entry = runtime === 'node' ? await buildForNode(file) : file
-  const app = Bun.spawn([runtime, entry], {
-    // The package folder, like a real app, because Bun reads the decorator settings from the tsconfig in the working folder
-    cwd: join(dirname(file), '..'),
+  const app = Bun.spawn(command, {
+    cwd,
     env: {
       ...process.env,
       NODE_ENV: 'production',
@@ -307,7 +320,7 @@ async function spawnTracedApp(file: string, { runtime = 'bun', env }: LaunchOpti
     const decoder = new TextDecoder()
     for await (const chunk of stream) {
       logs += decoder.decode(chunk, { stream: true })
-      if (READY.test(logs)) ready.resolve()
+      if (isReady.test(logs)) ready.resolve()
     }
   }
   const drained = Promise.all([read(app.stdout), read(app.stderr)])
@@ -337,7 +350,7 @@ export function sizesOf({ spans }: { spans: CollectedSpan[] }) {
 
 /** Runs a sample app until it ends by itself, such as one that crashes */
 export async function runTracedApp(file: string, options: LaunchOptions = {}) {
-  const started = await spawnTracedApp(file, options)
+  const started = await spawnTracedApp(await commandOf(file, options))
   const code = await started.app.exited
   await started.drained
   await started.collector.stop()
@@ -345,8 +358,12 @@ export async function runTracedApp(file: string, options: LaunchOptions = {}) {
 }
 
 /** Runs a sample app that listens on `PORT` and prints `listening` when ready */
-export async function launchTracedApp(file: string, options: LaunchOptions = {}) {
-  const started = await spawnTracedApp(file, options)
+export const launchTracedApp = async (file: string, options: LaunchOptions = {}) =>
+  launchTracedCommand(await commandOf(file, options))
+
+/** Runs an app that a framework starts, such as with `next start` */
+export async function launchTracedCommand(command: AppCommand) {
+  const started = await spawnTracedApp(command)
   const { app, collector, drained, ready, url } = started
   await ready
 

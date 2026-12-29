@@ -24,7 +24,7 @@ final class LivewireSteps
 
     public static function watch(Application $app): void
     {
-        $app->booted(static function (): void {
+        $app->booted(Safely::listener(static function (): void {
             if (! function_exists(self::ON)) {
                 return;
             }
@@ -53,7 +53,7 @@ final class LivewireSteps
             (self::ON)('render', self::listener(
                 static fn (Component $component) => self::start($component, 'render', isLazy: true),
             ));
-        });
+        }));
     }
 
     /**

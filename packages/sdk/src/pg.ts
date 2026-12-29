@@ -1,7 +1,5 @@
 import { createRequire } from 'node:module'
 import { isAbsolute, join } from 'node:path'
-import { InstrumentationBase, InstrumentationNodeModuleDefinition } from '@opentelemetry/instrumentation'
-import { SDK_VERSION } from '@vittas/semantics'
 import { now } from './clock'
 import { contexts } from './contexts'
 import { replaceMembers } from './members'
@@ -148,32 +146,43 @@ const traceQuery = ({ prototype }: Client) => {
 const traceStart = <T>(step: Step | undefined, start: () => T) =>
   traceCall(step, start, (_, started) => started)
 
-/** Also works when the app loads `pg` after the SDK has started, as TypeORM does */
-class PgInstrumentation extends InstrumentationBase {
-  constructor() {
-    super('@vittas/pg', SDK_VERSION, {})
-  }
+/** The files that make up `pg`, wherever they are installed. It may be a dependency of another package in a monorepo. */
+const POOL = /[\\/]node_modules[\\/]pg-pool[\\/]index\.js$/
+const CLIENT = /[\\/]node_modules[\\/]pg[\\/]lib[\\/]index\.js$/
 
-  protected init() {
-    // The app gets what these return in place of the module
-    return [
-      new InstrumentationNodeModuleDefinition('pg-pool', ['>=2.0.0 <4'], (Pool: Connects<PgPool>) => {
-        safely(() => traceConnect(Pool, 'pg-pool.connect', watchOnceConnected))
-        return Pool
-      }),
-      new InstrumentationNodeModuleDefinition('pg', ['>=8.0.3 <9'], (pg: { Client: Client }) => {
-        safely(() => {
-          traceConnect(pg.Client, 'pg.connect')
-          traceQuery(pg.Client)
-        })
-        return pg
-      }),
-    ]
-  }
+const patched = new WeakSet<object>()
+
+function patch(file: string, loaded: object) {
+  if (patched.has(loaded) || !(POOL.test(file) || CLIENT.test(file))) return
+  patched.add(loaded)
+  if (POOL.test(file)) return traceConnect(loaded as Connects<PgPool>, 'pg-pool.connect', watchOnceConnected)
+  const { Client } = loaded as { Client: Client }
+  traceConnect(Client, 'pg.connect')
+  traceQuery(Client)
 }
 
-/** A `pg` that is already loaded may be a dependency of another package in the monorepo, which the app cannot resolve from its own folder */
-const LOADED = /[\\/]node_modules[\\/](?:pg[\\/]lib|pg-pool)[\\/]index\.js$/
+/** Also with a number behind it, which is how Turbopack calls it, or with the path to it */
+const ABOUT_PG = /(?:^|[\\/])pg(?:$|[\\/-])/
+
+type Loader = {
+  prototype: { require: AnyFunction }
+  _resolveFilename(id: string, parent: unknown): string
+}
+
+/**
+ * Sees `pg` when the app loads it after the SDK has started, as TypeORM does. An app can call `require` many times for every request,
+ * as Next.js does, so anything else than `pg` has to cost nothing. Asking for the file of each one took longer than the rest of the SDK.
+ */
+function watchRequire() {
+  const { Module } = process.getBuiltinModule('node:module') as unknown as { Module: Loader }
+  const { require } = Module.prototype
+  Module.prototype.require = function (this: unknown, id: unknown, ...rest: unknown[]) {
+    const loaded: unknown = Reflect.apply(require, this, [id, ...rest])
+    if (typeof id === 'string' && ABOUT_PG.test(id) && loaded && !patched.has(loaded))
+      safely(() => patch(Module._resolveFilename(id, this), loaded))
+    return loaded
+  }
+}
 
 /** Code that was given to `node -e`, or runs in a thread, has no file. What stands there can be an argument of the app. */
 const mainFile = () => {
@@ -186,7 +195,7 @@ const mainFile = () => {
  * Users then need neither `--require` nor a different import order.
  */
 export function tracePg() {
-  new PgInstrumentation()
+  watchRequire()
   const app = createRequire(mainFile())
   const reload = (id: string) => {
     try {
@@ -196,5 +205,5 @@ export function tracePg() {
     }
   }
   for (const id of ['pg', 'pg-pool']) reload(id)
-  for (const path of Object.keys(app.cache)) if (LOADED.test(path)) reload(path)
+  for (const path of Object.keys(app.cache)) if (POOL.test(path) || CLIENT.test(path)) reload(path)
 }

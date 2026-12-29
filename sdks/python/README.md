@@ -40,7 +40,7 @@ INSTALLED_APPS = [
 ]
 ```
 
-Django REST Framework, Django Ninja, Channels and the tasks of Django 6 are measured as well. Commands such as `migrate` and `shell`, and the tests of your app, send nothing.
+Django REST Framework, Django Ninja, Channels and the tasks of Django 6 are measured as well, also with the `django-tasks` package for older versions. Commands such as `migrate` and `shell`, and the tests of your app, send nothing.
 
 ## Services
 
