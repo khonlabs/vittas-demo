@@ -49,6 +49,29 @@ const CODE: Record<GoAdapter, GuideStep> = {
     note: `For chi 5.2 and later. ${SERVICES}`,
     snippets: [mainFile([goPackage('chi')], '	r := vittaschi.NewRouter() // instead of chi.NewRouter()')],
   },
+  mux: {
+    title: 'Give your router to the server through the SDK',
+    note: `For Gorilla Mux 1.8. ${SERVICES}`,
+    snippets: [
+      {
+        title: 'main.go',
+        code: `import (
+	"net/http"
+
+	"github.com/gorilla/mux"
+	"${goPackage('mux')}"
+)
+
+func main() {
+	r := mux.NewRouter()
+
+	// Your middleware and routes
+
+	http.ListenAndServe(":3000", vittasmux.Handler(r))
+}`,
+      },
+    ],
+  },
 }
 
 const connecting = (name: string, code: string): Snippet[] => [

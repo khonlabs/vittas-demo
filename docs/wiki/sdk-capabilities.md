@@ -10,7 +10,7 @@ Next.js has [a section of its own](#nextjs), because an app in it is not made of
 
 ## Setup
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | Adding it | A module | `vittas(app)` | A call, or another way to make the app | `vittas(FastAPI())`, or a line in `INSTALLED_APPS` | A dependency, no code | A package, no code |
 | `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes | Yes, as properties | Yes, as `config/vittas.php` |
@@ -21,7 +21,7 @@ Next.js has [a section of its own](#nextjs), because an app in it is not made of
 
 ## Requests and their steps
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | Route pattern, status, address, size of both bodies | Yes | Yes | Yes | Yes | Yes | Yes |
 | Route pattern when a guard rejected the request | Yes | Yes | Yes | Yes | Yes | Yes |
@@ -29,12 +29,12 @@ Next.js has [a section of its own](#nextjs), because an app in it is not made of
 | Middleware | One step | Two steps in Koa, before and after the rest. One in Express and Fastify | Two steps | Two steps | Two steps | Two steps |
 | Guards | Their own kind | By their name | By their name | By their name and `fastapi.security`. Permissions and decorators of Django, REST Framework and Ninja are their own kind | By their name, and each filter of Spring Security | By their name |
 | Interceptors | Yes | Hooks of Fastify | Not a part of the frameworks | Not a part of the frameworks | Yes | Not a part of the framework |
-| Reading and checking the body | Yes, by argument | Yes | Yes. chi has no such part, only its package `render` | Yes | Yes, by argument | Yes, by form request |
+| Reading and checking the body | Yes, by argument | Yes | Yes. chi has no such part, only its package `render`, and Gorilla Mux has none | Yes | Yes, by argument | Yes, by form request |
 | Fields that were rejected, with the rule and never the value | Yes | Yes | Yes | Yes | Yes | Yes |
 | Handler, and who answered instead of it | Yes | Yes | Yes | Yes | Yes | Yes |
 | Services | Yes | One line for each service | One line for each function | Yes for what `Depends` gives in FastAPI. One line for each other class or function | Yes | Yes with a PHP extension, or one line for each piece of work |
-| Handlers of errors | Yes | Yes. Koa has none apart from middleware | Yes. Gin and chi have none | Yes | Yes | No |
-| Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part, only its package `render` | Yes | Yes | Views, with the queries in them, and sending a stream |
+| Handlers of errors | Yes | Yes. Koa has none apart from middleware | Yes. Gin, chi and Gorilla Mux have none | Yes | Yes | No |
+| Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part, only its package `render`, and Gorilla Mux has none | Yes | Yes | Views, with the queries in them, and sending a stream |
 | Where a step comes from | The module | The path of the router, or the plugin | The package | The module | The package | The namespace |
 
 ## TanStack Start
@@ -54,7 +54,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 
 ## Beyond HTTP
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes, with Strawberry and Graphene | Yes | Yes with Lighthouse, and resolvers with the extension |
 | Messages of a WebSocket | Yes | One line | One line | Yes, also Channels | Yes, also STOMP | No |
@@ -65,7 +65,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 
 ## Errors
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | Once, at the deepest step, with the root cause | Yes | Yes | Yes | Yes | Yes | Yes |
 | Behind a 4xx it is no failure | Yes | Yes | Yes | Yes | Yes | Yes |
@@ -75,7 +75,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 
 ## Databases, logs and metrics
 
-| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
+| | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber | FastAPI, Django | Spring Boot | Laravel |
 | --- | --- | --- | --- | --- | --- | --- |
 | SQL without its values | `pg`, `postgres`, `mysql2`, `Bun.sql` | The same | `database/sql` and pgx, one line | The ORM of Django, SQLAlchemy, asyncpg, psycopg 3 | Everything over JDBC | Everything over Eloquent and `DB` |
 | Redis, only the name of the command | `ioredis`, `redis`, `Bun.redis` | The same | go-redis, one line | `redis` | Lettuce | phpredis and Predis |

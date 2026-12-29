@@ -6,7 +6,7 @@
 | --- | --- |
 | `internal/core` | Starts OpenTelemetry, creates steps, records errors, reads loggers, measures the process, sends OTLP. `internal/clean` removes personal data, by [the list](../../sdks/cleaning.json) that the SDKs of all languages follow |
 | `vittas` | What an app can call itself, and `vittassql` for `database/sql` |
-| `vittasgin`, `vittaschi`, `vittasecho`, `vittasfiber` | One adapter for each framework |
+| `vittasgin`, `vittaschi`, `vittasmux`, `vittasecho`, `vittasfiber` | One adapter for each framework |
 | `vittaspgx`, `vittasredis`, `vittasgqlgen` | pgx, go-redis and gqlgen |
 
 Each adapter is a module of its own, so an app with Gin does not download Fiber. Inside the repository `replace` points them at the code next to them, and packing removes that line.
@@ -29,6 +29,7 @@ Middleware is two steps in all of them, before and after the functions behind it
 | --- | --- |
 | Gin | A `gin.Context` has the chain of its route in a private field. The adapter puts one that measures in its place, prepared once for each route. The field has been the same since the first version, and an app is left as it was when it is not there |
 | chi | It joins middleware as soon as it gets it, so nothing can be found afterwards. `vittaschi.NewRouter()` is a `chi.Router` that measures each function on its way into the real one. A router of chi itself is one step. Chi finds a route one router at a time, so when a guard answers, `visit.go` asks the last router that the request got to for the rest of the pattern |
+| Gorilla Mux | It joins middleware again for every request, from a list in a private field of each router. `vittasmux.Handler(r)` puts ones that measure in that list, and a last one that gets the handler of the route. Routers inside are found with `Walk`. The field has been the same since 1.6.1, and an app is left as it was when it is not there |
 | Echo | It joins all functions again whenever the app adds one. The adapter waits for that moment, puts steps around the new ones and lets Echo start over. The binder and serializer of Echo and the error handler of the app are fields, and get their steps at the first request, because the app can set them after it made the app. Echo reads its logger at every request, so that field is only replaced while the app adds functions, and each request gets a logger that sends, made from the one that the app has at that moment. A middleware that panics when Echo calls it a second time stays without a step |
 | Fiber | Its routes have a list of functions, which gets replaced right before the first request, when the routes of mounted apps are in place. The first function of the app starts the request and answers its error the way Fiber does. What the SDK knows about the request is in its `Locals`, so a restarted routing, a mounted app and an app that gets the request from another one all find it, and it is gone when the request goes back. After a timeout, only the function that took too long uses the context, so the SDK leaves it alone. Text of a request is only valid until it ends, so everything that is kept is copied |
 
@@ -42,6 +43,14 @@ Middleware is two steps in all of them, before and after the functions behind it
 ### chi
 
 The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a writer what it can do, such as `http.Flusher`, and go by the answer. So `writer.go` can do what the one below can, no less and no more, and hands every call on as it is.
+
+### Gorilla Mux
+
+- **`Handler` goes around the whole router**, because mux calls no middleware for an unknown route, a wrong method or a redirect
+- **The lists change twice at most**, in `Handler` and at the first request, for what the app added in between. When nothing was added, nothing is written, because another server can be using the same router already
+- **The app finds its own things.** `GetHandler`, `Walk` and the page for unknown routes give what the app put there, so that page has no step. Only a middleware that asks for the type of `next` sees a function of the SDK
+- **A route without a handler has to stay one.** Mux answers 404 when the handler is `nil`, and a step around `nil` would be a panic
+- **Each step tells the request its route**, so the innermost router wins, also behind `http.StripPrefix`
 
 ### Echo
 

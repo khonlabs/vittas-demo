@@ -21,7 +21,7 @@ export const NPM_ADAPTERS = [
 export type NpmAdapter = (typeof NPM_ADAPTERS)[number]
 
 /** Frameworks whose adapter is a Go module */
-export const GO_ADAPTERS = ['gin', 'echo', 'fiber', 'chi'] as const satisfies KnownFramework[]
+export const GO_ADAPTERS = ['gin', 'echo', 'fiber', 'chi', 'mux'] as const satisfies KnownFramework[]
 
 export type GoAdapter = (typeof GO_ADAPTERS)[number]
 
