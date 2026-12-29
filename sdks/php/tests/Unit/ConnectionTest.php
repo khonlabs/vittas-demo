@@ -53,7 +53,7 @@ final class ConnectionTest extends TestCase
     {
         $receiver = new Receiver;
         $sender = new Sender($receiver->address, 'vt_test', $this->process());
-        $sender->add(Signal::Logs, ['resourceLogs' => []]);
+        $sender->add(Signal::Logs, '{"resourceLogs":[]}');
         $receiver->answerWith(404);
         $sender->send();
         $receiver->answerWith(200);
@@ -65,8 +65,31 @@ final class ConnectionTest extends TestCase
         self::assertSame([404, 200], array_column($receiver->requests('logs'), 'status'));
     }
 
+    public function test_a_clock_that_was_set_back_does_not_stop_everything_until_that_time_comes_again(): void
+    {
+        $this->shared()->write('connection', ['failures' => 1, 'until' => microtime(true) + 3_600]);
+        $process = $this->process();
+        $process->load();
+
+        self::assertFalse($process->isPaused());
+    }
+
+    public function test_what_processes_tell_each_other_is_replaced_and_leaves_no_other_files(): void
+    {
+        $this->shared()->write('version', ['version' => 'a']);
+        $this->shared()->write('version', ['version' => 'b']);
+
+        self::assertSame(['version' => 'b'], $this->shared()->read('version'));
+        self::assertCount(1, glob("{$this->folder}/vittas-*") ?: []);
+    }
+
     private function process(): Connection
     {
-        return new Connection('http://vittas:4318', new Shared($this->folder, 'shop'));
+        return new Connection('http://vittas:4318', $this->shared());
+    }
+
+    private function shared(): Shared
+    {
+        return new Shared($this->folder, 'shop');
     }
 }

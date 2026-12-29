@@ -66,6 +66,15 @@ final class LogTest extends AppTestCase
         self::assertSame([], self::linesOf($trace->root()->traceId));
     }
 
+    public function test_a_request_that_writes_thousands_of_lines_sends_them_and_takes_little_memory(): void
+    {
+        [$trace, $answer] = self::trace('GET', '/edge/lines/3000');
+
+        // The text alone is 12 MB
+        self::assertLessThan(3_000_000, (int) $answer->body);
+        self::assertCount(3_000, self::linesOf($trace->root()->traceId));
+    }
+
     /** @return list<array{logger: string, line: array<string, mixed>, attributes: array<string, mixed>}> */
     private static function linesOf(string $traceId): array
     {

@@ -51,19 +51,42 @@ final class TransparencyTest extends AppTestCase
         yield 'graphql' => ['POST', '/graphql', '{"query":"{ order(id: 1) { number } }"}'];
         yield 'graphql that breaks' => ['POST', '/graphql', '{"query":"{ broken }"}'];
         yield 'metrics' => ['GET', '/api/metrics'];
+        yield 'middleware that a listener adds to the route' => ['GET', '/edge/late'];
+        yield 'an email with a listener' => ['GET', '/edge/mail'];
+        yield 'a connection that is opened again' => ['GET', '/edge/reconnect'];
+        yield 'a commit that fails' => ['GET', '/edge/commit'];
+        yield 'a method that can not be one' => ['POST', '/edge/method?_method=a-b', '{}'];
+        yield 'an exit with more after it' => ['GET', '/edge/exit'];
+        yield 'numbers with odd values' => ['GET', '/edge/counter'];
+        yield 'a request inside of a request' => ['GET', '/edge/nested'];
+        yield 'a command inside of a request' => ['GET', '/edge/artisan'];
+        yield 'an error that php can not go on from' => ['GET', '/edge/fatal'];
     }
 
     #[DataProvider('requests')]
     public function test_an_answer_is_the_same_with_and_without_the_sdk(string $method, string $path, ?string $body = null): void
     {
-        self::$plain ??= self::appWith(['WITHOUT_SDK' => '1']);
-        self::$measured ??= self::appWith([]);
+        self::$plain ??= self::appWith(['IS_UNUSUAL' => '1', 'WITHOUT_SDK' => '1']);
+        self::$measured ??= self::appWith(['IS_UNUSUAL' => '1']);
         $headers = ['X-User' => 'ann'] + ($body === null ? [] : ['Content-Type' => 'application/json', 'Accept' => 'application/json']);
 
         self::assertSame(
             self::read(self::$plain->send($method, $path, $headers, $body)),
             self::read(self::$measured->send($method, $path, $headers, $body)),
         );
+    }
+
+    public function test_middleware_that_is_added_late_does_its_work_after_the_answer_too(): void
+    {
+        $times = static function (App $app): int {
+            $app->send('GET', '/api/health');
+            $app->send('GET', '/api/health');
+
+            return substr_count((string) file_get_contents("{$app->storage}/terminated"), 'yes');
+        };
+
+        self::assertSame(2, $times(self::appWith(['IS_UNUSUAL' => '1', 'WITHOUT_SDK' => '1'])));
+        self::assertSame(2, $times(self::appWith(['IS_UNUSUAL' => '1'])));
     }
 
     public function test_the_log_file_of_the_app_is_the_same(): void

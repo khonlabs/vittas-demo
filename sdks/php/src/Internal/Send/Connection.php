@@ -42,7 +42,10 @@ final class Connection
 
     public function isPaused(): bool
     {
-        return ($this->state['until'] ?? 0) > microtime(true);
+        $left = ($this->state['until'] ?? 0) - microtime(true);
+
+        // More than that means that someone changed the clock
+        return $left > 0 && $left <= self::LONGEST_PAUSE;
     }
 
     /**

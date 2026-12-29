@@ -69,7 +69,8 @@ final class SendingTest extends AppTestCase
         $app = self::appWith(['OTEL_EXPORTER_OTLP_ENDPOINT' => 'localhost']);
 
         self::assertSame(200, $app->send('GET', '/api/health')->status);
-        self::assertStringContainsString('"localhost" is not an address', $app->output());
+        self::assertSame(200, $app->send('GET', '/api/health')->status);
+        self::assertSame(1, substr_count($app->output(), '"localhost" is not an address'), $app->output());
     }
 
     public function test_settings_are_read_from_the_cache_of_laravel_too(): void
@@ -88,5 +89,28 @@ final class SendingTest extends AppTestCase
         [$trace] = self::trace('GET', '/api/log');
 
         self::assertStringNotContainsString('external', $trace->draw());
+    }
+
+    /** As on many shared hosts. PHP then warns about every look at another folder, and Laravel makes an exception of it. */
+    public function test_an_app_that_may_only_read_its_own_folder_sends_its_data(): void
+    {
+        $folders = implode(':', [dirname(__DIR__), sys_get_temp_dir()]);
+        $app = new App(self::receiver(), ['APP_ENV' => 'staging'], ['-d', "open_basedir={$folders}"]);
+        [$trace] = self::trace('GET', '/api/health', app: $app);
+
+        self::assertSame('staging', $trace->root()->resource['deployment.environment.name']);
+        self::assertStringNotContainsString('[vittas]', $app->output());
+    }
+
+    public function test_a_receiver_that_never_answers_holds_a_process_for_two_seconds_at_most(): void
+    {
+        $receiver = new Receiver;
+        $receiver->answerAfter(10_000);
+        $app = new App($receiver);
+        $startedAt = microtime(true);
+        $app->send('GET', '/edge/lines/3000');
+        $app->send('GET', '/api/health');
+
+        self::assertLessThan(3.5, microtime(true) - $startedAt);
     }
 }

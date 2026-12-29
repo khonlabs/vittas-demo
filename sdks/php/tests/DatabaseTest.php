@@ -52,7 +52,7 @@ final class DatabaseTest extends AppTestCase
         [$trace, $answer] = self::trace('GET', '/api/query/caught');
 
         self::assertSame(200, $answer->status);
-        self::assertSame('Illuminate\Database\QueryException', $trace->get('SELECT nowhere')->attribute('error.type'));
+        self::assertSame('PDOException', $trace->get('SELECT nowhere')->attribute('error.type'));
         self::assertSame($trace->get('SELECT nowhere')->parentId, $trace->get('SELECT orders')->parentId);
         self::assertNull($trace->get('SELECT orders')->attribute('error.type'));
     }
@@ -68,5 +68,22 @@ final class DatabaseTest extends AppTestCase
             $trace->exceptions()[0]->exception['exception.message'],
         );
         self::assertSame(9, $trace->exceptions()[0]->attribute('server.port'));
+    }
+
+    public function test_connecting_again_does_not_measure_the_next_queries_twice(): void
+    {
+        [$trace] = self::trace('GET', '/edge/reconnect');
+        $queries = array_values(array_filter($trace->spans, static fn ($span) => $span->name === 'SELECT orders'));
+
+        self::assertCount(4, $queries);
+        self::assertSame([null, null, null, null], array_map(static fn ($span) => $span->attribute('error.type'), $queries));
+    }
+
+    public function test_a_transaction_that_the_database_refuses_at_its_end_is_an_error_of_the_commit(): void
+    {
+        [$trace] = self::trace('GET', '/edge/commit');
+
+        self::assertSame(['COMMIT'], array_column($trace->exceptions(), 'name'));
+        self::assertSame('23000', $trace->get('COMMIT')->attribute('error.type'));
     }
 }

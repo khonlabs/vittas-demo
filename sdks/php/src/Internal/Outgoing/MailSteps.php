@@ -32,9 +32,7 @@ final class MailSteps
                 kind: Kind::Client,
                 isAside: true,
             );
-            if ($steps->step !== null) {
-                $steps->step->entry->openCall($steps->step, TransportExceptionInterface::class);
-            }
+            $steps->step?->waitFor('mail', TransportExceptionInterface::class);
         }));
         $events->listen(MessageSent::class, Safely::listener(static function () use ($steps): void {
             $steps->step?->end();

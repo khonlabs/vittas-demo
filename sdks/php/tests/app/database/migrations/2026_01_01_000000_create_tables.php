@@ -16,7 +16,7 @@ return new class extends Migration
         });
         Schema::create('items', function (Blueprint $table): void {
             $table->id();
-            $table->foreignId('order_id');
+            $table->foreignId('order_id')->constrained();
             $table->string('name');
         });
         Schema::create('jobs', function (Blueprint $table): void {

@@ -25,13 +25,13 @@ final class Reports
 
     public static function watch(Application $app, Sdk $sdk): void
     {
-        $app->afterResolving(ExceptionHandler::class, static function (object $handler) use ($sdk): void {
+        $app->afterResolving(ExceptionHandler::class, Safely::listener(static function (object $handler) use ($sdk): void {
             if (method_exists($handler, 'reportable')) {
                 $handler->reportable(static function (Throwable $thrown) use ($sdk): void {
                     Safely::run(static fn () => self::receive($thrown, $sdk));
                 });
             }
-        });
+        }));
     }
 
     private static function receive(Throwable $thrown, Sdk $sdk): void

@@ -11,7 +11,6 @@ use Illuminate\Database\Events\ConnectionEstablished;
 use Illuminate\Database\Events\QueryExecuted;
 use Illuminate\Database\Events\TransactionCommitted;
 use Illuminate\Database\Events\TransactionCommitting;
-use Illuminate\Database\QueryException;
 use PDOException;
 use Throwable;
 use Vittas\Laravel\Internal\Clean\Sql;
@@ -22,6 +21,7 @@ use Vittas\Laravel\Internal\Core\Layer;
 use Vittas\Laravel\Internal\Core\Names;
 use Vittas\Laravel\Internal\Core\Safely;
 use Vittas\Laravel\Internal\Core\Step;
+use WeakMap;
 
 /** Queries of Eloquent, of the query builder and of `DB`, without the values in them. */
 final class QuerySteps
@@ -34,10 +34,27 @@ final class QuerySteps
         'sqlsrv' => 'microsoft.sql_server',
     ];
 
+    /** An app has few queries, and runs some of them for every row of a list. */
+    private const KNOWN_QUERIES = 256;
+
+    /** Longer ones are often made for one use, such as an insert of many rows. */
+    private const KNOWN_LENGTH = 4_096;
+
+    /** @var array<string, array{string, string}> the name of a query and its text without values */
+    private static array $known = [];
+
+    /** @var WeakMap<Connection, true> */
+    private WeakMap $watched;
+
     /** The query that runs now. */
     private ?Step $query = null;
 
     private ?Step $commit = null;
+
+    private function __construct()
+    {
+        $this->watched = new WeakMap;
+    }
 
     public static function watch(Application $app): void
     {
@@ -48,7 +65,7 @@ final class QuerySteps
         ));
         $events->listen(QueryExecuted::class, Safely::listener($steps->executed(...)));
         $events->listen(TransactionCommitting::class, Safely::listener(
-            static fn (TransactionCommitting $event) => $steps->commit = self::start('COMMIT', $event->connection),
+            static fn (TransactionCommitting $event) => $steps->beginCommit($event->connection),
         ));
         $events->listen(TransactionCommitted::class, Safely::listener(static function () use ($steps): void {
             $steps->commit?->end();
@@ -58,9 +75,13 @@ final class QuerySteps
 
     private function watchConnection(Connection $connection): void
     {
-        $connection->beforeExecuting(Safely::listener(
-            fn (string $sql, array $bindings, Connection $connection) => $this->begin($sql, $connection),
-        ));
+        // Connecting again keeps the object, and Octane does that for every request
+        if (! isset($this->watched[$connection])) {
+            $this->watched[$connection] = true;
+            $connection->beforeExecuting(Safely::listener(
+                fn (string $sql, array $bindings, Connection $connection) => $this->open(self::startQuery($sql, $connection)),
+            ));
+        }
         // Laravel connects when the first query needs it
         $write = $connection->getRawPdo();
         if ($write instanceof Closure) {
@@ -79,7 +100,7 @@ final class QuerySteps
             // The query waits for this, and has not really started yet
             $query = $this->query?->isOpen() === true ? $this->query : null;
             $this->query = null;
-            $query?->entry->forgetCall();
+            $query?->stopWaiting();
             $step = Safely::run(static fn () => self::start('connect', $connection));
             $end = function (?Throwable $thrown) use ($step, $query): void {
                 $step?->end($thrown);
@@ -100,17 +121,17 @@ final class QuerySteps
         };
     }
 
-    private function begin(string $sql, Connection $connection): void
-    {
-        $this->open(self::startQuery($sql, $connection));
-    }
-
     private function open(?Step $query): void
     {
         $this->query = $query;
-        if ($query !== null) {
-            $query->entry->openCall($query, QueryException::class, PDOException::class);
-        }
+        $query?->waitFor('query', PDOException::class);
+    }
+
+    /** A rule that the database checks at the end of a transaction makes this fail. */
+    private function beginCommit(Connection $connection): void
+    {
+        $this->commit = self::start('COMMIT', $connection);
+        $this->commit?->waitFor('commit', PDOException::class);
     }
 
     private function executed(QueryExecuted $event): void
@@ -125,7 +146,7 @@ final class QuerySteps
 
     private static function startQuery(string $sql, Connection $connection, ?int $startedAt = null): ?Step
     {
-        if (Entry::current() === null) {
+        if (Entry::current()?->hasRoom() !== true) {
             return null;
         }
         $driver = $connection->getDriverName();
@@ -133,9 +154,27 @@ final class QuerySteps
             // It has a language of its own, so nobody knows where the values are
             return self::start("query {$driver}", $connection, startedAt: $startedAt);
         }
-        $text = Sql::clean($sql, in_array($driver, ['mysql', 'mariadb'], true));
+        [$name, $text] = self::read($sql, in_array($driver, ['mysql', 'mariadb'], true));
 
-        return self::start(Sql::summary($text), $connection, [Names::QUERY => $text], $startedAt);
+        return self::start($name, $connection, [Names::QUERY => $text], $startedAt);
+    }
+
+    /** @return array{string, string} */
+    private static function read(string $sql, bool $isMySql): array
+    {
+        $key = ($isMySql ? 'mysql ' : '').$sql;
+        if (isset(self::$known[$key])) {
+            return self::$known[$key];
+        }
+        $text = Sql::clean($sql, $isMySql);
+        $query = [Sql::summary($text), $text];
+        if (strlen($sql) <= self::KNOWN_LENGTH) {
+            // A command can go through many different ones
+            self::$known = count(self::$known) < self::KNOWN_QUERIES ? self::$known : [];
+            self::$known[$key] = $query;
+        }
+
+        return $query;
     }
 
     /** @param  array<string, string>  $attributes */

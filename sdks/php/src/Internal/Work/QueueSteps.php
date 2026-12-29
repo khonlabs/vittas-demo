@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Vittas\Laravel\Internal\Work;
 
+use Exception;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Queue\Events\JobQueued;
 use Illuminate\Queue\Events\JobQueueing;
@@ -42,11 +43,18 @@ final class QueueSteps
         ) ?? []);
         $events = $app->make('events');
         // With `afterCommit`, this is long after the payload was made
-        $events->listen(JobQueueing::class, Safely::listener(static fn () => $steps->step?->restart()));
+        $events->listen(JobQueueing::class, Safely::listener(static fn () => $steps->push()));
         $events->listen(JobQueued::class, Safely::listener(static function () use ($steps): void {
             $steps->step?->end();
             $steps->step = null;
         }));
+    }
+
+    /** From here on, whatever goes wrong has to do with the queue, such as a server that does not answer. */
+    private function push(): void
+    {
+        $this->step?->restart();
+        $this->step?->waitFor('queue', Exception::class);
     }
 
     /**
@@ -73,8 +81,11 @@ final class QueueSteps
             );
         }
 
+        $sender = $this->step ?? $entry->now();
+        $sender->keep();
+
         return [self::KEY => [
-            'traceparent' => Parentage::to($this->step ?? $entry->now()),
+            'traceparent' => Parentage::to($sender),
             'sent_at' => (int) (microtime(true) * 1000),
         ]];
     }

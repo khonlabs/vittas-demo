@@ -30,15 +30,13 @@ final class Causes
 
     /**
      * @param  non-empty-list<Throwable>  $chain
-     * @param  list<class-string>  $classes
+     * @param  class-string  $class
      */
-    public static function hasOne(array $chain, array $classes): bool
+    public static function hasOne(array $chain, string $class): bool
     {
         foreach ($chain as $cause) {
-            foreach ($classes as $class) {
-                if ($cause instanceof $class) {
-                    return true;
-                }
+            if ($cause instanceof $class) {
+                return true;
             }
         }
 

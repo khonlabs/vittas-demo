@@ -109,6 +109,16 @@ final class QueueTest extends AppTestCase
         self::assertCount($before, self::receiver()->spans());
     }
 
+    public function test_a_queue_that_does_not_answer_is_an_error_of_the_step_that_sends_the_job(): void
+    {
+        $app = self::appWith(['REDIS_PORT' => '9', 'REDIS_CLIENT' => extension_loaded('redis') ? 'phpredis' : 'predis']);
+        [$trace, $answer] = self::trace('GET', '/edge/queue-down', app: $app);
+
+        self::assertSame(500, $answer->status);
+        self::assertTrue($trace->get('queue SendReceipt')->hasFailed);
+        self::assertSame(['queue SendReceipt'], array_column($trace->exceptions(), 'name'));
+    }
+
     /** @return array{Trace, Process} */
     private static function sendAndWork(string $kind, string $option = '--tries=1', ?App $app = null): array
     {

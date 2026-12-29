@@ -139,6 +139,24 @@ final class CommandTest extends AppTestCase
         self::assertCount(1, $counts);
     }
 
+    public function test_only_the_command_that_runs_is_made(): void
+    {
+        $app = self::appWith([]);
+        self::assertFileDoesNotExist("{$app->storage}/made");
+        $app->artisan(['orders:close']);
+
+        self::assertFileDoesNotExist("{$app->storage}/made");
+    }
+
+    public function test_a_command_that_octane_or_its_app_starts_is_a_job_too(): void
+    {
+        $app = self::appWith([]);
+        $before = count(array_filter(self::receiver()->spans(), static fn ($span) => $span->name === 'hello'));
+        $app->artisan(['hello'], ['LARAVEL_OCTANE' => '1']);
+
+        self::assertCount($before + 1, array_filter(self::receiver()->spans(), static fn ($span) => $span->name === 'hello'));
+    }
+
     private static function runCommand(string ...$arguments): Trace
     {
         self::app()->artisan(array_values($arguments));

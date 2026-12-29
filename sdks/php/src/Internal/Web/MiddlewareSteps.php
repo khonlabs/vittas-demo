@@ -12,6 +12,7 @@ use Throwable;
 use Vittas\Laravel\Internal\Core\Entry;
 use Vittas\Laravel\Internal\Core\Safely;
 use Vittas\Laravel\Internal\Core\Step;
+use WeakMap;
 
 /**
  * Measures each middleware by putting a function before and after every one of them. The middleware itself
@@ -21,6 +22,9 @@ use Vittas\Laravel\Internal\Core\Step;
  */
 final class MiddlewareSteps
 {
+    /** @var WeakMap<Closure, true>|null the functions that are not from the app */
+    private static ?WeakMap $own = null;
+
     /** @var array<int, Step|null> the steps until each middleware calls `$next` */
     private array $before = [];
 
@@ -39,22 +43,28 @@ final class MiddlewareSteps
     /** The middleware that every request passes through. */
     public static function watchGlobal(Kernel $kernel, MiddlewareNames $names): void
     {
-        $own = array_values($kernel->getGlobalMiddleware());
-        $steps = new self($own, $names);
-        $kernel->setGlobalMiddleware($steps->mark(static fn () => $kernel->setGlobalMiddleware($own)));
+        $steps = new self(self::withoutOwn($kernel->getGlobalMiddleware()), $names);
+        // The app can have added some in the meantime, and Laravel looks at the list again after the answer
+        $kernel->setGlobalMiddleware($steps->mark(
+            static fn () => $kernel->setGlobalMiddleware(self::withoutOwn($kernel->getGlobalMiddleware())),
+        ));
     }
 
     /** The middleware of a route, which Laravel is about to run. */
     public static function watchRoute(Router $router, Route $route, MiddlewareNames $names): void
     {
-        $own = $route->computedMiddleware;
+        $known = $route->computedMiddleware;
+        if (is_array($known) && self::withoutOwn($known) !== array_values($known)) {
+            // From a request that ended before its first middleware. Octane keeps the route.
+            $known = $route->computedMiddleware = null;
+        }
         try {
             // Without groups and short names, and in the order in which they run
             $middleware = array_values($router->gatherRouteMiddleware($route));
             $computed = $route->computedMiddleware;
         } catch (Throwable) {
             // Laravel gets the same exception in a moment, unless it finds a list that is only half made
-            $route->computedMiddleware = $own;
+            $route->computedMiddleware = $known;
 
             return;
         }
@@ -65,20 +75,28 @@ final class MiddlewareSteps
     }
 
     /**
+     * @param  array<mixed>  $middleware
+     * @return list<mixed>
+     */
+    private static function withoutOwn(array $middleware): array
+    {
+        return array_values(array_filter(
+            $middleware,
+            static fn (mixed $one) => ! $one instanceof Closure || ! isset(self::$own[$one]),
+        ));
+    }
+
+    /**
      * @param  Closure(): mixed  $restore
      * @return list<mixed>
      */
     private function mark(Closure $restore): array
     {
+        self::$own ??= new WeakMap;
         $marked = [];
         foreach ([...$this->middleware, null] as $index => $middleware) {
-            $marked[] = function (mixed $request, Closure $next) use ($index, $restore): mixed {
-                if ($index === 0) {
-                    $restore();
-                }
-
-                return $this->pass($index, $request, $next);
-            };
+            $marked[] = $function = $this->between($index, $index === 0 ? $restore : null);
+            self::$own[$function] = true;
             $marked[] = $middleware;
         }
         array_pop($marked);
@@ -87,21 +105,26 @@ final class MiddlewareSteps
     }
 
     /** Runs between two middleware, on the way to the controller and on the way back. */
-    private function pass(int $index, mixed $request, Closure $next): mixed
+    private function between(int $index, ?Closure $restore): Closure
     {
-        Safely::run(fn () => $this->enter($index));
-        try {
-            $response = $next($request);
-        } catch (Throwable $thrown) {
-            Safely::run(fn () => $this->leave($index, $thrown));
+        return function (mixed $request, Closure $next) use ($index, $restore): mixed {
+            Safely::run(function () use ($index, $restore): void {
+                $restore === null || $restore();
+                $this->enter($index);
+            });
+            try {
+                $response = $next($request);
+            } catch (Throwable $thrown) {
+                Safely::run(fn () => $this->leave($index, $thrown));
 
-            throw $thrown;
-        }
-        // Laravel makes an answer of an exception as soon as a middleware throws it
-        $thrown = is_object($response) ? $response->exception ?? null : null;
-        Safely::run(fn () => $this->leave($index, $thrown instanceof Throwable ? $thrown : null));
+                throw $thrown;
+            }
+            // Laravel makes an answer of an exception as soon as a middleware throws it
+            $thrown = is_object($response) ? $response->exception ?? null : null;
+            Safely::run(fn () => $this->leave($index, $thrown instanceof Throwable ? $thrown : null));
 
-        return $response;
+            return $response;
+        };
     }
 
     private function enter(int $index): void

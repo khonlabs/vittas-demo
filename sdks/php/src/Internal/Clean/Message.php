@@ -6,6 +6,7 @@ namespace Vittas\Laravel\Internal\Clean;
 
 use GuzzleHttp\Exception\GuzzleException;
 use Illuminate\Http\Client\HttpClientException;
+use Illuminate\Validation\ValidationException;
 use PDOException;
 use Throwable;
 use TypeError;
@@ -43,6 +44,15 @@ final class Message
         '/(Cannot (?:parse uuid|parse date here:|read floating point value here:) )(?:.*(?=: Cannot parse )|.*)/s' => '$1?',
     ];
 
+    /** PHP and Carbon repeat what they could not read, which often comes from the caller. */
+    private const UNREADABLE_VALUES = [
+        '/^(?:".*"|.*)(?= is not a valid backing value for enum )/s' => '"?"',
+        '/^((?:[\w\\\\]+::)?(?:\w+\(\): )?Failed to parse time string )\(.*\)( at position \d+ )\(.{1,4}?\)/s' => '$1(?)$2(?)',
+        '/^((?:[\w\\\\]+::)?(?:\w+\(\): )?Unknown or bad format )\(.*\)/s' => '$1(?)',
+        // What follows has the value again
+        "/^(Could not parse )'.*': .*/s" => "$1'?'",
+    ];
+
     private const MANUAL_OF_CURL = ' (see https://curl.se/libcurl/c/libcurl-errors.html)';
 
     /** PHP ends what it says about a wrong argument with the caller, which the stack has too and which moves with each edit. */
@@ -53,6 +63,10 @@ final class Message
 
     public static function of(Throwable $thrown, ?string $server): string
     {
+        if ($thrown instanceof ValidationException) {
+            // Its text can have what the caller sent in it. `InvalidFields` says which rules were broken.
+            return 'The given data was invalid.';
+        }
         $message = substr($thrown->getMessage(), 0, 2 * Secrets::MAX_LENGTH);
         if ($thrown instanceof PDOException) {
             $message = self::ofDatabase($message, $server);
@@ -65,8 +79,8 @@ final class Message
 
         // An app can put what the database said into an exception of its own
         return self::clean((string) preg_replace(
-            [self::DETAILS, ...array_keys(self::REPEATED_VALUES)],
-            ['', ...array_values(self::REPEATED_VALUES)],
+            [self::DETAILS, ...array_keys(self::REPEATED_VALUES), ...array_keys(self::UNREADABLE_VALUES)],
+            ['', ...array_values(self::REPEATED_VALUES), ...array_values(self::UNREADABLE_VALUES)],
             $message,
         ));
     }

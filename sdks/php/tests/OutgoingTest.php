@@ -66,6 +66,23 @@ final class OutgoingTest extends AppTestCase
         self::assertStringNotContainsString('me@example.com', (string) json_encode($trace->spans));
     }
 
+    public function test_an_email_that_the_app_keeps_in_its_database_while_it_is_sent_has_not_failed(): void
+    {
+        $app = self::appWith(['IS_UNUSUAL' => '1']);
+        [$trace] = self::trace('GET', '/edge/mail', app: $app);
+
+        self::assertNull($trace->get('send Receipt')->attribute('error.type'));
+        self::assertNull($trace->get('SELECT orders')->attribute('error.type'));
+    }
+
+    public function test_the_trace_of_another_tracer_of_the_app_is_left_alone(): void
+    {
+        [$trace, $answer] = self::trace('GET', '/edge/traceparent?base='.self::receiver()->address);
+
+        self::assertSame('00-11111111111111111111111111111111-2222222222222222-01', $answer->body);
+        self::assertNotNull($trace->find('GET '.self::host().'/own'));
+    }
+
     private static function host(): string
     {
         return str_replace('http://', '', self::receiver()->address);

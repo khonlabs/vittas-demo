@@ -50,7 +50,7 @@ final class Step
         private array $attributes,
         private readonly Kind $kind,
         ?int $startedAt,
-        private readonly int $depth,
+        public readonly int $depth,
     ) {
         $this->startedAt = $startedAt ?? Clock::now();
     }
@@ -77,7 +77,7 @@ final class Step
         if ($entry === null || ! $entry->hasRoom()) {
             return null;
         }
-        $entry->loseCall();
+        $entry->calls->pass();
         $around = $entry->now();
         if ($around->depth === self::MAX_DEPTH) {
             return null;
@@ -197,6 +197,23 @@ final class Step
             $failure->hasStep = true;
             $this->reported[] = $failure;
         }
+    }
+
+    /**
+     * Laravel is going to say when it worked, and not when it failed.
+     *
+     * @param  string  $kind  of which there is only one at a time
+     * @param  class-string  $failure  the exception that it can fail with
+     */
+    public function waitFor(string $kind, string $failure): void
+    {
+        $this->entry->calls->open($kind, $this, $failure);
+    }
+
+    /** It ends by itself after all, or has not really started. */
+    public function stopWaiting(): void
+    {
+        $this->entry->calls->forget($this);
     }
 
     /** Ends the step, and whatever is still open inside it. */
