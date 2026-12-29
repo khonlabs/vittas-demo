@@ -157,6 +157,37 @@ describe('traceService', () => {
     expect(traceService(recorderModule, 'module').recordSpans).toBeFunction()
   })
 
+  test('a class inside an object stays the class that it is', () => {
+    class Order {
+      static #price = 5
+      static make() {
+        return new this(this.#price)
+      }
+      constructor(readonly price: number) {}
+    }
+    const models = traceService({ Order }, 'models')
+    expect(models.Order).toBe(Order)
+    expect(models.Order.make()).toEqual(new Order(5))
+  })
+
+  test('a single function is a service too', async () => {
+    const find = traceService(async (id: number) => {
+      await slow()
+      return id
+    }, 'find order')
+    expect(await names(async () => expect(await find(7)).toBe(7))).toEqual(['find order'])
+  })
+
+  test('an object that refuses to be looked at still loads', () => {
+    const refuse = () => {
+      throw new Error('no')
+    }
+    for (const trap of ['ownKeys', 'getOwnPropertyDescriptor', 'defineProperty', 'getPrototypeOf']) {
+      const service = new Proxy({ find: () => 7 }, { [trap]: refuse })
+      expect(traceService(service, 'orders').find()).toBe(7)
+    }
+  })
+
   test('a method is still no constructor', () => {
     const { total, load } = traceService({ total() {}, load: async () => {} }, 'orders')
     for (const method of [total, load]) {

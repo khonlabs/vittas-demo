@@ -57,6 +57,22 @@ const routes: Record<string, () => void | Promise<void>> = {
     ordersCreated.add(2, { plan: 'pro' })
     emailDuration.record(120)
   },
+  '/odd-metrics': () => {
+    // What a database gives, and what people pass without types
+    ordersCreated.add(4, { order: 12n } as never)
+    const circular: Record<string, unknown> = {}
+    circular.itself = circular
+    for (const attributes of [
+      null,
+      { circular },
+      Object.freeze({
+        get broken() {
+          throw new Error('no')
+        },
+      }),
+    ])
+      for (const measure of [ordersCreated.add, emailDuration.record]) measure(1, attributes as never)
+  },
   '/measured': () => {
     step('EmailsService.silent', () => {})
     step('EmailsService.send', () => {
