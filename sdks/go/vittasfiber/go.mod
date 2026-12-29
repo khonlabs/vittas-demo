@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/go-playground/validator/v10 v10.30.6
 	github.com/gofiber/fiber/v3 v3.6.0
-	github.com/khonlabs/vittas-poc/sdks/go v0.12.0
+	github.com/khonlabs/vittas-poc/sdks/go v0.13.0
 	github.com/valyala/fasthttp v1.75.0
 )
 

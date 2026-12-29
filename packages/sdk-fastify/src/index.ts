@@ -5,9 +5,10 @@ import {
   gauge,
   getRuntime,
   histogram,
+  offer,
   safely,
-  setRoute,
   start,
+  startAlone,
   traceGraphQL,
   traceJob,
   traceQueue,
@@ -16,21 +17,16 @@ import {
 } from '@vittas/sdk'
 import {
   type Done,
+  type HookName,
   type Instance,
   isRequestHook,
   type Reply,
   type Request,
   type RouteOptions,
 } from './fastify'
-import {
-  traceErrorHandler,
-  traceHook,
-  traceHooksIn,
-  traceNotFoundHandler,
-  traceRoute,
-  traceView,
-} from './functions'
+import { traceErrorHandler, traceHook, traceNotFoundHandler, traceView } from './functions'
 import { follow, stateOf, WORK } from './request'
+import { Routes } from './routes'
 
 export {
   counter,
@@ -46,66 +42,69 @@ export {
 
 /** These run before the hooks of the app, so they see where one kind of work ends and the next begins */
 function addOwnHooks(app: Instance) {
-  const observe = (name: string, look: (request: Request, reply: Reply, value: unknown) => void) =>
-    app.addHook(name, function vittas(request: Request, reply: Reply, ...rest: [unknown, Done] | [Done]) {
-      safely(() => look(request, reply, rest[0]))
+  const routes = new Routes()
+  app.addHook('onRoute', (options: RouteOptions) => safely(() => routes.add(options)))
+  const observe = (name: HookName, look: (request: Request, reply: Reply) => void) =>
+    app.addHook(name, function vittas(request: Request, reply: Reply, ...rest: unknown[]) {
+      safely(() => look(request, reply))
       ;(rest.at(-1) as Done)()
     })
 
   observe('onRequest', (request, reply) => {
+    routes.trace(request)
     follow(request, reply)
-    const { url } = request.routeOptions
-    if (url) setRoute(url)
   })
   observe('preParsing', (request) => stateOf(request)?.next(WORK.parse))
   observe('preValidation', (request) => stateOf(request)?.next(WORK.validate))
-  observe('preHandler', (request) => stateOf(request)?.next(WORK.handle))
-  observe('preSerialization', (request) => {
-    stateOf(request)?.answered()
-    stateOf(request)?.next(WORK.write)
+  observe('preHandler', (request) => {
+    // `reply.callNotFound()` goes on with another route from here
+    routes.trace(request)
+    stateOf(request)?.next(WORK.handle)
   })
-  observe('onSend', (request) => {
-    stateOf(request)?.answered()
-    stateOf(request)?.next(WORK.write)
-  })
-  observe('onError', (request, _, error) => stateOf(request)?.failed(error))
 }
 
-const isFunction = (value: unknown): value is AnyFunction => typeof value === 'function'
+/** Fastify says itself what is wrong with anything that is not a function */
+function traced<T>(value: T, trace: (fn: AnyFunction) => AnyFunction): T {
+  if (typeof value !== 'function') return value
+  return (safely(() => trace(value as unknown as AnyFunction)) as T | undefined) ?? value
+}
 
-/** Plugins inherit these methods from the app. Fastify says itself what is wrong with anything that is not a function. */
+/** Plugins inherit these methods from the app */
 function traceApp(app: Instance) {
   const { addHook, setErrorHandler, setNotFoundHandler, decorateReply } = app
   addOwnHooks(app)
-  app.addHook('onRoute', (options: RouteOptions) => safely(() => traceRoute(options)))
+  // Libraries that are set up before the app starts come first, such as the OpenTelemetry of the app itself
+  app.addHook('onReady', (done: () => void) => {
+    offer()
+    done()
+  })
 
   app.addHook = function (name, hook) {
-    return addHook.call(this, name, isFunction(hook) ? traceAdded(name, hook, this.prefix) : hook)
+    return addHook.call(
+      this,
+      name,
+      isRequestHook(name) ? traced(hook, (fn) => traceHook(fn, name, this.prefix)) : hook,
+    )
   }
   app.setErrorHandler = function (handler) {
-    return setErrorHandler.call(this, isFunction(handler) ? traceErrorHandler(handler, this.prefix) : handler)
+    return setErrorHandler.call(
+      this,
+      traced(handler, (fn) => traceErrorHandler(fn, this.prefix)),
+    )
   }
   app.setNotFoundHandler = function (options, handler) {
-    if (isFunction(options)) return setNotFoundHandler.call(this, traceNotFoundHandler(options, this.prefix))
-    if (options) traceHooksIn(options, this.prefix)
-    return setNotFoundHandler.call(this, options, handler && traceNotFoundHandler(handler, this.prefix))
+    // Fastify reads the options only when the app starts, so the hooks in them are timed as those of a route are
+    const trace = (fn: AnyFunction) => traceNotFoundHandler(fn, this.prefix)
+    return setNotFoundHandler.call(this, traced(options, trace), traced(handler, trace))
   }
   app.decorateReply = function (name, value, ...rest) {
     const isView = name === 'view' || name === 'viewAsync'
-    return decorateReply.call(this, name, isView && isFunction(value) ? traceView(value) : value, ...rest)
+    return decorateReply.call(this, name, isView ? traced(value, traceView) : value, ...rest)
   }
 }
 
-function traceAdded(name: string, hook: AnyFunction, prefix: string): AnyFunction {
-  if (isRequestHook(name)) return traceHook(hook, name, prefix)
-  if (name !== 'onRoute') return hook
-  // A plugin may add its own hooks to every route, such as a rate limit. One that replaces the handler still calls the one it found.
-  return function (this: unknown, options: RouteOptions) {
-    const result: unknown = hook.call(this, options)
-    safely(() => traceHooksIn(options))
-    return result
-  }
-}
+/** Apps that are timed already, because a second time would add every hook again */
+const known = new WeakSet<object>()
 
 /** Every version of Fastify has these */
 type FastifyApp = { [Method in Exclude<keyof Instance, 'prefix'>]: AnyFunction }
@@ -119,9 +118,12 @@ type FastifyApp = { [Method in Exclude<keyof Instance, 'prefix'>]: AnyFunction }
  * ```
  */
 export function vittas<A extends FastifyApp>(app: A, options?: VittasOptions): A {
-  start('fastify', options)
+  startAlone('fastify', options)
   // An app that sends no traces is left as it was
-  if (getRuntime()) safely(() => traceApp(app as unknown as Instance))
+  if (getRuntime() && !known.has(app)) {
+    known.add(app)
+    safely(() => traceApp(app as unknown as Instance))
+  }
   return app
 }
 

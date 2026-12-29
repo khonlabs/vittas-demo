@@ -96,6 +96,11 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `koa-compose` returns one function and does not say which ones are inside
 - Fastify calls some hooks from inside others, although they come after one another. It shows an error to the `onError` hooks after the function that threw it has settled
 - Bun does not count the size of an answer when `writeHead` got the length and `write` and `end` follow. With Fastify 5.0.0, which does that, the size is missing there
+- Fastify copies the hooks of a route when the app starts, and not when the route is added. A plugin can still add a guard to the list in the options until then, so replacing that list earlier loses the guard
+- Plugins such as `@fastify/websocket` replace the handler in their `onRoute` hook, and the name of the function that the app wrote is gone after that
+- `reply.send()` throws into the caller when the answer can't be turned into JSON. As soon as the app has one `preSerialization` or `onSend` hook, the error goes to the error handler instead, so an SDK can't add such a hook unseen
+- An `onError` hook does not hear about errors that the handler of unknown routes or another error handler throws
+- With an `async` `validatorCompiler`, a hook that refuses and answers at once can crash the process without the SDK. With the hooks of the SDK before it, the caller gets a 500
 - Elysia 2 does not answer `HEAD` for a `.get` route. Gradle asks with `HEAD` before it downloads, so the receiver has a route for it
 
 ## Go

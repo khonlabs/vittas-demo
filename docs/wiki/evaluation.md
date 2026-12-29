@@ -66,6 +66,18 @@ The SDK adds about a quarter less in total. Two more runs, which another process
 
 Memory stays about the same: 245 MB instead of 249 on Node.js, and 144 MB instead of 139 on Bun, where the app alone takes 200 and 107.
 
+### SDK 0.13.0 against 0.12.0 with Fastify
+
+A small run without a database measures the CPU time of the process under full load, in three runs with five rounds each. The table says how much less CPU time the SDK adds to a request.
+
+| Work | Bun | Node.js |
+| --- | --- | --- |
+| instant answer | 3 to 13% | 1 to 8% |
+| hooks | 9 to 17% | -3 to 8% |
+| creating with a schema | 7 to 15% | 2 to 12% |
+
+On Bun that is about 11% less. On Node.js it is about 5%, which is hardly more than the noise. What is left is mostly making and sending spans, which all SDKs for JavaScript share.
+
 ## What one ingest can take
 
 `bun run eval:capacity` runs the image users install, with one CPU for ingest and one for ClickHouse. It raises the load in steps of 20 seconds until ingest refuses data or falls more than 15 seconds behind, three times from an empty database. The data is generated and compressed beforehand, so the sender uses almost no CPU.

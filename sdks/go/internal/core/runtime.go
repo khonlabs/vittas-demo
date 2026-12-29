@@ -9,7 +9,7 @@ import (
 
 const (
 	// Version is the version of the SDK. Every module of the SDK has the same one.
-	Version = "0.12.0"
+	Version = "0.13.0"
 	// Scope is the name of the tracer that makes the spans of the SDK.
 	Scope = "github.com/khonlabs/vittas-poc/sdks/go"
 )
