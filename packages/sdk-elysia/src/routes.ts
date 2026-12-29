@@ -18,7 +18,11 @@ function libraryOf(schema: unknown) {
 function describeCheck(route: Route, parts: string[]) {
   const checked = parts.filter((part) => schemasOf(route, part).length > 0)
   if (checked.length === 0) return undefined
-  return { name: `validate ${checked.join(', ')}`, native: libraryOf(schemasOf(route, checked[0]!)[0]) }
+  return {
+    name: `validate ${checked.join(', ')}`,
+    layer: 'pipe',
+    native: libraryOf(schemasOf(route, checked[0]!)[0]),
+  } as const
 }
 
 type Checks = {
@@ -39,20 +43,71 @@ export function checksOf(route: Route): Checks {
   return checks
 }
 
+/** The app that receives the requests, when this one is a plugin of it */
+export function rootOf(app: App): App {
+  const parent = app.getParent?.()
+  return parent && parent !== app ? rootOf(parent) : app
+}
+
+/** Elysia takes a `.ws` route first when the caller asks for a connection, and answers `HEAD` with a `GET` route */
+const methodsOf = ({ method, headers }: Request) => [
+  ...(method === 'GET' && headers.get('upgrade')?.toLowerCase() === 'websocket' ? ['WS'] : []),
+  method,
+  ...(method === 'HEAD' ? ['GET'] : []),
+  'ALL',
+]
+
+function decode(path: string) {
+  try {
+    return decodeURIComponent(path)
+  } catch {
+    return path
+  }
+}
+
+/** A route also answers with a slash more or less at the end, and is written without `%20` and the like */
+function pathsOf(path: string, isStrict = false) {
+  const paths = [path, decode(path)]
+  return isStrict
+    ? paths
+    : [...paths, ...paths.map((each) => (each.endsWith('/') ? each.slice(0, -1) : `${each}/`))]
+}
+
+/** The route behind the object that the router keeps for it */
+const routesByStore = new WeakMap<object, Route>()
+
+function findIn({ router, config }: App, method: string, path: string): Route | undefined {
+  const { history } = router
+  const index = router.static[path]?.[method]
+  if (index !== undefined) return history[index]
+  const isDynamic = config.aot === false
+  const tree = isDynamic ? router.dynamic : router.http
+  const store = tree.find(method, path)?.store
+  if (!store) return undefined
+  const known = routesByStore.get(store)
+  if (known) return known
+  const route = isDynamic
+    ? history.find(({ hooks }) => hooks === store.hooks)
+    : // Looking up a pattern as if it was a path finds the same object
+      history.find((each) => tree.find(each.method, each.path)?.store === store)
+  if (route) routesByStore.set(store, route)
+  return route
+}
+
 /**
  * A route with a constant answer has no function that could tell its path, and Elysia can fail before it calls one,
  * such as at a cookie with a wrong signature. So this asks the router in the same way as Elysia does.
  */
-export function findRoute({ router, config }: App, { method, url }: Request): Route | undefined {
-  const path = URL.parse(url)?.pathname
+export function findRoute(app: App, request: Request): Route | undefined {
+  const root = rootOf(app)
+  const path = URL.parse(request.url)?.pathname
   if (!path) return undefined
-  const { history } = router
-  const fixed = router.static[path]
-  const index = fixed?.[method] ?? fixed?.ALL
-  if (index !== undefined) return history[index]
-  const tree = config.aot === false ? router.dynamic : router.http
-  const store = (as: string, at: string) => tree.find(as, at)?.store
-  const found = store(method, path) ?? store('ALL', path)
-  // The router keeps its own object for a route. Looking up a pattern as if it was a path finds the same one.
-  return found && history.find((route) => store(route.method, route.path) === found)
+  const paths = pathsOf(path, root.config.strictPath)
+  for (const method of methodsOf(request)) {
+    for (const each of paths) {
+      const route = findIn(root, method, each)
+      if (route) return route
+    }
+  }
+  return undefined
 }

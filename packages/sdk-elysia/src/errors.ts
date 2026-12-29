@@ -1,4 +1,4 @@
-import { type InvalidFileType, ValidationError } from 'elysia'
+import { type InvalidFileType, ParseError, ValidationError } from 'elysia'
 
 type Schema = Record<string, unknown>
 type Problem = {
@@ -64,14 +64,38 @@ export function invalidField(error: unknown): string | undefined {
   return rule ? `${field}: ${rule}` : field
 }
 
-/**
- * An answer that does not match its own schema is a mistake in the app, although Elysia answers 422 as if the caller made it.
- * The error of Elysia has the whole answer in its message, so this one replaces it.
- */
-export function answerMismatch(error: unknown): Error | undefined {
-  if (!(error instanceof ValidationError) || error.type !== 'response') return undefined
-  const mismatch = new Error(`The answer does not match its schema at ${invalidField(error)}`)
-  mismatch.name = 'InvalidResponse'
-  mismatch.stack = error.stack
-  return mismatch
+/** An error that says what was wrong, in place of one that says it with what the caller sent or got */
+function rewrite(error: Error, message: string, name: { code: string } | { name: string }) {
+  const rewritten = Object.assign(new Error(message), name)
+  rewritten.stack = error.stack
+  return rewritten
+}
+
+/** The parser of JSON quotes the body in its message. An error that a parser of the app threw has the words of the app. */
+const isUnreadable = (error: unknown): error is Error =>
+  error instanceof SyntaxError || (error instanceof ParseError && error.cause instanceof SyntaxError)
+
+function withoutValues(error: unknown) {
+  if (isUnreadable(error)) return rewrite(error, 'The body could not be read', { code: 'PARSE' })
+  if (!(error instanceof ValidationError)) return error
+  if (isMismatch(error))
+    return rewrite(error, `The answer does not match its schema at ${invalidField(error)}`, {
+      name: 'InvalidResponse',
+    })
+  return rewrite(error, `The request does not match its schema at ${invalidField(error)}`, {
+    code: error.code,
+  })
+}
+
+/** An answer that does not match its own schema is a mistake in the app, although Elysia answers 422 as if the caller made it */
+export const isMismatch = (error: unknown) => error instanceof ValidationError && error.type === 'response'
+
+/** An error can pass several functions, and has to be the same one in each to count once */
+const reported = new WeakMap<object, unknown>()
+
+/** What to send about an error. Those of Elysia have the whole body or answer in their message. */
+export function reportOf(error: unknown): unknown {
+  if (!(error instanceof Error)) return error
+  if (!reported.has(error)) reported.set(error, withoutValues(error))
+  return reported.get(error)
 }
