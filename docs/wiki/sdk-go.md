@@ -58,6 +58,11 @@ Middleware is two steps in all of them, before and after the functions behind it
 
 The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a writer what it can do, such as `http.Flusher`, and go by the answer. So `writer.go` in `internal/nethttp` can do what the one below can, no less and no more, and hands every call on as it is.
 
+- **A request can leave the way that chi chose.** Middleware changes the path or the method, or gives the request a context of its own, so each step remembers what it got, and `visit.go` looks for the route from there
+- **After a timeout, chi's own context is not read.** The functions behind `http.TimeoutHandler` still run and chi writes to it, so the route comes from what the steps remembered
+- **A handler for batches sends requests through the same router.** Each one is a request of its own with its own route. One that chi brought here, as to a router that is mounted, carries chi's context and is still the same request
+- **A router without routes has no middleware.** Chi answers with its page for unknown routes right away, so `NotFound` measures the request there
+
 ### Gorilla Mux
 
 - **`Handler` goes around the whole router**, because mux calls no middleware for an unknown route, a wrong method or a redirect
