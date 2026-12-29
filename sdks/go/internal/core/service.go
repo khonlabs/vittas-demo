@@ -55,13 +55,24 @@ func RecordError(ctx context.Context, err error) {
 	if step == nil || err == nil {
 		return
 	}
-	step.report(&failure{err: err, stack: callers()})
+	if step.report(&failure{err: err, stack: callers()}) {
+		return
+	}
+	// The function goes on after its step has ended, such as behind a `http.TimeoutHandler` that gave up
+	function := caller(3)
+	_, late := StartStep(ctx, StepOptions{Name: firstOf(function.Name, "anonymous function"), Layer: Provider, Native: "after the answer", Function: function})
+	late.End(err)
 }
 
-func (s *Step) report(problem *failure) {
+// Says whether it was in time
+func (s *Step) report(problem *failure) bool {
 	s.mutex.Lock()
 	defer s.mutex.Unlock()
+	if s.ended {
+		return false
+	}
 	s.reported = problem
+	return true
 }
 
 // Report says what went wrong in the function that runs now, for a framework where that does not end the function.
@@ -179,7 +190,7 @@ func startJob(ctx, parent context.Context, options StepOptions) (inside context.
 		return ctx, nil
 	}
 	runtime.firstEntry()
-	started := &Step{runtime: runtime, entry: &entry{}, kept: true, options: options}
+	started := &Step{runtime: runtime, entry: newEntry(parent), kept: true, options: options}
 	started.begin(parent)
 	return started.within(ctx), started
 }

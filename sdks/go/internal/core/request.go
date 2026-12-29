@@ -105,6 +105,13 @@ func (r *HTTPRequest) IsRoutedBy(app any) bool {
 	return app == r.app
 }
 
+// IsAbout says whether this method and path are what the caller asked for. The app may have taken a part of the path away,
+// or answer HEAD like GET.
+func (r *HTTPRequest) IsAbout(method, path string) bool {
+	isMethod := method == r.method || method == http.MethodGet && r.method == http.MethodHead
+	return isMethod && strings.HasSuffix(r.path, path)
+}
+
 // FoundAnyRoute says whether an app told its route with FoundRoute.
 func (r *HTTPRequest) FoundAnyRoute() bool { return r.foundRoute() != "" }
 
@@ -141,14 +148,15 @@ func StartRequest(ctx context.Context, incoming Incoming) (inside context.Contex
 	options := StepOptions{Name: incoming.Method, Layer: Request, Native: "HTTP request", Kind: trace.SpanKindServer,
 		Attributes: incoming.describe()}
 	started := &HTTPRequest{ctx: ctx, method: incoming.Method, path: incoming.Path}
-	step := &Step{runtime: runtime, options: options, entry: &entry{}, kept: true}
+	callers := propagation.TraceContext{}.Extract(ctx, incoming.Headers)
+	step := &Step{runtime: runtime, options: options, entry: newEntry(callers), kept: true}
 	if parent != nil && !runtime.ownsProvider {
 		started.isForeign = true
 		step.span = parent
 	} else {
 		// An app can send a request to itself, from a step that is too short to be sent on its own
 		around.Keep()
-		step.begin(propagation.TraceContext{}.Extract(ctx, incoming.Headers))
+		step.begin(callers)
 	}
 	started.step, started.span = step, stepSpan{step: step}
 	inside, started.goroutine = occupy(&requestContext{ctx, started})
@@ -212,8 +220,10 @@ func (r *HTTPRequest) End(answer Answer) {
 	if answer.IsBroken {
 		result = failed
 	}
-	hasLeft := errors.Is(r.ctx.Err(), context.Canceled) && result == failed
-	if hasLeft {
+	// Nobody got the error page that the app made for a caller who was gone
+	isForNobody := false
+	if errors.Is(r.ctx.Err(), context.Canceled) && result != rejected {
+		isForNobody = result == failed && !answer.IsBroken
 		result = abandoned
 	}
 	hidden := r.step.entry.failure()
@@ -240,8 +250,7 @@ func (r *HTTPRequest) End(answer Answer) {
 		span.SetName(r.method + " " + answer.Route)
 		span.SetAttributes(attribute.String("http.route", answer.Route))
 	}
-	// Nobody got the error page that the app made for a caller who was gone
-	if !hasLeft {
+	if !isForNobody {
 		span.SetAttributes(attribute.Int("http.response.status_code", answer.Status))
 		if size := answer.sent(r.method); size >= 0 {
 			span.SetAttributes(attribute.Int64("http.response.body.size", size))
@@ -320,6 +329,12 @@ func (r *HTTPRequest) Upgraded(route string) {
 func SendContext(ctx context.Context, headers propagation.TextMapCarrier) {
 	defer safely()
 	if ctx = WithTrace(ctx); currentSpan(ctx) != nil {
-		otel.GetTextMapPropagator().Inject(ctx, headers)
+		// The app may have set one that sends more, such as baggage
+		all := propagation.MapCarrier{}
+		otel.GetTextMapPropagator().Inject(ctx, all)
+		propagator{}.Inject(ctx, all)
+		for name, value := range all {
+			headers.Set(name, value)
+		}
 	}
 }

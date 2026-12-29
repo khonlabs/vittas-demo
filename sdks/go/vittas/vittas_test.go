@@ -652,3 +652,52 @@ func TestALineThatPassesTwoWritersIsSentOnce(t *testing.T) {
 	collector.Logs(t, func(line testkit.Log) bool { return line.Message == "the end of "+message })
 	testkit.Equal(t, len(collector.Logs(t, func(line testkit.Log) bool { return line.Message == message })), 1)
 }
+
+func TestALineAboutAnErrorHidesTheValuesInIt(t *testing.T) {
+	const query = "Failed query: insert into users values ($1)\nparams: ada@example.com"
+	logger := slog.New(vittas.LogHandler(slog.NewTextHandler(io.Discard, nil)))
+	lineOf := func(write func(id string)) testkit.Log {
+		id := testkit.NewTraceID()
+		write(id)
+		return collector.Logs(t, func(line testkit.Log) bool { return line.Attributes["id"] == id })[0]
+	}
+	line := lineOf(func(id string) {
+		logger.Error(query, "id", id, "reason", query, slog.Group("inside", "list", []string{query}), "at", 7)
+	})
+	testkit.Equal(t, line.Message, "Failed query: insert into users values ($1)")
+	testkit.Equal(t, strings.Contains(fmt.Sprint(line), "ada@"), false)
+	testkit.Equal(t, line.Attributes["at"], "7")
+	// Also when it is no error, but has one
+	line = lineOf(func(id string) { logger.Warn("trying again: "+query, "id", id, "error", errors.New(query)) })
+	testkit.Equal(t, strings.Contains(fmt.Sprint(line), "ada@"), false)
+	testkit.Equal(t, strings.Contains(line.Attributes["exception.stacktrace"], "vittas_test.go"), true)
+	// What the app writes on purpose stays as it is
+	line = lineOf(func(id string) { logger.Info("sent\nparams: none", "id", id) })
+	testkit.Equal(t, line.Message, "sent\nparams: none")
+}
+
+func TestOtherServicesHearWhetherTheCallerRecordsTheTrace(t *testing.T) {
+	for _, flag := range []string{"00", "01"} {
+		id := testkit.NewTraceID()
+		sent := map[string]string{}
+		headers := map[string]string{"traceparent": "00-" + id + "-00f067aa0ba902b7-" + flag}
+		_ = vittas.RunJob(context.Background(), vittas.Job{Name: "receipts", Headers: headers}, func(ctx context.Context) error {
+			sent["message"] = vittas.Headers(ctx)["traceparent"]
+			request, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://bank.example", nil)
+			response, _ := vittas.Transport(roundTrip(func(request *http.Request) { sent["request"] = request.Header.Get("traceparent") })).RoundTrip(request)
+			return response.Body.Close()
+		})
+		// Vittas gets all of it either way, and it stays one trace
+		trace := collector.Trace(t, id)
+		testkit.Equal(t, trace.Outline(), "job receipts\n  external GET bank.example")
+		testkit.Equal(t, sent["message"], "00-"+id+"-"+trace.Entry().ID+"-"+flag)
+		testkit.Equal(t, sent["request"], "00-"+id+"-"+trace.Find(t, "GET bank.example").ID+"-"+flag)
+	}
+}
+
+type roundTrip func(*http.Request)
+
+func (r roundTrip) RoundTrip(request *http.Request) (*http.Response, error) {
+	r(request)
+	return &http.Response{StatusCode: http.StatusOK, Body: http.NoBody}, nil
+}

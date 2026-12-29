@@ -2,15 +2,19 @@ package vittashttp_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
+	"sync"
 	"testing"
 	"time"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/testkit"
+	"github.com/khonlabs/vittas-poc/sdks/go/vittas"
 	"github.com/khonlabs/vittas-poc/sdks/go/vittashttp"
 )
 
@@ -70,25 +74,75 @@ func TestTheRouteIsKnownWhateverAnswers(t *testing.T) {
 	}
 }
 
-func TestAHandlerThatSendsRequestsThroughTheMuxKeepsItsRoute(t *testing.T) {
-	mux := muxOf("/a", text("a"))
-	mux.HandleFunc("/batch", func(_ http.ResponseWriter, r *http.Request) {
-		one := r.Clone(r.Context())
-		one.URL.Path = "/a"
-		mux.ServeHTTP(httptest.NewRecorder(), one)
-	})
-	app := vittashttp.Handler(vittashttp.Chain(mux, Logging))
-	testkit.Equal(t, trace(t, app, "/batch").Entry().Name, "GET /batch")
-	// The same when it sends them through the whole app
-	outer := http.NewServeMux()
-	outer.Handle("/a", text("a"))
-	outer.HandleFunc("/batch", func(_ http.ResponseWriter, r *http.Request) {
-		one := r.Clone(r.Context())
-		one.URL.Path = "/a"
-		app.ServeHTTP(httptest.NewRecorder(), one)
-	})
-	app = vittashttp.Handler(outer)
-	testkit.Equal(t, trace(t, app, "/batch").Entry().Name, "GET /batch")
+func TestEachRequestThatAHandlerSendsThroughItsMuxIsARequest(t *testing.T) {
+	prices := func(w http.ResponseWriter, r *http.Request) { time.Sleep(5 * time.Millisecond) }
+	for name, build := range map[string]func(batch http.Handler) (to http.Handler, app http.Handler){
+		"through the app": func(batch http.Handler) (http.Handler, http.Handler) {
+			mux := muxOf("/prices/{id}", http.HandlerFunc(prices))
+			mux.Handle("/batch", batch)
+			app := vittashttp.Handler(vittashttp.Chain(mux, Logging))
+			return app, app
+		},
+		// Nothing of the SDK is around the mux itself, only around its handler
+		"through the mux": func(batch http.Handler) (http.Handler, http.Handler) {
+			mux := muxOf("/prices/{id}", vittashttp.Chain(http.HandlerFunc(prices), Logging))
+			mux.Handle("/batch", batch)
+			return mux, vittashttp.Handler(mux)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			var to http.Handler
+			batch := func(_ http.ResponseWriter, r *http.Request) {
+				var all sync.WaitGroup
+				for id := range 3 {
+					all.Go(func() {
+						one := r.Clone(r.Context())
+						one.URL.Path = fmt.Sprintf("/prices/%d", id)
+						to.ServeHTTP(httptest.NewRecorder(), one)
+					})
+				}
+				all.Wait()
+				_, _ = find(r.Context(), "1")
+			}
+			var app http.Handler
+			to, app = build(http.HandlerFunc(batch))
+			sent := trace(t, app, "/batch")
+			testkit.Equal(t, sent.Entry().Name, "GET /batch")
+			handler, parts := "", 0
+			for _, span := range sent {
+				if span.Layer() == "handler" && strings.HasSuffix(span.Name, "/batch") {
+					handler = span.ID
+				}
+			}
+			for _, span := range sent {
+				if span.Name == "GET /prices/{id}" && span.Layer() == "request" {
+					parts++
+					testkit.Equal(t, span.ParentID, handler)
+					testkit.Equal(t, span.End.Sub(span.Start) >= 5*time.Millisecond, true)
+				}
+			}
+			testkit.Equal(t, parts, 3)
+			testkit.Equal(t, sent.Find(t, "vittashttp_test.find").ParentID, handler)
+		})
+	}
+}
+
+func TestAMiddlewareThatCollectsTheAnswerMakesNoRequest(t *testing.T) {
+	collect := func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			answer := httptest.NewRecorder()
+			next.ServeHTTP(answer, r)
+			_, _ = w.Write(answer.Body.Bytes())
+		})
+	}
+	app := vittashttp.Handler(vittashttp.Chain(muxOf("/a/{id}", text("a")), collect))
+	requests := 0
+	for _, span := range trace(t, app, "/a/1") {
+		if span.Layer() == "request" {
+			requests++
+		}
+	}
+	testkit.Equal(t, requests, 1)
 }
 
 func TestARequestThatIsMeasuredAlreadyIsCountedOnce(t *testing.T) {
@@ -174,4 +228,47 @@ func TestACallerWhoLeavesInTheMiddleOfTheAnswerIsNoFailure(t *testing.T) {
 		response.Body.Close()
 	}
 	testkit.Equal(t, collector.Trace(t, id).Entry().Failed, false)
+}
+
+func TestAHandlerCanSayWhatWentWrongAfterItsTimeout(t *testing.T) {
+	said := make(chan struct{})
+	mux := muxOf("/slow", http.TimeoutHandler(http.HandlerFunc(func(_ http.ResponseWriter, r *http.Request) {
+		defer close(said)
+		<-r.Context().Done()
+		time.Sleep(20 * time.Millisecond)
+		vittas.RecordError(r.Context(), errors.New("the bank did not answer"))
+	}), 5*time.Millisecond, "too slow"))
+	sent := trace(t, vittashttp.Handler(mux), "/slow")
+	<-said
+	late := collector.Step(t, sent.Entry().TraceID, "anonymous function")
+	testkit.Equal(t, late.Exceptions[0]["exception.message"], "the bank did not answer")
+}
+
+// As a stream of events does, which ends when the caller has seen enough
+func TestAStreamThatItsCallerLeavesIsNoFailure(t *testing.T) {
+	id := testkit.NewTraceID()
+	server := httptest.NewServer(vittashttp.Handler(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_ = http.NewResponseController(w).Flush()
+		vittas.RecordError(r.Context(), wait(r.Context()))
+	})))
+	defer server.Close()
+	request, _ := http.NewRequest("GET", server.URL, nil)
+	request.Header.Set("traceparent", "00-"+id+"-00f067aa0ba902b7-01")
+	response, err := server.Client().Do(request)
+	if err != nil {
+		t.Fatal(err)
+	}
+	response.Body.Close()
+	sent := collector.Trace(t, id)
+	testkit.Equal(t, sent.Entry().Attributes["http.response.status_code"], "200")
+	testkit.Equal(t, len(sent.Exceptions()), 0)
+	for _, span := range sent {
+		testkit.Equal(t, span.Failed, false)
+	}
+}
+
+func wait(ctx context.Context) (err error) {
+	defer vittas.Trace(&ctx, &err)()
+	<-ctx.Done()
+	return ctx.Err()
 }

@@ -159,10 +159,16 @@ func cleanSpan(span sdktrace.ReadOnlySpan) (cleaned sdktrace.ReadOnlySpan) {
 }
 
 func cleanException(attributes []attribute.KeyValue) []attribute.KeyValue {
-	cleaned := slices.Clone(attributes)
+	cleaned, message := slices.Clone(attributes), ""
 	for index, value := range cleaned {
 		if value.Key == "exception.message" {
-			cleaned[index] = value.Key.String(clean.Message(value.Value.AsString()))
+			message = value.Value.AsString()
+			cleaned[index] = value.Key.String(clean.Message(message))
+		}
+	}
+	for index, value := range cleaned {
+		if value.Key == "exception.stacktrace" {
+			cleaned[index] = value.Key.String(cleanStack(value.Value.AsString(), message))
 		}
 	}
 	return cleaned

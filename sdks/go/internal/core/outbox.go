@@ -43,11 +43,20 @@ type outbox struct {
 
 	mutex   sync.Mutex
 	changed *sync.Cond
-	waiting []*http.Request
+	waiting []parcel
 	bytes   int64
 	// How many batches came in and how many are done with, since the start
 	posted, settled int
 }
+
+// A batch, and how many steps, log lines or readings are in it
+type parcel struct {
+	request *http.Request
+	items   int
+}
+
+// Tells how many are in the batch that an exporter sends with this context
+type itemsKey struct{}
 
 func newOutbox(signal signal, connection *connection, transport http.RoundTripper) *outbox {
 	o := &outbox{signal: signal, connection: connection, client: &http.Client{Transport: transport, Timeout: sendTimeout, CheckRedirect: followOnlyAtHome}}
@@ -89,7 +98,8 @@ func (o *outbox) RoundTrip(request *http.Request) (*http.Response, error) {
 
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
-	o.waiting = append(o.waiting, batch)
+	items, _ := request.Context().Value(itemsKey{}).(int)
+	o.waiting = append(o.waiting, parcel{batch, items})
 	o.bytes += batch.ContentLength
 	o.posted++
 	o.changed.Broadcast()
@@ -130,7 +140,7 @@ func (o *outbox) work() {
 		again := o.connection.answered(o.signal, status)
 		o.mutex.Lock()
 		if !again {
-			o.waiting[0] = nil
+			o.waiting[0] = parcel{}
 			o.waiting = o.waiting[1:]
 			o.bytes -= batch.ContentLength
 			o.settled++
@@ -152,7 +162,7 @@ func (o *outbox) first() *http.Request {
 	for len(o.waiting) == 0 {
 		o.changed.Wait()
 	}
-	return o.waiting[0]
+	return o.waiting[0].request
 }
 
 // The status is 0 when nobody answered
@@ -177,8 +187,8 @@ func restAfter(tries int, asked string) time.Duration {
 	return max(rest, time.Duration(min(seconds, int(longestAskedRest/time.Second)))*time.Second)
 }
 
-// Waits until everything that is here now has arrived, unless Vittas is not answering anyway
-func (o *outbox) flush(ctx context.Context) {
+// Waits until everything that is here now has arrived, unless Vittas is not answering anyway. Says whether it has.
+func (o *outbox) flush(ctx context.Context) bool {
 	defer context.AfterFunc(ctx, func() {
 		o.mutex.Lock()
 		defer o.mutex.Unlock()
@@ -190,11 +200,22 @@ func (o *outbox) flush(ctx context.Context) {
 	for o.settled < last && ctx.Err() == nil && !o.connection.isAway(o.signal) {
 		o.changed.Wait()
 	}
+	return o.settled >= last
+}
+
+// How many steps, log lines or readings have not arrived
+func (o *outbox) left() (items int) {
+	o.mutex.Lock()
+	defer o.mutex.Unlock()
+	for _, batch := range o.waiting {
+		items += batch.items
+	}
+	return items
 }
 
 // Has the exporter write a batch into the outbox. One that is too large goes in halves, and so does one with something
 // in it that cannot be written, so that everything else still arrives.
-func post[Item any](to *outbox, batch []Item, export func([]Item) error) {
+func post[Item any](ctx context.Context, to *outbox, batch []Item, export func(context.Context, []Item) error) {
 	if len(batch) == 0 {
 		return
 	}
@@ -202,7 +223,8 @@ func post[Item any](to *outbox, batch []Item, export func([]Item) error) {
 		to.connection.losses.add(to.signal, len(batch))
 		return
 	}
-	err := export(batch)
+	// Writing takes no time worth a limit, and a limit that has passed would lose the data
+	err := export(context.WithValue(context.WithoutCancel(ctx), itemsKey{}, len(batch)), batch)
 	if err == nil {
 		return
 	}
@@ -211,8 +233,8 @@ func post[Item any](to *outbox, batch []Item, export func([]Item) error) {
 		return
 	}
 	half := len(batch) / 2
-	post(to, batch[:half], export)
-	post(to, batch[half:], export)
+	post(ctx, to, batch[:half], export)
+	post(ctx, to, batch[half:], export)
 }
 
 // These say that everything went well, because OpenTelemetry would print each error
@@ -224,10 +246,7 @@ type spanExporter struct {
 }
 
 func (e spanExporter) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnlySpan) error {
-	post(e.outbox, spans, func(some []sdktrace.ReadOnlySpan) error {
-		// Writing takes no time worth a limit, and a limit that has passed would lose the data
-		return e.SpanExporter.ExportSpans(context.WithoutCancel(ctx), some)
-	})
+	post(ctx, e.outbox, spans, e.SpanExporter.ExportSpans)
 	e.queue.leave(len(spans))
 	return nil
 }
@@ -239,7 +258,7 @@ type logExporter struct {
 }
 
 func (e logExporter) Export(ctx context.Context, lines []sdklog.Record) error {
-	post(e.outbox, lines, func(some []sdklog.Record) error { return e.Exporter.Export(context.WithoutCancel(ctx), some) })
+	post(ctx, e.outbox, lines, e.Exporter.Export)
 	e.queue.leave(len(lines))
 	return nil
 }
@@ -250,8 +269,8 @@ type metricExporter struct {
 }
 
 func (e metricExporter) Export(ctx context.Context, values *metricdata.ResourceMetrics) error {
-	post(e.outbox, []*metricdata.ResourceMetrics{values}, func(some []*metricdata.ResourceMetrics) error {
-		return e.Exporter.Export(context.WithoutCancel(ctx), some[0])
+	post(ctx, e.outbox, []*metricdata.ResourceMetrics{values}, func(ctx context.Context, some []*metricdata.ResourceMetrics) error {
+		return e.Exporter.Export(ctx, some[0])
 	})
 	return nil
 }

@@ -12,7 +12,10 @@ import (
 type server struct{ app http.Handler }
 
 func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
-	if core.RequestAround(r.Context()) != nil {
+	if around := core.RequestAround(r.Context()); isFromTheApp(around, w, r) {
+		nethttp.ServeFromTheApp(s.app, w, r, noRoute)
+		return
+	} else if around != nil {
 		// This app is a part of another one, which measures the request itself
 		s.app.ServeHTTP(w, r)
 		return
@@ -25,10 +28,18 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx, request := core.StartRequest(r.Context(), core.FromHTTP(r))
 	// The mux says its route with `FoundRoute`
-	status := nethttp.Serve(ctx, request, s.app, w, r, func() string { return "" })
+	status := nethttp.Serve(ctx, request, s.app, w, r, noRoute)
 	if status < http.StatusBadRequest && routerIn(s.app) == nil && !request.FoundAnyRoute() {
 		warnWithoutRoute()
 	}
+}
+
+func noRoute() string { return "" }
+
+// Says whether a handler made this request itself and gave it to the app, as one for batches does.
+// A middleware that collects the answer before it sends it, such as a cache, goes on with the request of the caller.
+func isFromTheApp(around *core.HTTPRequest, w http.ResponseWriter, r *http.Request) bool {
+	return nethttp.IsFromTheApp(around, w) && r.URL != nil && !around.IsAbout(r.Method, r.URL.Path)
 }
 
 var warnAboutH2C = sync.OnceFunc(func() {

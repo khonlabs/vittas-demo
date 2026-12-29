@@ -8,13 +8,13 @@ import (
 	"os"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
-	"go.opentelemetry.io/otel/propagation"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/exemplar"
@@ -45,6 +45,8 @@ type destination struct {
 // One kind of data, and how to send what is waiting of it
 type outlet struct {
 	outbox *outbox
+	// What waits for a full batch. Metrics have none.
+	queue *queue
 	// Has the exporter write what is still waiting for a full batch
 	pack func(context.Context) error
 }
@@ -82,7 +84,7 @@ func (d *destination) sendTraces() (sending outlet, provider *sdktrace.TracerPro
 		sdktrace.WithRawSpanLimits(limits),
 		sdktrace.WithSpanProcessor(cleaner{batches}),
 	)
-	return outlet{outbox, provider.ForceFlush}, provider, batches, nil
+	return outlet{outbox, queue, provider.ForceFlush}, provider, batches, nil
 }
 
 func (d *destination) sendLogs() (outlet, error) {
@@ -104,7 +106,7 @@ func (d *destination) sendLogs() (outlet, error) {
 		// The cleaner makes them shorter, after it looked for secrets
 		sdklog.WithAttributeValueLengthLimit(2*maxValueLength), sdklog.WithProcessor(logCleaner{batches}))
 	otel.SetLoggerProvider(provider)
-	return outlet{outbox, provider.ForceFlush}, nil
+	return outlet{outbox, queue, provider.ForceFlush}, nil
 }
 
 func (d *destination) sendMetrics() (outlet, error) {
@@ -123,7 +125,7 @@ func (d *destination) sendMetrics() (outlet, error) {
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithResource(d.resource), sdkmetric.WithReader(reader),
 		sdkmetric.WithExemplarFilter(exemplar.TraceBasedFilter))
 	otel.SetMeterProvider(provider)
-	return outlet{outbox, provider.ForceFlush}, nil
+	return outlet{outbox, nil, provider.ForceFlush}, nil
 }
 
 // Sends everything that is waiting, unless the receiver is not answering anyway
@@ -131,11 +133,11 @@ func flushAll(outlets []outlet) {
 	ctx, cancel := context.WithTimeout(context.Background(), exitTimeout)
 	defer cancel()
 	var sending sync.WaitGroup
-	for _, outlet := range outlets {
+	arrived := make([]atomic.Bool, len(outlets))
+	for index, outlet := range outlets {
 		if !outlet.outbox.connection.isAway(outlet.outbox.signal) {
 			sending.Go(func() {
-				_ = outlet.pack(ctx)
-				outlet.outbox.flush(ctx)
+				arrived[index].Store(outlet.pack(ctx) == nil && outlet.outbox.flush(ctx))
 			})
 		}
 	}
@@ -145,6 +147,23 @@ func flushAll(outlets []outlet) {
 	case <-sent:
 	case <-ctx.Done():
 	}
+	left := map[signal]int{}
+	for index, outlet := range outlets {
+		if !arrived[index].Load() {
+			left[outlet.outbox.signal] = outlet.left()
+		}
+	}
+	if list := listOf(left); list != "" {
+		Warn("%s have not reached %s yet, and are lost if your app ends now", list, outlets[0].outbox.connection.target)
+	}
+}
+
+func (o outlet) left() int {
+	waiting := o.outbox.left()
+	if o.queue != nil {
+		waiting += int(o.queue.length.Load())
+	}
+	return waiting
 }
 
 // The provider that OpenTelemetry has until an app sets another one
@@ -188,7 +207,7 @@ func (d *destination) start(framework string) error {
 		measureRuntime()
 	}
 	otel.SetTracerProvider(provider)
-	otel.SetTextMapPropagator(propagation.TraceContext{})
+	otel.SetTextMapPropagator(propagator{})
 	runtime := &Runtime{framework: framework, ownsProvider: true, tracer: tracerOf(provider), layers: d.options.Layers,
 		firstEntry: func() {}, flush: func() {
 			flushAll(outlets)

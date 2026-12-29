@@ -24,6 +24,11 @@ func (s *step) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.Handler.ServeHTTP(w, r)
 		return
 	}
+	if isFromTheApp(request, w, r) {
+		// The app gave it to its mux, which has nothing of ours around it
+		nethttp.ServeFromTheApp(s, w, r, func() string { return routeOf(r.Pattern) })
+		return
+	}
 	run(request, s.describe(r), s.Handler, w, r, r.Pattern, s.behind)
 }
 

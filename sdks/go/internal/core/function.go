@@ -229,6 +229,10 @@ func LayerOf(name string) Layer {
 			return declared
 		}
 	}
+	if strings.HasPrefix(name, "csrf.") {
+		// `csrf.Protect` says what it is with the name of its package
+		return Guard
+	}
 	own := name[strings.LastIndex(name, ".")+1:]
 	for _, convention := range conventions {
 		if convention.pattern.MatchString(own) {

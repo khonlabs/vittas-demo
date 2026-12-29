@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"slices"
 	"strings"
 	"sync"
@@ -282,7 +283,7 @@ func TestABatchLargerThanVittasTakesArrivesInParts(t *testing.T) {
 func TestSomethingThatCannotBeWrittenTakesNothingElseWithIt(t *testing.T) {
 	to := &outbox{signal: forTraces, connection: newConnection("")}
 	var written []int
-	post(to, []int{1, 2, 3, 4, 5}, func(some []int) error {
+	post(context.Background(), to, []int{1, 2, 3, 4, 5}, func(_ context.Context, some []int) error {
 		if slices.Contains(some, 4) {
 			return errors.New("4 is broken")
 		}
@@ -342,5 +343,39 @@ func TestVittasCanMoveToAnotherAddressOfItsHost(t *testing.T) {
 	sending.sendAll()
 	if got := r.got(); !slices.Equal(got, []string{"work"}) {
 		t.Errorf("got %q", got)
+	}
+}
+
+// Keeps what the SDK says to people
+func said(t *testing.T, work func()) string {
+	before := os.Stderr
+	read, write, err := os.Pipe()
+	if err != nil {
+		t.Fatal(err)
+	}
+	os.Stderr = write
+	defer func() { os.Stderr = before }()
+	work()
+	// It is written on another goroutine
+	time.Sleep(200 * time.Millisecond)
+	_ = write.Close()
+	text, _ := io.ReadAll(read)
+	return string(text)
+}
+
+func TestAnAppThatEndsTooSoonSaysHowMuchIsLost(t *testing.T) {
+	release := make(chan struct{})
+	r := startReceiver(t, func(int) int { <-release; return http.StatusOK })
+	sending, tracer := startTraces(t, r)
+	for range 5_000 {
+		measure(tracer, "work")
+	}
+	text := said(t, func() { flushAll([]outlet{sending}) })
+	if !strings.Contains(text, "5000 steps have not reached "+r.URL) {
+		t.Errorf("it said %q", text)
+	}
+	close(release)
+	if text := said(t, func() { flushAll([]outlet{sending}) }); strings.Contains(text, "steps have not") {
+		t.Errorf("it said %q although everything arrived", text)
 	}
 }
