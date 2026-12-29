@@ -104,7 +104,7 @@ Python can replace any function while the app runs. So everything is measured fr
 
 | File | Job |
 | --- | --- |
-| `outbox.py` | One list for each kind of data, and the one thread that sends. A batch stays until Vittas has accepted it, and is sent again as the same bytes |
+| `outbox.py` | One list for each kind of data, and the one thread that sends. A batch stays until Vittas has accepted it, and is sent again as the same bytes. What the app does while many batches are sent is packed in between, so a long wait for Vittas ends without a loss |
 | `connection.py` | One request to the receiver, and what the app hears when it fails |
 | `bell.py` | Wakes the thread, and lets `flush()` wait for it. Works in a signal handler that interrupts itself, where a lock of `threading` would wait forever |
 | `encode.py` | Writes spans and lines as protobuf. The one of OpenTelemetry took more time than measuring, because it makes an object for every attribute. This one remembers the bytes of attributes that it wrote before, and a test compares both |
@@ -121,6 +121,12 @@ Python can replace any function while the app runs. So everything is measured fr
 ## Apps with their own OpenTelemetry
 
 The SDK runs beside it and shares nothing, whichever of the two starts first. Only when the place for traces is still free at the first request, the SDK takes it, so that libraries which use OpenTelemetry show up in Vittas. See [ADR 0054](decisions/0054-python-runs-beside-the-app.md). FastAPI measures requests by itself since 0.142 as soon as OpenTelemetry is there. That would show every request twice, so it is turned off, unless the app gave it a destination of its own. The SDK then stays apart from it, because an app can do that without telling the rest of the process. FastAPI can also set itself up from the variables of the Connect page, and that is turned off when they lead to Vittas.
+
+- **The current step has a context of its own**, in `_core/context.py`. The packages of OpenTelemetry that measure a framework begin each request with an empty context. They would take our step away, and what we put back would take their span away. Only when libraries send to Vittas is it the context of OpenTelemetry, because they find the step there. Which one it is depends on the first request, so `settle()` has to come before a request or job reads the context
+- **The SDK goes around the app of FastAPI, not into its middleware.** The package for FastAPI looks at the outermost middleware and does nothing when it is not the one of Starlette
+- **When libraries send to Vittas, the packages that measure requests get a tracer that records nothing**, because Vittas has those requests already
+
+`test_beside.py` runs an app of each framework with these packages, and compares the spans of the app with and without the SDK.
 
 ## What is not measured, and why
 

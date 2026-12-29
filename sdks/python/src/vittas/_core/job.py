@@ -3,11 +3,11 @@
 from types import TracebackType
 from typing import Literal
 
-from opentelemetry.context import attach, get_current
 from opentelemetry.trace import Span
 
+from .context import attach, get_current
 from .entry import Entry, Outcome
-from .runtime import running
+from .runtime import running, settle
 from .safely import report_mistake, safely
 from .step import Step, StepOptions, current_span, current_step
 
@@ -58,6 +58,7 @@ class job:  # noqa: N801
 
     def __enter__(self) -> Step | None:
         try:
+            settle()
             self._outer = get_current()
             self.step = start_job(self._options, self._sender, around=self._around)
             if self.step is not None:

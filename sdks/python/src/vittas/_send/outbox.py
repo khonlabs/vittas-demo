@@ -65,8 +65,8 @@ class Outbox:
         if count == _MAX_BATCH:
             self._bell.ring()
 
-    def pack(self) -> None:
-        while self._items and sum(map(len, self._batches)) < _MAX_WAITING:
+    def pack(self, least: int = 1) -> None:
+        while len(self._items) >= least and sum(map(len, self._batches)) < _MAX_WAITING:
             self._pack([self._items.popleft() for _ in range(min(len(self._items), _MAX_BATCH))])
 
     def _pack(self, items: Sequence[Any]) -> None:
@@ -81,13 +81,15 @@ class Outbox:
         # The fastest level is almost as small, because the items repeat themselves
         self._batches.append(gzip.compress(body, compresslevel=1, mtime=0))
 
-    def deliver(self) -> float | None:
+    def deliver(self, meanwhile: Callable[[], None] = lambda: None) -> float | None:
         """Sends batch by batch. When Vittas is away, gives how long it wants to be left alone."""
-        while self._batches:
+        # Those that are made meanwhile come next time, or a busy app would keep the other kinds of data waiting
+        for _ in range(len(self._batches)):
             answer = self._connection.send(self._signal, self._address, self._batches[0])
             if answer.is_away:
                 return answer.rest
             self._batches.popleft()
+            meanwhile()
         return None
 
 
@@ -136,10 +138,15 @@ class Sender:
             if self._connection.is_away or all(outbox.is_empty for outbox in self._outboxes):
                 bell.tell()
 
+    def _pack_full_batches(self) -> None:
+        """While many batches are sent, such as after Vittas was away. Only so many items can wait outside of one."""
+        for outbox in self._outboxes:
+            outbox.pack(_MAX_BATCH)
+
     def _deliver(self) -> None:
         rests = []
         for outbox in self._outboxes:
-            rest = outbox.deliver()
+            rest = outbox.deliver(self._pack_full_batches)
             if rest is not None:
                 rests.append(rest)
             if self._connection.is_silent:

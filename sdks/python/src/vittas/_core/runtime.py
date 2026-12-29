@@ -50,6 +50,12 @@ def running() -> Runtime | None:
     return _running
 
 
+def settle() -> None:
+    """Has to come before a request or job reads the context, because which one it is depends on this."""
+    if _running is not None:
+        _running.settle()
+
+
 def run(runtime: Runtime | None) -> None:
     global _running
     _running = runtime
