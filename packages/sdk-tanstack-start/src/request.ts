@@ -2,7 +2,7 @@ import { createContextKey } from '@opentelemetry/api'
 import { contexts, type EndFailed, RequestSpan, safely, type Timed } from '@vittas/sdk'
 import { NATIVE } from '@vittas/semantics'
 import { intendedStatus } from './intended'
-import { invalidFieldsIn, invalidInput } from './invalid-input'
+import { asInvalidInput, invalidFieldsIn, InvalidInput } from './invalid-input'
 import { functionRoute, learnFunction, routeOfFunctionAt, routeOfPath } from './route-names'
 import type { FunctionMeta, Router } from './start'
 
@@ -12,6 +12,12 @@ export const currentRequest = () => contexts.active().getValue(REQUEST) as Reque
 
 /** What nginx calls it. It is not sent, and only says that a step which failed because of it is no failure. */
 const CALLER_LEFT = 499
+
+/** What other frameworks answer to input that a validator did not accept. Start sends the error with status 200. */
+const INVALID_INPUT = 400
+
+/** A step that failed, and what it sends about that */
+type Failure = { report: unknown; end: EndFailed }
 
 /** One request, from when the server hands it to TanStack Start */
 export class RequestTrace implements Timed {
@@ -28,9 +34,11 @@ export class RequestTrace implements Timed {
   /** Errors of the SDK that stand for something else, by what that is */
   readonly #reports = new Map<string, Error>()
   /** Steps that failed and wait for what the caller gets. Missing once that is known. */
-  #failures: EndFailed[] | undefined = []
+  #failures: Failure[] | undefined = []
   /** How the last step of the called function ended. That is the outermost one around it, so this is what the caller gets. */
   outcome: unknown
+  /** What a validator of the called function did not accept */
+  #refusedInput: unknown
   /** The body of the called function runs, or has run. Whatever is checked from then on belongs to another function. */
   isInside = false
   /** What Start answers with 500 because of. The step that threw it has it too, unless there was none, such as for an unknown function. */
@@ -84,26 +92,28 @@ export class RequestTrace implements Timed {
   fail(error: unknown, end: EndFailed) {
     const intended = intendedStatus(error)
     if (intended) end(intended)
-    else this.hold(end)
+    else this.hold(end, this.reportOf(error))
   }
 
-  hold(end: EndFailed) {
-    if (this.#failures) this.#failures.push(end)
+  hold(end: EndFailed, report?: unknown) {
+    if (this.#failures) this.#failures.push({ report, end })
     else end()
   }
 
-  /**
-   * What to send about an error. The one of a validator can quote what the caller sent, so another one takes its place.
-   * It passes several steps, and Start makes a new one from it, but it counts once. So does a text that was thrown.
-   */
-  reportOf(error: unknown): unknown {
-    const fields = invalidFieldsIn(error)
-    if (fields) return this.reportInvalid(fields, (error as Error).stack)
-    return typeof error === 'string' ? this.#reportOnce(error, () => new Error(error)) : error
+  /** The caller has to send something else, so this is no failure of the app. Any other error of a validator can be one. */
+  refuseInput(error: unknown) {
+    if (this.#isFunctionCall && invalidFieldsIn(error) !== undefined)
+      this.#refusedInput = this.reportOf(error)
   }
 
-  reportInvalid(fields: string, stack?: string) {
-    return this.#reportOnce(fields, () => invalidInput(fields, stack))
+  /**
+   * What to send about an error. The one that Start makes from the problems of a schema quotes what the caller sent, so another one takes
+   * its place. It passes several steps and counts once. So does a text that was thrown.
+   */
+  reportOf(error: unknown): unknown {
+    if (typeof error === 'string') return this.#reportOnce(error, () => new Error(error))
+    const invalid = error instanceof InvalidInput ? error : asInvalidInput(error)
+    return invalid ? this.#reportOnce(`${invalid.name} ${invalidFieldsIn(invalid)}`, () => invalid) : error
   }
 
   #reportOnce(key: string, create: () => Error) {
@@ -154,8 +164,13 @@ export class RequestTrace implements Timed {
     const failures = this.#failures ?? []
     this.#failures = undefined
     // When the app answers with a success, the error itself has to say what it means
-    for (const end of failures) safely(() => end(status >= 400 ? status : undefined))
+    for (const { report, end } of failures)
+      safely(() => end(status >= 400 ? status : this.#isRefusedInput(report) ? INVALID_INPUT : undefined))
     this.#request = undefined
+  }
+
+  #isRefusedInput(report: unknown) {
+    return report !== undefined && report === this.#refusedInput
   }
 
   #findRoute() {
@@ -166,13 +181,16 @@ export class RequestTrace implements Timed {
   /** Start answers with status 200 when a server function or a part of a page fails, and only says so in the body */
   #findHiddenError() {
     const error = this.#isFunctionCall ? this.outcome : this.drawError
-    return intendedStatus(error) ? undefined : this.reportOf(error)
+    if (intendedStatus(error)) return undefined
+    const report = this.reportOf(error)
+    return this.#isRefusedInput(report) ? undefined : report
   }
 
   #endSpan(answer: { status?: number; response?: Response; error?: unknown }) {
     this.#span.end({ ...answer, route: this.route })
     this.#router = undefined
     this.outcome = undefined
+    this.#refusedInput = undefined
     this.refusal = undefined
     this.drawError = undefined
   }

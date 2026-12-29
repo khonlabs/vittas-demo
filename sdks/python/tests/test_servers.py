@@ -80,6 +80,10 @@ def _run(
     collector.clear()
     port = _free_port()
     tool, *options = command
+    if tool == "gunicorn":
+        # It loses the signal to stop for a worker that it has only just started, also without the SDK, and then waits
+        # this long before it ends that one by force. Such a worker has not answered anything yet.
+        options += "--graceful-timeout", "3"
     process = subprocess.Popen(
         [TOOLS / tool, *(option.replace("PORT", str(port)) for option in options)],
         cwd=Path(__file__).parent,
