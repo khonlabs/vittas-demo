@@ -30,7 +30,7 @@ class NameConverter(StringConverter):
 register_converter(NameConverter, "name")
 
 urlpatterns = [
-    path("people/<name:name>/", lambda request, name: HttpResponse(name)),
+    path("people/<name:name>/", lambda request, name: HttpResponse("found")),
     path("same/", views.same),
     path("ask-itself/", views.ask_itself),
     path("receivers/", views.receivers),
