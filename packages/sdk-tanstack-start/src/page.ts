@@ -39,7 +39,8 @@ function watchErrors(page: Step, onError: AnyFunction | undefined) {
       request.drawError ??= error
       contexts.with(page.context, () => failEntry(request.reportOf(error)))
     })
-    return onError?.apply(this, args) as unknown
+    // What React does by itself, and leaves to this function as soon as there is one
+    return (onError ?? console.error).apply(this, args as []) as unknown
   }
 }
 

@@ -7,13 +7,20 @@ import type { FunctionMeta, Input, Middleware } from './start'
 import { traceValidator } from './validator'
 
 /** A server function answers a caller, or it is a part of the work for one, such as when a loader calls it */
-const startFunction = (meta: FunctionMeta) =>
-  startHeldStep({
-    name: meta.name,
-    layer: currentRequest()?.isAnswering(meta) ? 'handler' : 'provider',
-    native: 'server function',
-    attributes: { [FW.module]: meta.filename },
-  })
+function startFunction(meta: FunctionMeta) {
+  const request = currentRequest()
+  const isCalled = request?.isAnswering(meta) ?? false
+  if (request && isCalled) request.isInside = true
+  return startHeldStep(
+    {
+      name: meta.name,
+      layer: isCalled ? 'handler' : 'provider',
+      native: 'server function',
+      attributes: { [FW.module]: meta.filename },
+    },
+    isCalled,
+  )
+}
 
 const traced = new WeakSet<Middleware>()
 

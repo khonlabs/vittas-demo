@@ -143,6 +143,27 @@ describe.each(['bun', 'node'] as const)('a TanStack Start app that was built, on
     expect(failedIn(caught.spans)).toEqual(['getOrder'])
   })
 
+  test.concurrent('work that nobody waits for does not decide whether the call failed', async () => {
+    const [fine, failed] = await Promise.all([
+      app.request(...functions.get('succeedsAlone')),
+      app.request(...functions.get('failsAlone')),
+    ])
+    expect(requestOf(fine.spans).failed).toBe(false)
+    expect(requestOf(failed.spans).statusMessage).toBe('The real failure')
+  })
+
+  test.concurrent('a caller who leaves before the answer is no failure', async () => {
+    const traceId = crypto.randomUUID().replaceAll('-', '')
+    const headers = { traceparent: `00-${traceId}-00f067aa0ba902b7-01` }
+    const signal = AbortSignal.timeout(500)
+    await fetch(`${app.url}/api/cases/slow`, { headers, signal }).catch(() => {})
+    const [request] = await app.collector.waitFor((spans) =>
+      spans.filter((span) => span.traceId === traceId && span.kind === 'server'),
+    )
+    expect(request!.failed).toBe(false)
+    expect(request!.attributes['http.response.status_code']).toBeUndefined()
+  })
+
   test.concurrent('middleware that tries again and succeeds makes the call a success', async () => {
     const { spans } = await app.request(...functions.get('isRecovered'))
     expect(requestOf(spans).failed).toBe(false)

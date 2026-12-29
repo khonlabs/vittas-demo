@@ -34,6 +34,10 @@ const cases: Record<string, () => Response | Promise<Response>> = {
     throw new Error('The order was not saved', { cause: new Error('The database is full') })
   },
   redirect: () => Response.redirect('http://localhost/elsewhere', 303),
+  slow: async () => {
+    await pause(1_500)
+    return new Response('Too late')
+  },
   behind: () => {
     void pause(20).then(() => console.log('after the answer'))
     return new Response('Work goes on')
@@ -45,6 +49,7 @@ export const Route = createFileRoute('/api/cases/$name')({
     handlers: ({ createHandlers }) =>
       createHandlers({
         GET: { middleware: [refuse], handler: ({ params }) => cases[params.name]!() },
+        POST: undefined,
         ANY: ({ request }) => new Response(request.method),
       }),
   },

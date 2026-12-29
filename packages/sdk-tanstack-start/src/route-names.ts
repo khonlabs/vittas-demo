@@ -36,14 +36,18 @@ const withoutBase = (pathname: string) => {
   return pathname.startsWith(`${base}/`) ? pathname.slice(base.length) : pathname
 }
 
-/** Knows the routes for requests that were answered before the app made a router for them. Every router of the app has the same ones. */
-let example: Router | undefined
+/**
+ * Knows the routes for requests that were answered before the app made a router for them. Every router of the app has the same ones,
+ * and each has the data of its request, which must not stay in memory.
+ */
+let latest: WeakRef<Router> | undefined
 
 /** The route as the app wrote it, such as `/orders/$orderId`. An unknown address has none. */
 export function routeOfPath(router: Router | undefined, pathname: string) {
   if (router) {
-    example ??= router
+    latest = new WeakRef(router)
     return find(router, router.latestLocation.pathname)
   }
-  return example && find(example, withoutBase(pathname))
+  const other = latest?.deref()
+  return other && find(other, withoutBase(pathname))
 }

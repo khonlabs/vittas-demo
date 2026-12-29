@@ -1,6 +1,6 @@
 import { clearTimeout, setTimeout } from 'node:timers'
 import type { Attributes, Context, HrTime, Span as ApiSpan } from '@opentelemetry/api'
-import { millisToHrTime } from '@opentelemetry/core'
+import { getRPCMetadata, millisToHrTime } from '@opentelemetry/core'
 import type { ReadableSpan, Span, SpanProcessor } from '@opentelemetry/sdk-trace'
 import { FW } from '@vittas/semantics'
 import type { Batches } from './batches'
@@ -9,6 +9,7 @@ import { cleanErrorMessage, cleanStack } from './error-text'
 import { hasUnreadStack, readStacks, recordFailure } from './failure'
 import { cleanLogged } from './logged-value'
 import { describeUrl, shapeOf } from './path'
+import type { RequestMetadata } from './request-span'
 import { SCOPE } from './runtime'
 import { safely } from './safely'
 import { cleanText } from './secrets'
@@ -126,6 +127,9 @@ export class CleaningProcessor implements SpanProcessor {
   }
 
   onStart(span: Span, parent: Context) {
+    // Its request has to be sent too, whoever answers it
+    const request = getRPCMetadata(parent) as RequestMetadata | undefined
+    if (request) request.isHandled = true
     if (isOwn(span)) return
     keepEnclosing(parent)
     if (!instrumentationOf(span)) return

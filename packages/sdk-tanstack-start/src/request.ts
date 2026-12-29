@@ -10,6 +10,9 @@ const REQUEST = createContextKey('vittas.tanstack-start.request')
 
 export const currentRequest = () => contexts.active().getValue(REQUEST) as RequestTrace | undefined
 
+/** What nginx calls it. It is not sent, and only says that a step which failed because of it is no failure. */
+const CALLER_LEFT = 499
+
 /** One request, from when the server hands it to TanStack Start */
 export class RequestTrace implements Timed {
   readonly #span: RequestSpan
@@ -26,8 +29,10 @@ export class RequestTrace implements Timed {
   readonly #reports = new Map<string, Error>()
   /** Steps that failed and wait for what the caller gets. Missing once that is known. */
   #failures: EndFailed[] | undefined = []
-  /** How the last step ended. Around a server function that is the outermost one, so this is what its caller gets. */
+  /** How the last step of the called function ended. That is the outermost one around it, so this is what the caller gets. */
   outcome: unknown
+  /** The body of the called function runs, or has run. Whatever is checked from then on belongs to another function. */
+  isInside = false
   /** What Start answers with 500 because of. The step that threw it has it too, unless there was none, such as for an unknown function. */
   refusal: unknown
   /** A part of the page that could not be drawn */
@@ -109,13 +114,32 @@ export class RequestTrace implements Timed {
 
   /** Start gave no answer, so the server behind it answers with 500 */
   end(error: unknown) {
+    safely(() => (this.#hasLeft(error) ? this.#endUnanswered() : this.#endFailed(error)))
+  }
+
+  /** On Bun, Start gives up when the caller does, and nobody gets an answer */
+  #hasLeft(error: unknown) {
+    return this.signal?.aborted === true && error === this.signal.reason
+  }
+
+  #endUnanswered() {
+    this.#settle(CALLER_LEFT)
+    this.#endSpan({})
+  }
+
+  #endFailed(error: unknown) {
     const isRecorded = !!this.#failures?.length
     this.#settle(500)
     this.#endSpan({ status: 500, error: isRecorded ? undefined : this.reportOf(error) })
   }
 
   endWith(response: Response) {
+    safely(() => this.#endAnswered(response))
+  }
+
+  #endAnswered(response: Response) {
     const { status } = response
+    if (status >= 500 && this.#hasLeft(this.refusal)) return this.#endUnanswered()
     const error = status >= 500 && !this.#failures?.length ? this.reportOf(this.refusal) : undefined
     this.#settle(status)
     const page = this.#router?.serverSsr
@@ -145,7 +169,7 @@ export class RequestTrace implements Timed {
     return intendedStatus(error) ? undefined : this.reportOf(error)
   }
 
-  #endSpan(answer: { status: number; response?: Response; error?: unknown }) {
+  #endSpan(answer: { status?: number; response?: Response; error?: unknown }) {
     this.#span.end({ ...answer, route: this.route })
     this.#router = undefined
     this.outcome = undefined

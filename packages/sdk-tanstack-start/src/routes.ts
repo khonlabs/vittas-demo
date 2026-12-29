@@ -3,6 +3,7 @@ import {
   layerOf,
   nameOf,
   NOTABLE_MS,
+  safely,
   type StepOptions,
   traceFunction,
   wrapFunction,
@@ -35,7 +36,13 @@ const traceLoader = (loader: AnyFunction, id: string) =>
     native: native.handler,
   })
 
-function traceRouteHandler(handler: RouteHandler, method: string, { fullPath }: Route): RouteHandler {
+function traceRouteHandler(
+  handler: RouteHandler | undefined,
+  method: string,
+  { fullPath }: Route,
+): RouteHandler | undefined {
+  // Start takes the one for `ANY` then
+  if (!handler) return handler
   const trace = (fn: AnyFunction) =>
     tracePassing(fn, {
       name: nameOf(fn, [method, 'handler']) || `${method} ${fullPath}`,
@@ -67,7 +74,10 @@ function traceRoute(route: Route) {
     ...server,
     handlers:
       typeof handlers === 'function'
-        ? wrapFunction(handlers, (call) => traceHandlers(call(), route))
+        ? wrapFunction(handlers, (call) => {
+            const made = call()
+            return safely(() => traceHandlers(made, route)) ?? made
+          })
         : traceHandlers(handlers, route),
   }
 }
@@ -81,6 +91,6 @@ export function traceRoutes({ routeTree, routesById }: Router) {
   for (const route of Object.values(routesById)) {
     if (traced.has(route)) continue
     traced.add(route)
-    traceRoute(route)
+    safely(() => traceRoute(route))
   }
 }

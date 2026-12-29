@@ -297,7 +297,7 @@ The build of Start turns the app into one server and bundles this package with i
 - A failed step waits for the status of the answer, as in Hono. Start answers with 200 when a server function fails or a part of a page can't be drawn, so then the error fails the request without the status. How the outermost function around a server function ended is what its caller got
 - A page is over when Start has sent its last part or the caller has left, also on Bun
 - A validator with a Standard Schema makes Start throw all its problems as JSON. Another error takes its place, with the fields and rules
-- Vite and Nitro answer files on the same server. `isShared` in the rules of the framework leaves out every request on `node:http` that never reached the adapter
+- Vite and Nitro answer files on the same server. `isShared` in the rules of the framework leaves out every request on `node:http` that never reached the adapter and has no step
 - With source maps for the server, `rules.ts` turns the lines of an error back into those of the source, also when Nitro has built the output of Vite once more
 - A file with a server function goes to the browser too, with everything around the function. The `browser` condition of the package gives it `unmeasured.ts`, which does nothing. Bundlers for Cloudflare Workers take that one as well
 - Nitro bundles `pg`, and then nothing can be put around it. `traceDeps: ['pg']` keeps it a package of its own. Libraries that publish through `diagnostics_channel` are seen either way

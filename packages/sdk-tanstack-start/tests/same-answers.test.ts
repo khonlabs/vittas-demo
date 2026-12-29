@@ -53,6 +53,7 @@ const REQUESTS: Call[] = [
   ['/api/cases/behind'],
   ['/api/cases/status', { headers: { 'x-refused': '1' } }],
   ['/api/cases/status', { method: 'PATCH' }],
+  ['/api/cases/status', { method: 'POST' }],
   ['/_serverFn/unknown'],
 ]
 
@@ -68,6 +69,10 @@ const FUNCTIONS = [
   'isRefused',
   'isRecovered',
   'catches',
+  'succeedsAlone',
+  'failsAlone',
+  'throwsOddMessage',
+  'throwsProxy',
 ]
 
 /** What a server says about when it answered */

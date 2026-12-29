@@ -14,7 +14,7 @@ export type FrameworkRules = {
   isMeasured?(request: IncomingMessage): boolean
   /**
    * Others answer on the same server, such as Vite and Nitro with the files of the app.
-   * Only what reaches the adapter is a request of the app, and that is known when it is over.
+   * Only what reaches the adapter, or has a step in it, is a request of the app, and that is known when it is over.
    */
   isShared?: boolean
   /** Asked when the request is over, for a framework that does not say it with `setRoute` */

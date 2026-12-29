@@ -27,7 +27,7 @@ export type StartInstance = { getOptions: () => StartOptions | Promise<StartOpti
 
 /** A handler of a server route, alone or with middleware of its own */
 export type RouteHandler = AnyFunction | { handler?: AnyFunction; middleware?: Middleware[] }
-export type RouteHandlers = Record<string, RouteHandler>
+export type RouteHandlers = Record<string, RouteHandler | undefined>
 
 export type RouteOptions = {
   beforeLoad?: AnyFunction

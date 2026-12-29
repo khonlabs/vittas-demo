@@ -63,6 +63,26 @@ const catches = createServerFn().handler(async () => {
   const missing = await getOrder({ data: { id: 500 } }).catch(() => undefined)
   return { missing: missing === undefined }
 })
+/** Nobody waits for these, and request middleware is still at work when they end */
+const succeedsAlone = createServerFn().handler(() => {
+  void getOrder({ data: { id: 500 } }).catch(() => {})
+  return 'fine'
+})
+const failsAlone = createServerFn().handler(() => {
+  void getOrder({ data: { id: 7 } })
+  throw new Error('The real failure')
+})
+const throwsOddMessage = createServerFn().handler(() => {
+  throw Object.assign(new Error(), { message: 42 })
+})
+const throwsProxy = createServerFn().handler(() => {
+  throw new Proxy(new Error('Hidden'), {
+    get(error, field) {
+      if (field === 'message') return error.message
+      throw new Error(`Nobody may read ${String(field)}`)
+    },
+  })
+})
 const readsForm = createServerFn({ method: 'POST' })
   .validator((form: FormData) => {
     const name = form.get('name')
@@ -83,5 +103,9 @@ export const cases = {
   isRefused,
   isRecovered,
   catches,
+  succeedsAlone,
+  failsAlone,
+  throwsOddMessage,
+  throwsProxy,
   readsForm,
 }

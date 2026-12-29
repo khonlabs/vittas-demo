@@ -48,11 +48,11 @@ export const tracePassing = <F extends AnyFunction>(fn: F, options: StepOptions)
     const { serverFnMeta } = input
     const request = serverFnMeta && currentRequest()
     // A guard can reject the call before the function itself is reached
-    if (request) safely(() => request.isAnswering(serverFnMeta))
+    const isCalled = request && safely(() => request.isAnswering(serverFnMeta))
     const step = safely(() => enter(options))
     if (!step) return call()
     const next: AnyFunction = (...passed) => step.next(() => input.next(...passed) as unknown)
-    return traceCall(request ? tellingOutcome(step, request) : step, () =>
+    return traceCall(isCalled ? tellingOutcome(step, request) : step, () =>
       call([{ ...input, next }] as Parameters<F>),
     )
   })
