@@ -1,5 +1,6 @@
 export { now } from './clock'
 export { recordFailure, statusInJob } from './failure'
+export { invalidFields } from './invalid'
 export { type Schema, traceGraphQL, traceResolver } from './graphql'
 export { layerOf, nameOf } from './layer-of'
 export { readValues } from './loggers'
@@ -45,6 +46,7 @@ export {
   type Around,
   isAsync,
   type Latest,
+  type Measured,
   originalOf,
   traceCall,
   traceFunction,
