@@ -52,7 +52,7 @@ func server(extensions ...graphql.HandlerExtension) http.Handler {
 func measured(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, request := core.StartRequest(r.Context(), core.FromHTTP(r))
-		ctx, passage := request.Enter(ctx, core.StepOptions{Name: "graphql", Layer: core.Handler, Native: "handler"})
+		ctx, _, passage := request.Enter(ctx, core.StepOptions{Name: "graphql", Layer: core.Handler, Native: "handler"})
 		if core.Upgrades(r) {
 			request.Upgraded("/graphql")
 		}

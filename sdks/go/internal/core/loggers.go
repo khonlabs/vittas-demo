@@ -53,8 +53,14 @@ func replacementOf(handler slog.Handler) (replace replaceAttr) {
 
 func (h *logHandler) Handle(ctx context.Context, record slog.Record) error {
 	err := h.Handler.Handle(ctx, record)
-	h.read(record).send(ctx)
+	h.send(ctx, record)
 	return err
+}
+
+func (h *logHandler) send(ctx context.Context, record slog.Record) {
+	// Reading a line calls code of the app
+	defer safely()
+	h.read(record).send(ctx)
 }
 
 func (h *logHandler) WithAttrs(attributes []slog.Attr) slog.Handler {
@@ -203,6 +209,9 @@ func (o *logOutput) Write(text []byte) (int, error) {
 		message: strings.TrimPrefix(logTime.ReplaceAllString(string(text), ""), stdlog.Prefix())}
 	writer := whoLogs()
 	switch {
+	// The app gave the output of `log` to a writer of ours, which sends the line
+	case isOwn(writer):
+		return written, err
 	// Its handler sends the line, and knows more about it
 	case strings.HasPrefix(writer, "log/slog."):
 		return written, err
@@ -219,13 +228,16 @@ func (o *logOutput) Write(text []byte) (int, error) {
 	return written, err
 }
 
-// The function of `log` or `log/slog` that the app called
+// The function of `log` or `log/slog` that the app called, or the one of the SDK that wrote here directly
 func whoLogs() string {
 	stack := make([]uintptr, 24)
 	frames := runtime.CallersFrames(stack[:runtime.Callers(3, stack)])
 	var last string
 	for {
 		frame, more := frames.Next()
+		if last == "" && isOwn(frame.Function) {
+			return frame.Function
+		}
 		if !strings.HasPrefix(frame.Function, "log.") && !strings.HasPrefix(frame.Function, "log/slog.") {
 			return last
 		}

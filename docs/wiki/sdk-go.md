@@ -32,6 +32,20 @@ Middleware is two steps in all of them, before and after the functions behind it
 | Echo | It joins all functions again whenever the app adds one. The adapter waits for that moment, puts steps around the new ones and lets Echo start over. The binder, validator and renderer are fields of Echo, and get their steps at the first request, because the app sets them after it made the app. Echo reads its logger at every request, so that field is only replaced while the app adds functions, and each request gets a logger that sends, made from the one that the app has at that moment. A middleware that panics when Echo calls it a second time stays without a step |
 | Fiber | Its routes have a list of functions, which gets replaced right before the first request, when the routes of mounted apps are in place. The first function of the app starts the request and answers its error the way Fiber does. What the SDK knows about the request is in its `Locals`, so a restarted routing, a mounted app and an app that gets the request from another one all find it, and it is gone when the request goes back. After a timeout, only the function that took too long uses the context, so the SDK leaves it alone. Text of a request is only valid until it ends, so everything that is kept is copied |
 
+### Gin
+
+- **The app sees nothing of the SDK in its own things.** `c.Keys` only has what the app put there, so the SDK looks for the request inside a `*gin.Context` through `gin.ContextRequestKey`. `core.LookInside` is how an adapter teaches the core such a context
+- **Templates need `vittasgin.Views`.** An app may ask `r.HTMLRender` for its type, and that would panic when the SDK had put its own there. This follows [ADR 0051](decisions/0051-never-replace-what-the-app-can-compare.md)
+- **`c.Error` does not end a function**, so an error belongs to the function that ran when it was added. The app can empty the list, so the adapter remembers the last error and not how many there were
+- **An app inside another one** shows its own routes, such as `/shop/orders/:id` and not `/shop/*any`. `HTTPRequest.FoundRoute` puts what a `http.StripPrefix` took away back in front
+
+### All of them
+
+- A request gets a new context, so the app works with a copy of the `http.Request`. The server only deletes the uploaded files of the one it made, so `core.HandBack` gives it what the app has read. Without that, every large upload stays on the disk
+- Only the innermost function catches a panic and throws it again. Each time adds lines to the stack that the app prints
+- A mistake in the SDK must leave the app with the context that it had. So a function that gives a context sets its result before `defer safely()`
+- A value that could not be read is no failure when the app went on without it, such as `?page=x` in an app that then shows the first page
+
 The name of a function decides its layer, as in Express. `Describe` in `function.go` turns what the compiler calls it into what people write, such as `orders.Handler.Get`. A function that another one returned has the name of the one that made it, such as `RequireRole` for `RequireRole("admin")`.
 
 A request gets the context of the SDK with `WithContext`, which copies it. The server never sees that copy, so it would not delete the files of a large upload. `goInto` in the adapter for Echo hands the files, the form and the pattern back to the original.
@@ -58,6 +72,7 @@ Reading its text is more than half of the work of measuring a query, so up to 1,
 
 ## Sending
 
+- The core compresses what it sends, at the fastest level. The exporters only know the default one, which took most of the time of sending
 - The SDK leaves signals to the app, because Go has no way to add to what an app does with them. `defer vittas.Flush()` in `main` sends the last second
 - The default client of `net/http` is measured by itself. Another one gets `vittas.Transport(nil)`
 - An app with its own OpenTelemetry keeps it, and gets the steps of the SDK added

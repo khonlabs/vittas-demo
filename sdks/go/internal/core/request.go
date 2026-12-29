@@ -6,12 +6,14 @@ import (
 	"net"
 	"net/http"
 	"strconv"
+	"strings"
 	"sync"
 
 	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
 	"go.opentelemetry.io/otel/propagation"
+	"go.opentelemetry.io/otel/trace"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/clean"
 )
@@ -44,6 +46,8 @@ type HTTPRequest struct {
 	ctx    context.Context
 	method string
 	step   *Step
+	// What its functions go under
+	span trace.Span
 	// The app measures its requests with OpenTelemetry by itself
 	isForeign bool
 	goroutine goroutine
@@ -51,21 +55,48 @@ type HTTPRequest struct {
 	mutex sync.Mutex
 	// The function that runs now
 	current *Passage
-	// See TakeErrors
-	taken int
+	// See SwapLastError
+	lastError error
+	// See FoundRoute
+	path          string
+	app           any
+	prefix, route string
 }
 
-// TakeErrors is for a framework that collects errors in a list, such as Gin. Given how many there are now,
-// it says how many of them belong to functions that ended before.
-func (r *HTTPRequest) TakeErrors(count int) (before int) {
+// SwapLastError is for a framework that collects errors in a list, such as Gin. It remembers the last one of the list,
+// and gives the one from before. What comes after that one in the list is new.
+func (r *HTTPRequest) SwapLastError(last error) (before error) {
 	if r == nil {
-		return count
+		return last
 	}
 	r.mutex.Lock()
 	defer r.mutex.Unlock()
-	before = min(r.taken, count)
-	r.taken = count
+	before, r.lastError = r.lastError, last
 	return before
+}
+
+// FoundRoute is for a framework whose apps can be a part of another app. The innermost one knows the most about the route.
+// `path` is what this app was asked for, which is shorter when the app around it took its own part away.
+func (r *HTTPRequest) FoundRoute(app any, path, route string) {
+	if r == nil || route == "" {
+		return
+	}
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	if app != r.app {
+		prefix, _ := strings.CutSuffix(r.path, path)
+		if prefix == r.path {
+			prefix = ""
+		}
+		r.app, r.prefix = app, clean.Path(prefix)
+	}
+	r.route = r.prefix + route
+}
+
+func (r *HTTPRequest) foundRoute() string {
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	return r.route
 }
 
 func (r *HTTPRequest) now() *Step {
@@ -78,7 +109,8 @@ func (r *HTTPRequest) now() *Step {
 }
 
 // StartRequest starts the span that all steps of a request go under.
-func StartRequest(ctx context.Context, incoming Incoming) (_ context.Context, request *HTTPRequest) {
+func StartRequest(ctx context.Context, incoming Incoming) (inside context.Context, request *HTTPRequest) {
+	inside = ctx
 	defer safely()
 	runtime := running.Load()
 	if runtime == nil {
@@ -87,19 +119,25 @@ func StartRequest(ctx context.Context, incoming Incoming) (_ context.Context, re
 	runtime.firstEntry()
 	around, parent := enclosing(ctx), currentSpan(ctx)
 	options := StepOptions{Name: incoming.Method, Layer: Request, Native: "HTTP request", Attributes: incoming.describe()}
-	request = &HTTPRequest{ctx: ctx, method: incoming.Method}
+	started := &HTTPRequest{ctx: ctx, method: incoming.Method, path: incoming.Path}
 	step := &Step{runtime: runtime, options: options, entry: &entry{}, kept: true}
 	if parent != nil && !runtime.ownsProvider {
-		request.isForeign = true
+		started.isForeign = true
 		step.span = parent
 	} else {
 		// An app can send a request to itself, from a step that is too short to be sent on its own
 		around.Keep()
 		step.begin(propagation.TraceContext{}.Extract(ctx, incoming.Headers))
 	}
-	request.step = step
-	ctx, request.goroutine = occupy(&requestContext{ctx, request})
-	return ctx, request
+	started.step, started.span = step, stepSpan{step: step}
+	inside, started.goroutine = occupy(&requestContext{ctx, started})
+	return inside, started
+}
+
+// HandBack gives the request of the server what the app found out about the one that it got, which is a copy with another context.
+// The server deletes the uploaded files of the request that it knows, and leaves those of a copy on the disk for ever.
+func HandBack(server, app *http.Request) {
+	server.Form, server.PostForm, server.MultipartForm, server.Pattern = app.Form, app.PostForm, app.MultipartForm, app.Pattern
 }
 
 // FromHTTP reads a request of `net/http`.
@@ -165,6 +203,9 @@ func (r *HTTPRequest) End(answer Answer) {
 		return
 	}
 	span := r.step.span
+	if route := r.foundRoute(); route != "" {
+		answer.Route = route
+	}
 	if answer.Route != "" {
 		span.SetName(r.method + " " + answer.Route)
 		span.SetAttributes(attribute.String("http.route", answer.Route))
@@ -216,7 +257,7 @@ func (r *HTTPRequest) Upgraded(route string) {
 	if r == nil {
 		return
 	}
-	r.now().End(nil)
+	r.endCurrent()
 	r.End(Answer{Route: route, Status: http.StatusSwitchingProtocols, Size: -1})
 }
 

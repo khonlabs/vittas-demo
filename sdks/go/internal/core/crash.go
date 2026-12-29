@@ -34,7 +34,8 @@ func watchCrashes(app *resource.Resource, send sdktrace.SpanProcessor) {
 	defer safely()
 	own := crashFiles(app)
 	sendCrashes(own, send)
-	file, err := os.OpenFile(fmt.Sprintf("%s-%d", own, os.Getpid()), os.O_CREATE|os.O_TRUNC|os.O_RDWR, 0o600)
+	// Everyone on the machine can write to this folder, so a file or link that is there already is not ours
+	file, err := os.OpenFile(fmt.Sprintf("%s-%d", own, os.Getpid()), os.O_CREATE|os.O_EXCL|os.O_RDWR, 0o600)
 	if err != nil {
 		// Such as a container without a folder that it can write to
 		return

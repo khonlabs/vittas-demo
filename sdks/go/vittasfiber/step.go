@@ -97,22 +97,20 @@ func measure(handler fiber.Handler, function *core.Function, route *fiber.Route)
 			options = between
 		}
 		// A context that the app made from nothing stays as it is. Work in it is found by its goroutine.
-		// So does one of a type that Go cannot compare, because the next lines could not tell whether it was replaced.
 		ctx := c.Context()
-		if core.RequestIn(ctx) != current.request || !reflect.ValueOf(ctx).Comparable() {
+		if core.RequestIn(ctx) != current.request {
 			ctx = current.context
 		}
-		inside, passage := current.request.Enter(ctx, options)
-		// Something else has put a span into the context, so the step gets one of its own
-		isMoved := inside != ctx
-		if isMoved {
+		// Replaced when something else has put a span into the context, so the step gets one of its own
+		inside, replaced, passage := current.request.Enter(ctx, options)
+		if replaced {
 			setContext(inside, c)
 		}
 		returned := false
 		defer passage.Catch(&returned)
 		err := handler(c)
 		returned = true
-		if isMoved && !c.IsAbandoned() && c.Context() == inside {
+		if replaced && !c.IsAbandoned() && c.Context() == inside {
 			setContext(ctx, c)
 		}
 		// A middleware that does not call the next one has answered by itself
