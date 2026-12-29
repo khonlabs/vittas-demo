@@ -4,16 +4,19 @@ A middleware works twice, before it calls what is behind it and after that retur
 them counts the time of the others. The second one is only sent when it did something."""
 
 import enum
+import time
 from types import TracebackType
 from typing import Literal, NamedTuple
 
 from opentelemetry.context import Context, attach, create_key, get_current
 
 from .causes import is_same
+from .locks import make_lock
 from .safely import report_mistake
-from .step import Step, StepOptions, start_step
+from .step import Step, StepOptions, StepSpan, current_step, is_inside, is_notable, start_step
 
 _PASSAGE = create_key("vittas-passage")
+_lock = make_lock()
 
 
 class _State(enum.Enum):
@@ -33,37 +36,75 @@ def halves_of(options: StepOptions) -> Halves:
     return Halves(options, options.named(f"{options.name} after next()").lazy())
 
 
-class Passage:
-    """Goes around the function with `with`. What the function calls next has to be inside `behind`."""
+class Passage(StepSpan):
+    """Goes around the function with `with`. What the function calls next has to be inside `behind`.
 
-    __slots__ = ("_after", "_before", "_outer", "_passing", "_state", "_step")
+    Its context stands for the half that is running. A function can wait for the others in a task or thread of its own,
+    and the one that it started in would never hear about the second half.
+
+    Most middleware comes from libraries and is done in no time. A lazy half only notes when it started, and the step
+    is made when something needs it."""
+
+    __slots__ = ("_halves", "_inner", "_options", "_outer", "_passing", "_state", "_ticks")
+
+    is_changing = True
 
     def __init__(self, halves: Halves) -> None:
-        self._before, self._after = halves
-        self._step: Step | None = None
+        super().__init__(None)
+        self._halves = halves
+        # The half that is running. Nothing outside of a request, and while the functions behind this one run.
+        self._options: StepOptions | None = None
+        self._ticks = 0
+        self._inner: Context | None = None
         self._state = _State.BEFORE
         # What went wrong behind this function, which passes through it on the way out
         self._passing: BaseException | None = None
 
+    @property
+    def step(self) -> Step | None:
+        if self._step is None:
+            with _lock:
+                if self._options is None:
+                    # The middleware left some work behind that goes on by itself
+                    return current_step(self._outer)
+                if self._step is None:
+                    passed = time.perf_counter_ns() - self._ticks
+                    self._step = start_step(self._options, self._outer, time.time_ns() - passed)
+        return self._step
+
     def __enter__(self) -> "Passage":
         try:
             self._outer = get_current()
-            self._begin(self._before)
+            if is_inside(self._outer):
+                self._inner = Context({**self.context(self._outer), _PASSAGE: self})
+                self._begin(self._halves.before)
         except Exception:
             report_mistake()
         return self
 
     def _begin(self, options: StepOptions) -> None:
-        self._step = start_step(options, self._outer)
-        if self._step is not None:
-            attach(Context({**self._step.context(self._outer), _PASSAGE: self}))
+        self._ticks = time.perf_counter_ns()
+        self._step, self._options = None, options
+        if not options.is_lazy:
+            self._step = start_step(options, self._outer)
+        if self._inner is not None:
+            attach(self._inner)
 
-    def __exit__(
+    def _end(self, error: BaseException | None = None) -> None:
+        """Ends the half that is running."""
+        is_wanted = error is not None or is_notable(time.perf_counter_ns() - self._ticks)
+        step = self.step if is_wanted else self._step
+        self._options = None
+        if step is not None:
+            step.end(error)
+
+    def __exit__(  # type: ignore[override]
         self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None
     ) -> Literal[False]:
         try:
             attach(self._outer)
-            self._leave(error)
+            if self._inner is not None:
+                self._leave(error)
         except Exception:
             report_mistake()
         return False
@@ -71,31 +112,32 @@ class Passage:
     def _leave(self, error: BaseException | None) -> None:
         state, self._state = self._state, _State.LEFT
         passing, self._passing = self._passing, None
-        if self._step is None:
-            return
+        # It leads here, so Python could not free both until it looks for such circles
+        self._inner = None
         if error is not None and passing is not None and is_same(error, passing):
             error = None
+        if state is _State.WAITING:
+            # It failed without waiting for the functions behind it, as a timeout does
+            if error is not None and (step := start_step(self._halves.after, self._outer)) is not None:
+                step.end(error)
+            return
         # Who answered the request is worth knowing, however fast it was
-        if state is _State.BEFORE and error is None:
-            self._step.keep()
-        # It failed without waiting for the functions behind it, as a timeout does
-        if state is _State.WAITING and error is not None:
-            self._step = start_step(self._after, self._outer)
-        if self._step is not None:
-            self._step.end(error)
+        if state is _State.BEFORE and error is None and self.step is not None:
+            self.step.keep()
+        self._end(error)
 
     def _pause(self) -> None:
-        if self._step is not None and self._state is not _State.LEFT:
-            self._step.end()
+        if self._state is not _State.LEFT:
+            self._end()
             self._state = _State.WAITING
         attach(self._outer)
 
     def _resume(self, error: BaseException | None) -> None:
         # After a timeout, the functions behind this one still run
-        if self._step is not None and self._state is _State.WAITING:
+        if self._state is _State.WAITING:
             self._passing = error
             self._state = _State.AFTER
-            self._begin(self._after)
+            self._begin(self._halves.after)
 
 
 class behind:  # noqa: N801

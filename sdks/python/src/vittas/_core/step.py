@@ -27,6 +27,12 @@ _NOTABLE_NS = 1_000_000
 # Without an end, the first request that started it would keep every round in memory for as long as the app runs.
 _MAX_DEPTH = 100
 
+
+def is_notable(passed: int) -> bool:
+    """In nanoseconds."""
+    return passed >= _NOTABLE_NS
+
+
 _KINDS: dict[Layer, SpanKind] = {
     "request": SpanKind.SERVER,
     "job": SpanKind.CONSUMER,
@@ -93,7 +99,7 @@ class Step:
         *,
         entry: Entry | None = None,
         around: "Step | None" = None,
-        parent: Context,
+        parent: Span | None = None,
         started_at: int | None = None,
     ) -> None:
         self._runtime = runtime
@@ -101,6 +107,7 @@ class Step:
         self.entry = entry
         self._around = around
         self._depth: int = around._depth + 1 if around else 0
+        # What the span goes under. Mostly the step around it, but a library can make spans between the two.
         self._parent = parent
         # The clock of the machine can jump, so the time that passes is counted apart
         self._ticks = time.perf_counter_ns()
@@ -132,9 +139,10 @@ class Step:
     def _start_span(self) -> Span:
         options = self.options
         framework = self._runtime.framework
+        parent = None if self._parent is None else self._parent.get_span_context()
         return self._runtime.tracer.start_span(
             options.name,
-            self._parent,
+            parent if parent is not None and parent.is_valid else None,
             options.kind or _KINDS.get(options.layer, SpanKind.INTERNAL),
             {
                 # The worker of a queue may have none
@@ -145,11 +153,6 @@ class Step:
             },
             start_time=self._started_at,
         )
-
-    def adopt(self, span: Span) -> None:
-        """Lets a span that something else made stand for this step."""
-        self._span = span
-        self._is_kept = True
 
     def context(self, within: Context) -> Context:
         """The context of work inside this step."""
@@ -198,10 +201,6 @@ class Step:
         """Ends the step after someone else has said how it went."""
         self._finish()
 
-    def discard(self) -> None:
-        """For work that turned out to be none, so the step is never sent."""
-        self._has_ended = True
-
     def _finish(self, *, is_undecided: bool = False) -> bool:
         """Says whether this was the first time."""
         ended_at = self._started_at + max(time.perf_counter_ns() - self._ticks, 0)
@@ -216,8 +215,10 @@ class Step:
             return True
         if is_kept:
             self._send()
-        elif ended_at - self._started_at >= _NOTABLE_NS:
+        elif is_notable(ended_at - self._started_at):
             self.keep()
+        elif self.entry is not None:
+            self.entry.count_quick(self.options.name)
         return True
 
     def fail(self, failure: Failure) -> None:
@@ -233,6 +234,9 @@ class Step:
 
         if self.entry is None or not self.entry.when_decided(record):
             record(Outcome.UNKNOWN)
+            if self.entry is not None and (self._around is None or self._around.has_ended):
+                # The exception passes through no other step from here
+                self.entry.forget()
 
     def _decide(self) -> None:
         with _lock:
@@ -261,7 +265,11 @@ class StepSpan(Span):
         return self._step
 
     def context(self, within: Context) -> Context:
-        return Context({**within, _SPAN: self, _STEP: self})
+        runtime = running()
+        if runtime is not None and runtime.is_offered:
+            return Context({**within, _SPAN: self, _STEP: self})
+        # The app has its own spans, and would find ours between them
+        return Context({**within, _STEP: self})
 
     @property
     def _span(self) -> Span:
@@ -320,10 +328,23 @@ def current_step(context: Context | None = None) -> Step | None:
     return None if place is None else place.step
 
 
+def current_span(context: Context | None = None) -> Span | None:
+    """What work in this context goes under: a step, or the span of a library that was offered the SDK."""
+    context = get_current() if context is None else context
+    runtime = running()
+    span = trace.get_current_span(context) if runtime is not None and runtime.is_offered else _place_in(context)
+    return span if span is not None and span.is_recording() else None
+
+
 def _is_part_of(options: StepOptions, around: Step) -> bool:
     """Says whether a client only does the work of the one around it. A queue can be a database as well."""
     is_same_kind = around.options.layer == options.layer or around.options.kind is SpanKind.PRODUCER
     return options.layer in _CLIENTS and is_same_kind
+
+
+def is_inside(context: Context) -> bool:
+    """Whether there is something that a step could be a part of."""
+    return running() is not None and (_place_in(context) is not None or current_span(context) is not None)
 
 
 def start_step(options: StepOptions, context: Context, started_at: int | None = None) -> Step | None:
@@ -333,24 +354,27 @@ def start_step(options: StepOptions, context: Context, started_at: int | None = 
         return None
     place = _place_in(context)
     around = None if place is None else place.step
-    # The trace of another service is not a request of this one
-    if around is None and not trace.get_current_span(context).is_recording():
+    # Mostly the two are the same, because no library made a span in between
+    parent = place if around is not None and context.get(_SPAN) is place else current_span(context)
+    if parent is None:
         return None
-    if around is not None and (around._depth >= _MAX_DEPTH or (_is_part_of(options, around) and not around.has_ended)):
-        return None
-    if around is not None and place is not None and place.is_changing and context.get(_SPAN) is place:
-        # The span of the new step is made later, and still belongs to this one
-        context = around.context(context)
+    if around is not None:
+        if around._depth >= _MAX_DEPTH or (_is_part_of(options, around) and not around.has_ended):
+            return None
+        if options.is_lazy and around.entry is not None and around.entry.is_always_quick(options.name):
+            return None
+        if place is not None and place.is_changing and parent is place:
+            # The span of the new step is made later, and still belongs to this one
+            parent = StepSpan(around)
     step = Step(
         runtime,
         options,
         entry=around.entry if around else None,
         around=around,
-        parent=context,
+        parent=parent,
         started_at=started_at,
     )
-    # Spans that others start inside can reach us only when the SDK set up OpenTelemetry itself
-    if not (options.is_lazy and runtime.owns_provider):
+    if not options.is_lazy:
         step.span  # noqa: B018
         step.keep()
     return step

@@ -11,6 +11,27 @@ from vittas._core.database import database_of
 from vittas._core.functions import measured, patch
 from vittas._core.step import StepOptions
 
+# Their second word says what they do
+_CONTAINERS = {
+    "ACL",
+    "CLIENT",
+    "CLUSTER",
+    "COMMAND",
+    "CONFIG",
+    "FUNCTION",
+    "LATENCY",
+    "MEMORY",
+    "MODULE",
+    "OBJECT",
+    "PUBSUB",
+    "SCRIPT",
+    "SENTINEL",
+    "SLOWLOG",
+    "XGROUP",
+    "XINFO",
+}
+_MAX_NAME = 100
+
 
 @functools.lru_cache(maxsize=512)
 def _describe(command: str, number: Any, host: str, port: int | None) -> StepOptions:
@@ -27,9 +48,15 @@ def _step(client: Any, command: str) -> StepOptions:
     return _describe(command, options.get("db") or 0, options.get("host") or "", options.get("port"))
 
 
+def _name_of(command: Any) -> str:
+    """An app can also send a whole command as one text, with the key in it."""
+    text = command.decode(errors="replace") if isinstance(command, bytes) else str(command)
+    first, *others = text[:_MAX_NAME].upper().split() or [""]
+    return f"{first} {others[0]}" if others and first in _CONTAINERS else first
+
+
 def _command(client: Any, *command: Any, **_: Any) -> StepOptions:
-    name = command[0]
-    return _step(client, (name.decode() if isinstance(name, bytes) else str(name)).upper())
+    return _step(client, _name_of(command[0]))
 
 
 def _pipeline(pipeline: Any, *_: Any, **__: Any) -> StepOptions | None:

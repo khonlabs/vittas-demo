@@ -1,19 +1,22 @@
 """One request that the app received."""
 
+import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from opentelemetry import trace
 from opentelemetry.context import Context, attach, get_current
-from opentelemetry.trace import Status, StatusCode
+from opentelemetry.trace import Span, Status, StatusCode
 from opentelemetry.util.types import AttributeValue
 
 from .clean import clean_path
 from .entry import Entry, Outcome
-from .propagation import received_context
+from .propagation import sender_in
 from .runtime import running
 from .safely import safely
-from .step import Step, StepOptions, current_step
+from .step import Step, StepOptions, current_span, current_step
+
+# Anyone can send any word here, and it becomes a part of the name of the request
+_METHOD = re.compile(r"[A-Z]{1,20}")
 
 
 @dataclass(frozen=True, slots=True)
@@ -29,9 +32,13 @@ class Incoming:
     # What carries the trace of whoever sent it, with names in lower case
     headers: Mapping[str, str] = field(default_factory=dict)
 
+    @property
+    def known_method(self) -> str:
+        return self.method if _METHOD.fullmatch(self.method) else "_OTHER"
+
     def describe(self) -> dict[str, AttributeValue]:
         attributes: dict[str, AttributeValue] = {
-            "http.request.method": self.method,
+            "http.request.method": self.known_method,
             # Such as `/reset-password/<token>`
             "url.path": clean_path(self.path),
             "url.scheme": self.scheme,
@@ -59,14 +66,12 @@ def size_in(length: str | None) -> int | None:
 
 
 class HTTPRequest:
-    __slots__ = ("_is_foreign", "_method", "context", "outer", "step")
+    __slots__ = ("_method", "context", "outer", "step")
 
-    def __init__(self, step: Step, method: str, outer: Context, *, is_foreign: bool) -> None:
+    def __init__(self, step: Step, method: str, outer: Context) -> None:
         self.step = step
         self._method = method
         self.outer = outer
-        # The app measures its requests with OpenTelemetry by itself
-        self._is_foreign = is_foreign
         self.context = step.context(outer)
 
     def leave(self) -> None:
@@ -84,14 +89,13 @@ class HTTPRequest:
         outcome = Outcome.ABANDONED if has_left else Outcome.of(status)
         if entry.hidden is not None and outcome is Outcome.SUCCEEDED:
             outcome = Outcome.FAILED
+        # What the app said itself is the better explanation
+        cause = entry.cause if outcome is Outcome.FAILED and entry.hidden is None and step.reported() is None else None
+        failures = [failure for failure in (step.reported(), entry.hidden, cause) if failure is not None]
         entry.decide(outcome)
-        for failure in (step.reported(), entry.hidden):
-            if failure is not None:
-                failure.record(step.span, "request", outcome)
-        if self._is_foreign:
-            step.discard()
-            return
         span = step.span
+        for failure in failures:
+            failure.record(span, "request", outcome)
         if route:
             span.update_name(f"{self._method} {route}")
             span.set_attribute("http.route", route)
@@ -105,9 +109,20 @@ class HTTPRequest:
             sent = 0 if self._method == "HEAD" else size
             if sent is not None:
                 span.set_attribute("http.response.body.size", sent)
-        if outcome is Outcome.FAILED and step.reported() is None and entry.hidden is None:
+        if outcome is Outcome.FAILED and not failures:
             span.set_status(Status(StatusCode.ERROR))
         step.end_quietly()
+
+
+def _sender_of(incoming: Incoming, outer: Context) -> Span | None:
+    """Another service, or the app itself, which can also send a request to itself without a server in between."""
+    if (sender := sender_in(incoming.headers)) is not None:
+        return sender
+    around = current_step(outer)
+    # A request that raised an exception does not clean up after itself, so that the log of the server finds it.
+    # What comes next in the same task is another request.
+    is_left_over = around is not None and around.options.layer == "request" and around.has_ended
+    return None if is_left_over else current_span(outer)
 
 
 @safely
@@ -116,20 +131,15 @@ def start_request(incoming: Incoming) -> HTTPRequest | None:
     runtime = running()
     if runtime is None:
         return None
+    runtime.settle()
     outer = get_current()
-    options = StepOptions(incoming.method, "request", "HTTP request", incoming.describe())
-    around = trace.get_current_span(outer)
-    if around.is_recording() and not runtime.owns_provider:
-        step = Step(runtime, options, entry=Entry(), parent=outer)
-        step.adopt(around)
-        request = HTTPRequest(step, incoming.method, outer, is_foreign=True)
-    else:
-        # An app can call itself, from a step that is too short to be sent on its own
-        if (enclosing := current_step(outer)) is not None:
-            enclosing.keep()
-        step = Step(runtime, options, entry=Entry(), parent=received_context(incoming.headers, outer))
-        step.keep()
-        step.span  # noqa: B018
-        request = HTTPRequest(step, incoming.method, outer, is_foreign=False)
+    # An app can call itself, from a step that is too short to be sent on its own
+    if (enclosing := current_step(outer)) is not None:
+        enclosing.keep()
+    options = StepOptions(incoming.known_method, "request", "HTTP request", incoming.describe())
+    step = Step(runtime, options, entry=Entry(), parent=_sender_of(incoming, outer))
+    step.keep()
+    step.span  # noqa: B018
+    request = HTTPRequest(step, incoming.known_method, outer)
     attach(request.context)
     return request

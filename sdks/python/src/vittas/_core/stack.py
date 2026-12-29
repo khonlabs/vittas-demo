@@ -4,7 +4,7 @@ import sys
 from types import CodeType, FrameType, TracebackType
 from typing import NamedTuple
 
-from .causes import causes_of, root_of
+from .causes import causes_of
 from .files import file_of, is_own
 
 # Enough to reach the code of the app from the inside of a library
@@ -57,14 +57,13 @@ def _join(outer: list[Frame], inner: list[Frame]) -> list[Frame]:
     return outer + inner
 
 
-def stack_of(error: BaseException) -> list[Frame]:
+def stack_of(error: BaseException, root: BaseException) -> list[Frame]:
     """From the outermost call to where the root cause was raised. Has to be asked while the exception is handled,
     because frameworks clear it afterwards."""
     trace = error.__traceback__
     frames = _callers_of(trace.tb_frame) if trace else []
-    root = root_of(error)
     chain = causes_of(error)
-    for cause in chain if root in chain else [*chain, root]:
+    for cause in chain if any(each is root for each in chain) else [*chain, root]:
         frames = _join(frames, _raised_through(cause.__traceback__))
     return [frame for frame in frames if not is_own(frame.module)][-_MAX_FRAMES:]
 

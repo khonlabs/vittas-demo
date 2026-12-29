@@ -1,6 +1,7 @@
 """What Vittas gets from the libraries that talk to PostgreSQL and Redis. They need `bun run infra`."""
 
 import asyncio
+import contextlib
 import os
 from collections.abc import Callable, Coroutine, Iterator
 from typing import Any
@@ -264,6 +265,8 @@ def test_redis_shows_the_name_of_a_command_and_never_its_key(measure: Measure) -
         client.set("cart:sharon", "2 oolong")
         client.pipeline().get("cart:sharon").delete("cart:sharon").execute()
         script(keys=["cart:sharon"])
+        with contextlib.suppress(redis.ResponseError):
+            client.execute_command("GTE cart:sharon")
 
     async def work_async() -> None:
         async with redis.asyncio.Redis(host=REDIS.hostname or "", port=REDIS.port or 0, db=3) as client:
@@ -271,7 +274,7 @@ def test_redis_shows_the_name_of_a_command_and_never_its_key(measure: Measure) -
             await client.pipeline().get("cart:sharon").delete("cart:sharon").execute()
 
     trace = measure(work)
-    assert names(trace) == ["SET", "PIPELINE 2", "EVALSHA", "SCRIPT LOAD", "EVALSHA"]
+    assert names(trace) == ["SET", "PIPELINE 2", "EVALSHA", "SCRIPT LOAD", "EVALSHA", "GTE"]
     assert about(trace.step("SET")) == {
         "db.system.name": "redis",
         "db.namespace": "3",
