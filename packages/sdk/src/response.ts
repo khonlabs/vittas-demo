@@ -1,9 +1,7 @@
 import type { ServerResponse } from 'node:http'
-import { getRPCMetadata } from '@opentelemetry/core'
 import { whenAnswered } from './answered'
-import { contexts } from './contexts'
 import { endWhenSettled, failureOf } from './promises'
-import type { RequestMetadata } from './request-span'
+import { currentMetadata, type RequestMetadata } from './request-span'
 import { safely } from './safely'
 import type { EndFailed, Step, Timed } from './step'
 
@@ -83,7 +81,7 @@ export function traceMiddleware(
 }
 
 const describeRequest = (facts: Pick<RequestMetadata, 'route' | 'error'>) =>
-  void Object.assign(getRPCMetadata(contexts.active()) ?? {}, facts)
+  void Object.assign(currentMetadata() ?? {}, facts)
 
 /** The route pattern for the request span, such as `/orders/:id`. Without it every id would become its own route. */
 export const setRoute = (route: string) => describeRequest({ route })

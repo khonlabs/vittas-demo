@@ -1,3 +1,4 @@
+import type { IncomingMessage, ServerResponse } from 'node:http'
 import {
   type Attributes,
   type Context,
@@ -36,11 +37,21 @@ function addressOf(url: string) {
   }
 }
 
+/** The two sides of a request on `node:http` */
+export type Exchange = { request: IncomingMessage; response: ServerResponse }
+
 /** What is known about a request on `node:http` before it ends. It is in the context, for whoever finds out more. */
 export type RequestMetadata = RPCMetadata & {
+  /** Let go of when the request is over, because a timer or a Promise that the app started in it can keep the context forever */
+  exchange?: Exchange
   /** The app answers with an error because of this. The status says whether that is a failure. */
   error?: unknown
 }
+
+export const currentMetadata = () => getRPCMetadata(contexts.active()) as RequestMetadata | undefined
+
+/** The request on `node:http` that the running work belongs to, until it is over */
+export const currentExchange = () => currentMetadata()?.exchange
 
 type RequestStart = {
   method: string

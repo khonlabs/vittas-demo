@@ -18,8 +18,17 @@ function readField(thrown: object, field: string): unknown {
   }
 }
 
-/** The step that each error was last recorded in. The same one passes through several steps of a trace but is a single event. */
-const recordedIn = new WeakMap<object, SpanContext>()
+type State = {
+  /** The step that each error was last recorded in. The same one passes through several steps of a trace but is a single event. */
+  recordedIn: WeakMap<object, SpanContext>
+  /** What still has to be read before a span can be sent */
+  unread: WeakMap<object, (() => void)[]>
+}
+
+/** An app can have several copies of the SDK, because a bundler puts one into each of its files. A copy sends what another one has recorded. */
+const KEY = Symbol.for('vittas.failures')
+const shared = globalThis as { [KEY]?: State }
+const { recordedIn, unread } = (shared[KEY] ??= { recordedIn: new WeakMap(), unread: new WeakMap() })
 
 const asStatus = (value: unknown) =>
   typeof value === 'number' && value >= 100 && value < 600 ? value : undefined
@@ -32,6 +41,9 @@ const contentOf = (thrown: object) => {
 
 /** How a job of BullMQ says that it goes on later */
 const PUT_OFF = /^bullmq:(?:movedTo|rateLimitExceeded)/
+
+/** How `redirect()`, `notFound()` and Next.js itself leave a component. The digest of any other error is a number. */
+const NEXT_SIGNAL = /^[A-Z][A-Z_]+(?:;|$)/
 
 /**
  * Errors that are part of how the app works, over protocols without a status:
@@ -46,6 +58,8 @@ function isExpected(thrown: object): boolean {
     innermost = content
   }
   if (!(innermost instanceof Error)) return false
+  const digest = readField(innermost, 'digest')
+  if (typeof digest === 'string' && NEXT_SIGNAL.test(digest)) return true
   if (readField(innermost, 'name') === 'GraphQLError') return !readField(innermost, 'originalError')
   return PUT_OFF.test(String(readField(innermost, 'message')))
 }
@@ -55,11 +69,14 @@ function intendedStatus(thrown: unknown) {
   if (typeof thrown !== 'object' || thrown === null) return undefined
   // Errors of HTTP clients carry the status of the other service, not of this request
   if ('config' in thrown || 'request' in thrown) return undefined
+  const framework = getRuntime()?.framework
+  // It answers every other error with 500, whatever its fields say
+  if (framework === 'nextjs') return isExpected(thrown) ? 400 : undefined
   const getStatus = readField(thrown, 'getStatus')
   if (typeof getStatus === 'function') return asStatus(getStatus.call(thrown))
   if (isExpected(thrown)) return 400
   // Clients of other services, such as the one of OpenAI, keep what they got in `status`. NestJS answers such an error with 500.
-  const isIgnored = thrown instanceof Error && getRuntime()?.framework === 'nestjs'
+  const isIgnored = thrown instanceof Error && framework === 'nestjs'
   const status = readField(thrown, 'statusCode') ?? (isIgnored ? undefined : readField(thrown, 'status'))
   // `status(404)` in Elysia is not an Error, and `code` on an Error is a library code, such as 112 from MongoDB
   return asStatus(status ?? (thrown instanceof Error ? undefined : readField(thrown, 'code')))
@@ -121,7 +138,9 @@ const messageOf = (error: Error) => {
 /** `Error.prepareStackTrace` lets a library turn the stack into anything */
 function framesOf(error: Error) {
   const stack = readField(error, 'stack')
-  return typeof stack === 'string' ? framesIn(stack) : []
+  if (typeof stack !== 'string') return []
+  const frames = framesIn(stack)
+  return safely(() => getRuntime()?.rules?.originalFrames(frames)) ?? frames
 }
 
 /** Describes the root cause instead of the error wrapped around it, such as `fetch failed`, which says nothing */
@@ -144,9 +163,6 @@ export function exceptionOf(error: Error) {
   const root = describeRoot(chain)
   return { ...root, ...stackOf(chain, root) }
 }
-
-/** What still has to be read before a span can be sent */
-const unread = new WeakMap<object, (() => void)[]>()
 
 export const hasUnreadStack = (span: ReadableSpan) => unread.has(span)
 
@@ -194,11 +210,23 @@ function toError(thrown: unknown) {
 const setFailed = (span: Span, error: Error) =>
   span.setStatus({ code: SpanStatusCode.ERROR, message: messageOf(causeChain(error)[0]) })
 
+/** Records an error, unless another step of the trace has it already. The step does not have to fail because of it. */
+export function recordException(span: Span, thrown: unknown, error = toError(thrown)) {
+  const step = span.spanContext()
+  // An object that is not an Error becomes a new one at every step, so remember what was thrown
+  const event = typeof thrown === 'object' && thrown !== null ? thrown : error
+  if (!span.isRecording() || recordedIn.get(event)?.traceId === step.traceId) return
+  recordedIn.set(event, step)
+  addException(span, error)
+}
+
 /**
  * Rejecting a request with 4xx means the app works correctly, so it only says who rejected it and does not count as an error.
  * `answeredWith` is the status that the caller got, for frameworks that tell. It says more than the error does.
  */
 export function recordFailure(span: Span, thrown: unknown, answeredWith?: number) {
+  // A step that is over can't take it anymore, and one around it still has to
+  if (!span.isRecording()) return
   const status = answeredWith ?? statusOf(thrown)
   const error = toError(thrown)
   span.setAttribute('error.type', thrown instanceof Error ? typeOf(thrown) : (status?.toString() ?? 'Error'))
@@ -208,12 +236,7 @@ export function recordFailure(span: Span, thrown: unknown, answeredWith?: number
     return
   }
   setFailed(span, error)
-  const step = span.spanContext()
-  // An object that is not an Error becomes a new one at every step, so remember what was thrown
-  const event = typeof thrown === 'object' && thrown !== null ? thrown : error
-  if (recordedIn.get(event)?.traceId === step.traceId) return
-  recordedIn.set(event, step)
-  addException(span, error)
+  recordException(span, thrown, error)
 }
 
 /** The step that threw this, if there was one */

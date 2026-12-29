@@ -4,7 +4,7 @@ import type { KnownFramework } from './frameworks'
  * The version of the SDK that the Connect page installs. It has nothing to do with the version of Vittas.
  * Raise it with the first change after a release. Packing the SDK fails if a published version changes.
  */
-export const SDK_VERSION = '0.12.0'
+export const SDK_VERSION = '0.13.0'
 
 /** Frameworks whose adapter is an npm package */
 export const NPM_ADAPTERS = [
@@ -14,6 +14,7 @@ export const NPM_ADAPTERS = [
   'express',
   'fastify',
   'koa',
+  'nextjs',
 ] as const satisfies KnownFramework[]
 
 export type NpmAdapter = (typeof NPM_ADAPTERS)[number]
