@@ -309,6 +309,33 @@ describe('POST /v1/traces', () => {
     ])
   })
 
+  test('bodies, cookies and headers with secrets are never stored, whoever sent them', async () => {
+    const { received, send } = setup()
+    const secret = [
+      'http.request.body',
+      'http.response.body',
+      'http.request.cookie',
+      'http.request.header.authorization',
+      'http.request.header.Proxy-Authorization',
+      'http.request.header.cookie',
+      'http.response.header.set-cookie',
+      'http.request.header.x-api-key',
+      'http.request.header.x_auth_token',
+      'rpc.grpc.request.metadata.authorization',
+    ]
+    // The first three say nothing secret, and the app chose the last two by itself
+    const kept = [
+      'http.request.body.size',
+      'http.request.header.user-agent',
+      'http.response.header.content-type',
+      'order.token_count',
+      'checkout.cookie',
+    ]
+    const attributes = [...secret, ...kept].map((name) => attribute(name, 'x'))
+    await send(JSON.stringify(jsonBody({ attributes })))
+    expect(Object.keys(received[0]!.attributes)).toEqual(kept)
+  })
+
   test('a list or an object becomes readable JSON, however deep it is', async () => {
     const list = (...values: object[]) => ({ arrayValue: { values } })
     const nested = Array.from({ length: 30 }).reduce<object>((inner) => list(inner), { stringValue: '"' })

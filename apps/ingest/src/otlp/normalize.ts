@@ -3,6 +3,7 @@ import type { Source } from '@vittas/core'
 import { FW, UNNAMED_ENVIRONMENT } from '@vittas/semantics'
 import type { Attributes } from './attributes'
 import type { FromResource } from './decode'
+import { isPrivate } from './private'
 import { stableName } from './semconv'
 
 /** Longer values are usually payloads that were attached by accident */
@@ -33,7 +34,9 @@ export const clean = (text: string, max = MAX_VALUE) => cleanText(cut(text, max)
 
 export const cleanAttributes = (attributes: Attributes): Attributes =>
   Object.fromEntries(
-    Object.entries(attributes).map(([key, value]) => [clean(stableName(key), MAX_NAME), clean(value)]),
+    Object.entries(attributes)
+      .filter(([key]) => !isPrivate(key))
+      .map(([key, value]) => [clean(stableName(key), MAX_NAME), clean(value)]),
   )
 
 /** Who sent the data, read once for everything in it */
