@@ -6,10 +6,10 @@ import io.opentelemetry.api.trace.Tracer;
  * How steps become spans.
  *
  * @param framework the ID of the framework, such as {@code spring}
- * @param ownsSpans false when the app already set up OpenTelemetry. Then the SDK only adds steps to
- *     what the app measures.
+ * @param isOffered whether everything in the process that uses OpenTelemetry sends to Vittas as
+ *     well. In an app that sends to somewhere else, neither may see the spans of the other.
  */
-public record Tracing(String framework, Tracer tracer, boolean ownsSpans) {
+public record Tracing(String framework, Tracer tracer, boolean isOffered) {
 
   private static volatile Tracing running;
 

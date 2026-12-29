@@ -28,7 +28,11 @@ class ChatTest {
   @BeforeAll
   static void start() {
     Servers.need(6379);
-    app = Apps.measured(ChatApp.class, "spring.graphql.schema.locations=classpath:chat/");
+    app =
+        Apps.measured(
+            ChatApp.class,
+            "spring.graphql.schema.locations=classpath:chat/",
+            "spring.data.redis.timeout=1s");
     chat = Apps.clientOf(app);
   }
 
@@ -126,6 +130,14 @@ class ChatTest {
         .first()
         .asString()
         .startsWith("Visits.confuse: WRONGTYPE");
+  }
+
+  @Test
+  void showsACommandThatRedisNeverAnswered() {
+    Trace trace = chat.get("/visits/next").traceWith("BLPOP");
+    assertThat(trace.find("BLPOP").hasFailed()).isTrue();
+    assertThat(trace.find("BLPOP").milliseconds()).isBetween(900.0, 3_000.0);
+    assertThat(trace.exceptions()).contains("Visits.next: Command timed out after 1 second(s)");
   }
 
   @Test

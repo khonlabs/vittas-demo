@@ -4,16 +4,18 @@ import io.github.khonlabs.vittas.internal.core.Failure;
 import io.github.khonlabs.vittas.internal.core.Library;
 import io.github.khonlabs.vittas.internal.core.Outgoing;
 import io.github.khonlabs.vittas.internal.core.Propagation;
+import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.core.Step;
+import io.github.khonlabs.vittas.internal.spring.BeanReplacer;
 import java.util.List;
-import org.springframework.beans.factory.config.BeanPostProcessor;
+import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 
 /** Measures the client of WebFlux, which many apps with Spring MVC use as well. */
-final class WebClientSteps implements BeanPostProcessor {
+final class WebClientSteps extends BeanReplacer<WebClient> {
 
   private static final ExchangeFilterFunction FILTER =
       (request, next) -> {
@@ -26,7 +28,7 @@ final class WebClientSteps implements BeanPostProcessor {
         step.endWithEntry();
         ClientRequest sent =
             ClientRequest.from(request)
-                .headers(headers -> Propagation.send(step, headers::set))
+                .headers(headers -> Propagation.send(step, headers::getFirst, headers::set))
                 .build();
         return next.exchange(sent)
             .map(response -> untilRead(response, step))
@@ -40,19 +42,25 @@ final class WebClientSteps implements BeanPostProcessor {
     return response.mutate().body(body -> body.doFinally(signal -> step.end())).build();
   }
 
+  WebClientSteps(ConfigurableListableBeanFactory beans) {
+    super(WebClient.class, beans);
+  }
+
   @Override
-  public Object postProcessAfterInitialization(Object bean, String name) {
-    if (bean instanceof WebClient client) {
-      return client.mutate().filters(all -> addTo(all)).build();
-    }
+  protected Object replace(WebClient client, String name) {
+    return client.mutate().filters(WebClientSteps::addTo).build();
+  }
+
+  @Override
+  public Object postProcessBeforeInitialization(Object bean, String name) {
     if (bean instanceof WebClient.Builder builder) {
-      trace(builder);
+      Safely.run(() -> trace(builder));
     }
     return bean;
   }
 
   static void trace(WebClient.Builder builder) {
-    builder.filters(all -> addTo(all));
+    builder.filters(WebClientSteps::addTo);
   }
 
   /** One that was made with a builder of Spring already has it. */

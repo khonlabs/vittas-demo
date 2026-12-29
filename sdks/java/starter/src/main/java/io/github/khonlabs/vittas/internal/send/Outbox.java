@@ -1,0 +1,148 @@
+package io.github.khonlabs.vittas.internal.send;
+
+import io.github.khonlabs.vittas.internal.core.Safely;
+import io.github.khonlabs.vittas.internal.core.Threads;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.time.Duration;
+import java.util.ArrayDeque;
+import java.util.Deque;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Batches of one kind of data on their way to Vittas, one after the other on a thread of its own. A
+ * batch waits here until Vittas has it, so a restart of Vittas loses nothing. Sending a batch twice
+ * is safe, because Vittas knows the bytes that it already has.
+ */
+final class Outbox {
+
+  /**
+   * Enough for about 200,000 steps, because they are compressed. Dropping new data is better than
+   * using memory without end.
+   */
+  private static final int MAX_WAITING_BYTES = 16 * 1024 * 1024;
+
+  static final Duration TIMEOUT = Duration.ofSeconds(5);
+
+  /**
+   * Most restarts of Vittas take a moment. Later tries come less often, but an app still notices
+   * soon that it is back.
+   */
+  private static final long FIRST_REST = 1_000;
+
+  private static final long LONGEST_REST = 5_000;
+
+  /** A proxy that limits requests can ask for a longer rest, but not for one without end. */
+  private static final long LONGEST_ASKED_REST = 60_000;
+
+  private final Signal signal;
+  private final HttpClient client;
+  private final HttpRequest.Builder request;
+  private final Connection connection;
+
+  private final Deque<byte[]> waiting = new ArrayDeque<>();
+  private int waitingBytes;
+
+  /** How often the first batch was tried in vain. */
+  private int failures;
+
+  Outbox(Signal signal, Settings settings, HttpClient client, Connection connection) {
+    this.signal = signal;
+    this.client = client;
+    this.request =
+        HttpRequest.newBuilder(settings.endpointOf(signal))
+            .timeout(TIMEOUT)
+            .header(Settings.API_KEY_HEADER, settings.apiKey())
+            .header("Content-Type", "application/x-protobuf")
+            .header("Content-Encoding", "gzip");
+    this.connection = connection;
+    Threads.named("vittas-send-" + signal.id()).newThread(this::work).start();
+  }
+
+  synchronized void post(byte[] batch) {
+    if (waitingBytes + batch.length > MAX_WAITING_BYTES) {
+      connection.dropped();
+      return;
+    }
+    waiting.add(batch);
+    waitingBytes += batch.length;
+    notifyAll();
+  }
+
+  /**
+   * Waits until Vittas has everything, or is known to be away.
+   *
+   * @param deadline of {@link System#nanoTime}
+   */
+  synchronized void await(long deadline) throws InterruptedException {
+    while (!waiting.isEmpty() && !connection.isAway(signal)) {
+      long left = TimeUnit.NANOSECONDS.toMillis(deadline - System.nanoTime());
+      if (left <= 0) {
+        return;
+      }
+      wait(left);
+    }
+  }
+
+  private void work() {
+    while (true) {
+      Safely.run(() -> {
+        try {
+          sendFirst();
+        } catch (InterruptedException unexpected) {
+          // Nobody stops this thread, and the next round goes on where this one was
+        }
+      });
+    }
+  }
+
+  private void sendFirst() throws InterruptedException {
+    byte[] batch = first();
+    HttpResponse<?> answer = send(batch);
+    if (connection.answered(signal, answer == null ? 0 : answer.statusCode())) {
+      synchronized (this) {
+        // Nobody has to wait for a receiver that is away
+        notifyAll();
+      }
+      Thread.sleep(restAfter(failures++, answer));
+      return;
+    }
+    failures = 0;
+    synchronized (this) {
+      waiting.remove();
+      waitingBytes -= batch.length;
+      notifyAll();
+    }
+  }
+
+  private synchronized byte[] first() throws InterruptedException {
+    while (waiting.isEmpty()) {
+      wait();
+    }
+    return waiting.element();
+  }
+
+  /** Gives nothing when the receiver could not be reached. */
+  private HttpResponse<?> send(byte[] batch) throws InterruptedException {
+    try {
+      return client.send(
+          request.copy().POST(HttpRequest.BodyPublishers.ofByteArray(batch)).build(),
+          HttpResponse.BodyHandlers.discarding());
+    } catch (InterruptedException stopped) {
+      throw stopped;
+    } catch (Throwable unreachable) {
+      // Even without memory for a request, the next try can work
+      return null;
+    }
+  }
+
+  private static long restAfter(int failures, HttpResponse<?> answer) {
+    long rest = Math.min(FIRST_REST << Math.min(failures, 10), LONGEST_REST);
+    String asked = answer == null ? "" : answer.headers().firstValue("Retry-After").orElse("");
+    // It can also be a date
+    return asked.matches("\\d{1,9}")
+        ? Math.max(rest, Math.min(Long.parseLong(asked) * 1_000, LONGEST_ASKED_REST))
+        : rest;
+  }
+}

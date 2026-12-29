@@ -86,6 +86,9 @@ class CleanTest {
           mysql      | SELECT `id` FROM t WHERE a = "secret" AND b = 'it\\'s secret' | SELECT `id` FROM t WHERE a = ? AND b = ?
           postgresql | SELECT 1 /* user=somchai */ FROM t WHERE a = 'secret        | SELECT ? FROM t WHERE a = ?
           postgresql | SELECT data #> $1 FROM t                                    | SELECT data #> $1 FROM t
+          postgresql | SELECT 1 /* a /* b */ secret */ FROM t                      | SELECT ? FROM t
+          oracle.db  | SELECT * FROM t WHERE a = q'[it's secret]' AND b = 1        | SELECT * FROM t WHERE a = ? AND b = ?
+          microsoft.sql_server | SELECT [it's] FROM t WHERE a = 'secret'           | SELECT [it's] FROM t WHERE a = ?
           postgresql | SELECT ชื่อ1 FROM t                                          | SELECT ชื่อ1 FROM t
           """)
   void queriesKeepOnlyTheirShape(String system, String sql, String shape) {
@@ -154,5 +157,19 @@ class CleanTest {
         "I/O error on GET \"https://api.bank.com/charges/42?key=secret\": password=hunter2";
     assertThat(Message.clean(message))
         .isEqualTo("I/O error on GET \"https://api.bank.com/charges/:id\": password=[Redacted]");
+  }
+
+  @ParameterizedTest
+  @CsvSource(
+      delimiter = '|',
+      quoteCharacter = '~',
+      textBlock =
+          """
+          Data would be truncated in column 'email'. Truncated value: 'ada@example.com'.
+          Batch entry 0 insert into users (email) values (('ada@example.com')) was aborted: ERROR: x
+          could not execute batch [Batch entry 1 insert into users values ('ada@example.com') was aborted: ERROR: too long] [insert into users values (?)]
+          """)
+  void whatADriverRepeatsOfAQueryIsHidden(String message) {
+    assertThat(Message.clean(message)).doesNotContain("ada");
   }
 }

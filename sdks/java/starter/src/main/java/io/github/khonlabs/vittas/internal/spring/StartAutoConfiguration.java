@@ -1,13 +1,18 @@
 package io.github.khonlabs.vittas.internal.spring;
 
+import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.metrics.ProcessMetrics;
 import io.github.khonlabs.vittas.internal.send.Sdk;
 import io.opentelemetry.api.OpenTelemetry;
+import java.util.stream.Stream;
 import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.config.ConfigurableListableBeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
+import org.springframework.boot.context.event.ApplicationReadyEvent;
+import org.springframework.context.ApplicationListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Conditional;
+import org.springframework.core.Ordered;
 import org.springframework.util.ClassUtils;
 
 /** Starts the SDK once every bean is ready, which is before the app gets its first request. */
@@ -16,22 +21,42 @@ import org.springframework.util.ClassUtils;
 class StartAutoConfiguration {
 
   @Bean(autowireCandidate = false)
-  static SmartInitializingSingleton vittasStart(ConfigurableListableBeanFactory beans) {
+  static SmartInitializingSingleton vittasStart() {
     return () -> {
-      if (Sdk.start(ownTelemetryOf(beans))) {
+      if (Sdk.start()) {
         ProcessMetrics.start();
       }
     };
   }
 
-  /** What the app measures itself with, or nothing. */
-  private static OpenTelemetry ownTelemetryOf(ConfigurableListableBeanFactory beans) {
-    for (String name : beans.getBeanNamesForType(OpenTelemetry.class)) {
-      if (isMeant(beans, name)) {
-        return beans.getBean(name, OpenTelemetry.class);
-      }
+  /** After everything of the app that could set up OpenTelemetry. */
+  @Bean(autowireCandidate = false)
+  static ApplicationListener<ApplicationReadyEvent> vittasOffer(
+      ConfigurableListableBeanFactory beans) {
+    return new Offer(beans);
+  }
+
+  private record Offer(ConfigurableListableBeanFactory beans)
+      implements ApplicationListener<ApplicationReadyEvent>, Ordered {
+
+    @Override
+    public int getOrder() {
+      return LOWEST_PRECEDENCE;
     }
-    return null;
+
+    @Override
+    public void onApplicationEvent(ApplicationReadyEvent ready) {
+      Safely.run(() -> {
+        if (!hasOwnTelemetry(beans)) {
+          Sdk.offer();
+        }
+      });
+    }
+  }
+
+  private static boolean hasOwnTelemetry(ConfigurableListableBeanFactory beans) {
+    return Stream.of(beans.getBeanNamesForType(OpenTelemetry.class, true, false))
+        .anyMatch(name -> isMeant(beans, name));
   }
 
   /**

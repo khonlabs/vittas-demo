@@ -79,7 +79,8 @@ public record Settings(UnaryOperator<String> property, List<String> profiles) {
     return uri;
   }
 
-  String apiKey() {
+  /** Empty when the app has none. */
+  public String apiKey() {
     String own = first("vittas.api-key");
     if (!own.isEmpty()) {
       return own;

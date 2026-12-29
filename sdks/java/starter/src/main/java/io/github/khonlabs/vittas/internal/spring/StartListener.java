@@ -11,6 +11,7 @@ import java.nio.file.Path;
 import java.util.List;
 import java.util.Map;
 import java.util.concurrent.atomic.AtomicBoolean;
+import org.springframework.aot.AotDetector;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.WebApplicationType;
 import org.springframework.boot.context.event.ApplicationEnvironmentPreparedEvent;
@@ -44,7 +45,7 @@ public final class StartListener implements ApplicationListener<SpringApplicatio
       Safely.run(() -> prepare(ready));
     } else if (event instanceof ApplicationFailedEvent failed && Sdk.isPrepared()) {
       Safely.run(() -> {
-        Sdk.start(null);
+        Sdk.start();
         Uncaught.record("Spring Boot startup", failed.getException());
         Sdk.flush();
       });
@@ -62,6 +63,12 @@ public final class StartListener implements ApplicationListener<SpringApplicatio
             },
             List.of(environment.getActiveProfiles()));
     boolean isTest = environment.getProperty(IS_TEST, Boolean.class, false);
+    if (AotDetector.useGeneratedArtifacts() && !settings.apiKey().isEmpty()) {
+      Safely.warn(
+          "This app starts with the code that Spring made while it was built, and that has no place"
+              + " for measuring. Your app runs without sending anything");
+      return;
+    }
     if (!Sdk.prepare("spring", settings, isTest)) {
       return;
     }

@@ -8,6 +8,8 @@ import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.core.Step;
 import io.opentelemetry.context.Scope;
 import java.io.IOException;
+import java.lang.reflect.InvocationTargetException;
+import java.lang.reflect.Method;
 import java.net.Authenticator;
 import java.net.CookieHandler;
 import java.net.ProxySelector;
@@ -95,7 +97,8 @@ public final class TracedHttpClient extends HttpClient {
     return Safely.get(
         () -> {
           HttpRequest.Builder copy = HttpRequest.newBuilder(request, (name, value) -> true);
-          Propagation.send(step, copy::setHeader);
+          Propagation.send(
+              step, name -> request.headers().firstValue(name).orElse(null), copy::setHeader);
           return copy.build();
         },
         request);
@@ -167,11 +170,18 @@ public final class TracedHttpClient extends HttpClient {
   }
 
   public boolean awaitTermination(Duration duration) throws InterruptedException {
-    return (boolean)
-        ReflectionUtils.invokeMethod(
-            ReflectionUtils.findMethod(HttpClient.class, "awaitTermination", Duration.class),
-            client,
-            duration);
+    Method method =
+        ReflectionUtils.findMethod(HttpClient.class, "awaitTermination", Duration.class);
+    try {
+      return (boolean) method.invoke(client, duration);
+    } catch (InvocationTargetException thrown) {
+      if (thrown.getCause() instanceof InterruptedException stopped) {
+        throw stopped;
+      }
+      throw new IllegalStateException(thrown.getCause());
+    } catch (IllegalAccessException impossible) {
+      throw new IllegalStateException(impossible);
+    }
   }
 
   private Object call(String name) {

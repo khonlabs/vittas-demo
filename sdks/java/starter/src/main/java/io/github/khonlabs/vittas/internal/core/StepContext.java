@@ -5,9 +5,11 @@ import io.opentelemetry.context.Context;
 import io.opentelemetry.context.ContextKey;
 
 /**
- * A context whose work belongs to a step. The usual way, {@code context.with(span)}, needs a span
- * for every step. Most steps are too short to be sent, so this one makes the span when someone asks
- * for its ID.
+ * A context whose work belongs to a step.
+ *
+ * <p>An app that uses OpenTelemetry without setting it up finds the step as the current span. The
+ * usual way, {@code context.with(span)}, needs a span for every step. Most steps are too short to
+ * be sent, so this one makes the span when someone asks for its ID.
  */
 final class StepContext extends LayeredContext {
 
@@ -29,7 +31,7 @@ final class StepContext extends LayeredContext {
     if (key == STEP) {
       return step;
     }
-    return key == SpanKey.KEY ? step.forOthers() : null;
+    return key == SpanKey.KEY && Tracing.running().isOffered() ? step.asSpan : null;
   }
 
   /** The step that work in a context belongs to, or nothing outside of a request or job. */

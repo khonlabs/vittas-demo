@@ -37,10 +37,13 @@ final class ConnectionSteps implements InvocationHandler {
   public Object invoke(Object standIn, Method method, Object[] arguments) throws Throwable {
     return switch (method.getName()) {
       case "equals" -> standIn == arguments[0];
+      // Asking for the address could open a connection that nothing has needed so far
       case "commit", "rollback" ->
-          Library.measure(
-              () -> database().step(method.getName().toUpperCase(Locale.ROOT)),
-              () -> Proxies.call(connection, method, arguments));
+          database == null
+              ? Proxies.call(connection, method, arguments)
+              : Library.measure(
+                  () -> database.step(method.getName().toUpperCase(Locale.ROOT)),
+                  () -> Proxies.call(connection, method, arguments));
       case "createStatement", "prepareStatement", "prepareCall" -> {
         Statement statement = (Statement) Proxies.call(connection, method, arguments);
         String sql = arguments != null && arguments[0] instanceof String text ? text : null;

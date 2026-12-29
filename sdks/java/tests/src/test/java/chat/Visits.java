@@ -1,5 +1,6 @@
 package chat;
 
+import java.time.Duration;
 import java.util.List;
 import org.springframework.data.redis.core.StringRedisTemplate;
 import org.springframework.stereotype.Service;
@@ -38,5 +39,10 @@ class Visits {
   Long confuse(String room) {
     add(room);
     return redis.opsForList().leftPush("vittas-test:visits:" + room, "Ann");
+  }
+
+  /** Waits for longer than the app lets its client wait. */
+  String next() {
+    return redis.opsForList().leftPop("vittas-test:nobody", Duration.ofSeconds(5));
   }
 }

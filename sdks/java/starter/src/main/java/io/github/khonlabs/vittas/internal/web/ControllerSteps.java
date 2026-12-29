@@ -13,6 +13,8 @@ import java.util.Map;
 import java.util.concurrent.Callable;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Consumer;
+import java.util.stream.Stream;
+import org.springframework.core.MethodClassKey;
 import org.springframework.web.context.request.NativeWebRequest;
 import org.springframework.web.context.request.async.CallableProcessingInterceptor;
 import org.springframework.web.context.request.async.WebAsyncManager;
@@ -21,6 +23,7 @@ import org.springframework.web.method.HandlerMethod;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.function.HandlerFunction;
+import org.springframework.web.servlet.resource.ResourceHttpRequestHandler;
 
 /**
  * Measures the controller. Spring has no single place around it, but it says when each thing before
@@ -45,13 +48,13 @@ final class ControllerSteps {
   }
 
   /** Spring found out who answers the request. */
-  void found(HttpServletRequest request) {
+  void found(HttpServletRequest request, Object handler) {
     with(
         request,
         exchange -> {
           // The page for an error has a route as well
           if (!exchange.hasRoute() && request.getDispatcherType() != DispatcherType.ERROR) {
-            exchange.route(Routes.of(request));
+            exchange.route(Routes.of(request), handler instanceof ResourceHttpRequestHandler);
           }
           WebAsyncUtils.getAsyncManager(request)
               .registerCallableInterceptor(this, new ThreadOfCallable(exchange));
@@ -75,11 +78,14 @@ final class ControllerSteps {
         });
   }
 
-  void ends(HttpServletRequest request, Throwable thrown) {
-    with(request, exchange -> end(exchange, request, thrown));
+  /**
+   * @param handler the controller, or nothing when Spring found none
+   */
+  void ends(HttpServletRequest request, Object handler, Throwable thrown) {
+    with(request, exchange -> end(exchange, handler, thrown));
   }
 
-  private void end(Exchange exchange, HttpServletRequest request, Throwable thrown) {
+  private static void end(Exchange exchange, Object handler, Throwable thrown) {
     if (thrown != null) {
       exchange.threw(thrown);
     }
@@ -87,7 +93,7 @@ final class ControllerSteps {
       return;
     }
     // Spring checks the arguments after it has read all of them, and never called the controller
-    if (isAboutArguments(thrown) && exchange.pauseHandler()) {
+    if (isAboutArguments(thrown, handler) && exchange.pauseHandler()) {
       Step step = exchange.begin(VALIDATE);
       step.describe(Names.INVALID, InvalidFields.in(thrown, ""));
       exchange.end(step, thrown);
@@ -96,20 +102,33 @@ final class ControllerSteps {
     exchange.endHandler(thrown);
   }
 
-  private static boolean isAboutArguments(Throwable thrown) {
+  /** A service can check its own arguments too, and the controller has called it then. */
+  private static boolean isAboutArguments(Throwable thrown, Object handler) {
     return thrown instanceof HandlerMethodValidationException
-        || thrown != null && thrown.getClass().getName().equals(InvalidFields.CONSTRAINT_VIOLATION);
+        || handler instanceof HandlerMethod method
+            && InvalidFields.isAbout(method.getBeanType(), thrown);
   }
 
   void renders(HttpServletRequest request, ModelAndView view) {
     if (view != null && view.hasView()) {
       with(
           request,
-          exchange -> {
-            String name = view.getViewName() == null ? "view" : "view " + view.getViewName();
-            request.setAttribute(RENDERING, exchange.begin(RENDER.named("render " + name)));
-          });
+          exchange ->
+              request.setAttribute(
+                  RENDERING, exchange.begin(RENDER.named("render " + nameOf(view)))));
     }
+  }
+
+  private static String nameOf(ModelAndView view) {
+    String name = view.getViewName();
+    if (name == null) {
+      return "view";
+    }
+    // The address behind it can have the ID of a user in it
+    return Stream.of("redirect", "forward")
+        .filter(where -> name.startsWith(where + ":"))
+        .findFirst()
+        .orElse("view " + name);
   }
 
   void completes(HttpServletRequest request, Throwable thrown) {
@@ -125,7 +144,11 @@ final class ControllerSteps {
   }
 
   private StepOptions describe(Object handler) {
-    Object key = handler instanceof HandlerMethod method ? method.getMethod() : handler.getClass();
+    // Several controllers can have a method from the same base class
+    Object key =
+        handler instanceof HandlerMethod method
+            ? new MethodClassKey(method.getMethod(), method.getBeanType())
+            : handler.getClass();
     return descriptions.computeIfAbsent(key, unknown -> make(handler));
   }
 
@@ -146,22 +169,25 @@ final class ControllerSteps {
   }
 
   /** A controller can give back work for another thread. */
-  private record ThreadOfCallable(Exchange exchange, ThreadLocal<Scope> scope)
-      implements CallableProcessingInterceptor {
+  private static final class ThreadOfCallable implements CallableProcessingInterceptor {
+
+    private final Exchange exchange;
+
+    /** Spring opens and closes it on the same thread, and does one such work at a time. */
+    private Scope scope = Scope.noop();
 
     ThreadOfCallable(Exchange exchange) {
-      this(exchange, new ThreadLocal<>());
+      this.exchange = exchange;
     }
 
     @Override
     public <T> void preProcess(NativeWebRequest request, Callable<T> task) {
-      scope.set(exchange.activateHandler());
+      Safely.run(() -> scope = exchange.activateHandler());
     }
 
     @Override
     public <T> void postProcess(NativeWebRequest request, Callable<T> task, Object result) {
-      scope.get().close();
-      scope.remove();
+      Safely.run(scope::close);
     }
   }
 }

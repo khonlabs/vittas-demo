@@ -9,16 +9,10 @@ public final class Library {
 
   private Library() {}
 
-  /**
-   * Says no in an app with its own OpenTelemetry, which has a way to measure its libraries too. One
-   * library can work through another one, and then only the outer one counts.
-   */
+  /** One library can work through another one, and then only the outer one counts. */
   public static boolean isMeasured() {
-    if (!Step.isInside() || !Tracing.running().ownsSpans()) {
-      return false;
-    }
-    Layer around = Step.current().layer();
-    return around != Layer.DB && around != Layer.EXTERNAL;
+    Step around = Step.current();
+    return around != Step.NONE && around.layer() != Layer.DB && around.layer() != Layer.EXTERNAL;
   }
 
   /**

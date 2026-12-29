@@ -40,22 +40,6 @@
       <groupId>io.opentelemetry</groupId>
       <artifactId>opentelemetry-sdk</artifactId>
     </dependency>
-    <dependency>
-      <groupId>io.opentelemetry</groupId>
-      <artifactId>opentelemetry-exporter-otlp</artifactId>
-      <exclusions>
-        <!-- Needs OkHttp and Kotlin. The HTTP client of Java does the same. -->
-        <exclusion>
-          <groupId>io.opentelemetry</groupId>
-          <artifactId>opentelemetry-exporter-sender-okhttp</artifactId>
-        </exclusion>
-      </exclusions>
-    </dependency>
-    <dependency>
-      <groupId>io.opentelemetry</groupId>
-      <artifactId>opentelemetry-exporter-sender-jdk</artifactId>
-      <scope>runtime</scope>
-    </dependency>
 
     <!-- What the app may have. The SDK measures those that it finds and never brings one along. -->
     <dependency>

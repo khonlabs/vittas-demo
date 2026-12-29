@@ -20,6 +20,10 @@ public final class Sql {
       Pattern.compile("0x[\\da-f]++|\\d++(?:\\.\\d++)?(?:e[+-]?\\d++)?", Pattern.CASE_INSENSITIVE);
   private static final Pattern DOLLAR_TAG = Pattern.compile("\\$\\w*+\\$");
 
+  /** As in {@code q'[it's]'}, where the app chooses the sign after the quote. */
+  private static final Pattern ORACLE_QUOTE =
+      Pattern.compile("n?q'.", Pattern.CASE_INSENSITIVE | Pattern.DOTALL);
+
   /** Names of columns and positions of parameters, such as {@code total2} and {@code $1}. */
   private static final Pattern NAME = Pattern.compile("[\\w\\x{80}-\\x{10FFFF}]++|[$?:@]\\w++");
 
@@ -32,11 +36,16 @@ public final class Sql {
 
   private static final Pattern TABLE =
       Pattern.compile(
-          "\\b(?:from|into|update|join|table)\\s++(?:only\\s++|if\\s++(?:not\\s++)?exists\\s++)?([\\w.\"`]++)",
+          "\\b(?:from|into|update|join|table)\\s++(?:only\\s++|if\\s++(?:not\\s++)?exists\\s++)?([\\w.\"`\\[\\]]++)",
           Pattern.CASE_INSENSITIVE);
 
   private final String text;
   private final boolean isMySql;
+  private final boolean isOracle;
+  private final boolean isSqlServer;
+
+  /** A comment can have others inside it, and ends where the outer one does. */
+  private final boolean nestsComments;
 
   /** A backslash in front of a quote makes it a part of the text. */
   private final boolean escapes;
@@ -47,6 +56,9 @@ public final class Sql {
   private Sql(String text, String system) {
     this.text = text;
     this.isMySql = system.equals("mysql") || system.equals("mariadb");
+    this.isOracle = system.equals("oracle.db");
+    this.isSqlServer = system.equals("microsoft.sql_server");
+    this.nestsComments = isSqlServer || system.equals("postgresql") || system.equals("h2database");
     this.escapes = isMySql || system.equals("clickhouse");
   }
 
@@ -66,7 +78,7 @@ public final class Sql {
     if (!table.find()) {
       return summary;
     }
-    String path = table.group(1).replaceAll("[\"`]", "");
+    String path = table.group(1).replaceAll("[\"`\\[\\]]", "");
     return summary + " " + path.substring(path.lastIndexOf('.') + 1);
   }
 
@@ -105,11 +117,22 @@ public final class Sql {
     if (text.startsWith("--", at) || isMySql && text.charAt(at) == '#') {
       skipPast("\n", at);
     } else if (text.startsWith("/*", at)) {
-      skipPast("*/", at + 2);
+      skipBlock();
     } else {
       return false;
     }
     return true;
+  }
+
+  private void skipBlock() {
+    int depth = 0;
+    do {
+      boolean opens = text.startsWith("/*", at) && (depth == 0 || nestsComments);
+      boolean closes = !opens && text.startsWith("*/", at);
+      depth += opens ? 1 : closes ? -1 : 0;
+      at += opens || closes ? 2 : 1;
+    } while (depth > 0 && at < text.length());
+    at = Math.min(at, text.length());
   }
 
   /** Goes to the end when there is no such text, because the query was cut or mistyped. */
@@ -127,6 +150,8 @@ public final class Sql {
     } else if ((first == 'E' || first == 'e') && !isMySql && text.startsWith("'", at + 1)) {
       at++;
       skipQuoted('\'', true);
+    } else if (isOracle && skip(ORACLE_QUOTE)) {
+      skipPast(endOfOracleQuote(text.charAt(at - 1)) + "'", at);
     } else if (first >= '0' && first <= '9') {
       skip(NUMBER);
     } else if (first == '$' && !isMySql) {
@@ -139,6 +164,16 @@ public final class Sql {
       return false;
     }
     return true;
+  }
+
+  private static char endOfOracleQuote(char start) {
+    return switch (start) {
+      case '[' -> ']';
+      case '{' -> '}';
+      case '(' -> ')';
+      case '<' -> '>';
+      default -> start;
+    };
   }
 
   private boolean skip(Pattern pattern) {
@@ -173,6 +208,10 @@ public final class Sql {
     char first = text.charAt(at);
     if (first == '"' || first == '`') {
       skipPast(String.valueOf(first), at + 1);
+      return true;
+    }
+    if (first == '[' && isSqlServer) {
+      skipPast("]", at + 1);
       return true;
     }
     return skip(NAME);
