@@ -161,7 +161,12 @@ func FromHTTP(request *http.Request) Incoming {
 	if request.TLS != nil {
 		scheme = "https"
 	}
-	return Incoming{Method: request.Method, Scheme: scheme, Host: request.Host, Path: request.URL.Path,
+	path := ""
+	// A test of the app can leave it out
+	if request.URL != nil {
+		path = request.URL.Path
+	}
+	return Incoming{Method: request.Method, Scheme: scheme, Host: request.Host, Path: path,
 		Size: request.ContentLength, Headers: propagation.HeaderCarrier(request.Header)}
 }
 

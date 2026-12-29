@@ -312,6 +312,56 @@ func TestAClientCanStillCloseItsConnections(t *testing.T) {
 	testkit.Equal(t, closed, true)
 }
 
+// `net/http` promises that the values of trailers can be written while the body is sent
+func TestTrailersThatTheAppAddsWhileItSendsArrive(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		_, _ = io.Copy(io.Discard, r.Body)
+		_, _ = io.WriteString(w, r.Trailer.Get("X-Sum"))
+	}))
+	defer other.Close()
+	run(t, func(ctx context.Context) error {
+		reader, writer := io.Pipe()
+		request, _ := http.NewRequestWithContext(ctx, http.MethodPost, other.URL, reader)
+		request.Trailer = http.Header{"X-Sum": nil}
+		go func() {
+			_, _ = io.WriteString(writer, "a large file")
+			request.Trailer.Set("X-Sum", "42")
+			_ = writer.Close()
+		}()
+		response, err := (&http.Client{Transport: vittas.Transport(nil)}).Do(request)
+		if err != nil {
+			return err
+		}
+		defer response.Body.Close()
+		body, _ := io.ReadAll(response.Body)
+		testkit.Equal(t, string(body), "42")
+		testkit.Equal(t, response.Request, request)
+		return nil
+	})
+}
+
+func TestAnAnswerWithoutABodyStillSaysSo(t *testing.T) {
+	other := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(http.StatusNoContent) }))
+	defer other.Close()
+	trace := run(t, func(ctx context.Context) error {
+		request, _ := http.NewRequestWithContext(ctx, http.MethodGet, other.URL, nil)
+		response, err := vittas.Transport(nil).RoundTrip(request)
+		testkit.Equal(t, response.Body == http.NoBody, true)
+		return err
+	})
+	testkit.Equal(t, strings.HasPrefix(trace.Outline(), "job receipts\n  external GET 127.0.0.1"), true)
+}
+
+func TestARequestWithoutHeadersIsRefusedAndNotAPanic(t *testing.T) {
+	run(t, func(ctx context.Context) error {
+		request, _ := http.NewRequestWithContext(ctx, http.MethodGet, "http://bank/charges", nil)
+		request.Header = nil
+		_, err := vittas.Transport(nil).RoundTrip(request)
+		testkit.Equal(t, fmt.Sprint(err), "http: nil Request.Header")
+		return nil
+	})
+}
+
 type lineBroken int
 
 func (e lineBroken) Error() string { return fmt.Sprintf("line %d is broken", int(e)) }

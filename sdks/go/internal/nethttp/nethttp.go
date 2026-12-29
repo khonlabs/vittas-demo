@@ -20,6 +20,10 @@ func Serve(ctx context.Context, request *core.HTTPRequest, app http.Handler, w h
 	if core.Upgrades(r) {
 		answer.upgraded = func() { request.Upgraded(findRoute()) }
 	}
+	if len(r.TransferEncoding) > 0 && r.Trailer == nil {
+		// The server puts trailers that nobody announced into the request that it knows, so the copy has to share them
+		r.Trailer = http.Header{}
+	}
 	inside := r.WithContext(ctx)
 	given := answer.likeTheOneBelow()
 	if request != nil {
