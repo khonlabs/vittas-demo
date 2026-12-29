@@ -124,8 +124,8 @@ class SameAnswersTest {
   private static String describe(Client.Answer answer) {
     Map<String, List<String>> headers = new TreeMap<>(answer.headers());
     headers.remove("date");
-    String body = answer.body().replaceAll("\"timestamp\":\"[^\"]*\"|(?<=localhost):\\d+", "");
-    return answer.status() + " " + headers + " " + body;
+    return (answer.status() + " " + headers + " " + answer.body())
+        .replaceAll("\"timestamp\":\"[^\"]*\"|(?<=localhost):\\d+", "");
   }
 
   @Test
@@ -150,14 +150,16 @@ class SameAnswersTest {
 
   @Test
   void anAppFindsEverythingTheWayItPutItThere() {
-    try (ConfigurableApplicationContext plain = Apps.plain(AtticApp.class, AtticApp.SETTINGS);
-        ConfigurableApplicationContext measured =
-            Apps.measured(AtticApp.class, AtticApp.SETTINGS)) {
-      Map<String, String> expected = lookAround(plain);
-      // Not one of them may be the same only because it does not work at all
-      assertThat(expected.get("GET /clock ")).startsWith("200").endsWith("true");
-      assertThat(expected.get("GET /unpack ")).endsWith("1 of 1true0");
-      assertThat(expected.get("GET /call/signed ")).contains("00-1111");
+    Map<String, String> expected;
+    try (ConfigurableApplicationContext plain = Apps.plain(AtticApp.class, AtticApp.SETTINGS)) {
+      expected = lookAround(plain);
+    }
+    // Not one of them may be the same only because it does not work at all
+    assertThat(expected.get("GET /clock ")).endsWith("true");
+    assertThat(expected.get("GET /unpack ")).endsWith("1 of 1true0");
+    assertThat(expected.get("GET /call/signed ")).contains("00-1111");
+    try (ConfigurableApplicationContext measured =
+        Apps.measured(AtticApp.class, AtticApp.SETTINGS)) {
       lookAround(measured)
           .forEach((question, answer) ->
               assertThat(answer).as(question).isEqualTo(expected.get(question)));

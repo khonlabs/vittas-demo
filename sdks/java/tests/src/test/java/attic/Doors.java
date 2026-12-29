@@ -144,12 +144,6 @@ class Doors implements WebMvcConfigurer, WebSocketConfigurer {
   /** Is made anew for everyone who asks for it. */
   static class Draft implements Filter {
 
-    static final AtomicInteger MADE = new AtomicInteger();
-
-    Draft() {
-      MADE.incrementAndGet();
-    }
-
     @Override
     public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
         throws IOException, ServletException {
@@ -159,8 +153,15 @@ class Doors implements WebMvcConfigurer, WebSocketConfigurer {
 
   @Bean
   @Scope("prototype")
-  Draft draft() {
+  Draft draft(AtomicInteger drafts) {
+    drafts.incrementAndGet();
     return new Draft();
+  }
+
+  /** How many of them the app has made. */
+  @Bean
+  AtomicInteger drafts() {
+    return new AtomicInteger();
   }
 
   /** Counts a part of Spring by its class, as apps do that want to change it. */

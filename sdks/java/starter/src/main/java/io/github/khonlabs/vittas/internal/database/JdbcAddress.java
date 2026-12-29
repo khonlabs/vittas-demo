@@ -29,12 +29,12 @@ final class JdbcAddress {
       Pattern.compile("^jdbc:(?:[\\w-]+:)*?(" + String.join("|", SYSTEMS.keySet()) + "):");
 
   /**
-   * Only the first server when there are several. A user can stand before it, and the name of an
-   * instance after it.
+   * Only the first server when there are several. A user can stand before it, with a password that
+   * has an @ in it, and the name of an instance after it.
    */
   private static final Pattern SERVER =
       Pattern.compile(
-          "(?:(?<!/)//|@)(?:[^/@,;?]*@)?(\\[[^]]+]|[^:/,;?\\\\\\s()]+)(?:\\\\[^:/;?]+)?(?::(\\d+))?"
+          "(?:(?<!/)//|@)(?:[^/,;?]*@)?(\\[[^]]+]|[^:/,;?\\\\\\s()]+)(?:\\\\[^:/;?]+)?(?::(\\d+))?"
               + "(?:,[^/;?]+)?");
 
   private static final Pattern NAME_AS_PROPERTY =

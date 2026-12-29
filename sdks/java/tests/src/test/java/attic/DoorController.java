@@ -1,7 +1,6 @@
 package attic;
 
 import attic.Doors.Creak;
-import attic.Doors.Draft;
 import attic.Doors.Inspector;
 import attic.Doors.Later;
 import attic.Doors.Slam;
@@ -9,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import java.util.Locale;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Controller;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -23,15 +23,17 @@ class DoorController {
   record Prices(Map<String, Integer> prices) {}
 
   private final Inspector inspector;
+  private final AtomicInteger drafts;
 
-  DoorController(Inspector inspector) {
+  DoorController(Inspector inspector, AtomicInteger drafts) {
     this.inspector = inspector;
+    this.drafts = drafts;
   }
 
   @GetMapping("/doors")
   @ResponseBody
   String doors() {
-    return inspector.bodies() + " bodies, " + Draft.MADE.getAndSet(0) + " drafts";
+    return inspector.bodies() + " bodies, " + drafts + " drafts";
   }
 
   @GetMapping("/later")

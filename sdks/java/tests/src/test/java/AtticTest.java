@@ -34,6 +34,8 @@ class AtticTest {
   private static List<String> queriesOf(Answer answer) {
     return answer.trace().spans().stream()
         .filter(span -> span.layer().equals("db"))
+        // Only there when it took a while, which it can for the first one
+        .filter(span -> !span.name().equals("wait for a connection"))
         .map(Span::name)
         .toList();
   }
@@ -45,9 +47,8 @@ class AtticTest {
   }
 
   @Test
-  void onlyCountsTheQueriesOfABatchThatWereSent() {
-    Span insert = attic.get("/guests/changed").trace().find("INSERT guest");
-    assertThat(insert.attributes()).doesNotContainKey("db.operation.batch.size");
+  void namesABatchAfterWhatWasReallySent() {
+    assertThat(queriesOf(attic.get("/guests/changed"))).containsExactly("INSERT guest");
   }
 
   @Test

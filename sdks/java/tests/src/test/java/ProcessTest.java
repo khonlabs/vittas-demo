@@ -160,8 +160,8 @@ class ProcessTest {
   void keepsReadingTheLogAfterTheAppSetItUpAgain() {
     try (Program kiosk = new Program(KioskApp.class, KEY, here())) {
       Answer answer = kiosk.client().get("/new-log");
-      assertThat(Collector.SHARED.log(line -> line.traceId().equals(answer.traceId())).text())
-          .isEqualTo("The old one was full");
+      assertThat(Collector.SHARED.log(line -> line.text().equals("The old one was full")).traceId())
+          .isEqualTo(answer.traceId());
     }
   }
 }

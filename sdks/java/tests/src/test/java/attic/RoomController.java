@@ -1,8 +1,8 @@
 package attic;
 
 import java.sql.Connection;
-import java.sql.PreparedStatement;
 import java.sql.SQLException;
+import java.sql.Statement;
 import java.util.Arrays;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -43,23 +43,16 @@ class RoomController {
     });
   }
 
-  /** Forgets the first two again before it sends anything. */
+  /** Forgets the first one again before it sends anything. */
   @GetMapping("/guests/changed")
   String changed() throws SQLException {
     try (Connection connection = rooms.getConnection();
-        PreparedStatement insert = connection.prepareStatement("insert into guest values (?)")) {
-      for (String name : new String[] {"Cleo", "Dora"}) {
-        insert.setString(1, name);
-        insert.addBatch();
-      }
-      insert.clearBatch();
-      insert.setString(1, "Ada");
-      insert.addBatch();
-      String counts = Arrays.toString(insert.executeBatch());
-      database.update("delete from guest");
-      return counts
-          + (insert.getConnection() == connection)
-          + (connection.getMetaData().getConnection() == connection);
+        Statement changes = connection.createStatement()) {
+      changes.addBatch("update guest set name = 'Cleo'");
+      changes.clearBatch();
+      changes.addBatch("insert into guest values ('Ada')");
+      changes.addBatch("delete from guest");
+      return Arrays.toString(changes.executeBatch()) + (changes.getConnection() == connection);
     }
   }
 }
