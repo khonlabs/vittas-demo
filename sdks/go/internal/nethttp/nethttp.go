@@ -2,9 +2,13 @@
 package nethttp
 
 import (
+	"cmp"
 	"context"
+	"io"
 	"net/http"
+	"reflect"
 	"regexp"
+	"strings"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 )
@@ -16,15 +20,31 @@ func Serve(ctx context.Context, request *core.HTTPRequest, app http.Handler, w h
 	if core.Upgrades(r) {
 		answer.upgraded = func() { request.Upgraded(findRoute()) }
 	}
+	if len(r.TransferEncoding) > 0 && r.Trailer == nil {
+		// The server puts trailers that nobody announced into the request that it knows, so the copy has to share them
+		r.Trailer = http.Header{}
+	}
 	inside := r.WithContext(ctx)
+	given := answer.likeTheOneBelow()
+	if request != nil {
+		request.Writer = given
+	}
 	returned := false
 	defer func() {
-		giveBack(r, inside)
-		if !returned {
-			request.Crash(findRoute())
+		// After a timeout, a function that still runs may write to its request
+		if !request.IsRunning() {
+			giveBack(r, inside)
 		}
+		if returned {
+			return
+		}
+		if answer.status == 0 {
+			request.Crash(findRoute())
+			return
+		}
+		request.End(core.Answer{Route: findRoute(), Status: answer.status, Size: answer.size, IsBroken: true, Writer: answer})
 	}()
-	app.ServeHTTP(answer.likeTheOneBelow(), inside)
+	app.ServeHTTP(given, inside)
 	returned = true
 	// `net/http` answers with this status when the app says nothing
 	answer.answered(http.StatusOK)
@@ -42,48 +62,79 @@ func Run(request *core.HTTPRequest, options core.StepOptions, function http.Hand
 	}
 	returned := false
 	defer func() {
-		if replaced {
-			giveBack(r, inside)
+		if returned {
+			// A middleware that does not call the next one has answered by itself
+			passage.Leave(nil, true)
 		}
 		if after != nil {
 			after(passage.Answered())
 		}
 	}()
 	defer passage.Catch(&returned)
+	defer func() {
+		// While this function has not left, the one around it knows that it must not read the request.
+		// After a timeout, the same goes for this one and the function behind it.
+		if replaced && passage.IsLast() {
+			giveBack(r, inside)
+		}
+	}()
 	function.ServeHTTP(w, inside)
 	returned = true
-	// A middleware that does not call the next one has answered by itself
-	passage.Leave(nil, true)
 }
 
 // Without the SDK, all functions of an app share one request. A request with another context is a copy, so whoever has
-// the first one gets what the app and its mux found out with the copy. The server needs this as well. It deletes the
+// the first one gets what the app and its mux changed in the copy. The server needs this as well. It deletes the
 // uploaded files of the request that it knows, and leaves others on the disk for ever.
 //
 // Only what is new is written, because a goroutine that the app left behind may still read the first one.
 func giveBack(given, used *http.Request) {
-	if given.Method != used.Method {
-		given.Method = used.Method
-	}
-	if given.URL != used.URL {
-		given.URL = used.URL
-	}
-	if given.Form == nil && used.Form != nil {
-		given.Form = used.Form
-	}
-	if given.PostForm == nil && used.PostForm != nil {
-		given.PostForm = used.PostForm
-	}
-	if given.MultipartForm == nil && used.MultipartForm != nil {
-		given.MultipartForm = used.MultipartForm
+	give(&given.Method, used.Method)
+	give(&given.URL, used.URL)
+	give(&given.Host, used.Host)
+	give(&given.RemoteAddr, used.RemoteAddr)
+	give(&given.RequestURI, used.RequestURI)
+	give(&given.ContentLength, used.ContentLength)
+	give(&given.TLS, used.TLS)
+	give(&given.Close, used.Close)
+	give(&given.MultipartForm, used.MultipartForm)
+	giveMap(&given.Header, used.Header)
+	giveMap(&given.Trailer, used.Trailer)
+	giveMap(&given.Form, used.Form)
+	giveMap(&given.PostForm, used.PostForm)
+	if !isSame(given.Body, used.Body) {
+		given.Body = used.Body
 	}
 	if given.Pattern != used.Pattern {
 		given.Pattern = used.Pattern
 		for _, wildcard := range wildcards.FindAllStringSubmatch(used.Pattern, -1) {
-			given.SetPathValue(wildcard[1], used.PathValue(wildcard[1]))
+			name := cmp.Or(strings.TrimSuffix(wildcard[1], "..."), "*")
+			if value := used.PathValue(name); value != "" {
+				given.SetPathValue(name, value)
+			}
 		}
 	}
 }
 
-// The names in a pattern of `http.ServeMux`, such as `id` in `/orders/{id}` and `path` in `/files/{path...}`
-var wildcards = regexp.MustCompile(`\{(\w+)(?:\.\.\.)?\}`)
+func give[T comparable](to *T, value T) {
+	if *to != value {
+		*to = value
+	}
+}
+
+func giveMap[M ~map[string][]string](to *M, value M) {
+	if reflect.ValueOf(*to).UnsafePointer() != reflect.ValueOf(value).UnsafePointer() {
+		*to = value
+	}
+}
+
+// Go panics when it compares two bodies of a type that it can't compare
+func isSame(one, other io.ReadCloser) bool {
+	if one == nil || other == nil {
+		return one == nil && other == nil
+	}
+	return reflect.ValueOf(one).Comparable() && reflect.ValueOf(other).Comparable() && one == other
+}
+
+// The names in a pattern, such as `id` in `/orders/{id}` and `path...` in `/files/{path...}`. Chi also has `{id:[0-9]+}` and `*`,
+// which has no name here.
+var wildcards = regexp.MustCompile(`\{([^:{}]+)[:}]|\*`)

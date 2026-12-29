@@ -60,4 +60,6 @@ http.Error(w, "Could not load the order", http.StatusInternalServerError)
 - `net/http` has no part that reads a body or writes JSON, so this is a part of the handler. Give an error of `json.Decoder` to `vittas.RecordError`, and a rejected request shows which field was wrong
 - When you set the API key or `Layers` in code, give them to the `Handler` that you call first
 - Only `http.ServeMux` and types that embed it can say their route. [chi](../vittaschi/README.md) has an SDK of its own
+- `h2c.NewHandler` of `golang.org/x/net` takes over the connection, so it goes around the SDK: `h2c.NewHandler(vittashttp.Handler(mux), server)`. The `Protocols` of `http.Server` need nothing
+- When a handler calls `WriteHeader` twice, the line that `net/http` logs about it names a file of the SDK, which is where the call came through
 - After `http.MaxBytesReader` refused a body, the connection is not closed right away. `net/http` only does that for its own writer, so other middleware that replaces the writer has the same effect

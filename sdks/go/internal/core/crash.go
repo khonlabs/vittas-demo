@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"hash/fnv"
+	"io"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -68,17 +69,31 @@ func sendCrashes(own string, send sdktrace.SpanProcessor) {
 		if process != os.Getpid() && isRunning(process) {
 			continue
 		}
-		info, err := os.Stat(name)
-		if err != nil {
+		// Reading a pipe or a device that someone else put here could wait or go on without end
+		info, err := os.Lstat(name)
+		if err != nil || !info.Mode().IsRegular() || !isOurs(info) {
 			continue
 		}
-		text, _ := os.ReadFile(name)
+		text := startOf(name)
 		_ = os.Remove(name)
 		app, words, _ := bytes.Cut(text, []byte("\n"))
 		if len(bytes.TrimSpace(words)) > 0 {
 			sendCrash(app, string(words), info.ModTime(), send)
 		}
 	}
+}
+
+// The goroutine that failed comes first. After it can be thousands of others, which nobody needs.
+const maxLastWords = 1 << 20
+
+func startOf(name string) []byte {
+	file, err := os.Open(name)
+	if err != nil {
+		return nil
+	}
+	defer file.Close()
+	text, _ := io.ReadAll(io.LimitReader(file, maxLastWords))
+	return text
 }
 
 var (

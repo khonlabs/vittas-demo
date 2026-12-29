@@ -352,10 +352,12 @@ The build of Start turns the app into one server and bundles this package with i
 - A failed step waits for the status of the answer, as in Hono. Start answers with 200 when a server function fails or a part of a page can't be drawn, so then the error fails the request without the status. How the outermost function around a server function ended is what its caller got
 - A page is over when Start has sent its last part or the caller has left, also on Bun
 - A validator with a Standard Schema makes Start throw all its problems as JSON. Another error takes its place, with the fields and rules
+- Start answers with 200 when a validator refuses the input too, where other frameworks say 400. So the adapter takes it for a 400, but only for the function that the caller asked for, and only when the error lists the fields. Any other error of a validator can be one of the app, such as a list of countries that did not load, and input that the app made itself is its own mistake
 - Vite and Nitro answer files on the same server. `isShared` in the rules of the framework leaves out every request on `node:http` that never reached the adapter and has no step
 - With source maps for the server, `rules.ts` turns the lines of an error back into those of the source, also when Nitro has built the output of Vite once more
 - A file with a server function goes to the browser too, with everything around the function. The `browser` condition of the package gives it `unmeasured.ts`, which does nothing. Bundlers for Cloudflare Workers take that one as well
 - Nitro bundles `pg`, and then nothing can be put around it. `traceDeps: ['pg']` keeps it a package of its own. Libraries that publish through `diagnostics_channel` are seen either way
+- Nitro puts libraries into files in `_libs`, with source maps that are empty. `rules.ts` gives them a path in `node_modules`, so they never look like code of the app
 - While Start writes pages to files during a build, nothing is measured
 - The tests build a real app. `same-answers.test.ts` compares it with and without the SDK
 

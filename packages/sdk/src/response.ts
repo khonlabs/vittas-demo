@@ -1,4 +1,4 @@
-import type { ServerResponse } from 'node:http'
+import { ServerResponse } from 'node:http'
 import { whenAnswered } from './answered'
 import { contexts } from './contexts'
 import { endWhenSettled, failureOf } from './promises'
@@ -23,6 +23,10 @@ function waitingFor(response: ServerResponse): Waiting {
   whenAnswered(response, endAll)
   return steps
 }
+
+/** `@fastify/express` gives every response a `headersSent` that is always false, so this asks Node.js itself too */
+export const isAnswered = (response: ServerResponse): boolean =>
+  response.headersSent || Reflect.get(ServerResponse.prototype, 'headersSent', response)
 
 const isGone = (response: ServerResponse) => response.closed || response.destroyed
 
@@ -65,7 +69,7 @@ export function endWithResponse(response: ServerResponse, step: Step) {
 export function failWithResponse(response: ServerResponse, end: EndFailed) {
   if (isGone(response)) return end()
   waitingFor(response).failed.push(() =>
-    end(response.headersSent && response.statusCode >= 400 ? response.statusCode : undefined),
+    end(isAnswered(response) && response.statusCode >= 400 ? response.statusCode : undefined),
   )
 }
 
