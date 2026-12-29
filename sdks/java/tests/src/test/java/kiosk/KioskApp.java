@@ -1,5 +1,7 @@
 package kiosk;
 
+import ch.qos.logback.classic.BasicConfigurator;
+import ch.qos.logback.classic.LoggerContext;
 import io.github.khonlabs.vittas.Vittas;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.ApplicationRunner;
@@ -34,6 +36,16 @@ public class KioskApp {
     String hello() {
       LoggerFactory.getLogger(KioskController.class).info("Somebody came by");
       return "hello";
+    }
+
+    /** Reads the settings of the log again, as Logback does by itself when their file changes. */
+    @GetMapping("/new-log")
+    String newLog() {
+      LoggerContext log = (LoggerContext) LoggerFactory.getILoggerFactory();
+      log.reset();
+      new BasicConfigurator().configure(log);
+      LoggerFactory.getLogger(KioskController.class).info("The old one was full");
+      return "new";
     }
 
     /** Leaves a thread behind that nobody watches. */

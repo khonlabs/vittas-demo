@@ -6,14 +6,15 @@ import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.core.Step;
 import io.github.khonlabs.vittas.internal.core.StepOptions;
 import io.github.khonlabs.vittas.internal.spring.Classes;
+import io.github.khonlabs.vittas.internal.spring.Fields;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
 import java.util.Objects;
 import org.springframework.core.MethodParameter;
-import org.springframework.core.Ordered;
+import org.springframework.core.PriorityOrdered;
 import org.springframework.web.context.request.NativeWebRequest;
-import org.springframework.web.method.support.HandlerMethodReturnValueHandler;
+import org.springframework.web.method.support.HandlerMethodReturnValueHandlerComposite;
 import org.springframework.web.method.support.ModelAndViewContainer;
 import org.springframework.web.servlet.HandlerExceptionResolver;
 import org.springframework.web.servlet.ModelAndView;
@@ -22,9 +23,9 @@ import org.springframework.web.servlet.mvc.method.annotation.ExceptionHandlerExc
 
 /**
  * Hears about every exception of a controller before the app makes an answer of it, and measures
- * who does that. It never answers by itself.
+ * who does that. It never answers by itself, and goes before every resolver of the app.
  */
-final class ErrorSteps implements HandlerExceptionResolver, Ordered {
+final class ErrorSteps implements HandlerExceptionResolver, PriorityOrdered {
 
   /** Which method of the app made the answer. Spring only tells when that method returns. */
   private static final String ANSWERED_BY = ErrorSteps.class.getName() + ".answeredBy";
@@ -43,21 +44,20 @@ final class ErrorSteps implements HandlerExceptionResolver, Ordered {
   @Override
   public ModelAndView resolveException(
       HttpServletRequest request, HttpServletResponse response, Object handler, Exception thrown) {
-    controllers.ends(request, thrown);
+    controllers.ends(request, handler, thrown);
     return null;
   }
 
   void trace(HandlerExceptionResolverComposite resolvers) {
     List<HandlerExceptionResolver> known = resolvers.getExceptionResolvers();
-    known.forEach(resolver -> {
-      if (resolver instanceof ExceptionHandlerExceptionResolver methods
-          && methods.getReturnValueHandlers() != null) {
-        methods.setReturnValueHandlers(
-            methods.getReturnValueHandlers().getHandlers().stream()
-                .<HandlerMethodReturnValueHandler>map(Attentive::new)
-                .toList());
+    for (HandlerExceptionResolver resolver : known) {
+      if (resolver instanceof Traced) {
+        return;
       }
-    });
+      if (resolver instanceof ExceptionHandlerExceptionResolver methods) {
+        Attentive.listen(methods);
+      }
+    }
     resolvers.setExceptionResolvers(
         known.stream().<HandlerExceptionResolver>map(Traced::new).toList());
   }
@@ -83,7 +83,7 @@ final class ErrorSteps implements HandlerExceptionResolver, Ordered {
       if (exchange == null) {
         return resolver.resolveException(request, response, handler, thrown);
       }
-      Step step = exchange.begin(options);
+      Step step = Safely.get(() -> exchange.begin(options), Step.NONE);
       ModelAndView answer = resolver.resolveException(request, response, handler, thrown);
       Safely.run(() -> {
         if (answer != null) {
@@ -110,12 +110,19 @@ final class ErrorSteps implements HandlerExceptionResolver, Ordered {
   }
 
   /** Learns the name of the method that made the answer. */
-  private record Attentive(HandlerMethodReturnValueHandler handler)
-      implements HandlerMethodReturnValueHandler {
+  private static final class Attentive extends HandlerMethodReturnValueHandlerComposite {
 
-    @Override
-    public boolean supportsReturnType(MethodParameter type) {
-      return handler.supportsReturnType(type);
+    private static final String FIELD = "returnValueHandlers";
+
+    Attentive(HandlerMethodReturnValueHandlerComposite present) {
+      addHandlers(present.getHandlers());
+    }
+
+    static void listen(ExceptionHandlerExceptionResolver methods) {
+      var present = Fields.read(methods, FIELD, HandlerMethodReturnValueHandlerComposite.class);
+      if (present != null) {
+        Fields.write(methods, FIELD, new Attentive(present));
+      }
     }
 
     @Override
@@ -129,7 +136,7 @@ final class ErrorSteps implements HandlerExceptionResolver, Ordered {
       if (known != null) {
         known.setAttribute(ANSWERED_BY, type);
       }
-      handler.handleReturnValue(value, type, container, request);
+      super.handleReturnValue(value, type, container, request);
     }
   }
 }

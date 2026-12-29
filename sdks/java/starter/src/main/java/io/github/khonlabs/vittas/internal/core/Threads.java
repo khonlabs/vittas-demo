@@ -11,6 +11,8 @@ public final class Threads {
     return work -> {
       Thread thread = new Thread(work, name);
       thread.setDaemon(true);
+      // The first one is from the app, and would keep all of it in memory after it was undeployed
+      thread.setContextClassLoader(null);
       return thread;
     };
   }

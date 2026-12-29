@@ -1,7 +1,10 @@
 package io.github.khonlabs.vittas.internal.service;
 
+import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.spring.Classes;
 import io.github.khonlabs.vittas.internal.spring.Proxies;
+import java.lang.annotation.Annotation;
+import java.lang.annotation.Inherited;
 import java.lang.reflect.Method;
 import java.lang.reflect.Proxy;
 import java.util.List;
@@ -9,9 +12,11 @@ import java.util.Objects;
 import java.util.stream.Stream;
 import org.springframework.beans.factory.BeanFactory;
 import org.springframework.boot.autoconfigure.AutoConfigurationPackages;
+import org.springframework.core.annotation.MergedAnnotation;
 import org.springframework.core.annotation.MergedAnnotations;
 import org.springframework.core.annotation.MergedAnnotations.SearchStrategy;
 import org.springframework.util.ClassUtils;
+import org.springframework.util.ReflectionUtils;
 
 /** Tells the beans that the app wrote from all the others. */
 final class AppBeans {
@@ -59,7 +64,12 @@ final class AppBeans {
     return ClassUtils.isPresent(name, loader) ? ClassUtils.resolveClassName(name, loader) : null;
   }
 
+  /** Says no to a class that Java cannot look into, because a library that it uses is missing. */
   boolean isMeasured(Class<?> given) {
+    return Safely.get(() -> isMeasurable(given), false);
+  }
+
+  private boolean isMeasurable(Class<?> given) {
     if (Proxy.isProxyClass(given) || ClassUtils.isLambdaClass(given)) {
       return false;
     }
@@ -72,12 +82,41 @@ final class AppBeans {
     return (isInApp(type) || annotations.isPresent(COMPONENT))
         && OTHER_ROLES.stream().noneMatch(annotations::isPresent)
         && (!hasOnlyTriggers(annotations) || Trigger.isIn(type))
-        && Proxies.isReplaceable(type);
+        && Proxies.isReplaceable(type)
+        && !comparesItself(type)
+        && Stream.of(type.getAnnotations()).noneMatch(this::isReadByTheApp);
+  }
+
+  /** {@code a.equals(b)} looks into the fields of {@code b}, and those of a proxy are empty. */
+  private static boolean comparesItself(Class<?> type) {
+    Method equals = ReflectionUtils.findMethod(type, "equals", Object.class);
+    return equals != null && equals.getDeclaringClass() != Object.class;
+  }
+
+  /**
+   * An annotation that the app made up, such as {@code @Handles("order")}. The app may look for it
+   * on the class of the bean, and a proxy has another class. One that only gives {@code @Component}
+   * another name says nothing that is worth looking for.
+   */
+  private boolean isReadByTheApp(Annotation annotation) {
+    Class<? extends Annotation> type = annotation.annotationType();
+    if (!isInApp(type) || type.isAnnotationPresent(Inherited.class)) {
+      return false;
+    }
+    MergedAnnotation<?> read = MergedAnnotation.from(annotation);
+    boolean isOnlyAName =
+        MergedAnnotations.from(type).isPresent(COMPONENT)
+            && Stream.of(type.getDeclaredMethods())
+                .allMatch(value -> read.hasDefaultValue(value.getName()));
+    return !isOnlyAName;
   }
 
   boolean isMeasured(Method method, Class<?> given) {
-    if (Classes.isFramework(method.getDeclaringClass())
-        || method.getDeclaringClass() == Object.class) {
+    return Safely.get(() -> isMeasurable(method, given), false);
+  }
+
+  private static boolean isMeasurable(Method method, Class<?> given) {
+    if (Classes.isFramework(method.getDeclaringClass()) || ReflectionUtils.isObjectMethod(method)) {
       return false;
     }
     Class<?> type = Classes.writtenBy(given);

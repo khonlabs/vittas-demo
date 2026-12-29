@@ -10,21 +10,25 @@ package io.github.khonlabs.vittas.internal.core;
 public final class Passage {
 
   private final HttpRequest request;
-  private final StepOptions options;
+  private final StepOptions afterwards;
   private Step step;
   private boolean hasGoneOn;
 
   /** What went wrong in the functions behind this one, which passes through it on the way out. */
   private Throwable passing;
 
-  private Passage(HttpRequest request, StepOptions options) {
+  private Passage(HttpRequest request, StepOptions options, StepOptions afterwards) {
     this.request = request;
-    this.options = options;
+    this.afterwards = afterwards;
     this.step = request.begin(options);
   }
 
-  public static Passage enter(HttpRequest request, StepOptions options) {
-    return Safely.get(() -> new Passage(request, options), null);
+  /**
+   * @param afterwards what {@link StepOptions#afterwards} gives, which is the same for every
+   *     request
+   */
+  public static Passage enter(HttpRequest request, StepOptions options, StepOptions afterwards) {
+    return Safely.get(() -> new Passage(request, options, afterwards), null);
   }
 
   /** It calls the functions behind it. */
@@ -39,7 +43,7 @@ public final class Passage {
   public void comeBack(Throwable thrown) {
     Safely.run(() -> {
       passing = thrown;
-      step = request.begin(options.named(options.name() + " after next()").lazy());
+      step = request.begin(afterwards);
     });
   }
 

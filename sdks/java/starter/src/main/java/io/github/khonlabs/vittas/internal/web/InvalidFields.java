@@ -3,11 +3,13 @@ package io.github.khonlabs.vittas.internal.web;
 import static java.util.stream.Collectors.joining;
 
 import io.github.khonlabs.vittas.internal.core.Causes;
+import io.github.khonlabs.vittas.internal.spring.Classes;
 import jakarta.validation.ConstraintViolationException;
 import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.springframework.beans.TypeMismatchException;
@@ -28,7 +30,8 @@ import org.springframework.web.multipart.support.MissingServletRequestPartExcept
 final class InvalidFields {
 
   /** The library that throws it is optional, so its class cannot be named here. */
-  static final String CONSTRAINT_VIOLATION = "jakarta.validation.ConstraintViolationException";
+  private static final String CONSTRAINT_VIOLATION =
+      "jakarta.validation.ConstraintViolationException";
 
   /** Enough to see what is wrong, even when every item of a long list is. */
   private static final int MAX = 20;
@@ -51,6 +54,13 @@ final class InvalidFields {
             .limit(MAX)
             .collect(joining("\n"));
     return fields.isEmpty() ? null : fields;
+  }
+
+  /** Whether an exception says that the arguments of a controller broke a rule. */
+  static boolean isAbout(Class<?> controller, Throwable thrown) {
+    return thrown != null
+        && thrown.getClass().getName().equals(CONSTRAINT_VIOLATION)
+        && Violations.areIn(thrown, controller);
   }
 
   private static Stream<String> problemsIn(Throwable cause, String parameter) {
@@ -114,6 +124,15 @@ final class InvalidFields {
   /** Only loaded in an app that has the library, which is where the exception comes from. */
   private static final class Violations {
 
+    static boolean areIn(Throwable thrown, Class<?> type) {
+      return ((ConstraintViolationException) thrown)
+          .getConstraintViolations().stream()
+              .anyMatch(violation ->
+                  violation.getRootBeanClass() != null
+                      && Classes.writtenBy(violation.getRootBeanClass())
+                          == Classes.writtenBy(type));
+    }
+
     static Stream<String> in(Throwable cause) {
       return ((ConstraintViolationException) cause)
           .getConstraintViolations().stream()
@@ -136,7 +155,9 @@ final class InvalidFields {
     if (call(cause, "getPath") instanceof List<?> path) {
       for (Object part : path) {
         Object name = call(part, "getPropertyName", "getFieldName");
-        fields.add(name == null ? "*" : name.toString());
+        // The caller chooses the keys of a map, so they are values
+        boolean isDeclared = name != null && !isMap(call(part, "getFrom", "from"));
+        fields.add(isDeclared ? name.toString() : "*");
       }
     }
     if (cause.getClass().getSimpleName().equals("UnrecognizedPropertyException")) {
@@ -145,6 +166,13 @@ final class InvalidFields {
       return describe(String.join(".", fields), "has a field that is not declared");
     }
     return describe(String.join(".", fields), expected((Class<?>) call(cause, "getTargetType")));
+  }
+
+  /**
+   * @param from what has the field, or only its class
+   */
+  private static boolean isMap(Object from) {
+    return from instanceof Map || from instanceof Class<?> type && Map.class.isAssignableFrom(type);
   }
 
   /** Calls the first of the methods that there is. */

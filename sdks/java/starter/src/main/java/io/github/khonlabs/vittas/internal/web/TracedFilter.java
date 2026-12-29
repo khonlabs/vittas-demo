@@ -14,7 +14,11 @@ import java.io.IOException;
 /**
  * A filter of the app or of a library, with a step for what it does before and after the others.
  */
-record TracedFilter(Filter filter, StepOptions options) implements Filter {
+record TracedFilter(Filter filter, StepOptions options, StepOptions afterwards) implements Filter {
+
+  TracedFilter(Filter filter, StepOptions options) {
+    this(filter, options, options.afterwards());
+  }
 
   @Override
   public void init(FilterConfig config) throws ServletException {
@@ -30,7 +34,7 @@ record TracedFilter(Filter filter, StepOptions options) implements Filter {
   public void doFilter(ServletRequest request, ServletResponse response, FilterChain chain)
       throws IOException, ServletException {
     Exchange exchange = Exchange.of(request);
-    Passage passage = exchange == null ? null : exchange.enter(optionsFor(request));
+    Passage passage = exchange == null ? null : exchange.enter(optionsFor(request), afterwards);
     if (passage == null) {
       filter.doFilter(request, response, chain);
       return;

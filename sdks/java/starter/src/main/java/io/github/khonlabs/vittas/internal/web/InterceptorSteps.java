@@ -7,13 +7,18 @@ import io.github.khonlabs.vittas.internal.spring.Fields;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.List;
+import java.util.Objects;
+import java.util.stream.Stream;
 import org.springframework.web.context.request.WebRequestInterceptor;
+import org.springframework.web.cors.CorsConfigurationSource;
 import org.springframework.web.servlet.AsyncHandlerInterceptor;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.ModelAndView;
 import org.springframework.web.servlet.handler.AbstractHandlerMapping;
 import org.springframework.web.servlet.handler.MappedInterceptor;
 import org.springframework.web.servlet.handler.WebRequestHandlerInterceptorAdapter;
+import org.springframework.web.util.pattern.PathPattern;
+import org.springframework.web.util.pattern.PathPatternParser;
 
 /** Measures the interceptors of the app, and puts two of our own around them. */
 final class InterceptorSteps {
@@ -38,11 +43,44 @@ final class InterceptorSteps {
   }
 
   private HandlerInterceptor trace(HandlerInterceptor interceptor) {
-    HandlerInterceptor own =
-        interceptor instanceof MappedInterceptor mapped ? mapped.getInterceptor() : interceptor;
-    StepOptions options =
-        names.describe(typeOf(own), "interceptor", Layer.MIDDLEWARE, "HandlerInterceptor");
-    return new Traced(own, interceptor, options);
+    // Spring also asks it who may call the app from another website
+    if (interceptor instanceof CorsConfigurationSource) {
+      return interceptor;
+    }
+    return interceptor instanceof MappedInterceptor mapped
+        ? forSamePaths(mapped, measured(mapped.getInterceptor()))
+        : measured(interceptor);
+  }
+
+  private HandlerInterceptor measured(HandlerInterceptor own) {
+    return new Traced(
+        own, names.describe(typeOf(own), "interceptor", Layer.MIDDLEWARE, "HandlerInterceptor"));
+  }
+
+  /** Spring decides once for each request whether the path fits, also when the app forwards it. */
+  private static MappedInterceptor forSamePaths(
+      MappedInterceptor mapped, HandlerInterceptor interceptor) {
+    MappedInterceptor copy =
+        new MappedInterceptor(
+            mapped.getIncludePathPatterns(),
+            mapped.getExcludePathPatterns(),
+            interceptor,
+            parserOf(mapped));
+    copy.setPathMatcher(mapped.getPathMatcher());
+    return copy;
+  }
+
+  /** It knows whether upper and lower case are the same. Nothing for the usual one. */
+  private static PathPatternParser parserOf(MappedInterceptor mapped) {
+    return Stream.of("includePatterns", "excludePatterns")
+        .map(name -> Fields.read(mapped, name, Object[].class))
+        .filter(Objects::nonNull)
+        .flatMap(Stream::of)
+        .map(pattern -> Fields.read(pattern, "pathPattern", PathPattern.class))
+        .filter(Objects::nonNull)
+        .map(pattern -> Fields.read(pattern, "parser", PathPatternParser.class))
+        .findFirst()
+        .orElse(null);
   }
 
   /** Spring puts an adapter around interceptors of its older kind, such as those of JPA. */
@@ -54,26 +92,16 @@ final class InterceptorSteps {
     return adapted == null ? interceptor.getClass() : adapted.getClass();
   }
 
-  /**
-   * @param mapped the same interceptor, or one that says which paths it is for
-   */
-  private record Traced(HandlerInterceptor own, HandlerInterceptor mapped, StepOptions options)
+  private record Traced(HandlerInterceptor own, StepOptions options, StepOptions afterwards)
       implements AsyncHandlerInterceptor {
 
-    private boolean isFor(HttpServletRequest request) {
-      return !(mapped instanceof MappedInterceptor paths) || paths.matches(request);
-    }
-
-    private StepOptions afterwards() {
-      return options.named(options.name() + " after next()").lazy();
+    Traced(HandlerInterceptor own, StepOptions options) {
+      this(own, options, options.afterwards());
     }
 
     @Override
     public boolean preHandle(
         HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-      if (!isFor(request)) {
-        return true;
-      }
       Exchange exchange = Exchange.of(request);
       if (exchange == null) {
         return own.preHandle(request, response, handler);
@@ -97,24 +125,20 @@ final class InterceptorSteps {
     public void postHandle(
         HttpServletRequest request, HttpServletResponse response, Object handler, ModelAndView view)
         throws Exception {
-      if (isFor(request)) {
-        measure(request, () -> own.postHandle(request, response, handler, view));
-      }
+      measure(request, () -> own.postHandle(request, response, handler, view));
     }
 
     @Override
     public void afterCompletion(
         HttpServletRequest request, HttpServletResponse response, Object handler, Exception thrown)
         throws Exception {
-      if (isFor(request)) {
-        measure(request, () -> own.afterCompletion(request, response, handler, thrown));
-      }
+      measure(request, () -> own.afterCompletion(request, response, handler, thrown));
     }
 
     @Override
     public void afterConcurrentHandlingStarted(
         HttpServletRequest request, HttpServletResponse response, Object handler) throws Exception {
-      if (own instanceof AsyncHandlerInterceptor async && isFor(request)) {
+      if (own instanceof AsyncHandlerInterceptor async) {
         async.afterConcurrentHandlingStarted(request, response, handler);
       }
     }
@@ -125,7 +149,7 @@ final class InterceptorSteps {
         work.run();
         return;
       }
-      Step step = exchange.begin(afterwards());
+      Step step = exchange.begin(afterwards);
       try {
         work.run();
         exchange.end(step, null);
@@ -147,7 +171,7 @@ final class InterceptorSteps {
     @Override
     public boolean preHandle(
         HttpServletRequest request, HttpServletResponse response, Object handler) {
-      controllers.found(request);
+      controllers.found(request, handler);
       return true;
     }
 
@@ -177,7 +201,7 @@ final class InterceptorSteps {
         HttpServletResponse response,
         Object handler,
         ModelAndView view) {
-      controllers.ends(request, null);
+      controllers.ends(request, handler, null);
     }
 
     @Override

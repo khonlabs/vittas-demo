@@ -1,5 +1,6 @@
 package io.github.khonlabs.vittas.internal.spring;
 
+import java.lang.annotation.Annotation;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.InvocationHandler;
@@ -7,11 +8,14 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.util.List;
 import java.util.stream.Stream;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.springframework.aop.framework.Advised;
+import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.util.ClassUtils;
+import org.springframework.util.ReflectionUtils;
 
 /**
  * Puts an object in the place of a bean, the way Spring does it for {@code @Transactional}. It is
@@ -23,11 +27,30 @@ public final class Proxies {
       new ClassValue<>() {
         @Override
         protected Class<?>[] computeValue(Class<?> type) {
-          return Stream.of(ClassUtils.getAllInterfacesForClass(type))
-              .filter(part -> Modifier.isPublic(part.getModifiers()))
+          List<Class<?>> all =
+              Stream.of(ClassUtils.getAllInterfacesForClass(type))
+                  .<Class<?>>map(part -> part)
+                  .filter(part -> Modifier.isPublic(part.getModifiers()))
+                  .toList();
+          // Java finds the class for a single interface much faster, and most drivers name those
+          // that another one already includes
+          return all.stream()
+              .filter(part ->
+                  all.stream().noneMatch(other -> other != part && part.isAssignableFrom(other)))
               .toArray(Class<?>[]::new);
         }
       };
+
+  /**
+   * Annotations that do not make anyone call a method on what is in the place of a bean. Spring
+   * looks at some of them before anyone can replace it, and others are only for the reader.
+   */
+  private static final List<String> HARMLESS =
+      List.of(
+          "jakarta.annotation.",
+          "javax.annotation.",
+          "org.springframework.beans.",
+          "org.springframework.lang.");
 
   private Proxies() {}
 
@@ -37,8 +60,14 @@ public final class Proxies {
       proxy.addAdvice(0, interceptor);
       return bean;
     }
+    return around(bean, interceptor, isReplaceable(bean.getClass()));
+  }
+
+  /**
+   * @param isReplaceable whether nobody can tell a subclass from the class of the bean
+   */
+  public static Object around(Object bean, MethodInterceptor interceptor, boolean isReplaceable) {
     Class<?> type = bean.getClass();
-    boolean isReplaceable = isReplaceable(type);
     // Nobody can ask for a class that they do not see, so its interfaces are enough
     if (!isReplaceable && Modifier.isPublic(type.getModifiers())) {
       return bean;
@@ -46,7 +75,9 @@ public final class Proxies {
     ProxyFactory factory = new ProxyFactory(bean);
     factory.setProxyTargetClass(isReplaceable);
     factory.addAdvice(interceptor);
-    return factory.getProxy(type.getClassLoader());
+    Object proxy = factory.getProxy(type.getClassLoader());
+    fill(proxy);
+    return proxy;
   }
 
   /**
@@ -68,10 +99,14 @@ public final class Proxies {
   }
 
   /**
-   * Says whether nobody can tell a subclass from the class itself. A subclass does not see calls to
-   * final methods, and its own fields stay empty.
+   * Says whether nobody can tell a subclass from the class itself. A call that the subclass does
+   * not see runs on an object whose own fields are empty.
    */
   public static boolean isReplaceable(Class<?> type) {
+    // Java keeps others from adding classes to its own packages
+    if (type.getName().startsWith("java.")) {
+      return false;
+    }
     if (type.isInterface() || type.isSealed() || Modifier.isFinal(type.getModifiers())) {
       return false;
     }
@@ -79,10 +114,8 @@ public final class Proxies {
       return false;
     }
     for (Class<?> part = type; part != Object.class; part = part.getSuperclass()) {
-      boolean isOpen =
-          Stream.of(part.getDeclaredMethods()).noneMatch(Proxies::isFinalForOthers)
-              && Stream.of(part.getDeclaredFields()).noneMatch(Proxies::isForOthers);
-      if (!isOpen) {
+      if (Stream.of(part.getDeclaredMethods()).anyMatch(method -> escapes(method, type))
+          || Stream.of(part.getDeclaredFields()).anyMatch(Proxies::escapes)) {
         return false;
       }
     }
@@ -93,21 +126,67 @@ public final class Proxies {
     return Modifier.isPrivate(constructor.getModifiers());
   }
 
-  private static boolean isFinalForOthers(Method method) {
+  /** Whether someone can call a method in a way that a subclass does not see. */
+  private static boolean escapes(Method method, Class<?> type) {
     int modifiers = method.getModifiers();
-    return Modifier.isFinal(modifiers) && !Modifier.isStatic(modifiers) && isVisible(modifiers);
+    if (Modifier.isStatic(modifiers) || method.isSynthetic()) {
+      return false;
+    }
+    if (Modifier.isPrivate(modifiers)) {
+      return isSharedWithOuter(method.getDeclaringClass())
+          || Stream.of(method.getAnnotations()).anyMatch(Proxies::letsSpringCall);
+    }
+    boolean isOutOfReach =
+        !Modifier.isPublic(modifiers)
+            && !Modifier.isProtected(modifiers)
+            && !method.getDeclaringClass().getPackage().equals(type.getPackage());
+    return isOutOfReach || Modifier.isFinal(modifiers) && !Modifier.isProtected(modifiers);
   }
 
-  /** One with an annotation is there for Spring to fill, although others could read it. */
-  private static boolean isForOthers(Field field) {
+  /** Such as {@code @Scheduled}. Spring finds the method and calls it on what is in the place. */
+  private static boolean letsSpringCall(Annotation annotation) {
+    String name = annotation.annotationType().getName();
+    return HARMLESS.stream().noneMatch(name::startsWith);
+  }
+
+  /** Whether someone can read a field that {@link #fill} cannot fill. */
+  private static boolean escapes(Field field) {
     int modifiers = field.getModifiers();
-    return isVisible(modifiers)
-        && !Modifier.isStatic(modifiers)
-        && !field.isSynthetic()
-        && field.getAnnotations().length == 0;
+    boolean isVisible =
+        Modifier.isPrivate(modifiers)
+            ? isSharedWithOuter(field.getDeclaringClass())
+            : !Modifier.isProtected(modifiers);
+    return isVisible && !Modifier.isStatic(modifiers) && !field.isSynthetic() && !isFilled(field);
   }
 
-  private static boolean isVisible(int modifiers) {
-    return !Modifier.isPrivate(modifiers) && !Modifier.isProtected(modifiers);
+  /** A class can use everything in the classes inside of it, also what is private. */
+  private static boolean isSharedWithOuter(Class<?> type) {
+    return type.getEnclosingClass() != null;
+  }
+
+  /** One with an annotation is there for Spring to fill, and never changes after that. */
+  private static boolean isFilled(Field field) {
+    return field.getAnnotations().length > 0
+        && !Modifier.isFinal(field.getModifiers())
+        && !Modifier.isStatic(field.getModifiers());
+  }
+
+  /**
+   * Gives a replaced bean what Spring put into the fields of the real one. Others can read them,
+   * and reading a field does not go through any method.
+   */
+  public static void fill(Object proxy) {
+    Object real = AopProxyUtils.getSingletonTarget(proxy);
+    if (real == null || !real.getClass().isInstance(proxy)) {
+      return;
+    }
+    ReflectionUtils.doWithFields(
+        real.getClass(),
+        field -> {
+          if (field.trySetAccessible()) {
+            field.set(proxy, field.get(real));
+          }
+        },
+        Proxies::isFilled);
   }
 }
