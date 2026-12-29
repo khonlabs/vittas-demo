@@ -127,7 +127,7 @@ func StartRequest(ctx context.Context, incoming Incoming) (inside context.Contex
 		return ctx, nil
 	}
 	runtime.firstEntry()
-	around, parent := enclosing(ctx), currentSpan(ctx)
+	parent, around := surroundings(ctx)
 	options := StepOptions{Name: incoming.Method, Layer: Request, Native: "HTTP request", Kind: trace.SpanKindServer,
 		Attributes: incoming.describe()}
 	started := &HTTPRequest{ctx: ctx, method: incoming.Method, path: incoming.Path}

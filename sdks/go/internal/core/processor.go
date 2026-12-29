@@ -1,7 +1,6 @@
 package core
 
 import (
-	"context"
 	"net/url"
 	"regexp"
 	"slices"
@@ -46,19 +45,6 @@ func isInstrumented(span sdktrace.ReadOnlySpan) bool {
 
 // Gives spans of other instrumentation the same shape as the steps of the SDK, without personal data
 type cleaner struct{ sdktrace.SpanProcessor }
-
-func (c cleaner) OnStart(parent context.Context, span sdktrace.ReadWriteSpan) {
-	if span.InstrumentationScope().Name != Scope {
-		keepEnclosing(parent)
-	}
-	c.SpanProcessor.OnStart(parent, span)
-}
-
-// A span from outside the SDK starts, so the step around it has to be sent too
-func keepEnclosing(ctx context.Context) {
-	defer safely()
-	enclosing(ctx).Keep()
-}
 
 func (c cleaner) OnEnd(span sdktrace.ReadOnlySpan) {
 	if isInstrumented(span) {

@@ -79,6 +79,7 @@ The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a
 
 - A request gets a new context, so the app works with a copy of the `http.Request`. The server only deletes the uploaded files of the one it made, so `core.HandBack` gives it what the app has read. Without that, every large upload stays on the disk
 - Only the innermost function catches a panic and throws it again. Each time adds lines to the stack that the app prints
+- A goroutine that a handler left behind starts work while the request moves on. So what a step goes under is asked once, and whoever asks for the id of a step makes sure that it is sent. A step under one that never comes holds the request back for a minute and marks it as slow
 - A mistake in the SDK must leave the app with the context that it had. So a function that gives a context sets its result before `defer safely()`
 - A value that could not be read is no failure when the app went on without it, such as `?page=x` in an app that then shows the first page
 
