@@ -65,6 +65,7 @@ final class AppBeans {
           "org.springframework.context.annotation.Configuration",
           "org.springframework.stereotype.Controller");
 
+  private static final String ROUTE = "org.springframework.web.bind.annotation.RequestMapping";
   private static final String COMPONENT = "org.springframework.stereotype.Component";
 
   private final ListableBeanFactory beans;
@@ -176,7 +177,10 @@ final class AppBeans {
       if (type != null) {
         ReflectionUtils.doWithMethods(
             Classes.writtenBy(type),
-            method -> collect(ResolvableType.forMethodReturnType(method, type), found));
+            method -> collect(ResolvableType.forMethodReturnType(method, type), found),
+            // A controller can also be a record, with a method for each service that it uses
+            method ->
+                MergedAnnotations.from(method, SearchStrategy.TYPE_HIERARCHY).isPresent(ROUTE));
       }
     }
     return found;
