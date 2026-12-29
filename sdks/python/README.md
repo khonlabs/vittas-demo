@@ -53,7 +53,7 @@ from vittas.flask import vittas
 app = vittas(Flask(__name__))
 ```
 
-You get the same app back. Hooks, blueprints, class-based views, error handlers, Flask-Login, Flask-WTF, Flask-SQLAlchemy, Flask-RESTful and marshmallow are measured as they are. It works with gunicorn, uWSGI, waitress and `flask run`. Commands such as `flask db upgrade` and `flask shell` send nothing.
+You get the same app back. Hooks, blueprints, class-based views, error handlers, Flask-Login, Flask-WTF, Flask-SQLAlchemy, Flask-RESTful, marshmallow, Flask-Sock and Flask-SocketIO are measured as they are. It works with gunicorn, uWSGI, waitress and `flask run`. Commands such as `flask db upgrade` and `flask shell` send nothing.
 
 ## Services
 
@@ -103,7 +103,7 @@ A name such as `require_user` or `TenantPermission` says that it is a guard, and
 | Celery | A trace for every task. It continues the trace of the request that sent it |
 | Tasks of Django | A trace for every task. Django has no place for what a trace needs, so one that runs in another process does not continue the trace of the request |
 | `BackgroundTasks`, `asyncio.create_task`, threads and executors | A step in the request that started them, also after the answer was sent |
-| Messages of a WebSocket, in FastAPI and Channels | A trace for every message that arrives |
+| Messages of a WebSocket, in FastAPI, Channels, Flask-Sock and Flask-SocketIO | A trace for every message that arrives |
 
 A Celery worker of a Django project needs nothing. Any other worker starts the SDK itself, before it makes its app:
 
@@ -195,7 +195,7 @@ An app that sets up OpenTelemetry keeps it as it is, also with Sentry. The SDK r
 
 ## Servers
 
-While Vittas is away, such as for an update, your data waits in memory, up to 16 MB for each of traces, logs and metrics, and is sent when it is back. What is still waiting is sent when the server stops, and each worker process sends its own data. uWSGI needs `--enable-threads --lazy-apps`, as for anything else with a thread.
+While Vittas is away, such as for an update, your data waits in memory, up to 16 MB for each of traces, logs and metrics, and is sent when it is back. What is still waiting is sent when the server stops, and each worker process sends its own data. uWSGI needs `--enable-threads`, as for anything else with a thread. It gives a worker that is still busy when it stops no chance to send, so up to the last second of that one can be missing.
 
 ## What it does not measure
 
@@ -207,7 +207,8 @@ While Vittas is away, such as for an update, your data waits in memory, up to 16
 - `urllib.request`. With `stream=True` in requests, a step ends when the headers are there
 - What a WebSocket sends without being asked
 - Under WSGI, that a caller left before the answer
-- WebSockets in Flask, such as with Flask-Sock and Flask-SocketIO
+- WebSockets in Flask with other extensions than Flask-Sock and Flask-SocketIO
+- Connexion, which takes what it needs from its Flask app before `vittas` sees that app
 - A WSGI middleware around `app.wsgi_app` has no step of its own. Its time is in the request
 
 Time spent in these shows up in the step that calls them.

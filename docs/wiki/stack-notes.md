@@ -192,6 +192,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Frameworks clear the stack of an exception after they made an answer from it, and Celery before it says that a task failed. Read it while the exception is handled
 - uvicorn sends SIGTERM to itself again when it has stopped, so nothing in `atexit` runs. Processes of `multiprocessing` have a list of their own at the end, and uWSGI calls one function, `uwsgi.atexit`
 - uvicorn writes the address of every WebSocket, with its query string, to `uvicorn.error` and not to `uvicorn.access`
+- uWSGI does not tell Python that it copies the process, so `os.register_at_fork` runs nothing there. `uwsgi.post_fork_hook` does, and `uwsgidecorators` replaces it with its own list, `postfork_chain`
+- uWSGI copies the lock of the interpreter as it is, so a thread that waits for it while the process is copied leaves the copy waiting forever, in about 2 of 30 starts
+- uWSGI calls `uwsgi.atexit` only in workers that are idle when it stops
+- `wsgi.file_wrapper` of uWSGI is a function and not a class, and what it returns has to reach uWSGI unchanged, or the whole file is read into memory
 - uWSGI prints every exception through `sys.excepthook`, so there it says nothing about the end of the process
 - Django makes an answer from an exception in every middleware, so none of them sees one. Only `response_for_exception` does
 - `str()` of the `Resolver404` of Django lists every route of the app, which takes over a millisecond with 200 routes
@@ -217,6 +221,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Flask-RESTful puts its own `handle_exception` on the app, and keeps the one that it found there. It still calls `log_exception`
 - Flask-RESTful 0.3.10 fails with Flask 3.2, which is not released yet. That version also gives its context to its methods, and redirects with 303
 - An app with `app.run(debug=True)` is loaded twice, and the first process only watches files. `WERKZEUG_RUN_MAIN` tells them apart
+- Flask-Sock keeps the request open for as long as the socket, and its view asks for the next message itself, so nothing else tells where a message ends
 - The order of the methods in `Allow` differs from one start to the next, because Werkzeug keeps them in a set
 - Werkzeug's development server writes the address of every request, with its query string, to the logger `werkzeug`, which also has what the server says about itself
 
