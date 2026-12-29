@@ -53,13 +53,22 @@ public sealed class OpenTelemetryTests
         }
     }
 
+    private const string Trace = "6af7651916cd43dd8448eb211c80319c";
+
     private static string Describe(List<Activity> exported)
     {
         lock (exported)
         {
+            // What the SDK itself sends must not show up in the traces of the app
+            Assert.DoesNotContain(exported, activity =>
+                activity.Kind == ActivityKind.Client
+                && (activity.GetTagItem("url.full") as string)?.StartsWith(Measured.Vittas.Address, StringComparison.Ordinal) == true
+            );
             return string.Join(
                 '\n',
                 exported
+                    // Vittas and the apps of other tests run in this process too
+                    .Where(activity => activity.TraceId.ToHexString() == Trace)
                     .Select(activity =>
                         $"{activity.Source.Name} {activity.DisplayName} {activity.Kind} {activity.Status} under {exported.FirstOrDefault(other => other.SpanId == activity.ParentSpanId)?.DisplayName}: "
                         + string.Join(' ', activity.TagObjects.Where(tag => tag.Key is not ("server.port" or "network.peer.port" or "url.full" or "url.query")).Select(tag => $"{tag.Key}={tag.Value}"))
@@ -83,7 +92,7 @@ public sealed class OpenTelemetryTests
             using var socket = new TcpClient();
             await socket.ConnectAsync("127.0.0.1", app.Client.BaseAddress!.Port);
             await socket.GetStream().WriteAsync(Encoding.ASCII.GetBytes(
-                $"GET /?next={app.Client.BaseAddress}other HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\ntraceparent: 00-6af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-00\r\n\r\n"
+                $"GET /?next={app.Client.BaseAddress}other HTTP/1.1\r\nHost: 127.0.0.1\r\nConnection: close\r\ntraceparent: 00-{Trace}-b7ad6b7169203331-00\r\n\r\n"
             ));
             var answer = (await new StreamReader(socket.GetStream()).ReadToEndAsync()).Split("\r\n\r\n")[1];
             await Task.Delay(100);
@@ -94,7 +103,7 @@ public sealed class OpenTelemetryTests
         Assert.Equal(results[0].Traces, results[1].Traces);
         Assert.Equal(isSampled, results[0].Traces.Contains("own work"));
         // Vittas still has the whole request, which does not depend on what the app samples
-        var seen = await Measured.Trace("6af7651916cd43dd8448eb211c80319c", 2);
+        var seen = await Measured.Trace(Trace, 2);
         Assert.True(seen.Has("GET /"));
         Assert.True(seen.Has("GET /other"));
         Assert.Contains(seen.Spans, span => span.Layer() == "external");
