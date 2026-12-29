@@ -33,8 +33,9 @@ def is_notable(passed: int) -> bool:
     return passed >= _NOTABLE_NS
 
 
+# Vittas counts each server span as a request. The layer of a request also has steps, such as writing the response,
+# so only `start_request` makes a server span.
 _KINDS: dict[Layer, SpanKind] = {
-    "request": SpanKind.SERVER,
     "job": SpanKind.CONSUMER,
     "db": SpanKind.CLIENT,
     "external": SpanKind.CLIENT,

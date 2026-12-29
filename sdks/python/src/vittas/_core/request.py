@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass, field
 
 from opentelemetry.context import Context, attach, get_current
-from opentelemetry.trace import Span, Status, StatusCode
+from opentelemetry.trace import Span, SpanKind, Status, StatusCode
 from opentelemetry.util.types import AttributeValue
 
 from .clean import clean_path
@@ -136,7 +136,7 @@ def start_request(incoming: Incoming) -> HTTPRequest | None:
     # An app can call itself, from a step that is too short to be sent on its own
     if (enclosing := current_step(outer)) is not None:
         enclosing.keep()
-    options = StepOptions(incoming.known_method, "request", "HTTP request", incoming.describe())
+    options = StepOptions(incoming.known_method, "request", "HTTP request", incoming.describe(), kind=SpanKind.SERVER)
     step = Step(runtime, options, entry=Entry(), parent=_sender_of(incoming, outer))
     step.keep()
     step.span  # noqa: B018

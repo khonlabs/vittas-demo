@@ -344,8 +344,10 @@ def test_waiting_for_a_thread_shows_up(app: Any, collector: Collector) -> None:
     collector.clear()
     asyncio.run(rush())
     flush()
-    waits = [span.ms for trace in collector.traces() for span in trace.walk() if span.name == "wait for a thread"]
-    assert len([ms for ms in waits if ms > 20]) >= 10
+    waits = [span for trace in collector.traces() for span in trace.walk() if span.name == "wait for a thread"]
+    assert len([wait for wait in waits if wait.ms > 20]) >= 10
+    # Vittas would show a second request for each of them when one arrives before its own request does
+    assert {wait.kind for wait in waits} == {"internal"}
 
 
 @pytest.mark.parametrize("app", ["fastapi", "fastapi-corners"])
