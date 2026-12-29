@@ -12,7 +12,7 @@ namespace KhonLabs.VittasSdk.Logs;
 /// <remarks>The library decides which levels count, because the settings of ASP.NET Core do not hold for it.</remarks>
 internal sealed class LogsBeside(ILoggerFactory library) : ILoggerFactory
 {
-    private readonly ArgumentLog arguments = new();
+    private readonly FrameworkLog arguments = new();
     private readonly LogProvider lines = new();
 
     /// <summary>Not before the settings are read.</summary>

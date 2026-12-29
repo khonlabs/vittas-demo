@@ -16,6 +16,9 @@ internal static class Meters
     /// <summary>What is looked at right before metrics are sent.</summary>
     private static readonly ConcurrentDictionary<string, Action> Looks = [];
 
+    /// <summary>What .NET asks the app for each time.</summary>
+    private static readonly ConcurrentDictionary<Instrument, Metric> Observed = [];
+
     private static MeterListener? listener;
 
     private static bool IsOn => Sdk.Running is { Settings.SendsMetrics: true };
@@ -80,7 +83,20 @@ internal static class Meters
             {
                 if (meters.Contains(instrument.Meter.Name))
                 {
-                    listening.EnableMeasurementEvents(instrument, MetricOf(instrument));
+                    var metric = MetricOf(instrument);
+                    if (instrument.IsObservable)
+                    {
+                        Observed[instrument] = metric;
+                    }
+                    listening.EnableMeasurementEvents(instrument, metric);
+                }
+            },
+            // The app has disposed its meter, so nobody measures this any more
+            MeasurementsCompleted = (instrument, state) =>
+            {
+                if (Observed.TryRemove(instrument, out _) && state is Metric metric)
+                {
+                    metric.Clear();
                 }
             },
         };
@@ -135,6 +151,14 @@ internal static class Meters
         foreach (var look in Looks.Values)
         {
             Safely.Run(look);
+        }
+        foreach (var metric in Observed.Values)
+        {
+            // Whatever is not measured again is gone, such as a queue that was removed. A counter keeps its start
+            if (metric.Kind != MetricKind.Counter)
+            {
+                metric.Clear();
+            }
         }
         Safely.Run(() => listener?.RecordObservableInstruments());
         return [.. Known.Values.Select(metric => metric.Read()).OfType<IItem>()];

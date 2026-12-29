@@ -18,17 +18,19 @@ internal static class Propagation
     private static readonly TimeSpan MaxWait = TimeSpan.FromMinutes(1);
 
     /// <summary>Reads the headers of a message, which may have waited in a queue for a long time.</summary>
-    public static (ActivityTraceId, ActivitySpanId) ReceiveQueued(Func<string, string?> header)
+    /// <returns>A trace without a step in it when the message brings none.</returns>
+    public static ActivityContext ReceiveQueued(Func<string, string?> header)
     {
         var isOld =
             long.TryParse(header(SentAt), NumberStyles.None, CultureInfo.InvariantCulture, out var sentAt)
             && DateTimeOffset.UtcNow.ToUnixTimeMilliseconds() - sentAt > MaxWait.TotalMilliseconds;
         return !isOld && ActivityContext.TryParse(header(Trace), null, out var parent)
-            ? (parent.TraceId, parent.SpanId)
-            : (ActivityTraceId.CreateRandom(), default);
+            ? parent
+            : new ActivityContext(ActivityTraceId.CreateRandom(), default, ActivityTraceFlags.Recorded);
     }
 
-    public static string HeaderOf(Step step) => $"00-{step.Entry!.TraceId}-{step.Id}-01";
+    public static string HeaderOf(Step step) =>
+        $"00-{step.Entry!.TraceId}-{step.Id}-{(step.Entry.IsSampled ? "01" : "00")}";
 
     /// <summary>
     /// What a message has to carry so that whoever handles it continues the trace of the running code. Empty outside of a

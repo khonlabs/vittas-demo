@@ -131,6 +131,30 @@ public sealed class StartTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task An_app_with_the_host_from_before_dotnet_6_is_measured()
+    {
+        await using var app = StartedApp.Start("old", StartedApp.Variables(vittas));
+        using var client = await app.Client();
+        Assert.Equal("hello", await client.GetStringAsync("/"));
+        await app.Stop();
+
+        Assert.Contains(vittas.Spans, span => span.Name == "GET");
+        Assert.Contains(vittas.Spans, span => span.Layer() == "middleware");
+        Assert.Empty(app.Warnings);
+    }
+
+    [Fact]
+    public async Task An_app_that_ends_while_Vittas_hangs_waits_only_once()
+    {
+        await using var app = await Run(StartedApp.Variables(vittas));
+        using var client = await app.Client();
+        vittas.Answer = _ => { Thread.Sleep(TimeSpan.FromSeconds(10)); return 200; };
+        await client.GetStringAsync("/");
+
+        Assert.InRange(await app.Stop(), TimeSpan.Zero, TimeSpan.FromSeconds(3.5));
+    }
+
+    [Fact]
     public async Task A_process_with_two_apps_goes_on_measuring_when_one_of_them_ends()
     {
         await using var app = StartedApp.Start("two", StartedApp.Variables(vittas));

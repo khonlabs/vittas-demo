@@ -1,6 +1,6 @@
 # Vittas for ASP.NET Core
 
-Sends every step of an [ASP.NET Core](https://dotnet.microsoft.com/apps/aspnet) app to Vittas: middleware, filters, model binding, controllers, minimal APIs, Razor Pages, SignalR, gRPC, services, database queries, messages and outgoing requests. Also sends its logs and metrics. Needs .NET 10 or later, and nothing else: the package has no dependencies.
+Sends every step of an [ASP.NET Core](https://dotnet.microsoft.com/apps/aspnet) app to Vittas: middleware, filters, model binding, controllers, minimal APIs, Razor Pages, SignalR, gRPC, GraphQL, services, database queries, messages and outgoing requests. Also sends its logs and metrics. Needs .NET 10 or later, and nothing else: the package has no dependencies.
 
 Add one line, and the rest of your code stays as it is. The SDK reads the address and API key from the variables of the Connect page, also from a file `.env` next to your project. When something is missing, it says so once on the console, and your app runs as usual.
 
@@ -51,6 +51,8 @@ builder.Services.AddScoped<IOrderService, OrderService>();
 builder.Services.TraceWithVittas<IOrderService>();
 ```
 
+The container makes the service the way it did before, with the same lifetime. `ValidateOnBuild` cannot look into it anymore, so a missing dependency shows up when someone first asks for the service.
+
 Whoever asks for `IOrderService` then gets an object that has this interface and calls the service. Code that casts it to `OrderService` would fail, which is why the SDK does not do this by itself. Anywhere else, name the work where it matters:
 
 ```csharp
@@ -85,10 +87,13 @@ A name such as `RequireUser` or `ApiKeyFilter` says that a middleware or filter 
 | --- | --- |
 | A message to a hub of SignalR | A trace for each one |
 | gRPC | The status of the call decides whether it failed |
+| GraphQL with Hot Chocolate 13 and later | The operation is the name of the request, such as `query Orders`. Its resolvers and DataLoaders are steps. An event of a subscription is a trace of its own |
 | RabbitMQ, MassTransit and Quartz | A trace for each message or run. A message goes on with the trace of the request that sent it |
 | `HttpClient`, also from `IHttpClientFactory` | A step for every request and every retry. The other service continues the trace |
 
 A message that waited longer than a minute gets its own trace. The time and errors of a job count for the job alone, not for the request that sent it.
+
+An error of GraphQL comes with status 200, so what a resolver threw decides whether the request failed. An error with a code of your own, such as `OUT_OF_STOCK`, is an answer for the caller and no failure. Codes that hide what went wrong, such as `INTERNAL_ERROR`, are one.
 
 When model binding, data annotations or FluentValidation reject a request, the step says which fields were wrong and which rules they broke, such as `Lines.*.Quantity: Range`. What the caller sent never leaves the app.
 
@@ -100,8 +105,8 @@ using KhonLabs;
 // Commands of StackExchange.Redis. Call it once, where the app connects
 var redis = Vittas.TraceRedis(await ConnectionMultiplexer.ConnectAsync("localhost"));
 
-// Messages of other queues, and a BackgroundService that wakes up from time to time
-await Vittas.Job("receipts", () => SendAsync(message), message.Headers);
+// Each round of a BackgroundService that wakes up from time to time, and not the loop around it
+await Vittas.Job("clean up", () => CleanUpAsync(stoppingToken));
 
 // An exception that your code catches and answers by itself
 catch (PaymentFailedException error)
@@ -111,7 +116,19 @@ catch (PaymentFailedException error)
 }
 ```
 
-A job continues the trace of the request that sent it when the message carries `Vittas.Headers()`.
+A job of another queue continues the trace of the request that sent it when the message carries `Vittas.Headers()`. With Kafka, where the value of a header is bytes:
+
+```csharp
+// Where you send it
+foreach (var (name, value) in Vittas.Headers())
+{
+    message.Headers.Add(name, Encoding.UTF8.GetBytes(value));
+}
+
+// Where you handle it
+var headers = message.Headers.Select(header => KeyValuePair.Create(header.Key, Encoding.UTF8.GetString(header.GetValueBytes() ?? [])));
+await Vittas.Job("receipts", () => SendAsync(message), headers);
+```
 
 ## Logs
 
@@ -146,7 +163,19 @@ Npgsql, MySqlConnector, Microsoft.Data.SqlClient and the driver of MongoDB, and 
 
 ## Apps with their own OpenTelemetry
 
-The SDK works next to it. Yours gets the same data as before, and the other way around. `Activity.Current` is what it would be without the SDK.
+The SDK works next to it. Yours gets the same data as before, and the other way around.
+
+When your app calls another service, it says in the header `traceparent` whether that one should keep the trace. If your OpenTelemetry decided about the request, that is what the header says, and otherwise what came in with the request. Vittas gets every request either way.
+
+`Activity.Current` is what it would be without the SDK, apart from two cases. When a reader of Npgsql was opened without `await` before your own activity started, closing it makes the one before yours the current one. .NET does that with everyone who listens. And in an app without OpenTelemetry, a `Vittas.Job` has an activity of its own, so that what it sends goes on with its trace.
+
+## Native AOT
+
+An app that is trimmed or compiled ahead of time works as well, and sends the same steps with three exceptions:
+
+- `TraceWithVittas` does nothing, because it makes a class while the app runs. The SDK says so on the console. Use `Vittas.Trace` inside of the service
+- Hot Chocolate, which is listened to with such a class too
+- Work for `Vittas.Trace` that returns a `ValueTask` with a `struct` of your own is done without a step. Return a `Task` instead
 
 ## What it does not measure
 
@@ -157,10 +186,12 @@ The SDK works next to it. Yours gets the same data as before, and the other way 
 - The connection pool of SqlClient
 - SQLite and other databases without Entity Framework Core. Their time shows up in the step that calls them
 - MassTransit in an app that has its own OpenTelemetry without `AddSource("MassTransit")`. The message is there, and the step around the consumer is not
-- An app that is compiled ahead of time with Native AOT. It was not tested
+- The body of an answer that `HttpClient` gets. The step ends when its headers are there
+- `SqlBulkCopy`, and what a handler of Rebus does. Put `Vittas.Job` around the work in the handler
+- GraphQL with another server than Hot Chocolate. Each operation is a request to the same route
 
 ## Data it never collects
 
 Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log. Databases repeat values in their errors, such as an email that is already taken. Those become `?`. IDs, keys and email addresses in a path become `:id`.
 
-A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data.
+A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data. Lines at level `Error` and `Critical` often repeat what a database said, so they are cleaned like the errors above.

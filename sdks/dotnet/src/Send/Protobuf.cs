@@ -14,13 +14,29 @@ internal sealed class Protobuf
     private const int Varint = 0;
     private const int EightBytes = 1;
     private const int WithLength = 2;
+    private const int FourBytes = 5;
 
-    private byte[] bytes = new byte[16_384];
+    private const int UsualSize = 16_384;
+
+    /// <summary>A single batch that was larger than usual should not keep its memory for good.</summary>
+    private const int LargestKept = 4 * 1024 * 1024;
+
+    private byte[] bytes = new byte[UsualSize];
 
     public int Size { get; private set; }
 
     /// <summary>Forgets everything after this size, such as the first half of something that failed.</summary>
     public void CutTo(int earlier) => Size = earlier;
+
+    /// <summary>Starts over, and uses the same memory again.</summary>
+    public void Clear()
+    {
+        Size = 0;
+        if (bytes.Length > LargestKept)
+        {
+            bytes = new byte[UsualSize];
+        }
+    }
 
     public ReadOnlySpan<byte> Written => bytes.AsSpan(0, Size);
 
@@ -36,6 +52,12 @@ internal sealed class Protobuf
     {
         Write((ulong)field << 3 | EightBytes);
         BinaryPrimitives.WriteInt64LittleEndian(Room(8), value);
+    }
+
+    public void Flags(int field, uint value)
+    {
+        Write((ulong)field << 3 | FourBytes);
+        BinaryPrimitives.WriteUInt32LittleEndian(Room(4), value);
     }
 
     public void Real(int field, double value) => Fixed(field, BitConverter.DoubleToInt64Bits(value));

@@ -24,6 +24,9 @@ internal sealed class Exchange(RequestTrace trace)
     /// <summary>The app did not make an answer of what it threw.</summary>
     public Exception? Escaped { get; set; }
 
+    /// <summary>What the server cancels when the caller leaves. The app can put a token of its own in its place.</summary>
+    public CancellationToken Caller { get; init; }
+
     /// <summary>The caller was gone before the app was done.</summary>
     public bool HasLeft { get; set; }
 
@@ -36,6 +39,17 @@ internal sealed class Exchange(RequestTrace trace)
     public static Exchange? Of(HttpContext context) => context.Features.Get<Exchange>();
 
     public void Wrote(long size) => Interlocked.Add(ref written, size);
+
+    public bool IsOver
+    {
+        get
+        {
+            lock (passages)
+            {
+                return isAlreadyOver;
+            }
+        }
+    }
 
     /// <summary>Says yes only once.</summary>
     public bool End()

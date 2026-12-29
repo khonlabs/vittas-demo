@@ -41,7 +41,7 @@ internal sealed record LogLine(
         output.Fixed(1, At);
         output.Number(2, number);
         output.Text(3, name);
-        output.Message(5, () => Otlp.Value(output, Secrets.Hide(Text, Message.MaxLength)));
+        output.Message(5, () => Otlp.Value(output, Clean(TextWithoutSecrets(), Message.MaxLength)));
         foreach (var (key, value) in Values)
         {
             Otlp.Attribute(output, 6, key, Clean(key, value));
@@ -57,9 +57,34 @@ internal sealed record LogLine(
         output.Fixed(11, At);
     }
 
+    /// <summary>
+    /// The text has every value in it once more, as in <c>login of {User} with {Password}</c>, where only the name of the
+    /// value says that it is a secret.
+    /// </summary>
+    private string TextWithoutSecrets()
+    {
+        var text = Text;
+        foreach (var (name, value) in Values)
+        {
+            // A shorter one would take letters out of other words
+            if (value is string { Length: > 2 } secret && Secrets.IsSecret(name))
+            {
+                text = text.Replace(secret, Secrets.Hidden, StringComparison.Ordinal);
+            }
+        }
+        return text;
+    }
+
     /// <summary>Numbers and booleans are never secrets.</summary>
-    private static object Clean(string name, object value) =>
+    private object Clean(string name, object value) =>
         value is not string text ? value
         : Secrets.IsSecret(name) ? Secrets.Hidden
-        : Secrets.Hide(text, MaxValueLength);
+        : Clean(text, MaxValueLength);
+
+    /// <summary>
+    /// A line about an error has the message of the error in it, with the values that a database writes there. Many only
+    /// have that, as in <c>logger.LogError(error.Message)</c>.
+    /// </summary>
+    private string Clean(string text, int length) =>
+        Thrown != null || Level >= LogLevel.Error ? Message.Clean(text, length) : Secrets.Hide(text, length);
 }
