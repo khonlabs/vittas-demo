@@ -8,6 +8,7 @@ namespace KhonLabs.VittasSdk.Send;
 /// <remarks>
 /// One thread packs, one sends, and one reads the metrics, because that calls code of the app. They are threads of their
 /// own, so an app that has used up its thread pool can still say so.
+/// <c>formal/Pipeline.tla</c> has how they wake each other up, and what was proven about that.
 /// </remarks>
 internal sealed class Pipeline
 {

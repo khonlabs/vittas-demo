@@ -27,9 +27,6 @@ internal sealed class Step : IPlace
     private readonly StepOptions options;
     private List<KeyValuePair<string, object>>? attributes;
 
-    /// <summary>Something ran inside it, although that may have been too short to be sent.</summary>
-    private bool isUsed;
-
     /// <summary>It is worth sending, and so is everything around it.</summary>
     private bool isKept;
     private bool hasEnded;
@@ -138,7 +135,6 @@ internal sealed class Step : IPlace
         var step = new Step(inside, entry!, this, id, Id, startedAt);
         lock (entry!.Gate)
         {
-            isUsed = true;
             if (!inside.IsLazy)
             {
                 step.KeepLocked();
@@ -331,26 +327,6 @@ internal sealed class Step : IPlace
                 Problem ??= problem;
                 Exception ??= exception;
             }
-        }
-    }
-
-    /// <summary>
-    /// For work that turned out to be none, so the step is never sent. Says no when something already ran inside it.
-    /// </summary>
-    public bool Discard()
-    {
-        if (entry == null)
-        {
-            return true;
-        }
-        lock (entry.Gate)
-        {
-            if (isKept || isUsed || hasEnded)
-            {
-                return false;
-            }
-            hasEnded = true;
-            return true;
         }
     }
 }
