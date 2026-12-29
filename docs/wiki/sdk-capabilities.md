@@ -29,12 +29,12 @@ Next.js has [a section of its own](#nextjs), because an app in it is not made of
 | Middleware | One step | Two steps in Koa, before and after the rest. One in Express and Fastify | Two steps | Two steps | Two steps | Two steps |
 | Guards | Their own kind | By their name | By their name | By their name and `fastapi.security`. Permissions and decorators of Django, REST Framework and Ninja are their own kind | By their name, and each filter of Spring Security | By their name |
 | Interceptors | Yes | Hooks of Fastify | Not a part of the frameworks | Not a part of the frameworks | Yes | Not a part of the framework |
-| Reading and checking the body | Yes, by argument | Yes | Yes. chi has no such part | Yes | Yes, by argument | Yes, by form request |
+| Reading and checking the body | Yes, by argument | Yes | Yes. chi has no such part, only its package `render` | Yes | Yes, by argument | Yes, by form request |
 | Fields that were rejected, with the rule and never the value | Yes | Yes | Yes | Yes | Yes | Yes |
 | Handler, and who answered instead of it | Yes | Yes | Yes | Yes | Yes | Yes |
 | Services | Yes | One line for each service | One line for each function | Yes for what `Depends` gives in FastAPI. One line for each other class or function | Yes | Yes with a PHP extension, or one line for each piece of work |
 | Handlers of errors | Yes | Yes. Koa has none apart from middleware | Yes. Gin and chi have none | Yes | Yes | No |
-| Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part | Yes | Yes | Views, with the queries in them, and sending a stream |
+| Making the answer, such as JSON or a page | Yes | Yes | Yes. chi has no such part, only its package `render` | Yes | Yes | Views, with the queries in them, and sending a stream |
 | Where a step comes from | The module | The path of the router, or the plugin | The package | The module | The package | The namespace |
 
 ## Beyond HTTP

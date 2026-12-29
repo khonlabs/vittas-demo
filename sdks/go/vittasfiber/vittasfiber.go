@@ -29,7 +29,8 @@ func start(create func(fiber.Config) *fiber.App, config fiber.Config, options []
 	}
 	app := create(traceValues(config))
 	t := &tracer{app: app}
-	app.Use(t.serve)
+	// Fiber puts the functions of one path into one route. This path matches the same requests as `/` and keeps ours apart.
+	app.Use("/*", t.serve)
 	app.Hooks().OnPostShutdown(func(error) error {
 		core.Flush()
 		return nil

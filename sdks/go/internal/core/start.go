@@ -66,7 +66,7 @@ func (d *destination) sendTraces() (sending outlet, provider *sdktrace.TracerPro
 	}
 	exporter, err := otlptracehttp.New(context.Background(),
 		otlptracehttp.WithEndpointURL(endpoint), otlptracehttp.WithHeaders(d.headers), otlptracehttp.WithHTTPClient(client),
-		otlptracehttp.WithCompression(otlptracehttp.GzipCompression), otlptracehttp.WithRetry(otlptracehttp.RetryConfig(retries)))
+		otlptracehttp.WithRetry(otlptracehttp.RetryConfig(retries)))
 	if err != nil {
 		return
 	}
@@ -92,7 +92,7 @@ func (d *destination) sendLogs() (outlet, error) {
 	}
 	exporter, err := otlploghttp.New(context.Background(),
 		otlploghttp.WithEndpointURL(endpoint), otlploghttp.WithHeaders(d.headers), otlploghttp.WithHTTPClient(client),
-		otlploghttp.WithCompression(otlploghttp.GzipCompression), otlploghttp.WithRetry(otlploghttp.RetryConfig(retries)))
+		otlploghttp.WithRetry(otlploghttp.RetryConfig(retries)))
 	if err != nil {
 		return outlet{}, err
 	}
@@ -113,7 +113,7 @@ func (d *destination) sendMetrics() (outlet, error) {
 	}
 	exporter, err := otlpmetrichttp.New(context.Background(),
 		otlpmetrichttp.WithEndpointURL(endpoint), otlpmetrichttp.WithHeaders(d.headers), otlpmetrichttp.WithHTTPClient(client),
-		otlpmetrichttp.WithCompression(otlpmetrichttp.GzipCompression), otlpmetrichttp.WithRetry(otlpmetrichttp.RetryConfig(retries)))
+		otlpmetrichttp.WithRetry(otlpmetrichttp.RetryConfig(retries)))
 	if err != nil {
 		return outlet{}, err
 	}

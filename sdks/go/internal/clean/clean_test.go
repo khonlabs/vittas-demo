@@ -170,3 +170,22 @@ func TestMessagesOfErrorsLoseWhatIsInTheirAddresses(t *testing.T) {
 		t.Errorf("Message() = %q, want %q", got, want)
 	}
 }
+
+func TestWhatTheCallerSentIsNotInErrorsOfParsing(t *testing.T) {
+	for text, want := range map[string]string{
+		`strconv.ParseInt: parsing "a\"da": invalid syntax`:                               `strconv.ParseInt: parsing "?": invalid syntax`,
+		`parsing time "ada@example.com" as "2006-01-02": cannot parse "ada" as "2006"`:    `parsing time "?" as "2006-01-02": cannot parse "?" as "2006"`,
+		`time: unknown unit "ada" in duration "5ada"`:                                     `time: unknown unit "?" in duration "?"`,
+		`json: cannot unmarshal number 4111 into Go struct field .at of type int8`:        `json: cannot unmarshal number ? into Go struct field .at of type int8`,
+		"Syntax error at index 9: invalid char\n\n\t{\"a\":\"ada\"\n\t....^":              "Syntax error at index 9: invalid char",
+		`bind: "Syntax error at index 9: invalid char\n\n\t{\"a\":\"ada\"\n\t....^"`:      `bind: "Syntax error at index 9: invalid char`,
+		`ReadInt: expect a number, error found in #7 byte of ...|{"a":"ada"|..., bigger`:  `ReadInt: expect a number, error found in #7 byte of ?`,
+		"[2:5] cannot unmarshal string into Go value\n   1 | id: 7\n>  2 | at: ada\n   ^": "[2:5] cannot unmarshal string into Go value",
+		`parse "http://a b/?key=1": invalid character " " in host name`:                   `parse "?": invalid character " " in host name`,
+		`cannot parse "config.yaml": it is empty`:                                         `cannot parse "config.yaml": it is empty`,
+	} {
+		if got := Message(text); got != want {
+			t.Errorf("got\n%s\n\nwant\n%s", got, want)
+		}
+	}
+}

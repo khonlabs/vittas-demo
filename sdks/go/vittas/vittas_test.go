@@ -539,3 +539,11 @@ func parse(ctx context.Context) (err error) {
 		Amount int `json:"amount"`
 	}{})
 }
+
+func TestALineThatPassesTwoWritersIsSentOnce(t *testing.T) {
+	message := "sent once " + testkit.NewTraceID()
+	_, _ = vittas.LogWriter(log.Writer()).Write([]byte(message + "\n"))
+	log.Print("the end of " + message)
+	collector.Logs(t, func(line testkit.Log) bool { return line.Message == "the end of "+message })
+	testkit.Equal(t, len(collector.Logs(t, func(line testkit.Log) bool { return line.Message == message })), 1)
+}
