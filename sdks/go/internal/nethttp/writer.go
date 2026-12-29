@@ -1,4 +1,4 @@
-package vittaschi
+package nethttp
 
 import (
 	"bufio"

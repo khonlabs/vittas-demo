@@ -165,6 +165,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `NotFound(nil)` gives a chi router back its default page. A function around `nil` breaks every unknown route
 - `Find` of chi adds each pattern that it finds to the context it is given, so never give it the one of the request
 - `http.MaxBytesReader` closes the connection only when it gets the writer of `net/http` itself, by a method that no other package can have
+- `http.ServeMux` writes the pattern and the values of the path into the request that it gets, partly into private fields. Whoever has another copy finds neither. `mux.Handler(r)` gives the handler and the pattern without running anything
+- Two `http.HandlerFunc` can't be compared, not even as an `any`. Go panics
 - `request.WithContext` makes a copy. `net/http` deletes the temporary files of an upload only when the form is in the request that it made itself, so they stay on the disk when a handler parsed the copy
 - Echo 5 writes the route into `Pattern` of the request, for middleware of `net/http` around it. Since 5.3 a group with middleware also gets routes for unknown addresses
 - Echo 5 puts all functions together again whenever one is added, and asks those of `Pre` last. A context keeps the logger that the app had when it was made, also when the app gets another one
