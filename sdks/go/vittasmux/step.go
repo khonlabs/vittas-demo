@@ -26,7 +26,8 @@ func (s *step) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.Handler.ServeHTTP(w, r)
 		return
 	}
-	if nethttp.IsFromTheApp(request, w) {
+	// A middleware such as a cache can collect the answer in a writer of its own too, and goes on with the same request
+	if nethttp.IsFromTheApp(request, w) && !request.IsAbout(r.Method, r.URL.Path) {
 		nethttp.ServeFromTheApp(s, w, r, noRoute)
 		return
 	}

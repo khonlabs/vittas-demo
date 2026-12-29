@@ -137,6 +137,22 @@ request GET /batch
 	}
 }
 
+func TestAMiddlewareThatCollectsTheAnswerLeavesOneRequest(t *testing.T) {
+	r := mux.NewRouter()
+	r.Use(func(next http.Handler) http.Handler {
+		return http.HandlerFunc(func(w http.ResponseWriter, request *http.Request) {
+			answer := httptest.NewRecorder()
+			next.ServeHTTP(answer, request)
+			_, _ = w.Write(answer.Body.Bytes())
+		})
+	}, Tenant)
+	r.PathPrefix("/v1").Handler(http.StripPrefix("/v1", r))
+	r.Handle("/a/{id}", Report{})
+	sent := trace(t, vittasmux.Handler(r), "/v1/a/1")
+	testkit.Equal(t, strings.Count(sent.Outline(), "request "), 1)
+	testkit.Equal(t, sent.Entry().Name, "GET /v1/a/{id}")
+}
+
 func TestRequestsThatAHandlerSendsAtTheSameTimeStayApart(t *testing.T) {
 	r := mux.NewRouter()
 	r.Use(Tenant)
