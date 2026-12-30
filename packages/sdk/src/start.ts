@@ -11,14 +11,14 @@ import { traceBunClients } from './bun-clients'
 import { Connection, type SignalName } from './connection'
 import { traceDrivers } from './drivers'
 import { Exemplars, LinkingMeterProvider, LinkingMetricExporter } from './exemplars'
-import { traceLibraries } from './libraries'
+import { loadLibraries, traceLibraries } from './libraries'
 import { captureLoggers } from './loggers'
 import { CleaningLogProcessor } from './logs'
 import { traceNodeRequests } from './node-requests'
 import { offerProviders } from './offer'
 import { apiKeyOf, endpointOf, isSent, type VittasOptions } from './options'
 import { Outbox } from './outbox'
-import { traceOutgoingRequests } from './outgoing-requests'
+import { linkAfterApp, traceOutgoingRequests } from './outgoing-requests'
 import { flushAtEnd } from './process-end'
 import { CleaningProcessor } from './processor'
 import { recordEverything } from './propagation'
@@ -215,8 +215,14 @@ export function startAlone(framework: KnownFramework, options: VittasOptions = {
   for (const part of parts) safely(part)
 }
 
-/** Lets the libraries of the app that use OpenTelemetry send through the SDK, unless the app has set it up for itself */
-export const offer = () => safely(() => getRuntime()?.offer())
+/**
+ * Lets the libraries of the app that use OpenTelemetry send through the SDK, unless the app has set it up for itself.
+ * The app has done that by now, so this is also the time for everything that has to come after it.
+ */
+export function offer() {
+  const runtime = getRuntime()
+  if (runtime) for (const part of [runtime.offer, linkAfterApp, loadLibraries]) safely(part)
+}
 
 /** For frameworks that take the SDK when the app is made, by when an app with its own OpenTelemetry has set it up */
 export function start(framework: KnownFramework, options?: VittasOptions) {

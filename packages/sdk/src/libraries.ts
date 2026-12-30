@@ -57,20 +57,31 @@ const mainFile = () => {
   return isAbsolute(main) ? main : join(process.cwd(), 'index.js')
 }
 
+function reload(app: NodeJS.Require, id: string) {
+  try {
+    app(id)
+  } catch {
+    // The app does not use it
+  }
+}
+
+const requireOfApp = () => createRequire(mainFile())
+
 /**
- * A module is patched when it is `require`d, but the app calls the SDK after importing everything, so ask for the same module from the cache again.
+ * A module is patched when it is `require`d, but the app calls the SDK after importing everything, so ask for the same modules from the cache again.
  * Users then need neither `--require` nor a different import order.
  */
 export function traceLibraries() {
   watchRequire()
-  const app = createRequire(mainFile())
-  const reload = (id: string) => {
-    try {
-      app(id)
-    } catch {
-      // The app does not use it
-    }
-  }
-  for (const { id } of LIBRARIES) reload(id)
-  for (const path of Object.keys(app.cache)) if (libraryAt(path)) reload(path)
+  const app = requireOfApp()
+  for (const path of Object.keys(app.cache)) if (libraryAt(path)) reload(app, path)
+}
+
+/**
+ * An app that uses `import()` later never calls `require`, so this loads each library before it.
+ * It has to wait until the app has set up its own OpenTelemetry, which cannot measure a module that was loaded earlier.
+ */
+export function loadLibraries() {
+  const app = requireOfApp()
+  for (const { id } of LIBRARIES) reload(app, id)
 }

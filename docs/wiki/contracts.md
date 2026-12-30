@@ -86,6 +86,7 @@ Pages hide what a member cannot do. Wrap every button that changes something in 
 | A list or an object in an attribute | JSON |
 | A span that starts or ends more than 7 days ago or an hour from now, or a log or data point from then | It is skipped, and the answer says how many were |
 | More than 50,000 spans, exceptions, logs and data points in one request, or 1,000,000 parts of any kind | 413 for the whole request. SDKs send around 512 at once, and a Collector around 8,192. In a histogram, 40 buckets count as one more data point |
+| An HTTP method that OpenTelemetry doesn't know, which the caller of an app can make up | `_OTHER`, in the attribute and in the name of the span. `http.request.method_original` is left out. SDKs of every version send what the caller wrote, so this has to happen here |
 | A request while the [memory is full](sampling.md#resilience) | 503, before anything of it is read |
 
 `routeOf` in `packages/core` names the route of a request from `http.route`. Without one it takes the path and puts `:id` in place of IDs. A 404 or 405 without `http.route` is an address that the app doesn't have, and all of those share the route `(no route)`, or a scanner would add hundreds. A 400 without `http.route` for a path that can't be decoded, such as `/orders/%ZZ`, belongs there too. Our SDKs send every route that they know, so for them it is the same with any status but 2xx, 304 and 5xx, and with 501. A login check in front of the router answers every address with 401. The trace still shows the path that was asked for.

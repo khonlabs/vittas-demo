@@ -158,6 +158,11 @@ An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK
 
 - Where the app has nothing, `offer.ts` puts the SDK there, so spans, logs and metrics of its libraries go to Vittas. NestJS does this right before it creates the first provider, and Elysia when it compiles the app, so an app that sets itself up before then comes first. Express has no such moment, so there it waits for the first request
 - Spans of other libraries pass `processor.ts`, which only lets the attributes on its list through
+- What the app sends has to be the same with and without the SDK, span by span. Four things broke that:
+  - The instrumentations for `pg` and `ioredis` only see a module that loads after them. The SDK loads both so that it finds them, and does that in `offer`, when the app has set itself up. In Next.js the SDK starts first, and the app had lost every query
+  - Instrumentations take their wrapper off and put on another one when they see a library again. Under a wrapper of ours they could not find it, so every query would be two spans. `wrapMethod` lets them
+  - With `fetch`, the last one to hear about a request sees the headers of all others, so `offer` also puts the SDK last. Otherwise a request goes out with two `traceparent` headers, and neither counts
+  - `@fastify/otel` makes a span for every hook that `addHook` gets, so the hooks of the SDK go where Fastify keeps them. Sentry reads the names of the functions of Hono, so what stands in for one has its name
 
 ### Sending
 

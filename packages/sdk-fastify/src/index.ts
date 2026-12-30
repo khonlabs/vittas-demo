@@ -16,6 +16,7 @@ import {
   type VittasOptions,
 } from '@vittas/sdk'
 import {
+  addOwnHook,
   type Done,
   type HookName,
   type Instance,
@@ -45,7 +46,7 @@ function addOwnHooks(app: Instance) {
   const routes = new Routes()
   app.addHook('onRoute', (options: RouteOptions) => safely(() => routes.add(options)))
   const observe = (name: HookName, look: (request: Request, reply: Reply) => void) =>
-    app.addHook(name, function vittas(request: Request, reply: Reply, ...rest: unknown[]) {
+    addOwnHook(app, name, function vittas(request: Request, reply: Reply, ...rest: unknown[]) {
       safely(() => look(request, reply))
       ;(rest.at(-1) as Done)()
     })

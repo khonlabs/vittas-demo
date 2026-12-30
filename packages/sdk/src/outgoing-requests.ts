@@ -1,4 +1,4 @@
-import { subscribe } from 'node:diagnostics_channel'
+import { subscribe, unsubscribe } from 'node:diagnostics_channel'
 import type { ClientRequest, IncomingMessage } from 'node:http'
 import { context, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api'
 import { isTracingSuppressed } from '@opentelemetry/core'
@@ -82,8 +82,22 @@ function endUnread(request: object) {
 }
 
 /** What a subscriber throws ends the whole process, because Node.js reports it as an uncaught exception */
-const on = <Message>(channel: string, watch: (message: Message) => void) =>
-  subscribe(channel, (message) => safely(() => watch(message as Message)))
+function on<Message>(channel: string, watch: (message: Message) => void) {
+  const listener = (message: unknown) => safely(() => watch(message as Message))
+  subscribe(channel, listener)
+  return { channel, listener }
+}
+
+/** These add headers, so they have to see the ones of the app first */
+const linking: ReturnType<typeof on>[] = []
+
+/** The app can have set up an OpenTelemetry of its own after the SDK. Going first would leave a request with two headers, and then neither counts. */
+export function linkAfterApp() {
+  for (const { channel, listener } of linking) {
+    unsubscribe(channel, listener)
+    subscribe(channel, listener)
+  }
+}
 
 /** The port is only in the `Host` header, which the app can also set to the name of another host */
 function addressOf({ protocol, host, path }: ClientRequest, header: unknown) {
@@ -97,23 +111,30 @@ function addressOf({ protocol, host, path }: ClientRequest, header: unknown) {
 function watchNodeHttp() {
   type Message = { request: ClientRequest; response: IncomingMessage; error: unknown }
   const responses = new WeakMap<ClientRequest, IncomingMessage>()
-  on<Message>('http.client.request.created', ({ request }) => {
-    const step = begin(request, 'HTTP client', request.method, addressOf(request, request.getHeader('host')))
-    if (!step) return
-    // The last event of every request, when the answer was read and also when there was none.
-    // Listening to `response` would keep Node.js from throwing away an answer that the app does not read.
-    request.once('close', () => {
-      const response = responses.get(request)
-      if (response?.readableFlowing === null) endUnread(request)
-      else end(request, response?.errored)
-    })
-    // Headers that were given as a list are already on their way
-    if (request.headersSent) return
-    link(step, {
-      get: (name) => request.getHeader(name),
-      set: (name, value) => request.setHeader(name, value),
-    })
-  })
+  linking.push(
+    on<Message>('http.client.request.created', ({ request }) => {
+      const step = begin(
+        request,
+        'HTTP client',
+        request.method,
+        addressOf(request, request.getHeader('host')),
+      )
+      if (!step) return
+      // The last event of every request, when the answer was read and also when there was none.
+      // Listening to `response` would keep Node.js from throwing away an answer that the app does not read.
+      request.once('close', () => {
+        const response = responses.get(request)
+        if (response?.readableFlowing === null) endUnread(request)
+        else end(request, response?.errored)
+      })
+      // Headers that were given as a list are already on their way
+      if (request.headersSent) return
+      link(step, {
+        get: (name) => request.getHeader(name),
+        set: (name, value) => request.setHeader(name, value),
+      })
+    }),
+  )
   on<Message>('http.client.response.finish', ({ request, response }) => {
     responses.set(request, response)
     answered(request, response.statusCode)
@@ -156,10 +177,12 @@ const DROPPED = 'Response object has been garbage collected'
 /** `fetch` and undici, on Bun as well */
 function watchFetch() {
   type Message = { request: UndiciRequest; response: { statusCode: number }; error: unknown }
-  on<Message>('undici:request:create', ({ request }) => {
-    const step = begin(request, 'fetch', request.method, `${String(request.origin)}${request.path}`)
-    if (step) link(step, headersOf(request))
-  })
+  linking.push(
+    on<Message>('undici:request:create', ({ request }) => {
+      const step = begin(request, 'fetch', request.method, `${String(request.origin)}${request.path}`)
+      if (step) link(step, headersOf(request))
+    }),
+  )
   on<Message>('undici:request:headers', ({ request, response }) => answered(request, response.statusCode))
   on<Message>('undici:request:trailers', ({ request }) => end(request))
   on<Message>('undici:request:error', ({ request, error }) =>

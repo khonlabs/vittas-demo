@@ -337,6 +337,42 @@ describe('POST /v1/traces', () => {
     expect(received.map(({ attributes }) => attributes)).toEqual([expected, expected])
   })
 
+  describe('a method that the caller of an app made up', () => {
+    const receive = async (name: string, attributes: Record<string, string>) => {
+      const { received, send } = setup()
+      const list = Object.entries(attributes).map(([key, value]) => attribute(key, value))
+      await send(JSON.stringify(jsonBody({ name, attributes: list })))
+      return received[0]!
+    }
+
+    test.each(['http.request.method', 'http.method'])(
+      'never gets into the data, neither from %s nor from the name of the span',
+      async (key) => {
+        const span = await receive('HUNTER2 /orders/:id', {
+          [key]: 'HUNTER2',
+          'http.request.method_original': 'HUNTER2',
+          'http.route': '/orders/:id',
+        })
+        expect(span.name).toBe('_OTHER /orders/:id')
+        expect(span.attributes).toEqual({ 'http.request.method': '_OTHER', 'http.route': '/orders/:id' })
+      },
+    )
+
+    test('is not in the name of the handler either, and handlers with other names keep them', async () => {
+      const nameOf = async (name: string, native: string) =>
+        (await receive(name, { 'fw.layer': 'handler', 'fw.native': native })).name
+      expect(await nameOf('hunter2 /orders', 'route handler')).toBe('_OTHER /orders')
+      expect(await nameOf('GET /orders', 'route handler')).toBe('GET /orders')
+      expect(await nameOf('showOrders', 'route handler')).toBe('showOrders')
+      expect(await nameOf('page /orders', 'page')).toBe('page /orders')
+    })
+
+    test.each(['GET', 'QUERY', '_OTHER'])('is not what %s is', async (method) => {
+      const span = await receive(`${method} /orders`, { 'http.request.method': method })
+      expect([span.name, span.attributes['http.request.method']]).toEqual([`${method} /orders`, method])
+    })
+  })
+
   test('an exception is found behind any number of other events', async () => {
     const { received, send } = setup()
     const { events } = jsonBody().resourceSpans[0]!.scopeSpans[0]!.spans[0]!

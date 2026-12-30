@@ -18,6 +18,10 @@
     "@vittas/semantics": "workspace:*"
   },
   "devDependencies": {
+    "@opentelemetry/instrumentation": "^0.303.0",
+    "@opentelemetry/instrumentation-ioredis": "^0.75.0",
+    "@opentelemetry/instrumentation-pg": "^0.80.0",
+    "@opentelemetry/instrumentation-undici": "^0.37.0",
     "@types/bun": "catalog:",
     "@types/pg": "^8.15.0",
     "@vittas/testing": "workspace:*",
