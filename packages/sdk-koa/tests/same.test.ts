@@ -55,6 +55,10 @@ const REQUESTS: Record<string, string[]>[] = [
     'own compose': ['/'],
   },
   {
+    'answers errors': ['/twice', '/fails'],
+    'another list': ['/'],
+    instrumented: ['/orders'],
+    'made functions': ['/converted', '/checked'],
     mounted: ['/api/orders/7', '/web/orders/7'],
     joined: ['/orders/7'],
     languages: ['/en/users/7', '/users/7'],
@@ -122,14 +126,21 @@ describe.each(COMBINATIONS)('a Koa app on $runtime with $koa and $router', ({ ru
     })
 
   const requestOf = (spans: CollectedSpan[]) => spans.find(({ kind }) => kind === 'server')!
+  /** Without the step that is only there when the machine is slow */
+  const namesOf = (spans: CollectedSpan[]) =>
+    spans
+      .map(({ name }) => name)
+      .filter((name) => name !== 'write response')
+      .toSorted()
   const errorsOf = (spans: CollectedSpan[]) =>
     spans.flatMap(({ name, exceptions }) => exceptions.map((error) => [name, error['exception.message']]))
 
+  // Koa 2 never ends some of the broken answers, and each of them is waited for
   test('everything answers the same as without the SDK', async () => {
     const [withSdk, without] = await Promise.all([answersOf(traced), answersOf(plain)])
     expect(withSdk).toEqual(without)
     expect(traced.logs).not.toContain('[vittas]')
-  })
+  }, 30_000)
 
   test.concurrent.each([
     ['/orders/7', '/orders/:id', 'getOrder'],
@@ -152,7 +163,7 @@ describe.each(COMBINATIONS)('a Koa app on $runtime with $koa and $router', ({ ru
   test.concurrent('a guard of a router that rejects a request keeps the route behind it', async () => {
     const spans = await traceOf('routers', '/orders/7', { deny: '1' })
     expect(requestOf(spans).attributes['http.route']).toBe('/orders/:id')
-    expect(spans.map(({ name }) => name).toSorted()).toEqual(['GET /orders/:id', 'guardOrders'])
+    expect(namesOf(spans)).toEqual(['GET /orders/:id', 'guardOrders'])
   })
 
   test.concurrent.each([
@@ -174,6 +185,32 @@ describe.each(COMBINATIONS)('a Koa app on $runtime with $koa and $router', ({ ru
       expect(requestOf(spans).attributes['http.route']).toBe('/api/orders/:id')
     },
   )
+
+  test.concurrent('an app that gives itself another list of functions still has steps', async () => {
+    expect(namesOf(await traceOf('another list', '/'))).toEqual(['GET', 'answer', 'around'])
+  })
+
+  test.concurrent('functions keep their names next to the OpenTelemetry of the app', async () => {
+    const spans = await traceOf('instrumented', '/orders')
+    const functions = spans.filter(({ layer }) => layer === 'guard' || layer === 'handler')
+    expect(functions.map(({ layer, name }) => [layer, name])).toEqual([
+      ['guard', 'requireUser'],
+      ['handler', 'listOrders'],
+    ])
+  })
+
+  test.concurrent('a handler that a library has made is called after its route', async () => {
+    const spans = await traceOf('made functions', '/converted')
+    expect(namesOf(spans)).toEqual(['GET /converted', 'GET /converted'])
+  })
+
+  test.concurrent('a function that checks the input is not called a body parser', async () => {
+    const spans = await traceOf('made functions', '/checked')
+    expect(spans.find(({ name }) => name === 'validateOrder')).toMatchObject({
+      layer: 'pipe',
+      native: 'middleware',
+    })
+  })
 
   test.concurrent('functions that are joined into one are middleware and not a second handler', async () => {
     const spans = await traceOf('joined', '/orders/7')
@@ -200,15 +237,15 @@ describe.each(COMBINATIONS)('a Koa app on $runtime with $koa and $router', ({ ru
   test.concurrent('an error of Koa itself is there next to the one of a function', async () => {
     const spans = await traceOf('tries again', '/')
     expect(Object.fromEntries(errorsOf(spans))).toEqual({
-      GET: 'next() called multiple times',
+      'retry after next()': 'next() called multiple times',
       find: 'No order',
     })
   })
 
   test.concurrent('an app that is wrapped twice, or only inside another, has each step once', async () => {
     const [twice, inside] = await Promise.all([traceOf('twice', '/twice/1'), traceOf('inside', '/reports')])
-    expect(twice.map(({ name }) => name).toSorted()).toEqual(['GET /twice/:id', 'around', 'once'])
-    expect(inside.map(({ name }) => name).toSorted()).toEqual(['GET', 'getReport'])
+    expect(namesOf(twice)).toEqual(['GET /twice/:id', 'around', 'once'])
+    expect(namesOf(inside)).toEqual(['GET', 'getReport'])
   })
 
   test.concurrent.if(koa === 'koa-2')('an old generator function has a step with its name', async () => {
@@ -217,7 +254,9 @@ describe.each(COMBINATIONS)('a Koa app on $runtime with $koa and $router', ({ ru
   })
 
   test.concurrent.each([
-    ['next', '/twice', 'next() called multiple times', 'GET'],
+    ['next', '/twice', 'next() called multiple times', 'outer after next()'],
+    ['answers errors', '/twice', 'next() called multiple times', 'twice after next()'],
+    ['answers errors', '/fails', 'No order', 'fails'],
     ['throws', '/direct', 'Straight to Koa', 'GET'],
     ['throws', '/text', 'text', 'handler'],
     ['own onerror', '/circle', expect.stringMatching(/circular|cyclic/), 'write response'],

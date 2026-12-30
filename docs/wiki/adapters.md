@@ -125,6 +125,8 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 | `packages/sdk-tanstack-start` | Goes around the server entry of the app and times what Start is about to run, each time before it does |
 | `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts four hooks of its own before them |
 
+In Jest the SDK does nothing. Each test file is an app of its own there, but all share one `node:http`, so every file would measure the requests of all files before it.
+
 ### Steps
 
 These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-compare.md) and hold for every adapter.
@@ -144,7 +146,8 @@ These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-c
 | A request that comes in, on Bun with Elysia, Hono and TanStack Start | Their adapters open it, with `request-span.ts` |
 | A request to another service with `fetch`, undici or `node:http` | The runtime announces it on a `diagnostics_channel`, in `outgoing-requests.ts`. Nothing is wrapped, so it does not matter which library loads first |
 
-- The other service continues the trace. When the app sends a `traceparent` itself, that one stays, unless it is ours that the app only passed on
+- The other service continues the trace. When the app sends a `traceparent` itself, that one stays, unless it is the one that came with the request, or one that we just gave to the app. The OpenTelemetry of the app can be in the same trace as we are, so the ID of the trace doesn't tell
+- The other service hears what the app's own OpenTelemetry decided about keeping the trace, or else what our caller said, and `01` when there is neither. Every request is recorded either way. See [ADR 0056](decisions/0056-pass-on-what-the-caller-said-about-sampling.md)
 - A request that the app gives up with an `AbortSignal` did not fail, unless it took too long
 - An answer that the app does not read is over when it came, because its connection can stay open for much longer. On Bun, a long one that `fetch` got and nobody reads has no step at all
 - HTTP/2 servers have no request
@@ -155,6 +158,11 @@ An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK
 
 - Where the app has nothing, `offer.ts` puts the SDK there, so spans, logs and metrics of its libraries go to Vittas. NestJS does this right before it creates the first provider, and Elysia when it compiles the app, so an app that sets itself up before then comes first. Express has no such moment, so there it waits for the first request
 - Spans of other libraries pass `processor.ts`, which only lets the attributes on its list through
+- What the app sends has to be the same with and without the SDK, span by span. Four things broke that:
+  - The instrumentations for `pg` and `ioredis` only see a module that loads after them. The SDK loads both so that it finds them, and does that in `offer`, when the app has set itself up. In Next.js the SDK starts first, and the app had lost every query
+  - Instrumentations take their wrapper off and put on another one when they see a library again. Under a wrapper of ours they could not find it, so every query would be two spans. `wrapMethod` lets them
+  - With `fetch`, the last one to hear about a request sees the headers of all others, so `offer` also puts the SDK last. Otherwise a request goes out with two `traceparent` headers, and neither counts
+  - `@fastify/otel` makes a span for every hook that `addHook` gets, so the hooks of the SDK go where Fastify keeps them. Sentry reads the names of the functions of Hono, so what stands in for one has its name
 
 ### Sending
 
@@ -173,7 +181,7 @@ An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK
 
 When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. The route is still worth having, because it says which endpoint was too slow for its caller, so Hono and Elysia say there which route it has got to. On Bun, Elysia waits for `request.signal` and does the same, because a handler that never answers would not show up otherwise. Hono on Bun finishes its work anyway, so such a request has the status that the app gave it.
 
-Two cases on `node:http` need the error as well. A library such as multer or `response.download()` says with an error that the caller left, and an app then answers with 500 to nobody. `caller-left.ts` knows such an error, so neither it, the answer nor a step that failed with it is a failure. A step often hears of it when the request is over already, so the request keeps the errors of its connection. And when an error comes after the answer has begun, the caller gets a part of it. That request failed, and keeps the status that was sent, such as 200.
+Two cases on `node:http` need the error as well. A library such as multer or `response.download()` says with an error that the caller left, and an app then answers with 500 to nobody. `caller-left.ts` knows such an error, so neither it, the answer nor a step that failed with it is a failure. A database or another service that is lost has the same codes, so an error with a cause only counts as this when the cause is the very error of the connection to the caller. A step often hears of it when the request is over already, so the request keeps the errors of its connection. And when an error comes after the answer has begun, the caller gets a part of it. That request failed, and keeps the status that was sent, such as 200.
 
 ### How big requests and answers are
 
@@ -307,6 +315,10 @@ A router of Express is a list of layers, and each layer has one function of the 
 - Work that stops because the caller left is not a failure. Any other error is one, also when nobody waits for the answer anymore
 - Koa listens to the work of all functions, and nobody else may. When its own error handler fails, that has to end the process as it does without the SDK
 - Functions that `koa-compose` joined are one step, because it does not say which ones they are. The middleware of an app that `koa-mount` adds needs its own `vittas()`
+- An app can give itself another list with `app.middleware = ...`, and that one is timed too
+- OpenTelemetry and Sentry put functions without a name in place of those that the app adds, inside `app.use()`. `given.ts` compares what goes in with what is there afterwards, so steps keep their names
+- A `next()` that Koa refuses, because it was called before, belongs to the function that called it. No function behind that one has failed with this error, which is how `SurroundingStep` knows
+- `routing-controllers` answers errors by itself, so a failed request has no error, unless `defaultErrorHandler` is `false`
 
 These differences are left:
 
@@ -324,6 +336,7 @@ These differences are left:
 - A rejected request says which part was wrong, because Fastify leaves it on the error. `rejection.ts` replaces the message where it quotes what the caller sent, also when the app answers with a 5xx or puts the error in the `cause` of its own
 - What `addHook` gets is replaced right there. The hooks, handler and error handler in the options of a route are not, because plugins read those options and an app can change them until it starts. `routes.ts` replaces them right before the first request of each route, in the object that Fastify itself runs them from. That object is internal. A version of Fastify that keeps it elsewhere loses these steps and nothing else
 - Each reply has its own `send`, which tells when the app answers. A hook of ours for that would change what `reply.send()` throws into the app, see [Fastify in the stack notes](stack-notes.md#express-koa-and-fastify-adapters-only)
+- A step ends when the caller leaves, so a handler that hangs is still seen. When its function fails with an error of the app after that, `failLate` adds a step with the name of the first and "after the caller left", because a span that was sent can't take an error anymore
 - The SDK offers itself as the OpenTelemetry of the process in `onReady`, so an app that sets up its own after `vittas()` comes first
 
 `same-app.ts` is one app that runs with and without the SDK, and a test compares every answer on Bun and Node.js. A case that was wrong once belongs in there.

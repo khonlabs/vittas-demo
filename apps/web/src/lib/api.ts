@@ -24,6 +24,7 @@ import {
   type OrganizationRole,
   type ProfileInput,
   type Range,
+  type RenameProjectInput,
   type RequestFilter,
   type ResetPasswordInput,
   type Retention,
@@ -150,7 +151,7 @@ export const api = {
     read(client().organizations({ organization })['sample-project'].post()),
   projectSummaries: (organization: string, range: Range) =>
     read(client().organizations({ organization }).summaries.get({ query: { range } })),
-  renameProject: (project: string, input: CreateProjectInput) =>
+  renameProject: (project: string, input: RenameProjectInput) =>
     read(client().projects({ project }).patch(input)),
   moveProject: (project: string, input: MoveProjectInput) =>
     read(client().projects({ project }).move.post(input)),

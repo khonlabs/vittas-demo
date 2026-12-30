@@ -17,6 +17,7 @@ import {
   SpanFlags,
   Status_StatusCodeSchema,
 } from './gen/opentelemetry/proto/trace/v1/trace_pb'
+import { nameWithKnownMethod } from './http-method'
 import {
   clean,
   cleanAttributes,
@@ -135,6 +136,8 @@ export const normalizeTraces = normalizer((sender, span: OtlpSpan, now): Span | 
   if (!valid) return null
   const kind = KINDS[span.kind] ?? 'internal'
   const attributes = cleanAttributes(span.attributes)
+  const layer = inferLayer(kind, attributes)
+  const native = clean(attributes[FW.native] ?? '', MAX_NAME)
   return {
     ...sender.source,
     traceId: span.traceId,
@@ -142,13 +145,13 @@ export const normalizeTraces = normalizer((sender, span: OtlpSpan, now): Span | 
     parentSpanId: SPAN_ID.test(span.parentSpanId) ? span.parentSpanId : null,
     hasRemoteParent: (span.flags & REMOTE_PARENT) === REMOTE_PARENT,
     instance: sender.instance,
-    name: clean(span.name),
+    name: clean(nameWithKnownMethod(span.name, { layer, native, attributes: span.attributes })),
     kind,
     startMs,
     durationMs: nanoToMs(span.endNano - span.startNano),
     framework: clean(inferFramework(attributes), MAX_NAME) || sender.framework,
-    layer: inferLayer(kind, attributes),
-    native: clean(attributes[FW.native] ?? '', MAX_NAME),
+    layer,
+    native,
     failed: span.statusCode === STATUS_ERROR,
     statusMessage: clean(span.statusMessage),
     attributes,

@@ -152,7 +152,7 @@ export class RequestTrace implements Timed {
   /** Calls the function of the app itself, because every call in between adds a line to the stack of its errors */
   #timed(handler: Handler, options: StepOptions, position: number): Handler {
     const { isAsync } = describe(handler)
-    return (hono, next) => {
+    const timed: Handler = (hono, next) => {
       const step = safely(() => this.#enter(handler, options, position, hono))
       const passOn: Next = () => {
         // Middleware that calls `next()` twice does not undo the first answer
@@ -173,6 +173,8 @@ export class RequestTrace implements Timed {
       if (isAsync) markNew(result as object)
       return endWhenSettled(step, result)
     }
+    // Sentry looks at the functions of a request too, and shows their names
+    return Object.defineProperty(timed, 'name', { value: handler.name, configurable: true })
   }
 
   #enter(handler: Handler, options: StepOptions, position: number, hono: Context) {

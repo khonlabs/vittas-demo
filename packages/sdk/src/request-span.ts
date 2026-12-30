@@ -15,7 +15,7 @@ import { epochOf, now } from './clock'
 import { contexts } from './contexts'
 import { recordFailure } from './failure'
 import { shapeOf } from './path'
-import { propagator } from './propagation'
+import { receiveInto } from './propagation'
 import { getRuntime } from './runtime'
 import { keepEnclosing, withEntry } from './step'
 
@@ -124,22 +124,24 @@ export class RequestSpan {
     this.#method = request.method
     this.#metadata = getRPCMetadata(outer)
     if (this.#metadata) Object.assign(this.#metadata, { isHandled: true, routeSoFar })
-    this.#own = this.#metadata ? undefined : this.#start(request, native, outer)
+    const sender = this.#metadata ? undefined : receiveInto(outer, request.headers, fromHeaders)
+    this.#own = sender && this.#start(request, native, sender)
     // When the app calls itself, that request is another one than the one that came in, so it must not find the metadata
-    this.context = this.#own
-      ? withEntry(trace.setSpan(outer, this.#own), this.#own)
-      : withEntry(deleteRPCMetadata(outer), this.#metadata!.span)
+    this.context =
+      sender && this.#own
+        ? withEntry(trace.setSpan(sender, this.#own), this.#own)
+        : withEntry(deleteRPCMetadata(outer), this.#metadata!.span)
   }
 
-  #start({ method, url, headers }: Request, native: string, outer: Context) {
+  #start({ method, url, headers }: Request, native: string, sender: Context) {
     // An app can call itself, such as with `app.handle()`, from a step that is too fast to be sent on its own
-    keepEnclosing(outer)
+    keepEnclosing(sender)
     return startRequest({
       method,
       native,
       startTime: this.#startTime,
       attributes: { ...addressOf(url), ...receivedSize(method, headers.get('content-length')) },
-      sender: propagator.extract(outer, headers, fromHeaders),
+      sender,
     })
   }
 

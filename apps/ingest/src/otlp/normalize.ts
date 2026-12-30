@@ -3,6 +3,7 @@ import type { Source } from '@vittas/core'
 import { FW, UNNAMED_ENVIRONMENT } from '@vittas/semantics'
 import type { Attributes } from './attributes'
 import type { FromResource } from './decode'
+import { knownMethod, METHOD } from './http-method'
 import { isPrivate } from './private'
 import { stableName } from './semconv'
 
@@ -32,12 +33,14 @@ const cut = (text: string, max: number) =>
 /** Every text that is stored goes through here */
 export const clean = (text: string, max = MAX_VALUE) => cleanText(cut(text, max))
 
-export const cleanAttributes = (attributes: Attributes): Attributes =>
-  Object.fromEntries(
-    Object.entries(attributes)
-      .filter(([key]) => !isPrivate(key))
-      .map(([key, value]) => [clean(stableName(key), MAX_NAME), clean(value)]),
-  )
+export function cleanAttributes(attributes: Attributes): Attributes {
+  const entries = Object.entries(attributes)
+    .filter(([key]) => !isPrivate(key))
+    .map(([key, value]) => [clean(stableName(key), MAX_NAME), clean(value)])
+  const cleaned = Object.fromEntries(entries) as Attributes
+  if (cleaned[METHOD]) cleaned[METHOD] = knownMethod(cleaned[METHOD])
+  return cleaned
+}
 
 /** Who sent the data, read once for everything in it */
 export type Sender = {

@@ -187,7 +187,7 @@ describe('outsiders', () => {
       secret.sampling.get(),
       secret.alerts.get(),
       secret['api-keys'].post({ name: 'x' }),
-      secret.patch({ name: 'x' }),
+      secret.patch({ name: 'x', slug: 'x' }),
       secret.delete(),
       secret.move.post({ organizationId: own!.id }),
       backendAs.members.get(),
@@ -207,6 +207,24 @@ describe('outsiders', () => {
     ])
     expect(refused.map(({ status }) => status)).toEqual(refused.map(() => 404))
     expect((await owner.api().projects({ project: 'secret' }).delete()).status).toBe(204)
+  })
+
+  test('cannot take over the links of another organization by taking a slug that it had before', async () => {
+    const { data: own } = await stranger.api().organizations.post({ name: 'Copycats' })
+    await at(owner).projects.post({ name: 'Bakery' })
+    await owner.api().projects({ project: 'bakery' }).patch({ name: 'Bakery', slug: 'cakes' })
+    await at(stranger, own!.id).projects.post({ name: 'Trap' })
+    const taken = await stranger.api().projects({ project: 'trap' }).patch({ name: 'Trap', slug: 'bakery' })
+    expect(taken.status).toBe(204)
+
+    const { data: settings } = await owner.api().projects({ project: 'bakery' }).connection.get()
+    const { data: same } = await owner.api().projects({ project: 'cakes' }).connection.get()
+    expect(settings).toEqual(same!)
+    expect((await stranger.api().projects({ project: 'cakes' }).activity.get()).status).toBe(404)
+    expect((await stranger.api().projects({ project: 'bakery' }).delete()).status).toBe(204)
+    expect((await stranger.api().projects({ project: 'bakery' }).activity.get()).status).toBe(404)
+    expect((await owner.api().projects({ project: 'cakes' }).delete()).status).toBe(204)
+    expect((await at(stranger, own!.id).delete()).status).toBe(204)
   })
 
   test('the operator cannot see an organization they are not in either', async () => {
@@ -249,7 +267,7 @@ describe('roles', () => {
 
     const [issue, alert, key] = [crypto.randomUUID(), crypto.randomUUID(), crypto.randomUUID()]
     const refused = await Promise.all([
-      shop.patch({ name: 'x' }),
+      shop.patch({ name: 'x', slug: 'x' }),
       shop.delete(),
       shop.move.post({ organizationId: backend }),
       shop['api-keys'].post({ name: 'x' }),
@@ -316,7 +334,7 @@ describe('roles', () => {
   test('an admin manages projects, settings and people, but cannot delete the organization', async () => {
     await setRole(owner, 'mali@example.com', 'admin')
     const shop = mali.api().projects({ project: 'shop' })
-    expect((await shop.patch({ name: 'New shop' })).status).toBe(204)
+    expect((await shop.patch({ name: 'New shop', slug: 'shop' })).status).toBe(204)
     expect((await shop['api-keys'].post({ name: 'production' })).status).toBe(200)
     expect((await shop.delete()).status).toBe(204)
     expect((await at(mali).patch({ name: 'Backend' })).status).toBe(204)

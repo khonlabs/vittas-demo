@@ -11,7 +11,7 @@ import { z } from 'zod'
 import type { Context } from '../context'
 import { guards } from '../guards'
 import { activityOf } from '../queries/catalog'
-import { listProjects, moveProject } from '../queries/projects'
+import { listProjects, moveProject, renameProject } from '../queries/projects'
 
 export const projects = (context: Context) =>
   new Elysia({ name: 'projects', prefix: '/projects' })
@@ -25,7 +25,7 @@ export const projects = (context: Context) =>
       '/:project',
       { project: true, body: RenameProjectInputSchema },
       async ({ project, body, status }) => {
-        await context.postgres.update(schema.project).set(body).where(eq(schema.project.id, project.id))
+        await renameProject(context.postgres, project.id, body)
         return status(204)
       },
     )

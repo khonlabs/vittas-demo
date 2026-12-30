@@ -76,6 +76,29 @@ export function wrapFunction<F extends AnyFunction>(original: F, around: Around<
   return standInFor(original, wrapper)
 }
 
+/** What the instrumentations of OpenTelemetry leave on a wrapper of theirs */
+type Theirs = { __original?: AnyFunction; __unwrap?: () => void }
+
+/**
+ * Replaces a method of Node.js or a driver, which the OpenTelemetry of the app may replace as well.
+ * That one takes its own wrapper off and puts on a new one each time it sees the library being loaded. When ours is on top it would not find its own,
+ * and the app would send every query twice. So taking it off from under ours works too.
+ */
+export function wrapMethod<K extends string>(
+  owner: Record<K, AnyFunction>,
+  name: K,
+  wrap: (original: AnyFunction) => AnyFunction,
+) {
+  const replaced = owner[name] as AnyFunction & Theirs
+  owner[name] = wrap(replaced)
+  const { __original: original, __unwrap: unwrap } = replaced
+  if (!original || !unwrap) return
+  replaced.__unwrap = () => {
+    owner[name] = original
+    wrapMethod(owner, name, wrap)
+  }
+}
+
 /** A step, or what stands for one while a function runs */
 export type Measured = Timed & { readonly context: Context }
 

@@ -29,7 +29,7 @@ import { Route as FocusSignupRouteImport } from './routes/_focus/signup'
 import { Route as ApiSplatRouteImport } from './routes/api.$'
 import { Route as ShareTokenRouteImport } from './routes/share.$token'
 import { Route as AppAccountIndexRouteImport } from './routes/_app/account.index'
-import { Route as AppAccountAssistantsRouteImport } from './routes/_app/account.assistants'
+import { Route as AppAccountMcpRouteImport } from './routes/_app/account.mcp'
 import { Route as AppDeploysIndexRouteImport } from './routes/_app/deploys.index'
 import { Route as AppDeploysDeployIdRouteImport } from './routes/_app/deploys.$deployId'
 import { Route as AppErrorsFingerprintRouteImport } from './routes/_app/errors.$fingerprint'
@@ -161,9 +161,9 @@ const AppAccountIndexRoute = AppAccountIndexRouteImport.update({
   path: '/',
   getParentRoute: () => AppAccountRoute,
 } as any)
-const AppAccountAssistantsRoute = AppAccountAssistantsRouteImport.update({
-  id: '/assistants',
-  path: '/assistants',
+const AppAccountMcpRoute = AppAccountMcpRouteImport.update({
+  id: '/mcp',
+  path: '/mcp',
   getParentRoute: () => AppAccountRoute,
 } as any)
 const AppDeploysIndexRoute = AppDeploysIndexRouteImport.update({
@@ -347,7 +347,7 @@ export interface FileRoutesByFullPath {
   '/signup': typeof FocusSignupRoute
   '/api/$': typeof ApiSplatRoute
   '/share/$token': typeof ShareTokenRoute
-  '/account/assistants': typeof AppAccountAssistantsRoute
+  '/account/mcp': typeof AppAccountMcpRoute
   '/deploys/$deployId': typeof AppDeploysDeployIdRoute
   '/errors/$fingerprint': typeof AppErrorsFingerprintRoute
   '/issues/$issueId': typeof AppIssuesIssueIdRoute
@@ -396,7 +396,7 @@ export interface FileRoutesByTo {
   '/signup': typeof FocusSignupRoute
   '/api/$': typeof ApiSplatRoute
   '/share/$token': typeof ShareTokenRoute
-  '/account/assistants': typeof AppAccountAssistantsRoute
+  '/account/mcp': typeof AppAccountMcpRoute
   '/deploys/$deployId': typeof AppDeploysDeployIdRoute
   '/errors/$fingerprint': typeof AppErrorsFingerprintRoute
   '/issues/$issueId': typeof AppIssuesIssueIdRoute
@@ -452,7 +452,7 @@ export interface FileRoutesById {
   '/api/$': typeof ApiSplatRoute
   '/share/$token': typeof ShareTokenRoute
   '/_app/': typeof AppIndexRoute
-  '/_app/account/assistants': typeof AppAccountAssistantsRoute
+  '/_app/account/mcp': typeof AppAccountMcpRoute
   '/_app/deploys/$deployId': typeof AppDeploysDeployIdRoute
   '/_app/errors/$fingerprint': typeof AppErrorsFingerprintRoute
   '/_app/issues/$issueId': typeof AppIssuesIssueIdRoute
@@ -507,7 +507,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/api/$'
     | '/share/$token'
-    | '/account/assistants'
+    | '/account/mcp'
     | '/deploys/$deployId'
     | '/errors/$fingerprint'
     | '/issues/$issueId'
@@ -556,7 +556,7 @@ export interface FileRouteTypes {
     | '/signup'
     | '/api/$'
     | '/share/$token'
-    | '/account/assistants'
+    | '/account/mcp'
     | '/deploys/$deployId'
     | '/errors/$fingerprint'
     | '/issues/$issueId'
@@ -611,7 +611,7 @@ export interface FileRouteTypes {
     | '/api/$'
     | '/share/$token'
     | '/_app/'
-    | '/_app/account/assistants'
+    | '/_app/account/mcp'
     | '/_app/deploys/$deployId'
     | '/_app/errors/$fingerprint'
     | '/_app/issues/$issueId'
@@ -798,11 +798,11 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAccountIndexRouteImport
       parentRoute: typeof AppAccountRoute
     }
-    '/_app/account/assistants': {
-      id: '/_app/account/assistants'
-      path: '/assistants'
-      fullPath: '/account/assistants'
-      preLoaderRoute: typeof AppAccountAssistantsRouteImport
+    '/_app/account/mcp': {
+      id: '/_app/account/mcp'
+      path: '/mcp'
+      fullPath: '/account/mcp'
+      preLoaderRoute: typeof AppAccountMcpRouteImport
       parentRoute: typeof AppAccountRoute
     }
     '/_app/deploys/': {
@@ -1033,12 +1033,12 @@ declare module '@tanstack/react-router' {
 }
 
 interface AppAccountRouteChildren {
-  AppAccountAssistantsRoute: typeof AppAccountAssistantsRoute
+  AppAccountMcpRoute: typeof AppAccountMcpRoute
   AppAccountIndexRoute: typeof AppAccountIndexRoute
 }
 
 const AppAccountRouteChildren: AppAccountRouteChildren = {
-  AppAccountAssistantsRoute: AppAccountAssistantsRoute,
+  AppAccountMcpRoute: AppAccountMcpRoute,
   AppAccountIndexRoute: AppAccountIndexRoute,
 }
 

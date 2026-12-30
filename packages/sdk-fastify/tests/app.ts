@@ -1,4 +1,5 @@
 import { tracingChannel } from 'node:diagnostics_channel'
+import { type AddressInfo, createServer } from 'node:net'
 import { Readable } from 'node:stream'
 import express from '@fastify/express'
 import rateLimit from '@fastify/rate-limit'
@@ -8,6 +9,7 @@ import { traceJob, traceService, vittas } from '@vittas/fastify'
 import ejs from 'ejs'
 import type Fastify from 'fastify'
 import type { FastifyPluginAsync, FastifyReply, FastifyRequest, HookHandlerDoneFunction } from 'fastify'
+import { Client } from 'pg'
 
 /** The tests can run the same app on another version */
 const { default: fastify }: { default: typeof Fastify } = await import(process.env.FASTIFY ?? 'fastify')
@@ -163,6 +165,51 @@ app.get(
 app.get('/leave', async function takeTime() {
   await wait(150)
   return 'nobody hears this'
+})
+/** The body of these is never complete, because the caller leaves */
+app.addContentTypeParser('application/x-part', (_request, body, done) => done(null, body))
+const readAll = async (body: unknown) => {
+  for await (const _ of body as Readable);
+}
+app.post('/part/upload', async function saveFile(request) {
+  await readAll(request.body)
+})
+app.post('/part/wrapped', async function saveFile(request) {
+  await readAll(request.body).catch((cause: unknown) => {
+    throw new Error('The upload failed', { cause })
+  })
+})
+app.post('/part/bug', async function saveFile(request) {
+  await readAll(request.body).catch(() => {})
+  await wait(20)
+  throw new Error('The disk is full')
+})
+/** A port where every connection is reset, as when a database or another service goes down */
+const broken = createServer((socket) => socket.once('data', () => socket.resetAndDestroy()))
+await new Promise<void>((resolve) => broken.listen(0, '127.0.0.1', resolve))
+const { port: brokenPort } = broken.address() as AddressInfo
+const FAILING: Record<string, () => Promise<unknown>> = {
+  database: () => new Client({ host: '127.0.0.1', port: brokenPort }).connect(),
+  service: () => fetch(`http://127.0.0.1:${brokenPort}`),
+  // This is how axios says that its time limit is over
+  slow: () => Promise.reject(Object.assign(new Error('timeout of 10ms exceeded'), { code: 'ECONNABORTED' })),
+  // The app gave up a call after a time limit of its own
+  limited: async () => AbortSignal.abort().throwIfAborted(),
+}
+app.post<{ Params: { what: string } }>('/lost/:what', async function saveFile(request) {
+  await readAll(request.body).catch(() => {})
+  await wait(20)
+  await FAILING[request.params.what]!()
+})
+app.post<{ Params: { what: string } }>('/lost/:what/wrapped', async function saveFile(request) {
+  await readAll(request.body).catch(() => {})
+  await wait(20)
+  await FAILING[request.params.what]!().catch((cause: unknown) => {
+    throw new Error('It was not saved', { cause })
+  })
+})
+app.post('/part/callback', function saveFile(request, reply) {
+  request.raw.once('close', () => setTimeout(() => reply.send(new Error('The disk is full')), 20))
 })
 /** Answers a wrong input like an error of its own, and repeats the input as some validators do */
 app.post(

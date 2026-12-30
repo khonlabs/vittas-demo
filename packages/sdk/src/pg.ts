@@ -7,7 +7,7 @@ import { endWhenSettled, markNew } from './promises'
 import { safely } from './safely'
 import { describeSql } from './sql'
 import { NOTABLE_MS, startStep, type Step } from './step'
-import { type AnyFunction, traceCall, wrapFunction } from './wrap-function'
+import { type AnyFunction, traceCall, wrapFunction, wrapMethod } from './wrap-function'
 
 const SYSTEM = 'postgresql'
 const NATIVE = 'pg client'
@@ -50,19 +50,21 @@ function endingWith(step: Step | undefined, callback: AnyFunction): AnyFunction 
 
 /** Asking a pool for a connection happens before every query, so it is a step only when there was a wait */
 const traceConnect = <T>({ prototype }: Connects<T>, name: string, onConnect?: (self: T) => void) => {
-  prototype.connect = wrapFunction(prototype.connect, (call, [callback], self) => {
-    if (onConnect) safely(() => onConnect(self as T))
-    const step = startStep({
-      name,
-      layer: 'db',
-      native: NATIVE,
-      attributes: { 'db.system.name': SYSTEM },
-      notableMs: NOTABLE_MS,
-    })
-    if (typeof callback !== 'function') return traceCall(step, call)
-    const connected = endingWith(step, callback)
-    return step ? step.run(() => call([connected])) : call([connected])
-  })
+  wrapMethod(prototype, 'connect', (original) =>
+    wrapFunction(original, (call, [callback], self) => {
+      if (onConnect) safely(() => onConnect(self as T))
+      const step = startStep({
+        name,
+        layer: 'db',
+        native: NATIVE,
+        attributes: { 'db.system.name': SYSTEM },
+        notableMs: NOTABLE_MS,
+      })
+      if (typeof callback !== 'function') return traceCall(step, call)
+      const connected = endingWith(step, callback)
+      return step ? step.run(() => call([connected])) : call([connected])
+    }),
+  )
 }
 
 /** `pg` tells a query about its answer with these */
@@ -117,28 +119,30 @@ function startQuery(query: string | Sql | undefined, { host, port, database }: P
 
 /** `query(sql, values, callback)`, where each of the last two can be missing, and the first can be an object with all three */
 const traceQuery = ({ prototype }: Client) => {
-  prototype.query = wrapFunction(prototype.query, (call, args, self) => {
-    const [query] = args
-    const step = safely(() => startQuery(query, self as PgClient))
-    if (isOwnQuery(query)) {
-      safely(() => endWithAnswer(step, query))
-      return traceStart(step, call)
-    }
-    const last = args.findIndex((arg) => typeof arg === 'function')
-    if (last !== -1) {
-      const answered = endingWith(step, args[last])
-      return traceStart(step, () => call(args.with(last, answered)))
-    }
-    if (typeof query?.callback === 'function') {
-      const callback = { value: endingWith(step, query.callback), writable: true }
-      return traceStart(step, () => call(args.with(0, Object.create(query, { callback }))))
-    }
-    return traceCall(step, call, (step, answer) => {
-      // Made for this caller, unless the app has asked for another kind of Promise
-      if (answer?.constructor === Promise) markNew(answer)
-      return endWhenSettled(step, answer)
-    })
-  })
+  wrapMethod(prototype, 'query', (original) =>
+    wrapFunction(original, (call, args, self) => {
+      const [query] = args
+      const step = safely(() => startQuery(query, self as PgClient))
+      if (isOwnQuery(query)) {
+        safely(() => endWithAnswer(step, query))
+        return traceStart(step, call)
+      }
+      const last = args.findIndex((arg) => typeof arg === 'function')
+      if (last !== -1) {
+        const answered = endingWith(step, args[last])
+        return traceStart(step, () => call(args.with(last, answered)))
+      }
+      if (typeof query?.callback === 'function') {
+        const callback = { value: endingWith(step, query.callback), writable: true }
+        return traceStart(step, () => call(args.with(0, Object.create(query, { callback }))))
+      }
+      return traceCall(step, call, (step, answer) => {
+        // Made for this caller, unless the app has asked for another kind of Promise
+        if (answer?.constructor === Promise) markNew(answer)
+        return endWhenSettled(step, answer)
+      })
+    }),
+  )
 }
 
 /** Starts work that ends the step by itself later, unless it does not even start */

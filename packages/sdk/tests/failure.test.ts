@@ -146,6 +146,16 @@ describe('recorded errors', () => {
     expect(exceptions[0]!['exception.stacktrace']).toContain('failure.test.ts')
   })
 
+  test('finds the error of the driver where Sequelize keeps it', async () => {
+    const original = Object.assign(new Error('relation "nowhere" does not exist'), { code: '42P01' })
+    const { exceptions } = await failWith(Object.assign(new Error('Failed'), { original, parent: original }))
+    expect(exceptions).toHaveLength(1)
+    expect(exceptions[0]).toMatchObject({
+      'exception.type': '42P01',
+      'exception.message': 'relation "nowhere" does not exist',
+    })
+  })
+
   test('a cause that leads back to itself does not hang', async () => {
     const error = new Error('loop')
     error.cause = error

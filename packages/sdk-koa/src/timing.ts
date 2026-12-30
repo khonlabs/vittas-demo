@@ -33,7 +33,10 @@ const time = (
     const { options, whenRouter } = start(context, state)
     const step = startStep(options)
     if (!step) return undefined
-    const own = new SurroundingStep(options, step, { onFail: (end, error) => state.fail(end, error) })
+    const own = new SurroundingStep(options, step, {
+      onFail: (end, error) => state.fail(end, error),
+      isFromBehind: (error) => state.hasFailedWith(error),
+    })
     state.whenRouter = whenRouter && (() => own.describe(whenRouter))
     if (typeof next === 'function') args[1] = timeNext(own, next)
     return own
@@ -57,8 +60,7 @@ function traceRender(context: Context) {
 }
 
 /** The functions that the app has added with `app.use()`. A router has no step of its own, because the functions in it have. */
-export function timeApp(app: App) {
-  const { middleware: added } = app
+function timeAll(app: App, added: Middleware[]) {
   const routers = new AppRouters(added)
   routersOf.set(app, routers)
   const timeAdded = (middleware: Middleware) => {
@@ -74,7 +76,20 @@ export function timeApp(app: App) {
       return { options: handler, whenRouter: options }
     })
   }
-  app.middleware = timedList(added, (middleware) => safely(() => timeAdded(middleware)) ?? middleware)
+  return timedList(added, (middleware) => safely(() => timeAdded(middleware)) ?? middleware)
+}
+
+export function timeApp(app: App) {
+  let added = timeAll(app, app.middleware)
+  // An app can also give itself another list, such as one without some of its functions
+  Object.defineProperty(app, 'middleware', {
+    get: () => added,
+    set(latest: Middleware[]) {
+      if (latest !== added) added = Array.isArray(latest) ? timeAll(app, latest) : latest
+    },
+    configurable: true,
+    enumerable: true,
+  })
 }
 
 function timeInRouter(middleware: Middleware, layer: Layer, { opts }: Router) {

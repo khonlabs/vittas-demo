@@ -1,7 +1,7 @@
 import type { Context } from '@opentelemetry/api'
 import { contexts } from './contexts'
 import type { Library } from './libraries'
-import { type AnyFunction, wrapFunction } from './wrap-function'
+import { type AnyFunction, wrapFunction, wrapMethod } from './wrap-function'
 
 type Ioredis = {
   prototype: { sendCommand: AnyFunction }
@@ -24,9 +24,11 @@ export const IOREDIS: Library = {
       if (!madeIn.has(self as object)) madeIn.set(self as object, contexts.active())
       return call()
     })
-    client.sendCommand = wrapFunction(client.sendCommand, (call, [sent]) => {
-      const inside = madeIn.get(sent)
-      return inside ? contexts.with(inside, call) : call()
-    })
+    wrapMethod(client, 'sendCommand', (original) =>
+      wrapFunction(original, (call, [sent]) => {
+        const inside = madeIn.get(sent)
+        return inside ? contexts.with(inside, call) : call()
+      }),
+    )
   },
 }

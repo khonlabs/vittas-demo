@@ -15,7 +15,7 @@ import { describeAnswer, type RequestMetadata, startRequest } from './request-sp
 import { isAnswered } from './response'
 import { getRuntime } from './runtime'
 import { safely } from './safely'
-import { type AnyFunction, wrapFunction } from './wrap-function'
+import { type AnyFunction, wrapFunction, wrapMethod } from './wrap-function'
 
 /** Some callers send the whole address and not only the path, as they would to a proxy */
 const PATH = /^(?:\w+:\/\/[^/?#]*)?([^?#]*)/
@@ -119,12 +119,11 @@ function watchRequest(scheme: string, request: IncomingMessage, response: Server
  */
 export function traceNodeRequests() {
   for (const [scheme, { Server }] of Object.entries({ http, https })) {
-    Server.prototype.emit = wrapFunction(
-      Server.prototype.emit as AnyFunction,
-      (call, [event, request, response]) => {
+    wrapMethod(Server.prototype as { emit: AnyFunction }, 'emit', (emit) =>
+      wrapFunction(emit, (call, [event, request, response]) => {
         const inside = event === 'request' ? safely(() => watchRequest(scheme, request, response)) : undefined
         return inside ? contexts.with(inside, call) : call()
-      },
+      }),
     )
   }
 }

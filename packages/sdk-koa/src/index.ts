@@ -16,6 +16,7 @@ import {
   traceService,
   type VittasOptions,
 } from '@vittas/sdk'
+import { rememberGiven } from './given'
 import type { App, Context, Run } from './koa'
 import type { RequestState } from './request'
 import { follow } from './states'
@@ -65,6 +66,7 @@ const traced = new WeakSet<App>()
 function traceApp(app: App) {
   if (traced.has(app)) return
   traced.add(app)
+  rememberGiven(app)
   timeApp(app)
   watchContexts(app.context)
   const handleRequest = app.handleRequest.bind(app)

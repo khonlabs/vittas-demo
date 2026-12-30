@@ -55,3 +55,22 @@ export type Instance = {
   setNotFoundHandler: (options: unknown, handler?: AnyFunction) => Instance
   decorateReply: (name: string, value: unknown, ...rest: unknown[]) => Instance
 }
+
+type Hooks = { add: (name: string, hook: AnyFunction) => void }
+
+const internalOf = (app: Instance, name: string): unknown => {
+  const key = Object.getOwnPropertySymbols(app).find(({ description }) => description === `fastify.${name}`)
+  return key && Reflect.get(app, key)
+}
+
+/**
+ * `@fastify/otel` and Sentry replace `addHook`, and every hook that it gets is then a span in what the app sends.
+ * A hook of the SDK is nothing that the app did, so it goes where Fastify itself keeps them.
+ * Plugins that are there already have a list of their own, which only `addHook` knows how to reach.
+ */
+export function addOwnHook(app: Instance, name: string, hook: AnyFunction) {
+  const hooks = internalOf(app, 'hooks') as Hooks | undefined
+  const plugins = internalOf(app, 'children') as unknown[] | undefined
+  if (hooks && !plugins?.length) hooks.add(name, hook)
+  else app.addHook(name, hook)
+}

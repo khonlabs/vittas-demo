@@ -22,6 +22,8 @@ app.listen(3000)
 
 Routes and handlers are seen in `@koa/router` 10 or later and `koa-router` 10 or later. It does not matter where you add them, also with `koa-mount` or `koa-compose`. With another router, all of it is one step. The middleware of an app that you add with `koa-mount` is hidden from the app around it, so wrap that one with `vittas()` too.
 
+With `routing-controllers`, set `defaultErrorHandler: false`. Otherwise it answers errors by itself, and a failed request shows no error.
+
 ## Names in a trace
 
 Functions show up with their own names, so give your middleware one.

@@ -376,9 +376,9 @@ export async function launchTracedCommand(command: AppCommand) {
     },
     /** Calls the app once and waits for the trace of that request */
     async request(path: string, init?: RequestInit) {
-      const traceId = crypto.randomUUID().replaceAll('-', '')
       const headers = new Headers(init?.headers)
-      headers.set('traceparent', `00-${traceId}-00f067aa0ba902b7-01`)
+      const traceId = headers.get('traceparent')?.split('-')[1] ?? crypto.randomUUID().replaceAll('-', '')
+      if (!headers.has('traceparent')) headers.set('traceparent', `00-${traceId}-00f067aa0ba902b7-01`)
       const response = await fetch(url + path, { ...init, headers })
       const body = await response.text()
       const spans = await collector.waitFor((all) => {

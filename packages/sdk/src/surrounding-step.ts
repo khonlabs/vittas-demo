@@ -21,6 +21,8 @@ type Watch = {
   onFail: (end: EndFailed, error: unknown) => void
   /** The last error that the function answered itself and so did not throw */
   answeredError?: () => unknown
+  /** Whether a function behind this one has failed with it. A framework can also refuse the call of `next()`, and then nobody else did. */
+  isFromBehind?: (error: unknown) => boolean
 }
 
 /**
@@ -77,7 +79,7 @@ export class SurroundingStep implements Timed {
     if (passed instanceof Promise) markNew(passed)
     return endWhenSettled(this.#step, passed, (error) =>
       safely(() => {
-        this.#passingError = error
+        if (this.#watch.isFromBehind?.(error) ?? true) this.#passingError = error
         this.#resume()
       }),
     )

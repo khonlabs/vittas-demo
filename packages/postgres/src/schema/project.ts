@@ -19,8 +19,10 @@ export const project = snakeCase.table(
     organizationId: uuid()
       .notNull()
       .references(() => organization.id, { onDelete: 'cascade' }),
-    /** Used in URLs. It stays the same when the name changes, so shared links keep working. */
+    /** Used in URLs. It only changes when people change it, not with the name. */
     slug: text().notNull().unique(),
+    /** The slugs it had before, so shared links keep working. Null until the first change. */
+    formerSlugs: text().array(),
     name: text().notNull(),
     /** Set for sample data. The worker fills projects that are still `preparing`. */
     sample: sampleStatus(),

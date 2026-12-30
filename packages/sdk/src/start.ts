@@ -4,23 +4,24 @@ import { type ISerializer, JsonLogsSerializer, JsonTraceSerializer } from '@open
 import type { Resource } from '@opentelemetry/resources'
 import { LoggerProvider, type ReadableLogRecord } from '@opentelemetry/sdk-logs'
 import { PeriodicExportingMetricReader } from '@opentelemetry/sdk-metrics'
-import { AlwaysOnSampler, type ReadableSpan, TracerProvider } from '@opentelemetry/sdk-trace'
+import { type ReadableSpan, TracerProvider } from '@opentelemetry/sdk-trace'
 import { type KnownFramework, SDK_VERSION } from '@vittas/semantics'
 import { Batches } from './batches'
 import { traceBunClients } from './bun-clients'
 import { Connection, type SignalName } from './connection'
 import { traceDrivers } from './drivers'
 import { Exemplars, LinkingMeterProvider, LinkingMetricExporter } from './exemplars'
-import { traceLibraries } from './libraries'
+import { loadLibraries, traceLibraries } from './libraries'
 import { captureLoggers } from './loggers'
 import { CleaningLogProcessor } from './logs'
 import { traceNodeRequests } from './node-requests'
 import { offerProviders } from './offer'
 import { apiKeyOf, endpointOf, isSent, type VittasOptions } from './options'
 import { Outbox } from './outbox'
-import { traceOutgoingRequests } from './outgoing-requests'
+import { linkAfterApp, traceOutgoingRequests } from './outgoing-requests'
 import { flushAtEnd } from './process-end'
 import { CleaningProcessor } from './processor'
+import { recordEverything } from './propagation'
 import { describeApp } from './resource'
 import { type FrameworkRules, getRuntime, SCOPE, setRuntime } from './runtime'
 import { measureRuntime } from './runtime-metrics'
@@ -74,8 +75,7 @@ function sendTraces(destination: Destination) {
   const { batches, outlet } = batchesOf<ReadableSpan>('traces', destination, JsonTraceSerializer)
   const processor = new CleaningProcessor(batches)
   const provider = new TracerProvider({
-    // The receiver decides which traces to keep, so the stats count every request
-    sampler: new AlwaysOnSampler(),
+    sampler: recordEverything,
     resource: destination.resource,
     spanLimits: { attributeValueLengthLimit: MAX_VALUE_LENGTH },
     spanProcessors: [processor],
@@ -175,7 +175,8 @@ function warnWithoutKey(framework: KnownFramework) {
 }
 
 function connectOrWarn(framework: KnownFramework, options: VittasOptions, rules: FrameworkRules | undefined) {
-  if (process.env.OTEL_SDK_DISABLED === 'true') return undefined
+  // Every test file in Jest is an app of its own on the same Node.js, so each one would measure the requests of all others too
+  if (process.env.OTEL_SDK_DISABLED === 'true' || process.env.JEST_WORKER_ID) return undefined
   try {
     const apiKey = apiKeyOf(options)
     if (apiKey) return connect(framework, apiKey, options, rules)
@@ -214,8 +215,14 @@ export function startAlone(framework: KnownFramework, options: VittasOptions = {
   for (const part of parts) safely(part)
 }
 
-/** Lets the libraries of the app that use OpenTelemetry send through the SDK, unless the app has set it up for itself */
-export const offer = () => safely(() => getRuntime()?.offer())
+/**
+ * Lets the libraries of the app that use OpenTelemetry send through the SDK, unless the app has set it up for itself.
+ * The app has done that by now, so this is also the time for everything that has to come after it.
+ */
+export function offer() {
+  const runtime = getRuntime()
+  if (runtime) for (const part of [runtime.offer, linkAfterApp, loadLibraries]) safely(part)
+}
 
 /** For frameworks that take the SDK when the app is made, by when an app with its own OpenTelemetry has set it up */
 export function start(framework: KnownFramework, options?: VittasOptions) {

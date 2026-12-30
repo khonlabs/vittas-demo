@@ -1,9 +1,10 @@
-/** What instrumentation calls a body, a part of it, or all cookies. Their sizes, such as `http.request.body.size`, are fine. */
+/** Attributes in the words of the caller, or with a body or all cookies. Sizes, such as `http.request.body.size`, are fine. */
 const PAYLOADS = new Set([
   'http.request.body',
   'http.request.body.content',
   'http.request.cookie',
   'http.request.cookies',
+  'http.request.method_original',
   'http.response.body',
   'http.response.body.content',
 ])
