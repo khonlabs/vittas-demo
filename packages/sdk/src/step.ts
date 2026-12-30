@@ -196,6 +196,17 @@ export class Step {
     this.end()
   }
 
+  /** For an error of its function after the caller had left, which is when this step ended. A span that was sent can't take it anymore. */
+  failLate(error: unknown) {
+    if (this.#endedAt === undefined || saysCallerLeftIn(this.context, error)) return
+    const options = {
+      ...this.#options,
+      name: `${this.#options.name} after the caller left`,
+      startedAt: this.#endedAt,
+    }
+    new Step(options, this.#parent, this.#runtime).end(error)
+  }
+
   /** The step may already have ended when work it left behind starts, so close it with the real end time */
   keep() {
     if (!this.#notableMs) return
