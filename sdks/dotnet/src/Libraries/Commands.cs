@@ -1,3 +1,4 @@
+using System.Data;
 using System.Data.Common;
 using KhonLabs.VittasSdk.Core;
 
@@ -12,27 +13,41 @@ internal static class Commands
 
     public static StepOptions Describe(DbCommand command, string library)
     {
-        var system = SystemOf(command);
-        var attributes = new List<KeyValuePair<string, object>> { new(Names.DatabaseSystem, system) };
-        if (command.Connection is { } connection)
-        {
-            // For a database in a file, this is the path of the file
-            if (connection.Database.Length > 0)
-            {
-                attributes.Add(new(Names.Database, connection.Database));
-            }
-            if (system != "sqlite" && connection.DataSource.Length > 0)
-            {
-                attributes.AddRange(ServerIn(connection.DataSource));
-            }
-        }
-        attributes.Add(new(Names.Query, command.CommandText));
+        var attributes = command.Connection is { } connection
+            ? Describe(connection)
+            : [new(Names.DatabaseSystem, SystemOf(command.GetType()))];
+        // The text of a procedure is only its name, which would read like an operation
+        var isCall = command.CommandType == CommandType.StoredProcedure;
+        attributes.Add(new(Names.Query, isCall ? $"CALL {command.CommandText}" : command.CommandText));
         return new StepOptions("query", Layer.Db, library, attributes);
     }
 
-    private static string SystemOf(DbCommand command)
+    public static StepOptions Connect(DbConnection connection, string library) =>
+        new("connect", Layer.Db, library, Describe(connection));
+
+    private static List<KeyValuePair<string, object>> Describe(DbConnection connection)
     {
-        var name = command.GetType().Namespace ?? "";
+        var system = SystemOf(connection.GetType());
+        var attributes = new List<KeyValuePair<string, object>> { new(Names.DatabaseSystem, system) };
+        if (connection.Database.Length > 0)
+        {
+            attributes.Add(new(Names.Database, connection.Database));
+        }
+        // For a database in a file, this is the path of the file
+        if (system != "sqlite" && connection.DataSource.Length > 0)
+        {
+            attributes.AddRange(ServerIn(connection.DataSource));
+        }
+        return attributes;
+    }
+
+    /// <summary>A query that failed is never shown as one that went well, also when nobody can say why it did.</summary>
+    public static Failure FailureOf(object? thrown) =>
+        thrown is Exception known ? Failure.Of(known) : Failure.Without("Error", "", later => later is DbException);
+
+    private static string SystemOf(Type library)
+    {
+        var name = library.Namespace ?? "";
         return name switch
         {
             _ when name.Contains("SqlClient", StringComparison.Ordinal) => "microsoft.sql_server",

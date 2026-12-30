@@ -8,12 +8,15 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.lang.reflect.Modifier;
 import java.lang.reflect.Proxy;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 import java.util.stream.Stream;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.springframework.aop.framework.Advised;
 import org.springframework.aop.framework.AopProxyUtils;
 import org.springframework.aop.framework.ProxyFactory;
+import org.springframework.asm.Type;
 import org.springframework.util.ClassUtils;
 import org.springframework.util.ReflectionUtils;
 
@@ -51,6 +54,9 @@ public final class Proxies {
           "javax.annotation.",
           "org.springframework.beans.",
           "org.springframework.lang.");
+
+  /** It writes into others of its kind, but only into new ones that it copies itself to. */
+  private static final String HIKARI = "com.zaxxer.hikari.";
 
   private Proxies() {}
 
@@ -103,65 +109,96 @@ public final class Proxies {
    * not see runs on an object whose own fields are empty.
    */
   public static boolean isReplaceable(Class<?> type) {
-    // Java keeps others from adding classes to its own packages
-    if (type.getName().startsWith("java.")) {
-      return false;
-    }
     if (type.isInterface() || type.isSealed() || Modifier.isFinal(type.getModifiers())) {
       return false;
     }
     if (Stream.of(type.getDeclaredConstructors()).allMatch(Proxies::isPrivate)) {
       return false;
     }
-    for (Class<?> part = type; part != Object.class; part = part.getSuperclass()) {
-      if (Stream.of(part.getDeclaredMethods()).anyMatch(method -> escapes(method, type))
-          || Stream.of(part.getDeclaredFields()).anyMatch(Proxies::escapes)) {
+    Set<String> hidden = new HashSet<>();
+    boolean areShared = false;
+    for (Class<?> part : partsOf(type)) {
+      // Java keeps others from adding classes to its own packages, and from reading them
+      if (part.getName().startsWith("java.")) {
         return false;
       }
+      if (part.getName().startsWith(HIKARI)) {
+        continue;
+      }
+      for (Method method : part.getDeclaredMethods()) {
+        if (escapes(method, type)) {
+          return false;
+        }
+        if (isHidden(method)) {
+          hidden.add(method.getName() + ":" + Type.getMethodDescriptor(method));
+          areShared |= !Modifier.isPrivate(method.getModifiers());
+        }
+      }
+      for (Field field : part.getDeclaredFields()) {
+        if (Modifier.isStatic(field.getModifiers()) || isFilled(field)) {
+          continue;
+        }
+        // Any class can read it, and there is no end to where to look
+        if (Modifier.isPublic(field.getModifiers())) {
+          return false;
+        }
+        hidden.add(field.getName() + ":" + Type.getDescriptor(field.getType()));
+        areShared |= !Modifier.isPrivate(field.getModifiers());
+      }
     }
-    return true;
+    return !Insiders.reachInto(type, hidden, areShared);
+  }
+
+  /** The class and all above it, without {@link Object}. */
+  static List<Class<?>> partsOf(Class<?> type) {
+    return Stream.<Class<?>>iterate(
+            type, part -> part != null && part != Object.class, Class::getSuperclass)
+        .toList();
   }
 
   private static boolean isPrivate(Constructor<?> constructor) {
     return Modifier.isPrivate(constructor.getModifiers());
   }
 
-  /** Whether someone can call a method in a way that a subclass does not see. */
+  /** Whether a call from anywhere can miss the subclass, or would not work the same through it. */
   private static boolean escapes(Method method, Class<?> type) {
     int modifiers = method.getModifiers();
     if (Modifier.isStatic(modifiers) || method.isSynthetic()) {
       return false;
     }
     if (Modifier.isPrivate(modifiers)) {
-      return isSharedWithOuter(method.getDeclaringClass())
-          || Stream.of(method.getAnnotations()).anyMatch(Proxies::letsSpringCall);
+      return Stream.of(method.getAnnotations()).anyMatch(Proxies::letsSpringCall);
     }
     boolean isOutOfReach =
         !Modifier.isPublic(modifiers)
             && !Modifier.isProtected(modifiers)
             && !method.getDeclaringClass().getPackage().equals(type.getPackage());
-    return isOutOfReach || Modifier.isFinal(modifiers) && !Modifier.isProtected(modifiers);
+    return isOutOfReach
+        || Modifier.isFinal(modifiers) && Modifier.isPublic(modifiers)
+        || isSuspending(method);
+  }
+
+  /**
+   * A function of Kotlin that can wait. Spring runs one behind a proxy with Reactor, which starts
+   * it later and does not wait for its end when the caller gives up.
+   */
+  private static boolean isSuspending(Method method) {
+    Class<?>[] parameters = method.getParameterTypes();
+    return parameters.length > 0
+        && parameters[parameters.length - 1].getName().equals("kotlin.coroutines.Continuation");
+  }
+
+  /** Whether a call goes to the empty subclass, for the few that can make it. */
+  private static boolean isHidden(Method method) {
+    int modifiers = method.getModifiers();
+    return !Modifier.isStatic(modifiers)
+        && (Modifier.isPrivate(modifiers) || Modifier.isFinal(modifiers));
   }
 
   /** Such as {@code @Scheduled}. Spring finds the method and calls it on what is in the place. */
   private static boolean letsSpringCall(Annotation annotation) {
     String name = annotation.annotationType().getName();
     return HARMLESS.stream().noneMatch(name::startsWith);
-  }
-
-  /** Whether someone can read a field that {@link #fill} cannot fill. */
-  private static boolean escapes(Field field) {
-    int modifiers = field.getModifiers();
-    boolean isVisible =
-        Modifier.isPrivate(modifiers)
-            ? isSharedWithOuter(field.getDeclaringClass())
-            : !Modifier.isProtected(modifiers);
-    return isVisible && !Modifier.isStatic(modifiers) && !field.isSynthetic() && !isFilled(field);
-  }
-
-  /** A class can use everything in the classes inside of it, also what is private. */
-  private static boolean isSharedWithOuter(Class<?> type) {
-    return type.getEnclosingClass() != null;
   }
 
   /** One with an annotation is there for Spring to fill, and never changes after that. */

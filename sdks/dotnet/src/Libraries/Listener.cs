@@ -49,6 +49,7 @@ internal sealed class Listener : IObserver<DiagnosticListener>
             || name.EndsWith("Error", StringComparison.Ordinal)
             || name.EndsWith("Executed", StringComparison.Ordinal)
             || name.EndsWith("Canceled", StringComparison.Ordinal)
+            || name.EndsWith("Disposing", StringComparison.Ordinal)
             || name.EndsWith("Exception", StringComparison.Ordinal)
         );
 

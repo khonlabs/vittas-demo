@@ -16,6 +16,7 @@ internal sealed class RequestTrace : IPlace
     /// <summary>What runs now, or nothing while the framework itself works.</summary>
     private Step? current;
     private (Step Step, string Field)? refused;
+    private (Step Step, Exception Exception)? caught;
     private int hasEnded;
 
     /// <summary>What goes on after the end is another matter, such as the messages on a connection.</summary>
@@ -43,7 +44,21 @@ internal sealed class RequestTrace : IPlace
     public static RequestTrace Start(IStepSink sink, StepOptions options, Activity? activity)
     {
         var isKnown = activity is { IdFormat: ActivityIdFormat.W3C };
-        var entry = new Entry(sink, isKnown ? activity!.TraceId : ActivityTraceId.CreateRandom());
+        var isDecided = isKnown && (!OtherTelemetry.IsThere || OtherTelemetry.HasDecided(activity));
+        var isFirst = !isKnown || activity!.ParentSpanId == default;
+        if (isKnown && isFirst && !OtherTelemetry.IsThere)
+        {
+            // Nobody else decides about it, and a service behind this one may leave out what it is not told to keep
+            activity!.ActivityTraceFlags |= ActivityTraceFlags.Recorded;
+        }
+        var entry = new Entry(
+            sink,
+            isKnown ? activity!.TraceId : ActivityTraceId.CreateRandom(),
+            true,
+            // ASP.NET Core does not say that it comes from a header, and it knows no activity then
+            !isFirst && activity!.Parent == null,
+            isFirst && !isDecided ? null : activity
+        );
         var id = isKnown ? activity!.SpanId : ActivitySpanId.CreateRandom();
         Step.StartEntry(options, entry, id, isKnown ? activity!.ParentSpanId : default);
         return new RequestTrace(entry);
@@ -103,11 +118,29 @@ internal sealed class RequestTrace : IPlace
         }
     }
 
+    /// <summary>The framework caught what the function threw that runs now, and answers in a way of its own.</summary>
+    public void Caught(Exception thrown)
+    {
+        lock (entry.Gate)
+        {
+            caught = current == null ? null : (current, thrown);
+        }
+        if (!Causes.IsDisconnected(thrown))
+        {
+            entry.Fail(Failure.Of(thrown));
+        }
+    }
+
     private Failure? TakeRefused(Step step)
     {
         string field;
         lock (entry.Gate)
         {
+            if (caught is { } thrown && thrown.Step == step)
+            {
+                caught = null;
+                return Failure.Of(thrown.Exception);
+            }
             if (refused is not { } found || found.Step != step)
             {
                 return null;
@@ -185,7 +218,7 @@ internal sealed class RequestTrace : IPlace
     {
         if (answer.Route != null)
         {
-            Root.Rename($"{answer.Method} {answer.Route}");
+            Root.Rename(entry.Name ?? $"{answer.Method} {answer.Route}");
             Root.Describe(Names.Route, answer.Route);
         }
         // Nobody got what the app made for a caller who was gone

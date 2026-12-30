@@ -15,23 +15,26 @@ internal static class Uncaught
         {
             return;
         }
+        // Both can come on a thread where another exception ends the process, and reading one runs code of the app
         AppDomain.CurrentDomain.UnhandledException += (_, ended) =>
-        {
-            if (ended.ExceptionObject is Exception thrown)
+            Safely.Run(() =>
             {
-                Record("App process", thrown);
-                Sdk.Flush();
-            }
-        };
+                if (ended.ExceptionObject is Exception thrown)
+                {
+                    Record("App process", thrown);
+                    Sdk.Flush();
+                }
+            });
         // .NET goes on after a task that nobody waited for has failed, and tells nobody else
         TaskScheduler.UnobservedTaskException += (_, forgotten) =>
-        {
-            // The libraries of .NET leave some behind themselves, such as attempts to connect that lost a race
-            foreach (var thrown in forgotten.Exception.Flatten().InnerExceptions.Where(Causes.HasCodeOfApp))
+            Safely.Run(() =>
             {
-                Record("Task that nobody waited for", thrown);
-            }
-        };
+                // The libraries of .NET leave some behind themselves, such as attempts to connect that lost a race
+                foreach (var thrown in forgotten.Exception.Flatten().InnerExceptions.Where(Causes.HasCodeOfApp))
+                {
+                    Record("Task that nobody waited for", thrown);
+                }
+            });
     }
 
     /// <summary>Goes under the request or job of the running code, if there is one.</summary>

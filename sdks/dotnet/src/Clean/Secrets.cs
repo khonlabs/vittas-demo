@@ -11,7 +11,7 @@ internal static partial class Secrets
 
     /// <summary>What the names of secrets have in them, such as DB_PASSWORD or x-api-key.</summary>
     [GeneratedRegex(
-        "pass(?:word|wd|phrase)|pwd|secret|token|authorization|cookie|credential|api[-_]?key|private[-_]?key",
+        "pass(?:word|wd|phrase)|pwd|secret|token|authorization|cookie|credential|(?:api|private|access|account)[-_]?key",
         RegexOptions.IgnoreCase | RegexOptions.CultureInvariant
     )]
     private static partial Regex Word { get; }
@@ -35,6 +35,25 @@ internal static partial class Secrets
     /// </summary>
     [GeneratedRegex("""://(?<user>(?>(?:[^\s:/@"'<>]*:)?))[^\s/"'<>]*@""")]
     private static partial Regex UserInUrl { get; }
+
+    /// <summary>A signed token says who someone is, whatever it is called.</summary>
+    [GeneratedRegex(@"\beyJ(?>[\w-]{8,})\.(?>[\w-]{8,})\.(?>[\w-]*)")]
+    private static partial Regex SignedToken { get; }
+
+    /// <summary>The way that .NET prints what is in a dictionary or in the headers of a request.</summary>
+    [GeneratedRegex(@"(?<=\[)(?<name>[\w:.-]{1,100}), (?<value>[^\]]*)")]
+    private static partial Regex Pair { get; }
+
+    /// <summary>
+    /// The value in a connection string such as <c>Host=db;Password=a b, c;Database=shop</c>, which ends only at the next
+    /// semicolon, and in a record that .NET prints, such as <c>Login { Password = a b, Name = ada }</c>.
+    /// </summary>
+    [GeneratedRegex(@"\G(?:(?<==)[^;\n""]{0,300}?(?=;\s?\w[\w ]{0,40}=)|(?<= = )[^\n]{0,300}?(?=, \w{1,100} = | \}))")]
+    private static partial Regex ValueWithSpaces { get; }
+
+    /// <summary>The last value of a connection string.</summary>
+    [GeneratedRegex(@"(?<=;\s?[\w ]{1,40}=)\G[^;\n""]*")]
+    private static partial Regex LastValue { get; }
 
     /// <summary>Cleans text that people wrote for themselves, such as a line of a log.</summary>
     /// <param name="limit">How long the text can get.</param>
@@ -60,9 +79,17 @@ internal static partial class Secrets
         var text = given.Contains("://", StringComparison.Ordinal)
             ? UserInUrl.Replace(given, $"://${{user}}{Hidden}@")
             : given;
+        if (text.Contains("eyJ", StringComparison.Ordinal))
+        {
+            text = SignedToken.Replace(text, Hidden);
+        }
         if (!IsSecret(text))
         {
             return text;
+        }
+        if (text.Contains('['))
+        {
+            text = Pair.Replace(text, pair => IsSecret(pair.Groups["name"].Value) ? $"{pair.Groups["name"].Value}, {Hidden}" : pair.Value);
         }
         var hidden = new StringBuilder();
         var at = 0;
@@ -116,7 +143,9 @@ internal static partial class Secrets
             var end = text.IndexOf('\n', start);
             return end < 0 ? text[start..] : text[start..end];
         }
-        return PlainValue.Match(text, start).Value;
+        return ValueWithSpaces.Match(text, start) is { Success: true } value ? value.Value
+            : LastValue.Match(text, start) is { Success: true } last ? last.Value
+            : PlainValue.Match(text, start).Value;
     }
 
     /// <summary>

@@ -37,6 +37,8 @@ public record Settings(UnaryOperator<String> property, List<String> profiles) {
     return Stream.of(names)
         .map(property)
         .filter(value -> value != null && !value.isBlank())
+        // A file with a secret often ends with an empty line
+        .map(String::strip)
         .findFirst()
         .orElse("");
   }
@@ -72,6 +74,10 @@ public record Settings(UnaryOperator<String> property, List<String> profiles) {
 
   private static URI checked(String address) {
     URI uri = URI.create(address);
+    if (uri.getHost() == null && String.valueOf(uri.getAuthority()).contains("_")) {
+      throw new IllegalArgumentException(
+          "Java can't reach a host with an underscore in its name, as in \"" + address + "\"");
+    }
     if (uri.getHost() == null) {
       throw new IllegalArgumentException(
           "\"" + address + "\" is not an address, such as " + DEFAULT_ENDPOINT);
@@ -87,6 +93,15 @@ public record Settings(UnaryOperator<String> property, List<String> profiles) {
     }
     String headers = first("OTEL_EXPORTER_OTLP_HEADERS", "OTEL_EXPORTER_OTLP_TRACES_HEADERS");
     return pairsOf(headers).getOrDefault(API_KEY_HEADER, "");
+  }
+
+  /** Never says what is wrong with it, because that would show it. */
+  void checkApiKey() {
+    if (!apiKey().chars().allMatch(letter -> letter > ' ' && letter <= '~')) {
+      throw new IllegalArgumentException(
+          "The API key has a space or another sign in it that no key has."
+              + " Copy it again from the Connect page");
+    }
   }
 
   /** Reads the format of OpenTelemetry, as in {@code service.version=1.2.0,team=shop}. */

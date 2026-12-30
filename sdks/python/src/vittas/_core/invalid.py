@@ -4,11 +4,16 @@ Never the value, and not the message either, because it can contain the value.""
 import json
 import re
 from collections.abc import Iterable, Mapping
+from itertools import islice
 from typing import Any, TypeVar
 from weakref import WeakKeyDictionary
 
+from .maps import without_keys
+
 # Enough to see what is wrong, even when every item of a long list is
 _MAX = 20
+# A body can have thousands of wrong items, which mostly have the same few problems
+MAX_READ = 200
 # Positions in a list and keys of a map are not names of fields
 _FIELD = re.compile(r"[A-Za-z_][\w-]*")
 
@@ -19,16 +24,19 @@ def _describe(path: Iterable[object], rule: str) -> str:
 
 
 def _join(problems: Iterable[str]) -> str:
-    return "\n".join(list(dict.fromkeys(problems))[:_MAX])
+    return "\n".join(list(dict.fromkeys(islice(problems, MAX_READ)))[:_MAX])
 
 
 def _is_from(error: BaseException, *names: str) -> bool:
     return any(f"{kind.__module__}.{kind.__qualname__}" in names for kind in type(error).__mro__)
 
 
+_PYDANTIC = "pydantic_core._pydantic_core.ValidationError"
+# The rest takes longer to put together, and has the values in it
+_ONLY_PATHS = {"include_url": False, "include_context": False, "include_input": False}
 # Exceptions of an app can have something of their own with the same name
 _WITH_ERRORS = (
-    "pydantic_core._pydantic_core.ValidationError",
+    _PYDANTIC,
     "pydantic.v1.error_wrappers.ValidationError",
     "fastapi.exceptions.ValidationException",
     "ninja.errors.ValidationError",
@@ -41,15 +49,15 @@ def _errors_in(error: BaseException) -> list[Mapping[str, Any]]:
         return []
     found = error.errors  # type: ignore[attr-defined]
     if callable(found):
-        found = found()
+        found = found(**_ONLY_PATHS) if _is_from(error, _PYDANTIC) else found()
     if not isinstance(found, list | tuple):
         return []
-    return [each for each in found if isinstance(each, Mapping) and "loc" in each and "type" in each]
+    return [each for each in found[:MAX_READ] if isinstance(each, Mapping) and "loc" in each and "type" in each]
 
 
 def _in_pydantic(errors: list[Mapping[str, Any]]) -> Iterable[str]:
     for problem in errors:
-        path = list(problem["loc"])
+        path = without_keys(list(problem["loc"]))
         if problem["type"] == "extra_forbidden":
             # The caller chose this name, so it is a value
             yield _describe(path[:-1], "undeclared field")
@@ -86,10 +94,20 @@ def remember_fields(error: E, details: object) -> E:
     return error
 
 
+def _remembered_of(error: BaseException) -> str | None:
+    try:
+        return _remembered.get(error)
+    except TypeError:
+        # Those of Python itself can't be in there
+        return None
+
+
 def invalid_fields(error: BaseException) -> str:
     """Gives an empty text when the exception is not about the input."""
     if isinstance(error, json.JSONDecodeError):
         return "json_invalid"
+    if (known := _remembered_of(error)) is not None:
+        return known
     if errors := _errors_in(error):
         return _join(_in_pydantic(errors))
     if _is_from(error, "rest_framework.exceptions.ValidationError", "rest_framework.exceptions.ParseError"):
@@ -100,7 +118,7 @@ def invalid_fields(error: BaseException) -> str:
         return _join(_in_django(inside))
     if _is_from(error, *_REMEMBERED):
         # The text of the others can have names in it that the caller chose
-        return _remembered.get(error, "invalid")
+        return "invalid"
     return ""
 
 

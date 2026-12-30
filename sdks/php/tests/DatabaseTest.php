@@ -87,6 +87,20 @@ final class DatabaseTest extends AppTestCase
         self::assertSame('23000', $trace->get('COMMIT')->attribute('error.type'));
     }
 
+    public function test_what_waited_for_a_transaction_is_not_a_part_of_its_commit(): void
+    {
+        [$trace] = self::trace('GET', '/edge/after-commit');
+        $commit = $trace->get('COMMIT');
+        $after = $trace->get('SELECT orders');
+
+        self::assertFalse($commit->hasFailed);
+        self::assertGreaterThanOrEqual(20, $after->startedAt - $commit->startedAt - $commit->duration);
+        self::assertSame(['The email of the order was not sent'], array_map(
+            static fn ($span) => $span->exception['exception.message'],
+            $trace->exceptions(),
+        ));
+    }
+
     public function test_a_query_that_the_app_puts_in_front_of_another_is_a_step_of_its_own(): void
     {
         [$trace] = self::trace('GET', '/edge/query-in-front');

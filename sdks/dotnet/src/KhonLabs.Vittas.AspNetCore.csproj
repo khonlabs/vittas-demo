@@ -12,6 +12,10 @@
     <NoWarn>$(NoWarn);CA1001;CS1573</NoWarn>
     <GenerateDocumentationFile>true</GenerateDocumentationFile>
     <Deterministic>true</Deterministic>
+    <!-- Also for apps that are trimmed or compiled ahead of time. This turns on the warnings about both -->
+    <IsAotCompatible>true</IsAotCompatible>
+    <!-- Reads the settings without reflection, so an app that is trimmed has them too -->
+    <EnableConfigurationBindingGenerator>true</EnableConfigurationBindingGenerator>
     <!-- The same source gives the same file, whichever folder it is built in -->
     <PathMap>$(MSBuildThisFileDirectory)=/vittas/</PathMap>
     <DebugType>embedded</DebugType>

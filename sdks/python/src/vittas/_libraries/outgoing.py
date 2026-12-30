@@ -1,7 +1,7 @@
 """Requests to other services, the same for every library that sends them."""
 
 from collections.abc import Iterable
-from urllib.parse import urlsplit
+from urllib.parse import SplitResult, urlsplit
 
 from opentelemetry.trace import Status, StatusCode
 from opentelemetry.util.types import AttributeValue
@@ -12,6 +12,14 @@ from vittas._core.safely import safely
 from vittas._core.step import Step, StepOptions
 
 
+def _port_of(address: SplitResult) -> int | None:
+    try:
+        return address.port
+    except ValueError:
+        # Such as `http://shop:80a`, which the library refuses next
+        return None
+
+
 @safely
 def describe(method: str, url: str, native: str) -> StepOptions:
     address = urlsplit(url)
@@ -19,15 +27,16 @@ def describe(method: str, url: str, native: str) -> StepOptions:
     attributes: dict[str, AttributeValue] = {"http.request.method": method, "url.full": cleaned.url}
     if address.hostname:
         attributes["server.address"] = address.hostname
-    if address.port:
-        attributes["server.port"] = address.port
+    if port := _port_of(address):
+        attributes["server.port"] = port
     server = address.netloc.rpartition("@")[2]
     return StepOptions(f"{method} {cleaned.target}", "external", native, attributes, server=server or None)
 
 
 @safely
-def answered(step: Step | None, status: int) -> None:
-    if step is None:
+def answered(step: Step | None, status: int | None) -> None:
+    # An app can answer its own requests, and leave this out
+    if step is None or status is None:
         return
     step.span.set_attribute("http.response.status_code", status)
     if status >= 400:

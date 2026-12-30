@@ -204,6 +204,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - gunicorn 23 loses the signal to stop for a worker that it started a few milliseconds before, because that one still has the handlers of the main process. It then waits for `graceful_timeout`, which is 30 seconds, and ends the worker by force. That happens without the SDK as well (1 of 160 stops under load), and somewhat more often with it, because starting its threads takes about 5 ms. The worker has not answered anything yet, so nothing is lost
 - uvicorn sends SIGTERM to itself again when it has stopped, so nothing in `atexit` runs. Processes of `multiprocessing` have a list of their own at the end, and uWSGI calls one function, `uwsgi.atexit`
 - uvicorn writes the address of every WebSocket, with its query string, to `uvicorn.error` and not to `uvicorn.access`
+- uWSGI does not tell Python that it copies the process, so `os.register_at_fork` runs nothing there. `uwsgi.post_fork_hook` does, and `uwsgidecorators` replaces it with its own list, `postfork_chain`
+- uWSGI copies the lock of the interpreter as it is, so a thread that waits for it while the process is copied leaves the copy waiting forever, in about 2 of 30 starts
+- uWSGI calls `uwsgi.atexit` only in workers that are idle when it stops
+- `wsgi.file_wrapper` of uWSGI is a function and not a class, and what it returns has to reach uWSGI unchanged, or the whole file is read into memory
 - uWSGI prints every exception through `sys.excepthook`, so there it says nothing about the end of the process
 - Django makes an answer from an exception in every middleware, so none of them sees one. Only `response_for_exception` does
 - `str()` of the `Resolver404` of Django lists every route of the app, which takes over a millisecond with 200 routes
@@ -233,6 +237,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Flask-RESTful puts its own `handle_exception` on the app, and keeps the one that it found there. It still calls `log_exception`
 - Flask-RESTful 0.3.10 fails with Flask 3.2, which is not released yet. That version also gives its context to its methods, and redirects with 303
 - An app with `app.run(debug=True)` is loaded twice, and the first process only watches files. `WERKZEUG_RUN_MAIN` tells them apart
+- Flask-Sock keeps the request open for as long as the socket, and its view asks for the next message itself, so nothing else tells where a message ends
+- Flask-SocketIO sometimes answers a caller that polls and was refused only after 25 seconds, at the next ping, also without the SDK
 - The order of the methods in `Allow` differs from one start to the next, because Werkzeug keeps them in a set
 - Werkzeug's development server writes the address of every request, with its query string, to the logger `werkzeug`, which also has what the server says about itself
 
@@ -253,6 +259,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Tomcat writes an exception to its log after the last filter. Jetty tells listeners that a request has ended before it makes the page for an error, and before that line of its log
 - Spring Security puts its `FilterChainProxy` into another one. With Micrometer, the filters are also inside a decorator that names them by their class
 - Spring calls a private method with `@Scheduled`, `@EventListener` or `@KafkaListener` on the class that stands in for a bean, where every field is empty
+- Spring runs a `suspend` function of Kotlin behind a proxy with `Mono`. It starts later, and does not end with its caller
+- Spring Boot reads the metrics of HikariCP from the private field `pool` of the `HikariDataSource`, so an object in its place needs it too
 - With `@EnableWebSecurity(debug = true)`, a `DebugFilter` is around the filters of Spring Security as well. Only the innermost filter has the list
 - `LazyConnectionDataSourceProxy` and Hibernate open a connection when someone asks for its address, so ask with the first query and not with the commit
 - `HandlerMethodReturnValueHandlerComposite` looks whether a handler is an `AsyncHandlerMethodReturnValueHandler`, so an object in its place has to be one too
@@ -277,6 +285,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Logback removes every appender when it reads its settings again, and Log4j makes a new configuration. Both tell a listener
 - `GlobalOpenTelemetry.set` throws when something was set before, and does nothing without a word under the agent
 - The agent copies the current span whenever a context is attached, and does not know a `Span` class of someone else
+- A scope that is closed while a newer one is open does nothing. The older context then stays on the thread, and the agent takes the next requests for a part of it
+- The agent measures every `java.net.http.HttpClient`, also the one of an SDK. Its code has no switch to leave one out, but it records nothing below a parent that is not sampled
 - Its exporters log every failure through `java.util.logging`, and newer ones send metrics about themselves
 - Version 1.49, which Boot 3.5 has, sends with threads that keep the process alive. An app without a web server then never ends
 
@@ -290,6 +300,13 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - MassTransit reads `Activity.Current` between its own steps. Someone who listens to it and takes its activity away breaks the steps after it
 - Exceptions of StackExchange.Redis go on with the next command and its key, and those of MongoDB with the state of every server. Both are different each time, and the key can be about a person
 - `EF Core` wraps an outage in `InvalidOperationException: An exception has been raised that is likely due to a transient failure`. Only the exception inside says which server it was
+- `Activity.HasRemoteParent` is false in a request of ASP.NET Core that came with a `traceparent`. It is one when it has a `ParentSpanId` and no `Parent`
+- `Activity.Stop()` always makes the one that was current when it **started** current again, also when another one has started since and still runs
+- An `Activity` that .NET makes for a listener of `DiagnosticListener` has a source without a name. One that an `ActivityListener` asked for has the name of its source, also when a sampler said no
+- .NET 11 sets a second bit in the flags of a new trace, which says that its ID is random. So a header ends with `03`, and not `01`
+- The compiler of Native AOT finds more than the analyzers in `dotnet build`. It follows a `Type` through a `Lazy`, and they don't
+- The image of SQL Server 2025 sometimes crashes in a part of its own while it starts for the first time. Its data folder is then half written, so starting it again only works with an empty one, as `--tmpfs` gives it
+- `HotChocolate.AspNetCore` adds `global using HotChocolate` to the project, whose `Path` is not the one of `System.IO`. `HotChocolateImplicitUsings` turns that off
 - `AddValidation()` of .NET 10 writes the 400 of a minimal API from inside of its filter, and tells nobody which fields were wrong
 
 ## Laravel and Composer
@@ -301,6 +318,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `Kernel::setGlobalMiddleware()` also gives the router the groups and aliases of the kernel again. What a package told the router itself, such as with `Route::pushMiddlewareToGroup()`, is lost, also when it is a guard
 - `$app->booted()` callbacks run before the event `bootstrapped: BootProviders`, so a listener of that event comes after what packages still add there
 - `Request::getPathInfo()` remembers its answer, so calling it early makes a later change of `REQUEST_URI` do nothing
+- `TransactionCommitted` comes after everything that waited for the commit has run, not right after the commit. When one of those throws, it never comes. What waits runs in the order of the transactions, those inside first
+- `RedisManager::enableEvents()` turns the events of Redis on for everyone who listens, not only for the caller
 - `JobProcessed` comes while the alarm of the job's `timeout` still runs. A listener that takes long gets the worker killed after the job has succeeded
 - `DatabaseQueue::bulk()` and the one of SQS make payloads without the events `JobQueueing` and `JobQueued`
 - `Mailer` asks `MessageSending` listeners with `until()`, so the first one that returns anything keeps the ones after it from running

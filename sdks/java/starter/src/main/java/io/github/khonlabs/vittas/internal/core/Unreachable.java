@@ -17,7 +17,7 @@ final class Unreachable {
   /** {@code http://stock:8080/items}, {@code db:5432} or {@code redis/<unresolved>:6379}. */
   private static final Pattern ADDRESS =
       Pattern.compile(
-          "https?://(?<site>[\\w.-]+(?::\\d+)?)|(?<host>[\\w.-]*[a-zA-Z0-9])(?:/[^\\s:]*)?(?<port>:\\d+)\\b");
+          "https?://(?:[^\\s/@\"]*+@)?(?<site>[\\w.-]+(?::\\d+)?)|(?<host>[\\w.-]*[a-zA-Z0-9])(?:/[^\\s:]*)?(?<port>:\\d+)\\b");
 
   private Unreachable() {}
 

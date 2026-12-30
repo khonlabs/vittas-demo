@@ -47,7 +47,7 @@ internal static class HttpClientSteps
         var isKnown = activity.TraceId == entry.TraceId;
         var step = Step.Start(Describe(request.Method.Method, uri), Place.Current, isKnown ? activity.SpanId : null);
         activity.SetCustomProperty(Key, step);
-        if (!isKnown && activity.Parent == null && step != Step.None)
+        if (!isKnown && activity.Parent == null && step != Step.None && !OtherTelemetry.HasDecided(activity))
         {
             Connect(request, step);
         }
@@ -55,7 +55,7 @@ internal static class HttpClientSteps
 
     /// <summary>
     /// In a job .NET knows no trace to go on with, so it would start another one. It leaves a header alone that is already
-    /// there, and so does this when the app wrote it.
+    /// there, and so does this when the app wrote it. An OpenTelemetry of the app sends the trace that it knows.
     /// </summary>
     private static void Connect(HttpRequestMessage request, Step step)
     {

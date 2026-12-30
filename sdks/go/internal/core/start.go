@@ -11,10 +11,11 @@ import (
 	"sync/atomic"
 	"time"
 
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/exporters/otlp/otlplog/otlploghttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlpmetric/otlpmetrichttp"
 	"go.opentelemetry.io/otel/exporters/otlp/otlptrace/otlptracehttp"
+	"go.opentelemetry.io/otel/log"
+	"go.opentelemetry.io/otel/metric"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
 	sdkmetric "go.opentelemetry.io/otel/sdk/metric"
 	"go.opentelemetry.io/otel/sdk/metric/exemplar"
@@ -87,16 +88,16 @@ func (d *destination) sendTraces() (sending outlet, provider *sdktrace.TracerPro
 	return outlet{outbox, queue, provider.ForceFlush}, provider, batches, nil
 }
 
-func (d *destination) sendLogs() (outlet, error) {
+func (d *destination) sendLogs() (outlet, log.LoggerProvider, error) {
 	endpoint, outbox, client, err := d.outboxOf(forLogs)
 	if err != nil {
-		return outlet{}, err
+		return outlet{}, nil, err
 	}
 	exporter, err := otlploghttp.New(context.Background(),
 		otlploghttp.WithEndpointURL(endpoint), otlploghttp.WithHeaders(d.headers), otlploghttp.WithHTTPClient(client),
 		otlploghttp.WithCompression(otlploghttp.NoCompression))
 	if err != nil {
-		return outlet{}, err
+		return outlet{}, nil, err
 	}
 	queue := &queue{signal: forLogs, connection: d.connection}
 	batches := logQueue{sdklog.NewBatchProcessor(logExporter{exporter, queue, outbox},
@@ -105,27 +106,25 @@ func (d *destination) sendLogs() (outlet, error) {
 	provider := sdklog.NewLoggerProvider(sdklog.WithResource(d.resource),
 		// The cleaner makes them shorter, after it looked for secrets
 		sdklog.WithAttributeValueLengthLimit(2*maxValueLength), sdklog.WithProcessor(logCleaner{batches}))
-	otel.SetLoggerProvider(provider)
-	return outlet{outbox, queue, provider.ForceFlush}, nil
+	return outlet{outbox, queue, provider.ForceFlush}, provider, nil
 }
 
-func (d *destination) sendMetrics() (outlet, error) {
+func (d *destination) sendMetrics() (outlet, metric.MeterProvider, error) {
 	endpoint, outbox, client, err := d.outboxOf(forMetrics)
 	if err != nil {
-		return outlet{}, err
+		return outlet{}, nil, err
 	}
 	exporter, err := otlpmetrichttp.New(context.Background(),
 		otlpmetrichttp.WithEndpointURL(endpoint), otlpmetrichttp.WithHeaders(d.headers), otlpmetrichttp.WithHTTPClient(client),
 		otlpmetrichttp.WithCompression(otlpmetrichttp.NoCompression))
 	if err != nil {
-		return outlet{}, err
+		return outlet{}, nil, err
 	}
 	reader := sdkmetric.NewPeriodicReader(metricExporter{exporter, outbox},
 		sdkmetric.WithInterval(metricsInterval))
 	provider := sdkmetric.NewMeterProvider(sdkmetric.WithResource(d.resource), sdkmetric.WithReader(reader),
 		sdkmetric.WithExemplarFilter(exemplar.TraceBasedFilter))
-	otel.SetMeterProvider(provider)
-	return outlet{outbox, nil, provider.ForceFlush}, nil
+	return outlet{outbox, nil, provider.ForceFlush}, provider, nil
 }
 
 // Sends everything that is waiting, unless the receiver is not answering anyway
@@ -164,59 +163,46 @@ func (o outlet) left() int {
 	return waiting
 }
 
-// The provider that OpenTelemetry has until an app sets another one
-func isUnset(provider trace.TracerProvider) bool {
-	return strings.HasSuffix(fmt.Sprintf("%T", provider), "global.tracerProvider")
-}
-
 func (d *destination) start(framework string) error {
-	if !isUnset(otel.GetTracerProvider()) {
-		Warn("This app already sets up OpenTelemetry, so only framework steps are added and sent the way you configured")
-		provider := otel.GetTracerProvider()
-		running.Store(&Runtime{framework: framework, tracer: tracerOf(provider), layers: d.options.Layers, firstEntry: func() {},
-			flush: func() {
-				if own, ok := provider.(interface{ ForceFlush(context.Context) error }); ok {
-					ctx, cancel := context.WithTimeout(context.Background(), exitTimeout)
-					defer cancel()
-					_ = own.ForceFlush(ctx)
-				}
-			}})
-		return nil
-	}
 	sending, provider, batches, err := d.sendTraces()
 	if err != nil {
 		return err
 	}
-	outlets := []outlet{sending}
-	sendsLogs := !d.options.WithoutLogs && d.env["OTEL_LOGS_EXPORTER"] != "none"
-	if sendsLogs {
-		sending, err := d.sendLogs()
+	outlets, offered := []outlet{sending}, offer{traces: provider}
+	runtime := &Runtime{framework: framework, tracer: tracerOf(provider), layers: d.options.Layers}
+	if !d.options.WithoutLogs && d.env["OTEL_LOGS_EXPORTER"] != "none" {
+		sending, loggers, err := d.sendLogs()
 		if err != nil {
 			return err
 		}
 		outlets = append(outlets, sending)
+		runtime.loggers, offered.logs = loggers, loggers
 	}
 	if !d.options.WithoutMetrics && d.env["OTEL_METRICS_EXPORTER"] != "none" {
-		sending, err := d.sendMetrics()
+		sending, meters, err := d.sendMetrics()
 		if err != nil {
 			return err
 		}
 		outlets = append(outlets, sending)
-		measureRuntime()
+		offered.metrics = meters
+		startMeasuring(meters.Meter(Scope, metric.WithInstrumentationVersion(Version)))
 	}
-	otel.SetTracerProvider(provider)
-	otel.SetTextMapPropagator(propagator{})
-	runtime := &Runtime{framework: framework, ownsProvider: true, tracer: tracerOf(provider), layers: d.options.Layers,
-		firstEntry: func() {}, flush: func() {
-			flushAll(outlets)
-			// Perhaps the app has no other chance to say it
-			d.connection.losses.say()
-		}}
-	if sendsLogs {
+	runtime.isLeading = offered.isLeading
+	runtime.flush = func() {
+		flushAll(outlets)
+		// Perhaps the app has no other chance to say it
+		d.connection.losses.say()
+	}
+	if runtime.loggers != nil {
 		captureLoggers()
-		// An app often sets its logger after it has started the SDK
-		runtime.firstEntry = sync.OnceFunc(captureLoggers)
 	}
+	runtime.firstEntry = sync.OnceFunc(func() {
+		offered.make()
+		if runtime.loggers != nil {
+			// An app often sets its logger after it has started the SDK
+			captureLoggers()
+		}
+	})
 	running.Store(runtime)
 	traceDefaultClient()
 	watchCrashes(d.resource, batches)

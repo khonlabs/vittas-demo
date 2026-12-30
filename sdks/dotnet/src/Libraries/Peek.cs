@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 
 namespace KhonLabs.VittasSdk.Libraries;
@@ -23,9 +24,16 @@ internal static class Peek
         return read?.Invoke(target) as T;
     }
 
+    [UnconditionalSuppressMessage(
+        "Trimming",
+        "IL2070",
+        Justification = "Libraries keep what they tell to a DiagnosticListener. Without it, the step is missing"
+    )]
     private static Func<object, object?>? ReaderOf(Type type, string name)
     {
-        var property = type.GetProperty(name, BindingFlags.Instance | BindingFlags.Public);
+        // A class that the library keeps to itself can have it only as a part of an interface
+        var property = type.GetProperty(name, BindingFlags.Instance | BindingFlags.Public)
+            ?? type.GetInterfaces().Select(each => each.GetProperty(name)).FirstOrDefault(found => found != null);
         return property == null ? null : property.GetValue;
     }
 }

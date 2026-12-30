@@ -10,6 +10,8 @@ from pathlib import Path
 
 from opentelemetry.sdk.resources import Resource
 
+from vittas._core.forks import in_each_copy
+
 from .settings import Settings
 from .version import deployed_version, project_file
 
@@ -32,8 +34,7 @@ class AppResource(Resource):
         names_itself = "service.instance.id" in attributes
         if not names_itself:
             self._enter_process()
-            if hasattr(os, "register_at_fork"):
-                os.register_at_fork(after_in_child=self._enter_process)
+            in_each_copy(self._enter_process)
 
     def _enter_process(self) -> None:
         super().__init__({**(self.attributes or {}), **_about_process()})

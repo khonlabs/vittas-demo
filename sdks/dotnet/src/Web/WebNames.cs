@@ -21,8 +21,10 @@ internal static partial class WebNames
     private static partial Regex Pipe { get; }
 
     /// <summary>What the compiler calls a function inside another one, as in <c>&lt;Main>g__Log|0_1</c>.</summary>
-    [GeneratedRegex("""^<[^>]*>g__(\w+)\|""")]
+    [GeneratedRegex("""^<.*>g__(\w+)\|""")]
     private static partial Regex LocalFunction { get; }
+
+    private static readonly string[] Frameworks = ["Microsoft.", "System.", "Grpc."];
 
     private static readonly ConcurrentDictionary<(Type, Layer, string), StepOptions> Known = [];
 
@@ -60,7 +62,7 @@ internal static partial class WebNames
 
     public static bool IsFramework(Type? type) =>
         type?.Namespace is { } space
-        && (space.StartsWith("Microsoft.", StringComparison.Ordinal) || space.StartsWith("System.", StringComparison.Ordinal));
+        && Frameworks.Any(framework => space.StartsWith(framework, StringComparison.Ordinal));
 
     /// <summary>Such as <c>Repository&lt;Order></c>, and with the class around it for one that is inside another.</summary>
     public static string NameOf(Type type)
