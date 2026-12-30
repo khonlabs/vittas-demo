@@ -56,7 +56,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 
 | | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django, Flask | Spring Boot | Laravel | ASP.NET Core |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes, with Strawberry and Graphene | Yes | Yes with Lighthouse, and resolvers with the extension | No |
+| GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes, with Strawberry and Graphene | Yes | Yes with Lighthouse, and resolvers with the extension | Yes, with Hot Chocolate |
 | Messages of a WebSocket | Yes | One line | One line | Yes, also Channels, Flask-Sock and Flask-SocketIO | Yes, also STOMP | No | Yes, with SignalR |
 | Queues that continue the trace | BullMQ | One line, with BullMQ | One line, with any queue that has headers | Celery. One line for any queue that has headers | Kafka and RabbitMQ | Every driver of Laravel. One line for others | RabbitMQ and MassTransit. One line for others |
 | Schedules and events | Yes | One line | One line | Celery and the signals of Django. One line for others | Yes | Schedules and commands. Listeners with the extension | Quartz. One line for others |
@@ -188,8 +188,8 @@ It shares `packages/sdk` with the others, so everything about databases, logs, m
 **.NET**
 
 - Services need `TraceWithVittas`, because the container can only hand out another object for an interface, and code that casts it to its class would break. Classes without an interface need `Vittas.Trace`
-- GraphQL has a server in .NET that many use, Hot Chocolate. Its operations are requests to one route here
+- GraphQL with another server than Hot Chocolate, such as GraphQL.NET. Its operations are requests to one route
 - Branches made with `Map` and `UseWhen` are one step, and the fields that `AddValidation()` rejects in a minimal API are not known. See [the SDK for .NET](sdk-dotnet.md#what-is-not-measured-and-why)
 - StackExchange.Redis tells about commands only to whoever asked that connection, so the app has to hand it over
 - The pool of SqlClient, and drivers such as the one of SQLite without EF Core
-- Native AOT was not tried
+- With Native AOT everything but `TraceWithVittas` and Hot Chocolate, because nothing can make a class while the app runs

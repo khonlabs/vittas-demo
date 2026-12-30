@@ -41,16 +41,17 @@ internal static partial class InvalidInput
 
     private static IEnumerable<string> Of(Exception thrown)
     {
-        // The library is one of the app, so its classes cannot be named here
-        if (thrown.GetType().GetProperty("Errors")?.GetValue(thrown) is not IEnumerable errors)
+        // The library is one of the app, so its classes only have a name here. It is loaded, because it threw this
+        var failure = Type.GetType("FluentValidation.Results.ValidationFailure, FluentValidation");
+        var all = Type.GetType("FluentValidation.ValidationException, FluentValidation")?.GetProperty("Errors");
+        if (all?.GetValue(thrown) is not IEnumerable errors)
         {
             yield break;
         }
         foreach (var error in errors)
         {
-            var type = error.GetType();
-            var field = type.GetProperty("PropertyName")?.GetValue(error) as string ?? "";
-            var rule = type.GetProperty("ErrorCode")?.GetValue(error) as string ?? "";
+            var field = failure?.GetProperty("PropertyName")?.GetValue(error) as string ?? "";
+            var rule = failure?.GetProperty("ErrorCode")?.GetValue(error) as string ?? "";
             rule = Without(rule, "Validator");
             yield return (field.Length, rule.Length) switch
             {

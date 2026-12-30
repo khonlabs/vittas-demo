@@ -10,6 +10,8 @@
 
   <ItemGroup>
     <ProjectReference Include="../../src/KhonLabs.Vittas.AspNetCore.csproj" />
+    <PackageReference Include="OpenTelemetry.Extensions.Hosting" Version="1.22.0" />
+    <PackageReference Include="OpenTelemetry.Instrumentation.AspNetCore" Version="1.22.0" />
     <PackageReference Include="MassTransit.RabbitMQ" Version="8.5.13" />
   </ItemGroup>
 

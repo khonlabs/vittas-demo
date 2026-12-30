@@ -89,7 +89,7 @@ internal sealed class RequestListener : IObserver<KeyValuePair<string, object?>>
             new StepOptions(request.Method, Layer.Request, "HTTP request", attributes),
             Activity.Current
         );
-        var exchange = new Exchange(trace);
+        var exchange = new Exchange(trace) { Caller = context.RequestAborted };
         context.Features.Set(exchange);
         CountedBody.Count(context, exchange);
         context.Response.OnStarting(OnStarting, (context, exchange));
@@ -108,7 +108,7 @@ internal sealed class RequestListener : IObserver<KeyValuePair<string, object?>>
             var isUpgraded =
                 context.Response.StatusCode == StatusCodes.Status101SwitchingProtocols
                 || HttpMethods.IsConnect(context.Request.Method) && context.Response.StatusCode < 300;
-            if (isUpgraded)
+            if (isUpgraded || exchange.IsConnection || exchange.Trace.Entry.StaysOpen)
             {
                 exchange.IsConnection = true;
                 End(context, exchange);
@@ -133,18 +133,13 @@ internal sealed class RequestListener : IObserver<KeyValuePair<string, object?>>
         {
             exchange.HasRoute = true;
             exchange.Route = Routes.Of(context, endpoint);
-            if (IsHub(endpoint))
-            {
-                exchange.IsConnection = true;
-                End(context, exchange);
-            }
         }
     }
 
     /// <summary>
     /// A hub of SignalR has one request that stays open, or many that wait for messages. Each message is a job of its own.
     /// </summary>
-    private static bool IsHub(Endpoint endpoint) =>
+    public static bool IsHub(Endpoint endpoint) =>
         endpoint.Metadata.GetMetadata<HubMetadata>() != null
         && endpoint.Metadata.GetMetadata<Microsoft.AspNetCore.Http.Connections.NegotiateMetadata>() == null;
 
@@ -153,10 +148,19 @@ internal sealed class RequestListener : IObserver<KeyValuePair<string, object?>>
     {
         var size = context.Response.ContentLength;
         var hasAll = context.Response.HasStarted && size != null && exchange.Written >= size;
-        exchange.HasLeft = context.RequestAborted.IsCancellationRequested && !hasAll;
+        exchange.HasLeft = exchange.Caller.IsCancellationRequested && !hasAll;
         if (thrown != null)
         {
             exchange.Escaped = thrown;
+            if (exchange.IsOver)
+            {
+                // The connection was open already, so its request was sent long ago
+                if (!Causes.IsDisconnected(thrown))
+                {
+                    Uncaught.Record($"{context.Request.Method} {exchange.Route}", thrown);
+                }
+                return;
+            }
             exchange.Trace.Fail(Failure.Of(thrown));
         }
         else if (context.Features.Get<IExceptionHandlerFeature>() is { Error: { } handled })
@@ -185,13 +189,14 @@ internal sealed class RequestListener : IObserver<KeyValuePair<string, object?>>
             return;
         }
         var method = context.Request.Method;
-        if (exchange.IsConnection)
+        // One that was refused, such as by a server that does not know the caller, is an answer like any other
+        if (exchange.IsConnection && exchange.Escaped == null && context.Response.StatusCode < 400)
         {
             exchange.Trace.End(new RequestTrace.Answer(method, exchange.Route, null, null, false));
             exchange.Trace.LetGo();
             return;
         }
-        if (GrpcStatus.FailureIn(Activity.Current) is { } failure)
+        if ((GrpcStatus.FailureIn(context, Activity.Current, exchange.HasLeft) ?? ForwarderError.In(context)) is { } failure)
         {
             exchange.Trace.Fail(failure);
         }

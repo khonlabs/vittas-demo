@@ -10,8 +10,12 @@ internal static partial class Message
     /// </summary>
     public const int MaxLength = 8_192;
 
-    /// <summary>Text that takes longer to read was made to hold up the app, so nothing of it is sent.</summary>
-    private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(250);
+    /// <summary>
+    /// Text that takes longer to read was made to hold up the app, so nothing of it is sent. Callers can write into the
+    /// message of an exception, so no pattern below may go back over the same text again and again: each one that begins
+    /// to fit goes on to the end when it finds no better one.
+    /// </summary>
+    private static readonly TimeSpan Patience = TimeSpan.FromMilliseconds(100);
 
     /// <summary>
     /// Where a database starts to show the row or its statement, or a library what it sent, as in
@@ -21,6 +25,12 @@ internal static partial class Message
         """(?:\n[ \t]*\[?(?:detail|where|params|parameters):|; SQL statement:\n|[:.] In scope |: while executing '?function ).*""",
         RegexOptions.IgnoreCase
     );
+
+    /// <summary>
+    /// Such as the person who a mail server does not know. No error needs it to be understood. What has a version behind
+    /// the @ is a package.
+    /// </summary>
+    private static readonly Regex Email = Make("""(?<![\w.+-])(?>[\w.+-]{1,64})@(?!v?\d+\.\d)(?>[\w-]+)(?>(?:\.[\w-]+)+)""", RegexOptions.None);
 
     private static readonly Regex Url = Make("""\bhttps?://(?>[^\s"'<>]+)""", RegexOptions.None);
 
@@ -32,7 +42,7 @@ internal static partial class Message
     /// What the text has in it when the pattern can fit. Looking for them takes far less time, and nearly every text has
     /// none.
     /// </param>
-    private sealed record Refusal(Regex Pattern, string Shape, string[] Signs)
+    internal sealed record Refusal(Regex Pattern, string Shape, string[] Signs)
     {
         public string HideIn(string text) =>
             Signs.Any(sign => text.Contains(sign, StringComparison.Ordinal)) ? Pattern.Replace(text, Shape) : text;
@@ -44,7 +54,7 @@ internal static partial class Message
     private static Regex Make(string pattern, RegexOptions options) =>
         new(pattern, options | RegexOptions.Singleline | RegexOptions.CultureInvariant, Patience);
 
-    private static readonly Refusal[] Refusals =
+    internal static readonly Refusal[] Refusals =
     [
         // PostgreSQL
         Of("""(Batch entry \d+ )(?:.*?( was aborted)|.*)""", "$1?$2", "Batch entry "),
@@ -65,6 +75,7 @@ internal static partial class Message
         Of("""(duplicate key value is )\((?:.*\)|.*)""", "$1(?)", "duplicate key value is "),
         Of("""(converting the \w+ value )'(?:.*'( to data type)|.*)""", "$1'?'$2", "converting the "),
         Of("""(Truncated value: )'(?:.*'|.*)""", "$1'?'", "Truncated value: "),
+        Of("""(quotation mark after the character string )'(?:.*'|.*)""", "$1'?'", "quotation mark after the character string "),
         // MongoDB
         Of("""(dup key: )\{(?:.*\}|.*)""", "$1{?}", "dup key: "),
         // Its client goes on with the state of every server, which is different each time
@@ -102,33 +113,42 @@ internal static partial class Message
         // .NET itself, when it reads a number, a date, an enum or a key of a dictionary
         Of("""((?:input string|[Ss]tring|Requested value|given key|DateTime represented by the string) )'(?:.*'( was | is )|.*)""", "$1'?'$2", " was "),
         Of("""(same key has already been added\. Key: ).*""", "$1?", "Key: "),
-        Of(""" \('.*'\)( must )""", " ('?')$1", "') must "),
-        Of("""( must (?:not )?be (?:equal|greater|less)[a-z ]* )'.*'""", "$1'?'", " must "),
+        Of(""" \('(?:.*'\)( must )|.*)""", " ('?')$1", "') must "),
+        Of("""( must (?:not )?be (?:equal|greater|less)[a-z ]{0,40} )'(?:.*'|.*)""", "$1'?'", " must "),
         Of("""(Actual value was ).*""", "$1?.", "Actual value was "),
+        Of("""^.*( is not a valid value for )""", "?$1", " is not a valid value for "),
+        Of("""([Kk]ey(?: in dictionary)?: )'(?:.*'|.*)""", "$1'?'", "ey: '", "dictionary: '"),
         // ASP.NET Core, when it binds the arguments of a handler
         Of("""(Failed to bind parameter "[^"]*" from ")(?:.*"|.*)""", "$1?\"", "Failed to bind parameter "),
         Of("""((?:The )?value )'(?!\?')(?:.*'( is (?:not valid|invalid))|.*)""", "$1'?'$2", "value '"),
         // System.Text.Json quotes the letter that it stopped at, and names the keys of a dictionary in its path
         Of("""'[^\n]{1,8}?'( is (?:an )?invalid )""", "'?'$1", "invalid "),
-        Of("""(Path: )(?<path>\$.*?)( \| LineNumber: )""", "$1$$$2", " | LineNumber: "),
+        Of("""(Path: )\$(?:.*?( \| LineNumber: )|.*)""", "$1$$$2", "Path: $"),
         // Newtonsoft
-        Of("""((?:Could not convert \w+ to [\w.]+|parsing value|Error converting value): ).*?(\.? Path )""", "$1?$2", " Path "),
+        Of(
+            """((?:Could not convert \w+ to [\w.]+|parsing value|Error converting value): )(?:.*?(\.? Path )|.*)""",
+            "$1?$2",
+            "Could not convert ",
+            "parsing value: ",
+            "Error converting value: "
+        ),
         Of("""( Path )'(?:.*'(, line )|.*)""", "$1'?'$2", " Path '"),
         // EF Core, when the app has turned on `EnableSensitiveDataLogging`
         Of("""(key value(?:s|\(s\))? )'\{(?:.*\}'|.*)""", "$1'{?}'", "key value"),
     ];
 
     /// <summary>Hides values that a library repeats, the ids and queries of addresses, and secrets.</summary>
-    public static string Clean(string message)
+    public static string Clean(string message, int length = MaxLength)
     {
         try
         {
-            var text = Row.Replace(Secrets.Cut(message, 2 * MaxLength), "", 1).Trim();
+            var text = Row.Replace(Secrets.Cut(message, 2 * length), "", 1).Trim();
             foreach (var refusal in Refusals)
             {
                 text = refusal.HideIn(text);
             }
-            return Secrets.Hide(Url.Replace(text, found => CleanAddress(found.Value)), MaxLength);
+            text = Url.Replace(text, found => CleanAddress(found.Value));
+            return Secrets.Hide(text.Contains('@') ? Email.Replace(text, "?") : text, length);
         }
         catch (RegexMatchTimeoutException)
         {

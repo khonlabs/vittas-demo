@@ -299,6 +299,13 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - MassTransit reads `Activity.Current` between its own steps. Someone who listens to it and takes its activity away breaks the steps after it
 - Exceptions of StackExchange.Redis go on with the next command and its key, and those of MongoDB with the state of every server. Both are different each time, and the key can be about a person
 - `EF Core` wraps an outage in `InvalidOperationException: An exception has been raised that is likely due to a transient failure`. Only the exception inside says which server it was
+- `Activity.HasRemoteParent` is false in a request of ASP.NET Core that came with a `traceparent`. It is one when it has a `ParentSpanId` and no `Parent`
+- `Activity.Stop()` always makes the one that was current when it **started** current again, also when another one has started since and still runs
+- An `Activity` that .NET makes for a listener of `DiagnosticListener` has a source without a name. One that an `ActivityListener` asked for has the name of its source, also when a sampler said no
+- .NET 11 sets a second bit in the flags of a new trace, which says that its ID is random. So a header ends with `03`, and not `01`
+- The compiler of Native AOT finds more than the analyzers in `dotnet build`. It follows a `Type` through a `Lazy`, and they don't
+- The image of SQL Server 2025 sometimes crashes in a part of its own while it starts for the first time. Its data folder is then half written, so starting it again only works with an empty one, as `--tmpfs` gives it
+- `HotChocolate.AspNetCore` adds `global using HotChocolate` to the project, whose `Path` is not the one of `System.IO`. `HotChocolateImplicitUsings` turns that off
 - `AddValidation()` of .NET 10 writes the 400 of a minimal API from inside of its filter, and tells nobody which fields were wrong
 
 ## Laravel and Composer

@@ -61,6 +61,7 @@ internal sealed class Step : IPlace
         Id = id;
         ParentId = parentId;
         Name = options.Name;
+        Layer = options.Layer;
         attributes = options.Attributes == null ? null : [.. options.Attributes];
         StartedAt = startedAt ?? entry.Clock.Now;
     }
@@ -78,7 +79,7 @@ internal sealed class Step : IPlace
 
     /// <summary>What went wrong for the first time in this step.</summary>
     public ExceptionEvent? Exception { get; private set; }
-    public Layer Layer => options.Layer;
+    public Layer Layer { get; private set; }
 
     /// <summary>
     /// Whether it is a request or job. The app can also have steps that belong to the request as a whole, such as writing
@@ -98,7 +99,7 @@ internal sealed class Step : IPlace
     public static Step Start(StepOptions options, IPlace? place, ActivitySpanId? id = null)
     {
         var around = place?.Step ?? None;
-        return around.entry == null || around.depth >= MaxDepth
+        return around.entry == null || around.depth >= MaxDepth || around.entry.IsLongOver
             ? None
             : around.StartInside(options, id ?? ActivitySpanId.CreateRandom());
     }
@@ -201,6 +202,22 @@ internal sealed class Step : IPlace
         }
     }
 
+    /// <summary>Changes the kind of the step, for a library that says only later what it does.</summary>
+    public void Become(Layer layer)
+    {
+        if (entry == null)
+        {
+            return;
+        }
+        lock (entry.Gate)
+        {
+            if (!isSent)
+            {
+                Layer = layer;
+            }
+        }
+    }
+
     /// <summary>
     /// Makes sure that the step is sent, however short it was, because something ran inside it. It may already have ended
     /// when work it left behind starts.
@@ -233,6 +250,21 @@ internal sealed class Step : IPlace
         {
             isSent = true;
             entry!.Sink.Add(this, around == null);
+        }
+    }
+
+    public bool HasEnded
+    {
+        get
+        {
+            if (entry == null)
+            {
+                return true;
+            }
+            lock (entry.Gate)
+            {
+                return hasEnded;
+            }
         }
     }
 

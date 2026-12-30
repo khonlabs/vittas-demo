@@ -8,6 +8,7 @@
 | `Clean` | Removes personal data, by [the list](../../sdks/cleaning.json) that the SDKs of all languages follow |
 | `Send` | Reads the settings, finds the version, writes OTLP and keeps what waits |
 | `Web` | Requests, middleware, endpoints, controllers and filters, SignalR, gRPC |
+| `GraphQL` | Operations, resolvers and DataLoaders of Hot Chocolate |
 | `Libraries` | What databases, queues and `HttpClient` tell about themselves |
 | `Services` | Puts something around a service that the app has added |
 | `Logs`, `Metrics` | The log of the app, the process and its pools, the app's own numbers |
@@ -19,10 +20,12 @@
 [ADR 0055](decisions/0055-the-dotnet-sdk-sends-by-itself.md) has the reasons why it does without OpenTelemetry.
 
 - **.NET tells about most work by itself.** `DiagnosticListener`, `ActivitySource` and `Meter` are part of it, and ASP.NET Core, EF Core, `HttpClient`, Npgsql, MySqlConnector, SqlClient, MongoDB, RabbitMQ, MassTransit and Quartz all use them. The SDK only listens, so the app has the same objects as before
-- **It has a place of its own**, an `AsyncLocal`, and doesn't use `Activity.Current`. When it is the only one who listens to a library, it takes the activity that .NET made for it away again, so the app sees what it would see without the SDK
+- **It has a place of its own**, an `AsyncLocal`, and doesn't use `Activity.Current`. When it is the only one who listens to a library, it takes the activity that .NET made for it away again, so the app sees what it would see without the SDK. Jobs keep theirs when the app has no OpenTelemetry, because libraries that send messages go on with the trace of `Activity.Current`
+- **The app's own OpenTelemetry decides what others are told.** The SDK knows that it is there by the loaded assembly `OpenTelemetry`, and that it decided about an activity by the name of its source. Then the SDK changes no activity and no header that it wrote. Otherwise the flag of `traceparent` that came in goes on, and it is `01` when the trace starts here. The SDK records everything either way, and says in `Span.flags` whether the parent was in another process
 - **Middleware is wrapped while the app builds its pipeline.** An `IStartupFilter` stands around the `IApplicationBuilder` and sees each `Use`. A middleware has a step before `next()` and, when it did something then, one after it
 - **Filters and actions of MVC** come from the events of ASP.NET Core. Endpoints of minimal APIs are measured around the endpoint that routing chose
 - **Services need one line.** The container can hand out something else for an interface, but not notice when code casts it back. Then the app would break, so the app has to ask for it with `TraceWithVittas`
+- **Hot Chocolate tells whoever has a class made from its own.** An app may have any version of it or none, so the SDK cannot have such a class. It makes one while the app starts, which only passes on what it hears, and leaves out an event that a version does not have. An error filter that changes nothing comes before those of the app, because they may hide what went wrong
 - **What failed is told once**, at the deepest step. An exception that wraps another one is the same event. What says the most counts, such as `Failed to connect to db:5432` and not `Connection refused` inside of it
 - **An app that writes its log with Serilog** has no place for other providers. `AddVittas` puts something around the factory of Serilog, and says so on the console when Serilog was added after it
 - **Data waits in three lanes**, one for each kind, with a limit of 16 MB. A batch goes again until Vittas has taken it. The app never waits, apart from two seconds when it ends
@@ -30,7 +33,7 @@
 
 ## What is proven, and what is tested
 
-The three parts in which threads meet are written down as models in TLA+, in `sdks/dotnet/formal`. `check.sh` goes through **every** order in which their steps can happen, about 640,000 states, and shows that these always hold:
+The three parts in which threads meet are written down as models in TLA+, in `sdks/dotnet/formal`. `check.sh` goes through **every** order in which their steps can happen, about 650,000 states, and shows that these always hold:
 
 | Model | What it is | What always holds |
 | --- | --- | --- |
@@ -40,7 +43,9 @@ The three parts in which threads meet are written down as models in TLA+, in `sd
 
 A model is not the code. `ModelTests` closes that gap for the first two: it takes each of the 64,000 transitions between the states of the models, does the same with the real classes, and compares every field. `Pipeline.tla` is not compared like this. `SendingTests` runs the real one against a receiver that breaks in many ways.
 
-A proof covers a limited size, such as four steps in a request or five items in a lane. Everything about ASP.NET Core and the libraries is tested, not proven: about 310 tests with the real ones, on .NET 10 and 11. `SameAnswerTests` compares every kind of answer with and without the SDK.
+A proof covers a limited size, such as four steps in a request or five items in a lane. Everything about ASP.NET Core and the libraries is tested, not proven: about 370 tests with the real ones, on .NET 10 and 11. `SameAnswerTests` compares every kind of answer with and without the SDK, and `CompiledAppTests` compiles an app ahead of time and asks it.
+
+Seven other apps were built outside the repository on 2026-12-29, each run once with and once without the SDK: a shop, gRPC with SignalR, Blazor and YARP, raw HTTP on Kestrel, every database, every queue and schedule, GraphQL, and Native AOT. Their answers and rows were the same, apart from what .NET itself puts in at random and the flag of `traceparent`.
 
 When you change `Step`, `Lane` or `Pipeline`, change the model first, run `check.sh`, then the tests.
 
@@ -67,5 +72,6 @@ So it is about 0.3 ms for a request and 0.1 ms for each query. The app held 35 M
 - **ADO.NET drivers without `ActivitySource` or EF Core**, such as the one of SQLite. Nothing tells about their commands
 - **StackExchange.Redis** has to be told once for each connection, because it only tells whoever asked that connection
 - **The step around a consumer of MassTransit** in an app with OpenTelemetry that does not listen to MassTransit. The SDK leaves activities alone there, because they are part of what the app sends
-- **Native AOT.** Nobody has tried it
+- **`TraceWithVittas` in an app that is compiled ahead of time.** The object around a service is a `DispatchProxy`, which needs a class that is made while the app runs
+- **An exception that a queue library keeps to itself**, as Wolverine does. The message looks as if all went well, and the error is in the log
 - The rest is in the [README](../../sdks/dotnet/README.md#what-it-does-not-measure)
