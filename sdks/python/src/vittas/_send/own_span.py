@@ -3,7 +3,6 @@
 The ones of OpenTelemetry protect every attribute with a lock and copy the span when it ends. A step is written by one
 thread and then never again, so it needs neither, and a request has many of them."""
 
-import os
 import random
 import time
 from collections.abc import Callable, Mapping
@@ -17,13 +16,13 @@ from opentelemetry.trace import Link, SpanContext, SpanKind, Status, StatusCode,
 from opentelemetry.util.types import AttributeValue
 
 from vittas._core.failure import Failure
+from vittas._core.forks import in_each_copy
 
 _SAMPLED = TraceFlags(TraceFlags.SAMPLED)
 # An app can make the numbers of `random` repeat themselves, such as for a model, and a copy of the process would go on
 # with the same ones
 _ids = random.Random()
-if hasattr(os, "register_at_fork"):
-    os.register_at_fork(after_in_child=_ids.seed)
+in_each_copy(_ids.seed)
 
 
 class OwnSpan(ReadableSpan, trace.Span):
@@ -101,7 +100,9 @@ class OwnTracer:
                 parent.trace_id if parent else _ids.getrandbits(128) or 1,
                 _ids.getrandbits(64) or 1,
                 is_remote=False,
-                trace_flags=_SAMPLED,
+                # Services that keep only a part of their traces go by this, so whoever starts a trace decides.
+                # Vittas gets every step anyway.
+                trace_flags=parent.trace_flags if parent else _SAMPLED,
                 trace_state=parent.trace_state if parent else None,
             ),
             parent=parent,

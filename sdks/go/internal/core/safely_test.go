@@ -12,7 +12,6 @@ import (
 	"go.opentelemetry.io/otel/trace/noop"
 )
 
-// Such as the one of an app that sets up OpenTelemetry itself
 type brokenTracer struct{ noop.Tracer }
 
 func (brokenTracer) Start(context.Context, string, ...trace.SpanStartOption) (context.Context, trace.Span) {
@@ -20,10 +19,10 @@ func (brokenTracer) Start(context.Context, string, ...trace.SpanStartOption) (co
 }
 
 func TestAMistakeLeavesTheAppItsContext(t *testing.T) {
-	before := running.Swap(&Runtime{tracer: brokenTracer{}, firstEntry: func() {}})
+	before := running.Swap(&Runtime{tracer: brokenTracer{}, isLeading: always, firstEntry: func() {}})
 	defer running.Store(before)
 	ctx := t.Context()
-	inside, request := StartRequest(ctx, Incoming{Method: "GET"})
+	inside, request := StartRequest(ctx, Incoming{Method: "GET", Headers: propagation.MapCarrier{}})
 	if inside != ctx || request != nil {
 		t.Errorf("a request got %v and %v", inside, request)
 	}
@@ -58,7 +57,7 @@ func (c curious) Is(error) bool { return c.request.now() == nil }
 
 func TestAnErrorCanUseTheRequestThatItFails(t *testing.T) {
 	provider := sdktrace.NewTracerProvider()
-	before := running.Swap(&Runtime{tracer: provider.Tracer("test"), ownsProvider: true, firstEntry: func() {}})
+	before := running.Swap(&Runtime{tracer: provider.Tracer("test"), isLeading: always, firstEntry: func() {}})
 	defer running.Store(before)
 	done := make(chan struct{})
 	go func() {
@@ -79,7 +78,7 @@ func TestAnErrorCanUseTheRequestThatItFails(t *testing.T) {
 
 func TestTheNameOfARequestIsShort(t *testing.T) {
 	provider := sdktrace.NewTracerProvider()
-	before := running.Swap(&Runtime{tracer: provider.Tracer("test"), ownsProvider: true, firstEntry: func() {}})
+	before := running.Swap(&Runtime{tracer: provider.Tracer("test"), isLeading: always, firstEntry: func() {}})
 	defer running.Store(before)
 	_, request := StartRequest(t.Context(), Incoming{Method: strings.Repeat("A", 100_000), Headers: propagation.MapCarrier{}})
 	defer request.End(Answer{Status: 405})

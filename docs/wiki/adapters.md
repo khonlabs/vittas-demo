@@ -125,6 +125,8 @@ NestJS finds every provider on its own. The other frameworks have no service cla
 | `packages/sdk-tanstack-start` | Goes around the server entry of the app and times what Start is about to run, each time before it does |
 | `packages/sdk-fastify` | Times the hooks and handlers that the app and its plugins add, and puts four hooks of its own before them |
 
+In Jest the SDK does nothing. Each test file is an app of its own there, but all share one `node:http`, so every file would measure the requests of all files before it.
+
 ### Steps
 
 These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-compare.md) and hold for every adapter.
@@ -144,7 +146,8 @@ These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-c
 | A request that comes in, on Bun with Elysia, Hono and TanStack Start | Their adapters open it, with `request-span.ts` |
 | A request to another service with `fetch`, undici or `node:http` | The runtime announces it on a `diagnostics_channel`, in `outgoing-requests.ts`. Nothing is wrapped, so it does not matter which library loads first |
 
-- The other service continues the trace. When the app sends a `traceparent` itself, that one stays, unless it is ours that the app only passed on
+- The other service continues the trace. When the app sends a `traceparent` itself, that one stays, unless it is the one that came with the request, or one that we just gave to the app. The OpenTelemetry of the app can be in the same trace as we are, so the ID of the trace doesn't tell
+- The other service hears what the app's own OpenTelemetry decided about keeping the trace, or else what our caller said, and `01` when there is neither. Every request is recorded either way. See [ADR 0056](decisions/0056-pass-on-what-the-caller-said-about-sampling.md)
 - A request that the app gives up with an `AbortSignal` did not fail, unless it took too long
 - An answer that the app does not read is over when it came, because its connection can stay open for much longer. On Bun, a long one that `fetch` got and nobody reads has no step at all
 - HTTP/2 servers have no request
@@ -171,7 +174,9 @@ An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK
 
 ### Requests without an answer
 
-When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. The route is still worth having, because it says which endpoint was too slow for its caller, so Hono says there which route it has got to. On Bun, Elysia and Hono finish their work anyway, so such a request has the status that the app gave it.
+When the caller leaves before the app has answered, the request has no status and did not fail. `node-requests.ts` leaves it out, because what `node:http` has by then is only what the framework starts with, such as 404 in Koa. The route is still worth having, because it says which endpoint was too slow for its caller, so Hono and Elysia say there which route it has got to. On Bun, Elysia waits for `request.signal` and does the same, because a handler that never answers would not show up otherwise. Hono on Bun finishes its work anyway, so such a request has the status that the app gave it.
+
+Two cases on `node:http` need the error as well. A library such as multer or `response.download()` says with an error that the caller left, and an app then answers with 500 to nobody. `caller-left.ts` knows such an error, so neither it, the answer nor a step that failed with it is a failure. A database or another service that is lost has the same codes, so an error with a cause only counts as this when the cause is the very error of the connection to the caller. A step often hears of it when the request is over already, so the request keeps the errors of its connection. And when an error comes after the answer has begun, the caller gets a part of it. That request failed, and keeps the status that was sent, such as 200.
 
 ### How big requests and answers are
 
@@ -208,7 +213,9 @@ Every batch also names the machine (`host.name`), the runtime with its version, 
 | Streams | A step next to the handler from the first part to the last, in `stream.ts`, and the request ends with it. A `ReadableStream` that the app made itself is left alone, so on Bun its request ends when the handler returns it |
 | WebSocket messages and jobs of `@elysiajs/cron` | A trace of their own, in `background.ts`, because a connection can stay open for hours |
 
-An answer that breaks its own response schema counts as an error of the app, although Elysia answers 422 as if the caller made it.
+An answer that breaks its own response schema counts as an error of the app, although Elysia answers 422 as if the caller made it. So does a stream that breaks halfway, although its status was 200. A message or an answer of a WebSocket that breaks its schema never reaches a function of the app, so it has no trace.
+
+When no function of the app could tell the route, `routes.ts` asks the router of Elysia, and then puts the parameters that it found back into each pattern to see which one gives the path.
 
 What Elysia makes of an error can quote what the caller sent. `errors.ts` replaces the message of a body that could not be read and of a value that does not match its schema, whatever status the app answers with. It names the field of the schema and the rule.
 
@@ -238,6 +245,7 @@ A provider can be a class or an object of any library, and others may already ha
 - An inherited method with a name that starts with `_`, which is a part of a library, or with a decorator that the SDK does not know, because the app may look for it only on the class that has it. The same goes for a parent that asks what its child has written itself, as in `if (this.beforeSave !== Crud.prototype.beforeSave)`
 - A method that `for...in` finds, as in classes in the old style, when the object came from a factory. `EventEmitter2` is one
 - A `Proxy`
+- A logger, which is anything with `error`, `warn` and `log` or `info`, because a line belongs to the step that logs and not to the logger
 - A connection to a database, a queue or a broker, and what a class of the app inherits from one, because the driver is timed anyway. Most are an `EventEmitter`
 
 Their work counts in the step that called them.
@@ -245,6 +253,10 @@ Their work counts in the step that called them.
 An inherited method that is timed becomes a method of the child, with the name of the child in its steps. It looks up the one of the parent at every call, because the app can replace that later, as plugins of an ORM and `jest.spyOn(Parent.prototype, 'find')` do.
 
 NestJS hands the handler of a route to guards and interceptors, which may look up what a decorator saved for that function. So the class keeps the method that the app wrote, and only the call is replaced, in `handlers.ts`.
+
+A guard that is a plain object is only a step when it takes long, and such an interceptor never is. nestjs-cls adds one of each to every request.
+
+NestJS and Fastify end the answer when a `StreamableFile` or a stream breaks in the middle, and tell nobody. So `middleware.ts` listens to what is given to `reply`.
 
 NestJS creates providers in an order that depends on how often each of them waits. The SDK listens to the `Promise` of `instantiateClass` and does not wait for it, or the order would change.
 
@@ -278,6 +290,7 @@ A router of Express is a list of layers, and each layer has one function of the 
 - A router is looked at when a request enters it, because it can be added to at any time and made inside a handler
 - The pattern of a route is put together from the routers on the way to it. `router` 2.3 keeps the path of each layer, and Express 4 keeps a `RegExp` that says where each parameter was. Between them there is only a function that matches, so `paths.ts` asks it about a made up address and sees what comes back
 - A guard that rejects a request runs before its route. The adapter then looks for the route that it would have been, or every rejected request would be without one. Something that answers on a path of its own, such as `app.use('/graphql', …)`, does not get the name of a catch-all route behind it
+- A browser asks with `OPTIONS` before it uses a route of another site, and `cors()` answers that in front of all routes. It counts for the route that has the path, whatever its method
 - Express 4 does not wait for a `Promise`. The failure of an `async` handler is recorded, and Node.js or Bun still treats it as they do without the SDK. A function that is not `async` and returns a `Promise` that fails is not marked as failed
 - An app from another copy of Express that is mounted inside has no steps of its own, because its layers have other methods
 
@@ -297,6 +310,10 @@ A router of Express is a list of layers, and each layer has one function of the 
 - Work that stops because the caller left is not a failure. Any other error is one, also when nobody waits for the answer anymore
 - Koa listens to the work of all functions, and nobody else may. When its own error handler fails, that has to end the process as it does without the SDK
 - Functions that `koa-compose` joined are one step, because it does not say which ones they are. The middleware of an app that `koa-mount` adds needs its own `vittas()`
+- An app can give itself another list with `app.middleware = ...`, and that one is timed too
+- OpenTelemetry and Sentry put functions without a name in place of those that the app adds, inside `app.use()`. `given.ts` compares what goes in with what is there afterwards, so steps keep their names
+- A `next()` that Koa refuses, because it was called before, belongs to the function that called it. No function behind that one has failed with this error, which is how `SurroundingStep` knows
+- `routing-controllers` answers errors by itself, so a failed request has no error, unless `defaultErrorHandler` is `false`
 
 These differences are left:
 
@@ -314,6 +331,7 @@ These differences are left:
 - A rejected request says which part was wrong, because Fastify leaves it on the error. `rejection.ts` replaces the message where it quotes what the caller sent, also when the app answers with a 5xx or puts the error in the `cause` of its own
 - What `addHook` gets is replaced right there. The hooks, handler and error handler in the options of a route are not, because plugins read those options and an app can change them until it starts. `routes.ts` replaces them right before the first request of each route, in the object that Fastify itself runs them from. That object is internal. A version of Fastify that keeps it elsewhere loses these steps and nothing else
 - Each reply has its own `send`, which tells when the app answers. A hook of ours for that would change what `reply.send()` throws into the app, see [Fastify in the stack notes](stack-notes.md#express-koa-and-fastify-adapters-only)
+- A step ends when the caller leaves, so a handler that hangs is still seen. When its function fails with an error of the app after that, `failLate` adds a step with the name of the first and "after the caller left", because a span that was sent can't take an error anymore
 - The SDK offers itself as the OpenTelemetry of the process in `onReady`, so an app that sets up its own after `vittas()` comes first
 
 `same-app.ts` is one app that runs with and without the SDK, and a test compares every answer on Bun and Node.js. A case that was wrong once belongs in there.
@@ -329,7 +347,7 @@ An error that happens after the answer has started, such as a stream that breaks
 - React makes a copy of an error in a server component, without its message. `failure.ts` knows it by its digest
 - A page that is made again after its caller got an older one is a job when it fails, under that request
 - Server actions have no span. `actions.ts` sees them in the storage that Next.js runs them in
-- `original-frames.ts` reads the source maps of the build, because names and files are new in each one. `function-around.ts` finds the name of the function in the source, because a map only has names of variables. A map above 10 MB is not read, because that blocks the app
+- `original-frames.ts` reads the source maps of the build, because names and files are new in each one. `function-around.ts` finds the name of the function in the source, because a map only has names of variables. `source-map.ts` reads a map without keeping it, because the `SourceMap` of Node.js takes ten times the memory of the file, which ended an app with a small heap. Only the places that were asked for are kept. A map above 10 MB is not read, because that blocks the app
 - The package has a second entry for the Edge runtime and the browser, `unmeasured.ts`, where every function does nothing. Next.js builds `instrumentation.ts` and shared files for them as well
 
 ### TanStack Start
@@ -367,6 +385,8 @@ These databases show up without any setup, and so do ORMs built on them, such as
 | The library publishes through `diagnostics_channel` | `postgres` 4.0, `mysql2` 3.20, `ioredis` 5.11, `redis` 5.12 |
 | Wrapping `query` of the client and `connect` of the pool, in `pg.ts` | `pg` 8.0.3 |
 | Wrapping Bun's client | `Bun.sql`, `Bun.redis` |
+
+`ioredis` announces a command when it writes it, which can be long after the app asked for it: with `lazyConnect`, automatic pipelining or while it connects again. So `ioredis.ts` also makes it write each command inside the work that made it. `libraries.ts` finds both packages, also when the app loads them after the SDK. In an app that is bundled together with its packages nothing can be found, and then `pg` is missing and such commands can land in another request.
 
 Every query of `pg` first asks a pool for a connection, so that is a step only when it took 1 ms or longer. A query that waited in the queue of the pool belongs to who asked for it, not to who gave the connection back. The shape of a statement is worked out once and kept for the next time, up to 500 statements for each kind of database.
 

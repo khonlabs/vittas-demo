@@ -1,6 +1,6 @@
 # @vittas/nestjs
 
-Sends every step of a [NestJS](https://nestjs.com) 11 or 12 app to Vittas: middleware, guards, interceptors, pipes, exception filters, controllers, providers, database queries and outgoing requests. Also sends its logs and metrics. Works with Express and Fastify, on Bun and on Node.js 22.15 or later.
+Sends every step of a [NestJS](https://nestjs.com) 11 or 12 app to Vittas: middleware, guards, interceptors, pipes, exception filters, controllers, providers, database queries and outgoing requests. Also sends its logs and metrics. Works with Express and Fastify, on Bun and on Node.js 22.15 or later. Requests that the app makes with `fetch` need Bun 1.5 or later.
 
 ```ts
 import { Module } from '@nestjs/common'

@@ -27,6 +27,12 @@ const REQUESTS: (readonly [path: string, init?: RequestInit])[] = [
   ['/constant/object/7'],
   ['/constant/file'],
   ['/ไทย'],
+  ['/users/me'],
+  ['/users/7'],
+  ['/files/a'],
+  ['/files/a/b'],
+  ['/anything', { method: 'OPTIONS' }],
+  ['/settings'],
   ['/all'],
   ['/all', { method: 'PUT' }],
   ['/optional'],
@@ -105,6 +111,11 @@ describe.each(APPS)('an Elysia app with the SDK, on $runtime, $setting', ({ runt
       ['/%E0%B9%84%E0%B8%97%E0%B8%A2', 'GET /ไทย'],
       ['/plugin/constant', 'GET /plugin/constant'],
       ['/plugin/hello/7', 'GET /plugin/hello/:name'],
+      ['/users/7', 'GET /users/:id'],
+      ['/users/a%2Fb/', 'GET /users/:id'],
+      ['/files/a', 'GET /files/:name'],
+      ['/files/a/b', 'GET /files/*'],
+      ['/anything', 'OPTIONS /*', { method: 'OPTIONS' }],
     ]
     // On Node.js Elysia sends the text of a Promise only once, so asking for it here would change the answers above
     if (runtime === 'bun') constants.push(['/constant/promise', 'GET /constant/promise'])
@@ -119,6 +130,43 @@ describe.each(APPS)('an Elysia app with the SDK, on $runtime, $setting', ({ runt
     const forged = await traced.request('/cookie', { headers: { cookie: 'id=forged.signature' } })
     expect(forged.outline).toEqual(['request GET /cookie', '  pipe verify cookies'])
   })
+
+  test.concurrent(
+    'a request that the caller gives up is there with its route, without an answer',
+    async () => {
+      await fetch(`${traced.url}/waiting/7`, { signal: AbortSignal.timeout(100) }).catch(() => {})
+      const [request] = await traced.collector.waitFor((spans) =>
+        spans.filter(({ kind, name }) => kind === 'server' && name === 'GET /waiting/:id'),
+      )
+      expect(request).toMatchObject({ failed: false })
+      expect(request!.attributes).not.toHaveProperty('http.response.status_code')
+    },
+  )
+
+  test.concurrent('only a body that Elysia read is one that could not be read', async () => {
+    const { status, spans } = await traced.request('/settings')
+    expect(status).toBe(500)
+    const [exception, ...others] = spans.flatMap(({ exceptions }) => exceptions)
+    expect(others).toEqual([])
+    expect(exception!['exception.type']).toBe('SyntaxError')
+  })
+
+  test.concurrent(
+    'what fails after the connection became a WebSocket does not fail the request for it',
+    async () => {
+      const socket = new WebSocket(`${traced.url.replace('http', 'ws')}/unwelcome`)
+      const [opening] = await traced.collector.waitFor((spans) =>
+        spans.filter(({ name }) => name === 'WS /unwelcome open'),
+      )
+      socket.close()
+      expect(opening).toMatchObject({ failed: true })
+      const [request] = await traced.collector.waitFor((spans) =>
+        spans.filter(({ kind, name }) => kind === 'server' && name === 'GET /unwelcome'),
+      )
+      const steps = traced.collector.spans.filter(({ traceId }) => traceId === request!.traceId)
+      expect(steps.filter(({ failed, exceptions }) => failed || exceptions.length > 0)).toEqual([])
+    },
+  )
 
   test.concurrent('no hook, error or name has what the caller sent, whatever the app answers', async () => {
     const refused = ['{"amount":"secret"}', '{"secret":', 'secret'].map(async (body) => {

@@ -19,7 +19,8 @@ internal static partial class DotEnv
         var variables = new Dictionary<string, string>(StringComparer.Ordinal);
         try
         {
-            foreach (var line in File.Exists(path) ? File.ReadLines(path) : [])
+            // One without a length can be a pipe, and reading that would wait until someone writes into it
+            foreach (var line in new FileInfo(path) is { Exists: true, Length: > 0 } ? File.ReadLines(path) : [])
             {
                 var found = Line.Match(line);
                 if (found.Success)

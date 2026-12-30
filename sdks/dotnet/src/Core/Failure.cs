@@ -66,6 +66,10 @@ internal sealed class Failure
     public static Failure Refused(string fields) =>
         new(null, "InvalidInput", InvalidInput.MessageAbout(fields), null, false) { isExpected = true };
 
+    /// <summary>For an error that the app made for the caller to read, whatever the status of the answer is.</summary>
+    public static Failure Answer(Exception? thrown, string type, string message) =>
+        new(thrown, type, message, null, false) { isExpected = true };
+
     /// <summary>Called under the lock of the request.</summary>
     public void Learn(Exception later)
     {
@@ -87,7 +91,7 @@ internal sealed class Failure
         var problem = new Problem(TypeOf(thrown), MessageOf(thrown, step.ServerAddress()), isError);
         if (Causes.RootOf(thrown) is var root && InvalidInput.IsAbout(root))
         {
-            step.Describe(Names.Invalid, InvalidInput.In(root) is { Length: > 0 } fields ? fields : null);
+            step.Describe(Names.Invalid, Safely.Get(() => InvalidInput.In(root), "") is { Length: > 0 } fields ? fields : null);
         }
         var isEvent = isError && (step.Entry?.IsNew(thrown) ?? true);
         return (problem, isEvent ? new ExceptionEvent(problem.Type, problem.Message, StackOf(thrown, problem), at) : null);

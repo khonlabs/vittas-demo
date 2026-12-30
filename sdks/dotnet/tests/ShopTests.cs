@@ -190,7 +190,8 @@ public sealed class ShopTests(ShopFixture shop) : IClassFixture<ShopFixture>
 
         Assert.Equal("Number: CreditCard", seen.OnlyException.Step.Get("fw.invalid"));
         Assert.Equal("Invalid input at Number: CreditCard", seen.Root.Status.Message);
-        Assert.DoesNotContain("4111", string.Join(' ', seen.Spans));
+        // Not in the times, which can have any digits
+        Assert.DoesNotContain("4111", string.Join(' ', seen.Spans.Select(span => $"{span.Name} {span.Attributes} {span.Status} {string.Join(' ', span.Events.Select(happened => happened.Attributes))}")));
     }
 
     [Fact]

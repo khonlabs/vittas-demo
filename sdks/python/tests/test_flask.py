@@ -1,5 +1,6 @@
 """What Vittas gets from each kind of request to a Flask app."""
 
+import contextlib
 import gc
 import logging
 import threading
@@ -8,14 +9,17 @@ from collections.abc import Callable, Iterator
 from typing import Any
 
 import pytest
+import requests
 import wsgi
 from collector import Collector, Span
 from compare import assert_same_answers
-from flask import Flask, Request, Response, request, stream_with_context
+from flask import Flask, Request, Response, abort, request, stream_with_context
+from opentelemetry.trace import get_tracer
+from werkzeug.serving import make_server
 from werkzeug.wsgi import FileWrapper
 
+from vittas import counter, flush
 from vittas import flask as adapter
-from vittas import flush
 from vittas.flask import vittas
 
 JSON = {"content-type": "application/json"}
@@ -85,13 +89,21 @@ def test_a_request_is_named_after_its_route_and_says_how_it_ended(trace: Trace) 
         ("GET", "/admin/users/1", "GET /admin/users/<int:user_id>"),
         ("GET", "/static/nothing", "GET /static/<path:filename>"),
         ("DELETE", "/orders/1", "DELETE /orders/<int:order_id>"),
-        ("DELETE", "/letters/z", "DELETE"),
+        ("DELETE", "/letters/z", "DELETE /letters/<letter:which>"),
         ("GET", "/none", "GET"),
         ("GET", "/wsgi/list", "GET"),
     ],
 )
 def test_a_route_is_written_like_the_app_wrote_it(trace: Trace, method: str, path: str, name: str) -> None:
     assert trace(method, path).name == name
+
+
+def test_a_plain_request_to_a_websocket_keeps_its_route(trace: Trace) -> None:
+    app = Flask("chat")
+    app.add_url_rule("/chat/<room>", "chat", websocket=True)
+    app.add_url_rule("/chat/lobby", "lobby")
+    refused = trace("GET", "/chat/tea", app=vittas(app))
+    assert (refused.name, refused.attributes["http.response.status_code"]) == ("GET /chat/<room>", 400)
 
 
 def test_each_part_of_a_request_is_a_step(trace: Trace) -> None:
@@ -272,6 +284,47 @@ def test_a_trace_goes_on_from_another_service(trace: Trace) -> None:
     assert (found.trace, found.parent) == ("a" * 32, "b" * 16)
 
 
+@pytest.mark.usefixtures("app")
+@pytest.mark.parametrize("given", ["00", "01", None])
+def test_other_services_hear_whether_the_trace_is_kept_and_vittas_gets_all_of_it(
+    given: str | None, collector: Collector
+) -> None:
+    """A service that keeps one request of a hundred goes by this flag. Whoever started the trace decides."""
+    heard = []
+    behind, front = Flask("behind"), Flask("front")
+
+    @behind.get("/stock")
+    def stock() -> str:
+        heard.append(request.headers["traceparent"])
+        return "3"
+
+    @front.get("/<way>")
+    def order(way: str) -> str:
+        orders.add(1)
+        # With a span of a library in between, and without one
+        with get_tracer("library").start_as_current_span("library") if way == "library" else contextlib.nullcontext():
+            return requests.get(f"http://127.0.0.1:{server.server_port}/stock", timeout=5).text
+
+    orders = counter("shop.orders")
+    server = make_server("127.0.0.1", 0, behind, threaded=True)
+    threading.Thread(target=server.serve_forever, daemon=True).start()
+    headers = {"traceparent": f"00-{'a' * 32}-{'b' * 16}-{given}"} if given else {}
+    for way, steps in (("plain", ["order", "GET"]), ("library", ["order", "library", "GET"])):
+        flush()
+        collector.clear()
+        assert wsgi.ask(front, "GET", f"/{way}", b"", headers).body == b"3"
+        flush()
+        # The caller has its answer before the service behind is done with the request, so that one can come later
+        collector.wait_for(lambda: [span for span in collector.spans if span.name == "GET /stock"])
+        (found,) = collector.traces()
+        *_, last = path = list(found.walk())
+        assert [step.name.partition(" ")[0] for step in path] == ["GET", *steps, "GET", "stock"]
+        assert path[-2].name == "GET /stock"
+        assert last.trace == found.trace == ("a" * 32 if given else found.trace)
+        assert heard.pop() == f"00-{found.trace}-{path[-3].id}-{given or '01'}"
+    server.shutdown()
+
+
 def test_the_next_request_of_a_thread_starts_a_trace_of_its_own(app: Flask, collector: Collector) -> None:
     flush()
     collector.clear()
@@ -294,7 +347,7 @@ def test_a_server_can_have_only_the_part_behind_the_middleware(trace: Trace) -> 
     assert trace("GET", "/static/nothing", app=Flask("plain").wsgi_app).name == "GET /static/<path:filename>"
 
 
-def test_a_websocket_is_no_request(app: Flask, collector: Collector) -> None:
+def test_a_websocket_that_nobody_tells_us_about_is_no_request(app: Flask, collector: Collector) -> None:
     flush()
     collector.clear()
     assert wsgi.ask(app, "GET", "/", b"", {"upgrade": "websocket"}).status == 200
@@ -388,3 +441,119 @@ def test_commands_that_only_work_on_the_app_send_nothing(
 
 def test_the_app_answers_the_same_with_and_without_the_sdk() -> None:
     assert_same_answers("flask")
+
+
+def test_a_server_that_makes_files_with_a_function_gets_its_own_object_back(app: Flask, collector: Collector) -> None:
+    """uWSGI sends a file by itself only when the answer is the very object that its function gave."""
+    flush()
+    collector.clear()
+    made: list[Any] = []
+
+    def wrap(file: Any, size: int = 8192) -> Any:
+        made.append(file)
+        return file
+
+    environ = {**wsgi.environ("GET", "/file"), "wsgi.file_wrapper": wrap}
+    assert app(environ, lambda *_: None) is made[0]
+    flush()
+    (found,) = collector.traces()
+    assert found["http.response.body.size"] == 10
+
+
+def test_an_answer_that_middleware_throws_away_still_ends_the_request(app: Flask, collector: Collector) -> None:
+    flush()
+    collector.clear()
+
+    def outside(environ: Any, start_response: Any) -> list[bytes]:
+        app(environ, lambda *_: None)
+        start_response("200 OK", [])
+        return [b"other"]
+
+    assert wsgi.ask(outside, "GET", "/stream").body == b"other"
+    flush()
+    assert [found.name for found in collector.traces()] == ["GET /stream"]
+
+
+@pytest.mark.usefixtures("app")
+def test_a_request_inside_another_one_with_the_same_environ_changes_nothing_about_it(trace: Trace) -> None:
+    plain = Flask("batch")
+
+    @plain.get("/batch")
+    def batch() -> dict[str, int]:
+        with plain.request_context({**request.environ, "PATH_INFO": "/crash"}):
+            return {"status": plain.full_dispatch_request().status_code}
+
+    @plain.get("/crash")
+    def crash() -> None:
+        raise RuntimeError("Inside")
+
+    @plain.errorhandler(RuntimeError)
+    def crashed(_: RuntimeError) -> tuple[str, int]:
+        return "crashed", 500
+
+    found = trace("GET", "/batch", app=plain)
+    assert found.name == "GET /batch"
+    assert not found.failed
+
+
+@pytest.mark.usefixtures("app")
+def test_an_exception_that_carries_a_good_answer_is_no_failure(trace: Trace) -> None:
+    plain = Flask("carries")
+
+    class NothingNewError(Exception):
+        pass
+
+    @plain.get("/good")
+    def good() -> None:
+        abort(Response("good"))
+
+    @plain.get("/same")
+    def same() -> None:
+        raise NothingNewError
+
+    @plain.errorhandler(NothingNewError)
+    def nothing(_: NothingNewError) -> tuple[str, int]:
+        return "", 204
+
+    for path in ("/good", "/same"):
+        assert not any(step.failed for step in trace("GET", path, app=plain).walk())
+
+
+@pytest.mark.usefixtures("app")
+def test_an_answer_can_have_a_length_that_fails(trace: Trace) -> None:
+    plain = Flask("strange")
+
+    class Parts:
+        def __iter__(self) -> Iterator[bytes]:
+            return iter([b"one", b"two"])
+
+        def __len__(self) -> int:
+            raise RuntimeError("Nobody knows")
+
+    @plain.get("/")
+    def home() -> Response:
+        response = Response()
+        response.response = Parts()  # type: ignore[assignment]
+        return response
+
+    assert trace("GET", "/", app=plain)["http.response.body.size"] == 6
+
+
+def test_a_body_that_is_no_json_is_named_without_its_text(trace: Trace) -> None:
+    found = trace("POST", "/orders", b"{evil", JSON)
+    assert found["http.response.status_code"] == 400
+    assert found.step("add_order")["fw.invalid"] == "body: json_invalid"
+
+
+def test_something_else_than_an_app_reaches_flask_as_it_is() -> None:
+    """Such as the app of Connexion, which has one of Flask inside."""
+    other: Any = object()
+    assert vittas(other) is other
+
+
+def test_the_sdk_adds_nothing_to_what_the_server_says_about_a_request() -> None:
+    """Apps write it down, or send it to a queue."""
+    environ = wsgi.environ("GET", "/")
+    before = {*environ, "werkzeug.request"}
+    vittas(Flask("plain"))(environ, lambda *_: None)
+    assert set(environ) <= before

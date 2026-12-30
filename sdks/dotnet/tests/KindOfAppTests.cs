@@ -3,6 +3,7 @@ using System.Diagnostics;
 using System.Net;
 using FluentValidation;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.Mvc.Filters;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Microsoft.AspNetCore.TestHost;
 using Tests.Harness;
@@ -18,6 +19,10 @@ public sealed class HomeController : Controller
     }
 
     public IActionResult Missing() => View("nowhere");
+
+    [KindOfAppTests.Outer(Order = 1)]
+    [KindOfAppTests.Refusing(Order = 2)]
+    public string Guarded() => "never";
 
     [HttpPost]
     public IActionResult Buy([Range(1, 9)] int count) => ModelState.IsValid ? Ok() : BadRequest();
@@ -106,6 +111,25 @@ public sealed class KindOfAppTests
         Assert.Equal(HttpStatusCode.BadRequest, answer.StatusCode);
         Assert.Contains(seen.Spans, span => span.Get("fw.invalid") is "count: Range");
         Assert.DoesNotContain("-777", string.Join(' ', seen.Spans));
+    }
+
+    [Fact]
+    public async Task A_filter_that_throws_is_the_step_that_failed()
+    {
+        await using var app = await RunViews();
+        var (_, seen) = await app.Get("/Home/Guarded");
+
+        Assert.Equal("KindOfAppTests.Refusing", seen.OnlyException.Step.Name);
+        Assert.Equal("filter broke", seen.Root.Status.Message);
+        Assert.DoesNotContain(seen.Spans, span => span.Name == "KindOfAppTests.Outer" && span.Failed());
+    }
+
+    /// <summary>MVC tells this one that something else has thrown.</summary>
+    public sealed class Outer : ActionFilterAttribute;
+
+    public sealed class Refusing : ActionFilterAttribute
+    {
+        public override void OnActionExecuting(ActionExecutingContext context) => throw new InvalidOperationException("filter broke");
     }
 
     [Fact]

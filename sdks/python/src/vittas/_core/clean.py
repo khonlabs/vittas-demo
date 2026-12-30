@@ -112,9 +112,10 @@ def clean_url(address: SplitResult) -> Address:
     return Address(f"{address.scheme}://{target}", target)
 
 
-_URL_IN_TEXT = re.compile(r"\b(?:https?|wss?|ftp)://[^\s\"'<>]++")
+# A quote inside is a part of it, such as in `/people/O'Brien?page=2`
+_URL_IN_TEXT = re.compile(r"\b(?:https?|wss?|ftp)://(?:[^\s\"'<>]++|'(?=\w))++")
 # How urllib3 says which page it wanted, in the middle of its message, and any other address with a query
-_PATH_IN_TEXT = re.compile(r"(?<=with url: )/\S*+|(?<![\w:/.])/[^\s?\"'<>]*+\?[^\s\"'<>]*+")
+_PATH_IN_TEXT = re.compile(r"(?<=with url: )/\S*+|(?<![\w:/.])/(?:[^\s?\"'<>]++|'(?=\w))*+\?(?:[^\s\"'<>]++|'(?=\w))*+")
 # What databases and their libraries add, with the values that were sent
 _DETAILS = re.compile(
     r"(?:\n[^\S\n]*+(?:(?i:detail|where|params|\[?parameters):|(?:CONTEXT|HINT|LINE \d++):|\[SQL: )"
@@ -162,11 +163,36 @@ _REPEATED_VALUES = [
     (r"((?:Invalid isoformat string|Invalid (?:date|time|datetime) string): ).*", r"\1?"),
     (r"(time data ).*(?= does not match format )", r"\1?"),
     (r"(unconverted data remains: ).*", r"\1?"),
-    (r"\A.*(?= is not a valid \w++\Z)", "?"),
+    (r"\A.*(?= is not a valid [\w.<>]++\Z)", "?"),
+    (r"(Invalid literal for Fraction: ).*", r"\1?"),
+    (r"\A.*(?= does not appear to be an IPv[46])", "?"),
+    (r"\A.*(?= (?:is not in list|has bits set after|has host bits set)\b)", "?"),
+    (r"(\b(?:permitted|expected|octets|Unexpected '/') in )'.*", r"\1?"),
+    (r"(No time zone found with key |unknown encoding: |Port could not be cast to integer value as ).*", r"\1?"),
+    (r"(Invalid date value or format ).*", r"\1?"),
+    # itsdangerous, with the signature of a link or a cookie
+    (r"(Signature ).*(?= does not match\Z)", r"\1?"),
     # asyncpg and Django, which look at a value before the database does
     (r"(invalid input for query argument [^:\n]{1,64}+: |expected a number but got ).*", r"\1?"),
 ]
 _REPEATED = [(re.compile(pattern, re.DOTALL), shape) for pattern, shape in _REPEATED_VALUES]
+
+# PyMySQL gives a number and a text, and Python writes the quotes in that text as `\'`
+_IN_TUPLE = re.compile(r"\(\d++, ['\"]")
+_ESCAPED = re.compile(r"\\([\\'\"])")
+# Which file is missing is worth knowing, and its name can be the one of what someone uploaded
+_ERROR_OF_FILE = re.compile(r"\[Errno -?\d++\] [^:\n]{1,99}+: (?=['\"])")
+_FILE = re.compile(r"(['\"])(?P<folders>(?:[^/'\"]*+/)*+)[^/'\"]*?(?P<ending>\.[A-Za-z]\w{0,7})?(?:\1|\Z)")
+
+
+def _clean_files(text: str) -> str:
+    before = _ERROR_OF_FILE.search(text)
+    if before is None:
+        return text
+    files = _FILE.sub(
+        lambda found: f"'{clean_path(found['folders'])}:file{found['ending'] or ''}'", text[before.end() :]
+    )
+    return text[: before.end()] + files
 
 
 def clean_message(text: str) -> str:
@@ -180,8 +206,11 @@ def clean_message(text: str) -> str:
             return HIDDEN
 
     text = _DETAILS.sub("", text[: 2 * MAX_TEXT]).rstrip()
+    if _IN_TUPLE.search(text):
+        text = _ESCAPED.sub(r"\1", text)
     for pattern, shape in _REPEATED:
         text = pattern.sub(shape, text)
+    text = _clean_files(text)
     text = _URL_IN_TEXT.sub(clean, text)
     text = _PATH_IN_TEXT.sub(lambda found: clean_path(found[0].partition("?")[0]), text)
     return hide_secrets(text)

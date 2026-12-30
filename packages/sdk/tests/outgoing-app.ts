@@ -3,9 +3,22 @@ import type { AddressInfo } from 'node:net'
 import { setTimeout as wait } from 'node:timers/promises'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
+import { context, trace } from '@opentelemetry/api'
+import { AsyncLocalStorageContextManager } from '@opentelemetry/context-async-hooks'
+import { TraceIdRatioBasedSampler, TracerProvider } from '@opentelemetry/sdk-trace'
 import { sendContext, setRoute, start } from '@vittas/sdk'
 
+const { OWN_RATIO } = process.env
+if (OWN_RATIO) {
+  context.setGlobalContextManager(new AsyncLocalStorageContextManager().enable())
+  trace.setGlobalTracerProvider(
+    new TracerProvider({ sampler: new TraceIdRatioBasedSampler(Number(OWN_RATIO)) }),
+  )
+}
 start('express')
+/** The OpenTelemetry of the app sees its requests, but not the client that it calls others with */
+const inOwnSpan = <T>(run: () => T) =>
+  OWN_RATIO ? trace.getTracer('app').startActiveSpan('request', run) : run()
 
 const TRACE_PARENT = 'traceparent'
 const OTHER = `00-${'1'.repeat(32)}-${'2'.repeat(16)}-01`
@@ -68,6 +81,9 @@ const CASES: Record<string, (send: Send, request: IncomingMessage) => Promise<un
   'sends no header': (send) => send('/orders/42?token=secret', {}),
   'passes on what it got': (send, request) => send('/', headersOf(request)),
   'writes it by itself': (send) => send('/', { TraceParent: sendContext()[TRACE_PARENT]! }),
+  // As the OpenTelemetry of the app does, when it continues the same trace as the SDK
+  'traces by itself': (send) =>
+    send('/', { [TRACE_PARENT]: sendContext()[TRACE_PARENT]!.replace(/-\w{16}-/, `-${'2'.repeat(16)}-`) }),
   'asks for another trace': (send) => send('/', { [TRACE_PARENT]: OTHER }),
   broken: (send) => send('/broken', {}),
   'gives up': (send) => send('/slow', {}, AbortSignal.timeout(20)).catch((error: Error) => error.name),
@@ -101,7 +117,7 @@ const app = createServer(async (request, response) => {
   const answer =
     name === 'does not read'
       ? leaveUnread(pick(ONLY_STATUS, client))
-      : pick(CASES, name)(pick(CLIENTS, client), request)
+      : inOwnSpan(() => pick(CASES, name)(pick(CLIENTS, client), request))
   response.end(JSON.stringify(await answer))
 })
 

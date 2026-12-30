@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { connect } from 'node:net'
 import { always, launchTracedApp, outline, sizesOf, type TracedApp } from '@vittas/testing/traced-app'
 
 const post = (body: unknown, headers = {}): RequestInit => ({
@@ -253,6 +254,59 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
   test.concurrent('a route for several methods is called after the one of the request', async () => {
     const { outline: lines } = await app.request('/both', { method: 'PATCH' })
     expect(ownLines(lines)).toEqual(['request PATCH /both', '  handler PATCH /both'])
+  })
+
+  /** The trace of a caller that leaves in the middle of an upload */
+  async function traceOfLeaving(path: string) {
+    const traceId = crypto.randomUUID().replaceAll('-', '')
+    const caller = connect(Number(new URL(app.url).port), 'localhost')
+    const headers = ['host: a', 'content-type: application/x-part', 'content-length: 100']
+    const parent = `traceparent: 00-${traceId}-00f067aa0ba902b7-01`
+    caller.write([`POST ${path} HTTP/1.1`, ...headers, parent, '', 'a part'].join('\r\n'))
+    setTimeout(() => caller.destroy(), 50)
+    const ofTrace = (all: Spans) => all.filter((span) => span.traceId === traceId)
+    await app.collector.waitFor((all) => ofTrace(all).filter((span) => span.kind === 'server'))
+    // Until the function is done and its steps have been sent
+    await Bun.sleep(1_500)
+    const spans = ofTrace(app.collector.spans)
+    expect(spans.map((span) => span.name)).toContain('saveFile')
+    return spans
+  }
+  const errorsOf = (spans: Spans) =>
+    spans.flatMap(({ exceptions }) => exceptions.map((exception) => exception['exception.message']))
+
+  test.concurrent.each(['/part/upload', '/part/wrapped'])(
+    'a caller that leaves during %s is no failure',
+    async (path) => {
+      const spans = await traceOfLeaving(path)
+      expect(failuresOf(spans)).toEqual([])
+      expect(errorsOf(spans)).toEqual([])
+    },
+  )
+
+  test.concurrent.each(['/part/bug', '/part/callback'])(
+    'an error of the app in %s counts once, also when the caller has left',
+    async (path) => {
+      const spans = await traceOfLeaving(path)
+      expect(failuresOf(spans)).toEqual(['saveFile after the caller left'])
+      expect(errorsOf(spans)).toEqual(['The disk is full'])
+    },
+  )
+
+  test.concurrent.each([
+    '/lost/database',
+    '/lost/service',
+    '/lost/slow',
+    '/lost/database/wrapped',
+    '/lost/service/wrapped',
+    '/lost/limited/wrapped',
+  ])('%s is a failure of the app, whether the caller is there or has left', async (path) => {
+    const body = { method: 'POST', body: 'whole', headers: { 'content-type': 'application/x-part' } }
+    const [waited, left] = await Promise.all([app.request(path, body), traceOfLeaving(path)])
+    expect(waited.status).toBe(500)
+    expect(failuresOf(waited.spans)).toContain('saveFile')
+    expect(failuresOf(left)).toContain('saveFile after the caller left')
+    expect(errorsOf(left).length).toBeGreaterThan(0)
   })
 
   test.concurrent('a caller that leaves early adds no steps that never ran', async () => {

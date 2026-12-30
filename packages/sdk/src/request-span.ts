@@ -15,9 +15,9 @@ import { epochOf, now } from './clock'
 import { contexts } from './contexts'
 import { recordFailure } from './failure'
 import { shapeOf } from './path'
-import { propagator } from './propagation'
+import { receiveInto } from './propagation'
 import { getRuntime } from './runtime'
-import { keepEnclosing } from './step'
+import { keepEnclosing, withEntry } from './step'
 
 const fromHeaders: TextMapGetter<Headers> = {
   get: (headers, key) => headers.get(key) ?? undefined,
@@ -44,8 +44,12 @@ export type Exchange = { request: IncomingMessage; response: ServerResponse }
 export type RequestMetadata = RPCMetadata & {
   /** Let go of when the request is over, because a timer or a Promise that the app started in it can keep the context forever */
   exchange?: Exchange
+  /** What is left of it when the caller did not wait for the whole answer: the errors of the connection */
+  connection?: unknown[]
   /** The app answers with an error because of this. The status says whether that is a failure. */
   error?: unknown
+  /** The caller left first, and the app only answers because of that. Nobody gets this answer. */
+  isForNobody?: boolean
   /** It has reached the framework, or something that was measured belongs to it */
   isHandled?: boolean
   /** The route as far as the framework knows it. The caller can leave before the framework is done with the request. */
@@ -120,20 +124,24 @@ export class RequestSpan {
     this.#method = request.method
     this.#metadata = getRPCMetadata(outer)
     if (this.#metadata) Object.assign(this.#metadata, { isHandled: true, routeSoFar })
-    this.#own = this.#metadata ? undefined : this.#start(request, native, outer)
-    // When the app calls itself, that request is another one than the one that came in
-    this.context = this.#own ? trace.setSpan(outer, this.#own) : deleteRPCMetadata(outer)
+    const sender = this.#metadata ? undefined : receiveInto(outer, request.headers, fromHeaders)
+    this.#own = sender && this.#start(request, native, sender)
+    // When the app calls itself, that request is another one than the one that came in, so it must not find the metadata
+    this.context =
+      sender && this.#own
+        ? withEntry(trace.setSpan(sender, this.#own), this.#own)
+        : withEntry(deleteRPCMetadata(outer), this.#metadata!.span)
   }
 
-  #start({ method, url, headers }: Request, native: string, outer: Context) {
+  #start({ method, url, headers }: Request, native: string, sender: Context) {
     // An app can call itself, such as with `app.handle()`, from a step that is too fast to be sent on its own
-    keepEnclosing(outer)
+    keepEnclosing(sender)
     return startRequest({
       method,
       native,
       startTime: this.#startTime,
       attributes: { ...addressOf(url), ...receivedSize(method, headers.get('content-length')) },
-      sender: propagator.extract(outer, headers, fromHeaders),
+      sender,
     })
   }
 

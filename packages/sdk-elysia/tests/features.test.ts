@@ -56,6 +56,8 @@ describe.each(APPS)('Elysia app on %s, %s', (runtime, setting) => {
   test.concurrent('a stream that breaks halfway has the error, although the answer was a 200', async () => {
     const stream = await stepOf('/feed/broken', 'stream response')
     expect(stream.failed).toBe(true)
+    const request = app.collector.spans.find(({ id }) => id === stream.parentId)
+    expect(request).toMatchObject({ failed: true, exceptions: [] })
     const [query] = childrenOf(stream.id)
     expect(query!.exceptions[0]).toMatchObject({ 'exception.message': 'The database went away' })
   })

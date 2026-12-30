@@ -28,7 +28,7 @@ export class WatchedStream {
   readonly #watch: Watch
   #step: Step | undefined
   #isOver = false
-  #then: (() => void) | undefined
+  #then: ((error: unknown) => void) | undefined
 
   constructor(iterator: Iterating, watch: Watch) {
     this.#watch = watch
@@ -68,11 +68,12 @@ export class WatchedStream {
     this.#isOver = true
     const step = this.#step
     if (step) safely(() => this.#watch.close(step, error))
-    if (this.#then) safely(this.#then)
+    const then = this.#then
+    if (then) safely(() => then(error))
   }
 
-  /** Calls back when the caller has the last part, or at once when nobody reads the stream. Elysia reads the first part before it answers. */
-  whenOver(then: () => void) {
+  /** Calls back when the caller has the last part or the stream broke, or at once when nobody reads it. Elysia reads the first part before it answers. */
+  whenOver(then: (error?: unknown) => void) {
     if (this.#step && !this.#isOver) this.#then = then
     else then()
   }

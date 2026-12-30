@@ -26,6 +26,8 @@ Spring makes nearly everything in an app and says when. So the starter needs no 
 - **Parts inside of Spring change once every bean is ready.** The app can still look at them and put its own in while it starts, and `AfterStartup` waits for that
 - **What an exception means is known at the end.** `ErrorSteps` hears about it before the app makes an answer of it, and never answers by itself. Until then a request or job keeps only what is still open and its last 100 failures, [as in Go](sdk-go.md#what-stays-in-memory)
 - **Work on another thread is wrapped**, so that it knows its request. A `PriorityBlockingQueue` compares the tasks of the app with each other and cannot compare a wrapper, so the SDK leaves such threads alone
+- **A text that repeats input is cleaned by its shape.** `Message` knows how Java, Spring, Jackson and each driver write about a value that they refused. It also cleans lines at the level of an error and those of libraries, because Hibernate, Tomcat and Spring write the same texts to the log. Texts of the app itself are sent as they are
+- **The SDK records every trace, and does not ask others to.** `Propagation` passes on the decision of the app's own OpenTelemetry, then the flag of the caller, and says that the trace is recorded only when it starts here
 - **A line of the log is cut before it waits to be sent**, because thousands of long ones would fill the memory while the receiver is gone. The search for secrets in it runs on the thread that sends
 
 - **Sending never holds up the app.** A thread of the app puts what it measured into a queue without a lock. `Batches` packs it on another thread, and `Outbox` keeps each batch until Vittas has confirmed it. A full queue drops steps before it drops requests
@@ -38,10 +40,11 @@ An app must not be able to tell whether it has the SDK. `SameAnswersTest` starts
 
 - **A bean gets a class in its place only when nobody can notice.** Such a class has empty fields, so every way around its public methods finds nothing in them. `Proxies.isReplaceable` leaves a class alone when it has
   - a private method that Spring calls, such as one with `@Scheduled` or `@EventListener`
-  - a field that other classes can read and the SDK can't fill. It fills those that Spring filled
-  - a `final` method, or one that only another package can replace
-  - a private member inside a nested class, because the class around it can use it
-- **A service with `equals` or with annotations of the app is left alone too**, because the app may compare it or look for them
+  - a public field, a public `final` method, or a method that only another package can replace
+  - a `suspend` function of Kotlin, which Spring runs with Reactor behind a proxy
+  - a hidden field or method that some code uses on an object that is not its own `this`. No signature tells that, so `Insiders` reads the bytecode of the nested classes, and of the package when a member is not private. It says yes when it is not sure. The SDK fills the fields that Spring filled, so those don't count
+- **A service that the app may tell apart is left alone too.** `AppBeans` does that for one with `equals` or annotations of the app, for one of several with the same interface, for a generic interface, and for what is written down, such as a bean of a session or one that a controller returns
+- **A pool of HikariCP keeps its private field `pool`**, because Spring Boot reads the metrics of the pool from it
 - **What a bean is declared as decides what can stand in for it.** `BeanReplacer` checks that, and gives two beans that need each other the same object
 - **A pool stays a `ThreadPoolExecutor`**, because apps cast it to ask how busy it is. `TracedPool` passes every method on
 - **What the app put into Spring keeps its class** wherever the app can get it back, such as handlers of return values, request factories and decorators of tasks
@@ -58,6 +61,12 @@ An app must not be able to tell whether it has the SDK. `SameAnswersTest` starts
 ## Apps with their own OpenTelemetry
 
 Many Java apps have the agent, the starter of OpenTelemetry or Micrometer Tracing. The SDK runs beside them and shares nothing, see [ADR 0053](decisions/0053-the-java-sdk-runs-beside-opentelemetry.md). `Tracing.isOffered` says whether the SDK also is what the API of OpenTelemetry finds in this app. Only then do its steps show up as the current span.
+
+- **A scope of the SDK never stays open past the code that opened it.** What follows an exception up to the page for the error is held in `Aftermath`, a `ThreadLocal` of the SDK, and not in the context of OpenTelemetry. The agent closes its own scope in between, and one that is closed out of order stays on the thread for the next requests
+- **The parent of a span is given as its ID only.** The agent drops a span whose parent is an object that it did not make
+- **`Outbox` sends below a span that nobody records**, so the agent does not show the requests of the SDK among those of the app
+
+`ProcessTest` runs an app with the agent and looks at what both of them send.
 
 ## What is not measured, and why
 

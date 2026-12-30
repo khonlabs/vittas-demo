@@ -58,6 +58,11 @@ Middleware is two steps in all of them, before and after the functions behind it
 
 The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a writer what it can do, such as `http.Flusher`, and go by the answer. So `writer.go` in `internal/nethttp` can do what the one below can, no less and no more, and hands every call on as it is.
 
+- **A request can leave the way that chi chose.** Middleware changes the path or the method, or gives the request a context of its own, so each step remembers what it got, and `visit.go` looks for the route from there
+- **After a timeout, chi's own context is not read.** The functions behind `http.TimeoutHandler` still run and chi writes to it, so the route comes from what the steps remembered
+- **A handler for batches sends requests through the same router.** Each one is a request of its own with its own route. One that chi brought here, as to a router that is mounted, carries chi's context and is still the same request
+- **A router without routes has no middleware.** Chi answers with its page for unknown routes right away, so `NotFound` measures the request there
+
 ### Gorilla Mux
 
 - **`Handler` goes around the whole router**, because mux calls no middleware for an unknown route, a wrong method or a redirect
@@ -92,7 +97,7 @@ The SDK for chi stands between the app and the `http.ResponseWriter`. Apps ask a
 - An answer can stop in the middle, as with `httputil.ReverseProxy` when the service behind it breaks off. The request keeps the status that was sent, such as 200, and counts as failed. It is no failure when the caller left
 - Only the innermost function catches a panic and throws it again. Each time adds lines to the stack that the app prints
 - A goroutine that a handler left behind starts work while the request moves on. So what a step goes under is asked once, and whoever asks for the id of a step makes sure that it is sent. A step under one that never comes holds the request back for a minute and marks it as slow
-- Middleware such as `otelgin` makes a server span of its own, and Vittas counts those as requests. `processor.go` turns one that starts inside a request into a part of it. This needs the setup of the SDK. In an app that sets up OpenTelemetry itself, such middleware has to go, as the README says
+- Middleware such as `otelgin` makes a server span of its own, and Vittas counts those as requests. `processor.go` turns one that starts inside a request into a part of it. In an app that sets up OpenTelemetry itself, that span goes where the app sends it, and not to Vittas
 - **The mark that a trace is recorded goes on as it came in**, in `propagator.go`. Other services go by it, and Vittas gets every step either way
 - A mistake in the SDK must leave the app with the context that it had. So a function that gives a context sets its result before `defer safely()`
 - A value that could not be read is no failure when the app went on without it, such as `?page=x` in an app that then shows the first page
@@ -128,4 +133,4 @@ Reading its text is more than half of the work of measuring a query, so up to 1,
 - The core compresses what it sends, at the fastest level. The exporters only know the default one, which took most of the time of sending
 - The SDK leaves signals to the app, because Go has no way to add to what an app does with them. `defer vittas.Flush()` in `main` sends the last second
 - The default client of `net/http` is measured by itself. Another one gets `vittas.Transport(nil)`
-- An app with its own OpenTelemetry keeps it, and gets the steps of the SDK added
+- The SDK runs beside the OpenTelemetry of an app and shares nothing with it, whichever of the two starts first. Only when the place for traces is still free at the first request, the SDK takes it, so that libraries which use OpenTelemetry show up in Vittas. See [ADR 0057](decisions/0057-the-go-sdk-runs-beside-opentelemetry.md)

@@ -14,6 +14,7 @@ const request = (patch: Partial<Span> = {}): Span => ({
   traceId: traceIds[0]!,
   spanId: 'root',
   parentSpanId: null,
+  hasRemoteParent: false,
   instance: '',
   name: 'GET /orders',
   kind: 'server',

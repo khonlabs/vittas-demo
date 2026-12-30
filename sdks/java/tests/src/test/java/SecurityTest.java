@@ -1,7 +1,6 @@
 import static org.assertj.core.api.Assertions.assertThat;
 
 import bank.BankApp;
-import java.util.List;
 import java.util.Set;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeAll;
@@ -35,11 +34,6 @@ class SecurityTest {
   static void stop() {
     app.close();
     plain.close();
-  }
-
-  /** The filters of Spring itself are only sent when they took a while or answered. */
-  private static List<String> namesIn(Answer answer) {
-    return answer.trace().spans().stream().map(Span::name).toList();
   }
 
   @Test
@@ -81,9 +75,13 @@ class SecurityTest {
     assertThat(trace.exceptions()).containsExactly("TokenFilter: The keys of the bank are gone");
   }
 
+  /** Any of them can take a while on a busy machine, so their number says nothing. */
   @Test
-  void leavesOutTheChecksThatDidNothing() {
-    assertThat(namesIn(bank.get("/rates"))).hasSizeLessThan(8);
+  void leavesOutTheChecksOfSpringThatDidNothing() {
+    assertThat(bank.get("/rates").trace().spans())
+        .filteredOn(span -> span.name().contains("Filter"))
+        .filteredOn(span -> !span.name().equals("TokenFilter"))
+        .allMatch(span -> span.milliseconds() >= 1);
   }
 
   @ParameterizedTest

@@ -3,6 +3,7 @@
 import contextlib
 import gc
 import inspect
+import pickle
 import threading
 import time
 import weakref
@@ -12,7 +13,9 @@ from typing import Any
 
 import pytest
 from collector import Collector, Span
+from opentelemetry import baggage, context
 from opentelemetry.trace import get_tracer
+from pydantic import BaseModel, Field
 
 from vittas import counter, flush, gauge, headers, histogram, job, record_error, start, trace
 from vittas._core.step import Step
@@ -229,6 +232,22 @@ def test_a_job_continues_the_trace_of_the_message(measure: Measure, collector: C
     assert (receipt.trace, receipt.parent) == (request.trace, request.id)
 
 
+@pytest.mark.parametrize("flag", ["00", "01"])
+def test_a_message_that_a_job_sends_says_the_same_about_sampling_as_the_one_it_got(
+    collector: Collector, flag: str
+) -> None:
+    flush()
+    collector.clear()
+    with job("work", headers={"traceparent": f"00-{'a' * 32}-{'b' * 16}-{flag}"}):
+        sent = headers()
+        with job("next", headers=sent):
+            pass
+    flush()
+    work, following = sorted(collector.spans, key=lambda span: span.name, reverse=True)
+    assert sent["traceparent"] == f"00-{'a' * 32}-{work.id}-{flag}"
+    assert (following.trace, following.parent) == ("a" * 32, work.id)
+
+
 def test_a_job_that_waited_too_long_gets_its_own_trace(measure: Measure, collector: Collector) -> None:
     sent: dict[str, str] = {}
     request = measure(lambda: sent.update(headers()))
@@ -353,3 +372,100 @@ def test_steps_in_another_thread_belong_to_the_job_that_started_it(measure: Meas
         thread.join()
 
     assert [step.name for step in measure(work).children] == ["brew", "brew"]
+
+
+def test_what_an_exception_holds_is_let_go_as_soon_as_the_app_has_dealt_with_it(measure: Measure) -> None:
+    """Such as the lock on a file, which the app may want again in the same request."""
+    rows: weakref.WeakSet[Row] = weakref.WeakSet()
+    held = []
+
+    @trace
+    def add(kind: type[Exception]) -> None:
+        row = Row()
+        rows.add(row)
+        raise kind("No row")
+
+    def work() -> None:
+        for kind in (OrderMissingError, ValueError):
+            with contextlib.suppress(kind):
+                add(kind)
+            held.append(len(rows))
+
+    gc.disable()
+    try:
+        measure(work)
+    finally:
+        gc.enable()
+    assert held == [0, 0]
+
+
+def test_an_exception_can_go_to_another_process(measure: Measure) -> None:
+    caught = []
+
+    @trace
+    def add() -> None:
+        raise ValueError("No row")
+
+    def work() -> None:
+        try:
+            add()
+        except ValueError as error:
+            caught.append(pickle.dumps(error))
+
+    measure(work)
+    assert b"vittas._core" not in caught[0]
+    assert repr(pickle.loads(caught[0])) == "ValueError('No row')"
+
+
+def test_what_the_app_puts_into_the_context_in_a_step_stays_there(measure: Measure) -> None:
+    """A hook starts a span of the app, and another one ends it."""
+    seen = []
+
+    @trace
+    def start() -> object:
+        return context.attach(baggage.set_baggage("tenant", "a"))
+
+    @trace
+    def stop(token: Any) -> None:
+        context.detach(token)
+
+    @trace
+    def between() -> None:
+        time.sleep(0.03)
+
+    def work() -> None:
+        token = start()
+        seen.append(baggage.get_baggage("tenant"))
+        between()
+        stop(token)
+        seen.append(baggage.get_baggage("tenant"))
+        between()
+
+    request = measure(work)
+    assert seen == ["a", None]
+    assert [step.name.rpartition(".")[2] for step in request.children].count("between") == 2
+
+
+def test_a_key_that_the_caller_chose_is_no_name_of_a_field(measure: Measure) -> None:
+    class Tea(BaseModel):
+        grams: int
+
+    class Menu(BaseModel):
+        prices: dict[str, int]
+        teas: dict[str, Tea] = Field(alias="allTeas")
+        shelves: dict[str, list[dict[str, int]]]
+        best: Tea
+
+    given = {
+        "prices": {"ann_0812345678": "x"},
+        "allTeas": {"ann": {"grams": "x"}},
+        "shelves": {"ann": [{"bob": "x"}]},
+        "best": {"grams": "x"},
+    }
+    request = measure(lambda: Menu.model_validate(given))
+    assert request.errors[0]["exception.message"].splitlines()[1:] == [
+        "prices.*: int_parsing",
+        "allTeas.*.grams: int_parsing",
+        "shelves.*.*.*: int_parsing",
+        "best.grams: int_parsing",
+    ]

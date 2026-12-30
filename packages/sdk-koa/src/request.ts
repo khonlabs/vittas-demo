@@ -114,6 +114,11 @@ export class RequestState {
     return (body !== undefined && body !== null) || status !== 404
   }
 
+  /** A step has failed with this error */
+  hasFailedWith(error: unknown) {
+    return this.#failures.includes(error)
+  }
+
   /** What an error of a step means depends on the answer */
   fail(end: EndFailed, error: unknown) {
     this.#failures.push(error)
@@ -145,7 +150,7 @@ export class RequestState {
     contexts.with(this.#inside, () => {
       if (this.#writingSince === undefined) {
         // What no step has recorded is an error of Koa itself, such as a second `next()`. Koa makes a new one for `throw null`.
-        const isRecorded = [error, failureOf(undefined)].some((known) => this.#failures.includes(known))
+        const isRecorded = [error, failureOf(undefined)].some((known) => this.hasFailedWith(known))
         if (!isRecorded) setError(error)
         return
       }

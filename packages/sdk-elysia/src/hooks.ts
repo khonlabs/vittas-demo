@@ -83,7 +83,7 @@ export function hookTracer(app: App): TraceHooks {
     return wrapInRequest(hook.fn, ([argument]) => {
       const context = argument as ElysiaContext
       const request = currentRequest()
-      if (!request) return undefined
+      if (!request || (kind === 'error' && request.isUpgraded)) return undefined
       if (kind === 'error') safely(() => request.failed(context.error))
       // Plugins and macros are complete only once the app runs
       const known = (label ??= labelOf(hook))

@@ -12,6 +12,13 @@ describe.each(['bun', 'node'] as const)('app using the SDK on %s', (runtime) => 
     expect(app.collector.spans.map((span) => span.name).toSorted()).toEqual(['GET /', 'handler'])
   })
 
+  test.concurrent('an app that Jest tests sends nothing', async () => {
+    await using app = await launchTracedApp(APP, { runtime, env: { JEST_WORKER_ID: '1' } })
+    expect((await fetch(app.url)).ok).toBe(true)
+    await app.stop('SIGTERM')
+    expect(app.collector.spans).toEqual([])
+  })
+
   test.concurrent('an app that handles signals itself still decides how it ends', async () => {
     await using app = await launchTracedApp(APP, { runtime, env: { OWN_SIGNAL_HANDLER: '1' } })
     await fetch(app.url)

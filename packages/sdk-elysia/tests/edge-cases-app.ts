@@ -60,6 +60,14 @@ new Elysia({
   .get('/constant/object/:id', { object: true })
   .get('/constant/file', file('package.json'))
   .get('/ไทย', 'thai')
+  .get('/users/me', () => 'me')
+  .get('/users/:id', 'user')
+  .get('/files/*', 'any file')
+  .get('/files/:name', 'file')
+  .options('/', '')
+  .options('/*', '')
+  .get('/waiting/:id', () => new Promise<string>(() => {}))
+  .get('/settings', () => JSON.parse('{"theme":') as object)
   .all('/all', ({ request }) => request.method)
   .get('/optional/:id?', ({ params }) => params.id ?? 'none')
   .get('/shared/one', () => 'one', shared)
@@ -122,6 +130,13 @@ new Elysia({
   .mount('/mounted', (request: Request) => new Response(new URL(request.url).pathname))
   .ws('/one', socket)
   .ws('/two', socket)
+  .ws('/unwelcome', {
+    open: () => {
+      throw new Error('No room left')
+    },
+    error: () => 'sorry',
+    message: () => {},
+  })
   .ws('/resolved', {
     resolve: user,
     message: (ws: { data: { user?: string }; send: (text: string) => unknown }) =>

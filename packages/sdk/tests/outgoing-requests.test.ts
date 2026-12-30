@@ -9,9 +9,9 @@ describe.each(['bun', 'node'] as const)('requests to other services, on %s', (ru
   afterAll(() => app[Symbol.asyncDispose]())
 
   describe.each(['fetch', 'node:http'])('with %s', (client) => {
-    const send = async (name: string) => {
+    const send = async (name: string, init?: RequestInit) => {
       const path = `/${encodeURIComponent(client)}/${encodeURIComponent(name)}`
-      const { body, spans } = await app.request(path)
+      const { body, spans } = await app.request(path, init)
       const answer: unknown = JSON.parse(body)
       const received = typeof answer === 'string' && answer.startsWith('[') ? JSON.parse(answer) : answer
       return { received, spans, step: spans.find((span) => span.layer === 'external')! }
@@ -33,6 +33,29 @@ describe.each(['bun', 'node'] as const)('requests to other services, on %s', (ru
       expect(received.toSorted()).toEqual(['GET', 'GET /:client/:case'])
     })
 
+    test.concurrent.each([
+      ['00', 'sends no header'],
+      ['00', 'passes on what it got'],
+      ['01', 'passes on what it got'],
+    ])('a caller with the flag %s is told on when the app %s, and no step is missing', async (flag, name) => {
+      const traceId = crypto.randomUUID().replaceAll('-', '')
+      const caller = '00f067aa0ba902b7'
+      const headers = { traceparent: `00-${traceId}-${caller}-${flag}` }
+      const { received, spans, step } = await send(name, { headers })
+      expect(received).toEqual([`00-${traceId}-${step.id}-${flag}`])
+      // Both servers are ones with the SDK
+      const [entry, other] = ['GET /:client/:case', 'GET'].map((is) => spans.find((span) => span.name === is))
+      expect([entry?.parentId, step.parentId, other?.parentId]).toEqual([caller, entry?.id, step.id])
+    })
+
+    test.concurrent(
+      'the OpenTelemetry of the app keeps its place in a trace that both continue',
+      async () => {
+        const { received, step } = await send('traces by itself')
+        expect(received).toEqual([`00-${step.traceId}-${'2'.repeat(16)}-01`])
+      },
+    )
+
     test.concurrent('an app that asks for another trace gets that one', async () => {
       const { received } = await send('asks for another trace')
       expect(received).toEqual([`00-${'1'.repeat(32)}-${'2'.repeat(16)}-01`])
@@ -48,7 +71,9 @@ describe.each(['bun', 'node'] as const)('requests to other services, on %s', (ru
     test.concurrent(
       'an answer that says something broke is a failure, and one that the app stops is none',
       async () => {
-        const [broken, late, stopped] = await Promise.all(['broken', 'gives up', 'is told to stop'].map(send))
+        const [broken, late, stopped] = await Promise.all(
+          ['broken', 'gives up', 'is told to stop'].map((name) => send(name)),
+        )
         expect(broken!.step.attributes['http.response.status_code']).toBe('503')
         expect(late!.received).toBeOneOf(['TimeoutError', 'AbortError'])
         expect(stopped!.received).toBe('AbortError')
@@ -64,5 +89,28 @@ describe.each(['bun', 'node'] as const)('requests to other services, on %s', (ru
       expect(step.failed).toBe(false)
       expect(step.durationMs).toBeLessThan(200)
     })
+  })
+})
+
+describe.each(['bun', 'node'] as const)('an app on %s whose own OpenTelemetry', (runtime) => {
+  test.concurrent.each([
+    ['0', '01', '00'],
+    ['1', '00', '01'],
+  ])('keeps %s of all traces decides what others are told, not its caller', async (ratio, came, sent) => {
+    await using app = await launchTracedApp(`${import.meta.dir}/outgoing-app.ts`, {
+      runtime,
+      env: { OWN_RATIO: ratio },
+    })
+    for (const client of ['fetch', 'node:http']) {
+      const headers = {
+        traceparent: `00-${crypto.randomUUID().replaceAll('-', '')}-00f067aa0ba902b7-${came}`,
+      }
+      const { body, spans } = await app.request(`/${client}/${encodeURIComponent('sends no header')}`, {
+        headers,
+      })
+      const step = spans.find(({ layer }) => layer === 'external')!
+      expect(JSON.parse(JSON.parse(body))).toEqual([`00-${step.traceId}-${step.id}-${sent}`])
+      expect(spans.filter(({ kind }) => kind === 'server')).toHaveLength(2)
+    }
   })
 })

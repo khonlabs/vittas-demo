@@ -1,8 +1,9 @@
 import { ServerResponse } from 'node:http'
 import { whenAnswered } from './answered'
+import { saysCallerLeft } from './caller-left'
 import { contexts } from './contexts'
 import { endWhenSettled, failureOf } from './promises'
-import { currentMetadata, type RequestMetadata } from './request-span'
+import { currentExchange, currentMetadata, type RequestMetadata } from './request-span'
 import { safely } from './safely'
 import type { EndFailed, Step, Timed } from './step'
 
@@ -111,11 +112,16 @@ export function traceMiddleware(
 /** Whether what runs now belongs to a request on `node:http` */
 export const isInRequest = () => currentMetadata() !== undefined
 
-const describeRequest = (facts: Pick<RequestMetadata, 'route' | 'error'>) =>
+const describeRequest = (facts: Pick<RequestMetadata, 'route' | 'error' | 'isForNobody'>) =>
   void Object.assign(currentMetadata() ?? {}, facts)
 
 /** The route pattern for the request span, such as `/orders/:id`. Without it every id would become its own route. */
 export const setRoute = (route: string) => describeRequest({ route })
 
 /** An error that the app is about to answer. Its own status says less than the one that the caller gets. */
-export const setError = (error: unknown) => describeRequest({ error: failureOf(error) })
+export function setError(thrown: unknown) {
+  const error = failureOf(thrown)
+  const response = currentExchange()?.response
+  if (!response || !saysCallerLeft(response, error)) describeRequest({ error })
+  else if (!isAnswered(response)) describeRequest({ isForNobody: true })
+}

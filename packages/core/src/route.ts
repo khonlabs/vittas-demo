@@ -1,3 +1,4 @@
+import { FW } from '@vittas/semantics'
 import { shortHash } from './fingerprint'
 import type { Span } from './span'
 
@@ -27,11 +28,23 @@ function isUnreadable(path: string) {
   }
 }
 
+/** An app without a router answers with one of these, or breaks */
+const ANSWERS = /^(?:2\d\d|304|5(?!01)\d\d)$/
+
+/**
+ * Our SDKs send every route that they know. A guard in front of the router can reject or redirect any address,
+ * so without a route only an answer says that there is something at this one.
+ */
+function isUnmatched(attributes: Span['attributes'], path: string) {
+  const status = attributes['http.response.status_code'] ?? ''
+  if (UNMATCHED_STATUS.has(status) || (status === '400' && isUnreadable(path))) return true
+  return !!attributes[FW.name] && !ANSWERS.test(status)
+}
+
 const pathOf = (attributes: Span['attributes']) => {
   if (attributes['http.route']) return attributes['http.route']
-  const { 'http.response.status_code': status = '', 'url.path': path = '/' } = attributes
-  if (UNMATCHED_STATUS.has(status) || (status === '400' && isUnreadable(path))) return UNMATCHED_PATH
-  return templatePath(path)
+  const path = attributes['url.path'] ?? '/'
+  return isUnmatched(attributes, path) ? UNMATCHED_PATH : templatePath(path)
 }
 
 const nameOf = ({ attributes: a, layer, name }: Span): Omit<Route, 'id'> => {

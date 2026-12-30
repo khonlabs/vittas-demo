@@ -31,13 +31,16 @@ internal sealed class Connection(string target, Action<string> warn)
     /// <summary>What people have been told about.</summary>
     private readonly Trouble?[] troubles = new Trouble?[Signals];
     private readonly int[] failures = new int[Signals];
+
+    /// <summary>The last try of any kind failed in a way that the others would too.</summary>
+    private bool isUnreachable;
     private bool isDropping;
 
-    private Trouble Explain(Signal signal, int status) =>
+    private Trouble Explain(Signal signal, int status, string? reason) =>
         status switch
         {
             0 => new(
-                $"Cannot send data to {target}. Check that Vittas is running and the address is right."
+                $"Cannot send data to {target}. {reason ?? "Check that Vittas is running and the address is right."}"
                     + " Your app keeps working as usual.",
                 true,
                 true
@@ -63,7 +66,8 @@ internal sealed class Connection(string target, Action<string> warn)
     /// <summary>
     /// The last try did not get through, so the app should not wait for the next one when it ends.
     /// </summary>
-    public bool IsAway(Signal signal) => Volatile.Read(ref failures[(int)signal]) > 0 || IsKnown(signal);
+    public bool IsAway(Signal signal) =>
+        Volatile.Read(ref isUnreachable) || Volatile.Read(ref failures[(int)signal]) > 0 || IsKnown(signal);
 
     /// <summary>How often the data of this kind was tried in vain.</summary>
     public int FailuresOf(Signal signal) => failures[(int)signal];
@@ -75,14 +79,16 @@ internal sealed class Connection(string target, Action<string> warn)
     /// Takes what the receiver answered, and says whether the same data is worth sending again.
     /// </summary>
     /// <param name="status">0 when there was no answer.</param>
-    public bool Answered(Signal signal, int status)
+    /// <param name="reason">Why there was none, if anyone knows.</param>
+    public bool Answered(Signal signal, int status, string? reason = null)
     {
         if (status is >= 200 and < 300)
         {
             Worked(signal);
             return false;
         }
-        var trouble = Explain(signal, status);
+        var trouble = Explain(signal, status, reason);
+        Volatile.Write(ref isUnreachable, trouble.Everything);
         var count = failures[(int)signal] + 1;
         Volatile.Write(ref failures[(int)signal], count);
         if (!trouble.Passing || count > MinorFailures)
@@ -100,6 +106,7 @@ internal sealed class Connection(string target, Action<string> warn)
     private void Worked(Signal signal)
     {
         var wasKnown = IsKnown(signal);
+        Volatile.Write(ref isUnreachable, false);
         Volatile.Write(ref failures[(int)signal], 0);
         for (var index = 0; index < Signals; index++)
         {

@@ -14,7 +14,7 @@ from .causes import is_same
 from .context import attach, get_current
 from .locks import make_lock
 from .safely import report_mistake
-from .step import Step, StepOptions, StepSpan, current_step, is_inside, is_notable, start_step
+from .step import SPAN, Step, StepOptions, StepSpan, current_step, go_back, is_inside, is_notable, start_step
 
 _PASSAGE = create_key("vittas-passage")
 _lock = make_lock()
@@ -83,13 +83,25 @@ class Passage(StepSpan):
             report_mistake()
         return self
 
+    def _enter(self) -> None:
+        """Goes into the context of this function, with what it has put there itself."""
+        if self._inner is None:
+            return
+        context = get_current()
+        if context is self._outer:
+            attach(self._inner)
+            return
+        within = {**self.context(context), _PASSAGE: self}
+        if (span := context.get(SPAN)) is not self._outer.get(SPAN):
+            within[SPAN] = span
+        attach(Context(within))
+
     def _begin(self, options: StepOptions) -> None:
         self._ticks = time.perf_counter_ns()
         self._step, self._options = None, options
         if not options.is_lazy:
             self._step = start_step(options, self._outer)
-        if self._inner is not None:
-            attach(self._inner)
+        self._enter()
 
     def _end(self, error: BaseException | None = None) -> None:
         """Ends the half that is running."""
@@ -103,8 +115,8 @@ class Passage(StepSpan):
         self, kind: type[BaseException] | None, error: BaseException | None, trace: TracebackType | None
     ) -> Literal[False]:
         try:
-            attach(self._outer)
             if self._inner is not None:
+                go_back(self._outer, self._inner)
                 self._leave(error)
         except Exception:
             report_mistake()
@@ -131,7 +143,8 @@ class Passage(StepSpan):
         if self._state is not _State.LEFT:
             self._end()
             self._state = _State.WAITING
-        attach(self._outer)
+        if self._inner is not None:
+            go_back(self._outer, self._inner)
 
     def _resume(self, error: BaseException | None) -> None:
         # After a timeout, the functions behind this one still run

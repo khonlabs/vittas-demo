@@ -23,6 +23,7 @@
     "laravel/pint": "^1.27",
     "livewire/livewire": "^3.6 || ^4.0",
     "nuwave/lighthouse": "^6.54",
+    "open-telemetry/api": "^1.14",
     "phpstan/phpstan": "^2.4",
     "phpunit/phpunit": "^11.5 || ^12.5"
   },

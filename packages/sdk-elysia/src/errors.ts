@@ -71,12 +71,11 @@ function rewrite(error: Error, message: string, name: { code: string } | { name:
   return rewritten
 }
 
-/** The parser of JSON quotes the body in its message. An error that a parser of the app threw has the words of the app. */
-const isUnreadable = (error: unknown): error is Error =>
-  error instanceof SyntaxError || (error instanceof ParseError && error.cause instanceof SyntaxError)
+const unreadable = (error: Error) => rewrite(error, 'The body could not be read', { code: 'PARSE' })
 
 function withoutValues(error: unknown) {
-  if (isUnreadable(error)) return rewrite(error, 'The body could not be read', { code: 'PARSE' })
+  // The parser of JSON quotes the body in its message. An error that a parser of the app threw has the words of the app.
+  if (error instanceof ParseError && error.cause instanceof SyntaxError) return unreadable(error)
   if (!(error instanceof ValidationError)) return error
   if (isMismatch(error))
     return rewrite(error, `The answer does not match its schema at ${invalidField(error)}`, {
@@ -92,6 +91,9 @@ export const isMismatch = (error: unknown) => error instanceof ValidationError &
 
 /** An error can pass several functions, and has to be the same one in each to count once */
 const reported = new WeakMap<object, unknown>()
+
+/** With `aot: false` Elysia throws the error of its JSON parser as it is, which then looks like one that the app can have thrown */
+export const reportUnreadable = (error: SyntaxError) => void reported.set(error, unreadable(error))
 
 /** What to send about an error. Those of Elysia have the whole body or answer in their message. */
 export function reportOf(error: unknown): unknown {

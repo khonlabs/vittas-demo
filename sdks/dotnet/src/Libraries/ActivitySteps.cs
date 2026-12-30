@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using KhonLabs.VittasSdk.Core;
+using KhonLabs.VittasSdk.GraphQL;
 using KhonLabs.VittasSdk.Send;
 
 namespace KhonLabs.VittasSdk.Libraries;
@@ -19,14 +20,15 @@ internal static partial class ActivitySteps
     /// <param name="Native">What people call the library.</param>
     /// <param name="IsAround">Other steps can happen inside its work.</param>
     /// <param name="IsJob">It starts work that no request waits for.</param>
+    /// <param name="Alone">An activity that is around nothing, because the app goes on after the call that made it.</param>
     /// <param name="IsChained">It looks at <c>Activity.Current</c>, and tells about its work only when it finds its own there.</param>
-    private sealed record Library(string Native, bool IsAround, bool IsJob, bool IsChained = false);
+    private sealed record Library(string Native, bool IsAround, bool IsJob, bool IsChained = false, string? Alone = null);
 
     private static readonly Dictionary<string, Library> Libraries = new()
     {
         ["Npgsql"] = new("Npgsql", false, false),
         ["MySqlConnector"] = new("MySqlConnector", false, false),
-        ["MongoDB.Driver"] = new("MongoDB.Driver", true, false),
+        ["MongoDB.Driver"] = new("MongoDB.Driver", true, false, Alone: "transaction"),
         ["RabbitMQ.Client.Publisher"] = new("RabbitMQ.Client", false, false),
         ["RabbitMQ.Client.Subscriber"] = new("RabbitMQ consumer", true, true),
         ["MassTransit"] = new("MassTransit", true, true, true),
@@ -42,7 +44,7 @@ internal static partial class ActivitySteps
         {
             return;
         }
-        foreach (var source in sources)
+        foreach (var source in sources.Where(source => !GraphQLEvents.Covers(source)))
         {
             Libraries.TryAdd(source, new Library(source, true, true));
         }
@@ -50,9 +52,9 @@ internal static partial class ActivitySteps
         {
             ShouldListenTo = source => Libraries.ContainsKey(source.Name),
             Sample = (ref ActivityCreationOptions<ActivityContext> options) =>
-                IsWanted(options.Source) ? ActivitySamplingResult.AllData : ActivitySamplingResult.None,
+                Decide(options.Source, options.Kind, options.Parent),
             SampleUsingParentId = (ref ActivityCreationOptions<string> options) =>
-                IsWanted(options.Source) ? ActivitySamplingResult.AllData : ActivitySamplingResult.None,
+                Decide(options.Source, options.Kind, default),
             ActivityStarted = activity => Safely.Run(() => Begin(activity)),
             ActivityStopped = activity => Safely.Run(() => End(activity)),
             ExceptionRecorder = (activity, exception, ref _) => activity.SetCustomProperty(Thrown, exception),
@@ -62,6 +64,23 @@ internal static partial class ActivitySteps
 
     private static bool IsWanted(ActivitySource source) =>
         Sdk.Running != null && (Place.IsInside || Libraries[source.Name].IsJob);
+
+    /// <summary>
+    /// What a library tells others about a trace depends on what this says. An OpenTelemetry of the app decides about it
+    /// alone.
+    /// </summary>
+    private static ActivitySamplingResult Decide(ActivitySource source, ActivityKind kind, ActivityContext parent)
+    {
+        if (!IsWanted(source))
+        {
+            return ActivitySamplingResult.None;
+        }
+        var isToldToOthers = kind == ActivityKind.Producer || !Place.IsInside;
+        var isSampled = Place.Step.Entry?.IsSampled ?? (parent == default || parent.TraceFlags.HasFlag(ActivityTraceFlags.Recorded));
+        return isToldToOthers && isSampled && !OtherTelemetry.IsThere
+            ? ActivitySamplingResult.AllDataAndRecorded
+            : ActivitySamplingResult.AllData;
+    }
 
     private static void Begin(Activity activity)
     {
@@ -75,21 +94,24 @@ internal static partial class ActivitySteps
         if (step != Step.None)
         {
             activity.SetCustomProperty(Key, new Running(step, Place.Current));
-            if (library.IsAround)
+            if (library.IsAround && activity.OperationName != library.Alone)
             {
                 Place.Current = step;
             }
         }
-        if (!activity.Recorded && (!library.IsChained || AppHasOpenTelemetry.Value))
+        // What a job sends has to go on with its trace
+        if (!activity.Recorded && (OtherTelemetry.IsThere || !(library.IsChained || step.IsEntry)))
         {
             Activity.Current = parent;
         }
     }
 
-    /// <summary>It is loaded while the app starts, so before the first message comes.</summary>
-    private static readonly Lazy<bool> AppHasOpenTelemetry = new(() =>
-        AppDomain.CurrentDomain.GetAssemblies().Any(library => library.GetName().Name == "OpenTelemetry")
-    );
+    /// <summary>
+    /// An OpenTelemetry of the app may not listen to this library, and then nobody but the sender said something.
+    /// </summary>
+    private static bool IsParentSampled(Activity activity) =>
+        ActivityContext.TryParse(activity.ParentId, null, out var parent)
+        && parent.TraceFlags.HasFlag(ActivityTraceFlags.Recorded);
 
     private static Step StartStep(Activity activity, Library library, Sending sending)
     {
@@ -109,12 +131,13 @@ internal static partial class ActivitySteps
         {
             return Step.None;
         }
+        // Unlike the IDs of a message, an activity around it in this app is one that Vittas does not know
+        var parentId = activity.Parent == null ? activity.ParentSpanId : default;
         return Step.StartEntry(
             new StepOptions(activity.DisplayName, Layer.Job, library.Native),
-            new Entry(sending, activity.TraceId),
+            new Entry(sending, activity.TraceId, activity.Recorded || IsParentSampled(activity), parentId != default),
             activity.SpanId,
-            // Unlike the IDs of a message, an activity around it in this app is one that Vittas does not know
-            activity.Parent == null ? activity.ParentSpanId : default
+            parentId
         );
     }
 
@@ -137,9 +160,19 @@ internal static partial class ActivitySteps
     private static bool IsOfDatabase(Activity activity) =>
         activity.Source.Name is "Npgsql" or "MySqlConnector" || TagOf(activity, "db.system.name", "db.system") != null;
 
-    /// <summary>Quartz gives all of its jobs the same name, and has their own one in a tag.</summary>
-    private static string NameOf(Activity activity) =>
-        TagOf(activity, "quartz.job.name", "job.name") as string ?? activity.DisplayName;
+    /// <summary>
+    /// Quartz gives all of its jobs the same name, and has their own one in a tag. That is an ID when the app gave none.
+    /// </summary>
+    private static string NameOf(Activity activity)
+    {
+        var name = TagOf(activity, "quartz.job.name", "job.name") as string;
+        if (!Guid.TryParse(name, out _))
+        {
+            return name ?? activity.DisplayName;
+        }
+        var type = (TagOf(activity, "quartz.job.type", "job.type") as string ?? activity.DisplayName).Split(',')[0];
+        return type[(type.LastIndexOf('.') + 1)..];
+    }
 
     private static object? TagOf(Activity activity, params string[] names) =>
         names.Select(activity.GetTagItem).FirstOrDefault(value => value != null);
@@ -160,10 +193,19 @@ internal static partial class ActivitySteps
         if (!step.IsEntry)
         {
             step.End(failure);
-            if (failure != null && activity.Kind == ActivityKind.Consumer && step.Entry is { Root.Layer: Layer.Job } entry)
+            if (activity.Kind != ActivityKind.Consumer || step.Entry is not { Root.Layer: Layer.Job } entry)
+            {
+                return;
+            }
+            if (failure == null)
+            {
+                // It can have tried more than once
+                entry.Forgive(activity.DisplayName);
+            }
+            else
             {
                 // A library that handles messages keeps the exception, and tells the one that brought it that all is well
-                entry.Fail(failure);
+                entry.Fail(failure, activity.DisplayName);
             }
         }
         else
@@ -192,8 +234,12 @@ internal static partial class ActivitySteps
             );
         }
         var type = TagOf(activity, "error.type", "db.response.status_code") as string;
-        return Failure.Without(type ?? "Error", activity.StatusDescription ?? "", later => later is System.Data.Common.DbException);
+        return Failure.Without(type ?? "Error", activity.StatusDescription ?? "", later => IsOf(activity, later));
     }
+
+    private static bool IsOf(Activity activity, Exception thrown) =>
+        thrown is System.Data.Common.DbException
+        || activity.Source.Name == "MongoDB.Driver" && (thrown is TimeoutException || Causes.IsOfMongo(thrown));
 
     /// <summary>Only what is known to have no personal data in it, under the names that OpenTelemetry uses now.</summary>
     private static void Describe(Step step, Activity activity)
@@ -202,12 +248,21 @@ internal static partial class ActivitySteps
         {
             step.Rename(NameOf(activity));
         }
+        if (!step.IsEntry)
+        {
+            step.Become(LayerOf(activity));
+        }
         if (step.Layer == Layer.Db)
         {
             step.Describe(Names.DatabaseSystem, TagOf(activity, "db.system.name", "db.system"));
             step.Describe(Names.Database, TagOf(activity, "db.namespace", "db.name"));
             step.Describe(Names.Operation, TagOf(activity, "db.operation.name"));
-            step.Describe(Names.Query, TagOf(activity, "db.query.text", "db.statement"));
+            step.Describe(
+                Names.Query,
+                TagOf(activity, "db.query.text", "db.statement")
+                    // Only its name is told when the app calls a procedure
+                    ?? (TagOf(activity, "db.stored_procedure.name") is { } procedure ? $"CALL {procedure}" : null)
+            );
             step.Describe(Names.Server, TagOf(activity, "server.address", "net.peer.name"));
             step.Describe(Names.Port, PortOf(activity));
         }

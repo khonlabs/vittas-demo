@@ -38,7 +38,22 @@ public final class Program implements AutoCloseable {
    * @param settings such as {@code --server.port=0}
    */
   public Program(Class<?> app, String... settings) {
-    this(libraries(), app, settings);
+    this(List.of("-cp", libraries()), app, settings);
+  }
+
+  /** Runs an app that the Java agent of OpenTelemetry measures too. */
+  public static Program withAgent(Collector own, Class<?> app, String... settings) {
+    return new Program(
+        List.of(
+            "-javaagent:" + System.getProperty("agent"),
+            "-Dotel.exporter.otlp.endpoint=" + own.address(),
+            "-Dotel.bsp.schedule.delay=100",
+            "-Dotel.metrics.exporter=none",
+            "-Dotel.logs.exporter=none",
+            "-cp",
+            libraries()),
+        app,
+        settings);
   }
 
   /** Runs an app that has none of the libraries that the SDK also knows. */
@@ -50,25 +65,24 @@ public final class Program implements AutoCloseable {
                     .matcher(new File(path).getName().replaceFirst("-\\d[^-]*(-alpha)?\\.jar$", ""))
                     .matches())
             .collect(Collectors.joining(File.pathSeparator));
-    return new Program(basics, app, settings);
+    return new Program(List.of("-cp", basics), app, settings);
   }
 
   private static String libraries() {
     return System.getProperty("surefire.test.class.path", System.getProperty("java.class.path"));
   }
 
-  private Program(String libraries, Class<?> app, String... settings) {
+  private Program(List<String> options, Class<?> app, String... settings) {
     List<String> command =
         new ArrayList<>(
-            List.of(
-                System.getProperty("java.home") + "/bin/java",
-                "-XX:TieredStopAtLevel=1",
-                "-cp",
-                libraries,
-                app.getName(),
-                "--server.port=0",
-                "--spring.main.banner-mode=off",
-                "--" + Apps.WITHOUT_LOGIN));
+            List.of(System.getProperty("java.home") + "/bin/java", "-XX:TieredStopAtLevel=1"));
+    command.addAll(options);
+    command.addAll(
+        List.of(
+            app.getName(),
+            "--server.port=0",
+            "--spring.main.banner-mode=off",
+            "--" + Apps.WITHOUT_LOGIN));
     command.addAll(List.of(settings));
     try {
       process = new ProcessBuilder(command).redirectErrorStream(true).start();

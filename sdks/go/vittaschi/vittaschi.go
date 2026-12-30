@@ -12,7 +12,11 @@ import (
 
 // Router is a router of chi that measures the functions it is given. Chi puts them together as soon as it gets them,
 // so there is no way to look into a router afterwards.
-type Router struct{ *chi.Mux }
+type Router struct {
+	*chi.Mux
+	// It has a router that is not one of this package, see Mount
+	hasOther bool
+}
 
 var _ chi.Router = (*Router)(nil)
 
@@ -22,7 +26,7 @@ var _ chi.Router = (*Router)(nil)
 //	r := vittaschi.NewRouter()
 func NewRouter(options ...vittas.Options) *Router {
 	core.Start("chi", options...)
-	router := &Router{chi.NewRouter()}
+	router := &Router{Mux: chi.NewRouter()}
 	if core.Started() {
 		traceValues()
 		router.Mux.Use(router.serve)
@@ -32,12 +36,16 @@ func NewRouter(options ...vittas.Options) *Router {
 
 // Use adds middleware, see `chi.Mux.Use`.
 func (r *Router) Use(middlewares ...func(http.Handler) http.Handler) {
+	if r.hasOther {
+		// Chi says this too, but does not know about a router that went to a group of its own
+		panic("chi: all middlewares must be defined before routes on a mux")
+	}
 	r.Mux.Use(measureAll(middlewares)...)
 }
 
 // With adds middleware for the next route, see `chi.Mux.With`.
 func (r *Router) With(middlewares ...func(http.Handler) http.Handler) chi.Router {
-	return &Router{r.Mux.With(measureAll(middlewares)...).(*chi.Mux)}
+	return &Router{Mux: r.Mux.With(measureAll(middlewares)...).(*chi.Mux)}
 }
 
 // Group is for routes that share middleware, see `chi.Mux.Group`.
@@ -72,6 +80,7 @@ func (r *Router) Mount(pattern string, handler http.Handler) {
 		mux := r.Mux
 		if core.Started() {
 			mux = mux.With(measureRouter(pattern, mounted)).(*chi.Mux)
+			r.hasOther = true
 		}
 		mux.Mount(pattern, handler)
 	default:
@@ -149,7 +158,20 @@ func (r *Router) Trace(pattern string, handler http.HandlerFunc) {
 
 // NotFound answers requests without a route, see `chi.Mux.NotFound`.
 func (r *Router) NotFound(handler http.HandlerFunc) {
-	r.Mux.NotFound(measureFallback(handler, "not found"))
+	fallback := measureFallback(handler, "not found")
+	if fallback == nil || !core.Started() {
+		r.Mux.NotFound(fallback)
+		return
+	}
+	// A router without routes comes here right away, without its middleware
+	alone := r.serve(fallback)
+	r.Mux.NotFound(func(w http.ResponseWriter, request *http.Request) {
+		if visitOf(request.Context()) == nil {
+			alone.ServeHTTP(w, request)
+			return
+		}
+		fallback(w, request)
+	})
 }
 
 // MethodNotAllowed answers requests whose route has other methods, see `chi.Mux.MethodNotAllowed`.

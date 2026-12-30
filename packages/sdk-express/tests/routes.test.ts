@@ -53,6 +53,14 @@ describe.each([
     }
   })
 
+  test.concurrent.each([
+    ['/orders/tea', '/orders/:id'],
+    ['/organizations/1/teams/green/list', '/organizations/:organization/teams/:team/list'],
+  ])('what a browser asks before it uses %s has the route %s', async (path, route) => {
+    const found = await requestOf(path, { method: 'OPTIONS', headers: { 'x-reject': 'answer' } })
+    expect(found.route).toBe(route)
+  })
+
   test.concurrent('a guard inside another app leaves the request its route', async () => {
     const { status, route } = await requestOf('/admin/secrets/7')
     expect([status, route]).toEqual([403, '/admin/secrets/:id'])

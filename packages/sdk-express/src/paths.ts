@@ -146,7 +146,8 @@ export const pathnameOf = (url: string) => /^(?:\w+:\/\/[^/?#]*)?([^?#]*)/.exec(
 
 function handles({ route: { methods } }: RouteLayer, method: string) {
   const name = method.toLowerCase()
-  return Boolean(methods._all || methods[name] || (name === 'head' && methods.get))
+  // A browser asks with OPTIONS before it uses any of the others, and `cors()` answers that in front of the routes
+  return Boolean(methods._all || methods[name] || (name === 'head' && methods.get) || name === 'options')
 }
 
 /** Routers that are hidden in a function, such as the one of an app inside another, by the layer of that function */

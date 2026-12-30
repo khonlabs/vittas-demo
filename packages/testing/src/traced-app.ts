@@ -221,7 +221,7 @@ export function outline(spans: CollectedSpan[]) {
 
 /** These steps are only sent when they take 1 ms or longer, so they may or may not appear */
 const BY_CHANCE =
-  /^ +(?:pipe (?:\w+Parser|param \w+|read request|parse body|validate request)|middleware \w+ hook|request write response)$/
+  /^ +(?:pipe (?:\w+Parser|param \w+|read request|parse body|validate request)|middleware (?:\w+ hook|middleware on \S+)|request (?:write response|load route))$/
 
 /** The steps of a trace that are there every time, however slow the machine is */
 export const always = (lines: string[]) => lines.filter((line) => !BY_CHANCE.test(line))
@@ -376,9 +376,9 @@ export async function launchTracedCommand(command: AppCommand) {
     },
     /** Calls the app once and waits for the trace of that request */
     async request(path: string, init?: RequestInit) {
-      const traceId = crypto.randomUUID().replaceAll('-', '')
       const headers = new Headers(init?.headers)
-      headers.set('traceparent', `00-${traceId}-00f067aa0ba902b7-01`)
+      const traceId = headers.get('traceparent')?.split('-')[1] ?? crypto.randomUUID().replaceAll('-', '')
+      if (!headers.has('traceparent')) headers.set('traceparent', `00-${traceId}-00f067aa0ba902b7-01`)
       const response = await fetch(url + path, { ...init, headers })
       const body = await response.text()
       const spans = await collector.waitFor((all) => {

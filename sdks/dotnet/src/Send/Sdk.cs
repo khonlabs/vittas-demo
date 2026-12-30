@@ -51,7 +51,13 @@ internal static class Sdk
                 pipeline.Start();
                 Use(new Sending(framework, settings, pipeline));
                 // For an app that ends without stopping its host
-                AppDomain.CurrentDomain.ProcessExit += (_, _) => Flush();
+                AppDomain.CurrentDomain.ProcessExit += (_, _) =>
+                {
+                    if (!pipeline.HasGivenUp)
+                    {
+                        Flush();
+                    }
+                };
                 return true;
             }
             catch (Exception mistake)

@@ -200,6 +200,49 @@ public sealed class DatabaseTests
     }
 
     [Fact]
+    public async Task A_query_of_EF_Core_lasts_until_its_rows_were_read()
+    {
+        var file = Path.Combine(Path.GetTempPath(), $"{Guid.NewGuid()}.db");
+        await using var app = await Measured.Run(
+            builder => builder.Services.AddDbContext<Shop>(options => options.UseSqlite($"Data Source={file}")),
+            app => app.MapGet("/", async (Shop shop) =>
+            {
+                var all = 0;
+                await foreach (var item in shop.Items.FromSqlRaw("SELECT 1 AS Id, 'tea' AS Name UNION SELECT 2, 'rice'").AsAsyncEnumerable())
+                {
+                    await Task.Delay(20);
+                    all += item.Id;
+                }
+                return all;
+            })
+        );
+        var (answer, seen) = await app.Get("/");
+
+        Assert.Equal("3", await answer.Content.ReadAsStringAsync());
+        var step = Assert.Single(seen.Spans, span => span.Layer() == "db");
+        Assert.InRange((step.EndTimeUnixNano - step.StartTimeUnixNano) / 1e6, 35, 5_000);
+    }
+
+    [Fact]
+    public async Task A_procedure_is_called_by_its_name()
+    {
+        Databases.Need(1433);
+        await Run("microsoft.sql_server", "CREATE OR ALTER PROCEDURE dbo.vt_place_order @name NVARCHAR(50) AS SELECT @name");
+        await using var app = await Measured.Run(app => app.MapGet("/", async () =>
+        {
+            await using var connection = new SqlConnection(Databases.SqlServer);
+            await connection.OpenAsync();
+            await using var command = new SqlCommand("dbo.vt_place_order", connection) { CommandType = System.Data.CommandType.StoredProcedure };
+            command.Parameters.AddWithValue("@name", Secret);
+            return (string?)await command.ExecuteScalarAsync();
+        }));
+        var (answer, seen) = await app.Get("/");
+
+        Assert.Equal(Secret, await answer.Content.ReadAsStringAsync());
+        Assert.Equal("CALL dbo.vt_place_order", seen["CALL vt_place_order"].Get("db.query.text"));
+    }
+
+    [Fact]
     public async Task Commands_of_MongoDB_are_steps()
     {
         Databases.Need(27017);
@@ -234,6 +277,7 @@ public sealed class DatabaseTests
                 await cache.StringSetAsync("vt:ada", Secret);
                 return (string?)await cache.StringGetAsync("vt:ada");
             });
+            app.MapGet("/later", () => { _ = Task.Run(async () => { await Task.Delay(100); await redis.GetDatabase().StringIncrementAsync("vt:later"); }); });
             app.MapGet("/many", () => Task.WhenAll(Enumerable.Range(0, 2_500).Select(index => redis.GetDatabase().StringGetAsync($"vt:{index}"))));
         });
         var (answer, seen) = await app.Get("/");
@@ -246,6 +290,11 @@ public sealed class DatabaseTests
         Assert.DoesNotContain(Secret, string.Join(' ', seen.Spans));
         Assert.DoesNotContain("vt:ada", string.Join(' ', seen.Spans));
         Assert.All(seen.Spans.Where(span => span.Layer() == "db"), span => Assert.InRange(span.EndTimeUnixNano, span.StartTimeUnixNano, seen["route handler"].EndTimeUnixNano));
+
+        // An app can go on after it has answered
+        var (_, late) = await app.Get("/later");
+        var after = await Measured.Until(() => Measured.Vittas.SpansOf(late.Root.TraceId.Hex()).FirstOrDefault(span => span.Layer() == "db"));
+        Assert.Equal("INCR", after.Name);
 
         var (_, many) = await app.Get("/many");
         var steps = many.Spans.Where(span => span.Layer() == "db").ToArray();

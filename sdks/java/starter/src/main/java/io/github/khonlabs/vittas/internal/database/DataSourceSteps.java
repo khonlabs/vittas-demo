@@ -6,8 +6,11 @@ import io.github.khonlabs.vittas.internal.core.Library;
 import io.github.khonlabs.vittas.internal.core.Safely;
 import io.github.khonlabs.vittas.internal.metrics.Pools;
 import io.github.khonlabs.vittas.internal.spring.BeanReplacer;
+import io.github.khonlabs.vittas.internal.spring.Fields;
 import io.github.khonlabs.vittas.internal.spring.Proxies;
 import java.sql.Connection;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 import javax.sql.DataSource;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.aopalliance.intercept.MethodInvocation;
@@ -31,10 +34,10 @@ final class DataSourceSteps extends BeanReplacer<DataSource> {
     if (source instanceof ScopedObject) {
       return source;
     }
-    if (HAS_HIKARI) {
-      Hikari.watch(source, name);
-    }
-    return Proxies.around(source, new Traced(new Databases()));
+    Traced traced = new Traced(new Databases());
+    return HAS_HIKARI && source instanceof HikariDataSource
+        ? Hikari.replace(source, name, traced)
+        : Proxies.around(source, traced);
   }
 
   private record Traced(Databases databases) implements MethodInterceptor {
@@ -55,11 +58,32 @@ final class DataSourceSteps extends BeanReplacer<DataSource> {
   /** In a class of its own, because not every app has this library. */
   private static final class Hikari {
 
-    static void watch(DataSource source, String name) {
-      if (source instanceof HikariDataSource hikari) {
-        // It makes up a name when it starts, which says less than that of the bean
-        String given = hikari.getPoolName();
-        Pools.watch(given == null ? name : given, hikari, Hikari::read);
+    private static final String POOL = "pool";
+
+    static Object replace(DataSource source, String name, MethodInterceptor traced) {
+      HikariDataSource hikari = (HikariDataSource) source;
+      // It makes up a name when it starts, which says less than that of the bean
+      String given = hikari.getPoolName();
+      Pools.watch(given == null ? name : given, hikari, Hikari::read);
+      AtomicReference<Object> proxy = new AtomicReference<>();
+      AtomicBoolean isShown = new AtomicBoolean();
+      MethodInterceptor showing =
+          call -> {
+            Object result = traced.invoke(call);
+            // The first connection starts the pool
+            if (!isShown.get() && hikari.isRunning() && isShown.compareAndSet(false, true)) {
+              Safely.run(() -> showPool(hikari, proxy.get()));
+            }
+            return result;
+          };
+      proxy.set(Proxies.around(source, showing));
+      return proxy.get();
+    }
+
+    /** Spring Boot reads this private field for its metrics, and that of a proxy is empty. */
+    private static void showPool(HikariDataSource source, Object proxy) {
+      if (proxy != source && proxy instanceof HikariDataSource) {
+        Fields.write(proxy, POOL, Fields.read(source, POOL, Object.class));
       }
     }
 

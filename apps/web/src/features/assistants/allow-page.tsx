@@ -110,7 +110,7 @@ const Answered = ({ name, allowed }: { name: string; allowed: boolean }) => (
           : 'You can close this page.'
       }
     />
-    {allowed && <TextLink to="/account/assistants">See your AI assistants</TextLink>}
+    {allowed && <TextLink to="/account/mcp">See what is connected</TextLink>}
   </FocusPage>
 )
 

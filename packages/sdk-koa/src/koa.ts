@@ -65,6 +65,7 @@ export type Run = (context: Context, next?: Next) => Promise<unknown>
 
 export type App = {
   middleware: Middleware[]
+  use: (middleware: Middleware, ...rest: unknown[]) => unknown
   handleRequest: (context: Context, run: Run) => Promise<unknown>
   /** What the context of every request inherits from */
   context: Context
