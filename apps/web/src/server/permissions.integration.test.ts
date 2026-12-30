@@ -161,7 +161,7 @@ const ROUTES: Record<string, Record<string, object | null>> = {
     'PATCH /projects/:project/alerts/:alert': { enabled: true },
     'DELETE /projects/:project/alerts/:alert': null,
     'POST /projects/:project/move': { organizationId: ID },
-    'PATCH /projects/:project': { name: 'Shop' },
+    'PATCH /projects/:project': { name: 'Shop', slug: 'shop' },
     // The last one, because the others need the project
     'DELETE /projects/:project': null,
   },

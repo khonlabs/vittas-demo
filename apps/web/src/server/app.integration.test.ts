@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
 import { toRows } from '@vittas/clickhouse'
 import { DEFAULT_SAMPLING_POLICY, type ProjectConnection, type SamplingPolicy } from '@vittas/contracts'
@@ -6,6 +6,7 @@ import { assembleTrace, decideSampling, type SamplingDecision, type Span } from 
 import { schema } from '@vittas/postgres'
 import { createTestDatabases, exceptionIn } from '@vittas/testing'
 import type { App } from './app'
+import { projectFor } from './queries/access'
 import { cookieOf, createTestApp } from './test-app'
 
 /* Runs over HTTP against the real app and real databases. The tests follow the order of a first install. */
@@ -130,6 +131,95 @@ describe('projects', () => {
     expect(first.data?.apiKey.secret).toStartWith(first.data!.apiKey.prefix)
     const [stored] = await db.postgres.select().from(schema.apiKey)
     expect(JSON.stringify(stored)).not.toContain(first.data!.apiKey.secret)
+  })
+
+  test('a slug that is cut off never ends with a dash, because nobody could save such a name again', async () => {
+    const name = `${'a'.repeat(47)} shop`
+    const { data } = await api().organizations({ organization }).projects.post({ name })
+    expect(data?.slug).toBe('a'.repeat(47))
+    expect((await api().projects({ project: data!.slug }).delete()).status).toBe(204)
+  })
+
+  describe('a slug that people change', () => {
+    const create = async (name: string) =>
+      (await api().organizations({ organization }).projects.post({ name })).data!.slug
+    const change = (from: string, slug: string, name = 'Any name') =>
+      api().projects({ project: from }).patch({ name, slug })
+    /** The project that a link with this slug opens */
+    const nameBehind = async (slug: string) => {
+      const id = (await projectFor(db.postgres, (await api().session.get()).data!.user!.id, slug))?.project.id
+      return (await api().projects.get()).data!.find((project) => project.id === id)?.name
+    }
+
+    afterEach(async () => {
+      for (const { slug } of (await api().projects.get()).data!)
+        if (!slug.startsWith('talad-shop') && slug !== 'any') await api().projects({ project: slug }).delete()
+    })
+
+    test('names the project in every link, and links from before still lead to it', async () => {
+      const slug = await create('WIT X')
+      expect(slug).toBe('wit-x')
+      expect((await change(slug, 'witx', 'WITX')).status).toBe(204)
+      const { data } = await api().projects.get()
+      expect(data!.at(-1)).toMatchObject({ slug: 'witx', formerSlugs: ['wit-x'], name: 'WITX' })
+      for (const link of ['witx', 'wit-x'])
+        expect((await api().projects({ project: link }).activity.get()).status).toBe(200)
+
+      // Also after another change, and for a page that was open with the old slug
+      expect((await change('wit-x', 'wit')).status).toBe(204)
+      for (const link of ['wit', 'witx', 'wit-x'])
+        expect((await api().projects({ project: link }).activity.get()).status).toBe(200)
+    })
+
+    test('can go back to one from before, and a new name alone changes no link', async () => {
+      await create('First')
+      await change('first', 'second')
+      await change('second', 'first')
+      const formerSlugs = async () => (await api().projects.get()).data!.at(-1)!.formerSlugs
+      expect(await formerSlugs()).toEqual(['second'])
+      await change('first', 'first', 'Another name')
+      expect(await formerSlugs()).toEqual(['second'])
+      expect(await nameBehind('second')).toBe('Another name')
+    })
+
+    test('has to be free, and to fit in a link', async () => {
+      await create('Taken')
+      const own = await create('Own')
+      const refused = await change(own, 'taken')
+      expect(refused.status).toBe(409)
+      expect(refused.error?.value).toMatchObject({ detail: expect.stringContaining('already has this slug') })
+      for (const slug of [
+        '',
+        'With Spaces',
+        'UPPER',
+        '-shop',
+        'shop-',
+        'a--b',
+        '../x',
+        'ร้าน',
+        'a'.repeat(61),
+      ])
+        expect((await change(own, slug)).status).toBe(422)
+      expect(await nameBehind(own)).toBe('Own')
+    })
+
+    test('stays with links from before when a new project would get it, until someone gives it away', async () => {
+      await create('Shop')
+      await change('shop', 'old-shop', 'Old shop')
+      expect(await create('Shop')).toBe('shop-2')
+      expect(await nameBehind('shop')).toBe('Old shop')
+
+      expect((await change('shop-2', 'shop', 'New shop')).status).toBe(204)
+      expect(await nameBehind('shop')).toBe('New shop')
+      expect(await nameBehind('old-shop')).toBe('Old shop')
+    })
+
+    test('keeps every one from before when two people change it at the same time', async () => {
+      await create('Busy')
+      await Promise.all([change('busy', 'one'), change('busy', 'two')])
+      const { slug, formerSlugs } = (await api().projects.get()).data!.at(-1)!
+      expect([slug, ...formerSlugs].toSorted()).toEqual(['busy', 'one', 'two'])
+    })
   })
 
   test('without traces it says it is waiting, and an unknown slug gives 404', async () => {

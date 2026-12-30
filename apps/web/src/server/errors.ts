@@ -75,6 +75,10 @@ export class EmailTakenError extends HTTPError.id('email-taken', 409) {
   readonly detail = 'This email already has an account.'
 }
 
+export class SlugTakenError extends HTTPError.id('slug-taken', 409) {
+  readonly detail = 'Another project already has this slug. Choose a different one.'
+}
+
 export class AlreadyMemberError extends HTTPError.id('already-member', 409) {
   readonly detail = 'The person with this email is already in the organization.'
 }

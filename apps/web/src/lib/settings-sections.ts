@@ -31,7 +31,7 @@ export type SettingsTarget =
   | '/organization/ai'
   | '/organization/transfer'
   | '/account'
-  | '/account/assistants'
+  | '/account/mcp'
   | '/server/email'
   | '/server/storage'
   | '/server/transfer'
@@ -79,7 +79,7 @@ const SETTINGS: Record<Area, SettingsGroup> = {
     title: 'My account',
     sections: [
       { to: '/account', label: 'Profile', Icon: AccountIcon },
-      { to: '/account/assistants', label: 'AI assistants', Icon: AssistantIcon },
+      { to: '/account/mcp', label: 'MCP', Icon: AssistantIcon },
     ],
   },
   server: {

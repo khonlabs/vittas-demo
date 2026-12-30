@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { always, type CollectedSpan, type TracedApp } from '@vittas/testing/traced-app'
+import { always, type CollectedSpan, outline, type TracedApp } from '@vittas/testing/traced-app'
 import { launchNextApp } from './next-app'
 
 const failed = (spans: CollectedSpan[]) =>
@@ -71,21 +71,30 @@ describe.each([
 
   test.concurrent('route handlers and API routes are named after their route', async () => {
     const outlines = await Promise.all(
-      ['/api/orders/7', '/api/legacy/7', '/items/a/b', '/old/7'].map(async (path) =>
+      ['/api/thrown', '/api/legacy/7', '/items/a/b', '/old/7'].map(async (path) =>
         always((await app.request(path)).outline).filter((line) => !/load route|render/.test(line)),
       ),
     )
     expect(outlines).toEqual([
-      [
-        'request GET /api/orders/[id]',
-        '  handler GET /api/orders/[id]',
-        '    provider orders.find',
-        // What it does in `after()`
-        '    provider orders.find',
-      ],
+      ['request GET /api/thrown', '  handler GET /api/thrown'],
       ['request GET /api/legacy/[id]', '  handler GET /api/legacy/[id]'],
       ['request GET /items/[...slug]', '  handler page /items/[...slug]'],
       ['request GET /old/[id]', '  handler getServerSideProps'],
+    ])
+  })
+
+  test.concurrent('what a route handler does in `after()` is a step of its request', async () => {
+    const [{ traceId }] = (await app.request('/api/orders/7')).spans as [CollectedSpan]
+    // It runs after the answer, so it can be sent later than the request
+    const spans = await app.collector.waitFor((all) => {
+      const trace = all.filter((span) => span.traceId === traceId)
+      return trace.filter(({ name }) => name === 'orders.find').length === 2 ? trace : undefined
+    })
+    expect(always(outline(spans))).toEqual([
+      'request GET /api/orders/[id]',
+      '  handler GET /api/orders/[id]',
+      '    provider orders.find',
+      '    provider orders.find',
     ])
   })
 

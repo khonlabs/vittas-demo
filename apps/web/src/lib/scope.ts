@@ -91,10 +91,15 @@ export const useProjects = () => useSuspenseQuery(queries.projects()).data
 export const useProjectsIn = (organizationId: string) =>
   useProjects().filter((project) => project.organizationId === organizationId)
 
+/** The project that a link means, which can have a slug from before it was changed. The API finds it the same way. */
+export const projectWithSlug = (projects: Project[], slug: string | undefined) =>
+  projects.find((project) => project.slug === slug) ??
+  projects.find(({ formerSlugs }) => slug !== undefined && formerSlugs.includes(slug))
+
 /** For parts that also show in an organization without projects, such as the menu. */
 export function useProjectIfAny() {
   const { project } = useScope()
-  return useProjects().find((p) => p.slug === project)
+  return projectWithSlug(useProjects(), project)
 }
 
 /** The current project. The `_app` route makes sure it exists on every page that shows data. */
@@ -132,7 +137,7 @@ export async function findInProjects<T>(
 /** Like `useOrganization`, but for loaders. */
 export async function loadOrganizationId(client: QueryClient, { project, organization }: ScopeSearch) {
   const projects = await client.ensureQueryData(queries.projects())
-  return projects.find((p) => p.slug === project)?.organizationId ?? organization ?? ''
+  return projectWithSlug(projects, project)?.organizationId ?? organization ?? ''
 }
 
 /** Like `useCanEdit`, but for loaders. */

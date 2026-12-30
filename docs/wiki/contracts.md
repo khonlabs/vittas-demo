@@ -64,6 +64,8 @@ Put a guard on the route and nothing else has to check again.
 
 Pages hide what a member cannot do. Wrap every button that changes something in `useCanEdit()` from `apps/web/src/lib/scope.ts`. The reasons are in [ADR 0027](decisions/0027-members-only-look.md).
 
+Changing the slug of a project keeps the old one in `project.former_slugs`, so links in alerts, chats and the answers of assistants still lead to it. Nothing that apps send has the slug in it. `projectFor` in the API and `projectWithSlug` in the web app find a project the same way: the one that has the slug now goes first, among those the person can see. A new or imported project never gets a slug that another one had before, but people can give it one, and then the old links lead there.
+
 ## Add a settings section
 
 1. Declare the setting in `packages/contracts` with its scope: `organization` when each team decides for itself, `instance` when every organization shares it. For example, `export const AiSetting = { scope: 'organization', key: 'ai', schema: z.object({ ... }) } as const`.

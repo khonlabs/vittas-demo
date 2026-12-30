@@ -26,6 +26,7 @@ Two rows on top and one column below them. There is no sidebar, so the page has 
 - Every page belongs to one [area](#areas), and the header and the menu only show that one
 - The document is what scrolls, and `html` always keeps room for the scroll bar (`scrollbar-gutter`), so nothing moves sideways between a short page and a long one
 - `components/shell/nav.ts` has the menu. A page belongs in it when people look for it by name. A page about one thing, such as a route or an error, marks its list in the menu with `also`, and its `BackLink` leads there
+- A link with a slug that the project had before opens the page under the new one, see [Permissions](contracts.md#permissions)
 - A link to a project that doesn't exist, or that someone can't see, says so. It never opens another project instead. That page has no menu, because the menu only leads to pages of the project. Any other missing page keeps it, except an address that starts like none of ours, such as `/nope`
 - A route's `staticData` tells the shell what it needs: `scope` for the filters, `worksWithoutData` for pages of a project that open before its first trace, and `area` for pages that are not about one project
 - `components/shell/range-picker.tsx` is the one place to choose the time, for every page with `scope`. See [Time range](#time-range)
@@ -39,7 +40,7 @@ What a change reaches decides where its setting lives. An area never shows the s
 | --- | --- | --- | --- |
 | Project | `/`, `/settings` | Every page about the data of a project. Its settings are Connect, API keys, General and [Export](export-and-import.md), only for admins, and Usage | Settings in the menu |
 | Organization | `/projects`, `/organization` | All projects. Its settings are General, Members, Notifications, Usage, AI and, only for admins, [Export and import](export-and-import.md) | The logo, or Organization settings in the project menu |
-| You | `/account` | Profile, your own alert emails, and AI assistants, the same in every organization | The account menu |
+| You | `/account` | Profile, your own alert emails, and MCP, where AI assistants connect, the same in every organization | The account menu |
 | Server | `/server` | Email, Storage, and [Export and import](export-and-import.md) of everything, only for the person who installed Vittas | The account menu |
 
 - The route above the pages of an area says which one it is with `staticData: { area }`, and `useArea()` reads it. `lib/settings-sections.ts` lists the settings of each area
@@ -356,8 +357,10 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | process (one running copy of a service) | instance, pod, replica |
 | AI assistant (Claude, ChatGPT and others that connect to Vittas) | client, agent, connector, app |
 | Connect (the page that connects an app) | Connection, Integration |
+| MCP (the page where people connect an AI assistant) | AI assistants, Connectors |
 | My account, Organization settings, Server settings | Preferences, Workspace, Instance settings |
 | public link | share link, shareable URL, guest access |
+| slug (the name of a project in links) | short name, ID, handle, key |
 | Export, import (of everything, an organization or a project) | backup and restore, migrate, dump |
 | Response time (of many requests) | latency |
 | Typical, Slowest 5% (in Normal) | median, percentile |

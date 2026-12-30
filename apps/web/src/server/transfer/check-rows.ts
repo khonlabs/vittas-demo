@@ -4,6 +4,7 @@ import {
   DestinationInputSchema,
   HealthCheckSettingsSchema,
   SamplingPolicySchema,
+  SlugSchema,
   UptimeCheckInputSchema,
   UsageLimitSchema,
 } from '@vittas/contracts'
@@ -13,8 +14,6 @@ import { DamagedExportError } from '../errors'
 
 const { alertRule, destination, project, samplingPolicy, uptimeCheck, usageLimit } = schema
 
-const SlugSchema = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
-
 /**
  * Whoever imports the file of an organization could have written it. So the rows that decide what Vittas does, such as
  * which address it calls and how often, follow the same rules as what people enter.
@@ -22,9 +21,9 @@ const SlugSchema = z.string().regex(/^[a-z0-9]+(-[a-z0-9]+)*$/)
 export async function checkRows(file: Database) {
   const isValid = [
     (await file.select().from(project)).every(
-      ({ name, slug, healthCheckPaths }) =>
+      ({ name, slug, formerSlugs, healthCheckPaths }) =>
         CreateProjectInputSchema.safeParse({ name }).success &&
-        SlugSchema.safeParse(slug).success &&
+        z.array(SlugSchema).safeParse([slug, ...(formerSlugs ?? [])]).success &&
         HealthCheckSettingsSchema.safeParse({ paths: healthCheckPaths }).success,
     ),
     (await file.select().from(samplingPolicy)).every((row) => SamplingPolicySchema.safeParse(row).success),

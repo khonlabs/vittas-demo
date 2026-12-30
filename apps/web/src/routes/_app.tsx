@@ -19,7 +19,7 @@ import { SampleTag } from '~/features/onboarding/sample-tag'
 import { useShownProject } from '~/lib/area'
 import { Environments } from '~/lib/environments'
 import { queries } from '~/lib/queries'
-import { findInProjects, scopeOf, useProjectIfAny, useScope } from '~/lib/scope'
+import { findInProjects, projectWithSlug, scopeOf, useProjectIfAny, useScope } from '~/lib/scope'
 import { ScopeSearchSchema } from '~/lib/search'
 import { requireUser } from '~/lib/session'
 
@@ -52,9 +52,17 @@ export const Route = createFileRoute('/_app')({
       queryClient.ensureQueryData(queries.projects()),
     ])
     if (wanted.project) {
-      const inList = (all: typeof projects) => all.find((p) => p.slug === wanted.project)
+      const inList = (all: typeof projects) => projectWithSlug(all, wanted.project)
       const project = await findInProjects(queryClient, inList)
       if (!project) throw notFound()
+      // The link is older than the slug
+      if (project.slug !== wanted.project)
+        throw redirect({
+          to: location.pathname,
+          search: { ...location.search, project: project.slug },
+          hash: location.hash,
+          replace: true,
+        })
       if (project.sample === 'preparing')
         throw redirect({ to: '/projects/$project/preparing', params: { project: project.slug } })
       const hasService = (all: typeof projects) => inList(all)?.services.find((s) => s.id === wanted.service)

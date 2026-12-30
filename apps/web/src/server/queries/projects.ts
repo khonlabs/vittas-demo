@@ -1,8 +1,9 @@
 import type { ClickHouse } from '@vittas/clickhouse'
-import { isAtLeast, type Project } from '@vittas/contracts'
+import { isAtLeast, type Project, type RenameProjectInput } from '@vittas/contracts'
 import { type Database, schema } from '@vittas/postgres'
-import { and, eq } from 'drizzle-orm'
-import { AdminOnlyError, NotFoundError, SampleStaysError } from '../errors'
+import { and, eq, sql } from 'drizzle-orm'
+import { AdminOnlyError, NotFoundError, SampleStaysError, SlugTakenError } from '../errors'
+import { isDuplicate } from '../postgres-errors'
 import { memberOf } from './access'
 import { moveAlerts } from './alerts'
 import { listCatalog } from './catalog'
@@ -19,15 +20,31 @@ export async function listProjects({ clickhouse, postgres }: Stores, userId: str
   })
   if (rows.length === 0) return []
   const catalog = await listCatalog(clickhouse, rows)
-  return rows.map(({ id, organizationId, slug, name, sample }) => ({
+  return rows.map(({ id, organizationId, slug, formerSlugs, name, sample }) => ({
     id,
     organizationId,
     slug,
+    formerSlugs: formerSlugs ?? [],
     name,
     sample,
     ...catalog.of(id),
   }))
 }
+
+/** Remembers the old slug in the same statement, so two people who change it at once can't lose one. */
+export const renameProject = (db: Database, id: string, { name, slug }: RenameProjectInput) =>
+  db
+    .update(project)
+    .set({
+      name,
+      slug,
+      // A slug that comes back is no longer a former one, and neither is one that stays
+      formerSlugs: sql`array_remove(array_append(${project.formerSlugs}, ${project.slug}), ${slug})`,
+    })
+    .where(eq(project.id, id))
+    .catch((error) => {
+      throw isDuplicate(error) ? new SlugTakenError() : error
+    })
 
 type Moved = Pick<typeof project.$inferSelect, 'id' | 'organizationId' | 'sample'>
 

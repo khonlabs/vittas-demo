@@ -314,6 +314,8 @@ def test_other_services_hear_whether_the_trace_is_kept_and_vittas_gets_all_of_it
         collector.clear()
         assert wsgi.ask(front, "GET", f"/{way}", b"", headers).body == b"3"
         flush()
+        # The caller has its answer before the service behind is done with the request, so that one can come later
+        collector.wait_for(lambda: [span for span in collector.spans if span.name == "GET /stock"])
         (found,) = collector.traces()
         *_, last = path = list(found.walk())
         assert [step.name.partition(" ")[0] for step in path] == ["GET", *steps, "GET", "stock"]

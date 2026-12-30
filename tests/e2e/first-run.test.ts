@@ -590,7 +590,7 @@ test('an AI assistant can read the projects after the friend signs in and allows
     })
   expect(await (await listProjects()).text()).toContain('Shop')
 
-  await friend.goto(`${WEB}/account/assistants`)
+  await friend.goto(`${WEB}/account/mcp`)
   await friend.waitForLoadState('networkidle')
   await friend.getByRole('button', { name: 'Disconnect Test assistant' }).click()
   await friend.getByRole('dialog').getByRole('button', { name: 'Disconnect' }).click()

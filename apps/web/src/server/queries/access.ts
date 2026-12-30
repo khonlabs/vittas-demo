@@ -1,6 +1,6 @@
 import type { OrganizationRole } from '@vittas/contracts'
 import { type Database, schema } from '@vittas/postgres'
-import { and, eq } from 'drizzle-orm'
+import { and, arrayContains, asc, eq, type SQL } from 'drizzle-orm'
 import { z } from 'zod'
 import { OwnerOnlyError } from '../errors'
 
@@ -20,18 +20,23 @@ export function checkMayManage(role: OrganizationRole, by: OrganizationRole) {
   if (role === 'owner' && by !== 'owner') throw new OwnerOnlyError()
 }
 
-/** A project with the user's role in the organization that owns it. */
+/** A project with the user's role in the organization that owns it. A link can have a slug from before it was changed. */
 export async function projectFor(db: Database, userId: string, slug: string) {
-  const [found] = await db
-    .select({ project, role: organizationMember.role })
-    .from(project)
-    .innerJoin(
-      organizationMember,
-      and(
-        eq(organizationMember.organizationId, project.organizationId),
-        eq(organizationMember.userId, userId),
-      ),
-    )
-    .where(eq(project.slug, slug))
-  return found
+  const find = async (where: SQL) => {
+    const [found] = await db
+      .select({ project, role: organizationMember.role })
+      .from(project)
+      .innerJoin(
+        organizationMember,
+        and(
+          eq(organizationMember.organizationId, project.organizationId),
+          eq(organizationMember.userId, userId),
+        ),
+      )
+      .where(where)
+      .orderBy(asc(project.createdAt))
+      .limit(1)
+    return found
+  }
+  return (await find(eq(project.slug, slug))) ?? find(arrayContains(project.formerSlugs, [slug]))
 }

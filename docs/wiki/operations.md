@@ -45,7 +45,7 @@ Everything else works without it. To let AI explain the cause of an issue, an ow
 
 ## AI assistants
 
-Each person connects their own assistant at **My account > AI assistants**, which shows the address and the steps, and chooses which of their organizations it can read. The address comes from `PUBLIC_URL`.
+Each person connects their own assistant at **My account > MCP**, which shows the address and the steps, and chooses which of their organizations it can read. The address comes from `PUBLIC_URL`.
 
 - With `https://` in `PUBLIC_URL`, every assistant can connect. Claude, ChatGPT, Grok and Gemini call it from the internet, so a firewall or a VPN in front of it keeps them out.
 - Without `PUBLIC_URL`, only assistants on the machine that runs Vittas can connect, at `http://localhost:4319/mcp`.
@@ -159,7 +159,7 @@ webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
 }
 ```
 
-Answer with a 2xx status within 15 seconds. Otherwise the system sends it again with the same `webhook-id`, so remember the ids you have handled. `event` is `recovered` when the value is back to normal, and `test` is `true` when the request comes from the test button.
+Answer with a 2xx status within 15 seconds. Otherwise the system sends it again with the same `webhook-id`, so remember the ids you have handled. The `slug` and `name` of a project change when an admin changes them. `event` is `recovered` when the value is back to normal, and `test` is `true` when the request comes from the test button.
 
 An admin of an organization sets a monthly limit at **Organization settings > Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vittas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project, or [fewer days](#disk).
 

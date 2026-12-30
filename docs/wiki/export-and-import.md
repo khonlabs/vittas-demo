@@ -87,7 +87,7 @@ Rules that keep this working:
 - An organization or project that is here already stays as it is, with everything in it, and is skipped. Importing the same file twice adds nothing
 - People are the same when their email is. The account that is here keeps its name and password, and joins the organizations from the file. Nobody becomes the person who manages this installation
 - Accounts that are in no organization of the file are left out
-- A project whose address is taken gets the next free one, such as `shop-2`
+- A project whose slug is taken here, or was before, gets the next free one, such as `shop-2`
 - Email settings and the days that telemetry is kept stay as they are here
 
 ### An organization or a project, into an organization
@@ -97,7 +97,7 @@ Rules that keep this working:
 - A rule for all projects then watches every project of the organization, also the ones that were there before
 - A destination with the same address is the same one. Any other is added
 - The monthly limit of the file only counts when the organization has none
-- A project whose address is taken gets the next free one
+- A project whose slug is taken gets the next free one
 
 Anyone who signed up can write such a file, so nothing in it is trusted:
 

@@ -1,5 +1,5 @@
 import type { SampleStatus } from '@vittas/contracts'
-import { and, eq, isNotNull } from 'drizzle-orm'
+import { and, arrayContains, eq, isNotNull } from 'drizzle-orm'
 import { createApiKey } from './api-key'
 import type { Database } from './client'
 import { organization, project, samplingPolicy } from './schema'
@@ -12,8 +12,8 @@ const slugOf = (name: string) =>
     .normalize('NFKD')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '')
-    .slice(0, 48) || 'project'
+    .slice(0, 48)
+    .replace(/^-+|-+$/g, '') || 'project'
 
 type SampleProject = Required<Omit<NewProject, 'createdBy'>>
 
@@ -37,12 +37,15 @@ export const recreateSampleProject = (db: Pick<Database, 'transaction'>, sample:
 export const createProject = (db: Pick<Database, 'transaction'>, { createdBy, ...input }: NewProject) =>
   db.transaction(async (tx) => {
     const base = slugOf(input.name)
-    const insert = (slug: string) =>
-      tx
+    const insert = async (slug: string) => {
+      // Links with it still lead to the project that had it. Only people decide to give it to another one.
+      if (await tx.$count(project, arrayContains(project.formerSlugs, [slug]))) return []
+      return tx
         .insert(project)
         .values({ slug, createdBy, ...input })
         .onConflictDoNothing()
         .returning()
+    }
 
     let [created] = await insert(base)
     for (let n = 2; !created; n++) [created] = await insert(`${base}-${n}`)
