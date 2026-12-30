@@ -157,6 +157,9 @@ These rules come from [ADR 0051](decisions/0051-never-replace-what-the-app-can-c
 An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK leaves it alone and works beside it, with a tracer, a context and an exporter of its own. The reasons are in [ADR 0050](decisions/0050-run-beside-the-opentelemetry-of-the-app.md).
 
 - Where the app has nothing, `offer.ts` puts the SDK there, so spans, logs and metrics of its libraries go to Vittas. NestJS does this right before it creates the first provider, and Elysia when it compiles the app, so an app that sets itself up before then comes first. Express has no such moment, so there it waits for the first request
+- An OpenTelemetry that starts after `offer` finds the place taken and gets nothing, because its API refuses a second one. In Next.js it has to start inside the `register` that `vittas()` gets, which the README says
+- `@vercel/otel` and the Node.js SDK of OpenTelemetry read the same `OTEL_EXPORTER_OTLP_*` variables. With the values of the Connect page both send to Vittas, and a request counts twice, so such an app gives Vittas its address in code
+- What Sentry sends about the app is left out by its address, because Sentry 11 no longer tells OpenTelemetry about it
 - Spans of other libraries pass `processor.ts`, which only lets the attributes on its list through
 - What the app sends has to be the same with and without the SDK, span by span. Four things broke that:
   - The instrumentations for `pg` and `ioredis` only see a module that loads after them. The SDK loads both so that it finds them, and does that in `offer`, when the app has set itself up. In Next.js the SDK starts first, and the app had lost every query
@@ -172,7 +175,7 @@ An app can have set up OpenTelemetry for itself, and Sentry does so too. The SDK
 - One batch is on its way at a time. It stays until Vittas has taken it, so a restart of Vittas loses nothing. It is sent again after 1, 2 and 4 seconds, then every 5, or later when `Retry-After` asks for it, up to a minute. Meanwhile only one kind of data asks whether Vittas is back, and the others wait for it. The log of the app hears about it at the third failure, because a short restart is nothing to act on. Vittas recognizes bytes that it already has, so sending them twice counts them once
 - Up to 16 MB wait, compressed, which is about 200,000 steps. After that new data is dropped, and the log of the app says so once
 - An answer such as 400 or 500 means that Vittas will never take the batch, so it is dropped. A 404, a 429 and everything above 500 is tried again, because proxies answer that while the service behind them restarts, such as Traefik with 404 and Cloudflare with 521
-- An app that ends waits once, up to 2 seconds, for its last data, and not at all when Vittas was not answering anyway. Apart from that, sending does not keep a process alive. Only opening a connection does, for up to 5 seconds when a firewall drops it, because neither runtime can let go of that
+- An app that ends waits once, up to 2 seconds, for its last data, and not at all when Vittas was not answering anyway. Apart from that, sending does not keep a process alive. Only opening a connection does, because neither runtime can let go of that. So the SDK gives up on one after 2 seconds, as when a firewall drops it, and tries again later
 - An app that is stuck in an endless loop does not stop on Ctrl-C or SIGTERM, only on SIGKILL, because the handler of a signal has to wait for the app. Every app with a handler of its own has this too. Without ours, each restart would lose the last second of data
 - Many servers call `process.exit(0)` as soon as they are closed. After SIGTERM or SIGINT, `send-now.ts` then sends what Vittas has not confirmed yet, as after a [crash](#errors-that-end-the-app). Reading the metrics takes a moment that such an app may not give, so the last 30 seconds of a counter can be missing
 - One log line has at most 8,192 characters of text and 16,384 of values next to it. The rest of a large object is left out
@@ -350,6 +353,9 @@ An error that happens after the answer has started, such as a stream that breaks
 - Next.js asks to make a page in advance and gives up when something in it reads the clock or makes an ID, with `cacheComponents`. Whatever the SDK does there goes through `aside()` in `runtime.ts`, or a page that works answers 500 only because it is measured. `cached-pages.test.ts` proves this, on a server that runs, because `next build` does not start the SDK
 - Errors come from `onRequestError`, with the headers of their request as the only thing that says where they belong. React may go on with a page from the work of another request, so the running step says less
 - React makes a copy of an error in a server component, without its message. `failure.ts` knows it by its digest
+- Next.js refuses a body for an API route with an error that it also gives to `onRequestError`. It answers 400 or 413, so that is no failure. An error of the app with a status is answered with 500, so only the messages of Next.js tell them apart
+- An error in `after()`, or of a `Promise` that nobody waits for, does not reach `onRequestError`. Next.js writes it to the log, where it belongs to its request
+- A build takes away the names of classes, so `traceService` needs one for them
 - A page that is made again after its caller got an older one is a job when it fails, under that request
 - Server actions have no span. `actions.ts` sees them in the storage that Next.js runs them in
 - `original-frames.ts` reads the source maps of the build, because names and files are new in each one. `function-around.ts` finds the name of the function in the source, because a map only has names of variables. `source-map.ts` reads a map without keeping it, because the `SourceMap` of Node.js takes ten times the memory of the file, which ended an app with a small heap. Only the places that were asked for are kept. A map above 10 MB is not read, because that blocks the app
@@ -391,7 +397,9 @@ These databases show up without any setup, and so do ORMs built on them, such as
 | Wrapping `query` of the client and `connect` of the pool, in `pg.ts` | `pg` 8.0.3 |
 | Wrapping Bun's client | `Bun.sql`, `Bun.redis` |
 
-`ioredis` announces a command when it writes it, which can be long after the app asked for it: with `lazyConnect`, automatic pipelining or while it connects again. So `ioredis.ts` also makes it write each command inside the work that made it. `libraries.ts` finds both packages, also when the app loads them after the SDK. In an app that is bundled together with its packages nothing can be found, and then `pg` is missing and such commands can land in another request.
+`ioredis` announces a command when it writes it, which can be long after the app asked for it: with `lazyConnect`, automatic pipelining or while it connects again. So `ioredis.ts` also makes it write each command inside the work that made it. `libraries.ts` finds both packages, also when the app loads them after the SDK, and when only another package depends on them, as an ORM or BullMQ does with pnpm. For that it looks at the files that make their classes and not at the package. In an app that is bundled together with its packages nothing can be found, and then `pg` is missing and such commands can land in another request.
+
+An error of Prisma counts beside the one of the database behind it, such as `P2002` and `23505`, because Prisma does not say that one caused the other.
 
 Every query of `pg` first asks a pool for a connection, so that is a step only when it took 1 ms or longer. A query that waited in the queue of the pool belongs to who asked for it, not to who gave the connection back. The shape of a statement is worked out once and kept for the next time, up to 500 statements for each kind of database.
 

@@ -48,8 +48,8 @@ export const recordUncaught = (error: unknown, name = 'App process') =>
 function watchRejections() {
   const event = 'unhandledRejection'
   const watch = (reason: unknown) => {
-    // The app has its own way to handle these
-    if (process.listenerCount(event) > 1) return
+    // The app has its own way to handle these. Next.js puts one listener in front of all others, and only `listeners` still tells them apart.
+    if (process.listeners(event).length > 1) return
     recordUncaught(reason)
     process.off(event, watch)
     void Promise.reject(reason)

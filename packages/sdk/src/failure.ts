@@ -230,15 +230,17 @@ function fieldsOf(thrown: unknown) {
   }
 }
 
-/** What is thrown does not have to be an Error. The values in an unknown object may be data of a user, so only the names of its fields are sent. */
-function toError(thrown: unknown) {
-  if (thrown instanceof Error) return thrown
-  if (typeof thrown === 'string') return new Error(thrown)
+/** The values in an unknown object may be data of a user, so only the names of its fields are sent */
+function describeThrown(thrown: unknown) {
+  if (typeof thrown === 'string') return thrown
   const status = statusOf(thrown)
-  if (status) return new Error(`HTTP ${status}`)
-  const fields = fieldsOf(thrown)
-  return new Error(['Something that is not an Error was thrown', ...fields].join(fields.length ? ', ' : ''))
+  if (status) return `HTTP ${status}`
+  return ['Something that is not an Error was thrown', ...fieldsOf(thrown)].join(', ')
 }
+
+/** What is thrown does not have to be an Error. Only an Error knows where it was made, and a stack from here would show the code of the SDK. */
+const toError = (thrown: unknown) =>
+  thrown instanceof Error ? thrown : Object.assign(new Error(describeThrown(thrown)), { stack: '' })
 
 const setFailed = (span: Span, error: Error) =>
   span.setStatus({ code: SpanStatusCode.ERROR, message: messageOf(causeChain(error)[0]) })
@@ -262,9 +264,11 @@ export function recordException(span: Span, thrown: unknown, error = toError(thr
   const step = span.spanContext()
   // An object that is not an Error becomes a new one at every step, so remember what was thrown
   const event = typeof thrown === 'object' && thrown !== null ? thrown : error
-  if (!span.isRecording() || recordedIn.get(event)?.traceId === step.traceId) return
-  recordedIn.set(event, step)
-  if (isCopy(thrown, step.traceId)) return
+  if (!span.isRecording()) return
+  const isKnown = recordedIn.get(event)?.traceId === step.traceId
+  if (!isKnown) recordedIn.set(event, step)
+  // Asked in any case, because Next.js only gives an error its digest after a step has recorded it
+  if (isCopy(thrown, step.traceId) || isKnown) return
   addException(span, error)
 }
 

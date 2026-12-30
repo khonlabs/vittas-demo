@@ -11,7 +11,7 @@ const send = ({ url, headers, agent, body }) => new Promise((resolve) => {
     .on('error', resolve)
     .end(body)
 })
-Promise.all(deliveries.map(send)).then(() => {
+Promise.allSettled(deliveries.map(send)).then(() => {
   Atomics.store(done, 0, 1)
   Atomics.notify(done, 0)
 })`

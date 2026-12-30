@@ -5,19 +5,21 @@ import { PG } from './pg'
 import { safely } from './safely'
 import type { AnyFunction } from './wrap-function'
 
-/** A package that says too little about its own work, so some of its methods are wrapped */
+/** A file of a package that says too little about its own work, so some of its methods are wrapped */
 export type Library = {
-  id: string
-  /** What `require` loads, inside the package */
+  package: string
+  /** The file that makes the class, because every way to load the package comes past it */
   file: string
   patch: (loaded: unknown) => void
 }
 
-const LIBRARIES = [...PG, IOREDIS]
+const LIBRARIES = [...PG, ...IOREDIS]
 
-/** Wherever it is installed, because it may be a dependency of another package in a monorepo */
+/** Wherever it is installed, because it may be a dependency of another package */
 const libraryAt = (path: string) =>
-  LIBRARIES.find(({ id, file }) => path.replaceAll('\\', '/').endsWith(`/node_modules/${id}/${file}`))
+  LIBRARIES.find((library) =>
+    path.replaceAll('\\', '/').endsWith(`/node_modules/${library.package}/${library.file}`),
+  )
 
 const patched = new WeakSet<object>()
 
@@ -28,8 +30,8 @@ function patch(path: string, loaded: object) {
   library.patch(loaded)
 }
 
-/** Also with a number behind it, which is how Turbopack calls it, or with the path to it */
-const NAMES = /(?:^|[\\/])(?:pg|ioredis)(?:$|[\\/-])/
+/** What the packages call these files themselves. `pg-pool` can also have a number behind it, which is how Turbopack calls it. */
+const NAMES = /^(?:\.\/(?:client|Command|Redis)|pg-pool(?:-.+)?)$/
 
 type Loader = {
   prototype: { require: AnyFunction }
@@ -37,8 +39,10 @@ type Loader = {
 }
 
 /**
- * Sees a library when the app loads it after the SDK has started, as TypeORM does with `pg`. An app can call `require` many times for every request,
- * as Next.js does, so anything else has to cost nothing. Asking for the file of each one took longer than the rest of the SDK.
+ * Sees a library when it is loaded after the SDK has started, as TypeORM does with `pg`. With `import` only its own files are loaded this way,
+ * and with pnpm the package that depends on it can be the only one that finds it, so the SDK looks at those files.
+ * An app can call `require` many times for every request, as Next.js does, so anything else has to cost nothing.
+ * Asking for the file of each one took longer than the rest of the SDK.
  */
 function watchRequire() {
   const { Module } = process.getBuiltinModule('node:module') as unknown as { Module: Loader }
@@ -57,31 +61,25 @@ const mainFile = () => {
   return isAbsolute(main) ? main : join(process.cwd(), 'index.js')
 }
 
-function reload(app: NodeJS.Require, id: string) {
-  try {
-    app(id)
-  } catch {
-    // The app does not use it
-  }
-}
-
 const requireOfApp = () => createRequire(mainFile())
 
-/**
- * A module is patched when it is `require`d, but the app calls the SDK after importing everything, so ask for the same modules from the cache again.
- * Users then need neither `--require` nor a different import order.
- */
+/** The app calls the SDK after importing everything, so what is in the cache is patched too. Users then need neither `--require` nor a different import order. */
 export function traceLibraries() {
   watchRequire()
   const app = requireOfApp()
-  for (const path of Object.keys(app.cache)) if (libraryAt(path)) reload(app, path)
+  for (const path of Object.keys(app.cache)) if (libraryAt(path)) safely(() => patch(path, app(path)))
 }
 
 /**
- * An app that uses `import()` later never calls `require`, so this loads each library before it.
+ * Where another tool hooks into `import`, as OpenTelemetry and Sentry do, a package that is imported later never calls `require`. So this loads each one before.
  * It has to wait until the app has set up its own OpenTelemetry, which cannot measure a module that was loaded earlier.
  */
 export function loadLibraries() {
   const app = requireOfApp()
-  for (const { id } of LIBRARIES) reload(app, id)
+  for (const name of new Set(LIBRARIES.map((library) => library.package)))
+    try {
+      app(name)
+    } catch {
+      // The app does not use it
+    }
 }

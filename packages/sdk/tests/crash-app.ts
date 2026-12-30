@@ -62,6 +62,7 @@ const crashes: Record<string, () => unknown> = {
     traceCall(startJob({ name: 'welcome', native: 'job' }), welcome).catch((error: Error) =>
       console.log(error),
     ),
+  'is done': () => {},
   'cleans up when it is done': () => {
     process.on('beforeExit', () => console.log('cleaning up'))
   },

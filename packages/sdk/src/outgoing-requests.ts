@@ -31,13 +31,16 @@ function link(step: Step, headers: Headers) {
   for (const [name, value] of Object.entries(sent)) headers.set(name, value)
 }
 
+/** What Sentry sends about the app. Since version 11 it only says so to itself, without OpenTelemetry. */
+const TO_SENTRY = /\/api\/\d+\/envelope\/\?.*\bsentry_key=/
+
 /** `answeredAt` is when the headers of the answer came */
 const requests = new WeakMap<object, { step: Step; answeredAt?: number }>()
 
 /** Requests outside of any work, such as at startup, are nothing that anyone asked for */
 function begin(request: object, native: string, method: string, url: string) {
   // How libraries that send data like this one ask not to be measured
-  if (isTracingSuppressed(context.active())) return undefined
+  if (isTracingSuppressed(context.active()) || TO_SENTRY.test(url)) return undefined
   const address = method === 'CONNECT' ? undefined : describeUrl(url)
   const step = startStep({
     name: address ? `${method} ${address.target}` : method,

@@ -13,10 +13,10 @@ const dialect = ({ identifier, text, comment }: Syntax): Dialect => ({
   known: new Map(),
 })
 
-/** Text without a closing quote, because it was cut or mistyped, counts as a value to the end */
+/** Text without a closing quote, because it was cut or mistyped, counts as a value to the end, also when it was cut after a backslash */
 const STANDARD = dialect({
   identifier: String.raw`\$\d+|"(?:[^"]|"")*"`,
-  text: String.raw`\be'(?:[^'\\]|\\.|'')*(?:'|$)|'(?:[^']|'')*(?:'|$)|\$(?<tag>\w*)\$[\s\S]*?(?:\$\k<tag>\$|$)`,
+  text: String.raw`\be'(?:[^'\\]|\\(?:[\s\S]|$)|'')*(?:'|$)|'(?:[^']|'')*(?:'|$)|\$(?<tag>\w*)\$[\s\S]*?(?:\$\k<tag>\$|$)`,
   // A comment can have another one inside. A RegExp cannot count them, so then everything after it is left out as well.
   comment: String.raw`--[^\n]*|/\*(?:[^*/]|\*(?!/)|/(?!\*))*(?:\*/|[\s\S]*)`,
 })
@@ -24,7 +24,7 @@ const STANDARD = dialect({
 /** MySQL and MariaDB allow backslashes in text, and double quotes mean text, not a column name */
 const MYSQL = dialect({
   identifier: '`[^`]*`',
-  text: String.raw`'(?:[^'\\]|\\[\s\S]|'')*(?:'|$)|"(?:[^"\\]|\\[\s\S]|"")*(?:"|$)`,
+  text: String.raw`'(?:[^'\\]|\\(?:[\s\S]|$)|'')*(?:'|$)|"(?:[^"\\]|\\(?:[\s\S]|$)|"")*(?:"|$)`,
   comment: String.raw`(?:--|#)[^\n]*|/\*[\s\S]*?(?:\*/|$)`,
 })
 

@@ -85,6 +85,7 @@ const CASES: Record<string, (send: Send, request: IncomingMessage) => Promise<un
   'traces by itself': (send) =>
     send('/', { [TRACE_PARENT]: sendContext()[TRACE_PARENT]!.replace(/-\w{16}-/, `-${'2'.repeat(16)}-`) }),
   'asks for another trace': (send) => send('/', { [TRACE_PARENT]: OTHER }),
+  'reports to Sentry': (send) => send('/api/42/envelope/?sentry_version=7&sentry_key=abc', {}),
   broken: (send) => send('/broken', {}),
   'gives up': (send) => send('/slow', {}, AbortSignal.timeout(20)).catch((error: Error) => error.name),
   'is told to stop': async (send) => {

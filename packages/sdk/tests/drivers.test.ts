@@ -36,6 +36,17 @@ test('mysql2 gives the query name and the shape of the SQL without values', asyn
   expect(JSON.stringify(span!.attributes)).not.toContain('secret')
 })
 
+test.each(["'", '"'])(
+  'a long statement that is cut inside a text with %s keeps nothing of it',
+  async (quote) => {
+    const start = `INSERT INTO notes VALUES (${quote}`
+    // The last character that is kept is a backslash
+    const text = 'secret '.repeat(4_000).slice(0, 16_383 - start.length)
+    const [span] = await publish('mysql2:query', { query: `${start}${text}\\${quote} secret${quote})` })
+    expect(span!.attributes['db.query.text']).toBe('INSERT INTO notes VALUES (?')
+  },
+)
+
 test.each(['ioredis', 'node-redis'])('%s gives the command name without keys or values', async (library) => {
   const command = { command: 'set', args: ['session:1', 'secret'], database: 0, serverAddress: 'cache' }
   const [single] = await publish(`${library}:command`, command)

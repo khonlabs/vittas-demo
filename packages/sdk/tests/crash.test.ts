@@ -118,6 +118,14 @@ describe.each(['bun', 'node'] as const)('an app that crashes on %s', (runtime) =
     },
   )
 
+  test.concurrent('a script behind a firewall that drops everything still ends soon', async () => {
+    // Reserved for documentation, so nobody answers. Some networks refuse it at once.
+    const env = { CRASH: 'is done', OTEL_EXPORTER_OTLP_ENDPOINT: 'http://192.0.2.1:4318' }
+    const startedAt = performance.now()
+    expect((await run(runtime, env)).code).toBe(0)
+    expect(performance.now() - startedAt).toBeLessThan(7_000)
+  })
+
   test.concurrent('a receiver that does not answer does not hold up a crash for long', async () => {
     // Counts from when the app begins to send, because a busy machine can take seconds to start it
     let sendingSince = Number.POSITIVE_INFINITY

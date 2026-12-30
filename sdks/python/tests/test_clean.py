@@ -115,6 +115,8 @@ def test_a_secret_is_hidden_also_where_the_text_was_cut() -> None:
             "SELECT ? FROM t WHERE a = ?",
             id="comments and text without an end",
         ),
+        pytest.param("mysql", "INSERT INTO t VALUES ('secret\\", "INSERT INTO t VALUES (?", id="cut after a backslash"),
+        pytest.param("postgresql", "INSERT INTO t VALUES (E'secret\\", "INSERT INTO t VALUES (?", id="cut in E text"),
         pytest.param(
             "mariadb",
             "SELECT `id` FROM t WHERE a = \"secret\" AND b = 'it\\'s secret'",

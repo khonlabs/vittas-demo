@@ -22,6 +22,9 @@ final class SqlTest extends TestCase
         yield 'dollar quotes' => ['select $tag$secret$tag$', 'select ?'];
         yield 'backslashes in PostgreSQL' => ["select E'it\\'s secret', 'a\\', 1", 'select ?, ?, ?'];
         yield 'text that was cut' => ["insert into t values ('secr", 'insert into t values (?'];
+        yield 'text that was cut after a backslash' => ["insert into t values (E'secret\\", 'insert into t values (?'];
+        yield 'text that was cut after a backslash in MySQL' => ["insert into t values ('secret\\", 'insert into t values (?', true];
+        yield 'a line break behind a backslash in MySQL' => ["select 'a\\\n secret'", 'select ?', true];
         yield 'double quotes in MySQL' => ['select "secret" from `t`', 'select ? from `t`', true];
         yield 'backslashes in MySQL' => ["select 'it\\'s secret'", 'select ?', true];
         yield 'comments in MySQL' => ["select 1 # secret\n+ 2 /* a /* b */ from t", 'select ? + ? from t', true];

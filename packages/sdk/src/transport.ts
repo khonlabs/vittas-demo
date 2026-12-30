@@ -1,12 +1,16 @@
 import { readFileSync } from 'node:fs'
-import http, { type IncomingMessage } from 'node:http'
+import http, { type IncomingMessage, validateHeaderValue } from 'node:http'
 import https from 'node:https'
+import type { Socket } from 'node:net'
+import { clearTimeout, setTimeout } from 'node:timers'
 import { parseKeyPairsIntoRecord } from '@opentelemetry/core'
 import { API_KEY_HEADER, SDK_VERSION } from '@vittas/semantics'
 import type { SignalName } from './connection'
 
-/** Vittas that says nothing for this long, also while connecting, does not answer */
+/** Vittas that says nothing for this long does not answer */
 const SILENCE_MS = 5_000
+/** Shorter, because a process cannot end while it opens a connection, such as a script behind a firewall that drops everything */
+const CONNECT_MS = 2_000
 
 type Environment = Record<string, string | undefined>
 
@@ -34,15 +38,18 @@ export function targetOf(
     const path = env[`${own}_${name}`] || env[`OTEL_EXPORTER_OTLP_${name}`]
     return path ? readFileSync(path) : undefined
   }
+  const headers = {
+    ...parseKeyPairsIntoRecord(env.OTEL_EXPORTER_OTLP_HEADERS),
+    ...parseKeyPairsIntoRecord(env[`${own}_HEADERS`]),
+    [API_KEY_HEADER]: apiKey,
+    'content-type': 'application/json',
+    'user-agent': `vittas-sdk/${SDK_VERSION}`,
+  }
+  // A key with a line break in it would fail with every batch, so say it at the start
+  for (const [name, value] of Object.entries(headers)) validateHeaderValue(name, value)
   return {
     url,
-    headers: {
-      ...parseKeyPairsIntoRecord(env.OTEL_EXPORTER_OTLP_HEADERS),
-      ...parseKeyPairsIntoRecord(env[`${own}_HEADERS`]),
-      [API_KEY_HEADER]: apiKey,
-      'content-type': 'application/json',
-      'user-agent': `vittas-sdk/${SDK_VERSION}`,
-    },
+    headers,
     agent: {
       ca: fileIn('CERTIFICATE'),
       cert: fileIn('CLIENT_CERTIFICATE'),
@@ -55,6 +62,12 @@ export function targetOf(
 /** The server can close a connection in the moment that it is used again. That says nothing about whether it is there. */
 const wasClosed = (error: NodeJS.ErrnoException, { reusedSocket }: http.ClientRequest) =>
   reusedSocket && error.code === 'ECONNRESET'
+
+function limitConnecting(request: http.ClientRequest, socket: Socket) {
+  if (!socket.connecting) return
+  const timer = setTimeout(() => request.destroy(), CONNECT_MS)
+  for (const event of ['connect', 'close']) socket.once(event, () => clearTimeout(timer))
+}
 
 export function createTransport({ url, agent: settings }: Target) {
   const client = url.startsWith('https:') ? https : http
@@ -71,8 +84,11 @@ export function createTransport({ url, agent: settings }: Target) {
       })
       .on('error', (error) => (wasClosed(error, request) ? resolve(send(delivery)) : reject(error)))
       .on('timeout', () => request.destroy())
-      // The app decides when it is done. Only `flush` makes it wait, and not for long.
-      .on('socket', (socket) => socket.unref())
+      .on('socket', (socket) => {
+        limitConnecting(request, socket)
+        // The app decides when it is done. Only `flush` makes it wait, and not for long.
+        socket.unref()
+      })
       .end(body)
     return promise
   }

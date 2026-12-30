@@ -136,6 +136,17 @@ describe.each([
     },
   )
 
+  test.concurrent('a body that Next.js refuses for an API route is no failure of the app', async () => {
+    const { status, spans } = await app.request('/api/legacy/7', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: '{ "note": ',
+    })
+    expect(status).toBe(400)
+    expect(failed(spans)).toEqual([])
+    expect(spans.flatMap(({ exceptions }) => exceptions)).toEqual([])
+  })
+
   test.concurrent('leaving a page with notFound or redirect is not an error', async () => {
     for (const [path, status] of [
       ['/gone', 404],
@@ -215,6 +226,21 @@ describe.each([
       ),
     )
   })
+
+  test.concurrent(
+    'an error after the answer is in the log of its request once, and is no crash',
+    async () => {
+      const { spans } = await app.request('/api/later')
+      await app.collector.waitFor(() => app.collector.logs.filter((log) => log.message.includes('no mail')))
+      const lines = app.collector.logs
+        .filter((log) => log.traceId === spans[0]!.traceId)
+        .map((log) => log.message)
+      expect(lines.filter((line) => line.includes('no mail'))).toHaveLength(1)
+      expect(lines.filter((line) => line.includes('nobody waits'))).toHaveLength(1)
+      expect(failed(spans)).toEqual([])
+      expect(app.collector.spans.filter(({ attributes }) => attributes['fw.uncaught'])).toEqual([])
+    },
+  )
 
   test.concurrent('the functions that instrumentation.ts already had still run', async () => {
     await app.request('/api/thrown')

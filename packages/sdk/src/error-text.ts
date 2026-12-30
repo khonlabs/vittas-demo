@@ -30,6 +30,7 @@ const REFUSED_VALUES: [before: RegExp, after: string][] = [
   // PostgreSQL
   [/invalid input (?:syntax|value) for [^:"\n]{1,130}: "/, '"'],
   [/malformed \w{1,30} literal: "/, '"'],
+  [/\bKey \([^\n]{1,500}?\)=\(/, ')'],
   [/\bin tsquery: "/, '"'],
   [/out of range: "/, '"'],
   [/\bvalue "(?=[^"\n]{1,100}" is out of range)/, '" is out of range'],
@@ -55,6 +56,17 @@ const REFUSED_VALUES: [before: RegExp, after: string][] = [
   [/Cannot (?:parse uuid|parse date here:|read floating point value here:) /, ': Cannot parse '],
 ]
 
+/** Prisma writes the whole call into its errors, with every argument, and in development also the code around it */
+const PRISMA_CALL = /(Invalid `[^`\n]{1,200}` invocation)(?: in\n[^\n]*|:)([^]*)/
+
+/** What is wrong stands in a line of its own at the end. The lines of a call begin with a space, a bracket or a number. */
+const withoutCall = (message: string) =>
+  message
+    .replace(PRISMA_CALL, (_, call: string, rest: string) =>
+      [`${call}:`, ...rest.split('\n').filter((line) => /^[a-z`]/i.test(line))].join('\n'),
+    )
+    .trimStart()
+
 function hideRefusedValue(text: string, [before, after]: (typeof REFUSED_VALUES)[number]) {
   const start = before.exec(text)
   if (!start) return text
@@ -66,7 +78,7 @@ function hideRefusedValue(text: string, [before, after]: (typeof REFUSED_VALUES)
 
 /** The message of an error, without the values that databases and ORMs write into theirs */
 export function cleanErrorMessage(message: string, length = MAX_TEXT_LENGTH) {
-  const text = message.slice(0, length * 2)
+  const text = withoutCall(message).slice(0, length * 2)
   const values = text.search(VALUES_AFTER)
   const kept = values === -1 ? text : text.slice(0, values)
   return cleanText(REFUSED_VALUES.reduce(hideRefusedValue, kept), length)

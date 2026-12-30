@@ -15,6 +15,12 @@ if (process.env.OWN_PROVIDER) {
     }),
   )
 }
+if (process.env.BROKEN_CONSOLE)
+  console.warn = () => {
+    throw new Error('no console here')
+  }
+// Where the SDK cannot find `pg`, as with pnpm when only an ORM depends on it
+if (process.env.HIDDEN_DRIVER) process.argv[1] = '/elsewhere/server.js'
 start('nestjs')
 if (process.env.OWN_SIGNAL_HANDLER) {
   process.on('SIGTERM', async () => {
@@ -40,14 +46,23 @@ function placeOrder() {
 }
 if (process.env.PRINTS_TRACE) placeOrder()
 
+async function reachDatabase() {
+  const { default: pg } = await import('pg')
+  // Nothing answers there, and trying is enough for a step
+  await new pg.Client({ host: '127.0.0.1', port: 1, user: 'nobody' }).connect().catch(() => {})
+}
+
 const server = createServer((_, response) => {
   setRoute('/')
   if (process.env.NEVER_ANSWERS) return console.log('received')
   const handle = () =>
-    traceCall(startStep({ name: 'handler', layer: 'handler', native: 'test' }), () => response.end('ok'))
+    traceCall(startStep({ name: 'handler', layer: 'handler', native: 'test' }), async () => {
+      if (process.env.HIDDEN_DRIVER) await reachDatabase()
+      response.end('ok')
+    })
   if (!process.env.OWN_PROVIDER) return handle()
   trace.getTracer('app').startActiveSpan('request', (span) => {
-    handle()
+    void handle()
     span.end()
   })
 }).listen(Number(process.env.PORT), () => console.log('listening'))

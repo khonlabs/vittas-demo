@@ -27,7 +27,7 @@ export const { register, onRequestError } = vittas({
 - Pages, layouts and components of the server as one step, with their queries, requests and services inside
 - Route handlers, API routes, `getServerSideProps`, `getStaticProps`, and `generateMetadata` when it takes 1 ms or longer
 - Server actions, from Next.js 15.1. A call from JavaScript has the name of the function, and a form that is sent without it says `server action`
-- Work in `after()`, under the page or handler that asked for it
+- Work in `after()`, under the page or handler that asked for it. An error there is in the log of that request, which itself went well
 - A page that is made again after its caller got an older one. When that fails, the error is one of its own, because the request went well
 
 `redirect()`, `notFound()` and the like are not errors. An error in a part of a page that is streamed later fails the request, although the answer has status 200.
@@ -56,8 +56,10 @@ Without them everything else still works, but errors point to the built files.
 import { traceService } from '@vittas/nextjs'
 
 export const orders = traceService({ find, create }, 'orders') // object
-traceService(OrderService) // classes, including static methods
+traceService(OrderService, 'OrderService') // classes, including static methods
 ```
+
+The name is for the steps. `next build` takes away the names of classes, so without it they would only say `find`.
 
 A file that the browser gets as well can use it too. There it does nothing.
 
@@ -131,7 +133,24 @@ To name a version yourself, set `OTEL_RESOURCE_ATTRIBUTES=service.version=...` w
 
 ## With your own OpenTelemetry
 
-An app that sets up its own OpenTelemetry in `register`, such as with `@vercel/otel`, keeps it. Its spans still go where they went before, and Vittas gets its own.
+An app that sets up its own OpenTelemetry, such as with Sentry or `@vercel/otel`, keeps it. Do that in the `register` that you give to `vittas()`, and wait for it there. One that starts later finds the place of OpenTelemetry taken and gets nothing.
+
+```ts
+import * as Sentry from '@sentry/nextjs'
+
+export const { register, onRequestError } = vittas({
+  async register() {
+    if (process.env.NEXT_RUNTIME === 'nodejs') await import('./sentry.server.config')
+  },
+  onRequestError: Sentry.captureRequestError,
+})
+```
+
+`@vercel/otel` and the Node.js SDK of OpenTelemetry read the same `OTEL_EXPORTER_OTLP_*` variables as Vittas. When these have the values of the Connect page, both send there and every request counts twice. Give Vittas its own instead:
+
+```ts
+vittas({ endpoint: process.env.VITTAS_ENDPOINT, apiKey: process.env.VITTAS_API_KEY })
+```
 
 ## What it can't see
 

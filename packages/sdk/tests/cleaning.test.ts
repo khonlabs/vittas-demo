@@ -14,3 +14,23 @@ describe('the SDK of every language cleans the same way', () => {
 
   test.each(examples.paths)('%s', (path, shape) => expect(shapeOf(path)).toBe(shape))
 })
+
+test.each([
+  [
+    'arguments that do not fit',
+    '\nInvalid `prisma.user.create()` invocation:\n\n{\n  data: {\n    email: "ada@example.com",\n+   name: String\n  }\n}\n\nArgument `name` is missing.',
+    'Invalid `prisma.user.create()` invocation:\nArgument `name` is missing.',
+  ],
+  [
+    'the code around the call, in development',
+    'PrismaClientKnownRequestError: \nInvalid `prisma.user.create()` invocation in\n/app/users.ts:5:21\n\n  4 const note = "secret"\n→ 5 await prisma.user.create(\nUnique constraint failed on the fields: (`email`)',
+    'PrismaClientKnownRequestError: \nInvalid `prisma.user.create()` invocation:\nUnique constraint failed on the fields: (`email`)',
+  ],
+  [
+    'what PostgreSQL refused in a raw query',
+    'Invalid `prisma.$executeRaw()` invocation:\n\n\nRaw query failed. Code: `23505`. Message: `Key (email)=(ada@example.com) already exists.`',
+    'Invalid `prisma.$executeRaw()` invocation:\nRaw query failed. Code: `23505`. Message: `Key (email)=(?) already exists.`',
+  ],
+])('Prisma tells what is wrong without %s', (_, message, clean) =>
+  expect(cleanErrorMessage(message)).toBe(clean),
+)

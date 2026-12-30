@@ -170,6 +170,17 @@ describe('traceService', () => {
     expect(models.Order.make()).toEqual(new Order(5))
   })
 
+  test('a class whose name the build took away has the names of its methods', async () => {
+    const Orders = traceService(
+      class {
+        async find() {
+          await slow()
+        }
+      },
+    )
+    expect(await names(() => new Orders().find())).toEqual(['find'])
+  })
+
   test('a single function is a service too', async () => {
     const find = traceService(async (id: number) => {
       await slow()

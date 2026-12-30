@@ -161,6 +161,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Turbopack writes source maps with sections, which `SourceMap` of `node:module` does not read on Bun. Its own maps say where files were when Next.js itself was built
 - `outputFileTracingIncludes` did not reliably add source maps to the standalone output with Turbopack, so our README copies the folder
 - `AsyncLocalStorage.exit` of Bun calls `run(undefined, ...)`, so whoever wraps `run` gets those calls too
+- 16.5 copies a page that was made in advance into `.next/server/route-cache` when someone first asks for it, and writes over files that are there. Two servers that share one `.next` can so read half a file and make the page again, with `x-nextjs-cache: MISS`. Tests that compare apps give each one a copy of the build
 
 ## Go
 

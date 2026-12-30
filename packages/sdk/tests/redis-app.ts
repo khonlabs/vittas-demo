@@ -1,12 +1,18 @@
 import { createServer } from 'node:http'
 import { setRoute, start, startStep, traceCall } from '@vittas/sdk'
-import { Redis } from 'ioredis'
+import type { Redis as Client } from 'ioredis'
 
-start('nestjs')
+// Where the SDK cannot find `ioredis`, as with pnpm when only BullMQ depends on it
+if (process.env.HIDDEN_DRIVER) {
+  process.argv[1] = '/elsewhere/server.js'
+  start('nestjs')
+}
+const { Redis } = await import('ioredis')
+if (!process.env.HIDDEN_DRIVER) start('nestjs')
 
 const url = process.env.REDIS_URL!
 /** Each of these writes a command later than the app asks for it */
-const clients: Record<string, Redis> = {
+const clients: Record<string, Client> = {
   lazy: new Redis(url, { lazyConnect: true }),
   pipelining: new Redis(url, { enableAutoPipelining: true }),
   reconnecting: new Redis(url),

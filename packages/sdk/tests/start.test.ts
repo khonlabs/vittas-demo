@@ -108,11 +108,20 @@ describe.each(['bun', 'node'] as const)('app using the SDK on %s', (runtime) => 
     expect(count(app.logs, 'No API key is set')).toBe(1)
   })
 
-  test.concurrent('a key that cannot be read leaves the app unmeasured, but running', async () => {
-    const env = { OTEL_EXPORTER_OTLP_HEADERS: 'x-vittas-key=100%' }
+  test.concurrent.each([
+    ['read', '100%'],
+    ['sent', 'vt_1%0A'],
+  ])('a key that cannot be %s leaves the app unmeasured, but running', async (_, key) => {
+    const env = { OTEL_EXPORTER_OTLP_HEADERS: `x-vittas-key=${key}` }
     await using app = await launchTracedApp(APP, { runtime, env })
     expect((await fetch(app.url)).status).toBe(200)
     expect(app.logs).toContain('Could not start. Your app keeps running')
+  })
+
+  test.concurrent('a warning does not reach an app whose console fails', async () => {
+    const env = { BROKEN_CONSOLE: '1', OTEL_EXPORTER_OTLP_HEADERS: '' }
+    await using app = await launchTracedApp(APP, { runtime, env })
+    expect((await fetch(app.url)).status).toBe(200)
   })
 
   test.concurrent('console.trace shows the functions of the app, and none of ours', async () => {
@@ -140,6 +149,12 @@ describe.each(['bun', 'node'] as const)('app using the SDK on %s', (runtime) => 
   test.concurrent('a database driver that the app loads after the SDK has started still works', async () => {
     await using app = await launchTracedApp(APP, { runtime, env: { LATE_DRIVER: '1' } })
     expect(app.logs).toContain('Pool is a function')
+  })
+
+  test.concurrent('a database driver that only a dependency of the app can find is seen', async () => {
+    await using app = await launchTracedApp(APP, { runtime, env: { HIDDEN_DRIVER: '1' } })
+    const { outline } = await app.request('/')
+    expect(outline).toEqual(['request GET /', '  handler handler', '    db pg.connect'])
   })
 })
 

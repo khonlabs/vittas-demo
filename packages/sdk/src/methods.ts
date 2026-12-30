@@ -104,6 +104,8 @@ const nameOfClass = (service: object) =>
  * export const orders = traceService({ list, create }, 'orders')
  * traceService(OrderService)
  * ```
+ *
+ * A build that makes files smaller takes away the names of classes. `traceService(OrderService, 'orders')` keeps one.
  */
 export function traceService<C extends Class>(service: C): C
 export function traceService<T extends object>(service: T, name: string): T
@@ -120,7 +122,7 @@ export function traceService(service: object, name = nameOfClass(service)) {
   // An arrow function or an `async` one is the whole service
   if (typeof service === 'function' && !service.prototype) return trace(service as AnyFunction, name)
   const traceMethod: Replace = (method, fn, latest) =>
-    isClass(fn) ? undefined : trace(fn, `${name}.${method}`, latest)
+    isClass(fn) ? undefined : trace(fn, [name, method].filter(Boolean).join('.'), latest)
   // This runs while the app loads its files, and one that cannot be measured still has to load
   safely(() => traceMethods(service, traceMethod))
   if (typeof service === 'function') safely(() => traceMethods(service.prototype, traceMethod))

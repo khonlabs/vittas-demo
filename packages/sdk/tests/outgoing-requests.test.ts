@@ -56,6 +56,12 @@ describe.each(['bun', 'node'] as const)('requests to other services, on %s', (ru
       },
     )
 
+    test.concurrent('what Sentry sends about the app is no work of the app', async () => {
+      const { received, step } = await send('reports to Sentry')
+      expect(received).toEqual([])
+      expect(step).toBeUndefined()
+    })
+
     test.concurrent('an app that asks for another trace gets that one', async () => {
       const { received } = await send('asks for another trace')
       expect(received).toEqual([`00-${'1'.repeat(32)}-${'2'.repeat(16)}-01`])

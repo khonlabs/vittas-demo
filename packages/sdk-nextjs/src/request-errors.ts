@@ -59,6 +59,7 @@ export function rememberHandler(step: Step) {
 }
 
 type RequestErrorContext = {
+  routerKind: string
   routePath: string
   /** Such as `render` or `action` */
   routeType: string
@@ -66,8 +67,19 @@ type RequestErrorContext = {
   revalidateReason?: string
 }
 
+/** How Next.js refuses a body before it calls an API route. An error of the app with a status is answered with 500, so its message has to say it. */
+const REFUSED_BODY = /^(?:Invalid JSON|Invalid body|Body exceeded .+ limit)$/
+
+const isRefusedBody = (error: unknown, { routerKind, routeType }: RequestErrorContext) =>
+  routerKind === 'Pages Router' &&
+  routeType === 'route' &&
+  error instanceof Error &&
+  'statusCode' in error &&
+  REFUSED_BODY.test(error.message)
+
 /** An error that Next.js reports. A page often has status 200 by then, and shows the error in one part of it, so the status says nothing. */
 export function recordRequestError(error: unknown, headers: object, about: RequestErrorContext) {
+  if (isRefusedBody(error, about)) return
   const place = places.get(headers) ?? contexts.active()
   const isRunning = contexts.with(place, currentExchange) !== undefined
   if (!isRunning || about.revalidateReason === 'stale') recordLate(error, place, about)

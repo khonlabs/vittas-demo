@@ -83,6 +83,14 @@ describe('errors with a digest, as in Next.js', () => {
     expect(
       spans.map(({ events }) => events.map(({ attributes }) => attributes!['exception.message'])),
     ).toEqual([['The order is broken'], []])
+    // Next.js can give an error its digest after a step has recorded it
+    const error = new Error('The cache is broken')
+    const late = await recorder.inRequest(() => {
+      step(error)
+      step(Object.assign(error, { digest: '78' }))
+      step(withDigest('The specific message is omitted in production builds', '78'))
+    })
+    expect(late.flatMap(({ events }) => events)).toHaveLength(1)
     // Another request has its own
     expect((await failWith(withDigest('The order is broken', '77'))).exceptions).toHaveLength(1)
   })
@@ -172,6 +180,16 @@ describe('recorded errors', () => {
     expect(result.failed).toBe(true)
     expect(result.message).toBe('Something that is not an Error was thrown, password')
     expect(JSON.stringify(result)).not.toContain('secret')
+  })
+
+  test('something that is not an error has no stack, because it would show the code of the SDK', async () => {
+    const { exceptions } = await failWith('out of paper')
+    expect(exceptions).toEqual([
+      expect.objectContaining({
+        'exception.message': 'out of paper',
+        'exception.stacktrace': 'Error: out of paper',
+      }),
+    ])
   })
 
   const failing = () => {

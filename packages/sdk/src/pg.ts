@@ -152,17 +152,17 @@ const traceStart = <T>(step: Step | undefined, start: () => T) =>
 /** The client is made up of two packages */
 export const PG: Library[] = [
   {
-    id: 'pg-pool',
+    package: 'pg-pool',
     file: 'index.js',
     patch: (pool: unknown) => traceConnect(pool as Connects<PgPool>, 'pg-pool.connect', watchOnceConnected),
   },
   {
-    id: 'pg',
-    file: 'lib/index.js',
-    patch(pg: unknown) {
-      const { Client } = pg as { Client: Client }
-      traceConnect(Client, 'pg.connect')
-      traceQuery(Client)
+    package: 'pg',
+    file: 'lib/client.js',
+    patch(loaded: unknown) {
+      const client = loaded as Client
+      traceConnect(client, 'pg.connect')
+      traceQuery(client)
     },
   },
 ]
