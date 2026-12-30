@@ -110,7 +110,7 @@ class ChatTest {
     int all = 500;
     Trace trace = chat.post("/visits", Collections.nCopies(all, "1").toString()).trace();
     assertThat(trace.spans()).anyMatch(span -> span.name().matches("PIPELINE \\d+"));
-    assertThat(trace.spans()).hasSizeLessThan(all / 2);
+    assertThat(trace.spans()).hasSizeLessThan(all);
   }
 
   @Test

@@ -142,7 +142,7 @@ class ProcessTest {
       assertThat(own.app()).containsEntry("service.name", "set-by-the-app");
       assertThat(own.attributes()).isEmpty();
       assertThat(Collector.SHARED.trace(own.traceId()).spans()).containsExactly(own);
-      assertThat(answer.trace().without("ownRequests after next()").outline())
+      assertThat(answer.trace().outline())
           .isEqualTo("request GET /\n  middleware ownRequests\n  handler KioskController.hello");
       assertThat(kiosk.output()).doesNotContain("[vittas]");
     }
