@@ -2,6 +2,7 @@
 
 import threading
 from queue import Empty, SimpleQueue
+from typing import NoReturn
 
 
 class Bell:
@@ -42,6 +43,17 @@ class Bell:
             return False
         self._waiting.append(is_done)
         return True
+
+    @property
+    def is_awaited(self) -> bool:
+        """For the thread. Whether someone still waits."""
+        return bool(self._waiting)
+
+    def sleep(self) -> NoReturn:
+        """For the thread, when a copy of the process has its own. With gevent, the one of the original goes on there.
+        It must not end, because Python does not know it there and would write a long error into the log of the app."""
+        while True:
+            self._rings.get()
 
     def tell(self) -> None:
         """For the thread, when it has done everything."""

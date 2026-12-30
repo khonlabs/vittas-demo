@@ -38,6 +38,7 @@ export {
 export { type FrameworkRules, getRuntime, type RequestLayer } from './runtime'
 export { safely } from './safely'
 export { flush, offer, start, startAlone } from './start'
+export { CALLER_LEFT, saysCallerLeft } from './caller-left'
 export { contexts } from './contexts'
 export { endWhenUsed } from './unawaited'
 export { recordUncaught } from './uncaught'

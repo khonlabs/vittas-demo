@@ -18,8 +18,6 @@ from vittas._core.safely import report_mistake, safely
 from vittas._core.stand_in import StandIn
 from vittas._core.step import StepOptions
 
-from .requests import Requests
-
 CallNext = Callable[[Request], Any]
 
 
@@ -159,7 +157,7 @@ def measure_middleware(kind: type[Starlette]) -> None:
         declared = self.user_middleware
         self.user_middleware = _measured(declared) or declared
         try:
-            return Requests(original(self))
+            return original(self)
         except Exception as error:
             problem = error
         finally:
@@ -167,6 +165,6 @@ def measure_middleware(kind: type[Starlette]) -> None:
         # If the mistake is in the app, it happens here again, as it does with every request
         stack = original(self)
         report_mistake(problem)
-        return Requests(stack)
+        return stack
 
     kind.build_middleware_stack = build_middleware_stack  # type: ignore[method-assign]

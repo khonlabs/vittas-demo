@@ -23,6 +23,7 @@
     "@vittas/testing": "workspace:*",
     "bullmq": "^6.9.2",
     "graphql": "^17.1.0",
+    "ioredis": "^6.2.0",
     "joi": "^18.0.0",
     "pg": "^8.23.1",
     "pg-query-stream": "^4.17.1",

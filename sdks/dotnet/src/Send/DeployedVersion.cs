@@ -47,7 +47,7 @@ internal static partial class DeployedVersion
         if (IsDeployed(settings, environment))
         {
             var commit = own[(plus + 1)..];
-            return plus >= 0 && Commit.IsMatch(commit) ? commit[..Short] : HashOf(AppContext.BaseDirectory);
+            return plus >= 0 && Commit.IsMatch(commit) ? commit[..Short] : HashOf(AppContext.BaseDirectory, ProgramWith(app));
         }
         return plus < 0 ? own : own[..plus];
     }
@@ -64,7 +64,8 @@ internal static partial class DeployedVersion
     /// The compiler gives each library an ID that is the same for the same source. A library that cannot be read counts
     /// with its size.
     /// </summary>
-    public static string HashOf(string folder)
+    /// <param name="program">The file that has the app in it, when that is no library.</param>
+    public static string HashOf(string folder, string? program = null)
     {
         try
         {
@@ -73,18 +74,26 @@ internal static partial class DeployedVersion
             {
                 parts.Append(Path.GetFileName(path)).Append(':').Append(IdOf(path)).Append('\n');
             }
-            if (parts.Length == 0)
+            if (program != null)
             {
-                // Published as a single file
-                return Environment.ProcessPath is { } program ? $"build {Hash(File.ReadAllBytes(program))}" : "";
+                // Not all of it at once, because it can be larger than the memory that a container has
+                using var file = File.OpenRead(program);
+                parts.Append(Convert.ToHexStringLower(SHA256.HashData(file)));
             }
-            return $"build {Hash(Encoding.UTF8.GetBytes(parts.ToString()))}";
+            return parts.Length == 0 ? "" : $"build {Hash(Encoding.UTF8.GetBytes(parts.ToString()))}";
         }
         catch (Exception unreadable) when (unreadable is IOException or UnauthorizedAccessException)
         {
             return "";
         }
     }
+
+    /// <summary>
+    /// The program itself when the app was published as a single file or compiled ahead of time. Libraries can still be
+    /// next to it, such as those that are not made with .NET.
+    /// </summary>
+    private static string? ProgramWith(Assembly? app) =>
+        File.Exists(Path.Combine(AppContext.BaseDirectory, $"{app?.GetName().Name}.dll")) ? null : Environment.ProcessPath;
 
     private static string Hash(byte[] bytes) => Convert.ToHexStringLower(SHA256.HashData(bytes))[..Short];
 

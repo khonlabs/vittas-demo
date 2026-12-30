@@ -28,6 +28,7 @@ public sealed class VittasHistogram
 
 internal static class Pairs
 {
-    public static IEnumerable<KeyValuePair<string, object?>> Of((string Name, object? Value)[] attributes) =>
-        attributes.Select(attribute => new KeyValuePair<string, object?>(attribute.Name, attribute.Value));
+    /// <summary>C# takes a single <c>null</c> for the whole list.</summary>
+    public static IEnumerable<KeyValuePair<string, object?>> Of((string Name, object? Value)[]? attributes) =>
+        (attributes ?? []).Select(attribute => new KeyValuePair<string, object?>(attribute.Name, attribute.Value));
 }

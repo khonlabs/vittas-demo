@@ -100,6 +100,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0054 The SDK for Python runs beside the app and sends by itself](decisions/0054-python-runs-beside-the-app.md)
 - [0055 The SDK for .NET listens to .NET and sends by itself, and its core is proven](decisions/0055-the-dotnet-sdk-sends-by-itself.md)
 - [0056 The SDKs pass on what the caller said about sampling](decisions/0056-pass-on-what-the-caller-said-about-sampling.md)
+- [0057 The SDK for Go runs beside the OpenTelemetry of the app](decisions/0057-the-go-sdk-runs-beside-opentelemetry.md)
 
 ## History and sources
 

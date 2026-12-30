@@ -17,7 +17,7 @@ import { recordFailure } from './failure'
 import { shapeOf } from './path'
 import { receiveInto } from './propagation'
 import { getRuntime } from './runtime'
-import { keepEnclosing } from './step'
+import { keepEnclosing, withEntry } from './step'
 
 const fromHeaders: TextMapGetter<Headers> = {
   get: (headers, key) => headers.get(key) ?? undefined,
@@ -44,8 +44,12 @@ export type Exchange = { request: IncomingMessage; response: ServerResponse }
 export type RequestMetadata = RPCMetadata & {
   /** Let go of when the request is over, because a timer or a Promise that the app started in it can keep the context forever */
   exchange?: Exchange
+  /** What is left of it when the caller did not wait for the whole answer: the errors of the connection */
+  connection?: unknown[]
   /** The app answers with an error because of this. The status says whether that is a failure. */
   error?: unknown
+  /** The caller left first, and the app only answers because of that. Nobody gets this answer. */
+  isForNobody?: boolean
   /** It has reached the framework, or something that was measured belongs to it */
   isHandled?: boolean
   /** The route as far as the framework knows it. The caller can leave before the framework is done with the request. */
@@ -122,8 +126,11 @@ export class RequestSpan {
     if (this.#metadata) Object.assign(this.#metadata, { isHandled: true, routeSoFar })
     const sender = this.#metadata ? undefined : receiveInto(outer, request.headers, fromHeaders)
     this.#own = sender && this.#start(request, native, sender)
-    // When the app calls itself, that request is another one than the one that came in
-    this.context = sender && this.#own ? trace.setSpan(sender, this.#own) : deleteRPCMetadata(outer)
+    // When the app calls itself, that request is another one than the one that came in, so it must not find the metadata
+    this.context =
+      sender && this.#own
+        ? withEntry(trace.setSpan(sender, this.#own), this.#own)
+        : withEntry(deleteRPCMetadata(outer), this.#metadata!.span)
   }
 
   #start({ method, url, headers }: Request, native: string, sender: Context) {

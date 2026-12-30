@@ -1,6 +1,6 @@
 # @vittas/fastify
 
-Sends every step of a [Fastify](https://fastify.dev) 5 app to Vittas: hooks, guards, body parsing, schema validation, handlers, error handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
+Sends every step of a [Fastify](https://fastify.dev) 5 app to Vittas: hooks, guards, body parsing, schema validation, handlers, error handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later. Requests that the app makes with `fetch` need Bun 1.5 or later.
 
 ```ts
 import { vittas } from '@vittas/fastify'

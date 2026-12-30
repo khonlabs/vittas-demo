@@ -1,5 +1,6 @@
 package io.github.khonlabs.vittas.internal.web;
 
+import io.github.khonlabs.vittas.internal.core.Aftermath;
 import io.github.khonlabs.vittas.internal.core.Safely;
 import jakarta.servlet.ServletRequest;
 import jakarta.servlet.ServletRequestEvent;

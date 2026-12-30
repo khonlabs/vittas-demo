@@ -1,6 +1,7 @@
 package attic;
 
 import attic.Phones.SignedClient;
+import io.github.khonlabs.vittas.Vittas;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
 import java.net.http.HttpRequest;
@@ -65,6 +66,8 @@ class PhoneController {
               .retrieve()
               .bodyToMono(String.class)
               .block();
+      case "without" -> client.get().uri(address).retrieve().body(String.class);
+      case "queue" -> Vittas.headers().get("traceparent");
       default ->
           signed
               .send(

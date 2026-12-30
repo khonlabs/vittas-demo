@@ -18,7 +18,7 @@ import { backgroundKind } from './metadata'
 import { traceProviderMethod } from './methods'
 import { classNameOf } from './names'
 import { isClass, isKeptBy, looksForOwnMethods } from './source'
-import { isConnection, traceValue } from './values'
+import { isConnection, isLogger, traceValue } from './values'
 
 /** NestJS binds these to a gateway or a microservice, where they are traced in `messages.ts` */
 const BOUND = ['@MessagePattern', '@EventPattern', '@SubscribeMessage']
@@ -47,13 +47,14 @@ function traceClass(
 ) {
   setModuleOf(type, module)
   const className = classNameOf(type)
+  const isTimed = trace && !isLogger(type.prototype)
   traceMethods(type.prototype, (method, original, latest) => {
     const name = `${className}.${method}`
     const kind = backgroundKind(type, method, original)
     if (kind) return BOUND.includes(kind) ? undefined : traceBackground(original, name, module, kind, latest)
     if (isBuiltIn(original) || isClass(original)) return undefined
     if (latest && isLeftToParent(type, method, original)) return undefined
-    return trace?.(original, name, module, latest)
+    return isTimed ? trace(original, name, module, latest) : undefined
   })
 }
 

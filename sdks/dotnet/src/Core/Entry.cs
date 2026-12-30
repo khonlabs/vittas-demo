@@ -6,8 +6,26 @@ namespace KhonLabs.VittasSdk.Core;
 /// The request or job that steps belong to. Whether an exception in one of them is a failure depends on how it ends: a
 /// service that finds nothing throws one as well, and the caller gets a 404 for it.
 /// </summary>
-internal sealed class Entry(IStepSink sink, ActivityTraceId traceId)
+/// <param name="isSampled">
+/// Whether others keep the trace, which whoever started it has decided. Vittas gets all of it either way, and only passes
+/// this on.
+/// </param>
+/// <param name="hasRemoteParent">What it goes under ran in another process, or was another request or job.</param>
+/// <param name="activity">Says it instead when there is one, because the app can still change its mind.</param>
+internal sealed class Entry(
+    IStepSink sink,
+    ActivityTraceId traceId,
+    bool isSampled = true,
+    bool hasRemoteParent = false,
+    Activity? activity = null
+)
 {
+    /// <summary>
+    /// A request can leave work behind that goes on for a moment. A loop that it started runs for as long as the app does,
+    /// and what that does hours later says nothing about the request.
+    /// </summary>
+    private static readonly TimeSpan LongestAfter = TimeSpan.FromMinutes(1);
+
     /// <summary>
     /// An app that goes on after so many failures, such as an import that skips broken lines, has dealt with the first
     /// ones. Without a limit, a job that runs for days would keep all of them in memory.
@@ -24,12 +42,24 @@ internal sealed class Entry(IStepSink sink, ActivityTraceId traceId)
     /// </summary>
     private readonly Queue<Exception> recorded = [];
     private bool hasEnded;
-    private Failure? hidden;
+    private long endedAt;
+
+    /// <summary>When it was, on the clock of <see cref="Stopwatch"/>. Tests change it.</summary>
+    internal long EndedAt
+    {
+        get => Volatile.Read(ref endedAt);
+        set => Volatile.Write(ref endedAt, value);
+    }
+
+    /// <summary>Each with what it happened in, if that can be tried again.</summary>
+    private readonly List<(Failure Failure, string? In)> hidden = [];
     private Failure? reported;
 
     public object Gate { get; } = new();
     public IStepSink Sink { get; } = sink;
     public ActivityTraceId TraceId { get; } = traceId;
+    public bool IsSampled => activity?.Recorded ?? isSampled;
+    public bool HasRemoteParent { get; } = hasRemoteParent;
     public Clock Clock { get; } = Clock.Start();
     public Step Root { get; private set; } = Step.None;
 
@@ -40,7 +70,7 @@ internal sealed class Entry(IStepSink sink, ActivityTraceId traceId)
         {
             lock (Gate)
             {
-                return hidden;
+                return hidden.Count == 0 ? null : hidden[0].Failure;
             }
         }
     }
@@ -57,13 +87,62 @@ internal sealed class Entry(IStepSink sink, ActivityTraceId traceId)
         }
     }
 
+    /// <summary>What the request is called when its address does not say it.</summary>
+    public string? Name { get; private set; }
+
+    /// <summary>The caller keeps the answer open to hear about what happens later, which is no slow request.</summary>
+    public bool StaysOpen { get; private set; }
+
     public void Begin(Step root) => Root = root;
 
-    public void Fail(Failure failure)
+    /// <summary>A request can ask for several things, and the first one gives it its name.</summary>
+    public void Describe(string name, IEnumerable<KeyValuePair<string, object>> attributes)
     {
         lock (Gate)
         {
-            hidden ??= failure;
+            if (Name != null)
+            {
+                return;
+            }
+            Name = name;
+            Root.Rename(name);
+            foreach (var (key, value) in attributes)
+            {
+                Root.Describe(key, value);
+            }
+        }
+    }
+
+    public void StayOpen()
+    {
+        lock (Gate)
+        {
+            StaysOpen = true;
+        }
+    }
+
+    /// <summary>It ended so long ago that nothing that starts now belongs to it.</summary>
+    public bool IsLongOver =>
+        EndedAt is not 0 and var end && Stopwatch.GetElapsedTime(end) > LongestAfter;
+
+    /// <param name="within">What failed, when a library can try the same again.</param>
+    public void Fail(Failure failure, string? within = null)
+    {
+        lock (Gate)
+        {
+            if (hidden.Count < MaxFailures)
+            {
+                hidden.Add((failure, within));
+            }
+        }
+    }
+
+    /// <summary>It went well this time, so what went wrong before does not matter.</summary>
+    public void Forgive(string within)
+    {
+        lock (Gate)
+        {
+            hidden.RemoveAll(known => known.In == within);
         }
     }
 
@@ -122,6 +201,7 @@ internal sealed class Entry(IStepSink sink, ActivityTraceId traceId)
         lock (Gate)
         {
             hasEnded = true;
+            EndedAt = Stopwatch.GetTimestamp();
             failed = [.. waiting];
             waiting.Clear();
         }

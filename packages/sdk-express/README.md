@@ -1,6 +1,6 @@
 # @vittas/express
 
-Sends every step of an [Express](https://expressjs.com) 4.17 or 5 app to Vittas: middleware, guards, body parsers, handlers, error handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
+Sends every step of an [Express](https://expressjs.com) 4.17 or 5 app to Vittas: middleware, guards, body parsers, handlers, error handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later. Requests that the app makes with `fetch` need Bun 1.5 or later.
 
 ```ts
 import { vittas } from '@vittas/express'

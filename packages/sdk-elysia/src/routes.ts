@@ -73,6 +73,22 @@ function pathsOf(path: string, isStrict = false) {
     : [...paths, ...paths.map((each) => (each.endsWith('/') ? each.slice(0, -1) : `${each}/`))]
 }
 
+/** `:name` and `:name?` take the place of a part, and `*` that of the rest */
+const PARAMETERS = /(\/?):([^/]+?)(\??)(?=\/|$)|\*$/g
+
+const withoutLastSlash = (path: string) => path.replace(/\/$/, '')
+
+/** Whether these parameters, put into the pattern of a route, give the path that they were read from */
+function isPatternOf(pattern: string, path: string, params: Record<string, string>) {
+  const filled = pattern.replaceAll(PARAMETERS, (part, slash = '', name = '*', optional = '') => {
+    const value = params[name as string]
+    if (value === undefined) return optional ? '' : part
+    return `${slash}${value}`
+  })
+  // The router decodes parameters, but some versions leave `%2F` in them
+  return withoutLastSlash(decode(filled)) === withoutLastSlash(decode(path))
+}
+
 /** The route behind the object that the router keeps for it */
 const routesByStore = new WeakMap<object, Route>()
 
@@ -82,14 +98,14 @@ function findIn({ router, config }: App, method: string, path: string): Route | 
   if (index !== undefined) return history[index]
   const isDynamic = config.aot === false
   const tree = isDynamic ? router.dynamic : router.http
-  const store = tree.find(method, path)?.store
-  if (!store) return undefined
+  const found = tree.find(method, path)
+  if (!found) return undefined
+  const { store, params } = found
   const known = routesByStore.get(store)
   if (known) return known
   const route = isDynamic
     ? history.find(({ hooks }) => hooks === store.hooks)
-    : // Looking up a pattern as if it was a path finds the same object
-      history.find((each) => tree.find(each.method, each.path)?.store === store)
+    : history.find((each) => each.method === method && isPatternOf(each.path, path, params))
   if (route) routesByStore.set(store, route)
   return route
 }

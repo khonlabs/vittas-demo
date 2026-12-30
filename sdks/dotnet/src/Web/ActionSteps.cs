@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Diagnostics.CodeAnalysis;
 using System.Reflection;
 using KhonLabs.VittasSdk.Core;
 using Microsoft.AspNetCore.Http;
@@ -40,6 +41,12 @@ internal sealed class ActionSteps(RequestTrace trace)
     private readonly Stack<AsyncFilter> around = [];
     private Step? open;
     private bool isBinding;
+
+    /// <summary>The async filter that the open step belongs to, if it does.</summary>
+    private AsyncFilter? openAround;
+
+    /// <summary>The last exception that a filter was told about.</summary>
+    private Exception? passing;
 
     /// <summary>The controller threw something, and nobody knows yet what.</summary>
     private bool hasFailed;
@@ -187,6 +194,7 @@ internal sealed class ActionSteps(RequestTrace trace)
     private static StepOptions Filter(Part part, IFilterMetadata filter) =>
         Filters.GetOrAdd((filter.GetType(), part), key => Describe(key.Item1, key.Item2));
 
+    [UnconditionalSuppressMessage("Trimming", "IL2070", Justification = "MVC itself does not work in a trimmed app")]
     private static StepOptions Describe(Type filter, Part part)
     {
         var options = WebNames.Describe(filter, Layer.Middleware, $"{part.ToString().ToLowerInvariant()} filter");
@@ -219,6 +227,7 @@ internal sealed class ActionSteps(RequestTrace trace)
         // Without an end, the one before has called what begins now, or was the arguments
         trace.End(open);
         open = trace.Begin(options);
+        openAround = null;
         isBinding = binds;
     }
 
@@ -309,7 +318,8 @@ internal sealed class ActionSteps(RequestTrace trace)
     {
         var options = Filter(part, filter);
         Begin(options);
-        around.Push(new(part, filter, options.Afterwards()));
+        openAround = new(part, filter, options.Afterwards());
+        around.Push(openAround);
     }
 
     private void Leave(IFilterMetadata filter, Exception? thrown)
@@ -336,13 +346,29 @@ internal sealed class ActionSteps(RequestTrace trace)
 
     private void Learn(Exception? thrown)
     {
+        var isKnown =
+            undecided != null || hasFailed || thrown != null && passing != null && Causes.IsSame(thrown, passing);
         undecided?.End(thrown);
         undecided = null;
-        if (thrown != null && hasFailed)
+        if (thrown == null)
+        {
+            return;
+        }
+        if (hasFailed)
         {
             hasFailed = false;
             trace.Entry.Learn(thrown);
         }
+        if (!isKnown && open != null)
+        {
+            // Nobody tells that a filter has thrown, so it was whatever is still open
+            if (openAround != null && around.TryPeek(out var last) && last == openAround)
+            {
+                around.Pop();
+            }
+            EndOpen(Failure.Of(thrown));
+        }
+        passing = thrown;
     }
 
     /// <summary>Something is over, and the async filter around it goes on, if there is one.</summary>
@@ -357,6 +383,7 @@ internal sealed class ActionSteps(RequestTrace trace)
         if (around.TryPeek(out var filter) && (filter.Part == part || part == Part.Result && filter.Part == Part.Resource))
         {
             Begin(filter.Afterwards);
+            openAround = filter;
         }
     }
 

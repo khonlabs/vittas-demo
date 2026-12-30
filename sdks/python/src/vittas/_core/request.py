@@ -4,11 +4,12 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 
-from opentelemetry.context import Context, attach, get_current
+from opentelemetry.context import Context
 from opentelemetry.trace import Span, SpanKind, Status, StatusCode
 from opentelemetry.util.types import AttributeValue
 
 from .clean import clean_path
+from .context import attach, get_current
 from .entry import Entry, Outcome
 from .propagation import sender_in
 from .runtime import running
@@ -55,7 +56,7 @@ class Incoming:
 def split_host(host: str) -> tuple[str, int | None]:
     """Takes `localhost:8000` and `[::1]:8000` apart."""
     name, colon, port = host.rpartition(":")
-    if colon and port.isdecimal() and (":" not in name or name.endswith("]")):
+    if colon and port.isdecimal() and len(port) <= 5 and (":" not in name or name.endswith("]")):
         return name, int(port)
     return host, None
 

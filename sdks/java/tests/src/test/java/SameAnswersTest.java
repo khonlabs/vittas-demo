@@ -75,6 +75,15 @@ class SameAnswersTest {
             "/lamp",
             "/box",
             "/wardrobe",
+            "/clerks/counter",
+            "/clerks/orders",
+            "/clerks/payments",
+            "/clerks/press",
+            "/clerks/draft",
+            "/clerks/basket",
+            "/clerks/opening",
+            "/clerks/queue",
+            "/clerks/teller",
             "/guests",
             "/guests/none",
             "/guests/left",
@@ -120,10 +129,11 @@ class SameAnswersTest {
         describe(shop.send(method, path, body, headers)));
   }
 
-  /** Everything but the time and the port. */
+  /** Everything but the time, the port and the id of a session. */
   private static String describe(Client.Answer answer) {
     Map<String, List<String>> headers = new TreeMap<>(answer.headers());
     headers.remove("date");
+    headers.remove("set-cookie");
     return (answer.status() + " " + headers + " " + answer.body())
         .replaceAll("\"timestamp\":\"[^\"]*\"|(?<=localhost):\\d+", "");
   }
@@ -157,6 +167,11 @@ class SameAnswersTest {
     // Not one of them may be the same only because it does not work at all
     assertThat(expected.get("GET /clock ")).endsWith("true");
     assertThat(expected.get("GET /unpack ")).endsWith("1 of 1true0");
+    assertThat(expected.get("GET /clerks/counter ")).endsWith("1stamps22stampshall");
+    assertThat(expected.get("GET /clerks/orders ")).endsWith("bought teasold milk");
+    assertThat(expected.get("GET /clerks/payments ")).endsWith("by cardin cash");
+    assertThat(expected.get("GET /clerks/press ")).endsWith("{start=begin}began");
+    assertThat(expected.get("GET /clerks/queue ")).endsWith("a customer");
     assertThat(expected.get("GET /call/signed ")).contains("00-1111");
     try (ConfigurableApplicationContext measured =
         Apps.measured(AtticApp.class, AtticApp.SETTINGS)) {

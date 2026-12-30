@@ -42,7 +42,7 @@ public final class Collector {
 
   private final HttpServer server;
 
-  private Collector() {
+  public Collector() {
     try {
       server = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
     } catch (IOException thrown) {
@@ -95,6 +95,7 @@ public final class Collector {
         hex(span.getParentSpanId()),
         span.getName(),
         span.getKind().name().replace("SPAN_KIND_", "").toLowerCase(),
+        span.getFlags(),
         span.getStartTimeUnixNano(),
         span.getEndTimeUnixNano(),
         read(span.getAttributesList()),

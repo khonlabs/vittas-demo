@@ -6,6 +6,11 @@ import io.opentelemetry.sdk.trace.data.SpanData;
 /** Writes one span. */
 final class PackedSpan {
 
+  /** Bits of the field {@code flags}, after those of the {@code traceparent}. */
+  private static final int KNOWS_PARENT = 0x100;
+
+  private static final int PARENT_IS_REMOTE = 0x200;
+
   private PackedSpan() {}
 
   static void write(Protobuf out, ReadableSpan ended) {
@@ -56,5 +61,7 @@ final class PackedSpan {
                 case ERROR -> 2;
               });
         });
+    int flags = span.getSpanContext().getTraceFlags().asByte() | KNOWS_PARENT;
+    out.fixed(16, span.getParentSpanContext().isRemote() ? flags | PARENT_IS_REMOTE : flags);
   }
 }

@@ -1,6 +1,6 @@
 # @vittas/koa
 
-Sends every step of a [Koa](https://koajs.com) 2.13 or 3 app to Vittas: middleware, guards, body parsers, handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
+Sends every step of a [Koa](https://koajs.com) 2.13 or 3 app to Vittas: middleware, guards, body parsers, handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later. Requests that the app makes with `fetch` need Bun 1.5 or later.
 
 ```ts
 import Router from '@koa/router'

@@ -23,6 +23,7 @@ func NewWithCustomCtx(newContext func(*fiber.App) fiber.CustomCtx, config fiber.
 
 func start(create func(fiber.Config) *fiber.App, config fiber.Config, options []vittas.Options) *fiber.App {
 	core.Start("fiber", options...)
+	keepValues()
 	// An app that sends no traces is left as it was
 	if !core.Started() {
 		return create(config)

@@ -1,8 +1,12 @@
 package core
 
 import (
-	"errors"
+	"context"
+	"reflect"
+	"slices"
 	"sync"
+
+	"go.opentelemetry.io/otel/trace"
 )
 
 // What the caller of a request or job got
@@ -55,7 +59,17 @@ type entry struct {
 	recorded []error
 	// What went wrong although the answer says that all is well, as in GraphQL
 	hidden *failure
+	// The service that asked for it does not record this trace
+	unsampled bool
 }
+
+// `callers` has the trace of whoever asked for this request or job, if there is one
+func newEntry(callers context.Context) *entry {
+	caller := trace.SpanContextFromContext(callers)
+	return &entry{unsampled: caller.IsRemote() && !caller.IsSampled()}
+}
+
+func (e *entry) isUnsampled() bool { return e != nil && e.unsampled }
 
 func (e *entry) hasEnded() bool {
 	if e == nil {
@@ -132,13 +146,17 @@ func (e *entry) decide(outcome outcome) {
 		return
 	}
 	e.mutex.Lock()
-	open, waiting := e.open, e.waiting
+	open, waiting, hidden := e.open, e.waiting, e.hidden
 	e.open, e.waiting, e.ended = nil, nil, true
 	e.mutex.Unlock()
 	for step := range open {
 		step.End(nil)
 	}
+	// When one of several functions fails, an app often cancels the others, which then fail because of that
+	hasReason := hidden != nil && !hidden.isCanceled() ||
+		slices.ContainsFunc(waiting, func(failed failedStep) bool { return !failed.failure.isCanceled() })
 	for _, failed := range waiting {
+		failed.failure.isFollowUp = hasReason && failed.failure.isCanceled()
 		failed.decide(outcome)
 	}
 }
@@ -176,5 +194,12 @@ func isWithin(err, target error) (is bool) {
 			is = false
 		}
 	}()
-	return errors.Is(err, target)
+	canCompare := reflect.TypeOf(target).Comparable()
+	return slices.ContainsFunc(everythingIn(err), func(inside error) bool {
+		if canCompare && inside == target {
+			return true
+		}
+		asked, canSay := inside.(interface{ Is(error) bool })
+		return canSay && asked.Is(target)
+	})
 }

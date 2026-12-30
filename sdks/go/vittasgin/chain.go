@@ -1,8 +1,10 @@
 package vittasgin
 
 import (
+	"context"
 	"reflect"
 	"strings"
+	"time"
 	"unsafe"
 
 	"github.com/gin-gonic/gin"
@@ -106,7 +108,9 @@ func measure(handler gin.HandlerFunc, options core.StepOptions) gin.HandlerFunc 
 		ctx := c.Request.Context()
 		request := core.RequestAround(ctx)
 		// What the function before this one reported is not the fault of this one
-		request.Report(newErrors(c, request))
+		if !isTimeUp(ctx) {
+			request.Report(newErrors(c, request))
+		}
 		inside, replaced, passage := request.Enter(ctx, options)
 		if replaced {
 			c.Request = c.Request.WithContext(inside)
@@ -115,6 +119,18 @@ func measure(handler gin.HandlerFunc, options core.StepOptions) gin.HandlerFunc 
 		defer passage.Catch(&returned)
 		handler(c)
 		returned = true
+		if isTimeUp(ctx) {
+			passage.Leave(nil, false)
+			return
+		}
 		passage.Leave(newErrors(c, request), c.IsAborted() || c.Writer.Written())
 	}
+}
+
+// Middleware that limits the time runs the functions behind it on another goroutine, and answers when the time is up.
+// From then on only that middleware may read the `gin.Context`, and what was given to `c.Error` is found when it returns.
+func isTimeUp(ctx context.Context) bool {
+	// The context hears about it a moment later than the clock
+	deadline, hasDeadline := ctx.Deadline()
+	return ctx.Err() != nil || hasDeadline && !time.Now().Before(deadline)
 }

@@ -5,12 +5,15 @@ import inspect
 import threading
 from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
+from types import MethodType
 from typing import Any
 
-from opentelemetry.context import Context, attach, get_current
+from opentelemetry.context import Context
 
+from .context import attach, get_current
 from .files import is_of_app
 from .functions import patch
+from .propagation import with_decision
 from .safely import safely
 from .step import current_step
 
@@ -23,7 +26,7 @@ class _Carried:
 
     def __init__(self, work: Callable[..., Any], context: Context) -> None:
         self._work = work
-        self._context = context
+        self._context = with_decision(context)
 
     def __call__(self, /, *args: Any, **kwargs: Any) -> Any:
         outer = get_current()
@@ -71,12 +74,13 @@ def _follow(thread: threading.Thread) -> None:
         return
     work = _Carried(thread.run, get_current())
 
-    def run() -> None:
+    def run(self: threading.Thread) -> None:
         # Otherwise the thread would hold on to itself
-        del thread.run
+        vars(self).pop("run", None)
         work()
 
-    thread.run = run  # type: ignore[method-assign]
+    # A method like the one that was there. Sentry takes the function out of it and calls that with the thread.
+    thread.run = MethodType(run, thread)  # type: ignore[method-assign]
 
 
 def _start(original: Any) -> Any:

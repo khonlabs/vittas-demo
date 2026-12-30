@@ -1,6 +1,6 @@
 # @vittas/elysia
 
-Sends every step of an [Elysia](https://elysiajs.com) v1 app to Vittas: hooks, guards, macros, schemas, handlers, streams, WebSocket messages, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
+Sends every step of an [Elysia](https://elysiajs.com) v1 app to Vittas: hooks, guards, macros, schemas, handlers, streams, WebSocket messages, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later. Requests that the app makes with `fetch` need Bun 1.5 or later.
 
 ```ts
 import { vittas } from '@vittas/elysia'
@@ -63,6 +63,10 @@ What your app writes with `console` and [pino](https://getpino.io) 9.10 or later
 Other loggers need their own OpenTelemetry transport, such as `@opentelemetry/winston-transport` for winston. It sends through this SDK, without an address or a key.
 
 To send no logs, use `vittas({ logs: false })` or set `OTEL_LOGS_EXPORTER=none`.
+
+## With `@elysiajs/opentelemetry`
+
+That plugin reads the same `OTEL_EXPORTER_OTLP_*` variables. It then sends its own spans to Vittas too, with the headers, cookies and bodies of your requests in them, and every request counts twice. Remove it, or give it an exporter with another address.
 
 ## Metrics
 

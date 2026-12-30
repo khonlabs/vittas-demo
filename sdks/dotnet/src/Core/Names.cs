@@ -32,6 +32,9 @@ internal static class Names
     public const string Path = "url.path";
     public const string Scheme = "url.scheme";
 
+    public const string GraphQLName = "graphql.operation.name";
+    public const string GraphQLType = "graphql.operation.type";
+
     public const string Database = "db.namespace";
     public const string DatabaseSystem = "db.system.name";
     public const string Operation = "db.operation.name";

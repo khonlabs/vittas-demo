@@ -42,11 +42,13 @@ const MAX_DIGESTS = 1_000
 const asStatus = (value: unknown) =>
   typeof value === 'number' && value >= 100 && value < 600 ? value : undefined
 
-/** What `RpcException` and `WsException` of NestJS were made with: what to tell the caller, or the error that the app ran into */
-const contentOf = (thrown: object) => {
-  const getError = readField(thrown, 'getError')
-  return typeof getError === 'function' ? (getError.call(thrown) as unknown) : undefined
+const ask = (thrown: object, method: string) => {
+  const answer = readField(thrown, method)
+  return typeof answer === 'function' ? (answer.call(thrown) as unknown) : undefined
 }
+
+/** What `RpcException` and `WsException` of NestJS were made with: what to tell the caller, or the error that the app ran into */
+const contentOf = (thrown: object) => ask(thrown, 'getError')
 
 /** How a job of BullMQ says that it goes on later */
 const PUT_OFF = /^bullmq:(?:movedTo|rateLimitExceeded)/
@@ -116,11 +118,14 @@ function originalOf(error: Error) {
   return original instanceof Error ? original : undefined
 }
 
-/** When several addresses cannot be reached, Node.js combines them in an AggregateError without a message */
+/**
+ * When several addresses cannot be reached, Node.js combines them in an AggregateError without a message.
+ * The exceptions of nestjs-zod only say that something is not valid, and keep the error that says what.
+ */
 const causeOf = (error: Error) =>
   error instanceof AggregateError && !error.message
     ? (readField(error, 'errors') as unknown[] | undefined)?.[0]
-    : (readField(error, 'cause') ?? originalOf(error) ?? contentOf(error))
+    : (readField(error, 'cause') ?? originalOf(error) ?? contentOf(error) ?? ask(error, 'getZodError'))
 
 type Chain = [root: Error, ...Error[]]
 

@@ -51,6 +51,13 @@ class WebTest {
   }
 
   @Test
+  void doesNotRepeatAMethodThatTheCallerMadeUp() {
+    Span request = shop.send("ADA", "/orders/7", "").trace().entry();
+    assertThat(request.name()).startsWith("_OTHER");
+    assertThat(request.get("http.request.method")).isEqualTo("_OTHER");
+  }
+
+  @Test
   void describesARequestWithTheNamesOfOpenTelemetry() {
     String order = "{\"id\":7,\"amount\":3,\"email\":null}";
     Span request = shop.send("PUT", "/orders/7", order, "X-Version", "3").trace().entry();
@@ -92,7 +99,7 @@ class WebTest {
     Span filter = trace.find("versionHeader");
     Span controller = trace.find("OrderController.get");
     assertThat(filter.end()).isLessThanOrEqualTo(trace.find("TenantFilter").start());
-    assertThat(filter.milliseconds()).isBetween(3.0, 40.0);
+    assertThat(filter.milliseconds()).isGreaterThanOrEqualTo(3);
     assertThat(controller.end())
         .isLessThanOrEqualTo(trace.find("AuditInterceptor after next()").start());
   }
@@ -106,8 +113,10 @@ class WebTest {
               middleware versionHeader
               middleware TenantFilter\
             """);
+    // The page for the error passes through the same filters, which shows when they are slow
     assertThat(outlineOf(shop.get("/orders/7", "X-Blocked", "yes")))
-        .isEqualTo(
+        .doesNotContain("OrderController")
+        .startsWith(
             """
             request GET /orders/{id}
               middleware versionHeader

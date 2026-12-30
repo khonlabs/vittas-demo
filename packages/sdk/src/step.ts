@@ -1,6 +1,15 @@
-import { type Attributes, type Context, ROOT_CONTEXT, type Span, SpanKind, trace } from '@opentelemetry/api'
+import {
+  type Attributes,
+  type Context,
+  createContextKey,
+  ROOT_CONTEXT,
+  type Span,
+  SpanKind,
+  trace,
+} from '@opentelemetry/api'
 import { getRPCMetadata } from '@opentelemetry/core'
 import { FW, type Layer } from '@vittas/semantics'
+import { CALLER_LEFT, saysCallerLeftIn } from './caller-left'
 import { epochOf, now } from './clock'
 import { contexts } from './contexts'
 import { recordFailure, statusInJob } from './failure'
@@ -147,9 +156,10 @@ export class Step {
     const { failsEntry } = this.#options
     // What GraphQL answers is all that its caller gets, also when it comes over a WebSocket and is a job
     const isJob = this.job === this && failsEntry === undefined
-    recordFailure(this.span, error, answeredWith ?? (isJob ? statusInJob(error) : undefined))
+    const left = saysCallerLeftIn(this.context, error) ? CALLER_LEFT : undefined
+    recordFailure(this.span, error, left ?? answeredWith ?? (isJob ? statusInJob(error) : undefined))
     const entry = failsEntry ? entrySpanIn(this.context) : undefined
-    if (entry) recordFailure(entry, error)
+    if (entry) recordFailure(entry, error, left)
   }
 
   /** Calls `forget` when this step is over, for a call inside it that nobody has waited for by then. Returns how to cancel that. */
@@ -225,8 +235,14 @@ export function startJob({ parent = ROOT_CONTEXT, ...options }: JobOptions): Ste
   return runtime && safely(() => new Step({ ...options, layer: 'job' }, parent, runtime))
 }
 
+const ENTRY = createContextKey('vittas.entry')
+
+/** Lets steps find the span of their request where the metadata of `node:http` is not there */
+export const withEntry = (inside: Context, span: Span) => inside.setValue(ENTRY, span)
+
 /** The request or job that a step belongs to */
-const entrySpanIn = (inside: Context) => enclosing(inside)?.job?.span ?? getRPCMetadata(inside)?.span
+const entrySpanIn = (inside: Context) =>
+  enclosing(inside)?.job?.span ?? (inside.getValue(ENTRY) as Span | undefined) ?? getRPCMetadata(inside)?.span
 
 /** For a request that only a later step can name, such as a GraphQL query. A request with a route keeps the name of its route. */
 export const describeEntry = ({ name, attributes }: { name: string; attributes: Attributes }) =>
