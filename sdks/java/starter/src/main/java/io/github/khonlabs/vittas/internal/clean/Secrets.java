@@ -44,8 +44,7 @@ public final class Secrets {
    * always JSON.
    */
   private static final Pattern WEB_TOKEN =
-      Pattern.compile(
-          "(?<![\\w-])eyJ[\\w-]{12,}+\\.[\\w-]*+\\.[\\w-]*+(?:\\.[\\w-]++){0,2}+");
+      Pattern.compile("(?<![\\w-])eyJ[\\w-]{12,}+\\.[\\w-]*+\\.[\\w-]*+(?:\\.[\\w-]++){0,2}+");
 
   private static final Pattern NUMBER = Pattern.compile("\\d*+");
 

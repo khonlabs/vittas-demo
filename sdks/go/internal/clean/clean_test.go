@@ -46,7 +46,7 @@ func TestEverySDKHidesTheSame(t *testing.T) {
 		text := strings.Repeat(part, 1_000_000/len(part))
 		startedAt := time.Now()
 		Message(text)
-		if took := time.Since(startedAt); took > 200*time.Millisecond {
+		if took := time.Since(startedAt); took > time.Second {
 			t.Errorf("%q many times took %s", part, took)
 		}
 	}

@@ -89,8 +89,7 @@ public final class Message {
               "(invalid input (?:syntax|value) for [^:\"]*+: )\"(?:.*\"|.*+)",
               "$1\"?\"",
               "invalid input "),
-          Refusal.of(
-              "(\\bKey \\([^\\n]{1,500}?\\)=)\\((?:.*\\)|.*+)", "$1(?)", ")=("),
+          Refusal.of("(\\bKey \\([^\\n]{1,500}?\\)=)\\((?:.*\\)|.*+)", "$1(?)", ")=("),
           Refusal.of(
               "(malformed \\w++ literal: |in tsquery: |out of range: )\"(?:.*\"|.*+)",
               "$1\"?\"",
