@@ -1,7 +1,7 @@
 package io.github.khonlabs.vittas.internal.service;
 
 import io.github.khonlabs.vittas.internal.spring.WhenMeasured;
-import org.springframework.beans.factory.BeanFactory;
+import org.springframework.beans.factory.ListableBeanFactory;
 import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.boot.autoconfigure.AutoConfiguration;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -24,7 +24,7 @@ class ServiceAutoConfiguration {
   /** Spring only looks for advisors with this role in an app without aspects. */
   @Bean(autowireCandidate = false)
   @Role(BeanDefinition.ROLE_INFRASTRUCTURE)
-  static ServiceSteps vittasServices(BeanFactory beans) {
+  static ServiceSteps vittasServices(ListableBeanFactory beans) {
     return new ServiceSteps(new AppBeans(beans));
   }
 

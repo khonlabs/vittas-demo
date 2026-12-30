@@ -99,7 +99,7 @@ public final class Step {
    * Starts a request or job. They are always sent, and can go on with the trace of another service.
    */
   static Step startEntry(StepOptions options, Span parent) {
-    Step step = new Step(options, null, new Entry(), parent, Clock.start());
+    Step step = new Step(options, null, new Entry(parent), parent, Clock.start());
     step.entry.begin(step);
     step.isKept = true;
     return step;
@@ -162,14 +162,28 @@ public final class Step {
     return in(Context.current());
   }
 
+  /** The step that this thread works on, also after the app has let an exception escape. */
+  static Step currentForSdk() {
+    Step step = current();
+    return step == NONE && Aftermath.step() != null ? Aftermath.step() : step;
+  }
+
   /** What a line of the log or a value of a metric belongs to when this thread makes it. */
   public static Context contextForSdk() {
     Context context = Context.current();
-    if (Tracing.running().isOffered()) {
+    Step step = currentForSdk();
+    if (Tracing.running().isOffered() && step == in(context)) {
       return context;
     }
-    Step step = in(context);
-    return step == NONE ? Context.root() : Context.root().with(step.asSpan);
+    return step == NONE ? Context.root() : step.contextIn(Context.root()).with(step.asSpan);
+  }
+
+  /**
+   * A context for OpenTelemetry in which a span is the current one. Only its ID goes in, because
+   * the Java agent of OpenTelemetry forgets a span that it has not made itself.
+   */
+  static Context contextOf(Span span) {
+    return Context.root().with(Span.wrap(span.getSpanContext()));
   }
 
   /** Makes this the step that further work on this thread belongs to, until the scope is closed. */
@@ -208,7 +222,7 @@ public final class Step {
           tracing
               .tracer()
               .spanBuilder(options.name())
-              .setParent(Context.root().with(parent))
+              .setParent(contextOf(parent))
               .setSpanKind(options.kind())
               .setStartTimestamp(startedAt, TimeUnit.NANOSECONDS)
               .setAttribute(Names.FRAMEWORK, tracing.framework())

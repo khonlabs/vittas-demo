@@ -25,11 +25,15 @@ internal sealed partial class Settings(VittasOptions options, Func<string, strin
             ? own.Trim()
             : names.Select(variable).FirstOrDefault(value => !string.IsNullOrWhiteSpace(value))?.Trim() ?? "";
 
+    private static bool IsNone(string? value) => Is(value?.Trim() ?? "", "none");
+
     private static bool Is(string value, string word) => value.Equals(word, StringComparison.OrdinalIgnoreCase);
 
     public bool IsDisabled => Is(First(null, "OTEL_SDK_DISABLED"), "true");
-    public bool SendsLogs => options.Logs ?? !Is(First(null, "OTEL_LOGS_EXPORTER"), "none");
-    public bool SendsMetrics => options.Metrics ?? !Is(First(null, "OTEL_METRICS_EXPORTER"), "none");
+
+    /// <summary>Asked for each measurement, so these are read only once.</summary>
+    public bool SendsLogs { get; } = options.Logs ?? !IsNone(variable("OTEL_LOGS_EXPORTER"));
+    public bool SendsMetrics { get; } = options.Metrics ?? !IsNone(variable("OTEL_METRICS_EXPORTER"));
     public string Service => First(options.Service, "OTEL_SERVICE_NAME");
     public string Version => First(options.Version);
     public string Environment => First(options.Environment);

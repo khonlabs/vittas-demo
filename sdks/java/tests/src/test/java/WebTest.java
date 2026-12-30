@@ -51,6 +51,13 @@ class WebTest {
   }
 
   @Test
+  void doesNotRepeatAMethodThatTheCallerMadeUp() {
+    Span request = shop.send("ADA", "/orders/7", "").trace().entry();
+    assertThat(request.name()).startsWith("_OTHER");
+    assertThat(request.get("http.request.method")).isEqualTo("_OTHER");
+  }
+
+  @Test
   void describesARequestWithTheNamesOfOpenTelemetry() {
     String order = "{\"id\":7,\"amount\":3,\"email\":null}";
     Span request = shop.send("PUT", "/orders/7", order, "X-Version", "3").trace().entry();

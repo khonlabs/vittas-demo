@@ -3,12 +3,13 @@ using System.Net.Http;
 using System.Net.Sockets;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using KhonLabs.VittasSdk.Clean;
 
 namespace KhonLabs.VittasSdk.Core;
 
 /// <summary>Looks through an exception and everything that caused it.</summary>
-internal static class Causes
+internal static partial class Causes
 {
     /// <summary>A cause that leads back to itself must not hang.</summary>
     private const int Enough = 32;
@@ -49,6 +50,10 @@ internal static class Causes
             OperationCanceledException => inner is TimeoutException,
             // Names the field
             JsonException => true,
+            // Says that it took too long, and how long that is
+            _ when cause.GetType().FullName == "Polly.Timeout.TimeoutRejectedException" => true,
+            // AWS says it in this one, and the one inside only has a general text
+            _ when inner?.GetType().FullName == "Amazon.Runtime.Internal.HttpErrorResponseException" => true,
             // Such as `Connection failed, host queue:5672`
             _ when inner is SocketException => cause.GetType().Namespace is { } library
                 && (
@@ -73,23 +78,45 @@ internal static class Causes
     public static bool IsConstraint(Exception thrown) =>
         // The SQL standard has 23 for it. SQL Server and SQLite have numbers of their own
         SqlStateOf(thrown).StartsWith("23", StringComparison.Ordinal)
-        || Of(thrown).OfType<DbException>().Any(error => NumberOf(error) is 547 or 2601 or 2627 or 515);
+        || Of(thrown).OfType<DbException>().Any(error => NumberOf(error) is 547 or 2601 or 2627 or 515)
+        // MongoDB has a class for each way to write, and all of them say it like this
+        || Of(thrown).Any(error => IsOfMongo(error) && error.Message.Contains("E11000 ", StringComparison.Ordinal));
+
+    public static bool IsOfMongo(Exception thrown) =>
+        thrown.GetType().Namespace?.StartsWith("MongoDB.Driver", StringComparison.Ordinal) == true;
 
     /// <summary>MySqlConnector tells the number of an error, and not its exception.</summary>
     public static bool IsConstraintOfMySql(string number) =>
         number is "1022" or "1048" or "1062" or "1169" or "1216" or "1217" or "1451" or "1452" or "1557" or "1586" or "3819";
 
+    /// <remarks>The whole names say which properties a trimmed app has to keep.</remarks>
     private static int NumberOf(DbException error)
     {
-        var type = error.GetType();
-        return type.Name switch
+        var number = error.GetType().FullName switch
         {
-            "SqlException" => type.GetProperty("Number")?.GetValue(error) is int number ? number : 0,
+            "Microsoft.Data.SqlClient.SqlException" => Type.GetType(
+                "Microsoft.Data.SqlClient.SqlException, Microsoft.Data.SqlClient"
+            )
+                ?.GetProperty("Number"),
+            "System.Data.SqlClient.SqlException" => Type.GetType("System.Data.SqlClient.SqlException, System.Data.SqlClient")
+                ?.GetProperty("Number"),
+            "Microsoft.Data.Sqlite.SqliteException" => Type.GetType(
+                "Microsoft.Data.Sqlite.SqliteException, Microsoft.Data.Sqlite"
+            )
+                ?.GetProperty("SqliteErrorCode"),
+            _ => null,
+        };
+        return number?.GetValue(error) switch
+        {
             // Its one code for all of them, given the number that SQL Server has for a check
-            "SqliteException" => type.GetProperty("SqliteErrorCode")?.GetValue(error) is 19 ? 547 : 0,
+            19 when number.Name == "SqliteErrorCode" => 547,
+            int known => known,
             _ => 0,
         };
     }
+
+    /// <summary>What SqlClient calls every error of its own.</summary>
+    private const int SqlClientError = unchecked((int)0x80131904);
 
     /// <summary>The work stopped because nobody waits for it any more.</summary>
     public static bool IsDisconnected(Exception thrown) =>
@@ -99,6 +126,11 @@ internal static class Causes
                 || cause.GetType().FullName
                     is "Microsoft.AspNetCore.Connections.ConnectionResetException"
                         or "Microsoft.AspNetCore.Connections.ConnectionAbortedException"
+                // SQL Server says it with an error that has no number
+                || cause is DbException { ErrorCode: var code } stopped
+                    && cause.GetType().Name == "SqlException"
+                    && code == SqlClientError
+                    && NumberOf(stopped) == 0
             );
 
     /// <summary>The stack of the root cause, which goes on with what the exceptions around it add.</summary>
@@ -108,9 +140,9 @@ internal static class Causes
         var stack = new StringBuilder();
         foreach (var cause in Of(thrown).Reverse())
         {
-            foreach (var line in (cause.StackTrace ?? "").Split('\n'))
+            foreach (var line in TraceOf(cause).Split('\n'))
             {
-                var frame = line.Trim();
+                var frame = WithoutOffset(line.Trim());
                 if (IsCode(frame) && seen.Add(frame))
                 {
                     stack.Append("\n   ").Append(frame);
@@ -120,12 +152,25 @@ internal static class Causes
         return stack.ToString();
     }
 
+    /// <summary>The app can have an exception that makes its own, and that code can fail.</summary>
+    private static string TraceOf(Exception cause)
+    {
+        try
+        {
+            return cause.StackTrace ?? "";
+        }
+        catch (Exception)
+        {
+            return "";
+        }
+    }
+
     /// <summary>The same from the text of an exception, without the messages that are in it.</summary>
     public static string StackIn(string text, Problem problem) =>
         $"{problem.Type}: {problem.Message}"
         + string.Concat(
             text.Split('\n')
-                .Select(line => line.Trim())
+                .Select(line => WithoutOffset(line.Trim()))
                 .Where(line => line.StartsWith("at ", StringComparison.Ordinal) && IsCode(line))
                 .Select(line => $"\n   {line}")
         );
@@ -139,6 +184,15 @@ internal static class Causes
                 !frame.StartsWith("at System.", StringComparison.Ordinal)
                 && !frame.StartsWith("at Microsoft.", StringComparison.Ordinal)
             );
+
+    /// <summary>
+    /// An app that is compiled ahead of time has <c> + 0x2a</c> behind each function. It is another number in every build,
+    /// so the same error would look like a new one.
+    /// </summary>
+    private static string WithoutOffset(string frame) => Offset.Replace(frame, "");
+
+    [GeneratedRegex(@"(?<=\)) \+ 0x[\da-f]+")]
+    private static partial Regex Offset { get; }
 
     /// <summary>Between the frames, .NET says where an <c>await</c> went on.</summary>
     private static bool IsCode(string frame) =>

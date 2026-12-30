@@ -58,6 +58,7 @@ final class Entry
         ?int $startedAt,
         public readonly string $traceId,
         public readonly ?string $parentId,
+        public readonly bool $isSampled,
         private readonly Outbox $outbox,
         /** Such as the worker command that a job runs in. */
         private readonly ?self $around,
@@ -94,6 +95,7 @@ final class Entry
             $startedAt,
             $parent->traceId ?? bin2hex(random_bytes(16)),
             $parent?->spanId,
+            $parent->isSampled ?? true,
             $outbox,
             self::$current,
         );

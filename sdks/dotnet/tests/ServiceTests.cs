@@ -27,7 +27,12 @@ public sealed class ServiceTests
 
     private sealed class Hidden : IHidden
     {
-        public Task<string> Hello() => Task.FromResult("hello");
+        public async Task<string> Hello()
+        {
+            // Less than a moment would say nothing about the request
+            await Task.Delay(5);
+            return "hello";
+        }
     }
 
     private sealed class Prices : IPrices, IDisposable
@@ -78,7 +83,7 @@ public sealed class ServiceTests
     public async Task Each_method_of_a_service_is_a_step_and_answers_as_before()
     {
         await using var app = await Measured.Run(
-            builder => builder.Services.AddScoped<IPrices, Prices>().TraceWithVittas<IPrices>().AddSingleton<IHidden>(_ => new Hidden()).TraceWithVittas<IHidden>(),
+            builder => builder.Services.AddScoped<IPrices, Prices>().TraceWithVittas<IPrices>().TraceWithVittas<IPrices>().AddSingleton<IHidden>(_ => new Hidden()).TraceWithVittas<IHidden>(),
             app =>
             {
                 app.MapGet("/", async (IPrices prices, IHidden hidden) =>
@@ -107,6 +112,8 @@ public sealed class ServiceTests
         Assert.Equal("GET / > route handler > ServiceTests.Prices.Of", seen.PathTo("ServiceTests.Prices.Of"));
         Assert.Equal("service", seen["ServiceTests.Prices.Of"].Get("fw.native"));
         Assert.True(seen.Has("ServiceTests.Hidden.Hello"));
+        // It works while the app reads it, and not when it is called
+        Assert.False(seen.Has("ServiceTests.Prices.All"));
         Assert.Equal(disposed + 1, Prices.Disposed);
 
         var (_, failed) = await app.Get("/fail");
@@ -114,6 +121,62 @@ public sealed class ServiceTests
         var (_, failedNow) = await app.Get("/fail-now");
         Assert.Equal("ServiceTests.Prices.FailNow", failedNow.OnlyException.Step.Name);
         Assert.Equal("no price now", failedNow.Root.Status.Message);
+    }
+
+    public interface ICold
+    {
+        Task Later();
+    }
+
+    private sealed class Cold : ICold
+    {
+        public Task Later() => new(() => { });
+    }
+
+    public interface IReader
+    {
+        int Length(ReadOnlySpan<char> text);
+    }
+
+    private sealed class Reader : IReader
+    {
+        public int Length(ReadOnlySpan<char> text) => text.Length;
+    }
+
+    public interface IOne;
+
+    private sealed class One : IOne
+    {
+        public One(ITwo two) => _ = two;
+    }
+
+    public interface ITwo;
+
+    private sealed class Two : ITwo
+    {
+        public Two(IOne one) => _ = one;
+    }
+
+    [Fact]
+    public async Task What_only_works_without_something_around_it_goes_on_to_work()
+    {
+        await using var app = await Measured.Run(
+            builder => builder.Services
+                .AddSingleton<ICold, Cold>().TraceWithVittas<ICold>()
+                .AddSingleton<IReader, Reader>().TraceWithVittas<IReader>()
+                .AddSingleton<IPrices>(_ => null!).TraceWithVittas<IPrices>()
+                .AddTransient<IOne, One>().TraceWithVittas<IOne>()
+                .AddTransient<ITwo, Two>().TraceWithVittas<ITwo>(),
+            _ => { }
+        );
+        var task = app.Services.GetRequiredService<ICold>().Later();
+        task.Start();
+        await task.WaitAsync(TimeSpan.FromSeconds(5));
+
+        Assert.Equal(3, app.Services.GetRequiredService<IReader>().Length("tea"));
+        Assert.Null(app.Services.GetService<IPrices>());
+        var circle = Assert.Throws<InvalidOperationException>(() => app.Services.GetService<IOne>());
+        Assert.Contains("A circular dependency was detected", circle.Message);
     }
 
     [Fact]

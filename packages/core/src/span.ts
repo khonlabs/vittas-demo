@@ -12,6 +12,8 @@ export type Span = Source & {
   traceId: string
   spanId: string
   parentSpanId: string | null
+  /** The parent is known to have run in another process, or before this one. False when the app does not say. */
+  hasRemoteParent: boolean
   /** The process it ran in, named the same as in `MetricPoint`. Empty when the app does not say. */
   instance: string
   name: string

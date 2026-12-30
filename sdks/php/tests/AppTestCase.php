@@ -58,9 +58,10 @@ abstract class AppTestCase extends TestCase
         array $headers = [],
         ?string $body = null,
         ?App $app = null,
+        string $flags = '01',
     ): array {
         $traceId = bin2hex(random_bytes(16));
-        $headers['traceparent'] = "00-{$traceId}-00f067aa0ba902b7-01";
+        $headers['traceparent'] = "00-{$traceId}-00f067aa0ba902b7-{$flags}";
         $answer = ($app ?? self::app())->send($method, $path, $headers, $body);
 
         return [self::receiver()->trace($traceId), $answer];

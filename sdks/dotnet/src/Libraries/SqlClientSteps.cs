@@ -22,17 +22,24 @@ internal static class SqlClientSteps
                 Running.AddOrUpdate(command, Step.Start(Commands.Describe(command, "SqlClient")));
                 break;
             case "CommandAfter" or "CommandError" when Peek.At<DbCommand>(data, "Command") is { } command:
-                if (Running.TryGetValue(command, out var step))
-                {
-                    Running.Remove(command);
-                    step.End(Peek.At<Exception>(data, "Exception"));
-                }
+                End(command, name, data);
                 break;
-            case "ConnectionOpenError":
-                // Nobody has begun a query yet, so this is the only step that can say what is wrong
-                Step.Start(new StepOptions("connect", Layer.Db, "SqlClient", [new(Names.DatabaseSystem, "microsoft.sql_server")]))
-                    .End(Peek.At<Exception>(data, "Exception"));
+            case "ConnectionOpenBefore" when Peek.At<DbConnection>(data, "Connection") is { } connection:
+                // Free most of the time, because it comes from a pool
+                Running.AddOrUpdate(connection, Step.Start(Commands.Connect(connection, "SqlClient").Lazy()));
                 break;
+            case "ConnectionOpenAfter" or "ConnectionOpenError" when Peek.At<DbConnection>(data, "Connection") is { } connection:
+                End(connection, name, data);
+                break;
+        }
+    }
+
+    private static void End(object key, string name, object? data)
+    {
+        if (Running.TryGetValue(key, out var step))
+        {
+            Running.Remove(key);
+            step.End(name.EndsWith("Error", StringComparison.Ordinal) ? Commands.FailureOf(Peek.At<Exception>(data, "Exception")) : null);
         }
     }
 }

@@ -22,8 +22,21 @@ internal sealed class Startup(
 {
     private const string Framework = "aspnet";
 
-    public Task StartingAsync(CancellationToken cancellationToken)
+    /// <summary>The host says when it starts and stops, as every host but the older <c>WebHost</c> does.</summary>
+    private bool isTold;
+
+    private int hasBegun;
+
+    /// <summary>
+    /// Only the first time counts. The older <c>WebHost</c> does not know <see cref="StartingAsync"/>, and builds the
+    /// pipeline before it starts any service.
+    /// </summary>
+    public void Begin()
     {
+        if (Interlocked.Exchange(ref hasBegun, 1) != 0)
+        {
+            return;
+        }
         try
         {
             Start();
@@ -32,6 +45,12 @@ internal sealed class Startup(
         {
             Safely.Warn($"Could not start. Your app keeps running without sending anything: {mistake.Message}");
         }
+    }
+
+    public Task StartingAsync(CancellationToken cancellationToken)
+    {
+        isTold = true;
+        Begin();
         return Task.CompletedTask;
     }
 
@@ -52,7 +71,7 @@ internal sealed class Startup(
         {
             RequestListener.ListenTo(server);
         }
-        ArgumentLog.ListenTo(loggers);
+        FrameworkLog.ListenTo(loggers);
         Listener.Start();
         ActivitySteps.Start(options.Sources);
         Uncaught.Watch();
@@ -79,14 +98,33 @@ internal sealed class Startup(
         }
     }
 
-    public Task StartAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StartAsync(CancellationToken cancellationToken)
+    {
+        Begin();
+        return Task.CompletedTask;
+    }
 
     public Task StartedAsync(CancellationToken cancellationToken) => Task.CompletedTask;
 
-    public Task StoppingAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StoppingAsync(CancellationToken cancellationToken)
+    {
+        Job.HostsStop(1);
+        return Task.CompletedTask;
+    }
 
-    public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
+    public Task StopAsync(CancellationToken cancellationToken) => isTold ? Task.CompletedTask : Flush();
 
     /// <summary>By now every request and every job of the app is over.</summary>
-    public Task StoppedAsync(CancellationToken cancellationToken) => Task.Run(Sdk.Flush, CancellationToken.None);
+    public Task StoppedAsync(CancellationToken cancellationToken)
+    {
+        Job.HostsStop(-1);
+        return Flush();
+    }
+
+    /// <summary>
+    /// On a thread of its own, because sending needs some of the pool. When many apps of a test stop at once, all of them
+    /// would wait for each other.
+    /// </summary>
+    private static Task Flush() =>
+        Task.Factory.StartNew(Sdk.Flush, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
 }
