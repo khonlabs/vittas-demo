@@ -5,6 +5,7 @@ import io.opentelemetry.api.common.Attributes;
 import io.opentelemetry.api.trace.Span;
 import io.opentelemetry.api.trace.StatusCode;
 import java.util.function.BooleanSupplier;
+import java.util.function.Function;
 
 /**
  * An exception that a step ended with.
@@ -15,6 +16,14 @@ import java.util.function.BooleanSupplier;
  *     the app. The step that waited for the library knows more, and records it if there is one.
  */
 public record Failure(Throwable thrown, BooleanSupplier isAnswer, boolean isElsewhere) {
+
+  /** Gives the message of an exception that is about input, or nothing for any other. */
+  private static volatile Function<Throwable, String> invalidIn = thrown -> null;
+
+  /** Only the framework knows which exceptions are about what the caller sent. */
+  public static void describeInput(Function<Throwable, String> describe) {
+    invalidIn = describe;
+  }
 
   public static Failure of(Throwable thrown) {
     return new Failure(thrown, () -> false, false);
@@ -99,6 +108,10 @@ public record Failure(Throwable thrown, BooleanSupplier isAnswer, boolean isElse
   /** The message is code of the app, which can fail as well. */
   static String messageOf(Throwable thrown, String server) {
     try {
+      String invalid = invalidIn.apply(thrown);
+      if (invalid != null) {
+        return invalid;
+      }
       Throwable root = Causes.rootOf(thrown);
       String message =
           Unreachable.isIt(root) ? Unreachable.describe(thrown, root, server) : root.getMessage();

@@ -12,6 +12,8 @@ const VALUES_AFTER = new RegExp(
     String.raw`\n[ \t]*\[?(?:detail|where|params|parameters)[ \t]*:`,
     // H2
     String.raw`; SQL statement:\n`,
+    // Redis, for a command that it does not know
+    `, with args beginning with:`,
     // ClickHouse
     `[:.] In scope |: while executing '?function `,
   ].join('|'),
@@ -48,6 +50,8 @@ const REFUSED_VALUES: [before: RegExp, after: string][] = [
   [/(?:Cannot (?:parse|convert) string|Unknown element) '/, "' "],
   [/\(parsed just '/, "')"],
   [/\bValue (?=[^\n]{1,1000}? cannot be parsed as )/, ' cannot be parsed as '],
+  // routing-controllers
+  [/^Given parameter \S{1,100} is invalid\. Value \(/, ') cannot be parsed into '],
   [/Cannot (?:parse uuid|parse date here:|read floating point value here:) /, ': Cannot parse '],
 ]
 

@@ -56,6 +56,22 @@ final class InvalidFields {
     return fields.isEmpty() ? null : fields;
   }
 
+  /**
+   * What takes the place of a message that repeats what the caller sent, such as {@code Invalid
+   * input at amount: Positive}. Gives nothing for an exception that has a message of its own.
+   */
+  static String messageOf(Throwable thrown) {
+    boolean isList =
+        Causes.any(
+            thrown,
+            cause ->
+                cause instanceof Errors
+                    || cause instanceof MethodValidationResult
+                    || cause.getClass().getName().equals(CONSTRAINT_VIOLATION));
+    String fields = isList ? in(thrown, "") : null;
+    return fields == null ? null : "Invalid input at " + fields.replace("\n", ", ");
+  }
+
   /** Whether an exception says that the arguments of a controller broke a rule. */
   static boolean isAbout(Class<?> controller, Throwable thrown) {
     return thrown != null

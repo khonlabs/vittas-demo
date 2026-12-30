@@ -11,6 +11,7 @@ export const requestSpan = ({ attributes, ...overrides }: Partial<Span> = {}): S
   traceId: hex(32),
   spanId: hex(16),
   parentSpanId: null,
+  hasRemoteParent: false,
   instance: 'shop-1',
   name: 'GET /orders',
   kind: 'server',

@@ -44,6 +44,8 @@ export class RequestState {
   #work: OwnWork = WORK.read
   /** The caller has the answer or is gone */
   #isOver = false
+  /** What was still working when the caller left without an answer */
+  #cut: Step | undefined
   /** When the last function of the app was done, which is when Fastify went on with its own work */
   #idleSince = now()
 
@@ -54,6 +56,8 @@ export class RequestState {
 
   /** A hook or handler */
   start(options: StepOptions) {
+    // What is left after the handler is the answer
+    if (options.layer === 'handler') this.#work = WORK.write
     return this.#opened(this.#startBeside(options))
   }
 
@@ -65,6 +69,7 @@ export class RequestState {
 
   /** The answer was sent, or the caller left. What still runs is no longer about the answer. */
   finish() {
+    if (!this.#isOver && !this.#reply.raw.writableFinished) this.#cut = this.#open.at(-1)
     this.answered()
     this.#isOver = true
   }
@@ -87,8 +92,8 @@ export class RequestState {
 
   end(step: Step, error?: unknown) {
     const position = this.#open.indexOf(step)
-    // It has already ended, because it answered the request before it was done
-    if (position === -1) return
+    // It has already ended, because it answered the request before it was done or because the caller left
+    if (position === -1) return this.#failLate(error)
     this.#open.splice(position, 1)
     this.#idleSince = now()
     if (error === undefined || this.#errors.includes(error)) step.end(undefined, this.#idleSince)
@@ -115,11 +120,19 @@ export class RequestState {
   /** When no function of the app threw this error, the work of Fastify between them did */
   failed(thrown: unknown) {
     const error = failureOf(thrown)
-    if (this.#isOver || this.#errors.includes(error)) return
+    if (this.#isOver) return this.#failLate(error)
+    if (this.#errors.includes(error)) return
     const steps = this.#open.length > 0 ? this.#open.splice(0) : [this.#startRejecting(error)]
     this.#work = WORK.write
     this.#idleSince = now()
     for (const step of steps.toReversed()) if (step) this.#fail(step, error, this.#idleSince)
+  }
+
+  /** Nobody waits for the answer anymore, but an error of the app is still one */
+  #failLate(error: unknown) {
+    if (!this.#cut || error === undefined || this.#errors.includes(error)) return
+    this.#errors.push(error)
+    this.#cut.failLate(withoutInput(error))
   }
 
   #startOwn(work: OwnWork) {

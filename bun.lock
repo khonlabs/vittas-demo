@@ -266,6 +266,7 @@
         "@vittas/testing": "workspace:*",
         "bullmq": "^6.9.2",
         "graphql": "^17.1.0",
+        "ioredis": "^6.2.0",
         "joi": "^18.0.0",
         "pg": "^8.23.1",
         "pg-query-stream": "^4.17.1",
@@ -344,16 +345,19 @@
         "@opentelemetry/sdk-trace": "catalog:opentelemetry",
       },
       "devDependencies": {
+        "@fastify/express": "^4.0.14",
         "@fastify/rate-limit": "^10.3.0",
         "@fastify/view": "^11.1.0",
         "@fastify/websocket": "^11.2.0",
         "@types/bun": "catalog:",
         "@types/ejs": "^3.1.5",
+        "@types/pg": "^8.15.0",
         "@vittas/sdk": "workspace:*",
         "@vittas/semantics": "workspace:*",
         "@vittas/testing": "workspace:*",
         "ejs": "^3.1.10",
         "fastify": "^5.12.10",
+        "pg": "^8.23.1",
       },
       "peerDependencies": {
         "fastify": "^5.0.0",
@@ -462,6 +466,7 @@
         "ioredis": "^6.2.0",
         "reflect-metadata": "^0.2.2",
         "rxjs": "^7.8.2",
+        "zod": "catalog:",
       },
       "peerDependencies": {
         "@nestjs/common": "^11.0.0 || ^12.0.0",
@@ -846,6 +851,8 @@
     "@fastify/deepmerge": ["@fastify/deepmerge@3.2.4", "", {}, "sha512-kc8GQq5gX9RRhw0rov3DMrN8wS8yRlxJRdDzsYwwdBV/wazuVgc/1K7CKL90tlvu3RlHan6Y0R0aE3nJtBz2eQ=="],
 
     "@fastify/error": ["@fastify/error@4.3.0", "", {}, "sha512-mtIdc4R7HnUMOuUDQgnJkEF+Omr2p3JrSSJ44+RME/eAQ5TqdDy5MvXAjze/RyVHhJckuJKkXnMhKfPmFMKqyA=="],
+
+    "@fastify/express": ["@fastify/express@4.0.14", "", { "dependencies": { "express": "^5.2.1", "fastify-plugin": "^6.0.0", "parseurl": "^1.3.3", "path-to-regexp": "^8.4.2" } }, "sha512-Qke1fXX9+ertEm6EGN1w+PYgBwvMbs8VWCGsIAIXtobgcEUEhLGj44xbJ2rX9lrxfaU4Mud87fmWfCqLUlOqjA=="],
 
     "@fastify/fast-json-stringify-compiler": ["@fastify/fast-json-stringify-compiler@5.2.0", "", { "dependencies": { "fast-json-stringify": "^7.3.0" } }, "sha512-LPTVA0w4oPITWHAvox9NgI1rDSrjUnjxX6QN5MCb9FY+HqvDsUmgLucbj9eQakqC8lYwO7UgkDPHEQLJNl9vtg=="],
 
@@ -1885,7 +1892,7 @@
 
     "fastify": ["fastify@5.12.10", "", { "dependencies": { "@fastify/ajv-compiler": "^4.0.5", "@fastify/error": "^4.0.0", "@fastify/fast-json-stringify-compiler": "^5.0.0", "@fastify/proxy-addr": "^5.0.0", "abstract-logging": "^2.0.1", "avvio": "^9.0.0", "fast-json-stringify": "^7.0.0", "find-my-way": "^9.10.0", "light-my-request": "^6.0.0", "pino": "^9.14.0 || ^10.1.0", "process-warning": "^5.1.0", "rfdc": "^1.3.1", "secure-json-parse": "^4.0.0", "semver": "^7.6.0", "toad-cache": "^3.7.0" } }, "sha512-ieKIElsU4FcDj/7IQ9y3WivB9MKY7z5c7g3MkKysqb+kW2aG5cQ9SPTY8DD7sM8uqWq1/PidFT/6GczhUZaaMg=="],
 
-    "fastify-plugin": ["fastify-plugin@5.1.0", "", {}, "sha512-FAIDA8eovSt5qcDgcBvDuX/v0Cjz0ohGhENZ/wpc3y+oZCY2afZ9Baqql3g/lC+OHRnciQol4ww7tuthOb9idw=="],
+    "fastify-plugin": ["fastify-plugin@6.0.1", "", {}, "sha512-4wW4RxSmvPXLrh5mgQEiu43qU3bw44N2ss4FTkTkQIbprUhE+/s43QX0j/ttcztdWK7PEkHqVthdc5GdEGDvjA=="],
 
     "fastq": ["fastq@1.20.5", "", { "dependencies": { "reusify": "^1.0.4" } }, "sha512-+dv5giXJKX0KDuv811PTv40wzmuwvan6gane0VJdtiThfHRFUzPIKp+Q9e1kT/oanUDCgj7ppIp8X2E2JWt8KQ=="],
 
@@ -2713,15 +2720,13 @@
 
     "@elysiajs/node/srvx": ["srvx@0.11.22", "", { "bin": { "srvx": "bin/srvx.mjs" } }, "sha512-LqZxxBDMKuMAZzFzJnDCkFOrs9MZQZr0LvHiO/SuSZVdQaXD7xQ5UWTUxheJrQPve1qk9MG2B/yttUvJxw8egQ=="],
 
-    "@fastify/cors/fastify-plugin": ["fastify-plugin@6.0.1", "", {}, "sha512-4wW4RxSmvPXLrh5mgQEiu43qU3bw44N2ss4FTkTkQIbprUhE+/s43QX0j/ttcztdWK7PEkHqVthdc5GdEGDvjA=="],
-
-    "@fastify/formbody/fastify-plugin": ["fastify-plugin@6.0.1", "", {}, "sha512-4wW4RxSmvPXLrh5mgQEiu43qU3bw44N2ss4FTkTkQIbprUhE+/s43QX0j/ttcztdWK7PEkHqVthdc5GdEGDvjA=="],
-
-    "@fastify/middie/fastify-plugin": ["fastify-plugin@6.0.1", "", {}, "sha512-4wW4RxSmvPXLrh5mgQEiu43qU3bw44N2ss4FTkTkQIbprUhE+/s43QX0j/ttcztdWK7PEkHqVthdc5GdEGDvjA=="],
+    "@fastify/express/path-to-regexp": ["path-to-regexp@8.4.2", "", {}, "sha512-qRcuIdP69NPm4qbACK+aDogI5CBDMi1jKe0ry5rSQJz8JVLsC7jV8XpiJjGRLLol3N+R5ihGYcrPLTno6pAdBA=="],
 
     "@fastify/middie/path-to-regexp": ["path-to-regexp@9.0.1", "", {}, "sha512-chr6hUVY0v3a2i2VfLvSNuMYXG31fKOc/eTay7y1JqemLvtnHhCY7l6VoF83Q6OZOHajiEOD+P68nn5myU0R7g=="],
 
-    "@fastify/websocket/fastify-plugin": ["fastify-plugin@6.0.1", "", {}, "sha512-4wW4RxSmvPXLrh5mgQEiu43qU3bw44N2ss4FTkTkQIbprUhE+/s43QX0j/ttcztdWK7PEkHqVthdc5GdEGDvjA=="],
+    "@fastify/rate-limit/fastify-plugin": ["fastify-plugin@5.1.0", "", {}, "sha512-FAIDA8eovSt5qcDgcBvDuX/v0Cjz0ohGhENZ/wpc3y+oZCY2afZ9Baqql3g/lC+OHRnciQol4ww7tuthOb9idw=="],
+
+    "@fastify/view/fastify-plugin": ["fastify-plugin@5.1.0", "", {}, "sha512-FAIDA8eovSt5qcDgcBvDuX/v0Cjz0ohGhENZ/wpc3y+oZCY2afZ9Baqql3g/lC+OHRnciQol4ww7tuthOb9idw=="],
 
     "@graphql-tools/schema/@graphql-tools/merge": ["@graphql-tools/merge@10.0.11", "", { "dependencies": { "@graphql-tools/utils": "^13.2.4", "tslib": "^2.4.0" }, "peerDependencies": { "graphql": "^16.0.0 || ^17.0.0" } }, "sha512-kJgLsZ1V+DqInl7FR6zi7gtOYfOyNwCFASuBKitfBXygLLpEicDSg2UzHojpsA5AC17I/jDiy07GCQptpjWLcg=="],
 

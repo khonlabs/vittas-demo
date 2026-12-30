@@ -1,24 +1,33 @@
 import { subscribe } from 'node:diagnostics_channel'
 import type { ClientRequest, IncomingMessage } from 'node:http'
-import { context, SpanKind, SpanStatusCode } from '@opentelemetry/api'
+import { context, SpanKind, SpanStatusCode, trace } from '@opentelemetry/api'
 import { isTracingSuppressed } from '@opentelemetry/core'
 import { now } from './clock'
+import { contexts } from './contexts'
 import { describeUrl } from './path'
-import { sendContext } from './propagation'
+import { sendContext, senderOf } from './propagation'
 import { safely } from './safely'
 import { startStep, type Step } from './step'
+import { warn } from './warn'
 
 /** The headers of a request that is about to be sent */
 type Headers = { get(name: string): unknown; set(name: string, value: string): void }
 
 const TRACE_PARENT = 'traceparent'
-const traceIdOf = (parent: unknown) => String(parent).split('-')[1]
 
-/** Lets the other service continue the trace. The app may have asked for another trace, and an app that passes on the headers it got sends ours. */
+/** The app has passed on the header that it got, or asked us for one. Any other is of its own OpenTelemetry, which can be in the same trace. */
+function isOurs(header: unknown, step: Step) {
+  const [, traceId, spanId] = String(header).split('-')
+  if (traceId !== step.span.spanContext().traceId) return false
+  const active = contexts.active()
+  return spanId === senderOf(active) || spanId === trace.getSpanContext(active)?.spanId
+}
+
+/** Lets the other service continue the trace, unless the app has said which one */
 function link(step: Step, headers: Headers) {
-  const sent = sendContext(step.context)
   const own = headers.get(TRACE_PARENT)
-  if (own !== undefined && traceIdOf(own) !== traceIdOf(sent[TRACE_PARENT])) return
+  if (own !== undefined && !isOurs(own, step)) return
+  const sent = sendContext(step.context)
   for (const [name, value] of Object.entries(sent)) headers.set(name, value)
 }
 
@@ -161,5 +170,7 @@ function watchFetch() {
 /** Requests to other services. The runtime announces them, so nothing that the app calls has to be replaced. */
 export function traceOutgoingRequests() {
   watchNodeHttp()
+  if (process.versions.bun && Bun.semver.satisfies(Bun.version, '<1.5.0'))
+    return warn('Bun tells about requests made with `fetch` from version 1.5 on, so they are missing here.')
   watchFetch()
 }

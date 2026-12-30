@@ -2,11 +2,13 @@ package core
 
 import (
 	"context"
-	"errors"
 	"fmt"
+	"io"
 	"reflect"
 	"runtime"
+	"slices"
 	"strings"
+	"syscall"
 
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/codes"
@@ -24,6 +26,26 @@ type failure struct {
 	panicked bool
 	// It was made for telling the caller what is wrong, over a protocol without a status
 	isAnswer bool
+	// It was only canceled, because something else had failed
+	isFollowUp bool
+}
+
+// Says whether being canceled is all that went wrong
+func (f *failure) isCanceled() bool {
+	if f.panicked {
+		return false
+	}
+	reasons := 0
+	for _, err := range everythingIn(f.err) {
+		if len(unwrap(err)) > 0 {
+			continue
+		}
+		if err != context.Canceled {
+			return false
+		}
+		reasons++
+	}
+	return reasons > 0
 }
 
 // What a function panicked with does not have to be an error
@@ -78,9 +100,9 @@ func (f *failure) isFailure(layer Layer, outcome outcome) bool {
 	switch {
 	case f.panicked:
 		return true
-	case f.isAnswer:
+	case f.isAnswer || f.isFollowUp:
 		return false
-	case outcome == abandoned && errors.Is(f.err, context.Canceled):
+	case outcome == abandoned && (isWithin(f.err, context.Canceled) || layer != DB && layer != External && isLostCaller(f.err)):
 		return false
 	case layer == External:
 		return true
@@ -95,13 +117,43 @@ func (f *failure) isFailure(layer Layer, outcome outcome) bool {
 	}
 }
 
+// How writing to someone who is gone fails. Reading a body that never came to its end fails in the same way.
+func isLostCaller(err error) bool {
+	return isWithin(err, syscall.EPIPE) || isWithin(err, syscall.ECONNRESET) || isWithin(err, io.ErrUnexpectedEOF)
+}
+
 // Databases that follow the SQL standard number their errors, and 23 is for data that breaks a rule of a table
-func isConstraint(err error) bool { return strings.HasPrefix(sqlState(err), "23") }
+func isConstraint(err error) bool {
+	return strings.HasPrefix(sqlState(err), "23") || slices.ContainsFunc(everythingIn(err), breaksRule)
+}
+
+// The databases that number their errors in another way
+func breaksRule(err error) (breaks bool) {
+	// The methods of an error can fail, such as on a pointer that is nil
+	defer func() { _ = recover() }()
+	if server, ok := err.(interface{ SQLErrorNumber() int32 }); ok {
+		// SQL Server: a value that a key has already, one without its other row, and one that must not be empty
+		return slices.Contains([]int32{2601, 2627, 547, 515}, server.SQLErrorNumber())
+	}
+	if !strings.Contains(reflect.TypeOf(err).String(), "sqlite") {
+		return false
+	}
+	const constraint = 19
+	// `modernc.org/sqlite` gives the number with more about it in front, and `github.com/mattn/go-sqlite3` has a field
+	if lite, ok := err.(interface{ Code() int }); ok {
+		return lite.Code()&0xff == constraint
+	}
+	code := reflect.Indirect(reflect.ValueOf(err)).FieldByName("Code")
+	return code.CanInt() && code.Int() == constraint
+}
 
 func sqlState(err error) string {
-	var failed interface{ SQLState() string }
-	if errors.As(err, &failed) {
-		return failed.SQLState()
+	// The methods of an error can fail, such as on a pointer that is nil
+	defer func() { _ = recover() }()
+	for _, cause := range everythingIn(err) {
+		if failed, ok := cause.(interface{ SQLState() string }); ok {
+			return failed.SQLState()
+		}
 	}
 	for _, cause := range causes(err) {
 		if state := sqlStateField(cause); state != "" {
@@ -130,23 +182,45 @@ func causes(err error) []error {
 	const enough = 32
 	chain := []error{err}
 	for len(chain) < enough {
-		switch wrapped := err.(type) {
-		case interface{ Unwrap() error }:
-			err = wrapped.Unwrap()
-		case interface{ Unwrap() []error }:
-			err = nil
-			if all := wrapped.Unwrap(); len(all) > 0 {
-				err = all[0]
-			}
-		default:
+		inside := unwrap(err)
+		if len(inside) == 0 || inside[0] == nil {
 			return chain
 		}
-		if err == nil {
-			return chain
-		}
+		err = inside[0]
 		chain = append(chain, err)
 	}
 	return chain
+}
+
+// The errors right inside of this one
+func unwrap(err error) (inside []error) {
+	// Such as on a pointer that is nil
+	defer func() { _ = recover() }()
+	switch wrapped := err.(type) {
+	case interface{ Unwrap() error }:
+		return []error{wrapped.Unwrap()}
+	case interface{ Unwrap() []error }:
+		return wrapped.Unwrap()
+	}
+	return nil
+}
+
+// The error and all errors inside of it, in the order of `errors.Is`. That one, like `errors.As`, never comes back
+// from an error that has itself inside, and an app that never asks doesn't know that it has one.
+func everythingIn(err error) (found []error) {
+	const enough = 256
+	var look func(err error)
+	look = func(err error) {
+		if err == nil || len(found) == enough {
+			return
+		}
+		found = append(found, err)
+		for _, inside := range unwrap(err) {
+			look(inside)
+		}
+	}
+	look(err)
+	return found
 }
 
 // Types that only hold a text or another error

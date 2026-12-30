@@ -1,6 +1,6 @@
 # @vittas/nextjs
 
-Sends every step of a [Next.js](https://nextjs.org) 15 or 16 app to Vittas: the proxy, pages, route handlers, server actions, services, database queries and outgoing requests. Also sends its logs and metrics. Works with the App Router and the Pages Router, on Node.js 22.15 or later and on Bun.
+Sends every step of a [Next.js](https://nextjs.org) 15 or 16 app to Vittas: the proxy, pages, route handlers, server actions, services, database queries and outgoing requests. Also sends its logs and metrics. Works with the App Router and the Pages Router, on Node.js 22.15 or later and on Bun. Requests that the app makes with `fetch` need Bun 1.5 or later.
 
 Create `instrumentation.ts` next to your `app` folder. When `app` is inside `src`, this file goes into `src` too.
 

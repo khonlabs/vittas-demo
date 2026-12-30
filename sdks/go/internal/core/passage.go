@@ -114,6 +114,16 @@ func (p *Passage) Answered() bool {
 	return p.state == beforeNext
 }
 
+// IsLast says that no function behind this one still runs, as it does after a timeout.
+func (p *Passage) IsLast() bool {
+	if p == nil {
+		return true
+	}
+	p.request.mutex.Lock()
+	defer p.request.mutex.Unlock()
+	return p.request.current == p
+}
+
 // The functions behind this one have returned
 func (p *Passage) goOn() {
 	before := p.step
@@ -137,15 +147,27 @@ func (p *Passage) Leave(err error, answered bool) {
 }
 
 func (p *Passage) end(problem *failure, answered bool) {
-	p.request.mutex.Lock()
-	defer p.request.mutex.Unlock()
 	passing := problem
-	if p.passing.isBehind(problem) {
+	// These call methods of the error. One that logs, or that waits for someone who does, needs the lock of the request.
+	if p.passedBy().isBehind(problem) {
 		problem = nil
 	}
 	if problem != nil && problem.stack == nil {
 		problem.stack = callers()
 	}
+	p.leave(problem, passing, answered).end(problem)
+}
+
+func (p *Passage) passedBy() *failure {
+	p.request.mutex.Lock()
+	defer p.request.mutex.Unlock()
+	return p.passing
+}
+
+// Gives the step that has to end
+func (p *Passage) leave(problem, passing *failure, answered bool) *Step {
+	p.request.mutex.Lock()
+	defer p.request.mutex.Unlock()
 	// Who answered the request is worth knowing, however fast it was
 	if p.state == beforeNext && answered {
 		p.step.Keep()
@@ -154,15 +176,27 @@ func (p *Passage) end(problem *failure, answered bool) {
 	if p.state == waiting && problem != nil {
 		p.goOn()
 	}
-	p.step.end(problem)
 	// After a timeout, the functions behind this one still run
 	if p.request.current != p {
-		return
+		p.request.forget(p)
+		return p.step
 	}
 	p.request.current = p.outer
 	if p.outer != nil {
 		p.outer.passing = passing
 		p.outer.goOn()
+	}
+	return p.step
+}
+
+// A WebSocket can send its messages through the same mux for hours, several at a time. Without this, each function
+// would keep the ones from before in memory for as long as the request takes.
+func (r *HTTPRequest) forget(ended *Passage) {
+	for later := r.current; later != nil; later = later.outer {
+		if later.outer == ended {
+			later.outer = ended.outer
+			return
+		}
 	}
 }
 

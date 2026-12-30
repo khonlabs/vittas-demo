@@ -21,9 +21,13 @@ internal static class Otlp
     /// <summary>
     /// Packs one kind of data, which all have the same frame around them. An item that cannot be written is left out.
     /// </summary>
-    public static Protobuf Pack(IReadOnlyList<KeyValuePair<string, object>> app, IEnumerable<IItem> items)
+    public static void Pack(
+        Protobuf output,
+        IReadOnlyList<KeyValuePair<string, object>> app,
+        IEnumerable<IItem> items
+    )
     {
-        var output = new Protobuf();
+        output.Clear();
         output.Message(
             1,
             () =>
@@ -35,7 +39,6 @@ internal static class Otlp
                 }
             }
         );
-        return output;
     }
 
     private static void WriteScope(Protobuf output, IGrouping<string, IItem> made)

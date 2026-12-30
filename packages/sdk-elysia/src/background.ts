@@ -1,6 +1,7 @@
 import { endWhenSettled, NOTABLE_MS, startJob, type Step, type StepOptions } from '@vittas/sdk'
 import type { AnyFunction } from '@vittas/sdk'
 import type { App, ElysiaContext, Route } from './app'
+import { currentRequest } from './request'
 import { isIterating, WatchedStream } from './stream'
 import { isOurs, wrap } from './wrap'
 
@@ -34,11 +35,16 @@ export const rememberSocket = (request: Request, { path }: Route) => void routes
 export function traceSocket({ path, hooks: { websocket } }: Route) {
   if (!websocket) return
   for (const event of ['message', 'open', 'drain', 'close']) {
-    traceMethod(websocket as Record<string, unknown>, event, ([socket]) => ({
-      name: `WS ${routes.get((socket as { data: ElysiaContext }).data.request) ?? path} ${event}`,
-      native: `WebSocket ${event}`,
-      notableMs: event === 'message' ? undefined : NOTABLE_MS,
-    }))
+    traceMethod(websocket as Record<string, unknown>, event, ([socket]) => {
+      // Bun opens the connection while the request for it still runs
+      const request = currentRequest()
+      if (request) request.isUpgraded = true
+      return {
+        name: `WS ${routes.get((socket as { data: ElysiaContext }).data.request) ?? path} ${event}`,
+        native: `WebSocket ${event}`,
+        notableMs: event === 'message' ? undefined : NOTABLE_MS,
+      }
+    })
   }
 }
 

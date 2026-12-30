@@ -17,6 +17,13 @@ const MESSAGE_CLIENT = ['send', 'emit', 'dispatchEvent']
 export const isConnection = (value: object) =>
   value instanceof EventEmitter || MESSAGE_CLIENT.every((method) => method in value)
 
+/**
+ * A logger, such as the ones of nestjs-pino and nest-winston or one that the app wrote. It has a method for every level, and each of them
+ * would be a step only because a line was written in it, while the line belongs to the step that logs.
+ */
+export const isLogger = (value: object) =>
+  'error' in value && 'warn' in value && ('log' in value || 'info' in value)
+
 /** Undefined for an object that is not from a class, such as `{ send: async () => {} }` */
 const classOf = ({ constructor: type }: object) =>
   typeof type === 'function' && type !== Object ? (type as AnyFunction) : undefined
@@ -58,7 +65,7 @@ export function traceValue(wrapper: InstanceWrapper, value: unknown = wrapper.in
   if (!isObject(value)) return
   linkQueue(value)
   const type = classOf(value)
-  if (!type || isConnection(value)) return
+  if (!type || isConnection(value) || isLogger(value)) return
   const code = wrapper.inject ? [type, wrapper.metatype as AnyFunction] : [type]
   const methods = knownOf(wrapper)
   replaceMethods(value, (name, original, latest) => {
@@ -83,7 +90,7 @@ export function traceValue(wrapper: InstanceWrapper, value: unknown = wrapper.in
 /** `send = async () => {}` in a class is made with every instance. Methods are already traced on the class. */
 export function traceArrowFunctions(instance: object, wrapper: InstanceWrapper) {
   const type = classOf(instance)
-  if (!type || isHandedOutBy(type)) return
+  if (!type || isLogger(instance) || isHandedOutBy(type)) return
   const module = moduleOf(wrapper)
   replaceOwnMethods(instance, (method, original) => {
     // A function that the class was given, such as a callback, is not its own

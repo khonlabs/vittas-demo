@@ -24,7 +24,9 @@ func abilities(w http.ResponseWriter, r *http.Request) {
 	_, hijacks := w.(http.Hijacker)
 	_, pushes := w.(http.Pusher)
 	_, notifies := w.(interface{ CloseNotify() <-chan bool })
-	fmt.Fprint(w, r.Proto, " ", flushes, hijacks, pushes, notifies)
+	_, duplex := w.(interface{ EnableFullDuplex() error })
+	_, waits := w.(interface{ SetReadDeadline(time.Time) error })
+	fmt.Fprint(w, r.Proto, " ", flushes, hijacks, pushes, notifies, duplex, waits)
 }
 
 // The way in for a request whose writer or context is not the one of a server
@@ -130,6 +132,18 @@ func TestAnAppBehavesTheSameWithAndWithoutTheSDK(t *testing.T) {
 				r.Get("/{id}", text("a"))
 			})
 		}, "/a/1"},
+		"an address that a function behind changed": {bare, func(r chi.Router) {
+			r.Use(func(next http.Handler) http.Handler {
+				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+					ctx, span := otel.Tracer("shop").Start(r.Context(), "work of the app")
+					defer span.End()
+					r = r.WithContext(ctx)
+					next.ServeHTTP(w, r)
+					fmt.Fprint(w, r.RemoteAddr)
+				})
+			})
+			r.Get("/", func(_ http.ResponseWriter, r *http.Request) { r.RemoteAddr = "203.0.113.7" })
+		}, "/"},
 		"what a request holds after the answer": {bare, func(r chi.Router) {
 			r.Use(func(next http.Handler) http.Handler {
 				return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {

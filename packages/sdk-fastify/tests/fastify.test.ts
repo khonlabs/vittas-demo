@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { connect } from 'node:net'
 import { always, launchTracedApp, outline, sizesOf, type TracedApp } from '@vittas/testing/traced-app'
 
 const post = (body: unknown, headers = {}): RequestInit => ({
@@ -95,6 +96,23 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
     expect(failuresOf(spans)).toEqual([])
   })
 
+  test.concurrent(
+    'a failure counts as one next to the plugin for Express, which hides that an answer was sent',
+    async () => {
+      const { status, spans } = await app.request('/legacy/7')
+      expect(status).toBe(500)
+      expect(requestOf(spans).attributes['http.response.status_code']).toBe('500')
+      expect(failuresOf(spans)).toEqual(['orders.find', 'GET /legacy/:id', 'GET /legacy/:id'])
+    },
+  )
+
+  test.concurrent('what happens between the handler and the answer is not a second handler', async () => {
+    const { spans } = await app.request('/reported')
+    const handlers = spans.filter((span) => span.layer === 'handler')
+    expect(handlers.map((span) => span.name)).toEqual(['failLoudly'])
+    expect(spans.map((span) => span.name)).toContain('write response')
+  })
+
   test.concurrent('a hook that another plugin adds to a route is a step too', async () => {
     const { status, spans } = await app.request('/limited')
     expect(status).toBe(429)
@@ -185,7 +203,7 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
   test.concurrent('making a view and a large answer are steps of their own', async () => {
     const [view, large] = await Promise.all([app.request('/view'), app.request('/large')])
     expect(view.body).toStartWith('<p>Hello Ada</p>')
-    expect(view.outline.slice(0, 2)).toEqual(['request GET /view', '  handler GET /view'])
+    expect(ownLines(view.outline).slice(0, 2)).toEqual(['request GET /view', '  handler GET /view'])
     expect(large.outline).toContain('  request write response')
   })
 
@@ -225,7 +243,7 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
     async () => {
       const { outline: lines, spans } = await app.request('/inject')
       expect(requestOf(spans).attributes['http.route']).toBe('/inject')
-      expect(lines.slice(0, 3)).toEqual([
+      expect(ownLines(lines).slice(0, 3)).toEqual([
         'request GET /inject',
         '  handler askItself',
         '    handler getOrder',
@@ -236,6 +254,59 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
   test.concurrent('a route for several methods is called after the one of the request', async () => {
     const { outline: lines } = await app.request('/both', { method: 'PATCH' })
     expect(ownLines(lines)).toEqual(['request PATCH /both', '  handler PATCH /both'])
+  })
+
+  /** The trace of a caller that leaves in the middle of an upload */
+  async function traceOfLeaving(path: string) {
+    const traceId = crypto.randomUUID().replaceAll('-', '')
+    const caller = connect(Number(new URL(app.url).port), 'localhost')
+    const headers = ['host: a', 'content-type: application/x-part', 'content-length: 100']
+    const parent = `traceparent: 00-${traceId}-00f067aa0ba902b7-01`
+    caller.write([`POST ${path} HTTP/1.1`, ...headers, parent, '', 'a part'].join('\r\n'))
+    setTimeout(() => caller.destroy(), 50)
+    const ofTrace = (all: Spans) => all.filter((span) => span.traceId === traceId)
+    await app.collector.waitFor((all) => ofTrace(all).filter((span) => span.kind === 'server'))
+    // Until the function is done and its steps have been sent
+    await Bun.sleep(1_500)
+    const spans = ofTrace(app.collector.spans)
+    expect(spans.map((span) => span.name)).toContain('saveFile')
+    return spans
+  }
+  const errorsOf = (spans: Spans) =>
+    spans.flatMap(({ exceptions }) => exceptions.map((exception) => exception['exception.message']))
+
+  test.concurrent.each(['/part/upload', '/part/wrapped'])(
+    'a caller that leaves during %s is no failure',
+    async (path) => {
+      const spans = await traceOfLeaving(path)
+      expect(failuresOf(spans)).toEqual([])
+      expect(errorsOf(spans)).toEqual([])
+    },
+  )
+
+  test.concurrent.each(['/part/bug', '/part/callback'])(
+    'an error of the app in %s counts once, also when the caller has left',
+    async (path) => {
+      const spans = await traceOfLeaving(path)
+      expect(failuresOf(spans)).toEqual(['saveFile after the caller left'])
+      expect(errorsOf(spans)).toEqual(['The disk is full'])
+    },
+  )
+
+  test.concurrent.each([
+    '/lost/database',
+    '/lost/service',
+    '/lost/slow',
+    '/lost/database/wrapped',
+    '/lost/service/wrapped',
+    '/lost/limited/wrapped',
+  ])('%s is a failure of the app, whether the caller is there or has left', async (path) => {
+    const body = { method: 'POST', body: 'whole', headers: { 'content-type': 'application/x-part' } }
+    const [waited, left] = await Promise.all([app.request(path, body), traceOfLeaving(path)])
+    expect(waited.status).toBe(500)
+    expect(failuresOf(waited.spans)).toContain('saveFile')
+    expect(failuresOf(left)).toContain('saveFile after the caller left')
+    expect(errorsOf(left).length).toBeGreaterThan(0)
   })
 
   test.concurrent('a caller that leaves early adds no steps that never ran', async () => {
@@ -251,10 +322,9 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
     // Until the handler is done and its steps have been sent
     await Bun.sleep(1_500)
     const spans = app.collector.spans.filter((span) => span.traceId === traceId)
-    expect(outline(spans).filter((line) => !COMMON.test(line))).toEqual([
-      'request GET /leave',
-      '  handler takeTime',
-    ])
+    const lines = outline(spans)
+    expect(ownLines(lines)).toEqual(['request GET /leave', '  handler takeTime'])
+    expect(lines).not.toContain('  request write response')
   })
 
   test.concurrent.each([

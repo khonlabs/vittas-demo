@@ -175,8 +175,9 @@ final class CommandTest extends AppTestCase
 
     private static function runCommand(string ...$arguments): Trace
     {
+        $known = array_column(self::receiver()->spans(), 'traceId');
         self::app()->artisan(array_values($arguments));
 
-        return self::receiver()->traceOf($arguments[0]);
+        return self::receiver()->traceOf($arguments[0], $known);
     }
 }

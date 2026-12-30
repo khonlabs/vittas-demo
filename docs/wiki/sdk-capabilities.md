@@ -15,7 +15,7 @@ Next.js has [a section of its own](#nextjs), because an app in it is not made of
 | Adding it | A module | `vittas(app)` | A call, or another way to make the app | `vittas(FastAPI())`, `vittas(Flask(__name__))`, or a line in `INSTALLED_APPS` | A dependency, no code | A package, no code | `AddVittas()` |
 | `.env` and `OTEL_*` variables, or options in code | Yes | Yes | Yes | Yes | Yes, as properties | Yes, as `config/vittas.php` | Yes, also `appsettings.json` |
 | Without a key: one warning, and the app runs unmeasured | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
-| In an app with its own OpenTelemetry | Runs beside it | Runs beside it | Adds only its steps to it | Runs beside it | Runs beside it, also with the agent and Micrometer Tracing | Not possible | Runs beside it |
+| In an app with its own OpenTelemetry | Runs beside it | Runs beside it | Runs beside it | Runs beside it | Runs beside it, also with the agent and Micrometer Tracing | Not possible | Runs beside it |
 | Version from the commit, or from the code | Yes | Yes | Yes | Yes | Yes | Yes | Yes |
 | Machine, runtime and start of the process | Yes | Yes | Yes | Yes | Yes | Yes, without the start | Yes |
 
@@ -56,8 +56,8 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 
 | | NestJS 0.6.0 | Express, Fastify, Koa | Gin, chi, Gorilla Mux, Echo, Fiber, `net/http` | FastAPI, Django, Flask | Spring Boot | Laravel | ASP.NET Core |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes, with Strawberry and Graphene | Yes | Yes with Lighthouse, and resolvers with the extension | No |
-| Messages of a WebSocket | Yes | One line | One line | Yes, also Channels. Not in Flask | Yes, also STOMP | No | Yes, with SignalR |
+| GraphQL: each operation is a route, with its resolvers | Yes | One line | One line, with gqlgen | Yes, with Strawberry and Graphene | Yes | Yes with Lighthouse, and resolvers with the extension | Yes, with Hot Chocolate |
+| Messages of a WebSocket | Yes | One line | One line | Yes, also Channels, Flask-Sock and Flask-SocketIO | Yes, also STOMP | No | Yes, with SignalR |
 | Queues that continue the trace | BullMQ | One line, with BullMQ | One line, with any queue that has headers | Celery. One line for any queue that has headers | Kafka and RabbitMQ | Every driver of Laravel. One line for others | RabbitMQ and MassTransit. One line for others |
 | Schedules and events | Yes | One line | One line | Celery and the signals of Django. One line for others | Yes | Schedules and commands. Listeners with the extension | Quartz. One line for others |
 | Work that goes on after the answer | Yes | Yes | One line | Yes | Yes | Yes | Yes |
@@ -79,7 +79,7 @@ It uses the same `packages/sdk` as Express, Fastify and Koa, so what the tables 
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | SQL without its values | `pg`, `postgres`, `mysql2`, `Bun.sql` | The same | `database/sql` and pgx, one line | The ORM of Django, SQLAlchemy, asyncpg, psycopg 3 | Everything over JDBC | Everything over Eloquent and `DB` | Npgsql, MySqlConnector, SqlClient, and everything over EF Core |
 | Redis, only the name of the command | `ioredis`, `redis`, `Bun.redis` | The same | go-redis, one line | `redis` | Lettuce | phpredis and Predis | StackExchange.Redis, one line |
-| Waiting for a connection | Yes | Yes | Yes | Yes | Yes | Opening it, because PHP has no pools | Yes |
+| Waiting for a connection | Yes | Yes | With pgx. With `database/sql` only as a metric | Yes | Yes | Opening it, because PHP has no pools | Yes |
 | Outgoing HTTP, with ids masked and no query string | Yes | Yes | Yes for the default client, one line for others | Yes, with httpx, requests, urllib3 and aiohttp | Yes for every client that is a bean | Yes for `Http`, one line for other clients of Guzzle | Yes for every `HttpClient` |
 | Logs at the step that wrote them, without secrets | `console`, pino, the logger of NestJS | `console`, pino | `log`, `log/slog` as its `ReplaceAttr` left it, the logger of Echo and Fiber. One line for zap, zerolog and logrus | `logging`, loguru, structlog, every line that a handler of the app wrote | SLF4J with Logback or Log4j, `java.util.logging` | Every channel of Laravel | `ILogger`, also with Serilog |
 | Memory, processor, garbage collection | Yes | Yes | Yes | Yes | Yes, and the heap | Yes. Garbage collection since PHP 8.3 | Yes, and the heap |
@@ -159,7 +159,7 @@ It shares `packages/sdk` with the others, so everything about databases, logs, m
 **Python**
 
 - Services in Django and Flask, and those that FastAPI does not get from `Depends`, need `@trace`, because the app makes them itself and nothing sees it. Python could tell about every call in the process, but that slows down all code
-- WebSockets in Flask, which has none itself. Its extensions each run them in another way
+- WebSockets in Flask with other extensions than Flask-Sock and Flask-SocketIO, because Flask has none itself and each runs them in another way
 - A task of Django that runs in another process has a trace of its own. Django stores the arguments of a task and has no place for anything else
 - A method that calls itself, or that the app also keeps somewhere else, such as in a list of handlers, gets no step without `@trace`. Its time shows up in the step around it
 - What a generator with `@trace` does, because it works while someone else reads from it
@@ -188,8 +188,8 @@ It shares `packages/sdk` with the others, so everything about databases, logs, m
 **.NET**
 
 - Services need `TraceWithVittas`, because the container can only hand out another object for an interface, and code that casts it to its class would break. Classes without an interface need `Vittas.Trace`
-- GraphQL has a server in .NET that many use, Hot Chocolate. Its operations are requests to one route here
+- GraphQL with another server than Hot Chocolate, such as GraphQL.NET. Its operations are requests to one route
 - Branches made with `Map` and `UseWhen` are one step, and the fields that `AddValidation()` rejects in a minimal API are not known. See [the SDK for .NET](sdk-dotnet.md#what-is-not-measured-and-why)
 - StackExchange.Redis tells about commands only to whoever asked that connection, so the app has to hand it over
 - The pool of SqlClient, and drivers such as the one of SQLite without EF Core
-- Native AOT was not tried
+- With Native AOT everything but `TraceWithVittas` and Hot Chocolate, because nothing can make a class while the app runs

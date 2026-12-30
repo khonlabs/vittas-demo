@@ -56,7 +56,9 @@ export type App = {
   wrap: (wrap: (handle: Handle, request: Request) => Handle) => App
 }
 
-type Router = { find: (method: string, path: string) => { store: { hooks?: Hooks } } | null }
+type Router = {
+  find: (method: string, path: string) => { store: { hooks?: Hooks }; params: Record<string, string> } | null
+}
 
 export type Tracer = {
   /** Puts ours around the handler. The route is known once Elysia has added it. */

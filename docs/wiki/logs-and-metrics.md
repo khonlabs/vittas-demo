@@ -85,7 +85,7 @@ The size of a pool is not sent, because `postgres` doesn't tell it.
 
 Logs are text that people wrote for themselves, so a list of what may be sent, as in traces, is not possible. `packages/sdk/src/secrets.ts`, `internal/clean/secrets.go`, `_core/clean.py`, `Secrets.java`, `Secrets.php` and `Secrets.cs` take out whatever is named like a secret, such as `password`, `token` or `authorization`, in the text, in attributes and in addresses such as `postgres://user:password@db`. It cannot know a secret that has another name.
 
-Databases and ORMs write the row that they refused into their errors, and many apps log only that text, such as `logger.error(error.message)`. So the SDK for JavaScript also cleans lines at level `error` and above like the message of an error, and lines at other levels only when they have the error with them. PHP does so at every level.
+Databases and ORMs write the row that they refused into their errors, and many apps log only that text, such as `logger.error(error.message)`. So the SDK for JavaScript also cleans lines at level `error` and above like the message of an error, and lines at other levels only when they have the error with them. .NET cleans every line at level `Error` and above like this too, with everything that belongs to it, and leaves the others as they are. PHP does so at every level.
 
 ## How they lead to each other
 

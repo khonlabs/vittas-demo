@@ -34,7 +34,6 @@ type middleware interface {
 // Takes the place of a middleware in the list of a router. The last one of each list has none, and measures the handler of the route.
 type measured struct {
 	middleware
-	app      *mux.Router
 	function *core.Function
 	// For a function with a name, which is the same step on every route
 	options core.StepOptions
@@ -43,29 +42,31 @@ type measured struct {
 // Middleware is what mux calls for each request, before any function of the app runs.
 func (m *measured) Middleware(next http.Handler) http.Handler {
 	if m.middleware == nil {
-		return m.measureHandler(next)
+		return measureHandler(next)
 	}
 	made := m.middleware.Middleware(next)
-	switch made.(type) {
-	case nil:
-		return nil
-	case *step:
-		// It has nothing to do for this route, and gave back the next one
+	// It has nothing to do for this route when it gave back the next one
+	if made == nil || hasSteps(made) && made == next {
 		return made
 	}
-	return &step{Handler: made, app: m.app, function: m.function, options: m.options}
+	return &step{Handler: made, function: m.function, options: m.options}
 }
 
-func (m *measured) measureHandler(handler http.Handler) http.Handler {
-	switch handler.(type) {
-	case nil:
-		// A route without a handler. Mux answers that nothing is there.
-		return nil
-	case *step, *mux.Router:
-		// The router inside has steps of its own
-		return handler
+func measureHandler(last http.Handler) http.Handler {
+	// Without a handler, mux answers that nothing is there
+	if last == nil || hasSteps(last) {
+		return last
 	}
-	return &step{Handler: handler, app: m.app, function: core.Describe(handler), answers: true}
+	return &step{Handler: last, function: core.Describe(last), answers: true}
+}
+
+// Says whether a handler takes care of its steps itself, as a router inside another one does
+func hasSteps(of http.Handler) bool {
+	switch of.(type) {
+	case *step, *mux.Router, *handler:
+		return true
+	}
+	return false
 }
 
 var preparing sync.Mutex
@@ -78,7 +79,7 @@ func prepare(app *mux.Router) {
 	}
 	preparing.Lock()
 	defer preparing.Unlock()
-	measureMiddleware(app, app)
+	measureMiddleware(app)
 	seen := map[*mux.Route]bool{}
 	_ = app.Walk(func(route *mux.Route, router *mux.Router, _ []*mux.Route) error {
 		if seen[route] {
@@ -86,12 +87,16 @@ func prepare(app *mux.Router) {
 			return mux.SkipRouter
 		}
 		seen[route] = true
-		measureMiddleware(app, router)
+		measureMiddleware(router)
+		if inside, isRouter := route.GetHandler().(*mux.Router); isRouter && inside == nil {
+			// Mux would look into it, and stop the start of the app
+			return mux.SkipRouter
+		}
 		return nil
 	})
 }
 
-func measureMiddleware(app, router *mux.Router) {
+func measureMiddleware(router *mux.Router) {
 	list := middlewareOf(router)
 	if isMeasured(list) {
 		return
@@ -106,11 +111,11 @@ func measureMiddleware(app, router *mux.Router) {
 		if !isOurs {
 			original := each.Interface().(middleware)
 			function := core.Describe(original)
-			own = &measured{original, app, function, names.Between(function, "")}
+			own = &measured{original, function, names.Between(function, "")}
 		}
 		complete = reflect.Append(complete, reflect.ValueOf(own))
 	}
-	list.Set(reflect.Append(complete, reflect.ValueOf(&measured{app: app})))
+	list.Set(reflect.Append(complete, reflect.ValueOf(&measured{})))
 }
 
 // The app only adds to the end of the list, where the one for the handler was

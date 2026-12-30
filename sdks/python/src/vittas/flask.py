@@ -30,7 +30,7 @@ def vittas(app: App, **options: Unpack[Options]) -> App:
     """Sends every step of every request to Vittas. Gives the same app back, so it can go around `Flask(...)`.
 
     Without an API key, the app stays as it is."""
-    if not _is_tool() and start_for("flask", options, _name_of(app)):
+    if not _is_tool() and start_for("flask", options, _name_of(app) or ""):
         _measure()
     return app
 
@@ -47,6 +47,7 @@ def _is_tool() -> bool:
     return False
 
 
+@safely
 def _name_of(app: Flask) -> str:
     name = app.name.partition(".")[0]
     return "" if name in _USUAL_NAMES else name

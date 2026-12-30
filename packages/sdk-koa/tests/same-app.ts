@@ -554,6 +554,81 @@ const apps: Record<string, () => { callback(): Listener } | Listener> = {
   },
 
   /** An app with a guard inside another app, whose router matches everything */
+  /** With a function in front that answers every error, Koa itself sees none */
+  'answers errors'() {
+    const app = make()
+    app.use(async function answerErrors(ctx, next) {
+      try {
+        await next()
+      } catch (error) {
+        ctx.status = 500
+        ctx.body = String(error)
+      }
+    })
+    const router = new AppRouter()
+    router.get('/twice', async function twice(_, next) {
+      await next()
+      await next()
+    })
+    router.get('/fails', function fails() {
+      throw new Error('No order')
+    })
+    return app.use(router.routes())
+  },
+
+  /** What the OpenTelemetry of the app and Sentry do with Koa: a function without a name in place of each one */
+  instrumented() {
+    const wrap =
+      (fn: Middleware): Middleware =>
+      (ctx, next) =>
+        fn(ctx, next) as unknown
+    class Instrumented extends Application {}
+    Instrumented.prototype.use = function (this: Koa, fn: Middleware & { router?: Router }) {
+      for (const layer of fn.router?.stack ?? [])
+        Reflect.set(layer, 'stack', (layer.stack as never[]).map(wrap))
+      return Application.prototype.use.call(this, (fn.router ? fn : wrap(fn)) as never)
+    } as never
+    const app = vittas(new Instrumented())
+    const router = new AppRouter()
+    router.get('/orders', async function listOrders(ctx) {
+      ctx.body = 'orders'
+    })
+    return app.use(requireUser).use(router.routes())
+  },
+
+  'another list'() {
+    const app = make()
+      .use(function removed(ctx) {
+        ctx.body = 'removed'
+      })
+      .use(async function around(_, next) {
+        await next()
+      })
+      .use(function answer(ctx) {
+        ctx.body = 'answer'
+      })
+    app.middleware = app.middleware.filter(({ name }) => name !== 'removed')
+    return app
+  },
+
+  /** What `koa-convert` returns, and what tools for validation do */
+  'made functions'() {
+    const router = new AppRouter()
+    router.get('/converted', function converted(ctx) {
+      ctx.body = 'converted'
+    })
+    router.get(
+      '/checked',
+      async function validateOrder(_, next) {
+        await next()
+      },
+      (ctx) => {
+        ctx.body = 'checked'
+      },
+    )
+    return make().use(router.routes())
+  },
+
   mounted() {
     const orders = new AppRouter()
     orders.get('/orders/:id', async function getOrder(ctx) {

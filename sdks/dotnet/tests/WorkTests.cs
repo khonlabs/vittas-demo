@@ -1,4 +1,5 @@
 using System.Diagnostics;
+using KhonLabs.VittasSdk.Core;
 using Tests.Harness;
 using V = KhonLabs.Vittas;
 
@@ -74,6 +75,50 @@ public sealed class WorkTests(WorkTests.Fixture fixture) : IClassFixture<WorkTes
         var (answer, _) = await fixture.App.Get("/ambient");
 
         Assert.Equal("set", await answer.Content.ReadAsStringAsync());
+    }
+
+    [Fact]
+    public void A_loop_that_a_request_started_is_not_part_of_it_for_as_long_as_the_app_runs()
+    {
+        var entry = new Entry(new Nowhere(), ActivityTraceId.CreateRandom());
+        var root = Step.StartEntry(new StepOptions("GET /", Layer.Request, ""), entry, ActivitySpanId.CreateRandom(), default);
+        Place.Current = root;
+        try
+        {
+            root.End();
+            entry.Decide(Outcome.Succeeded);
+            Assert.NotEqual(Step.None, Step.Start(new StepOptions("soon after", Layer.Provider, "")));
+
+            entry.EndedAt -= 61 * Stopwatch.Frequency;
+            Assert.Equal(Step.None, Step.Start(new StepOptions("an hour later", Layer.Provider, "")));
+            Assert.False(Place.IsInside);
+        }
+        finally
+        {
+            Place.Current = null;
+        }
+    }
+
+    private sealed class Nowhere : IStepSink
+    {
+        public void Add(Step step, bool isEntry) { }
+    }
+
+    [Fact]
+    public async Task A_job_that_ends_because_the_app_stops_is_no_failure()
+    {
+        var name = $"endless {Guid.NewGuid():N}";
+        await using var app = await Measured.Run(builder => builder.Services.AddHostedService(_ => new Endless(name)), _ => { });
+        await app.Stop();
+        var job = await Measured.Until(() => Measured.Vittas.Spans.FirstOrDefault(span => span.Name == name));
+
+        Assert.False(job.Failed());
+    }
+
+    private sealed class Endless(string name) : BackgroundService
+    {
+        protected override Task ExecuteAsync(CancellationToken stoppingToken) =>
+            V.Job(name, () => Task.Delay(Timeout.Infinite, stoppingToken));
     }
 
     [Fact]

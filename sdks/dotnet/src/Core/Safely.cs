@@ -37,7 +37,20 @@ internal static class Safely
     {
         if (Interlocked.Exchange(ref hasWarned, 1) == 0)
         {
-            Warn($"Could not measure a step. Your app keeps working as usual. Please report this: {mistake}");
+            Warn($"Could not measure a step. Your app keeps working as usual. Please report this: {TextOf(mistake)}");
+        }
+    }
+
+    /// <summary>It can be an exception of the app, whose own code makes the text and can fail again.</summary>
+    private static string TextOf(Exception mistake)
+    {
+        try
+        {
+            return mistake.ToString();
+        }
+        catch (Exception)
+        {
+            return mistake.GetType().FullName ?? "an exception without a text";
         }
     }
 

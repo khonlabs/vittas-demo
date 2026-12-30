@@ -22,6 +22,19 @@ test.each([
   expect(cleanErrorMessage(message)).toBe(clean)
 })
 
+test.each([
+  [
+    `ERR unknown command 'HSETT', with args beginning with: 'user:42' 'hunter2'`,
+    `ERR unknown command 'HSETT'`,
+  ],
+  [
+    'Given parameter age is invalid. Value ("hunter2 (old)") cannot be parsed into number.',
+    'Given parameter age is invalid. Value (?) cannot be parsed into number.',
+  ],
+])('what the caller sent is hidden in %j', (message, clean) => {
+  expect(cleanErrorMessage(message)).toBe(clean)
+})
+
 test('the parameter that Express could not read is hidden', () => {
   expect(cleanErrorMessage("Failed to decode param 'hunter2%'")).toBe("Failed to decode param '?'")
 })

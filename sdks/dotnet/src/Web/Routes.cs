@@ -18,6 +18,11 @@ internal static class Routes
             return null;
         }
         var pattern = PatternOf(route.RoutePattern);
+        if (pattern == "/" && context.Request.Path.Value?.Trim('/').Length > 0)
+        {
+            // It was not found by its address, such as the answer to a version of an API that does not exist
+            return null;
+        }
         // The address of an app that runs under a path of its own. A tenant can have its ID in there.
         var prefix = Address.ShapeOf(context.Request.PathBase.Value ?? "").ToLowerInvariant();
         return pattern == "/" && prefix.Length > 0 ? prefix : prefix + pattern;

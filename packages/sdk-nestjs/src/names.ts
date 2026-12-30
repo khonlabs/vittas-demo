@@ -25,6 +25,10 @@ export function nameOf(instance: object) {
   return typeof type === 'function' ? classNameOf(type as Type) : 'Object'
 }
 
+/** NestJS takes any object with the right method, such as the guard and the interceptor that nestjs-cls adds to every request */
+export const hasClass = (instance: object) =>
+  typeof instance === 'function' || ![undefined, Object].includes(instance.constructor as ObjectConstructor)
+
 /** What a module provides something as: a class, a string or a symbol */
 export const tokenName = (token: unknown) => {
   if (typeof token === 'function') return token.name

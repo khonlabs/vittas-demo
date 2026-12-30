@@ -77,11 +77,11 @@ func StartStep(ctx context.Context, options StepOptions) (inside context.Context
 		return ctx, nil
 	}
 	traced := WithTrace(ctx)
-	parent := currentSpan(traced)
+	parent, around := surroundings(traced)
 	if parent == nil || !isLocal(parent) {
 		return ctx, nil
 	}
-	step = newStep(traced, runtime, options, enclosing(traced), parent)
+	step = newStep(traced, runtime, options, around, parent)
 	return step.within(ctx), step
 }
 
@@ -103,8 +103,7 @@ func newStep(ctx context.Context, runtime *Runtime, options StepOptions, around 
 	if step.depth > maxDepth {
 		return nil
 	}
-	// Spans that others start inside can reach us only when the SDK set up OpenTelemetry itself
-	if !options.Lazy || !runtime.ownsProvider {
+	if !options.Lazy {
 		step.span = step.start(ctx)
 		step.Keep()
 	}

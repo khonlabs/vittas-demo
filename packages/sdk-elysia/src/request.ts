@@ -22,7 +22,7 @@ import {
   ValidationError,
 } from 'elysia'
 import type { ElysiaContext, Route } from './app'
-import { invalidField, isMismatch, reportOf } from './errors'
+import { invalidField, isMismatch, reportOf, reportUnreadable } from './errors'
 import { checksOf } from './routes'
 import { isIterating, type Iterating, WatchedStream } from './stream'
 
@@ -115,11 +115,15 @@ export class RequestTrace {
   /** Ends the steps that failed. What an error means is decided by `onError`, which may turn any error into a 404. */
   #failures: ((answeredWith?: number) => void)[] = []
   #isDone = false
+  /** The connection became a WebSocket. Elysia hands its errors to `onError` too, but they belong to the job that failed. */
+  isUpgraded = false
 
   constructor(request: Request, findRoute: (request: Request) => Route | undefined) {
     this.#request = request
     this.#findRoute = findRoute
-    this.#span = new RequestSpan(request, NATIVE.elysia.request)
+    this.#span = new RequestSpan(request, NATIVE.elysia.request, () =>
+      this.#isDone ? undefined : this.#findPath(),
+    )
     this.#cursor = new RequestCursor(this.#span.context.setValue(REQUEST, this))
   }
 
@@ -133,6 +137,12 @@ export class RequestTrace {
     return this.#route
   }
 
+  /** Nothing of the app tells the route when Elysia answers by itself, or when the caller leaves before that */
+  #findPath() {
+    this.#route ??= safely(() => this.#findRoute(this.#request))
+    return this.#route?.path
+  }
+
   nameOf({ method, path }: Route) {
     return `${method === 'WS' ? method : this.#request.method} ${path}`
   }
@@ -144,6 +154,7 @@ export class RequestTrace {
       try {
         const response = handle()
         if (response instanceof Promise) {
+          safely(() => this.#endWithCaller())
           const pass = (value: unknown) => {
             answered(value)
             return value
@@ -157,6 +168,16 @@ export class RequestTrace {
         throw error
       }
     })
+  }
+
+  /**
+   * On Bun nothing else tells that the caller has left, and a handler that waits forever would never show up.
+   * On Node.js the request ends with its connection.
+   */
+  #endWithCaller() {
+    if (!process.versions.bun) return
+    const end = () => safely(() => this.#end(undefined, undefined))
+    this.#request.signal?.addEventListener('abort', end, { once: true })
   }
 
   /** A function of the app runs now. `returned` looks at its result before the step ends. */
@@ -254,9 +275,9 @@ export class RequestTrace {
     // The error of a parser that the app wrote arrives inside another one
     if (error instanceof ParseError && error.cause !== undefined && error.cause === this.#recorded) return
     this.#recorded = error
-    const step =
-      this.#cursor.leave() ??
-      startStep({ ...this.#ownWork(error), layer: 'pipe', startedAt: this.#idleSince })
+    const checking = this.#cursor.leave()
+    if (error instanceof SyntaxError && !checking && !this.#isAnswered) reportUnreadable(error)
+    const step = checking ?? startStep({ ...this.#ownWork(error), layer: 'pipe', startedAt: this.#idleSince })
     const invalid = invalidField(error)
     if (invalid) step?.describe({ attributes: { [FW.invalid]: invalid } })
     if (isMismatch(error)) {
@@ -279,8 +300,9 @@ export class RequestTrace {
   }
 
   #end(error: unknown, response: unknown) {
+    if (this.#isDone) return
     this.#cursor.leave()?.end()
-    this.#route ??= safely(() => this.#findRoute(this.#request))
+    this.#findPath()
     const hasFailed = this.#recorded !== undefined || error !== undefined
     // The router of Elysia found less than we did, such as for a `HEAD` with `aot: false`
     if (!hasFailed && !this.#isAnswered && response instanceof Response && response.status === 404)
@@ -299,8 +321,11 @@ export class RequestTrace {
       isWhole: isPlain(this.#isAnswered ? this.#answer : this.#route?.handler),
       error: error === undefined ? this.#mismatch : reportOf(error),
     }
-    // The caller waits until the last part, as with every other framework
-    if (this.#stream) this.#stream.whenOver(() => this.#span.end(answer))
+    // The caller waits until the last part, as with every other framework. When the stream breaks, the caller gets a part of the answer.
+    if (this.#stream)
+      this.#stream.whenOver((broken) =>
+        this.#span.end({ ...answer, error: answer.error ?? reportOf(broken) }),
+      )
     else this.#span.end(answer)
   }
 

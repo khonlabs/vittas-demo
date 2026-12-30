@@ -22,7 +22,10 @@ public static class Vittas
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(work);
-        var step = Safely.Get(() => Step.Start(new StepOptions(name, Layer.Provider, "Vittas.Trace")), Step.None);
+        var step = Safely.Get(
+            () => Work.CanFollow<T>() ? Step.Start(new StepOptions(name, Layer.Provider, "Vittas.Trace")) : Step.None,
+            Step.None
+        );
         return step == Step.None ? work() : Work.Run(step, work, thrown => step.End(thrown));
     }
 

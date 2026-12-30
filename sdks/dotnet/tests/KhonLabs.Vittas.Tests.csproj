@@ -9,6 +9,7 @@
     <TreatWarningsAsErrors>true</TreatWarningsAsErrors>
     <IsPackable>false</IsPackable>
     <GenerateProgramFile>false</GenerateProgramFile>
+    <HotChocolateImplicitUsings>disable</HotChocolateImplicitUsings>
     <!-- A test that hangs is stopped as a whole -->
     <NoWarn>$(NoWarn);xUnit1051</NoWarn>
   </PropertyGroup>
@@ -26,8 +27,8 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <Compile Remove="Started/**" />
-    <Content Remove="Started/**" />
+    <Compile Remove="Started/**;Compiled/**" />
+    <Content Remove="Started/**;Compiled/**" />
     <ProjectReference Include="../src/KhonLabs.Vittas.AspNetCore.csproj" />
     <!-- An app that tests start as a process of its own -->
     <ProjectReference Include="Started/Started.csproj" ReferenceOutputAssembly="false" />
@@ -42,6 +43,8 @@
     <!-- The libraries that the SDK measures -->
     <PackageReference Include="FluentValidation" Version="12.2.0" />
     <PackageReference Include="Grpc.AspNetCore" Version="2.85.0" />
+    <PackageReference Include="HotChocolate.AspNetCore" Version="16.8.3" />
+    <PackageReference Include="HotChocolate.Subscriptions.InMemory" Version="16.8.3" />
     <PackageReference Include="Microsoft.AspNetCore.SignalR.Client" Version="$(DotNetVersion)" />
     <PackageReference Include="Microsoft.AspNetCore.TestHost" Version="$(DotNetVersion)" />
     <PackageReference Include="Microsoft.Data.SqlClient" Version="7.1.2" />

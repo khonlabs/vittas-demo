@@ -101,20 +101,23 @@ internal sealed class LogProvider : ILoggerProvider
             }
             foreach (var (name, value) in pairs)
             {
-                if (name != Template && value != null)
+                if (name != Template && value != null && Read(value) is { } read)
                 {
-                    values.Add(new(name, Read(value)));
+                    values.Add(new(name, read));
                 }
             }
             return values;
         }
 
-        private static object Read(object value) =>
+        private static object? Read(object value) =>
             value switch
             {
                 bool or sbyte or byte or short or ushort or int or uint or long or float or double => value,
                 string text => Secrets.Cut(text, 2 * LogLine.MaxValueLength),
-                IEnumerable all => Secrets.Cut(string.Join(", ", Texts(all)), 2 * LogLine.MaxValueLength),
+                // Going through any other one can run a query, or can only be done once. The text of the line has it
+                ICollection or IEnumerable<KeyValuePair<string, object?>> =>
+                    Secrets.Cut(string.Join(", ", Texts((IEnumerable)value)), 2 * LogLine.MaxValueLength),
+                IEnumerable => null,
                 _ => Secrets.Cut(Otlp.TextOf(value), 2 * LogLine.MaxValueLength),
             };
 

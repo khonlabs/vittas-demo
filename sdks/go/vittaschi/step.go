@@ -25,6 +25,8 @@ func (s *step) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		s.Handler.ServeHTTP(w, r)
 		return
 	}
+	visit.count(1)
+	defer visit.count(-1)
 	nethttp.Run(visit.request, s.arrive(visit, r), s.Handler, w, r, nil)
 }
 
@@ -39,7 +41,7 @@ func measureAll(middlewares []func(http.Handler) http.Handler) []func(http.Handl
 		arrive := func(visit *visit, r *http.Request) core.StepOptions {
 			visit.pass(r)
 			if function.Name == "" {
-				return names.Between(function, strings.TrimSuffix(visit.routing.RoutePattern(), "/*"))
+				return names.Between(function, strings.TrimSuffix(chi.RouteContext(r.Context()).RoutePattern(), "/*"))
 			}
 			return options
 		}
@@ -55,7 +57,7 @@ func measureHandler(handler http.Handler) http.Handler {
 	function := core.Describe(handler)
 	options := names.Last(function, "", "")
 	return &step{handler, func(visit *visit, r *http.Request) core.StepOptions {
-		route := visit.arrive()
+		route := visit.arrive(r)
 		if function.Name == "" {
 			return names.Last(function, r.Method, route)
 		}
@@ -80,8 +82,8 @@ func measureFallback(handler http.HandlerFunc, name string) http.HandlerFunc {
 func measureRouter(pattern string, router chi.Routes) func(http.Handler) http.Handler {
 	options := core.StepOptions{Name: "router on " + pattern, Layer: core.Handler, Native: "chi.Router", Lazy: true}
 	return func(next http.Handler) http.Handler {
-		return &step{next, func(visit *visit, _ *http.Request) core.StepOptions {
-			visit.enter(router)
+		return &step{next, func(visit *visit, r *http.Request) core.StepOptions {
+			visit.enterOther(router, r)
 			return options
 		}}
 	}

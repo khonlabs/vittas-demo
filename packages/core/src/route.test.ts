@@ -43,8 +43,32 @@ test('addresses that the app does not have share one route, however many of them
   expect(unknown).toMatchObject({ method: 'GET', path: '(no route)' })
   expect(answered('404', '/.env').id).toBe(unknown.id)
   expect(answered('405', '/orders').id).toBe(unknown.id)
+  // The framework could not read this one, and did not get as far as a route
+  expect(answered('400', '/orders/%ZZ').id).toBe(unknown.id)
+  expect(answered('400', '/orders/%ZZ', { 'http.route': '/orders/:id' }).path).toBe('/orders/:id')
+  expect(answered('400', '/orders').path).toBe('/orders')
   // An order that does not exist is an answer of the app
   expect(answered('404', '/orders/7', { 'http.route': '/orders/:id' }).path).toBe('/orders/:id')
+})
+
+test.each([
+  ['401', '(no route)'],
+  ['302', '(no route)'],
+  ['501', '(no route)'],
+  // The caller left before there was an answer
+  ['', '(no route)'],
+  ['200', '/wp-login.php'],
+  ['304', '/wp-login.php'],
+  ['500', '/wp-login.php'],
+])('an address that no route of an app with our SDK has, answered with %j, is in %s', (status, path) => {
+  const attributes = {
+    'http.request.method': 'GET',
+    'http.response.status_code': status,
+    'url.path': '/wp-login.php',
+  }
+  expect(routeOf(entry({ ...attributes, 'fw.name': 'koa' })).path).toBe(path)
+  // Others may not send the route that they know
+  expect(routeOf(entry(attributes)).path).toBe('/wp-login.php')
 })
 
 test('the route of a GraphQL request is its operation, because every one of them has the same URL', () =>

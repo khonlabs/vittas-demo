@@ -21,13 +21,14 @@ public record Trace(List<Span> spans) {
               + "|((OpenEntityManagerInView|ConversionServiceExposing|ResourceUrlProviderExposing)"
               + "Interceptor|WebSocketUpgradeFilter)( after next\\(\\))?");
 
+  private static final String AFTERWARDS = " after next()";
+
   /**
-   * All that the apps in the tests do on purpose after the functions behind them takes at least
-   * this long, in milliseconds. A shorter step only means that the machine was busy just then. It
-   * can be the second time that a request comes by, because the server makes the page for an error
-   * behind the same filters.
+   * What the apps in the tests do on purpose after the functions behind them. Any other step
+   * afterwards only means that the machine was busy just then, however long it took.
    */
-  private static final double SHORTEST_AFTERWARDS = 3;
+  private static final List<String> MEANT_AFTERWARDS =
+      List.of("TenantFilter" + AFTERWARDS, "AuditInterceptor" + AFTERWARDS);
 
   public Span entry() {
     return spans.stream()
@@ -66,9 +67,8 @@ public record Trace(List<Span> spans) {
     Map<String, List<Span>> children =
         spans.stream()
             .filter(span -> !OF_SPRING.matcher(span.name()).matches())
-            .filter(span ->
-                !span.name().endsWith(" after next()")
-                    || span.milliseconds() >= SHORTEST_AFTERWARDS)
+            .filter(
+                span -> !span.name().endsWith(AFTERWARDS) || MEANT_AFTERWARDS.contains(span.name()))
             .sorted(Comparator.comparingLong(Span::start))
             .collect(Collectors.groupingBy(Span::parentId));
     List<String> lines = new ArrayList<>();
@@ -78,7 +78,11 @@ public record Trace(List<Span> spans) {
 
   private static void write(
       Span span, String indent, Map<String, List<Span>> children, List<String> lines) {
-    lines.add(indent + span.layer() + " " + span.name());
+    String line = indent + span.layer() + " " + span.name();
+    // An interceptor has two methods for afterwards, and the empty one shows when it is slow
+    if (!line.endsWith(AFTERWARDS) || !line.equals(lines.get(lines.size() - 1))) {
+      lines.add(line);
+    }
     children
         .getOrDefault(span.id(), List.of())
         .forEach(child -> write(child, indent + "  ", children, lines));

@@ -13,22 +13,19 @@ public sealed class StartedApp : IAsyncDisposable
     /// <summary>Its own folder, with the files that the test wants the app to find.</summary>
     private readonly string folder = Directory.CreateTempSubdirectory("vittas-app-").FullName;
 
-    private StartedApp(string kind, IEnumerable<(string, string)> variables, IEnumerable<(string, string)> files)
+    private StartedApp(string program, string[] arguments, IEnumerable<(string, string)> variables, IEnumerable<(string, string)> files)
     {
         foreach (var (name, text) in files)
         {
             File.WriteAllText(Path.Combine(folder, name), text);
         }
-        var output = AppContext.BaseDirectory.TrimEnd('/');
-        var start = new ProcessStartInfo("dotnet")
+        var start = new ProcessStartInfo(program, arguments)
         {
             WorkingDirectory = folder,
             RedirectStandardOutput = true,
             RedirectStandardError = true,
             Environment = { ["ASPNETCORE_URLS"] = "http://127.0.0.1:0", ["Logging__Console__FormatterName"] = "simple" },
         };
-        start.ArgumentList.Add(Path.Combine(output, "..", "..", "..", "Started", "bin", "Debug", Path.GetFileName(output), "Started.dll"));
-        start.ArgumentList.Add(kind);
         foreach (var (name, value) in variables)
         {
             start.Environment[name] = value;
@@ -52,8 +49,14 @@ public sealed class StartedApp : IAsyncDisposable
         }
     }
 
-    public static StartedApp Start(string kind, IEnumerable<(string, string)> variables, params (string, string)[] files) =>
-        new(kind, variables, files);
+    public static StartedApp Start(string kind, IEnumerable<(string, string)> variables, params (string, string)[] files)
+    {
+        var output = AppContext.BaseDirectory.TrimEnd('/');
+        var started = Path.Combine(output, "..", "..", "..", "Started", "bin", "Debug", Path.GetFileName(output), "Started.dll");
+        return new("dotnet", [started, kind], variables, files);
+    }
+
+    public static StartedApp Run(string program, IEnumerable<(string, string)> variables) => new(program, [], variables, []);
 
     public static (string, string)[] Variables(FakeVittas vittas) =>
         [("OTEL_EXPORTER_OTLP_ENDPOINT", vittas.Address), ("OTEL_EXPORTER_OTLP_HEADERS", $"x-vittas-key={FakeVittas.Key}")];

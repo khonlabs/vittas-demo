@@ -1,6 +1,6 @@
 # @vittas/koa
 
-Sends every step of a [Koa](https://koajs.com) 2.13 or 3 app to Vittas: middleware, guards, body parsers, handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later.
+Sends every step of a [Koa](https://koajs.com) 2.13 or 3 app to Vittas: middleware, guards, body parsers, handlers, services, database queries and outgoing requests. Also sends its logs and metrics. Works on Bun and on Node.js 22.15 or later. Requests that the app makes with `fetch` need Bun 1.5 or later.
 
 ```ts
 import Router from '@koa/router'
@@ -21,6 +21,8 @@ app.listen(3000)
 `vittas()` reads the address and API key from the `.env` you copied from the Connect page, so there is nothing else to fill in. Call it before `app.listen()` or `app.callback()`.
 
 Routes and handlers are seen in `@koa/router` 10 or later and `koa-router` 10 or later. It does not matter where you add them, also with `koa-mount` or `koa-compose`. With another router, all of it is one step. The middleware of an app that you add with `koa-mount` is hidden from the app around it, so wrap that one with `vittas()` too.
+
+With `routing-controllers`, set `defaultErrorHandler: false`. Otherwise it answers errors by itself, and a failed request shows no error.
 
 ## Names in a trace
 

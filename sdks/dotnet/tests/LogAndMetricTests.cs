@@ -26,7 +26,7 @@ public sealed class LogAndMetricTests
             app.MapGet("/log", (ILogger<LogAndMetricTests> log) =>
             {
                 log.LogWarning(new InvalidOperationException("inner"), "Order {OrderId} of {Email} has {Password}, all {Items}", 42, "ada", "hunter2", new[] { 1, 2 });
-                log.LogDebug("too much detail 7b1");
+                log.LogDebug("too much detail of the pot");
                 return "ok";
             })
         );
@@ -41,7 +41,7 @@ public sealed class LogAndMetricTests
         Assert.Equal("[Redacted]", Spans.ValueOf(line.Attributes, "Password"));
         Assert.Equal("1, 2", Spans.ValueOf(line.Attributes, "Items"));
         Assert.Equal("System.InvalidOperationException", Spans.ValueOf(line.Attributes, "exception.type"));
-        Assert.DoesNotContain(Measured.Vittas.Lines, each => each.Line.Body.StringValue.Contains("7b1", StringComparison.Ordinal));
+        Assert.DoesNotContain(Measured.Vittas.Lines, each => each.Line.Body.StringValue.Contains("detail of the pot", StringComparison.Ordinal));
     }
 
     [Fact]
@@ -79,6 +79,68 @@ public sealed class LogAndMetricTests
 
         Assert.True(answer.IsSuccessStatusCode);
         await LineWith("9d3 self");
+    }
+
+    [Fact]
+    public async Task A_line_about_an_error_loses_the_values_that_its_text_and_its_values_have()
+    {
+        const string Failed = "Failed query: insert into users values ($1)\nparams: ada@example.com";
+        await using var app = await Measured.Run(app =>
+            app.MapGet("/log", (ILogger<LogAndMetricTests> log) =>
+            {
+                using (log.BeginScope("for {Customer}", "bob@example.com"))
+                {
+                    log.LogError(Failed);
+                    log.LogError("marked-e {Reason}", "Duplicate entry 'ada@example.com' for key 'users.email'");
+                    log.LogError(new InvalidOperationException("x"), "marked-f {Reason}", Failed);
+                    log.LogInformation("marked-g sent to {Email}", "ada@example.com");
+                }
+            })
+        );
+        await app.Get("/log");
+        var info = (await LineWith("marked-g")).Line;
+        var errors = Measured.Vittas.Lines.Select(line => line.Line).Where(line => line.Body.StringValue.Contains("Failed query", StringComparison.Ordinal) || line.Body.StringValue.Contains("marked-e", StringComparison.Ordinal) || line.Body.StringValue.Contains("marked-f", StringComparison.Ordinal)).ToArray();
+
+        // What the app writes on purpose stays as it is
+        Assert.Equal("marked-g sent to ada@example.com", info.Body.StringValue);
+        Assert.Equal(3, errors.Length);
+        Assert.All(errors, line => Assert.DoesNotContain("example.com", line.ToString()));
+        Assert.Contains(errors, line => line.Body.StringValue == "Failed query: insert into users values ($1)");
+    }
+
+    [Fact]
+    public async Task A_list_that_is_made_while_it_is_read_is_left_to_the_app()
+    {
+        var reads = 0;
+        IEnumerable<int> Rows() { reads++; yield return 1; }
+        await using var app = await Measured.Run(app =>
+            app.MapGet("/log", (ILogger<LogAndMetricTests> log) => log.Log(LogLevel.Information, new EventId(1), new KeyValuePair<string, object?>[] { new("Rows", Rows()) }, null, (_, _) => "rows 5b2"))
+        );
+        await app.Get("/log");
+        await LineWith("rows 5b2");
+
+        Assert.Equal(0, reads);
+    }
+
+    [Fact]
+    public async Task A_gauge_of_dotnet_shows_only_what_it_has_now()
+    {
+        var queues = new List<string> { "mail", "bills" };
+        var meter = new Meter("Declared.Meter");
+        meter.CreateObservableGauge("queue.size", () => queues.Select(queue => new Measurement<int>(1, new KeyValuePair<string, object?>("queue", queue))));
+        await using var app = await Measured.Run(_ => { });
+        string[] Queues() => [.. Last("queue.size").Gauge.DataPoints.Select(point => (string)Spans.ValueOf(point.Attributes, "queue")!).Order()];
+        await Flush();
+        Assert.Equal(["bills", "mail"], Queues());
+
+        queues.Remove("bills");
+        await Flush();
+        Assert.Equal(["mail"], Queues());
+
+        meter.Dispose();
+        var before = Measured.Vittas.Metrics.Count(metric => metric.Name == "queue.size");
+        await Flush();
+        Assert.Equal(before, Measured.Vittas.Metrics.Count(metric => metric.Name == "queue.size"));
     }
 
     private static IEnumerable<int> Endless()

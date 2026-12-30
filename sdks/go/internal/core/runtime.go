@@ -4,6 +4,7 @@ package core
 import (
 	"sync/atomic"
 
+	"go.opentelemetry.io/otel/log"
 	"go.opentelemetry.io/otel/trace"
 )
 
@@ -33,17 +34,24 @@ const (
 // Runtime is what the SDK knows once it has started.
 type Runtime struct {
 	framework string
-	// False when the app has already set up OpenTelemetry, so the SDK controls only the spans it creates
-	ownsProvider bool
-	tracer       trace.Tracer
-	layers       map[string]Layer
-	flush        func()
+	tracer    trace.Tracer
+	// Nothing when the app sends no logs
+	loggers log.LoggerProvider
+	layers  map[string]Layer
+	flush   func()
+	// Says whether libraries that use OpenTelemetry send to Vittas now, see offer.go
+	isLeading func() bool
 	// Does at the first request or job what has to wait until the app has set itself up
 	firstEntry func()
 }
 
 // Without an API key it stays empty, and the app runs unmeasured
 var running atomic.Pointer[Runtime]
+
+func isLeading() bool {
+	runtime := running.Load()
+	return runtime != nil && runtime.isLeading()
+}
 
 // Started says whether anything is measured.
 func Started() bool { return running.Load() != nil }

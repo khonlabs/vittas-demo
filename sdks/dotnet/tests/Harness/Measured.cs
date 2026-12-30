@@ -28,6 +28,7 @@ public sealed class Measured : IAsyncLifetime
         given.Endpoint = Vittas.Address;
         given.ApiKey = FakeVittas.Key;
         given.Sources.Add(Declared.Name);
+        given.Meters.Add("Declared.Meter");
     }
 
     /// <summary>Starts an app that a user could have written, with a real server.</summary>
@@ -120,6 +121,8 @@ public sealed class App(WebApplication app) : IAsyncDisposable
 
     public Task<(HttpResponseMessage Answer, Seen Seen)> Post(string path, object body) =>
         Send(new(HttpMethod.Post, path) { Content = JsonContent.Create(body) });
+
+    public Task Stop() => app.StopAsync();
 
     public async ValueTask DisposeAsync()
     {

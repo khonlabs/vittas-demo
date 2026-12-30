@@ -32,7 +32,10 @@ internal sealed class CountedBody(IHttpResponseBodyFeature server, Exchange exch
 
     public Task SendFileAsync(string path, long offset, long? count, CancellationToken cancellationToken = default)
     {
-        var size = Safely.Get(() => count ?? new FileInfo(path).Length - offset, 0);
+        var size = Safely.Get(
+            () => count ?? (new FileInfo(path) is { Exists: true } file ? file.Length - offset : 0),
+            0
+        );
         return Work.Follow(
             server.SendFileAsync(path, offset, count, cancellationToken),
             thrown => exchange.Wrote(thrown == null ? size : 0)
@@ -143,6 +146,15 @@ internal sealed class CountedBody(IHttpResponseBodyFeature server, Exchange exch
             return server.WriteAsync(buffer, cancellationToken);
         }
 
-        // `CopyTo` and the older `BeginWrite` of the base class end up in the methods above
+        // The base class would call `Write` for these, which the server refuses unless the app allows it
+        public override IAsyncResult BeginWrite(byte[] buffer, int offset, int count, AsyncCallback? callback, object? state)
+        {
+            exchange.Wrote(count);
+            return server.BeginWrite(buffer, offset, count, callback, state);
+        }
+
+        public override void EndWrite(IAsyncResult asyncResult) => server.EndWrite(asyncResult);
+
+        // `CopyTo` of the base class ends up in the methods above
     }
 }

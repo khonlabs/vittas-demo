@@ -26,7 +26,7 @@ import {
 } from '@vittas/sdk'
 import { NATIVE } from '@vittas/semantics'
 import { traceConsumerMiddleware } from './middleware'
-import { nameOf } from './names'
+import { hasClass, nameOf } from './names'
 import { endWithReply, endWithResult } from './observable'
 import { traceValidation } from './validation'
 
@@ -40,7 +40,13 @@ const withMethod = <T extends object>(enhancer: T, name: keyof T, value: AnyFunc
   Object.create(enhancer, { [name]: { value } })
 
 function traceGuard(guard: CanActivate) {
-  const step = { name: nameOf(guard), layer: 'guard', native: native.guard } as const
+  const isNamed = hasClass(guard)
+  const step = {
+    name: isNamed ? nameOf(guard) : 'anonymous guard',
+    layer: 'guard',
+    native: native.guard,
+    notableMs: isNamed ? undefined : NOTABLE_MS,
+  } as const
   return withMethod(guard, 'canActivate', (context) =>
     traceCall(startStep(step), () => guard.canActivate(context), endWithResult),
   )
@@ -59,8 +65,9 @@ function tracePipe(pipe: PipeTransform) {
   })
 }
 
-/** An interceptor wraps everything after it, so those steps are inside it */
+/** An interceptor wraps everything after it, so those steps are inside it. One without a class has no name that would explain that. */
 function traceInterceptor(interceptor: NestInterceptor) {
+  if (!hasClass(interceptor)) return interceptor
   const step = { name: nameOf(interceptor), layer: 'middleware', native: native.interceptor } as const
   return withMethod(interceptor, 'intercept', (context, next) =>
     traceCall(startStep(step), () => interceptor.intercept(context, next), endWithResult),

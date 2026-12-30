@@ -67,8 +67,7 @@ final class ControllerSteps {
         exchange -> {
           WebAsyncManager async = WebAsyncUtils.getAsyncManager(request);
           if (!async.hasConcurrentResult()) {
-            // What Spring Boot itself makes of functions, such as the one that serves GraphQL
-            if (!(handler instanceof HandlerFunction && Classes.isFramework(handler.getClass()))) {
+            if (!isServedBySpring(handler)) {
               exchange.beginHandler(describe(handler));
             }
           } else if (!(async.getConcurrentResult() instanceof Throwable)) {
@@ -76,6 +75,18 @@ final class ControllerSteps {
             exchange.endHandler(null);
           }
         });
+  }
+
+  /** What Spring itself makes of functions, such as the one that serves GraphQL. */
+  private static boolean isServedBySpring(Object handler) {
+    return handler instanceof HandlerFunction
+        && Classes.isFramework(handler.getClass())
+        && !isInFilter(handler);
+  }
+
+  /** With {@code filter} or {@code onError}, a route has a function of Spring around its own. */
+  private static boolean isInFilter(Object handler) {
+    return handler.getClass().getPackageName().equals(HandlerFunction.class.getPackageName());
   }
 
   /**
@@ -162,6 +173,7 @@ final class ControllerSteps {
       nativeName = "@RestController method";
     } else if (handler instanceof HandlerFunction) {
       nativeName = "HandlerFunction";
+      name = isInFilter(handler) ? nativeName : name;
     }
     StepOptions options = StepOptions.of(name, Layer.HANDLER, nativeName);
     // Files, and the page for an error
