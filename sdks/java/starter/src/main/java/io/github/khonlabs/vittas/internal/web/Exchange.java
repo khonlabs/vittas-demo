@@ -99,6 +99,10 @@ final class Exchange {
     return measured.activate();
   }
 
+  void beginAftermath() {
+    measured.beginAftermath();
+  }
+
   /** Makes the work of this thread belong to the controller, while the request itself goes on. */
   Scope activateHandler() {
     return handler == Step.NONE ? activate() : handler.activate();

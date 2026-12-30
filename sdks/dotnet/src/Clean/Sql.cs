@@ -30,8 +30,13 @@ internal sealed partial class Sql
     [GeneratedRegex("""\G(?:(?>[\w\u0080-\uFFFF]+)|[$?:@](?>\w+))""")]
     private static partial Regex Name { get; }
 
-    [GeneratedRegex("""^(?>\W*)((?>\w+))""")]
+    /// <summary>EF Core puts settings of the connection in front of what it saves.</summary>
+    [GeneratedRegex("""^(?>(?:\W*SET\s[^;]*;)*)(?>\W*)((?>\w+))""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
     private static partial Regex Operation { get; }
+
+    /// <summary>A procedure has no table.</summary>
+    [GeneratedRegex("""^\W*CALL\s+((?>[\w."`\[\]]+))""", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant)]
+    private static partial Regex Procedure { get; }
 
     /// <summary><c>EXTRACT(HOUR FROM created_at)</c> uses the word FROM with a column name.</summary>
     [GeneratedRegex(
@@ -79,7 +84,8 @@ internal sealed partial class Sql
     public static string SummaryOf(string query)
     {
         var summary = Operation.Match(query).Groups[1].Value.ToUpperInvariant();
-        var table = Table.Match(FromInFunction.Replace(query, ""));
+        var call = Procedure.Match(query);
+        var table = call.Success ? call : Table.Match(FromInFunction.Replace(query, ""));
         if (!table.Success)
         {
             return summary;
@@ -201,6 +207,12 @@ internal sealed partial class Sql
         }
         else if (char.IsAsciiDigit(first))
         {
+            Skip(Number);
+        }
+        else if (first == '$' && isSqlServer && at + 1 < text.Length && char.IsAsciiDigit(text[at + 1]))
+        {
+            // Money
+            at++;
             Skip(Number);
         }
         else if (first == '$' && !isMySql)

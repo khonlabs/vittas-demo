@@ -71,6 +71,15 @@ describe.each(['bun', 'node'] as const)('logs and metrics on %s', (runtime) => {
     },
   )
 
+  test.concurrent(
+    'a number with attributes that cannot be sent never fails the work that it is about',
+    async () => {
+      const { spans, metrics } = await sentAfter('/odd-metrics', { runtime })
+      expect(spans[0]!.failed).toBe(false)
+      expect(metrics.find(({ attributes }) => attributes.order === '12')).toMatchObject({ value: 4 })
+    },
+  )
+
   test.concurrent('says which step took the highest measurements, and leaves out the others', async () => {
     const { traceId, metrics, spans } = await sentAfter('/measured', { runtime })
     const step = spans.find((span) => span.name === 'EmailsService.send')!

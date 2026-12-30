@@ -37,6 +37,8 @@ type Answer struct {
 	Status int
 	// Size of the body, or less than 0 when it is not known.
 	Size int64
+	// IsBroken says that the app stopped in the middle of the answer, so the caller got a part of it.
+	IsBroken bool
 	// Writer is what the app wrote the answer to, for a server of `net/http`.
 	Writer http.ResponseWriter
 }
@@ -46,10 +48,10 @@ type HTTPRequest struct {
 	ctx    context.Context
 	method string
 	step   *Step
+	// Writer is what the app got from the adapter to answer with, for a framework on top of `net/http`.
+	Writer http.ResponseWriter
 	// What its functions go under
-	span trace.Span
-	// The app measures its requests with OpenTelemetry by itself
-	isForeign bool
+	span      trace.Span
 	goroutine goroutine
 
 	mutex sync.Mutex
@@ -100,6 +102,13 @@ func (r *HTTPRequest) IsRoutedBy(app any) bool {
 	return app == r.app
 }
 
+// IsAbout says whether this method and path are what the caller asked for. The app may have taken a part of the path away,
+// or answer HEAD like GET.
+func (r *HTTPRequest) IsAbout(method, path string) bool {
+	isMethod := method == r.method || method == http.MethodGet && r.method == http.MethodHead
+	return isMethod && strings.HasSuffix(r.path, path)
+}
+
 // FoundAnyRoute says whether an app told its route with FoundRoute.
 func (r *HTTPRequest) FoundAnyRoute() bool { return r.foundRoute() != "" }
 
@@ -118,28 +127,29 @@ func (r *HTTPRequest) now() *Step {
 	return r.current.step
 }
 
+// Longer than every method of HTTP and WebDAV
+const maxMethod = 32
+
 // StartRequest starts the span that all steps of a request go under.
 func StartRequest(ctx context.Context, incoming Incoming) (inside context.Context, request *HTTPRequest) {
 	inside = ctx
 	defer safely()
+	// It becomes a name, and a caller can write anything there
+	incoming.Method = incoming.Method[:min(len(incoming.Method), maxMethod)]
 	runtime := running.Load()
 	if runtime == nil {
 		return ctx, nil
 	}
 	runtime.firstEntry()
-	around, parent := enclosing(ctx), currentSpan(ctx)
+	_, around := surroundings(ctx)
 	options := StepOptions{Name: incoming.Method, Layer: Request, Native: "HTTP request", Kind: trace.SpanKindServer,
 		Attributes: incoming.describe()}
 	started := &HTTPRequest{ctx: ctx, method: incoming.Method, path: incoming.Path}
-	step := &Step{runtime: runtime, options: options, entry: &entry{}, kept: true}
-	if parent != nil && !runtime.ownsProvider {
-		started.isForeign = true
-		step.span = parent
-	} else {
-		// An app can send a request to itself, from a step that is too short to be sent on its own
-		around.Keep()
-		step.begin(propagation.TraceContext{}.Extract(ctx, incoming.Headers))
-	}
+	callers := propagation.TraceContext{}.Extract(onlyOurs(ctx), incoming.Headers)
+	step := &Step{runtime: runtime, options: options, entry: newEntry(callers), kept: true}
+	// An app can send a request to itself, from a step that is too short to be sent on its own
+	around.Keep()
+	step.begin(callers)
 	started.step, started.span = step, stepSpan{step: step}
 	inside, started.goroutine = occupy(&requestContext{ctx, started})
 	return inside, started
@@ -157,7 +167,12 @@ func FromHTTP(request *http.Request) Incoming {
 	if request.TLS != nil {
 		scheme = "https"
 	}
-	return Incoming{Method: request.Method, Scheme: scheme, Host: request.Host, Path: request.URL.Path,
+	path := ""
+	// A test of the app can leave it out
+	if request.URL != nil {
+		path = request.URL.Path
+	}
+	return Incoming{Method: request.Method, Scheme: scheme, Host: request.Host, Path: path,
 		Size: request.ContentLength, Headers: propagation.HeaderCarrier(request.Header)}
 }
 
@@ -194,8 +209,13 @@ func (r *HTTPRequest) End(answer Answer) {
 		answer.Status, answer.Size = http.StatusServiceUnavailable, -1
 	}
 	result := outcomeOf(answer.Status)
-	hasLeft := errors.Is(r.ctx.Err(), context.Canceled) && result == failed
-	if hasLeft {
+	if answer.IsBroken {
+		result = failed
+	}
+	// Nobody got the error page that the app made for a caller who was gone
+	isForNobody := false
+	if errors.Is(r.ctx.Err(), context.Canceled) && result != rejected {
+		isForNobody = result == failed && !answer.IsBroken
 		result = abandoned
 	}
 	hidden := r.step.entry.failure()
@@ -210,9 +230,6 @@ func (r *HTTPRequest) End(answer Answer) {
 	if hidden != nil {
 		hidden.record(r.step, result)
 	}
-	if r.isForeign {
-		return
-	}
 	span := r.step.span
 	if route := r.foundRoute(); route != "" {
 		answer.Route = route
@@ -221,8 +238,7 @@ func (r *HTTPRequest) End(answer Answer) {
 		span.SetName(r.method + " " + answer.Route)
 		span.SetAttributes(attribute.String("http.route", answer.Route))
 	}
-	// Nobody got the error page that the app made for a caller who was gone
-	if !hasLeft {
+	if !isForNobody {
 		span.SetAttributes(attribute.Int("http.response.status_code", answer.Status))
 		if size := answer.sent(r.method); size >= 0 {
 			span.SetAttributes(attribute.Int64("http.response.body.size", size))
@@ -259,6 +275,16 @@ func (r *HTTPRequest) Crash(route string) {
 	r.End(Answer{Route: route, Status: 500, Size: -1})
 }
 
+// IsRunning says whether a function of the app still works on the request, as it does after a timeout.
+func (r *HTTPRequest) IsRunning() bool {
+	if r == nil {
+		return false
+	}
+	r.mutex.Lock()
+	defer r.mutex.Unlock()
+	return r.current != nil
+}
+
 // Upgrades says whether the caller wants to go on with another protocol, such as WebSocket.
 func Upgrades(request *http.Request) bool { return request.Header.Get("Upgrade") != "" }
 
@@ -274,7 +300,41 @@ func (r *HTTPRequest) Upgraded(route string) {
 
 // SendContext gives the headers that let whoever receives them continue the trace of the context.
 func SendContext(ctx context.Context, headers propagation.TextMapCarrier) {
-	if ctx = WithTrace(ctx); currentSpan(ctx) != nil {
-		otel.GetTextMapPropagator().Inject(ctx, headers)
+	defer safely()
+	if ctx = WithTrace(ctx); currentSpan(ctx) != nil && !isSentByApp(ctx, headers) {
+		all := propagation.MapCarrier{}
+		if isLeading() {
+			// The app may have set one that sends more, such as baggage
+			otel.GetTextMapPropagator().Inject(ctx, all)
+			propagator{}.Inject(ctx, all)
+		} else {
+			injectBeside(ctx, all)
+		}
+		for name, value := range all {
+			headers.Set(name, value)
+		}
 	}
+}
+
+// The next service can have the same setup as this app, and record what its caller records. So what the app decided for its own
+// trace goes with ours, or it would pay for spans there that it chose not to have. Vittas gets every step either way.
+func injectBeside(ctx context.Context, headers propagation.TextMapCarrier) {
+	ours, app := onlyOurs(ctx), trace.SpanContextFromContext(ctx)
+	if !app.IsValid() {
+		propagator{}.Inject(ours, headers)
+		return
+	}
+	own := trace.SpanContextFromContext(ours).WithTraceFlags(app.TraceFlags())
+	propagation.TraceContext{}.Inject(trace.ContextWithSpanContext(ours, own), headers)
+}
+
+// There is room for one trace in the headers, and an app with its own OpenTelemetry decided to have it there.
+// Headers that a proxy passes on from its caller don't count.
+func isSentByApp(ctx context.Context, headers propagation.TextMapCarrier) bool {
+	if isLeading() {
+		return false
+	}
+	own := trace.SpanContextFromContext(ctx)
+	sent := trace.SpanContextFromContext(propagation.TraceContext{}.Extract(context.Background(), headers))
+	return own.IsValid() && own.TraceID() == sent.TraceID()
 }

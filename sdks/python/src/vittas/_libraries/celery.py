@@ -18,6 +18,8 @@ from vittas._core.safely import safely
 from vittas._core.step import StepOptions
 
 _JOB = "_vittas_job"
+# Names of our own, because the app can have its own OpenTelemetry, which carries its trace under the usual ones
+_HEADERS = {name: f"vittas-{name.removeprefix('vittas-')}" for name in MESSAGE_HEADERS}
 
 
 def _about(name: str) -> dict[str, AttributeValue]:
@@ -32,7 +34,7 @@ def _send(_: Celery, name: str, *__: Any, **___: Any) -> StepOptions:
 @safely
 def _add_headers(headers: dict[str, Any] | None = None, **_: Any) -> None:
     if headers is not None:
-        headers.update(message_headers())
+        headers.update({_HEADERS[name]: value for name, value in message_headers().items()})
 
 
 def _ms_after(eta: str) -> int:
@@ -43,7 +45,7 @@ def _ms_after(eta: str) -> int:
 @safely
 def _start(task: Any = None, **_: Any) -> None:
     request = task.request
-    headers = {name: value for name in MESSAGE_HEADERS if isinstance(value := request.get(name), str)}
+    headers = {name: value for name, own in _HEADERS.items() if isinstance(value := request.get(own), str)}
     attributes = {**module_of(task), **_about(task.name), "celery.task.attempt": (request.retries or 0) + 1}
     waited = waited_ms(headers)
     if waited is not None:

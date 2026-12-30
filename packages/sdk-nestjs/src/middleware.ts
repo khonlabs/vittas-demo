@@ -1,24 +1,29 @@
 import type { ServerResponse } from 'node:http'
-import type { Type } from '@nestjs/common'
+import { Stream } from 'node:stream'
+import { StreamableFile, type Type } from '@nestjs/common'
 import type { AbstractHttpAdapter } from '@nestjs/core'
 import { REQUEST_METHOD_MAP } from '@nestjs/core/helpers/router-method-factory.js'
 import { isMiddlewareClass } from '@nestjs/core/middleware/utils.js'
 import {
   type AnyFunction,
+  contexts,
   layerOf,
   type Next,
   NOTABLE_MS,
   originalOf,
   replaceMethod,
   replaceMethods,
+  safely,
+  setError,
   setRoute,
   startStep,
   traceCall,
   traceMiddleware,
 } from '@vittas/sdk'
 import { NATIVE } from '@vittas/semantics'
-import { traceMethod, wrapMethod } from './methods'
+import { wrapMethod } from './methods'
 import { classNameOf, nameOf } from './names'
+import { endWithResult } from './observable'
 
 /** The body parsers that NestJS adds itself, which run on every request even without a body */
 const PARSERS = ['jsonParser', 'urlencodedParser']
@@ -68,6 +73,16 @@ const isMiddleware = (value: unknown): value is Middleware =>
 
 const ROUTE_METHODS = new Set<string>(Object.values(REQUEST_METHOD_MAP))
 
+/**
+ * NestJS and Fastify end the answer themselves when a file or a stream breaks in the middle, and tell nobody.
+ * They listen for the error too, so one more listener does not keep it from ending the process.
+ */
+function watchStream(body: unknown) {
+  const stream = body instanceof StreamableFile ? body.getStream() : body
+  if (!(stream instanceof Stream) || !stream.listenerCount('error')) return
+  stream.once('error', contexts.bind(contexts.active(), setError))
+}
+
 /** Turning a large object into JSON blocks every other request too, so it has its own step when it takes long */
 const ANSWERS: Record<string, string> = { reply: 'write response', render: 'render view' }
 
@@ -78,7 +93,11 @@ function traceAnswer(answer: AnyFunction, method: string, name: string) {
     native: `HTTP adapter ${method}`,
     notableMs: NOTABLE_MS,
   } as const
-  return traceMethod(answer, () => startStep(step))
+  return wrapMethod(answer, (call, [, body]) => {
+    const result = traceCall(startStep(step), call, endWithResult)
+    safely(() => watchStream(body))
+    return result
+  })
 }
 
 const traceRoute = (register: AnyFunction) =>

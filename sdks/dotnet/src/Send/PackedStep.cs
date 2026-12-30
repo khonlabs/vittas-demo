@@ -9,6 +9,10 @@ internal sealed class PackedStep(Step step, string framework) : IItem
     /// <summary>What a span has besides its texts.</summary>
     private const int Frame = 200;
 
+    /// <summary>What OTLP calls "the parent ran in this process" and "the parent ran in another one".</summary>
+    private const uint HasLocalParent = 0x100;
+    private const uint HasRemoteParent = 0x300;
+
     public string Scope => Names.Scope;
 
     public int Weight { get; } = WeightOf(step);
@@ -61,6 +65,8 @@ internal sealed class PackedStep(Step step, string framework) : IItem
                 }
             );
         }
+        // A job that another job asked for counts on its own because of this
+        output.Flags(16, step.IsEntry && step.Entry.HasRemoteParent ? HasRemoteParent : HasLocalParent);
         output.Message(
             15,
             () =>

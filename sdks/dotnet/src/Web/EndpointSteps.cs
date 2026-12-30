@@ -27,6 +27,14 @@ internal sealed class EndpointSteps(RequestDelegate middleware)
             return middleware(context);
         }
         var trace = exchange.Trace;
+        if (RequestListener.IsHub(endpoint))
+        {
+            // What comes now is a connection that waits for messages, and each of them is a job
+            exchange.IsConnection = true;
+            trace.Root.Stop();
+            trace.LetGo();
+            return middleware(context);
+        }
         var options = Safely.Get(() => Known.GetValue(endpoint, Describe), Nothing);
         var step = options == Nothing ? null : Safely.Get(() => trace.Begin(options), null);
         return Work.Run(
@@ -57,6 +65,10 @@ internal sealed class EndpointSteps(RequestDelegate middleware)
         {
             return new StepOptions(call, Layer.Handler, "gRPC method");
         }
+        if (FastEndpointIn(metadata) is { } type)
+        {
+            return new StepOptions($"{WebNames.NameOf(type)}.HandleAsync", Layer.Handler, "endpoint").In(type.Namespace);
+        }
         var method = metadata.GetMetadata<MethodInfo>();
         var name = method == null ? null : WebNames.NameOf(method);
         var isFramework = WebNames.IsFramework(method?.DeclaringType);
@@ -65,11 +77,26 @@ internal sealed class EndpointSteps(RequestDelegate middleware)
             : new StepOptions(name, Layer.Handler, "endpoint").In(method!.DeclaringType!.Namespace);
     }
 
-    /// <summary>Such as <c>/shop.Orders/Create</c>. The library is one of the app, so its classes cannot be named here.</summary>
+    /// <summary>The class of the app that handles it with FastEndpoints, which has one function for all of them.</summary>
+    private static Type? FastEndpointIn(EndpointMetadataCollection metadata)
+    {
+        var found = metadata.FirstOrDefault(each => each.GetType().FullName == "FastEndpoints.EndpointDefinition");
+        return found == null
+            ? null
+            : Type.GetType("FastEndpoints.EndpointDefinition, FastEndpoints")?.GetProperty("EndpointType")?.GetValue(found) as Type;
+    }
+
+    /// <summary>Such as <c>/shop.Orders/Create</c>. The library is one of the app, so its classes only have a name here.</summary>
     private static string? GrpcMethodIn(EndpointMetadataCollection metadata)
     {
         var found = metadata.FirstOrDefault(each => each.GetType().FullName == "Grpc.AspNetCore.Server.GrpcMethodMetadata");
-        var method = found?.GetType().GetProperty("Method")?.GetValue(found);
-        return method?.GetType().GetProperty("FullName")?.GetValue(method) as string;
+        if (found == null)
+        {
+            return null;
+        }
+        var method = Type.GetType("Grpc.AspNetCore.Server.GrpcMethodMetadata, Grpc.AspNetCore.Server")
+            ?.GetProperty("Method")
+            ?.GetValue(found);
+        return Type.GetType("Grpc.Core.IMethod, Grpc.Core.Api")?.GetProperty("FullName")?.GetValue(method) as string;
     }
 }

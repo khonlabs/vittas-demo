@@ -46,7 +46,9 @@ type Span struct {
 func (s Span) Layer() string { return s.Attributes["fw.layer"] }
 
 func (s Span) isEntry() bool {
-	return s.Layer() == "request" && s.Attributes["fw.native"] == "HTTP request" || s.Layer() == "job"
+	// An app can send a request to itself, and that one ends before the one around it
+	isInside := s.ParentID != "" && s.ParentID != callerID
+	return s.Layer() == "request" && s.Attributes["fw.native"] == "HTTP request" && !isInside || s.Layer() == "job"
 }
 
 // Log is one line of a log.

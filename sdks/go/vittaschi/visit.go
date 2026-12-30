@@ -19,19 +19,42 @@ import (
 type visit struct {
 	context.Context
 	request *core.HTTPRequest
-	routing *chi.Context
-	// What the caller asked for. Functions of the app can change the request.
-	method, path string
+	// Tells the framework around this app the route, when there is one
+	tell func(route string)
 
 	// `http.TimeoutHandler` answers while the functions behind it still run
 	mutex sync.Mutex
+	// How many functions are at work, and whether the request came back from all that wait for the ones behind them
+	running  int
+	returned bool
+
 	// The pattern of the handler that the request got to
 	route string
-	// The request as the last function got it
-	last *http.Request
-	// The router that the request got to last, and how many patterns were found before it
+	// The request and what chi knows about it, as the last function got them
+	last    *http.Request
+	routing *chi.Context
+	// The router that the request got to last
+	at place
+	// The one before it, when `at` is a router of chi itself. That one does not tell when the request goes on to another.
+	before place
+}
+
+// Where a router starts to look for the route
+type place struct {
 	router chi.Routes
-	before int
+	// What the routers before this one have found
+	patterns     []string
+	method, path string
+}
+
+// The rest of the pattern, or nothing when the app has no route there
+func (p place) find() string {
+	routing := chi.NewRouteContext()
+	routing.RoutePatterns = slices.Clone(p.patterns)
+	if p.router.Find(routing, p.method, p.path) == "" {
+		return ""
+	}
+	return routing.RoutePattern()
 }
 
 type visitKey struct{}
@@ -48,14 +71,6 @@ func visitOf(ctx context.Context) *visit {
 	return found
 }
 
-func newVisit(ctx context.Context, request *core.HTTPRequest, r *http.Request, router chi.Routes) *visit {
-	v := &visit{Context: ctx, request: request, routing: chi.RouteContext(ctx), method: r.Method, path: pathOf(r), last: r}
-	v.enter(router)
-	return v
-}
-
-func pathOf(r *http.Request) string { return firstOf(r.URL.RawPath, r.URL.Path, "/") }
-
 func firstOf(values ...string) string {
 	for _, value := range values {
 		if value != "" {
@@ -65,29 +80,84 @@ func firstOf(values ...string) string {
 	return ""
 }
 
-func (v *visit) enter(router chi.Routes) {
+func routingOf(r *http.Request) *chi.Context {
+	if routing := chi.RouteContext(r.Context()); routing != nil {
+		return routing
+	}
+	// The app calls its functions without a router, as with `r.Middlewares().Handler(h)`
+	return chi.NewRouteContext()
+}
+
+// Remembers the request as a function got it. Middleware can change where chi looks, or give it a context of its own.
+func (v *visit) see(r *http.Request) {
+	v.last, v.routing = r, routingOf(r)
+	v.at.method = firstOf(v.routing.RouteMethod, r.Method)
+	// What is left of the path is in `RoutePath`, except at the first router
+	v.at.path = firstOf(v.routing.RoutePath, r.URL.RawPath, r.URL.Path, "/")
+}
+
+// Says whether chi brought the request here, and not a handler that sends one of its own
+func (v *visit) leadsTo(r *http.Request) bool {
 	v.mutex.Lock()
 	defer v.mutex.Unlock()
-	v.router, v.before = router, len(v.routing.RoutePatterns)
+	return chi.RouteContext(r.Context()) == v.routing
+}
+
+// The request got to a router of this package
+func (v *visit) enter(router *Router, r *http.Request) {
+	v.mutex.Lock()
+	defer v.mutex.Unlock()
+	v.route = ""
+	v.at = place{router: router, patterns: slices.Clip(routingOf(r).RoutePatterns)}
+	v.see(r)
+}
+
+// The request got to a router that is not one of this package
+func (v *visit) enterOther(router chi.Routes, r *http.Request) {
+	v.mutex.Lock()
+	defer v.mutex.Unlock()
+	v.route = ""
+	v.see(r)
+	v.before = v.at
+	v.at = place{router: router, patterns: slices.Clip(v.routing.RoutePatterns)}
 }
 
 // The request got to a function that can still answer for the ones behind it
 func (v *visit) pass(r *http.Request) {
 	v.mutex.Lock()
 	defer v.mutex.Unlock()
-	v.last = r
+	v.see(r)
 }
 
 // The request got to its handler, so chi knows the whole pattern
-func (v *visit) arrive() (route string) {
-	route = v.routing.RoutePattern()
-	// Behind a wildcard, the handler can be another router
-	if !isWildcard(route) {
-		v.mutex.Lock()
-		defer v.mutex.Unlock()
-		v.route = route
+func (v *visit) arrive(r *http.Request) (route string) {
+	v.mutex.Lock()
+	defer v.mutex.Unlock()
+	v.routing = routingOf(r)
+	v.route = v.routing.RoutePattern()
+	if v.tell != nil {
+		// The connection of a WebSocket goes on before the handler returns
+		v.tell(v.route)
 	}
-	return route
+	return v.route
+}
+
+// Puts the visit around the functions of the app, to know when all have returned that wait for the ones behind them
+func (v *visit) around(app http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		defer func() {
+			v.mutex.Lock()
+			defer v.mutex.Unlock()
+			v.returned = true
+		}()
+		app.ServeHTTP(w, r)
+	})
+}
+
+func (v *visit) count(functions int) {
+	v.mutex.Lock()
+	defer v.mutex.Unlock()
+	v.running += functions
 }
 
 func isWildcard(route string) bool { return strings.HasSuffix(route, "/*") }
@@ -96,27 +166,30 @@ func isWildcard(route string) bool { return strings.HasSuffix(route, "/*") }
 func (v *visit) findRoute() string {
 	v.mutex.Lock()
 	defer v.mutex.Unlock()
+	// Chi may still write to its context then
+	isLate := v.returned && v.running > 0
 	if v.route != "" {
-		return v.route
+		if isLate || !isWildcard(v.route) {
+			return v.route
+		}
+		// The handler of a wildcard can be another router
+		return v.routing.RoutePattern()
 	}
-	chosen := v.routing.RoutePatterns
-	if len(chosen) == v.before {
-		// The last router has not chosen yet. What is left of the path is in `RoutePath`, except at the first one.
-		return find(v.router, chosen, firstOf(v.routing.RouteMethod, v.last.Method), firstOf(v.routing.RoutePath, pathOf(v.last)))
+	_, isMeasured := v.at.router.(*Router)
+	if isLate {
+		if isMeasured {
+			return v.at.find()
+		}
+		return v.before.find()
 	}
-	route := v.routing.RoutePattern()
-	if _, isMeasured := v.router.(*Router); !isMeasured && isWildcard(route) {
-		// A router of chi itself does not tell when the request goes on to another one, so ask all of them from the start
-		return find(v.routing.Routes, nil, firstOf(v.routing.RouteMethod, v.method), v.path)
+	// The last function may have changed where chi looks
+	v.see(v.last)
+	if isMeasured || len(v.routing.RoutePatterns) <= len(v.at.patterns) {
+		return v.at.find()
 	}
-	return route
-}
-
-func find(router chi.Routes, chosen []string, method, path string) string {
-	routing := chi.NewRouteContext()
-	routing.RoutePatterns = slices.Clone(chosen)
-	if router.Find(routing, method, path) == "" {
-		return ""
+	if route := v.routing.RoutePattern(); !isWildcard(route) {
+		return route
 	}
-	return routing.RoutePattern()
+	// It can be the route, or lead to another router that the request did not get to
+	return v.before.find()
 }

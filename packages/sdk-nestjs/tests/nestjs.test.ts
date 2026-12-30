@@ -227,6 +227,46 @@ describe.each([
     expect(log).toMatchObject({ level: 'warn', logger: 'Audit', message: 'Money went back' })
   })
 
+  test.concurrent('a line belongs to the step that logs, and a logger is no step itself', async () => {
+    const { outline, spans } = await app.request('/account/notes')
+    expect(outline.join()).not.toContain('LineLogger')
+    const lines = await app.collector.waitFor(() => {
+      const found = app.collector.logs.filter(({ traceId }) => traceId === spans[0]!.traceId)
+      return found.length === 2 ? found : undefined
+    })
+    const writer = spans.find(({ name }) => name === 'NotesService.write')!
+    expect(lines.map(({ message, spanId }) => [message, spanId])).toEqual([
+      ['Written by a class', writer.id],
+      ['Written by what a factory made', writer.id],
+    ])
+  })
+
+  test.concurrent('a guard and an interceptor that are plain objects are no steps', async () => {
+    const { status, outline } = await app.request('/account/notes')
+    expect(status).toBe(200)
+    // A guard that takes long is shown, and a slow machine can make it take long
+    expect(always(outline).filter((line) => !line.endsWith('guard anonymous guard'))).toEqual([
+      'request GET /account/notes',
+      '  guard verifySignature',
+      ...CONSUMED,
+      '  middleware TimingInterceptor',
+      '    handler AccountController.write',
+      '      provider NotesService.write',
+    ])
+  })
+
+  test.concurrent('an exception of nestjs-zod says which fields were wrong, and not the values', async () => {
+    const { status, spans } = await app.request('/account/wrong-answer')
+    expect(status).toBe(500)
+    const [exception, ...rest] = spans.flatMap((span) => span.exceptions)
+    expect(rest).toEqual([])
+    expect(exception).toMatchObject({
+      'exception.type': 'ZodError',
+      'exception.message': 'Invalid input at iban: Expected number',
+    })
+    expect(JSON.stringify(spans.map((span) => [span.attributes, span.exceptions]))).not.toContain('TH123')
+  })
+
   test.concurrent('requests that share an Observable each have their own work in their trace', async () => {
     const requests = await Promise.all([
       app.request('/orders/prices/now'),

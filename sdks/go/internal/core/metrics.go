@@ -6,37 +6,114 @@ import (
 	"runtime/metrics"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"time"
 	"weak"
 
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/metric"
 	"go.opentelemetry.io/otel/metric/noop"
-	"go.opentelemetry.io/otel/sdk/metric/exemplar"
 )
 
-// Meter makes the metrics of the app. Ones that were made before the SDK started work once it has.
-func Meter() metric.Meter { return otel.Meter(Scope, metric.WithInstrumentationVersion(Version)) }
+// The metrics of the SDK and those that the app makes with it. An app can make them before the SDK has started, as variables
+// of a package, so they get here once it has.
+type measuring struct {
+	mutex sync.Mutex
+	meter metric.Meter
+	// What has to wait for the start
+	waiting []func(metric.Meter)
+}
+
+var measures measuring
+
+// Calls it once, as soon as there is a meter
+func (m *measuring) with(start func(metric.Meter)) {
+	m.mutex.Lock()
+	defer m.mutex.Unlock()
+	if m.meter == nil {
+		m.waiting = append(m.waiting, start)
+		return
+	}
+	start(m.meter)
+}
+
+func startMeasuring(meter metric.Meter) {
+	measures.mutex.Lock()
+	measures.meter = meter
+	waiting := measures.waiting
+	measures.waiting = nil
+	measures.mutex.Unlock()
+	for _, start := range waiting {
+		start(meter)
+	}
+	measureRuntime()
+}
+
+type counter struct {
+	noop.Float64Counter
+	made atomic.Pointer[metric.Float64Counter]
+}
+
+func (c *counter) Add(ctx context.Context, value float64, options ...metric.AddOption) {
+	if made := c.made.Load(); made != nil {
+		(*made).Add(measuredIn(ctx), value, options...)
+	}
+}
+
+func (c *counter) Enabled(ctx context.Context) bool {
+	made := c.made.Load()
+	return made != nil && (*made).Enabled(ctx)
+}
 
 // Counter counts something that happens in the app.
 func Counter(name string, options ...metric.Float64CounterOption) metric.Float64Counter {
-	counter, err := Meter().Float64Counter(name, options...)
-	if err != nil {
-		Warn("Cannot make the counter %s: %v", name, err)
-		return noop.Float64Counter{}
-	}
+	counter := &counter{}
+	measures.with(func(meter metric.Meter) {
+		made, err := meter.Float64Counter(name, options...)
+		if err != nil {
+			Warn("Cannot make the counter %s: %v", name, err)
+			return
+		}
+		counter.made.Store(&made)
+	})
 	return counter
+}
+
+type histogram struct {
+	noop.Float64Histogram
+	made atomic.Pointer[metric.Float64Histogram]
+}
+
+func (h *histogram) Record(ctx context.Context, value float64, options ...metric.RecordOption) {
+	if made := h.made.Load(); made != nil {
+		(*made).Record(measuredIn(ctx), value, options...)
+	}
+}
+
+func (h *histogram) Enabled(ctx context.Context) bool {
+	made := h.made.Load()
+	return made != nil && (*made).Enabled(ctx)
 }
 
 // Histogram measures something whose size matters. Vittas shows its percentiles.
 func Histogram(name string, options ...metric.Float64HistogramOption) metric.Float64Histogram {
-	histogram, err := Meter().Float64Histogram(name, options...)
-	if err != nil {
-		Warn("Cannot make the histogram %s: %v", name, err)
-		return noop.Float64Histogram{}
-	}
+	histogram := &histogram{}
+	measures.with(func(meter metric.Meter) {
+		made, err := meter.Float64Histogram(name, options...)
+		if err != nil {
+			Warn("Cannot make the histogram %s: %v", name, err)
+			return
+		}
+		histogram.made.Store(&made)
+	})
 	return histogram
+}
+
+// A measurement remembers the step that took it, which must not be one that only the app knows
+func measuredIn(ctx context.Context) (ours context.Context) {
+	ours = ctx
+	defer safely()
+	return onlyOurs(ctx)
 }
 
 // Gauge reads a value that goes up and down each time metrics are sent.
@@ -46,19 +123,11 @@ func Gauge(name string, read func() float64, options ...metric.Float64Observable
 		observer.Observe(read())
 		return nil
 	}))
-	if _, err := Meter().Float64ObservableGauge(name, options...); err != nil {
-		Warn("Cannot make the gauge %s: %v", name, err)
-	}
-}
-
-// OpenTelemetry sends a few of the measurements that this allows next to each total, with the step that took them.
-// The step is worth showing, however short it was.
-func fromRequest(ctx context.Context) bool {
-	if !exemplar.TraceBasedFilter(ctx) {
-		return false
-	}
-	keepEnclosing(ctx)
-	return true
+	measures.with(func(meter metric.Meter) {
+		if _, err := meter.Float64ObservableGauge(name, options...); err != nil {
+			Warn("Cannot make the gauge %s: %v", name, err)
+		}
+	})
 }
 
 // Metrics are sent every 30 seconds. A pool that is only looked at that often hides a rush of a few seconds.
@@ -79,7 +148,7 @@ func measureRuntime() {
 	pause := Histogram("go.gc.pause.duration", metric.WithUnit("s"),
 		metric.WithDescription("How long the app stood still to free memory"),
 		metric.WithExplicitBucketBoundaries(0.00001, 0.00005, 0.0001, 0.0005, 0.001, 0.005, 0.01, 0.05, 0.1, 0.5, 1))
-	measurePools()
+	measures.with(measurePools)
 	go func() {
 		for range time.Tick(lookInterval) {
 			pauses.next().each(func(seconds float64) { pause.Record(context.Background(), seconds) })
@@ -253,13 +322,13 @@ func (m *poolMeter) averages() map[string]poolAverage {
 }
 
 // A query that waits for a connection looks slow, although the database never saw it
-func measurePools() {
+func measurePools(meter metric.Meter) {
 	defer safely()
-	connections, _ := Meter().Float64ObservableGauge("db.client.connection.count",
+	connections, _ := meter.Float64ObservableGauge("db.client.connection.count",
 		metric.WithUnit("{connection}"), metric.WithDescription("Busy with a query or a transaction"))
-	queue, _ := Meter().Float64ObservableGauge("db.client.connection.pending_requests",
+	queue, _ := meter.Float64ObservableGauge("db.client.connection.pending_requests",
 		metric.WithUnit("{request}"), metric.WithDescription("Queries that wait until one is free"))
-	_, _ = Meter().RegisterCallback(func(_ context.Context, observer metric.Observer) error {
+	_, _ = meter.RegisterCallback(func(_ context.Context, observer metric.Observer) error {
 		for name, use := range pools.averages() {
 			pool := attribute.String("db.client.connection.pool.name", name)
 			observer.ObserveFloat64(connections, use.used,

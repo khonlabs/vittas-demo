@@ -54,7 +54,7 @@ func SQL(text, system string) Query {
 
 func readSQL(text, system string) Query {
 	isMySQL := system == "mysql" || system == "mariadb"
-	reader := sqlReader{text: text, isMySQL: isMySQL, escapes: isMySQL || system == "clickhouse"}
+	reader := sqlReader{text: text, system: system, isMySQL: isMySQL, escapes: isMySQL || system == "clickhouse"}
 	shape := reader.read()
 	return Query{Text: shape, Summary: summarize(shape)}
 }
@@ -62,6 +62,7 @@ func readSQL(text, system string) Query {
 // Reads once from left to right, so quotes inside text are not misread
 type sqlReader struct {
 	text    string
+	system  string
 	isMySQL bool
 	// A backslash in front of a quote makes it a part of the text
 	escapes bool
@@ -117,12 +118,29 @@ func (r *sqlReader) skipComment() bool {
 	case strings.HasPrefix(rest, "--"), r.isMySQL && rest[0] == '#':
 		r.skipPast("\n")
 	case strings.HasPrefix(rest, "/*"):
-		r.at += 2
-		r.skipPast("*/")
+		r.skipBlockComment()
 	default:
 		return false
 	}
 	return true
+}
+
+// PostgreSQL, SQL Server and ClickHouse allow a comment inside of another one
+func (r *sqlReader) skipBlockComment() {
+	nests := r.system == "postgresql" || r.system == "microsoft.sql_server" || r.system == "clickhouse"
+	r.at += 2
+	for depth := 1; depth > 0 && r.at < len(r.text); {
+		switch rest := r.rest(); {
+		case strings.HasPrefix(rest, "*/"):
+			r.at += 2
+			depth--
+		case nests && strings.HasPrefix(rest, "/*"):
+			r.at += 2
+			depth++
+		default:
+			r.at++
+		}
+	}
 }
 
 // Goes to the end when there is no such text, because the query was cut or mistyped
@@ -135,10 +153,11 @@ func (r *sqlReader) skipPast(end string) {
 }
 
 var (
-	number     = regexp.MustCompile(`(?i)^(?:0x[\da-f]+|\d+(?:\.\d+)?(?:e[+-]?\d+)?)`)
-	dollarTag  = regexp.MustCompile(`^\$\w*\$`)
+	number     = regexp.MustCompile(`(?i)^(?:0x[\da-f]+|\d+(?:\.\d+)?(?:e[+-]?\d+)?)\w*`)
+	dollarTag  = regexp.MustCompile(`^\$[\w\x80-\x{10FFFF}]*\$`)
 	name       = regexp.MustCompile(`^(?:[\w\x80-\x{10FFFF}]+|[$?:@]\w+)`)
 	escapeText = regexp.MustCompile(`(?i)^e'`)
+	oracleText = regexp.MustCompile(`(?i)^n?q'[^\s']`)
 )
 
 func (r *sqlReader) skipValue() bool {
@@ -151,6 +170,15 @@ func (r *sqlReader) skipValue() bool {
 	case !r.isMySQL && escapeText.MatchString(rest):
 		r.at++
 		r.skipQuoted('\'', true)
+	case r.system == "oracle.db" && oracleText.MatchString(rest):
+		// The character after the quote says how the text ends, as in `q'[it's]'`
+		end := oracleText.FindString(rest)
+		r.at += len(end)
+		last := end[len(end)-1:]
+		if index := strings.Index("([{<", last); index >= 0 {
+			last = ")]}>"[index : index+1]
+		}
+		r.skipPast(last + "'")
 	case first >= '0' && first <= '9':
 		r.at += len(number.FindString(rest))
 	case first == '$' && !r.isMySQL:
@@ -191,6 +219,12 @@ func (r *sqlReader) skipName() bool {
 	if first := rest[0]; first == '"' || first == '`' {
 		r.at++
 		r.skipPast(string(first))
+		return true
+	}
+	if rest[0] == '[' && r.system == "microsoft.sql_server" {
+		// A name can have a quote in it
+		r.at++
+		r.skipPast("]")
 		return true
 	}
 	found := name.FindString(rest)

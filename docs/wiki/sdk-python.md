@@ -43,7 +43,7 @@ Python can replace any function while the app runs. So everything is measured fr
 
 ### Django
 
-`vittas.django` in `INSTALLED_APPS` does its work before the first request. It doesn't run for commands of Django such as `migrate`, or for the process of `runserver` that only watches files.
+`vittas.django` in `INSTALLED_APPS` does its work before the first request. It doesn't run for commands of Django such as `migrate`, or for the process of `runserver` that only watches files. Which command runs is read from what Django is doing and not from the name of the file, because apps rename `manage.py`.
 
 | Part | How it gets its step |
 | --- | --- |
@@ -52,13 +52,16 @@ Python can replace any function while the app runs. So everything is measured fr
 | Permissions | Mixins, `@login_required` and other decorators, the classes of Django REST Framework, `auth` in Django Ninja |
 | Views, forms, templates, signals, tasks | The functions of Django that call them. Only receivers of the app are shown, and not the signals for every row |
 | Queries | Below the ORM and raw cursors, so with any driver |
+| Channels | An `AsyncConsumer` that answers over HTTP is a request, with the route of the `URLRouter` that led to it. Each message of a WebSocket is a job |
 
 - **What a request leaves in the context lets go of it at the end.** A thread or timer that goes on has the same context, and would keep the request and its answer in memory
 - **Nothing is kept by view, form or receiver.** An app can make them while it runs, and Django forgets a receiver when nobody else holds it. So `options.py` only remembers names
 - **A request that the app makes to itself**, as with the test client, shows its steps inside the one around it, and does not change its route, status or errors
 - **The route is only looked up again when a middleware answered first.** That runs the path converters of the app, so not after Django found no view
 - **A class of REST Framework only gets steps on functions.** A `staticmethod` in place of a method gets other arguments
-- **Another library may have come first.** Sentry puts functions in place of the methods of a middleware, and `adrf` makes the request of REST Framework by itself. So the adapter asks for what Django and REST Framework need, and not for how it is made
+- **Another library may have come first.** Sentry puts functions in place of the methods of a middleware, and `adrf` makes the request of REST Framework by itself. Sentry also puts an iterator of its own into an answer that is still being sent. So the adapter asks for what Django and REST Framework need, and not for how it is made
+- **Someone who closes a WebSocket is no failure.** The app only finds out when it sends the next message, as an `OSError`. Only that one is left out
+- **A dictionary of REST Framework has keys that the caller chose**, so an error in it is told without them
 
 `tests/answers.py` asks one app everything with and without the SDK, over WSGI and ASGI, and compares the answers. A case that was wrong once belongs in there.
 
@@ -73,11 +76,13 @@ Python can replace any function while the app runs. So everything is measured fr
 | Login | Flask-Login loads the user when something first asks for it, which is the step `load user`. A caller who isn't logged in was stopped by `login_required` |
 | Body, forms, templates, JSON | The functions of Flask, Werkzeug, WTForms and marshmallow that do it |
 | Errors | `Flask.log_exception`, which also runs when Flask-RESTful handles the error |
+| Messages of a WebSocket | With Flask-Sock, the request ends with 101 when the socket is open, and each message is a job until the app asks for the next one. With Flask-SocketIO, each event is a job, and the requests that only carry events are left out |
 
 - **The lists of the app stay as they are.** Extensions read `before_request_funcs` and `view_functions`, and compare what is in there. So no function is replaced in them
 - **An answer that is a list, or the server's own object for a file, reaches the server unchanged.** Everything else gets an object around it that also closes it
 - **The first exception that nobody handled is the cause.** A hook after the request can fail because of it, and Flask then only tells about the hook
 - **A request that the app makes to itself with the test client** ends when its last byte was handed over, because many callers never close that answer
+- **Nothing of ours is in `environ`.** Apps write it down, pickle it or send it to a queue. The request is found through the context instead
 - **The process that only watches files sends nothing**, with `flask run --debug` and `app.run(debug=True)`. With the second one, the app is loaded in it too
 
 `tests/apps/flask_shop.py` has the habits that are easy to break. The tests also pass with Flask 3.0 and Werkzeug 3.1.
@@ -88,14 +93,15 @@ Python can replace any function while the app runs. So everything is measured fr
 | --- | --- |
 | The ORM of Django | The wrapper that it puts around the cursor of any driver |
 | SQLAlchemy 2, also with SQLModel | The methods of its connection that send something. Rows that go in together are one step |
-| asyncpg, psycopg 3 | The methods that send something |
+| asyncpg, psycopg 3 | The methods that send something. They are wrapped as they are found, because another library may have wrapped them before |
 | `redis` | The two methods that send a command or a pipeline |
 | httpx, requests, urllib3, aiohttp | The method that sends one request. The step ends when the body was read |
-| Celery | Its own signals, and headers with the trace in the message. Tested with workers that use processes, threads and one at a time |
+| Celery | Its own signals, and headers with the trace in the message. The headers have names of our own, because the OpenTelemetry of the app writes `traceparent`. Tested with workers that use processes, threads and one at a time |
 | marshmallow, WTForms | The method that checks. The fields that were wrong and the rules are kept, without names that the caller chose. A schema inside another one belongs to its step |
 | graphql-core, with Strawberry, Graphene or Ariadne | The resolvers of the app, from the first operation on, which every server begins by checking the schema |
 
 - When one library is built on another, such as SQLAlchemy on psycopg, only the outer one makes a step
+- An exception that a signal handler raises can come up in the middle of our code, such as the time limit of a task in Celery. `_core/safely.py` keeps our own mistakes away from the app, but lets this one go on, because the app waits for it
 - `_core/clean.py` takes values out of SQL, addresses and messages. Anyone can write a long text into a message, such as the path of a 404, so its patterns take linear time, and a text is cut to twice its limit first
 
 ## Sending
@@ -104,7 +110,7 @@ Python can replace any function while the app runs. So everything is measured fr
 
 | File | Job |
 | --- | --- |
-| `outbox.py` | One list for each kind of data, and the one thread that sends. A batch stays until Vittas has accepted it, and is sent again as the same bytes |
+| `outbox.py` | One list for each kind of data, and the one thread that sends. A batch stays until Vittas has accepted it, and is sent again as the same bytes. What the app does while many batches are sent is packed in between, so a long wait for Vittas ends without a loss |
 | `connection.py` | One request to the receiver, and what the app hears when it fails |
 | `bell.py` | Wakes the thread, and lets `flush()` wait for it. Works in a signal handler that interrupts itself, where a lock of `threading` would wait forever |
 | `encode.py` | Writes spans and lines as protobuf. The one of OpenTelemetry took more time than measuring, because it makes an object for every attribute. This one remembers the bytes of attributes that it wrote before, and a test compares both |
@@ -114,12 +120,24 @@ Python can replace any function while the app runs. So everything is measured fr
 
 - **Each server ends in its own way.** Python runs `atexit` when it ends by itself, but not after a signal, not in a process that was copied, and not in uWSGI. `_send/stop.py` has one function for each, and `test_servers.py` proves that the last request arrives with uvicorn and gunicorn, with workers, threads and `preload_app`
 - **Servers copy a process that already runs.** Every copy gets an ID of its own, so its metrics are not mixed with those of others. A thread of the original can hold a lock at that moment, and no thread in the copy would ever open it, so `_core/locks.py` opens all of them there
-- **A copy starts with nothing to send.** What the original has not sent yet is not its own, and its counters begin at zero
+- **In uWSGI, the process that is only copied starts no thread.** uWSGI copies the lock of the interpreter as it is, so a thread that waits for it at that moment leaves the copy waiting forever. `_core/forks.py` knows that process, and starts our work in each copy
+- **A copy starts with nothing to send.** What the original has not sent yet is not its own, and its counters begin at zero. With gevent, a copy also gets our thread, which goes to sleep there for good. Ending it would write an error into the log of the app
+- **A copy made with `multiprocessing` waits half a second for Vittas when it ends**, and not 2, because the request that made it often waits for it
+- **`flush()` waits for what was there when it was called**, and not for what comes after. An app that is busy would never get to the end of that
+- **The decision to sample is passed on, and never followed.** Vittas gets every request, but the app that is called next hears the flag that this one was given. When the app has an OpenTelemetry of its own that decided about this request, its decision is the one that counts, also in threads. Only a trace that starts here, with nobody else deciding, says that it is sampled
 - **A line of the log is sent when a handler of the app has taken it**, because each handler has a level and filters of its own. Python tells nobody about that, so `_send/logs.py` stands in for the function that every handler goes through. What a library hands over next to a line without writing it, such as the arguments of a task of Celery, is left out
+- **A line at the level of an error is cleaned like the message of an exception**, because many apps write only `str(error)`, and a database puts what it was sent into it. Below that level only secrets are hidden, and the rest stays as the app wrote it
+- **A line that a library writes is cleaned at every level**, in `_send/library_lines.py`, because nobody chose what is on it. Gunicorn repeats the address of a request, Django the path, httpx the query, and Celery what a task returned or the text of its exception
 
 ## Apps with their own OpenTelemetry
 
-The SDK runs beside it and shares nothing, whichever of the two starts first. Only when the place for traces is still free at the first request, the SDK takes it, so that libraries which use OpenTelemetry show up in Vittas. See [ADR 0054](decisions/0054-python-runs-beside-the-app.md). FastAPI measures requests by itself since 0.142 as soon as OpenTelemetry is there. That would show every request twice, so it is turned off, unless the app gave it a destination of its own.
+The SDK runs beside it and shares nothing, whichever of the two starts first. Only when the place for traces is still free at the first request, the SDK takes it, so that libraries which use OpenTelemetry show up in Vittas. See [ADR 0054](decisions/0054-python-runs-beside-the-app.md). FastAPI measures requests by itself since 0.142 as soon as OpenTelemetry is there. That would show every request twice, so it is turned off, unless the app gave it a destination of its own. The SDK then stays apart from it, because an app can do that without telling the rest of the process. FastAPI can also set itself up from the variables of the Connect page, and that is turned off when they lead to Vittas.
+
+- **The current step has a context of its own**, in `_core/context.py`. The packages of OpenTelemetry that measure a framework begin each request with an empty context. They would take our step away, and what we put back would take their span away. Only when libraries send to Vittas is it the context of OpenTelemetry, because they find the step there. Which one it is depends on the first request, so `settle()` has to come before a request or job reads the context
+- **The SDK goes around the app of FastAPI, not into its middleware.** The package for FastAPI looks at the outermost middleware and does nothing when it is not the one of Starlette
+- **When libraries send to Vittas, the packages that measure requests get a tracer that records nothing**, because Vittas has those requests already
+
+`test_beside.py` runs an app of each framework with these packages, and compares the spans of the app with and without the SDK.
 
 ## What is not measured, and why
 
@@ -127,6 +145,6 @@ The SDK runs beside it and shares nothing, whichever of the two starts first. On
 - **Generators with `@trace`.** They do their work while someone else reads them, so their time would be the one of the reader
 - **The way from a request to a task of Django in another process.** A task is stored with its arguments only, and changing those would change what the app sees
 - **Permissions and throttles of `django-ninja-extra`.** It has its own way to run them. Its handlers have steps
-- **WebSockets in Flask.** Each extension has its own way to run them, and the request goes on for as long as the socket is open. A request that becomes a WebSocket is left out
+- **WebSockets in Flask with other extensions** than Flask-Sock and Flask-SocketIO. Each has its own way to run them
 - **WSGI middleware.** It is a function around the app, and nothing says what belongs to it and what to the app inside
 - The rest is in the [README](../../sdks/python/README.md#what-it-does-not-measure)

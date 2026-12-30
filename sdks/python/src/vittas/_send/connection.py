@@ -81,17 +81,15 @@ class Connection:
         return Answer(is_away=False)
 
     def _post(self, address: str, body: bytes) -> tuple[int | None, Mapping[str, str]]:
+        """Goes around `Session.send`, because tools that measure an app put themselves there. This also follows no
+        redirect, after which it would arrive as a GET without the data."""
         try:
             with (
                 unheard(),
-                self._session.post(
-                    address,
-                    data=body,
-                    headers=self._headers,
+                self._session.get_adapter(address).send(
+                    self._session.prepare_request(requests.Request("POST", address, self._headers, data=body)),
                     timeout=_TIMEOUT,
-                    verify=self._certificate,
-                    # It would arrive as a GET without the data
-                    allow_redirects=False,
+                    **self._session.merge_environment_settings(address, {}, None, self._certificate, None),
                 ) as response,
             ):
                 return response.status_code, response.headers

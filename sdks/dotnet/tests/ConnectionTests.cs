@@ -3,11 +3,13 @@ using System.Buffers;
 using System.Net.Sockets;
 using System.Net.WebSockets;
 using System.Text;
+using System.Threading.Channels;
 using Grpc.Core;
 using Grpc.Net.Client;
 using Microsoft.AspNetCore.Server.Kestrel.Core;
 using Microsoft.AspNetCore.SignalR;
 using Microsoft.AspNetCore.SignalR.Client;
+using Span = OpenTelemetry.Proto.Trace.V1.Span;
 using Tests.Harness;
 using Tests.Harness.Rpc;
 
@@ -56,6 +58,33 @@ public sealed class ConnectionTests
         public Task<string> Say(string text) => Task.FromResult($"you said {text}");
 
         public Task Break() => throw new InvalidOperationException("hub broke");
+
+        public Task Refuse() => throw new HubException("not allowed");
+
+        public async IAsyncEnumerable<int> Count(int all, bool breaks)
+        {
+            for (var each = 0; each < all; each++)
+            {
+                await KhonLabs.Vittas.Trace("next number", () => Task.Delay(5));
+                yield return each;
+            }
+            if (breaks)
+            {
+                throw new InvalidOperationException("no more numbers");
+            }
+        }
+
+        public ChannelReader<int> Channel()
+        {
+            var channel = System.Threading.Channels.Channel.CreateUnbounded<int>();
+            _ = Task.Run(async () => { await Task.Delay(30); await channel.Writer.WriteAsync(7); channel.Writer.Complete(); });
+            return channel.Reader;
+        }
+
+        public override Task OnConnectedAsync() => Task.Delay(5);
+
+        /// <summary>Not the one that SignalR calls.</summary>
+        public static void OnConnectedAsync(int other) => _ = other;
     }
 
     [Theory]
@@ -77,6 +106,36 @@ public sealed class ConnectionTests
         var broke = await Measured.Until(() => Measured.Vittas.Spans.LastOrDefault(span => span.Name == "ConnectionTests.Chat.Break"));
         Assert.True(broke.Failed());
         Assert.Equal("hub broke", broke.Status.Message);
+    }
+
+    [Fact]
+    public async Task A_stream_of_a_hub_is_a_job_until_it_was_read()
+    {
+        await using var app = await Measured.Run(builder => builder.Services.AddSignalR(), app => app.MapHub<Chat>("/chat"));
+        await using var hub = new HubConnectionBuilder().WithUrl(new Uri(app.Client.BaseAddress!, "/chat")).Build();
+        await hub.StartAsync();
+        Assert.Equal([0, 1, 2], await hub.StreamAsync<int>("Count", 3, false).ToListAsync());
+        Assert.Equal([7], await hub.StreamAsync<int>("Channel").ToListAsync());
+        var (good, _) = await JobOf("Count");
+        var (channel, _) = await JobOf("Channel");
+        await Assert.ThrowsAsync<HubException>(async () => await hub.StreamAsync<int>("Count", 1, true).ToListAsync());
+        var bad = await Measured.Until(() => Measured.Vittas.Spans.LastOrDefault(span => span.Name == "ConnectionTests.Chat.Count" && span.Failed()));
+        await Assert.ThrowsAsync<HubException>(() => hub.InvokeAsync("Refuse"));
+        var (refused, _) = await JobOf("Refuse");
+        var (connected, _) = await JobOf("OnConnectedAsync");
+
+        Assert.Equal(3, Measured.Vittas.SpansOf(good.TraceId.Hex()).Count(span => span.Name == "next number" && span.ParentSpanId == good.SpanId));
+        Assert.InRange(Milliseconds(good), 14, 5_000);
+        Assert.InRange(Milliseconds(channel), 25, 5_000);
+        Assert.False(good.Failed());
+        Assert.Equal("no more numbers", bad.Status.Message);
+        // What the app wants to tell its caller, as with a 400
+        Assert.False(refused.Failed());
+        Assert.False(connected.Failed());
+
+        static async Task<(Span, bool)> JobOf(string method) =>
+            (await Measured.Until(() => Measured.Vittas.Spans.LastOrDefault(span => span.Name == $"ConnectionTests.Chat.{method}")), true);
+        static double Milliseconds(Span span) => (span.EndTimeUnixNano - span.StartTimeUnixNano) / 1e6;
     }
 
     public sealed class StockService : Stock.StockBase
@@ -126,6 +185,12 @@ public sealed class ConnectionTests
         Assert.Equal("POST /shop.Stock/Get", seen.Root.Name);
         Assert.Equal("/shop.Stock/Get", seen.Spans.Single(span => span.Layer() == "handler").Name);
         Assert.Equal(hasFailed, seen.Root.Failed());
+        if (hasFailed)
+        {
+            // The library answers for the app, and tells the exception only its log
+            Assert.Equal("/shop.Stock/Get", seen.OnlyException.Step.Name);
+            Assert.Equal("stock broke", seen.Root.Status.Message);
+        }
 
         if (id == "tea")
         {
@@ -156,6 +221,35 @@ public sealed class ConnectionTests
     }
 
     [Fact]
+    public async Task A_caller_that_left_is_known_also_when_the_app_has_a_time_limit_of_its_own()
+    {
+        await using var app = await Measured.Run(app =>
+        {
+            app.Use(async (context, next) =>
+            {
+                using var limit = CancellationTokenSource.CreateLinkedTokenSource(context.RequestAborted);
+                var before = context.RequestAborted;
+                context.RequestAborted = limit.Token;
+                try { await next(); }
+                finally { context.RequestAborted = before; }
+            });
+            app.Use(async (context, next) =>
+            {
+                context.RequestAborted = CancellationToken.None;
+                await next();
+            });
+            app.MapGet("/slow", async () => { await Task.Delay(600); throw new InvalidOperationException("nobody hears this"); });
+        });
+        var request = new HttpRequestMessage(HttpMethod.Get, "/slow");
+        request.Headers.Add("traceparent", "00-8af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01");
+        using var stop = new CancellationTokenSource(150);
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => app.Client.SendAsync(request, stop.Token));
+        var seen = await Measured.Trace("8af7651916cd43dd8448eb211c80319c");
+
+        Assert.Null(seen.Root.Get("http.response.status_code"));
+    }
+
+    [Fact]
     public async Task A_request_that_the_server_itself_refuses_does_not_break_anything()
     {
         await using var app = await Measured.Run(app => app.MapPost("/", async (HttpContext context) => { await context.Request.ReadFromJsonAsync<int[]>(); }));
@@ -182,9 +276,10 @@ public sealed class ConnectionTests
         {
             app.MapGet("/writer", async (HttpContext context) => { context.Response.BodyWriter.Write(new byte[1_000]); await context.Response.BodyWriter.FlushAsync(); await context.Response.Body.WriteAsync(new byte[500]); });
             app.MapGet("/file", (HttpContext context) => context.Response.SendFileAsync(typeof(ConnectionTests).Assembly.Location));
+            app.MapGet("/begin", (HttpContext context) => Task.Factory.FromAsync(context.Response.Body.BeginWrite, context.Response.Body.EndWrite, new byte[9], 0, 9, null));
             app.MapGet("/sync", (HttpContext context) => { context.Features.Get<Microsoft.AspNetCore.Http.Features.IHttpBodyControlFeature>()!.AllowSynchronousIO = true; context.Response.Body.Write(new byte[7]); });
         });
-        foreach (var path in (string[])["/writer", "/file", "/sync"])
+        foreach (var path in (string[])["/writer", "/file", "/begin", "/sync"])
         {
             var (answer, seen) = await app.Get(path);
             Assert.Equal((long)(await answer.Content.ReadAsByteArrayAsync()).Length, seen.Root.Get("http.response.body.size"));

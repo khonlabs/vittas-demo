@@ -109,7 +109,7 @@ def _read(error: BaseException) -> _Text:
         if invalid := invalid_fields(error):
             return _Text(error, describe_validation(error, invalid) or str(error)[: 2 * MAX_TEXT], invalid)
         text = str(error)
-        if type(error) is KeyError and not _NAME.fullmatch(text):
+        if type(error).__name__ in _KEY_ERRORS and not _NAME.fullmatch(text):
             # The key is the whole message. One that the app has written itself is a name.
             text = "?"
         return _Text(error, text[: 2 * MAX_TEXT], "")
@@ -117,6 +117,8 @@ def _read(error: BaseException) -> _Text:
         return _Text(error, "The exception could not say what it is", "")
 
 
+# Those that say nothing but the key. The second one is of Django.
+_KEY_ERRORS = {"KeyError", "MultiValueDictKeyError"}
 _NAME = re.compile(r"'[A-Za-z_][\w.-]*'|\d{1,3}")
 
 

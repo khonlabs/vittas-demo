@@ -55,6 +55,7 @@ final class TransparencyTest extends AppTestCase
         yield 'an email with a listener' => ['GET', '/edge/mail'];
         yield 'a connection that is opened again' => ['GET', '/edge/reconnect'];
         yield 'a commit that fails' => ['GET', '/edge/commit'];
+        yield 'work after a commit that fails' => ['GET', '/edge/after-commit'];
         yield 'a method that can not be one' => ['POST', '/edge/method?_method=a-b', '{}'];
         yield 'an exit with more after it' => ['GET', '/edge/exit'];
         yield 'numbers with odd values' => ['GET', '/edge/counter'];

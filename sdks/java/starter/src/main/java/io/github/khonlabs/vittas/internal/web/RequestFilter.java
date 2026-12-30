@@ -32,7 +32,7 @@ record RequestFilter(Routes routes) implements Filter {
     } catch (Throwable thrown) {
       exchange.escaped(thrown);
       if (request.getDispatcherType() == DispatcherType.REQUEST) {
-        Safely.run(() -> Aftermath.begin(exchange));
+        Safely.run(() -> exchange.beginAftermath());
       }
       throw thrown;
     } finally {

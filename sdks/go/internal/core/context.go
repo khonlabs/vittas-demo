@@ -45,7 +45,9 @@ func (c *stepContext) Value(key any) any {
 	case StepKey:
 		return c.step
 	case spanKey:
-		return stepSpan{step: c.step}
+		if isLeading() {
+			return stepSpan{step: c.step}
+		}
 	}
 	return c.Context.Value(key)
 }
@@ -63,7 +65,9 @@ func (c *requestContext) Value(key any) any {
 	case StepKey, requestKey{}:
 		return c.request
 	case spanKey:
-		return stepSpan{step: c.request.now()}
+		if isLeading() {
+			return stepSpan{step: c.request.now()}
+		}
 	}
 	return c.Context.Value(key)
 }
@@ -132,6 +136,37 @@ func requestContextOf(ctx context.Context) context.Context {
 	return nil
 }
 
+// Whatever a framework uses again for its next request, see KeepValues
+var keepers []func(context.Context) context.Context
+
+// KeepValues is for a framework whose own context serves the next request as soon as this one ends, such as Fiber.
+// `keep` gives a context with the same values that stays as it is, or nil for any other context.
+func KeepValues(keep func(context.Context) context.Context) {
+	learning.Lock()
+	defer learning.Unlock()
+	keepers = append(slices.Clip(keepers), keep)
+}
+
+// A context for work that goes on after its request. The SDK looks under what it has put around the context itself.
+// What the app put around it cannot be opened.
+func lasting(ctx context.Context) context.Context {
+	switch own := ctx.(type) {
+	case *stepContext:
+		return own.step.within(lasting(own.Context))
+	case *labeledContext:
+		return lasting(own.original)
+	}
+	learning.Lock()
+	known := keepers
+	learning.Unlock()
+	for _, keep := range known {
+		if kept := keep(ctx); kept != nil {
+			return kept
+		}
+	}
+	return context.WithoutCancel(ctx)
+}
+
 // Shows what the context of the request knows about its trace
 type openedContext struct {
 	context.Context
@@ -146,16 +181,40 @@ func (c *openedContext) Value(key any) any {
 	return c.Context.Value(key)
 }
 
-// The span that new work in this context goes under
+// The span that new work in this context goes under. The ones of an app with its own OpenTelemetry are not for Vittas.
 func currentSpan(ctx context.Context) trace.Span {
-	span, _ := ctx.Value(spanKey).(trace.Span)
-	return span
+	if isLeading() {
+		span, _ := ctx.Value(spanKey).(trace.Span)
+		return span
+	}
+	if step := stepIn(ctx); step != nil {
+		return stepSpan{step: step}
+	}
+	return nil
+}
+
+// OpenTelemetry finds the span that `currentSpan` gives in this context, and nothing of the app
+func onlyOurs(ctx context.Context) context.Context {
+	if isLeading() {
+		return ctx
+	}
+	return trace.ContextWithSpan(ctx, currentSpan(ctx))
+}
+
+// What new work in this context goes under. The request can move on to its next function at any moment,
+// so both have to come from the same answer.
+func surroundings(ctx context.Context) (parent trace.Span, around *Step) {
+	parent = currentSpan(ctx)
+	if own, isStep := parent.(stepSpan); isStep {
+		return parent, own.step
+	}
+	return parent, enclosing(ctx)
 }
 
 // WithTrace gives a context that OpenTelemetry can read too. The context of a framework, such as a `*gin.Context`, may not be one,
 // and code that has no context at all belongs to what its goroutine works on.
 func WithTrace(ctx context.Context) context.Context {
-	if ctx.Value(spanKey) != nil {
+	if currentSpan(ctx) != nil {
 		return ctx
 	}
 	if step := enclosing(ctx); step != nil {
@@ -173,7 +232,12 @@ type stepSpan struct {
 	step *Step
 }
 
-func (s stepSpan) SpanContext() trace.SpanContext             { return s.step.Span().SpanContext() }
+// Whoever asks for the id refers to the step, so it has to be sent. Vittas waits a minute for one that never comes.
+func (s stepSpan) SpanContext() trace.SpanContext {
+	s.step.Keep()
+	return s.step.Span().SpanContext()
+}
+
 func (s stepSpan) IsRecording() bool                          { return true }
 func (s stepSpan) SetAttributes(values ...attribute.KeyValue) { s.step.Span().SetAttributes(values...) }
 func (s stepSpan) SetName(name string)                        { s.step.Span().SetName(name) }

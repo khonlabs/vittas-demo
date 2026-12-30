@@ -7,7 +7,8 @@ namespace KhonLabs.VittasSdk.Send;
 /// <summary>Sends everything that the SDK measures. The app never waits for it.</summary>
 /// <remarks>
 /// One thread packs, one sends, and one reads the metrics, because that calls code of the app. They are threads of their
-/// own, so an app that has used up its thread pool can still say so.
+/// own, so an app that has used up its thread pool can still say so over the connection that is open. .NET needs the pool
+/// to open a new one, and until then the data waits.
 /// <c>formal/Pipeline.tla</c> has how they wake each other up, and what was proven about that.
 /// </remarks>
 internal sealed class Pipeline
@@ -53,6 +54,14 @@ internal sealed class Pipeline
     private bool isAskedToPack;
     private long asksForMetrics;
     private long readsOfMetrics;
+    private bool hasGivenUp;
+
+    /// <summary>
+    /// Only the thread that packs uses these. They are the same ones each time, because the collector would only free
+    /// blocks of this size after they had filled the memory of a small container.
+    /// </summary>
+    private readonly Protobuf packed = new();
+    private readonly MemoryStream compressed = new();
 
     /// <param name="readMetrics">Gives every metric as it is now.</param>
     /// <param name="lookAtProcess">Called every second.</param>
@@ -69,7 +78,8 @@ internal sealed class Pipeline
         this.lookAtProcess = lookAtProcess;
         receiver = new Receiver(settings);
         connection = new Connection(
-            settings.EndpointOf(Signal.Traces).GetLeftPart(UriPartial.Authority),
+            // Without the name and password that an address can have
+            $"{settings.EndpointOf(Signal.Traces).Scheme}://{settings.EndpointOf(Signal.Traces).Authority}",
             Safely.Warn
         );
         lanes = [.. Enum.GetValues<Signal>().Select(signal => new Lane(gate, signal, Limits.Usual))];
@@ -160,7 +170,8 @@ internal sealed class Pipeline
             ReadOnlyMemory<byte>? bytes = null;
             try
             {
-                bytes = Compress(Otlp.Pack(app, batch));
+                Otlp.Pack(packed, app, batch);
+                bytes = Compress();
             }
             catch (Exception mistake)
             {
@@ -189,10 +200,10 @@ internal sealed class Pipeline
     }
 
     /// <summary>Takes a third of the time of the usual level, for a batch that is a little larger.</summary>
-    private static ReadOnlyMemory<byte> Compress(Protobuf packed)
+    private ReadOnlyMemory<byte> Compress()
     {
-        var compressed = new MemoryStream(packed.Size / 4);
-        using (var output = new GZipStream(compressed, CompressionLevel.Fastest))
+        compressed.SetLength(0);
+        using (var output = new GZipStream(compressed, CompressionLevel.Fastest, true))
         {
             output.Write(packed.Written);
         }
@@ -203,13 +214,13 @@ internal sealed class Pipeline
     {
         var lane = WaitForWork();
         var batch = lane.First()!;
-        var reply = receiver.Send(lane.Signal, batch.Bytes);
+        var failures = connection.FailuresOf(lane.Signal);
+        var reply = receiver.Send(lane.Signal, batch.Bytes, failures);
         if (lanes.Sum(each => each.TakeDropped()) > 0)
         {
             connection.HasDropped();
         }
-        var failures = connection.FailuresOf(lane.Signal);
-        if (connection.Answered(lane.Signal, reply.Status))
+        if (connection.Answered(lane.Signal, reply.Status, reply.Reason))
         {
             rests[(int)lane.Signal] = Stopwatch.GetTimestamp() + Ticks(RestAfter(failures, reply));
         }
@@ -219,6 +230,7 @@ internal sealed class Pipeline
         }
         lock (gate)
         {
+            hasGivenUp = false;
             // Someone who flushes may wait for this, or does not have to wait for a receiver that is away
             Monitor.PulseAll(gate);
         }
@@ -332,10 +344,26 @@ internal sealed class Pipeline
             var goals = lanes.Select(lane => lane.Accepted).ToArray();
             isAskedToPack = true;
             Monitor.PulseAll(gate);
-            return WaitUntil(
-                    () => lanes.All(lane => IsOver(lane, goals) || connection.IsAway(lane.Signal)),
-                    end
-                ) && lanes.All(lane => IsOver(lane, goals));
+            hasGivenUp = !WaitUntil(
+                () => lanes.All(lane => IsOver(lane, goals) || connection.IsAway(lane.Signal)),
+                end
+            );
+            return lanes.All(lane => IsOver(lane, goals));
+        }
+    }
+
+    /// <summary>
+    /// The last flush took all of its time and Vittas has not answered anything since. An app that ends should not wait
+    /// for that twice.
+    /// </summary>
+    public bool HasGivenUp
+    {
+        get
+        {
+            lock (gate)
+            {
+                return hasGivenUp;
+            }
         }
     }
 

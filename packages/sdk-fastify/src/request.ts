@@ -54,6 +54,8 @@ export class RequestState {
 
   /** A hook or handler */
   start(options: StepOptions) {
+    // What is left after the handler is the answer
+    if (options.layer === 'handler') this.#work = WORK.write
     return this.#opened(this.#startBeside(options))
   }
 

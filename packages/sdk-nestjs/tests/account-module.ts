@@ -4,6 +4,7 @@ import {
   type ArgumentMetadata,
   type ArgumentsHost,
   Body,
+  type CanActivate,
   Catch,
   Controller,
   createParamDecorator,
@@ -11,16 +12,20 @@ import {
   Get,
   Inject,
   Injectable,
+  InternalServerErrorException,
   mixin,
   Module,
+  type NestInterceptor,
   Post,
   UseFilters,
   UseGuards,
+  UseInterceptors,
   ValidationPipe,
 } from '@nestjs/common'
 import { HttpAdapterHost } from '@nestjs/core'
 import { Type } from 'class-transformer'
 import { IsInt, ValidateNested } from 'class-validator'
+import { z } from 'zod'
 
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 
@@ -139,6 +144,51 @@ class AccountService {
   }
 }
 
+/** Has a method for every level, like the loggers of nestjs-pino and nest-winston */
+@Injectable()
+class LineLogger {
+  info(line: string) {
+    console.log(line)
+  }
+
+  warn(line: string) {
+    console.warn(line)
+  }
+
+  error(line: string) {
+    console.error(line)
+  }
+}
+
+@Injectable()
+class NotesService {
+  constructor(
+    @Inject(LineLogger) private readonly logger: LineLogger,
+    @Inject('LOGGER') private readonly made: LineLogger,
+  ) {}
+
+  write() {
+    this.logger.warn('Written by a class')
+    this.made.warn('Written by what a factory made')
+    return { written: 2 }
+  }
+}
+
+/** The two that nestjs-cls adds to every request */
+const objectGuard: CanActivate = { canActivate: () => true }
+const objectInterceptor: NestInterceptor = { intercept: (_, next) => next.handle() }
+
+/** The way the exceptions of nestjs-zod are written, which say nothing about the fields */
+class ZodSerializationException extends InternalServerErrorException {
+  constructor(private readonly error: unknown) {
+    super()
+  }
+
+  getZodError() {
+    return this.error
+  }
+}
+
 class AccountFrozen extends Error {}
 
 @Catch(AccountFrozen)
@@ -157,6 +207,7 @@ class AccountController {
     @Inject(AccountService) private readonly accounts: AccountService,
     @Inject('LINES') private readonly lines: Repository,
     @Inject('FILES') private readonly files: typeof fs,
+    @Inject(NotesService) private readonly notes: NotesService,
   ) {}
 
   @Get('untouched')
@@ -183,6 +234,19 @@ class AccountController {
     return order
   }
 
+  @Get('notes')
+  @UseGuards(objectGuard)
+  @UseInterceptors(objectInterceptor)
+  write() {
+    return this.notes.write()
+  }
+
+  @Get('wrong-answer')
+  wrongAnswer() {
+    const { error } = z.object({ iban: z.number() }).safeParse({ iban: 'TH123' })
+    throw new ZodSerializationException(error)
+  }
+
   @Get('frozen')
   @UseFilters(AccountFrozenFilter)
   frozen() {
@@ -201,6 +265,9 @@ class AccountController {
     { provide: 'AdoptionsService', useFactory: () => new AdoptionsService() },
     { provide: 'LINES', useFactory: () => new Repository(Line, serialize) },
     { provide: 'FILES', useValue: fs },
+    LineLogger,
+    { provide: 'LOGGER', useFactory: () => new LineLogger() },
+    NotesService,
   ],
 })
 export class AccountModule {}

@@ -1,5 +1,6 @@
 package io.github.khonlabs.vittas.internal.web;
 
+import io.github.khonlabs.vittas.internal.core.Failure;
 import io.github.khonlabs.vittas.internal.spring.AfterStartup;
 import org.springframework.web.servlet.handler.AbstractHandlerMapping;
 import org.springframework.web.servlet.handler.HandlerExceptionResolverComposite;
@@ -16,6 +17,7 @@ final class WebSteps {
 
   WebSteps(WebNames names) {
     this.names = names;
+    Failure.describeInput(InvalidFields::messageOf);
   }
 
   FilterSteps filters() {

@@ -23,7 +23,8 @@ internal static class Place
         set => Here.Value = value;
     }
 
-    public static Step Step => Here.Value?.Step ?? Step.None;
+    /// <summary>Nothing for work that goes on long after its request has ended, which is alone by then.</summary>
+    public static Step Step => Here.Value?.Step is { Entry: { IsLongOver: false } } step ? step : Step.None;
 
-    public static bool IsInside => Here.Value != null;
+    public static bool IsInside => Step != Step.None;
 }

@@ -10,6 +10,7 @@ const span = (trace: string, id: number, parent: number | null, patch: Partial<S
   traceId: trace.repeat(32),
   spanId: idOf(id),
   parentSpanId: parent === null ? null : idOf(parent),
+  hasRemoteParent: false,
   instance: '',
   name: 'GET /',
   kind: parent === null ? 'server' : 'internal',

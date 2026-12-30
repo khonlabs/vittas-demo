@@ -6,7 +6,6 @@ import (
 	"strings"
 	"time"
 
-	"go.opentelemetry.io/otel"
 	"go.opentelemetry.io/otel/attribute"
 	"go.opentelemetry.io/otel/log"
 	sdklog "go.opentelemetry.io/otel/sdk/log"
@@ -48,8 +47,8 @@ type logLine struct {
 // Sends a line that the app already wrote
 func (l logLine) send(ctx context.Context) {
 	defer safely()
-	message := strings.TrimSpace(l.message)
-	if runtime := running.Load(); runtime == nil || !runtime.ownsProvider || message == "" && l.err == nil {
+	message, runtime := strings.TrimSpace(l.message), running.Load()
+	if runtime == nil || runtime.loggers == nil || message == "" && l.err == nil {
 		return
 	}
 	var record log.Record
@@ -61,7 +60,7 @@ func (l logLine) send(ctx context.Context) {
 	if l.err != nil {
 		record.AddAttributes((&failure{err: l.err, stack: callers()}).describe(typeOf(l.err), messageOf(l.err))...)
 	}
-	otel.GetLoggerProvider().Logger(l.logger).Emit(ctx, record)
+	runtime.loggers.Logger(l.logger).Emit(ctx, record)
 }
 
 // Every line passes here, also those of loggers that send to OpenTelemetry themselves
@@ -76,10 +75,7 @@ func (c logCleaner) OnEmit(ctx context.Context, record *sdklog.Record) error {
 // Most lines are written without a context
 func place(ctx context.Context, record *sdklog.Record) {
 	defer safely()
-	ctx = WithTrace(ctx)
-	// The step that wrote a line is worth showing, however short it was
-	enclosing(ctx).Keep()
-	if span := trace.SpanContextFromContext(ctx); span.IsValid() {
+	if span := trace.SpanContextFromContext(onlyOurs(WithTrace(ctx))); span.IsValid() {
 		record.SetTraceID(span.TraceID())
 		record.SetSpanID(span.SpanID())
 		record.SetTraceFlags(span.TraceFlags())
@@ -88,19 +84,45 @@ func place(ctx context.Context, record *sdklog.Record) {
 
 func cleanRecord(record *sdklog.Record) {
 	defer safely()
-	if body := record.Body(); body.Type() == attribute.STRING {
-		record.SetBody(attribute.StringValue(clean.Secrets(body.AsString(), clean.MaxMessage)))
-	}
 	var attributes []attribute.KeyValue
+	hide, message := clean.Secrets, ""
 	record.WalkAttributes(func(value attribute.KeyValue) bool {
-		attributes = append(attributes, withoutSecrets(value, 0))
+		attributes = append(attributes, value)
+		if value.Key == "exception.message" {
+			message = value.Value.AsString()
+		}
 		return true
 	})
+	// Many lines about an error have only its text, as in `log.Error(err.Error())`
+	if message != "" || record.Severity() >= log.SeverityError {
+		hide = func(text string, longest int) string { return clean.Secrets(clean.Message(text), longest) }
+	}
+	if body := record.Body(); body.Type() == attribute.STRING {
+		record.SetBody(attribute.StringValue(hide(body.AsString(), clean.MaxMessage)))
+	}
+	for index, value := range attributes {
+		if value.Key == "exception.stacktrace" {
+			// The rest of it is code, where the end of a message would take everything after it along
+			attributes[index] = value.Key.String(cleanStack(value.Value.AsString(), message))
+			continue
+		}
+		attributes[index] = cleaning(hide).value(value, 0)
+	}
 	record.SetAttributes(attributes...)
 }
 
+func cleanStack(stack, message string) string {
+	if message != "" {
+		stack = strings.ReplaceAll(stack, message, clean.Message(message))
+	}
+	return clean.Secrets(stack, maxValueLength)
+}
+
+// Hides what must not leave the app in a text, and cuts it
+type cleaning func(text string, longest int) string
+
 // Numbers and booleans are never secrets
-func withoutSecrets(value attribute.KeyValue, depth int) attribute.KeyValue {
+func (c cleaning) value(value attribute.KeyValue, depth int) attribute.KeyValue {
 	switch value.Value.Type() {
 	case attribute.BOOL, attribute.INT64, attribute.FLOAT64:
 		return value
@@ -110,11 +132,11 @@ func withoutSecrets(value attribute.KeyValue, depth int) attribute.KeyValue {
 	}
 	switch value.Value.Type() {
 	case attribute.STRING:
-		return value.Key.String(clean.Secrets(value.Value.AsString(), maxValueLength))
+		return value.Key.String(c(value.Value.AsString(), maxValueLength))
 	case attribute.STRINGSLICE:
 		texts := value.Value.AsStringSlice()
 		for index, text := range texts {
-			texts[index] = clean.Secrets(text, maxValueLength)
+			texts[index] = c(text, maxValueLength)
 		}
 		return value.Key.StringSlice(texts)
 	case attribute.MAP:
@@ -123,7 +145,7 @@ func withoutSecrets(value attribute.KeyValue, depth int) attribute.KeyValue {
 		}
 		var inside []attribute.KeyValue
 		for _, item := range value.Value.AsMap() {
-			inside = append(inside, withoutSecrets(item, depth+1))
+			inside = append(inside, c.value(item, depth+1))
 		}
 		return attribute.KeyValue{Key: value.Key, Value: attribute.MapValue(inside...)}
 	case attribute.SLICE:
@@ -132,7 +154,7 @@ func withoutSecrets(value attribute.KeyValue, depth int) attribute.KeyValue {
 		}
 		var inside []attribute.Value
 		for _, item := range value.Value.AsSlice() {
-			inside = append(inside, withoutSecrets(attribute.KeyValue{Value: item}, depth+1).Value)
+			inside = append(inside, c.value(attribute.KeyValue{Value: item}, depth+1).Value)
 		}
 		return attribute.KeyValue{Key: value.Key, Value: attribute.SliceValue(inside...)}
 	}
@@ -168,10 +190,24 @@ func attributeOf(value any) attribute.Value {
 			items = append(items, attribute.KeyValue{Key: attribute.Key(key), Value: attributeOf(item)})
 		}
 		return attribute.MapValue(items...)
+	case json.Marshaler:
+	case error:
+		// JSON shows most errors as `{}`, so `log/slog` writes their text
+		return attribute.StringValue(clean.Message(value.Error()))
 	}
 	text, err := json.Marshal(value)
 	if err != nil {
 		return attribute.StringValue("")
+	}
+	return attributeOfJSON(text)
+}
+
+// Reading a large object takes much longer than writing it, and one of some megabytes would never arrive.
+// So only its start is kept, as text.
+func attributeOfJSON(text []byte) attribute.Value {
+	if len(text) > maxValueLength {
+		// The cleaner makes it shorter, after it looked for secrets
+		return attribute.StringValue(string(text[:min(len(text), 2*maxValueLength)]))
 	}
 	return attributeOf(readJSON(text))
 }

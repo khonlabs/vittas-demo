@@ -44,8 +44,12 @@ export type Exchange = { request: IncomingMessage; response: ServerResponse }
 export type RequestMetadata = RPCMetadata & {
   /** Let go of when the request is over, because a timer or a Promise that the app started in it can keep the context forever */
   exchange?: Exchange
+  /** What is left of it when the caller did not wait for the whole answer: the errors of the connection */
+  connection?: unknown[]
   /** The app answers with an error because of this. The status says whether that is a failure. */
   error?: unknown
+  /** The caller left first, and the app only answers because of that. Nobody gets this answer. */
+  isForNobody?: boolean
   /** It has reached the framework, or something that was measured belongs to it */
   isHandled?: boolean
   /** The route as far as the framework knows it. The caller can leave before the framework is done with the request. */

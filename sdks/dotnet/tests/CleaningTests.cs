@@ -72,6 +72,18 @@ public sealed class CleaningTests
     [InlineData("UnableToConnect (0-read, 0-sent) on 127.0.0.1:6999/Interactive, Initializing/NotStarted, last: NONE", "UnableToConnect on 127.0.0.1:6999")]
     [InlineData("Failed to bind parameter \"int id\" from \"ada\".", "Failed to bind parameter \"int id\" from \"?\".")]
     [InlineData("Duplicate entry 'ada@example", "Duplicate entry '?'")]
+    [InlineData("Cannot send to ada.lovelace+shop@mail.example.com now", "Cannot send to ? now")]
+    [InlineData("token eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dBjftJeZ4CVPmB92K27uhbUJU1p1r was refused", "token [Redacted] was refused")]
+    [InlineData("cannot open Server=db;User ID=sa;Password=hun ter2;Database=shop", "cannot open Server=db;User ID=sa;Password=[Redacted];Database=shop")]
+    [InlineData("AccountName=shop;AccountKey=c2VjcmV0;EndpointSuffix=core.windows.net", "AccountName=shop;AccountKey=[Redacted];EndpointSuffix=core.windows.net")]
+    [InlineData("The access key is missing", "The access key is missing")]
+    [InlineData("No service for type 'Shop.Orders.OrderService' has been registered", "No service for type 'Shop.Orders.OrderService' has been registered")]
+    [InlineData("eyJson.Parser.Reader failed", "eyJson.Parser.Reader failed")]
+    [InlineData("Cannot find @types/node@22.1.0 or left-pad@1.3.0-rc.1", "Cannot find @types/node@22.1.0 or left-pad@1.3.0-rc.1")]
+    [InlineData("The decorator @app.route needs a path", "The decorator @app.route needs a path")]
+    [InlineData("no route to deploy@db-1", "no route to deploy@db-1")]
+    [InlineData("wrote to ada@mail.example.com.", "wrote to ?.")]
+    [InlineData("ada@example.com, bob@example.co.uk", "?, ?")]
     public void Messages_keep_what_explains_them(string message, string cleaned) => Assert.Equal(cleaned, Message.Clean(message));
 
     [Theory]
@@ -86,6 +98,7 @@ public sealed class CleaningTests
     [InlineData("mysql", "SELECT 1 # user=somchai\n FROM t", "SELECT ? FROM t")]
     [InlineData("postgresql", "SELECT data #> $1 FROM t", "SELECT data #> $1 FROM t")]
     [InlineData("postgresql", "SELECT ชื่อ1 FROM t", "SELECT ชื่อ1 FROM t")]
+    [InlineData("microsoft.sql_server", "SELECT a FROM t WHERE price > $12.50 AND $action = 1", "SELECT a FROM t WHERE price > ? AND $action = ?")]
     [InlineData("microsoft.sql_server", "SELECT [Order 1].[Name] FROM [Order 1] WHERE a = N'secret' AND b = @p0", "SELECT [Order 1].[Name] FROM [Order 1] WHERE a = ? AND b = @p0")]
     public void Queries_keep_only_their_shape(string system, string query, string shape) => Assert.Equal(shape, Sql.Clean(query, system));
 
@@ -96,6 +109,8 @@ public sealed class CleaningTests
     [InlineData("CREATE TABLE IF NOT EXISTS orders (id int)", "CREATE orders")]
     [InlineData("SELECT EXTRACT(HOUR FROM created_at) FROM orders", "SELECT orders")]
     [InlineData("SELECT TOP(?) [o].[Id] FROM [dbo].[Orders] AS [o]", "SELECT Orders")]
+    [InlineData("SET IMPLICIT_TRANSACTIONS OFF; SET NOCOUNT ON; INSERT INTO [Orders] ([Total]) VALUES (@p0);", "INSERT Orders")]
+    [InlineData("CALL dbo.place_order", "CALL place_order")]
     [InlineData("BEGIN", "BEGIN")]
     [InlineData("", "")]
     public void Queries_have_a_short_name(string query, string summary) => Assert.Equal(summary, Sql.SummaryOf(query));
@@ -120,6 +135,7 @@ public sealed class CleaningTests
     [InlineData("\""), InlineData("token=\\\""), InlineData("token=[\\"), InlineData("\\"), InlineData("Value "), InlineData("for column \"")]
     [InlineData("key violation: \""), InlineData("dup key: {"), InlineData("syntax to use near '"), InlineData("duplicate key value is (")]
     [InlineData("\n"), InlineData("\n params"), InlineData("/"), InlineData("http://a/"), InlineData("Path: $"), InlineData("String '"), InlineData(" was "), InlineData("'x' is invalid ")]
+    [InlineData("a@b."), InlineData("eyJ"), InlineData("eyJa.eyJb"), InlineData("password=a b;"), InlineData("[token, "), InlineData("Key: '"), InlineData(" is not a valid value for ")]
     [InlineData("Error converting value: Path "), InlineData("Path '"), InlineData("key values '{"), InlineData("Timeout performing "), InlineData("A timeout occurred after "), InlineData("x (-read, ")]
     public void Text_that_someone_else_wrote_does_not_hold_up_the_app(string part)
     {

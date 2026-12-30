@@ -1,5 +1,5 @@
-import { cp } from 'node:fs/promises'
-import { join } from 'node:path'
+import { cp, rm } from 'node:fs/promises'
+import { join, relative } from 'node:path'
 import { launchTracedCommand } from '@vittas/testing/traced-app'
 import { $ } from 'bun'
 
@@ -25,10 +25,28 @@ async function build(app: AppName) {
 
 const built: Partial<Record<AppName, Promise<void>>> = {}
 
+/** What the build leaves behind and `next start` does not read */
+const LEFTOVERS = /^\.next[\\/](?:cache|dev|standalone)(?:[\\/]|$)/
+
+/**
+ * A server writes to its build when it first shows a page that was made in advance. Next.js expects no other one there,
+ * so two that start at the same time can read a file that is half written, and make the page again.
+ */
+async function copyOf(app: AppName, copy: string) {
+  await (built[app] ??= build(app))
+  const from = folderOf(app)
+  const to = join(import.meta.dir, '.built', copy)
+  await rm(to, { recursive: true, force: true })
+  await cp(from, to, { recursive: true, filter: (path) => !LEFTOVERS.test(relative(from, path)) })
+  return to
+}
+
 type LaunchOptions = {
   name?: AppName
   runtime?: 'bun' | 'node'
   mode?: 'start' | 'dev' | 'standalone'
+  /** The name of a copy of its own, for an app that runs next to others */
+  copy?: string
   env?: Record<string, string>
 }
 
@@ -40,10 +58,11 @@ async function commandOf({ name = 'app', runtime = 'node', mode = 'start' }: Lau
 }
 
 /** Runs a sample app, which is built once for all tests of a file */
-export async function launchNextApp({ env, ...options }: LaunchOptions = {}) {
+export async function launchNextApp({ env, copy, ...options }: LaunchOptions = {}) {
+  const name = options.name ?? 'app'
   const app = await launchTracedCommand({
     command: await commandOf(options),
-    cwd: folderOf(options.name ?? 'app'),
+    cwd: copy ? await copyOf(name, copy) : folderOf(name),
     ready: /✓ Ready in/,
     env: {
       ...environment,
@@ -52,6 +71,6 @@ export async function launchNextApp({ env, ...options }: LaunchOptions = {}) {
     },
   })
   // It says that it is ready before it has run `instrumentation.ts`, and lets the first request wait for that
-  await fetch(`${app.url}/${options.name === 'cached-app' ? 'known' : 'static'}`)
+  await fetch(`${app.url}/${name === 'cached-app' ? 'known' : 'static'}`)
   return app
 }
