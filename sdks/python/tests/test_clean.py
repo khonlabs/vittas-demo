@@ -18,8 +18,8 @@ def test_secrets_in_text_are_hidden(text: str, hidden: str) -> None:
     assert hide_secrets(text) == hidden
 
 
-@pytest.mark.parametrize(("message", "cleaned"), SHARED["databaseErrors"])
-def test_errors_of_databases_lose_their_values(message: str, cleaned: str) -> None:
+@pytest.mark.parametrize(("message", "cleaned"), SHARED["errors"])
+def test_errors_lose_values_and_emails(message: str, cleaned: str) -> None:
     assert clean_message(message) == cleaned
 
 
@@ -51,6 +51,7 @@ def test_paths_lose_their_ids(path: str, shape: str) -> None:
             "(1, '\\\\'",
             "expected in '",
         ),
+        *SHARED["repeated"],
         *("duplicate key value is (", "invalid input for query argument $1 ", "\n", "\n params", "/", "http://a/"),
     ],
 )

@@ -15,16 +15,25 @@ const Hidden = "[Redacted]"
 var secretWords = []string{
 	"password", "passwd", "passphrase", "pwd", "secret", "token", "authorization", "cookie", "credential",
 	"apikey", "api-key", "api_key", "privatekey", "private-key", "private_key",
+	"accesskey", "access-key", "access_key", "accountkey", "account-key", "account_key",
 }
 
 var (
-	// The name of a secret and what is between it and its value, as in `password: `, `"apiKey":`, `\"apiKey\":`, `token=` and `'token' => `
+	// The name of a secret and what is between it and its value, as in `password: `, `"apiKey":`, `\"apiKey\":`, `token=`,
+	// `'token' => ` and `[token] => `
 	secretInText = regexp.MustCompile(
-		`(?i)(` + strings.Join(secretWords, "|") + `)([\w-]*)\\*["']?\s*(=>|[:=])\s*`)
+		`(?i)(` + strings.Join(secretWords, "|") + `)([\w-]*)\\*["']?\]?\s*(=>|[:=])\s*`)
 	// `x` and `Bearer x`
 	plainValue = regexp.MustCompile(`^(?i:(?:Bearer|Basic)\s+)?[^\s,;&)}\]]*`)
-	// Who asks, as in `postgres://user:password@db` and `https://token@github.com`. The password can have an @ as well.
-	userInURL = regexp.MustCompile(`://([^\s:/@"'<>]*:)?[^\s/"'<>]*@`)
+	// Who asks, as in `postgres://user:password@db` and `https://token@github.com`. The password can have an @ or a /
+	// as well, and a number in front of a / is a port.
+	userInURL = regexp.MustCompile(`://(?:([^\s:/@"'<>]*:)?[^\s/"'<>]*|([^\s:/@"'<>]*:)\d*[^\s\d/"'<>][^\s"'<>]{0,200})@`)
+	// A signed or an encrypted token says who someone is, whatever it is called. The first part is always JSON.
+	webToken = regexp.MustCompile(`(^|[^\w-])eyJ[\w-]{12,}\.[\w-]*\.[\w-]*(?:\.[\w-]+){0,2}`)
+	// In a connection string, the text in front of the name of a value, and what comes after the value
+	partOfConnectionString = regexp.MustCompile(`^(?:[^;\n":]|:[^ ;\n"])*`)
+	afterValue             = regexp.MustCompile(`;\s?[\w ]*$`)
+	nextName               = regexp.MustCompile(`^;\s?\w[\w ]{0,40}=`)
 )
 
 // Secrets hides what is named like a secret in text that people wrote to a log for themselves. It cannot know about the rest.
@@ -46,7 +55,14 @@ func cut(text string, limit int) string {
 }
 
 func hideSecrets(text string) string {
-	text = userInURL.ReplaceAllString(text, "://${1}"+Hidden+"@")
+	text = hideNamed(userInURL.ReplaceAllString(text, "://${1}${2}"+Hidden+"@"))
+	if strings.Contains(text, "eyJ") {
+		text = webToken.ReplaceAllString(text, "${1}"+Hidden)
+	}
+	return text
+}
+
+func hideNamed(text string) string {
 	// Most texts have none of the words, and looking for those is many times faster than the pattern
 	if !IsSecret(text) {
 		return text
@@ -60,7 +76,18 @@ func hideSecrets(text string) string {
 		}
 		start, word, name, sign := found[1], text[found[2]:found[3]], text[found[2]:found[5]], text[found[6]:found[7]]
 		isHeader := sign == ":" && (strings.EqualFold(word, "authorization") || strings.EqualFold(word, "cookie"))
-		value := text[start : start+lengthOfValue(text[start:], isHeader)]
+		if gap := text[found[7]:start]; strings.Contains(gap, "\n") && !strings.ContainsAny(text[start:min(start+1, len(text))], "[{\"'\\") {
+			// In YAML, a name with nothing behind it has other names in the lines below
+			continue
+		}
+		length, isFound := 0, false
+		if sign == "=" {
+			length, isFound = lengthInConnectionString(text[:found[2]], text[start:])
+		}
+		if !isFound {
+			length = lengthOfValue(text[start:], isHeader)
+		}
+		value := text[start : start+length]
 		hidden.WriteString(text[at:start])
 		at = start + len(value)
 		// `max_tokens: 512` counts something
@@ -97,6 +124,24 @@ func lengthOfValue(text string, isHeader bool) int {
 	default:
 		return len(plainValue.FindString(text))
 	}
+}
+
+// In a connection string such as `Server=db;Password=a b, c;Database=shop`, a value goes on to the next semicolon, and the
+// last one to the end of the line. What has a colon and a space in it is a sentence.
+func lengthInConnectionString(before, text string) (int, bool) {
+	if first := strings.TrimLeft(text, `\`); first != "" && isQuote(first[0]) {
+		return 0, false
+	}
+	// Only what is near, or a long text would be read again for each name in it
+	end := partOfConnectionString.FindStringIndex(text[:min(len(text), 300)])[1]
+	if nextName.MatchString(text[end:min(len(text), end+50)]) {
+		return end, true
+	}
+	if !afterValue.MatchString(before[max(0, len(before)-40):]) {
+		return 0, false
+	}
+	end = partOfConnectionString.FindStringIndex(text)[1]
+	return end, end == len(text) || text[end] != ':'
 }
 
 func isQuote(letter byte) bool { return letter == '"' || letter == '\'' }

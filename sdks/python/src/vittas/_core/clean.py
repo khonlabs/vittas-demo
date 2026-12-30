@@ -12,13 +12,19 @@ MAX_TEXT = 8_192
 # the length of the text and not faster. `*+` keeps what it has read, and never tries again with less.
 
 # Names of things that nobody else may read, whatever comes before or after them, such as DB_PASSWORD or x-api-key
-_SECRET = r"(?:pass(?:word|wd|phrase)|pwd|secret|token|authorization|cookie|api[-_]?key|private[-_]?key|credential)"
+_SECRET = (
+    r"(?:pass(?:word|wd|phrase)|pwd|secret|token|authorization|cookie|credential"
+    r"|(?:api|private|access|account)[-_]?key)"
+)
 _SECRET_NAME = re.compile(_SECRET, re.IGNORECASE)
 # Much faster to look for than the pattern, and most text has none of them
 _HINTS = ("pass", "pwd", "secret", "token", "authorization", "cookie", "key", "credential")
-# `password: `, `"apiKey":`, `\"apiKey\":`, `token=` and `'token' => `
+# `password: `, `"apiKey":`, `\"apiKey\":`, `token=`, `'token' => ` and `[token] => `. In YAML, a name with nothing
+# behind it has other names in the lines below.
 _BEFORE_SECRET = re.compile(
-    rf"(?<![\w-])(?=[\w-]*?{_SECRET})(?P<name>[\w-]++)\\*+[\"']?\s*+(?P<sign>=>|[:=])\s*+", re.IGNORECASE
+    rf"(?<![\w-])(?=[\w-]*?{_SECRET})(?P<name>[\w-]++)\\*+[\"']?+\]?+\s*+(?P<sign>=>|[:=])"
+    r"(?:\s*+(?=[\[{(\"'\\])|[^\S\n]*+)",
+    re.IGNORECASE,
 )
 # The rest of a header is its value
 _HEADER = re.compile(r"(?:authorization|cookies?)$", re.IGNORECASE)
@@ -32,8 +38,18 @@ _QUOTED = (
 _IN_QUOTES = re.compile(_QUOTED, re.DOTALL)
 _BRACKET = re.compile(rf"{_QUOTED}|(?P<opens>[\[{{(])|[\]}})]", re.DOTALL)
 _WORD = re.compile(r"(?:Bearer|Basic)\s++\S++|[^\s,;&)}\]]*+", re.IGNORECASE)
+# In a connection string such as `Server=db;Password=a b, c;Database=shop`, a value goes on to the next semicolon, and
+# the last one to the end of the line. What has a colon and a space in it is a sentence.
+_BEFORE_ANOTHER = re.compile(r"(?:[^;\n\":]|:(?! )){0,300}+(?=;\s?\w[\w ]{0,40}=)")
+_AFTER_ANOTHER = re.compile(r";\s?[\w ]*+\Z")
+_REST_OF_PART = re.compile(r"(?:[^;\n\":]++|:(?! ))*+(?=[;\n\"]|\Z)")
+# A signed or an encrypted token says who someone is, whatever it is called. The first part is always JSON.
+_WEB_TOKEN = re.compile(r"(?<![\w-])eyJ[\w-]{12,}+\.[\w-]*+\.[\w-]*+(?:\.[\w-]++){0,2}+")
 # Who opens an address, such as `postgres://user:password@db`. The name of a user in front of a password can stay.
-_USER_IN_URL = re.compile(r"(://(?:[^\s:/@\"'<>]*+:)?)[^\s/\"'<>]+@")
+# A password can have an @ or a / in it, and a number in front of a / is a port.
+_USER_IN_URL = re.compile(
+    r"://(?:((?:[^\s:/@\"'<>]*+:)?)[^\s/\"'<>]*|([^\s:/@\"'<>]*+:)\d*+[^\s/\"'<>][^\s\"'<>]{0,200})@"
+)
 
 
 def is_secret(name: str) -> bool:
@@ -59,18 +75,30 @@ def _end_of_value(text: str, before: re.Match[str]) -> int:
         return _end_of_brackets(text, start)
     if quoted := _IN_QUOTES.match(text, start):
         return quoted.end()
+    if before["sign"] == "=":
+        if value := _BEFORE_ANOTHER.match(text, start):
+            return value.end()
+        # Only what is near, or a long text would be read again for each name in it
+        if _AFTER_ANOTHER.search(text[max(before.start() - 40, 0) : before.end("name")]) and (
+            value := _REST_OF_PART.match(text, start)
+        ):
+            return value.end()
     is_header = before["sign"] == ":" and _HEADER.search(before["name"])
     value = (_REST_OF_LINE if is_header else _WORD).match(text, start)
     return value.end() if value else start
 
 
-def hide_secrets(text: str) -> str:
+def hide_secrets(text: str, limit: int = MAX_TEXT) -> str:
     """Hides what is named like a secret in text that people wrote for themselves. It cannot know about the rest.
     Long text is cut first, because cleaning what is not sent would only hold up the app."""
-    text = _USER_IN_URL.sub(rf"\1{HIDDEN}@", text[: 2 * MAX_TEXT])
+    text = _USER_IN_URL.sub(rf"://\1\2{HIDDEN}@", text[: 2 * limit])
+    return _WEB_TOKEN.sub(HIDDEN, _hide_named(text))[:limit]
+
+
+def _hide_named(text: str) -> str:
     lower = text.lower()
     if not any(hint in lower for hint in _HINTS):
-        return text[:MAX_TEXT]
+        return text
     parts: list[str] = []
     done = 0
     while before := _BEFORE_SECRET.search(text, done):
@@ -80,7 +108,7 @@ def hide_secrets(text: str) -> str:
         is_count = value.isdigit() and before["name"].lower().endswith("tokens")
         parts += text[done:start], HIDDEN if value and not is_count else value
         done = end
-    return "".join([*parts, text[done:]])[:MAX_TEXT]
+    return "".join([*parts, text[done:]])
 
 
 class Address(NamedTuple):
@@ -116,6 +144,9 @@ def clean_url(address: SplitResult) -> Address:
 _URL_IN_TEXT = re.compile(r"\b(?:https?|wss?|ftp)://(?:[^\s\"'<>]++|'(?=\w))++")
 # How urllib3 says which page it wanted, in the middle of its message, and any other address with a query
 _PATH_IN_TEXT = re.compile(r"(?<=with url: )/\S*+|(?<![\w:/.])/(?:[^\s?\"'<>]++|'(?=\w))*+\?(?:[^\s\"'<>]++|'(?=\w))*+")
+# Such as the person who a mail server does not know. No error needs it to be understood. What has a version behind the
+# @ is a package.
+_EMAIL = re.compile(r"(?<![\w.+-])[\w.+-]++@(?!v?\d++\.\d)[\w-]++(?:\.[\w-]++)++")
 # What databases and their libraries add, with the values that were sent
 _DETAILS = re.compile(
     r"(?:\n[^\S\n]*+(?:(?i:detail|where|params|\[?parameters):|(?:CONTEXT|HINT|LINE \d++):|\[SQL: )"
@@ -127,6 +158,7 @@ _DETAILS = re.compile(
 _REPEATED_VALUES = [
     # PostgreSQL
     (r"((?:invalid input (?:syntax|value) for|out of range)[^:\n]{0,99}+: )\"(?:.*\"|.*)", r'\1"?"'),
+    (r"(\bKey \([^\n]{1,500}?\)=)\((?:.*\)|.*)", r"\1(?)"),
     (r"(malformed \w++ literal: |in tsquery: )\"(?:.*\"|.*)", r'\1"?"'),
     (r"\"[^\"]*+\"(?= is out of range)", '"?"'),
     # MySQL and SQL Server
@@ -196,7 +228,7 @@ def _clean_files(text: str) -> str:
 
 
 def clean_message(text: str) -> str:
-    """Hides secrets and the values of a database in the message of an exception, and cleans the addresses in it."""
+    """Hides secrets, emails and the values of a database in the message of an exception, and cleans the addresses."""
 
     def clean(found: re.Match[str]) -> str:
         trimmed = found[0].rstrip(".,:;)")
@@ -213,7 +245,8 @@ def clean_message(text: str) -> str:
     text = _clean_files(text)
     text = _URL_IN_TEXT.sub(clean, text)
     text = _PATH_IN_TEXT.sub(lambda found: clean_path(found[0].partition("?")[0]), text)
-    return hide_secrets(text)
+    # Secrets come first, because the end of `user:password@db.example.com` looks like an email
+    return _EMAIL.sub("?", hide_secrets(text, 2 * MAX_TEXT))[:MAX_TEXT]
 
 
 # Longer text is an insert of many rows, or has a file in it. The rest would only cost time, and is not kept anyway.

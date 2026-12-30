@@ -83,9 +83,13 @@ The size of a pool is not sent, because `postgres` doesn't tell it.
 
 ### Secrets
 
-Logs are text that people wrote for themselves, so a list of what may be sent, as in traces, is not possible. `packages/sdk/src/secrets.ts`, `internal/clean/secrets.go`, `_core/clean.py`, `Secrets.java`, `Secrets.php` and `Secrets.cs` take out whatever is named like a secret, such as `password`, `token` or `authorization`, in the text, in attributes and in addresses such as `postgres://user:password@db`. It cannot know a secret that has another name.
+Logs are text that people wrote for themselves, so a list of what may be sent, as in traces, is not possible. `packages/sdk/src/secrets.ts`, `internal/clean/secrets.go`, `_core/clean.py`, `Secrets.java`, `Secrets.php` and `Secrets.cs` take out whatever is named like a secret, such as `password`, `token` or `authorization`, in the text, in attributes and in addresses such as `postgres://user:password@db`. It cannot know a secret that has another name. Two things are hidden whatever they are called: JSON Web Tokens, and the user in an address.
 
-Databases and ORMs write the row that they refused into their errors, and many apps log only that text, such as `logger.error(error.message)`. So the SDK for JavaScript also cleans lines at level `error` and above like the message of an error, and lines at other levels only when they have the error with them. .NET cleans every line at level `Error` and above like this too, with everything that belongs to it, and leaves the others as they are. PHP does so at every level.
+All of them follow the same examples in [`sdks/cleaning.json`](../../sdks/cleaning.json), which also say what has to stay readable, such as "The access key is missing" or `left-pad@1.3.0`. A new rule starts there. Its list `repeated` has pieces of text that each SDK has to clean in linear time when they come 1 MB long, because a caller can write into errors and logs.
+
+Databases and ORMs write the row that they refused into their errors, and many apps log only that text, such as `logger.error(error.message)`. So lines at level `error` and above are cleaned like the message of an error, with everything that belongs to them. In JavaScript, Go, PHP and .NET, so are lines at other levels that have the error with them. In Python and Java, so are the lines of libraries. All other lines stay as the app wrote them.
+
+An email in an error becomes `?`, also in those lines. An app can write an address on purpose, as in "Contact support@shop.com", and it is lost too. It is hidden anyway, because the SDK cannot tell that address from one of a customer, mail servers and databases put the ones of customers into their errors, and no error needs it to be understood. At other levels an address stays, because there the app chose to write it.
 
 ## How they lead to each other
 

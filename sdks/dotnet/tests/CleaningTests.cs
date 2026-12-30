@@ -7,19 +7,22 @@ namespace Tests;
 /// <summary>What must never leave the app. The first cases are the same in every SDK of Vittas.</summary>
 public sealed class CleaningTests
 {
-    private static readonly Dictionary<string, string[][]> Shared = JsonSerializer.Deserialize<Dictionary<string, string[][]>>(
+    private static readonly Dictionary<string, JsonElement> Shared = JsonSerializer.Deserialize<Dictionary<string, JsonElement>>(
         File.ReadAllText(Path.Combine(AppContext.BaseDirectory, "cleaning.json"))
     )!;
 
-    public static IEnumerable<ITheoryDataRow> Of(string kind) => Shared[kind].Select(each => new TheoryDataRow<string, string>(each[0], each[1]));
+    public static IEnumerable<ITheoryDataRow> Of(string kind) =>
+        Shared[kind].Deserialize<string[][]>()!.Select(each => new TheoryDataRow<string, string>(each[0], each[1]));
+
+    public static IEnumerable<ITheoryDataRow> Repeated => Shared["repeated"].Deserialize<string[]>()!.Select(part => new TheoryDataRow<string>(part));
 
     [Theory]
     [MemberData(nameof(Of), "text")]
     public void Secrets_in_text_are_hidden(string text, string hidden) => Assert.Equal(hidden, Secrets.Hide(text, 1_000));
 
     [Theory]
-    [MemberData(nameof(Of), "databaseErrors")]
-    public void Errors_of_databases_lose_their_values(string message, string cleaned) => Assert.Equal(cleaned, Message.Clean(message));
+    [MemberData(nameof(Of), "errors")]
+    public void Errors_lose_values_and_emails(string message, string cleaned) => Assert.Equal(cleaned, Message.Clean(message));
 
     [Theory]
     [MemberData(nameof(Of), "paths")]
@@ -95,6 +98,8 @@ public sealed class CleaningTests
     [InlineData("postgresql", "SELECT 1 /* user=somchai */ -- secret\n FROM t WHERE a = 'secret", "SELECT ? FROM t WHERE a = ?")]
     [InlineData("postgresql", "SELECT 1_000_4242, 0b1010, 1.5e-3", "SELECT ?, ?, ?")]
     [InlineData("postgresql", "SELECT a /* by /* the */ jane */ FROM t", "SELECT a FROM t")]
+    [InlineData("mysql", "SELECT 1 FROM t WHERE a = 'secret\\", "SELECT ? FROM t WHERE a = ?")]
+    [InlineData("postgresql", "SELECT 1 FROM t WHERE a = E'secret\\", "SELECT ? FROM t WHERE a = ?")]
     [InlineData("mysql", "SELECT 1 # user=somchai\n FROM t", "SELECT ? FROM t")]
     [InlineData("postgresql", "SELECT data #> $1 FROM t", "SELECT data #> $1 FROM t")]
     [InlineData("postgresql", "SELECT ชื่อ1 FROM t", "SELECT ชื่อ1 FROM t")]
@@ -129,6 +134,7 @@ public sealed class CleaningTests
     }
 
     [Theory]
+    [MemberData(nameof(Repeated))]
     [InlineData("a-"), InlineData("token"), InlineData("token="), InlineData("token: ["), InlineData("token: {'a'"), InlineData("password='")]
     [InlineData("a:"), InlineData("://"), InlineData("x://a:b"), InlineData("x://a@"), InlineData("'"), InlineData(" ")]
     [InlineData("Duplicate entry '"), InlineData("Incorrect "), InlineData("value: '"), InlineData("invalid input value for "), InlineData("out of range: \"")]

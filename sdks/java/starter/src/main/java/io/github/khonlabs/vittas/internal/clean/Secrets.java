@@ -13,28 +13,50 @@ public final class Secrets {
   private static final Pattern WORD =
       Pattern.compile(
           "pass(?:word|wd|phrase)|pwd|secret|token|authorization|cookie|credential"
-              + "|api[-_]?key|private[-_]?key",
+              + "|(?:api|private|access|account)[-_]?key",
           Pattern.CASE_INSENSITIVE);
 
   /**
-   * Any name, and what is between it and its value: {@code "id":}, {@code \"id\":} and {@code 'id'
-   * =>}.
+   * Any name, and what is between it and its value: {@code "id":}, {@code \"id\":}, {@code 'id' =>}
+   * and {@code [id] =>}. In YAML, a name with nothing behind it has other names in the lines below.
    */
   private static final Pattern NAME_IN_TEXT =
-      Pattern.compile("(?<![\\w-])([\\w-]++)\\\\*+[\"']?+\\s*+(=>|[:=])\\s*+");
+      Pattern.compile(
+          "(?<![\\w-])([\\w-]++)\\\\*+[\"']?+\\]?+\\s*+(=>|[:=])"
+              + "(?:\\s*+(?=[\\[{\"'\\\\])|[^\\S\\n]*+)");
 
   /** {@code x} and {@code Bearer x}. */
   private static final Pattern PLAIN_VALUE =
       Pattern.compile("(?:(?:Bearer|Basic)\\s++)?+[^\\s,;&)}\\]]*+", Pattern.CASE_INSENSITIVE);
 
+  /**
+   * A value of a connection string such as {@code Server=db;Password=a b, c;Database=shop} goes on
+   * to the next semicolon, and the last one to the end of the line. What has a colon and a space in
+   * it is a sentence.
+   */
+  private static final Pattern IN_CONNECTION_STRING =
+      Pattern.compile(
+          "(?<==\\s?)(?:[^;\\n\":]|:(?! )){0,300}+(?=;\\s?\\w[\\w ]{0,40}=)"
+              + "|(?<=;\\s?[\\w ]{1,40}=\\s?)(?:[^;\\n\":]++|:(?! ))*+(?=[;\\n\"]|\\z)");
+
+  /**
+   * A signed or an encrypted token says who someone is, whatever it is called. The first part is
+   * always JSON.
+   */
+  private static final Pattern WEB_TOKEN =
+      Pattern.compile(
+          "(?<![\\w-])eyJ[\\w-]{12,}+\\.[\\w-]*+\\.[\\w-]*+(?:\\.[\\w-]++){0,2}+");
+
   private static final Pattern NUMBER = Pattern.compile("\\d*+");
 
   /**
    * Who asks, as in {@code postgres://user:password@db} and {@code https://token@github.com}. The
-   * password can have an @ as well.
+   * password can have an @ or a / as well, and a number in front of a / is a port.
    */
   private static final Pattern USER_IN_URL =
-      Pattern.compile("://([^\\s:/@\"'<>]*+:)?+[^\\s/\"'<>]*@");
+      Pattern.compile(
+          "://(?:((?:[^\\s:/@\"'<>]*+:)?)[^\\s/\"'<>]*"
+              + "|([^\\s:/@\"'<>]*+:)\\d*+[^\\s/\"'<>][^\\s\"'<>]{0,200})@");
 
   private Secrets() {}
 
@@ -59,7 +81,11 @@ public final class Secrets {
   }
 
   private static String hideIn(String given) {
-    String text = USER_IN_URL.matcher(given).replaceAll("://$1" + HIDDEN + "@");
+    String text = hideNamed(USER_IN_URL.matcher(given).replaceAll("://$1$2" + HIDDEN + "@"));
+    return text.contains("eyJ") ? WEB_TOKEN.matcher(text).replaceAll(HIDDEN) : text;
+  }
+
+  private static String hideNamed(String text) {
     if (!isSecret(text)) {
       return text;
     }
@@ -106,7 +132,11 @@ public final class Secrets {
       int end = text.indexOf('\n', start);
       return end < 0 ? text.substring(start) : text.substring(start, end);
     }
-    Matcher value = PLAIN_VALUE.matcher(text).region(start, text.length());
+    Matcher value =
+        IN_CONNECTION_STRING.matcher(text).region(start, text.length()).useTransparentBounds(true);
+    if (!value.lookingAt()) {
+      value = PLAIN_VALUE.matcher(text).region(start, text.length());
+    }
     return value.lookingAt() ? value.group() : "";
   }
 

@@ -17,7 +17,10 @@ func TestEverySDKHidesTheSame(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var cases struct{ Text, DatabaseErrors, Paths [][2]string }
+	var cases struct {
+		Text, Errors, Paths [][2]string
+		Repeated            []string
+	}
 	if err := json.Unmarshal(text, &cases); err != nil {
 		t.Fatal(err)
 	}
@@ -27,7 +30,7 @@ func TestEverySDKHidesTheSame(t *testing.T) {
 		clean func(string) string
 	}{
 		{"Secrets", cases.Text, func(text string) string { return Secrets(text, MaxMessage) }},
-		{"Message", cases.DatabaseErrors, Message},
+		{"Message", cases.Errors, Message},
 		{"Path", cases.Paths, Path},
 	} {
 		if len(each.pairs) == 0 {
@@ -37,6 +40,14 @@ func TestEverySDKHidesTheSame(t *testing.T) {
 			if got := each.clean(pair[0]); got != pair[1] {
 				t.Errorf("%s(%q) = %q, want %q", each.name, pair[0], got, pair[1])
 			}
+		}
+	}
+	for _, part := range cases.Repeated {
+		text := strings.Repeat(part, 1_000_000/len(part))
+		startedAt := time.Now()
+		Message(text)
+		if took := time.Since(startedAt); took > 200*time.Millisecond {
+			t.Errorf("%q many times took %s", part, took)
 		}
 	}
 }
@@ -96,6 +107,8 @@ func TestQueriesKeepOnlyTheirShape(t *testing.T) {
 			`SELECT "id" FROM t WHERE a = 'it\'s secret' AND b = 'secret'`,
 			`SELECT "id" FROM t WHERE a = ? AND b = ?`,
 		},
+		{"text that was cut after a backslash", "mysql", `SELECT 1 FROM t WHERE a = 'secret\`, "SELECT ? FROM t WHERE a = ?"},
+		{"escaped text that was cut after a backslash", "postgresql", `SELECT 1 FROM t WHERE a = E'secret\`, "SELECT ? FROM t WHERE a = ?"},
 		{"a comment inside of a comment", "postgresql", "SELECT /* a /* b */ secret */ 1", "SELECT ?"},
 		{"a comment ends at once in MySQL", "mysql", "SELECT /* a /* b */ total FROM t", "SELECT total FROM t"},
 		{"numbers in all their forms", "postgresql", "SELECT 1_000_777, 0b1011, 0o17, 1e5", "SELECT ?, ?, ?, ?"},

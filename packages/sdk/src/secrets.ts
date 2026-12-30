@@ -1,9 +1,12 @@
 /** Words in the names of things that nobody else may read, whatever comes before or after them, such as `DB_PASSWORD` or `x-api-key` */
 const SECRET_WORD =
-  /pass(?:word|wd|phrase)|pwd|secret|token|authorization|cookie|api[-_]?key|private[-_]?key|credential/gi
+  /pass(?:word|wd|phrase)|pwd|secret|token|authorization|cookie|(?:api|private|access|account)[-_]?key|credential/gi
 
-/** The rest of a name, and the sign that a value comes next: `password: x`, `"apiKey":"x"`, `token=x` or `'token' => 'x'` */
-const REST_OF_NAME = /(?<rest>[\w-]*)(?:\\*["'`]?\s*(?<sign>=>|[:=])\s*)?/y
+/**
+ * The rest of a name, and the sign that a value comes next: `password: x`, `"apiKey":"x"`, `token=x`, `'token' => 'x'` or
+ * `[token] => x`. In YAML, a name with nothing behind it has other names in the lines below.
+ */
+const REST_OF_NAME = /(?<rest>[\w-]*)(?:\\*["'`]?\]?\s*(?<sign>=>|[:=])(?:\s*(?=[[{"'`\\])|[^\S\n]*))?/y
 
 /**
  * Text without a closing quote was cut, so it goes to the end. In `\"x\"`, which is JSON inside of other text, a quote
@@ -16,13 +19,28 @@ const QUOTED = [
 
 /** Everything after `Cookie:` and `Authorization:` is one value, with spaces in it */
 const HEADER_VALUE = new RegExp(`${QUOTED}|.*`, 'y')
-const VALUE = new RegExp(String.raw`${QUOTED}|<Buffer [^>]*>?|(?:Bearer|Basic)\s+\S+|[^\s,;&)}\]]+`, 'iy')
+/**
+ * In a connection string such as `Server=db;Password=a b, c;Database=shop`, a value goes on to the next semicolon, and
+ * the last one to the end of the line. What has a colon and a space in it is a sentence.
+ */
+const IN_CONNECTION_STRING = String.raw`(?<==\s?)(?:[^;\n":]|:(?! )){0,300}(?=;\s?\w[\w ]{0,40}=)|(?<=;\s?[\w ]{1,40}=\s?)(?:[^;\n":]|:(?! ))*(?=[;\n"]|$)`
+const VALUE = new RegExp(
+  String.raw`${QUOTED}|${IN_CONNECTION_STRING}|<Buffer [^>]*>?|(?:Bearer|Basic)\s+\S+|[^\s,;&)}\]]+`,
+  'iy',
+)
 /** `[ 'a' ]`, `{ a: 1 }`, and what the console writes before it for a class: `Map(1) {`, `[Object: null prototype] {` */
 const OPENING = /(?:[\w$]+(?:\(\d+\))? )?(?:\[[\w: ]+\] )?(?=[[{])/y
 const NESTING = new RegExp(String.raw`${QUOTED}|[[{]|[\]}]`, 'g')
 
-/** What comes before the `@` of an address, such as `user:password`, `:password` or `token`. A password can have an `@` in it. */
-const CREDENTIALS_IN_URL = /:\/\/([^\s/:@"'`]*:)?[^\s/"'`]*@/g
+/**
+ * What comes before the `@` of an address, such as `user:password`, `:password` or `token`. A password can have an `@` or
+ * a `/` in it, and a number in front of a `/` is a port.
+ */
+const CREDENTIALS_IN_URL =
+  /:\/\/(?:([^\s/:@"'`]*:)?[^\s/"'`]*|([^\s/:@"'`]*:)\d*[^\s\d/"'`][^\s"'`]{0,200})@/g
+
+/** A signed or an encrypted token says who someone is, whatever it is called. The first part is always JSON. */
+const JSON_WEB_TOKEN = /(?<![\w-])eyJ[\w-]{12,}\.[\w-]*\.[\w-]*(?:\.[\w-]+){0,2}/g
 
 export const HIDDEN = '[Redacted]'
 
@@ -55,7 +73,7 @@ const isCount = (name: string, value: string) => /tokens$/i.test(name) && /^\d+$
 
 /** Text that people wrote to a log for themselves. Finds what is named like a secret, and cannot know about the rest. */
 export function hideSecrets(original: string) {
-  const text = original.replace(CREDENTIALS_IN_URL, `://$1${HIDDEN}@`)
+  const text = original.replace(CREDENTIALS_IN_URL, `://$1$2${HIDDEN}@`)
   let clean = ''
   let copied = 0
   SECRET_WORD.lastIndex = 0
@@ -72,7 +90,7 @@ export function hideSecrets(original: string) {
     copied = end
     SECRET_WORD.lastIndex = end
   }
-  return clean + text.slice(copied)
+  return (clean + text.slice(copied)).replace(JSON_WEB_TOKEN, HIDDEN)
 }
 
 /** Whether something with this name is a secret, whatever its value is */

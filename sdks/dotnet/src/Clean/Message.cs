@@ -30,7 +30,7 @@ internal static partial class Message
     /// Such as the person who a mail server does not know. No error needs it to be understood. What has a version behind
     /// the @ is a package.
     /// </summary>
-    private static readonly Regex Email = Make("""(?<![\w.+-])(?>[\w.+-]{1,64})@(?!v?\d+\.\d)(?>[\w-]+)(?>(?:\.[\w-]+)+)""", RegexOptions.None);
+    private static readonly Regex Email = Make("""(?<![\w.+-])(?>[\w.+-]+)@(?!v?\d+\.\d)(?>[\w-]+)(?>(?:\.[\w-]+)+)""", RegexOptions.None);
 
     private static readonly Regex Url = Make("""\bhttps?://(?>[^\s"'<>]+)""", RegexOptions.None);
 
@@ -67,6 +67,7 @@ internal static partial class Message
             "out of range: "
         ),
         Of(""" "(?>[^"]*)"( is out of range for type)""", " \"?\"$1", " is out of range for type"),
+        Of("""(\bKey \([^\n]{1,500}?\)=)\((?:.*\)|.*)""", "$1(?)", ")=("),
         // MySQL and MariaDB
         Of("""(Duplicate entry )'(?:.*'( for key)|.*)""", "$1'?'$2", "Duplicate entry "),
         Of("""([Ii]ncorrect \w+ value: )'(?:.*'( for )|.*'|.*)""", "$1'?'$2", "ncorrect "),
@@ -117,7 +118,7 @@ internal static partial class Message
         Of("""( must (?:not )?be (?:equal|greater|less)[a-z ]{0,40} )'(?:.*'|.*)""", "$1'?'", " must "),
         Of("""(Actual value was ).*""", "$1?.", "Actual value was "),
         Of("""^.*( is not a valid value for )""", "?$1", " is not a valid value for "),
-        Of("""([Kk]ey(?: in dictionary)?: )'(?:.*'|.*)""", "$1'?'", "ey: '", "dictionary: '"),
+        Of("""((?<![\w-])[Kk]ey(?: in dictionary)?: )'(?:.*'|.*)""", "$1'?'", "ey: '", "dictionary: '"),
         // ASP.NET Core, when it binds the arguments of a handler
         Of("""(Failed to bind parameter "[^"]*" from ")(?:.*"|.*)""", "$1?\"", "Failed to bind parameter "),
         Of("""((?:The )?value )'(?!\?')(?:.*'( is (?:not valid|invalid))|.*)""", "$1'?'$2", "value '"),
@@ -137,7 +138,7 @@ internal static partial class Message
         Of("""(key value(?:s|\(s\))? )'\{(?:.*\}'|.*)""", "$1'{?}'", "key value"),
     ];
 
-    /// <summary>Hides values that a library repeats, the ids and queries of addresses, and secrets.</summary>
+    /// <summary>Hides values that a library repeats, the ids and queries of addresses, secrets and emails.</summary>
     public static string Clean(string message, int length = MaxLength)
     {
         try
@@ -148,7 +149,9 @@ internal static partial class Message
                 text = refusal.HideIn(text);
             }
             text = Url.Replace(text, found => CleanAddress(found.Value));
-            return Secrets.Hide(text.Contains('@') ? Email.Replace(text, "?") : text, length);
+            // Secrets come first, because the end of `user:password@db.example.com` looks like an email
+            text = Secrets.Hide(text, 2 * length);
+            return Secrets.Cut(text.Contains('@') ? Email.Replace(text, "?") : text, length);
         }
         catch (RegexMatchTimeoutException)
         {

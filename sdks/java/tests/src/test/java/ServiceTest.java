@@ -198,12 +198,14 @@ class ServiceTest {
     MDC.put("reason", text);
     LoggerFactory.getLogger("shop.Import").atError().addKeyValue("cause", text).log(text);
     MDC.clear();
+    LoggerFactory.getLogger("shop.Import").error("Not imported " + id);
     LoggerFactory.getLogger("shop.Import").info("Imported " + id);
     Log failed = Collector.SHARED.log(line -> line.text().startsWith("Failed query"));
     assertThat(failed.text()).isEqualTo("Failed query: insert into users values ($1)");
     assertThat(failed.toString()).doesNotContain(id);
     assertThat(failed.attributes().values())
         .contains("Failed query: insert into users values ($1)");
+    Collector.SHARED.log(line -> line.text().equals("Not imported ?"));
     // Other lines are the words of the app
     Collector.SHARED.log(line -> line.text().equals("Imported " + id));
   }

@@ -1,4 +1,5 @@
-import { cleanText, MAX_TEXT_LENGTH } from './secrets'
+import { describeUrl } from './path'
+import { HIDDEN, hideSecrets, MAX_TEXT_LENGTH } from './secrets'
 
 /** Enough for the frames of an error and those of its causes */
 export const MAX_STACK_LENGTH = 16_384
@@ -67,6 +68,20 @@ const withoutCall = (message: string) =>
     )
     .trimStart()
 
+/**
+ * Such as the person who a mail server does not know. No error needs it to be understood. What has a version behind the
+ * `@` is a package.
+ */
+const EMAIL = /(?<![\p{L}\p{N}_.+-])[\p{L}\p{N}_.+-]+@(?!v?\d+\.\d)[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+/gu
+
+const URL_IN_TEXT = /\bhttps?:\/\/[^\s"'`<>]*[^\s"'`<>.,:;)]/g
+
+/** The HTTP clients name the address that they asked, with ids and keys in it */
+function cleanAddress(found: string) {
+  const url = describeUrl(found)?.url ?? HIDDEN
+  return found.endsWith('/') ? url : url.replace(/\/$/, '')
+}
+
 function hideRefusedValue(text: string, [before, after]: (typeof REFUSED_VALUES)[number]) {
   const start = before.exec(text)
   if (!start) return text
@@ -76,12 +91,15 @@ function hideRefusedValue(text: string, [before, after]: (typeof REFUSED_VALUES)
   return `${text.slice(0, from)}?${to < from ? after[0] : text.slice(to)}`
 }
 
-/** The message of an error, without the values that databases and ORMs write into theirs */
+/** The message of an error, without emails, ids in addresses and the values that databases and ORMs write into theirs */
 export function cleanErrorMessage(message: string, length = MAX_TEXT_LENGTH) {
   const text = withoutCall(message).slice(0, length * 2)
   const values = text.search(VALUES_AFTER)
   const kept = values === -1 ? text : text.slice(0, values)
-  return cleanText(REFUSED_VALUES.reduce(hideRefusedValue, kept), length)
+  // Secrets come first, because the end of `user:password@db.example.com` looks like an email
+  return hideSecrets(REFUSED_VALUES.reduce(hideRefusedValue, kept).replace(URL_IN_TEXT, cleanAddress))
+    .replace(EMAIL, '?')
+    .slice(0, length)
 }
 
 /** The lines of a stack that say where in the code it was */

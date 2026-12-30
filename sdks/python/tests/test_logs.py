@@ -73,6 +73,11 @@ def test_an_error_that_is_only_text_shows_no_values_of_the_database(write: Write
     assert line.attributes == {"error": shape, "tried": [shape]}
 
 
+def test_an_email_is_hidden_in_a_line_about_an_error_and_stays_in_others(write: Write) -> None:
+    failed, sent = write(lambda: (log.error("no mail to ada@tea.example"), log.info("mail to ada@tea.example")))
+    assert (failed.message, sent.message) == ("no mail to ?", "mail to ada@tea.example")
+
+
 def test_a_line_that_is_no_error_stays_as_the_app_wrote_it(write: Write) -> None:
     (line,) = write(lambda: log.warning("Slow query\nparams: %s", "https://tea.example/orders/12345?page=2"))
     assert line.message == "Slow query\nparams: https://tea.example/orders/12345?page=2"

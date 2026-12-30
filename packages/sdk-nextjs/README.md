@@ -171,4 +171,4 @@ Errors also say on which machine they happened, on which version of Node.js or B
 
 Bodies, headers, query strings, values in SQL and Redis keys never leave the app, unless your app writes them to its log.
 
-A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data.
+A log is sent the way your app wrote it. Values that are named like a password, token, cookie or key are replaced with `[Redacted]`, but the SDK cannot recognize other private data. An email address in an error, or in a line at level `error` and above, is always a `?`, also one that you wrote yourself, such as `Contact ?`, because the SDK cannot tell it from one of a customer.

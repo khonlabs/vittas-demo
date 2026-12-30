@@ -182,6 +182,12 @@ Route::get('/redis-listener/{asks}', function (string $asks): int {
     return $heard;
 });
 Route::get('/pretend', fn () => count(DB::pretend(fn () => Order::query()->delete())));
+Route::get('/logged-emails', function (): string {
+    Log::error("No mail to ann@example.com: Duplicate entry 'Ann' for key 'name'", ['to' => 'ann@example.com']);
+    Log::info('Mail to ann@example.com', ['to' => 'ann@example.com']);
+
+    return 'logged';
+});
 Route::get('/logged-query', function (): string {
     try {
         DB::select('select * from nowhere where email = ?', ['ann@example.com']);

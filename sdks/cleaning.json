@@ -32,12 +32,82 @@
       "connecting to postgres://app:[Redacted]@db:5432/shop"
     ],
     ["cloning https://ghp_1@github.com/acme/app.git", "cloning https://[Redacted]@github.com/acme/app.git"],
+    [
+      "got eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dBjftJeZ4CVPmB92K27uhbUJU1p1r back",
+      "got [Redacted] back"
+    ],
+    [
+      "'eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dBjftJeZ4CVPmB92K27uhbUJU1p1r','eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0.dBjftJeZ4CVPmB92K27uhbUJU1p1r'.",
+      "'[Redacted]','[Redacted]'."
+    ],
+    [
+      "a token without a signature, eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0In0., is refused",
+      "a token without a signature, [Redacted], is refused"
+    ],
+    [
+      "cannot decrypt eyJhbGciOiJkaXIiLCJlbmMiOiJBMTI4R0NNIn0..48V1_ALb6US04U3b.5eym8TW_c8SuK0ltJ3rpYIzOeDQz7TALvtu6UG9oMo4vpzs9tX_EFShS8iB7j6ji.XFBoMYUZodetZdvTiFvSkQ. Try again",
+      "cannot decrypt [Redacted]. Try again"
+    ],
+    ["{ accessKey: 'AKIA1', id: 1 }", "{ accessKey: [Redacted], id: 1 }"],
+    [
+      "AWS_SECRET_ACCESS_KEY=x AWS_ACCESS_KEY_ID=AKIA1 AWS_REGION=eu",
+      "AWS_SECRET_ACCESS_KEY=[Redacted] AWS_ACCESS_KEY_ID=[Redacted] AWS_REGION=eu"
+    ],
+    [
+      "AccountName=shop;AccountKey=c2VjcmV0==;EndpointSuffix=core.windows.net",
+      "AccountName=shop;AccountKey=[Redacted];EndpointSuffix=core.windows.net"
+    ],
+    [
+      "cannot open Server=db;User ID=sa;Password=hun ter2, x;Database=shop",
+      "cannot open Server=db;User ID=sa;Password=[Redacted];Database=shop"
+    ],
+    [
+      "cannot open Password=hun ter2; User ID=sa; Server=db",
+      "cannot open Password=[Redacted]; User ID=sa; Server=db"
+    ],
+    [
+      "cannot open \"Server=db;Password=hun ter2\" today",
+      "cannot open \"Server=db;Password=[Redacted]\" today"
+    ],
+    [
+      "cannot open Server=db;Password=hun ter2\nTry again",
+      "cannot open Server=db;Password=[Redacted]\nTry again"
+    ],
+    [
+      "Array\n(\n    [password] => hunter2\n    [id] => 7\n)",
+      "Array\n(\n    [password] => [Redacted]\n    [id] => 7\n)"
+    ],
+    ["config['apiKey'] = 'x'", "config['apiKey'] = [Redacted]"],
+    ["credentials:\n  password: hunter2\n  user: ada", "credentials:\n  password: [Redacted]\n  user: ada"],
+    ["{ token:\n   'a b', id: 1 }", "{ token:\n   [Redacted], id: 1 }"],
+    [
+      "refused token=abc, Cookie: a=1; sid=2\nHost: shop",
+      "refused token=[Redacted], Cookie: [Redacted]\nHost: shop"
+    ],
+    [
+      "cannot read postgres://app:s3/cr+et==@db.example.com/shop",
+      "cannot read postgres://app:[Redacted]@db.example.com/shop"
+    ],
+    [
+      "postgres://app:x@db and https://ghp_1@github.com",
+      "postgres://app:[Redacted]@db and https://[Redacted]@github.com"
+    ],
+    ["listening on http://localhost:3000/@me", "listening on http://localhost:3000/@me"],
+    ["a; apiKey=x tokens: ['a', 'b']", "a; apiKey=[Redacted] tokens: [Redacted]"],
     ["order 42 was paid", "order 42 was paid"],
+    ["The access key is missing", "The access key is missing"],
+    [
+      "No service for type 'Shop.Orders.OrderService' has been registered",
+      "No service for type 'Shop.Orders.OrderService' has been registered"
+    ],
+    ["eyJson.Parser.Reader failed", "eyJson.Parser.Reader failed"],
+    ["eyJsonParserOfTheShop.Reader failed", "eyJsonParserOfTheShop.Reader failed"],
+    ["ada@mail.example.com signed up", "ada@mail.example.com signed up"],
     ["the token has expired", "the token has expired"],
     ["used 512 tokens, max_tokens: 512", "used 512 tokens, max_tokens: 512"],
     ["listening on http://localhost:3000/orders", "listening on http://localhost:3000/orders"]
   ],
-  "databaseErrors": [
+  "errors": [
     [
       "duplicate key value violates unique constraint \"users_email_key\"\n  Detail: Key (email)=(ada@example.com) already exists.",
       "duplicate key value violates unique constraint \"users_email_key\""
@@ -132,6 +202,40 @@
       "Cannot parse uuid ada@example.com: Cannot parse UUID from String: In scope SELECT toUUID('ada@example.com').",
       "Cannot parse uuid ?: Cannot parse UUID from String"
     ],
+    [
+      "insert failed: Key (name, city)=(ada (lovelace), london) already exists.",
+      "insert failed: Key (name, city)=(?) already exists."
+    ],
+    ["no account for ada.lovelace+shop@mail.example.com yet", "no account for ? yet"],
+    ["wrote to ada@example.com, bob-2@example.co.uk.", "wrote to ?, ?."],
+    ["{\"email\":\"ada@example.com\"} is taken", "{\"email\":\"?\"} is taken"],
+    ["Unknown recipient <jürgen@bücher.example>", "Unknown recipient <?>"],
+    [
+      "cannot reach postgres://app:s3cret@db.example.com:5432/shop",
+      "cannot reach postgres://app:[Redacted]@db.example.com:5432/shop"
+    ],
+    ["The access key is missing", "The access key is missing"],
+    [
+      "No service for type 'Shop.Orders.OrderService' has been registered",
+      "No service for type 'Shop.Orders.OrderService' has been registered"
+    ],
+    ["eyJson.Parser.Reader failed", "eyJson.Parser.Reader failed"],
+    ["eyJsonParserOfTheShop.Reader failed", "eyJsonParserOfTheShop.Reader failed"],
+    [
+      "Cannot find @types/node@22.1.0 or left-pad@1.3.0-rc.1",
+      "Cannot find @types/node@22.1.0 or left-pad@1.3.0-rc.1"
+    ],
+    [
+      "checksum mismatch in github.com/acme/shop@v1.10.0/shop.go",
+      "checksum mismatch in github.com/acme/shop@v1.10.0/shop.go"
+    ],
+    ["The decorator @app.route needs a path", "The decorator @app.route needs a path"],
+    ["no route to deploy@db-1", "no route to deploy@db-1"],
+    ["com.shop.Order@1b2c3d4e is not a number", "com.shop.Order@1b2c3d4e is not a number"],
+    [
+      "GET https://api.bank.com/charges/42?key=x failed: 404",
+      "GET https://api.bank.com/charges/:id failed: 404"
+    ],
     ["relation \"orders\" does not exist", "relation \"orders\" does not exist"],
     ["Unknown column 'emial' in 'field list'", "Unknown column 'emial' in 'field list'"],
     ["syntax error at or near \"selct\"", "syntax error at or near \"selct\""]
@@ -140,5 +244,53 @@
     ["/users/jane.doe@example.com/orders", "/users/:id/orders"],
     ["/orders/42", "/orders/:id"],
     ["/orders/latest", "/orders/latest"]
+  ],
+  "repeated": [
+    "password",
+    "password ",
+    "password=x ",
+    "password: Bearer ",
+    "token=\"",
+    "token=\\\"",
+    "token=[",
+    "token=[\\",
+    "token=[\\\"",
+    "token: ",
+    "token-",
+    "a-",
+    "a.",
+    "://",
+    "://a:",
+    "://a:b/",
+    "password:\n",
+    "password:\n ",
+    "password=a:",
+    "https://a",
+    "'",
+    "\"",
+    "\\",
+    "\n",
+    "\n Detail",
+    "eyJ",
+    "-eyJ",
+    "eyJabcdefghijklm.",
+    "eyJabcdefghijklm.a.b.c.d ",
+    "ada@",
+    "ada@example",
+    "ada@example.",
+    "a@b.c",
+    "a.a@",
+    ";a=",
+    "password=a;",
+    "password=a b",
+    "; password=a",
+    "Duplicate entry '",
+    "invalid input syntax for ",
+    "out of range: \"",
+    "value \"",
+    "Value ",
+    "Key (",
+    "for column \"",
+    "key violation: \""
   ]
 }

@@ -17,9 +17,10 @@ internal static partial class Secrets
     private static partial Regex Word { get; }
 
     /// <summary>
-    /// Any name, and what is between it and its value: <c>"id":</c>, <c>\"id\":</c> and <c>'id' =></c>.
+    /// Any name, and what is between it and its value: <c>"id":</c>, <c>\"id\":</c>, <c>'id' =></c> and <c>[id] =></c>. In
+    /// YAML, a name with nothing behind it has other names in the lines below.
     /// </summary>
-    [GeneratedRegex("""(?<![\w-])((?>[\w-]+))(?>\\*)(?>["']?)(?>\s*)(=>|[:=])(?>\s*)""")]
+    [GeneratedRegex("""(?<![\w-])((?>[\w-]+))(?>\\*)(?>["']?)(?>\]?)(?>\s*)(=>|[:=])(?:(?>\s*)(?=[\[{"'\\])|(?>[^\S\n]*))""")]
     private static partial Regex NameInText { get; }
 
     /// <summary><c>x</c> and <c>Bearer x</c>.</summary>
@@ -31,14 +32,16 @@ internal static partial class Secrets
 
     /// <summary>
     /// Who asks, as in <c>postgres://user:password@db</c> and <c>https://token@github.com</c>. The password can have an @
-    /// as well.
+    /// or a / as well, and a number in front of a / is a port.
     /// </summary>
-    [GeneratedRegex("""://(?<user>(?>(?:[^\s:/@"'<>]*:)?))[^\s/"'<>]*@""")]
+    [GeneratedRegex("""://(?:(?<user>(?>(?:[^\s:/@"'<>]*:)?))[^\s/"'<>]*|(?<user>(?>[^\s:/@"'<>]*:))(?>\d*)[^\s/"'<>][^\s"'<>]{0,200})@""")]
     private static partial Regex UserInUrl { get; }
 
-    /// <summary>A signed token says who someone is, whatever it is called.</summary>
-    [GeneratedRegex(@"\beyJ(?>[\w-]{8,})\.(?>[\w-]{8,})\.(?>[\w-]*)")]
-    private static partial Regex SignedToken { get; }
+    /// <summary>
+    /// A signed or an encrypted token says who someone is, whatever it is called. The first part is always JSON.
+    /// </summary>
+    [GeneratedRegex(@"(?<![\w-])eyJ(?>[\w-]{12,})\.(?>[\w-]*)\.(?>[\w-]*)(?>(?:\.[\w-]+){0,2})")]
+    private static partial Regex WebToken { get; }
 
     /// <summary>The way that .NET prints what is in a dictionary or in the headers of a request.</summary>
     [GeneratedRegex(@"(?<=\[)(?<name>[\w:.-]{1,100}), (?<value>[^\]]*)")]
@@ -48,11 +51,11 @@ internal static partial class Secrets
     /// The value in a connection string such as <c>Host=db;Password=a b, c;Database=shop</c>, which ends only at the next
     /// semicolon, and in a record that .NET prints, such as <c>Login { Password = a b, Name = ada }</c>.
     /// </summary>
-    [GeneratedRegex(@"\G(?:(?<==)[^;\n""]{0,300}?(?=;\s?\w[\w ]{0,40}=)|(?<= = )[^\n]{0,300}?(?=, \w{1,100} = | \}))")]
+    [GeneratedRegex(@"\G(?:(?<==\s?)(?:[^;\n"":]|:(?! )){0,300}?(?=;\s?\w[\w ]{0,40}=)|(?<= = )[^\n]{0,300}?(?=, \w{1,100} = | \}))")]
     private static partial Regex ValueWithSpaces { get; }
 
     /// <summary>The last value of a connection string.</summary>
-    [GeneratedRegex(@"(?<=;\s?[\w ]{1,40}=)\G[^;\n""]*")]
+    [GeneratedRegex(@"(?<=;\s?[\w ]{1,40}=\s?)\G(?>(?:[^;\n"":]|:(?! ))*)(?=[;\n""]|\z)")]
     private static partial Regex LastValue { get; }
 
     /// <summary>Cleans text that people wrote for themselves, such as a line of a log.</summary>
@@ -79,10 +82,12 @@ internal static partial class Secrets
         var text = given.Contains("://", StringComparison.Ordinal)
             ? UserInUrl.Replace(given, $"://${{user}}{Hidden}@")
             : given;
-        if (text.Contains("eyJ", StringComparison.Ordinal))
-        {
-            text = SignedToken.Replace(text, Hidden);
-        }
+        text = HideNamed(text);
+        return text.Contains("eyJ", StringComparison.Ordinal) ? WebToken.Replace(text, Hidden) : text;
+    }
+
+    private static string HideNamed(string text)
+    {
         if (!IsSecret(text))
         {
             return text;

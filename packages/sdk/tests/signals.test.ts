@@ -132,7 +132,8 @@ describe.each(['bun', 'node'] as const)('logs and metrics on %s', (runtime) => {
       query,
       `could not sign up: ${query}`,
       // What an app writes at other levels is its own
-      'sizes\nparams: 3',
+      'mail to ada@example.com\nparams: 3',
+      'no mail to ?',
     ])
     expect(written.find(({ message }) => message === query)!.attributes).toEqual({
       reason: `refused: ${query}`,

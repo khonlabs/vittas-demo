@@ -85,6 +85,17 @@ final class LogTest extends AppTestCase
         self::assertStringNotContainsString('ann@example.com', (string) json_encode($lines));
     }
 
+    public function test_a_line_about_an_error_has_no_values_and_no_emails_in_it_and_other_lines_stay(): void
+    {
+        [$trace] = self::trace('GET', '/edge/logged-emails');
+        [$failed, $sent] = self::linesOf($trace->root()->traceId);
+
+        self::assertSame("No mail to ?: Duplicate entry '?' for key 'name'", $failed['line']['body']['stringValue']);
+        self::assertSame(['to' => '?'], $failed['attributes']);
+        self::assertSame('Mail to ann@example.com', $sent['line']['body']['stringValue']);
+        self::assertSame(['to' => 'ann@example.com'], $sent['attributes']);
+    }
+
     /** @return list<array{logger: string, line: array<string, mixed>, attributes: array<string, mixed>}> */
     private static function linesOf(string $traceId): array
     {

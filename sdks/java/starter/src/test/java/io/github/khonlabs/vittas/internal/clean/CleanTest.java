@@ -30,8 +30,8 @@ class CleanTest {
     return examplesOf("text");
   }
 
-  static Stream<Arguments> databaseErrors() throws IOException {
-    return examplesOf("databaseErrors");
+  static Stream<Arguments> errors() throws IOException {
+    return examplesOf("errors");
   }
 
   static Stream<Arguments> paths() throws IOException {
@@ -45,7 +45,7 @@ class CleanTest {
   }
 
   @ParameterizedTest
-  @MethodSource("databaseErrors")
+  @MethodSource("errors")
   void valuesThatADatabaseRepeatsAreHidden(String message, String shape) {
     assertThat(Message.clean(message)).isEqualTo(shape);
   }
@@ -96,9 +96,34 @@ class CleanTest {
   }
 
   @Test
+  void textThatWasCutAfterABackslashIsAValue() {
+    assertThat(Sql.clean("SELECT a FROM t WHERE a = 'secret\\", "mysql"))
+        .isEqualTo("SELECT a FROM t WHERE a = ?");
+    assertThat(Sql.clean("SELECT a FROM t WHERE a = E'secret\\", "postgresql"))
+        .isEqualTo("SELECT a FROM t WHERE a = ?");
+  }
+
+  @Test
   void commentsAtTheEndOfALineAreRemoved() {
     assertThat(Sql.clean("SELECT 1 -- secret\n FROM t", "postgresql")).isEqualTo("SELECT ? FROM t");
     assertThat(Sql.clean("SELECT 1 # user=somchai\n FROM t", "mysql")).isEqualTo("SELECT ? FROM t");
+  }
+
+  static Stream<String> repeated() throws IOException {
+    return new ObjectMapper()
+        .readTree(new File("../../cleaning.json"))
+        .get("repeated")
+        .valueStream()
+        .map(JsonNode::asText);
+  }
+
+  @ParameterizedTest
+  @MethodSource("repeated")
+  void aVeryLongTextDoesNotHoldUpTheApp(String part) {
+    String text = part.repeat(1_000_000 / part.length());
+    long startedAt = System.nanoTime();
+    Message.clean(text);
+    assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofMillis(400));
   }
 
   @Test

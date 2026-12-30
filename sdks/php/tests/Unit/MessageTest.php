@@ -23,9 +23,15 @@ final class MessageTest extends TestCase
     /** @return array<string, array{string, string}> */
     private static function shared(string $part): array
     {
-        $list = json_decode((string) file_get_contents(dirname(__DIR__, 3).'/cleaning.json'), true);
+        $list = self::cases()[$part];
 
-        return array_combine(array_column($list[$part], 0), $list[$part]);
+        return array_combine(array_column($list, 0), $list);
+    }
+
+    /** @return array{text: list<array{string, string}>, errors: list<array{string, string}>, paths: list<array{string, string}>, repeated: list<string>} */
+    private static function cases(): array
+    {
+        return json_decode((string) file_get_contents(dirname(__DIR__, 3).'/cleaning.json'), true);
     }
 
     /** @return array<string, array{string, string}> */
@@ -41,12 +47,12 @@ final class MessageTest extends TestCase
     }
 
     /** @return array<string, array{string, string}> */
-    public static function sharedDatabaseErrors(): array
+    public static function sharedErrors(): array
     {
-        return self::shared('databaseErrors');
+        return self::shared('errors');
     }
 
-    #[DataProvider('sharedDatabaseErrors')]
+    #[DataProvider('sharedErrors')]
     public function test_every_sdk_hides_the_same_values_of_rows_whatever_the_exception_is(string $message, string $expected): void
     {
         self::assertSame($expected, Message::of(new RuntimeException($message), null));
@@ -67,6 +73,9 @@ final class MessageTest extends TestCase
     /** @return iterable<string, array{string}> */
     public static function endless(): iterable
     {
+        foreach (self::cases()['repeated'] as $part) {
+            yield $part => [str_repeat($part, intdiv(1_000_000, strlen($part)))];
+        }
         yield 'a long word' => [str_repeat('a', 1_000_000)];
         yield 'names of secrets' => [str_repeat('password', 100_000)];
         yield 'signs' => ['token'.str_repeat(' ', 1_000_000)];

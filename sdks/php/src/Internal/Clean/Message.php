@@ -17,6 +17,12 @@ final class Message
 {
     private const URL_IN_TEXT = '~\bhttps?://[^\s"\'`<>]++~';
 
+    /**
+     * Such as the person who a mail server does not know. No error needs it to be understood. What has a version behind
+     * the @ is a package.
+     */
+    private const EMAIL = ['~(?<![\w\x80-\xff.+-])[\w\x80-\xff.+-]++@(?!v?\d++\.\d)[\w\x80-\xff-]++(?:\.[\w\x80-\xff-]++)++~' => '?'];
+
     /** What databases, their libraries and Laravel add with the values that were sent. */
     private const DETAILS = '/(?:\n[^\S\n]*+(?:(?i:detail|where|params|\[?parameters):|(?:CONTEXT|HINT|LINE \d++):)| \(Connection: [^\n]{1,999}?, SQL: '
         // H2 and ClickHouse
@@ -26,6 +32,7 @@ final class Message
     private const REPEATED_VALUES = [
         // PostgreSQL
         '/((?:invalid input (?:syntax|value) for|out of range)[^:\n]{0,99}+: )"(?:.*"|.*)/s' => '$1"?"',
+        '/(\bKey \([^\n]{1,500}?\)=)\((?:.*\)|.*)/s' => '$1(?)',
         '/(malformed \w++ literal: |in tsquery: )"(?:.*"|.*)/s' => '$1"?"',
         '/"[^"]*+"(?= is out of range)/' => '"?"',
         // MySQL and SQL Server
@@ -77,12 +84,18 @@ final class Message
             $message = (string) preg_replace(self::CALLER, '', $message);
         }
 
-        // An app can put what the database said into an exception of its own
+        return self::ofError($message);
+    }
+
+    /** What an app says about an error often repeats the error. */
+    public static function ofError(string $text): string
+    {
+        // Secrets come first, because the end of `user:password@db.example.com` looks like an email
         return self::clean((string) preg_replace(
             [self::DETAILS, ...array_keys(self::REPEATED_VALUES), ...array_keys(self::UNREADABLE_VALUES)],
             ['', ...array_values(self::REPEATED_VALUES), ...array_values(self::UNREADABLE_VALUES)],
-            $message,
-        ));
+            substr($text, 0, 2 * Secrets::MAX_LENGTH),
+        ), self::EMAIL);
     }
 
     /** Takes out the queries that Laravel puts into the messages of its exceptions, with the values of users in them. */
@@ -101,8 +114,12 @@ final class Message
         return $clean.$text;
     }
 
-    /** Hides queries and secrets, and cleans the addresses and paths in it. */
-    public static function clean(string $text): string
+    /**
+     * Hides queries and secrets, and cleans the addresses and paths in it.
+     *
+     * @param  array<string, string>  $also
+     */
+    public static function clean(string $text, array $also = []): string
     {
         return Secrets::hide((string) preg_replace_callback(
             self::URL_IN_TEXT,
@@ -113,7 +130,7 @@ final class Message
                 return $url.substr($found[0], strlen($address));
             },
             self::withoutQuery(Code::withoutRoot($text)),
-        ));
+        ), $also);
     }
 
     /** The lines after the first one show the row or the query that it is about. */

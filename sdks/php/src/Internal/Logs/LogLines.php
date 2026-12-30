@@ -61,14 +61,17 @@ final class LogLines
             unset($context['exception']);
             $attributes = Failure::of($thrown)->describe();
         }
+        $severity = self::SEVERITIES[$event->level] ?? self::SEVERITIES['info'];
+        // A line about an error has the text of the error in it, and many only have that: `Log::error($e->getMessage())`
+        $isAboutError = $thrown instanceof Throwable || $severity >= self::SEVERITIES['error'];
         foreach ($context as $name => $value) {
-            $attributes[(string) $name] = self::clean((string) $name, $value);
+            $attributes[(string) $name] = self::clean((string) $name, $value, $isAboutError);
         }
         $line = [
             'timeUnixNano' => (string) Clock::now(),
-            'severityNumber' => self::SEVERITIES[$event->level] ?? 9,
+            'severityNumber' => $severity,
             'severityText' => $event->level,
-            'body' => ['stringValue' => self::messageOf($event, $thrown)],
+            'body' => ['stringValue' => self::messageOf($event, $thrown, $isAboutError)],
             'attributes' => Otlp::attributes($attributes),
         ];
         $step = Entry::current()?->now();
@@ -117,7 +120,7 @@ final class LogLines
         return ! method_exists($monolog, 'isHandling') || $monolog->isHandling($level);
     }
 
-    private static function messageOf(MessageLogged $event, mixed $thrown): string
+    private static function messageOf(MessageLogged $event, mixed $thrown, bool $isAboutError): string
     {
         $message = (string) $event->message;
         if ($thrown instanceof Throwable && $thrown->getMessage() !== '') {
@@ -126,11 +129,11 @@ final class LogLines
             $message = str_replace($thrown->getMessage(), Message::of($cause, null), $message);
         }
 
-        return Message::clean($message);
+        return $isAboutError ? Message::ofError($message) : Message::clean($message);
     }
 
     /** Numbers and booleans are never secrets. */
-    private static function clean(string $name, mixed $value): string|int|float|bool
+    private static function clean(string $name, mixed $value, bool $isAboutError): string|int|float|bool
     {
         if (is_int($value) || is_float($value) || is_bool($value)) {
             return $value;
@@ -143,6 +146,8 @@ final class LogLines
             return Code::readable($value::class).': '.Message::of($value, null);
         }
 
-        return Secrets::hide(Message::withoutQuery(Otlp::text($value)));
+        $text = Otlp::text($value);
+
+        return $isAboutError ? Message::ofError($text) : Secrets::hide(Message::withoutQuery($text));
     }
 }

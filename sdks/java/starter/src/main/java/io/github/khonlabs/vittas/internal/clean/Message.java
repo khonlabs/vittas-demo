@@ -18,6 +18,16 @@ public final class Message {
   public static final int MAX_LENGTH = 8_192;
 
   private static final Pattern URL = Pattern.compile("\\bhttps?://[^\\s\"'<>]++");
+
+  /**
+   * Such as the person who a mail server does not know. No error needs it to be understood. What
+   * has a version behind the @ is a package.
+   */
+  private static final Pattern EMAIL =
+      Pattern.compile(
+          "(?<![\\p{L}\\p{N}_.+-])[\\p{L}\\p{N}_.+-]++@(?!v?\\d++\\.\\d)"
+              + "[\\p{L}\\p{N}_-]++(?:\\.[\\p{L}\\p{N}_-]++)++");
+
   private static final Pattern END_OF_SENTENCE = Pattern.compile("[.,:;)]++$");
 
   /**
@@ -79,6 +89,8 @@ public final class Message {
               "(invalid input (?:syntax|value) for [^:\"]*+: )\"(?:.*\"|.*+)",
               "$1\"?\"",
               "invalid input "),
+          Refusal.of(
+              "(\\bKey \\([^\\n]{1,500}?\\)=)\\((?:.*\\)|.*+)", "$1(?)", ")=("),
           Refusal.of(
               "(malformed \\w++ literal: |in tsquery: |out of range: )\"(?:.*\"|.*+)",
               "$1\"?\"",
@@ -201,7 +213,7 @@ public final class Message {
 
   private Message() {}
 
-  /** Hides values that a database repeats, the ids and queries of addresses, and secrets. */
+  /** Hides values that a database repeats, the ids and queries of addresses, secrets and emails. */
   public static String clean(String message) {
     String text = ROW.matcher(Secrets.cut(message, 2 * MAX_LENGTH)).replaceFirst("").strip();
     text = ROW_IN_ANOTHER_LANGUAGE.matcher(text).replaceFirst("$1");
@@ -211,7 +223,9 @@ public final class Message {
     }
     text = RESOURCE.matcher(text).replaceAll(found -> quote(Address.shapeOf(found.group())));
     text = URL.matcher(text).replaceAll(found -> quote(cleanAddress(found.group())));
-    return Secrets.hide(text, MAX_LENGTH);
+    // Secrets come first, because the end of `user:password@db.example.com` looks like an email
+    text = Secrets.hide(text, 2 * MAX_LENGTH);
+    return Secrets.cut(text.contains("@") ? EMAIL.matcher(text).replaceAll("?") : text, MAX_LENGTH);
   }
 
   private static String quote(String replacement) {

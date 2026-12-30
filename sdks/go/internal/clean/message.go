@@ -10,10 +10,17 @@ import (
 // MaxMessage is how long a line of a log and the text of an error can be. Longer ones are a payload that someone printed whole.
 const MaxMessage = 8_192
 
+// Such as the person who a mail server does not know. No error needs it to be understood.
+var (
+	emailInText = regexp.MustCompile(`[\p{L}\p{N}_.+-]+@[\p{L}\p{N}_-]+(?:\.[\p{L}\p{N}_-]+)+`)
+	// What has a version behind the @ is a package, such as `github.com/acme/shop@v1.10.0`
+	version = regexp.MustCompile(`@v?\d+\.\d`)
+)
+
 var urlInText = regexp.MustCompile(`\bhttps?://[^\s"'<>]+`)
 
 // Message hides what must not leave the app in the text of an error: values that a database repeats, the ids and queries
-// of addresses, which the errors of `net/http` have in them, and secrets.
+// of addresses, which the errors of `net/http` have in them, secrets and emails.
 func Message(text string) string {
 	text = withoutRow(cut(text, 2*MaxMessage))
 	text = urlInText.ReplaceAllStringFunc(text, func(found string) string {
@@ -24,7 +31,17 @@ func Message(text string) string {
 		}
 		return URL(address).URL + found[len(trimmed):]
 	})
-	return Secrets(text, MaxMessage)
+	// Secrets come first, because the end of `user:password@db.example.com` looks like an email
+	text = Secrets(text, 2*MaxMessage)
+	if strings.Contains(text, "@") {
+		text = emailInText.ReplaceAllStringFunc(text, func(found string) string {
+			if version.MatchString(found) {
+				return found
+			}
+			return "?"
+		})
+	}
+	return cut(text, MaxMessage)
 }
 
 // Where a database starts to show the row or its statement, or a library what it sent, as in `Detail: Key (email)=(ada@example.com) already exists.`
@@ -65,6 +82,7 @@ var refusals = []struct {
 	{[]string{" | "}, regexp.MustCompile(`(?s)\n>? *\d+ \| .*`), ``},
 	// PostgreSQL
 	{[]string{"invalid input "}, regexp.MustCompile(`(?s)(invalid input (?:syntax|value) for [^:"]*: )"(?:.*"|.*)`), `$1"?"`},
+	{[]string{")=("}, regexp.MustCompile(`(?s)(\bKey \([^\n]*?\)=)\((?:.*\)|.*)`), `$1(?)`},
 	{[]string{"malformed ", "in tsquery: ", "out of range: "}, regexp.MustCompile(`(?s)(malformed \w+ literal: |in tsquery: |out of range: )"(?:.*"|.*)`), `$1"?"`},
 	{[]string{"is out of range for type"}, regexp.MustCompile(`"[^"]*"( is out of range for type)`), `"?"$1`},
 	// MySQL and MariaDB

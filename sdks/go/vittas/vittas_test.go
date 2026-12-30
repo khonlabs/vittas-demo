@@ -671,9 +671,11 @@ func TestALineAboutAnErrorHidesTheValuesInIt(t *testing.T) {
 	line = lineOf(func(id string) { logger.Warn("trying again: "+query, "id", id, "error", errors.New(query)) })
 	testkit.Equal(t, strings.Contains(fmt.Sprint(line), "ada@"), false)
 	testkit.Equal(t, strings.Contains(line.Attributes["exception.stacktrace"], "vittas_test.go"), true)
+	line = lineOf(func(id string) { logger.Error("no mail to ada@example.com", "id", id) })
+	testkit.Equal(t, line.Message, "no mail to ?")
 	// What the app writes on purpose stays as it is
-	line = lineOf(func(id string) { logger.Info("sent\nparams: none", "id", id) })
-	testkit.Equal(t, line.Message, "sent\nparams: none")
+	line = lineOf(func(id string) { logger.Info("sent to ada@example.com\nparams: none", "id", id) })
+	testkit.Equal(t, line.Message, "sent to ada@example.com\nparams: none")
 }
 
 func TestOtherServicesHearWhetherTheCallerRecordsTheTrace(t *testing.T) {

@@ -51,7 +51,8 @@ const routes: Record<string, () => void | Promise<void>> = {
     const message = 'Failed query: insert into users values ($1)\nparams: ada@example.com'
     logger.error({ reason: `refused: ${message}` }, message)
     console.error('could not sign up:', message)
-    logger.info('sizes\nparams: 3')
+    logger.error('no mail to ada@example.com')
+    logger.info('mail to ada@example.com\nparams: 3')
   },
   '/metrics': () => {
     ordersCreated.add(2, { plan: 'pro' })
