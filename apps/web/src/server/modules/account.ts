@@ -51,7 +51,7 @@ export const account = (context: Context) => {
    * Someone with many addresses could go on guessing one password. This also stops its owner for the rest of the hour,
    * who still gets in with a link for a new password, because that doesn't come through here.
    */
-  const mayTry = createLimit(100, HOUR)
+  const waitForAccount = createLimit(100, HOUR)
   /** Signs the user in directly, so they don't retype the password they just chose. */
   const signIn = ({ headers }: Request, body: { email: string; password: string }) =>
     auth.api.signInEmail({ body, headers, asResponse: true })
@@ -67,7 +67,8 @@ export const account = (context: Context) => {
         return auth.handler(request)
       })
       .post('/auth/sign-in/email', { atMost: 20, body: SignInInputSchema }, ({ request, body }) => {
-        if (!mayTry(body.email.toLowerCase())) throw new TooManyAttemptsError()
+        const waitMs = waitForAccount(body.email.toLowerCase())
+        if (waitMs > 0) throw new TooManyAttemptsError(waitMs)
         return signIn(request, body)
       })
       .get('/session', { response: SessionSchema }, async ({ request, set }) => {

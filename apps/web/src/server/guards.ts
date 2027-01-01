@@ -50,10 +50,11 @@ export const guards = ({ auth, postgres }: Context) =>
      * A whole IPv6 network counts as one address, because a single person usually has all of it.
      */
     atMost: (times: number) => {
-      const allows = createLimit(times, MINUTE)
+      const waitFor = createLimit(times, MINUTE)
       return {
         beforeHandle({ request }) {
-          if (!allows(getIP(request, auth.options) ?? '')) throw new TooManyAttemptsError()
+          const waitMs = waitFor(getIP(request, auth.options) ?? '')
+          if (waitMs > 0) throw new TooManyAttemptsError(waitMs)
         },
       }
     },

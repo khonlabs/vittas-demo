@@ -148,6 +148,10 @@ test('many addresses together cannot go on guessing one password, and its owner 
   expect(await signIn(MALI.email)).toBe(429)
   expect(await signIn(OWNER.email)).toBe(200)
 
+  const refused = await post('/auth/sign-in/email', { email: MALI.email, password: PASSWORD })
+  expect(await refused.json()).toMatchObject({ detail: expect.stringMatching(/in (1 hour|5\d minutes)\.$/) })
+  expect(refused.headers.get('retry-after')).toMatch(/^3[0-6]\d\d$/)
+
   const reset = await post(`/password-resets/${await linkForMali()}`, { password: NEW_PASSWORD })
   expect((await as(cookieOf(reset)).session.get()).data?.user?.name).toBe('Mali')
 })

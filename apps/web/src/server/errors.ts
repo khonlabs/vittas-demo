@@ -1,3 +1,4 @@
+import { minutes } from '@vittas/core'
 import { HTTPError } from 'elysia'
 
 /* Users see the text in `detail` as is, so it has to say what happened and what to do next */
@@ -63,12 +64,34 @@ export class CodeNotSentError extends HTTPError.id('code-not-sent', 422) {
   readonly detail = "We couldn't send an email to this address. Check it, or try again later."
 }
 
+/** Rounded up, so the next try works when people or programs wait for as long as the answer says */
+const waiting = (waitMs: number) => ({
+  time: minutes(Math.ceil(waitMs / 60_000)),
+  headers: { 'retry-after': String(Math.ceil(waitMs / 1000)) },
+})
+
+/** `waitMs` comes from the limit that refused it */
 export class TooManyAttemptsError extends HTTPError.id('too-many-attempts', 429) {
-  readonly detail = 'Too many attempts. Wait a minute and try again.'
+  readonly detail: string
+  readonly headers: Record<string, string>
+  constructor(waitMs: number) {
+    super()
+    const { time, headers } = waiting(waitMs)
+    this.detail = `Too many attempts. Try again in ${time}.`
+    this.headers = headers
+  }
 }
 
+/** `waitMs` comes from the limit that refused it */
 export class TooManyTestsError extends HTTPError.id('too-many-tests', 429) {
-  readonly detail = 'You sent many tests. Look for the ones that were sent, or try again in an hour.'
+  readonly detail: string
+  readonly headers: Record<string, string>
+  constructor(waitMs: number) {
+    super()
+    const { time, headers } = waiting(waitMs)
+    this.detail = `You sent many tests. Look for the ones that were sent, or try again in ${time}.`
+    this.headers = headers
+  }
 }
 
 export class EmailTakenError extends HTTPError.id('email-taken', 409) {
