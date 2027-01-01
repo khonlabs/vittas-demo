@@ -1,6 +1,7 @@
+import { createConditions } from './conditions'
 import type { Rng } from './random'
 import { hex, rngFrom } from './random'
-import { HOUR, type Node, type RouteDef, type Scenario, SCENARIO_START } from './scenario'
+import { HOUR, type Node, type RouteDef, type Scenario } from './scenario'
 
 export type SimSpan = {
   id: string
@@ -16,6 +17,13 @@ export type SimTrace = { id: string; route: RouteDef; status: number; spans: Sim
 const hasError = (node: Node): boolean => !!node.error || node.children.some(hasError)
 const durationOf = (node: Node): number =>
   node.self + node.children.reduce((sum, child) => sum + durationOf(child), 0)
+
+/** Takes longer by what each service needs right now. What another company does in the meantime is not up to us. */
+const slowedBy = (node: Node, slownessOf: (service: string) => number): Node => ({
+  ...node,
+  self: node.layer === 'external' ? node.self : node.self * slownessOf(node.service),
+  children: node.children.map((child) => slowedBy(child, slownessOf)),
+})
 
 function flatten(root: Node, r: Rng, ts: number): SimSpan[] {
   const spans: SimSpan[] = []
@@ -39,18 +47,10 @@ export const load = (ts: number) => {
   return 0.62 - 0.38 * Math.cos(((hour - 3) / 24) * 2 * Math.PI)
 }
 
-/** The version of a service that runs at this time. A deploy starts a new process. */
-export function processAt(scenario: Scenario, service: string, ts: number) {
-  const deploy = scenario.deploys.findLast((d) => d.service === service && d.ts <= ts)
-  return {
-    version: deploy?.version ?? scenario.services[service]?.version ?? '',
-    startedAt: deploy?.ts ?? SCENARIO_START,
-  }
-}
-
 /** The same seed always gives the same data, so tests can be repeated */
 export function createGenerator(scenario: Scenario, seed = scenario.seed) {
   const r = rngFrom(seed)
+  const conditions = createConditions(scenario, seed)
   const weights = scenario.routes.reduce((sum, route) => sum + route.weight, 0)
   const pickRoute = () => {
     let remaining = r() * weights
@@ -79,7 +79,11 @@ export function createGenerator(scenario: Scenario, seed = scenario.seed) {
         after: (deployId) =>
           ts >= (scenario.deploys.find((d) => d.id === deployId)?.ts ?? Number.POSITIVE_INFINITY),
       })
-      return { id: hex(r, 32), route, status, spans: flatten(root, r, ts) }
+      const slowness = new Map(
+        route.via.map((service) => [service, conditions.slownessOf(service, route.id, ts)]),
+      )
+      const slowed = slowedBy(root, (service) => slowness.get(service) ?? 1)
+      return { id: hex(r, 32), route, status, spans: flatten(slowed, r, ts) }
     },
   }
 }

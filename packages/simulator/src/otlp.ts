@@ -1,8 +1,8 @@
 import { FW, LOG_LEVELS } from '@vittas/semantics'
-import { processAt, type SimSpan, type SimTrace } from './generate'
+import type { SimSpan, SimTrace } from './generate'
 import { logsOf, type SimLog } from './logs'
 import type { Buckets, SimPoint } from './meter'
-import type { Failure, Scenario } from './scenario'
+import { type Failure, processAt, type Scenario } from './scenario'
 
 const KIND = { internal: 1, server: 2, client: 3, consumer: 5 } as const
 const STATUS_ERROR = 2

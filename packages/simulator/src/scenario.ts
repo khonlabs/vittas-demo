@@ -116,3 +116,12 @@ export const SCENARIO_NOW = Date.parse('2026-12-24T10:30:00+07:00')
 /** A scenario is one day of a system */
 export const SCENARIO_START = SCENARIO_NOW - 24 * HOUR
 export const at = (iso: string) => Date.parse(`${iso}+07:00`)
+
+/** The version of a service that runs at this time. A deploy starts a new process. */
+export function processAt(scenario: Scenario, service: string, ts: number) {
+  const deploy = scenario.deploys.findLast((d) => d.service === service && d.ts <= ts)
+  return {
+    version: deploy?.version ?? scenario.services[service]?.version ?? '',
+    startedAt: deploy?.ts ?? SCENARIO_START,
+  }
+}
