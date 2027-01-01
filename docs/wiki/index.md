@@ -101,6 +101,8 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0055 The SDK for .NET listens to .NET and sends by itself, and its core is proven](decisions/0055-the-dotnet-sdk-sends-by-itself.md)
 - [0056 The SDKs pass on what the caller said about sampling](decisions/0056-pass-on-what-the-caller-said-about-sampling.md)
 - [0057 The SDK for Go runs beside the OpenTelemetry of the app](decisions/0057-the-go-sdk-runs-beside-opentelemetry.md)
+- [0058 Know what a route does by itself before blaming a deploy](decisions/0058-know-what-a-route-does-by-itself.md)
+- [0059 Issues resolve by themselves when their problem has ended](decisions/0059-issues-resolve-by-themselves.md)
 
 ## History and sources
 

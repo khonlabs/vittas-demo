@@ -6,7 +6,7 @@ import { byImpact, ChangeBadge } from '~/components/route-change'
 export const changedRoutes = ({ routes }: DeployDetail) =>
   routes.filter((r) => r.verdict !== 'same' && r.verdict !== 'unsure').sort(byImpact)
 
-/** Too few requests doesn't mean all is well. */
+/** Not knowing doesn't mean that all is well. */
 export const isInconclusive = ({ routes }: DeployDetail) => routes.every((r) => r.verdict === 'unsure')
 
 /** What a deploy did, in short. */
@@ -15,7 +15,7 @@ export function Impact({ detail }: { detail: DeployDetail }) {
   const { newErrors } = detail
   if (!changed.length && !newErrors.length)
     return (
-      <ToneBadge tone="neutral">{isInconclusive(detail) ? 'Too few requests' : 'No impact found'}</ToneBadge>
+      <ToneBadge tone="neutral">{isInconclusive(detail) ? 'Not clear yet' : 'No impact found'}</ToneBadge>
     )
   return (
     <ul className="min-w-0 space-y-1.5">

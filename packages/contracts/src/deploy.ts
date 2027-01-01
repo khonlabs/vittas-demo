@@ -49,7 +49,7 @@ export const RouteCompareSchema = z.object({
   path: z.string(),
   before: RouteSideSchema,
   after: RouteSideSchema,
-  /** unsure means too few requests to conclude */
+  /** unsure means that there are too few requests, or that their speed goes up and down too much, to conclude anything */
   verdict: z.enum(['slower', 'faster', 'errors', 'same', 'unsure']),
   /** The layer whose average time changed the most */
   topLayer: LayerSchema,

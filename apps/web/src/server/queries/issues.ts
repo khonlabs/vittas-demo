@@ -43,6 +43,7 @@ export async function listIssues(
     firstSeen: firstSeenAt.getTime(),
     lastSeen: lastSeenAt.getTime(),
     reopenedAt: row.reopenedAt?.getTime() ?? null,
+    recoveredAt: row.recovered ? row.resolvedAt!.getTime() : null,
   }))
 }
 
@@ -58,7 +59,12 @@ export async function setIssueStatus(
   const resolved = status === 'resolved'
   const changed = await postgres
     .update(issue)
-    .set({ status, resolvedAt: resolved ? new Date() : null, resolvedBy: resolved ? userId : null })
+    .set({
+      status,
+      resolvedAt: resolved ? new Date() : null,
+      resolvedBy: resolved ? userId : null,
+      recovered: false,
+    })
     .where(and(eq(issue.projectId, projectId), which))
     .returning({ id: issue.id })
   return changed.length > 0

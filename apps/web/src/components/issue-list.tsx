@@ -101,6 +101,7 @@ function Row({ issue }: { issue: Issue }) {
           {issue.reopenedAt && issue.status === 'open' && (
             <span className="font-medium">, came back after it was resolved</span>
           )}
+          {issue.recoveredAt && ', back to normal by itself'}
         </p>
       </div>
       {trend && (

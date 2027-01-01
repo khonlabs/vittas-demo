@@ -8,6 +8,7 @@ import {
   MEANINGFUL_ERROR_RATE,
   MEANINGFUL_RATIO,
   MIN_SAMPLES,
+  type Slice,
 } from '@vittas/core'
 import type { ClickHouse } from './client'
 import {
@@ -26,7 +27,7 @@ import { count, epochMs, longList, rawAs, SUCCEEDED } from './expressions'
 const SLICES = 500
 
 /** Requests of each route in short slices of a period, oldest first */
-async function slicesOf(
+export async function slicesOf(
   clickhouse: ClickHouse,
   projectId: string,
   deploy: DeployTarget,
@@ -53,14 +54,17 @@ async function slicesOf(
 }
 type RouteSlice = NonNullable<ReturnType<Awaited<ReturnType<typeof slicesOf>>['get']>>[number]
 
-/** When the route changed in the way it got worse after the deploy, oldest first */
-function changesIn(slices: RouteSlice[], { latency, errors }: Comparison): AbruptChange[] {
-  const speeds = slices
+/** How fast the requests were that worked */
+export const speedsIn = (slices: RouteSlice[]): Slice[] =>
+  slices
     .filter(({ successes }) => successes > 0)
     .map(({ at, successes: count, log_sum: sum, log_squares: squares }) => ({ at, count, sum, squares }))
+
+/** When the route changed in the way it got worse after the deploy, oldest first */
+function changesIn(slices: RouteSlice[], { latency, errors }: Comparison): AbruptChange[] {
   const failures = slices.map(({ at, total: count, failures: sum }) => ({ at, count, sum, squares: sum }))
   return [
-    ...(latency === 'slower' ? abruptChanges(speeds, MEANINGFUL_RATIO) : []),
+    ...(latency === 'slower' ? abruptChanges(speedsIn(slices), MEANINGFUL_RATIO) : []),
     ...(errors === 'more' ? abruptChanges(failures, MEANINGFUL_ERROR_RATE) : []),
   ].sort((a, b) => a.at - b.at)
 }
@@ -108,8 +112,10 @@ export async function compareStretches(
   const compareAgain = async (impact: RouteImpact, sides: Sides): Promise<RouteImpact> => {
     const route = { is: 'in' as const, values: [impact.routeId] }
     const [compared] = await compareSides(clickhouse, projectId, deploy, sides, route)
+    if (compared) return compared
     // Every request until the later problem may have come during the warm-up
-    return compared ?? { ...impact, ...compareSamples(impact.baseline, EMPTY_SAMPLE), sides }
+    const samples = { ...impact.samples, after: EMPTY_SAMPLE }
+    return { ...impact, ...compareSamples(samples.before, samples.after), samples, sides }
   }
   return Promise.all(
     worse.map(async (impact) => {

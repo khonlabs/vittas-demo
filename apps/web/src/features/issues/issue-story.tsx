@@ -6,6 +6,7 @@ import { EvidenceList } from '~/components/evidence-list'
 import { OnEnvironment } from '~/components/on-environment'
 import { Section, TextLink } from '~/components/page'
 import { batchedQuery } from '~/lib/batched-query'
+import { dateTime } from '~/lib/format'
 import { impactOf } from '~/lib/issue-impact'
 import { KINDS } from '~/lib/issue-kinds'
 import { useIsShared } from '~/lib/shared-view'
@@ -21,7 +22,7 @@ type IssueStoryProps = {
 
 /** Everything known about a slow route, a repeated query and the like: since when, because of what, how it was measured and what to do. */
 export function IssueStory({ issue, actions, explanation }: IssueStoryProps) {
-  const { kind, status, title, evidence, suspectDeploy: deploy } = issue
+  const { kind, status, title, evidence, recoveredAt, suspectDeploy: deploy } = issue
   // The deploy is already the likely cause
   const measured = evidence.filter(({ type }) => !(deploy && type === 'deployment'))
   return (
@@ -29,6 +30,8 @@ export function IssueStory({ issue, actions, explanation }: IssueStoryProps) {
       <StoryHeader kind={kind} status={status} title={title} actions={actions}>
         <p>
           <Beginning issue={issue} />
+          {recoveredAt &&
+            ` It has been back to normal since ${dateTime(recoveredAt)}, so nobody has to resolve it.`}
         </p>
       </StoryHeader>
       <Story facts={<Facts issue={issue} />}>

@@ -101,8 +101,10 @@ export function EvidenceItem({ item }: { item: Evidence }) {
             {item.usualMs === null
               ? ', and it has been this slow for as long as there is data.'
               : ` in the slow period, compared with ${ms(item.usualMs)} at other times.`}{' '}
-            Measured on {count(item.sampleSize, 'request')}.
+            Measured on {count(item.sampleSize, 'request')}
+            {item.routes.length > 1 && ` of ${item.routes[0]}`}.
           </p>
+          {item.routes.length > 1 && <p>These routes wait for it: {item.routes.join(', ')}.</p>}
         </Body>
       )
   }

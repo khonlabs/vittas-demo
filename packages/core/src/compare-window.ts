@@ -4,9 +4,12 @@ const HOUR = 60 * MINUTE
 /** Close enough to the deploy that nothing else has changed */
 export const COMPARE_MS = 2 * HOUR
 /** Routes with little traffic need a longer period than this to have enough requests */
-const MAX_COMPARE_MS = 24 * HOUR
+export const MAX_COMPARE_MS = 24 * HOUR
 /** A process that just started is slow because its caches and connections are empty. That passes and is not caused by the new code. */
 export const WARM_UP_MS = 2 * MINUTE
+
+/** How far back to look for how much a route goes up and down by itself. Long enough to have seen a few deploys and every day of the week. */
+export const HABITS_MS = 7 * 24 * HOUR
 
 /** Requests from `from` until the deploy, compared with `start` until `to` */
 export type CompareWindow = { from: number; deployedAt: number; start: number; to: number }

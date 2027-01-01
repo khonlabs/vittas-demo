@@ -1,13 +1,14 @@
 import type { ClickHouse, CountedProject } from '@vittas/clickhouse'
 import { DEFAULT_SAMPLING_POLICY } from '@vittas/contracts'
+import { HABITS_MS } from '@vittas/core'
 import { type Database, listDeployments, schema } from '@vittas/postgres'
 import { and, eq, gte, ne } from 'drizzle-orm'
-import type { DetectContext, Detector, Window } from '../detect/finding'
+import type { DetectContext, Detected, Detector, Window } from '../detect/finding'
 import { detectRegressions } from '../detect/regressions'
 import { detectRepeatedQueries } from '../detect/repeated-queries'
 import { detectSlowDependencies } from '../detect/slow-dependencies'
 import { each } from '../each'
-import { saveIssues } from '../issues'
+import { resolveRecovered, saveIssues } from '../issues'
 import type { Job } from '../job'
 import { projectsToWatch } from '../projects'
 
@@ -19,8 +20,13 @@ const FOLLOW_MS = 7 * DAY
 
 const DETECTORS: Detector[] = [detectRegressions, detectRepeatedQueries, detectSlowDependencies]
 
-const detectAll = async (context: DetectContext, window: Window) =>
-  (await Promise.all(DETECTORS.map((detect) => detect(context, window)))).flat()
+async function detectAll(context: DetectContext, window: Window): Promise<Detected> {
+  const results = await Promise.all(DETECTORS.map((detect) => detect(context, window)))
+  return {
+    findings: results.flatMap(({ findings }) => findings),
+    over: results.flatMap(({ over }) => over),
+  }
+}
 
 /** Issues that detectors saved before and that still matter */
 const knownIssues = (postgres: Database, projectId: string, since: number) =>
@@ -28,6 +34,7 @@ const knownIssues = (postgres: Database, projectId: string, since: number) =>
     .select({
       kind: issue.kind,
       fingerprint: issue.fingerprint,
+      status: issue.status,
       resolvedAt: issue.resolvedAt,
       suspectDeploymentId: issue.suspectDeploymentId,
     })
@@ -43,10 +50,14 @@ const knownIssues = (postgres: Database, projectId: string, since: number) =>
 
 type Stores = { postgres: Database; clickhouse: ClickHouse }
 
-/** Every issue of a project that the data up to `now` shows */
-export async function findIssues({ postgres, clickhouse }: Stores, project: CountedProject, now: number) {
+/** Every issue of a project that the data up to `now` shows, and which ones are over by then */
+export async function findIssues(
+  { postgres, clickhouse }: Stores,
+  project: CountedProject,
+  now: number,
+): Promise<Detected> {
   const [deploys, policy, known] = await Promise.all([
-    listDeployments(postgres, project.id, { from: now - FOLLOW_MS - DAY, to: now, limit: 500 }),
+    listDeployments(postgres, project.id, { from: now - FOLLOW_MS - HABITS_MS, to: now }),
     postgres.query.samplingPolicy.findFirst({ where: { projectId: project.id } }),
     knownIssues(postgres, project.id, now - FOLLOW_MS),
   ])
@@ -55,30 +66,38 @@ export async function findIssues({ postgres, clickhouse }: Stores, project: Coun
     project,
     deploys,
     regressed: new Set(known.flatMap(({ suspectDeploymentId: id }) => id ?? [])),
+    open: new Set(known.flatMap(({ status, fingerprint }) => (status === 'open' ? fingerprint : []))),
     slowMs: policy?.slowMs ?? DEFAULT_SAMPLING_POLICY.slowMs,
   }
   const detect = (from: number) => detectAll(context, { from, to: now })
-  const found = await detect(now - DAY)
+  const { findings, over } = await detect(now - DAY)
 
-  // Data from before it was marked as resolved is still in the checked period, so check only what came later to see if it is really back
   const resolvedAt = new Map(
-    known.flatMap((row) => {
-      const at = row.resolvedAt?.getTime() ?? 0
-      return at > now - DAY ? [[row.fingerprint, at] as const] : []
-    }),
-  )
-  const settled = found.filter((finding) => !resolvedAt.has(finding.fingerprint))
-  const recurred = await Promise.all(
-    [...new Set(resolvedAt.values())].map(async (from) =>
-      (await detect(from)).filter((finding) => resolvedAt.get(finding.fingerprint) === from),
+    known.flatMap(({ fingerprint, resolvedAt }) =>
+      resolvedAt && resolvedAt.getTime() > now - DAY ? [[fingerprint, resolvedAt.getTime()] as const] : [],
     ),
   )
-  return [...settled, ...recurred.flat()]
+  const unresolved = findings.filter(({ fingerprint }) => !resolvedAt.has(fingerprint))
+  // Data from before it was marked as resolved is still in the checked period, so check only what came later to see if it is really back
+  const moments = findings.flatMap(({ fingerprint, lastSeen }) => {
+    const at = resolvedAt.get(fingerprint)
+    return at !== undefined && lastSeen > at ? at : []
+  })
+  const recurred = await Promise.all(
+    [...new Set(moments)].map(async (from) =>
+      (await detect(from)).findings.filter(({ fingerprint }) => resolvedAt.get(fingerprint) === from),
+    ),
+  )
+  return { findings: [...unresolved, ...recurred.flat()], over }
 }
 
-/** Saves every issue of one project, with evidence */
-export async function detectIssuesOf({ postgres, clickhouse }: Stores, project: CountedProject) {
-  const findings = await findIssues({ postgres, clickhouse }, project, Date.now())
+/** Saves every issue of one project, with evidence, and resolves the ones that are over */
+export async function detectIssuesOf(
+  { postgres, clickhouse }: Stores,
+  project: CountedProject,
+  now = Date.now(),
+) {
+  const { findings, over } = await findIssues({ postgres, clickhouse }, project, now)
   await saveIssues(
     postgres,
     findings.map(({ suspect, firstSeen, lastSeen, ...finding }) => ({
@@ -89,6 +108,7 @@ export async function detectIssuesOf({ postgres, clickhouse }: Stores, project: 
       lastSeenAt: new Date(lastSeen),
     })),
   )
+  await resolveRecovered(postgres, project.id, over, now)
 }
 
 /** Compares before and after deploys, finds repeated queries and slow external services, and saves them as issues */

@@ -116,7 +116,7 @@ function headline(detail: DeployDetail) {
   const [first, ...rest] = changedRoutes(detail)
   if (!first) {
     if (detail.newErrors.length > 0) return 'New errors after this deploy'
-    if (isInconclusive(detail)) return 'Too few requests after this deploy to compare'
+    if (isInconclusive(detail)) return 'Not enough requests after this deploy to compare yet'
     return 'Nothing got worse after this deploy'
   }
   const { method, path, verdict, before } = first

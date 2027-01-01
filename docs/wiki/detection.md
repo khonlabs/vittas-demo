@@ -8,10 +8,10 @@ They are in `apps/worker/src/detect`. Each one reads the last 24 hours again on 
 
 | Kind | Raised when |
 | --- | --- |
-| `latency_regression` | We are 99.9% sure that a route got more than 20% slower after a deploy, and its p95 grew by at least 10 ms |
+| `latency_regression` | We are 99.9% sure that a route got more than 20% slower after a deploy, more than it goes up and down by itself and not only because the process is new, and its p95 grew by more than 20% and 10 ms |
 | `error_rate_regression` | We are 99% sure that the share of failures grew by more than 1 point after a deploy, with at least 5 failures |
 | `repeated_query` | The same query runs 5 or more times in one step, takes more than 20 ms in total, and this happens in at least 3 requests |
-| `slow_dependency` | For at least 2 minutes, half of the requests or more wait for an external service longer than the project's slow limit, waiting takes more than half of the request, and the odds of this being chance are below 1 in 10,000 for the route |
+| `slow_dependency` | One issue for each external service that a service waits for, with every route that does. For at least 2 minutes, half of the requests or more wait for an external service longer than the project's slow limit, waiting takes more than half of the request, and the odds of this being chance are below 1 in 10,000 for the route |
 
 Every detector looks at one environment at a time. A slow staging opens no issue about production, and many fast requests on staging hide no slow ones in production. A problem in both is two issues, each with its own suspected deploy.
 
@@ -37,7 +37,16 @@ A deploy is a change of the version that runs in one environment, so going back 
 4. When a route got worse, keep only the time right before and right after the deploy, as described below
 5. If several services deploy to the same environment within 2 hours and the same route gets worse, blame the one whose own time grew more, or that has more new errors of its own
 
-There are five verdicts: failing more, slower, faster, about the same, and too few requests to compare.
+There are five verdicts: failing more, slower, faster, about the same, and too quiet or too uneven to compare.
+
+## What a route does by itself
+
+Real routes get slower without a new version. A route that is called once a minute needs an hour to warm up after every deploy, and another program on the same machine makes a hundred requests in a row slow. On three real backends, 8 of the 12 routes that were called slower after a deploy were not slower any more a day later. So before a route counts as slower or faster, `packages/clickhouse/src/route-habits.ts` asks two more questions. The reasons are in [ADR 0058](decisions/0058-know-what-a-route-does-by-itself.md).
+
+- **Does its speed go up and down anyway?** `packages/core/src/speed-swings.ts` measures how much the average of 10 minutes differs from the next ones, in the 7 days before the deploy and only while one version ran. That is added to the margin of error, so a thousand requests within one slow quarter of an hour prove little
+- **Is the process only new?** `packages/core/src/warm-up.ts` fits the requests since the deploy to a curve that falls with the square root of the number of calls, and reads where it ends. The route has to be more than 20% slower there too
+
+When the 2 hours after a deploy can't answer that, the route is compared over a longer time, like one with too few requests.
 
 ## Whether the deploy did it
 
@@ -71,11 +80,24 @@ Every issue has `Evidence` with IDs E1, E2 and so on, in the order to read them.
 - Failing more: the deploy, the share before and after, and up to three groups of errors that became more frequent
 - Error: the type, the message, where it was thrown, and up to 5 frames of app code from the latest one
 - Repeated query: the query without its values, the step that runs it, and the deploy it started with, if known
-- Slow external service: the destination, the time spent waiting compared with normal, and an example trace
+- Slow external service: the destination, the routes that wait for it, the time the one with the most slow requests spends waiting compared with normal, and an example trace
 
 ## Issue status
 
-Issues follow the same rules as errors, in `apps/worker/src/issues.ts`. The difference is that an issue marked as resolved is only checked again on data after that moment, so old data still within 24 hours doesn't reopen it. A deploy that made something worse is watched for 7 more days to see whether it still is. That is measured on the version that runs now, so a fix or a rollback ends it. The overview only names routes that are still worse by the same measure.
+Issues follow the same rules as errors, in `apps/worker/src/issues.ts`, with two differences.
+
+An issue that was resolved is only checked again on data after that moment, so old data still within 24 hours doesn't reopen it.
+
+An issue whose problem has ended is resolved by itself, and the page says since when it is back to normal. The reasons are in [ADR 0059](decisions/0059-issues-resolve-by-themselves.md). It opens again like any other when the problem comes back. This needs proof too, so a route that is called fewer than 20 times a day keeps its issue until someone resolves it:
+
+| Kind | Resolved by itself when |
+| --- | --- |
+| `latency_regression` | We are 95% sure that the route is less than 20% slower than before the deploy |
+| `error_rate_regression` | The share of failures is not certainly higher any more, and we are 95% sure that less than half of the increase is left |
+| `repeated_query` | At least 20 kept requests came since without repeating the query, and that would be luck in less than 1 of 100 cases |
+| `slow_dependency` | It ended half an hour ago, and at least 20 requests came since |
+
+A deploy that made something worse is watched for 7 more days. That is measured on the version that runs now, so a fix or a rollback ends it. The overview only names routes that are still worse by the same measure. Errors are never resolved by themselves, because a rare one that has not happened for a while is not fixed.
 
 ## Accuracy
 

@@ -152,6 +152,7 @@ test('an issue comes with its measurements and the query that would fix it', () 
     firstSeen: NOON,
     lastSeen: NOON,
     reopenedAt: null,
+    recoveredAt: null,
   }
   const text = issueMarkdown(issue, URL)
   expect(text).toContain('- The same query ran 24 times in one request, 96 ms in total: `SELECT * FROM')

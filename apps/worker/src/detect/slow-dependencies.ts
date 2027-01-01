@@ -1,13 +1,16 @@
 import { count, epochMs, instant, isCounted, rawAs } from '@vittas/clickhouse'
-import { isAt, ms, routeLabel, shortHash, type SlowStretch, slowStretches } from '@vittas/core'
+import { isAt, MIN_SAMPLES, ms, routeLabel, shortHash, type SlowStretch, slowStretches } from '@vittas/core'
 import { requestsOn, suspectDeployOf } from '../suspect-deploy'
-import { type DetectContext, type Finding, numbered, type Window } from './finding'
+import { type DetectContext, type Detected, detected, type Finding, numbered, type Window } from './finding'
 
 const HOUR = 60 * 60_000
 
 /** More than half of the request is spent waiting, so the slowness comes from the dependency */
 const MIN_SHARE = 0.5
+/** An outage often comes back after a few good minutes, and is still the same one */
+const CALM_MS = HOUR / 2
 const EXAMPLES = 20
+const LISTED_ROUTES = 10
 const UNKNOWN_TARGET = 'an external service'
 
 /** Time spent waiting for external services, without the time used by services that also send traces */
@@ -43,7 +46,7 @@ function minutesOf(context: DetectContext, window: Window) {
       'route_id',
       'method',
       'route',
-      rawAs<string, 'minute'>('toStartOfMinute(start_time)', 'minute'),
+      epochMs('toDateTime64(toStartOfMinute(start_time), 3)', 'minute'),
       count('total'),
       count('slow', slow),
       epochMs(`minIf(start_time, ${slow})`, 'firstSlow'),
@@ -53,6 +56,7 @@ function minutesOf(context: DetectContext, window: Window) {
     .orderBy('minute')
     .execute()
 }
+type Minute = Awaited<ReturnType<typeof minutesOf>>[number]
 
 /** How long the route waits in its slow stretches and at other times */
 async function waitsOf(context: DetectContext, window: Window, route: Route, stretches: SlowStretch[]) {
@@ -153,20 +157,43 @@ async function suspectOf(
   return suspect && from - suspect.ts < HOUR ? suspect : null
 }
 
-async function findingOf(context: DetectContext, window: Window, route: Route, stretches: SlowStretch[]) {
-  const [start, end] = [stretches[0]!, stretches.at(-1)!]
+/** A route that mostly waited for an external service for a while. Null when its own work took longer. */
+async function waitingOf(context: DetectContext, window: Window, minutes: Minute[]) {
+  const [route, stretches] = [minutes[0]!, slowStretches(minutes)]
+  if (stretches.length === 0) return null
   const waits = await waitsOf(context, window, route, stretches)
-  if (waits.share < MIN_SHARE) return []
+  if (waits.share < MIN_SHARE) return null
+  const [start, end] = [stretches[0]!, stretches.at(-1)!]
+  const target = await targetOf(context, route, end)
+  return {
+    route,
+    waits,
+    start,
+    end,
+    slow: stretches.reduce((sum, { slow }) => sum + slow, 0),
+    label: target?.target ?? UNKNOWN_TARGET,
+    longest: target?.longest,
+    requestsSince: (at: number) =>
+      minutes.reduce((sum, { minute, total }) => sum + (minute > at ? total : 0), 0),
+  }
+}
+type Waiting = NonNullable<Awaited<ReturnType<typeof waitingOf>>>
 
-  const [target, suspect] = await Promise.all([
-    targetOf(context, route, end),
-    suspectOf(context, route, start, waits),
-  ])
-  const label = target?.target ?? UNKNOWN_TARGET
-  const finding: Finding = {
+const labelOf = ({ route: { method, route } }: Waiting) => routeLabel({ method, path: route })
+
+/** One issue for everything in a service that waits for the same target. When an API is down, that is one problem and not one per route. */
+async function findingOf(context: DetectContext, waiting: Waiting[]): Promise<Finding> {
+  const routes = waiting.toSorted((a, b) => b.slow - a.slow)
+  const [{ route, label, longest, waits }] = routes as [Waiting, ...Waiting[]]
+  const first = routes.reduce((earliest, next) => (next.start.from < earliest.start.from ? next : earliest))
+  const suspect = await suspectOf(context, first.route, first.start, first.waits)
+  return {
     kind: 'slow_dependency',
-    fingerprint: shortHash(['slow_dependency', route.environment, route.route_id]),
-    title: `${routeLabel({ method: route.method, path: route.route })} waits ${ms(waits.typical)} for ${label}`,
+    fingerprint: shortHash(['slow_dependency', route.environment, route.service, label]),
+    title:
+      routes.length === 1
+        ? `${labelOf(routes[0]!)} waits ${ms(waits.typical)} for ${label}`
+        : `${routes.length} routes wait ${ms(waits.typical)} for ${label}`,
     service: route.service,
     environment: route.environment,
     routeId: route.route_id,
@@ -174,42 +201,51 @@ async function findingOf(context: DetectContext, window: Window, route: Route, s
       {
         type: 'dependency',
         target: label,
+        routes: routes.slice(0, LISTED_ROUTES).map(labelOf),
         typicalMs: waits.typical,
         share: waits.share,
         usualMs: waits.others > 0 ? waits.usual : null,
         sampleSize: waits.total,
       },
-      ...(target
+      ...(longest
         ? [
             {
               type: 'span' as const,
-              traceId: target.longest[0],
-              spanId: target.longest[1],
+              traceId: longest[0],
+              spanId: longest[1],
               label,
-              durationMs: target.longest[2],
+              durationMs: longest[2],
             },
           ]
         : []),
       ...(suspect ? [{ type: 'deployment' as const, deploy: suspect }] : []),
     ]),
     suspect,
-    firstSeen: start.from,
-    lastSeen: end.to,
+    firstSeen: first.start.from,
+    lastSeen: Math.max(...routes.map(({ end }) => end.to)),
   }
-  return [finding]
 }
 
-/** Routes that spend most of their time waiting for an external service, for a few minutes or for the whole period */
-export async function detectSlowDependencies(context: DetectContext, window: Window): Promise<Finding[]> {
+/** External services that made a service wait for most of its requests, for a few minutes or for the whole period */
+export async function detectSlowDependencies(context: DetectContext, window: Window): Promise<Detected> {
   const byRoute = Map.groupBy(await minutesOf(context, window), (minute) =>
     [minute.service, minute.environment, minute.route_id].join('\n'),
   )
-  const slowRoutes = Array.from(byRoute.values(), (minutes) => ({
-    route: minutes[0]!,
-    stretches: slowStretches(minutes),
-  })).filter(({ stretches }) => stretches.length > 0)
-  const findings = await Promise.all(
-    slowRoutes.map(({ route, stretches }) => findingOf(context, window, route, stretches)),
+  const waiting = await Promise.all(
+    Array.from(byRoute.values(), (minutes) => waitingOf(context, window, minutes)),
   )
-  return findings.flat()
+  const byTarget = Map.groupBy(
+    waiting.filter((route) => route !== null),
+    ({ route: { service, environment }, label }) => [service, environment, label].join('\n'),
+  )
+  return detected(
+    await Promise.all(
+      Array.from(byTarget.values(), async (routes) => {
+        const finding = await findingOf(context, routes)
+        const { lastSeen } = finding
+        const since = routes.reduce((sum, { requestsSince }) => sum + requestsSince(lastSeen), 0)
+        return { finding, isOver: window.to - lastSeen >= CALM_MS && since >= MIN_SAMPLES }
+      }),
+    ),
+  )
 }

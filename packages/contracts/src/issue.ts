@@ -75,6 +75,8 @@ export const EvidenceSchema = z.discriminatedUnion('type', [
     type: z.literal('dependency'),
     /** What it waits for, such as a host name */
     target: z.string(),
+    /** The routes that wait for it, starting with the one that had the most slow requests. The numbers are about that one. */
+    routes: z.array(z.string()).min(1),
     /** Median time that one request spends waiting */
     typicalMs: z.number(),
     /** Share of the whole request spent waiting */
@@ -145,6 +147,8 @@ export const IssueSchema = z.object({
   lastSeen: z.number(),
   /** When it happened again after being resolved */
   reopenedAt: z.number().nullable(),
+  /** When nobody resolved it, but newer requests no longer have the problem. Null for every other issue. */
+  recoveredAt: z.number().nullable(),
 })
 export type Issue = z.infer<typeof IssueSchema>
 

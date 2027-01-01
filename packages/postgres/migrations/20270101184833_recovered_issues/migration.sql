@@ -1,0 +1,1 @@
+ALTER TABLE "issue" ADD COLUMN "recovered" boolean DEFAULT false NOT NULL;

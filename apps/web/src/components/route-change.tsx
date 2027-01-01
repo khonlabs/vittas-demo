@@ -1,4 +1,5 @@
 import type { RouteCompare } from '@vittas/contracts'
+import { MIN_SAMPLES } from '@vittas/core'
 import { type Tone, ToneBadge } from '~/components/badges'
 import { LayerBar } from '~/components/layers'
 import { ms, percent, times } from '~/lib/format'
@@ -27,7 +28,9 @@ export function describeChange({ verdict, before, after }: RouteCompare) {
     case 'same':
       return 'about the same'
     case 'unsure':
-      return 'too quiet to compare'
+      return Math.min(before.count, after.count) < MIN_SAMPLES
+        ? 'too quiet to compare'
+        : 'too uneven to compare'
   }
 }
 

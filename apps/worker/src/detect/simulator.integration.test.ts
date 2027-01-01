@@ -62,7 +62,7 @@ const isExpected = (scenario: Scenario, finding: Finding) =>
 
 describe.each(CASES)('$name when $percent% of normal requests are kept', (testCase) => {
   const { scenario } = testCase
-  const findAt = (now: number) => findIssues(db, testCase.project!, now)
+  const findAt = async (now: number) => (await findIssues(db, testCase.project!, now)).findings
 
   test('finds every hidden issue, with evidence and the deploy that caused it', async () => {
     const found = await findAt(NOW)

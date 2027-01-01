@@ -58,7 +58,7 @@ export async function insightsOf(
         { from: 0, to: Date.now() },
       )
       return worse.flatMap((impact) => {
-        const now = compareSamples(impact.baseline, samples.get(impact.routeId) ?? EMPTY_SAMPLE)
+        const now = compareSamples(impact.samples.before, samples.get(impact.routeId) ?? EMPTY_SAMPLE)
         // With few requests lately, the ones right after the deploy still tell how the same version does
         const known = now.verdict === 'unsure' && running.version === deploy.version ? impact : now
         if (!isWorse(known)) return []
