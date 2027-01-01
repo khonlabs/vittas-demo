@@ -1,5 +1,5 @@
 import type { RouteCompare } from '@vittas/contracts'
-import { MIN_SAMPLES } from '@vittas/core'
+import { MIN_SAMPLES } from '@vittas/core/compare'
 import { type Tone, ToneBadge } from '~/components/badges'
 import { LayerBar } from '~/components/layers'
 import { ms, percent, times } from '~/lib/format'

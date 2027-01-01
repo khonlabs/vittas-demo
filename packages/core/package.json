@@ -6,6 +6,7 @@
   "exports": {
     ".": "./src/index.ts",
     "./alert": "./src/alert.ts",
+    "./compare": "./src/compare.ts",
     "./format": "./src/format.ts",
     "./link": "./src/link.ts",
     "./message": "./src/message.ts",
