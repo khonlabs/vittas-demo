@@ -9,14 +9,16 @@ import {
   ProfileInputSchema,
   ResetPasswordInputSchema,
   SessionSchema,
+  SignInInputSchema,
   SignUpCodeSchema,
   SignUpInputSchema,
 } from '@vittas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
-import { LinkExpiredError, NotFoundError, WrongPasswordError } from '../errors'
+import { LinkExpiredError, NotFoundError, TooManyAttemptsError, WrongPasswordError } from '../errors'
 import { currentUser, guards } from '../guards'
+import { createLimit } from '../limit'
 import { isSetUp, updateProfile } from '../queries/accounts'
 import { acceptAs, acceptWithNewAccount, previewInvitation } from '../queries/invitations'
 import {
@@ -27,9 +29,10 @@ import {
 } from '../queries/password-reset'
 import { signUp } from '../queries/sign-up'
 
+const HOUR = 60 * 60_000
+
 /** What browsers and AI assistants call. Better Auth has many more, which would go around the rules of the routes below. */
 const AUTH_ROUTES = new Set([
-  'sign-in/email',
   'sign-out',
   'jwks',
   'oauth2/authorize',
@@ -44,6 +47,11 @@ const AUTH_ROUTES = new Set([
 /** Signing in, creating accounts and editing your own account. */
 export const account = (context: Context) => {
   const { postgres, auth, settings, publicUrl, allowSignUp } = context
+  /**
+   * Someone with many addresses could go on guessing one password. This also stops its owner for the rest of the hour,
+   * who still gets in with a link for a new password, because that doesn't come through here.
+   */
+  const mayTry = createLimit(100, HOUR)
   /** Signs the user in directly, so they don't retype the password they just chose. */
   const signIn = ({ headers }: Request, body: { email: string; password: string }) =>
     auth.api.signInEmail({ body, headers, asResponse: true })
@@ -57,6 +65,10 @@ export const account = (context: Context) => {
       .all('/auth/*', { parse: 'none', detail: { hide: true } }, ({ request, params }) => {
         if (!AUTH_ROUTES.has(params['*'])) throw new NotFoundError()
         return auth.handler(request)
+      })
+      .post('/auth/sign-in/email', { atMost: 20, body: SignInInputSchema }, ({ request, body }) => {
+        if (!mayTry(body.email.toLowerCase())) throw new TooManyAttemptsError()
+        return signIn(request, body)
       })
       .get('/session', { response: SessionSchema }, async ({ request, set }) => {
         const [user, sender] = await Promise.all([

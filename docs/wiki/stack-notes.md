@@ -352,6 +352,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `CompressionStream` of Bun keeps a small part until more comes, so a page would no longer stream. `createGzip` of Node.js with `Z_SYNC_FLUSH` sends every part right away
 - Answers to a request from another site are not compressed. Otherwise that site could put guesses into an address and tell from the size of the answer when one matches a secret on the page (BREACH)
 - `limitRequestBody` of srvx returns a request that can't be cloned, which Better Auth does. The server therefore reads a small body first and makes a new request of it
+- `request.ip` of srvx is only on the request that came in, and not on a copy of it
+- `trustProxy: true` of srvx takes the first address in `X-Forwarded-For`, which the caller can write. It can name single proxies but no network, and the address of a proxy in Docker changes. So `server/client-address.ts` decides who called
 - In dev, every change to server code opens a new pool of PostgreSQL connections and leaves the old one open. After an hour of edits the API answers 500 with "too many clients already". Start `bun run dev` again
 - When a route has a `notFoundComponent`, it takes the place of that route for everything missing below it. `defaultNotFoundComponent` only counts when no route above has one. For an address that no page has, such as `/settings/nope`, the route itself still renders, and its `notFoundComponent` takes the place of its outlet, without any props. So the one of `_app` only brings the shell when the prop `isNotFound` is there. With the shell in both cases, it renders itself without end
 - `isNotFound` of the router only looks at the property with that name, so `ApiError` has it and keeps its message and status
@@ -390,7 +392,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `requireMcpAuth` only accepts the type of an instance with `verification.storeInDatabase: true`. Without secondary storage the option changes nothing
 - `getSession` makes a session longer in the database, but the cookie in the browser only gets longer when its `Set-Cookie` is passed on. The guards do that
 - It prints failures as text over many lines. With `onAPIError: { throw: true }` they reach the `onError` of our app instead, which answers and logs them like the rest
-- Its limit on how often someone tries only covers its own routes. `atMost` in `guards.ts` does the same for ours, with `getIP` from `@better-auth/core/utils/ip`
+- Its limit on how often someone tries only covers its own routes, and is off unless `NODE_ENV=production`. `atMost` in `guards.ts` does the same for ours and for signing in, with `getIP` from `@better-auth/core/utils/ip`
+- `getIP` believes an `X-Forwarded-For` with one address in it, whoever sent it. `ipAddressHeaders` in `auth.ts` names the header that only `http-server.ts` sets. It counts a whole IPv6 network, a /64, as one address
 - By default every signed-in user can create and edit OAuth clients. `clientPrivileges: () => false` closes that
 
 ## Drizzle v1 RC

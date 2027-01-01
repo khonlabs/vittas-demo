@@ -12,7 +12,8 @@ export class PrivateAddressError extends Error {
   }
 }
 
-const isPublic = (address: string) => ipaddr.process(address).range() === 'unicast'
+/** Whether an IP address is on the internet, and not on this machine or in a private network */
+export const isPublicAddress = (address: string) => ipaddr.process(address).range() === 'unicast'
 
 /** Where a host leads right now. One private address among them is enough to refuse it, because the next request could go there. */
 async function publicAddressOf(host: string) {
@@ -20,7 +21,7 @@ async function publicAddressOf(host: string) {
     ? [host]
     : // IPv4 first, because many servers have no way out over IPv6
       (await dns.lookup(host, { all: true, order: 'ipv4first' })).map(({ address }) => address)
-  if (!found.every(isPublic)) throw new PrivateAddressError()
+  if (!found.every(isPublicAddress)) throw new PrivateAddressError()
   return found[0]!
 }
 

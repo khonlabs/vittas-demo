@@ -107,6 +107,7 @@ Some folders are not in the diagram, because they are written in other languages
 Inside `apps/web/src`, `bun lint` checks the folders:
 
 - `server` knows nothing about the rest of the web app. The web app reaches it only through `lib/api.ts` and the routes that hand over a request: `api.$.ts`, `mcp.ts` and `[.]well-known.$.ts`
+- `http-server.ts` stands in front of both. It tells `server` who called, in the header that `server/client-address.ts` names
 - `routes` import `features`, and `features` import `components`, `hooks`, `icons`, `lib` and `stores`. Never the other way round
 - `connect`, `explanation`, `organizations`, `projects` and `share` are features that other features may use, so they import no other feature
 

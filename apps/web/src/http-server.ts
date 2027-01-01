@@ -1,8 +1,9 @@
 import type { Logger } from '@vittas/runtime'
-import { serve } from 'srvx'
+import { serve, type ServerRequest } from 'srvx'
 import { BodyTooLargeError, limitRequestBody } from 'srvx/body-limit'
 import { staticMiddleware } from 'srvx/static'
 import { compress } from './compression'
+import { CLIENT_ADDRESS_HEADER, clientAddressOf } from './server/client-address'
 
 const ONE_YEAR_SECONDS = 31_536_000
 
@@ -26,14 +27,27 @@ type HttpServerOptions = {
   port: number
   /** The files of the build that browsers load */
   files: string
+  /** Whether a reverse proxy has to be in front. Only then does X-Forwarded-For say who called. */
+  isBehindProxy: boolean
   fetch: (request: Request) => Response | Promise<Response>
   log: Logger
 }
 
 /** What every answer needs, whether it is a page, the API or a file. During development Vite does this instead. */
-export function startHttpServer({ port, files, fetch, log }: HttpServerOptions) {
-  async function answer(request: Request) {
+export function startHttpServer({ port, files, isBehindProxy, fetch, log }: HttpServerOptions) {
+  function nameSender({ ip, headers }: ServerRequest) {
+    const sender = clientAddressOf({
+      address: ip,
+      forwardedFor: headers.get('x-forwarded-for'),
+      isBehindProxy,
+    })
+    if (sender) headers.set(CLIENT_ADDRESS_HEADER, sender)
+    else headers.delete(CLIENT_ADDRESS_HEADER)
+  }
+
+  async function answer(request: ServerRequest) {
     try {
+      nameSender(request)
       const response = await fetch(await withSmallBody(request))
       const { status, statusText } = response
       const headers = new Headers(response.headers)

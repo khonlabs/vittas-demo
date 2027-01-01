@@ -1,13 +1,22 @@
 import { afterAll, beforeEach, expect, test } from 'bun:test'
 import { gunzipSync } from 'node:zlib'
 import { startHttpServer } from './http-server'
+import { CLIENT_ADDRESS_HEADER } from './server/client-address'
 
 const SECRET = 'secret'.repeat(1000)
 const logged: string[] = []
 const log = { info() {}, warn() {}, error: (message: string) => void logged.push(message) }
 
 let answer: (request: Request) => Response | Promise<Response>
-const server = startHttpServer({ port: 0, files: import.meta.dir, fetch: (request) => answer(request), log })
+const start = (isBehindProxy: boolean) =>
+  startHttpServer({
+    port: 0,
+    files: import.meta.dir,
+    isBehindProxy,
+    fetch: (request) => answer(request),
+    log,
+  })
+const server = start(false)
 await server.ready()
 
 const html = (body: BodyInit) =>
@@ -93,6 +102,34 @@ test('only the parts of an import may be large', async () => {
   expect((await post('/api/organizations', new Blob([body]).stream())).status).toBe(413)
   expect((await post('/api/imports/1/parts/0', body.repeat(5))).status).toBe(413)
   expect(logged).toEqual([])
+})
+
+test('the app hears who sent a request from the server, and never from the sender', async () => {
+  const proxied = start(true)
+  await proxied.ready()
+  answer = async (request) => {
+    await request.text()
+    return new Response(request.headers.get(CLIENT_ADDRESS_HEADER))
+  }
+  const senderOf = async ({ url }: typeof server, path: string, init: RequestInit) => {
+    const headers = {
+      [CLIENT_ADDRESS_HEADER]: '198.51.100.1',
+      'x-forwarded-for': '198.51.100.2, 203.0.113.7',
+    }
+    return (await fetch(new URL(path, url), { ...init, headers })).text()
+  }
+  try {
+    for (const [path, init] of [
+      ['/api/session', {}],
+      ['/api/sign-up', { method: 'POST', body: '{}' }],
+      ['/api/imports/1/parts/0', { method: 'PUT', body: 'part' }],
+    ] as const) {
+      expect(await senderOf(server, path, init)).toMatch(/^(127\.0\.0\.1|::1)$/)
+      expect(await senderOf(proxied, path, init)).toBe('203.0.113.7')
+    }
+  } finally {
+    await proxied.close(true)
+  }
 })
 
 test('who leaves early is not in the log, but a failure is', async () => {

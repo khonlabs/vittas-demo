@@ -47,7 +47,7 @@ export const guards = ({ auth, postgres }: Context) =>
   new Elysia({ name: 'guards' }).macro({
     /**
      * How often one address may do this in a minute, for what works without an account, sends messages or checks a password.
-     * As with signing in, everyone shares one quota where the real IP is unknown.
+     * A whole IPv6 network counts as one address, because a single person usually has all of it.
      */
     atMost: (times: number) => {
       const allows = createLimit(times, MINUTE)
