@@ -112,6 +112,7 @@ Anyone who signed up can write such a file, so nothing in it is trusted:
 - The file goes up in parts of 8 MB, because reverse proxies cut off long uploads. When a proxy refuses that size, the page goes on with 512 KB. nginx refuses more than 1 MB by default
 - Each person has one export and one import at a time. A new import takes the place of one that is still being sent. An upload that stands still for 10 minutes ends
 - At most 3 imports run at a time in an installation, and they are added one after the other
+- Passwords of files are tried one after the other, because each one takes 128 MB of memory for about half a second, or 256 MB for a file that the `age` command made. 5 people can wait for it, and the next one hears to try again. One address can open 20 files a minute
 - An import stops when less than 2 GB of the disk, or 5% of a small one, are free
 - Both only live in the memory of `web`. If it restarts, start again
 - A download has to start within a minute, by the person who asked for it. Nobody else can use its link

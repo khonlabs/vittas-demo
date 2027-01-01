@@ -81,7 +81,7 @@ Anyone who can open the web app can create an account, unless `ALLOW_SIGN_UP=fal
 
 - Set up [email](#alerts). Until then nobody confirms their address, and forgotten passwords need you
 - Set `PUBLIC_URL`. The link in a password email starts with it
-- Sign-up, password emails, sign-in and test messages accept a few tries a minute from one IP address. That is the address of the connection. With `https://` in `PUBLIC_URL` it is the last one in `X-Forwarded-For`, but only when the connection comes from this machine or a private network, where the proxy is. A proxy with a public address, or a service such as a CDN in front of your proxy, makes everyone behind it share the same few tries
+- Sign-up, password emails, sign-in, opening a file to import and test messages accept a few tries a minute from one IP address. That is the address of the connection. With `https://` in `PUBLIC_URL` it is the last one in `X-Forwarded-For`, but only when the connection comes from this machine or a private network, where the proxy is. A proxy with a public address, or a service such as a CDN in front of your proxy, makes everyone behind it share the same few tries
 - One account accepts 100 tries to sign in an hour, from all addresses together. Someone who uses them up on purpose keeps its owner from signing in until the hour is over. People who are signed in stay so, and a link for a new password still works
 - Close port 4319 once you have a proxy. Docker can hide where a connection really comes from, and then someone who goes around the proxy can make up an address
 - One person can send 30 test messages an hour, and 10 to the same address, so nobody can flood a stranger with email

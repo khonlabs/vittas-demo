@@ -32,6 +32,7 @@ import {
 import { isSetUp, lockSetup, type Transaction } from '../queries/accounts'
 import { adaptInstallation, adaptOrganization } from './adapt'
 import { type Entry, openArchive, unpack } from './archive'
+import { createQueue } from './queue'
 import { createScratch, requireKnown, type Scratch } from './scratch'
 import { COPIED_TABLES, rowsOf, selectionOf } from './tables'
 
@@ -237,14 +238,8 @@ async function addOrganization(
   })
 }
 
-let lastTurn: Promise<unknown> = Promise.resolve()
-
-/** One after the other, because two imports of the same file would both find that its projects are not here yet */
-function inTurn<Result>(work: () => Promise<Result>) {
-  const turn = lastTurn.then(work)
-  lastTurn = turn.catch(() => {})
-  return turn
-}
+/** Two imports of the same file at once would both find that its projects are not here yet */
+const inTurn = createQueue()
 
 type Import = {
   id: string

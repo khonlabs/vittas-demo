@@ -396,6 +396,11 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `getIP` believes an `X-Forwarded-For` with one address in it, whoever sent it. `ipAddressHeaders` in `auth.ts` names the header that only `http-server.ts` sets. It counts a whole IPv6 network, a /64, as one address
 - By default every signed-in user can create and edit OAuth clients. `clientPrivileges: () => false` closes that
 
+## age-encryption
+
+- `setPassphrase` and `addPassphrase` run scrypt without giving way, so nobody else gets an answer for a third of a second or more. `transfer/password.ts` does the same with the `scrypt` of `node:crypto`, which runs on another thread
+- Bun has no `chacha20-poly1305` in `node:crypto`, and TypeScript doesn't know the one in `crypto.subtle`. So the key of a file is locked with `@noble/ciphers`, as in the library
+
 ## Drizzle v1 RC
 
 - Use `snakeCase.table` and `defineRelations`. Conditions are objects: `where: { projectId }`

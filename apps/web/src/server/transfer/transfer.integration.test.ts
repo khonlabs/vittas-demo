@@ -235,6 +235,25 @@ test('the first part of a file is enough to see what is inside', async () => {
   expect(data!.contents.organizations[0]!.projects).toEqual(projects)
 })
 
+test('when many people open a file at once, the last ones hear that they have to wait', async () => {
+  await using fresh = await createInstallation()
+  const file = await seal([manifestWith({})])
+  const answers = await Promise.all(Array.from({ length: 8 }, () => open(fresh.as(), file)))
+  const refused = answers.filter(({ status }) => status === 409)
+  expect(answers.filter(({ status }) => status === 200)).toHaveLength(5)
+  expect(refused).toHaveLength(3)
+  expect(refused[0]!.error?.value).toMatchObject({ detail: expect.stringContaining('Try again') })
+  expect((await open(fresh.as(), file)).status).toBe(200)
+})
+
+test('nobody can go on opening files without an account, and a wrong password makes room for the next', async () => {
+  await using fresh = await createInstallation()
+  const file = await seal([manifestWith({})])
+  const statuses = []
+  for (let time = 0; time < 21; time++) statuses.push((await open(fresh.as(), file, 'a guess')).status)
+  expect(statuses).toEqual([...Array(20).fill(422), 429])
+})
+
 test('a file from a newer version is refused with what to do about it', async () => {
   const file = await seal([
     manifestWith({ migrations: { postgres: ['20990101000000_future'], clickhouse: [] } }),

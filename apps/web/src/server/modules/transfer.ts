@@ -78,13 +78,13 @@ export const transfer = (context: Context) => {
           },
         })
       })
+      // Opening a file with a password is a lot of work for the server, and until the first account anyone can ask for it
       .post(
         '/imports',
-        { installer: true, body: OpenImportInputSchema, response: ImportPreviewSchema },
+        { installer: true, atMost: 20, body: OpenImportInputSchema, response: ImportPreviewSchema },
         async ({ body: { password, start }, installer }) =>
           imports.open(installer?.id ?? 'installer', { password, start: await start.bytes() }),
       )
-      // Trying a password takes a second of the whole server, and anyone with an organization can do it
       .post(
         '/organizations/:organization/imports',
         {

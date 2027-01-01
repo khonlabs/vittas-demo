@@ -1,18 +1,14 @@
 import { promisify } from 'node:util'
 import { zstdDecompress } from 'node:zlib'
-import { Decrypter, Encrypter, type Identity } from 'age-encryption'
+import { Decrypter, Encrypter } from 'age-encryption'
 import { createTarDecoder, createTarPacker } from 'modern-tar'
 import { DamagedExportError } from '../errors'
+import { passwordIdentity, passwordRecipient } from './password'
 
 /*
  * One export is a tar file of compressed parts, encrypted as a whole with a password.
  * Both formats are standards, so people can open it without Vittas: `age -d export.tar.age | tar x`.
  */
-
-/** scrypt needs 128 MB of memory for this, for a second. The default needs twice as much, which is a lot for a small server. */
-const SCRYPT_WORK_FACTOR = 17
-/** What the `age` command uses, for files that someone encrypted again with it */
-const MAX_WORK_FACTOR = 18
 
 /** Several times what the largest part of an export has. Someone could make a small file that takes all memory when it is opened. */
 const MAX_PART_BYTES = 128 * 1024 * 1024
@@ -40,25 +36,14 @@ export function sealArchive(password: string, entries: AsyncIterable<Entry>) {
   }
   pack().catch((error) => controller.error(error))
   const encrypter = new Encrypter()
-  encrypter.setScryptWorkFactor(SCRYPT_WORK_FACTOR)
-  encrypter.setPassphrase(password)
+  encrypter.addRecipient(passwordRecipient(password))
   return encrypter.encrypt(readable)
-}
-
-/** A file says itself how much memory its password takes, and could ask for 1 GB */
-const withinReach: Identity = {
-  unwrapFileKey([stanza]) {
-    if (Number(stanza?.args[2]) > MAX_WORK_FACTOR) throw new DamagedExportError()
-    return null
-  },
 }
 
 /** Fails at once when the password is wrong, and at the end when a part of the file is missing or was changed. */
 export async function openArchive(password: string, file: ReadableStream<Uint8Array>) {
   const decrypter = new Decrypter()
-  // Asked in this order, so the password is only tried on a file that is within reach
-  decrypter.addIdentity(withinReach)
-  decrypter.addPassphrase(password)
+  decrypter.addIdentity(passwordIdentity(password))
   const archive = await decrypter.decrypt(file)
   return readEntries(archive)
 }
