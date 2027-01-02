@@ -24,13 +24,14 @@ export function MeasureCharts({ measure, traffic, ...rest }: MeasureChartsProps)
   if (measure === 'errorRate') return <FailureRateChart {...chart} />
   if (measure === 'sentBytes') return <TransferChart {...{ traffic, height, selected, onSelect }} />
   if (measure === 'count')
-    return advanced ? (
+    // A job has no status
+    return advanced && traffic.work === 'requests' ? (
       <div className="grid gap-x-10 gap-y-8 xl:grid-cols-2">
-        <RequestCountChart {...chart} />
+        <RequestCountChart {...chart} work="requests" />
         <AnswersChart {...{ traffic, height, selected, onSelect }} />
       </div>
     ) : (
-      <RequestCountChart {...chart} />
+      <RequestCountChart {...chart} work={traffic.work} />
     )
   return (
     <div className="grid gap-x-10 gap-y-8 xl:grid-cols-2">

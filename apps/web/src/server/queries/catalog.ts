@@ -7,17 +7,19 @@ import {
   longList,
   rawAs,
 } from '@vittas/clickhouse'
-import type { Project, ProjectActivity } from '@vittas/contracts'
+import type { Project, ProjectActivity, RouteNamesQuery, RouteRef } from '@vittas/contracts'
 import { mainEnvironment, routeLabel } from '@vittas/core'
 
-/** Routes that nobody has called for longer than this are left out of the list. */
+/** Routes that nobody has called for longer than this are not suggested. */
 const ROUTE_AGE_MS = 7 * 24 * 60 * 60_000
+/** As many as fit a menu that someone types in */
+const MAX_NAMES = 50
 
 /**
- * Services that only run background jobs. Many of them also answer a health check, which is not work.
+ * Services that run more background jobs than they answer requests, for their icon. Nothing is counted by it.
  * The table of usage has one row a day for each route, and keeps it after the requests have expired.
  */
-export function workersIn({ query }: ClickHouse, projects: CountedProject[]) {
+function workersIn({ query }: ClickHouse, projects: CountedProject[]) {
   // Most projects have the same paths, and a query cannot have thousands of parameters
   const byPaths = Map.groupBy(projects, ({ healthCheckPaths }) => healthCheckPaths.join('\n'))
   return query
@@ -39,7 +41,7 @@ export function workersIn({ query }: ClickHouse, projects: CountedProject[]) {
     )
     .where('kind', 'in', ['request', 'job'])
     .groupBy(['project_id', 'service'])
-    .havingRaw("min(kind = 'job')")
+    .havingRaw("sumIf(records, kind = 'job') > sumIf(records, kind = 'request')")
     .execute()
 }
 
@@ -71,13 +73,13 @@ export async function environmentsIn({ query }: ClickHouse, projectIds: string[]
   }
 }
 
-type Catalog = Pick<Project, 'services' | 'routes'> & Environments
+type Catalog = Pick<Project, 'services'> & Environments
 
-/** Services, routes and environments come from incoming traces, so users never register them. */
+/** Services and environments come from incoming traces, so users never register them. */
 export async function listCatalog(clickhouse: ClickHouse, projects: CountedProject[]) {
   const { query } = clickhouse
   const projectIds = projects.map(({ id }) => id)
-  const [workers, environments, services, routes] = await Promise.all([
+  const [workers, environments, services] = await Promise.all([
     workersIn(clickhouse, projects),
     environmentsIn(clickhouse, projectIds),
     query
@@ -91,19 +93,9 @@ export async function listCatalog(clickhouse: ClickHouse, projects: CountedProje
       .groupBy(['project_id', 'service'])
       .orderBy('service')
       .execute(),
-    query
-      .table('request_stats_1m')
-      .select(['project_id', 'route_id', 'service', 'method', 'route'])
-      .where(longList('project_id', 'in', projectIds))
-      .where('minute', 'gte', instant(Date.now() - ROUTE_AGE_MS))
-      .groupBy(['project_id', 'route_id', 'service', 'method', 'route'])
-      .orderBy('route')
-      .orderBy('method')
-      .execute(),
   ])
   const workersOf = Map.groupBy(workers, (row) => row.project_id)
   const servicesOf = Map.groupBy(services, (row) => row.project_id)
-  const routesOf = Map.groupBy(routes, (row) => row.project_id)
   return {
     of: (projectId: string): Catalog => ({
       services: (servicesOf.get(projectId) ?? []).map((row) => ({
@@ -111,32 +103,70 @@ export async function listCatalog(clickhouse: ClickHouse, projects: CountedProje
         framework: row.latest_framework,
         kind: workersOf.get(projectId)?.some(({ service }) => service === row.service) ? 'worker' : 'http',
       })),
-      routes: (routesOf.get(projectId) ?? []).map((row) => ({
-        id: row.route_id,
-        method: row.method,
-        path: row.route,
-        service: row.service,
-      })),
       ...environments.of(projectId),
     }),
   }
 }
 
-/** What people call these routes, such as POST /orders, also the ones that nobody has called for a long time */
-export async function routeLabelsOf(
+const NAME = ['route_id', 'service', 'method', 'route'] as const
+
+const toRef = (row: Record<(typeof NAME)[number], string>): RouteRef => ({
+  id: row.route_id,
+  method: row.method,
+  path: row.route,
+  service: row.service,
+})
+
+/** The routes with every word of a text in them, the ones with the most calls first */
+export async function routeNamesIn(
+  { query }: ClickHouse,
+  projectId: string,
+  { q }: RouteNamesQuery,
+): Promise<RouteRef[]> {
+  let rows = query
+    .table('request_stats_1m')
+    .where('project_id', 'eq', projectId)
+    .where('minute', 'gte', instant(Date.now() - ROUTE_AGE_MS))
+  for (const word of q.split(/\s+/).filter(Boolean))
+    rows = rows.where((is) => {
+      const name = is.fn('concat', 'method', is.value(' '), 'route', is.value(' '), 'service')
+      return is.fn('greater', is.fn('positionCaseInsensitiveUTF8', name, is.value(word)), 0)
+    })
+  const found = await rows
+    .select([...NAME, rawAs<number, 'calls'>('sum(requests)', 'calls')])
+    .groupBy([...NAME])
+    .orderBy('calls', 'DESC')
+    .orderBy('route_id')
+    .limit(MAX_NAMES)
+    .execute()
+  return found.map(toRef)
+}
+
+/** What these routes are called, also the ones that nobody has called for a long time */
+export async function namedRoutes(
   { query }: ClickHouse,
   projectId: string,
   routeIds: string[],
-): Promise<Map<string, string>> {
-  if (routeIds.length === 0) return new Map()
-  const rows = await query
+): Promise<RouteRef[]> {
+  if (routeIds.length === 0) return []
+  const found = await query
     .table('usage_1d')
-    .select(['route_id', 'method', 'route'])
+    .select([...NAME])
     .where('project_id', 'eq', projectId)
-    .where('route_id', 'in', routeIds)
-    .groupBy(['route_id', 'method', 'route'])
+    .where(longList('route_id', 'in', routeIds))
+    .groupBy([...NAME])
     .execute()
-  return new Map(rows.map(({ route_id, method, route }) => [route_id, routeLabel({ method, path: route })]))
+  return found.map(toRef)
+}
+
+/** The names of routes as people say them, such as POST /orders */
+export async function routeLabelsOf(
+  clickhouse: ClickHouse,
+  projectId: string,
+  routeIds: string[],
+): Promise<Map<string, string>> {
+  const routes = await namedRoutes(clickhouse, projectId, routeIds)
+  return new Map(routes.map((route) => [route.id, routeLabel(route)]))
 }
 
 /** When data first and last arrived. Tells users that connecting their app worked. */

@@ -7,7 +7,7 @@ import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data
 import { Button } from '~/components/ui/button'
 import { Skeleton } from '~/components/ui/skeleton'
 import { ChartIcon, TableIcon } from '~/icons'
-import { int, ms, span } from '~/lib/format'
+import { barTime, int, ms } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import type { RequestChartProps } from './props'
 import { type Region, RequestCloud } from './request-cloud'
@@ -47,6 +47,7 @@ export function RequestChart({ scope, filter, height, selected, onSelect }: Requ
         <BucketTable
           buckets={timeline.data.buckets}
           bucketMs={timeline.data.bucketMs}
+          completeUntil={timeline.data.completeUntil}
           height={height}
           onSelect={onSelect}
         />
@@ -66,6 +67,7 @@ export function RequestChart({ scope, filter, height, selected, onSelect }: Requ
 type BucketTableProps = {
   buckets: Bucket[]
   bucketMs: number
+  completeUntil: number
   height: number
   onSelect: (region: Region) => void
 }
@@ -86,7 +88,7 @@ const latency = (id: 'p50' | 'p95' | 'p99') =>
   })
 
 /** The same data as the chart, so a time range can be picked without dragging. */
-function BucketTable({ buckets, bucketMs, height, onSelect }: BucketTableProps) {
+function BucketTable({ buckets, bucketMs, completeUntil, height, onSelect }: BucketTableProps) {
   const columns = column.columns([
     column.accessor('ts', {
       header: 'Time',
@@ -95,7 +97,7 @@ function BucketTable({ buckets, bucketMs, height, onSelect }: BucketTableProps) 
         const to = from + bucketMs
         return (
           <Button variant="link" className="h-auto p-0" onClick={() => onSelect({ from, to })}>
-            {span(from, to)}
+            {barTime(from, to, completeUntil)}
           </Button>
         )
       },

@@ -38,7 +38,7 @@ const RouteSideSchema = z.object({
   /** p95 and time per layer come from successful requests, so failed ones do not make a route look faster or slower */
   p95: z.number(),
   errorRate: z.number(),
-  /** Average time per request */
+  /** Of a typical request */
   layers: LayerTimesSchema,
 })
 export type RouteSide = z.infer<typeof RouteSideSchema>
@@ -51,7 +51,7 @@ export const RouteCompareSchema = z.object({
   after: RouteSideSchema,
   /** unsure means that there are too few requests, or that their speed goes up and down too much, to conclude anything */
   verdict: z.enum(['slower', 'faster', 'errors', 'same', 'unsure']),
-  /** The layer whose average time changed the most */
+  /** The layer whose time in a typical request changed the most */
   topLayer: LayerSchema,
   topLayerDelta: z.number(),
 })
@@ -62,7 +62,10 @@ export const DeployDetailSchema = z.object({
   windowMinutes: z.number(),
   /** Shorter than windowMinutes right after a deploy */
   afterMinutes: z.number(),
+  /** What got worse comes first, then the busiest ones */
   routes: z.array(RouteCompareSchema),
+  /** How many more routes there are */
+  hidden: z.number(),
   newErrors: z.array(
     z.object({
       fingerprint: z.string(),

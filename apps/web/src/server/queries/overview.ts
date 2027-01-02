@@ -1,7 +1,8 @@
-import { type ClickHouse, count, type CountedProject, rawAs } from '@vittas/clickhouse'
-import type { Overview, ScopeQuery } from '@vittas/contracts'
+import { type ClickHouse, count, type CountedProject, epochMs, rawAs } from '@vittas/clickhouse'
+import type { Overview, ScopeQuery, ServiceNumbers, Work } from '@vittas/contracts'
 import { type Window, windowOf } from '@vittas/core'
-import { averageLayers, comparedStatsOf, selectRequests, STATS, toStats } from './requests'
+import { comparedStatsOf, selectRequests, STATS, toStats, WORK } from './requests'
+import { timeByLayer } from './time-by-layer'
 
 type Selection = Omit<ScopeQuery, 'range'>
 
@@ -11,26 +12,50 @@ async function servicesIn(
   project: CountedProject,
   selection: Selection,
   window: Window,
-): Promise<Overview['services']> {
-  const rows = await selectRequests(clickhouse, project, { ...selection, by: 'service' }, window)
-  const found = await rows()
+): Promise<ServiceNumbers[]> {
+  const rows = await selectRequests(
+    clickhouse,
+    project,
+    { ...selection, by: 'service', work: 'both' },
+    window,
+  )
+  const numbers = rows()
     .select([
       'service',
+      WORK,
       rawAs<string, 'latest_framework'>('argMax(framework, start_time)', 'latest_framework'),
       rawAs<string, 'latest_version'>('argMax(service_version, start_time)', 'latest_version'),
-      rawAs<Record<string, number>, 'layer_times'>('sumMap(service_layers)', 'layer_times'),
+      epochMs('max(start_time)', 'latest_ms'),
       ...STATS,
     ])
-    .groupBy('service')
+    .groupBy(['service', 'work'])
     .orderBy('service')
-    .execute()
-  return found.map((row) => ({
-    ...toStats(row),
-    service: row.service,
-    framework: row.latest_framework,
-    version: row.latest_version,
-    layers: averageLayers(row.layer_times, row.total),
-  }))
+  const [found, layersOf] = await Promise.all([
+    numbers.execute(),
+    timeByLayer(clickhouse, rows, {
+      by: `concat(service, if(method = 'JOB', ' jobs', ' requests'))`,
+      times: 'service_layers',
+    }),
+  ])
+  return Array.from(
+    Map.groupBy(found, ({ service }) => service),
+    ([service, sets]) => {
+      const numbersOf = (wanted: Work) => {
+        const row = sets.find(({ work }) => work === wanted)
+        if (!row) return null
+        const stats = toStats(row)
+        return { ...stats, layers: layersOf(`${service} ${wanted}`, stats) }
+      }
+      const latest = sets.reduce((a, b) => (b.latest_ms > a.latest_ms ? b : a))
+      return {
+        service,
+        framework: latest.latest_framework,
+        version: latest.latest_version,
+        requests: numbersOf('requests'),
+        jobs: numbersOf('jobs'),
+      }
+    },
+  )
 }
 
 /** The health checks that the other numbers leave out, as the list of routes counts them */

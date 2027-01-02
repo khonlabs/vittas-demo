@@ -109,7 +109,7 @@ test('every page shows only the environment it is asked for, and all of them wit
       timeline: timeline.data?.buckets.reduce((sum, { count }) => sum + count, 0),
       points: points.data?.id.length,
       requests: requests.data?.total,
-      slowest: Math.max(...(routes.data ?? []).map(({ p95 }) => Math.round(p95 ?? 0))),
+      slowest: Math.max(...(routes.data?.routes ?? []).map(({ p95 }) => Math.round(p95 ?? 0))),
       called: map.data?.calls.map(({ to }) => to).toSorted(),
       logs: logs.data?.total,
       errors: errors.data?.map((error) => error.environment).toSorted(),

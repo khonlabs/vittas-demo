@@ -135,7 +135,10 @@ const TABLES: Record<StoredTable, { name: string; note: string }> = {
   logs: { name: 'Logs', note: 'Every line that the apps wrote' },
   exceptions: { name: 'Errors', note: 'Every time that one happened' },
   metric_points: { name: 'Metrics', note: 'Such as memory and processor use' },
-  request_stats_1m: { name: 'Counts per minute', note: 'What alerts are measured with' },
+  request_stats_1m: {
+    name: 'Counts per minute',
+    note: 'How often each route was called, and by which version',
+  },
 }
 
 type Row = { table: StoredTable; days: number; size: number; share: number }

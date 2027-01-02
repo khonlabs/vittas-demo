@@ -189,6 +189,18 @@ test('when several services deploy together, only the one that got slower itself
   ])
 })
 
+test('when several services deploy together, one request that waited a minute in the other one changes nothing about the blame', async () => {
+  const shop = await createShop()
+  await shop.deploy('gateway', '2', DEPLOYED)
+  await shop.deploy('orders', '2', DEPLOYED - 1)
+  await shop.traffic(30, 150, DEPLOYED, { ms: 50 })
+  await shop.traffic(30, DEPLOYED - 5, 5, { ms: 50, gatewayMs: 200, gateway: '2', orders: '2' })
+  await shop.traffic(1, 20, 19, { ms: 60_000, gateway: '2', orders: '2' })
+  expect(await shop.detect()).toMatchObject([
+    { kind: 'latency_regression', suspectDeployment: { service: 'gateway' } },
+  ])
+})
+
 test('when several services deploy together, the one where the errors happen is blamed', async () => {
   const shop = await createShop()
   await shop.deploy('orders', '2', DEPLOYED)

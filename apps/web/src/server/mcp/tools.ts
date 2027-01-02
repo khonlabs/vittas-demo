@@ -8,8 +8,10 @@ import {
   IssueKindSchema,
   IssueViewSchema,
   LogFilterSchema,
+  type Page,
+  PageAddressSchema,
   RequestStatusSchema,
-  type RouteCompare,
+  RouteGroupSchema,
 } from '@vittas/contracts'
 import { pageLink, routeLabel, windowOf } from '@vittas/core'
 import { z } from 'zod'
@@ -54,14 +56,26 @@ const environment = z
   .describe('Only this environment, such as production. Leave it out for all of them together.')
 const service = z.string().optional().describe('Only this service. Leave it out for all services.')
 const range = PeriodSchema.default('24h')
-/** For lists that go on */
+const limit = z.number().int().min(1).max(LISTED).default(LISTED).describe('How many a page has')
+const method = z
+  .string()
+  .optional()
+  .describe(
+    'Such as `GET`. `JOB` is for background jobs, which are only listed without it when a service ran nothing else',
+  )
+/** For lists that go on while an assistant reads them */
 const paging = {
-  limit: z.number().int().min(1).max(LISTED).default(LISTED).describe('How many a page has'),
-  page: z.number().int().min(1).default(1),
+  limit,
+  page: PageAddressSchema.optional().describe(
+    'The `next` of the answer before, to go on where it ended. Nothing comes twice, whatever arrived meanwhile. Leave it out for the first page. An answer without a `next` is the last one.',
+  ),
 }
 
 /** What a deploy is called. The rest comes with get_deploy. */
 const nameOf = ({ id, version, ts }: Deploy) => ({ id, version, ts })
+
+/** An assistant only goes on. What it has read stays in its context. */
+const toAnswer = <Item>({ total, next, items }: Page<Item>) => ({ total, next, items })
 
 /** Enough to choose an issue. Its evidence comes with get_issue. */
 const summaryOf = ({ evidence, fingerprint, suspectDeploy, ...issue }: Issue) => ({
@@ -87,12 +101,6 @@ function toExplanation(kind: IssueKind, { outdated, content, evidence }: IssueEx
     citedEvidence: evidence.filter(({ id }) => cited.has(id)).map((item) => toEvidence(kind, item)),
   }
 }
-
-const VERDICTS: RouteCompare['verdict'][] = ['errors', 'slower', 'faster', 'unsure', 'same']
-
-/** What a deploy made worse comes first, and then the busiest routes */
-const byEffect = (a: RouteCompare, b: RouteCompare) =>
-  VERDICTS.indexOf(a.verdict) - VERDICTS.indexOf(b.verdict) || b.after.count - a.after.count
 
 type Project = NonNullable<Awaited<ReturnType<typeof projectFor>>>['project']
 
@@ -189,7 +197,7 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
     {
       title: 'Get overview',
       description:
-        'How a project is doing: requests, latency (p50 and p95) and failure rate, compared with the period before, for each service too. Also the routes that a recent deploy made slower or less reliable and that still are, each with a request that shows it.',
+        'How a project is doing: requests, latency (p50 and p95) and failure rate, compared with the period before. Requests and background jobs are never counted together: `work` says which of the two the numbers are about, and `leftOut` how many there were of the other kind. Each service has the numbers of both, null without any. Their `layers` say where a typical one (`p50`) and a slow one (`p95`, null with fewer than 20) spend their time in that service, in milliseconds. Also the routes that a recent deploy made slower or less reliable and that still are, each with a request that shows it.',
       input: z.object({ project, range, environment, service }),
     },
     async (found, input) => {
@@ -213,7 +221,7 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
     {
       title: 'List issues',
       description:
-        'What Vittas found to be wrong: grouped errors, routes that got slower or fail more after a deploy, repeated queries and slow dependencies. Most recently seen first, and errors that the app handled last. `impact` is what an error did: `failed` made a request or job fail, `uncaught` was caught by no code and normally ends the process, `handled` was caught while the request went on, and `unknown` counts as one that did harm. `lastDay` is how often an error happened in the last 24 hours and how many requests failed because of it. Open one with get_issue.',
+        'What Vittas found to be wrong: grouped errors, routes that got slower or fail more after a deploy, repeated queries and slow dependencies. Most recently seen first, and errors that the app handled last. `impact` is what an error did: `failed` made a request or job fail, `uncaught` was caught by no code and normally ends the process, `handled` was caught while the request went on, and `unknown` counts as one that did harm, because its request or job still runs or never arrived. `lastDay` is how often an error happened in the last 24 hours and how many requests failed because of it. Open one with get_issue.',
       input: z.object({
         project,
         environment,
@@ -222,7 +230,8 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
           '`background` are open errors that a library ran into by itself, outside of any request',
         ),
         kind: IssueKindSchema.optional(),
-        ...paging,
+        limit,
+        page: z.number().int().min(1).default(1),
       }),
     },
     async ({ id }, { status, limit, project, ...selection }) => {
@@ -296,19 +305,23 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
     {
       title: 'List routes',
       description:
-        'Routes and background jobs with their number of calls, p50, p95, failure rate and average time in each layer of the framework. Durations are in milliseconds, and for a stream, such as server-sent events or a WebSocket, they are until its answer began. `streams` says how many answers were streams and how long they stayed open after that. Open one with get_route.',
+        'At most 50 routes or background jobs with their number of calls, p50, p95 and failure rate. `counts` says how many there are in each `list`, and `q` finds the others. `layers` says in which layer of the framework a typical request (`p50`) and a slow one (`p95`, null with fewer than 20 requests) spend their time. Durations are in milliseconds, and for a stream, such as server-sent events or a WebSocket, they are until its answer began. `streams` says how many answers were streams and how long they stayed open after that. Open one with get_route.',
       input: z.object({
         project,
         range,
         environment,
         service,
+        q: z.string().max(200).optional().describe('Part of a method and path, to find one of many'),
+        method,
+        list: RouteGroupSchema.default('routes').describe(
+          '`internal` are the routes that only other services of this system call, and `healthChecks` are counted nowhere else',
+        ),
         sort: z.enum(['p95', 'count', 'errorRate']).default('p95').describe('The highest comes first'),
       }),
     },
-    async (found, { sort, ...input }) => {
-      const routes = await listRoutes(clickhouse, found, input)
-      const sorted = routes.toSorted((a, b) => b[sort] - a[sort])
-      return { total: routes.length, routes: sorted.slice(0, LISTED).map(({ trend, ...route }) => route) }
+    async (found, input) => {
+      const { routes, counts } = await listRoutes(clickhouse, found, { ...input, order: 'desc' }, LISTED)
+      return { counts, routes: routes.map(({ trend, ...route }) => route) }
     },
   )
 
@@ -350,6 +363,7 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
         q: z.string().max(200).optional().describe('Part of a method and path, or the start of a trace id'),
         status: RequestStatusSchema.optional().describe('`error` is a request that failed in the app'),
         route: z.string().optional().describe('The `id` from list_routes, or any `routeId`'),
+        method,
         min: z.number().optional().describe('Only requests that took at least this many milliseconds'),
         sort: z.enum(['time', 'duration']).default('time').describe('The latest or the slowest comes first'),
         ...paging,
@@ -357,7 +371,7 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
     },
     async (found, { limit, ...input }) => {
       const rows = await selectRequests(clickhouse, found, input, windowOf(input.range))
-      return pageOf(rows, { ...input, order: 'desc' }, limit)
+      return toAnswer(await pageOf(rows, { ...input, order: 'desc' }, limit))
     },
   )
 
@@ -417,7 +431,7 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
         input.page,
         limit,
       )
-      const { items, ...page } = await withErrors(clickhouse, id, found)
+      const { items, ...page } = toAnswer(await withErrors(clickhouse, id, found))
       return { ...page, lines: linesOf(items) }
     },
   )
@@ -505,7 +519,6 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
       if (!detail) throw missing('deploy', 'list_deploys')
       return {
         ...detail,
-        routes: detail.routes.toSorted(byEffect),
         url: linkTo(`/deploys/${input.deploy}`, found),
       }
     },

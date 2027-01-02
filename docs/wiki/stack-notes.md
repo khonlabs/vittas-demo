@@ -449,6 +449,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `param` only works in the template of `compiled` itself, not in SQL that was put together as text before
 - `mapSubtract` and reading a map by its key refuse decimal keys, so the bounds of histogram buckets are text
 - The client for ClickHouse gives up after 30 seconds, while an INSERT goes on in the database. The limit is for the whole client and not for one call, so `connectClickHouse` has a second one for storing
+- A question also goes on in the database after the client gave up, and a page that reads again adds one more. So `query` sends `max_execution_time`, a little below the limit of the client. `client` doesn't, because an export takes as long as somebody reads it
 - ClickHouse 26 turns `async_insert` on by default. We batch ourselves, so the write command turns it off
 - A table with `non_replicated_deduplication_window` drops batches with the same content when no token is sent, so our `insert` always creates one
 - Text cut in the middle of an emoji becomes JSON that ClickHouse rejects, together with the whole batch. `cleanText` in `packages/contracts` mends it where it comes in, so call `toWellFormed()` after cutting a text anywhere later
@@ -466,7 +467,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Writing hundreds of single traces at once makes ClickHouse drop connections, so tests write in batches with `storeTraces`
 - A materialized view with `byteSize(*)` counts a new column right away, but no column of its table can be dropped while the view exists (`ALTER_OF_COLUMN_IS_FORBIDDEN`). Drop the view, then the column, and create the view again in one migration
 - `intDiv` rounds negative values toward zero, so data from before the range lands in the first bucket. Use `slotOf` in `queries/window.ts`
-- `quantileTDigestResample` returns `null` for periods without data when read as JSON, which gives the trend of every route in one query
+- `quantileTDigest` draws a line between fast and slow values. When almost 5% of the requests wait for a timeout, its p95 is a duration that no request had, and it changes with the order in which parts are merged. `quantileDD` stays within 1% of a real value and gives the same answer in any order
+- `quantileDD` rounds down to a whole value, so from the fast end the p95 of 10 requests leaves out the slowest one. `quantile` and `percentiles` of `@vittas/clickhouse` count from the slow end over negated values, which gives what `quantileExact` gives for any number of requests
+- The `-Resample` combinator returns `null` for periods without data when read as JSON, which gives the trend of every route in one query
 - A changed TTL does not reach data that is already stored, unless `materialize_ttl_after_modify` rewrites every part. Each part keeps the date it got when it was written. We drop partitions ourselves, see [ADR 0039](decisions/0039-the-worker-deletes-old-days.md)
 - `ALTER TABLE ... REMOVE TTL` fails on a table without a TTL, so `0009_retention_by_worker.sql` sets one first
 - It refuses to drop a partition above 50 GB, unless the statement has `max_partition_size_to_drop: 0`

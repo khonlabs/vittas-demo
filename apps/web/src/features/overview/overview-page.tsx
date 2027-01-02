@@ -4,7 +4,7 @@ import { PageSkeleton, Stale } from '~/components/states'
 import { queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import { Headline } from './headline'
-import { HealthChecksNote } from './health-checks-note'
+import { LeftOutNote } from './left-out-note'
 import { NeedsAttention } from './needs-attention'
 import { NextSteps } from './next-steps'
 import { Numbers } from './numbers'
@@ -19,9 +19,9 @@ export function OverviewPage() {
   if (!data) return <PageSkeleton />
   return (
     <Stale active={isPlaceholderData}>
-      <Headline scope={scope} stats={data.stats} />
+      <Headline scope={scope} now={data} />
       <Numbers scope={scope} />
-      <HealthChecksNote {...data.healthChecks} />
+      <LeftOutNote healthChecks={data.healthChecks} jobs={data.work === 'requests' ? data.leftOut : 0} />
       <NeedsAttention scope={scope} />
       <ServiceMap scope={scope} open={open} />
       <NextSteps />

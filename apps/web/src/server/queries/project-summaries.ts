@@ -1,5 +1,5 @@
 import type { ProjectSummary, Range } from '@vittas/contracts'
-import { windowOf } from '@vittas/core'
+import { completeBars, windowOf } from '@vittas/core'
 import type { Context } from '../context'
 import { environmentsIn } from './catalog'
 import { openErrorCounts } from './errors'
@@ -25,7 +25,7 @@ export async function summariesOfProjects(
     projects.map(async (project) => {
       // The same one that its overview opens with
       const environment = environments.of(project.id).mainEnvironment ?? undefined
-      const rows = await selectRequests(clickhouse, project, { environment }, window)
+      const rows = await selectRequests(clickhouse, project, { environment, work: 'requests' }, window)
       const [stats, buckets, insights] = await Promise.all([
         statsOf(rows),
         bucketsOf(rows, window),
@@ -34,7 +34,7 @@ export async function summariesOfProjects(
       return {
         slug: project.slug,
         stats: stats ?? NO_REQUESTS,
-        trend: buckets.map((bucket) => bucket.p95),
+        trend: buckets.slice(0, completeBars(window)).map((bucket) => bucket.p95),
         openErrors: openErrorsOf(project.id, environment),
         insights,
       }

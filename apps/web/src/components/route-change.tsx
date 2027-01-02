@@ -43,7 +43,7 @@ export const ChangeBadge = ({ route }: { route: RouteCompare }) => (
   </ToneBadge>
 )
 
-/** Average time per request before and after, by layer and on one scale. */
+/** A typical request before and after, by layer and on one scale. */
 export function LayerCompare({ route, className }: { route: RouteCompare; className?: string }) {
   const max = Math.max(totalOf(route.before.layers), totalOf(route.after.layers))
   return (

@@ -89,6 +89,8 @@ const ROUTES: Record<string, Record<string, object | null>> = {
     'GET /projects/:project/requests': null,
     'GET /projects/:project/routes': null,
     'GET /projects/:project/routes/:route': null,
+    'GET /projects/:project/route-names': null,
+    'GET /projects/:project/route-names/:route': null,
     'GET /projects/:project/traces/:trace': null,
     'GET /projects/:project/traces/:trace/logs': null,
     'GET /projects/:project/traces/:trace/metrics': null,

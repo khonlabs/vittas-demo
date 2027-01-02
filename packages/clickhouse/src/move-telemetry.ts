@@ -46,8 +46,8 @@ export async function* readTelemetry(
   if (size > 0) yield checked(Buffer.concat(waiting))
 }
 
-export async function writeTelemetry({ client }: ClickHouse, table: string, rows: Uint8Array) {
-  const { stream } = await client.exec({
+export async function writeTelemetry({ inserts }: ClickHouse, table: string, rows: Uint8Array) {
+  const { stream } = await inserts.exec({
     query: `INSERT INTO ${table} FORMAT JSONEachRow`,
     values: Readable.from([rows]),
     clickhouse_settings: {

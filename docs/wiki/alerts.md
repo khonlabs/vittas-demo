@@ -49,7 +49,7 @@ Response time is the same question: p95 is above the limit when more than 5% of 
 | 150 requests, 20% fail | 100% | 10 minutes |
 
 - What is a little above the limit on little traffic is noticed late or never. [New issues](#new-issues-are-told-once) tell about its errors at once, which is why that is the first rule to have
-- A window is 15, 30 or 60 minutes and moves a minute at a time. It ends with the last minute that is **over and settled**, 15 seconds after its end, because requests of the minute still arrive until then (`latestMinute` in `packages/alerts`). Values come from `requests`, which has every request, so they don't change with the [sampling policy](sampling.md)
+- A window is 15, 30 or 60 minutes and moves a minute at a time. It ends with the last minute that is **over and settled**, 15 seconds after its end, because requests of the minute still arrive until then (`latestMinute` in `packages/alerts`). Values come from `requests`, which has every request, so they don't change with the [sampling policy](sampling.md). The p95 is within 1% of the exact one, and the same that the pages show
 - A rule for all routes leaves out [health checks](decisions/0021-hide-health-checks-when-reading.md), which would keep the failure rate low while users see errors. A rule for the route of a health check works like any other
 - An incident ends when the value stays at or below the limit for 5 minutes. While Vittas is unsure, nothing opens and nothing closes, so a value hovering around the limit gives a single message
 - No data doesn't mean all is well, so it neither opens nor closes an incident. After 3 hours without data the incident closes quietly, without saying that things are back to normal
@@ -60,6 +60,7 @@ Response time is the same question: p95 is above the limit when more than 5% of 
 - `isWorthAMessage` in `apps/worker/src/issues.ts` says what news is: an issue that is new, came back after someone resolved it, or began to fail requests that the app handled before. Errors that do no harm, imported issues and sample data tell nobody
 - `tell-new-issues` sends the first one within 5 seconds. What breaks with it follows within minutes, so the next message of the rule about that project waits **5 minutes** and has everything since, with what makes requests fail first
 - An issue that is over before its message goes out is left out, unless it comes back. When someone resolved or ignored it meanwhile, they know it, so opening it again tells nobody. One that waits twice is told once, also when two errors [turn out to be the same](error-grouping.md)
+- An error in a job that still runs is told at once, and the message says that nobody knows yet what it did. It isn't told again when the job fails. A rule about one route hears of it when the job ends, because only then its route is known. When the app handled the error, what was still waiting isn't sent
 - A rule doesn't tell about issues from before it started watching
 
 ## Destinations

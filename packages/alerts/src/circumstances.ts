@@ -78,7 +78,7 @@ const affectedRoutes = (
       route,
       count() AS total,
       countIf(if(${param('String', metric)} = 'p95', duration_ms > ${param('Float64', threshold)}, failed)) AS affected,
-      quantileTDigest(0.95)(duration_ms) AS p95
+      clamp(0 - quantileDD(0.01, 0.05)(-duration_ms), min(duration_ms), max(duration_ms)) AS p95
     FROM requests
     WHERE project_id = ${param('UUID', id)}
       AND start_time >= fromUnixTimestamp64Milli(${param('Int64', from)})

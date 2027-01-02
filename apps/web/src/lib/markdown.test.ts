@@ -153,6 +153,14 @@ test('an error that came back or began to do harm says since when', () => {
   )
 })
 
+test('an error says what it did, as far as that is known', () => {
+  const textOf = (impact: ErrorDetail['group']['impact']) =>
+    errorMarkdown({ ...ERROR, group: { ...ERROR.group, impact } }, URL)
+  expect(textOf('handled')).toContain('The app handled it, and no request failed because of it.')
+  expect(textOf('unknown')).toContain('No request or job around it has arrived.')
+  expect(errorMarkdown({ ...ERROR, requests: { total: 0, failed: 0 } }, URL)).not.toContain('0 requests')
+})
+
 test('an issue comes with its measurements and the query that would fix it', () => {
   const issue: IssueDetail = {
     id: 'i1',

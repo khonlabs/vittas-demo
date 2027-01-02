@@ -7,7 +7,7 @@ import { DIMENSIONS } from '~/lib/dimensions'
 import { bytes, int, ms, percent } from '~/lib/format'
 import { lineColors } from '~/lib/metrics'
 import type { ScopeSearch, TrafficSearch } from '~/lib/search'
-import { useGroupName } from './group-name'
+import { groupNames } from './group-name'
 import { Meter, shareOfHighest } from './meter'
 
 type Row = BreakdownGroup & {
@@ -86,8 +86,9 @@ type GroupTableProps = {
  * The parts of the requests, such as each version, with their numbers. A click on a row leaves only that part.
  * A click on a heading puts that number on the chart, and the parts with the most of it come first.
  */
-export function GroupTable({ breakdown: { by, groups, lines, measure }, onMeasure }: GroupTableProps) {
-  const nameOf = useGroupName()
+export function GroupTable({ breakdown, onMeasure }: GroupTableProps) {
+  const { by, groups, lines, measure } = breakdown
+  const nameOf = groupNames(breakdown)
   const drawn = lines.map(({ name }) => name)
   const colorOf = lineColors(drawn)
   const shareOf = shareOfHighest(groups.map((group) => group[measure]))
@@ -96,7 +97,7 @@ export function GroupTable({ breakdown: { by, groups, lines, measure }, onMeasur
     columns: COLUMNS[by],
     data: groups.map((group) => ({
       ...group,
-      label: nameOf(by, group.name).label,
+      label: nameOf(group.name).label,
       color: drawn.includes(group.name) ? colorOf(group.name) : undefined,
       narrow: { [by]: by === 'code' ? Number(group.name) : group.name, by: undefined },
       measure,

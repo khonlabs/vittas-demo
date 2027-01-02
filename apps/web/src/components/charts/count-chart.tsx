@@ -1,8 +1,9 @@
 import type { Deploy } from '@vittas/contracts'
+import { completeBars } from '@vittas/core/time-range'
 import { useState } from 'react'
 import { useWidth } from '~/hooks/use-width'
-import { count, int, span } from '~/lib/format'
-import { linear, niceMax } from '~/lib/scale'
+import { barTime, count, int } from '~/lib/format'
+import { INCOMPLETE_OPACITY, linear, niceMax } from '~/lib/scale'
 import { PLOT_LEFT, plotTop, TimeAxis, TIMES_HEIGHT, ValueAxis } from './axes'
 import { DeployMarkers } from './deploy-markers'
 import { Key } from './key'
@@ -17,6 +18,8 @@ export type Part<B extends Bucket> = { label: string; color: string; of: (bucket
 type CountChartProps<B extends Bucket> = {
   buckets: B[]
   bucketMs: number
+  /** Bars that end after this are lighter, because not everything in them has arrived. */
+  completeUntil?: number
   deploys?: Deploy[]
   label: string
   height?: number
@@ -24,6 +27,8 @@ type CountChartProps<B extends Bucket> = {
   noun?: string
   /** For amounts that aren't a number of things, such as time. */
   format?: (amount: number) => string
+  /** What an empty bar means, when that is not the same as none of them. */
+  nothing?: string
   /** The axis goes up to at least this. Half a request doesn't exist, so an axis of counts has room for two. */
   axisTo?: number
   /** Of bars without parts */
@@ -38,11 +43,13 @@ type CountChartProps<B extends Bucket> = {
 export function CountChart<B extends Bucket>({
   buckets,
   bucketMs,
+  completeUntil = Number.POSITIVE_INFINITY,
   deploys = [],
   label,
   height = 200,
   noun = 'time',
   format,
+  nothing,
   axisTo = format ? 0 : 2,
   color = 'var(--critical)',
   parts: given,
@@ -54,8 +61,12 @@ export function CountChart<B extends Bucket>({
   const [hover, setHover] = useState<number | null>(null)
   const from = buckets[0].ts
   const to = from + bucketMs * buckets.length
+  const complete = completeBars({ from, bucketMs, buckets: buckets.length, completeUntil })
   const max = Math.max(axisTo, niceMax(Math.max(...buckets.map((b) => b.count))))
-  const amount = (n: number) => (format ? format(n) : count(n, noun))
+  const amount = (n: number) => {
+    if (n === 0 && nothing) return nothing
+    return format ? format(n) : count(n, noun)
+  }
   const top = plotTop(deploys)
   const bottom = height - TIMES_HEIGHT
   const x = linear([from, to], PLOT_LEFT, width)
@@ -100,7 +111,7 @@ export function CountChart<B extends Bucket>({
             fill="var(--muted)"
           />
         )}
-        {buckets.map((bucket) => {
+        {buckets.map((bucket, index) => {
           let below = bucket.count
           return parts.map(({ label, color, of }) => {
             const size = of(bucket)
@@ -115,6 +126,7 @@ export function CountChart<B extends Bucket>({
                   width={Math.max(1, x.at(bucket.ts + bucketMs) - x.at(bucket.ts) - 2)}
                   height={y.at(below) - y.at(upTo)}
                   fill={color}
+                  opacity={index < complete ? 1 : INCOMPLETE_OPACITY}
                 />
               )
             )
@@ -126,6 +138,7 @@ export function CountChart<B extends Bucket>({
           label={label}
           parts={buckets.map((bucket) => ({ ts: bucket.ts, text: amount(bucket.count) }))}
           bucketMs={bucketMs}
+          completeUntil={completeUntil}
           x={x.at}
           top={top}
           height={bottom - top}
@@ -136,9 +149,10 @@ export function CountChart<B extends Bucket>({
       <DeployMarkers deploys={deploys} x={x.at} width={width} height={bottom} />
       {hovered && (
         <Tip x={x.at(hovered.ts + bucketMs)} y={top + 24} width={width}>
-          <p className="text-muted-foreground">{span(hovered.ts, hovered.ts + bucketMs)}</p>
+          <p className="text-muted-foreground">{barTime(hovered.ts, hovered.ts + bucketMs, completeUntil)}</p>
           <p className="font-medium">{amount(hovered.count)}</p>
           {parts.length > 1 &&
+            hovered.count > 0 &&
             parts.map(({ label, color, of }) => (
               <p key={label} className="flex justify-between gap-4">
                 <Key color={color}>{label}</Key>

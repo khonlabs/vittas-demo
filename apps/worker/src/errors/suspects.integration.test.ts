@@ -116,6 +116,17 @@ test('only requests to the same route show that it was fine', async () => {
   expect(await blamed()).toBe('1.1.0')
 })
 
+test('the route of a long request is known once it ends, and only then shows which deploy is to blame', async () => {
+  await requests(200, 600, 100)
+  await requests(200, 600, 100, { route: '/exports' })
+  await requests(200, 100, 90, { version: '1.1.0' })
+  const [whole, step] = request(89, { version: '1.1.0', route: '/exports', error: BROKEN })
+  await storeTraces(db.clickhouse, projectId, [[step!]])
+  expect(await blamed()).toBeUndefined()
+  await storeTraces(db.clickhouse, projectId, [[whole]])
+  expect(await blamed()).toBe('1.1.0')
+})
+
 test('a route that is rarely called cannot tell a new error from one that nobody had run into yet', async () => {
   await requests(200, 600, 100)
   await requests(5, 600, 110, { route: '/exports' })

@@ -77,7 +77,7 @@ function changeOf(before: number, after: number, difference: string, relative: b
 const METRICS: Record<Of<'metric'>['metric'], (label: string) => string> = {
   p95: (label) => `The p95 of ${label}`,
   error_rate: (label) => `The share of failed requests to ${label}`,
-  layer_time: (label) => `The average time per request spent in the ${label} layer`,
+  layer_time: (label) => `The time that a typical request spent in the ${label} layer`,
 }
 
 /** What separates before from after: the suspected deploy, or the moment when it got worse on its own */
@@ -147,7 +147,7 @@ function howOften({ lastSeen, askedAt, hours, count: times, uncaught, requests }
   return [
     `In ${period} it happened ${count(times, 'time')}.`,
     requests.total === 0
-      ? 'It happened outside of requests and jobs, so none of them failed.'
+      ? 'The request or job around it is unknown. It may still run.'
       : `It happened in ${count(requests.total, 'request')}, and ${int(requests.failed)} of them failed.`,
     ...(requests.total > 0 && handled > 0
       ? [`The app handled it or had already answered in the other ${int(handled)}.`]

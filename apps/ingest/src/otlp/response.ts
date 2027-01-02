@@ -34,6 +34,7 @@ export const logsResponse = responder(ExportLogsServiceResponseSchema, (rejected
 export const metricsResponse = responder(ExportMetricsServiceResponseSchema, (rejectedDataPoints) => ({
   partialSuccess: {
     rejectedDataPoints,
-    errorMessage: 'Some data points were not saved because their name, time or value is invalid',
+    errorMessage:
+      'Some data points were not saved because their name, time or value is invalid, or because they are the delta of a sum that can go down. Send such a sum with cumulative temporality.',
   },
 }))

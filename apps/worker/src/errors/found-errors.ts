@@ -6,6 +6,7 @@ import { findSameErrors } from './same-errors'
 import {
   type ErrorGroup,
   errorGroups,
+  foundItsRoute,
   type KnownFingerprint,
   knownFingerprints,
   type KnownIssue,
@@ -39,7 +40,8 @@ const isNews = (group: ErrorGroup, issue: KnownIssue | undefined) =>
   !issue ||
   group.last_seen > issue.lastSeenAt.getTime() ||
   group.first_seen < issue.firstSeenAt.getTime() ||
-  didMoreHarm(group, issue)
+  didMoreHarm(group, issue) ||
+  foundItsRoute(group, issue)
 
 /** When the issue was resolved, if the error happened again after that */
 export function resolvedBefore({ latest, issue }: FoundError) {
@@ -47,9 +49,9 @@ export function resolvedBefore({ latest, issue }: FoundError) {
   return resolvedAt !== undefined && latest.last_seen > resolvedAt ? resolvedAt : null
 }
 
-/** The app handled it until now, and from now on requests fail because of it */
+/** The app handled it until now, and from now on requests fail because of it. Not before that is known. */
 export const beginsToHarm = ({ issue }: FoundError, impact: ErrorImpact) =>
-  issue !== undefined && isHarmless(issue.impact) && !isHarmless(impact)
+  issue !== undefined && isHarmless(issue.impact) && impact !== 'unknown' && !isHarmless(impact)
 
 /** What is stored about the errors of each project that has news. Leave out the project to look at all of them. */
 export async function findNews({ postgres, clickhouse }: JobContext, projectId?: string) {

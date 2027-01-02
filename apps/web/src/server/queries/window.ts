@@ -8,7 +8,7 @@ export function selectedWindow({ range, from, to }: { range: Range } & Partial<W
 }
 
 /** The index of the bucket for a point in time. A time outside the range gets an index without a bucket. */
-export const slotOf = (column: string, { from, bucketMs }: TimeBuckets) =>
+export const slotOf = (column: string, { from, bucketMs }: Pick<TimeBuckets, 'from' | 'bucketMs'>) =>
   `toInt64(floor((toUnixTimestamp64Milli(${column}) - ${from}) / ${bucketMs}))`
 
 /** The preceding range of the same length. */

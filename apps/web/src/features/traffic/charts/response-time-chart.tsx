@@ -32,6 +32,7 @@ export function ResponseTimeChart({ scope, filter, height, selected, onSelect }:
           }))}
           from={data.buckets[0].ts}
           bucketMs={data.bucketMs}
+          completeUntil={data.completeUntil}
           deploys={data.deploys}
           format={ms}
           label="Response time over time"

@@ -1,8 +1,9 @@
 import type { Deploy } from '@vittas/contracts'
+import { completeBars } from '@vittas/core/time-range'
 import { useState } from 'react'
 import { useWidth } from '~/hooks/use-width'
-import { span } from '~/lib/format'
-import { areaPath, linear, linePath, niceMax, type Point } from '~/lib/scale'
+import { barTime } from '~/lib/format'
+import { areaPath, INCOMPLETE_OPACITY, linear, linePath, niceMax, type Point, splitLine } from '~/lib/scale'
 import { PLOT_LEFT, plotTop, TimeAxis, TIMES_HEIGHT, ValueAxis } from './axes'
 import { DeployMarkers } from './deploy-markers'
 import { Key } from './key'
@@ -20,6 +21,8 @@ type LineChartProps = {
   lines: Line[]
   from: number
   bucketMs: number
+  /** Lines are lighter after this, because not everything has arrived. */
+  completeUntil: number
   format: (value: number) => string
   deploys?: Deploy[]
   label: string
@@ -33,6 +36,7 @@ export function LineChart({
   lines,
   from,
   bucketMs,
+  completeUntil,
   format,
   deploys = [],
   label,
@@ -44,6 +48,7 @@ export function LineChart({
   const [hover, setHover] = useState<number | null>(null)
   const slots = lines[0]?.values.length ?? 0
   const to = from + bucketMs * slots
+  const complete = completeBars({ from, bucketMs, buckets: slots, completeUntil })
   const shown = lines.flatMap(({ values }) => values.map((v) => v ?? 0))
   const highest = Math.max(0, ...shown)
   const lowest = Math.min(0, ...shown)
@@ -87,12 +92,22 @@ export function LineChart({
           <line x1={at(hovered)} x2={at(hovered)} y1={top} y2={bottom} stroke="var(--axis)" />
         )}
         {lines.length === 1 && (
-          <path d={areaPath(pointsOf(lines[0]), y.at(0))} fill={lines[0].color} opacity={0.12} />
+          <path
+            d={areaPath(splitLine(pointsOf(lines[0]), complete).complete, y.at(0))}
+            fill={lines[0].color}
+            opacity={0.12}
+          />
         )}
         <g fill="none" strokeWidth={1.75} strokeLinejoin="bevel" strokeLinecap="square">
-          {lines.map((line) => (
-            <path key={line.name} d={linePath(pointsOf(line))} stroke={line.color} />
-          ))}
+          {lines.map((line) => {
+            const parts = splitLine(pointsOf(line), complete)
+            return (
+              <g key={line.name} stroke={line.color}>
+                <path d={linePath(parts.complete)} />
+                <path d={linePath(parts.incomplete)} opacity={INCOMPLETE_OPACITY} />
+              </g>
+            )
+          })}
         </g>
         {hovered !== undefined &&
           lines.map(({ name, color, values }) => {
@@ -121,6 +136,7 @@ export function LineChart({
             text: lines.map(({ name, values }) => `${name} ${read(values[slot])}`.trim()).join(', '),
           }))}
           bucketMs={bucketMs}
+          completeUntil={completeUntil}
           x={x.at}
           top={top}
           height={bottom - top}
@@ -132,7 +148,7 @@ export function LineChart({
       {hovered !== undefined && (
         <Tip x={at(hovered)} y={top + 24} width={width}>
           <p className="text-muted-foreground">
-            {span(from + hovered * bucketMs, from + (hovered + 1) * bucketMs)}
+            {barTime(from + hovered * bucketMs, from + (hovered + 1) * bucketMs, completeUntil)}
           </p>
           {lines.map(({ name, color, values }) => (
             <p key={name} className="flex justify-between gap-4">

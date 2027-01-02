@@ -12,6 +12,7 @@ Every page answers one question first and shows what the answer is made of below
 - `apps/web/src/lib/query-client.ts`: the rules for all of them, see [Fresh data](#fresh-data)
 - React Compiler memoizes every component and hook, so don't write `useMemo`, `useCallback` or `memo`. It must not see the clock: show how long ago something happened with `<Ago>`, never with `Date.now()` in a component. See the [stack notes](stack-notes.md#react-compiler)
 - Forms use `useAppForm` with the same schema as the API, and first complain on submit
+- Requests and logs arrive while people read them, so a page of these lists is a place between two rows and not a number of rows to skip. `pageOfList` in `server/queries/page.ts` reads it, and answers with the addresses of the pages `previous` and `next` to it, which go into the URL as `page`. Assistants go on with `next` too
 - Tables use `useAppTable` and show themselves with `DataTable`, both in `components/data-table.tsx`. Columns are defined once, outside the component. `sortingInUrl` keeps the sorting in the URL. When the server has more rows than the page, set `manualSorting` and let the server sort, as in `TraceTable`. A cell that holds a long name takes the room that is left and cuts it, so a table never pushes its numbers off a phone. Columns with `optional` give way on small screens, but never the one that the rows are sorted by. On a phone that one takes the place of a column with `givesWay`, so names stay readable. Lists whose rows are mostly text stay a `List`, and logs are always a `LogList`, on their own page and in a trace
 - Charts are our own SVG and canvas in `components/charts`. They draw tens of thousands of dots without loading another library, so we don't use ECharts. `CountChart` is for things that are counted per period, `LineChart` for values over time. Both have zero on their axis, and a period without data is a gap in a `LineChart`, not a zero. `BarChart` draws stacked bars for days or months. Only the arithmetic of the block map on the usage pages comes from a library, `d3-hierarchy`
 - The timeline of a trace with more than 200 rows only renders the rows near the screen, with `useVisibleRows`. The selected row is always rendered, so the keyboard and screen readers never lose it. The search of the browser only finds rendered rows
@@ -97,10 +98,13 @@ To give another list a panel, extend the search of its route with `PanelSearchSc
 Every number, chart and list on the page is about the same requests. They all start at `selectRequests`, which decides what counts, and take the same filters from the URL.
 
 - The four numbers choose what the chart shows: requests, failure rate, response time or data transfer. `MEASURES` in `lib/measures.ts` describes them
+- Requests and background jobs are two sets of numbers that are never added up, because a job is slow by nature and would hide a slow request. A switch with both counts picks one for the whole page, as the filter `method=JOB`. Without it, a page shows requests, or jobs when a service or a project did nothing else in the period. Only the period decides that, never what a service did before. A card on the map and the panel of a service show both, what it did most first
 - Picking a part of the chart lists the requests in it. A click on a route opens its page, which has the same four numbers
 - The status filter goes from good to bad: All, OK, Failed. 4xx is last, because it is the mistake of the caller and few people need it
 - A request without a status says `No answer`: the caller left before the app answered. It counts as a request, but not under OK, and its time is not compared between versions. The chart only tells failed from not failed, so it has no OK
 - "Between services" has the routes that only other services call. The numbers above count a request once, where it enters the system, so these are not in them. Selecting a service counts every call to it, and then they are in the first list
+- The list has the first 100 routes, by the column that sorts it, and says how many there are. Search reaches the others, and so do the places that pick one route: they ask the server for `route-names`, because no answer may have every route of an app in it
+- Above 1,000 routes, the page says why and what to do. An app that sends no `http.route` has [one for each address](contracts.md#what-the-receiver-makes-of-otlp)
 - Advanced can compare by route, service, version, status, method, environment or framework, for questions such as which version made one route slower. `DimensionSchema` has them, and each one is also a filter with the same name, so a click on a row leaves only that group. To add one, add it there. The types name the places that are missing, and `RequestFilterSchema` needs it too
 - The chart of a comparison draws the five highest, because more colors can't be told apart. The table has up to 100 groups and says how many are left out
 
@@ -135,6 +139,8 @@ Everyone picks how much they want to see with the switch in the top row, or in t
 
 - `useAdvanced()` from `lib/view.tsx` tells which one it is. Ask it in the smallest part that differs, not once for a whole page, so the two can't drift apart
 - Most differences are in shared parts that need nothing from the page: `LayerBar`, `LayerTag` and `LayerLegend` use the parts of `slicesFor`, `useSpeedName` names a percentile, and `TraceTable` and `RouteTable` pick their columns
+- "Where the time goes" is about two requests that stand for many: a typical one, from those around p50, and a slow one, from those around p95. They add up to the numbers next to them. It is never an average, because one request that waits for five minutes adds more time to it than 30,000 normal ones, and it then names a layer that hardly any request spends time in. `timeByLayer` works it out for every page. Where there is room for only one of the two, such as in a list, it is the slow one. With fewer than 20 requests, there is only a typical one
+- Percentiles are within 1% of the exact ones. Pages, alerts and MCP estimate them in the same way, so they show the same number for the same requests
 - An address works in both views. When someone in Normal opens a page that only Advanced has in its menu, the menu shows it for as long as it is open
 - Something that Normal leaves out must never be the reason that a request failed or was slow. When it leaves out a number of things, it says how many
 
@@ -159,6 +165,7 @@ People look at one environment at a time, because the numbers of two of them tog
 | A quick range: `5m`, `15m`, `30m`, `1h`, `3h`, `6h` (default), `24h`, `7d`, `30d` | Ends now | Live. The page reads the data again every 10 seconds to 5 minutes, less often for longer ranges, and not while the tab is in the background. **Not live** says that reading failed, so some numbers are from before |
 | A fixed range: start and end in epoch ms, such as `1766700000000-1766786400000` | Always the same period, from a minute to a year | Paused. The charts and lists of requests stay as they are. Issues, deploys, alerts and uptime are always about now |
 
+- The last bars of a chart don't have all of their numbers yet, because the last one is still running and the receiver keeps a trace open for up to 8 seconds. `windowOf` says with `completeUntil` what has arrived. Charts draw the bars that end after it lighter and call them "not complete". Small charts next to a number leave them out, because they would look like a fall
 - **Paused** turns the quick range into the fixed range that is on the screen, with the same bars. **Live** goes back to the shortest quick range that shows at least as much. A custom range is a fixed range, so there is nothing else to choose
 - To add a quick range, add it to `QuickRangeSchema`, `LENGTHS` and `QUICK_RANGES`. The types name the places that are missing
 - A new query for the pages takes its period from `windowOf`, uses both `from` and `to`, and adds `...keepUp(range)` in `lib/queries.ts`
@@ -175,7 +182,7 @@ Vittas is open all day on someone's second screen, so a page has to be right wit
 - While Vittas itself doesn't work, `StatusBanner` says so on every page. `queries.status()` has every job that is late and since when, so a page that says that all is well asks it first
 - A tab that comes back reads what is older than a minute
 - When reading again fails, the data that is there stays. `Loaded` and `query.data` come first, and an error only shows when there is nothing else. The Live button says that the page is behind and it tries again, also for data that is otherwise read once
-- An answer that something doesn't exist is final, so nobody waits for more tries. A list that a tab has can still be older than a link, so `findInProjects` reads the projects once more before a route or a service is called missing
+- An answer that something doesn't exist is final, so nobody waits for more tries. A list that a tab has can still be older than a link, so `findInProjects` reads the projects once more before a service is called missing
 - When the session ends, the page loads again and leads to signing in. A change that was refused because of it is the exception: the page stays with what was typed, and the error says to sign in in another tab
 
 ## Look

@@ -88,8 +88,6 @@ export interface IntrospectedSchema {
     'is_root': "Bool";
     'requests': "SimpleAggregateFunction(sum, UInt64)";
     'failures': "SimpleAggregateFunction(sum, UInt64)";
-    'duration': "AggregateFunction(quantilesTDigest(0.5, 0.95, 0.99), Float64)";
-    'layers': "SimpleAggregateFunction(sumMap, Map(String, Float64))";
   };
   requests: {
     'project_id': "UUID";
@@ -249,8 +247,6 @@ export interface Request_stats_1mRecord {
   'is_root': boolean;
   'requests': string;
   'failures': string;
-  'duration': string;
-  'layers': Record<string, number>;
 }
 
 export interface RequestsRecord {

@@ -18,6 +18,14 @@ const DAYS = 7
 const COMPARED = 20
 /** Enough for people to find one of the latest, and for most teams to find all of them. */
 const LISTED = 100
+/** An app that names a route for each address has thousands, and nobody reads that many. */
+const MAX_ROUTES = 100
+
+const VERDICTS: RouteCompare['verdict'][] = ['errors', 'slower', 'faster', 'same', 'unsure']
+
+/** What a deploy made worse comes first, and then the busiest routes */
+const byEffect = (a: RouteCompare, b: RouteCompare) =>
+  VERDICTS.indexOf(a.verdict) - VERDICTS.indexOf(b.verdict) || b.after.count - a.after.count
 
 type Stores = { clickhouse: ClickHouse; postgres: Database }
 
@@ -108,7 +116,8 @@ async function detailsOf(
     deploy,
     windowMinutes: COMPARE_MS / MINUTE,
     afterMinutes: Math.min(COMPARE_MS, Date.now() - deploy.ts) / MINUTE,
-    routes: impacts[index]!.map(toRouteCompare),
+    routes: impacts[index]!.map(toRouteCompare).toSorted(byEffect).slice(0, MAX_ROUTES),
+    hidden: Math.max(0, impacts[index]!.length - MAX_ROUTES),
     newErrors: newErrorsOf(deploy.id),
   }))
 }

@@ -627,8 +627,6 @@ erDiagram
     Bool is_root
     UInt64 requests
     UInt64 failures
-    AggregateFunction duration
-    Map layers
   }
   service_versions {
     UUID project_id

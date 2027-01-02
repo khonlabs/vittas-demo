@@ -3,7 +3,7 @@ import { type Database, schema } from '@vittas/postgres'
 import { and, eq, inArray, sql } from 'drizzle-orm'
 import type { JobContext } from '../job'
 import { readErrors, type Reading, withSameWords } from './read-errors'
-import type { ErrorGroup, KnownFingerprint } from './stored-errors'
+import { type ErrorGroup, foundItsRoute, type KnownFingerprint } from './stored-errors'
 
 const { errorFingerprint } = schema
 
@@ -90,8 +90,15 @@ export async function findSameErrors(
   for (const same of Map.groupBy(known, ({ issue }) => issue.id).values())
     sets.join(same.map(({ fingerprint }) => fingerprint))
 
+  const groupOf = new Map(groups.map((group) => [group.fingerprint, group]))
   const isRead = new Set(
-    known.filter(({ method }) => method === GROUPING_METHOD).map(({ fingerprint }) => fingerprint),
+    known
+      .filter(({ fingerprint, method, issue }) => {
+        const group = groupOf.get(fingerprint)
+        // The route can be a part of the fingerprint, so now it is the same error as in requests that are short
+        return method === GROUPING_METHOD && !(group && foundItsRoute(group, issue))
+      })
+      .map(({ fingerprint }) => fingerprint),
   )
   const unread = groups.filter(({ fingerprint }) => !isRead.has(fingerprint))
   const read = await readErrors(clickhouse, projectId, withSameWords(unread, groups))

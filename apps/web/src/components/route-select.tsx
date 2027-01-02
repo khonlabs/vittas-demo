@@ -1,10 +1,25 @@
-import type { RouteRef } from '@vittas/contracts'
+import { useQuery } from '@tanstack/react-query'
+import { MAX_SEARCH_LENGTH, type RouteRef } from '@vittas/contracts'
 import { cn } from 'cn'
+import { useState } from 'react'
 import { RouteName } from '~/components/badges'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { Button } from '~/components/ui/button'
+import {
+  Command,
+  CommandEmpty,
+  CommandInput,
+  CommandItem,
+  CommandList,
+  CommandShortcut,
+} from '~/components/ui/command'
+import { Popover, PopoverContent, PopoverTrigger } from '~/components/ui/popover'
+import { useDebounced } from '~/hooks/use-debounced'
+import { ChevronDownIcon } from '~/icons'
+import { queries } from '~/lib/queries'
 
 type RouteSelectProps = {
-  routes: RouteRef[]
+  /** The project that has the routes */
+  project: string
   /** The route ID, or null for all routes. */
   value: string | null
   onChange: (id: string | null) => void
@@ -12,38 +27,101 @@ type RouteSelectProps = {
   className?: string
 }
 
-export function RouteSelect({ routes, value, onChange, id, className }: RouteSelectProps) {
-  // The same path can exist in several services, such as a gateway that forwards requests
-  const showService = new Set(routes.map((r) => r.service)).size > 1
-  const selected = routes.find((r) => r.id === value)
+/** What the choice of every route is called in the list */
+const ALL = 'all'
+
+/** Picks one route. An app can have too many to scroll through, so it shows the busiest ones and searches the others. */
+export function RouteSelect({ project, value, onChange, id, className }: RouteSelectProps) {
+  const [open, setOpen] = useState(false)
+  const { data: selected, isError } = useQuery({
+    ...queries.routeName(project, value ?? ''),
+    enabled: value !== null,
+    throwOnError: false,
+  })
   return (
-    <Select value={value} onValueChange={onChange}>
-      <SelectTrigger
-        id={id}
-        aria-label={id ? undefined : 'Route'}
-        className={cn('h-8! max-w-full', className)}
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger
+        render={
+          <Button
+            id={id}
+            variant="outline"
+            aria-label={id ? undefined : 'Route'}
+            className={cn('max-w-full justify-between px-2.5 font-normal', className)}
+          />
+        }
       >
-        <SelectValue>
-          {selected ? (
-            <RouteName method={selected.method} path={selected.path} />
-          ) : value ? (
-            'This route has no requests anymore'
-          ) : (
+        <span className="truncate">
+          {value === null ? (
             'All routes'
+          ) : selected ? (
+            <RouteName method={selected.method} path={selected.path} />
+          ) : (
+            isError && 'This route has no requests anymore'
           )}
-        </SelectValue>
-      </SelectTrigger>
-      <SelectContent alignItemWithTrigger={false} align="start" className="w-max min-w-64">
-        <SelectItem value={null} className="h-9">
-          All routes
-        </SelectItem>
-        {routes.map((r) => (
-          <SelectItem key={r.id} value={r.id} className="h-9">
-            <RouteName method={r.method} path={r.path} />
-            {showService && <span className="ml-auto pl-4 text-xs text-muted-foreground">{r.service}</span>}
-          </SelectItem>
-        ))}
-      </SelectContent>
-    </Select>
+        </span>
+        <ChevronDownIcon className="text-muted-foreground" />
+      </PopoverTrigger>
+      <PopoverContent align="start" className="w-(--anchor-width) min-w-64 p-0">
+        <Choices
+          project={project}
+          value={value}
+          onChoose={(next) => {
+            setOpen(false)
+            onChange(next)
+          }}
+        />
+      </PopoverContent>
+    </Popover>
   )
 }
+
+type ChoicesProps = Pick<RouteSelectProps, 'project' | 'value'> & { onChoose: (id: string | null) => void }
+
+function Choices({ project, value, onChoose }: ChoicesProps) {
+  const [query, setQuery] = useState('')
+  const [marked, setMarked] = useState('')
+  const { data: routes = [] } = useQuery(queries.routeNames(project, useDebounced(query.trim())))
+  const listed = [...(query === '' ? [ALL] : []), ...routes.map(({ id }) => id)]
+  return (
+    // The server has found them already, and it knows more routes than these. They come a moment after the typing, and
+    // Enter picks the first one.
+    <Command
+      loop
+      shouldFilter={false}
+      value={listed.includes(marked) ? marked : (listed[0] ?? '')}
+      onValueChange={setMarked}
+    >
+      <CommandInput
+        value={query}
+        onValueChange={setQuery}
+        maxLength={MAX_SEARCH_LENGTH}
+        placeholder="Part of a path"
+      />
+      <CommandList>
+        <CommandEmpty>No route matches “{query}”</CommandEmpty>
+        {query === '' && (
+          <CommandItem value={ALL} data-checked={value === null} onSelect={() => onChoose(null)}>
+            All routes
+          </CommandItem>
+        )}
+        {routes.map((route) => (
+          <CommandItem
+            key={route.id}
+            value={route.id}
+            data-checked={route.id === value}
+            onSelect={() => onChoose(route.id)}
+          >
+            <span className="truncate">
+              <RouteName method={route.method} path={route.path} />
+            </span>
+            <CommandShortcut className="pl-4 tracking-normal">{serviceOf(route, routes)}</CommandShortcut>
+          </CommandItem>
+        ))}
+      </CommandList>
+    </Command>
+  )
+}
+
+/** The same path can exist in several services, such as a gateway that forwards requests. */
+const serviceOf = ({ service }: RouteRef, routes: RouteRef[]) =>
+  routes.some((other) => other.service !== service) && service

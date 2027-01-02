@@ -68,7 +68,7 @@ test('every page shows only what happened between the start and the end of a fix
       spent: spent.data?.buckets.reduce((sum, { count }) => sum + count, 0),
       points: points.data?.id.length,
       requests: requests.data?.total,
-      services: [...new Set(routes.data?.filter((route) => !route.healthCheck).map((r) => r.service))].sort(),
+      services: [...new Set(routes.data?.routes.map(({ service }) => service))].toSorted(),
       calls: map.data?.calls.length,
     }
   }
@@ -90,7 +90,7 @@ test('every page shows only what happened between the start and the end of a fix
     spent: 1,
     points: 1,
     requests: 1,
-    services: ['new', 'orders'],
+    services: ['new'],
     calls: 1,
   }
   expect(await during(minutesAgo(65, 0))).toEqual({ ...recent, healthChecks: 4 })
@@ -111,7 +111,7 @@ test('data transfer adds up the answers that say how big they were, and counts h
       received: sum('received'),
       sent: sum('sent'),
       measured: sum('measured'),
-      routes: routes.data?.map(({ sentBytes }) => sentBytes),
+      routes: routes.data?.routes.map(({ sentBytes }) => sentBytes),
     }
   }
   expect(await during('sized')).toEqual({ received: 300, sent: 6000, measured: 3, routes: [6000] })
@@ -189,16 +189,16 @@ test('a breakdown gives each part of the system the numbers of the requests that
   ])
 
   const range = minutesAgo(70, 0)
-  const breakdown = async (query: { by: Dimension; measure?: BreakdownMeasure }) =>
+  const breakdown = async (query: { by: Dimension; measure?: BreakdownMeasure; method?: string }) =>
     (await shop().breakdown.get({ query: { range, ...query } })).data!
-  const countsBy = async (by: Dimension) =>
-    (await breakdown({ by })).groups.map(({ name, count }) => [name, count])
+  const countsBy = async (by: Dimension, method?: string) =>
+    (await breakdown({ by, method })).groups.map(({ name, count }) => [name, count])
 
   expect(await countsBy('service')).toEqual([
     ['api', 13],
-    ['mails', 1],
     ['orders', 1],
   ])
+  expect(await countsBy('service', 'JOB')).toEqual([['mails', 1]])
   // Only the calls from outside, so the call from one service to the other is not counted twice
   expect(await countsBy('code')).toEqual([
     ['200', 9],

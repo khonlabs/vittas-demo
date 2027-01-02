@@ -1,4 +1,5 @@
 import type { ErrorDetail } from '@vittas/contracts'
+import { impactNote } from '@vittas/core/impact'
 import type { ReactNode } from 'react'
 import { Ago } from '~/components/ago'
 import { CountChart } from '~/components/charts/count-chart'
@@ -6,7 +7,6 @@ import { OnEnvironment } from '~/components/on-environment'
 import { Section } from '~/components/page'
 import { StackTrace } from '~/components/stack-trace'
 import { int } from '~/lib/format'
-import { harmlessNote } from '~/lib/harmless-note'
 import { barColor } from '~/lib/issue-kinds'
 import { useAdvanced } from '~/lib/view'
 import { Grouping } from './grouping'
@@ -35,7 +35,7 @@ export function ErrorStory({ detail, actions, explanation, requests }: ErrorStor
       <StoryHeader issue={issue} title={group.type} message={group.message} actions={actions}>
         <p>
           <Beginning issue={group} deploy={deploy ?? deployBefore} /> <Uncaught {...occurrences} />
-          {harmlessNote(group.impact)}
+          {impactNote(group.impact)}
         </p>
       </StoryHeader>
       <Story facts={<Facts detail={detail} />}>
@@ -89,7 +89,7 @@ function Facts({ detail }: { detail: ErrorDetail }) {
           ? `${int(requests.failed)} of ${int(requests.total)}`
           : group.routeId
             ? 'None'
-            : 'Outside a request'}
+            : 'No request known'}
       </Fact>
       <Fact label="Last seen">
         <Ago ts={group.lastSeen} />

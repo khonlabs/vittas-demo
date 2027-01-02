@@ -1,8 +1,18 @@
-import type { Layer, LayerTimes } from '@vittas/contracts'
+import type { Layer, LayerTimes, TimeByLayer } from '@vittas/contracts'
 import { cn } from 'cn'
 import { Tooltip, TooltipContent, TooltipTrigger } from '~/components/ui/tooltip'
 import { ms, percent } from '~/lib/format'
-import { presentSlices, type Slice, sliceOf, slicesFor, timeIn, totalOf } from '~/lib/layers'
+import {
+  type LayersAt,
+  presentSlices,
+  type Slice,
+  sliceOf,
+  slicesFor,
+  speedsOf,
+  timeIn,
+  totalOf,
+} from '~/lib/layers'
+import { useSpeedName } from '~/lib/speeds'
 import { useAdvanced } from '~/lib/view'
 
 /** The layers of the app's own work. In gray, the others look like the text next to them. */
@@ -44,22 +54,26 @@ export function LayerLegend({ of: bars }: { of: LayerTimes[] }) {
 
 type LayerBarProps = {
   layers: LayerTimes
+  /** Which request it is about, when it stands for many of them. */
+  speed?: LayersAt['speed']
   /** The time that fills the whole width, for comparing several bars. */
   max?: number
   className?: string
 }
 
 /** Where the time went. It looks the same on every page. Hover for the numbers. */
-export function LayerBar({ layers, max, className }: LayerBarProps) {
+export function LayerBar({ layers, speed, max, className }: LayerBarProps) {
+  const nameOf = useSpeedName()
   const total = totalOf(layers)
   const parts = presentSlices(layers, useAdvanced())
   // Of a stream without the time of its answer, nothing is known
   if (parts.length === 0) return null
+  const title = speed ? `Where the time went, ${nameOf(speed)}` : 'Where the time went'
   const summary = parts.map(({ slice, time }) => `${slice.label} ${ms(time)}`).join(', ')
   return (
     <Tooltip>
       <TooltipTrigger
-        render={<div role="img" aria-label={`Where the time went: ${summary}`} className="w-full py-1.5" />}
+        render={<div role="img" aria-label={`${title}: ${summary}`} className="w-full py-1.5" />}
       >
         <div
           className={cn('flex h-2 gap-0.5 overflow-hidden', className)}
@@ -76,6 +90,11 @@ export function LayerBar({ layers, max, className }: LayerBarProps) {
         </div>
       </TooltipTrigger>
       <TooltipContent className="block w-60 p-2.5">
+        {speed && (
+          <p className="mb-1 flex justify-between text-muted-foreground">
+            {nameOf(speed)} <span className="tabular-nums">{ms(total)}</span>
+          </p>
+        )}
         {parts.map(({ slice, time }) => (
           <div key={slice.id} className="flex items-center justify-between gap-3 py-0.5">
             <SliceTag slice={slice} />
@@ -89,6 +108,26 @@ export function LayerBar({ layers, max, className }: LayerBarProps) {
         ))}
       </TooltipContent>
     </Tooltip>
+  )
+}
+
+/** A typical request, then a slow one, which often waits for something that the others don't. Each fills the whole width, because the slow one can take a hundred times as long. */
+export function LayerBars({ layers, className }: { layers: TimeByLayer; className?: string }) {
+  const nameOf = useSpeedName()
+  return (
+    <dl className="space-y-1.5">
+      {speedsOf(layers).map(({ speed, times }) => (
+        <div key={speed}>
+          <dt className="flex items-baseline gap-2 text-xs text-muted-foreground">
+            {nameOf(speed)}
+            <span className="font-medium text-foreground tabular-nums">{ms(totalOf(times))}</span>
+          </dt>
+          <dd>
+            <LayerBar layers={times} speed={speed} className={className} />
+          </dd>
+        </div>
+      ))}
+    </dl>
   )
 }
 

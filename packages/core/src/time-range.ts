@@ -37,7 +37,15 @@ const bucketFor = (length: number) => BUCKETS.find((ms) => length / ms <= MAX_BU
 
 /** A time range [from, to). */
 export type Window = { from: number; to: number }
-export type TimeBuckets = Window & { bucketMs: number; buckets: number }
+export type TimeBuckets = Window & {
+  bucketMs: number
+  buckets: number
+  /** Everything before this has arrived. A bar that ends later can still change, or the range ends inside it. */
+  completeUntil: number
+}
+
+/** The receiver keeps a trace open this long for the other services in it, as `TRACE_SERVICE_WAIT_MS` says. Only then its requests are counted. */
+const ARRIVAL_MS = 8 * SECOND
 
 /** A live range ends now, so its data has to be read again. A fixed range always shows the same period. */
 export const isLive = (range: Range): range is QuickRange => QuickRangeSchema.safeParse(range).success
@@ -49,16 +57,28 @@ function fixedWindow(range: FixedRange): Window {
 
 /** Splits a range into bars. Those of a live range follow the clock, so they don't change on every refresh, and the last one is still running. */
 export function windowOf(range: Range, now = Date.now()): TimeBuckets {
+  const arrived = now - ARRIVAL_MS
   if (!isLive(range)) {
     const { from, to } = fixedWindow(range)
     const bucketMs = bucketFor(to - from)
-    return { from, to, bucketMs, buckets: Math.ceil((to - from) / bucketMs) }
+    const buckets = Math.ceil((to - from) / bucketMs)
+    return { from, to, bucketMs, buckets, completeUntil: Math.min(to, arrived) }
   }
   const bucketMs = bucketFor(LENGTHS[range])
   const buckets = LENGTHS[range] / bucketMs
   const lastBucket = Math.floor(now / bucketMs) * bucketMs
-  return { from: lastBucket - (buckets - 1) * bucketMs, to: now, bucketMs, buckets }
+  const from = lastBucket - (buckets - 1) * bucketMs
+  return { from, to: now, bucketMs, buckets, completeUntil: arrived }
 }
+
+/** How many bars have all of their numbers. The ones after them would look like a fall, so charts draw them lighter and small charts leave them out. */
+export const completeBars = ({
+  from,
+  bucketMs,
+  buckets,
+  completeUntil,
+}: Pick<TimeBuckets, 'from' | 'bucketMs' | 'buckets' | 'completeUntil'>) =>
+  Math.min(buckets, Math.max(0, Math.floor((completeUntil - from) / bucketMs)))
 
 /** Stops a range where it is now, with the same bars. */
 export function pause(range: Range, now = Date.now()): FixedRange {
@@ -76,8 +96,8 @@ export function resume(range: Range): QuickRange {
   return QuickRangeSchema.options.find((quick) => LENGTHS[quick] >= to - from) ?? '30d'
 }
 
-/** How often to read a range again. A fixed one never changes, and in a long one a few seconds move nothing on the screen. */
-export function refreshMs(range: Range): number | false {
-  if (!isLive(range)) return false
+/** How often to read a range again. A fixed one doesn't change any more once all of it has arrived, and in a long one a few seconds move nothing on the screen. */
+export function refreshMs(range: Range, now = Date.now()): number | false {
+  if (!isLive(range)) return fixedWindow(range).to > now - ARRIVAL_MS && 10 * SECOND
   return Math.min(5 * MINUTE, Math.max(10 * SECOND, LENGTHS[range] / 720))
 }

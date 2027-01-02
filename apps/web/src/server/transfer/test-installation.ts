@@ -408,9 +408,8 @@ export const postgresRows = async ({ db }: Installation, table: PgTable) => {
 /** Counters that are added up later are read as their total */
 export const telemetryRows = async ({ db }: Installation, table: string) => {
   const isAddedUp = ['request_stats_1m', 'error_groups', 'service_versions', 'usage_1d'].includes(table)
-  const columns = table === 'request_stats_1m' ? '* REPLACE finalizeAggregation(duration) AS duration' : '*'
   const rows = await db.clickhouse.client.query({
-    query: `SELECT ${columns} FROM ${table} ${isAddedUp ? 'FINAL' : ''} ORDER BY ALL`,
+    query: `SELECT * FROM ${table} ${isAddedUp ? 'FINAL' : ''} ORDER BY ALL`,
     format: 'JSONEachRow',
   })
   return rows.json()

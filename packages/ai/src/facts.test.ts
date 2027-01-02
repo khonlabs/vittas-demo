@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test'
 import type { Evidence } from '@vittas/contracts'
+import { contradictionsIn } from './contradictions'
 import { factsOf } from './facts'
 import { questionOf } from './prompt'
-import { errorFacts, regressionFacts } from './test-facts'
+import { errorFacts, errorIssue, regressionFacts } from './test-facts'
 
 const exceptionWith = (message: string): Evidence => ({
   id: 'E1',
@@ -88,6 +89,18 @@ test('how often an error happens comes with its period, the failed requests and 
   expect(fact).toBe(
     'In the last 24 hours it happened 48 times. It happened in 48 requests, and 45 of them failed. The app handled it or had already answered in the other 3. That includes 3 times where no code catches it, which normally ends the process.',
   )
+})
+
+test('an error whose job still runs is not said to have failed nothing', () => {
+  const issue = errorIssue({ message: 'Cannot read properties of undefined' })
+  const evidence = issue.evidence.map((item) =>
+    item.type === 'occurrences' ? { ...item, uncaught: 0, requests: { total: 0, failed: 0 } } : item,
+  )
+  const facts = factsOf({ ...issue, evidence })
+  expect(facts.evidence.find(({ id }) => id === 'E3')!.fact).toContain(
+    'The request or job around it is unknown. It may still run.',
+  )
+  expect(contradictionsIn('No request failed because of it', facts.evidence, facts)).not.toEqual([])
 })
 
 test('a share of failed requests has a decimal, so a small change can be told', () => {

@@ -12,8 +12,8 @@ import type {
 } from '@vittas/contracts'
 import { type Beginning, sinceDeploy, startedAt } from '@vittas/core/beginning'
 import { count, ms, onEnvironment, percent } from '@vittas/core/format'
+import { impactNote } from '@vittas/core/impact'
 import { batchedQuery } from './batched-query'
-import { harmlessNote } from './harmless-note'
 import { KINDS } from './issue-kinds'
 import { attributesText, comparedWithUsual, metricFormat, metricTitle } from './metrics'
 import { statusLabel } from './request-status'
@@ -103,10 +103,10 @@ export function errorMarkdown(
       `Service: ${service}${onEnvironment(environment)}`,
       ...(routeId ? [`Route: \`${method} ${path}\``] : []),
       `Thrown in: \`${thrownIn}\``,
-      `${count(group.count, 'time')} in the last 24 hours, ${count(requests.failed, 'request')} failed because of it`,
+      `${count(group.count, 'time')} in the last 24 hours${requests.total > 0 ? `, ${count(requests.failed, 'request')} failed because of it` : ''}`,
       ...beginningOf(group, suspectDeploy ?? deployBefore),
     ]),
-    harmlessNote(group.impact),
+    impactNote(group.impact),
     section('Stack trace', stackOf(stack)),
     likelyCause(suspectDeploy),
     section(

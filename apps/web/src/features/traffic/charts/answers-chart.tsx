@@ -16,7 +16,10 @@ const PARTS: Part<Bucket>[] = [
 type AnswersChartProps = Pick<RequestChartProps, 'height' | 'selected' | 'onSelect'> & { traffic: Traffic }
 
 /** What the answers were, for people who know the status codes. */
-export const AnswersChart = ({ traffic: { buckets, bucketMs }, ...chart }: AnswersChartProps) => (
+export const AnswersChart = ({
+  traffic: { buckets, bucketMs, completeUntil },
+  ...chart
+}: AnswersChartProps) => (
   <ChartFrame
     title="Answers by status"
     note={PARTS.map(({ label, color }) => (
@@ -31,6 +34,7 @@ export const AnswersChart = ({ traffic: { buckets, bucketMs }, ...chart }: Answe
         count: Object.values(bucket.answers).reduce((a, b) => a + b, 0),
       }))}
       bucketMs={bucketMs}
+      completeUntil={completeUntil}
       label="Answers over time, by status"
       noun="answer"
       parts={PARTS}

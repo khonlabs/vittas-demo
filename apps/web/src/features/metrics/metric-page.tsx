@@ -111,6 +111,7 @@ function Lines({ metric }: { metric: MetricDetail }) {
           lines={lines}
           from={metric.from}
           bucketMs={metric.bucketMs}
+          completeUntil={metric.completeUntil}
           format={format}
           deploys={metric.deploys}
           label={`${metricTitle(metric.name)} over time`}

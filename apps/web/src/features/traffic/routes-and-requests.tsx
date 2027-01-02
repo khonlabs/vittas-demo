@@ -1,5 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
-import type { BreakdownMeasure, RouteStats } from '@vittas/contracts'
+import type { BreakdownMeasure, Work } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { TextLink } from '~/components/page'
 import { Segmented } from '~/components/segmented'
@@ -12,25 +12,24 @@ import { int } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 import type { RouteSorting, TrafficSearch } from '~/lib/search'
+import { Counted } from './counted'
 import { NO_FILTERS } from './filters'
 import { GroupTable } from './group-table'
 import { RequestList } from './request-list'
+import { routesIn } from './request-search'
 import { RouteTable } from './route-table'
 
 type List = NonNullable<TrafficSearch['list']> | 'routes'
 
-/** Routes that would only confuse next to the others have a list of their own. */
-const splitRoutes = (routes: RouteStats[]) => ({
-  routes: routes.filter(({ healthCheck, internal }) => !healthCheck && !internal),
-  internal: routes.filter(({ healthCheck, internal }) => !healthCheck && internal),
-  // They are called the most, and would push real routes down
-  healthChecks: routes.filter(({ healthCheck }) => healthCheck),
-})
+/** Few apps have this many. More often, each address that someone opened was sent as a route. */
+const TOO_MANY = 1_000
 
 type RoutesAndRequestsProps = {
   className?: string
-  /** How many requests match the filters */
+  /** How many match the filters */
   total: number
+  /** What the numbers above are about. The lists show the same. */
+  work: Work
   search: TrafficSearch
   onMeasure: (measure: BreakdownMeasure) => void
   onList: (list: TrafficSearch['list']) => void
@@ -41,30 +40,35 @@ type RoutesAndRequestsProps = {
 export function RoutesAndRequests({
   className,
   total,
+  work,
   search,
   onMeasure,
   onList,
   onChange,
 }: RoutesAndRequestsProps) {
   const scope = useScope()
-  const { data } = useQuery({ ...queries.routes(scope, search), select: splitRoutes })
+  const { data, isPlaceholderData } = useQuery(queries.routes(scope, routesIn(search)))
   const { by, list = 'routes' } = search
   const options: { value: List; label: ReactNode }[] = [
     {
       value: 'routes',
-      label: by ? `By ${DIMENSIONS[by].toLowerCase()}` : <Counted n={data?.routes.length}>Routes</Counted>,
+      label: by ? (
+        `By ${DIMENSIONS[by].toLowerCase()}`
+      ) : (
+        <Counted n={data?.counts.routes}>{work === 'jobs' ? 'By name' : 'Routes'}</Counted>
+      ),
     },
-    { value: 'requests', label: <Counted n={total}>All requests</Counted> },
+    { value: 'requests', label: <Counted n={total}>All {work}</Counted> },
   ]
-  if (data?.internal.length || list === 'internal')
+  if (data?.counts.internal || list === 'internal')
     options.push({
       value: 'internal',
-      label: <Counted n={data?.internal.length}>Between services</Counted>,
+      label: <Counted n={data?.counts.internal}>Between services</Counted>,
     })
-  if (data?.healthChecks.length || list === 'healthChecks')
+  if (data?.counts.healthChecks || list === 'healthChecks')
     options.push({
       value: 'healthChecks',
-      label: <Counted n={data?.healthChecks.length}>Health checks</Counted>,
+      label: <Counted n={data?.counts.healthChecks}>Health checks</Counted>,
     })
   return (
     <section aria-label="Routes and requests" className={className}>
@@ -77,20 +81,29 @@ export function RoutesAndRequests({
         options={options}
       />
       {list === 'requests' ? (
-        <RequestList search={search} onChange={onChange} />
+        <RequestList work={work} search={search} onChange={onChange} />
       ) : list === 'routes' && by ? (
         <Groups search={{ ...search, by }} onMeasure={onMeasure} />
       ) : (
         <>
           <About list={list} />
           {data ? (
-            <RouteTable
-              measure={search.measure ?? 'count'}
-              routes={data[list]}
-              search={search as RouteSorting}
-              onChange={onChange}
-              empty={<NothingFound list={list} onClear={() => onChange(NO_FILTERS)} />}
-            />
+            <Stale active={isPlaceholderData}>
+              {data.counts[list] > TOO_MANY && <WhySoMany />}
+              <RouteTable
+                measure={search.measure ?? 'count'}
+                routes={data.routes}
+                search={search as RouteSorting}
+                onChange={onChange}
+                empty={<NothingFound list={list} onClear={() => onChange(NO_FILTERS)} />}
+              />
+              {data.counts[list] > data.routes.length && (
+                <p className="mt-3 text-xs text-muted-foreground">
+                  These are the first {int(data.routes.length)} of {int(data.counts[list])}. Search for a path
+                  to find the others, or sort by another column.
+                </p>
+              )}
+            </Stale>
           ) : (
             <Skeleton className="h-64" />
           )}
@@ -99,13 +112,6 @@ export function RoutesAndRequests({
     </section>
   )
 }
-
-const Counted = ({ n, children }: { n?: number; children: ReactNode }) => (
-  <>
-    {children}{' '}
-    {n !== undefined && <span className="ml-1 text-xs text-muted-foreground tabular-nums">{int(n)}</span>}
-  </>
-)
 
 /** Why some routes are not in the first list. */
 function About({ list }: { list: List }) {
@@ -130,6 +136,16 @@ function About({ list }: { list: List }) {
     )
   return null
 }
+
+/** Nobody can tell from a long list of addresses what is wrong with it, or that it can be changed. */
+const WhySoMany = () => (
+  <p className="my-4 max-w-[80ch] text-muted-foreground">
+    An app rarely has this many routes. Most likely it sends the address of each request instead of its route,
+    so <code>/shops/anna</code> and <code>/shops/ben</code> count as two. Send <code>/shops/:name</code> as
+    the attribute <code>http.route</code>, and they become one. Our SDKs do that by themselves.{' '}
+    <TextLink to="/settings/connect">See how to connect an app</TextLink>
+  </p>
+)
 
 const NothingFound = ({ list, onClear }: { list: List; onClear: () => void }) => (
   <EmptyState

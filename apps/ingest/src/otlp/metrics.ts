@@ -149,10 +149,13 @@ function pointsOf(
     case 'gauge':
       return read(data.value.dataPoints, (point) => single('gauge', numberOf(point)))
     case 'sum':
-      // For a sum that can go down, such as open connections, the current amount is the answer and not how much it changed
-      return data.value.isMonotonic
-        ? read(data.value.dataPoints, (point) => single('counter', numberOf(point), cumulative))
-        : read(data.value.dataPoints, (point) => single('amount', numberOf(point)))
+      if (data.value.isMonotonic)
+        return read(data.value.dataPoints, (point) => single('counter', numberOf(point), cumulative))
+      // For a sum that can go down, such as open connections, the current amount is the answer and not how much it changed.
+      // When only the change is sent, nobody knows the amount it began with, so it is not a number we can show.
+      return read(data.value.dataPoints, (point) =>
+        single('amount', cumulative ? numberOf(point) : Number.NaN),
+      )
     case 'histogram':
       return read(data.value.dataPoints, (point) => distribution(point, cumulative, explicitBuckets(point)))
     case 'exponentialHistogram':

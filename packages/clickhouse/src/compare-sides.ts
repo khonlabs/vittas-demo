@@ -8,13 +8,13 @@ import {
   type Sample,
 } from '@vittas/core'
 import type { ClickHouse } from './client'
-import { count, epochMs, instant, longList, rawAs, SUCCEEDED } from './expressions'
+import { count, epochMs, instant, longList, quantile, rawAs, SUCCEEDED } from './expressions'
 
 type RouteSample = Sample & {
   routeId: string
   method: string
   path: string
-  /** Average time a trace spends in the deployed service itself, without other services */
+  /** The part of a typical request that is spent in the deployed service itself, without other services */
   ownMs: number
   firstAt: number
   lastAt: number
@@ -25,7 +25,7 @@ export type RouteImpact = Comparison & {
   routeId: string
   method: string
   path: string
-  /** Extra time inside the deployed service. Finds the culprit when several services deploy together. */
+  /** Extra time of a typical request inside the deployed service. Finds the culprit when several services deploy together. */
   ownDelta: number
   samples: { before: Sample; after: Sample }
   /** How much the route goes up and down by itself. Only looked up when it got faster or slower, and 0 for the others. */
@@ -111,11 +111,14 @@ async function samplesOf(
       count('total'),
       count('failures', 'failed'),
       count('successes', SUCCEEDED),
-      rawAs<number, 'p95'>(`quantileTDigestIf(0.95)(duration_ms, ${SUCCEEDED})`, 'p95'),
+      quantile(0.95, 'duration_ms', 'p95', SUCCEEDED),
       rawAs<number, 'log_mean'>(`avgIf(${LOG_DURATION}, ${SUCCEEDED})`, 'log_mean'),
       rawAs<number, 'log_variance'>(`varSampIf(${LOG_DURATION}, ${SUCCEEDED})`, 'log_variance'),
-      rawAs<Record<string, number>, 'layer_times'>(`sumMapIf(layers, ${SUCCEEDED})`, 'layer_times'),
-      rawAs<number, 'own_mean'>(`avgIf(own_ms, ${SUCCEEDED})`, 'own_mean'),
+      rawAs<Record<string, number>, 'layer_shares'>(
+        `sumMapIf(mapApply((layer, ms) -> (layer, ms / greatest(duration_ms, 0.001)), layers), ${SUCCEEDED})`,
+        'layer_shares',
+      ),
+      rawAs<number, 'own_share'>(`avgIf(own_ms / greatest(duration_ms, 0.001), ${SUCCEEDED})`, 'own_share'),
       rawAs<number, 'periods'>(
         `uniqExactIf(intDiv(toUnixTimestamp64Milli(start_time), ${PERIOD_MS}), ${SUCCEEDED})`,
         'periods',
@@ -126,9 +129,10 @@ async function samplesOf(
     .groupBy(['route_id', 'method', 'route'])
     .execute()
   return new Map(
-    rows.map((row) => [
-      row.route_id,
-      {
+    rows.map((row) => {
+      // A few very slow requests move an average by seconds, and then it says nothing about the others
+      const typicalMs = Math.exp(row.log_mean)
+      const sample = {
         routeId: row.route_id,
         method: row.method,
         path: row.route,
@@ -141,13 +145,14 @@ async function samplesOf(
         // A few minutes can be in two periods of the clock
         periods: Math.max(1, Math.min(row.periods, (row.last_ms - row.first_ms) / PERIOD_MS)),
         layers: Object.fromEntries(
-          Object.entries(row.layer_times).map(([layer, sum]) => [layer, sum / row.successes]),
+          Object.entries(row.layer_shares).map(([layer, sum]) => [layer, (sum / row.successes) * typicalMs]),
         ) as LayerTimes,
-        ownMs: row.own_mean || 0,
+        ownMs: row.own_share * typicalMs || 0,
         firstAt: row.first_ms,
         lastAt: row.last_ms,
-      },
-    ]),
+      }
+      return [row.route_id, sample]
+    }),
   )
 }
 

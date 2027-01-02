@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
-import { MAX_SEARCH_LENGTH } from '@vittas/contracts'
+import { MAX_SEARCH_LENGTH, type RouteRef } from '@vittas/contracts'
 import { useCommandState } from 'cmdk'
 import { type ReactNode, useState } from 'react'
 import { RouteName } from '~/components/badges'
@@ -16,6 +16,7 @@ import {
   CommandShortcut,
 } from '~/components/ui/command'
 import { Kbd } from '~/components/ui/kbd'
+import { useDebounced } from '~/hooks/use-debounced'
 import { DeployIcon, EnterIcon, ProjectIcon, RequestsIcon, RoutesIcon } from '~/icons'
 import { time } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
@@ -40,6 +41,9 @@ const matches = (value: string, search: string) => {
     ? 1
     : 0
 }
+
+const textOf = ({ method, path, service }: RouteRef) => `${method} ${path} ${service}`
+const searchFor = (text: string) => `search ${text}`
 
 type CommandPaletteProps = { open: boolean; onOpenChange: (open: boolean) => void }
 
@@ -83,6 +87,7 @@ function Palette({ close }: { close: () => void }) {
   const everyService = { ...useScope(), project: slug, service: 'all' }
   const errors = useQuery({ ...queries.errors(everyService), ...options })
   const deploys = useQuery({ ...queries.deploys(everyService), ...options })
+  const routes = useQuery({ ...queries.routeNames(slug, useDebounced(query.trim())), ...options })
   const pages = useSearchableNav()
   const settings = Object.values(useSettings())
   const setTheme = useUi((s) => s.setTheme)
@@ -92,8 +97,16 @@ function Palette({ close }: { close: () => void }) {
     action()
   }
   const id = query.trim()
+  const [marked, setMarked] = useState('')
+  const [listed, setListed] = useState(routes.data)
+  if (routes.data !== listed) {
+    setListed(routes.data)
+    // Routes come a moment after the rest, when nothing but the search for requests may have been there to mark
+    const first = routes.data?.map(textOf).find((text) => matches(text, query))
+    if (first && marked === searchFor(id)) setMarked(first)
+  }
   return (
-    <Command loop filter={matches}>
+    <Command loop filter={matches} value={marked} onValueChange={setMarked}>
       <CommandInput
         value={query}
         onValueChange={setQuery}
@@ -110,10 +123,10 @@ function Palette({ close }: { close: () => void }) {
           ))}
         </CommandGroup>
         <CommandGroup heading="Routes">
-          {project?.routes.map((r) => (
+          {routes.data?.map((r) => (
             <CommandItem
               key={r.id}
-              value={`${r.method} ${r.path} ${r.service}`}
+              value={textOf(r)}
               onSelect={run(() => navigate({ to: '/routes/$routeId', params: { routeId: r.id } }))}
             >
               <RoutesIcon /> <RouteName method={r.method} path={r.path} />
@@ -222,7 +235,7 @@ function Palette({ close }: { close: () => void }) {
               </CommandItem>
             ) : (
               <CommandItem
-                value={`search ${id}`}
+                value={searchFor(id)}
                 onSelect={run(() =>
                   // It says nothing about a service, so a filter of the page must not hide what it finds
                   navigate({ to: '/requests', search: { list: 'requests', q: id, service: undefined } }),

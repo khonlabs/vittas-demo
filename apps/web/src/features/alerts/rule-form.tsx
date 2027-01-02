@@ -70,7 +70,7 @@ type RuleFormProps = {
 export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
   const routeSelect = useId()
   const project = useProject()
-  const { routes, sample } = project
+  const { sample } = project
   const organization = useOrganization()
   const projects = useProjectsIn(organization.id).filter((other) => !other.sample)
   const watchedBy = (allProjects: boolean) => (allProjects ? projects : [project])
@@ -191,7 +191,7 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
                   <FieldLabel htmlFor={routeSelect}>Route</FieldLabel>
                   <RouteSelect
                     id={routeSelect}
-                    routes={routes}
+                    project={project.slug}
                     className="w-full"
                     value={field.state.value}
                     onChange={field.handleChange}

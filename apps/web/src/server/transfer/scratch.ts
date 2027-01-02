@@ -2,7 +2,13 @@ import { existsSync } from 'node:fs'
 import { cp, mkdtemp, readdir, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { type ClickHouse, connectClickHouse, removeTelemetry, turnOffViews } from '@vittas/clickhouse'
+import {
+  type ClickHouse,
+  connectClickHouse,
+  NO_TIME_LIMIT,
+  removeTelemetry,
+  turnOffViews,
+} from '@vittas/clickhouse'
 import { migrateClickHouse } from '@vittas/clickhouse/migrate'
 import type { ExportManifest } from '@vittas/contracts'
 import { connectPostgres, type Database, schema } from '@vittas/postgres'
@@ -104,7 +110,7 @@ export async function createScratch(context: Context, id: string, migrations: Mi
   address.pathname = name
   // Migrations of a large file may take long
   const postgres = connectPostgres(address.href, { max: 1, statementTimeoutMs: 0 })
-  const clickhouse = connectClickHouse({ ...context.addresses.clickhouse, database })
+  const clickhouse = connectClickHouse({ ...context.addresses.clickhouse, database }, NO_TIME_LIMIT)
 
   /** Says nothing about the import when it fails. The next start of web does it again. */
   async function drop() {

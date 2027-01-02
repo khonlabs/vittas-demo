@@ -1,10 +1,11 @@
-import type { Stats as RequestStats } from '@vittas/contracts'
+import type { Stats as RequestStats, Work } from '@vittas/contracts'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import { ArrowDownIcon, ArrowUpIcon } from '~/icons'
 import { int, ms, percent } from '~/lib/format'
 import { useSpeedName } from '~/lib/speeds'
 import { useAdvanced } from '~/lib/view'
+import { WORK } from '~/lib/work'
 
 /** The few numbers to read first, side by side. They fit their place, which can be a narrow side panel. */
 export const Stats = ({ className, children }: { className?: string; children: ReactNode }) => (
@@ -65,12 +66,12 @@ export function Change({ now, before, upIs, format }: ChangeProps) {
 }
 
 /** How much, how often it fails, then how fast. */
-export function RequestStatsRow({ now }: { now: RequestStats }) {
+export function RequestStatsRow({ work, now }: { work: Work; now: RequestStats }) {
   const advanced = useAdvanced()
   const nameOf = useSpeedName()
   return (
     <Stats>
-      <Stat label="Requests" value={int(now.count)} />
+      <Stat label={WORK[work].label} value={int(now.count)} />
       <Stat label="Failure rate" value={percent(now.errorRate)} />
       <Stat label={nameOf('p50')} value={ms(now.p50)} />
       <Stat label={nameOf('p95')} value={ms(now.p95)} />

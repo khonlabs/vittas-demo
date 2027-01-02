@@ -1,5 +1,13 @@
 import type { AlertIssue, IssuesNotice } from '@vittas/contracts'
-import { count, failsRequests, int, ISSUE_KIND_LABELS, onEnvironment, startedAt } from '@vittas/core'
+import {
+  count,
+  failsRequests,
+  impactNote,
+  int,
+  ISSUE_KIND_LABELS,
+  onEnvironment,
+  startedAt,
+} from '@vittas/core'
 import { Section } from 'react-email'
 import { exceptionOf, howOften, issuePath, ISSUES_SHOWN, suspectsOf, whenOf } from '../../issues-message'
 import { cut } from '../../message'
@@ -23,8 +31,9 @@ const whereOf = ({ kind, route, service, environment }: AlertIssue) =>
   `${kind === 'error' && route ? `${route}, ` : ''}${service}${onEnvironment(environment)}`
 
 function OneIssue({ issue, ...props }: AlertEmailProps<IssuesNotice> & { issue: AlertIssue }) {
-  const { kind, title, route, service, environment, evidence, times } = issue
+  const { kind, title, route, service, environment, evidence, times, impact } = issue
   const exception = exceptionOf(issue)
+  const note = impact && impactNote(impact)
   return (
     <AlertFrame
       {...props}
@@ -36,6 +45,7 @@ function OneIssue({ issue, ...props }: AlertEmailProps<IssuesNotice> & { issue: 
         <>
           {exception && <Sentence>{cut(exception.message)}</Sentence>}
           <Sentence>{whenOf(issue)}.</Sentence>
+          {note && <Sentence>{note}</Sentence>}
         </>
       }
     >

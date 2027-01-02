@@ -28,7 +28,7 @@ export function WhereItHappened({ group, occurrences, process, elsewhere }: Erro
                 <RouteName method={method} path={path} />
               </TextLink>
             ) : (
-              'Outside a request'
+              'No request known'
             ),
           }))}
         />

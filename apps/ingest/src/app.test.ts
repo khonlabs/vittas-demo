@@ -911,6 +911,26 @@ describe('POST /v1/metrics', () => {
     expect([...points[0]!.buckets]).toEqual([...points[1]!.buckets])
   })
 
+  test('the change of a sum that can go down is not taken for its amount, and the answer says why', async () => {
+    const connections = (name: string, aggregationTemporality: number, asInt: string) => ({
+      name,
+      sum: { isMonotonic: false, aggregationTemporality, dataPoints: [{ ...point, asInt }] },
+    })
+    const { points, answer } = await receive(
+      connections('delta.connections', 1, '-2'),
+      connections('open.connections', 2, '5'),
+    )
+    expect(points.map(({ metric, kind, value }) => [metric, kind, value])).toEqual([
+      ['open.connections', 'amount', 5],
+    ])
+    expect(answer).toMatchObject({
+      partialSuccess: {
+        rejectedDataPoints: '1',
+        errorMessage: expect.stringContaining('cumulative temporality'),
+      },
+    })
+  })
+
   test('a point without a name or a sensible time is skipped, and the end of a series is not a measurement', async () => {
     const { points, answer } = await receive(
       { name: '', gauge: { dataPoints: [{ ...point, asDouble: 1 }] } },

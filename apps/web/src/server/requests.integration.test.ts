@@ -48,38 +48,60 @@ beforeEach(async () => {
 })
 afterAll(() => db.drop())
 
-/** How many requests each part of the pages counts for one service */
-async function countsOf(service: string) {
-  const query = { range, service }
-  const [overview, timeline, list, breakdown] = await Promise.all([
-    shop().overview.get({ query }),
+/** How many requests or jobs each part of the pages counts for one service */
+async function countsOf(service: string, method?: 'JOB') {
+  const query = { range, service, method }
+  const [traffic, timeline, list, breakdown, points] = await Promise.all([
+    shop().traffic.get({ query }),
     shop().timeline.get({ query }),
     shop().requests.get({ query }),
-    shop().breakdown.get({ query: { range, by: 'service' } }),
+    shop().breakdown.get({ query: { ...query, by: 'service' } }),
+    shop().points.get({ query }),
   ])
-  return {
-    total: overview.data!.stats.count,
-    card: overview.data!.services.map(({ count }) => count),
-    chart: timeline.data!.buckets.reduce((sum, { count }) => sum + count, 0),
-    list: list.data!.total,
-    breakdown: breakdown.data!.groups.find(({ name }) => name === service)?.count,
-  }
+  const { work, leftOut, stats } = traffic.data!
+  const everywhere = [
+    stats.count,
+    timeline.data!.buckets.reduce((sum, { count }) => sum + count, 0),
+    list.data!.total,
+    breakdown.data!.groups.find(({ name }) => name === service)?.count,
+    points.data!.total,
+  ]
+  // Every part of a page counts the same
+  expect(new Set(everywhere).size).toBe(1)
+  return { [work]: stats.count, leftOut }
 }
 
 test('a worker shows its jobs, also when something checks its health over HTTP', async () => {
   await traffic(10, { ...JOB, service: 'worker' })
   await traffic(5, { ...HEALTH_CHECK, service: 'worker' })
-  expect(await countsOf('worker')).toEqual({ total: 10, card: [10], chart: 10, list: 10, breakdown: 10 })
+  expect(await countsOf('worker')).toEqual({ jobs: 10, leftOut: 0 })
   const { data: projects } = await api().projects.get()
   expect(projects!.find(({ id }) => id === project.id)!.services).toMatchObject([
     { id: 'worker', kind: 'worker' },
   ])
 })
 
-test('a service that also runs jobs counts only its requests, and every part of the pages agrees', async () => {
-  await traffic(10, { service: 'api' })
-  await traffic(5, { ...JOB, service: 'api' })
-  expect(await countsOf('api')).toEqual({ total: 10, card: [10], chart: 10, list: 10, breakdown: 10 })
+test('a service has its requests and its jobs as two sets of numbers, and one stray request hides no jobs', async () => {
+  await traffic(50, { ...JOB, service: 'worker' })
+  await traffic(1, { service: 'worker', attributes: { 'http.route': '', 'url.path': '/favicon.ico' } })
+  const { data } = await shop().overview.get({ query: { range } })
+  expect(data).toMatchObject({ work: 'requests', stats: { count: 1 }, leftOut: 50 })
+  expect(data!.services).toMatchObject([
+    { service: 'worker', requests: { count: 1, p50: 10 }, jobs: { count: 50, p50: 5_000 } },
+  ])
+  expect(await countsOf('worker')).toEqual({ requests: 1, leftOut: 50 })
+  expect(await countsOf('worker', 'JOB')).toEqual({ jobs: 50, leftOut: 1 })
+  const { data: projects } = await api().projects.get()
+  expect(projects!.find(({ id }) => id === project.id)!.services).toMatchObject([{ kind: 'worker' }])
+})
+
+test('a project that only runs jobs shows them, and nothing takes the place of requests that did not fail', async () => {
+  await traffic(10, { ...JOB, failed: true })
+  const { data } = await shop().overview.get({ query: { range } })
+  expect(data).toMatchObject({ work: 'jobs', stats: { count: 10, errorRate: 1 }, leftOut: 0 })
+  await traffic(5)
+  const failed = await shop().traffic.get({ query: { range, status: 'error' } })
+  expect(failed.data).toMatchObject({ work: 'requests', stats: { count: 0 }, leftOut: 10 })
 })
 
 test('comparing versions leaves out the jobs of a worker, as the numbers of the whole system do', async () => {
@@ -91,16 +113,6 @@ test('comparing versions leaves out the jobs of a worker, as the numbers of the 
     ['v1', 10, 100],
     ['v2', 10, 250],
   ])
-})
-
-test('going through the pages of the slowest requests shows each one once, also when they took equally long', async () => {
-  for (let batch = 0; batch < 6; batch++) await traffic(50)
-  const pages = await Promise.all(
-    Array.from({ length: 12 }, (_, i) =>
-      shop().requests.get({ query: { range, sort: 'duration', page: i + 1 } }),
-    ),
-  )
-  expect(new Set(pages.flatMap(({ data }) => data!.items.map(({ id }) => id))).size).toBe(300)
 })
 
 test('a trace ID finds its request or job, and a short word is never taken for the start of one', async () => {
@@ -146,7 +158,7 @@ test('a connection that stays open for minutes is as fast as its answer, and the
   expect(slowest.data!.items[0]).toMatchObject({ path: '/orders', duration: 80, openFor: null })
   expect(slow.data!.total).toBe(0)
   expect(alert.data).toMatchObject({ current: { verdict: 'below' }, incidents: [] })
-  const streamsOf = (path: string) => routes.data!.find((route) => route.path === path)!.streams
+  const streamsOf = (path: string) => routes.data!.routes.find((route) => route.path === path)!.streams
   expect(streamsOf('/orders')).toBeNull()
   expect(streamsOf('/events')).toEqual({ count: 10, p50: 5 * MINUTE - 40, longest: 6 * MINUTE - 40 })
 

@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import type { RequestFilter } from '@vittas/contracts'
+import type { RequestFilter, RouteGroup } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
 import {
   createTestDatabases,
@@ -148,23 +148,29 @@ describe('errors', () => {
 
 describe('route', () => {
   test('a route counts every call, and its trend has gaps where there were no requests', async () => {
-    await succeed(5, 300)
-    const { data } = await shop().routes.get({ query: { range: '6h' } })
-    const [gateway, orders] = ['gateway', 'orders'].map((service) =>
-      data!.find((r) => r.service === service)!,
-    )
-    expect(data).toHaveLength(2)
+    await succeed(15, 300)
+    const listed = async (list: RouteGroup) =>
+      (await shop().routes.get({ query: { range: '6h', list } })).data!
+    const { routes, counts } = await listed('routes')
+    const [gateway] = routes
+    const [orders] = (await listed('internal')).routes
+    expect(counts).toEqual({ routes: 1, internal: 1, healthChecks: 0 })
     expect(gateway).toMatchObject({ method: 'GET', path: '/orders', framework: 'express', count: 4 })
-    expect(orders).toMatchObject({ framework: 'nestjs', count: 3, errorRate: 1, layers: { request: 80 } })
-    expect(gateway!.trend).toHaveLength(36)
+    expect(orders).toMatchObject({
+      framework: 'nestjs',
+      count: 3,
+      errorRate: 1,
+      layers: { p50: { request: 80 } },
+    })
+    // Without the bar that is still running
+    expect(gateway!.trend).toHaveLength(35)
     expect(gateway!.trend).toContain(null)
-    expect(Math.max(...gateway!.trend.map(Number))).toBe(300)
-    expect((await shop().routes.get({ query: { service: 'orders' } })).data).toHaveLength(1)
+    expect(Math.max(...gateway!.trend.map(Number))).toBeCloseTo(300, -1)
 
     const detail = await shop()
       .routes({ route: gateway!.id })
       .get({ query: { range: '6h' } })
-    expect(detail.data?.route).toEqual(gateway!)
+    expect(detail.data?.route).toEqual({ ...gateway!, healthCheck: false })
     expect(detail.data?.slowest.map((trace) => trace.duration)).toEqual([300, 100, 100, 100])
     expect(detail.data?.failed.map((trace) => trace.ts)).toEqual(
       [5, 60, 90].map((minutesAgo) => NOW - minutesAgo * MINUTE - 100),
@@ -172,12 +178,14 @@ describe('route', () => {
   })
 
   test('a route that only other services call is told apart, unless its service is selected', async () => {
-    const internalIn = async (query: { service?: string }) => {
+    const servicesIn = async (query: { list?: RouteGroup; service?: string }) => {
       const { data } = await shop().routes.get({ query: { range: '6h', ...query } })
-      return data!.filter((route) => route.internal).map((route) => route.service)
+      return data!.routes.map(({ service }) => service)
     }
-    expect(await internalIn({})).toEqual(['orders'])
-    expect(await internalIn({ service: 'orders' })).toEqual([])
+    expect(await servicesIn({})).toEqual(['gateway'])
+    expect(await servicesIn({ list: 'internal' })).toEqual(['orders'])
+    expect(await servicesIn({ service: 'orders' })).toEqual(['orders'])
+    expect(await servicesIn({ list: 'internal', service: 'orders' })).toEqual([])
   })
 
   test('a filter changes the numbers, the chart and the routes in the same way', async () => {
@@ -191,7 +199,7 @@ describe('route', () => {
       return {
         total: traffic.data!.stats.count,
         charted: charted.reduce((sum, n) => sum + n, 0),
-        gateway: routes.data!.find((route) => route.service === 'gateway')?.count ?? 0,
+        gateway: routes.data!.routes.find((route) => route.service === 'gateway')?.count ?? 0,
       }
     }
     expect(await countsOf({})).toEqual({ total: 4, charted: 4, gateway: 4 })
@@ -235,7 +243,7 @@ test('project summaries use the same numbers as the overview and errors pages', 
   expect(data?.map((summary) => summary.slug).sort()).toEqual(['quiet', 'shop'])
   const summary = data!.find(({ slug }) => slug === 'shop')!
   expect(summary.stats).toEqual(overview.data!.stats)
-  expect(summary.trend).toHaveLength(36)
+  expect(summary.trend).toHaveLength(35)
   expect(summary.openErrors).toBe(1)
   expect(errors.data?.filter((group) => group.status === 'open')).toHaveLength(1)
   expect(data!.find(({ slug }) => slug === 'quiet')).toMatchObject({ openErrors: 0, stats: { count: 1 } })

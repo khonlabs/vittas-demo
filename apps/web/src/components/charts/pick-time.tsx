@@ -1,5 +1,5 @@
 import { Toolbar } from '@base-ui/react/toolbar'
-import { span } from '~/lib/format'
+import { barTime } from '~/lib/format'
 
 export type Period = { from: number; to: number }
 
@@ -9,6 +9,7 @@ type PickTimeProps = {
   /** When each part of the chart starts, with what it shows as text. */
   parts: { ts: number; text: string }[]
   bucketMs: number
+  completeUntil: number
   x: (ts: number) => number
   top: number
   height: number
@@ -17,12 +18,22 @@ type PickTimeProps = {
 }
 
 /** Lets people pick a part of a chart over time. One stop for the keyboard, then the arrow keys move from part to part. */
-export const PickTime = ({ label, parts, bucketMs, x, top, height, onHover, onSelect }: PickTimeProps) => (
+export const PickTime = ({
+  label,
+  parts,
+  bucketMs,
+  completeUntil,
+  x,
+  top,
+  height,
+  onHover,
+  onSelect,
+}: PickTimeProps) => (
   <Toolbar.Root aria-label={`Pick a time in ${label.toLowerCase()}`} onBlur={() => onHover(null)}>
     {parts.map(({ ts, text }, index) => (
       <Toolbar.Button
         key={ts}
-        aria-label={`${span(ts, ts + bucketMs)}, ${text}`}
+        aria-label={`${barTime(ts, ts + bucketMs, completeUntil)}, ${text}`}
         className="absolute cursor-pointer outline-none focus-visible:ring-2 focus-visible:ring-ring"
         style={{ left: x(ts), width: x(ts + bucketMs) - x(ts), top, height }}
         onFocus={() => onHover(index)}

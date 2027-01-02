@@ -1,4 +1,4 @@
-import { count, epochMs, instant, isCounted, quantile, rawAs, SUCCEEDED } from '@vittas/clickhouse'
+import { count, epochMs, instant, isCounted, rawAs, SUCCEEDED } from '@vittas/clickhouse'
 import { type Deploy, REPEATED_QUERY_MIN } from '@vittas/contracts'
 import { isAt, MIN_SAMPLES, routeLabel, shortHash } from '@vittas/core'
 import { requestsOn, type Shares, suspectDeployOf } from '../suspect-deploy'
@@ -68,7 +68,7 @@ function selectRepeats({ clickhouse: { query }, project }: DetectContext, { from
         'route',
         rawAs<string, 'statement'>('repeats.statement', 'statement'),
         count('traces'),
-        quantile(0.5, 'times', 'typical'),
+        rawAs<number, 'typical'>('quantileExact(0.5)(times)', 'typical'),
         epochMs('min(start_time)', 'first_ms'),
         epochMs('max(start_time)', 'last_ms'),
         rawAs<string, 'first_version'>('argMin(service_version, start_time)', 'first_version'),
@@ -165,7 +165,7 @@ export async function detectRepeatedQueries(context: DetectContext, window: Wind
       const finding: Finding = {
         kind: 'repeated_query',
         fingerprint: shortHash(['repeated_query', row.environment, row.route_id, row.statement]),
-        title: `${routeLabel({ method: row.method, path: row.route })} runs the same query about ${Math.round(row.typical)} times per request`,
+        title: `${routeLabel({ method: row.method, path: row.route })} runs the same query about ${row.typical} times per request`,
         service: row.service,
         environment: row.environment,
         routeId: row.route_id,

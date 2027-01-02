@@ -125,8 +125,10 @@ export function IssuesPage() {
             <IssueGroups issues={data.items} />
             <Pagination
               total={data.counts[data.view]}
-              page={data.page}
-              pageSize={data.pageSize}
+              start={(data.page - 1) * data.pageSize}
+              shown={data.items.length}
+              previous={data.page > 1 ? data.page - 1 : null}
+              next={data.page * data.pageSize < data.counts[data.view] ? data.page + 1 : null}
               onChange={(page) => update({ page })}
             />
           </>

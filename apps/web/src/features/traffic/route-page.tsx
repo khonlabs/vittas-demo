@@ -3,14 +3,14 @@ import { getRouteApi } from '@tanstack/react-router'
 import type { RouteStats } from '@vittas/contracts'
 import { cn } from 'cn'
 import { RouteName, ServiceTag } from '~/components/badges'
-import { LayerBar, LayerLegend } from '~/components/layers'
+import { LayerBars, LayerLegend } from '~/components/layers'
 import { BackLink, PageHeader, Section, TextLink } from '~/components/page'
 import { PausedNote } from '~/components/side-panel'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { TraceTable } from '~/components/trace-table'
 import { RequestsInPanel } from '~/features/trace/requests-in-panel'
 import { count, ms } from '~/lib/format'
-import { totalOf } from '~/lib/layers'
+import { speedsOf, totalOf } from '~/lib/layers'
 import { heldWhile, queries } from '~/lib/queries'
 import { hasStayedOpen } from '~/lib/request-time'
 import { useCanEdit, useScope } from '~/lib/scope'
@@ -70,15 +70,15 @@ export function RoutePage() {
             onSelect={(region) => navigate({ to: '/requests', search: { ...requests, ...region, measure } })}
           />
         </div>
-        {totalOf(route.layers) > 0 && (
+        {totalOf(route.layers.p50) > 0 && (
           <Section
             className="mt-section"
             title="Where the time goes"
-            note={`${ms(totalOf(route.layers))} per request on average, across every service it passes through.`}
+            note="Across every service that a request passes through."
           >
-            <LayerBar layers={route.layers} className="h-6" />
+            <LayerBars layers={route.layers} className="h-6" />
             <div className="mt-2">
-              <LayerLegend of={[route.layers]} />
+              <LayerLegend of={speedsOf(route.layers).map(({ times }) => times)} />
             </div>
           </Section>
         )}

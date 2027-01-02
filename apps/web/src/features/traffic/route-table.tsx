@@ -7,8 +7,10 @@ import { SparkLine } from '~/components/charts/spark'
 import { createAppColumnHelper, DataTable, sortingInUrl, useAppTable } from '~/components/data-table'
 import { LayerBar, LayerLegend, MostTime } from '~/components/layers'
 import { bytes, int, ms, percent } from '~/lib/format'
+import { slowestOf } from '~/lib/layers'
 import type { RouteSorting } from '~/lib/search'
 import { useView } from '~/lib/view'
+import { JOB, WORK } from '~/lib/work'
 import { Meter, shareOfHighest } from './meter'
 
 /** Above 4%, users start to notice. */
@@ -51,7 +53,9 @@ const meter = column.display({
 })
 
 const requests = column.accessor('count', {
-  header: 'Requests',
+  // A list has requests or jobs, never both
+  header: ({ table }) =>
+    WORK[table.getRowModel().rows[0]?.original.method === JOB ? 'jobs' : 'requests'].label,
   meta: { align: 'right', givesWay: true },
   cell: (cell) => int(cell.getValue()),
 })
@@ -94,19 +98,22 @@ const mostTime = column.display({
   id: 'mostTime',
   header: 'Most time in',
   meta: { className: 'pl-6 max-lg:hidden' },
-  cell: ({ row: { original } }) => <MostTime layers={original.layers} />,
+  cell: ({ row: { original } }) => <MostTime layers={slowestOf(original.layers).times} />,
 })
 
 const layers = column.display({
   id: 'layers',
-  header: 'Average time by layer',
+  header: 'Time by layer',
   meta: { className: 'min-w-48 pl-6 max-lg:hidden' },
-  cell: ({ row: { original } }) => (
-    // Above the row's click area, so the numbers can be hovered and a click still goes to the same page
-    <Link to="/routes/$routeId" params={{ routeId: original.id }} tabIndex={-1} className="relative block">
-      <LayerBar layers={original.layers} />
-    </Link>
-  ),
+  cell: ({ row: { original } }) => {
+    const { speed, times } = slowestOf(original.layers)
+    return (
+      // Above the row's click area, so the numbers can be hovered and a click still goes to the same page
+      <Link to="/routes/$routeId" params={{ routeId: original.id }} tabIndex={-1} className="relative block">
+        <LayerBar layers={times} speed={speed} />
+      </Link>
+    )
+  },
 })
 
 const NORMAL = [
@@ -155,13 +162,13 @@ export function RouteTable({ measure, routes, search, onChange, empty }: RouteTa
   const { view } = useView()
   const shareOf = shareOfHighest(routes.map((stats) => stats[measure]))
   const columns = COLUMNS[view][measure === 'p95' || measure === 'sentBytes' ? measure : 'usual']
-  // Normal has no p99, and the list of requests has an order of its own
-  const isShown = columns.some((shown) => 'accessorKey' in shown && shown.accessorKey === search.sort)
-  const { sorting, onSortingChange } = sortingInUrl(isShown ? search : {}, measure, onChange)
+  const { sorting, onSortingChange } = sortingInUrl(search, measure, onChange)
   const table = useAppTable({
     columns,
     data: routes.map((stats) => ({ ...stats, measure, share: shareOf(stats[measure]) })),
     getRowId: ({ id }) => id,
+    // The server has more routes than these
+    manualSorting: true,
     state: { sorting },
     onSortingChange,
   })
@@ -171,7 +178,7 @@ export function RouteTable({ measure, routes, search, onChange, empty }: RouteTa
       <DataTable table={table} label="Routes" />
       {measure === 'p95' && view === 'advanced' && (
         <div className="mt-4 max-lg:hidden">
-          <LayerLegend of={routes.map((stats) => stats.layers)} />
+          <LayerLegend of={routes.map((stats) => slowestOf(stats.layers).times)} />
         </div>
       )}
     </>

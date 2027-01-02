@@ -1,5 +1,5 @@
 import { join } from 'node:path'
-import { connectClickHouse } from '@vittas/clickhouse'
+import { connectClickHouse, NO_TIME_LIMIT } from '@vittas/clickhouse'
 import { migrateClickHouse } from '@vittas/clickhouse/migrate'
 import { connectPostgres } from '@vittas/postgres'
 import { migratePostgres, waitForTurn } from '@vittas/postgres/migrate'
@@ -17,7 +17,7 @@ const postgres = connectPostgres(env.DATABASE_URL, { max: 1, statementTimeoutMs:
 await waitForTurn(postgres)
 await migratePostgres(postgres, join(PACKAGES, 'postgres/migrations'))
 
-const clickhouse = connectClickHouse(clickHouseOptions(env))
+const clickhouse = connectClickHouse(clickHouseOptions(env), NO_TIME_LIMIT)
 const applied = await migrateClickHouse(clickhouse.client, join(PACKAGES, 'clickhouse/migrations'))
 await clickhouse.close()
 await postgres.close()

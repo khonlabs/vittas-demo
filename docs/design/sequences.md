@@ -161,6 +161,9 @@ sequenceDiagram
   Ingest->>CH: exceptions with their fingerprint
   CH->>CH: a materialized view groups them into error_groups
   loop every 10 seconds
+    opt a long request ended, and errors in it arrived before that
+      Worker->>CH: store their route and what they did
+    end
     Worker->>CH: read all groups
     Worker->>PG: read the saved issues and the fingerprints that lead to them
     Worker->>CH: read the stack of each new fingerprint
@@ -168,7 +171,6 @@ sequenceDiagram
     opt several issues turn out to be the same error
       Worker->>PG: make them one
     end
-    Worker->>CH: was the request fine after all, when an error arrived without it?
     Worker->>PG: which deploy came before the errors with something new?
     Worker->>CH: count the requests before and after it that went well
     alt this error has no issue yet

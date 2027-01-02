@@ -135,6 +135,28 @@ test('a rule for all routes counts like the overview, and a rule for one route c
   expect(await current({ ...P95, routeId })).toBeCloseTo(800, 0)
 })
 
+test('the page, the list of routes and an alert show the same p95, and it is true when almost 5% time out', async () => {
+  const durations = Array.from({ length: 2000 }, (_, i) => (i % 1000 < 49 ? 10_000 : 40 + (i % 100)))
+  await storeTraces(
+    db.clickhouse,
+    project.id,
+    durations.map((durationMs, i) => [
+      requestSpan({ startMs: THIS_MINUTE - 10 * MINUTE + i * 300, durationMs }),
+    ]),
+  )
+  const query = { range: '1h', environment: undefined } as const
+  const shop = api().projects({ project: project.slug })
+  const [overview, routes, { data: preview }] = await Promise.all([
+    shop.overview.get({ query }),
+    shop.routes.get({ query }),
+    alerts().preview.post(P95),
+  ])
+  const seen = [overview.data!.stats.p95, routes.data!.routes[0]!.p95, preview!.current!.value]
+  expect(new Set(seen).size).toBe(1)
+  const exact = durations.toSorted((a, b) => a - b)[2000 * 0.95]!
+  expect(Math.abs(seen[0]! / exact - 1)).toBeLessThan(0.01)
+})
+
 test('a value that a few requests can reach by chance is shown with its requests, and alerts nobody', async () => {
   expect((await alerts().preview.post(P95)).data).toMatchObject({ current: null, incidents: [] })
   await traffic({ from: 12, to: 2, perMinute: 1 })

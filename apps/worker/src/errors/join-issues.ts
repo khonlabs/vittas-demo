@@ -1,4 +1,4 @@
-import { isHarmless, worstImpact } from '@vittas/core'
+import { isHarmless, worstKnownImpact } from '@vittas/core'
 import { type Database, schema, type Transaction } from '@vittas/postgres'
 import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 
@@ -91,7 +91,7 @@ export const joinIssues = (postgres: Database, ids: string[]) =>
         firstSeenAt: issues.map((one) => one.firstSeenAt).reduce((a, b) => (a < b ? a : b)),
         lastSeenAt,
         reopenedAt: latest(issues.map((one) => one.reopenedAt)),
-        impact: worstImpact(issues.map((one) => one.impact ?? 'unknown')),
+        impact: worstKnownImpact(issues.flatMap((one) => one.impact ?? [])),
         worsenedAt: worsenedAt(issues),
         ...decisionOn(issues, lastSeenAt),
       })

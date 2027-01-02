@@ -121,7 +121,7 @@ A point of a metric is a total over many requests, so it has no trace ID of its 
 - `POST /v1/logs` and `POST /v1/metrics` work like `/v1/traces`: [what they accept](contracts.md#what-the-receiver-makes-of-otlp), the key and the [memory ceiling](sampling.md#resilience) are the same, and a batch that is sent twice counts once
 - Both are written right away and never sampled
 - A log without a severity number gets its level from the name of the severity, such as `WARNING`, `CRITICAL` or `NOTICE`, and is `info` without either
-- A sum that can go down, such as open connections, is stored as an amount. OpenTelemetry says with it that the parts add up, which it never says about a gauge
+- A sum that can go down, such as open connections, is stored as an amount. OpenTelemetry says with it that the parts add up, which it never says about a gauge. When it comes as a delta, only the change is known and not the amount, so it is rejected and the answer asks for cumulative temporality. The SDKs of OpenTelemetry never send it that way by themselves
 - A point keeps the name and version of the library that measured it, because two libraries can use the same name for a metric
 - An exemplar without a trace ID leads nowhere, so it is left out, and so are those of a gauge or an amount. IDs in JSON are hex, as OTLP says
 - Exponential histograms are merged to a scale of at most 3, because an app changes the width of its buckets while it runs. A summary only keeps its average

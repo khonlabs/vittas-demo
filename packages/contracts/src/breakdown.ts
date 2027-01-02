@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { StatsSchema } from './common'
 import { DeploySchema } from './deploy'
 import { TimelineQuerySchema } from './request'
+import { RouteRefSchema } from './route'
 
 /** What requests can be split by. Each one is also a filter with the same name. */
 export const DimensionSchema = z.enum([
@@ -40,8 +41,12 @@ export const BreakdownSchema = z.object({
   by: DimensionSchema,
   from: z.number(),
   bucketMs: z.number(),
+  /** A bar that ends after this doesn't have all of its numbers */
+  completeUntil: z.number(),
   /** Those with the highest measure, highest first */
   groups: z.array(BreakdownGroupSchema),
+  /** What the groups are called when they are routes, because then a `name` is an ID */
+  routes: z.array(RouteRefSchema),
   /** How many more groups there are */
   hidden: z.number(),
   /** The measure of the first few groups over time. Null for a period without requests. */

@@ -19,7 +19,7 @@ import {
   RequestsSearchSchema,
   type Scope,
 } from '~/lib/search'
-import { api, type Breakdown, type Exported } from './api'
+import { api, type Breakdown, type Exported, type RoutesIn } from './api'
 import { HOUR } from './duration'
 
 /** Keeps showing the current data when a filter changes, but never data from another project or organization */
@@ -32,7 +32,7 @@ const keepWithin = (owner: string) => ({
 const filterOf = (search: RequestFilter) => RequestFilterSchema.parse(search)
 
 /** Data of a live range is read again while its page is open. A fixed range always shows the same period. */
-const keepUp = (range: Range) => ({ refetchInterval: refreshMs(range) })
+const keepUp = (range: Range) => ({ refetchInterval: () => refreshMs(range) })
 
 /**
  * For a list with one of its rows open in the panel. The rows stay where they are, also after a visit to the full page,
@@ -77,7 +77,7 @@ export const queries = {
       ...keepWithin(organization),
     }),
 
-  /** With their services and routes, and a new one of those can come at any time */
+  /** With their services, and a new one of those can come at any time */
   projects: () =>
     queryOptions({ queryKey: ['projects'], queryFn: api.projects, refetchInterval: WORKER_REFRESH_MS }),
   activity: (project: string) =>
@@ -135,12 +135,28 @@ export const queries = {
       ...keepUp(scope.range),
       ...keepWithin(scope.project),
     }),
-  routes: (scope: Scope, filter: RequestFilter = {}) =>
-    queryOptions({
-      queryKey: ['routes', scope.project, scope, filterOf(filter)],
-      queryFn: () => api.routes(scope, filterOf(filter)),
+  routes: (scope: Scope, { filter, ...list }: RoutesIn) => {
+    const routes = { ...list, filter: filterOf(filter) }
+    return queryOptions({
+      queryKey: ['routes', scope.project, scope, routes],
+      queryFn: () => api.routes(scope, routes),
       ...keepUp(scope.range),
       ...keepWithin(scope.project),
+    })
+  },
+  /** The busiest ones with these words in them. Suggestions that stay until the next ones are there. */
+  routeNames: (project: string, q: string) =>
+    queryOptions({
+      queryKey: ['route-names', project, q],
+      queryFn: () => api.routeNames(project, q),
+      ...keepWithin(project),
+    }),
+  /** What a route is called never changes */
+  routeName: (project: string, route: string) =>
+    queryOptions({
+      queryKey: ['route-name', project, route],
+      queryFn: () => api.routeName(project, route),
+      staleTime: Number.POSITIVE_INFINITY,
     }),
   /** The same for every service of the scope, because a route belongs to one */
   route: (scope: Scope, id: string) =>

@@ -1,11 +1,11 @@
 import type { ErrorImpact, StackFrame } from '@vittas/contracts'
 import { worstImpact } from './impact'
 import { isUncaught, type Span } from './span'
-import { hasSameClock } from './step-time'
+import { hasSameClock, type Timed } from './step-time'
 
 /** What is needed to know about a step to follow an error through it */
 export type Step = {
-  span: Span
+  span: Timed & Pick<Span, 'parentSpanId' | 'statusMessage' | 'attributes'>
   failed: boolean
   parent: Step | null
   /** The request or job it worked for, which is itself for one of those */

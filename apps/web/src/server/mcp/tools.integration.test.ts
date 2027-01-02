@@ -486,6 +486,29 @@ test('a page with fewer rows is followed by the next one without a gap', async (
   expect(idsOf([...(await page(1)), ...(await page(2))])).toEqual(idsOf(all.slice(0, 20)))
 })
 
+test('an assistant that goes on with `next` reads every request and every log line once', async () => {
+  const everyPage = async (tool: string, rowsOf: (answer: Awaited<ReturnType<typeof read>>) => string[]) => {
+    const rows: string[] = []
+    let answer = await read(tool, { limit: 7 })
+    for (;;) {
+      rows.push(...rowsOf(answer))
+      if (!answer.next) return { rows, total: answer.total }
+      answer = await read(tool, { limit: 7, page: answer.next })
+    }
+  }
+  const requests = await everyPage('search_requests', ({ items }) =>
+    items.map(({ id }: { id: string }) => id),
+  )
+  expect(new Set(requests.rows).size).toBe(requests.total)
+  expect(requests.rows).toHaveLength(requests.total)
+  const logs = await everyPage('search_logs', ({ lines }) =>
+    lines.flatMap(({ times = 1, message }: { times?: number; message: string }) =>
+      Array(times).fill(message),
+    ),
+  )
+  expect(logs.rows).toHaveLength(logs.total)
+})
+
 test('an issue has the same error in the other environment and the evidence that its explanation cites', async () => {
   const { issues } = await read('list_issues', { environment: 'staging' })
   const [{ issue }] = (await read('get_issue', { issue: issues[0].id })).error.elsewhere

@@ -37,7 +37,7 @@ A deploy is a change of the version that runs in one environment, so going back 
 2. Compare the 2 hours before with the 2 hours after, skipping the first 2 minutes while the new process warms up
 3. Routes with too few requests look further, up to 24 hours, but never past another deploy to the same environment, of any service
 4. When a route got worse, keep only the time right before and right after the deploy, as described below
-5. If several services deploy to the same environment within 2 hours and the same route gets worse, blame the one whose own time grew more, or that has more new errors of its own
+5. If several services deploy to the same environment within 2 hours and the same route gets worse, blame the one whose own time in a typical request grew more, or that has more new errors of its own
 
 There are five verdicts: failing more, slower, faster, about the same, and too quiet or too uneven to compare.
 
@@ -78,7 +78,7 @@ We tested this with all three simulated systems. Keeping 100%, 25% or 5% of norm
 
 Every issue has `Evidence` with IDs E1, E2 and so on, in the order to read them. It is stored as numbers and text, so it can be read after the traces expire. [AI explanations](explanations.md) only use this same evidence.
 
-- Slower: the deploy, p95 before and after, the layer that grew the most, and the step or query that takes more time, with one typical trace
+- Slower: the deploy, p95 before and after, the layer that grew the most in a typical request, and the step or query that takes more time, with one typical trace
 - Failing more: the deploy, the share before and after, and up to three groups of errors that became more frequent
 - Error: the type, the message, where it was thrown, and up to 5 frames of app code from the latest one
 - Repeated query: the query without its values, the step that runs it, and the deploy it started with, if known

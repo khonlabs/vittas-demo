@@ -10,14 +10,6 @@ export const ServiceSchema = z.object({
 })
 export type Service = z.infer<typeof ServiceSchema>
 
-export const RouteRefSchema = z.object({
-  id: z.string(),
-  method: z.string(),
-  path: z.string(),
-  service: z.string(),
-})
-export type RouteRef = z.infer<typeof RouteRefSchema>
-
 /** Sample data takes several seconds to prepare. The UI waits for `ready` before showing it. */
 export const SampleStatusSchema = z.enum(['preparing', 'ready'])
 export type SampleStatus = z.infer<typeof SampleStatusSchema>
@@ -38,7 +30,6 @@ export const ProjectSchema = z.object({
   /** Null means a real project */
   sample: SampleStatusSchema.nullable(),
   services: z.array(ServiceSchema),
-  routes: z.array(RouteRefSchema),
   /** Every environment that sent a request lately, such as production and staging, in the order in which they first did */
   environments: z.array(z.string()),
   /** The one that users are on, which pages open with. Null for all of them together. */

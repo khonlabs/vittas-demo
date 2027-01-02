@@ -1,5 +1,5 @@
 import type { AlertDeploy, AlertIssue, Evidence, IssuesNotice } from '@vittas/contracts'
-import { count, onEnvironment, pageLink, startedAt } from '@vittas/core'
+import { count, impactNote, onEnvironment, pageLink, startedAt } from '@vittas/core'
 import { clock, cut, type Message, scopeOf } from './message'
 
 const { dateTime, zone } = clock
@@ -39,12 +39,13 @@ const suspectLine = ({ service, version, environment, ts }: AlertDeploy) =>
 
 /** Everything about the only one. What is not an error has its route in the title. */
 function aboutOne(issue: AlertIssue, { project }: IssuesNotice) {
-  const { kind, route, service, environment, times } = issue
+  const { kind, route, service, environment, times, impact } = issue
   const at = startedAt(issue)
   return [
     `${project.name}, ${kind === 'error' && route ? `${route} in ` : ''}${service}${onEnvironment(environment)}`,
     `${whenOf(issue, `${dateTime(at)} ${zone(at)}`)}${times === null ? '' : `, ${howOften(times)}`}.`,
-  ]
+    (impact && impactNote(impact)) ?? '',
+  ].filter(Boolean)
 }
 
 /** Says where it happened when the rule doesn't, because the same error can be new in several environments */

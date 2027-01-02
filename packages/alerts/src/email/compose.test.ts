@@ -110,6 +110,12 @@ test('a single new error says where in the code it broke and which deploy probab
     expect(text).toContain(part)
 })
 
+test('an error that arrived before its job had ended says that nobody knows yet what it did', async () => {
+  const text = read(await htmlOf(issuesNotice(newError({}, { route: null, impact: 'unknown' }))))
+  expect(text).toContain('No request or job around it has arrived. It may still run, or there is none')
+  expect(text).not.toContain('Route')
+})
+
 test('a route that got slower comes with what was measured before and after', async () => {
   const text = read(await htmlOf(issuesNotice(SLOWER)))
   for (const part of [

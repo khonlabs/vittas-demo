@@ -52,13 +52,14 @@ An app that retries a call, or that answers from its cache when one fails, has e
 | --- | --- | --- |
 | `uncaught` | Nothing in the app caught it, as the SDK says with `fw.uncaught` | Open, and its page says so |
 | `failed` | Its request or job failed because of it | Open |
-| `unknown` | It arrived without what was around it, or its own code threw it outside of a request | Treated like `failed` |
+| `unknown` | Its request or job still runs or never arrived, or code of the app threw it outside of one, such as in a timer | Treated like `failed`. Its page and messages say that this isn't known |
 | `handled` | A step around it ended well or failed with something else, and the request was fine or is known to have failed because of another error | Open, in a group of its own below the others |
 | `background` | A library ran into it outside of any request, and no code of the app is in the stack | In the tab **Background**. It counts nowhere |
 
 - **How an error is followed.** SDKs record an error once, at the innermost step. A step around it failed because of the same error when its status has the same message, or when it threw an error of its own within 5 ms after the inner step ended, as in `catch { throw new CartError() }`
 - **When in doubt it did harm.** A request that failed without a known reason failed because of every error in it
-- **What arrives late.** A step that comes after its request has nothing around it. The worker then looks whether the request of that trace was fine, and the error counts as `unknown` until it finds one
+- **What arrives in parts.** In a request or job of more than 60 seconds, a step is [stored before the end](sampling.md#resilience), so an error in it is `unknown` and has no route at first. It is an issue and a message at once all the same. When the request has arrived, the worker follows the error through the stored steps to it, and corrects what is stored about it: `settleEarlyErrors` in `apps/worker/src/errors/early-errors.ts`. From then on the counts per route, the suspected deploy and alert rules about that route treat it like any other error. It looks at errors of the last day, every 10 seconds
+- **What is known counts more.** An error that the app handled doesn't look worse while the next job that handles it still runs. An issue is only `unknown` while nothing is known about any of its errors
 - **It never gets better by itself.** When an error that was handled for weeks fails a request, its issue moves up and is news at that moment, like a new one, with new evidence and its own [suspected deploy](#the-suspected-deploy). Only an error that comes back after someone resolved it starts from what it does since then
 
 ## From errors to issues
@@ -68,6 +69,7 @@ An app that retries a call, or that answers from its cache when one fails, has e
 - A resolved issue reopens when it happens after the moment it was marked as resolved. Old traces that arrive late don't count
 - An ignored issue doesn't reopen, but still remembers when it was last seen
 - The title and evidence follow the data for the first two hours after it was new, came back or got worse, then stay fixed, so an AI explanation keeps pointing at the same evidence. How often it happened is not part of it, because that changes all the time. Pages, assistants and the AI get the last 24 hours from ClickHouse
+- The route of an error is filled in whenever it becomes known, also after those two hours
 - `saveIssues` returns the issues that are worth a message now: open, not `handled` or `background`, and a moment ago they did not exist, were resolved, or had done no harm yet. `isWorthAMessage` is the SQL for that, so it is decided in the statement that saves the issue and two workers can't both say yes
 
 The web app reads groups from ClickHouse and adds the status from `issue`. A new error therefore shows up before the worker has seen it.
@@ -142,6 +144,7 @@ The numbers count pairs of errors. Precision is the share of pairs we grouped th
 - Words that change but have no quotes and look like ordinary words, such as product names or time zones, are split into several groups until the worker has seen 5 of them. Longer parts that change, such as a list of products, stay split
 - Moving or renaming a function creates a new group
 - A shared HTTP client outside a shared folder merges two destinations that fail in the same way
+- An error without a function of the app is told apart by its route. In a request that still runs it has none yet, so for that long the same error of two routes can be one issue, or have another issue than before. That is 17% of the errors below, and with no route at all the precision would be 92.7%. When the request ends, the error joins the issue that it belongs to, but two routes that were one issue stay one
 - Two databases of one service whose pools are both full become one group, because `pg` doesn't name the database
 - Two mistakes of the language itself in one function, when its message doesn't say what was missing, as for a nil pointer in Go and a null reference in .NET
 - Minified code has lost its function names. The SDK for JavaScript [finds them with the source maps](adapters.md#errors-of-a-built-app), so only a build without maps makes new groups with every deploy

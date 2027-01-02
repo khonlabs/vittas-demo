@@ -18,7 +18,7 @@ import { changedRoutes, isInconclusive } from './impact'
 /** What one deploy changed, on its page and in a panel. */
 export function DeployDetails({ detail }: { detail: DeployDetail }) {
   const advanced = useAdvanced()
-  const { deploy: d, routes, newErrors, windowMinutes, afterMinutes } = detail
+  const { deploy: d, routes, hidden, newErrors, windowMinutes, afterMinutes } = detail
   const retimed = changedRoutes(detail).filter((r) => r.verdict !== 'errors')
   return (
     <div className="@container">
@@ -40,7 +40,14 @@ export function DeployDetails({ detail }: { detail: DeployDetail }) {
         note={`${advanced ? '' : 'The slowest 5% of requests took longer than this. '}The open square is the ${minutes(windowMinutes)} before, the filled one the ${minutes(afterMinutes)} after.${advanced ? ' With few requests it looks further, up to 24 hours.' : ''}`}
       >
         {routes.length > 0 ? (
-          <CompareChart routes={routes.toSorted(byImpact)} environment={d.environment} />
+          <>
+            <CompareChart routes={routes.toSorted(byImpact)} environment={d.environment} />
+            {hidden > 0 && (
+              <p className="mt-3 text-xs text-muted-foreground">
+                {count(hidden, 'more route')} changed less or had fewer requests.
+              </p>
+            )}
+          </>
         ) : (
           <EmptyState picture={QuietIcon} title="No requests on this version yet">
             The result shows up here when requests come in.
@@ -48,7 +55,7 @@ export function DeployDetails({ detail }: { detail: DeployDetail }) {
         )}
       </Section>
       {retimed.length > 0 && (
-        <Section className="mt-section" title="Where the time went" note="Average time per request">
+        <Section className="mt-section" title="Where the time went" note="In a typical request">
           <ul className="grid gap-x-10 gap-y-8 @4xl:grid-cols-2">
             {retimed.map((r) => (
               <LayerChange key={r.routeId} route={r} />
