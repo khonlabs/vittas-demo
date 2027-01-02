@@ -102,7 +102,8 @@ export async function createScratch(context: Context, id: string, migrations: Mi
   ])
   const address = new URL(context.addresses.postgres)
   address.pathname = name
-  const postgres = connectPostgres(address.href, { max: 1 })
+  // Migrations of a large file may take long
+  const postgres = connectPostgres(address.href, { max: 1, statementTimeoutMs: 0 })
   const clickhouse = connectClickHouse({ ...context.addresses.clickhouse, database })
 
   /** Says nothing about the import when it fails. The next start of web does it again. */

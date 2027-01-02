@@ -3,11 +3,12 @@ import type { Cited, ExplanationState, IssueExplanation } from '@vittas/contract
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Ago } from '~/components/ago'
+import { Notice } from '~/components/notice'
 import { Panel, Section, TextLink } from '~/components/page'
 import { Scene } from '~/components/scene'
 import { SectionError } from '~/components/states'
 import { Button } from '~/components/ui/button'
-import { AgainIcon, AiIcon, WarningIcon } from '~/icons'
+import { AgainIcon, AiIcon } from '~/icons'
 import { AI_PROVIDERS } from '~/lib/ai-providers'
 import { api } from '~/lib/api'
 import { MIN } from '~/lib/duration'
@@ -119,13 +120,6 @@ function Waiting({ attempt, now }: { attempt: Attempt; now: number }) {
     </div>
   )
 }
-
-const Notice = ({ children }: { children: ReactNode }) => (
-  <div className="flex items-center gap-3 bg-warn-soft px-5 py-3 text-warn-ink">
-    <WarningIcon />
-    <div className="flex min-w-0 grow flex-wrap items-center justify-between gap-3">{children}</div>
-  </div>
-)
 
 function Explained({ content, evidence, model, createdAt }: IssueExplanation) {
   const { summary, claims, nextSteps, unknowns } = content

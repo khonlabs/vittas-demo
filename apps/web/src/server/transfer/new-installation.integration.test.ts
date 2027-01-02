@@ -94,8 +94,7 @@ test('old traces are there, and their age counts from the import', async () => {
   expect(data!.spans).toHaveLength(2)
   const { data: storage } = await client.settings.storage.get()
   const kept = (now: number) =>
-    storage!.parts.length -
-    partsToDelete(storage!, storage!.retention, Number.POSITIVE_INFINITY, now).whole.length
+    storage!.parts.length - partsToDelete(storage!, storage!.retention, now).whole.length
   expect(kept(Date.now() + 44 * DAY)).toBe(storage!.parts.length)
   expect(kept(Date.now() + 121 * DAY)).toBe(0)
 })

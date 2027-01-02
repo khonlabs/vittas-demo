@@ -1,12 +1,11 @@
 import { join } from 'node:path'
-import { createLogger, onShutdown, parseEnv } from '@vittas/runtime'
-import { z } from 'zod'
+import { createLogger, onShutdown, readEnv } from '@vittas/runtime'
 import { startHttpServer } from './http-server'
 
 /* Production entry point. During development Vite runs the server instead. */
 
 const log = createLogger('web')
-const { PORT } = parseEnv(z.object({ PORT: z.coerce.number().int().default(3000) }))
+const { PORT } = readEnv()
 
 /** Output of `vite build`, next to this file after the build */
 const { default: app } = await import(join(import.meta.dir, 'server/server-entry.js'))

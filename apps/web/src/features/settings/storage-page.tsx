@@ -1,12 +1,22 @@
 import { useSuspenseQuery } from '@tanstack/react-query'
 import type { Storage, StoredTable } from '@vittas/contracts'
 import { DAY_MS, dayName, dayOf } from '@vittas/core/month'
-import { forecastStorage, importedProjects, KEPT_FOR, maxSizeOf, sizeOf } from '@vittas/core/retention'
+import {
+  forecastStorage,
+  importedProjects,
+  KEPT_FOR,
+  maxSizeOf,
+  RESERVED_BYTES,
+  roomOf,
+  SAFE_DAYS,
+  sizeOf,
+} from '@vittas/core/retention'
 import { createAppColumnHelper, DataTable, useAppTable } from '~/components/data-table'
+import { Notice } from '~/components/notice'
 import { PageHeader, Section } from '~/components/page'
 import { Ratio } from '~/components/ratio'
 import { Stat, Stats } from '~/components/stats'
-import { bytes, count, date } from '~/lib/format'
+import { bytes, count, date, dateTime } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { RetentionForm } from './retention-form'
 
@@ -20,10 +30,11 @@ export function StoragePage() {
         note="How long this server keeps data, and how much of the disk it may use. Every organization shares it."
       />
       <div className="space-y-section">
+        <DiskNotice storage={data} />
         <Summary storage={data} />
         <Section
           title="How much to keep"
-          note={`Vittas checks every 10 minutes and deletes whole days in UTC, the oldest first. Today always stays. Projects, issues, settings and the monthly usage are never deleted.${importNote(data)}`}
+          note={`Vittas checks every minute and deletes whole days in UTC, the oldest first. Today always stays. Projects, issues, settings and the monthly usage are never deleted.${importNote(data)}`}
         >
           <RetentionForm storage={data} />
         </Section>
@@ -40,6 +51,44 @@ export function StoragePage() {
   )
 }
 
+/** What a disk that is too full means for the data, and what to do about it */
+function DiskNotice({ storage }: { storage: Storage }) {
+  const { disk, earlyDeletion, retention } = storage
+  if (disk.freeBytes < disk.stopBytes)
+    return (
+      <Notice tone="critical">
+        <p className="max-w-[80ch]">
+          <strong className="font-medium">The disk is full, so nothing new is stored.</strong> Apps try again
+          for a short time, and what they send after that is lost. Vittas needs{' '}
+          {bytes(disk.stopBytes - disk.freeBytes)} more. Make room on this machine, for example with{' '}
+          <code className="font-medium">docker image prune</code>, or keep less below.
+        </p>
+      </Notice>
+    )
+  if (!earlyDeletion && roomOf(storage) >= maxSizeOf(retention, disk)) return null
+  return (
+    <Notice>
+      <p className="max-w-[80ch]">
+        {earlyDeletion ? (
+          <>
+            <strong className="font-medium">
+              The disk was nearly full, so Vittas deleted data from before{' '}
+              {dayName(dayOf(earlyDeletion.before))}.
+            </strong>{' '}
+            These {bytes(earlyDeletion.bytes)} would have stayed otherwise. The last time was{' '}
+            {dateTime(earlyDeletion.at)}.
+          </>
+        ) : (
+          <strong className="font-medium">
+            Something else takes so much of this disk that the size limit can't be reached.
+          </strong>
+        )}{' '}
+        The oldest days go to keep {bytes(RESERVED_BYTES)} free, but never the last {SAFE_DAYS}.
+      </p>
+    </Notice>
+  )
+}
+
 /** Explains why there is data that is older than the settings allow */
 function importNote({ imports, retention, at }: Storage) {
   const { length } = importedProjects(imports, retention.numberDays, at)
@@ -51,8 +100,9 @@ function importNote({ imports, retention, at }: Storage) {
 function Summary({ storage }: { storage: Storage }) {
   const { retention, at, parts, disk } = storage
   const used = sizeOf(parts)
-  const limit = maxSizeOf(retention, disk)
-  const expected = forecastStorage(storage, retention, limit, at)
+  // The last days stay, also when there is no room for them any more
+  const limit = Math.min(maxSizeOf(retention, disk), Math.max(roomOf(storage), used))
+  const expected = forecastStorage(storage, retention, at)
   const requests = parts.filter(({ table }) => table === 'requests')
   const oldest = Math.min(...requests.map(({ from }) => from))
   return (

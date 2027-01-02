@@ -125,6 +125,7 @@ export const groupErrors: Job = {
       {
         work: ({ id }) => saveNews(context, id, news.get(id)!),
         atOnce: 4,
+        outOf: projects.length,
         failure: 'Error grouping failed',
         about: ({ id }) => ({ projectId: id }),
       },

@@ -1,6 +1,7 @@
+import type { JobName } from '@vittas/contracts'
 import { sql } from 'drizzle-orm'
 import { bigint, boolean, check, integer, snakeCase, text, unique, uuid } from 'drizzle-orm/pg-core'
-import { time, updatedAt } from './columns'
+import { createdAt, id, time, updatedAt } from './columns'
 import { organization } from './organization'
 
 /**
@@ -35,6 +36,29 @@ export const retention = snakeCase.table(
   },
   (table) => [check('retention_has_one_row', sql`${table.id}`)],
 )
+
+/** Each time that days went before their time, because the disk was nearly full. Nobody would otherwise know why they are missing. */
+export const earlyDeletion = snakeCase.table('early_deletion', {
+  id: id(),
+  /** Everything before this moment is gone */
+  before: time().notNull(),
+  bytes: bigint({ mode: 'number' }).notNull(),
+  createdAt: createdAt(),
+})
+
+/**
+ * How each job of the worker is doing. Without it, a worker that is down looks like one that has nothing to tell.
+ * The worker itself says when a job is late, so whoever reads this needs to know nothing about how often each one runs.
+ */
+export const jobRun = snakeCase.table('job_run', {
+  job: text().$type<JobName>().primaryKey(),
+  /** Null until it ended well for the first time */
+  succeededAt: time(),
+  /** Something is wrong when it has not ended well again by then */
+  lateAt: time().notNull(),
+  /** Of the last run. Null when that one ended well. */
+  error: text(),
+})
 
 /** Telemetry that came back from an export. Its age counts from the import, or it would be deleted right after it. */
 export const telemetryImport = snakeCase.table('telemetry_import', {

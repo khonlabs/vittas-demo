@@ -1,6 +1,6 @@
 # How long data is kept
 
-One setting for the whole installation says how long telemetry stays and how much of the disk it may use. The person who installed Vittas changes it at **Server settings > Storage** (`/server/storage`). The reasons are in [ADR 0039](decisions/0039-the-worker-deletes-old-days.md).
+One setting for the whole installation says how long telemetry stays and how much of the disk it may use. The person who installed Vittas changes it at **Server settings > Storage** (`/server/storage`). The reasons are in [ADR 0039](decisions/0039-the-worker-deletes-old-days.md), and for a disk that gets full in [ADR 0062](decisions/0062-old-days-make-room-on-a-full-disk.md).
 
 ## What is kept for how long
 
@@ -19,10 +19,25 @@ What is never deleted grows with people, routes and deploys and not with traffic
 - **A day that is not over always stays.** A limit that is smaller than one day of data can't be held
 - **Everything of a project from [an import](export-and-import.md) counts as new from that day**, however old it is. Other projects are not affected, so a day can lose only some of its projects. `telemetry_import` has the projects and the moment, and `importedProjects` in `packages/core` uses it
 - Numbers stay at least as long as the requests they belong to. The page and the API refuse anything else
-- The page refuses a size limit above the size of the disk, which would never delete anything. It warns when other things take so much of the disk that it would be full before the limit comes
-- The `delete-old-telemetry` job checks every 10 minutes and reads the setting each time, so a change needs no restart. ClickHouse frees the disk about 8 minutes after that
+- The page refuses a size limit above the size of the disk, which would never delete anything. It warns when other things take so much of the disk that the limit can't be used
+- The `delete-old-telemetry` job checks every minute and reads the setting each time, so a change needs no restart. The disk is free right after that
 
 `partsToDelete` in `packages/core` decides what goes. The page asks the same function before it saves, so the size it warns about is the size that is deleted.
+
+## When the disk gets full
+
+Other programs use the same disk, so the size limit alone can't keep it from filling up. The worker looks at what is free every minute as well.
+
+| Free | What happens |
+| --- | --- |
+| Less than 3 GB | The oldest days go earlier than the settings say, until 3 GB are free. The last 3 days never go for this |
+| Less than 1 GB | ClickHouse stores nothing new. The receiver holds what it gets until its [memory ceiling](sampling.md#the-memory-ceiling), then asks the SDKs to send again. The pages, the settings and deleting still work, and storing goes on by itself once there is space |
+| Less than 100 MB | The worker deletes `/data/spare`, a file of 200 MB that it keeps for this. Without any space, PostgreSQL refuses connections and ClickHouse can't even delete |
+
+- The Storage page says for 30 days what went early and when, and it says when nothing is stored. The logs of the worker and the receiver say so too
+- What ClickHouse needs for a merge counts as free, because it comes back within 8 minutes. Otherwise a large merge would delete days
+- `RESERVED_BYTES` and `SAFE_DAYS` are in `packages/core/src/retention.ts`, the 1 GB is `min_free_disk_bytes_to_perform_insert` in `docker-compose.yml`, and the file is in `apps/worker/src/spare-space.ts`
+- `bun run test:recovery` fills a real disk and proves all of it
 
 ## How much disk that is
 

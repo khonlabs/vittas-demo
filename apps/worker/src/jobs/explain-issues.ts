@@ -80,6 +80,8 @@ async function explainOne({ id, issue, evidence }: Waiting, context: JobContext)
 export const explainIssues: Job = {
   name: 'explain-issues',
   everyMs: POLL_MS,
+  // A model on a CPU may take 10 minutes for an answer, and is asked again when that one made something up
+  takesMs: 30 * 60_000,
   run: (context) =>
     workThrough({
       due: () => waitingIn(context.postgres),
@@ -88,5 +90,6 @@ export const explainIssues: Job = {
       limits: [{ groupOf: ({ issue }) => issue.project.organizationId, atOnce: AT_ONCE_PER_ORGANIZATION }],
       everyMs: POLL_MS,
       signal: context.signal,
+      doneUntil: context.doneUntil,
     }),
 }

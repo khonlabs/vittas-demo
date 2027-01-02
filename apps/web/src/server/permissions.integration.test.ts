@@ -19,6 +19,7 @@ const PASSWORD = 'correct-horse-battery'
 /** Under the lowest role that may use it, with a body where a route needs one, since that is checked before the role */
 const ROUTES: Record<string, Record<string, object | null>> = {
   anyone: {
+    'GET /live': null,
     'GET /health': null,
     'GET /openapi': null,
     'GET /openapi/json': null,
@@ -39,6 +40,7 @@ const ROUTES: Record<string, Record<string, object | null>> = {
   },
   user: {
     'POST /invitations/:token/join': null,
+    'GET /status': null,
     'PATCH /account': { name: 'Someone', email: 'other@example.com', currentPassword: 'wrong' },
     'POST /account/password': { currentPassword: 'wrong', newPassword: PASSWORD },
     'GET /organizations': null,

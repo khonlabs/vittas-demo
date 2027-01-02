@@ -20,6 +20,7 @@ import { organizations } from './modules/organizations'
 import { projects } from './modules/projects'
 import { sampling } from './modules/sampling'
 import { shares } from './modules/shares'
+import { status } from './modules/status'
 import { storage } from './modules/storage'
 import { telemetry } from './modules/telemetry'
 import { transfer } from './modules/transfer'
@@ -53,7 +54,7 @@ export const createApp = (context: Context) =>
         mapJsonSchema: { zod: z.toJSONSchema },
       }),
     )
-    .get('/health', () => ({ status: 'ok' }))
+    .use(status(context))
     .use(account(context))
     .use(organizations(context))
     .use(aiSettings(context))

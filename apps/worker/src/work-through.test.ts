@@ -24,6 +24,7 @@ test('what waited for the last item is still done when that one ends while the l
     limits: [{ groupOf: ({ id }) => id, atOnce: 5 }],
     everyMs: 1,
     signal: new AbortController().signal,
+    doneUntil: () => {},
   })
   expect(done).toEqual(['first', 'second'])
 })
@@ -44,6 +45,7 @@ function workOn(waiting: string[], limits: Limits) {
     },
     everyMs: 1,
     signal: new AbortController().signal,
+    doneUntil: () => {},
   })
   return {
     started,
@@ -88,4 +90,40 @@ test('a part of a group that has all the places it may have leaves the others of
   expect(started.slice(4)).toEqual(['a3-x'])
   await endAll()
   expect(started.toSorted()).toEqual(waiting)
+})
+
+/** Does all of these at once, and returns what was heard about how far it is */
+function doneUntilOf(items: Record<string, () => Promise<unknown>>) {
+  const heard: number[] = []
+  const all = workThrough({
+    due: async () => Object.keys(items).map((id) => ({ id })),
+    async work({ id }) {
+      await items[id]!()
+      delete items[id]
+    },
+    atOnce: 5,
+    limits: [{ groupOf: ({ id }) => id, atOnce: 5 }],
+    everyMs: 1,
+    signal: new AbortController().signal,
+    doneUntil: (at) => heard.push(at),
+  })
+  return { heard, all }
+}
+
+test('everything counts as done up to the start of the one that still runs', async () => {
+  const slow = Promise.withResolvers<void>()
+  const start = Date.now()
+  const { heard, all } = doneUntilOf({ slow: () => slow.promise, quick: () => Bun.sleep(50) })
+  await Bun.sleep(100)
+  expect(heard).toHaveLength(1)
+  expect(heard[0]! - start).toBeLessThan(50)
+  slow.resolve()
+  await all
+  expect(heard.at(-1)! - start).toBeGreaterThanOrEqual(100)
+})
+
+test('nothing counts as done when it fails', async () => {
+  const { heard, all } = doneUntilOf({ broken: () => Promise.reject(new Error('No answer')) })
+  await expect(all).rejects.toThrow('No answer')
+  expect(heard).toBeEmpty()
 })

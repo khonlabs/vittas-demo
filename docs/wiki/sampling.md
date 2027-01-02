@@ -25,6 +25,8 @@ Checked in order. The first match is saved as the reason in `sample_reason`.
 | A step arrives after its request was passed on | Treats it like the request, when the trace started with that request and everything it called or queued had arrived. Otherwise it can be of work that still runs, so it waits for that |
 | An SDK sends the same batch twice | Gives the same answer and doesn't count twice |
 | ClickHouse is down | Holds the data and writes it when ClickHouse is back. Nothing is lost or doubled, and the log says why every minute. See [ADR 0046](decisions/0046-refuse-data-instead-of-splitting-traces.md) |
+| The machine loses its power | What ClickHouse confirmed is on the disk and stays. What the receiver still held is gone, which is about the last 3 to 8 seconds |
+| The disk is full | ClickHouse refuses to store, so the same as when it is down. See [when the disk gets full](retention.md#when-the-disk-gets-full) |
 | ClickHouse refuses one row | Finds it by writing halves of the batch, skips it and says so in the log |
 | PostgreSQL is down | Keys that were used before keep working |
 | Too much load, or the database is down for long | Reaches its ceiling and answers 503 with `retry-after: 1`, so the SDK sends again |

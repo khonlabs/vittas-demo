@@ -12,6 +12,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Bun reads `experimentalDecorators` from the `tsconfig.json` in the folder it runs in, not the folder of the file. A NestJS app has to be started from its own folder
 - Methods of `Bun.RedisClient.prototype` can be replaced, but `configurable` is false. Wrapping them with `Object.defineProperty` has to keep the original attributes
 - Errors from `Bun.sql` have no stack, so use the stack of the caller
+- Bun takes an unknown `TZ`, such as `Bangkok` or `GMT+7`, for UTC without a word. `readEnv` refuses it
+- `Bun.sql` waits forever for an answer on a connection that broke without a word. `connectionTimeout` is only about connecting, and `idleTimeout` leaves a query that waits alone. `close({ timeout: 0 })` is what makes it fail, so `connectPostgres` does that when PostgreSQL is silent
 - A query of `Bun.sql` or postgres.js is a `Promise` that starts at the first `.then()`. A part of a larger query must never start, so the SDK may only wait for one together with the app
 - On Bun, a `.then`, `.catch` or `.finally` removes every async caller from the error's stack. Awaiting inside an async function keeps them. On Node.js it is the other way round: `.then` keeps them without adding a line of its own. The SDK does one on Bun and the other on Node.js
 - `Bun.serve` waits for a `Promise` without calling its `then`, so one with a `then` of its own never hears about it
@@ -449,6 +451,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Dropped data stays on the disk for 8 more minutes (`old_parts_lifetime`), but `active` in `system.parts` is off at once. Count only active parts, or the size limit deletes too much
 - `system.query_log` gets two rows for every query. The worker alone fills 70 MB a day with them, so `log_queries_min_query_duration_ms` in our client leaves out queries under a second
 - The `configs` section of `docker-compose.yml` lowers the memory use of ClickHouse and turns off its system logs, to fit a small machine
+- ClickHouse answers an INSERT before the data is on the disk, and Linux writes it out up to 30 seconds later. After a power cut, more than 100 empty parts make it refuse the whole table for good, while `/ping` still says that all is well. `fsync_after_insert` and `fsync_part_directory` fix the first, and `max_suspicious_broken_parts` the second. Merges are still not waited for, because ClickHouse keeps what they were made of for 8 minutes. An INSERT takes 35 ms instead of 21 with it, measured with `bun run load-test`, and the receiver takes as many traces per second as before
+- Docker keeps the whole log of a container unless it has `max-size`, and the image of ClickHouse also writes up to 10 GB of the same lines to a file inside
+- Compose starts a container with `depends_on` only itself. When the machine stops before that, Docker leaves it at `Created` for good, whatever `restart` says
 - Compose does not recreate a container when only the `content` of a config changes. The ClickHouse config is therefore also a label of the service, because a changed label does recreate it
 - `ALTER TABLE a.t ATTACH PARTITION ALL FROM b.t` copies no data and does not run the views on `a.t`. Both tables need the same columns, keys and partitions, but defaults may differ
 - A `MATERIALIZED` column is left out of `SELECT *`, `byteSize(*)` and `INSERT` without a list of columns

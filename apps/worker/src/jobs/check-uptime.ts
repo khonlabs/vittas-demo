@@ -95,6 +95,7 @@ export const checkUptime: Job = {
       limits: [{ groupOf: ({ project }) => project.organizationId, atOnce: AT_ONCE_PER_ORGANIZATION }],
       everyMs: EVERY_MS,
       signal: context.signal,
+      doneUntil: context.doneUntil,
     })
   },
 }

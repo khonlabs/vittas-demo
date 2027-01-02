@@ -5,11 +5,9 @@ import {
   createLogger,
   createSealer,
   type Logger,
-  parseEnv,
   readEnv,
   readSecret,
 } from '@vittas/runtime'
-import { z } from 'zod'
 import { type Auth, createAuth } from './auth'
 import { mcpAddress } from './mcp/address'
 
@@ -32,13 +30,6 @@ export type Context = {
   ingestEndpoint: (host: string | null) => string
 }
 
-const WebEnvSchema = z.object({
-  ALLOW_SIGN_UP: z.stringbool().default(true),
-  INGEST_PORT: z.coerce.number().int().default(4318),
-  /** The port this web app has outside of its container */
-  WEB_PORT: z.coerce.number().int().default(3000),
-})
-
 type IngestAddress = { port: number; publicUrl?: string }
 
 /** Both run on the same machine, so the address that opens the web app also receives traces. Only the port differs. */
@@ -49,9 +40,8 @@ export const createIngestEndpoint =
 
 export async function connectContext(): Promise<Context> {
   const env = readEnv()
-  const { ALLOW_SIGN_UP, INGEST_PORT, WEB_PORT } = parseEnv(WebEnvSchema)
   const publicUrl = env.PUBLIC_URL
-  const mcpUrl = mcpAddress({ publicUrl, port: WEB_PORT })
+  const mcpUrl = mcpAddress({ publicUrl, port: env.WEB_PORT })
   const secret = await readSecret(env)
   const addresses = { postgres: env.DATABASE_URL, clickhouse: clickHouseOptions(env) }
   const postgres = connectPostgres(addresses.postgres)
@@ -62,9 +52,9 @@ export async function connectContext(): Promise<Context> {
     auth: createAuth(postgres, { secret, publicUrl, mcpUrl }),
     settings: createSettings(postgres, await createSealer(secret)),
     log: createLogger('web'),
-    allowSignUp: ALLOW_SIGN_UP,
+    allowSignUp: env.ALLOW_SIGN_UP,
     publicUrl,
     mcpUrl,
-    ingestEndpoint: createIngestEndpoint({ port: INGEST_PORT, publicUrl: env.PUBLIC_INGEST_URL }),
+    ingestEndpoint: createIngestEndpoint({ port: env.INGEST_PORT, publicUrl: env.PUBLIC_INGEST_URL }),
   }
 }

@@ -2,7 +2,7 @@ import { useStore } from '@tanstack/react-form'
 import { useMutation } from '@tanstack/react-query'
 import { BYTES_PER_GB, type Disk, type Retention, RetentionSchema, type Storage } from '@vittas/contracts'
 import { dayName, dayOf } from '@vittas/core/month'
-import { forecastStorage, maxSizeOf, partsToDelete, sizeOf } from '@vittas/core/retention'
+import { forecastStorage, maxSizeOf, partsToDelete, roomOf, sizeOf } from '@vittas/core/retention'
 import { useState } from 'react'
 import { toast } from 'sonner'
 import { Choice, useAppForm, validateOnSubmit } from '~/components/form'
@@ -22,14 +22,14 @@ import { bytes, count } from '~/lib/format'
 
 /** What these settings would delete from what is stored now. The worker uses the same rules. */
 function effectOf(retention: Retention, storage: Storage) {
-  const deletedWith = (values: Retention) =>
-    partsToDelete(storage, values, maxSizeOf(values, storage.disk), storage.at)
-  const { whole, others } = deletedWith(retention)
+  const deletedWith = (values: Retention) => partsToDelete(storage, values, storage.at)
+  const { whole, early, others } = deletedWith(retention)
   const partly = deletedWith(storage.retention).others.map(({ part }) => part)
   // Days that only keep the projects that were imported lately, and nobody knows yet how much that is
   const more = others.map(({ part }) => part).filter((part) => !partly.includes(part))
   const left = storage.parts.filter((part) => part.table === 'requests' && !whole.includes(part))
-  const deletedBytes = sizeOf([...whole, ...more])
+  // What goes early because of the disk, goes whatever the settings are
+  const deletedBytes = sizeOf([...whole.filter((part) => !early.includes(part)), ...more])
   return {
     deletedBytes,
     /** Ready to show */
@@ -56,7 +56,7 @@ export function RetentionForm({ storage }: { storage: Storage }) {
     mutationFn: api.saveRetention,
     onSuccess: (_, saved) => {
       form.reset(saved)
-      toast.success('Saved. Old data is deleted within 10 minutes.')
+      toast.success('Saved. Old data is deleted within a minute.')
     },
   })
   const form = useAppForm({
@@ -152,24 +152,19 @@ type OutcomeProps = { retention: Retention; storage: Storage; unchanged: boolean
 /** What the settings mean in days and bytes, while they are being changed */
 function Outcome({ retention, storage, unchanged }: OutcomeProps) {
   const { disk, at } = storage
-  const limit = maxSizeOf(retention, disk)
-  const expected = forecastStorage(storage, retention, limit, at)
+  const expected = forecastStorage(storage, retention, at)
   const { deletedBytes, size } = effectOf(retention, storage)
-  const room = sizeOf(storage.parts) + disk.freeBytes
   return (
     <>
       {!expected
         ? 'How much disk this takes can be estimated after one full day of data.'
         : expected.days < retention.detailDays
-          ? `At the current pace, the size limit comes first. It has room for ${expected.days < 1 ? 'less than a day' : `about ${count(expected.days, 'day')}`} of requests.`
+          ? `At the current pace, the size comes first. There is room for ${expected.days < 1 ? 'less than a day' : `about ${count(expected.days, 'day')}`} of requests.`
           : `At the current pace, this takes about ${bytes(expected.bytes)}.`}
-      {limit > room && (
+      {maxSizeOf(retention, disk) > roomOf(storage) && (
         <span className="text-warn-ink">
           {' '}
-          Something else takes much of this disk, so it would be full before the size limit of {bytes(
-            limit,
-          )}{' '}
-          comes. Choose less than {bytes(room)}.
+          Something else takes much of this disk, so old days go before this limit is reached.
         </span>
       )}
       {!unchanged && deletedBytes > 0 && (

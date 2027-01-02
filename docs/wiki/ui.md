@@ -171,6 +171,7 @@ Vittas is open all day on someone's second screen, so a page has to be right wit
 - After every change the page reads all of its data again, and so does every other page when it opens. One change can show in places that its author doesn't think of, such as a destination in the settings of an alert. Never call `invalidateQueries` for a change. `meta: { refresh: false }` is for a change that no page shows, or after which the whole page loads again
 - A refused change also reads everything again, because the usual reason is that someone else was faster
 - What the worker finds, such as issues and deploys, is read every minute, as often as the worker looks. Alerts and uptime are read twice a minute
+- While Vittas itself doesn't work, `StatusBanner` says so on every page. `queries.status()` has every job that is late and since when, so a page that says that all is well asks it first
 - A tab that comes back reads what is older than a minute
 - When reading again fails, the data that is there stays. `Loaded` and `query.data` come first, and an error only shows when there is nothing else. The Live button says that the page is behind and it tries again, also for data that is otherwise read once
 - An answer that something doesn't exist is final, so nobody waits for more tries. A list that a tab has can still be older than a link, so `findInProjects` reads the projects once more before a route or a service is called missing

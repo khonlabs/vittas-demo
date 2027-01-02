@@ -1,6 +1,7 @@
 import type { Disk, StoredPart, StoredTable } from '@vittas/contracts'
 import { DAY_MS, dayOf } from '@vittas/core'
 import type { ClickHouse } from './client'
+import { TELEMETRY_TABLES } from './remove-telemetry'
 
 /** How many days one partition of each table has. It must match PARTITION BY in the migrations. */
 const PARTITION_DAYS: Record<StoredTable, number> = {
@@ -31,14 +32,18 @@ export async function storedParts({ client }: ClickHouse): Promise<StoredPart[]>
   })
 }
 
-/** Deletes whole partitions, which takes no longer for a large one. ClickHouse frees the disk about 8 minutes later. */
+/** Deletes whole partitions and frees the disk at once, which takes no longer for a large one */
 export async function deleteParts({ client }: ClickHouse, parts: StoredPart[]) {
   for (const { table, from } of parts)
     await client.command({
       query: `ALTER TABLE ${table} DROP PARTITION {day: String}`,
       query_params: { day: dayOf(from) },
-      // ClickHouse refuses to drop more than 50 GB at once unless told otherwise
-      clickhouse_settings: { max_partition_size_to_drop: '0' },
+      clickhouse_settings: {
+        // ClickHouse refuses to drop more than 50 GB at once unless told otherwise
+        max_partition_size_to_drop: '0',
+        // Otherwise the files stay for 8 more minutes, which a full disk doesn't have
+        drop_partition_removes_parts_immediately: 1,
+      },
     })
 }
 
@@ -86,10 +91,26 @@ export async function deleteErrorGroups(
   })
 }
 
-/** The disk that telemetry is on, with everything else that is on it */
+/** Fails when ClickHouse can't open a table, such as after its files were damaged. `/ping` says that all is well then. */
+export async function openEveryTable({ client }: ClickHouse) {
+  const first = TELEMETRY_TABLES.map((table) => `(SELECT 1 FROM ${table} LIMIT 1)`)
+  await client.command({ query: `SELECT * FROM (${first.join(' UNION ALL ')})` })
+}
+
+/**
+ * Answers also when the disk is full.
+ * A merge takes the space of a copy until its sources are removed, so both that copy and the sources count as leaving.
+ */
 export async function diskOf({ client }: ClickHouse): Promise<Disk> {
   const result = await client.query({
-    query: `SELECT total_space AS totalBytes, free_space AS freeBytes FROM system.disks WHERE name = 'default'`,
+    query: `
+      SELECT
+        total_space AS totalBytes,
+        free_space AS freeBytes,
+        (SELECT sum(bytes_on_disk) FROM system.parts WHERE NOT active)
+          + (SELECT toUInt64(sum(total_size_bytes_compressed * progress)) FROM system.merges) AS leavingBytes,
+        (SELECT toUInt64(value) FROM system.merge_tree_settings WHERE name = 'min_free_disk_bytes_to_perform_insert') AS stopBytes
+      FROM system.disks WHERE name = 'default'`,
     format: 'JSONEachRow',
   })
   const [disk] = await result.json<Disk>()

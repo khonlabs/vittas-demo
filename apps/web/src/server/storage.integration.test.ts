@@ -2,7 +2,7 @@ import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
 import { DEFAULT_RETENTION } from '@vittas/contracts'
 import { DAY_MS } from '@vittas/core'
-import { schema } from '@vittas/postgres'
+import { saveEarlyDeletion, schema } from '@vittas/postgres'
 import { createTestDatabases, createTestProject, requestSpan, storeTrace } from '@vittas/testing'
 import type { App } from './app'
 import { createTestApp, signUp } from './test-app'
@@ -44,6 +44,18 @@ test('saves new settings, and refuses numbers that go before their requests', as
   expect((await storage().put({ ...input, numberDays: 7 })).status).toBe(422)
   expect((await storage().put({ ...input, maxBytes: 0 })).status).toBe(422)
   expect((await storage().get()).data!.retention).toEqual(input)
+})
+
+test('says for 30 days which data went before its time because the disk was nearly full', async () => {
+  expect((await storage().get()).data!.earlyDeletion).toBeNull()
+  const today = Date.now() - (Date.now() % DAY_MS)
+  await saveEarlyDeletion(db.postgres, { before: today - 60 * DAY_MS, bytes: 7 * GB })
+  await db.postgres.update(schema.earlyDeletion).set({ createdAt: new Date(Date.now() - 31 * DAY_MS) })
+  await saveEarlyDeletion(db.postgres, { before: today - 20 * DAY_MS, bytes: 2 * GB })
+  await saveEarlyDeletion(db.postgres, { before: today - 19 * DAY_MS, bytes: GB })
+  const { earlyDeletion, at } = (await storage().get()).data!
+  expect(earlyDeletion).toMatchObject({ before: today - 19 * DAY_MS, bytes: 3 * GB })
+  expect(Math.abs(at - earlyDeletion!.at)).toBeLessThan(10_000)
 })
 
 test('only the person who installed Vittas can see or change it', async () => {

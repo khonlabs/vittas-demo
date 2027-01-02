@@ -287,6 +287,18 @@ erDiagram
     bigint max_bytes
     timestamptz updated_at
   }
+  early_deletion {
+    uuid id PK
+    timestamptz before
+    bigint bytes
+    timestamptz created_at
+  }
+  job_run {
+    text job PK
+    timestamptz succeeded_at
+    timestamptz late_at
+    text error
+  }
   telemetry_import {
     uuid id PK
     uuid_array projects
@@ -349,6 +361,8 @@ Rules the diagram cannot show
 - `usage_notice` is unique on `(organization_id, month, limit_bytes, percent)`, so each share of a limit is told once a month, and a changed limit starts over.
 - `setting` is unique on `(organization_id, key)`, where two `NULL`s count as equal. `organization_id` is `NULL` for a setting of the whole instance, such as email, and set for a setting of one organization, such as its AI key. Every value is encrypted before it is saved.
 - `retention` has at most one row, for the whole instance. Without it the defaults apply. It is not in `setting`, because those are lost when the secret changes. See [ADR 0039](../wiki/decisions/0039-the-worker-deletes-old-days.md).
+- `early_deletion` has a row for each time that days went earlier than `retention` says, because the disk was nearly full. See [ADR 0062](../wiki/decisions/0062-old-days-make-room-on-a-full-disk.md).
+- `job_run` has one row for each job of the worker. The worker writes when the job is late, so the web app, which shows it, needs no intervals.
 - `telemetry_import` has one row for each [import](../wiki/export-and-import.md). The telemetry of its `projects` counts as old from `imported_at`. Until `is_finished`, the telemetry can be there without them.
 - Deleting an organization deletes its settings and monthly limit. The API refuses it while the organization has projects, although the foreign key would delete them too. Deleting a project deletes everything under it. A background job deletes the telemetry in ClickHouse. Deleting a user sets `created_by` and `resolved_by` to `NULL`.
 

@@ -27,6 +27,10 @@ type InsertOptions = {
 export const isInvalidData = (error: unknown) =>
   error instanceof ClickHouseError && /^(CANNOT_PARSE_|INCORRECT_DATA$)/.test(error.type ?? '')
 
+/** ClickHouse stores nothing more until there is space. It stops before the disk is completely full, so deleting still works. */
+export const isDiskFull = (error: unknown) =>
+  error instanceof ClickHouseError && error.type === 'NOT_ENOUGH_SPACE'
+
 export function connectClickHouse(options: ClickHouseOptions) {
   const client: ClickHouseClient = createClient({
     ...options,

@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from 'node:timers/promises'
-import { type ClickHouse, isInvalidData, type TelemetryRows } from '@vittas/clickhouse'
+import { type ClickHouse, isDiskFull, isInvalidData, type TelemetryRows } from '@vittas/clickhouse'
 import type { Logger } from '@vittas/runtime'
 
 type Table = keyof TelemetryRows
@@ -109,7 +109,12 @@ export class BatchWriter {
       } catch (error) {
         if (Date.now() - warnedAt >= WARNING_INTERVAL_MS) {
           warnedAt = Date.now()
-          this.log.warn('Cannot write to ClickHouse, retrying until it works', { error })
+          this.log.warn(
+            isDiskFull(error)
+              ? 'The disk is full, so nothing is stored until there is space again'
+              : 'Cannot write to ClickHouse, retrying until it works',
+            { error },
+          )
         }
         const delay = Math.min(FIRST_RETRY_MS * 2 ** failures, MAX_RETRY_MS)
         await sleep(delay, undefined, { signal: this.#giveUp.signal }).catch(() => {})

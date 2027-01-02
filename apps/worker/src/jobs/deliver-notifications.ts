@@ -174,5 +174,6 @@ export const deliverNotifications: Job = {
       ],
       everyMs: EVERY_MS,
       signal: context.signal,
+      doneUntil: context.doneUntil,
     }),
 }

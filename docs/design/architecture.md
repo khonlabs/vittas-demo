@@ -28,7 +28,7 @@ flowchart LR
 | `migrate` | Creates the secret the first time, migrates both databases, then exits | The other processes don't start |
 | `web` | Web app, query API, MCP server for AI assistants, user accounts, organizations and permissions, exports and imports | Data is still received and alerts still sent |
 | `ingest` | Receives traces, logs and metrics over OTLP, assembles traces, decides sampling, writes to ClickHouse | The SDK retries on its own, and the web app still shows existing data |
-| `worker` | Detects deploys and issues, checks whether addresses are up, evaluates alert rules, watches monthly limits, calls the AI, fills in sample data, deletes telemetry that is old or of deleted projects, forgets unused AI assistants | Every job can run again, so the next run picks up where it left off, including explanations that were asked for |
+| `worker` | Detects deploys and issues, checks whether addresses are up, evaluates alert rules, watches monthly limits, calls the AI, fills in sample data, deletes telemetry that is old or of deleted projects, forgets unused AI assistants | Every job can run again, so the next run picks up where it left off, including explanations that were asked for. Until then, every page and `/api/health` say since when nothing has been checked |
 
 The databases have no ports open outside the Docker network. If one of them is down for a while, `ingest` still receives data. See [ADR 0046](../wiki/decisions/0046-refuse-data-instead-of-splitting-traces.md).
 
@@ -128,7 +128,7 @@ Start at the place in the second column. The checks then point to every other pl
 | A kind of stored data | [Usage](../wiki/usage.md#add-a-kind) | Types, once it is in `UsageKindSchema` |
 | A table in PostgreSQL | `packages/postgres/src/schema` | Types, until `apps/web/src/server/transfer/tables.ts` says whether it is exported. See [Export and import](../wiki/export-and-import.md) |
 | A kind of stored data | [Usage](../wiki/usage.md#add-a-kind) and [How long data is kept](../wiki/retention.md#add-a-table) | Types, once it is in `UsageKindSchema` and `StoredTableSchema` |
-| A background job | A `Job` in `apps/worker/src/jobs`, listed in `main.ts` | Nothing. The scheduler runs it and logs when it fails |
+| A background job | A `Job` in `apps/worker/src/jobs`, listed in `main.ts` | Types, once its name is in `JobNameSchema`. The scheduler runs it, logs when it fails and tells people when it is late |
 | A tool for AI assistants | `registerTools` in `apps/web/src/server/mcp/tools.ts` | Nothing. See [AI assistants](../wiki/assistants.md#add-a-tool) |
 | A page | A route in `routes/_app`, a folder in `features`, a module in `server/modules` | Types, because the browser uses the types of the API |
 

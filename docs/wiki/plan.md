@@ -62,6 +62,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | Export and import of [one organization or project](decisions/0049-customers-move-their-own-data.md), by the people who manage it | Done |
 | Monthly usage of an organization and of each project, by service and route, with a limit that sends messages | Done, see [Usage](usage.md). Charging for it is not planned yet |
 | [How long data is kept](retention.md) and how much disk it may use, on a page instead of in `.env` | Done, see [ADR 0039](decisions/0039-the-worker-deletes-old-days.md) |
+| An installation [recovers by itself](operations.md) from a power cut and a full disk, and [says when it does not work](operations.md#troubleshooting) | Done, proven by `bun run test:recovery` |
 | [AI assistants](assistants.md) such as Claude and ChatGPT read Vittas over MCP, after signing in with OAuth | Done. Connecting the real ChatGPT, Grok and Gemini needs a public installation |
 | H. SDK overhead, receiver capacity and detection on real apps measured, with tables and charts for chapter 4 | Done, see [Evaluation](evaluation.md) |
 | H. The study that compares finding a cause with Vittas and with logs | Ready to run, needs participants |

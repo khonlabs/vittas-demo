@@ -24,7 +24,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Alerts](alerts.md): whose setting is whose, rule limits, destinations, trying a rule on past data, retries, and webhook formats
 - [Uptime](uptime.md): what counts as up, what it can't tell, and where the results are
 - [Usage](usage.md): what counts as stored data, the estimate for the month, the monthly limit, and how to add a kind
-- [How long data is kept](retention.md): the days and the size limit, how much disk a request takes, and how to add a table
+- [How long data is kept](retention.md): the days and the size limit, what happens when the disk gets full, how much disk a request takes, and how to add a table
 - [AI explanations](explanations.md): what is sent to the AI, how we check that nothing is made up, and measured accuracy
 - [AI assistants](assistants.md): the MCP server, how Claude, ChatGPT and others connect, and how to add a tool
 - [Framework adapters](adapters.md): shared attributes, the SDK for JavaScript with its adapters, and how to add a framework
@@ -108,6 +108,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0063 Several fingerprints lead to one issue](decisions/0063-several-fingerprints-lead-to-one-issue.md)
 - [0064 An error says what it did](decisions/0064-an-error-says-what-it-did.md)
 - [0065 Blame a deploy only when chance is a poor explanation](decisions/0065-blame-a-deploy-when-chance-is-unlikely.md)
+- [0062 Old days make room when the disk gets full](decisions/0062-old-days-make-room-on-a-full-disk.md)
 
 ## History and sources
 

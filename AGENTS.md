@@ -31,7 +31,10 @@ Only the conversation with the project owner is in Thai. Their own words stay in
 | `bun run test:integration` | Tests with a real PostgreSQL and ClickHouse (run `bun run infra` first) |
 | `bun run test:go` / `bun run test:python` / `bun run test:java` / `bun run test:php` / `bun run test:dotnet` | Tests of the SDKs for Go, Python, Java, PHP and .NET. What they need is in [Local development](docs/wiki/development.md#the-sdks-for-other-languages) |
 | `bun run test:e2e` | Installs from scratch with Docker, then follows the screens in a browser |
+| `bun run test:recovery` | Breaks installations on purpose, such as with a power cut or a full disk, and proves that they recover. Needs Linux and root. Run it whenever you change `docker-compose.yml` or the backup in [Operate](docs/wiki/operations.md#backups) |
 | `bun run eval:fingerprint` | Measures how accurate error grouping is. Run it whenever you change `fingerprint.ts`, `message.ts` or the `stack` folder |
+| `bun run eval:learned` | Measures what is learned from messages that differ in a value. Run it whenever you change `learned-errors.ts` or `message.ts` |
+| `bun run eval:blame` | Measures how often an error names a deploy that did not bring it. Run it whenever you change `blame.ts` or `suspect-deploy.ts` |
 | `bun run eval:regressions` | Measures how accurate the before and after comparison is. Run it whenever you change `compare.ts`, `compare-deploy.ts` or `regressions.ts` |
 | `bun run eval:explanations` | Measures that AI explanations don't make things up, from recorded answers. Run it whenever you change `packages/ai` |
 | `bun run eval:overhead`, `eval:capacity` and `eval:detection`, then `eval:report` | Measures the SDK's overhead, what one receiver takes and detection on real apps, then builds the tables and charts of the thesis. Takes long and needs an idle machine, see [Evaluation](docs/wiki/evaluation.md) |

@@ -55,6 +55,7 @@
     "test:php": "composer --working-dir=sdks/php lint && composer --working-dir=sdks/php test",
     "test:dotnet": "sdks/dotnet/formal/check.sh && dotnet run --project sdks/dotnet/tests --framework net10.0 && dotnet run --project sdks/dotnet/tests --framework net11.0",
     "test:e2e": "docker compose build && bun install --cwd tests/e2e --frozen-lockfile && bun run --cwd tests/e2e test",
+    "test:recovery": "docker compose build && bun test scripts/recovery --timeout 180000",
     "eval:fingerprint": "bun packages/core/evaluation/compare.ts",
     "eval:learned": "bun packages/core/evaluation/learned.ts",
     "eval:regressions": "bun apps/worker/evaluation/regressions.ts",

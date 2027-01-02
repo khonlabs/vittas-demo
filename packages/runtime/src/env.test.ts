@@ -16,3 +16,8 @@ test('a public address works however people copy it', () => {
   expect(env.PUBLIC_URL).toBe('https://vittas.example.com')
   expect(env.PUBLIC_INGEST_URL).toBe('https://example.com/ingest')
 })
+
+test('a time zone has to be one, because any other value would quietly mean UTC', () => {
+  expect(readEnv({ TZ: 'Asia/Bangkok' }).TZ).toBe('Asia/Bangkok')
+  for (const TZ of ['Bangkok', 'GMT+7', '+07:00']) expect(() => readEnv({ TZ })).toThrow('TZ')
+})
