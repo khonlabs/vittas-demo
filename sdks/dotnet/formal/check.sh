@@ -4,14 +4,15 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-version=1.8.0
-checksum=660e7b331afbf57249801377f8352d12d953c838bf94e1dedd6b4c42bc6766c8
+# The newest finished version. The file of 1.8.0 is a preview that changes with every commit, so its checksum never holds for long.
+version=1.7.4
+checksum=936a262061c914694dfd669a543be24573c45d5aa0ff20a8b96b23d01e050e88
 out=out
 jar=$out/tla2tools.jar
 mkdir -p $out
 if ! echo "$checksum  $jar" | sha256sum --check --status 2>/dev/null; then
   curl -fsSL -o $jar "https://github.com/tlaplus/tlaplus/releases/download/v$version/tla2tools.jar"
-  echo "$checksum  $jar" | sha256sum --check --status
+  echo "$checksum  $jar" | sha256sum --check --quiet
 fi
 
 prove() { # <configuration> <model> [options]
