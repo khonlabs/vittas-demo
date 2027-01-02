@@ -43,7 +43,12 @@ export function MeasuredItem({ item }: { item: Evidence }) {
         />
       )
     case 'exception':
-      return <Item title={`${item.exceptionType}, ${count(item.count, 'time')}`} note={cut(item.message)} />
+      return (
+        <Item
+          title={item.exceptionType + (item.count === null ? '' : `, ${count(item.count, 'time')}`)}
+          note={cut(item.message)}
+        />
+      )
     case 'dependency':
       return (
         <Item

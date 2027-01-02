@@ -67,7 +67,7 @@ An app that retries a call, or that answers from its cache when one fails, has e
 
 - A resolved issue reopens when it happens after the moment it was marked as resolved. Old traces that arrive late don't count
 - An ignored issue doesn't reopen, but still remembers when it was last seen
-- The title and evidence follow the data for the first two hours after it was new, came back or got worse, then stay fixed, so an AI explanation keeps pointing at the same evidence
+- The title and evidence follow the data for the first two hours after it was new, came back or got worse, then stay fixed, so an AI explanation keeps pointing at the same evidence. How often it happened is not part of it, because that changes all the time. Pages, assistants and the AI get the last 24 hours from ClickHouse
 - `saveIssues` returns the issues that are worth a message now: open, not `handled` or `background`, and a moment ago they did not exist, were resolved, or had done no harm yet. `isWorthAMessage` is the SQL for that, so it is decided in the statement that saves the issue and two workers can't both say yes
 
 The web app reads groups from ClickHouse and adds the status from `issue`. A new error therefore shows up before the worker has seen it.

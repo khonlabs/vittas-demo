@@ -16,7 +16,7 @@ const EVIDENCE: Evidence[] = [
   },
 ]
 const cited = { evidence: ['E1'], text: '`SELECT * FROM products WHERE id = ?`' }
-const ANSWER = { claims: [cited], summary: cited, nextSteps: [cited], unknowns: [] }
+const ANSWER = { cause: 'code', claims: [cited], summary: cited, nextSteps: [cited], unknowns: [] }
 
 type Team = Awaited<ReturnType<typeof createTeam>>
 type Reply = Parameters<typeof startAiServer>[0]

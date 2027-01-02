@@ -86,7 +86,7 @@ test('errors with the same cause become one issue with evidence, and running aga
         id: 'E1',
         type: 'exception',
         traceId: latest.traceId,
-        count: 2,
+        count: null,
         stack: [{ fn: 'list', file: 'src/orders.ts', line: 3, inApp: true }],
       },
     ],

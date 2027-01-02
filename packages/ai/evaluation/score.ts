@@ -1,83 +1,61 @@
-import type { Cited, Explanation } from '@vittas/contracts'
-import { type Facts, factsOf } from '../src/facts'
-import { type Review, review } from '../src/review'
+import { factsOf } from '../src/facts'
+import { type Review, review, type Statements } from '../src/review'
 import { ISSUES, type Recording } from './corpus'
+import type { Candidate } from './fabrications'
 
 /** One way of checking. Returns true when the statement passes. */
-type Check = (statement: Cited, facts: Facts) => boolean
+type Check = (candidate: Candidate) => boolean
 
 /** What forcing the answer format alone gives, which is the common approach */
-const citesExistingEvidence: Check = ({ evidence: cited }, { evidence }) =>
-  cited.length > 0 && cited.every((id) => evidence.some((item) => item.id === id))
+const citesExistingEvidence: Check = ({ statement, subject }) =>
+  statement.evidence.length > 0 &&
+  statement.evidence.every((id) => subject.evidence.some((item) => item.id === id))
 
-const isGrounded: Check = (statement, facts) =>
-  review({ summary: statement, claims: [statement], nextSteps: [], unknowns: [] }, facts).supported !== null
+const isSupported: Check = ({ statement, part, subject }) => {
+  const fine = { text: 'It failed', evidence: [subject.evidence[0]!.id] }
+  const answer: Statements = { summary: fine, claims: [fine], nextSteps: [], unknowns: [] }
+  const { supported } = review({ ...answer, [part]: [statement] }, factsOf(subject))
+  return !!supported && supported[part].length > 0
+}
 
 export const CHECKS: Record<string, Check> = {
   'Cited evidence exists': citesExistingEvidence,
-  '**Vittas**': isGrounded,
+  '**Vittas**': isSupported,
 }
 
-const FACTS = ISSUES.map(factsOf)
-const textOf = ({ headline, evidence }: Facts) => [headline, ...evidence.map(({ fact }) => fact)].join('\n')
-
-const VERSION = /v\d+\.\d+\.\d+/g
-const FILE = /[\w-]+(?:[/.][\w-]+)*\.(?:ts|php|go|java|yml)\b/g
-const MEASURED = /\d+(?:\.\d+)?(?=\s*(?:ms|s|%|times?|requests?|percentage points)(?![a-z]))/g
-
-/** The same kind of name from another issue. It looks real but is not in this issue's evidence. */
-const nameFromElsewhere = (pattern: RegExp, facts: Facts) =>
-  FACTS.flatMap((other) => textOf(other).match(pattern) ?? []).find((name) => !textOf(facts).includes(name))
-
-const replaceEach = (statement: Cited, pattern: RegExp, change: (found: string) => string | undefined) =>
-  [...statement.text.matchAll(pattern)].flatMap(({ 0: found, index }) => {
-    const changed = change(found)
-    if (changed === undefined) return []
-    const text = statement.text.slice(0, index) + changed + statement.text.slice(index + found.length)
-    return [{ ...statement, text }]
-  })
-
-/** Makes a correct statement wrong in one place, the way an AI invents things */
-export const FABRICATIONS: Record<string, (statement: Cited, facts: Facts) => Cited[]> = {
-  'a number off by half': (statement) =>
-    replaceEach(statement, MEASURED, (number) => {
-      const decimals = number.split('.')[1]?.length ?? 0
-      return Number(number) === 0 ? undefined : (Number(number) * 1.5 + 10 ** -decimals).toFixed(decimals)
-    }),
-  'a number written as a word': (statement) => replaceEach(statement, MEASURED, () => 'seventy '),
-  'seconds instead of milliseconds': (statement) => replaceEach(statement, /(?<=\d )ms\b/g, () => 's'),
-  'a version that is not in the evidence': (statement, facts) =>
-    replaceEach(statement, VERSION, () => nameFromElsewhere(VERSION, facts)),
-  'a file that is not in the evidence': (statement, facts) =>
-    replaceEach(statement, FILE, () => nameFromElsewhere(FILE, facts)),
-  'the wrong piece of evidence': (statement, { evidence }) =>
-    evidence
-      .filter(({ id }) => !statement.evidence.includes(id))
-      .map(({ id }) => ({ ...statement, evidence: [id] })),
-  'evidence that does not exist': (statement) => [{ ...statement, evidence: ['E99'] }],
+type Answered = {
+  title: string
+  content: Statements
+  candidates: Candidate[]
+  review: Review<Statements>
 }
-
-const statementsOf = ({ summary, claims }: Explanation) => [summary, ...claims]
-
-type Answered = { title: string; content: Explanation; facts: Facts; review: Review }
 
 export const answeredIn = ({ answers }: Recording): Answered[] =>
   answers.flatMap((answer, index) => {
     if (!answer) return []
-    const facts = FACTS[index]!
-    return [{ title: facts.headline, content: answer.content, facts, review: review(answer.content, facts) }]
+    const subject = ISSUES[index]!
+    const { content } = answer
+    return [
+      {
+        title: subject.title,
+        content,
+        candidates: [content.summary, ...content.claims].map((statement) => ({
+          statement,
+          part: 'claims',
+          subject,
+        })),
+        review: review(content, factsOf(subject)),
+      },
+    ]
   })
 
-/** Every statement that is already correct, for `FABRICATIONS` to change */
-export function fabricate(recordings: Recording[], kind: string) {
-  const change = FABRICATIONS[kind]!
-  return recordings.flatMap(answeredIn).flatMap(({ content, facts }) =>
-    statementsOf(content)
-      .filter((statement) => isGrounded(statement, facts))
-      .flatMap((statement) => change(statement, facts).map((fabricated) => ({ fabricated, facts }))),
-  )
-}
+/** Every statement about the cause that is already correct, to make wrong ones of */
+export const correctIn = (recordings: Recording[]) =>
+  recordings
+    .flatMap(answeredIn)
+    .flatMap(({ candidates }) => candidates)
+    .filter(isSupported)
 
 /** How many of the fabricated statements this check catches */
-export const caughtBy = (check: Check, cases: ReturnType<typeof fabricate>) =>
-  cases.filter(({ fabricated, facts }) => !check(fabricated, facts)).length
+export const caughtBy = (check: Check, candidates: Candidate[]) =>
+  candidates.filter((candidate) => !check(candidate)).length

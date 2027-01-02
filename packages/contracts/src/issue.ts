@@ -2,6 +2,7 @@ import { z } from 'zod'
 import { AiSetting } from './ai-setting'
 import { ScopeQuerySchema, SearchTextSchema } from './common'
 import { DeploySchema } from './deploy'
+import { LogLevelSchema } from './log'
 import { StackFrameSchema } from './trace'
 
 export const IssueKindSchema = z.enum([
@@ -82,7 +83,8 @@ export const EvidenceSchema = z.discriminatedUnion('type', [
     exceptionType: z.string(),
     message: z.string(),
     thrownIn: z.string(),
-    count: z.number(),
+    /** How often in the compared period. Null on the issue of the error itself, which keeps happening and has live counts. */
+    count: z.number().nullable(),
     /** Places in the app's code, starting where it failed. Empty when the app sent no stack trace. */
     stack: z.array(StackFrameSchema),
   }),
@@ -104,12 +106,55 @@ export const EvidenceSchema = z.discriminatedUnion('type', [
 ])
 export type Evidence = z.infer<typeof EvidenceSchema>
 
+/**
+ * What the AI gets on top of the stored evidence. It changes every minute, so it is read when someone asks
+ * and kept only with that explanation.
+ */
+export const ExplanationEvidenceSchema = z.discriminatedUnion('type', [
+  ...EvidenceSchema.options,
+  z.object({
+    id: EvidenceIdSchema,
+    type: z.literal('occurrences'),
+    /** The first time, or when it came back or began to fail requests */
+    startedAt: z.number(),
+    lastSeen: z.number(),
+    askedAt: z.number(),
+    /** How many hours before `askedAt` the counts below are about */
+    hours: z.number(),
+    count: z.number(),
+    /** How many of them no code caught */
+    uncaught: z.number(),
+    /** Requests and jobs it happened in, and how many of them failed because of it */
+    requests: z.object({ total: z.number(), failed: z.number() }),
+  }),
+  z.object({
+    id: EvidenceIdSchema,
+    type: z.literal('logs'),
+    /** What the app wrote until the latest occurrence, in order */
+    lines: z.array(z.object({ level: LogLevelSchema, message: z.string(), beforeMs: z.number() })),
+  }),
+])
+export type ExplanationEvidence = z.infer<typeof ExplanationEvidenceSchema>
+
+/** Where the cause is. `deploy` is only offered to the AI when the evidence has one. */
+export const CauseSchema = z.enum([
+  /** What the suspected deploy changed */
+  'deploy',
+  /** Another service, a database or the network between them */
+  'dependency',
+  /** The app's own code or the data it got, whatever the deploy */
+  'code',
+  'unknown',
+])
+export type Cause = z.infer<typeof CauseSchema>
+
 /** One statement with the evidence that supports it */
 const CitedSchema = z.object({ text: z.string(), evidence: z.array(EvidenceIdSchema).min(1) })
 export type Cited = z.infer<typeof CitedSchema>
 
 /** The AI explanation. Every conclusion must cite evidence. What the evidence cannot tell goes in `unknowns`. */
 export const ExplanationSchema = z.object({
+  cause: CauseSchema,
   summary: CitedSchema,
   claims: z.array(CitedSchema).min(1),
   nextSteps: z.array(CitedSchema),
@@ -122,7 +167,7 @@ export const ExplanationStatusSchema = z.enum(['pending', 'ready', 'failed'])
 export const IssueExplanationSchema = z.object({
   model: z.string(),
   /** The evidence the AI saw. A new issue's evidence can still change, so ids in `content` refer only to this set. */
-  evidence: z.array(EvidenceSchema),
+  evidence: z.array(ExplanationEvidenceSchema),
   content: ExplanationSchema,
   createdAt: z.number(),
   /** Evidence about something else was found after the AI explained it */

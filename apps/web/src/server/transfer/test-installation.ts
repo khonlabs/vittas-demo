@@ -208,6 +208,7 @@ export async function createUsedInstallation(
       ...explanation,
       status: 'ready',
       content: {
+        cause: 'code',
         summary: { text: 'It asks in a loop', evidence: ['E1'] },
         claims: [{ text: 'The query runs 12 times', evidence: ['E1'] }],
         nextSteps: [],

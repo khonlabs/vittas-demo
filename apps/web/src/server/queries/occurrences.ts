@@ -1,9 +1,16 @@
-import { type ClickHouse, count, instant, isOneOf, rawAs } from '@vittas/clickhouse'
+import { type ClickHouse, count, instant, isOneOf, longList, rawAs } from '@vittas/clickhouse'
 import type { ErrorDetail, ErrorImpact, Occurrences } from '@vittas/contracts'
+import { batchesOf, HARMLESS } from '@vittas/core'
+import { type Database, schema } from '@vittas/postgres'
+import { and, eq, inArray } from 'drizzle-orm'
+
+const { errorFingerprint } = schema
 
 const DAY = 24 * 60 * 60_000
 /** People look for what stands out, not for a complete list */
 const MOST_COMMON = 5
+
+const DID_HARM = `NOT IN (${HARMLESS.map((impact) => `'${impact}'`).join(', ')})`
 
 /** The occurrences of one error since a moment */
 type Selection = { fingerprints: string[]; from: number }
@@ -77,10 +84,65 @@ export async function requestsWith(
     .select([
       rawAs<number, 'total'>('uniqExact(trace_id)', 'total'),
       rawAs<number, 'failures'>(
-        `uniqExactIf(trace_id, failed AND trace_id IN (SELECT trace_id FROM hit WHERE worst NOT IN ('background', 'handled')))`,
+        `uniqExactIf(trace_id, failed AND trace_id IN (SELECT trace_id FROM hit WHERE worst ${DID_HARM}))`,
         'failures',
       ),
     ])
     .execute()
   return { total: row?.total ?? 0, failed: row?.failures ?? 0 }
+}
+
+type LastDay = { count: number; failedRequests: number }
+
+/**
+ * How often the error of each issue happened in the last 24 hours, and how many requests and jobs failed because of it.
+ * By the id of the issue, and without the issues that are no error.
+ */
+export async function lastDayOf(
+  { clickhouse: { query }, postgres }: { clickhouse: ClickHouse; postgres: Database },
+  projectId: string,
+  issueIds: string[],
+): Promise<Map<string, LastDay>> {
+  if (issueIds.length === 0) return new Map()
+  const known = await postgres
+    .select({ fingerprint: errorFingerprint.fingerprint, issueId: errorFingerprint.issueId })
+    .from(errorFingerprint)
+    .where(and(eq(errorFingerprint.projectId, projectId), inArray(errorFingerprint.issueId, issueIds)))
+  const from = Date.now() - DAY
+  const failures = query
+    .table('requests')
+    .select(['trace_id', 'service'])
+    .where('project_id', 'eq', projectId)
+    // A long job can start well before its error
+    .where('start_time', 'gte', instant(from - DAY))
+    .where('failed', 'eq', true)
+  const counted = await Promise.all(
+    batchesOf(known.map(({ fingerprint }) => fingerprint)).map((batch) =>
+      query
+        .table('exceptions')
+        .withCTE('failures', failures)
+        .where('project_id', 'eq', projectId)
+        .where(longList('fingerprint', 'in', batch))
+        .where('time', 'gte', instant(from))
+        .select([
+          'fingerprint',
+          count('total'),
+          rawAs<number, 'failed_requests'>(
+            `uniqExactIf(trace_id, impact ${DID_HARM} AND (trace_id, service) IN (SELECT trace_id, service FROM failures))`,
+            'failed_requests',
+          ),
+        ])
+        .groupBy('fingerprint')
+        .execute(),
+    ),
+  )
+  const countsOf = new Map(counted.flat().map((row) => [row.fingerprint, row]))
+  const byIssue = Map.groupBy(known, ({ issueId }) => issueId)
+  return new Map(
+    [...byIssue].map(([issueId, fingerprints]) => {
+      const rows = fingerprints.flatMap(({ fingerprint }) => countsOf.get(fingerprint) ?? [])
+      const count = rows.reduce((sum, row) => sum + row.total, 0)
+      return [issueId, { count, failedRequests: rows.reduce((sum, row) => sum + row.failed_requests, 0) }]
+    }),
+  )
 }

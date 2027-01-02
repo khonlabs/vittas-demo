@@ -1,9 +1,9 @@
 import type { Issue, IssueDetail, IssuesPage, IssuesQuery, IssueStatus, IssueView } from '@vittas/contracts'
 import { type Beginning, failsRequests, isHarmless, startedAt } from '@vittas/core'
 import { type Database, listDeployments, schema } from '@vittas/postgres'
-import { and, count, desc, eq, isNotNull, type SQL, sql } from 'drizzle-orm'
+import { and, count, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from 'drizzle-orm'
 
-const { errorFingerprint, issue } = schema
+const { alertIssue, errorFingerprint, issue } = schema
 
 const PAGE_SIZE = 100
 
@@ -147,25 +147,47 @@ export const issueOfError = (postgres: Database, projectId: string, fingerprint:
     .from(errorFingerprint)
     .where(and(eq(errorFingerprint.projectId, projectId), eq(errorFingerprint.fingerprint, fingerprint)))
 
+/** The issues that these errors belong to, by fingerprint. One that only just arrived has none yet. */
+export async function issuesOfErrors(
+  postgres: Database,
+  projectId: string,
+  fingerprints: string[],
+): Promise<Map<string, string>> {
+  if (fingerprints.length === 0) return new Map()
+  const found = await postgres
+    .select({ fingerprint: errorFingerprint.fingerprint, issueId: errorFingerprint.issueId })
+    .from(errorFingerprint)
+    .where(
+      and(eq(errorFingerprint.projectId, projectId), inArray(errorFingerprint.fingerprint, fingerprints)),
+    )
+  return new Map(found.map(({ fingerprint, issueId }) => [fingerprint, issueId]))
+}
+
 type Change = { status: IssueStatus; userId: string }
 
-/** Changes the status of matching issues. Returns `false` when the project has no such issue. */
-export async function setIssueStatus(
+/**
+ * Changes the status of matching issues. Returns `false` when the project has no such issue.
+ * Whoever does that knows the issue, so alert rules that were still to tell about it don't, also when it is opened again.
+ */
+export const setIssueStatus = (
   postgres: Database,
   projectId: string,
   which: SQL,
   { status, userId }: Change,
-) {
-  const resolved = status === 'resolved'
-  const changed = await postgres
-    .update(issue)
-    .set({
-      status,
-      resolvedAt: resolved ? new Date() : null,
-      resolvedBy: resolved ? userId : null,
-      recovered: false,
-    })
-    .where(and(eq(issue.projectId, projectId), which))
-    .returning({ id: issue.id })
-  return changed.length > 0
-}
+) =>
+  postgres.transaction(async (tx) => {
+    const resolved = status === 'resolved'
+    const changed = await tx
+      .update(issue)
+      .set({
+        status,
+        resolvedAt: resolved ? new Date() : null,
+        resolvedBy: resolved ? userId : null,
+        recovered: false,
+      })
+      .where(and(eq(issue.projectId, projectId), which))
+      .returning({ id: issue.id })
+    const ids = changed.map(({ id }) => id)
+    await tx.delete(alertIssue).where(and(inArray(alertIssue.issueId, ids), isNull(alertIssue.noticeId)))
+    return ids.length > 0
+  })

@@ -1,10 +1,10 @@
-import { type Evidence, LayerSchema } from '@vittas/contracts'
+import { type Evidence, type ExplanationEvidence, LayerSchema } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { Code, CodeText } from '~/components/code-text'
 import { LayerTag } from '~/components/layers'
 import { OnEnvironment } from '~/components/on-environment'
 import { ActionLink, TextLink } from '~/components/page'
-import { count, dateTime, ms, percent } from '~/lib/format'
+import { count, dateTime, int, ms, percent } from '~/lib/format'
 import { useAdvanced } from '~/lib/view'
 
 /** The measurements that made the system report an issue, in the order they should be read */
@@ -18,7 +18,8 @@ export const EvidenceList = ({ evidence }: { evidence: Evidence[] }) => (
   </ol>
 )
 
-export function EvidenceItem({ item }: { item: Evidence }) {
+/** Also shows what only an explanation has, such as how often an error happened when someone asked */
+export function EvidenceItem({ item }: { item: ExplanationEvidence }) {
   switch (item.type) {
     case 'metric':
       return <Metric item={item} />
@@ -72,7 +73,7 @@ export function EvidenceItem({ item }: { item: Evidence }) {
               <TextLink to="/errors/$fingerprint" params={{ fingerprint: item.fingerprint }}>
                 {item.exceptionType}
               </TextLink>{' '}
-              {count(item.count, 'time')}
+              {item.count !== null && count(item.count, 'time')}
             </>
           }
           trace={item.traceId}
@@ -107,7 +108,38 @@ export function EvidenceItem({ item }: { item: Evidence }) {
           {item.routes.length > 1 && <p>These routes wait for it: {item.routes.join(', ')}.</p>}
         </Body>
       )
+    case 'occurrences':
+      return <Occurrences item={item} />
+    case 'logs':
+      return (
+        <Body title="What the app logged before it">
+          <ol className="space-y-1 font-mono text-xs break-words">
+            {item.lines.map(({ level, message }, index) => (
+              <li key={index}>
+                <span className="text-foreground">{level}</span> {message}
+              </li>
+            ))}
+          </ol>
+        </Body>
+      )
   }
+}
+
+function Occurrences({ item }: { item: Extract<ExplanationEvidence, { type: 'occurrences' }> }) {
+  const { startedAt, lastSeen, hours, uncaught, requests } = item
+  return (
+    <Body title={`${count(item.count, 'time')} in the ${count(hours, 'hour')} before this explanation`}>
+      <p>
+        {requests.total === 0
+          ? 'It happened outside of requests.'
+          : `It happened in ${count(requests.total, 'request')}, and ${int(requests.failed)} of them failed.`}{' '}
+        {uncaught > 0 && `No code caught it ${count(uncaught, 'time')}.`}
+      </p>
+      <p>
+        Began {dateTime(startedAt)}, last seen {dateTime(lastSeen)}
+      </p>
+    </Body>
+  )
 }
 
 type MetricEvidence = Extract<Evidence, { type: 'metric' }>

@@ -29,7 +29,8 @@ The sequence is drawn in the [design documents](../design/sequences.md#an-ai-ass
 | The tools | `mcp/tools.ts`. They call the same queries as the API, through `projectFor` |
 | The time range a model asks for | `mcp/period.ts`. A quick range, or two ISO dates, because models write epoch times wrong |
 | The environment | `list_projects` names those of each project, and the other tools take one. Without it they answer about all of them, and every issue, deploy and request says where it was |
-| What a model reads | `mcp/answer.ts` and `mcp/outline.ts`. Dates it can read, short numbers, repeated queries as one step, and at most 150 steps of a trace |
+| What a model reads | `mcp/answer.ts`, `outline.ts` and `log-lines.ts`, see [What a model reads](#what-a-model-reads) |
+| Ids | `mcp/open-ids.ts`, for every tool about one project |
 | The page that asks, and the settings page | `apps/web/src/features/assistants` |
 | Forgetting assistants that nobody used for 30 days | The `forget-unused-assistants` job |
 
@@ -43,12 +44,25 @@ An access token lasts one hour and is renewed without the user. Disconnecting in
 - `assistant_organization` has one row for each organization of a connection. It points to the membership, so leaving an organization deletes the row
 - An organization that the user creates or joins later is not added by itself. The instructions of the server tell the model so, and it tells the user
 
+## What a model reads
+
+- **Every id opens.** Assistants try each id they see. So an answer has an `issue` instead of the fingerprint of an error, for every fingerprint that leads to that issue, and no id of a step, an uptime check or an alert rule. A `traceId` is only there when that trace has a request in it
+- **An answer has at most 40,000 characters.** Claude Code puts more than 50,000 into a file, and others cut it off. A longer one first gets shorter texts, and then loses the end of its longest list. `leftOut` says how many rows are missing where, and `limit` and `page` get them
+- **A trace** keeps the steps that failed or took the most time themselves. The same query again and again is one step, and only the first step with an error has its message and stack
+- **A log** has the place where an error happened instead of its stack trace, and the same line several times in a row once. Next to a trace or an issue it keeps the most serious lines and the latest ones
+- **A list of issues** says for each one which route it is about, what it did, and for an error how often it happened in the last 24 hours and how many requests failed because of it
+- **Alerts** come from the stored incidents and the message of each, so they say what people were told. An address that Vittas checks is there without its query, because people can put a key in it
+- Dates are ISO dates, numbers are short and empty fields are left out
+
+With 50 different errors, each with a stack trace of 60 lines, this made `search_logs` go from 140,000 characters to 30,000, `get_trace` from 74,000 to 22,000 and `get_issue` from 70,000 to 28,000.
+
 ## Add a tool
 
-1. Add it to `registerTools` in `mcp/tools.ts`. Get the project with `open`, which refuses people outside of the organization and organizations that the user didn't choose, and call a query from `server/queries`.
+1. Add it in `mcp/tools.ts` with `addForProject`, and call a query from `server/queries`. It opens the project, which refuses people outside of the organization and organizations that the user didn't choose, and leaves only ids that open.
 2. Write the description for a model that has never seen Vittas: what it returns, when to use it, and which tool comes next. Throw a `ToolError` for what the model can fix by itself, such as an unknown project.
 3. It must only read. A tool that changes something needs a new decision first, see ADR 0029. It also has to check the role of the user.
 4. Never return a secret, such as the URL of a webhook. The answer goes to another company.
-5. Call it in `mcp/mcp.integration.test.ts`, which connects with a real MCP client.
+5. Name the tool that opens an id in the description of its parameter, and name the field `issue`, `routeId` or `traceId` wherever it isn't the `id` of the row itself.
+6. Add it to `EVERY_TOOL` in `mcp/tools.integration.test.ts`. The test opens every id in its answer, and everything behind that, and checks how long the answers are.
 
 To try it with a real assistant, run `bun run dev` and `bun run seed`, then `claude mcp add --transport http vittas http://localhost:3000/mcp`.

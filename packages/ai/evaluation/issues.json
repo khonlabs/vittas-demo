@@ -52,6 +52,20 @@
      ],
      "previousVersion": "v1.11.4"
     }
+   },
+   {
+    "id": "E3",
+    "type": "occurrences",
+    "startedAt": 1798164247709,
+    "lastSeen": 1798164247709,
+    "askedAt": 1798175047709,
+    "hours": 24,
+    "count": 1,
+    "uncaught": 0,
+    "requests": {
+     "total": 1,
+     "failed": 1
+    }
    }
   ]
  },
@@ -121,6 +135,20 @@
      ],
      "previousVersion": "v4.5.2"
     }
+   },
+   {
+    "id": "E3",
+    "type": "occurrences",
+    "startedAt": 1798218619709,
+    "lastSeen": 1798229359709,
+    "askedAt": 1798229419709,
+    "hours": 24,
+    "count": 9,
+    "uncaught": 0,
+    "requests": {
+     "total": 9,
+     "failed": 9
+    }
    }
   ]
  },
@@ -184,6 +212,20 @@
      ],
      "previousVersion": "v2.13.4"
     }
+   },
+   {
+    "id": "E3",
+    "type": "occurrences",
+    "startedAt": 1798216123711,
+    "lastSeen": 1798226863711,
+    "askedAt": 1798226923711,
+    "hours": 24,
+    "count": 21,
+    "uncaught": 0,
+    "requests": {
+     "total": 21,
+     "failed": 21
+    }
    }
   ]
  },
@@ -227,6 +269,20 @@
       "internal/handler/search.go"
      ],
      "previousVersion": "v1.9.2"
+    }
+   },
+   {
+    "id": "E3",
+    "type": "occurrences",
+    "startedAt": 1798210195711,
+    "lastSeen": 1798220935711,
+    "askedAt": 1798220995711,
+    "hours": 24,
+    "count": 26,
+    "uncaught": 0,
+    "requests": {
+     "total": 26,
+     "failed": 26
     }
    }
   ]

@@ -219,6 +219,8 @@ const AlertIssueSchema = IssueSchema.pick({
 }).extend({
   /** Such as POST /orders. Null when it happened outside a request. */
   route: z.string().nullable(),
+  /** How often the error happened in the 24 hours before the message. Null for what is not an error. */
+  times: z.number().nullable(),
   /** The deploy that probably caused it */
   suspectDeploy: AlertDeploySchema.nullable(),
 })

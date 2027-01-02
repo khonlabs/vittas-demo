@@ -6,6 +6,8 @@ import { readResponseWithSizeLimit } from '@ai-sdk/provider-utils'
 import type { AiConnection } from '@vittas/contracts'
 import {
   defaultSettingsMiddleware,
+  extractJsonMiddleware,
+  extractReasoningMiddleware,
   generateText,
   type LanguageModel,
   type ModelMessage,
@@ -38,6 +40,12 @@ const patient = (send: typeof fetch) =>
     return new Response(answer, response)
   }) as typeof fetch
 
+/** What a model writes around its answer when its server does not force the format: an introduction or a code fence */
+const jsonIn = (text: string) => {
+  const [start, end] = [text.indexOf('{'), text.lastIndexOf('}')]
+  return start >= 0 && end > start ? text.slice(start, end + 1) : text
+}
+
 /** `send` decides which addresses a self-hosted model can have, see `outbound` */
 export function connectModel(
   { provider, model, apiKey, baseUrl }: AiConnection,
@@ -62,13 +70,20 @@ export function connectModel(
     case 'google':
       return createGoogle({ apiKey: key })(model)
     case 'compatible':
-      return createOpenAICompatible({
-        name: 'compatible',
-        baseURL: baseUrl ?? '',
-        apiKey: key,
-        supportsStructuredOutputs: true,
-        fetch: patient(send),
-      })(model)
+      return wrapLanguageModel({
+        model: createOpenAICompatible({
+          name: 'compatible',
+          baseURL: baseUrl ?? '',
+          apiKey: key,
+          supportsStructuredOutputs: true,
+          fetch: patient(send),
+        })(model),
+        // Not every server separates what the model thinks from what it answers
+        middleware: [
+          extractJsonMiddleware({ transform: jsonIn }),
+          extractReasoningMiddleware({ tagName: 'think' }),
+        ],
+      })
   }
 }
 

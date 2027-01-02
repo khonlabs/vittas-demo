@@ -72,7 +72,7 @@ type Exception = Extract<Evidence, { type: 'exception' }>
 
 /** A new error, which was thrown once */
 export const newError = (
-  { message = 'boom', count = 1, stack = [] }: Partial<Exception> = {},
+  { message = 'boom', stack = [] }: Partial<Exception> = {},
   overrides: Partial<AlertIssue> = {},
 ): AlertIssue => ({
   id: 'i0',
@@ -83,6 +83,7 @@ export const newError = (
   environment: 'production',
   route: 'POST /orders',
   impact: 'failed',
+  times: 1,
   evidence: [
     {
       id: 'E1',
@@ -92,7 +93,7 @@ export const newError = (
       exceptionType: 'TypeError',
       message,
       thrownIn: 'OrderController.create',
-      count,
+      count: null,
       stack,
     },
   ],
@@ -113,6 +114,7 @@ export const SLOWER: AlertIssue = {
   environment: 'production',
   route: 'GET /products',
   impact: null,
+  times: null,
   evidence: [
     {
       id: 'E2',

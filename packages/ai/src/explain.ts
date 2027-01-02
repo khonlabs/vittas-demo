@@ -1,9 +1,9 @@
 import type { Explanation } from '@vittas/contracts'
-import type { LanguageModel, ModelMessage } from 'ai'
+import { type LanguageModel, type ModelMessage, NoObjectGeneratedError } from 'ai'
 import { factsOf, type Subject } from './facts'
-import { UngroundedError } from './failure'
+import { isCutOff, UngroundedError } from './failure'
 import { ask } from './model'
-import { answerSchema, correctionOf, INSTRUCTIONS, questionOf } from './prompt'
+import { answerSchema, correctionOf, FORMAT_CORRECTION, INSTRUCTIONS, questionOf } from './prompt'
 import { review } from './review'
 
 /** The second attempt tells the AI what failed and why. Failing again means weak evidence or the wrong model. */
@@ -24,20 +24,35 @@ export async function explain(
   { signal }: { signal?: AbortSignal } = {},
 ): Promise<Explained> {
   const facts = factsOf(subject)
-  const schema = answerSchema(subject.evidence)
+  const schema = answerSchema(facts)
   const messages: ModelMessage[] = [{ role: 'user', content: questionOf(facts) }]
   const problems: string[] = []
   let inputTokens = 0
   let outputTokens = 0
+  const pay = (usage: { inputTokens?: number; outputTokens?: number } | undefined) => {
+    inputTokens += usage?.inputTokens ?? 0
+    outputTokens += usage?.outputTokens ?? 0
+  }
 
   for (let attempt = 1; attempt <= ATTEMPTS; attempt++) {
-    const answer = await ask(model, { instructions: INSTRUCTIONS, messages, schema, signal })
-    inputTokens += answer.usage.inputTokens ?? 0
-    outputTokens += answer.usage.outputTokens ?? 0
-    const result = review(answer.output, facts)
-    problems.push(...result.problems)
-    if (result.supported) return { content: result.supported, inputTokens, outputTokens, problems }
-    messages.push(...answer.responseMessages, { role: 'user', content: correctionOf(result.problems) })
+    try {
+      const answer = await ask(model, { instructions: INSTRUCTIONS, messages, schema, signal })
+      pay(answer.usage)
+      const result = review(answer.output, facts)
+      problems.push(...result.problems)
+      if (result.supported) return { content: result.supported, inputTokens, outputTokens, problems }
+      messages.push(...answer.responseMessages, {
+        role: 'user',
+        content: correctionOf(result.problems),
+      })
+    } catch (error) {
+      // An answer that was cut off would be cut off again
+      if (!NoObjectGeneratedError.isInstance(error) || isCutOff(error) || attempt === ATTEMPTS) throw error
+      pay(error.usage)
+      problems.push('the answer was not in the required format')
+      if (error.text) messages.push({ role: 'assistant', content: error.text })
+      messages.push({ role: 'user', content: FORMAT_CORRECTION })
+    }
   }
   throw new UngroundedError(problems)
 }

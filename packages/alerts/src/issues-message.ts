@@ -32,19 +32,18 @@ export function whenOf(issue: AlertIssue, at = dateTime(startedAt(issue))) {
   return `${issue.reopenedAt === null ? 'First seen' : 'It was resolved, and happened again'} on ${at}`
 }
 
-export const timesOf = ({ count: times }: ExceptionEvidence) => `${count(times, 'time')} in the last 24 hours`
+export const howOften = (times: number) => `${count(times, 'time')} in the last 24 hours`
 
 const suspectLine = ({ service, version, environment, ts }: AlertDeploy) =>
   `Likely cause: ${service} ${version}${onEnvironment(environment)}, deployed on ${dateTime(ts)}.`
 
 /** Everything about the only one. What is not an error has its route in the title. */
 function aboutOne(issue: AlertIssue, { project }: IssuesNotice) {
-  const { kind, route, service, environment } = issue
-  const exception = exceptionOf(issue)
+  const { kind, route, service, environment, times } = issue
   const at = startedAt(issue)
   return [
     `${project.name}, ${kind === 'error' && route ? `${route} in ` : ''}${service}${onEnvironment(environment)}`,
-    `${whenOf(issue, `${dateTime(at)} ${zone(at)}`)}${exception ? `, ${timesOf(exception)}` : ''}.`,
+    `${whenOf(issue, `${dateTime(at)} ${zone(at)}`)}${times === null ? '' : `, ${howOften(times)}`}.`,
   ]
 }
 

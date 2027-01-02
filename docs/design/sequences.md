@@ -231,11 +231,12 @@ sequenceDiagram
   participant Worker as worker
   participant AI as AI provider
   Dev->>Web: open an issue and ask for an explanation
+  Web->>Web: for an error, count the last 24 hours and read the last logs
   Web->>PG: create a pending request with a copy of the evidence
   Worker->>PG: pick up the pending request
   Worker->>AI: send only evidence with IDs E1, E2, without personal values
   AI-->>Worker: statements that cite evidence IDs
-  Worker->>Worker: check every number and name against the evidence each statement cites
+  Worker->>Worker: check numbers, names, contradictions and advice against the evidence
   opt no statement with evidence is left
     Worker->>AI: say which statements failed and ask once more
     AI-->>Worker: new statements

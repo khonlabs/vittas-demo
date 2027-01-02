@@ -10,6 +10,9 @@ export class UngroundedError extends Error {
   }
 }
 
+/** The model ran into its limit before the answer was complete, so it is not valid JSON */
+export const isCutOff = ({ finishReason }: NoObjectGeneratedError) => finishReason === 'length'
+
 const MAX_DETAIL = 300
 
 /** Google answers 400 for a bad key. Other providers answer 401 or 403. */
@@ -36,6 +39,8 @@ export function failureMessage(error: unknown): string | null {
   if (DownloadError.isInstance(error)) return 'The AI server sent far more than an answer. Check the address.'
   if (error instanceof UngroundedError)
     return 'The AI cited things that are not in the evidence, so its answer is not shown. Try again or use a stronger model.'
+  if (NoObjectGeneratedError.isInstance(error) && isCutOff(error))
+    return 'The answer was cut off because it reached the length limit of this model. Raise its context length or output limit, or use another model.'
   if (NoObjectGeneratedError.isInstance(error))
     return 'This model did not answer in the required format. Use a model that supports structured output.'
   if (NoOutputGeneratedError.isInstance(error))
