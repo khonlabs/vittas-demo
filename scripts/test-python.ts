@@ -6,7 +6,7 @@ import { $, Glob } from 'bun'
  * Checks the SDK for Python. Every file of tests gets its own process, because the SDK can only start once in one.
  * The tests of databases and Celery need `bun run infra`.
  *
- *   bun run test:python            with the versions in uv.lock, and also checks types and style
+ *   bun run test:python            with the newest Python and the versions in uv.lock, and also checks types and style
  *   bun run test:python --oldest   with the oldest Python and the oldest version of every library that we support
  */
 
@@ -20,7 +20,7 @@ if (isOldest) {
   await $`uv venv --quiet --clear --python 3.11 ${environment}`
   await $`uv pip install --quiet --python ${environment} --resolution lowest-direct --group dev --editable .`
 } else {
-  await $`uv sync --quiet --locked`
+  await $`uv sync --quiet --locked --python 3.14`
   await $`uv run ruff check`
   await $`uv run ruff format --check`
   await $`uv run mypy`

@@ -248,6 +248,7 @@ func (c *Collector) CheckHeadersAtOnce(t *testing.T, address string) {
 // GoOn answers, and goes on with the context of the request while that ends, as an app does that sends an email.
 func GoOn(w http.ResponseWriter, r *http.Request) {
 	LeaveWork(r.Context())
+	w.Header().Set("Content-Type", "text/plain")
 	_, _ = io.WriteString(w, r.URL.Path)
 }
 

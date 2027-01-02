@@ -10,6 +10,7 @@ from typing import Any
 
 from opentelemetry.trace import NonRecordingSpan, Span
 
+from vittas._core.context import attach, get_current
 from vittas._core.entry import Outcome
 from vittas._core.failure import Failure
 from vittas._core.files import is_of_app
@@ -69,11 +70,27 @@ def watch_process() -> None:
     sys.excepthook = hook
 
 
+def _context_of(work: object) -> contextvars.Context | None:
+    """What Python keeps for a thread, a task or a callback. A context can only be used in one place at a time, and its
+    copy anywhere."""
+    context = work.get_context() if hasattr(work, "get_context") else getattr(work, "_context", None)
+    return context.copy() if isinstance(context, contextvars.Context) else None
+
+
+@safely
+def _go_back_to(thread: threading.Thread | None) -> None:
+    """Since Python 3.14 a thread has left its context when Python tells about the exception. What the app then writes
+    to its log belongs to the same trace, so this stays until the thread ends."""
+    if (context := _context_of(thread)) is not None:
+        attach(context.run(get_current))
+
+
 def watch_threads() -> None:
     """Python prints the exception that a thread ends with, and the rest of the app goes on without it."""
     original = threading.excepthook
 
     def hook(ended: threading.ExceptHookArgs) -> None:
+        _go_back_to(ended.thread)
         # `sys.exit()` only ends the thread
         if ended.exc_value is not None and not isinstance(ended.exc_value, SystemExit):
             _record_outside_of_jobs(ended.exc_value, _THREAD, current_span())
@@ -85,9 +102,8 @@ def watch_threads() -> None:
 def _place_of(work: object) -> Span | None:
     """Python finds out that nobody waits for a task when it frees the memory of it, in the middle of anything else.
     So only the task itself can tell where it belongs, which it does since Python 3.12."""
-    context = work.get_context() if hasattr(work, "get_context") else getattr(work, "_context", None)
-    # A context can only be used in one place at a time, and its copy anywhere
-    return context.copy().run(current_span) if isinstance(context, contextvars.Context) else None
+    context = _context_of(work)
+    return None if context is None else context.run(current_span)
 
 
 def _has_code_of_app(error: BaseException) -> bool:

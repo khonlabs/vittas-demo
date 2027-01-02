@@ -144,6 +144,28 @@ def test_a_thread_that_ends_with_an_exception_is_sent_and_python_says_what_it_sa
     assert not work.failed
 
 
+def test_what_an_app_logs_about_the_exception_of_a_thread_belongs_to_what_started_the_thread(
+    run: App, collector: Collector
+) -> None:
+    app = run("""
+        import logging, threading, vittas
+
+        def brew():
+            raise RuntimeError("no tea")
+
+        threading.excepthook = lambda ended: logging.error("%s ended", ended.thread.name)
+        vittas.start()
+        with vittas.job("work"):
+            thread = threading.Thread(target=brew, name="brewing")
+            thread.start()
+            thread.join()
+    """)
+    assert app.returncode == 0
+    (line,) = collector.lines
+    (work,) = [span for span in collector.spans if span.name == "work"]
+    assert (line.message, line.trace, line.span) == ("brewing ended", work.trace, work.id)
+
+
 def test_an_exception_that_passed_a_step_or_a_job_is_sent_where_it_was_raised(run: App, collector: Collector) -> None:
     app = run("""
         import threading, vittas

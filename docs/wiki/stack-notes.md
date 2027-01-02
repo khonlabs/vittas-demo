@@ -233,6 +233,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - gunicorn 23 loses the signal to stop for a worker that it started a few milliseconds before, because that one still has the handlers of the main process. It then waits for `graceful_timeout`, which is 30 seconds, and ends the worker by force. That happens without the SDK as well (1 of 160 stops under load), and somewhat more often with it, because starting its threads takes about 5 ms. The worker has not answered anything yet, so nothing is lost
 - uvicorn sends SIGTERM to itself again when it has stopped, so nothing in `atexit` runs. Processes of `multiprocessing` have a list of their own at the end, and uWSGI calls one function, `uwsgi.atexit`
 - uvicorn writes the address of every WebSocket, with its query string, to `uvicorn.error` and not to `uvicorn.access`
+- Since 3.14 Python runs each thread in a context of its own, and has left that one when it calls `threading.excepthook`. Before, both ran in the same context
 - Python frees a task that failed in the middle of anything else, such as another request, and only then tells the loop about its exception. `Task.get_context` is new in 3.12, and uvloop keeps the context of a callback to itself
 - python-socketio runs every event in a thread of its own, and an exception in one of them ends that thread
 - Daphne sends the headers of an ASGI app with the first part of the body, and uvicorn, Hypercorn and Granian as soon as they have them. A server for WSGI always waits for the first part that is not empty
