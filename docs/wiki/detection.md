@@ -110,6 +110,7 @@ A deploy that made something worse is watched for 7 more days. That is measured 
 | Fixed thresholds, by time only | 70/70 | 230 | 7.7 | 25.8% |
 | Fixed thresholds, by time only, at least 20 requests | 70/70 | 179 | 6.0 | 30.9% |
 | Fixed thresholds, by the version that really ran, at least 20 requests | 70/70 | 179 | 6.0 | 30.9% |
+| Vittas before [ADR 0058](decisions/0058-know-what-a-route-does-by-itself.md) | 70/70 | 79 | 2.6 | 47.0% |
 | **Vittas** | 70/70 | 13 | 0.4 | 84.3% |
 
 Splitting by version makes no difference in this table because the simulated systems switch versions instantly. `detect-issues.integration.test.ts` covers two versions running side by side.
