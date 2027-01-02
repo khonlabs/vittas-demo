@@ -10,13 +10,13 @@ import (
 	"go.opentelemetry.io/otel/trace"
 )
 
-const (
-	// Work that ends faster than this and calls nothing else does not help explain a slow request
-	notable = time.Millisecond
-	// Work that starts itself again and again, such as polling, puts every round inside the one before it.
-	// Without an end, the first request that started it would keep every round in memory for as long as the app runs.
-	maxDepth = 100
-)
+// Notable is how long work takes that helps to explain a slow request, also when it calls nothing else.
+// Only tests change it, because on a busy machine anything can take a millisecond.
+var Notable = time.Millisecond
+
+// Work that starts itself again and again, such as polling, puts every round inside the one before it.
+// Without an end, the first request that started it would keep every round in memory for as long as the app runs.
+const maxDepth = 100
 
 // StepOptions says what a step is.
 type StepOptions struct {
@@ -274,7 +274,7 @@ func (s *Step) finish(undecided bool) bool {
 	case undecided:
 	case isKept:
 		s.send()
-	case s.endedAt.Sub(s.startedAt) >= notable:
+	case s.endedAt.Sub(s.startedAt) >= Notable:
 		s.Keep()
 	}
 	return true

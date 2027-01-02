@@ -23,6 +23,8 @@ var collector *testkit.Collector
 
 func TestMain(m *testing.M) {
 	collector = testkit.StartCollector()
+	// Nothing here is slow on purpose, and on a busy machine opening a connection would be a step by chance
+	core.Notable = time.Minute
 	sql.Register("postgres", &pqDriver{})
 	vittas.Start()
 	os.Exit(m.Run())
@@ -106,10 +108,6 @@ func open(t *testing.T) *sql.DB {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = db.Close() })
-	// The first query opens the connection, which is a step when the machine is busy
-	if err := db.Ping(); err != nil {
-		t.Fatal(err)
-	}
 	return db
 }
 
