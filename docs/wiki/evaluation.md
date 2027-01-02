@@ -260,7 +260,7 @@ The first run of this experiment found that detection blamed harmless deploys fo
 
 - Six of the extra reports said that the slow or failing route got worse because of the harmless deploy. The seventh was a false alarm: `GET /search` went from 22 to 32 ms just after a deploy. Nothing was changed for that one, so it can happen again.
 - The SDK also changed between the two runs. To see the effect of detection alone, we recorded all nine shops again and played the same traces to the old and the new code. Only the two faults of the payment provider came out differently, at 100%, 25% and 5% kept.
-- The change was written with these incidents in mind, so the second run shows that they are solved, not how often it is right about others. `bun run eval:regressions` checks it on other systems, with 70 of 70 problems found and no false alarm, as before.
+- The change was written with these incidents in mind, so the second run shows that they are solved, not how often it is right about others. `bun run eval:regressions` [checks it on other systems](detection.md#accuracy).
 
 ## Time to root cause compared with logs
 

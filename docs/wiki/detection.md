@@ -103,18 +103,18 @@ A deploy that made something worse is watched for 7 more days. That is measured 
 
 `simulator.integration.test.ts` sends all three simulated systems through the real receiver, keeping 100% and then 5% of normal requests. It checks that every planted problem is found, that the right deploy is blamed, and that nothing else is raised at any time in the 24 hours, in steps of 30 minutes.
 
-`bun run eval:regressions` compares how we find routes that got worse with the usual fixed thresholds: p95 up by more than 20% and 10 ms, or failures up by more than 1 point. It uses 30 simulated days from 3 systems that were never used for tuning. A result only counts as correct when the kind, route and deploy all match.
+`bun run eval:regressions` compares how we find routes that got worse with the usual fixed thresholds: p95 up by more than 20% and 10 ms, or failures up by more than 1 point. It uses 30 simulated days from 3 systems that were never used for tuning. Like real ones, these have routes that go up and down by themselves, machines that are busy for a while and processes that are slow when they are new. Every method looks at a deploy 12 times within 6 hours, and what it said once counts. A result is only correct when the kind, route and deploy all match.
 
 | Method | Planted problems found | False alarms | False alarms per system per day | Precision |
 | --- | --- | --- | --- | --- |
-| Fixed thresholds, by time only | 70/70 | 32 | 1.1 | 70.9% |
-| Fixed thresholds, by time only, at least 20 requests | 70/70 | 23 | 0.8 | 77.2% |
-| Fixed thresholds, by the version that really ran, at least 20 requests | 70/70 | 23 | 0.8 | 77.2% |
-| **Vittas** | 70/70 | 0 | 0.0 | 100.0% |
+| Fixed thresholds, by time only | 70/70 | 230 | 7.7 | 25.8% |
+| Fixed thresholds, by time only, at least 20 requests | 70/70 | 179 | 6.0 | 30.9% |
+| Fixed thresholds, by the version that really ran, at least 20 requests | 70/70 | 179 | 6.0 | 30.9% |
+| **Vittas** | 70/70 | 13 | 0.4 | 84.3% |
 
 Splitting by version makes no difference in this table because the simulated systems switch versions instantly. `detect-issues.integration.test.ts` covers two versions running side by side.
 
-**Limits of these numbers.** No false alarm in 30 days means the real rate is probably below 0.1 per system per day, not zero. The simulated systems have steadier traffic than real ones, and the project's authors planted the problems. [Evaluation](evaluation.md) measures the same detection on real apps.
+**Limits of these numbers.** The project's authors planted the problems, and chose how uneven the systems are. [Evaluation](evaluation.md) measures the same detection on real apps.
 
 ## What it can't find yet
 
