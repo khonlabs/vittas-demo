@@ -37,7 +37,7 @@ flowchart TD
 | Invitee | Someone with an invitation link, with or without an account |
 | App with adapter | Sends traces, logs and metrics with the API key of a project |
 | CI/CD | Reports deploys with their commit and author |
-| AI provider | Gets evidence and returns an explanation. Used only by organizations that connected one. It can be a model the team runs itself |
+| AI provider | Gets evidence and returns an explanation or an answer. Used only by organizations that connected one. It can be a model the team runs itself |
 | AI assistant | An app such as Claude or ChatGPT that a member connected. Reads the organizations that member chose for it, and changes nothing |
 
 ## Use case
@@ -90,6 +90,7 @@ flowchart LR
   UC33([UC33 Reset a forgotten password])
   UC34([UC34 Export an organization or a project])
   UC35([UC35 Import projects into an organization])
+  UC36([UC36 Ask AI about an issue or a request])
   Operator --> UC1
   Operator --> UC16
   Operator --> UC30
@@ -109,6 +110,7 @@ flowchart LR
   Admin --> UC29
   Admin --> UC34
   Admin --> UC35
+  Admin --> UC36
   Member --> UC6
   Member --> UC7
   Member --> UC8
@@ -124,6 +126,7 @@ flowchart LR
   App --> UC5
   CI --> UC13
   UC10 --> AI
+  UC36 --> AI
   UC17 --> AI
   UC19 --> Assistant
   Assistant --> UC20
@@ -168,6 +171,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC33 | Reset a forgotten password | Email and `PUBLIC_URL` are set up | A link by email. It works once, for 24 hours |
 | UC34 | Export an organization or a project | Admin of the organization | One encrypted file with the projects and what their apps sent, without people or secrets |
 | UC35 | Import projects into an organization | Admin of the organization, with such a file and its password | The projects are added with their history, and apps with their old API key go on sending. What was there stays as it is |
+| UC36 | Ask AI about an issue or a request | An admin connected an AI key for the organization | The answer says what is from the evidence, what is general knowledge and what the evidence can't tell. Everyone in the organization can read it |
 
 ## Status of an issue
 

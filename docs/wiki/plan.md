@@ -54,6 +54,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | Compare before and after a deploy, detectors for latency, error rate, repeated queries and slow external services, issues page | Done, see [Issue detection](detection.md) |
 | Detection that knows [how a route goes up and down by itself](decisions/0058-know-what-a-route-does-by-itself.md), and issues that [resolve by themselves](decisions/0059-issues-resolve-by-themselves.md) | Done |
 | E. AI explains issues and cites evidence, AI settings | Done, see [AI explanations](explanations.md) |
+| E. [Questions to AI](decisions/0072-ask-ai-about-one-thing-at-a-time.md) about an issue or a request, in a chat next to it | Done, see [Questions](explanations.md#questions) |
 | F. Alert rules with [templates](alerts.md#templates) and a preview on past data, delivery by webhook and email, settings for email services, SMTP or any HTTP API | Done, see [Alerts](alerts.md) |
 | F. [Alerts of the whole team](decisions/0037-alerts-belong-to-the-organization.md): rules for all projects, shared destinations, email to everyone with a switch for each person | Done, see [Alerts](alerts.md#whose-setting-it-is) |
 | F. Rules [about a level and about what is new](decisions/0067-two-kinds-of-alert-rules.md), judged by how sure the numbers are | Done |
@@ -86,7 +87,7 @@ Done.
 
 Done.
 
-### E. AI explains issues and cites evidence
+### E. AI explains issues and answers questions from evidence
 
 Done. Measuring with the real Claude is left, which needs the project owner's API key. The steps are in [AI explanations](explanations.md).
 

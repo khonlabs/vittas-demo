@@ -1,3 +1,7 @@
+export * from './answer'
+export type { Checked } from './ask-checked'
+export type { Exchange } from './chat-prompt'
 export * from './explain'
+export type { Subject } from './facts'
 export * from './failure'
 export { checkConnection, connectModel } from './model'

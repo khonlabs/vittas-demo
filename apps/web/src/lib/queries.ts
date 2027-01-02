@@ -1,6 +1,7 @@
 import { type Query, queryOptions, skipToken } from '@tanstack/react-query'
 import {
   type AlertCondition,
+  type ChatSubject,
   type HealthCheckSettings,
   type LogFilter,
   type Range,
@@ -54,8 +55,8 @@ const UPTIME_SOON_MS = 2_000
 /** Same interval as the worker looks for errors, issues and deploys, and checks the monthly limit. Storage grows just as slowly. */
 const WORKER_REFRESH_MS = 60_000
 
-/** AI takes from a few seconds to several minutes */
-const EXPLANATION_POLL_MS = 2_000
+/** AI takes from a few seconds to several minutes, and people wait for it */
+const AI_POLL_MS = 1_000
 
 /** Keys are [type, project or organization, ...], so a whole group or a single project can be invalidated */
 export const queries = {
@@ -273,7 +274,17 @@ export const queries = {
     queryOptions({
       queryKey: ['explanation', project, issue],
       queryFn: () => api.explanation(project, issue),
-      refetchInterval: readEvery((data) => data?.attempt?.status === 'pending' && EXPLANATION_POLL_MS),
+      refetchInterval: readEvery((data) => data?.attempt?.status === 'pending' && AI_POLL_MS),
+      throwOnError: false,
+    }),
+  /** What people asked the AI about an issue or a request */
+  chat: (project: string, { kind, id }: ChatSubject) =>
+    queryOptions({
+      queryKey: ['chat', project, kind, id],
+      queryFn: () => api.chat(project, { kind, id }),
+      refetchInterval: readEvery(
+        (data) => !!data?.questions.some(({ status }) => status === 'pending') && AI_POLL_MS,
+      ),
       throwOnError: false,
     }),
 

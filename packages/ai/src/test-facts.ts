@@ -1,4 +1,4 @@
-import type { Deploy, ExplanationEvidence } from '@vittas/contracts'
+import type { AiEvidence, Deploy } from '@vittas/contracts'
 import { factsOf, type Subject } from './facts'
 
 const MINUTE = 60_000
@@ -29,7 +29,7 @@ export function errorIssue({
   isSuspect = true,
 } = {}): Subject {
   const startedAt = DEPLOYED_AT + afterDeployMs
-  const evidence: ExplanationEvidence[] = [
+  const evidence: AiEvidence[] = [
     {
       id: 'E1',
       type: 'exception',
@@ -110,3 +110,79 @@ export const citing = ({ evidence, ...facts }: ReturnType<typeof factsOf>, ...id
   cited: ids.length > 0 ? evidence.filter(({ id }) => ids.includes(id)) : evidence,
   facts: { ...facts, evidence },
 })
+
+const step = (number: number, label: string, rest: Partial<Extract<AiEvidence, { type: 'step' }>>) => ({
+  id: `E${number}`,
+  type: 'step' as const,
+  traceId: 't1',
+  spanId: `s${number}`,
+  label,
+  isQuery: false,
+  service: 'orders-api',
+  layer: 'handler' as const,
+  native: '',
+  inside: 'OrdersController.create',
+  startMs: 0,
+  durationMs: 0,
+  selfMs: rest.durationMs ?? 0,
+  times: 1,
+  failed: false,
+  queued: false,
+  status: null,
+  ...rest,
+})
+
+/** A request that failed because another service did not answer in time */
+export const failedRequest = (): Subject => ({
+  kind: 'request',
+  title: 'POST /orders failed with status 504',
+  evidence: [
+    {
+      id: 'E1',
+      type: 'request',
+      usualMs: 166,
+      otherSteps: 2,
+      trace: {
+        id: 't1',
+        routeId: 'r1',
+        method: 'POST',
+        path: '/orders',
+        service: 'orders-api',
+        environment: 'default',
+        version: 'v2.14.0',
+        ts: DEPLOYED_AT,
+        duration: 3040,
+        openFor: null,
+        status: 504,
+        failed: true,
+        layers: { handler: 12, db: 9, external: 3000 },
+        fingerprint: 'f1',
+        sampled: true,
+      },
+    },
+    step(2, 'JwtAuthGuard', { layer: 'guard', native: 'Guard', startMs: 4, durationMs: 2.8 }),
+    step(3, 'SELECT * FROM products WHERE id = ?', {
+      isQuery: true,
+      layer: 'db',
+      startMs: 9,
+      durationMs: 9,
+      times: 3,
+    }),
+    step(4, 'PaymentsClient.charge', { startMs: 32, durationMs: 3003, selfMs: 2.2, failed: true }),
+    step(5, 'POST api.payments.example/charges', {
+      layer: 'external',
+      inside: 'PaymentsClient.charge',
+      startMs: 33,
+      durationMs: 3000,
+      status: 503,
+    }),
+    step(6, 'SendReceipt', { startMs: 3100, durationMs: 40, queued: true }),
+    {
+      id: 'E7',
+      type: 'request_logs',
+      total: 12,
+      lines: [{ level: 'warn', message: 'Gave up on the payment of somchai@example.com', afterMs: 3030 }],
+    },
+  ],
+})
+export const requestFacts = () => factsOf(failedRequest())

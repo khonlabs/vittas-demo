@@ -1,9 +1,8 @@
-import { count, epochMs, instant, isCounted, rawAs, SUCCEEDED } from '@vittas/clickhouse'
+import { count, epochMs, instant, isCounted, rawAs, STATEMENT, SUCCEEDED } from '@vittas/clickhouse'
 import { type Deploy, REPEATED_QUERY_MIN } from '@vittas/contracts'
-import { isAt, MIN_SAMPLES, routeLabel, shortHash } from '@vittas/core'
+import { isAt, MIN_SAMPLES, numbered, routeLabel, shortHash } from '@vittas/core'
 import { requestsOn, type Shares, suspectDeployOf } from '../suspect-deploy'
-import { STATEMENT } from './culprit'
-import { type DetectContext, type Detected, detected, type Finding, numbered, type Window } from './finding'
+import { type DetectContext, type Detected, detected, type Finding, type Window } from './finding'
 
 /** Nobody notices a very fast query, however often it repeats */
 const MEANINGFUL_MS = 20

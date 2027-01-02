@@ -18,6 +18,8 @@
   --radius: 0;
   /* How wide a panel with details is, next to the page */
   --side-panel: 36rem;
+  /* How wide the chat with the AI is, next to the page */
+  --chat: 26rem;
   /* The space between two sections. A panel has less, so more of it shows without scrolling. */
   --section: 3.5rem;
 
@@ -275,11 +277,21 @@
   }
 }
 
-/* The header and the page share one column, so everything starts at the same edge */
+@variant xl {
+  :root:has([data-beside-page]:not([data-ending-style])) {
+    --beside-page: var(--chat);
+  }
+}
+
+/*
+ * The header and the page share one column, so everything starts at the same edge. It is in the middle of the window,
+ * and moves only as far as a chat next to it needs, see `AskAi`.
+ */
 @utility page-column {
-  margin-inline: auto;
-  width: 100%;
-  max-width: 80rem;
+  --free-right: max(var(--beside-page, 0px), 50% - 40rem);
+  margin-left: auto;
+  margin-right: var(--free-right);
+  width: min(100% - var(--free-right), 80rem);
   padding-inline: --spacing(4);
   @variant sm {
     padding-inline: --spacing(6);

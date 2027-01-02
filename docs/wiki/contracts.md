@@ -31,11 +31,12 @@ The parts can be built at the same time because they only talk through the contr
 | What a public link shows, `SharedContentSchema` | `packages/contracts/src/share.ts` | `web`, when someone creates the link | The shared page. Copies are up to 30 days old |
 | `listDeployments`, and `changeDeploys` to add or change one | `packages/postgres/src/deployments.ts` | `ingest`, `worker` | `web`, `worker` |
 | Which deploy a request ran on and which version runs now, `deployAt` and `runningVersion` | `packages/core/src/deploys.ts` | `packages/core` | `web`, `worker` |
-| Evidence of an issue, `EvidenceSchema` | `packages/contracts/src/issue.ts` | Detectors | Pages, AI |
+| Evidence of an issue, `EvidenceSchema`, and all that the AI can get, `AiEvidenceSchema` | `packages/contracts/src/evidence.ts` | Detectors, and `evidenceOf` in `web` when someone asks | Pages, AI |
 | The guards `user`, `operator`, `organization`, `project` and `atMost` | `apps/web/src/server/guards.ts` | `apps/web/src/server/guards.ts` | Every module of the API |
 | Sample projects, `project.sample` | `packages/postgres/src/schema/project.ts` | `web` sets `preparing`, the `prepare-samples` job sets `ready` | Pages |
-| `explain` asks the AI and checks the answer against the evidence | `packages/ai/src/explain.ts` | `packages/ai` | The `explain-issues` job |
+| `explain` and `answer` ask the AI and check what it says against the evidence | `packages/ai/src/explain.ts`, `packages/ai/src/answer.ts` | `packages/ai` | The `explain-issues` and `answer-questions` jobs |
 | Requests and results of explanations, `issue_explanation` | `packages/postgres/src/schema/issue.ts` | `web` creates the request, `worker` writes the result | The issue and error pages |
+| Questions about an issue or a request and their answers, `chat_question` and `ChatSchema` | `packages/postgres/src/schema/chat.ts`, `packages/contracts/src/chat.ts` | `web` saves the question, `worker` writes the answer | The pages of issues, errors and requests |
 | Settings of the instance and of organizations, `createSettings` | `packages/postgres/src/settings.ts` | The settings pages | `web`, `worker` |
 | The AI connection of an organization, `AiSetting` | `packages/contracts/src/ai-setting.ts` | `/organization/ai` | `web`, `worker` |
 | The tools at `/mcp` | `apps/web/src/server/mcp/tools.ts` | `apps/web/src/server/mcp` | AI assistants. They read names and descriptions again each time, so a tool can change. See [AI assistants](assistants.md) |

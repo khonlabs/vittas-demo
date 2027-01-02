@@ -20,6 +20,7 @@ const WORK: Record<JobName, string> = {
   'deliver-notifications': 'sending messages',
   'watch-usage-limits': 'the monthly limit',
   'explain-issues': 'AI explanations',
+  'answer-questions': 'answers of the AI',
   'prepare-samples': 'sample data',
   'delete-old-telemetry': 'deleting old data',
   'remove-deleted-telemetry': 'deleting the data of deleted projects',

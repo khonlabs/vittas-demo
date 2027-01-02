@@ -25,7 +25,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Uptime](uptime.md): what counts as up, what it can't tell, and where the results are
 - [Usage](usage.md): what counts as stored data, the estimate for the month, the monthly limit, and how to add a kind
 - [How long data is kept](retention.md): the days and the size limit, what happens when the disk gets full, how much disk a request takes, and how to add a table
-- [AI explanations](explanations.md): what is sent to the AI, how we check that nothing is made up, and measured accuracy
+- [AI explanations and questions](explanations.md): what is sent to the AI, how we check that nothing is made up, and measured accuracy
 - [AI assistants](assistants.md): the MCP server, how Claude, ChatGPT and others connect, and how to add a tool
 - [Framework adapters](adapters.md): shared attributes, the SDK for JavaScript with its adapters, and how to add a framework
 - [The SDK for Go](sdk-go.md): Gin, chi, Gorilla Mux, Echo, Fiber and `net/http`, and how it gets around what Go does not allow
@@ -115,6 +115,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0069 No journal on disk in the receiver](decisions/0069-no-journal-in-the-receiver.md)
 - [0070 Note on Bun how an answer is made](decisions/0070-note-on-bun-how-an-answer-is-made.md)
 - [0071 One answer to how a project is doing](decisions/0071-one-answer-to-how-a-project-is-doing.md)
+- [0072 Ask AI about one issue or request at a time](decisions/0072-ask-ai-about-one-thing-at-a-time.md)
 
 ## History and sources
 

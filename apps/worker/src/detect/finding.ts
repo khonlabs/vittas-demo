@@ -47,9 +47,3 @@ export const detected = (results: { finding: Finding; isOver: boolean }[]): Dete
   findings: results.map(({ finding }) => finding),
   over: results.flatMap(({ finding, isOver }) => (isOver ? finding.fingerprint : [])),
 })
-
-type WithoutId<T> = T extends { id: string } ? Omit<T, 'id'> : never
-
-/** Assigns ids E1, E2 in the order they should be read */
-export const numbered = (evidence: WithoutId<Evidence>[]) =>
-  evidence.map((item, index) => ({ id: `E${index + 1}`, ...item })) as Evidence[]

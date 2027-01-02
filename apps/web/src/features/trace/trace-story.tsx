@@ -1,4 +1,5 @@
 import type { TraceDetail, TraceLogs as Logs, TraceMetrics as Metrics, TraceSummary } from '@vittas/contracts'
+import { hasNoAnswer } from '@vittas/core/no-answer'
 import { type ReactNode, useRef, useState } from 'react'
 import { RouteName, StatusCode } from '~/components/badges'
 import { LayerBar, LayerLegend } from '~/components/layers'
@@ -12,7 +13,6 @@ import { RequestsIcon } from '~/icons'
 import { count, dateTime, ms, times } from '~/lib/format'
 import { useInPanel } from '~/lib/in-panel'
 import { slicesFor, totalOf } from '~/lib/layers'
-import { hasNoAnswer } from '~/lib/request-status'
 import { timeParts } from '~/lib/request-time'
 import {
   allRows,
@@ -54,11 +54,20 @@ type TraceStoryProps = {
 /** One request from start to end: what went wrong, where the time went, and every step it took. */
 export function TraceStory({ detail, logs, metrics, step, actions, whenNotKept }: TraceStoryProps) {
   const kept = detail.spans.length > 0
+  const [firstStep] = useState(step)
   return (
     <div className="@container">
       <TraceHeader {...detail} actions={actions} />
       {kept ? (
-        <TraceExplorer detail={detail} logs={logs} metrics={metrics} step={step} />
+        <TraceExplorer
+          // Another line of the log and an answer of the AI lead to other steps of the same request
+          key={step}
+          detail={detail}
+          logs={logs}
+          metrics={metrics}
+          step={step}
+          scrollsToStep={step !== undefined && step !== firstStep}
+        />
       ) : (
         <SummaryOnly detail={detail} logs={logs} metrics={metrics} whenNotKept={whenNotKept} />
       )}
@@ -147,9 +156,12 @@ function SummaryOnly({
 
 const UNTIL_ANSWER = 'Until the answer began.'
 
-type TraceExplorerProps = Omit<TraceStoryProps, 'actions' | 'whenNotKept'>
+type TraceExplorerProps = Omit<TraceStoryProps, 'actions' | 'whenNotKept'> & {
+  /** People who are already on the page may look at another part of it. */
+  scrollsToStep: boolean
+}
 
-function TraceExplorer({ detail: data, logs, metrics, step }: TraceExplorerProps) {
+function TraceExplorer({ detail: data, logs, metrics, step, scrollsToStep }: TraceExplorerProps) {
   const traceView = useUi((s) => s.traceView)
   const setTraceView = useUi((s) => s.setTraceView)
   const { trace, spans, deploy, routeP50 } = data
@@ -225,6 +237,7 @@ function TraceExplorer({ detail: data, logs, metrics, step }: TraceExplorerProps
           plain={plain}
           selectedKey={selected.key}
           focusLayers={focus?.layers}
+          scrollsToSelected={scrollsToStep}
           note={
             plain
               ? 'Only HTTP and database steps, as in a trace without an adapter.'

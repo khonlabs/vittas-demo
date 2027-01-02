@@ -8,6 +8,7 @@ import {
   rawAs,
   type RouteImpact,
   type Side,
+  STATEMENT,
   SUCCEEDED,
 } from '@vittas/clickhouse'
 import { REPEATED_QUERY_MIN, type StackFrame } from '@vittas/contracts'
@@ -17,9 +18,6 @@ import { type Database, fingerprintsOfIssues } from '@vittas/postgres'
 /** Enough to see which step changed without reading every span of a busy route */
 const TRACES = 100
 const CAUSES = 3
-
-/** The same query with different values is one step, and user values are not kept in the evidence */
-export const STATEMENT = "normalizeQuery(attributes['db.query.text'])"
 
 type Subject = {
   postgres: Database

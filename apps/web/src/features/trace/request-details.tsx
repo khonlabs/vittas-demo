@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import type { TraceDetail } from '@vittas/contracts'
 import { TextLink } from '~/components/page'
 import { SectionError } from '~/components/states'
+import { AskAi } from '~/features/ai/ask-ai'
 import { ShareMenu } from '~/features/share/share-menu'
 import { traceMarkdown } from '~/lib/markdown'
 import { queries } from '~/lib/queries'
@@ -17,7 +18,7 @@ type RequestDetailsProps = {
 /** One request with its logs and metrics, on its page and in a panel. */
 export function RequestDetails({ detail, step }: RequestDetailsProps) {
   const { project } = useScope()
-  const { id } = detail.trace
+  const { id, method, failed } = detail.trace
   const logs = useQuery(queries.traceLogs(project, id))
   const metrics = useQuery(queries.traceMetrics(project, id))
   const canEdit = useCanEdit()
@@ -29,10 +30,17 @@ export function RequestDetails({ detail, step }: RequestDetailsProps) {
         metrics={metrics.data}
         step={step}
         actions={
-          <ShareMenu
-            page={{ kind: 'trace', id }}
-            toMarkdown={(url) => traceMarkdown(detail, { logs: logs.data, metrics: metrics.data }, url)}
-          />
+          <>
+            <AskAi
+              subject={{ kind: 'trace', id }}
+              what={method === 'JOB' ? 'job' : 'request'}
+              hasFailed={failed}
+            />
+            <ShareMenu
+              page={{ kind: 'trace', id }}
+              toMarkdown={(url) => traceMarkdown(detail, { logs: logs.data, metrics: metrics.data }, url)}
+            />
+          </>
         }
         whenNotKept={
           canEdit && (

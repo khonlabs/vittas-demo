@@ -1,10 +1,13 @@
-import { type Evidence, type ExplanationEvidence, LayerSchema } from '@vittas/contracts'
+import { useParams, useSearch } from '@tanstack/react-router'
+import { type AiEvidence, type Evidence, LayerSchema } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { Code, CodeText } from '~/components/code-text'
 import { LayerTag } from '~/components/layers'
 import { OnEnvironment } from '~/components/on-environment'
 import { ActionLink, TextLink } from '~/components/page'
 import { count, dateTime, int, ms, percent } from '~/lib/format'
+import { statusLabel } from '~/lib/request-status'
+import { timeInWords } from '~/lib/request-time'
 import { useAdvanced } from '~/lib/view'
 
 /** The measurements that made the system report an issue, in the order they should be read */
@@ -18,8 +21,8 @@ export const EvidenceList = ({ evidence }: { evidence: Evidence[] }) => (
   </ol>
 )
 
-/** Also shows what only an explanation has, such as how often an error happened when someone asked */
-export function EvidenceItem({ item }: { item: ExplanationEvidence }) {
+/** Also shows what only the AI gets, such as how often an error happened when someone asked */
+export function EvidenceItem({ item }: { item: AiEvidence }) {
   switch (item.type) {
     case 'metric':
       return <Metric item={item} />
@@ -113,22 +116,92 @@ export function EvidenceItem({ item }: { item: ExplanationEvidence }) {
     case 'logs':
       return (
         <Body title="What the app logged before it">
-          <ol className="space-y-1 font-mono text-xs">
-            {item.lines.map(({ level, message }, index) => (
-              <li key={index}>
-                <span className="text-foreground">{level}</span> {message}
-              </li>
-            ))}
-          </ol>
+          <LogLines lines={item.lines} />
+        </Body>
+      )
+    case 'request':
+      return <Request item={item} />
+    case 'step':
+      return <Step item={item} />
+    case 'request_logs':
+      return (
+        <Body title="What the app logged during it">
+          {item.total > item.lines.length && (
+            <p>
+              The last {int(item.lines.length)} of {count(item.total, 'line')}.
+            </p>
+          )}
+          <LogLines lines={item.lines} />
         </Body>
       )
   }
 }
 
-function Occurrences({ item }: { item: Extract<ExplanationEvidence, { type: 'occurrences' }> }) {
+const LogLines = ({ lines }: { lines: { level: string; message: string }[] }) => (
+  <ol className="space-y-1 font-mono text-xs">
+    {lines.map(({ level, message }, index) => (
+      <li key={index}>
+        <span className="text-foreground">{level}</span> {message}
+      </li>
+    ))}
+  </ol>
+)
+
+/** The request on the page or in its panel. What is measured in it needs no link to it. */
+function useShownTrace() {
+  const { open } = useSearch({ strict: false })
+  const { traceId } = useParams({ strict: false })
+  return open ?? traceId
+}
+
+function Request({ item: { trace, usualMs } }: { item: Extract<AiEvidence, { type: 'request' }> }) {
+  const isShown = useShownTrace() === trace.id
+  return (
+    <Body title={`${trace.method} ${trace.path}`} trace={isShown ? undefined : trace.id}>
+      <p>
+        {statusLabel(trace)}, {timeInWords(trace)}. A typical one on this route takes {ms(usualMs)}.
+      </p>
+      <p>
+        {dateTime(trace.ts)} in {trace.service}
+        <OnEnvironment name={trace.environment} />
+      </p>
+    </Body>
+  )
+}
+
+function Step({ item }: { item: Extract<AiEvidence, { type: 'step' }> }) {
+  const { traceId, spanId, label, layer, service, durationMs, selfMs, times, failed } = item
+  const isShown = useShownTrace() === traceId
+  return (
+    <Body
+      title={`This step ${failed ? 'failed after' : 'took'} ${ms(durationMs)}`}
+      link={
+        isShown ? (
+          <ActionLink to="." search={(prev) => ({ ...prev, step: spanId })} resetScroll={false}>
+            Show this step
+          </ActionLink>
+        ) : (
+          <ActionLink to="/traces/$traceId" params={{ traceId }} search={{ step: spanId }}>
+            Open this step
+          </ActionLink>
+        )
+      }
+    >
+      <CodeText>{label}</CodeText>
+      <p>
+        {times > 1 ? `Ran ${count(times, 'time')} one after another. ` : `${ms(selfMs)} of it itself. `}
+        <LayerTag layer={layer} /> in {service}
+      </p>
+    </Body>
+  )
+}
+
+function Occurrences({ item }: { item: Extract<AiEvidence, { type: 'occurrences' }> }) {
   const { startedAt, lastSeen, hours, uncaught, requests } = item
   return (
-    <Body title={`${count(item.count, 'time')} in the ${count(hours, 'hour')} before this explanation`}>
+    <Body
+      title={`${count(item.count, 'time')} in the ${count(hours, 'hour')} before ${dateTime(item.askedAt)}`}
+    >
       <p>
         {requests.total === 0
           ? 'It happened outside of requests.'
@@ -190,12 +263,19 @@ function Metric({ item }: { item: MetricEvidence }) {
   )
 }
 
-type BodyProps = { title: ReactNode; trace?: string; children: ReactNode }
+type BodyProps = {
+  title: ReactNode
+  /** The request that it was measured in. */
+  trace?: string
+  link?: ReactNode
+  children: ReactNode
+}
 
-const Body = ({ title, trace, children }: BodyProps) => (
+const Body = ({ title, trace, link, children }: BodyProps) => (
   <>
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
       <h3 className="min-w-0 text-sm font-semibold">{title}</h3>
+      {link}
       {trace && (
         <ActionLink to="/traces/$traceId" params={{ traceId: trace }} className="shrink-0">
           Open example trace

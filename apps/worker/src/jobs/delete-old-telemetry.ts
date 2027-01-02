@@ -8,10 +8,19 @@ import {
 } from '@vittas/clickhouse'
 import type { Disk } from '@vittas/contracts'
 import { DAY_MS, dayOf, importedProjects, partsToDelete, sizeOf } from '@vittas/core'
-import { readRetention, readTelemetryImports, saveEarlyDeletion } from '@vittas/postgres'
+import {
+  type Database,
+  readRetention,
+  readTelemetryImports,
+  saveEarlyDeletion,
+  schema,
+} from '@vittas/postgres'
 import type { Logger } from '@vittas/runtime'
+import { and, isNotNull, lt, notInArray } from 'drizzle-orm'
 import type { Job } from '../job'
 import { SPARE_BYTES, type SpareSpace } from '../spare-space'
+
+const { chatQuestion } = schema
 
 /** Everything before this moment is gone */
 const endOf = (parts: { to: number }[]) => Math.max(...parts.map(({ to }) => to))
@@ -26,6 +35,18 @@ async function makeRoom(clickhouse: ClickHouse, spareSpace: SpareSpace | null, l
   log.warn('The disk is full. Gave back the space that was set aside, so old data can be deleted', { disk })
   return diskOf(clickhouse)
 }
+
+/** A request can't be opened any more after its details expired, and what its chat cites is a copy of them. That of an issue stays with it. */
+const deleteChatsOfRequests = (postgres: Database, { before, kept }: { before: number; kept: string[] }) =>
+  postgres
+    .delete(chatQuestion)
+    .where(
+      and(
+        isNotNull(chatQuestion.traceId),
+        lt(chatQuestion.createdAt, new Date(before)),
+        notInArray(chatQuestion.projectId, kept),
+      ),
+    )
 
 /**
  * Deletes telemetry that is too old, and the oldest days when all of it takes more disk than allowed, or when the disk is nearly full.
@@ -48,10 +69,12 @@ export const deleteOldTelemetry = (spareSpace: SpareSpace | null): Job => ({
     await deleteParts(clickhouse, whole)
     for (const [table, old] of Map.groupBy(others, ({ part }) => part.table))
       await deleteOthers(clickhouse, table, { parts: old.map(({ part }) => part), kept: old[0]!.kept })
-    await deleteErrorGroups(clickhouse, {
-      before: now - retention.numberDays * DAY_MS,
-      kept: importedProjects(imports, retention.numberDays, now),
+    const olderThan = (days: number) => ({
+      before: now - days * DAY_MS,
+      kept: importedProjects(imports, days, now),
     })
+    await deleteErrorGroups(clickhouse, olderThan(retention.numberDays))
+    await deleteChatsOfRequests(postgres, olderThan(retention.detailDays))
     if (whole.length > 0)
       log.info('Deleted old telemetry', { before: dayOf(endOf(whole)), bytes: sizeOf(whole) })
     if (early.length > 0) {

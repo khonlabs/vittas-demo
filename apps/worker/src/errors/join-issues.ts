@@ -2,7 +2,7 @@ import { isHarmless, worstKnownImpact } from '@vittas/core'
 import { type Database, schema, type Transaction } from '@vittas/postgres'
 import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 
-const { alertIssue, errorFingerprint, issue, issueExplanation } = schema
+const { alertIssue, chatQuestion, errorFingerprint, issue, issueExplanation } = schema
 
 type Issue = typeof issue.$inferSelect
 
@@ -101,6 +101,7 @@ export const joinIssues = (postgres: Database, ids: string[]) =>
       .set({ issueId: oldest.id })
       .where(inArray(errorFingerprint.issueId, ids))
     await moveExplanations(tx, ids, oldest.id)
+    await tx.update(chatQuestion).set({ issueId: oldest.id }).where(inArray(chatQuestion.issueId, ids))
     await moveNews(tx, issues, oldest.id)
     await tx.delete(issue).where(
       inArray(

@@ -8,6 +8,7 @@ import { account } from './modules/account'
 import { aiSettings } from './modules/ai-settings'
 import { alerts } from './modules/alerts'
 import { assistants } from './modules/assistants'
+import { chats } from './modules/chats'
 import { connection } from './modules/connection'
 import { deploys } from './modules/deploys'
 import { destinations } from './modules/destinations'
@@ -77,6 +78,7 @@ export const createApp = (context: Context) =>
     .use(errors(context))
     .use(deploys(context))
     .use(issues(context))
+    .use(chats(context))
     .use(shares(context))
     .use(uptime(context))
     .use(alerts(context))

@@ -11,6 +11,7 @@ export const JobNameSchema = z.enum([
   'deliver-notifications',
   'watch-usage-limits',
   'explain-issues',
+  'answer-questions',
   'prepare-samples',
   'delete-old-telemetry',
   'remove-deleted-telemetry',

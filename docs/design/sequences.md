@@ -247,6 +247,8 @@ sequenceDiagram
   Web-->>Dev: an explanation where every statement opens its evidence
 ```
 
+A question in the chat about an issue or a request goes the same way, as a `chat_question`. Its evidence also has the steps and the last logs of the request, and it is sent with the questions and answers before it. See [Questions](../wiki/explanations.md#questions).
+
 ## An AI assistant connects and reads
 
 ```mermaid

@@ -5,10 +5,12 @@ import { DAY_MS, sizeOf } from '@vittas/core'
 import { saveRetention, schema } from '@vittas/postgres'
 import {
   createTestDatabases,
+  createTestProject,
   exceptionIn,
   logLine,
   metricPoint,
   requestSpan,
+  storeErrorIssue,
   storeLogs,
   storeMetrics,
   storeTraces,
@@ -100,6 +102,34 @@ test('telemetry of an imported project stays as long as new telemetry, and other
   await run()
   for (const table of [...DAILY, 'request_stats_1m', 'error_groups'] as const)
     expect([table, ...(await rowsIn(table))]).toEqual([table, '1 imported', '1 other'])
+})
+
+test('the chat about a request goes with its details, and the one about an issue stays', async () => {
+  const { project } = await createTestProject(db.postgres)
+  const issue = await storeErrorIssue(db.postgres, { projectId: project.id, fingerprint: 'f' })
+  const ask = (text: string, daysAgo: number, subject: { issueId: string } | { traceId: string }) =>
+    db.postgres.insert(schema.chatQuestion).values({
+      projectId: project.id,
+      ...subject,
+      text,
+      provider: 'openai',
+      model: 'test',
+      evidence: [],
+      createdAt: new Date(NOW - daysAgo * DAY_MS),
+    })
+  const left = async () =>
+    (await db.postgres.query.chatQuestion.findMany({ orderBy: { text: 'asc' } })).map(({ text }) => text)
+  await ask('about an issue', 100, { issueId: issue.id })
+  await ask('about a new request', 1, { traceId: 'a' })
+  await ask('about an old request', 100, { traceId: 'b' })
+
+  await db.postgres.insert(schema.telemetryImport).values({ projects: [project.id] })
+  await run()
+  expect(await left()).toHaveLength(3)
+
+  await db.postgres.delete(schema.telemetryImport)
+  await run()
+  expect(await left()).toEqual(['about a new request', 'about an issue'])
 })
 
 test('above the size limit, the oldest day goes from every table, and what was used stays counted', async () => {

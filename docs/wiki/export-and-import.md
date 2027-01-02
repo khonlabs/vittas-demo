@@ -30,7 +30,7 @@ The password is required, because the file of an installation has the secret and
 
 | In the file | Left out, and why |
 | --- | --- |
-| Accounts with their passwords, organizations, members, projects, API keys, settings, deploys, issues, explanations, uptime checks with their results, alert rules, destinations, incidents, the monthly limit | Sessions, open invitations, links for a new password and public links. They are signed with the secret, and a new installation has another one |
+| Accounts with their passwords, organizations, members, projects, API keys, settings, deploys, issues, explanations, questions to AI with their answers, uptime checks with their results, alert rules, destinations, incidents, the monthly limit | Sessions, open invitations, links for a new password and public links. They are signed with the secret, and a new installation has another one |
 | Every table of ClickHouse, unless telemetry is turned off for the export | AI assistants and their access. They are connected to the address of one installation |
 | | What the jobs of the worker remember about themselves |
 
@@ -38,7 +38,7 @@ The password is required, because the file of an installation has the secret and
 
 | In the file | Left out, and why |
 | --- | --- |
-| Projects with their API keys, settings, deploys, issues, explanations, uptime checks with their results, alert rules with their incidents, and the destinations of these rules | People: members, invitations, and who created or resolved something |
+| Projects with their API keys, settings, deploys, issues, explanations, questions to AI with their answers, uptime checks with their results, alert rules with their incidents, and the destinations of these rules | People: members, invitations, and who created, resolved or asked something |
 | Only for a whole organization: rules for all projects, every destination, and the monthly limit with its messages | The key of the AI service, because Vittas never shows it again |
 | The telemetry of these projects, unless it is turned off for the export | Sample data, public links, and AI assistants |
 
@@ -78,7 +78,7 @@ Rules that keep this working:
 | Alert rules | Watch from the moment of the import. Incidents that were open end at the time of the export, and new issues that were waiting to be told are dropped |
 | Uptime checks | Run at once. An address that was down counts as down from the first check that fails, not from before the export |
 | Messages that were waiting | Marked as failed, so nobody gets an alert from last year |
-| Explanations that were being written | Removed. People can ask again |
+| Explanations and answers that were being written | Removed. People can ask again |
 | Age of the telemetry | Counts from the import for these projects, or the worker would delete a file that is older than 30 days right away. `telemetry_import` has that moment. The [size limit](retention.md) still counts, and it takes the oldest days first |
 | Days and size limit for telemetry | The same as before on a new installation, also on a machine with a smaller disk |
 | API keys | The same, so apps that still have them go on sending. The receiver needs up to 30 seconds to notice |

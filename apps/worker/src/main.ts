@@ -8,6 +8,7 @@ import {
   readEnv,
   readSecret,
 } from '@vittas/runtime'
+import { answerQuestions } from './jobs/answer-questions'
 import { checkUptime } from './jobs/check-uptime'
 import { deleteOldTelemetry } from './jobs/delete-old-telemetry'
 import { deliverNotifications } from './jobs/deliver-notifications'
@@ -41,6 +42,7 @@ const jobs = [
   watchUsageLimits,
   deliverNotifications,
   explainIssues,
+  answerQuestions,
   prepareSamples(env.INGEST_URL),
   removeDeletedTelemetry,
   deleteOldTelemetry(env.SPARE_FILE ? createSpareSpace(env.SPARE_FILE) : null),

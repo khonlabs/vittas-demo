@@ -1,8 +1,8 @@
 import type { McpServer, ToolCallback } from '@modelcontextprotocol/server'
 import { isTooSlow } from '@vittas/clickhouse'
 import {
+  type AiEvidence,
   type Deploy,
-  type ExplanationEvidence,
   type Issue,
   type IssueExplanation,
   type IssueKind,
@@ -92,7 +92,7 @@ const summaryOf = ({ evidence, fingerprint, suspectDeploy, ...issue }: Issue) =>
 })
 
 /** Without what the issue around it already says: which error it is, and everything about the suspected deploy */
-function toEvidence(kind: IssueKind, item: ExplanationEvidence) {
+function toEvidence(kind: IssueKind, item: AiEvidence) {
   if (item.type === 'deployment') return { ...item, deploy: nameOf(item.deploy) }
   if (item.type !== 'exception' || kind !== 'error') return item
   const { fingerprint, ...rest } = item

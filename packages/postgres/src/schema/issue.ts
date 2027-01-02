@@ -1,8 +1,8 @@
 import {
+  type AiEvidence,
   ErrorImpactSchema,
   type Evidence,
   type Explanation,
-  type ExplanationEvidence,
   ExplanationStatusSchema,
   IssueKindSchema,
   IssueStatusSchema,
@@ -109,7 +109,7 @@ export const issueExplanation = snakeCase.table(
     provider: text().notNull(),
     model: text().notNull(),
     /** A copy of the evidence at the time of the request, so ids in `content` keep their values when the issue changes */
-    evidence: jsonb().$type<ExplanationEvidence[]>().notNull(),
+    evidence: jsonb().$type<AiEvidence[]>().notNull(),
     content: jsonb().$type<Explanation>(),
     error: text(),
     inputTokens: integer(),

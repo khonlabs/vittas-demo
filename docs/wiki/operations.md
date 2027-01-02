@@ -41,11 +41,11 @@ An installation made before version 0.1.0 used PostgreSQL 18, and PostgreSQL 19 
 
 ## AI
 
-Everything else works without it. To let AI explain the cause of an issue, an owner or admin of the organization opens **Organization settings > AI**, chooses a provider and pastes an API key. Each organization connects its own, and nothing about AI goes in `.env`. The system makes a real call before it saves. [AI explanations](explanations.md) lists what is sent out.
+Everything else works without it. To let AI explain the cause of an issue and answer questions about issues and requests, an owner or admin of the organization opens **Organization settings > AI**, chooses a provider and pastes an API key. Each organization connects its own, and nothing about AI goes in `.env`. The system makes a real call before it saves. [AI explanations](explanations.md) lists what is sent out.
 
 - **Claude Opus 5.6**, the default, works only for accounts that let Anthropic keep data for 30 days. Accounts with zero retention use `claude-opus-5-5` instead.
 - **A model you run yourself**: if Ollama runs on the same machine, use the address `http://host.docker.internal:11434/v1`. On Linux, start Ollama with `OLLAMA_HOST=0.0.0.0` and block port 11434 from the internet. Only organizations of the person who installed Vittas can use an address like this.
-- Existing explanations stay readable after you disconnect the provider.
+- Existing explanations and answers stay readable after you disconnect the provider.
 
 ## AI assistants
 
@@ -238,4 +238,4 @@ The README has the problems of a first installation. These come up later. `docke
 - `ingest` warns that it cannot write to ClickHouse: the data is still in memory and will be written when ClickHouse returns. Do not restart `ingest` in the meantime.
 - `ingest` warns that it is full: ClickHouse was down for long or cannot keep up. Apps get a 503 and retry by themselves. `projectId` in the line is the project that was refused, and `heldBytesOfProject` is how much of the memory it has. If this happens often while the database is healthy, raise `INGEST_MEMORY_MB`.
 - An AI assistant can't connect: open `https://your-domain/.well-known/oauth-protected-resource/mcp` from outside of your network. It has to answer with JSON whose `resource` is exactly the address you entered. A login page of the proxy, such as Cloudflare Access, also keeps assistants out.
-- An AI explanation stays at reading the evidence: check `docker compose logs worker`. A model on a CPU takes minutes per issue, and the limit is 10 minutes.
+- An AI explanation or answer stays at reading the evidence: check `docker compose logs worker`. A model on a CPU takes minutes for each, and the limit is 10 minutes.

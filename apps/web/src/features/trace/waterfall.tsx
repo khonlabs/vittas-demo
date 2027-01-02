@@ -39,6 +39,8 @@ type WaterfallProps = {
   selectedKey: string
   /** The steps of all other layers fade. */
   focusLayers?: Layer[]
+  /** Brings the selected step onto the screen when the timeline appears. */
+  scrollsToSelected?: boolean
   note: string
   actions: ReactNode
   /** Moves to a step with the keyboard. */
@@ -54,6 +56,7 @@ export function Waterfall({
   plain,
   selectedKey,
   focusLayers,
+  scrollsToSelected = false,
   note,
   actions,
   onSelect,
@@ -124,6 +127,11 @@ export function Waterfall({
     e.stopPropagation()
     action()
   }
+
+  useEffect(() => {
+    if (!scrollsToSelected) return
+    treeRef.current?.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'center' })
+  }, [scrollsToSelected])
 
   // Needs a non-passive listener to keep the page itself from zooming or scrolling
   useEffect(() => {

@@ -47,8 +47,7 @@ export function OrganizationTransferPage() {
                   <strong className="font-semibold">
                     Everything new in the file is in {organization.name} now.
                   </strong>{' '}
-                  If you used AI explanations,{' '}
-                  <TextLink to="/organization/ai">connect your AI service</TextLink> again.
+                  If you used AI, <TextLink to="/organization/ai">connect your AI service</TextLink> again.
                 </p>
                 <p>
                   <TextLink to="/projects">Go to the projects</TextLink>
