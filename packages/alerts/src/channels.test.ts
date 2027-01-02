@@ -101,6 +101,20 @@ test('a receiver that refuses, redirects or cannot be reached counts as a failed
   await expect(send('webhook', 'http://127.0.0.1:1/')).rejects.toThrow("Couldn't reach the destination")
 })
 
+test('a refusal of what the message says is final, and every other one may still end', async () => {
+  const refusalWith = async (status: number) => {
+    reply = () => new Response('secret detail', { status })
+    return (await send('webhook', http.url.href).catch((error: unknown) => error)) as DeliveryError
+  }
+  for (const status of [400, 413, 415, 422])
+    expect(await refusalWith(status)).toMatchObject({
+      isFinal: true,
+      message: `The destination refused the message (HTTP ${status}). Check that it accepts the format that Vittas sends.`,
+    })
+  for (const status of [401, 403, 404, 408, 410, 429, 500, 503])
+    expect(await refusalWith(status)).toMatchObject({ isFinal: false })
+})
+
 test('sending the same email again keeps its Message-ID, so the reader can show it once', async () => {
   await send('email', 'dev@example.com', smtpAt(plain))
   await send('email', 'dev@example.com', smtpAt(plain))

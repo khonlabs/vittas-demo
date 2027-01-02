@@ -1,3 +1,4 @@
+import { MAX_UPTIME_CHECKS } from '@vittas/contracts'
 import { HTTPError } from 'elysia'
 
 /* Users see the text in `detail` as is, so it has to say what happened and what to do next */
@@ -85,6 +86,10 @@ export class AlreadyMemberError extends HTTPError.id('already-member', 409) {
 
 export class AlreadyCheckedError extends HTTPError.id('already-checked', 409) {
   readonly detail = 'This project already checks that address.'
+}
+
+export class TooManyChecksError extends HTTPError.id('too-many-checks', 409) {
+  readonly detail = `This organization already checks ${MAX_UPTIME_CHECKS} addresses, which is the most it can have. Stop checking one of them first.`
 }
 
 export class LastOwnerError extends HTTPError.id('last-owner', 409) {

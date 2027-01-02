@@ -413,6 +413,23 @@ test('the last message says how things are now, also when the receiver was down 
   expect(received.map(({ body }) => body.event)).toEqual(['recovered', 'firing'])
 })
 
+test('a message that is refused for what it says is given up at once, and the next one still arrives', async () => {
+  await createRule()
+  await traffic(0, 3, 900)
+  await evaluateAt(2)
+  reply = () => new Response('invalid', { status: 400 })
+  await deliverAt(2)
+  await traffic(3, 30, 50)
+  await evaluateAt(25)
+  reply = () => new Response('ok')
+  await deliverAt(25)
+  expect(received.map(({ body }) => body.event)).toEqual(['firing', 'recovered'])
+  expect(await deliveries()).toMatchObject([
+    { status: 'failed', attempts: 1, lastError: expect.stringContaining('refused the message (HTTP 400)') },
+    { status: 'sent', attempts: 1 },
+  ])
+})
+
 test('it gives up only after the receiver has refused for hours, and keeps the reason', async () => {
   await createRule()
   await traffic(0, 3, 900)
@@ -653,14 +670,22 @@ test('every address that is down alerts on its own, once when it goes down and o
   ])
 })
 
+test('one failed check of an address, such as the restart of an app, tells nobody', async () => {
+  await createRule(DOWN)
+  await checkedAddress('/api', [true, false, true, true])
+  for (const minute of [0, 1, 2, 3]) await evaluateAt(minute)
+  expect(await incidents()).toEqual([])
+  expect(await deliveries()).toEqual([])
+})
+
 test('an address that is deleted while it is down takes its incident and waiting messages along', async () => {
   await createRule(DOWN)
-  const check = await checkedAddress('/api', [false])
-  await evaluateAt(0)
+  const check = await checkedAddress('/api', [false, false])
+  await evaluateAt(1)
   expect(await deliveries()).toHaveLength(1)
   await db.postgres.delete(schema.uptimeCheck).where(eq(schema.uptimeCheck.id, check.id))
   expect(await incidents()).toEqual([])
   expect(await deliveries()).toEqual([])
-  await evaluateAt(1)
+  await evaluateAt(2)
   expect(await incidents()).toEqual([])
 })

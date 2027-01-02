@@ -3,7 +3,7 @@ import { describeCondition, formatAlertValue } from '@vittas/core/alert'
 import { cn } from 'cn'
 import { useRef, useState } from 'react'
 import { RouteName, ToneBadge } from '~/components/badges'
-import { DeliveryNote } from '~/components/delivery-note'
+import { DeliveryNote, DeliveryProblems } from '~/components/delivery-note'
 import { Button } from '~/components/ui/button'
 import {
   Dialog,
@@ -68,6 +68,12 @@ export function Rule({ rule }: { rule: AlertRule }) {
           })}
         </ul>
         {rule.delivery && <DeliveryNote delivery={rule.delivery} what={EVENTS[rule.delivery.event]} />}
+        {rule.undelivered && (
+          <DeliveryProblems
+            delivery={rule.undelivered}
+            what={`${EVENTS[rule.undelivered.event]} of ${dateTime(rule.undelivered.at)}`}
+          />
+        )}
         <div className="mt-3 flex items-center gap-3 lg:mt-auto lg:pt-4">
           <RuleStatus rule={rule} />
           <span className="text-xs text-muted-foreground tabular-nums">

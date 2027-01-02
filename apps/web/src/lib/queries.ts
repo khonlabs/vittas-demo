@@ -43,8 +43,8 @@ export const heldWhile = (open: string | boolean | undefined) =>
 const ALERTS_REFRESH_MS = 30_000
 
 const UPTIME_REFRESH_MS = 30_000
-/** The worker looks for new addresses every 5 seconds, and people wait for the first answer */
-const UPTIME_FIRST_MS = 2_000
+/** People wait for the first answer of a new address, and for the second one after a failed check */
+const UPTIME_SOON_MS = 2_000
 
 /** Same interval as the worker looks for errors, issues and deploys, and checks the monthly limit. Storage grows just as slowly. */
 const WORKER_REFRESH_MS = 60_000
@@ -281,7 +281,9 @@ export const queries = {
       queryKey: ['uptime', project],
       queryFn: () => api.uptime(project),
       refetchInterval: ({ state }) =>
-        state.data?.some((check) => !check.latest) ? UPTIME_FIRST_MS : UPTIME_REFRESH_MS,
+        state.data?.some(({ status }) => status === 'waiting' || status === 'failing')
+          ? UPTIME_SOON_MS
+          : UPTIME_REFRESH_MS,
     }),
 
   alerts: (project: string) =>

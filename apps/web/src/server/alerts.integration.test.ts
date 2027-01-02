@@ -205,6 +205,7 @@ test('a rule can be created, turned off and deleted, and turning it off ends its
       firing: true,
       incidents: [{ start: THIS_MINUTE - 5 * MINUTE, end: null, peak: 512 }],
       delivery: { event: 'firing', sentAt: null, problems: [problem] },
+      undelivered: null,
     },
   ])
 
@@ -223,6 +224,49 @@ test('a rule can be created, turned off and deleted, and turning it off ends its
   })
   expect((await alerts()({ alert: id }).delete()).status).toBe(204)
   expect((await alerts().get()).data).toEqual([])
+})
+
+test('a message that was given up stays visible with the reason, also after a newer one arrived', async () => {
+  const { id } = await firingRule()
+  const refused = 'The destination refused the message (HTTP 400).'
+  await db.postgres.update(schema.delivery).set({ status: 'failed', lastError: refused })
+  expect((await alerts().get()).data).toMatchObject([
+    { delivery: { event: 'firing', problems: [{ to: '#backend', error: refused, nextAttemptAt: null }] } },
+  ])
+
+  const [incident] = await db.postgres.query.alertIncident.findMany({
+    where: { ruleId: id },
+    with: { notices: true },
+  })
+  const firedAt = incident!.notices[0]!.createdAt.getTime()
+  const [recovered] = await db.postgres
+    .insert(schema.alertNotice)
+    .values({
+      incidentId: incident!.id,
+      event: 'recovered',
+      notice: {} as AlertNotice,
+      createdAt: new Date(firedAt + MINUTE),
+    })
+    .returning()
+  await db.postgres.insert(schema.delivery).values({
+    destinationId: room,
+    alertNoticeId: recovered!.id,
+    status: 'sent',
+    attempts: 1,
+    sentAt: new Date(firedAt + MINUTE),
+  })
+  expect((await alerts().get()).data).toMatchObject([
+    {
+      delivery: { event: 'recovered', sentAt: firedAt + MINUTE, problems: [] },
+      undelivered: { event: 'firing', at: firedAt, problems: [{ to: '#backend', error: refused }] },
+    },
+  ])
+
+  // One problem with the place, although both messages have it
+  await db.postgres.update(schema.delivery).set({ status: 'failed', lastError: refused })
+  expect((await alerts().get()).data).toMatchObject([
+    { delivery: { event: 'recovered', problems: [{ error: refused }] }, undelivered: null },
+  ])
 })
 
 test('a rule for all projects is seen and changed from each of them, and says how it does in that one', async () => {
@@ -515,11 +559,13 @@ test('the chart of a rule about uptime shows an outage of one minute, as the lis
     .returning()
   // Not a multiple of five apart, so a chart with a point every five minutes can't have both
   const outages = [22, 33]
+  // The first failed check could be the restart of an app, so an outage starts with the second one
+  const failed = outages.flatMap((ago) => [ago + 1, ago])
   await db.postgres.insert(schema.uptimeResult).values(
     Array.from({ length: 60 }, (_, ago) => ({
       checkId: check!.id,
       checkedAt: new Date(THIS_MINUTE - ago * MINUTE),
-      up: !outages.includes(ago),
+      up: !failed.includes(ago),
     })),
   )
   const { data } = await alerts().preview.post({ ...P95, metric: 'down', threshold: 1 })
@@ -538,7 +584,8 @@ test('trying a rule about uptime counts every address that was down on its own',
       Array.from({ length: 25 }, (_, i) => 120 - i * 5).map((ago) => ({
         checkId: check!.id,
         checkedAt: new Date(THIS_MINUTE - ago * MINUTE),
-        up: ago > from || ago <= to,
+        // An outage starts with the second failed check
+        up: ago > from + 5 || ago <= to,
       })),
     )
   }

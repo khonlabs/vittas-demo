@@ -87,6 +87,7 @@ export const relations = defineRelations(schema, (r) => ({
       from: r.destination.id.through(r.usageLimitDestination.destinationId),
       to: r.usageLimit.organizationId.through(r.usageLimitDestination.organizationId),
     }),
+    deliveries: r.many.delivery({ from: r.destination.id, to: r.delivery.destinationId }),
   },
   alertRule: {
     organization: r.one.organization({

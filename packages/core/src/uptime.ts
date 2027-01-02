@@ -19,19 +19,36 @@ export const uptimeReason = ({ statusCode, error }: Pick<UptimeResult, 'statusCo
 /** Older than this, a result says nothing about now. It is a little longer than two of the longest intervals, so one late check doesn't matter. */
 export const UPTIME_STALE_MS = 35 * MINUTE
 
+/** Two checks in a row are missing, so the last one doesn't say how things are now. The worker stopped, or has no network. */
+export const isOverdue = (checkedAt: number, intervalMinutes: number, now: number) =>
+  now - checkedAt > (2 * intervalMinutes + 1) * MINUTE
+
+type Check = Pick<UptimeResult, 'checkedAt' | 'up'>
+
 /**
- * For each minute, whether an address was down: 1, or 0 while it was up. Null when nobody checked it lately.
+ * Whether an address is down by its latest check. One that failed doesn't say so until the next one fails too, because
+ * an app that restarts is back by then. Null when the check before is missing or too old to tell.
+ */
+export function isDown(latest: Check, before: Check | undefined) {
+  if (latest.up) return false
+  if (!before || latest.checkedAt - before.checkedAt > UPTIME_STALE_MS) return null
+  return !before.up
+}
+
+/**
+ * For each minute, whether an address was down: 1, or 0 while it was up. Null when nobody knows.
  *
  * @param moments starts of minutes, in time order
  * @param results in time order
  */
-export function downAt(moments: number[], results: Pick<UptimeResult, 'checkedAt' | 'up'>[]): AlertPoint[] {
+export function downAt(moments: number[], results: Check[]): AlertPoint[] {
   let next = 0
-  let latest: (typeof results)[number] | undefined
   return moments.map((ts) => {
     const end = ts + MINUTE
-    while (next < results.length && results[next]!.checkedAt < end) latest = results[next++]
-    const known = latest && latest.checkedAt >= end - UPTIME_STALE_MS
-    return { ts, value: known ? (latest!.up ? 0 : 1) : null }
+    while (next < results.length && results[next]!.checkedAt < end) next++
+    const latest = results[next - 1]
+    const isRecent = latest && latest.checkedAt >= end - UPTIME_STALE_MS
+    const down = isRecent ? isDown(latest, results[next - 2]) : null
+    return { ts, value: down === null ? null : Number(down) }
   })
 }

@@ -11,7 +11,7 @@ const server = Bun.serve({
 })
 afterAll(() => server.stop(true))
 
-const options = { signal: new AbortController().signal, fetch, retryAfterMs: 1 }
+const options = { signal: new AbortController().signal, fetch }
 
 test('an address that takes too long is down, and the reason says how long that is', async () => {
   const result = await probe(server.url.href, { ...options, timeoutMs: 100 })

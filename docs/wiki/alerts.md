@@ -20,7 +20,7 @@ A rule for all projects watches each one on its own, with its own incident and i
 | `p95`, called "Response time" | It goes above the limit (ms) | At least 20 requests in the window |
 | `errorRate`, called "Failure rate" | It goes above the limit (percent) | At least 20 requests, or at least 5 failures |
 | `newError` | At least that many new errors appear. One that is new and came back in the same window counts once | None |
-| `down`, called "Uptime" | An address that Vittas [checks](uptime.md) is down | A check in the last 35 minutes |
+| `down`, called "Uptime" | An address that Vittas [checks](uptime.md) is down, which takes two failed checks in a row | A check in the last 35 minutes |
 
 - A window is 15, 30 or 60 minutes and moves a minute at a time. Values come from `request_stats_1m`, which counts every request, so they don't change with the [sampling policy](sampling.md)
 - A rule for all routes leaves out [health checks](decisions/0021-hide-health-checks-when-reading.md), which would keep the failure rate low while users see errors. A rule for the route of a health check works like any other
@@ -78,10 +78,12 @@ Messages about a [monthly limit](usage.md#the-monthly-limit) start in `usage_not
 
 1. An incident, its `alert_notice` with the facts of that moment, and a row in `delivery` for each receiver are saved in one transaction. Every retry sends the same message
 2. `deliver-notifications` picks up what is due every 5 seconds, reserves it for 30 seconds, then sends it
-3. If sending fails, it tries again after 10 seconds, then doubles the wait up to 5 minutes, for 30 tries over more than 2 hours. After that the rule page says where the message didn't arrive and why
+3. If sending fails, it tries again after 10 seconds, then doubles the wait up to 5 minutes, for 30 tries over more than 2 hours. After that it gives up. A destination that refuses the message itself, with HTTP 400, 413, 415 or 422, gets no second try, because the same message would be refused again
 4. What one rule says about one project or address reaches a receiver in the order it happened. A newer message waits until the older one arrived or was given up, so the last message somebody has is always true. The same goes for the shares of a monthly limit. Messages of different rules, projects or addresses don't wait for each other
 
-A receiver is a webhook, an address, or one person when the message goes to everyone. Each has its own ID and retries. 50 messages are sent at a time and at most 5 of them to one destination, so one that is down or never answers holds nobody else up. Someone who left the organization or turned their emails off gets nothing that is still waiting.
+The alerts page says under a rule where a message didn't arrive and why, also when a newer one did arrive. That stays until a day after the incident ended. An email is always tried again, because the person who installed Vittas can correct the sender or the key meanwhile.
+
+A receiver is a webhook, an address, or one person when the message goes to everyone. Each has its own ID and retries. 50 messages are sent at a time, at most 25 of one organization and 5 to one destination. A place that gets free goes to the organization that has the fewest, so destinations that are down or never answer hold nobody else up. Someone who left the organization or turned their emails off gets nothing that is still waiting.
 
 | When the worker stops | Result |
 | --- | --- |
@@ -144,7 +146,7 @@ When a service refuses, people see the HTTP status and the reason the service gi
 
 ## Security
 
-- Anyone can sign up, so only an organization owned by the person who installed Vittas can send a webhook into the private network. `outbound` in `packages/runtime` looks up the address, refuses it when it is not public, and connects to the one it looked up. [Uptime checks](uptime.md) and self-hosted AI models use the same function
+- Anyone can sign up, so only an organization owned by the person who installed Vittas can send a webhook into the private network. `outbound` in `packages/runtime` looks up the address, refuses it when it is not public, and connects to the one it looked up. [Uptime checks](uptime.md), self-hosted AI models and the documents of AI assistants use the same function. It asks the name servers itself, also for organizations that may use the private network, see [ADR 0061](decisions/0061-look-names-up-ourselves.md)
 - Vittas never shows what a destination answered, only its HTTP status, and doesn't follow redirects
 - Members only see the name of a destination, because whoever has the address of a webhook can post to that channel. The list of destinations is only for admins
 - Everyone gets an email of their own, so nobody sees the addresses of others

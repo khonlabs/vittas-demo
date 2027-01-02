@@ -25,7 +25,7 @@ export const uptimeCheck = snakeCase.table(
     url: text().notNull(),
     intervalMinutes: integer().$type<UptimeCheckInput['intervalMinutes']>().notNull(),
     nextCheckAt: time().notNull().defaultNow(),
-    /** The first failed check of the outage that is still going on. Null while the address is up. */
+    /** The first failed check of the outage that is still going on. Null until the check after it failed too. */
     downSince: time(),
     createdBy: uuid().references(() => user.id, { onDelete: 'set null' }),
     createdAt: createdAt(),

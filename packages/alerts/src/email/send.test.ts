@@ -1,7 +1,9 @@
 import { afterAll, beforeEach, expect, spyOn, test } from 'bun:test'
+import dns from 'node:dns/promises'
 import { type EmailSettings, EmailSettingsSchema } from '@vittas/contracts'
 import { DeliveryError } from '../post'
 import { sendEmail } from './send'
+import { emailServer } from './services'
 
 const ID = '01a2ae4a-0000-7000-8000-000000000001'
 const FROM = 'alerts@example.com'
@@ -40,16 +42,26 @@ beforeEach(() => {
 })
 afterAll(() => service.stop(true))
 
-/** What would go over the network to a service whose address can't be changed */
+/** What would go over the network to a service whose address can't be changed. The name is in the Host header, because the URL has the address it leads to. */
 async function requestFor(settings: EmailSettings) {
   const requests: Request[] = []
-  const fetching = spyOn(globalThis, 'fetch').mockImplementation((async (url: string, init: RequestInit) => {
-    requests.push(new Request(url, init))
-    return new Response('{}')
-  }) as unknown as typeof fetch)
-  await sendEmail(settings, MESSAGE).finally(() => fetching.mockRestore())
-  return requests[0]!
+  const mocks = [
+    spyOn(dns.Resolver.prototype, 'resolve4').mockImplementation((async () => ['203.0.113.1']) as never),
+    spyOn(dns.Resolver.prototype, 'resolve6').mockImplementation((async () => []) as never),
+    spyOn(globalThis, 'fetch').mockImplementation((async (url: URL, init: RequestInit) => {
+      requests.push(new Request(url.href, init))
+      return new Response('{}')
+    }) as unknown as typeof fetch),
+  ]
+  await sendEmail(settings, MESSAGE).finally(() => {
+    for (const mock of mocks) mock.mockRestore()
+  })
+  const request = requests[0]!
+  expect(request.headers.get('host')).toBe(new URL(emailServer(settings)).host)
+  return request
 }
+
+const pathOf = ({ url }: Request) => new URL(url).pathname
 
 async function formOf(request: Request) {
   const fields: Record<string, unknown> = {}
@@ -64,7 +76,8 @@ test('every service gets the email in its own format, with the key where it look
   const messageId = `<${ID}@example.com>`
 
   const resend = await requestFor({ provider: 'resend', apiKey, from: FROM })
-  expect(resend.url).toBe('https://api.resend.com/emails')
+  expect(resend.headers.get('host')).toBe('api.resend.com')
+  expect(pathOf(resend)).toBe('/emails')
   expect(resend.headers.get('authorization')).toBe('Bearer secret')
   expect(await resend.json()).toEqual({
     from: `Vittas <${FROM}>`,
@@ -75,7 +88,8 @@ test('every service gets the email in its own format, with the key where it look
   })
 
   const nightmail = await requestFor({ provider: 'nightmail', apiKey, from: FROM })
-  expect(nightmail.url).toBe('https://nightmail.dev/v1/emails/send')
+  expect(nightmail.headers.get('host')).toBe('nightmail.dev')
+  expect(pathOf(nightmail)).toBe('/v1/emails/send')
   expect(nightmail.headers.get('authorization')).toBe('Bearer secret')
   expect(await nightmail.json()).toEqual({
     from: `Vittas <${FROM}>`,
@@ -86,7 +100,8 @@ test('every service gets the email in its own format, with the key where it look
   })
 
   const sendgrid = await requestFor({ provider: 'sendgrid', apiKey, from: FROM })
-  expect(sendgrid.url).toBe('https://api.sendgrid.com/v3/mail/send')
+  expect(sendgrid.headers.get('host')).toBe('api.sendgrid.com')
+  expect(pathOf(sendgrid)).toBe('/v3/mail/send')
   expect(sendgrid.headers.get('authorization')).toBe('Bearer secret')
   expect(await sendgrid.json()).toEqual({
     personalizations: [{ to: [{ email: 'dev@example.com' }] }],
@@ -106,7 +121,8 @@ test('every service gets the email in its own format, with the key where it look
     region: 'eu',
     from: FROM,
   })
-  expect(mailgun.url).toBe('https://api.eu.mailgun.net/v3/mg.example.com/messages')
+  expect(mailgun.headers.get('host')).toBe('api.eu.mailgun.net')
+  expect(pathOf(mailgun)).toBe('/v3/mg.example.com/messages')
   expect(mailgun.headers.get('authorization')).toBe(`Basic ${btoa('api:secret')}`)
   expect(await formOf(mailgun)).toEqual({
     from: `Vittas <${FROM}>`,
@@ -118,7 +134,8 @@ test('every service gets the email in its own format, with the key where it look
   })
 
   const postmark = await requestFor({ provider: 'postmark', apiKey, from: FROM })
-  expect(postmark.url).toBe('https://api.postmarkapp.com/email')
+  expect(postmark.headers.get('host')).toBe('api.postmarkapp.com')
+  expect(pathOf(postmark)).toBe('/email')
   expect(postmark.headers.get('x-postmark-server-token')).toBe('secret')
   expect(await postmark.json()).toEqual({
     From: `Vittas <${FROM}>`,
@@ -130,7 +147,8 @@ test('every service gets the email in its own format, with the key where it look
   })
 
   const brevo = await requestFor({ provider: 'brevo', apiKey, from: FROM })
-  expect(brevo.url).toBe('https://api.brevo.com/v3/smtp/email')
+  expect(brevo.headers.get('host')).toBe('api.brevo.com')
+  expect(pathOf(brevo)).toBe('/v3/smtp/email')
   expect(brevo.headers.get('api-key')).toBe('secret')
   expect(await brevo.json()).toEqual({
     sender: { email: FROM, name: 'Vittas' },

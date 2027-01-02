@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import type { UptimeCheckInput } from '@vittas/contracts'
+import { MAX_UPTIME_CHECKS, type UptimeCheckInput } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
 import { createTestDatabases, createTestProject } from '@vittas/testing'
+import { eq } from 'drizzle-orm'
 import type { App } from './app'
 import { createTestApp, signUp } from './test-app'
 
@@ -26,11 +27,13 @@ beforeAll(async () => {
   cookie = await signUp(app)
 })
 beforeEach(async () => {
+  // All projects here are in one organization, which can have a limited number of them
+  await db.postgres.delete(schema.uptimeCheck)
   project = (await createTestProject(db.postgres, 'Shop')).project
 })
 afterAll(() => db.drop())
 
-test('an address can be added once per project, and stays unknown until the worker has checked it', async () => {
+test('an address can be added once per project, and waits until the worker has checked it', async () => {
   expect((await uptime().post(INPUT)).status).toBe(204)
   const again = await uptime().post({ url: 'HTTPS://shop.example.com:443/health', intervalMinutes: 1 })
   expect(again.error).toMatchObject({
@@ -38,7 +41,7 @@ test('an address can be added once per project, and stays unknown until the work
     value: { detail: 'This project already checks that address.' },
   })
   const checks = await listed()
-  expect(checks).toMatchObject([{ ...INPUT, latest: null, uptime: null, downSince: null }])
+  expect(checks).toMatchObject([{ ...INPUT, status: 'waiting', latest: null, uptime: null, downSince: null }])
   expect(checks[0]!.slots).toHaveLength(48)
 
   const { project: other } = await createTestProject(db.postgres, 'Other shop')
@@ -75,6 +78,39 @@ test('the list shows the latest check, the last day by half hour and the share o
     { ts: slotStart - SLOT, checks: 2, failed: 0, durationMs: 200 },
     { ts: slotStart, checks: 1, failed: 1, durationMs: null },
   ])
+})
+
+test('an address is down after its second failed check, and unknown once checks are missing', async () => {
+  await uptime().post(INPUT)
+  const { id } = (await listed())[0]!
+  const now = Date.now()
+  const check = async (minutesAgo: number, up: boolean, downSince: Date | null = null) => {
+    await db.postgres
+      .insert(schema.uptimeResult)
+      .values({ checkId: id, checkedAt: new Date(now - minutesAgo * MINUTE), up })
+    await db.postgres.update(schema.uptimeCheck).set({ downSince }).where(eq(schema.uptimeCheck.id, id))
+    return (await listed())[0]!.status
+  }
+  expect(await check(20, true)).toBe('unknown')
+  expect(await check(5, true)).toBe('up')
+  expect(await check(1, false)).toBe('failing')
+  expect(await check(0.5, false, new Date(now - MINUTE))).toBe('down')
+})
+
+test('an organization can have a limited number of addresses, over all of its projects', async () => {
+  await db.postgres.insert(schema.uptimeCheck).values(
+    Array.from({ length: MAX_UPTIME_CHECKS - 1 }, (_, i) => ({
+      projectId: project.id,
+      url: `https://shop.example.com/${i}`,
+      intervalMinutes: 5 as const,
+    })),
+  )
+  const { project: other } = await createTestProject(db.postgres, 'Other shop')
+  expect((await uptime(other.slug).post(INPUT)).status).toBe(204)
+  expect((await uptime().post(INPUT)).error).toMatchObject({
+    status: 409,
+    value: { detail: expect.stringContaining(`already checks ${MAX_UPTIME_CHECKS} addresses`) },
+  })
 })
 
 test('deleting a check needs the project it belongs to, and also deletes its results', async () => {

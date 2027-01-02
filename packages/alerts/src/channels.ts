@@ -22,6 +22,12 @@ const CHATS: Record<string, (text: string) => unknown> = {
   'discordapp.com': toDiscord,
 }
 
+/**
+ * Answers about the message itself: bad request, too large, unsupported format and invalid content.
+ * All others can change, such as a 404 from a proxy while the app behind it starts again.
+ */
+const REFUSES_MESSAGE = new Set([400, 413, 415, 422])
+
 /** `id` stays the same on every retry, so the receiver knows it is the same message */
 async function sendWebhook(url: string, id: string, body: unknown, send: typeof fetch) {
   const response = await post('destination', {
@@ -32,6 +38,11 @@ async function sendWebhook(url: string, id: string, body: unknown, send: typeof 
   })
   await response.body?.cancel()
   // The response body is not shown, because the URL may point to an internal service the user should not read
+  if (REFUSES_MESSAGE.has(response.status))
+    throw new DeliveryError(
+      `The destination refused the message (HTTP ${response.status}). Check that it accepts the format that Vittas sends.`,
+      { isFinal: true },
+    )
   if (!response.ok) throw new DeliveryError(`The destination answered HTTP ${response.status}`)
 }
 

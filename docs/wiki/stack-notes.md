@@ -23,7 +23,10 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - An `async` function that returns a client of Eden never ends, because the client answers to `.then` like a promise
 - `Bun.Glob` doesn't support `/` inside braces
 - `fetch` has no option for the DNS lookup. To connect to an address that was checked before, put it in the URL, the name in the `host` header and in `tls.serverName`. The certificate is still checked against the name
-- `spyOn` on a `node:` module only reaches code that uses its default import, such as `dns.lookup` and not `import { lookup }`
+- `fetch` and `dns.lookup` look names up on a few threads that the whole process shares. A name whose server is silent keeps one for about 10 seconds, also after the `signal` of the request ended, and everything else that needs a name waits behind it. `dns.Resolver` uses no threads and has `cancel()`
+- `dns.Resolver` doesn't read `/etc/hosts`, nor `search` and `ndots` in `/etc/resolv.conf`. With `timeout: 2000, tries: 2` it gives up after 6 seconds, because the second try waits twice as long
+- With a proxy in the environment, `fetch` asks it for the host in the URL. An address that was looked up before gets there as an IP address
+- `spyOn` on a `node:` module only reaches code that uses its default import, such as `dns.lookup` and not `import { lookup }`. It keeps every argument and result, which looks like a memory leak in a long test
 - `bun build` replaces `process.env.NODE_ENV` with `production` while it bundles, whatever it is when the app runs. Read it from a variable that holds `process.env` when the real value matters
 - In an executable from `bun build --compile`, `process.argv[1]` is a path such as `/$bunfs/root/server`. Reading that file works and gives the bundled code
 - `fetch` cuts a connection that is silent for 5 minutes, even with a longer `signal`. Turn that off with `timeout: false`, which the types don't know
