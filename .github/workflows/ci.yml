@@ -32,8 +32,21 @@ jobs:
       - name: The schema has no change without a migration
         run: bun run db:generate && test -z "$(git status --porcelain packages/postgres/migrations)"
       - run: bun run test
+
+  integration:
+    name: Databases (${{ matrix.part }} of 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
       - run: bun run infra
-      - run: bun run test:integration
+      - run: bun run test:integration --shard=${{ matrix.part }}/3
 
   go:
     name: Go SDK
