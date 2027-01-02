@@ -5,12 +5,19 @@ import { startHttpServer } from './http-server'
 /* Production entry point. During development Vite runs the server instead. */
 
 const log = createLogger('web')
-const { PORT } = readEnv()
+const { PORT, PUBLIC_URL } = readEnv()
 
 /** Output of `vite build`, next to this file after the build */
 const { default: app } = await import(join(import.meta.dir, 'server/server-entry.js'))
 
-const server = startHttpServer({ port: PORT, files: join(import.meta.dir, 'client'), fetch: app.fetch, log })
+const server = startHttpServer({
+  port: PORT,
+  files: join(import.meta.dir, 'client'),
+  // Vittas has no certificate of its own, so with HTTPS there is always something in front that has one
+  isBehindProxy: PUBLIC_URL?.startsWith('https://') ?? false,
+  fetch: app.fetch,
+  log,
+})
 await server.ready()
 log.info('Ready', { port: PORT })
 

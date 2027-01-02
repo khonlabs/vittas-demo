@@ -1,6 +1,7 @@
+import { TELEMETRY_TABLES } from '@vittas/clickhouse'
 import type { ExportContents } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
-import { and, eq, inArray, isNull, or, type SQL } from 'drizzle-orm'
+import { and, eq, getTableName, inArray, isNull, or, type SQL } from 'drizzle-orm'
 import { getTableConfig, type PgColumn, type PgTable, QueryBuilder } from 'drizzle-orm/pg-core'
 
 const {
@@ -178,6 +179,18 @@ const KEYS = Object.keys(TABLES) as TableKey[]
 export const COPIED_TABLES: PgTable[] = KEYS.filter((key) => TABLES[key] !== LEFT_OUT).map(
   (key) => schema[key],
 )
+
+/** Tables that older versions exported and that a migration has removed since. Without them, the older files can't be imported. */
+const FORMER_TABLES = ['notification_delivery']
+
+/**
+ * What a file can have inside. Anyone can write one, and PostgreSQL has more tables that it could name,
+ * such as `pg_authid` with the accounts of the whole server.
+ */
+export const TABLE_NAMES = {
+  postgres: new Set([...COPIED_TABLES.map(getTableName), ...FORMER_TABLES]),
+  clickhouse: new Set<string>(TELEMETRY_TABLES),
+}
 
 /** The columns of a table that point to another one */
 export const columnsTo = (table: PgTable, other: PgTable) =>

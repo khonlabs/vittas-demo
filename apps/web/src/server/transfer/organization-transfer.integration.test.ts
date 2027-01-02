@@ -8,6 +8,7 @@ import type { PgTable } from 'drizzle-orm/pg-core'
 import { insertAccount } from '../queries/accounts'
 import { signUp } from '../test-app'
 import { type Entry, unpack } from './archive'
+import { COPIED_TABLES } from './tables'
 import {
   createInstallation,
   createUsedInstallation,
@@ -323,21 +324,26 @@ const packed = async (name: string, rows: Row[]): Promise<Entry> => ({
   name: `${name}/00009.jsonl.zst`,
   bytes: await Bun.zstdCompress(rows.map((row) => JSON.stringify(row)).join('\n')),
 })
-/** The file of the organization with other rows in one table */
-async function forged(table: string, change: (row: Row) => Row | Row[]) {
-  const entries = await entriesIn(organizationFile)
-  return seal(
-    await Promise.all(
-      entries.map(async (entry) => {
-        if (!entry.name.startsWith(`postgres/${table}/`)) return entry
-        const rows = (await unpack(entry))
-          .toString()
-          .split('\n')
-          .map((line) => JSON.parse(line) as Row)
-        return packed(`postgres/${table}`, rows.flatMap<Row>(change))
-      }),
-    ),
+/** The same entries with other rows in one table */
+const changed = (entries: Entry[], table: string, change: (row: Row) => Row | Row[]) =>
+  Promise.all(
+    entries.map(async (entry) => {
+      if (!entry.name.startsWith(`postgres/${table}/`)) return entry
+      const rows = (await unpack(entry))
+        .toString()
+        .split('\n')
+        .map((line) => JSON.parse(line) as Row)
+      return packed(`postgres/${table}`, rows.flatMap<Row>(change))
+    }),
   )
+
+/** The same entry, with the rows of one project as rows of another */
+async function rowsMoved(entry: Entry, { from, to }: { from: string; to: string }): Promise<Entry> {
+  const isPacked = entry.name.endsWith('.zst')
+  // Not every byte is text, because durations are kept as the state of a calculation
+  const text = Buffer.from(isPacked ? await unpack(entry) : entry.bytes).toString('latin1')
+  const bytes = Buffer.from(text.replaceAll(from, to), 'latin1')
+  return { name: entry.name, bytes: isPacked ? await Bun.zstdCompress(bytes) : bytes }
 }
 
 test('a file that names the project of someone else changes nothing about it', async () => {
@@ -347,7 +353,14 @@ test('a file that names the project of someone else changes nothing about it', a
   const [target] = await projectsOf(cloud)
   await storeTraces(cloud.db.clickhouse, target!.id, [[requestSpan()]])
   await storeLogs(cloud.db.clickhouse, target!.id, [logLine()])
-  const before = await telemetryRows(cloud, 'requests')
+  const telemetryOfTarget = () =>
+    Promise.all(
+      TELEMETRY_TABLES.map(async (table) => {
+        const rows = (await telemetryRows(cloud, table)) as Row[]
+        return [table, rows.filter(({ project_id }) => project_id === target!.id)]
+      }),
+    )
+  const before = await telemetryOfTarget()
 
   const [project] = await postgresRows(cloud, schema.project)
   const [neighbor] = await postgresRows(cloud, schema.organization)
@@ -355,9 +368,14 @@ test('a file that names the project of someone else changes nothing about it', a
   const [deployment] = await postgresRows(old, schema.deployment)
 
   const { organizationId, send } = await createCustomer(cloud)
-  const log = { project_id: target!.id, time: '2026-01-01 00:00:00', level: 'info', message: 'fake' }
+  const entries = await entriesIn(organizationFile)
+  const telemetry = entries.filter(({ name }) => name.startsWith(`clickhouse/${old.projectId}/`))
+  expect(telemetry).toHaveLength(TELEMETRY_TABLES.length)
+  // The name of each entry has a project of the file, and its rows have the one of someone else
+  const move = { from: old.projectId, to: target!.id }
+  const planted = await Promise.all(telemetry.map((entry) => rowsMoved(entry, move)))
   const file = await seal([
-    ...(await entriesIn(organizationFile)),
+    ...entries,
     await packed('postgres/organization', [neighbor]),
     await packed('postgres/user', [{ ...user, name: 'Renamed', is_operator: true }]),
     // The manifest lists none of these
@@ -368,8 +386,7 @@ test('a file that names the project of someone else changes nothing about it', a
     await packed('postgres/deployment', [
       { ...deployment, id: crypto.randomUUID(), project_id: target!.id, version: 'fake' },
     ]),
-    // The entry belongs to a project of the file, and its rows do not
-    await packed(`clickhouse/${old.projectId}/logs`, [log]),
+    ...planted,
   ])
   expect(await send(file)).toMatchObject({ state: 'done' })
 
@@ -380,11 +397,73 @@ test('a file that names the project of someone else changes nothing about it', a
   expect(await cloud.db.postgres.$count(schema.deployment, eq(schema.deployment.projectId, target!.id))).toBe(
     0,
   )
-  const requests = await telemetryRows(cloud, 'requests')
-  expect(requests.filter((row) => (row as Row).project_id === target!.id)).toEqual(before)
-  const logs = (await telemetryRows(cloud, 'logs')) as Row[]
-  expect(logs.filter(({ project_id }) => project_id === target!.id)).toHaveLength(1)
-  expect(logs.map(({ message }) => message)).not.toContain('fake')
+  expect(await telemetryOfTarget()).toEqual(before)
+})
+
+test('a file with a project of its own and the IDs of everything that someone else has changes nothing', async () => {
+  await using cloud = await createInstallation()
+  const neighbor = await createCustomer(cloud, MALI, 'Neighbor')
+  expect(await neighbor.send(projectFile)).toEqual(DONE)
+  const { send } = await createCustomer(cloud)
+  const everything = () =>
+    Promise.all([
+      ...COPIED_TABLES.map((table) => postgresRows(cloud, table)),
+      ...TELEMETRY_TABLES.map((table) => telemetryRows(cloud, table)),
+    ])
+  const before = await everything()
+
+  const move = { from: old.projectId, to: crypto.randomUUID() }
+  const entries = (await entriesIn(projectFile)).map(async (entry) => ({
+    ...(await rowsMoved(entry, move)),
+    name: entry.name.replace(move.from, move.to),
+  }))
+  expect(await send(await seal(await Promise.all(entries)))).toMatchObject({ state: 'failed' })
+  expect(await everything()).toEqual(before)
+})
+
+test('a file that points to a deploy and an uptime check of someone else gets neither', async () => {
+  await using cloud = await createInstallation()
+  const { postgres } = cloud.db
+  const victim = await createCustomer(cloud, MALI, 'Neighbor')
+  await victim.into.projects.post({ name: 'Target' })
+  const [target] = await projectsOf(cloud)
+  const projectId = target!.id
+  const place = { projectId, service: 'api', environment: 'production' }
+  await postgres
+    .insert(schema.deployment)
+    .values({ ...place, version: '9.9.9', source: 'reported', deployedAt: new Date() })
+  await postgres
+    .insert(schema.uptimeCheck)
+    .values({ projectId, url: 'https://internal.example.com', intervalMinutes: 5 })
+  const [deployment] = await postgresRows(cloud, schema.deployment)
+  const [check] = await postgresRows(cloud, schema.uptimeCheck)
+
+  const [project] = await postgresRows(cloud, schema.project)
+  const planted = { ...project, id: crypto.randomUUID(), created_by: null }
+  const [manifest, ...own] = await entriesIn(organizationFile)
+  const pointing = await changed(
+    await changed(own, 'issue', (row) => ({ ...row, suspect_deployment_id: deployment.id })),
+    'alert_incident',
+    (row) => ({ ...row, check_id: row.check_id && check.id }),
+  )
+  const file = await seal([
+    manifest!,
+    // A row can only point to one that is in the file too, so it has made up ones with the same IDs, in another organization
+    await packed('postgres/organization', await postgresRows(cloud, schema.organization)),
+    await packed('postgres/project', [planted]),
+    await packed('postgres/deployment', [{ ...deployment, project_id: planted.id }]),
+    await packed('postgres/uptime_check', [{ ...check, project_id: planted.id }]),
+    ...pointing,
+  ])
+  const { send } = await createCustomer(cloud)
+  expect(await send(file)).toEqual(DONE)
+
+  const issues = await postgres.select().from(schema.issue)
+  expect(issues.map(({ suspectDeploymentId }) => suspectDeploymentId)).toEqual([null, null])
+  const incidents = await postgres.select().from(schema.alertIncident)
+  expect(incidents.map(({ checkId }) => checkId)).toEqual([null])
+  expect(await postgresRows(cloud, schema.deployment)).toContainEqual(deployment)
+  expect(await postgresRows(cloud, schema.uptimeCheck)).toContainEqual(check)
 })
 
 test.each<[string, string, (row: Row) => Row | Row[]]>([
@@ -422,7 +501,18 @@ test.each<[string, string, (row: Row) => Row | Row[]]>([
 ])('a file with %s is refused', async (_, table, change) => {
   await using cloud = await createInstallation()
   const { send } = await createCustomer(cloud)
-  expect(await send(await forged(table, change))).toEqual(DAMAGED)
+  const file = await seal(await changed(await entriesIn(organizationFile), table, change))
+  expect(await send(file)).toEqual(DAMAGED)
+  expect(await projectsOf(cloud)).toBeEmpty()
+})
+
+test('a file that names a table that no export has is refused', async () => {
+  await using cloud = await createInstallation()
+  const { send } = await createCustomer(cloud)
+  const entries = await entriesIn(organizationFile)
+  const places = ['postgres/session', 'postgres/pg_authid', `clickhouse/${blog}/schema_migrations`]
+  for (const place of places)
+    expect(await send(await seal([...entries, await packed(place, [])]))).toEqual(DAMAGED)
   expect(await projectsOf(cloud)).toBeEmpty()
 })
 

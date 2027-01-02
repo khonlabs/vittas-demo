@@ -24,6 +24,7 @@ const ROUTES: Record<string, Record<string, object | null>> = {
     'GET /openapi': null,
     'GET /openapi/json': null,
     'GET /session': null,
+    'POST /auth/sign-in/email': { email: 'operator@example.com', password: PASSWORD },
     'POST /sign-up': { name: 'New', email: 'new@example.com', password: PASSWORD },
     'GET /invitations/:token': null,
     'POST /invitations/:token/accept': { name: 'New', password: PASSWORD },

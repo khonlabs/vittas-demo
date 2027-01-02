@@ -1,7 +1,7 @@
 import type { InstallationManifest, OrganizationManifest } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
 import { createSealer } from '@vittas/runtime'
-import { and, eq, inArray, isNotNull, isNull, notExists, sql } from 'drizzle-orm'
+import { and, eq, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm'
 import type { PgTable } from 'drizzle-orm/pg-core'
 import type { Context } from '../context'
 import { checkRows } from './check-rows'
@@ -69,7 +69,8 @@ async function replaceUser(file: Scratch['postgres'], from: string, to: string) 
 }
 
 /**
- * Accounts are the same when their email is. The one that is here keeps its name and password, and joins the organizations of the file.
+ * Accounts are the same when their email is, or their ID when the email was changed after the export.
+ * The one that is here keeps its name, email and password, and joins the organizations of the file.
  * Only people of those organizations get an account, and none of them manages this installation.
  */
 async function joinAccounts({ here, file }: Stores) {
@@ -82,13 +83,19 @@ async function joinAccounts({ here, file }: Stores) {
     .select({ id: user.id, email: user.email })
     .from(user)
     .where(
-      inArray(
-        user.email,
-        accounts.map(({ email }) => email),
+      or(
+        inArray(
+          user.email,
+          accounts.map(({ email }) => email),
+        ),
+        inArray(
+          user.id,
+          accounts.map(({ id }) => id),
+        ),
       ),
     )
   for (const { id, email } of known) {
-    const { id: old } = accounts.find((candidate) => candidate.email === email)!
+    const old = accounts.find((candidate) => candidate.email === email)?.id ?? id
     if (old !== id) await replaceUser(file, old, id)
     await file.delete(account).where(eq(account.userId, id))
   }
@@ -210,10 +217,13 @@ async function mergeDestinations({ here, file }: Stores, organizationId: string)
 export async function adaptOrganization(
   { postgres: here }: Context,
   { postgres: file }: Scratch,
-  { createdAt }: OrganizationManifest,
+  { createdAt, contents }: OrganizationManifest,
   { organizationId, existing }: { organizationId: string; existing: string[] },
 ) {
   const stores = { here, file }
+  // PostgreSQL made sure that rows only point to rows of the same file. With one organization left, all of them come along,
+  // so none can lead to a row that someone else has here under the same ID.
+  await file.delete(organization).where(ne(organization.id, contents.organizations[0]!.id))
   await checkRows(file)
   await endUnfinishedWork(file, new Date(createdAt))
   await file.delete(project).where(inArray(project.id, existing))

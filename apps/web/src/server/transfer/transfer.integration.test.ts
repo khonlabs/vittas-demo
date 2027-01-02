@@ -94,6 +94,25 @@ test('an installation that is in use keeps what it has and gets the rest', async
   expect(await readRetention(used.db.postgres)).toEqual({ ...RETENTION, detailDays: 7 })
 })
 
+test('someone who changed their email and password after the export keeps both', async () => {
+  await using used = await createUsedInstallation(Date.now() - DAY)
+  const { postgres } = used.db
+  const owner = used.as(used.cookie)
+  const { file } = await download(owner)
+  const changed = { email: 'tak.new@example.com', password: 'the password chosen later' }
+  const { password } = await used.context.auth.$context
+  await postgres.update(schema.user).set({ email: changed.email })
+  await postgres.update(schema.account).set({ password: await password.hash(changed.password) })
+  await postgres.delete(schema.organization)
+
+  expect(await upload(owner, file)).toMatchObject({ state: 'done' })
+  expect((await owner.projects.get()).data).toMatchObject([{ slug: 'shop' }])
+  expect(await postgres.$count(schema.user)).toBe(1)
+  expect(await postgres.$count(schema.account)).toBe(1)
+  expect(await used.signIn({ ...changed, password: OWNER.password })).toBe('')
+  expect(await used.signIn(changed)).not.toBe('')
+})
+
 test('without telemetry, the file has the rest and apps can go on sending with their API key', async () => {
   await using old = await createUsedInstallation(Date.now())
   const { secret } = await createApiKey(old.db.postgres, { projectId: old.projectId, name: 'App' })
@@ -233,6 +252,25 @@ test('the first part of a file is enough to see what is inside', async () => {
   ])
   const { data } = await open(fresh.as(), file)
   expect(data!.contents.organizations[0]!.projects).toEqual(projects)
+})
+
+test('when many people open a file at once, the last ones hear that they have to wait', async () => {
+  await using fresh = await createInstallation()
+  const file = await seal([manifestWith({})])
+  const answers = await Promise.all(Array.from({ length: 8 }, () => open(fresh.as(), file)))
+  const refused = answers.filter(({ status }) => status === 409)
+  expect(answers.filter(({ status }) => status === 200)).toHaveLength(5)
+  expect(refused).toHaveLength(3)
+  expect(refused[0]!.error?.value).toMatchObject({ detail: expect.stringContaining('Try again') })
+  expect((await open(fresh.as(), file)).status).toBe(200)
+})
+
+test('nobody can go on opening files without an account, and a wrong password makes room for the next', async () => {
+  await using fresh = await createInstallation()
+  const file = await seal([manifestWith({})])
+  const statuses = []
+  for (let time = 0; time < 21; time++) statuses.push((await open(fresh.as(), file, 'a guess')).status)
+  expect(statuses).toEqual([...Array(20).fill(422), 429])
 })
 
 test('a file from a newer version is refused with what to do about it', async () => {

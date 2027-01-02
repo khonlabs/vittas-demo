@@ -4,6 +4,7 @@ import { schema } from '@vittas/postgres'
 import { createTestDatabases } from '@vittas/testing'
 import { sql } from 'drizzle-orm'
 import type { App } from './app'
+import { CLIENT_ADDRESS_HEADER } from './client-address'
 import { cookieOf, createTestApp } from './test-app'
 
 /* What people do with their own account, and what someone else could do with it. */
@@ -18,11 +19,11 @@ let db: Awaited<ReturnType<typeof createTestDatabases>>
 let app: App
 
 const as = (cookie: string) => treaty(app, { headers: { cookie }, parseDate: false }).api
-const post = (path: string, body: object) =>
+const post = async (path: string, body: object, headers = {}) =>
   app.fetch(
     new Request(`http://localhost/api${path}`, {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify(body),
     }),
   )
@@ -119,6 +120,40 @@ test('the password cannot be guessed from an open browser', async () => {
     ),
   )
   expect(guesses.filter(({ status }) => status === 429)).toHaveLength(5)
+})
+
+/** Tries to sign in once from each of these addresses, and returns how many of them were refused for trying too often */
+async function refusedFrom(addresses: string[], header = CLIENT_ADDRESS_HEADER) {
+  const answers = await Promise.all(
+    addresses.map((address) =>
+      post('/auth/sign-in/email', { email: MALI.email, password: 'a guess' }, { [header]: address }),
+    ),
+  )
+  return answers.filter(({ status }) => status === 429).length
+}
+const addressesIn = (network: string, count: number) =>
+  Array.from({ length: count }, (_, n) => `${network}${n + 1}`)
+
+test('making up addresses gives nobody more tries to guess a password', async () => {
+  expect(await refusedFrom(addressesIn('198.51.100.', 25), 'x-forwarded-for')).toBe(5)
+})
+
+test('each address has its own tries, and a whole IPv6 network counts as one', async () => {
+  expect(await refusedFrom(addressesIn('203.0.113.', 25))).toBe(0)
+  expect(await refusedFrom(addressesIn('2001:db8::', 25))).toBe(5)
+})
+
+test('many addresses together cannot go on guessing one password, and its owner still gets in with a link', async () => {
+  expect(await refusedFrom(addressesIn('203.0.113.', 110))).toBe(10)
+  expect(await signIn(MALI.email)).toBe(429)
+  expect(await signIn(OWNER.email)).toBe(200)
+
+  const refused = await post('/auth/sign-in/email', { email: MALI.email, password: PASSWORD })
+  expect(await refused.json()).toMatchObject({ detail: expect.stringMatching(/in (1 hour|5\d minutes)\.$/) })
+  expect(refused.headers.get('retry-after')).toMatch(/^3[0-6]\d\d$/)
+
+  const reset = await post(`/password-resets/${await linkForMali()}`, { password: NEW_PASSWORD })
+  expect((await as(cookieOf(reset)).session.get()).data?.user?.name).toBe('Mali')
 })
 
 test('an email that no service would deliver to is refused before it reaches the database', async () => {
