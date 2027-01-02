@@ -13,6 +13,7 @@ import { useState } from 'react'
 import { AppHeader } from '~/components/shell/app-header'
 import { BottomBar } from '~/components/shell/bottom-bar'
 import { CommandMenu } from '~/components/shell/command-menu'
+import { StatusBanner } from '~/components/shell/status-banner'
 import { NotFound, ProjectNotFound } from '~/components/states'
 import { FirstTracePage } from '~/features/onboarding/first-trace-page'
 import { SampleTag } from '~/features/onboarding/sample-tag'
@@ -152,6 +153,7 @@ function AppShell({ isNotFound }: Partial<NotFoundRouteProps>) {
       </a>
       <AppHeader note={project?.sample && <SampleTag project={project} />} />
       <main id="main" className="page-column pt-8 pb-28 lg:pt-10 lg:pb-24">
+        <StatusBanner />
         {isNotFound ? (
           <NotFound />
         ) : project && isWaiting && !worksWithoutData ? (

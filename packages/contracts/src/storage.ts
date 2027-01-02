@@ -49,8 +49,27 @@ export const StoredPartSchema = z.object({
 })
 export type StoredPart = z.infer<typeof StoredPartSchema>
 
-export const DiskSchema = z.object({ totalBytes: z.number(), freeBytes: z.number() })
+/** The disk that telemetry is on, with everything else that is on it */
+export const DiskSchema = z.object({
+  totalBytes: z.number(),
+  freeBytes: z.number(),
+  /** What ClickHouse needs for a short time while it merges data, and gives back within about 8 minutes */
+  leavingBytes: z.number(),
+  /** With less than this free, ClickHouse stores nothing new. What is left is for deleting old days and for PostgreSQL. */
+  stopBytes: z.number(),
+})
 export type Disk = z.infer<typeof DiskSchema>
+
+/** Days that went although the settings would have kept them, because the disk was nearly full */
+export const EarlyDeletionSchema = z.object({
+  /** The last time it happened, in epoch ms */
+  at: z.number(),
+  /** Everything before this moment is gone, in epoch ms at midnight in UTC */
+  before: z.number(),
+  /** All of them together */
+  bytes: z.number(),
+})
+export type EarlyDeletion = z.infer<typeof EarlyDeletionSchema>
 
 /** Telemetry that came back from an export. It is as old as it was, so its age counts from the import. */
 export const TelemetryImportSchema = z.object({
@@ -69,5 +88,7 @@ export const StorageSchema = z.object({
   at: z.number(),
   parts: z.array(StoredPartSchema),
   disk: DiskSchema,
+  /** Of the last 30 days. Null when there was none. */
+  earlyDeletion: EarlyDeletionSchema.nullable(),
 })
 export type Storage = z.infer<typeof StorageSchema>

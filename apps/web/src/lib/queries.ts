@@ -348,6 +348,9 @@ export const queries = {
       refetchInterval: ({ state: { data } }) =>
         data?.state === 'done' || data?.state === 'failed' ? false : 1000,
     }),
+  /** Whether the worker is behind, and with what. Until it works again, no page can say that everything is fine. */
+  status: () =>
+    queryOptions({ queryKey: ['status'], queryFn: api.status, refetchInterval: WORKER_REFRESH_MS }),
   storage: () =>
     queryOptions({ queryKey: ['storage'], queryFn: api.storage, refetchInterval: WORKER_REFRESH_MS }),
   aiSetting: (organization: string) =>

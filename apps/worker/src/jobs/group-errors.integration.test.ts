@@ -119,7 +119,10 @@ test('an error of a new version waits until its deploy is saved, so the two are 
         ? () => Promise.reject(new Error('Connection lost'))
         : Reflect.get(target, name, target),
   })
-  await groupErrors.run(testContext(db, { postgres, log: { ...testContext(db).log, error: () => {} } }))
+  const lost = groupErrors.run(
+    testContext(db, { postgres, log: { ...testContext(db).log, error: () => {} } }),
+  )
+  await expect(lost).rejects.toThrow('Connection lost')
   await run()
   expect(await issueOf(trace)).toMatchObject({ suspectDeployment: { version: '1.1.1' } })
 })

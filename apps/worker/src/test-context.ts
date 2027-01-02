@@ -14,5 +14,6 @@ export const testContext = (
   settings,
   log: createLogger('test'),
   signal: new AbortController().signal,
+  doneUntil: () => {},
   ...rest,
 })

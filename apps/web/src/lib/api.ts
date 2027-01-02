@@ -327,6 +327,7 @@ export const api = {
   finishImport: (id: string) => read(client().imports({ import: id }).finish.post()),
   importStatus: (id: string) => read(client().imports({ import: id }).get()),
   cancelImport: (id: string) => read(client().imports({ import: id }).delete()),
+  status: () => read(client().status.get()),
   storage: () => read(client().settings.storage.get()),
   saveRetention: (input: Retention) => read(client().settings.storage.put(input)),
 

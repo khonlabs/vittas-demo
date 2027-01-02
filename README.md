@@ -110,7 +110,7 @@ If your installation is open to the internet, also set up email at **Server sett
 
 ### How long data is kept
 
-Requests, traces, errors and logs stay for 30 days and metrics for 90, and together they take at most half of the disk. Above that, the oldest days are deleted first. A million requests a day with all of their traces take about 14 GB. **Server settings > Storage** shows what is used and changes all of it.
+Requests, traces, errors and logs stay for 30 days and metrics for 90, and together they take at most half of the disk. Above that, or when something else leaves less than 3 GB of the disk free, the oldest days are deleted first. A million requests a day with all of their traces take about 14 GB. **Server settings > Storage** shows what is used and changes all of it.
 
 ## Use your own domain with HTTPS
 
@@ -220,14 +220,16 @@ Start with `docker compose ps -a`. Every service must be up, except `migrate`, w
 | --- | --- |
 | `port is already allocated` or `address already in use` | Another program uses that port. Set `WEB_PORT` or `INGEST_PORT` in `.env` to a free one |
 | `service "migrate" didn't complete successfully` | `docker compose logs migrate` says why at its end, such as a wrong value in `.env`. Correct it and run `docker compose up -d` again |
+| `web`, `ingest` and `worker` stay at `Created` | The machine was turned off while `migrate` still ran. Run `docker compose up -d` again |
 | The image cannot be pulled | The network must reach both `ghcr.io` and `docker.io` |
 | `clickhouse` keeps restarting | Its processor must support [x86-64-v3 or ARMv8.2](https://hub.docker.com/_/clickhouse). Most computers since 2015 do, but a Raspberry Pi 4 does not. In a virtual machine, set the CPU type to `host` |
 | The app runs but no trace arrives | Copy the address and key from the **Connect** page again. A 401 means that the key is wrong or revoked |
 | Traces arrive, but no logs or metrics | The app needs version 0.5.0 of the SDK or newer. Run the install command on the **Connect** page again |
 | Signing in fails behind a proxy | `PUBLIC_URL` must be exactly the address in your browser, with `https://` |
+| A red bar says since when something has not been checked | The `worker` is down or can't do its work. `docker compose logs worker` says why, and `docker compose up -d` starts it again |
 | You forgot your password | Press **Forgot your password?** when you sign in. Without email or `PUBLIC_URL`, run `docker compose exec web bun apps/web/dist/reset-password.js you@example.com` and open the link it prints |
 
-To watch Vittas with another monitor, use `/api/health` of the web app and `/health` of the receiver. They only say that the program answers, not that its databases work. `docker compose ps` shows the health of those.
+To watch Vittas with another monitor, let it call `/api/health` of the web app. It answers 200 while both databases work, the disk has space and nothing is late in the background, and otherwise 503 with the part that fails, such as `{"failing":["worker"]}`. `/health` of the receiver says whether apps can send. Inside of Vittas, a red bar on every page says the same.
 
 [Operate](docs/wiki/operations.md#troubleshooting) has more. If you are still stuck, [open an issue](https://github.com/khonlabs/vittas-poc/issues) with the output of `docker compose logs`.
 

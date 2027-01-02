@@ -14,11 +14,15 @@ The [README](../../README.md) is the guide for people who host Vittas: install, 
 
 [.env.example](../../.env.example) is the only list of settings. `bun run docs:check` fails when it differs from the variables in `docker-compose.yml`. Every release has a copy called `env.example`, because GitHub renames files that start with a dot.
 
+`migrate` checks all of them before anything else starts, so `docker compose up -d` ends with an error, and `docker compose logs migrate` names every wrong one. A new setting therefore goes in `packages/runtime/src/env.ts`, `.env.example`, and in `docker-compose.yml` both at its service and at `migrate`.
+
 ## Disk
 
 The person who installed Vittas sees at **Server settings > Storage** what takes the space, how far back it goes and what is free, and chooses how many days and how many GB to keep. By default that is 30 days, and at most half of the disk. [How long data is kept](retention.md) has the rules and the size of a request.
 
-A disk that is completely full can also keep ClickHouse from deleting, because it writes a little for that. Free some space first, for example with `docker image prune`, then lower the limit.
+Other programs can fill the disk too. With less than 3 GB free, Vittas deletes its oldest days earlier, but never the last 3. With less than 1 GB free, it stores nothing new until there is space, and the Storage page and the logs say so. Free some space then, for example with `docker image prune`, or lower the limit. Nothing has to be restarted. [When the disk gets full](retention.md#when-the-disk-gets-full) has the details.
+
+Docker keeps the last 30 MB of the log of each container. To keep more, set `logging` in `docker-compose.override.yml`.
 
 ## Update
 
@@ -166,31 +170,61 @@ An admin of an organization sets a monthly limit at **Organization settings > Us
 
 ## Backups
 
-The [export](export-and-import.md) in the README has everything, but someone has to press the button. For a backup that a script makes every night, dump PostgreSQL. It has everything that people entered or that Vittas concluded. On Windows, use Git Bash or WSL, because PowerShell can damage the files.
+The [export](export-and-import.md) in the README has everything, but someone has to press the button. For a backup every night, let the machine run this script. It dumps PostgreSQL, which has everything that people entered or that Vittas concluded. Save it as `backup.sh` next to `docker-compose.yml`. On Windows, use WSL.
 
 ```sh
-docker compose exec -T postgres pg_dump -U vittas vittas > vittas.sql
-docker compose exec -T web sh -c 'echo "${VITTAS_SECRET:-$(cat /data/secret)}"' > vittas.secret
+#!/bin/sh
+# It ends at the first command that fails, and the last good backup stays as it was
+set -eu
+umask 077
+cd "$(dirname "$0")"
+
+docker compose exec -T postgres pg_dump -U vittas vittas > vittas.sql.new
+tail -n 5 vittas.sql.new | grep -q 'PostgreSQL database dump complete'
+docker compose exec -T web sh -c 'echo "${VITTAS_SECRET:-$(cat /data/secret)}"' > vittas.secret.new
+grep -qE '.{32}' vittas.secret.new
+
+mv vittas.sql.new vittas.sql
+mv vittas.secret.new vittas.secret
 ```
 
-The second line saves the secret from `.env` if there is one, and otherwise the one that the first start created. To restore, put both files in an empty folder on the new machine and run this there.
+This line of `crontab -e` runs it every night at 3:30. Use the path of your own folder.
+
+```
+30 3 * * * sh /home/you/vittas/backup.sh
+```
+
+- Copy `vittas.sql` and `vittas.secret` to another machine, together with your `.env` and `docker-compose.override.yml` if you have them. Whoever has the first two can read every setting, and the passwords and API keys in them
+- Look at the dates of the two files now and then. They stay at the last night that worked
+- The dump works while the system runs. The secret encrypts passwords and API keys inside it. Without the same secret, everyone signs in again, and email and AI must be set up again
+
+### Restore
+
+Put these files in a folder on the new machine, with the `docker-compose.yml` of [the same release or a newer one](https://github.com/khonlabs/vittas-poc/releases), and run this there. **It replaces every account, project and setting of a Vittas that is already on that machine.** If one of the commands fails, the rest don't run, and `docker compose up -d` starts what was there before.
 
 ```sh
-curl -fLO https://github.com/khonlabs/vittas-poc/releases/latest/download/docker-compose.yml
-echo "VITTAS_SECRET='$(cat vittas.secret)'" >> .env
-docker compose up -d --wait postgres
-docker compose exec -T postgres psql -q -U vittas vittas < vittas.sql
+tail -n 5 vittas.sql | grep -q 'PostgreSQL database dump complete' &&
+docker compose down &&
+docker compose up -d --wait postgres &&
+docker compose exec -T postgres dropdb -U vittas --if-exists restored &&
+docker compose exec -T postgres createdb -U vittas restored &&
+docker compose exec -T postgres psql -q -U vittas -v ON_ERROR_STOP=1 restored < vittas.sql > /dev/null &&
+docker compose exec -T postgres dropdb -U vittas vittas &&
+docker compose exec -T postgres psql -q -U vittas postgres -c 'ALTER DATABASE restored RENAME TO vittas' &&
+printf "\nVITTAS_SECRET='%s'\n" "$(cat vittas.secret)" >> .env &&
 docker compose up -d
 ```
 
-The dump works while the system runs. The secret encrypts passwords and API keys inside it. Without the same secret, everyone signs in again, and email and AI must be set up again. The restore starts PostgreSQL alone, because `migrate` would create the tables first and the dump would then fail.
+PostgreSQL starts alone, because the other services would create their tables first. When its volume is lost, telemetry stays as long as nobody creates an account, so restore the backup before anyone signs up.
 
-Telemetry lives in the `vittas_clickhouse` volume, and this backup leaves it out because it expires. After a restore, old issues open without their traces, and the usage pages start to count again.
+Telemetry lives in the `vittas_clickhouse` volume, and this backup leaves it out because it expires. On a new machine, old issues open without their traces, and the usage pages start to count again. On the same machine everything is still there.
 
 ## Troubleshooting
 
 The README has the problems of a first installation. These come up later. `docker compose logs web ingest worker` prints one JSON object per event.
 
+- A red bar says that something has not been checked: a job of the worker has not ended well for more than 3 minutes. The person who installed Vittas also reads the last error there. When it says nothing at all has been checked, the worker is down. One that hangs ends by itself, and Docker starts it again.
+- `/api/health` answers 503: `failing` names what is wrong. `postgres` and `clickhouse` didn't answer a real query within 5 seconds, `disk` has less than [1 GB free](#disk), and `worker` is late with a job. `/api/live` only says that the web app runs. Docker asks that one, because a hosting panel takes an unhealthy web app away, and with it the page that says what is wrong.
 - An alert does not arrive: the alerts page shows the reason under the destinations of the rule. If it says the rule cannot be evaluated yet, there were too few requests in that window. A destination or mail server on the same machine needs `host.docker.internal` instead of `localhost`.
 - Everything that leaves the server fails, and the server only gets out through an HTTP proxy: Vittas looks up names itself and connects to the address it found, so the proxy only hears an IP address. Let `web` and `worker` out directly. See [ADR 0061](decisions/0061-look-names-up-ourselves.md).
 - An uptime check or a webhook says that a name leads nowhere, but it opens on the server: Vittas asks the name servers of its container, and knows no names that only the machine has. Give it to the containers with `extra_hosts` in `docker-compose.override.yml`, or use the IP address.

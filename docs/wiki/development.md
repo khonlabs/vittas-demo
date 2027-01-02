@@ -23,6 +23,7 @@ The databases of `bun run dev` are called `vittas-dev`, apart from a system inst
 | Real app with the SDK | `packages/sdk*/tests` | `launchTracedApp()` runs an app as its own process on Bun or Node.js and returns the steps it sent |
 | Go, Python, Java, PHP and .NET | `sdks/go`, `sdks/python/tests`, `sdks/java/tests`, `sdks/php/tests`, `sdks/dotnet/tests` | `bun run test:go`, `bun run test:python`, `bun run test:java`, `bun run test:php` and `bun run test:dotnet`. Real apps too, with a receiver inside the test that keeps what they send |
 | Whole system | `tests/e2e` | The first install, with the real Docker images and a real browser. It needs Go, uv, Java 21 with Maven, PHP 8.3 with Composer and .NET 10, because it installs those SDKs as well |
+| Recovery | `scripts/recovery` | What happens after a power cut, on a full disk and with wrong settings, and whether the backup in [Operate](operations.md#backups) comes back by doing exactly what the page says. Each disk is made of a file, so it needs Linux and root: `sudo env "PATH=$PATH" bun run test:recovery` |
 
 `bun run load-test` runs the real receiver with temporary databases, and proves that the numbers don't change with sampling and that memory has a ceiling. The latest results are in [Tail-based sampling](sampling.md). Run it again when you change `apps/ingest`.
 

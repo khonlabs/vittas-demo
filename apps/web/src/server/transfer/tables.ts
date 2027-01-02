@@ -165,6 +165,10 @@ const TABLES = {
 
   // The new import counts for everything in the file
   telemetryImport: LEFT_OUT,
+
+  // About one machine, and what runs on it
+  earlyDeletion: LEFT_OUT,
+  jobRun: LEFT_OUT,
 } satisfies Record<TableKey, typeof LEFT_OUT | typeof INSTALLATION | Where>
 
 const KEYS = Object.keys(TABLES) as TableKey[]

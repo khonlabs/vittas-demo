@@ -1,6 +1,6 @@
 # 0039 The worker deletes old days, by age and by size
 
-Status: accepted (2026-12-27), changes how [ADR 0005](0005-clickhouse-schema.md) deletes old data
+Status: accepted (2026-12-27), changes how [ADR 0005](0005-clickhouse-schema.md) deletes old data. What happens when other programs fill the disk is changed by [ADR 0062](0062-old-days-make-room-on-a-full-disk.md)
 
 ## Context
 

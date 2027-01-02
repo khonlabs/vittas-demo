@@ -56,7 +56,7 @@ async function store(daysAgo: number[], project = PROJECT) {
     times.map((timeMs) => metricPoint({ timeMs })),
   )
 }
-const run = () => deleteOldTelemetry.run(testContext(db))
+const run = () => deleteOldTelemetry(null).run(testContext(db))
 
 /** How many days ago the days are that a table still has rows of */
 async function daysIn(table: StoredTable) {

@@ -13,6 +13,8 @@ type Queue<Item> = {
   /** How often to look for new items while others are still running */
   everyMs: number
   signal: AbortSignal
+  /** Hears after each item up to when everything that was started is done */
+  doneUntil: (at: number) => void
 }
 
 /** Counts how many places each group has */
@@ -44,8 +46,9 @@ export async function workThrough<Item extends { id: string }>({
   limits,
   everyMs,
   signal,
+  doneUntil,
 }: Queue<Item>) {
-  const running = new Map<string, { item: Item; done: Promise<unknown> }>()
+  const running = new Map<string, { item: Item; startedAt: number; done: Promise<unknown> }>()
   const failures: unknown[] = []
 
   async function fillPlaces() {
@@ -65,8 +68,12 @@ export async function workThrough<Item extends { id: string }>({
     for (const { item } of next) {
       const done = work(item)
         .catch((error) => failures.push(error))
-        .finally(() => running.delete(item.id))
-      running.set(item.id, { item, done })
+        .finally(() => {
+          running.delete(item.id)
+          const stillRunning = [...running.values()].map(({ startedAt }) => startedAt)
+          if (failures.length === 0) doneUntil(Math.min(Date.now(), ...stillRunning))
+        })
+      running.set(item.id, { item, startedAt: Date.now(), done })
     }
   }
 

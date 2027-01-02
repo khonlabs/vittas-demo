@@ -229,3 +229,14 @@ jobs:
       - run: bun install --cwd tests/e2e --frozen-lockfile
       - run: bun run --cwd tests/e2e playwright install --with-deps --only-shell chromium
       - run: bun run test:e2e
+
+  recovery:
+    name: Recovery
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+      - run: bun install --frozen-lockfile
+      # Only root can mount the disks that it breaks
+      - run: sudo env "PATH=$PATH" bun run test:recovery
