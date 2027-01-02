@@ -45,6 +45,9 @@ async function statsIn(
       ),
       count('entries', 'is_root'),
       SENT_BYTES,
+      count('streams', 'isNotNull(stream_ms)'),
+      rawAs<number | null, 'typical_stream'>('quantileTDigest(0.5)(stream_ms)', 'typical_stream'),
+      rawAs<number | null, 'longest_stream'>('max(stream_ms)', 'longest_stream'),
       ...STATS,
     ])
     .groupBy(['route_id', 'service', 'method', 'route'])
@@ -60,6 +63,9 @@ async function statsIn(
     layers: averageLayers(row.layer_times, row.total),
     trend: row.trend,
     sentBytes: row.sent_bytes,
+    streams: row.streams
+      ? { count: row.streams, p50: row.typical_stream!, longest: row.longest_stream! }
+      : null,
     // A job is always called by something, but its requests are not counted anywhere else
     internal: !countsEveryCall(selection) && row.entries === 0 && row.method !== 'JOB',
   }))
@@ -106,6 +112,7 @@ async function quietRoute(
     layers: {},
     trend: [],
     sentBytes: null,
+    streams: null,
     internal: false,
   }
 }

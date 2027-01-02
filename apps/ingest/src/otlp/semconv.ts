@@ -5,6 +5,7 @@ const RENAMED = new Map(
     'http.status_code': 'http.response.status_code',
     'http.request_content_length': 'http.request.body.size',
     'http.response_content_length': 'http.response.body.size',
+    'http.response.header.content_type': 'http.response.header.content-type',
     'http.target': 'url.path',
     'http.url': 'url.full',
     'net.peer.name': 'server.address',

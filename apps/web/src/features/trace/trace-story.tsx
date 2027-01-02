@@ -1,4 +1,4 @@
-import type { TraceDetail, TraceLogs as Logs, TraceMetrics as Metrics } from '@vittas/contracts'
+import type { TraceDetail, TraceLogs as Logs, TraceMetrics as Metrics, TraceSummary } from '@vittas/contracts'
 import { type ReactNode, useRef, useState } from 'react'
 import { RouteName, StatusCode } from '~/components/badges'
 import { LayerBar, LayerLegend } from '~/components/layers'
@@ -11,8 +11,9 @@ import { Drawer, DrawerClose, DrawerContent, DrawerTitle } from '~/components/ui
 import { RequestsIcon } from '~/icons'
 import { count, dateTime, ms, times } from '~/lib/format'
 import { useInPanel } from '~/lib/in-panel'
-import { slicesFor } from '~/lib/layers'
+import { slicesFor, totalOf } from '~/lib/layers'
 import { hasNoAnswer } from '~/lib/request-status'
+import { timeParts } from '~/lib/request-time'
 import {
   allRows,
   closestRow,
@@ -21,6 +22,7 @@ import {
   findNPlusOne,
   mainSteps,
   queuedJobs,
+  waitAround,
   withoutAdapter,
 } from '~/lib/span-tree'
 import { useAdvanced } from '~/lib/view'
@@ -64,8 +66,16 @@ export function TraceStory({ detail, logs, metrics, step, actions, whenNotKept }
   )
 }
 
+/** Streams from plain OpenTelemetry count as answered at once. When that is usual, there is nothing to compare with. */
+const slowerThanUsual = ({ duration }: TraceSummary, routeP50: number) =>
+  routeP50 > 0 ? duration / routeP50 : 1
+
+const strong = (text: string) => <strong className="font-semibold text-foreground">{text}</strong>
+
 function TraceHeader({ trace, routeP50, actions }: TraceDetail & { actions?: ReactNode }) {
-  const ratio = trace.duration / routeP50
+  const ratio = slowerThanUsual(trace, routeP50)
+  const [took, open] = timeParts(trace)
+  const slower = ratio >= SLOW_RATIO && `, ${times(ratio)} the usual ${ms(routeP50)} of this route`
   return (
     <PageHeader
       back={
@@ -81,9 +91,16 @@ function TraceHeader({ trace, routeP50, actions }: TraceDetail & { actions?: Rea
       }
       note={
         <>
-          Took <strong className="font-semibold text-foreground">{ms(trace.duration)}</strong>
-          {ratio >= SLOW_RATIO && `, ${times(ratio)} the usual ${ms(routeP50)} of this route,`} on{' '}
-          {dateTime(trace.ts)} in{' '}
+          <span className="inline-block first-letter:uppercase">{took.label}</span> {strong(ms(took.time))}
+          {slower}
+          {(slower || open) && ','}
+          {open && (
+            <>
+              {' '}
+              then {open.label} {strong(ms(open.time))}
+            </>
+          )}{' '}
+          on {dateTime(trace.ts)} in{' '}
           <TextLink
             to="/routes/$routeId"
             params={{ routeId: trace.routeId }}
@@ -109,10 +126,12 @@ function SummaryOnly({
 }: Omit<TraceStoryProps, 'step' | 'actions'>) {
   return (
     <>
-      <Section title="Where the time goes">
-        <LayerBar layers={trace.layers} className="h-7" />
-        <LayerLegend of={[trace.layers]} />
-      </Section>
+      {totalOf(trace.layers) > 0 && (
+        <Section title="Where the time goes" note={trace.openFor !== null && UNTIL_ANSWER}>
+          <LayerBar layers={trace.layers} className="h-7" />
+          <LayerLegend of={[trace.layers]} />
+        </Section>
+      )}
       <EmptyState picture={RequestsIcon} title="Only a summary of this request was kept" action={whenNotKept}>
         Its steps were not kept by your sampling settings, or they have expired.
       </EmptyState>
@@ -122,6 +141,8 @@ function SummaryOnly({
   )
 }
 
+const UNTIL_ANSWER = 'Until the answer began.'
+
 type TraceExplorerProps = Omit<TraceStoryProps, 'actions' | 'whenNotKept'>
 
 function TraceExplorer({ detail: data, logs, metrics, step }: TraceExplorerProps) {
@@ -130,22 +151,25 @@ function TraceExplorer({ detail: data, logs, metrics, step }: TraceExplorerProps
   const { trace, spans, deploy, routeP50 } = data
   const advanced = useAdvanced()
   const [everyStep, setEveryStep] = useState(false)
-  const main = mainSteps(spans)
+  const main = mainSteps(spans, trace)
   const hidden = spans.length - main.length
   const plain = advanced && traceView === 'plain'
   const shown = plain ? withoutAdapter(spans) : advanced || everyStep ? spans : main
 
   const thrower = spans.find((s) => s.error)
   const nPlusOne = findNPlusOne(spans)
-  const ratio = trace.duration / routeP50
+  const ratio = slowerThanUsual(trace, routeP50)
   // N+1 and errors explain more, so only look for a bottleneck when there is neither
-  const bottleneck = thrower || nPlusOne || ratio < SLOW_RATIO ? null : findBottleneck(spans)
+  const bottleneck = thrower || nPlusOne || ratio < SLOW_RATIO ? undefined : findBottleneck(spans, trace)
   const [selectedKey, setSelectedKey] = useState(
     step ?? thrower?.id ?? nPlusOne?.key ?? bottleneck?.id ?? spans[0].id,
   )
   const selected = closestRow(selectedKey, allRows(spans), allRows(shown))
   const total = endOf(spans)
-  const within = (queuedJobs(spans)(spanOf(selected).id) ?? trace).duration
+  const within =
+    queuedJobs(spans)(spanOf(selected).id)?.duration ??
+    waitAround(selected.kind === 'span' ? [selected.span] : selected.spans, trace)
+  const [answer, open] = timeParts(trace)
   const [focusId, setFocusId] = useState<string>()
   const focus = plain ? undefined : slicesFor(advanced).find(({ id }) => id === focusId)
 
@@ -180,11 +204,20 @@ function TraceExplorer({ detail: data, logs, metrics, step }: TraceExplorerProps
         plain={plain}
         onInspect={inspect}
       />
-      <LayerBreakdown layers={trace.layers} active={!plain} focus={focus?.id} onFocus={setFocusId} />
+      {totalOf(trace.layers) > 0 && (
+        <LayerBreakdown
+          layers={trace.layers}
+          note={trace.openFor !== null && UNTIL_ANSWER}
+          active={!plain}
+          focus={focus?.id}
+          onFocus={setFocusId}
+        />
+      )}
       <div className="grid items-start gap-6 @6xl:grid-cols-[minmax(0,1fr)_22rem]">
         <Waterfall
           spans={shown}
           total={total}
+          answeredAt={open && answer.time}
           plain={plain}
           selectedKey={selected.key}
           focusLayers={focus?.layers}

@@ -6,6 +6,7 @@ import { LayerBar, MostTime } from '~/components/layers'
 import { useRowLink } from '~/components/side-panel'
 import { dateTimeSec, ms } from '~/lib/format'
 import { statusLabel } from '~/lib/request-status'
+import { timeInWords, timeParts } from '~/lib/request-time'
 import { useView } from '~/lib/view'
 
 const column = createAppColumnHelper<TraceSummary>()
@@ -23,7 +24,7 @@ function RequestLink({ trace: t }: { trace: TraceSummary }) {
     <Link
       to="/traces/$traceId"
       params={{ traceId: t.id }}
-      aria-label={`${t.method} ${t.path}, status ${statusLabel(t)}, took ${ms(t.duration)}, ${when(t)}`}
+      aria-label={`${t.method} ${t.path}, status ${statusLabel(t)}, ${timeInWords(t)}, ${when(t)}`}
       className="row-link"
       {...rowLink(t.id)}
     >
@@ -77,7 +78,18 @@ const mostTime = (className: string) =>
 const duration = column.accessor('duration', {
   header: 'Duration',
   meta: { align: 'right' },
-  cell: (cell) => <span className="font-medium">{ms(cell.getValue())}</span>,
+  cell: ({ row: { original } }) =>
+    timeParts(original).map(({ label, time }) =>
+      label === 'open for' ? (
+        <span key={label} className="block text-xs text-muted-foreground">
+          {label} {ms(time)}
+        </span>
+      ) : (
+        <span key={label} className="font-medium">
+          {ms(time)}
+        </span>
+      ),
+    ),
 })
 
 /** On a phone the time moves below the route, so the path has room. Next to a panel, where the time went makes room. */

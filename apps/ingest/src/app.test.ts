@@ -5,7 +5,7 @@ import { join } from 'node:path'
 import { deflateSync, gzipSync, zstdCompressSync } from 'node:zlib'
 import { create, fromBinary, fromJson, toBinary } from '@bufbuild/protobuf'
 import { DEFAULT_SAMPLING_POLICY, type ReportDeployInput } from '@vittas/contracts'
-import type { Log, MetricPoint, Span } from '@vittas/core'
+import { answerTimesOf, type Log, type MetricPoint, type Span } from '@vittas/core'
 import { createLogger } from '@vittas/runtime'
 import {
   API_KEY_HEADER,
@@ -334,6 +334,15 @@ describe('POST /v1/traces', () => {
     const attributes = [...secret, ...kept].map((name) => attribute(name, 'x'))
     await send(JSON.stringify(jsonBody({ attributes })))
     expect(Object.keys(received[0]!.attributes)).toEqual(kept)
+  })
+
+  test('a stream from plain OpenTelemetry is known by its content type, under both names of the attribute and as a list', async () => {
+    const type = { arrayValue: { values: [{ stringValue: 'text/event-stream; charset=utf-8' }] } }
+    for (const key of ['http.response.header.content-type', 'http.response.header.content_type']) {
+      const { received, send } = setup()
+      await send(JSON.stringify(jsonBody({ attributes: [{ key, value: type }] })))
+      expect(answerTimesOf(received[0]!)).toEqual({ durationMs: 0, streamMs: 25.5 })
+    }
   })
 
   test('a list or an object becomes readable JSON, however deep it is', async () => {

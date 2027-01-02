@@ -58,6 +58,7 @@ function selectRepeats({ clickhouse: { query }, project }: DetectContext, { from
       .where('start_time', 'lt', instant(to))
       .where(isCounted(project.healthCheckPaths))
       // One service can be called several times in a trace. A query belongs to the request running at that moment.
+      // A stream that asks again and again while it is open does so on purpose, and its duration is only until it was answered.
       .where((e) => e.raw('started_ms - toUnixTimestamp64Milli(start_time) BETWEEN 0 AND duration_ms'))
       .select([
         'service',

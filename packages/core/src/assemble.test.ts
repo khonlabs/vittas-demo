@@ -73,6 +73,105 @@ describe('assembleTrace', () => {
     expect(spans.find((s) => s.spanId === 'stream')?.selfMs).toBe(59_960)
   })
 
+  describe('an open-ended answer', () => {
+    const sse = (attributes: Record<string, string>) => ({
+      'http.request.method': 'GET',
+      'http.route': '/events',
+      'http.response.status_code': '200',
+      ...attributes,
+    })
+    const stream = (spanId: string, parentSpanId: string | null, answeredMs: number, patch = {}) =>
+      request(spanId, parentSpanId, {
+        startMs: 0,
+        durationMs: 295_000,
+        attributes: sse({ 'fw.answered_ms': `${answeredMs}` }),
+        ...patch,
+      })
+
+    test('took until it began, and the rest is how long it stayed open', () => {
+      const { requests, spans } = assembleTrace([
+        stream('root', null, 40),
+        span('guard', 'root', { layer: 'guard', startMs: 2, durationMs: 8 }),
+        span('handler', 'root', { layer: 'handler', startMs: 10, durationMs: 294_990 }),
+        span('first query', 'handler', { layer: 'db', startMs: 15, durationMs: 20 }),
+        span('a query for a later event', 'handler', { layer: 'db', startMs: 90_000, durationMs: 700 }),
+      ])
+      expect(requests[0]).toMatchObject({ durationMs: 40, streamMs: 294_960 })
+      expect(requests[0]?.layers).toEqual({ request: 2, guard: 8, handler: 10, db: 20 })
+      expect(spans[0]).toMatchObject({ durationMs: 295_000 })
+    })
+
+    test('that breaks after it began is still a failure', () => {
+      const { requests, exceptions } = assembleTrace([
+        stream('root', null, 40, { failed: true }),
+        span('feed', 'root', {
+          startMs: 50,
+          durationMs: 90_000,
+          failed: true,
+          exceptions: [thrown('Error', 'The feed is gone')],
+        }),
+      ])
+      expect(requests[0]).toMatchObject({ failed: true, durationMs: 40 })
+      expect(exceptions).toHaveLength(1)
+    })
+
+    test('that one service passes on from another counts in both until the caller had it', () => {
+      const { requests } = assembleTrace([
+        stream('gateway', null, 50, { service: 'gateway' }),
+        span('call', 'gateway', {
+          service: 'gateway',
+          kind: 'client',
+          layer: 'external',
+          startMs: 10,
+          durationMs: 294_990,
+        }),
+        stream('feed', 'call', 30, { service: 'feed', startMs: 90_000, durationMs: 294_980 }),
+        span('query', 'feed', { service: 'feed', layer: 'db', startMs: 90_005, durationMs: 20 }),
+      ])
+      const [gateway, feed] = requests
+      expect(gateway?.layers).toEqual({ request: 25, external: 5, db: 20 })
+      expect(feed?.layers).toEqual({ request: 10, db: 20 })
+    })
+
+    test('without a word on when it began counts as answered at once, such as with plain OpenTelemetry', () => {
+      const timesOf = (attributes: Record<string, string>) => {
+        const [found] = assembleTrace([request('root', null, { durationMs: 900, attributes })]).requests
+        return [found?.durationMs, found?.streamMs]
+      }
+      const type = 'http.response.header.content-type'
+      expect(timesOf(sse({ 'http.response.status_code': '101' }))).toEqual([0, 900])
+      expect(timesOf(sse({ [type]: '["text/event-stream; charset=utf-8"]' }))).toEqual([0, 900])
+      expect(timesOf(sse({ [type]: '["application/json"]' }))).toEqual([900, null])
+      expect(timesOf(sse({}))).toEqual([900, null])
+    })
+
+    test('began within the request, whatever the app says', () => {
+      const answered = (ms: string) =>
+        assembleTrace([request('root', null, { durationMs: 900, attributes: sse({ 'fw.answered_ms': ms }) })])
+          .requests[0]
+      expect(answered('5000')).toMatchObject({ durationMs: 900, streamMs: 0 })
+      expect(answered('0')).toMatchObject({ durationMs: 0, streamMs: 900 })
+      for (const wrong of ['', '-1', 'soon', 'NaN'])
+        expect(answered(wrong)).toMatchObject({ durationMs: 900, streamMs: null })
+    })
+  })
+
+  test('a service that goes on after the call to it ended does not add time to its caller', () => {
+    const { requests } = assembleTrace([
+      request('gateway', null, { service: 'gateway', startMs: 0, durationMs: 100 }),
+      span('call', 'gateway', {
+        service: 'gateway',
+        kind: 'client',
+        layer: 'external',
+        startMs: 10,
+        durationMs: 30,
+      }),
+      request('orders', 'call', { service: 'orders', startMs: 90_000, durationMs: 500 }),
+    ])
+    expect(requests[0]?.layers).toEqual({ request: 100, external: 0 })
+    expect(requests[1]?.layers).toEqual({ request: 500 })
+  })
+
   test('a request gets its framework from other spans of the same service, not of another service', () => {
     const { requests } = assembleTrace([
       request('gateway', null, { service: 'gateway', framework: '' }),

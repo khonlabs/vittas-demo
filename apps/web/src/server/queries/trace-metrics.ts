@@ -16,7 +16,7 @@ const runsOf = ({ query }: ClickHouse, projectId: string, traceId: string) =>
     SELECT
       service, environment, instance,
       min(toUnixTimestamp64Milli(start_time)) AS started,
-      toInt64(max(toUnixTimestamp64Milli(start_time) + duration_ms)) AS ended
+      toInt64(max(toUnixTimestamp64Milli(start_time) + duration_ms + ifNull(stream_ms, 0))) AS ended
     FROM requests
     WHERE project_id = ${param('UUID', projectId)} AND trace_id = ${traceId}
     GROUP BY service, environment, instance

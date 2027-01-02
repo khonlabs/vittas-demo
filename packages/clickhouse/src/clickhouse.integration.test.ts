@@ -117,13 +117,14 @@ test('a TTL from an older version is removed, because the worker decides what to
 test('rows read back exactly as written', async () => {
   const [request] = await db.query
     .table('requests')
-    .select(['trace_id', 'duration_ms', 'layers', 'sampled', 'failed', 'status_code'])
+    .select(['trace_id', 'duration_ms', 'stream_ms', 'layers', 'sampled', 'failed', 'status_code'])
     .where('project_id', 'eq', PROJECT)
     .where('trace_id', 'eq', root.traceId)
     .execute()
   expect(request).toEqual({
     trace_id: root.traceId,
     duration_ms: 100,
+    stream_ms: null,
     layers: { request: 60, db: 40 },
     sampled: true,
     failed: true,

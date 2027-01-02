@@ -32,6 +32,8 @@ type WaterfallProps = {
   spans: Span[]
   /** How long the timeline is, up to the end of the last step. */
   total: number
+  /** When the answer of a stream began. Undefined for every other request. */
+  answeredAt?: number
   plain: boolean
   /** The row's key in span-tree. */
   selectedKey: string
@@ -48,6 +50,7 @@ type WaterfallProps = {
 export function Waterfall({
   spans,
   total,
+  answeredAt,
   plain,
   selectedKey,
   focusLayers,
@@ -142,7 +145,12 @@ export function Waterfall({
   }, [total, advanced])
 
   return (
-    <Section aria-label="Timeline" title="Timeline" note={note} actions={actions}>
+    <Section
+      aria-label="Timeline"
+      title="Timeline"
+      note={answeredAt === undefined ? note : `${note} The dashed line is where the answer began.`}
+      actions={actions}
+    >
       {advanced && (
         <div className="flex items-center gap-2">
           <div className="min-w-0 flex-1">
@@ -219,6 +227,7 @@ export function Waterfall({
                 row={row}
                 index={i}
                 count={rows.length}
+                answeredAt={answeredAt}
                 plain={plain}
                 open={isOpen(row, toggled)}
                 selected={i === current}

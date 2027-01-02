@@ -1,4 +1,4 @@
-import { type Layer, REPEATED_QUERY_MIN, type Span } from '@vittas/contracts'
+import { type Layer, REPEATED_QUERY_MIN, type Span, type TraceSummary } from '@vittas/contracts'
 
 type Place = { key: string; depth: number /** The key of the parent row */; parent: string | null }
 
@@ -28,10 +28,10 @@ const AROUND: ReadonlySet<Layer> = new Set(['middleware', 'guard', 'pipe'])
 const NOTABLE_SHARE = 0.05
 
 /** The steps that say something about the request, without the many quick ones of the framework. */
-export const mainSteps = (spans: Span[]) =>
+export const mainSteps = (spans: Span[], { duration }: Pick<TraceSummary, 'duration'>) =>
   keepOnly(
     spans,
-    (s) => !s.parentId || !AROUND.has(s.layer) || !!s.error || s.self >= spans[0].duration * NOTABLE_SHARE,
+    (s) => !s.parentId || !AROUND.has(s.layer) || !!s.error || s.self >= duration * NOTABLE_SHARE,
   )
 
 export const sumDuration = (spans: Span[]) => spans.reduce((sum, s) => sum + s.duration, 0)
@@ -74,16 +74,26 @@ export function findNPlusOne(spans: Span[]): NPlusOne | null {
   }
 }
 
+/** Rounding may put a step just past the moment that it ended with */
+const ROUNDING_MS = 1
+
+/** How long the caller of a request waited for these steps and all others. Undefined for what a stream did after its answer began, because nobody waited for that. */
+export const waitAround = (
+  steps: Span[],
+  { duration, openFor }: Pick<TraceSummary, 'duration' | 'openFor'>,
+) => (openFor !== null && endOf(steps) > duration + ROUNDING_MS ? undefined : duration)
+
 /** A single step that takes more than this share of the request is a bottleneck. */
 const BOTTLENECK_SHARE = 0.4
 
-export function findBottleneck(spans: Span[]): Span | null {
+export function findBottleneck(
+  spans: Span[],
+  { duration }: Pick<TraceSummary, 'duration'>,
+): Span | undefined {
   const jobOf = queuedJobs(spans)
-  const { duration } = spans[0]
-  // A stream or a hook after the answer can take long too, but nobody waited for it. Rounding may put a step just past the end.
-  const awaited = spans.filter((s) => !jobOf(s.id) && s.start + s.duration <= duration + 1)
-  const slowest = awaited.reduce((a, b) => (b.self > a.self ? b : a))
-  return slowest.self >= duration * BOTTLENECK_SHARE ? slowest : null
+  // A stream or a hook after the answer can take long too, but nobody waited for it
+  const awaited = spans.filter((s) => !jobOf(s.id) && s.start + s.duration <= duration + ROUNDING_MS)
+  return awaited.toSorted((a, b) => b.self - a.self).find((s) => s.self >= duration * BOTTLENECK_SHARE)
 }
 
 /** Rows the user folded or unfolded away from the default: spans start open, groups of repeated queries start folded. */

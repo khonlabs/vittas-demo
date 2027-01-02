@@ -1,5 +1,6 @@
 import type { LayerTimes, Process, StackFrame } from '@vittas/contracts'
 import { FW, type Layer } from '@vittas/semantics'
+import { type AnswerTimes, answerTimesOf, statusCodeOf } from './answer'
 import { fingerprintOf, groupingOf } from './fingerprint'
 import { type Route, routeLabel, routeOf } from './route'
 import type { RawException, Span } from './span'
@@ -14,7 +15,7 @@ export type AssembledSpan = Span & {
 type RoutedSpan = AssembledSpan & { route: Route | null }
 
 /** One request or job received by one service */
-export type RequestRecord = {
+export type RequestRecord = AnswerTimes & {
   entry: AssembledSpan
   route: Route
   /** Nothing in the system was waiting for it: it started this trace itself, or came from a queue */
@@ -86,24 +87,30 @@ function covered(intervals: Interval[]) {
   return total
 }
 
-/**
- * The part of the child's time inside the parent. Clocks on different machines differ,
- * so a span of another service keeps only its length and is centered in the parent, as if both network trips took equally long.
- */
-function intervalWithin(parent: Span, child: Span): Interval {
-  const start =
-    child.service === parent.service
-      ? child.startMs
-      : parent.startMs + (parent.durationMs - child.durationMs) / 2
-  const end = Math.min(start + child.durationMs, parent.startMs + parent.durationMs)
-  const from = Math.max(start, parent.startMs)
-  return [from, Math.max(from, end)]
-}
+/** Clocks of different machines differ, so the times of one say nothing on the other */
+const hasSameClock = (a: Span, b: Span) => a.service === b.service
 
-function selfTime(span: Span, children: Span[]) {
-  const time = span.durationMs - covered(children.map((child) => intervalWithin(span, child)))
+/**
+ * How long after its parent a child started. With a clock of its own only its length is known, so it is put in the middle of the parent,
+ * as if both network trips took equally long. One that lasts longer than the call to it started with the call.
+ */
+const offsetIn = (parent: Span, child: Span) =>
+  hasSameClock(parent, child)
+    ? child.startMs - parent.startMs
+    : Math.max(0, parent.durationMs - child.durationMs) / 2
+
+/** The time of a span that is not in its children. Only the part before `untilMs`, counted from its start, when nobody waited for the rest. */
+function selfTime(span: Span, children: Span[], untilMs = span.durationMs) {
+  const end = Math.max(0, Math.min(untilMs, span.durationMs))
+  const inside = (ms: number) => Math.min(Math.max(0, ms), end)
+  const inChildren = covered(
+    children.map((child) => {
+      const start = offsetIn(span, child)
+      return [inside(start), inside(start + child.durationMs)]
+    }),
+  )
   // Subtracting decimals can leave a tiny negative remainder
-  return Math.max(0, time)
+  return Math.max(0, end - inChildren)
 }
 
 /** Nothing in the app caught the error in this span, so the process has most likely ended */
@@ -162,41 +169,35 @@ function buildNodes(received: Span[]) {
 /** Work from a queue. Whoever queued it had already moved on, so it is not part of their time or their failure. */
 const isQueued = ({ span, isEntry }: Node) => isEntry && span.kind === 'consumer'
 
-const endOf = ({ startMs, durationMs }: Span) => startMs + durationMs
-
-/** A stream or a hook after the answer goes on when the caller has its answer already, so only the time before that counts */
-function selfTimeBefore(end: number, { span, children }: Node) {
-  if (endOf(span) <= end) return span.selfMs
-  const durationMs = Math.max(0, end - span.startMs)
-  return selfTime(
-    { ...span, durationMs },
-    children.map((child) => child.span),
-  )
-}
-
 /** Every request adds up what is below it, so two services that call each other without an end would take minutes */
 const MAX_REQUESTS_BELOW = 30
 
-function sumLayers(root: Node, include: (node: Node) => boolean): LayerTimes {
+/** Where the time of a request went until its answer. A hook after that and the rest of a stream go on when nobody waits for them anymore. */
+function sumLayers(root: Node, answeredMs: number, include: (node: Node) => boolean): LayerTimes {
   const times: Partial<Record<Layer, number>> = {}
-  const end = endOf(root.span)
-  const visit = (node: Node) => {
+  /** `untilMs` is when the answer began, counted from the start of the node */
+  const visit = (node: Node, untilMs: number) => {
     if (node !== root && (isQueued(node) || !include(node))) return
     if (node.entryDepth - root.entryDepth > MAX_REQUESTS_BELOW) return
-    // The clock of another machine says nothing about when this request ended
-    const time = node.span.service === root.span.service ? selfTimeBefore(end, node) : node.span.selfMs
-    times[node.span.layer] = (times[node.span.layer] ?? 0) + time
-    node.children.forEach(visit)
+    const { span, children } = node
+    const time =
+      untilMs >= span.durationMs
+        ? span.selfMs
+        : selfTime(
+            span,
+            children.map((child) => child.span),
+            untilMs,
+          )
+    times[span.layer] = (times[span.layer] ?? 0) + time
+    for (const child of children) visit(child, untilWithin(span, child.span, untilMs))
   }
-  visit(root)
+  visit(root, answeredMs)
   return times
 }
 
-function statusCodeOf({ attributes: a, layer }: Span) {
-  if (layer === 'job') return null
-  const code = Number(a['http.response.status_code'])
-  return Number.isInteger(code) && code >= 100 && code <= 999 ? code : null
-}
+/** The same moment, counted from the start of a child. Another service that goes on after the call to it ended works for nobody who waits. */
+const untilWithin = (parent: Span, child: Span, untilMs: number) =>
+  (hasSameClock(parent, child) ? untilMs : Math.min(untilMs, parent.durationMs)) - offsetIn(parent, child)
 
 function bytesOf({ attributes }: Span, name: 'http.request.body.size' | 'http.response.body.size') {
   const bytes = Number(attributes[name])
@@ -326,7 +327,9 @@ export function assembleTrace(
   const requests = entries.map((node): RequestRecord => {
     const statusCode = statusCodeOf(node.span)
     const failed = node.span.failed || (statusCode ?? 0) >= 500
+    const times = answerTimesOf(node.span)
     return {
+      ...times,
       entry: node.span,
       route: routes.get(node)!,
       isRoot: node.span.parentSpanId === null || isQueued(node) || (node.parent === null && !rootSeen),
@@ -334,8 +337,8 @@ export function assembleTrace(
       requestBytes: bytesOf(node.span, 'http.request.body.size'),
       responseBytes: bytesOf(node.span, 'http.response.body.size'),
       failed,
-      layers: sumLayers(node, () => true),
-      serviceLayers: sumLayers(node, (n) => n.span.service === node.span.service),
+      layers: sumLayers(node, times.durationMs, () => true),
+      serviceLayers: sumLayers(node, times.durationMs, (n) => n.span.service === node.span.service),
       fingerprint: failed ? (fingerprints.get(node) ?? null) : null,
     }
   })

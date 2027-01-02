@@ -33,7 +33,7 @@ export function decideSampling(
 ): SamplingDecision {
   if (policy.keepErrors && failedIn(trace)) return keep('error')
   // A hanging request has no known duration yet, only that it is longer than the receiver is willing to wait
-  if (trace.unfinished || trace.requests.some((request) => request.entry.durationMs > policy.slowMs))
+  if (trace.unfinished || trace.requests.some((request) => request.durationMs > policy.slowMs))
     return keep('slow')
   if (earlier?.keep) return earlier
   return samplingPosition(trace.traceId) < policy.baselinePercent

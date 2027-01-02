@@ -26,6 +26,16 @@ const traffic = (count: number, span: Partial<Span> = {}) =>
   )
 const JOB = { name: 'mails', layer: 'job', kind: 'consumer', durationMs: 5_000 } as const
 const HEALTH_CHECK = { attributes: { 'http.route': '/health' } }
+const MINUTE = 60_000
+/** Answered after 40 ms and then open for 5 to 6 minutes */
+const STREAM = {
+  durationMs: 5 * MINUTE,
+  attributes: {
+    'http.route': '/events',
+    'http.response.header.content-type': 'text/event-stream',
+    'fw.answered_ms': '40',
+  },
+}
 const CALLER_LEFT = { attributes: { 'http.response.status_code': '' } }
 
 beforeAll(async () => {
@@ -112,6 +122,38 @@ test('a request whose caller left before the answer counts, but not as one that 
   expect(await totalOf({})).toBe(5)
   expect(await totalOf({ status: 'ok' })).toBe(3)
   expect(await totalOf({ status: 'ok', method: 'JOB' })).toBe(1)
+})
+
+test('a connection that stays open for minutes is as fast as its answer, and the pages say how long it was open', async () => {
+  await traffic(10, { durationMs: 80 })
+  await traffic(9, STREAM)
+  const [longest] = await traffic(1, { ...STREAM, durationMs: 6 * MINUTE })
+  const query = { range }
+  const [overview, slowest, slow, routes, alert] = await Promise.all([
+    shop().overview.get({ query }),
+    shop().requests.get({ query: { range, sort: 'duration' } }),
+    shop().requests.get({ query: { range, min: 1_000 } }),
+    shop().routes.get({ query }),
+    shop().alerts.preview.post({
+      metric: 'p95',
+      environment: null,
+      routeId: null,
+      threshold: 300,
+      windowMinutes: 15,
+    }),
+  ])
+  expect(overview.data!.stats.p95).toBeLessThan(100)
+  expect(slowest.data!.items[0]).toMatchObject({ path: '/orders', duration: 80, openFor: null })
+  expect(slow.data!.total).toBe(0)
+  expect(alert.data).toMatchObject({ firing: false, incidents: [] })
+  const streamsOf = (path: string) => routes.data!.find((route) => route.path === path)!.streams
+  expect(streamsOf('/orders')).toBeNull()
+  expect(streamsOf('/events')).toEqual({ count: 10, p50: 5 * MINUTE - 40, longest: 6 * MINUTE - 40 })
+
+  const { data } = await shop().traces({ trace: longest!.traceId }).get()
+  expect(data!.trace).toMatchObject({ duration: 40, openFor: 6 * MINUTE - 40, layers: { request: 40 } })
+  // The timeline still has all of it
+  expect(data!.spans).toMatchObject([{ duration: 6 * MINUTE }])
 })
 
 test('without requests nobody knows how fast they are or how often they fail, so no page says 0', async () => {

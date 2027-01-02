@@ -53,6 +53,8 @@ type LayerBarProps = {
 export function LayerBar({ layers, max, className }: LayerBarProps) {
   const total = totalOf(layers)
   const parts = presentSlices(layers, useAdvanced())
+  // Of a stream without the time of its answer, nothing is known
+  if (parts.length === 0) return null
   const summary = parts.map(({ slice, time }) => `${slice.label} ${ms(time)}`).join(', ')
   return (
     <Tooltip>

@@ -8,7 +8,7 @@ import { useAdvanced } from '~/lib/view'
 
 /** On narrow screens the name goes above the time bar, so both get the full width. */
 export const ROW_GRID =
-  'grid grid-cols-[minmax(0,1fr)_4.25rem] sm:grid-cols-[minmax(0,46%)_minmax(0,1fr)_4.25rem]'
+  'grid grid-cols-[minmax(0,1fr)_5.5rem] sm:grid-cols-[minmax(0,46%)_minmax(0,1fr)_5.5rem]'
 
 /** The span this row is about. A group of repeated queries uses its first one. */
 export const spanOf = (row: Row) => (row.kind === 'span' ? row.span : row.spans[0])
@@ -19,6 +19,8 @@ type WaterfallRowProps = {
   /** The place among all rows, from 0. */
   index: number
   count: number
+  /** When the answer of a stream began. Undefined for every other request. */
+  answeredAt?: number
   plain: boolean
   open: boolean
   selected: boolean
@@ -29,7 +31,7 @@ type WaterfallRowProps = {
 
 /** Knows nothing about the zoom or the handlers, so moving through a long trace leaves most rows alone. */
 export function WaterfallRow(props: WaterfallRowProps) {
-  const { row, id, index, count, plain, open, selected, dimmed, service } = props
+  const { row, id, index, count, answeredAt, plain, open, selected, dimmed, service } = props
   const span = spanOf(row)
   const slice = sliceOf(span.layer, useAdvanced())
   const repeat = row.kind === 'repeat'
@@ -108,8 +110,17 @@ export function WaterfallRow(props: WaterfallRowProps) {
           hollow={!repeat && row.hasChildren && open}
           threw={threw}
         />
+        {/* The caller waited for what is to the left of it */}
+        {answeredAt !== undefined && (
+          <span
+            className="absolute inset-y-0 border-l border-dashed border-foreground"
+            style={{ left: placeOf(answeredAt) }}
+          />
+        )}
       </div>
-      <span className="self-center pr-2 text-right text-xs tabular-nums">{ms(end - start)}</span>
+      <span className="self-center pr-2 text-right text-xs whitespace-nowrap tabular-nums">
+        {ms(end - start)}
+      </span>
     </div>
   )
 }
@@ -124,8 +135,10 @@ type BarProps = {
 }
 
 /** `--from` and `--span` are the visible part of the request, set once on the whole tree. */
+const placeOf = (at: number) => `calc((${at} - var(--from)) / var(--span) * 100%)`
+
 const place = (start: number, end: number) => ({
-  left: `calc((${start} - var(--from)) / var(--span) * 100%)`,
+  left: placeOf(start),
   width: `calc(${end - start} / var(--span) * 100%)`,
 })
 

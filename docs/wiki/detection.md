@@ -17,6 +17,8 @@ Every detector looks at one environment at a time. A slow staging opens no issue
 
 Latency only counts successful requests. Failed ones tend to end early or wait until they time out, so counting them would make a new error look like a faster route. A request whose caller left before the answer is not one of them either, because its time says how long the caller waited.
 
+A [stream](adapters.md#answers-that-stay-open) is as slow as its answer, however long it stays open. What it does after the answer began is never the step that made it slower, and a query that it repeats while it is open is no `repeated_query`, because asking again and again is how many of them work.
+
 `slow_dependency` looks for the stretch of time in which slow requests outnumber the others the most, in `packages/core/src/slow-stretch.ts`. It has no fixed hours, so a new outage counts from its first slow request, however long the route was fine before.
 
 Nobody waits for a [health check](decisions/0021-hide-health-checks-when-reading.md), so its speed and its queries never become an issue. One that starts to fail after a deploy does.

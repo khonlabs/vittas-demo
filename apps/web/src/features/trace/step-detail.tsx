@@ -14,16 +14,17 @@ type StepDetailProps = {
   row: Row
   /** How long the timeline is. */
   total: number
-  /** How long the request took, or the queued job that the step ran in. */
-  within: number
+  /** How long the request took, or the queued job that the step ran in. Undefined when nobody waited for the step. */
+  within?: number
   plain: boolean
   /** Both of the whole trace. */
   logs: Log[]
   measured: TraceMetrics['measured']
 }
 
-/** A stream can go on for long after the answer, and then it is not a share of the request. */
-const shareOf = (time: number, within: number) => (time > within ? undefined : percent(time / within))
+/** A step can go on for long after the answer, and then it is not a share of the request. */
+const shareOf = (time: number, within?: number) =>
+  within && time <= within ? percent(time / within) : undefined
 
 export const StepDetail = ({ row, ...rest }: StepDetailProps) =>
   row.kind === 'span' ? (
@@ -158,7 +159,7 @@ const Statement = ({ sql }: { sql: ReactNode }) => (
 )
 
 /** Where this step sits in the request, and how much was its own work and not waiting for the steps inside it. */
-const Timing = ({ span, total, within }: { span: Span; total: number; within: number }) => (
+const Timing = ({ span, total, within }: { span: Span; total: number; within?: number }) => (
   <>
     <Timeline spans={[span]} total={total} />
     <dl className="mt-3 grid grid-cols-3 gap-3 tabular-nums">

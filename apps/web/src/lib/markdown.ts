@@ -8,11 +8,14 @@ import type {
   TraceDetail,
   TraceLogs,
   TraceMetrics,
+  TraceSummary,
 } from '@vittas/contracts'
 import { count, int, ms, onEnvironment, percent } from '@vittas/core/format'
 import { batchedQuery } from './batched-query'
 import { KINDS } from './issue-kinds'
 import { attributesText, comparedWithUsual, metricFormat, metricTitle } from './metrics'
+import { statusLabel } from './request-status'
+import { timeInWords } from './request-time'
 import { mainSteps, type Row, sumDuration, toRows } from './span-tree'
 
 /*
@@ -145,6 +148,12 @@ export function issueMarkdown(
   ])
 }
 
+function answerLine(trace: TraceSummary, routeP50: number) {
+  // Streams of plain OpenTelemetry count as answered at once, so 0 is no usual time
+  const usual = routeP50 > 0 ? ` This route usually takes ${ms(routeP50)}.` : ''
+  return `Status: ${statusLabel(trace)}, ${timeInWords(trace)}.${usual}`
+}
+
 function stepLine(row: Row) {
   const [span] = row.kind === 'span' ? [row.span] : row.spans
   const sql = span.attributes['db.query.text']
@@ -169,12 +178,12 @@ export function traceMarkdown(
   { logs, metrics }: Signals,
   url: string,
 ) {
-  const { method, path, status, failed, duration, service, environment, version, ts } = trace
+  const { method, path, service, environment, version, ts } = trace
   const thrower = spans.find((span) => span.error)
   return page([
     `# ${method} ${path}`,
     bullets([
-      `Answered ${status ?? (failed ? 'with a failure' : 'without a failure')} in ${ms(duration)}. This route usually takes ${ms(routeP50)}.`,
+      answerLine(trace, routeP50),
       `Service: ${[service, version].filter(Boolean).join(' ')}${onEnvironment(environment)}`,
       `At ${at(ts)}`,
     ]),
@@ -185,7 +194,7 @@ export function traceMarkdown(
         `Thrown in \`${thrower.name}\``,
         stackOf(thrower.error.stack),
       ),
-    section('Steps', toRows(mainSteps(spans), new Set()).map(stepLine).join('\n')),
+    section('Steps', toRows(mainSteps(spans, trace), new Set()).map(stepLine).join('\n')),
     section(
       'Logs',
       logLines(logs?.items ?? [], (log) => ms(Math.max(0, log.ts - ts))),

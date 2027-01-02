@@ -96,6 +96,7 @@ export interface IntrospectedSchema {
     'span_id': "String";
     'start_time': "DateTime64(3, 'UTC')";
     'duration_ms': "Float64";
+    'stream_ms': "Nullable(Float64)";
     'is_root': "Bool";
     'service': "LowCardinality(String)";
     'service_version': "LowCardinality(String)";
@@ -256,6 +257,7 @@ export interface RequestsRecord {
   'span_id': string;
   'start_time': string;
   'duration_ms': number;
+  'stream_ms': number | null;
   'is_root': boolean;
   'service': string;
   'service_version': string;

@@ -8,6 +8,8 @@ import { useAdvanced } from '~/lib/view'
 
 type LayerBreakdownProps = {
   layers: LayerTimes
+  /** What to know about these times. */
+  note: string | false
   /** There is no layer data in the view without an adapter. */
   active: boolean
   /** The id of a slice. */
@@ -16,7 +18,7 @@ type LayerBreakdownProps = {
 }
 
 /** The request's time by layer. Click a layer to highlight its steps in the timeline. */
-export function LayerBreakdown({ layers, active, focus, onFocus }: LayerBreakdownProps) {
+export function LayerBreakdown({ layers, note, active, focus, onFocus }: LayerBreakdownProps) {
   const total = totalOf(layers)
   const parts = presentSlices(layers, useAdvanced())
   const toggle = (id: string) => onFocus(focus === id ? undefined : id)
@@ -25,7 +27,9 @@ export function LayerBreakdown({ layers, active, focus, onFocus }: LayerBreakdow
       aria-label="Where the time goes"
       className="mb-section"
       title="Where the time goes"
-      note={active ? 'Click a part to highlight its steps.' : 'This comes from the framework adapter.'}
+      note={[note, active ? 'Click a part to highlight its steps.' : 'This comes from the framework adapter.']
+        .filter(Boolean)
+        .join(' ')}
     >
       <div aria-hidden className={cn('flex h-7 overflow-hidden', active && 'gap-0.5')}>
         {parts.map(({ slice, time }) => (

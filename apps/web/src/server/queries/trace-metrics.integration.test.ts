@@ -134,6 +134,20 @@ test('a job that runs for long shows the highest reading of that time', async ()
   ])
 })
 
+test('a stream shows the highest reading of the whole time it was open, and what its code measured until the end', async () => {
+  const attributes = { 'http.response.status_code': '101', 'fw.answered_ms': '20' }
+  const { traceId } = await requestOf({ durationMs: 0.5 * HOUR, attributes })
+  const late = { timeMs: STARTED + 1_700 * SECOND, value: 3, traceId, spanId: null }
+  await store(
+    { ...at(20), value: 5 },
+    { ...at(1_500), value: 80 },
+    { ...at(1_720), metric: 'messages.sent', kind: 'counter', exemplars: [late] },
+  )
+  const { measured } = await traceMetricsOf(db.clickhouse, project, traceId)
+  expect(measured).toMatchObject([{ name: 'messages.sent', ts: late.timeMs, value: 3 }])
+  expect((await readingsOf(traceId))[0]!.readings).toContainEqual(['process.memory.usage', 80, null])
+})
+
 test('a process that stopped reporting shows its last reading, unless that is too old to say anything', async () => {
   const { traceId } = await requestOf()
   await store(
