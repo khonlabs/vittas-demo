@@ -137,11 +137,12 @@ test('a rule for all routes counts like the overview, and a rule for one route c
 
 test('the page, the list of routes and an alert show the same p95, and it is true when almost 5% time out', async () => {
   const durations = Array.from({ length: 2000 }, (_, i) => (i % 1000 < 49 ? 10_000 : 40 + (i % 100)))
+  // They end before the minute that a rule still waits for, because its last traces can be on their way
   await storeTraces(
     db.clickhouse,
     project.id,
     durations.map((durationMs, i) => [
-      requestSpan({ startMs: THIS_MINUTE - 10 * MINUTE + i * 300, durationMs }),
+      requestSpan({ startMs: THIS_MINUTE - 12 * MINUTE + i * 300, durationMs }),
     ]),
   )
   const query = { range: '1h', environment: undefined } as const
