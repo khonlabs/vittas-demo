@@ -1,5 +1,12 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
-import { always, launchTracedApp, runTracedApp, sizesOf, type TracedApp } from '@vittas/testing/traced-app'
+import {
+  always,
+  type CollectedSpan,
+  launchTracedApp,
+  runTracedApp,
+  sizesOf,
+  type TracedApp,
+} from '@vittas/testing/traced-app'
 
 const CONSUMED = ['  middleware LocaleMiddleware', '  middleware requestId']
 const member: RequestInit = {
@@ -286,6 +293,22 @@ describe.each([
     const response = await fetch(`${app.url}/cart/listeners`)
     expect(await response.json()).toEqual({ left: 0 })
   })
+
+  test.concurrent(
+    'work that a request starts and that never ends is soon not a part of it anymore',
+    async () => {
+      const { spans } = await app.request('/orders/rates/live')
+      const [{ traceId, startNano }] = spans as [CollectedSpan]
+      await Bun.sleep(8_000)
+      const calls = app.collector.spans.filter(
+        (span) => span.traceId === traceId && span.layer === 'external',
+      )
+      expect(calls.length).toBeGreaterThan(5)
+      for (const call of calls) expect(Number(call.startNano - startNano) / 1e6).toBeLessThan(5_500)
+      const lines = app.collector.logs.filter(({ message }) => message === 'The rates are new')
+      expect(new Set(lines.map((line) => line.traceId))).toEqual(new Set([traceId, '']))
+    },
+  )
 
   test.concurrent('every run of a scheduled job is its own trace', async () => {
     const [job] = await app.collector.waitFor((spans) => spans.filter((span) => span.layer === 'job'))

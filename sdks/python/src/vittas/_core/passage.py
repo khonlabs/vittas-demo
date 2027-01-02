@@ -48,8 +48,6 @@ class Passage(StepSpan):
 
     __slots__ = ("_halves", "_inner", "_options", "_outer", "_passing", "_state", "_ticks")
 
-    is_changing = True
-
     def __init__(self, halves: Halves) -> None:
         super().__init__(None)
         self._halves = halves
@@ -61,8 +59,7 @@ class Passage(StepSpan):
         # What went wrong behind this function, which passes through it on the way out
         self._passing: BaseException | None = None
 
-    @property
-    def step(self) -> Step | None:
+    def _find(self) -> Step | None:
         if self._step is None:
             with _lock:
                 if self._options is None:
@@ -106,7 +103,7 @@ class Passage(StepSpan):
     def _end(self, error: BaseException | None = None) -> None:
         """Ends the half that is running."""
         is_wanted = error is not None or is_notable(time.perf_counter_ns() - self._ticks)
-        step = self.step if is_wanted else self._step
+        step = self._find() if is_wanted else self._step
         self._options = None
         if step is not None:
             step.end(error)

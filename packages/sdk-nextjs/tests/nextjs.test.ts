@@ -83,19 +83,35 @@ describe.each([
     ])
   })
 
-  test.concurrent('what a route handler does in `after()` is a step of its request', async () => {
-    const [{ traceId }] = (await app.request('/api/orders/7')).spans as [CollectedSpan]
+  test.concurrent.each([
+    [
+      '/api/orders/7',
+      [
+        'request GET /api/orders/[id]',
+        '  handler GET /api/orders/[id]',
+        '    provider orders.find',
+        '    provider after()',
+        '      provider orders.find',
+      ],
+    ],
+    // It goes on for 6 seconds before it calls something
+    [
+      '/api/report',
+      [
+        'request GET /api/report',
+        '  handler GET /api/report',
+        '    provider after()',
+        '      provider orders.find',
+      ],
+    ],
+  ])('what %s does in `after()` is a step of its request', async (path, expected) => {
+    const [{ traceId }] = (await app.request(path)).spans as [CollectedSpan]
     // It runs after the answer, so it can be sent later than the request
     const spans = await app.collector.waitFor((all) => {
       const trace = all.filter((span) => span.traceId === traceId)
-      return trace.filter(({ name }) => name === 'orders.find').length === 2 ? trace : undefined
+      return trace.some(({ name }) => name === 'after()') ? trace : undefined
     })
-    expect(always(outline(spans))).toEqual([
-      'request GET /api/orders/[id]',
-      '  handler GET /api/orders/[id]',
-      '    provider orders.find',
-      '    provider orders.find',
-    ])
+    expect(always(outline(spans))).toEqual(expected)
   })
 
   test.concurrent.each([
@@ -228,13 +244,18 @@ describe.each([
   })
 
   test.concurrent(
-    'an error after the answer is in the log of its request once, and is no crash',
+    'an error after the answer is in the log of its request once, fails only its step, and is no crash',
     async () => {
       const { spans } = await app.request('/api/later')
+      const { traceId } = spans[0]!
       await app.collector.waitFor(() => app.collector.logs.filter((log) => log.message.includes('no mail')))
-      const lines = app.collector.logs
-        .filter((log) => log.traceId === spans[0]!.traceId)
-        .map((log) => log.message)
+      const late = await app.collector.waitFor((all) =>
+        all.filter((span) => span.traceId === traceId && span.name === 'after()'),
+      )
+      expect(late.flatMap(({ exceptions }) => exceptions.map((error) => error['exception.message']))).toEqual(
+        ['no mail'],
+      )
+      const lines = app.collector.logs.filter((log) => log.traceId === traceId).map((log) => log.message)
       expect(lines.filter((line) => line.includes('no mail'))).toHaveLength(1)
       expect(lines.filter((line) => line.includes('nobody waits'))).toHaveLength(1)
       expect(failed(spans)).toEqual([])

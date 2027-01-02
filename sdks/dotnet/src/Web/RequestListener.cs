@@ -1,7 +1,10 @@
 using System.Diagnostics;
+using System.Net.Sockets;
+using System.Net.WebSockets;
 using KhonLabs.VittasSdk.Clean;
 using KhonLabs.VittasSdk.Core;
 using KhonLabs.VittasSdk.Send;
+using Microsoft.AspNetCore.Connections.Features;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Http.Features;
@@ -98,24 +101,39 @@ internal sealed class RequestListener : IObserver<KeyValuePair<string, object?>>
     }
 
     /// <summary>
-    /// A connection that stays open for hours is no slow request. It ends as one when the app has accepted it.
+    /// The headers leave the app right after this, because the server calls first what was registered last.
     /// </summary>
     private static Task OnStarting(object state)
     {
         var (context, exchange) = ((HttpContext, Exchange))state;
         Safely.Run(() =>
         {
-            var isUpgraded =
-                context.Response.StatusCode == StatusCodes.Status101SwitchingProtocols
-                || HttpMethods.IsConnect(context.Request.Method) && context.Response.StatusCode < 300;
-            if (isUpgraded || exchange.IsConnection || exchange.Trace.Entry.StaysOpen)
+            exchange.HeadersLeave();
+            var status = context.Response.StatusCode;
+            // A WebSocket over HTTP/2 is a CONNECT, and has no status of its own
+            if (
+                status == StatusCodes.Status101SwitchingProtocols
+                || HttpMethods.IsConnect(context.Request.Method) && status < 300
+            )
             {
-                exchange.IsConnection = true;
+                exchange.Accept();
+            }
+            else if (OnlyWaits(context.Response, exchange))
+            {
                 End(context, exchange);
             }
         });
         return Task.CompletedTask;
     }
+
+    /// <summary>
+    /// A caller without a better connection asks a hub for the next message, and waits for it. Nothing in the answer says so,
+    /// and it would be a slow request. One that the hub refuses is an answer like any other.
+    /// </summary>
+    private static bool OnlyWaits(HttpResponse response, Exchange exchange) =>
+        exchange is { WaitsSince: not null, IsAccepted: false, Escaped: null }
+        && response.StatusCode < 400
+        && !OpenEnded.Is(response.ContentType);
 
     private static void Match(HttpContext context)
     {
@@ -148,13 +166,18 @@ internal sealed class RequestListener : IObserver<KeyValuePair<string, object?>>
     {
         var size = context.Response.ContentLength;
         var hasAll = context.Response.HasStarted && size != null && exchange.Written >= size;
-        exchange.HasLeft = exchange.Caller.IsCancellationRequested && !hasAll;
+        // A connection has no other end than that someone leaves it
+        exchange.HasLeft = !exchange.IsAccepted && exchange.Caller.IsCancellationRequested && !hasAll;
+        if (exchange.IsAccepted && thrown != null && IsLeft(context, exchange, thrown))
+        {
+            return;
+        }
         if (thrown != null)
         {
             exchange.Escaped = thrown;
             if (exchange.IsOver)
             {
-                // The connection was open already, so its request was sent long ago
+                // It only waited, so its request was sent long ago
                 if (!Causes.IsDisconnected(thrown))
                 {
                     Uncaught.Record($"{context.Request.Method} {exchange.Route}", thrown);
@@ -189,13 +212,13 @@ internal sealed class RequestListener : IObserver<KeyValuePair<string, object?>>
             return;
         }
         var method = context.Request.Method;
-        // One that was refused, such as by a server that does not know the caller, is an answer like any other
-        if (exchange.IsConnection && exchange.Escaped == null && context.Response.StatusCode < 400)
+        if (OnlyWaits(context.Response, exchange))
         {
+            exchange.Trace.Root.Stop(exchange.WaitsSince);
             exchange.Trace.End(new RequestTrace.Answer(method, exchange.Route, null, null, false));
-            exchange.Trace.LetGo();
             return;
         }
+        var status = StatusOf(context.Response, exchange);
         if ((GrpcStatus.FailureIn(context, Activity.Current, exchange.HasLeft) ?? ForwarderError.In(context)) is { } failure)
         {
             exchange.Trace.Fail(failure);
@@ -204,12 +227,48 @@ internal sealed class RequestListener : IObserver<KeyValuePair<string, object?>>
             new RequestTrace.Answer(
                 method,
                 exchange.Route,
-                StatusOf(context.Response, exchange),
+                status,
                 // An answer to HEAD tells how long the body would be, and leaves it out
-                HttpMethods.IsHead(method) ? 0 : exchange.Written,
-                exchange.HasLeft
+                exchange.IsAccepted ? null
+                    : HttpMethods.IsHead(method) ? 0
+                    : exchange.Written,
+                exchange.HasLeft,
+                new RequestTrace.Beginning(
+                    exchange.IsAccepted ? StatusCodes.Status101SwitchingProtocols : status,
+                    context.Response.ContentType,
+                    exchange.HeadersAt,
+                    exchange.FirstPartAt
+                )
             )
         );
+    }
+
+    /// <summary>
+    /// Whether the app threw because the caller left the connection. Many apps do not expect one that goes without closing its
+    /// WebSocket, and throw the same when that happens to a WebSocket that they have opened themselves.
+    /// </summary>
+    private static bool IsLeft(HttpContext context, Exchange exchange, Exception thrown) =>
+        Causes.IsDisconnected(thrown)
+        || thrown is WebSocketException { WebSocketErrorCode: WebSocketError.ConnectionClosedPrematurely }
+            && (exchange.Caller.IsCancellationRequested || HasHungUp(context));
+
+    /// <summary>
+    /// The app can find out a moment before the server tells everyone else, so this looks at the connection itself.
+    /// </summary>
+    private static bool HasHungUp(HttpContext context)
+    {
+        if (context.Features.Get<IConnectionSocketFeature>()?.Socket is not { } socket)
+        {
+            return false;
+        }
+        try
+        {
+            return socket.Poll(0, SelectMode.SelectRead) && socket.Available == 0;
+        }
+        catch (Exception closed) when (closed is ObjectDisposedException or SocketException)
+        {
+            return true;
+        }
     }
 
     /// <summary>

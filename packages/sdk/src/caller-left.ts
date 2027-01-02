@@ -1,7 +1,7 @@
 import type { ServerResponse } from 'node:http'
 import type { Context } from '@opentelemetry/api'
-import { getRPCMetadata } from '@opentelemetry/core'
-import type { RequestMetadata } from './request-span'
+import { requestOf } from './entry'
+import type { OwnRequest, RequestMetadata } from './request-span'
 
 /** The status that nginx writes to its log when the caller did not wait for the answer */
 export const CALLER_LEFT = 499
@@ -31,11 +31,14 @@ function isAboutConnection(error: unknown, connection: unknown[]) {
   // Writing to a caller who has left fails, such as with EPIPE.
   // A database or another service can be lost with the same code, so a cause has to be the very error of this connection.
   for (const cause of causesOf(error)) if (connection.includes(cause)) return true
-  // `pipeline()` has a code for it. Multer and `response.sendFile()` only have this message for themselves, because axios has the code of the second for a time limit.
+  const { code, type } = error as { code?: unknown; type?: unknown }
+  // `pipeline()` has a code for it, and what reads the body in Express and Koa has a type.
+  // Multer and `response.sendFile()` only have this message for themselves, because axios has the code of the second for a time limit.
   return (
     error.name === 'AbortError' ||
     error.message === 'Request aborted' ||
-    (error as { code?: unknown }).code === 'ERR_STREAM_PREMATURE_CLOSE'
+    type === 'request.aborted' ||
+    code === 'ERR_STREAM_PREMATURE_CLOSE'
   )
 }
 
@@ -50,7 +53,13 @@ export function saysCallerLeft(response: ServerResponse, error: unknown) {
 
 /** The same for work inside a request, which often hears of it when the request is over already */
 export function saysCallerLeftIn(inside: Context, error: unknown) {
-  const { exchange, connection } = (getRPCMetadata(inside) ?? {}) as Partial<RequestMetadata>
+  const { exchange, connection, hasLeft } = (requestOf(inside) ?? {}) as Partial<RequestMetadata & OwnRequest>
   if (exchange) return saysCallerLeft(exchange.response, error)
-  return connection !== undefined && isAboutConnection(error, connection)
+  return hasLeft?.() ? isAboutConnection(error, []) : !!connection && isAboutConnection(error, connection)
+}
+
+/** Without `node:http`, an app answers a caller who is gone like any other. Only the error that it does so for tells. */
+export function answerNobody(inside: Context) {
+  const request = requestOf(inside) as OwnRequest | undefined
+  if (request?.hasLeft && !request.over) request.isForNobody = true
 }

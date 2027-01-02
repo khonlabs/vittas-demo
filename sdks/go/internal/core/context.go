@@ -46,10 +46,18 @@ func (c *stepContext) Value(key any) any {
 		return c.step
 	case spanKey:
 		if isLeading() {
-			return stepSpan{step: c.step}
+			return spanOf(c.step)
 		}
 	}
 	return c.Context.Value(key)
+}
+
+// Libraries ask for the current span themselves, such as for the trace of a number
+func spanOf(step *Step) any {
+	if step.isLongOver() {
+		return nil
+	}
+	return stepSpan{step: step}
 }
 
 // The functions that a request passes through all get the same context, and each of them is another step
@@ -66,7 +74,7 @@ func (c *requestContext) Value(key any) any {
 		return c.request
 	case spanKey:
 		if isLeading() {
-			return stepSpan{step: c.request.now()}
+			return spanOf(c.request.now())
 		}
 	}
 	return c.Context.Value(key)
@@ -75,6 +83,9 @@ func (c *requestContext) Value(key any) any {
 // RequestIn gives the request that a context belongs to, if it is measured.
 func RequestIn(ctx context.Context) *HTTPRequest {
 	request, _ := ctx.Value(requestKey{}).(*HTTPRequest)
+	if request == nil || request.now().isLongOver() {
+		return nil
+	}
 	return request
 }
 
@@ -86,7 +97,7 @@ func RequestAround(ctx context.Context) *HTTPRequest {
 	return RequestIn(contextOf(labelsOfGoroutine()))
 }
 
-// The step that work in this context belongs to
+// The step that work in this context belongs to. What a request or job leaves behind belongs to it for a moment only.
 func enclosing(ctx context.Context) *Step {
 	if step := stepIn(ctx); step != nil {
 		return step
@@ -99,6 +110,13 @@ func enclosing(ctx context.Context) *Step {
 }
 
 func stepIn(ctx context.Context) *Step {
+	if step := anyStepIn(ctx); !step.isLongOver() {
+		return step
+	}
+	return nil
+}
+
+func anyStepIn(ctx context.Context) *Step {
 	switch found := ctx.Value(StepKey).(type) {
 	case *Step:
 		return found
@@ -106,6 +124,21 @@ func stepIn(ctx context.Context) *Step {
 		return found.now()
 	}
 	return nil
+}
+
+// A context that is left over from a request or job that has long ended. The app can have put a span of its own into it.
+type leftContext struct{ context.Context }
+
+func (c leftContext) Value(key any) any {
+	switch key {
+	case StepKey, requestKey{}:
+		return nil
+	case spanKey:
+		if isLeading() {
+			return nil
+		}
+	}
+	return c.Context.Value(key)
 }
 
 // The contexts of frameworks can hide the one of their request, see LookInside
@@ -214,6 +247,9 @@ func surroundings(ctx context.Context) (parent trace.Span, around *Step) {
 // WithTrace gives a context that OpenTelemetry can read too. The context of a framework, such as a `*gin.Context`, may not be one,
 // and code that has no context at all belongs to what its goroutine works on.
 func WithTrace(ctx context.Context) context.Context {
+	if anyStepIn(ctx).isLongOver() {
+		return leftContext{ctx}
+	}
 	if currentSpan(ctx) != nil {
 		return ctx
 	}

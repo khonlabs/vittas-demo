@@ -41,7 +41,7 @@ test('waiting for data to be sent includes what is already on its way', async ()
   const { promise, resolve } = Promise.withResolvers<void>()
   const receiver = startReceiver({ ready: promise })
   const outbox = openOutbox()
-  outbox.post(bytes('first'))
+  outbox.post(1, bytes('first'))
   const flushed = outbox.flush().then(() => receiver.accepted.length)
   setTimeout(resolve, 50)
   expect(await flushed).toBe(1)
@@ -50,8 +50,8 @@ test('waiting for data to be sent includes what is already on its way', async ()
 
 test('a restart of Vittas loses nothing, however long it takes, and the order stays', async () => {
   const outbox = openOutbox()
-  outbox.post(bytes('while Vittas was away'))
-  outbox.post(bytes('and a moment later'))
+  outbox.post(1, bytes('while Vittas was away'))
+  outbox.post(1, bytes('and a moment later'))
   await Bun.sleep(4_000)
   expect(outbox.isAway).toBe(true)
   const receiver = startReceiver()
@@ -69,7 +69,7 @@ test('data that Vittas is too busy for is sent again, and data that it refuses i
   const answers = [503, 521, undefined, 400, undefined]
   const receiver = startReceiver({ refuse: () => answers.shift() })
   const outbox = openOutbox()
-  for (const text of ['busy', 'refused', 'fine']) outbox.post(bytes(text))
+  for (const text of ['busy', 'refused', 'fine']) outbox.post(1, bytes(text))
   await outbox.flush()
   expect(receiver.accepted).toEqual(['busy', 'fine'])
   await receiver.stop()
@@ -82,7 +82,7 @@ test('a proxy that limits requests is left alone for as long as it asks', async 
     refuse: () => (asked.push(performance.now()) === 1 ? 429 : undefined),
   })
   const outbox = openOutbox()
-  outbox.post(bytes('patient'))
+  outbox.post(1, bytes('patient'))
   await outbox.flush()
   expect(receiver.accepted).toEqual(['patient'])
   expect(asked[1]! - asked[0]!).toBeGreaterThan(2_900)
@@ -101,7 +101,7 @@ test('while Vittas is away only one kind of data asks for it, and all of them ar
   const connection = new Connection(URL)
   const signals: SignalName[] = ['traces', 'logs', 'metrics']
   const outboxes = signals.map((signal) => openOutbox(connection, signal))
-  for (const [index, outbox] of outboxes.entries()) outbox.post(bytes(signals[index]!))
+  for (const [index, outbox] of outboxes.entries()) outbox.post(1, bytes(signals[index]!))
   await Bun.sleep(2_000)
   // Each of them once, then one of them a second later
   expect(asked).toBe(4)
@@ -118,7 +118,7 @@ test('what waits for a receiver that never answers has a limit, and reaching it 
     Buffer.concat(Array.from({ length: 96 }, () => crypto.getRandomValues(Buffer.alloc(65_536))))
   let made = 0
   for (let i = 0; i < 6; i++)
-    outbox.post(() => {
+    outbox.post(1, () => {
       made++
       return sixMegabytes()
     })

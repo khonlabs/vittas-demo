@@ -128,8 +128,11 @@ class _Sending:
         self._sent = 0
 
     def __iter__(self) -> Iterator[bytes]:
-        is_streamed = self._response.streaming and not _is_file(self._response)
-        return self._stream() if is_streamed else iter(self._answer)
+        if self._response.streaming and not _is_file(self._response):
+            return self._stream()
+        self._request.send_part(_size(self._response, 0) or 0)
+        parts: Iterator[bytes] = iter(self._answer)
+        return parts
 
     def _stream(self) -> Iterator[bytes]:
         parts: Iterator[bytes] | None = None
@@ -147,6 +150,7 @@ class _Sending:
                 attach(outer)
             if part is None:
                 return
+            self._request.send_part(len(part))
             self._sent += len(part)
             yield part
 
@@ -170,6 +174,7 @@ def _size(response: HttpResponseBase, sent: int) -> int | None:
 
 @safely
 def _end(request: HTTPRequest, seen: _Seen, response: HttpResponseBase, sent: int = 0) -> None:
+    request.content_type = response.get("Content-Type")
     request.end(response.status_code, seen.route(), _size(response, sent))
     seen.let_go()
 

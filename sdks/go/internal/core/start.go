@@ -74,10 +74,11 @@ func (d *destination) sendTraces() (sending outlet, provider *sdktrace.TracerPro
 	}
 	limits := sdktrace.NewSpanLimits()
 	limits.AttributeValueLengthLimit = maxValueLength
-	queue := &queue{signal: forTraces, connection: d.connection}
+	queue := newQueue(forTraces, d.connection)
 	batches = spanQueue{sdktrace.NewBatchSpanProcessor(spanExporter{exporter, queue, outbox},
-		sdktrace.WithBatchTimeout(batchInterval), sdktrace.WithMaxQueueSize(maxQueueOfEntries),
+		sdktrace.WithBatchTimeout(batchInterval), sdktrace.WithMaxQueueSize(roomOfEntries*maxQueue),
 		sdktrace.WithMaxExportBatchSize(maxBatch)), queue}
+	go queue.writeWhenHeavy(batches.ForceFlush)
 	provider = sdktrace.NewTracerProvider(
 		// The receiver decides which traces to keep, so the stats count every request
 		sdktrace.WithSampler(sdktrace.AlwaysSample()),
@@ -99,10 +100,11 @@ func (d *destination) sendLogs() (outlet, log.LoggerProvider, error) {
 	if err != nil {
 		return outlet{}, nil, err
 	}
-	queue := &queue{signal: forLogs, connection: d.connection}
+	queue := newQueue(forLogs, d.connection)
 	batches := logQueue{sdklog.NewBatchProcessor(logExporter{exporter, queue, outbox},
 		sdklog.WithExportInterval(batchInterval), sdklog.WithMaxQueueSize(maxQueue),
 		sdklog.WithExportMaxBatchSize(maxBatch)), queue}
+	go queue.writeWhenHeavy(batches.ForceFlush)
 	provider := sdklog.NewLoggerProvider(sdklog.WithResource(d.resource),
 		// The cleaner makes them shorter, after it looked for secrets
 		sdklog.WithAttributeValueLengthLimit(2*maxValueLength), sdklog.WithProcessor(logCleaner{batches}))

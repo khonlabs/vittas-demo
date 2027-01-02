@@ -263,12 +263,11 @@ request GET /own
   handler GET /own`))
 }
 
-func TestAWebSocketIsMeasuredUntilItIsOpen(t *testing.T) {
+func TestAWebSocketHasTheRouteAndTheStepsOfItsRequest(t *testing.T) {
 	answer := get(t, "/socket", "Connection: Upgrade", "Upgrade: websocket")
 	request := answer.Trace.Entry()
 	testkit.Equal(t, request.Name, "GET /socket")
 	testkit.Equal(t, request.Attributes["http.response.status_code"], "101")
-	testkit.Equal(t, request.End.Sub(request.Start) < 50*time.Millisecond, true)
 }
 
 func TestACallerWhoWaitedTooLongGot503(t *testing.T) {

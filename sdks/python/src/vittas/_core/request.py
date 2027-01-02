@@ -11,6 +11,7 @@ from opentelemetry.util.types import AttributeValue
 from .clean import clean_path
 from .context import attach, get_current
 from .entry import Entry, Outcome
+from .open_ended import answered_ms
 from .propagation import sender_in
 from .runtime import running
 from .safely import safely
@@ -67,13 +68,31 @@ def size_in(length: str | None) -> int | None:
 
 
 class HTTPRequest:
-    __slots__ = ("_method", "context", "outer", "step")
+    __slots__ = ("_first_part", "_headers", "_method", "content_type", "context", "outer", "step")
 
     def __init__(self, step: Step, method: str, outer: Context) -> None:
         self.step = step
         self._method = method
         self.outer = outer
         self.context = step.context(outer)
+        # When these left the app, in milliseconds from the start
+        self._headers: float | None = None
+        self._first_part: float | None = None
+        # Of the answer
+        self.content_type: str | None = None
+
+    def send_headers(self) -> None:
+        """The headers leave the app now."""
+        if self._headers is None:
+            self._headers = self.step.passed / 1e6
+
+    def send_part(self, size: int) -> None:
+        """A part of the body leaves the app now, and the headers with it at the latest. An empty part is none."""
+        if self._first_part is not None:
+            return
+        self.send_headers()
+        if size:
+            self._first_part = self.step.passed / 1e6
 
     def leave(self) -> None:
         """The work of the request is done here, although the answer may still be on its way."""
@@ -87,6 +106,9 @@ class HTTPRequest:
         step, entry = self.step, self.step.entry
         if step.has_ended or entry is None:
             return
+        passed = step.passed
+        # An app that goes on without the body has an answer like any other
+        has_left = has_left or (entry.has_lost_caller and status >= 400)
         outcome = Outcome.ABANDONED if has_left else Outcome.of(status)
         if entry.hidden is not None and outcome is Outcome.SUCCEEDED:
             outcome = Outcome.FAILED
@@ -110,9 +132,19 @@ class HTTPRequest:
             sent = 0 if self._method == "HEAD" else size
             if sent is not None:
                 span.set_attribute("http.response.body.size", sent)
+        began = answered_ms(
+            self._method,
+            None if has_left else status,
+            self.content_type,
+            headers=self._headers,
+            first_part=self._first_part,
+            end=passed / 1e6,
+        )
+        if began is not None:
+            span.set_attribute("fw.answered_ms", began)
         if outcome is Outcome.FAILED and not failures:
             span.set_status(Status(StatusCode.ERROR))
-        step.end_quietly()
+        step.end_quietly(passed)
 
 
 def _sender_of(incoming: Incoming, outer: Context) -> Span | None:

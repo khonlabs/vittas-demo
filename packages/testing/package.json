@@ -5,6 +5,8 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./open-answers": "./src/open-answers.ts",
+    "./open-answers-app": "./src/open-answers-app.ts",
     "./traced-app": "./src/traced-app.ts"
   },
   "dependencies": {

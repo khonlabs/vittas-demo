@@ -37,6 +37,12 @@ record LogLine(
 
   private static final AtomicInteger EARLY = new AtomicInteger();
 
+  LogLine {
+    // Many lines wait while the receiver is gone, and the rest of a very long one is not sent
+    // anyway
+    message = message == null ? "" : Secrets.cut(message.strip(), 2 * Message.MAX_LENGTH);
+  }
+
   void send() {
     Safely.run(() -> {
       OpenTelemetry telemetry = Sdk.telemetry();
@@ -49,10 +55,7 @@ record LogLine(
   }
 
   private void sendTo(OpenTelemetry telemetry) {
-    // Many lines wait while the receiver is gone, and the rest of a very long one is not sent
-    // anyway
-    String text = message == null ? "" : Secrets.cut(message.strip(), 2 * Message.MAX_LENGTH);
-    if (text.isEmpty() && thrown == null) {
+    if (message.isEmpty() && thrown == null) {
       return;
     }
     LogRecordBuilder line =
@@ -64,7 +67,7 @@ record LogLine(
             .setTimestamp(at, TimeUnit.MILLISECONDS)
             .setSeverity(severity)
             .setSeverityText(severity.name().toLowerCase(Locale.ROOT))
-            .setBody(text)
+            .setBody(message)
             .setAllAttributes(attributes());
     if (thrown != null) {
       line.setAllAttributes(Failure.describe(thrown));

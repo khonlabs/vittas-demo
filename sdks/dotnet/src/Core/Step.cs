@@ -99,7 +99,7 @@ internal sealed class Step : IPlace
     public static Step Start(StepOptions options, IPlace? place, ActivitySpanId? id = null)
     {
         var around = place?.Step ?? None;
-        return around.entry == null || around.depth >= MaxDepth || around.entry.IsLongOver
+        return around.entry == null || around.depth >= MaxDepth || around.IsLongOver
             ? None
             : around.StartInside(options, id ?? ActivitySpanId.CreateRandom());
     }
@@ -253,6 +253,28 @@ internal sealed class Step : IPlace
         }
     }
 
+    /// <summary>The request or job of this step has long ended, so nothing that starts now belongs to it.</summary>
+    public bool IsLongOver => entry != null && entry.IsLongOver(this);
+
+    /// <summary>It is not over, or one around it is not.</summary>
+    public bool IsRunning
+    {
+        get
+        {
+            lock (entry!.Gate)
+            {
+                for (var step = this; step != null; step = step.around)
+                {
+                    if (!step.hasEnded)
+                    {
+                        return true;
+                    }
+                }
+                return false;
+            }
+        }
+    }
+
     public bool HasEnded
     {
         get
@@ -268,8 +290,9 @@ internal sealed class Step : IPlace
         }
     }
 
-    /// <summary>The work is over now, but not yet known is how it went. Ends when that is.</summary>
-    public void Stop()
+    /// <summary>The work is over, but not yet known is how it went. Ends when that is.</summary>
+    /// <param name="at">When that was, if not now.</param>
+    public void Stop(long? at = null)
     {
         if (entry == null)
         {
@@ -279,7 +302,7 @@ internal sealed class Step : IPlace
         {
             if (!hasEnded)
             {
-                stoppedAt = entry.Clock.Now;
+                stoppedAt = at ?? entry.Clock.Now;
             }
         }
     }

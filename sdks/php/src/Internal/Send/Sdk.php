@@ -244,7 +244,7 @@ final class Sdk
         $this->pack();
         $metrics = $this->instruments->take();
         if ($metrics !== [] && $this->settings->sends(Signal::Metrics)) {
-            $this->add(Signal::Metrics, 'resourceMetrics', 'scopeMetrics', [
+            $this->add(Signal::Metrics, 'resourceMetrics', 'scopeMetrics', count($metrics), [
                 self::scope(self::SCOPE, 'metrics', array_map(Otlp::json(...), $metrics)),
             ]);
         }
@@ -266,10 +266,10 @@ final class Sdk
         }
         foreach (array_chunk($steps, Outbox::BATCH) as $batch) {
             $spans = array_map(static fn (Step $step) => Otlp::json($step->toSpan()), $batch);
-            $this->add(Signal::Traces, 'resourceSpans', 'scopeSpans', [self::scope(self::SCOPE, 'spans', $spans)]);
+            $this->add(Signal::Traces, 'resourceSpans', 'scopeSpans', count($batch), [self::scope(self::SCOPE, 'spans', $spans)]);
         }
         if ($lines !== []) {
-            $this->add(Signal::Logs, 'resourceLogs', 'scopeLogs', array_map(
+            $this->add(Signal::Logs, 'resourceLogs', 'scopeLogs', array_sum(array_map(count(...), $lines)), array_map(
                 static fn (string|int $logger, array $lines) => self::scope(['name' => (string) $logger], 'logRecords', $lines),
                 array_keys($lines),
                 $lines,
@@ -287,12 +287,13 @@ final class Sdk
     }
 
     /** @param  list<string>  $scopes  in JSON */
-    private function add(Signal $signal, string $resources, string $name, array $scopes): void
+    private function add(Signal $signal, string $resources, string $name, int $count, array $scopes): void
     {
         $this->resource ??= AppResource::describe($this->app, $this->settings, $this->shared);
         $this->sender->add(
             $signal,
             "{\"{$resources}\":[{\"resource\":{\"attributes\":{$this->resource}},\"{$name}\":[".implode(',', $scopes).']}]}',
+            $count,
         );
     }
 }

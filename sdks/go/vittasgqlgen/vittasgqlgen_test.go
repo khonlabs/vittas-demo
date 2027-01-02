@@ -17,6 +17,7 @@ import (
 	"github.com/gorilla/websocket"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/nethttp"
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/testkit"
 	"github.com/khonlabs/vittas-poc/sdks/go/vittas"
 	"github.com/khonlabs/vittas-poc/sdks/go/vittasgqlgen"
@@ -50,15 +51,12 @@ func server(extensions ...graphql.HandlerExtension) http.Handler {
 
 // What an adapter for a web framework does
 func measured(next http.Handler) http.Handler {
+	handler := http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		nethttp.Run(core.RequestIn(r.Context()), core.StepOptions{Name: "graphql", Layer: core.Handler, Native: "handler"}, next, w, r, nil)
+	})
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		ctx, request := core.StartRequest(r.Context(), core.FromHTTP(r))
-		ctx, _, passage := request.Enter(ctx, core.StepOptions{Name: "graphql", Layer: core.Handler, Native: "handler"})
-		if core.Upgrades(r) {
-			request.Upgraded("/graphql")
-		}
-		next.ServeHTTP(w, r.WithContext(ctx))
-		passage.Leave(nil, true)
-		request.End(core.Answer{Route: "/graphql", Status: http.StatusOK, Size: -1})
+		nethttp.Serve(ctx, request, handler, w, r, func() string { return "/graphql" })
 	})
 }
 
@@ -141,7 +139,6 @@ func TestEveryOperationOfAWebSocketHasItsOwnTrace(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	testkit.Equal(t, collector.Trace(t, id).Outline(), "request GET /graphql\n  handler graphql")
 	testkit.Equal(t, outlineOf(t, "query Socket"), strings.TrimSpace(`
 job query Socket
   handler Query.orders
@@ -154,6 +151,8 @@ job subscription OnPaid
 job subscription OnPaid
   handler Order.customer
     provider warm the cache`))
+	_ = socket.Close()
+	testkit.Equal(t, collector.Trace(t, id).Outline(), "request GET /graphql\n  handler graphql")
 }
 
 // The outline of the trace of a job that has all of these steps

@@ -9,11 +9,14 @@ import textwrap
 import time
 from collections.abc import Callable
 from pathlib import Path
+from types import SimpleNamespace
 from typing import Any
 
 import pytest
 from collector import Collector
 from fastapi import FastAPI
+
+from vittas._send import process as measures
 
 App = Callable[..., subprocess.CompletedProcess[str]]
 
@@ -100,6 +103,197 @@ def test_an_exception_that_ends_the_app_is_sent_and_still_ends_it(run: App, coll
     (span,) = collector.spans
     assert (span.name, span["fw.uncaught"], span.failed) == ("App process", True, True)
     assert span.errors[0]["exception.message"] == "no tea in the house"
+
+
+def uncaught(collector: Collector) -> dict[str, tuple[str, str]]:
+    """The name, the message and the parent of what nobody caught."""
+    names = {span.id: span.name for span in collector.spans}
+    return {
+        span.name: (span.errors[0]["exception.message"], names.get(span.parent, ""))
+        for span in collector.spans
+        if span["fw.uncaught"]
+    }
+
+
+def test_a_thread_that_ends_with_an_exception_is_sent_and_python_says_what_it_says_without_the_sdk(
+    run: App, collector: Collector
+) -> None:
+    code = """
+        import sys, threading, vittas
+
+        def brew():
+            raise RuntimeError("no tea")
+
+        {start}
+        with vittas.job("work"):
+            thread = threading.Thread(target=brew, name="brewing")
+            thread.start()
+            thread.join()
+        # Ends only the thread, and that is no mistake
+        thread = threading.Thread(target=sys.exit, args=(1,))
+        thread.start()
+        thread.join()
+        print("still here")
+    """
+    app = run(code.format(start="vittas.start()"))
+    assert (app.returncode, app.stdout) == (0, "still here\n")
+    assert app.stderr.startswith("Exception in thread brewing:\n")
+    assert app.stderr.endswith("RuntimeError: no tea\n")
+    assert uncaught(collector) == {"Thread": ("no tea", "work")}
+    (work,) = [span for span in collector.spans if span.name == "work"]
+    assert not work.failed
+
+
+def test_an_exception_that_passed_a_step_or_a_job_is_sent_where_it_was_raised(run: App, collector: Collector) -> None:
+    app = run("""
+        import threading, vittas
+        vittas.start()
+
+        @vittas.trace
+        def brew(what):
+            raise RuntimeError(f"no {what}")
+
+        def work(what):
+            with vittas.job("in a thread"):
+                brew(what)
+
+        # Its job has failed, and the thread has nothing to add to that
+        threads = [threading.Thread(target=work, args=("tea",))]
+        with vittas.job("work"):
+            threads.append(threading.Thread(target=brew, args=("milk",)))
+            for thread in threads:
+                thread.start()
+                thread.join()
+        work("cup")
+    """)
+    assert app.returncode == 1
+    assert uncaught(collector) == {"Thread": ("no milk", "brew"), "App process": ("no cup", "brew")}
+    assert sorted((trace.name, trace.failed) for trace in collector.traces()) == [
+        ("in a thread", True),
+        ("in a thread", True),
+        ("work", False),
+    ]
+
+
+@pytest.mark.parametrize("loop", ["asyncio", "uvloop"])
+def test_a_task_that_nobody_waits_for_is_sent_when_it_fails(run: App, collector: Collector, loop: str) -> None:
+    app = run(f"""
+        import asyncio, gc, vittas, {loop}
+        vittas.start()
+
+        async def brew():
+            raise RuntimeError("no tea")
+
+        def pour():
+            raise RuntimeError("no cup")
+
+        async def main():
+            with vittas.job("work"):
+                task = asyncio.create_task(brew())
+                asyncio.get_running_loop().call_later(0.01, pour)
+            await asyncio.sleep(0.05)
+            with vittas.job("another"):
+                del task
+                gc.collect()
+            print("still here")
+
+        with asyncio.Runner(loop_factory={loop}.new_event_loop) as runner:
+            runner.run(main())
+    """)
+    assert (app.returncode, app.stdout) == (0, "still here\n"), app.stderr
+    assert "Task exception was never retrieved" in app.stderr
+    # Older versions of Python and uvloop do not tell where the work began
+    assert uncaught(collector) == {
+        "Task that nobody waited for": ("no tea", "work" if sys.version_info >= (3, 12) else ""),
+        "Callback of the event loop": ("no cup", "work" if loop == "asyncio" else ""),
+    }
+
+
+def test_an_exception_that_the_app_handles_later_is_not_sent(run: App, collector: Collector) -> None:
+    app = run("""
+        import asyncio, gc, vittas
+        vittas.start()
+
+        async def brew():
+            raise RuntimeError("no tea")
+
+        async def main():
+            with vittas.job("work"):
+                task = asyncio.create_task(brew())
+                await asyncio.sleep(0.05)
+                try:
+                    await task
+                except RuntimeError as error:
+                    print(error)
+                await asyncio.gather(brew(), brew(), return_exceptions=True)
+                try:
+                    await asyncio.gather(brew(), brew())
+                except RuntimeError as error:
+                    print(error)
+            left = asyncio.create_task(asyncio.sleep(10))
+            await asyncio.sleep(0)
+            left.cancel()
+
+        asyncio.run(main())
+        gc.collect()
+    """)
+    assert (app.returncode, app.stdout, app.stderr) == (0, "no tea\nno tea\n", "")
+    assert uncaught(collector) == {}
+
+
+def test_what_the_app_does_about_such_exceptions_itself_still_happens(run: App, collector: Collector) -> None:
+    app = run("""
+        import asyncio, threading
+
+        def brew():
+            raise RuntimeError("no tea")
+
+        async def brew_slowly():
+            brew()
+
+        def before(ended):
+            print("thread:", ended.exc_value)
+
+        threading.excepthook = before
+
+        async def main():
+            loop = asyncio.get_running_loop()
+
+            def handle(given, about):
+                print("task:", about["exception"], given is loop)
+
+            loop.set_exception_handler(handle)
+            import vittas
+            vittas.start()
+            assert loop.get_exception_handler() is handle
+            thread = threading.Thread(target=brew)
+            thread.start()
+            thread.join()
+            asyncio.create_task(brew_slowly())
+            await asyncio.sleep(0.05)
+
+        asyncio.run(main())
+    """)
+    assert (app.returncode, app.stdout, app.stderr) == (0, "thread: no tea\ntask: no tea True\n", "")
+    assert uncaught(collector) == {"Thread": ("no tea", ""), "Task that nobody waited for": ("no tea", "")}
+
+
+@pytest.mark.skipif(sys.platform != "linux", reason="The others do not tell what a process may use")
+@pytest.mark.parametrize(
+    ("limit", "share"), [("max 100000", 0.25), ("250000 100000", 0.25), ("150000 100000", 0.5), ("50000 100000", 0.5)]
+)
+def test_the_use_of_processors_is_a_share_of_what_the_process_may_use(
+    limit: str, share: float, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    (tmp_path / "group").write_text("0::/shop\n")
+    (tmp_path / "shop").mkdir()
+    (tmp_path / "shop/cpu.max").write_text(f"{limit}\n")
+    clock = SimpleNamespace(process_time=iter([0.0, 5.0]).__next__, monotonic=iter([0.0, 10.0]).__next__)
+    monkeypatch.setattr(measures, "_GROUP", tmp_path / "group")
+    monkeypatch.setattr(measures, "_GROUPS", tmp_path)
+    monkeypatch.setattr(measures, "time", clock)
+    monkeypatch.setattr(os, "sched_getaffinity", lambda _: {0, 3})
+    assert measures._processor_share()() == share
 
 
 def test_without_a_key_the_app_runs_and_hears_about_it_once(run: App, collector: Collector) -> None:

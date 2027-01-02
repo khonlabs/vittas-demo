@@ -14,6 +14,7 @@ import {
   type VittasOptions,
 } from '@vittas/sdk'
 import { traceActions } from './actions'
+import { traceAfter } from './after'
 import type { Instrumentation, InstrumentationHooks } from './instrumentation'
 import { recordRequestError } from './request-errors'
 import { rules } from './rules'
@@ -53,7 +54,7 @@ export const vittas = ({
       await register?.()
     } finally {
       // The app has set up its own OpenTelemetry by now, if it has one
-      if (getRuntime()) for (const trace of [traceSpans, traceActions]) safely(trace)
+      if (getRuntime()) for (const trace of [traceSpans, traceActions, traceAfter]) safely(trace)
     }
   },
   async onRequestError(error, request, context) {

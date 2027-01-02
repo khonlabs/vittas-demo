@@ -15,6 +15,9 @@ from vittas._send import outbox as outboxes
 from vittas._send.bell import Bell
 from vittas._send.connection import Answer, Connection
 from vittas._send.outbox import Outbox, Sender
+from vittas._send.settings import Signal
+
+SIGNALS: tuple[Signal, ...] = ("traces", "logs", "metrics")
 
 
 @pytest.fixture(autouse=True)
@@ -42,7 +45,7 @@ def _encode(items: Sequence[Any]) -> bytes:
 
 
 def _outbox(connection: Connection, collector: Collector, encode: Callable[..., bytes] = _encode) -> Outbox:
-    return Outbox("traces", f"{collector.endpoint}/none", encode, connection)
+    return Outbox("traces", f"{collector.endpoint}/none", encode, len, connection)
 
 
 def _nothing() -> None:
@@ -58,7 +61,10 @@ def test_a_batch_waits_until_vittas_is_back_and_then_comes_with_the_same_bytes(
         outbox.add(b"%d" % number)
         outbox.pack()
         assert outbox.deliver() == 0
-    assert warnings == [f"{collector.endpoint} answered HTTP 503 instead of accepting traces"]
+    assert warnings == [
+        f"Vittas at {collector.endpoint} is busy or restarting. The data is kept and sent again until it gets through. "
+        "Your app keeps working as usual."
+    ]
     first = collector.bodies[0]
     assert collector.bodies == [first] * 4
 
@@ -110,12 +116,37 @@ def test_a_redirect_is_not_followed_and_says_where_the_data_belongs(
     connection.send("traces", collector.endpoint, b"")
     assert len(collector.requests) == 1
     assert warnings == [
-        f"{collector.endpoint} answered HTTP 301 instead of accepting traces. "
+        f"{collector.endpoint} answered HTTP 301 instead of accepting data. "
         "It wants the data at https://vittas.test/v1/traces"
     ]
 
 
-def test_a_problem_with_every_kind_of_data_is_said_once(
+def test_a_batch_that_is_refused_is_said_once_and_not_for_every_kind_of_data_and_after_each_success(
+    collector: Collector, connection: Connection, warnings: list[str]
+) -> None:
+    for status in (413, 200, 413, 200, 400):
+        collector.status = status
+        for kind in SIGNALS:
+            connection.send(kind, collector.endpoint, b"")
+    assert warnings == [
+        f"{collector.endpoint} answered HTTP 413 instead of accepting data",
+        f"{collector.endpoint} answered HTTP 400 instead of accepting data",
+    ]
+
+
+@pytest.mark.parametrize("status", [404, 503])
+def test_a_receiver_that_is_away_for_every_kind_of_data_is_said_once(
+    collector: Collector, connection: Connection, warnings: list[str], status: int
+) -> None:
+    for answer in (status, status, status, 200):
+        collector.status = answer
+        for kind in SIGNALS:
+            connection.send(kind, collector.endpoint, b"")
+    assert len(warnings) == 2
+    assert warnings[1] == "Sending data works again"
+
+
+def test_a_wrong_key_is_said_once_for_every_kind_of_data(
     collector: Collector, connection: Connection, warnings: list[str]
 ) -> None:
     collector.status = 401
@@ -134,6 +165,22 @@ def test_a_password_in_the_address_is_never_shown(warnings: list[str]) -> None:
     connection.give_up()
     assert "http://127.0.0.1:1" in warnings[0]
     assert "hunter2" not in warnings[0]
+
+
+def test_lines_of_a_log_arrive_after_nobody_answered_although_there_are_no_traces(
+    collector: Collector, connection: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def refuse(*_: object) -> tuple[None, dict[str, str]]:
+        monkeypatch.undo()
+        return None, {}
+
+    traces, lines = _outbox(connection, collector), _outbox(connection, collector)
+    monkeypatch.setattr(connection, "_post", refuse)
+    sender = Sender(connection, [traces, lines], look=_nothing)
+    lines.add(b"line")
+    assert sender.flush(5)
+    assert lines.is_empty
+    assert len(collector.bodies) == 1
 
 
 def test_what_the_app_does_while_a_backlog_is_sent_is_not_lost(
@@ -163,23 +210,47 @@ def test_what_the_app_does_while_a_backlog_is_sent_is_not_lost(
     assert warnings == []
 
 
+@pytest.mark.parametrize("limit", ["_MAX_ITEMS", "_MAX_WEIGHT"])
 def test_memory_has_an_end_while_vittas_is_away(
-    collector: Collector, connection: Connection, warnings: list[str], monkeypatch: pytest.MonkeyPatch
+    collector: Collector,
+    connection: Connection,
+    warnings: list[str],
+    monkeypatch: pytest.MonkeyPatch,
+    limit: str,
 ) -> None:
-    monkeypatch.setattr(outboxes, "_MAX_ITEMS", 10)
+    monkeypatch.setattr(outboxes, limit, 10)
     monkeypatch.setattr(outboxes, "_MAX_WAITING", 1)
+    collector.status = 503
     outbox = _outbox(connection, collector)
-    outbox.add(b"first")
-    outbox.pack()
-    for number in range(20):
-        outbox.add(b"%d" % number)
-    outbox.pack()
-    assert warnings == ["There is more data than can be sent or kept, so some of it is dropped"]
+    sender = Sender(connection, [outbox], look=_nothing)
+    outbox.add(b"0")
+    sender.flush(5)
+    for _ in range(3):
+        for _ in range(20):
+            outbox.add(b"1")
+        sender.flush(5)
+    assert len(warnings) == 2
+    assert "new data is dropped for now" in warnings[1]
+
+    collector.status = 200
+    collector.bodies.clear()
     while not outbox.is_empty:
-        outbox.pack()
-        outbox.deliver()
+        sender.flush(5)
     # What came first is kept, because it says how the trouble began
-    assert len(collector.bodies) == 2
+    assert b"".join(map(gzip.decompress, collector.bodies)) == b"0" + b"1" * 10
+    assert warnings[2:] == ["Sending data works again, and 50 steps, lines or numbers are lost"]
+
+
+def test_long_texts_are_sent_in_several_batches(
+    collector: Collector, connection: Connection, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(outboxes, "_MAX_BATCH_WEIGHT", 10)
+    outbox = _outbox(connection, collector)
+    for _ in range(4):
+        outbox.add(b"x" * 9)
+    outbox.pack()
+    outbox.deliver()
+    assert [len(gzip.decompress(body)) for body in collector.bodies] == [18, 18]
 
 
 def test_a_batch_that_is_too_large_is_split(
@@ -255,7 +326,7 @@ def test_a_thread_that_a_copy_of_the_process_still_has_sends_nothing(
 
 def test_flush_does_not_wait_for_a_receiver_that_is_known_to_be_away(warnings: list[str]) -> None:
     connection = Connection("http://127.0.0.1:1", "key")
-    outbox = Outbox("traces", "http://127.0.0.1:1/v1/traces", _encode, connection)
+    outbox = Outbox("traces", "http://127.0.0.1:1/v1/traces", _encode, len, connection)
     sender = Sender(connection, [outbox], look=_nothing)
     outbox.add(b"1")
     assert not sender.flush(5)

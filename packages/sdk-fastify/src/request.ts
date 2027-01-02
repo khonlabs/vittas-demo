@@ -12,6 +12,7 @@ import {
   startStep,
   type Step,
   type StepOptions,
+  watchStream,
   whenAnswered,
 } from '@vittas/sdk'
 import { NATIVE } from '@vittas/semantics'
@@ -170,6 +171,7 @@ function watchAnswers(reply: Reply, state: RequestState) {
       safely(() => {
         if (payload instanceof Error) state.failed(payload)
         else state.answered()
+        watchStream(payload)
         state.next(WORK.write)
       })
       try {

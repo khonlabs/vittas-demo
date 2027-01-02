@@ -288,6 +288,13 @@ def test_a_long_message_is_cut(write: Write) -> None:
     assert len(line.message) == 8_192
 
 
+def test_a_line_keeps_a_part_of_a_large_object(write: Write) -> None:
+    (line,) = write(lambda: log.info("the bank answered", extra={"rows": ["a" * 1_000] * 100, "page": "b" * 40_000}))
+    assert line.attributes["rows"] == ["a" * 1_000] * 17
+    (line,) = write(lambda: log.info("the bank answered", extra={"page": "b" * 40_000}))
+    assert line.attributes["page"] == "b" * 8_192
+
+
 def test_what_an_app_logs_that_cannot_be_read_costs_only_that_value(write: Write) -> None:
     class Odd:
         def __str__(self) -> str:

@@ -9,15 +9,20 @@ import {
   trace,
 } from '@opentelemetry/api'
 import { deleteRPCMetadata, getRPCMetadata, type RPCMetadata } from '@opentelemetry/core'
-import { FW } from '@vittas/semantics'
+import { FW, SWITCHING_PROTOCOLS } from '@vittas/semantics'
+import { AnswerStart } from './answer-start'
 import { answeredSize, receivedSize } from './body-size'
+import { isFile, isStreamed } from './bun-answers'
 import { epochOf, now } from './clock'
 import { contexts } from './contexts'
+import { withEntry } from './entry'
 import { recordFailure } from './failure'
 import { shapeOf } from './path'
 import { receiveInto } from './propagation'
 import { getRuntime } from './runtime'
-import { keepEnclosing, withEntry } from './step'
+import { safely } from './safely'
+import { keepEnclosing } from './step'
+import { watchBody } from './watched-body'
 
 const fromHeaders: TextMapGetter<Headers> = {
   get: (headers, key) => headers.get(key) ?? undefined,
@@ -42,6 +47,8 @@ export type Exchange = { request: IncomingMessage; response: ServerResponse }
 
 /** What is known about a request on `node:http` before it ends. It is in the context, for whoever finds out more. */
 export type RequestMetadata = RPCMetadata & {
+  /** From `now()`, once it is over */
+  endedAt?: number
   /** Let go of when the request is over, because a timer or a Promise that the app started in it can keep the context forever */
   exchange?: Exchange
   /** What is left of it when the caller did not wait for the whole answer: the errors of the connection */
@@ -108,13 +115,33 @@ export type Answer = {
   error?: unknown
 }
 
+/** Bun aborts a request that became a WebSocket when that is closed */
+const untilClosed = ({ signal }: Request) =>
+  new Promise<void>((resolve) => {
+    if (signal.aborted) resolve()
+    signal.addEventListener('abort', () => resolve(), { once: true })
+  })
+
+/** A request that no `node:http` follows, such as with `Bun.serve()` */
+export type OwnRequest = {
+  readonly span: Span
+  readonly start: AnswerStart
+  endedAt?: number
+  /** Let go of when the request is over, because it holds on to the whole request */
+  hasLeft?: () => boolean
+  /** The caller left first, and the app only answers because of that */
+  isForNobody?: boolean
+  /** For a stream and a WebSocket: when it is over, and what broke it if it did not end well */
+  over?: Promise<unknown>
+}
+
 /** One HTTP request, for frameworks that take a web `Request` and may run without `node:http` */
 export class RequestSpan {
   /** Steps of the request run in this context */
   readonly context: Context
   readonly #method: string
   /** Missing when the app runs on `node:http`, where `node-requests.ts` has opened the span and will end it */
-  readonly #own: Span | undefined
+  readonly #own: OwnRequest | undefined
   readonly #metadata: RequestMetadata | undefined
   readonly #startedAt = now()
   readonly #startTime = epochOf(this.#startedAt)
@@ -125,12 +152,16 @@ export class RequestSpan {
     this.#metadata = getRPCMetadata(outer)
     if (this.#metadata) Object.assign(this.#metadata, { isHandled: true, routeSoFar })
     const sender = this.#metadata ? undefined : receiveInto(outer, request.headers, fromHeaders)
-    this.#own = sender && this.#start(request, native, sender)
+    this.#own = sender && {
+      span: this.#start(request, native, sender),
+      start: new AnswerStart(this.#startedAt),
+      hasLeft: () => request.signal.aborted,
+    }
     // When the app calls itself, that request is another one than the one that came in, so it must not find the metadata
     this.context =
       sender && this.#own
-        ? withEntry(trace.setSpan(sender, this.#own), this.#own)
-        : withEntry(deleteRPCMetadata(outer), this.#metadata!.span)
+        ? withEntry(trace.setSpan(sender, this.#own.span), this.#own)
+        : withEntry(deleteRPCMetadata(outer), this.#metadata!)
   }
 
   #start({ method, url, headers }: Request, native: string, sender: Context) {
@@ -145,13 +176,58 @@ export class RequestSpan {
     })
   }
 
-  end({ route, status, response, isWhole = false, error }: Answer) {
+  /**
+   * The framework is done, and its answer goes out now. A stream has to be sent as what this returns, and the request ends with it.
+   * On `node:http` the connection tells all that by itself.
+   */
+  send(
+    request: Request,
+    response: Response | undefined,
+    { status, isWhole }: Pick<Answer, 'status' | 'isWhole'>,
+  ): Response | undefined {
+    const own = this.#own
+    if (!own) return response
+    if (isWhole) own.start.sendPart()
+    else own.start.sendHeaders()
+    if (status === SWITCHING_PROTOCOLS) {
+      own.over = untilClosed(request)
+      return response
+    }
+    // Nobody reads the body of an answer to `HEAD`
+    if (!response || isWhole || this.#method === 'HEAD' || !isStreamed(response)) return response
+    const { promise, resolve } = Promise.withResolvers<unknown>()
+    own.over = promise
+    return watchBody(response, { part: () => own.start.sendPart(), over: resolve })
+  }
+
+  /** Something went wrong after the answer had begun, so its status does not say so */
+  fail(error: unknown) {
+    const span = trace.getSpan(this.context)
+    if (span) recordFailure(span, error, 500)
+  }
+
+  end(answer: Answer) {
+    if (answer.route && this.#metadata) this.#metadata.route = answer.route
+    const over = this.#own?.over
+    if (!over) return this.#end(answer)
+    void over.then((broken) => safely(() => this.#end({ ...answer, error: answer.error ?? broken })))
+  }
+
+  #end({ route, status: answered, response, isWhole = false, error }: Answer) {
+    const endedAt = now()
+    const method = this.#method
     const span = trace.getSpan(this.context)
     if (span && error !== undefined) recordFailure(span, error)
-    if (route && this.#metadata) this.#metadata.route = route
     if (!this.#own) return
-    describeAnswer(this.#own, this.#method, status, route)
-    if (response) this.#own.setAttributes(answeredSize(this.#method, response, isWhole))
-    this.#own.end(this.#startTime + now() - this.#startedAt)
+    const { span: own, start, isForNobody } = this.#own
+    const status = isForNobody ? undefined : answered
+    this.#own.hasLeft = status === undefined ? () => true : undefined
+    describeAnswer(own, method, status, route)
+    const readable = response && !isFile(response) ? response : undefined
+    if (readable) own.setAttributes(answeredSize(method, readable, isWhole))
+    const contentType = readable?.headers.get('content-type') ?? null
+    start.describe(own, { method, statusCode: status ?? null, contentType }, endedAt)
+    this.#own.endedAt = endedAt
+    own.end(this.#startTime + endedAt - this.#startedAt)
   }
 }

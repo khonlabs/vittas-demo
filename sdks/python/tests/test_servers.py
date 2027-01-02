@@ -1,23 +1,19 @@
 """Real servers with real processes. Every trace arrives, also when the server stops right after it answered."""
 
 import http.client
-import os
 import signal
 import socket
-import subprocess
-import sys
+import struct
 import time
-from collections.abc import Callable
-from pathlib import Path
 
 import pytest
 from collector import Collector
+from server import run
 from socketio import SimpleClient
 from socketio.exceptions import ConnectionError as Refused
 from websockets.exceptions import ConnectionClosed, InvalidStatus
 from websockets.sync.client import connect
 
-TOOLS = Path(sys.executable).parent
 FASTAPI = "apps.fastapi_live:app"
 DJANGO = "apps.django_live:application"
 FLASK = "apps.flask_live:app"
@@ -47,12 +43,6 @@ SERVERS = {
 }
 
 
-def _free_port() -> int:
-    with socket.create_server(("127.0.0.1", 0)) as server:
-        port: int = server.getsockname()[1]
-        return port
-
-
 def _status(port: int, path: str) -> int:
     connection = http.client.HTTPConnection("127.0.0.1", port, timeout=10)
     try:
@@ -60,55 +50,6 @@ def _status(port: int, path: str) -> int:
         return connection.getresponse().status
     finally:
         connection.close()
-
-
-def _wait_until_ready(port: int) -> None:
-    until = time.monotonic() + 15
-    while True:
-        try:
-            socket.create_connection(("127.0.0.1", port), 1).close()
-            return
-        except OSError:
-            assert time.monotonic() < until, "The server did not start"
-            time.sleep(0.05)
-
-
-def _run(
-    command: list[str], collector: Collector, ask: Callable[[int], None], stop: signal.Signals = signal.SIGTERM
-) -> str:
-    """Starts a server, asks it for something, stops it, and gives what it said."""
-    collector.clear()
-    port = _free_port()
-    tool, *options = command
-    if tool == "gunicorn":
-        # It loses the signal to stop for a worker that it has only just started, also without the SDK, and then waits
-        # this long before it ends that one by force. Such a worker has not answered anything yet.
-        options += "--graceful-timeout", "3"
-    process = subprocess.Popen(
-        [TOOLS / tool, *(option.replace("PORT", str(port)) for option in options)],
-        cwd=Path(__file__).parent,
-        env={
-            "PATH": os.environ["PATH"],
-            "OTEL_EXPORTER_OTLP_ENDPOINT": collector.endpoint,
-            "OTEL_EXPORTER_OTLP_HEADERS": "x-vittas-key=key",
-        },
-        stdout=subprocess.PIPE,
-        stderr=subprocess.STDOUT,
-        text=True,
-        start_new_session=True,
-    )
-    try:
-        _wait_until_ready(port)
-        ask(port)
-    finally:
-        if stop is signal.SIGINT:
-            # Ctrl-C reaches every process of a terminal
-            os.killpg(process.pid, stop)
-        else:
-            process.send_signal(stop)
-        said, _ = process.communicate(timeout=15)
-    assert "[vittas]" not in said
-    return said
 
 
 @pytest.mark.parametrize("server", SERVERS)
@@ -121,8 +62,47 @@ def test_every_request_arrives_when_the_server_stops_right_after_it(server: str,
             # It runs nothing at the end of a worker that has not finished, and the caller has the answer before that
             time.sleep(0.3)
 
-    said = _run(SERVERS[server], collector, ask)
+    said = run(SERVERS[server], collector, ask)
     assert len(collector.traces()) == 3, said
+
+
+@pytest.mark.parametrize(
+    "command",
+    [
+        ["gunicorn", "apps.upload_flask:app", "--bind", "127.0.0.1:PORT"],
+        ["gunicorn", "apps.upload_flask:app", "--bind", "127.0.0.1:PORT", "--threads", "4"],
+        [
+            *("uwsgi", "--http-socket", "127.0.0.1:PORT", "--module", "apps.upload_flask:app"),
+            *("--enable-threads", "--die-on-term", "--master"),
+        ],
+        ["gunicorn", "apps.upload_django:application", "--bind", "127.0.0.1:PORT"],
+    ],
+    ids=["gunicorn", "gunicorn with threads", "uWSGI", "gunicorn with Django"],
+)
+def test_a_caller_who_leaves_during_an_upload_is_no_failure(command: list[str], collector: Collector) -> None:
+    def send(port: int, path: str, *, leaves: bool) -> None:
+        with socket.create_connection(("127.0.0.1", port), 5) as connection:
+            length = 1_000 if leaves else 0
+            connection.sendall(f"POST {path} HTTP/1.1\r\nhost: a\r\ncontent-length: {length}\r\n\r\n".encode())
+            if leaves:
+                connection.sendall(b"a part")
+                time.sleep(0.2)
+                # Without an end, as when a phone loses its network
+                connection.setsockopt(socket.SOL_SOCKET, socket.SO_LINGER, struct.pack("ii", 1, 0))
+            else:
+                connection.recv(1_000)
+
+    def ask(port: int) -> None:
+        send(port, "/uploads", leaves=True)
+        send(port, "/moves", leaves=False)
+        time.sleep(0.3)
+
+    run(command, collector, ask)
+    requests = {request["http.route"]: request for request in collector.traces()}
+    upload, move = requests["/uploads"], requests["/moves"]
+    assert upload["http.response.status_code"] is None
+    assert [step for step in upload.walk() if step.failed or step.errors] == []
+    assert (move["http.response.status_code"], move.failed) == (500, True)
 
 
 def test_only_the_process_of_flask_that_runs_the_app_sends_something(collector: Collector) -> None:
@@ -131,7 +111,7 @@ def test_only_the_process_of_flask_that_runs_the_app_sends_something(collector: 
     def ask(port: int) -> None:
         assert _status(port, "/orders/1") == 200
 
-    _run(["flask", "--app", FLASK, "run", "--debug", "--port", "PORT"], collector, ask, signal.SIGINT)
+    run(["flask", "--app", FLASK, "run", "--debug", "--port", "PORT"], collector, ask, signal.SIGINT)
     assert [trace.name for trace in collector.traces()] == ["GET /orders/<int:order_id>"]
     assert len({resource["service.instance.id"] for *_, resource in collector.metrics}) == 1
 
@@ -141,7 +121,7 @@ def test_the_address_of_a_websocket_stays_in_the_app(collector: Collector) -> No
         with connect(f"ws://127.0.0.1:{port}/chat/tea?ticket=oolong", proxy=None) as socket:
             assert socket.recv() == "welcome to tea"
 
-    said = _run(SERVERS["uvicorn"], collector, ask)
+    said = run(SERVERS["uvicorn"], collector, ask)
     assert "ticket=oolong" in said
     assert collector.lines
     assert "oolong" not in str(collector.lines + collector.spans)
@@ -155,7 +135,7 @@ def test_the_address_of_a_websocket_stays_in_the_app(collector: Collector) -> No
     ],
     ids=["gunicorn", "flask run"],
 )
-def test_every_message_of_flask_sock_is_a_job_and_the_request_ends_when_it_is_accepted(
+def test_every_message_of_flask_sock_is_a_job_and_the_request_lasts_as_long_as_the_chat(
     command: list[str], collector: Collector
 ) -> None:
     def ask(port: int) -> None:
@@ -175,17 +155,19 @@ def test_every_message_of_flask_sock_is_a_job_and_the_request_ends_when_it_is_ac
             with pytest.raises((ConnectionClosed, TimeoutError)):
                 socket.recv(timeout=0.5)
 
-    _run(command, collector, ask)
+    run(command, collector, ask)
     refused, opened, *messages = [trace for trace in collector.traces() if "open" not in trace.name]
     assert (refused.name, refused["http.response.status_code"]) == ("GET /chat/<room>", 401)
     assert (opened.name, opened["http.response.status_code"]) == ("GET /chat/<room>", 101)
     assert not opened.failed
+    assert opened["fw.answered_ms"] < 40
+    assert opened.ended_at >= messages[-1].ended_at
     assert [message.name for message in messages] == ["WS /chat/<room> message"] * 3
     assert [[step.name for step in message.children] for message in messages] == [["look_up"], ["look_up"], []]
     assert [message.failed for message in messages] == [False, False, True]
     assert messages[2].errors[0]["exception.message"] == "No chat"
     # The app waited between the messages, and that belongs to none of them
-    assert all(trace.ended_at - trace.started_at < 40_000_000 for trace in (opened, *messages))
+    assert all(trace.ended_at - trace.started_at < 40_000_000 for trace in messages)
 
 
 @pytest.mark.parametrize("transport", ["polling", "websocket"])
@@ -203,7 +185,7 @@ def test_every_event_of_socketio_is_a_job_and_waiting_for_one_is_no_request(
             client.connect(f"{address}?closed=1", namespace="/orders", transports=[transport])
         assert _status(port, "/chat/tea") == 401
 
-    _run(["gunicorn", CHAT, "--bind", "127.0.0.1:PORT", "--threads", "16"], collector, ask)
+    run(["gunicorn", CHAT, "--bind", "127.0.0.1:PORT", "--threads", "16"], collector, ask)
     traces = collector.traces()
     assert sorted((trace.name, trace.failed) for trace in traces) == [
         ("GET /chat/<room>", False),

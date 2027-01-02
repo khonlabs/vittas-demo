@@ -340,6 +340,19 @@ describe.each(RUNTIMES)('Fastify app on %s', (runtime) => {
     )
   })
 
+  test.concurrent('a WebSocket that the app refuses has the status that its caller got', async () => {
+    const traceId = crypto.randomUUID().replaceAll('-', '')
+    const headers = { traceparent: `00-${traceId}-00f067aa0ba902b7-01` }
+    const socket = new WebSocket(`${app.url.replace('http', 'ws')}/chat/private`, { headers })
+    socket.addEventListener('error', () => {})
+    const [request] = await app.collector.waitFor((all) =>
+      all.filter((span) => span.traceId === traceId && span.kind === 'server'),
+    )
+    expect(request).toMatchObject({ name: 'GET /chat/private', failed: false })
+    expect(request!.attributes).toMatchObject({ 'http.response.status_code': '401' })
+    expect(request!.attributes).not.toHaveProperty('fw.answered_ms')
+  })
+
   test.concurrent('a message of a WebSocket is a trace of its own', async () => {
     const socket = new WebSocket(`${app.url.replace('http', 'ws')}/chat`)
     await new Promise((resolve) => socket.addEventListener('open', resolve))

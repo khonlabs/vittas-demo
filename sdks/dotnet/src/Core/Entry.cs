@@ -21,10 +21,15 @@ internal sealed class Entry(
 )
 {
     /// <summary>
-    /// A request can leave work behind that goes on for a moment. A loop that it started runs for as long as the app does,
-    /// and what that does hours later says nothing about the request.
+    /// Work that starts this long after its request or job is not a part of it anymore. A loop that it started can run for
+    /// as long as the app does.
     /// </summary>
-    private static readonly TimeSpan LongestAfter = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan MaxLeftover = TimeSpan.FromSeconds(5);
+
+    /// <summary>
+    /// A step that began before can take longer, such as an import. But one with a loop in it may never end either.
+    /// </summary>
+    private static readonly TimeSpan MaxLongWork = TimeSpan.FromMinutes(10);
 
     /// <summary>
     /// An app that goes on after so many failures, such as an import that skips broken lines, has dealt with the first
@@ -41,7 +46,9 @@ internal sealed class Entry(
     /// The latest exceptions that were recorded. The same one passes through several steps but is a single event.
     /// </summary>
     private readonly Queue<Exception> recorded = [];
-    private bool hasEnded;
+
+    /// <summary>The caller knows how it went, so what fails from now on does not wait for that.</summary>
+    private bool isDecided;
     private long endedAt;
 
     /// <summary>When it was, on the clock of <see cref="Stopwatch"/>. Tests change it.</summary>
@@ -90,9 +97,6 @@ internal sealed class Entry(
     /// <summary>What the request is called when its address does not say it.</summary>
     public string? Name { get; private set; }
 
-    /// <summary>The caller keeps the answer open to hear about what happens later, which is no slow request.</summary>
-    public bool StaysOpen { get; private set; }
-
     public void Begin(Step root) => Root = root;
 
     /// <summary>A request can ask for several things, and the first one gives it its name.</summary>
@@ -113,17 +117,25 @@ internal sealed class Entry(
         }
     }
 
-    public void StayOpen()
+    public bool IsDecided
     {
-        lock (Gate)
+        get
         {
-            StaysOpen = true;
+            lock (Gate)
+            {
+                return isDecided;
+            }
         }
     }
 
-    /// <summary>It ended so long ago that nothing that starts now belongs to it.</summary>
-    public bool IsLongOver =>
-        EndedAt is not 0 and var end && Stopwatch.GetElapsedTime(end) > LongestAfter;
+    /// <summary>
+    /// It ended so long ago that what runs now only has its place because nothing replaced that.
+    /// </summary>
+    /// <param name="around">The step around the work.</param>
+    public bool IsLongOver(Step around) =>
+        EndedAt is not 0 and var end
+        && Stopwatch.GetElapsedTime(end) is var passed
+        && (passed > MaxLongWork || passed > MaxLeftover && !around.IsRunning);
 
     /// <param name="within">What failed, when a library can try the same again.</param>
     public void Fail(Failure failure, string? within = null)
@@ -161,7 +173,7 @@ internal sealed class Entry(
         FailedStep? ready = new(step, failure);
         lock (Gate)
         {
-            if (!hasEnded)
+            if (!isDecided)
             {
                 if (failure.Thrown != null)
                 {
@@ -194,14 +206,23 @@ internal sealed class Entry(
         }
     }
 
-    /// <summary>Decides about everything that failed until now, and about each later failure at once.</summary>
+    /// <summary>The request or job is over.</summary>
+    public void End(Outcome outcome)
+    {
+        EndedAt = Stopwatch.GetTimestamp();
+        Decide(outcome);
+    }
+
+    /// <summary>
+    /// Decides about everything that failed until now, and about each later failure at once. A connection that stays open for
+    /// hours does this when the app has accepted it, so what fails on it shows right away.
+    /// </summary>
     public void Decide(Outcome outcome)
     {
         FailedStep[] failed;
         lock (Gate)
         {
-            hasEnded = true;
-            EndedAt = Stopwatch.GetTimestamp();
+            isDecided = true;
             failed = [.. waiting];
             waiting.Clear();
         }
@@ -233,7 +254,7 @@ internal sealed class Entry(
         lock (Gate)
         {
             // While the work goes on, only failures that too many others came after are decided
-            if (!hasEnded || recorded.Any(known => Causes.IsSame(thrown, known)))
+            if (!isDecided || recorded.Any(known => Causes.IsSame(thrown, known)))
             {
                 return false;
             }

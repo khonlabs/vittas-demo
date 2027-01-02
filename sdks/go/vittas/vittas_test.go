@@ -585,6 +585,20 @@ func TestWhatTheAppHidesInItsLogStaysHidden(t *testing.T) {
 	testkit.Equal(t, strings.Contains(output.String(), "ada@example.com"), false)
 }
 
+func TestWhatIsLoggedNextToOneMessageHasALimitForAllOfItTogether(t *testing.T) {
+	id, payload := testkit.NewTraceID(), strings.Repeat("x", 8_000)
+	slog.New(vittas.LogHandler(slog.NewJSONHandler(io.Discard, nil))).Warn("an order", "id", id,
+		slog.Group("first", "payload", payload, "total", 3), "second", []string{payload, payload}, "third", payload, "err", errors.New("no room"))
+	line := collector.Logs(t, func(line testkit.Log) bool { return line.Attributes["id"] == id })[0]
+	testkit.Equal(t, len(line.Attributes["first.payload"]), 8_000)
+	testkit.Equal(t, line.Attributes["first.total"], "3")
+	if second := len(line.Attributes["second"]); second < 8_000 || second > 8_384 {
+		t.Errorf("the second value has %d letters", second)
+	}
+	testkit.Equal(t, line.Attributes["third"], "")
+	testkit.Equal(t, line.Attributes["exception.message"], "no room")
+}
+
 func TestJSONLinesOfOtherLoggersAreRead(t *testing.T) {
 	var output strings.Builder
 	text := `{"level":"warn","logger":"payments","msg":"slow bank","took":12.5,"token":"abc","error":"timeout"}` + "\n"

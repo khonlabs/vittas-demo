@@ -138,7 +138,7 @@ func measureRuntime() {
 	Gauge("process.memory.usage", residentMemory,
 		metric.WithUnit("By"), metric.WithDescription("Memory that the process holds"))
 	Gauge("process.cpu.utilization", processorShare(),
-		metric.WithUnit("1"), metric.WithDescription("Share of all processors of the machine"))
+		metric.WithUnit("1"), metric.WithDescription("Share of the processors that the app can use"))
 	Gauge("go.goroutine.count", func() float64 { return float64(runtime.NumGoroutine()) },
 		metric.WithUnit("{goroutine}"), metric.WithDescription("Work that runs at the same time"))
 	waits := newDistribution("/sched/latencies:seconds")
@@ -162,17 +162,6 @@ func goMemory() float64 {
 	sample := []metrics.Sample{{Name: "/memory/classes/total:bytes"}, {Name: "/memory/classes/heap/released:bytes"}}
 	metrics.Read(sample)
 	return float64(sample[0].Value.Uint64() - sample[1].Value.Uint64())
-}
-
-// The share of all processors that this process used since the last time it was asked
-func processorShare() func() float64 {
-	used, at := processorTime(), time.Now()
-	return func() float64 {
-		nowUsed, now := processorTime(), time.Now()
-		share := (nowUsed - used).Seconds() / now.Sub(at).Seconds() / float64(runtime.NumCPU())
-		used, at = nowUsed, now
-		return share
-	}
 }
 
 // Go counts from the start of the process, and what matters is what happened since the last look

@@ -18,7 +18,7 @@ from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 
 from vittas import flush
 from vittas import trace as measured
-from vittas._core import safely
+from vittas._core import entry, safely
 from vittas._fastapi import middleware
 from vittas.fastapi import vittas
 
@@ -207,12 +207,24 @@ def test_background_tasks_are_steps_that_do_not_count_for_the_time_of_the_reques
     assert task.ended_at > request.ended_at
 
 
+def test_a_background_task_belongs_to_its_request_however_long_the_ones_before_it_take(
+    trace: Trace, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(entry, "_MAX_LEFTOVER_NS", 50_000_000)
+    request = trace("GET", "/count/slowly")
+    assert [task.name for task in request.step("background tasks").children] == ["sleep", "count_stock"]
+    assert request.step("count_stock").failed
+
+
 def test_each_message_of_a_websocket_is_a_job(app: Any, collector: Collector) -> None:
     collector.clear()
     asyncio.run(talk(app, "/chat/tea", "1", "crash"))
     flush()
     opening, message, crash = collector.traces()
     assert (opening.name, opening["http.response.status_code"]) == ("GET /chat/{room}", 101)
+    # It lasts until the connection is closed, and what went wrong belongs to the message
+    assert opening.ended_at >= crash.ended_at
+    assert not opening.failed
     assert (message.name, message.layer, message.kind, message.failed) == (
         "WS /chat/{room} message",
         "job",
@@ -222,6 +234,23 @@ def test_each_message_of_a_websocket_is_a_job(app: Any, collector: Collector) ->
     assert crash.failed
     assert [error["exception.message"] for error in crash.errors] == ["the chat broke"]
     assert len({opening.trace, message.trace, crash.trace}) == 3
+
+
+def test_a_websocket_that_breaks_between_two_messages_is_a_failed_request(collector: Collector) -> None:
+    prices = vittas(FastAPI())
+
+    @prices.websocket("/prices")
+    async def send_prices(socket: WebSocket) -> None:
+        await socket.accept()
+        await socket.send_text("12")
+        raise RuntimeError("the prices are gone")
+
+    collector.clear()
+    asyncio.run(talk(prices, "/prices"))
+    flush()
+    (opening,) = collector.traces()
+    assert (opening["http.response.status_code"], opening.failed) == (101, True)
+    assert [error["exception.message"] for error in opening.errors] == ["the prices are gone"]
 
 
 def test_work_belongs_to_its_message_whichever_task_receives_it_and_does_it(app: Any, collector: Collector) -> None:

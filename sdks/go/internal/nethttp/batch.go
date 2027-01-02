@@ -15,7 +15,7 @@ import (
 // Only the writer tells. A `http.StripPrefix` that leads back to the router goes on with the one that the app got, or with
 // one around it. A handler for batches collects the answers in a writer of its own.
 func IsFromTheApp(around *core.HTTPRequest, w http.ResponseWriter) bool {
-	return around != nil && around.Writer != nil && !leadsToTheCaller(w)
+	return around != nil && around.HasOwnWriter && !leadsToTheCaller(w)
 }
 
 // ServeFromTheApp is Serve for such a request. It becomes a request of its own, inside the one around it.

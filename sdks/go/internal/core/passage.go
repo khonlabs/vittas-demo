@@ -72,16 +72,6 @@ func (r *HTTPRequest) parentIn(ctx context.Context) (parent trace.Span, follows 
 	return r.span, false
 }
 
-// The connection goes on with another protocol, and the function that made it do so still runs
-func (r *HTTPRequest) endCurrent() {
-	r.mutex.Lock()
-	defer r.mutex.Unlock()
-	if r.current != nil {
-		r.current.step.end(nil)
-		r.current.state = waiting
-	}
-}
-
 func (r *HTTPRequest) enter(passage *Passage) {
 	r.mutex.Lock()
 	defer r.mutex.Unlock()

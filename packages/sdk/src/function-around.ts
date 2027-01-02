@@ -44,7 +44,7 @@ const indentOf = (line: string) => line.length - line.trimStart().length
 const isClosing = (line: string) => /^[)\]}]/.test(line)
 
 /** Code that runs when its file is loaded, as Python calls it */
-const TOP_LEVEL = '<module>'
+export const TOP_LEVEL = '<module>'
 
 /**
  * The name of the function that a line of the source is in. A build gives functions new names, and they change with every build.
@@ -64,4 +64,48 @@ export function functionAround(source: string[], line: number) {
     if (indent === 0) break
   }
   return TOP_LEVEL
+}
+
+const CLASS = /^(?:export\s+)?(?:default\s+)?(?:abstract\s+)?class\s+(?<name>[\w$]+)/
+const classIn = (line: string) => CLASS.exec(line.trim())?.groups?.name
+
+/** The name of the class that a line of the source is in */
+function classAround(source: string[], line: number) {
+  let indent = Number.POSITIVE_INFINITY
+  for (let index = line; index >= 0; index--) {
+    const text = source[index]
+    if (!text?.trim() || indentOf(text) >= indent) continue
+    const name = classIn(text)
+    if (name) return name
+    indent = indentOf(text)
+  }
+  return undefined
+}
+
+/** Names that a build makes up have at most three letters, until it has used up 200,000 of them */
+const MAX_NEW_NAME = 3
+
+/** Looks for the name first, because reading every line of a large library would hold up the app */
+const isDeclared = (source: string[], name: string) =>
+  source.some((line) => line.includes(name) && (classIn(line) === name || nameIn(line.trim(), '') === name))
+
+/** A build that puts all files into one also adds a number to a name that two of them have */
+const isNew = (source: string[], name: string) =>
+  name.length > MAX_NEW_NAME ? !source.some((line) => line.includes(name)) : !isDeclared(source, name)
+
+const PARTS = /^(?<made>new )?(?:(?<type>[\w$.]+)\.)?(?<own>[\w$#]+)(?<alias> \[as .+\])?$/
+
+/**
+ * What the runtime would call a function if the build had left its name alone. Everything else stays as the runtime says it,
+ * so the same error has the same name with and without a build.
+ */
+export function nameBeforeBuild(fn: string, source: string[], line: number) {
+  const { made, type, own, alias = '' } = PARTS.exec(fn)?.groups ?? {}
+  if (!own) return fn
+  if (made) return isNew(source, own) ? `new ${classAround(source, line) ?? '<anonymous>'}` : fn
+  const name = isNew(source, own) ? functionAround(source, line) : own
+  if (name === TOP_LEVEL) return '<anonymous>'
+  const isNewType = type && type.length <= MAX_NEW_NAME && !isDeclared(source, type)
+  const around = isNewType ? classAround(source, line) : type
+  return `${around ? `${around}.` : ''}${name}${alias}`
 }

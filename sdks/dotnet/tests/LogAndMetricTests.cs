@@ -45,6 +45,26 @@ public sealed class LogAndMetricTests
     }
 
     [Fact]
+    public async Task What_is_logged_next_to_one_message_has_a_limit_for_all_of_it_together()
+    {
+        await using var app = await Measured.Run(app =>
+            app.MapGet("/log", (ILogger<LogAndMetricTests> log) =>
+            {
+                var payload = new string('x', 9_000);
+                log.LogWarning(new InvalidOperationException("no room"), "Order 9f1 {Id} {First} {Second} {Third}", 42, payload, payload, payload);
+            })
+        );
+        await app.Get("/log");
+        var (_, line) = await LineWith("Order 9f1");
+
+        Assert.Equal(42L, Spans.ValueOf(line.Attributes, "Id"));
+        Assert.Equal(9_000, ((string)Spans.ValueOf(line.Attributes, "First")!).Length);
+        Assert.InRange(((string)Spans.ValueOf(line.Attributes, "Second")!).Length, 7_000, 7_384);
+        Assert.DoesNotContain(line.Attributes, attribute => attribute.Key == "Third");
+        Assert.Equal("no room", Spans.ValueOf(line.Attributes, "exception.message"));
+    }
+
+    [Fact]
     public async Task The_levels_of_the_app_also_hold_for_Vittas_and_can_be_set_for_it_alone()
     {
         await using var app = await Measured.Run(

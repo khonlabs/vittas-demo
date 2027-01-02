@@ -47,7 +47,7 @@ vittasfiber.TraceClient(payments.FasthttpClient())
 - An app that `vittasfiber.New` made is not measured when you mount it on one that `fiber.New` made
 - With `SkipUnmatchedRoutes`, Fiber answers unknown routes before any function runs, so they are not seen
 - Binding of a query, form or address is a part of the handler. Bodies of JSON, XML, MessagePack and CBOR have a step of their own
-- The time of a streamed answer ends when the handler returns
+- The time of a streamed answer ends when the handler returns, unless it is one that stays open, such as server-sent events
 - A route that you add after the first request is measured as a part of the request, and its functions have no steps
 - When the first thing you register is `app.Use("*", ...)`, that function has no step. `app.Use(...)` has one
 - The proxy middleware uses a client of its own. Give it one that is measured: `proxy.WithClient(vittasfiber.TraceClient(&fasthttp.Client{...}))`

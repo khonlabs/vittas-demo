@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace KhonLabs.VittasSdk.Send;
 
 /// <summary>
@@ -14,51 +16,71 @@ internal sealed class Connection(string target, Action<string> warn)
     private const int TooManyRequests = 429;
 
     /// <summary>
-    /// A mistake of Vittas, which it would make again with the same data. The numbers after it are about proxies and
-    /// restarts.
+    /// A mistake of Vittas, which it would make again with the same data, so this is a refusal. The numbers after it are
+    /// about proxies and restarts.
     /// </summary>
     private const int InternalError = 500;
 
     /// <summary>Within the seconds that a restart of Vittas takes. Nobody has to know about those.</summary>
     private const int MinorFailures = 2;
 
+    /// <param name="Status">What was answered, or 0.</param>
     /// <param name="Everything">
     /// The other kinds of data cannot get through either, so there is no point in saying it three times.
     /// </param>
     /// <param name="Passing">The same data may get through later.</param>
-    private sealed record Trouble(string Message, bool Everything, bool Passing);
+    private sealed record Trouble(int Status, string Message, bool Everything, bool Passing)
+    {
+        /// <summary>
+        /// Vittas answers, and does not want this data, such as a body that is too large. The next batch can be fine, and
+        /// then another one is refused again.
+        /// </summary>
+        public bool IsRefusal => !Everything && !Passing;
+    }
 
     /// <summary>What people have been told about.</summary>
     private readonly Trouble?[] troubles = new Trouble?[Signals];
     private readonly int[] failures = new int[Signals];
 
+    /// <summary>
+    /// The statuses of refusals that people have been told about. They are told once, or an app would repeat them as long
+    /// as it runs.
+    /// </summary>
+    private readonly HashSet<int> refusals = [];
+
     /// <summary>The last try of any kind failed in a way that the others would too.</summary>
     private bool isUnreachable;
-    private bool isDropping;
+
+    /// <summary>How many items found no room since everything worked the last time.</summary>
+    private long lost;
 
     private Trouble Explain(Signal signal, int status, string? reason) =>
         status switch
         {
             0 => new(
+                status,
                 $"Cannot send data to {target}. {reason ?? "Check that Vittas is running and the address is right."}"
                     + " Your app keeps working as usual.",
                 true,
                 true
             ),
             401 or 403 => new(
+                status,
                 "The API key is wrong or has been revoked. Find the key on your project's Connect page.",
                 true,
                 false
             ),
             TooManyRequests or > InternalError => new(
+                status,
                 $"Vittas at {target} is busy or restarting. The data is kept and sent again until it gets through."
                     + " Your app keeps working as usual.",
                 true,
                 true
             ),
             _ => new(
+                status,
                 $"{target} answered HTTP {status} instead of accepting {signal.Id()}",
-                status == InternalError,
+                false,
                 status == NotFound
             ),
         };
@@ -89,11 +111,21 @@ internal sealed class Connection(string target, Action<string> warn)
         }
         var trouble = Explain(signal, status, reason);
         Volatile.Write(ref isUnreachable, trouble.Everything);
+        if (trouble.IsRefusal)
+        {
+            Volatile.Write(ref failures[(int)signal], 0);
+            if (refusals.Add(status))
+            {
+                warn(trouble.Message);
+            }
+            return false;
+        }
         var count = failures[(int)signal] + 1;
         Volatile.Write(ref failures[(int)signal], count);
         if (!trouble.Passing || count > MinorFailures)
         {
-            var isNew = !IsKnown(signal);
+            // The same answer for another kind of data has the same cause
+            var isNew = !IsKnown(signal) && !troubles.Any(known => known?.Status == status);
             troubles[(int)signal] = trouble;
             if (isNew)
             {
@@ -117,19 +149,26 @@ internal sealed class Connection(string target, Action<string> warn)
         }
         if (wasKnown && troubles.All(trouble => trouble == null))
         {
-            isDropping = false;
-            warn("Sending data works again");
+            warn(
+                lost == 0
+                    ? "Sending data works again"
+                    : string.Create(
+                        CultureInfo.InvariantCulture,
+                        $"Sending data works again, and {lost:N0} steps, lines or numbers are lost"
+                    )
+            );
+            lost = 0;
         }
     }
 
-    public void HasDropped()
+    public void HasDropped(long count)
     {
-        if (!isDropping)
+        if (count > 0 && lost == 0)
         {
-            isDropping = true;
             warn(
                 $"More data is waiting for {target} than the app should keep in memory, so new data is dropped for now"
             );
         }
+        lost += count;
     }
 }

@@ -2,12 +2,11 @@
 package vittasgin
 
 import (
-	"bufio"
 	"context"
-	"net"
 	"net/http"
 	"slices"
 	"sync"
+	"weak"
 
 	"github.com/gin-gonic/gin"
 
@@ -61,17 +60,23 @@ func (t *tracer) serve(c *gin.Context) {
 	ctx := c.Request.Context()
 	// `HandleContext` starts again with the same request, and an app can be a part of another one
 	if request := core.RequestIn(ctx); request != nil && !t.isSentByTheApp(c) {
+		if ctx.Value(t) == weak.Make(c) {
+			// Gin has put its own writer back
+			c.Writer = watch(c, request)
+		}
 		t.run(c, request)
 		return
 	}
 	received := c.Request
-	ctx, request := core.StartRequest(context.WithValue(ctx, t, c), core.FromHTTP(received))
+	// A WebSocket outlives its context of Gin, which holds the connection. Go closes one that the app has forgotten, but not
+	// while the SDK holds it.
+	ctx, request := core.StartRequest(context.WithValue(ctx, t, weak.Make(c)), core.FromHTTP(received))
 	measured := received.WithContext(ctx)
 	c.Request = measured
 	// Middleware can put another writer in its place, such as one that compresses
 	writer := c.Writer
-	if core.Upgrades(received) {
-		c.Writer = upgradeWriter{writer, func() { request.Upgraded(c.FullPath()) }}
+	if request != nil {
+		c.Writer = watch(c, request)
 	}
 	returned := false
 	defer func() {
@@ -82,15 +87,16 @@ func (t *tracer) serve(c *gin.Context) {
 	}()
 	t.run(c, request)
 	returned = true
-	request.End(core.Answer{Route: c.FullPath(), Status: writer.Status(), Size: sizeOf(c, writer), Writer: writer})
+	request.End(core.Answer{Route: c.FullPath(), Status: writer.Status(), Size: sizeOf(c, writer),
+		ContentType: writer.Header().Get("Content-Type"), Writer: writer})
 }
 
 // Says whether the app made this request while it answers another one, such as a handler that takes a batch of requests and
 // gives each of them to the engine. They can run at the same time, so each one is a request of its own, as over the network.
 // An app that only moves its request to another route goes on with the writer of Gin.
 func (t *tracer) isSentByTheApp(c *gin.Context) bool {
-	first, _ := c.Request.Context().Value(t).(*gin.Context)
-	if first == nil || first == c {
+	first, isKnown := c.Request.Context().Value(t).(weak.Pointer[gin.Context])
+	if !isKnown || first == weak.Make(c) {
 		return false
 	}
 	writer, canUnwrap := c.Writer.(interface{ Unwrap() http.ResponseWriter })
@@ -108,23 +114,6 @@ func sizeOf(c *gin.Context, writer gin.ResponseWriter) int64 {
 	}
 	return int64(writer.Size())
 }
-
-// Knows when a WebSocket takes over the connection
-type upgradeWriter struct {
-	gin.ResponseWriter
-	upgraded func()
-}
-
-func (w upgradeWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
-	connection, buffer, err := w.ResponseWriter.Hijack()
-	if err == nil {
-		w.upgraded()
-	}
-	return connection, buffer, err
-}
-
-// Unwrap is how `http.ResponseController` reaches the writer inside
-func (w upgradeWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }
 
 func (t *tracer) run(c *gin.Context, request *core.HTTPRequest) {
 	request.FoundRoute(t, c.Request.URL.Path, c.FullPath())

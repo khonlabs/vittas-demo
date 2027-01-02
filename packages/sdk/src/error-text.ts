@@ -4,7 +4,7 @@ import { HIDDEN, hideSecrets, MAX_TEXT_LENGTH } from './secrets'
 /** Enough for the frames of an error and those of its causes */
 export const MAX_STACK_LENGTH = 16_384
 
-const FRAME = /^\s+at /
+export const FRAME = /^\s+at /
 const FIRST_FRAME = /\n[ \t]+at /
 
 /** Where a database starts to repeat the row that it refused, or the statement with its values, or an ORM the values that it sent */

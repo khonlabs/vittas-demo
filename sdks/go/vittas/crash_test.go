@@ -35,6 +35,10 @@ func crash() {
 	case "work beside nothing":
 		vittas.Go(ctx, "email", func(ctx context.Context) { _ = fail(ctx) })
 		select {}
+	case "last line":
+		// As zap, zerolog and logrus do
+		_, _ = vittas.LogWriter(os.Stderr).Write([]byte(`{"level":"fatal","msg":"no database"}` + "\n"))
+		os.Exit(1)
 	}
 	vittas.Flush()
 	os.Exit(0)
@@ -86,4 +90,13 @@ func TestACrashIsToldOnce(t *testing.T) {
 		// What runs a job, such as the library of a queue, often catches its panics
 		testkit.Equal(t, failed[0].Attributes["fw.uncaught"] == "true", how != "job")
 	}
+}
+
+func TestTheLineThatALoggerEndsTheProcessWithArrives(t *testing.T) {
+	command := exec.Command(os.Args[0])
+	command.Env = append(os.Environ(), "CRASH=last line", "TMPDIR="+t.TempDir())
+	_ = command.Run()
+	testkit.Equal(t, command.ProcessState.ExitCode(), 1)
+	line := collector.Logs(t, func(line testkit.Log) bool { return line.Message == "no database" })[0]
+	testkit.Equal(t, line.Level, "fatal")
 }

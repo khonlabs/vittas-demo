@@ -109,6 +109,28 @@ public sealed class StartTests : IAsyncLifetime
     }
 
     [Fact]
+    public async Task A_background_service_that_stops_the_app_says_why()
+    {
+        await using var app = StartedApp.Start("broken service", StartedApp.Variables(vittas));
+        await app.Exit();
+
+        var failed = Assert.Single(vittas.Spans, span => span.Get("fw.uncaught") is true);
+        Assert.Equal(("Background service", "the mail server is gone"), (failed.Name, failed.Status.Message));
+    }
+
+    [Theory]
+    [InlineData("broken start", 134)]
+    [InlineData("broken start that the app catches", 0)]
+    public async Task An_app_that_cannot_start_says_why_once(string kind, int exitCode)
+    {
+        await using var app = StartedApp.Start(kind, StartedApp.Variables(vittas));
+
+        Assert.Equal(exitCode, await app.Exit());
+        var failed = Assert.Single(vittas.Spans, span => span.Get("fw.uncaught") is true);
+        Assert.Equal(("App startup", "there is no mailbox"), (failed.Name, failed.Status.Message));
+    }
+
+    [Fact]
     public async Task An_app_that_ends_itself_keeps_its_exit_code_and_sends_what_it_has()
     {
         await using var app = await Run(StartedApp.Variables(vittas));

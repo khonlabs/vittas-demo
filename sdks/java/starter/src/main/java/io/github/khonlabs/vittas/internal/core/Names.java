@@ -1,5 +1,6 @@
 package io.github.khonlabs.vittas.internal.core;
 
+import static io.opentelemetry.api.common.AttributeKey.doubleKey;
 import static io.opentelemetry.api.common.AttributeKey.longKey;
 import static io.opentelemetry.api.common.AttributeKey.stringKey;
 
@@ -19,6 +20,7 @@ public final class Names {
   public static final AttributeKey<String> NATIVE = stringKey("fw.native");
   public static final AttributeKey<String> MODULE = stringKey("fw.module");
   public static final AttributeKey<String> INVALID = stringKey("fw.invalid");
+  public static final AttributeKey<Double> ANSWERED_MS = doubleKey("fw.answered_ms");
   public static final AttributeKey<Boolean> UNCAUGHT = AttributeKey.booleanKey("fw.uncaught");
 
   public static final AttributeKey<String> ERROR_TYPE = stringKey("error.type");

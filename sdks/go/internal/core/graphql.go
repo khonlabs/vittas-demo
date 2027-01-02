@@ -24,7 +24,7 @@ func (o Operation) describe() []attribute.KeyValue {
 // Describe gives the request of a context the name of the operation.
 func (o Operation) Describe(ctx context.Context) {
 	defer safely()
-	if request := RequestIn(ctx); request != nil && !request.step.hasEnded() {
+	if request := RequestIn(ctx); request != nil && !request.step.entry.isAnswered() {
 		request.step.Describe(o.describe()...)
 	}
 }
@@ -42,11 +42,11 @@ func (o Operation) Run(ctx context.Context, work func(context.Context)) {
 	})
 }
 
-// A WebSocket stays open after the request that it began with has ended
+// What comes over a WebSocket is asked for after the request that opened it was answered
 func isInside(ctx context.Context) bool {
 	ctx = WithTrace(ctx)
 	if step := enclosing(ctx); step != nil {
-		return !step.entry.hasEnded()
+		return !step.entry.isAnswered()
 	}
 	return currentSpan(ctx) != nil
 }

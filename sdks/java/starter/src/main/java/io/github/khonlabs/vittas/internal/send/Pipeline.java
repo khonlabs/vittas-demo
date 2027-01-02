@@ -27,6 +27,7 @@ import io.opentelemetry.sdk.trace.ReadableSpan;
 import io.opentelemetry.sdk.trace.SdkTracerProvider;
 import io.opentelemetry.sdk.trace.SpanLimits;
 import io.opentelemetry.sdk.trace.SpanProcessor;
+import io.opentelemetry.sdk.trace.data.SpanData;
 import io.opentelemetry.sdk.trace.samplers.Sampler;
 import java.net.URI;
 import java.net.http.HttpClient;
@@ -68,7 +69,8 @@ final class Pipeline {
   Pipeline(String framework, Settings settings) {
     URI endpoint = settings.endpointOf(Signal.TRACES);
     this.settings = settings;
-    this.connection = new Connection(endpoint.getScheme() + "://" + endpoint.getRawAuthority());
+    this.connection =
+        new Connection(endpoint.getScheme() + "://" + endpoint.getRawAuthority(), Safely::warn);
     this.app = AppResource.describe(framework, settings);
     this.client =
         HttpClient.newBuilder()
@@ -113,11 +115,12 @@ final class Pipeline {
   }
 
   private SdkTracerProvider traces() {
-    Batches<ReadableSpan> spans =
+    Batches<SpanData> spans =
         new Batches<>(
             Signal.TRACES,
+            Weight::of,
             batch ->
-                Otlp.pack(app, batch, ReadableSpan::getInstrumentationScopeInfo, PackedSpan::write),
+                Otlp.pack(app, batch, SpanData::getInstrumentationScopeInfo, PackedSpan::write),
             outboxOf(Signal.TRACES),
             connection);
     collectors.add(spans::packAll);
@@ -134,6 +137,7 @@ final class Pipeline {
     Batches<LogRecordData> lines =
         new Batches<>(
             Signal.LOGS,
+            Weight::of,
             batch ->
                 Otlp.pack(
                     app, batch, LogRecordData::getInstrumentationScopeInfo, PackedLine::write),
@@ -168,7 +172,7 @@ final class Pipeline {
   }
 
   /** Takes every span once it has ended. */
-  private record EndedSpans(Batches<ReadableSpan> spans) implements SpanProcessor {
+  private record EndedSpans(Batches<SpanData> spans) implements SpanProcessor {
 
     /**
      * Makes sure that a step is sent when something from outside the SDK starts inside it, such as
@@ -193,7 +197,7 @@ final class Pipeline {
     public void onEnd(ReadableSpan span) {
       boolean isEntry =
           !span.getParentSpanContext().isValid() || span.getParentSpanContext().isRemote();
-      spans.add(span, isEntry);
+      spans.add(span.toSpanData(), isEntry);
     }
 
     @Override
@@ -209,9 +213,9 @@ final class Pipeline {
     public CompletableResultCode export(Collection<MetricData> metrics) {
       if (!metrics.isEmpty()) {
         outbox.post(
-            Batches.compress(
-                Otlp.pack(
-                    app, metrics, MetricData::getInstrumentationScopeInfo, PackedMetric::write)));
+            List.copyOf(metrics),
+            some ->
+                Otlp.pack(app, some, MetricData::getInstrumentationScopeInfo, PackedMetric::write));
       }
       return CompletableResultCode.ofSuccess();
     }

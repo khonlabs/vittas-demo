@@ -17,11 +17,17 @@ const (
 
 type problem struct {
 	message string
+	// What was answered, or 0
+	status int
 	// The other kinds of data cannot get through either, so there is no point in saying it three times
 	everything bool
 	// The same data may get through later
 	passing bool
 }
+
+// Vittas answers, and does not want this data, such as a body that is too large. The next batch can be fine, and then another
+// one is refused again.
+func (p problem) isRefusal() bool { return !p.everything && !p.passing }
 
 // Sending to one receiver. Reports when it starts to fail and when it works again, not on every batch,
 // which would bury the app's own log.
@@ -32,6 +38,8 @@ type connection struct {
 	// What people were told about
 	problems map[signal]problem
 	failures map[signal]int
+	// The statuses of refusals that people were told about. They are told once, or an app would repeat them as long as it runs.
+	refusals map[int]bool
 	isSilent bool
 	left     map[signal]int
 
@@ -40,7 +48,7 @@ type connection struct {
 }
 
 func newConnection(target string) *connection {
-	return &connection{target: target, problems: map[signal]problem{}, failures: map[signal]int{},
+	return &connection{target: target, problems: map[signal]problem{}, failures: map[signal]int{}, refusals: map[int]bool{},
 		losses: losses{target: target, counts: map[signal]int{}}}
 }
 
@@ -57,9 +65,8 @@ func (c *connection) explain(signal signal, status int) problem {
 			"Vittas at %s is busy or restarting. The data is kept and sent again until it gets through. Your app keeps working as usual.", c.target)}
 	default:
 		return problem{
-			// A mistake of Vittas, which it would make again with the same data
-			everything: status == http.StatusInternalServerError,
-			// Some proxies, such as Traefik, answer this while the service behind them restarts
+			// Some proxies, such as Traefik, answer this while the service behind them restarts. 500 is a mistake of Vittas,
+			// which it would make again with the same data.
 			passing: status == http.StatusNotFound,
 			message: fmt.Sprintf("%s answered HTTP %d instead of accepting %s", c.target, status, signal)}
 	}
@@ -84,6 +91,16 @@ func (c *connection) isKnown(signal signal) bool {
 	return false
 }
 
+// The same answer for another kind of data has the same cause
+func (c *connection) isTold(status int) bool {
+	for _, problem := range c.problems {
+		if problem.status == status {
+			return true
+		}
+	}
+	return false
+}
+
 // Takes the status that the receiver answered, or 0, and says whether the same data is worth sending again
 func (c *connection) answered(signal signal, status int) (again bool) {
 	c.mutex.Lock()
@@ -94,9 +111,18 @@ func (c *connection) answered(signal signal, status int) (again bool) {
 		return false
 	}
 	problem := c.explain(signal, status)
+	problem.status = status
+	if problem.isRefusal() {
+		delete(c.failures, signal)
+		if !c.refusals[status] {
+			c.refusals[status] = true
+			Warn("%s", problem.message)
+		}
+		return false
+	}
 	c.failures[signal]++
 	if !problem.passing || c.failures[signal] > minorFailures {
-		wasKnown := c.isKnown(signal)
+		wasKnown := c.isKnown(signal) || c.isTold(status)
 		c.problems[signal] = problem
 		if !wasKnown {
 			Warn("%s", problem.message)
@@ -176,7 +202,7 @@ func listOf(counts map[signal]int) string {
 	return strings.Join(parts, " and ")
 }
 
-var units = map[signal]string{forTraces: "steps", forLogs: "log lines", forMetrics: "readings of metrics"}
+var units = map[signal]string{forTraces: "steps", forLogs: "log lines", forMetrics: "metrics"}
 
 // The same mistake would come back with every batch
 func (c *connection) unwritable(signal signal, err error) {

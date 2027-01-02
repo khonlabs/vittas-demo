@@ -21,6 +21,7 @@ import { Route as ApiExportRouteImport } from './routes/api.export'
 import { Route as ApiFunctionsRouteImport } from './routes/api.functions'
 import { Route as OrdersOrderIdRouteImport } from './routes/orders.$orderId'
 import { Route as PagesNameRouteImport } from './routes/pages.$name'
+import { Route as ApiAnswersNameRouteImport } from './routes/api.answers.$name'
 import { Route as ApiCasesNameRouteImport } from './routes/api.cases.$name'
 import { Route as ApiOrdersOrderIdRouteImport } from './routes/api.orders.$orderId'
 
@@ -83,6 +84,11 @@ const PagesNameRoute = PagesNameRouteImport.update({
   path: '/pages/$name',
   getParentRoute: () => rootRouteImport,
 } as any)
+const ApiAnswersNameRoute = ApiAnswersNameRouteImport.update({
+  id: '/api/answers/$name',
+  path: '/api/answers/$name',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const ApiCasesNameRoute = ApiCasesNameRouteImport.update({
   id: '/api/cases/$name',
   path: '/api/cases/$name',
@@ -106,6 +112,7 @@ export interface FileRoutesByFullPath {
   '/api/functions': typeof ApiFunctionsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/pages/$name': typeof PagesNameRoute
+  '/api/answers/$name': typeof ApiAnswersNameRoute
   '/api/cases/$name': typeof ApiCasesNameRoute
   '/api/orders/$orderId': typeof ApiOrdersOrderIdRoute
 }
@@ -121,6 +128,7 @@ export interface FileRoutesByTo {
   '/api/functions': typeof ApiFunctionsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/pages/$name': typeof PagesNameRoute
+  '/api/answers/$name': typeof ApiAnswersNameRoute
   '/api/cases/$name': typeof ApiCasesNameRoute
   '/api/orders/$orderId': typeof ApiOrdersOrderIdRoute
 }
@@ -138,6 +146,7 @@ export interface FileRoutesById {
   '/api/functions': typeof ApiFunctionsRoute
   '/orders/$orderId': typeof OrdersOrderIdRoute
   '/pages/$name': typeof PagesNameRoute
+  '/api/answers/$name': typeof ApiAnswersNameRoute
   '/api/cases/$name': typeof ApiCasesNameRoute
   '/api/orders/$orderId': typeof ApiOrdersOrderIdRoute
 }
@@ -155,6 +164,7 @@ export interface FileRouteTypes {
     | '/api/functions'
     | '/orders/$orderId'
     | '/pages/$name'
+    | '/api/answers/$name'
     | '/api/cases/$name'
     | '/api/orders/$orderId'
   fileRoutesByTo: FileRoutesByTo
@@ -170,6 +180,7 @@ export interface FileRouteTypes {
     | '/api/functions'
     | '/orders/$orderId'
     | '/pages/$name'
+    | '/api/answers/$name'
     | '/api/cases/$name'
     | '/api/orders/$orderId'
   id:
@@ -186,6 +197,7 @@ export interface FileRouteTypes {
     | '/api/functions'
     | '/orders/$orderId'
     | '/pages/$name'
+    | '/api/answers/$name'
     | '/api/cases/$name'
     | '/api/orders/$orderId'
   fileRoutesById: FileRoutesById
@@ -202,6 +214,7 @@ export interface RootRouteChildren {
   ApiFunctionsRoute: typeof ApiFunctionsRoute
   OrdersOrderIdRoute: typeof OrdersOrderIdRoute
   PagesNameRoute: typeof PagesNameRoute
+  ApiAnswersNameRoute: typeof ApiAnswersNameRoute
   ApiCasesNameRoute: typeof ApiCasesNameRoute
   ApiOrdersOrderIdRoute: typeof ApiOrdersOrderIdRoute
 }
@@ -292,6 +305,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof PagesNameRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/api/answers/$name': {
+      id: '/api/answers/$name'
+      path: '/api/answers/$name'
+      fullPath: '/api/answers/$name'
+      preLoaderRoute: typeof ApiAnswersNameRouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/api/cases/$name': {
       id: '/api/cases/$name'
       path: '/api/cases/$name'
@@ -332,6 +352,7 @@ const rootRouteChildren: RootRouteChildren = {
   ApiFunctionsRoute: ApiFunctionsRoute,
   OrdersOrderIdRoute: OrdersOrderIdRoute,
   PagesNameRoute: PagesNameRoute,
+  ApiAnswersNameRoute: ApiAnswersNameRoute,
   ApiCasesNameRoute: ApiCasesNameRoute,
   ApiOrdersOrderIdRoute: ApiOrdersOrderIdRoute,
 }

@@ -1,9 +1,7 @@
 package vittasecho
 
 import (
-	"bufio"
 	"context"
-	"net"
 	"net/http"
 	"slices"
 	"sync"
@@ -11,6 +9,7 @@ import (
 	"github.com/labstack/echo/v5"
 
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/nethttp"
 )
 
 type tracer struct {
@@ -75,8 +74,8 @@ func (t *tracer) serve(next echo.HandlerFunc) echo.HandlerFunc {
 		}
 		ctx, request := core.StartRequest(context.WithValue(ctx, t, true), core.FromHTTP(c.Request()))
 		goBack := goInto(ctx, c)
-		if core.Upgrades(c.Request()) {
-			response.ResponseWriter = upgradeWriter{response.ResponseWriter, func() { request.Upgraded(routeOf(c)) }}
+		if request != nil {
+			response.ResponseWriter = nethttp.Watch(request, response.ResponseWriter, c.Request())
 		}
 		returned := false
 		defer func() {
@@ -94,7 +93,8 @@ func (t *tracer) serve(next echo.HandlerFunc) echo.HandlerFunc {
 		if response.Committed {
 			status = response.Status
 		}
-		request.End(core.Answer{Route: routeOf(c), Status: status, Size: response.Size, Writer: response})
+		request.End(core.Answer{Route: routeOf(c), Status: status, Size: response.Size,
+			ContentType: response.Header().Get(echo.HeaderContentType), Writer: response})
 		return nil
 	}
 }
@@ -133,20 +133,3 @@ func routeOf(c *echo.Context) string {
 		return c.Path()
 	}
 }
-
-// Knows when a WebSocket takes over the connection
-type upgradeWriter struct {
-	http.ResponseWriter
-	upgraded func()
-}
-
-func (w upgradeWriter) Hijack() (net.Conn, *bufio.ReadWriter, error) {
-	connection, buffer, err := http.NewResponseController(w.ResponseWriter).Hijack()
-	if err == nil {
-		w.upgraded()
-	}
-	return connection, buffer, err
-}
-
-// Unwrap is how `http.ResponseController` reaches the writer inside
-func (w upgradeWriter) Unwrap() http.ResponseWriter { return w.ResponseWriter }

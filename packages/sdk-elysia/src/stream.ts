@@ -28,7 +28,6 @@ export class WatchedStream {
   readonly #watch: Watch
   #step: Step | undefined
   #isOver = false
-  #then: ((error: unknown) => void) | undefined
 
   constructor(iterator: Iterating, watch: Watch) {
     this.#watch = watch
@@ -68,13 +67,19 @@ export class WatchedStream {
     this.#isOver = true
     const step = this.#step
     if (step) safely(() => this.#watch.close(step, error))
-    const then = this.#then
-    if (then) safely(() => then(error))
   }
+}
 
-  /** Calls back when the caller has the last part or the stream broke, or at once when nobody reads it. Elysia reads the first part before it answers. */
-  whenOver(then: (error?: unknown) => void) {
-    if (this.#step && !this.#isOver) this.#then = then
-    else then()
-  }
+/** Elysia reads a stream that the app made itself part by part too, and asks it for an iterator first */
+export function whenRead(stream: ReadableStream, hear: (iterator: Iterating) => void) {
+  const iterate = stream[Symbol.asyncIterator]
+  Object.defineProperty(stream, Symbol.asyncIterator, {
+    configurable: true,
+    writable: true,
+    value() {
+      const iterator = iterate.call(stream)
+      safely(() => hear(iterator as unknown as Iterating))
+      return iterator
+    },
+  })
 }

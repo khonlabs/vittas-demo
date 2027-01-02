@@ -29,10 +29,11 @@ from .bell import Bell
 from .cleaned_span import SCOPE, Cleaner
 from .connection import Connection
 from .encode import encode_lines, encode_spans
-from .outbox import Encode, Outbox, Sender
+from .outbox import Encode, Outbox, Sender, Weigh
 from .own_span import OwnTracer
 from .resource import AppResource
 from .settings import Settings, Signal
+from .weight import weight_of_line, weight_of_metrics, weight_of_span
 
 # Often enough to see a short peak, and rare enough to cost nothing
 _METRICS_INTERVAL = 30.0
@@ -152,12 +153,12 @@ class Destination:
         self._resource = resource
         self._connection = Connection(settings.endpoint("traces"), settings.api_key)
 
-        def outbox(signal: Signal, encode: Encode) -> Outbox:
-            return Outbox(signal, settings.endpoint(signal), encode, self._connection)
+        def outbox(signal: Signal, encode: Encode, weigh: Weigh) -> Outbox:
+            return Outbox(signal, settings.endpoint(signal), encode, weigh, self._connection)
 
-        spans = outbox("traces", encode_spans)
-        self._lines = outbox("logs", self._encode_lines)
-        numbers = outbox("metrics", _encode_metrics)
+        spans = outbox("traces", encode_spans, weight_of_span)
+        self._lines = outbox("logs", self._encode_lines, weight_of_line)
+        numbers = outbox("metrics", _encode_metrics, weight_of_metrics)
         self.tracer = OwnTracer(spans.add, resource, InstrumentationScope(SCOPE, SDK_VERSION))
         # The receiver decides which traces to keep, so the stats count every request
         self._provider = _Offered(sampler=_KEEPS_DECISION, resource=resource, shutdown_on_exit=False)

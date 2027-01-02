@@ -370,7 +370,9 @@ def test_the_next_request_of_a_thread_starts_a_trace_of_its_own(apps: Apps, coll
     assert len({request.trace for request in collector.traces()}) == 4
 
 
-def test_every_message_of_a_consumer_is_a_job(apps: Apps, collector: Collector) -> None:
+def test_every_message_of_a_consumer_is_a_job_next_to_the_request_that_opened_it(
+    apps: Apps, collector: Collector
+) -> None:
     from apps.django_shop.consumers import Chat, OldChat
 
     for app, kind, said in ((Chat.as_asgi(), "Chat", '"hello"'), (OldChat.as_asgi(), "OldChat", "hello")):
@@ -379,15 +381,19 @@ def test_every_message_of_a_consumer_is_a_job(apps: Apps, collector: Collector) 
         heard = asyncio.run(talk(app, "/chat", said))
         flush()
         assert [message["type"] for message in heard] == ["websocket.accept", "websocket.send"]
-        (job,) = collector.traces()
+        opening, job = collector.traces()
+        assert (opening.name, opening["http.response.status_code"], opening.failed) == ("GET", 101, False)
+        assert opening["fw.answered_ms"] <= opening.ms
+        assert opening.ended_at >= job.ended_at
         assert (job.name, job.layer, job.kind) == (f"{kind}.websocket_receive", "job", "consumer")
         assert job.children[-1].name == "SELECT django_shop_order"
 
     collector.clear()
     asyncio.run(talk(Chat.as_asgi(), "/chat", '"crash"'))
     flush()
-    (job,) = collector.traces()
+    opening, job = collector.traces()
     assert recorded(job) == [("Chat.websocket_receive", "RuntimeError", "the chat broke")]
+    assert not opening.failed
 
 
 def test_a_caller_who_leaves_a_websocket_is_no_failure(apps: Apps, collector: Collector) -> None:
@@ -412,7 +418,8 @@ def test_a_caller_who_leaves_a_websocket_is_no_failure(apps: Apps, collector: Co
             heard = asyncio.run(talk(broken_by(error, app), "/chat", said))
             flush()
             assert heard[-1].startswith(type(error).__name__)
-            (job,) = collector.traces()
+            opening, job = collector.traces()
+            assert not opening.failed
             assert job.failed == is_failure
             assert len(recorded(job)) == is_failure
 

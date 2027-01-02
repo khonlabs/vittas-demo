@@ -35,7 +35,17 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `Bun.serve` cuts requests that take more than 10 seconds to answer. `web` sets `idleTimeout: 60`, because testing an AI connection takes longer
 - A package installed from a URL is locked by its checksum, in npm too. When the file behind the URL changes, a clean install stops with `Integrity check failed`. See [ADR 0020](decisions/0020-keep-every-sdk-file.md)
 - `fetch` publishes on the `undici` channels of `diagnostics_channel` only from 1.5.0 on. Before that, Bun also forgets a tracing channel that nobody holds, together with its subscribers, so `packages/sdk/src/channels.ts` holds them
+- `availableParallelism()` knows the affinity of the process, and the limit of a container only with the second version of cgroups. Node.js 22 still doesn't see one below a whole processor or one of a group inside another. So `packages/sdk/src/processors.ts` reads the limit itself
+- Bun says `beforeExit` again when a `FinalizationRegistry` calls back after the first time, which depends on when memory is cleaned up. `node:diagnostics_channel` has one for every channel that nobody holds
 - Before 1.5.0, an answer made with `clone()` can lose its `content-type` for a `HEAD`, or get `application/octet-stream` when it had none. That is what the SDK for Elysia sends for a constant `Response` there
+- `Bun.serve` sends the headers as soon as it has the `Response`, also when the first part of a stream comes much later. When the caller leaves, it cancels the stream with an `AbortError`, and for a `HEAD` it cancels it at once
+- `Bun.serve` aborts the `signal` of a request that became a WebSocket when that is closed. `upgrade` of the server can be replaced on the server itself
+- Reading `body` of a `Response` with a `Blob` in it loses the `content-type` of the `Blob`. Reading `headers` of one with a slice of a `Bun.file` turns the status 206 into 200. Nothing tells a body that is a stream from one that is not, and `body` of `Response.prototype` can't be replaced. `Bun.inspect` tells, but reads the whole body for it
+- Bun reads source maps only for what `bun build --target=bun` or `--compile` made. Functions keep their minified names, unless the build has `--keep-names`. For code of other bundlers it has no flag like `--enable-source-maps`
+- `Bun.serve` sends the `body` of a text in a new `Response` with its length and type. Once that is inside another stream, both are gone
+- An answer of `fetch` keeps `content-encoding: gzip` although its body is decoded. `Bun.serve` leaves the header out when it sends that answer, but not when its body is inside another stream, and then nobody can read it
+- Bun puts a `ws` of its own in place of the library, which sends the answer to an upgrade without calling `write` of the socket. `process.getBuiltinModule('ws')` returns it
+- `_header` of a `ServerResponse` is a single space on Bun, where Node.js has the text that it sends. `getHeader()` also knows what `writeHead()` got, which it does not on Node.js
 - Older versions fail in ways that look like our bugs. On 1.4.5 the NestJS test app stops with `undefined is not an object (evaluating 'descriptor.value')`. Check `bun --version` first
 
 - In a Bun shell template, a line break starts a new command. Pass long commands as an array: `` $`docker ${args}` ``
@@ -184,6 +194,8 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `Find` of chi adds each pattern that it finds to the context it is given, so never give it the one of the request
 - Gorilla Mux calls the outer function of each middleware for every request, and gives it `nil` for a route without a handler. `Walk` never ends when a router is inside itself, unless its function returns `SkipRouter`
 - `http.MaxBytesReader` closes the connection only when it gets the writer of `net/http` itself, by a method that no other package can have
+- `net/http` holds back what an app writes until it has 4 KB or someone calls `Flush`. But with `io.Copy` into its writer on HTTP/1, it sends everything as soon as it has copied 512 bytes
+- Go closes a connection that nothing in the app holds any more, such as a WebSocket that a handler forgot to close. Whoever keeps it in a list, or only its writer or `syscall.RawConn`, prevents that
 - `http.ServeMux` writes the pattern and the values of the path into the request that it gets, partly into private fields. Whoever has another copy finds neither. `mux.Handler(r)` gives the handler and the pattern without running anything
 - Two `http.HandlerFunc` can't be compared, not even as an `any`. Go panics
 - `request.WithContext` makes a copy. `net/http` deletes the temporary files of an upload only when the form is in the request that it made itself, so they stay on the disk when a handler parsed the copy
@@ -208,6 +220,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - The exporters read `OTEL_EXPORTER_OTLP_COMPRESSION`, also when their HTTP client compresses. Vittas can't read what was compressed twice, so the SDK turns it off in the options
 - An `http.Client` follows a redirect with the headers of the first request, also with those that hold a key, when the host is the same or a part of it. With 301 and 302 it turns a POST into a GET without the body
 - gqlgen calls `InterceptResponse` for a query that does not fit the schema too, with an operation that is `nil`
+- `runtime.NumCPU` does not know the limit of a container. `GOMAXPROCS` does since Go 1.25, but is at least 2, and an app can set it. So `processors.go` reads the limit from the files of Linux
 
 ## FastAPI, Django and Python
 
@@ -220,6 +233,9 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - gunicorn 23 loses the signal to stop for a worker that it started a few milliseconds before, because that one still has the handlers of the main process. It then waits for `graceful_timeout`, which is 30 seconds, and ends the worker by force. That happens without the SDK as well (1 of 160 stops under load), and somewhat more often with it, because starting its threads takes about 5 ms. The worker has not answered anything yet, so nothing is lost
 - uvicorn sends SIGTERM to itself again when it has stopped, so nothing in `atexit` runs. Processes of `multiprocessing` have a list of their own at the end, and uWSGI calls one function, `uwsgi.atexit`
 - uvicorn writes the address of every WebSocket, with its query string, to `uvicorn.error` and not to `uvicorn.access`
+- Python frees a task that failed in the middle of anything else, such as another request, and only then tells the loop about its exception. `Task.get_context` is new in 3.12, and uvloop keeps the context of a callback to itself
+- python-socketio runs every event in a thread of its own, and an exception in one of them ends that thread
+- Daphne sends the headers of an ASGI app with the first part of the body, and uvicorn, Hypercorn and Granian as soon as they have them. A server for WSGI always waits for the first part that is not empty
 - uWSGI does not tell Python that it copies the process, so `os.register_at_fork` runs nothing there. `uwsgi.post_fork_hook` does, and `uwsgidecorators` replaces it with its own list, `postfork_chain`
 - uWSGI copies the lock of the interpreter as it is, so a thread that waits for it while the process is copied leaves the copy waiting forever, in about 2 of 30 starts
 - uWSGI calls `uwsgi.atexit` only in workers that are idle when it stops
@@ -294,6 +310,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - The message of a refused connection is different for every client. `Unreachable` in the SDK makes them the same
 - Boot 3.5 with the OpenTelemetry starter needs the BOM of that starter before the one of Boot, or its classes do not fit together
 - Maven and Gradle both keep a repository in the file of the app. Maven also replaces every `http` address except `localhost` with one that it blocks. A mirror in `settings.xml` with the same ID and `<blocked>false</blocked>` allows one address
+- `getProcessCpuLoad` of Java counts from the last time that anyone in the process asked. Micrometer asks as well, so the SDK works out the share from `getProcessCpuTime`
 
 ## OpenTelemetry for Java
 
@@ -324,6 +341,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - The image of SQL Server 2025 sometimes crashes in a part of its own while it starts for the first time. Its data folder is then half written, so starting it again only works with an empty one, as `--tmpfs` gives it
 - `HotChocolate.AspNetCore` adds `global using HotChocolate` to the project, whose `Path` is not the one of `System.IO`. `HotChocolateImplicitUsings` turns that off
 - `AddValidation()` of .NET 10 writes the 400 of a minimal API from inside of its filter, and tells nobody which fields were wrong
+- When a caller is gone, Kestrel cancels `RequestAborted` on another thread. What reads from a WebSocket can throw before that, so the SDK looks at the socket of the connection as well
 
 ## Laravel and Composer
 

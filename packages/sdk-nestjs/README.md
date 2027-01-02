@@ -81,6 +81,20 @@ This works in a container or with `NODE_ENV=production`, so what you change on y
 
 With Prisma 7 you see the queries of its driver adapter, such as `@prisma/adapter-pg`.
 
+## Errors that show your own code
+
+A bundler puts your code into one file and can give its functions new names, and both change with a deploy. The SDK reads the source maps next to the built files, so an error shows the file, line and function that you wrote, and stays the same issue after the next deploy. The maps never leave your server.
+
+| Build | What turns them on |
+| --- | --- |
+| `nest build`, also with SWC | Nothing is needed. With `sourceMap` in `tsconfig.json`, which a new project has, lines are right too |
+| `nest build --webpack`, and a monorepo, where Nest uses webpack by itself | `module.exports = { devtool: 'source-map' }` in `webpack.config.js` |
+| `bun build` | `--sourcemap=linked`, and `--keep-names` next to `--minify` |
+
+Put the `.map` files next to the `.js` files on your server. Maps inside the `.js` files and those above 32 MB are not read. Without a bundler everything works as it is.
+
+`node --enable-source-maps` is not needed. With a minified build, leave it out, because it keeps the SDK from finding the names of your classes.
+
 ## When your app crashes
 
 An error that nothing catches is sent before the process ends, with the last logs and steps. Your app still ends the way it does without the SDK. So is an error that keeps the app from starting, as long as `VittasModule.forRoot()` is the first of the `imports`.

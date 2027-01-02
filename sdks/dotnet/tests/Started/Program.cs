@@ -94,6 +94,30 @@ switch (args[0])
         await builder.Build().RunAsync();
         break;
     }
+    case "broken service":
+    {
+        var builder = Host.CreateApplicationBuilder(args);
+        builder.Services.AddVittas();
+        builder.Services.AddHostedService<Broken>();
+        await builder.Build().RunAsync();
+        break;
+    }
+    case "broken start":
+    case "broken start that the app catches":
+    {
+        var builder = Host.CreateApplicationBuilder(args);
+        builder.Services.AddVittas();
+        builder.Services.AddHostedService<Unready>();
+        try
+        {
+            await builder.Build().RunAsync();
+        }
+        catch (InvalidOperationException) when (args[0] != "broken start")
+        {
+            // As the template of Serilog does
+        }
+        break;
+    }
 }
 
 // A method of its own, because .NET loads what a method needs when it first runs, and the other apps have no OpenTelemetry
@@ -153,6 +177,22 @@ namespace Started
             await Vittas.Job("send mail", () => Task.Delay(5, stoppingToken));
             life.StopApplication();
         }
+    }
+
+    internal sealed class Broken : BackgroundService
+    {
+        protected override async Task ExecuteAsync(CancellationToken stoppingToken)
+        {
+            await Task.Delay(5, stoppingToken);
+            throw new InvalidOperationException("the mail server is gone");
+        }
+    }
+
+    internal sealed class Unready : IHostedService
+    {
+        public Task StartAsync(CancellationToken cancellationToken) => throw new InvalidOperationException("there is no mailbox");
+
+        public Task StopAsync(CancellationToken cancellationToken) => Task.CompletedTask;
     }
 
     public sealed record OrderPlaced(string Id);

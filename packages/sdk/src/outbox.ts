@@ -60,9 +60,10 @@ export class Outbox {
     return [...this.#waiting]
   }
 
-  post(serialize: () => Uint8Array | undefined) {
+  /** `count` is how many items the batch has */
+  post(count: number, serialize: () => Uint8Array | undefined) {
     const waitingBytes = this.waiting.reduce((sum, { body }) => sum + body.length, 0)
-    if (waitingBytes >= MAX_WAITING_BYTES) return this.#connection.dropped()
+    if (waitingBytes >= MAX_WAITING_BYTES) return this.#connection.dropped(count)
     const body = safely(serialize)
     if (!body) return
     const batch = this.deliveryOf(body)

@@ -1,4 +1,5 @@
 import { ServerResponse } from 'node:http'
+import { Stream } from 'node:stream'
 import { whenAnswered } from './answered'
 import { saysCallerLeft } from './caller-left'
 import { contexts } from './contexts'
@@ -6,6 +7,7 @@ import { endWhenSettled, failureOf } from './promises'
 import { currentExchange, currentMetadata, type RequestMetadata } from './request-span'
 import { safely } from './safely'
 import type { EndFailed, Step, Timed } from './step'
+import { wrapFunction } from './wrap-function'
 
 type Waiting = { failed: (() => void)[]; working: Step[] }
 const waiting = new WeakMap<ServerResponse, Waiting>()
@@ -124,4 +126,18 @@ export function setError(thrown: unknown) {
   const response = currentExchange()?.response
   if (!response || !saysCallerLeft(response, error)) describeRequest({ error })
   else if (!isAnswered(response)) describeRequest({ isForNobody: true })
+}
+
+/**
+ * NestJS and Fastify end the answer themselves when a stream that they send breaks in the middle, and tell nobody.
+ * The error is seen where it is sent, because a listener of ours would keep one that nobody handles from ending the process.
+ */
+export function watchStream(body: unknown) {
+  if (!(body instanceof Stream)) return
+  const inside = contexts.active()
+  const emit = wrapFunction(body.emit, (call, [event, error]) => {
+    if (event === 'error') safely(() => contexts.with(inside, () => setError(error)))
+    return call()
+  })
+  Object.defineProperty(body, 'emit', { value: emit, configurable: true, writable: true })
 }

@@ -1,4 +1,4 @@
-"""One WebSocket. The request that opens it ends when the app accepts it, and every message after that is a job."""
+"""One WebSocket. The request that opens it lasts as long as the connection, and every message in it is a job."""
 
 import asyncio
 from typing import Any
@@ -10,6 +10,7 @@ from vittas._core.clean import clean_path
 from vittas._core.context import attach
 from vittas._core.functions import module_of
 from vittas._core.job import end_job, start_job
+from vittas._core.open_ended import SWITCHING_PROTOCOLS
 from vittas._core.request import HTTPRequest
 from vittas._core.safely import safely
 from vittas._core.step import Step, StepOptions, StepSpan
@@ -45,14 +46,11 @@ class _Place(StepSpan):
 
     __slots__ = ("_doing",)
 
-    is_changing = True
-
     def __init__(self, doing: _Doing, job: Step | None = None) -> None:
         super().__init__(job)
         self._doing = doing
 
-    @property
-    def step(self) -> Step | None:
+    def _find(self) -> Step | None:
         doing = self._doing
         if _running_task() is not doing.task:
             return self._step or doing.latest
@@ -65,8 +63,9 @@ class Socket:
         self._receive = receive
         self._send = send
         self._route_of = route
-        # Until the app answers it
         self._request: HTTPRequest | None = None
+        # From then on the app works for messages
+        self._is_open = False
         self._is_greeting = False
         self._route: str | None = None
         self._refusal = 403
@@ -103,28 +102,33 @@ class Socket:
         await self._send(message)
         kind = message["type"]
         if kind == "websocket.accept":
-            self._answer(101)
+            self._accept()
             self._start_job("open", is_lazy=True)
         elif self._is_greeting:
             # An app that only sends would never end this job
             self._end_job()
-        elif kind == "websocket.close":
-            self._answer(self._refusal)
+        elif kind == "websocket.close" and not self._is_open:
+            self._refuse()
         elif kind == "websocket.http.response.start":
             self._refusal = message["status"]
         elif kind == "websocket.http.response.body" and not message.get("more_body", False):
-            self._answer(self._refusal)
+            self._refuse()
 
     @safely
-    def _answer(self, status: int, *, has_left: bool = False) -> None:
-        request, self._request = self._request, None
-        if request is not None:
+    def _accept(self) -> None:
+        if self._request is not None:
+            self._request.send_headers()
             self._route = self._route_of(self._scope)
-            request.end(status, self._route, has_left=has_left)
+            self._is_open = True
+
+    @safely
+    def _refuse(self) -> None:
+        if self._request is not None:
+            self._request.end(self._refusal, self._route_of(self._scope))
 
     @safely
     def _start_job(self, event: str, *, is_lazy: bool = False) -> None:
-        if self._request is not None:
+        if not self._is_open:
             return
         endpoint: Any = self._scope.get("endpoint")
         name = f"WS {self._route or clean_path(self._scope['path'])} {event}"
@@ -135,7 +139,7 @@ class Socket:
 
     @safely
     def _end_job(self, error: BaseException | None = None) -> None:
-        if self._request is not None:
+        if not self._is_open:
             return
         self._doing.is_idle, self._is_greeting = True, False
         if self._doing.latest is not None:
@@ -145,10 +149,15 @@ class Socket:
     def _stop(self, error: BaseException | None = None) -> None:
         # The caller is gone, or the server stops. Neither is a mistake of the app.
         failure = error if isinstance(error, Exception) and not isinstance(error, WebSocketDisconnect) else None
-        if self._request is None:
-            self._end_job(failure)
+        request, self._request = self._request, None
+        if request is None:
             return
-        if failure is not None:
-            self._request.step.report(self._request.step.failure_of(failure))
+        if self._is_open and not self._doing.is_idle:
+            self._end_job(failure)
+        elif failure is not None and request.step.entry is not None:
+            request.step.entry.hidden = request.step.failure_of(failure)
         # A server answers with 500 for an app that ends without an answer
-        self._answer(500, has_left=failure is None and error is not None)
+        has_left = not self._is_open and failure is None and error is not None
+        request.end(
+            SWITCHING_PROTOCOLS if self._is_open else 500, self._route or self._route_of(self._scope), has_left=has_left
+        )

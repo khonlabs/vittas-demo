@@ -13,7 +13,10 @@ final class Outbox
     /** Enough for one request to the receiver. */
     public const BATCH = 512;
 
-    /** An app that writes a lot to its log must not run out of memory because of what waits here. */
+    /**
+     * An app with long queries or lines must not run out of memory because of what waits here. What is packed together
+     * is never much larger, and Vittas takes 16 MB at a time.
+     */
     private const MAX_BYTES = 1_000_000;
 
     /** @var list<Step> */
@@ -43,20 +46,20 @@ final class Outbox
     public function addStep(Step $step): void
     {
         $this->steps[] = $step;
-        $this->grow();
+        $this->grow($step->weight());
     }
 
     /** @param  string  $line  a line of a log as OTLP writes it in JSON */
     public function addLine(string $logger, string $line): void
     {
         $this->lines[$logger][] = $line;
-        $this->bytes += strlen($line);
-        $this->grow();
+        $this->grow(strlen($line));
     }
 
-    private function grow(): void
+    private function grow(int $bytes): void
     {
         $this->size++;
+        $this->bytes += $bytes;
         ($this->whenGrown)();
     }
 

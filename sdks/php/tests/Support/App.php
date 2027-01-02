@@ -145,6 +145,43 @@ final class App
         return new Answer((int) curl_getinfo($request, CURLINFO_RESPONSE_CODE), $received, is_string($answer) ? $answer : '');
     }
 
+    /**
+     * Stays connected while the answer arrives, and notes when each part of it came.
+     *
+     * @param  array<string, string>  $headers
+     * @param  int|null  $leaveAfter  milliseconds after which the caller has seen enough
+     */
+    public function follow(string $method, string $path, array $headers = [], ?int $leaveAfter = null): Followed
+    {
+        $request = curl_init("http://127.0.0.1:{$this->port()}{$path}");
+        $startedAt = hrtime(true);
+        $passed = static fn (): float => (hrtime(true) - $startedAt) / 1e6;
+        $headersAt = $firstPartAt = null;
+        curl_setopt_array($request, [
+            CURLOPT_CUSTOMREQUEST => $method,
+            CURLOPT_NOBODY => $method === 'HEAD',
+            CURLOPT_HTTPHEADER => array_map(
+                static fn (string $name, string $value) => "{$name}: {$value}",
+                array_keys($headers),
+                $headers,
+            ),
+            CURLOPT_TIMEOUT_MS => $leaveAfter ?? 10_000,
+            CURLOPT_HEADERFUNCTION => static function (mixed $request, string $line) use (&$headersAt, $passed): int {
+                $headersAt ??= $passed();
+
+                return strlen($line);
+            },
+            CURLOPT_WRITEFUNCTION => static function (mixed $request, string $part) use (&$firstPartAt, $passed): int {
+                $firstPartAt ??= $passed();
+
+                return strlen($part);
+            },
+        ]);
+        curl_exec($request);
+
+        return new Followed($headersAt, $firstPartAt, $passed());
+    }
+
     public function __destruct()
     {
         $this->server?->stop();

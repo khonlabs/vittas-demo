@@ -16,7 +16,7 @@ final class Receiver
 
     private readonly Process $process;
 
-    /** @var array<string, array{key: string|null, status: int, body: array<string, mixed>}> by file */
+    /** @var array<string, array{key: string|null, status: int, size: int, body: array<string, mixed>}> by file */
     private array $read = [];
 
     public function __construct()
@@ -43,7 +43,7 @@ final class Receiver
         file_put_contents("{$this->folder}/delay", (string) $milliseconds);
     }
 
-    /** @return list<array{key: string|null, status: int, body: array<string, mixed>}> */
+    /** @return list<array{key: string|null, status: int, size: int, body: array<string, mixed>}> */
     public function requests(string $signal): array
     {
         return array_map(

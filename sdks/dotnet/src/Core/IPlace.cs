@@ -23,8 +23,11 @@ internal static class Place
         set => Here.Value = value;
     }
 
-    /// <summary>Nothing for work that goes on long after its request has ended, which is alone by then.</summary>
-    public static Step Step => Here.Value?.Step is { Entry: { IsLongOver: false } } step ? step : Step.None;
+    /// <summary>
+    /// What work belongs to that starts now, or nothing long after its request or job has ended. Everything asks here: steps,
+    /// lines of the log, metrics, messages for a queue and spans of the app.
+    /// </summary>
+    public static Step Step => Here.Value?.Step is { Entry: not null, IsLongOver: false } step ? step : Step.None;
 
     public static bool IsInside => Step != Step.None;
 }

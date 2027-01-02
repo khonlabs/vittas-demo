@@ -1,5 +1,5 @@
 import { fileURLToPath } from 'node:url'
-import { type FrameworkRules, originalFrames } from '@vittas/sdk'
+import type { FrameworkRules } from '@vittas/sdk'
 
 /**
  * The build puts this file into the server of the app, which is in `dist/server` or `.output/server`.
@@ -11,9 +11,8 @@ const [, build] =
 /** Nitro puts every library into files of this folder, with source maps that are empty. The code in them is not the one of the app. */
 const LIBRARIES = /(?<=[\\/]server[\\/])_libs(?=[\\/])/
 
-const markLibrary = (frame: string) => frame.replace(LIBRARIES, 'node_modules')
-
 export const rules: FrameworkRules = {
   isShared: true,
-  originalFrames: (frames) => (build ? originalFrames(frames, build) : frames).map(markLibrary),
+  buildFolder: () => build,
+  markLibrary: (frame) => frame.replace(LIBRARIES, 'node_modules'),
 }

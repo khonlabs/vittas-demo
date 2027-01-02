@@ -79,6 +79,23 @@ Route::get('/lines/{amount}', function (int $amount) {
 
     return memory_get_usage() - $before;
 });
+Route::get('/rows/{amount}', function (int $amount) {
+    $rows = array_map(static fn (int $id) => ['id' => $id, 'name' => "Customer {$id}"], range(1, $amount));
+    memory_reset_peak_usage();
+    $before = memory_get_usage();
+    Log::info('Report', ['rows' => $rows]);
+
+    return memory_get_peak_usage() - $before;
+});
+Route::get('/large/{amount}', function (int $amount) {
+    $before = memory_get_usage();
+    for ($number = 0; $number < $amount; $number++) {
+        Log::info(str_repeat('x', 8_000), ['number' => $number, 'answer' => str_repeat('y', 12_000), 'page' => str_repeat('z', 12_000), 'last' => 1]);
+        DB::select('select 1 as "'.str_repeat('x', 15_000).'"');
+    }
+
+    return memory_get_usage() - $before;
+});
 Route::get('/traceparent', fn (Request $request) => Http::withHeaders(['traceparent' => '00-11111111111111111111111111111111-2222222222222222-01'])
     ->get($request->query('base').'/own')->json('traceparent'));
 Route::get('/own-opentelemetry/{keeps}/{what}', function (Request $request, int $keeps, string $what): ?string {

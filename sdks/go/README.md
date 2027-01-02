@@ -97,7 +97,7 @@ mux.Use(func(next asynq.Handler) asynq.Handler {
 })
 ```
 
-Kafka, NATS and RabbitMQ have headers too. A message that waited longer than a minute gets its own trace. Use `RunJob` for the messages of a WebSocket as well, because it stays open long after its request.
+Kafka, NATS and RabbitMQ have headers too. A message that waited longer than a minute gets its own trace. Use `RunJob` for the messages of a WebSocket as well. Otherwise all of them are in the trace of the request that opened it, which lasts for as long as the connection.
 
 An app without a web framework, such as a worker, starts the SDK itself:
 
@@ -184,7 +184,9 @@ Your app does not notice. What it measured waits in memory, up to 16 MB each of 
 
 Data is sent every second. End `main` with `defer vittas.Flush()`, so that the last second is not lost when your app stops. It takes at most two seconds, and says in your terminal how much did not arrive in that time. The SDK leaves signals such as `SIGTERM` to your app.
 
-Go gives nobody a chance to act when a goroutine panics and nothing catches it. The SDK keeps what Go prints in a file and sends it when the app starts again, so this needs a disk that is still there after a restart. A panic inside of `vittas.Go` and `vittas.RunJob` is sent before the process ends.
+`log.Fatal`, and lines at the level `fatal` of zap, zerolog and logrus with `vittas.LogWriter`, are sent before the process ends. Nothing runs when your app calls `os.Exit` itself, so call `vittas.Flush()` before that.
+
+Go gives nobody a chance to act when a goroutine panics and nothing catches it. The SDK keeps what Go prints in a file and sends it when the app starts again, so this needs a disk that is still there after a restart. Kubernetes gives a container that starts again a new disk. There, mount an `emptyDir` at `/tmp`. A panic inside of `vittas.Go` and `vittas.RunJob` is sent before the process ends.
 
 Go has only one place for such a file. When your app calls `debug.SetCrashOutput` as well, the later call wins and the other one gets nothing.
 

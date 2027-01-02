@@ -21,33 +21,44 @@ from .settings import Signal
 
 # The first trace should show up as soon as the user tries a request
 _INTERVAL = 1.0
+# A batch has at most so many items, or so many letters of text
 _MAX_BATCH = 2_048
+_MAX_BATCH_WEIGHT = 2_000_000
 # Vittas takes at most 16 MB at a time
 _MAX_BODY = 4 * 1024 * 1024
-# Dropping new data is better than using memory without end. Items are only this many when the thread gets no time,
-# because the app needs all of it. The bytes are compressed, and enough for about 200,000 steps.
+# Dropping new data is better than using memory without end. So much only waits outside of a batch when the thread gets
+# no time, because the app needs all of it, or when there is no room for another batch.
 _MAX_ITEMS = 16_384
+_MAX_WEIGHT = 32 * 1024 * 1024
+# The same for batches. They are compressed, so this is enough for about 200,000 steps.
 _MAX_WAITING = 16 * 1024 * 1024
 # Most restarts of Vittas take a moment. Later tries come less often, but still notice soon that it is back.
 _FIRST_REST = 0.5
 _LONGEST_REST = 5.0
 
 Encode = Callable[[Sequence[Any]], bytes]
+Weigh = Callable[[Any], int]
 
 
 class Outbox:
     """One kind of data. The app adds items, and the thread makes batches of them."""
 
-    def __init__(self, signal: Signal, address: str, encode: Encode, connection: Connection) -> None:
+    def __init__(self, signal: Signal, address: str, encode: Encode, weigh: Weigh, connection: Connection) -> None:
         self._signal: Signal = signal
         self._address = address
         self._encode = encode
+        self._weigh = weigh
         self._connection = connection
         self._bell = Bell()
         self.clear()
 
     def clear(self) -> None:
-        self._items: deque[Any] = deque()
+        self._items: deque[tuple[Any, int]] = deque()
+        # About how many letters the items keep in memory. Threads change this and the next number without a lock,
+        # because the handler of a signal can interrupt whoever holds one, and then wait for the thread that sends.
+        # Python without its global lock can count wrong here, so it starts again whenever nothing waits.
+        self._weight = 0
+        self._dropped = 0
         self._batches: deque[bytes] = deque()
 
     def belong_to(self, bell: Bell) -> None:
@@ -57,21 +68,44 @@ class Outbox:
     def is_empty(self) -> bool:
         return not self._items and not self._batches
 
+    @property
+    def _has_full_batch(self) -> bool:
+        return len(self._items) >= _MAX_BATCH or self._weight >= _MAX_BATCH_WEIGHT
+
+    @safely
     def add(self, item: Any) -> None:
-        count = len(self._items)
-        if count >= _MAX_ITEMS:
-            self._connection.dropped()
+        if len(self._items) >= _MAX_ITEMS or self._weight >= _MAX_WEIGHT:
+            self._dropped += 1
             return
-        self._items.append(item)
-        if count == _MAX_BATCH:
+        had_full_batch = self._has_full_batch
+        weight = self._weigh(item)
+        self._items.append((item, weight))
+        self._weight += weight
+        if self._has_full_batch and not had_full_batch:
             self._bell.ring()
 
-    def pack(self, least: int = 1) -> bool:
+    def take_dropped(self) -> int:
+        """How many items found no room since the last time someone asked."""
+        dropped, self._dropped = self._dropped, 0
+        return dropped
+
+    def _take(self) -> list[Any]:
+        """The oldest items, as many as fit into one batch."""
+        taken: list[Any] = []
+        weight = 0
+        while self._items and len(taken) < _MAX_BATCH and weight < _MAX_BATCH_WEIGHT:
+            item, its_weight = self._items.popleft()
+            taken.append(item)
+            weight += its_weight
+        self._weight = self._weight - weight if self._items else 0
+        return taken
+
+    def pack(self, *, only_full: bool = False) -> bool:
         """Says whether there was room for everything."""
-        while len(self._items) >= least:
+        while self._has_full_batch if only_full else self._items:
             if sum(map(len, self._batches)) >= _MAX_WAITING:
                 return False
-            self._pack([self._items.popleft() for _ in range(min(len(self._items), _MAX_BATCH))])
+            self._pack(self._take())
         return True
 
     def _pack(self, items: Sequence[Any]) -> None:
@@ -145,6 +179,7 @@ class Sender:
             try:
                 self._look()
                 have_room = [outbox.pack() for outbox in self._outboxes]
+                self._connection.dropped(sum(outbox.take_dropped() for outbox in self._outboxes))
                 if is_asked or time.monotonic() >= self._rests_until:
                     is_done = self._deliver() and all(have_room)
             except Exception:
@@ -156,15 +191,16 @@ class Sender:
     def _pack_full_batches(self) -> None:
         """While many batches are sent, such as after Vittas was away. Only so many items can wait outside of one."""
         for outbox in self._outboxes:
-            outbox.pack(_MAX_BATCH)
+            outbox.pack(only_full=True)
 
     def _deliver(self) -> bool:
         """Says whether Vittas took all batches."""
         rests = []
         for outbox in self._outboxes:
             rest = outbox.deliver(self._pack_full_batches)
-            if rest is not None:
-                rests.append(rest)
+            if rest is None:
+                continue
+            rests.append(rest)
             if self._connection.is_silent:
                 # The others would not get through either
                 break

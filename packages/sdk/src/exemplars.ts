@@ -132,7 +132,8 @@ export class LinkingMetricExporter implements PushMetricExporter {
 
   export(measured: ResourceMetrics, done: (result: ExportResult) => void) {
     const taken = this.#exemplars.take()
-    this.#outbox.post(() => {
+    const count = measured.scopeMetrics.reduce((sum, { metrics }) => sum + metrics.length, 0)
+    this.#outbox.post(count, () => {
       const body = JsonMetricsSerializer.serializeRequest(measured)
       if (!body || taken.size === 0) return body
       return safely(() => withExemplars(body, measured, taken)) ?? body

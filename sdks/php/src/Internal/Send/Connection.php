@@ -19,11 +19,13 @@ final class Connection
     /** In seconds. More than sending can take. */
     private const LONGEST_TRY = 3;
 
-    /** The other kinds of data can't get through either, so there is no point in saying it three times. */
-    private const EVERYTHING = '*';
+    private const REJECTED_KEY = [401, 403];
 
-    /** @var array{problems?: list<string>, failures?: int, until?: float} */
+    /** @var array{failures?: int, until?: float} what goes wrong is the same for every kind of data */
     private array $state = [];
+
+    /** How many steps, lines and numbers found no room, since everything worked the last time. */
+    private int $lost = 0;
 
     public function __construct(
         private readonly string $target,
@@ -41,7 +43,7 @@ final class Connection
     /** Reads what other processes have found out. */
     public function load(): void
     {
-        /** @var array{problems?: list<string>, failures?: int, until?: float} $state */
+        /** @var array{failures?: int, until?: float} $state */
         $state = $this->shared->read($this->file());
         $this->state = $state;
     }
@@ -82,57 +84,55 @@ final class Connection
      */
     public function report(array $answers, bool $isSlow = false): void
     {
-        $known = $this->state['problems'] ?? [];
-        $problems = $known;
-        $found = null;
-        foreach ($answers as $signal => $status) {
+        $problem = null;
+        foreach ($answers as $status) {
             if ($status >= 200 && $status < 300) {
-                $problems = array_diff($problems, [$signal, self::EVERYTHING]);
-
                 continue;
             }
-            [$about, $message] = $this->explain($signal, $status);
-            $found ??= in_array($about, $problems, true) || in_array(self::EVERYTHING, $problems, true) ? null : $message;
-            $problems[] = $about;
+            if (self::isTemporary($status) || in_array($status, self::REJECTED_KEY, true)) {
+                $problem ??= $this->explain($status);
+            } else {
+                // This is about one batch, such as a large one. Others get through before and after it, so nothing has
+                // stopped or works again.
+                Safely::warnOnce($this->explain($status));
+            }
         }
         if ($isSlow && ! $this->isInBackground) {
-            $found ??= in_array(self::EVERYTHING, $known, true) ? null : "{$this->target} takes long to answer."
+            $problem ??= "{$this->target} takes long to answer."
                 .' Some data is left out, so that your app does not have to wait for it.';
-            $problems[] = self::EVERYTHING;
         }
-        $problems = array_values(array_unique($problems));
-        if ($problems === [] && $known === []) {
+        $before = $this->state['failures'] ?? 0;
+        if ($problem === null && $before === 0) {
             return;
         }
-        $isPaused = in_array(self::EVERYTHING, $problems, true);
-        $failures = $isPaused ? min(($this->state['failures'] ?? 0) + 1, 10) : 0;
-        $pause = $isPaused ? min(2 ** ($failures - 1), self::LONGEST_PAUSE) : 0;
-        $this->state = ['problems' => $problems, 'failures' => $failures, 'until' => microtime(true) + $pause];
+        $failures = $problem === null ? 0 : min($before + 1, 10);
+        $pause = $problem === null ? 0 : min(2 ** ($failures - 1), self::LONGEST_PAUSE);
+        $this->state = ['failures' => $failures, 'until' => microtime(true) + $pause];
         $this->shared->write($this->file(), $this->state);
-        if ($found !== null) {
-            Safely::warn($found);
-        } elseif ($problems === []) {
-            Safely::warn('Sending data works again');
+        if ($problem === null) {
+            $lost = $this->lost > 0 ? ', and '.number_format($this->lost).' steps, lines or numbers are lost' : '';
+            $this->lost = 0;
+            Safely::warn("Sending data works again{$lost}");
+        } elseif ($before === 0) {
+            Safely::warn($problem);
         }
     }
 
-    /** @return array{string, string} */
-    private function explain(string $signal, int $status): array
+    public function dropped(int $count): void
+    {
+        $this->lost += $count;
+        Safely::warnOnce("More data is waiting for {$this->target} than the app should keep in memory,"
+            .' so new data is dropped for now');
+    }
+
+    private function explain(int $status): string
     {
         return match (true) {
-            $status === 0 => [
-                self::EVERYTHING,
-                "Cannot send data to {$this->target}. Check that Vittas is running and the address is right."
-                    .' Your app keeps working as usual.',
-            ],
-            $status === 401, $status === 403 => [
-                self::EVERYTHING,
-                "The API key is wrong or has been revoked. Find the key on your project's Connect page.",
-            ],
-            default => [
-                self::isTemporary($status) ? self::EVERYTHING : $signal,
-                "{$this->target} answered HTTP {$status} instead of accepting {$signal}",
-            ],
+            $status === 0 => "Cannot send data to {$this->target}. Check that Vittas is running and the address is right."
+                .' Your app keeps working as usual.',
+            in_array($status, self::REJECTED_KEY, true) => 'The API key is wrong or has been revoked.'
+                ." Find the key on your project's Connect page.",
+            default => "{$this->target} answered HTTP {$status} instead of accepting data",
         };
     }
 }

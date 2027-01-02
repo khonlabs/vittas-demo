@@ -10,7 +10,7 @@ from ._core.threads import follow_threads
 from ._libraries.all import measure_libraries
 from ._send.settings import Options, Settings, is_test
 from ._send.stop import IS_EMBEDDED, flush_at_the_end
-from ._send.uncaught import watch_uncaught
+from ._send.uncaught import watch_process, watch_tasks, watch_threads
 
 _starting = threading.Lock()
 _said: set[str] = set()
@@ -54,8 +54,10 @@ def _start(framework: str, options: Options, name: str) -> None:
     safely(destination.capture_logs)()
     atexit.register(destination.flush)
     safely(flush_at_the_end)(destination.flush)
+    safely(watch_threads)()
+    safely(watch_tasks)()
     if not IS_EMBEDDED:
-        watch_uncaught()
+        watch_process()
 
 
 def start_for(framework: str, options: Options, name: str = "") -> bool:

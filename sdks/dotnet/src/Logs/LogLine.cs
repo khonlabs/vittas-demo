@@ -24,6 +24,12 @@ internal sealed record LogLine(
     /// <summary>Longer text is a payload that slipped in, not a description of the problem.</summary>
     public const int MaxValueLength = 16_384;
 
+    /// <summary>For everything together that the app logged next to one message, as in every SDK.</summary>
+    private const int MaxValuesLength = 16_384;
+
+    /// <summary>What a value counts besides its name and text, because there can be thousands of numbers as well.</summary>
+    private const int ValueLength = 8;
+
     public int Weight { get; } =
         200 + Text.Length + (Thrown?.Stack.Length ?? 0) + Values.Sum(pair => pair.Value is string text ? text.Length : 8);
 
@@ -42,9 +48,17 @@ internal sealed record LogLine(
         output.Number(2, number);
         output.Text(3, name);
         output.Message(5, () => Otlp.Value(output, Clean(TextWithoutSecrets(), Message.MaxLength)));
+        var left = MaxValuesLength;
         foreach (var (key, value) in Values)
         {
-            Otlp.Attribute(output, 6, key, Clean(key, value));
+            left -= key.Length + ValueLength;
+            if (left <= 0)
+            {
+                break;
+            }
+            var cleaned = Clean(key, value, left);
+            left -= (cleaned as string)?.Length ?? 0;
+            Otlp.Attribute(output, 6, key, cleaned);
         }
         if (Thrown != null)
         {
@@ -76,10 +90,10 @@ internal sealed record LogLine(
     }
 
     /// <summary>Numbers and booleans are never secrets.</summary>
-    private object Clean(string name, object value) =>
+    private object Clean(string name, object value, int length) =>
         value is not string text ? value
         : Secrets.IsSecret(name) ? Secrets.Hidden
-        : Clean(text, MaxValueLength);
+        : Clean(text, length);
 
     /// <summary>
     /// A line about an error has the message of the error in it, with the values that a database writes there. Many only

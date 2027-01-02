@@ -135,7 +135,13 @@ final class Step
     /** How long it has been going on, in milliseconds. */
     public function age(): float
     {
-        return Clock::toMilliseconds(Clock::now() - $this->startedAt);
+        return $this->since(Clock::now());
+    }
+
+    /** Milliseconds from its start until this moment. */
+    public function since(int $at): float
+    {
+        return Clock::toMilliseconds($at - $this->startedAt);
     }
 
     public function isOpen(): bool
@@ -274,6 +280,19 @@ final class Step
     public function addException(array $exception): void
     {
         $this->exceptions[] = $exception;
+    }
+
+    /** About how many bytes its texts take. */
+    public function weight(): int
+    {
+        $weight = 0;
+        foreach ([$this->attributes, ...$this->exceptions] as $values) {
+            foreach ($values as $value) {
+                $weight += is_string($value) ? strlen($value) : 0;
+            }
+        }
+
+        return $weight;
     }
 
     /**

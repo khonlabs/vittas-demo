@@ -34,6 +34,12 @@ final class LogLines
         'emergency' => 21,
     ];
 
+    /** For everything together that was logged next to one message. The rest of a large object is a payload. */
+    private const MAX_VALUES_LENGTH = 16_384;
+
+    /** What a value counts besides its name and text. */
+    private const VALUE_LENGTH = 8;
+
     /** Where in the stack the code that writes to the log is at most. */
     private const DEPTH = 20;
 
@@ -64,9 +70,7 @@ final class LogLines
         $severity = self::SEVERITIES[$event->level] ?? self::SEVERITIES['info'];
         // A line about an error has the text of the error in it, and many only have that: `Log::error($e->getMessage())`
         $isAboutError = $thrown instanceof Throwable || $severity >= self::SEVERITIES['error'];
-        foreach ($context as $name => $value) {
-            $attributes[(string) $name] = self::clean((string) $name, $value, $isAboutError);
-        }
+        $attributes += self::cleanAll($context, $isAboutError);
         $line = [
             'timeUnixNano' => (string) Clock::now(),
             'severityNumber' => $severity,
@@ -132,6 +136,30 @@ final class LogLines
         return $isAboutError ? Message::ofError($message) : Message::clean($message);
     }
 
+    /**
+     * @param  array<mixed>  $context
+     * @return array<string, string|int|float|bool>
+     */
+    private static function cleanAll(array $context, bool $isAboutError): array
+    {
+        $cleaned = [];
+        $left = self::MAX_VALUES_LENGTH;
+        foreach ($context as $name => $value) {
+            $left -= strlen((string) $name) + self::VALUE_LENGTH;
+            if ($left <= 0) {
+                break;
+            }
+            $value = self::clean((string) $name, $value, $isAboutError);
+            if (is_string($value)) {
+                $value = substr($value, 0, $left);
+                $left -= strlen($value);
+            }
+            $cleaned[(string) $name] = $value;
+        }
+
+        return $cleaned;
+    }
+
     /** Numbers and booleans are never secrets. */
     private static function clean(string $name, mixed $value, bool $isAboutError): string|int|float|bool
     {
@@ -146,8 +174,37 @@ final class LogLines
             return Code::readable($value::class).': '.Message::of($value, null);
         }
 
+        if (is_array($value)) {
+            $left = 2 * Secrets::MAX_LENGTH;
+            $value = self::firstPart($value, $left);
+        }
         $text = Otlp::text($value);
 
         return $isAboutError ? Message::ofError($text) : Secrets::hide(Message::withoutQuery($text));
+    }
+
+    /**
+     * As much of an array as cleaning reads. A whole one can be a report of 100 MB, and the app has to wait until it is
+     * text, which takes memory that PHP may not have.
+     *
+     * @param  array<mixed>  $values
+     * @return array<mixed>
+     */
+    private static function firstPart(array $values, int &$left): array
+    {
+        $part = [];
+        foreach ($values as $name => $value) {
+            if ($left <= 0) {
+                break;
+            }
+            $left--;
+            if (is_string($value)) {
+                $value = substr($value, 0, $left);
+                $left -= strlen($value);
+            }
+            $part[$name] = is_array($value) ? self::firstPart($value, $left) : $value;
+        }
+
+        return $part;
     }
 }

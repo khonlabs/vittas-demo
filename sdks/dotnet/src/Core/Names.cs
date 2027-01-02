@@ -16,6 +16,9 @@ internal static class Names
     public const string Invalid = "fw.invalid";
     public const string Uncaught = "fw.uncaught";
 
+    /// <summary>When an answer that stays open began, in milliseconds since the request started.</summary>
+    public const string Answered = "fw.answered_ms";
+
     public const string ErrorType = "error.type";
     public const string ExceptionType = "exception.type";
     public const string ExceptionMessage = "exception.message";

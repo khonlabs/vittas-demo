@@ -11,6 +11,10 @@ import java.lang.management.MemoryMXBean;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
+import java.util.concurrent.atomic.AtomicLong;
+import java.util.function.DoubleSupplier;
+import java.util.function.IntSupplier;
+import java.util.function.LongSupplier;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.management.Notification;
@@ -45,8 +49,11 @@ public final class ProcessMetrics {
       Instruments.gauge(
           "process.cpu.utilization",
           "1",
-          "Share of all processors of the machine",
-          () -> Math.max(system.getProcessCpuLoad(), 0));
+          "Share of the processors that the app can use",
+          processorShare(
+              system::getProcessCpuTime,
+              System::nanoTime,
+              Runtime.getRuntime()::availableProcessors));
     }
     Instruments.gauge(
         "jvm.thread.count",
@@ -55,6 +62,28 @@ public final class ProcessMetrics {
         () -> ManagementFactory.getThreadMXBean().getThreadCount());
     watchCollections();
     Pools.start();
+  }
+
+  /**
+   * The share since the last time it was asked.
+   *
+   * <p>{@code getProcessCpuLoad} counts from the last time that anyone asked. In most apps
+   * Micrometer asks as well, and then it tells about the moment since that.
+   *
+   * @param used nanoseconds that the processors worked for this process
+   * @param processors how many the container may use
+   */
+  static DoubleSupplier processorShare(
+      LongSupplier used, LongSupplier clock, IntSupplier processors) {
+    AtomicLong usedBefore = new AtomicLong(used.getAsLong());
+    AtomicLong before = new AtomicLong(clock.getAsLong());
+    return () -> {
+      long usedNow = used.getAsLong();
+      long now = clock.getAsLong();
+      double passed = now - before.getAndSet(now);
+      double share = (usedNow - usedBefore.getAndSet(usedNow)) / passed / processors.getAsInt();
+      return Math.min(Math.max(share, 0), 1);
+    };
   }
 
   private static double residentMemory(MemoryMXBean memory) {

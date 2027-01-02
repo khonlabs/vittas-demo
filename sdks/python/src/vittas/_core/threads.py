@@ -72,12 +72,16 @@ def _is_work_of_app(thread: threading.Thread) -> bool:
 def _follow(thread: threading.Thread) -> None:
     if current_step() is None or not _is_work_of_app(thread):
         return
-    work = _Carried(thread.run, get_current())
+    work, context = thread.run, with_decision(get_current())
 
     def run(self: threading.Thread) -> None:
         # Otherwise the thread would hold on to itself
         vars(self).pop("run", None)
+        outer = get_current()
+        attach(context)
         work()
+        # Not after an exception, which Python tells about in this thread before it ends
+        attach(outer)
 
     # A method like the one that was there. Sentry takes the function out of it and calls that with the thread.
     thread.run = MethodType(run, thread)  # type: ignore[method-assign]

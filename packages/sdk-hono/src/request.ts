@@ -18,6 +18,7 @@ import { describe, VALIDATOR } from './describe'
 import type { Context, Handler, Match, Next, Result, Route } from './hono'
 import { traceInput } from './input'
 import { statusOf } from './status'
+import { isUpgraded } from './upgrades'
 import { isWhole, noteWhole } from './whole'
 
 const REQUEST = createContextKey('vittas.hono.request')
@@ -58,12 +59,15 @@ export class RequestTrace implements Timed {
     this.#end(500, { error: this.#failures?.length ? undefined : error })
   }
 
-  /** A handler that forgets to turn its data into an answer leaves none */
-  endWith(response: Response | undefined) {
+  /** Returns what to send. A handler that forgets to turn its data into an answer leaves none. */
+  endWith(request: Request, response: Response | undefined) {
     // Hono finds some mistakes itself, such as a handler that forgot to return its answer, and only leaves them in the context
     const error = this.#failures?.length ? undefined : this.#hono?.error
-    const status = response && safely(() => statusOf(response))
-    this.#end(status, { error, response, isWhole: !!response && isWhole(response) })
+    const status = isUpgraded(request) ? 101 : response && safely(() => statusOf(response))
+    const answer = { status, response, isWhole: !!response && isWhole(response) }
+    const sent = safely(() => this.#span?.send(request, response, answer))
+    this.#end(status, { ...answer, error })
+    return sent
   }
 
   #end(status: number | undefined, answer: { error: unknown; response?: Response; isWhole?: boolean }) {

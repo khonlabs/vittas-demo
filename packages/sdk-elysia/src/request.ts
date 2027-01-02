@@ -24,7 +24,7 @@ import {
 import type { ElysiaContext, Route } from './app'
 import { invalidField, isMismatch, reportOf, reportUnreadable } from './errors'
 import { checksOf } from './routes'
-import { isIterating, type Iterating, WatchedStream } from './stream'
+import { isIterating, type Iterating, WatchedStream, whenRead } from './stream'
 
 const REQUEST = createContextKey('vittas.elysia.request')
 
@@ -148,21 +148,16 @@ export class RequestTrace {
   }
 
   run<T>(handle: () => T): T {
-    const answered = (response: unknown) => safely(() => this.#end(undefined, response))
+    const answered = (response: unknown) => safely(() => this.#end(undefined, response)) ?? response
     const failed = (error: unknown) => safely(() => this.#end(failureOf(error), undefined))
     return contexts.with(this.#cursor, () => {
       try {
         const response = handle()
         if (response instanceof Promise) {
           safely(() => this.#endWithCaller())
-          const pass = (value: unknown) => {
-            answered(value)
-            return value
-          }
-          return chain(response, pass, failed) as T
+          return chain(response, answered, failed) as T
         }
-        answered(response)
-        return response
+        return answered(response) as T
       } catch (error) {
         failed(error)
         throw error
@@ -235,13 +230,24 @@ export class RequestTrace {
     this.#answer = answer
     this.#stream?.end()
     this.#stream = isIterating(answer) ? this.#watch(answer) : undefined
+    if (answer instanceof ReadableStream)
+      whenRead(answer, (iterator) => {
+        this.#stream = this.#watch(iterator)
+      })
   }
 
   /** A streamed answer has a step of its own next to the handler, which returned long before the last part */
   #watch(parts: Iterating) {
     const stream = new WatchedStream(parts, {
-      open: () => startStep({ name: 'stream response', layer: 'handler', native: 'streamed response' }),
-      close: (step, error) => this.#leave({}, step, error),
+      open: () =>
+        contexts.with(this.#cursor, () =>
+          startStep({ name: 'stream response', layer: 'handler', native: 'streamed response' }),
+        ),
+      close: (step, error) => {
+        this.#leave({}, step, error)
+        // The status went out long ago, and Elysia ends the answer as if this had been its last part
+        if (this.#isDone && error !== undefined) this.#span.fail(reportOf(error))
+      },
     })
     // Elysia stops reading when the caller has left, but notices it only at the next part, which may never come
     this.#request.signal?.addEventListener('abort', () => stream.end(), { once: true })
@@ -299,8 +305,9 @@ export class RequestTrace {
       : { name: 'read request', native: 'context' }
   }
 
-  #end(error: unknown, response: unknown) {
-    if (this.#isDone) return
+  /** Returns what to send in place of the answer */
+  #end(error: unknown, response: unknown): Response | undefined {
+    if (this.#isDone) return undefined
     this.#cursor.leave()?.end()
     this.#findPath()
     const hasFailed = this.#recorded !== undefined || error !== undefined
@@ -321,12 +328,9 @@ export class RequestTrace {
       isWhole: isPlain(this.#isAnswered ? this.#answer : this.#route?.handler),
       error: error === undefined ? this.#mismatch : reportOf(error),
     }
-    // The caller waits until the last part, as with every other framework. When the stream breaks, the caller gets a part of the answer.
-    if (this.#stream)
-      this.#stream.whenOver((broken) =>
-        this.#span.end({ ...answer, error: answer.error ?? reportOf(broken) }),
-      )
-    else this.#span.end(answer)
+    const sent = this.#span.send(this.#request, answer.response, answer)
+    this.#span.end(answer)
+    return sent
   }
 
   #recordAnswer() {

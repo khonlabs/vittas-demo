@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"iter"
 	"net/http"
 	"strconv"
 	"sync"
@@ -20,9 +21,10 @@ import (
 const (
 	// Enough for about 200,000 steps, because they are compressed. Dropping new data is better than using memory without end.
 	maxWaitingBytes = 16 << 20
-	// Vittas takes at most 16 MB at a time, before compression
-	maxBodyBytes = 8 << 20
-	sendTimeout  = 5 * time.Second
+	// Vittas takes at most 16 MB at a time, before compression. A batch has less, and only a single item can have more.
+	maxBodyBytes   = 4 << 20
+	maxVittasTakes = 16 << 20
+	sendTimeout    = 5 * time.Second
 	// Most restarts of Vittas take a moment. Later tries come less often, but an app still notices soon that it is back.
 	firstRest   = time.Second
 	longestRest = 5 * time.Second
@@ -81,7 +83,8 @@ var errTooLarge = errors.New("the data is larger than Vittas takes at a time")
 // RoundTrip keeps the request of an exporter for later.
 func (o *outbox) RoundTrip(request *http.Request) (*http.Response, error) {
 	defer request.Body.Close()
-	if request.ContentLength > maxBodyBytes {
+	items, _ := request.Context().Value(itemsKey{}).(int)
+	if request.ContentLength > maxVittasTakes || request.ContentLength > maxBodyBytes && items > 1 {
 		return nil, errTooLarge
 	}
 	body, err := compress(request.Body)
@@ -98,7 +101,6 @@ func (o *outbox) RoundTrip(request *http.Request) (*http.Response, error) {
 
 	o.mutex.Lock()
 	defer o.mutex.Unlock()
-	items, _ := request.Context().Value(itemsKey{}).(int)
 	o.waiting = append(o.waiting, parcel{batch, items})
 	o.bytes += batch.ContentLength
 	o.posted++
@@ -246,9 +248,28 @@ type spanExporter struct {
 }
 
 func (e spanExporter) ExportSpans(ctx context.Context, spans []sdktrace.ReadOnlySpan) error {
-	post(ctx, e.outbox, spans, e.SpanExporter.ExportSpans)
-	e.queue.leave(len(spans))
+	for some, weight := range batchesOf(spans, weightOfSpan) {
+		post(ctx, e.outbox, some, e.SpanExporter.ExportSpans)
+		e.queue.leave(len(some), weight)
+	}
 	return nil
+}
+
+// Splits what OpenTelemetry took together by its number. Writing all of it at once could take a lot of memory.
+func batchesOf[Item any](items []Item, weightOf func(Item) int64) iter.Seq2[[]Item, int64] {
+	return func(yield func([]Item, int64) bool) {
+		var first int
+		var weight int64
+		for index, item := range items {
+			weight += weightOf(item)
+			if weight >= maxBatchWeight || index == len(items)-1 {
+				if !yield(items[first:index+1], weight) {
+					return
+				}
+				first, weight = index+1, 0
+			}
+		}
+	}
 }
 
 type logExporter struct {
@@ -258,8 +279,10 @@ type logExporter struct {
 }
 
 func (e logExporter) Export(ctx context.Context, lines []sdklog.Record) error {
-	post(ctx, e.outbox, lines, e.Exporter.Export)
-	e.queue.leave(len(lines))
+	for some, weight := range batchesOf(lines, func(line sdklog.Record) int64 { return weightOfLine(&line) }) {
+		post(ctx, e.outbox, some, e.Exporter.Export)
+		e.queue.leave(len(some), weight)
+	}
 	return nil
 }
 
@@ -269,8 +292,27 @@ type metricExporter struct {
 }
 
 func (e metricExporter) Export(ctx context.Context, values *metricdata.ResourceMetrics) error {
-	post(ctx, e.outbox, []*metricdata.ResourceMetrics{values}, func(ctx context.Context, some []*metricdata.ResourceMetrics) error {
-		return e.Exporter.Export(ctx, some[0])
+	// Each one alone, so that too many of them can be split
+	var metrics []metricdata.ScopeMetrics
+	for _, scope := range values.ScopeMetrics {
+		for _, metric := range scope.Metrics {
+			metrics = append(metrics, metricdata.ScopeMetrics{Scope: scope.Scope, Metrics: []metricdata.Metrics{metric}})
+		}
+	}
+	post(ctx, e.outbox, metrics, func(ctx context.Context, some []metricdata.ScopeMetrics) error {
+		return e.Exporter.Export(ctx, &metricdata.ResourceMetrics{Resource: values.Resource, ScopeMetrics: joined(some)})
 	})
 	return nil
+}
+
+// Puts metrics of the same scope next to each other together again
+func joined(metrics []metricdata.ScopeMetrics) (scopes []metricdata.ScopeMetrics) {
+	for _, metric := range metrics {
+		if last := len(scopes) - 1; last >= 0 && scopes[last].Scope == metric.Scope {
+			scopes[last].Metrics = append(scopes[last].Metrics, metric.Metrics...)
+		} else {
+			scopes = append(scopes, metric)
+		}
+	}
+	return scopes
 }

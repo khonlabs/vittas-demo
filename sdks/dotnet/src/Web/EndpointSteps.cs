@@ -29,9 +29,8 @@ internal sealed class EndpointSteps(RequestDelegate middleware)
         var trace = exchange.Trace;
         if (RequestListener.IsHub(endpoint))
         {
-            // What comes now is a connection that waits for messages, and each of them is a job
-            exchange.IsConnection = true;
-            trace.Root.Stop();
+            // What comes now waits for messages, and each of them is a job
+            exchange.WaitsSince = trace.Root.Entry!.Clock.Now;
             trace.LetGo();
             return middleware(context);
         }

@@ -265,11 +265,10 @@ request GET /own/error
   middleware vittasecho_test.AnswerErrors`))
 }
 
-func TestAWebSocketIsMeasuredUntilItIsOpen(t *testing.T) {
+func TestAWebSocketHasTheRouteAndTheStepsOfItsRequest(t *testing.T) {
 	request := get(t, "/socket", "Connection: Upgrade", "Upgrade: websocket").Trace.Entry()
 	testkit.Equal(t, request.Name, "GET /socket")
 	testkit.Equal(t, request.Attributes["http.response.status_code"], "101")
-	testkit.Equal(t, request.End.Sub(request.Start) < 50*time.Millisecond, true)
 }
 
 func TestACallerWhoWaitedTooLongGot503(t *testing.T) {
@@ -386,4 +385,10 @@ func TestTheFirstRequestsMayComeAtOnce(t *testing.T) {
 	vittas.Flush()
 	lines := collector.Logs(t, func(line testkit.Log) bool { return line.Message == "first orders" })
 	testkit.Equal(t, len(lines), callers)
+}
+
+func TestGoStillClosesAWebSocketThatTheAppForgets(t *testing.T) {
+	e := vittasecho.New()
+	e.GET("/socket", func(c *echo.Context) error { testkit.ForgetSocket(c.Response()); return nil })
+	testkit.ExpectForgottenSocketToClose(t, e, "/socket")
 }

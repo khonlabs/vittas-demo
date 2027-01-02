@@ -169,6 +169,9 @@ internal sealed class RequestTrace : IPlace
     /// <summary>Says why the request failed, for something that no step may have seen.</summary>
     public void Fail(Failure failure) => entry.Fail(failure);
 
+    /// <summary>The app has accepted a connection, such as a WebSocket, and the request goes on until that is closed.</summary>
+    public void Accept() => entry.Decide(Outcome.Succeeded);
+
     /// <summary>Ends the request, and decides about every exception inside it. Only the first time counts.</summary>
     public void End(Answer answer)
     {
@@ -187,7 +190,7 @@ internal sealed class RequestTrace : IPlace
         {
             outcome = Outcome.Failed;
         }
-        entry.Decide(outcome);
+        entry.End(outcome);
         // After the steps, because the deepest one that failed says the most
         foreach (var failure in new[] { entry.Reported, hidden })
         {
@@ -198,6 +201,10 @@ internal sealed class RequestTrace : IPlace
             }
         }
         Describe(answer);
+        if (answer.Start is { } start)
+        {
+            DescribeStart(start, answer.Method);
+        }
         if (outcome == Outcome.Failed)
         {
             Root.Mark(new Problem("", "", true), null);
@@ -229,12 +236,45 @@ internal sealed class RequestTrace : IPlace
         }
     }
 
+    private void DescribeStart(Beginning start, string method)
+    {
+        var end = entry.Clock.Now;
+        Root.Stop(end);
+        Root.Describe(
+            Names.Answered,
+            OpenEnded.AnsweredMs(
+                method,
+                start.Status,
+                start.ContentType,
+                Passed(start.HeadersAt),
+                Passed(start.FirstPartAt),
+                (end - Root.StartedAt) / 1e6
+            )
+        );
+
+        double? Passed(long? at) => (at - Root.StartedAt) / 1e6;
+    }
+
+    /// <summary>What says when an answer began that goes on until someone ends it.</summary>
+    /// <param name="Status">The one of an accepted connection is 101, also where HTTP/2 says it with a 200.</param>
+    /// <param name="HeadersAt">When they left the app, on the clock of the request. Nothing when they never did.</param>
+    /// <param name="FirstPartAt">The same for the first part of the body that was not empty.</param>
+    public sealed record Beginning(int Status, string? ContentType, long? HeadersAt, long? FirstPartAt);
+
     /// <summary>What the app made of a request.</summary>
     /// <param name="Route">
     /// The pattern, such as <c>/orders/{id}</c>. Without it every ID would become its own route.
     /// </param>
-    /// <param name="Status">Nothing for a connection that stays open.</param>
+    /// <param name="Status">Nothing for a request that only waits for something.</param>
     /// <param name="Size">Of the body, or nothing when it is not known.</param>
     /// <param name="HasLeft">The caller did not wait for the answer.</param>
-    public sealed record Answer(string Method, string? Route, int? Status, long? Size, bool HasLeft);
+    /// <param name="Start">Nothing for a request that only waits for something.</param>
+    public sealed record Answer(
+        string Method,
+        string? Route,
+        int? Status,
+        long? Size,
+        bool HasLeft,
+        Beginning? Start = null
+    );
 }
