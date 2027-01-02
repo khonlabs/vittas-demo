@@ -64,6 +64,15 @@ describe.each(SCENARIOS.map((s) => [s.name, s] as const))('%s', (_, scenario) =>
   })
 })
 
+test('two generators never make the same trace id, also when one comes to the random numbers of the other', () => {
+  const [shop] = SCENARIOS
+  const first = createGenerator(shop!, 1)
+  const ids = new Set(Array.from({ length: 50 }, () => first.trace(SCENARIO_NOW).id))
+  // Seeds that are this far apart begin one random number later
+  const later = Array.from({ length: 2_000 }, (_, i) => (1 + Math.imul(i + 1, 0x6d2b79f5)) >>> 0)
+  expect(later.filter((seed) => ids.has(createGenerator(shop!, seed).trace(SCENARIO_NOW).id))).toEqual([])
+})
+
 test('the same seed gives the same data, exported as OTLP split by service', () => {
   const [scenario] = SCENARIOS
   const make = () => toOtlpTraces(scenario!, [createGenerator(scenario!).trace(SCENARIO_NOW)], 0)

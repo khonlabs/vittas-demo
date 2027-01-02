@@ -50,6 +50,8 @@ export const load = (ts: number) => {
 /** The same seed always gives the same data, so tests can be repeated */
 export function createGenerator(scenario: Scenario, seed = scenario.seed) {
   const r = rngFrom(seed)
+  // All seeds are places on one long circle of random numbers, so two generators can come to the same ones
+  const ownIds = (seed >>> 0).toString(16).padStart(8, '0')
   const conditions = createConditions(scenario, seed)
   const weights = scenario.routes.reduce((sum, route) => sum + route.weight, 0)
   const pickRoute = () => {
@@ -83,7 +85,7 @@ export function createGenerator(scenario: Scenario, seed = scenario.seed) {
         route.via.map((service) => [service, conditions.slownessOf(service, route.id, ts)]),
       )
       const slowed = slowedBy(root, (service) => slowness.get(service) ?? 1)
-      return { id: hex(r, 32), route, status, spans: flatten(slowed, r, ts) }
+      return { id: ownIds + hex(r, 32).slice(8), route, status, spans: flatten(slowed, r, ts) }
     },
   }
 }

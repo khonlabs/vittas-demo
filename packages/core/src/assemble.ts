@@ -1,11 +1,22 @@
 import type { ErrorImpact, LayerTimes, Process, StackFrame } from '@vittas/contracts'
-import type { Layer } from '@vittas/semantics'
+import { type Layer, LAYERS } from '@vittas/semantics'
 import { type AnswerTimes, answerTimesOf, statusCodeOf } from './answer'
+import {
+  type EarlierParts,
+  fewerSteps,
+  isCalledFrom,
+  isOver,
+  NO_EARLIER_PARTS,
+  type PassedStep,
+  withSpanIds,
+} from './earlier-parts'
 import { fingerprintOf, groupingOf } from './fingerprint'
 import { impactsOf } from './handled-errors'
+import { unansweredCalls } from './missing-spans'
 import { type Route, routeLabel, routeOf } from './route'
-import { isUncaught, type RawException, type Span } from './span'
+import { isEntrySpan, isUncaught, type RawException, type Span } from './span'
 import { parseStack } from './stack'
+import { selfTime, untilWithin } from './step-time'
 
 export type AssembledSpan = Span & {
   /** Time not spent in child spans */
@@ -54,6 +65,8 @@ export type AssembledTrace = {
   spans: RoutedSpan[]
   requests: RequestRecord[]
   exceptions: ExceptionRecord[]
+  /** What to remember for the parts that arrive later */
+  soFar: EarlierParts
 }
 
 type Node = {
@@ -61,6 +74,8 @@ type Node = {
   failed: boolean
   parent: Node | null
   children: Node[]
+  /** What ended inside of it and was passed on with an earlier part of the trace */
+  passed: PassedStep[]
   depth: number
   /** How many requests and jobs are around it, with itself */
   entryDepth: number
@@ -74,58 +89,7 @@ type Node = {
   start: Node
 }
 
-type Interval = [start: number, end: number]
-
-/** Total length of the periods, counting overlaps once, so work done at the same time is not subtracted twice */
-function covered(intervals: Interval[]) {
-  let total = 0
-  let reached = Number.NEGATIVE_INFINITY
-  for (const [start, end] of intervals.toSorted((a, b) => a[0] - b[0])) {
-    if (end <= reached) continue
-    total += end - Math.max(start, reached)
-    reached = end
-  }
-  return total
-}
-
-/** Clocks of different machines differ, so the times of one say nothing on the other */
-const hasSameClock = (a: Span, b: Span) => a.service === b.service
-
-/**
- * How long after its parent a child started. With a clock of its own only its length is known, so it is put in the middle of the parent,
- * as if both network trips took equally long. One that lasts longer than the call to it started with the call.
- */
-const offsetIn = (parent: Span, child: Span) =>
-  hasSameClock(parent, child)
-    ? child.startMs - parent.startMs
-    : Math.max(0, parent.durationMs - child.durationMs) / 2
-
-/** The time of a span that is not in its children. Only the part before `untilMs`, counted from its start, when nobody waited for the rest. */
-function selfTime(span: Span, children: Span[], untilMs = span.durationMs) {
-  const end = Math.max(0, Math.min(untilMs, span.durationMs))
-  const inside = (ms: number) => Math.min(Math.max(0, ms), end)
-  const inChildren = covered(
-    children.map((child) => {
-      const start = offsetIn(span, child)
-      return [inside(start), inside(start + child.durationMs)]
-    }),
-  )
-  // Subtracting decimals can leave a tiny negative remainder
-  return Math.max(0, end - inChildren)
-}
-
-export function isEntrySpan(span: Span, parent: Span | null) {
-  if (isUncaught(span)) return false
-  // Two libraries can measure the same work, one inside the other. A job that another job queued is not that.
-  // For a request it says too little, because some frameworks pass one on to themselves with its headers
-  const isFromQueue = span.kind === 'consumer' && span.hasRemoteParent
-  if (!isFromQueue && parent?.kind === span.kind && parent.service === span.service) return false
-  if (span.kind === 'server' || span.kind === 'consumer' || span.layer === 'job') return true
-  // An outgoing span without a parent, such as connecting to the database at startup, is not work anyone asked for
-  return span.parentSpanId === null && span.kind === 'internal'
-}
-
-function buildNodes(received: Span[]) {
+function buildNodes(received: Span[], steps: PassedStep[]) {
   // The SDK may send again when it is not sure the last attempt arrived
   const byId = new Map(received.map((span) => [span.spanId, span]))
   const spans = [...byId.values()]
@@ -134,13 +98,17 @@ function buildNodes(received: Span[]) {
     spans.filter((span) => parentOf(span)),
     (span) => span.parentSpanId,
   )
+  const passedIn = Map.groupBy(steps, (step) => step.parentSpanId)
   const nodes: Node[] = []
   const unvisited = new Set(spans)
   const visit = (span: Span, parent: Node | null): Node => {
     unvisited.delete(span)
     const children = (childrenOf.get(span.spanId) ?? []).filter((child) => unvisited.has(child))
+    const passed = passedIn.get(span.spanId) ?? []
+    const waitedFor = children.filter((child) => child.kind !== 'consumer' || !isEntrySpan(child, span))
     const node = {
-      span: { ...span, selfMs: selfTime(span, children) },
+      span: { ...span, selfMs: selfTime(span, [...waitedFor, ...passed]) },
+      passed,
       failed: span.failed || (statusCodeOf(span) ?? 0) >= 500,
       parent,
       depth: parent ? parent.depth + 1 : 0,
@@ -171,32 +139,36 @@ const isQueued = ({ span, isEntry }: Node) => isEntry && span.kind === 'consumer
 /** Every request adds up what is below it, so two services that call each other without an end would take minutes */
 const MAX_REQUESTS_BELOW = 30
 
-/** Where the time of a request went until its answer. A hook after that and the rest of a stream go on when nobody waits for them anymore. */
-function sumLayers(root: Node, answeredMs: number, include: (node: Node) => boolean): LayerTimes {
+/** How much of a step that was passed on had happened by then */
+const shareUntil = ({ durationMs }: PassedStep, untilMs: number) =>
+  untilMs >= durationMs ? 1 : Math.max(0, untilMs) / durationMs
+
+/**
+ * Where the time of a request went until its answer, in all services or only in its own.
+ * A hook after that and the rest of a stream go on when nobody waits for them anymore.
+ */
+function sumLayers(root: Node, answeredMs: number, of: 'layers' | 'serviceLayers'): LayerTimes {
   const times: Partial<Record<Layer, number>> = {}
+  const add = (layer: Layer, ms: number) => {
+    times[layer] = (times[layer] ?? 0) + ms
+  }
   /** `untilMs` is when the answer began, counted from the start of the node */
   const visit = (node: Node, untilMs: number) => {
-    if (node !== root && (isQueued(node) || !include(node))) return
+    const { span, children, passed } = node
+    if (of === 'serviceLayers' && span.service !== root.span.service) return
     if (node.entryDepth - root.entryDepth > MAX_REQUESTS_BELOW) return
-    const { span, children } = node
-    const time =
-      untilMs >= span.durationMs
-        ? span.selfMs
-        : selfTime(
-            span,
-            children.map((child) => child.span),
-            untilMs,
-          )
-    times[span.layer] = (times[span.layer] ?? 0) + time
-    for (const child of children) visit(child, untilWithin(span, child.span, untilMs))
+    const waitedFor = children.filter((child) => !isQueued(child))
+    const inside = () => [...waitedFor.map((child) => child.span), ...passed]
+    add(span.layer, untilMs >= span.durationMs ? span.selfMs : selfTime(span, inside(), untilMs))
+    for (const child of waitedFor) visit(child, untilWithin(span, child.span, untilMs))
+    for (const step of passed) {
+      const share = shareUntil(step, untilWithin(span, step, untilMs))
+      for (const layer of LAYERS) if (step[of][layer] !== undefined) add(layer, step[of][layer] * share)
+    }
   }
   visit(root, answeredMs)
   return times
 }
-
-/** The same moment, counted from the start of a child. Another service that goes on after the call to it ended works for nobody who waits. */
-const untilWithin = (parent: Span, child: Span, untilMs: number) =>
-  (hasSameClock(parent, child) ? untilMs : Math.min(untilMs, parent.durationMs)) - offsetIn(parent, child)
 
 function bytesOf({ attributes }: Span, name: 'http.request.body.size' | 'http.response.body.size') {
   const bytes = Number(attributes[name])
@@ -303,21 +275,37 @@ function withFramework(spans: Span[]) {
   return spans.map((s) => (s.framework ? s : { ...s, framework: known.get(s.service) ?? '' }))
 }
 
-/** What the parts of a trace that were passed on before say about one that arrives later */
-export type EarlierParts = {
-  /** They had the start, so requests that arrive later are downstream services */
-  rootSeen: boolean
-  /** They had the very first span, and the answer to every call and every job in a queue. So a step without its parent is late, and not of work that still runs. */
-  complete: boolean
+/** What ended while the step around it still runs, so its parent comes with a later part */
+const isLoose = ({ span, parent, isEntry }: Node) => !parent && span.parentSpanId !== null && !isEntry
+
+/** Everything in it ended before the step around it will, so all of it counts */
+const toPassedStep = (node: Node): PassedStep => ({
+  parentSpanId: node.span.parentSpanId!,
+  service: node.span.service,
+  instance: node.span.instance,
+  startMs: node.span.startMs,
+  durationMs: node.span.durationMs,
+  layers: sumLayers(node, Number.POSITIVE_INFINITY, 'layers'),
+  serviceLayers: sumLayers(node, Number.POSITIVE_INFINITY, 'serviceLayers'),
+})
+
+function withPart(earlier: EarlierParts, nodes: Node[]): EarlierParts {
+  const spans = nodes.map((node) => node.span)
+  const spanIds = spans.map((span) => span.spanId)
+  const received = new Set(spanIds)
+  const steps = earlier.steps.filter((step) => !received.has(step.parentSpanId))
+  return {
+    startSeen: earlier.startSeen || spans.some((span) => span.parentSpanId === null),
+    allAnswered: earlier.allAnswered && unansweredCalls(spans).length === 0,
+    spanIds: withSpanIds(earlier.spanIds, spanIds),
+    // The step around a late one was passed on already, and does not come again
+    steps: isOver(earlier) ? [] : fewerSteps([...steps, ...nodes.filter(isLoose).map(toPassedStep)]),
+  }
 }
-export const NO_EARLIER_PARTS: EarlierParts = { rootSeen: false, complete: false }
 
 /** Assembles the spans of one trace into requests and errors. Works even when some spans are missing. */
-export function assembleTrace(
-  spans: [Span, ...Span[]],
-  { rootSeen, complete } = NO_EARLIER_PARTS,
-): AssembledTrace {
-  const nodes = buildNodes(withFramework(spans))
+export function assembleTrace(spans: [Span, ...Span[]], earlier = NO_EARLIER_PARTS): AssembledTrace {
+  const nodes = buildNodes(withFramework(spans), earlier.steps)
   const entries = nodes.filter((node) => node.isEntry)
   const routes = new Map(entries.map((node) => [node, routeOf(node.span)]))
   const routeOfNode: RouteOfNode = ({ entry }) => (entry && routes.get(entry)) ?? null
@@ -331,20 +319,21 @@ export function assembleTrace(
       ...times,
       entry: node.span,
       route: routes.get(node)!,
-      isRoot: node.span.parentSpanId === null || isQueued(node) || (node.parent === null && !rootSeen),
+      isRoot: isQueued(node) || (node.parent === null && !isCalledFrom(earlier, node.span)),
       statusCode: statusCodeOf(node.span),
       requestBytes: bytesOf(node.span, 'http.request.body.size'),
       responseBytes: bytesOf(node.span, 'http.response.body.size'),
       failed,
-      layers: sumLayers(node, times.durationMs, () => true),
-      serviceLayers: sumLayers(node, times.durationMs, (n) => n.span.service === node.span.service),
+      layers: sumLayers(node, times.durationMs, 'layers'),
+      serviceLayers: sumLayers(node, times.durationMs, 'serviceLayers'),
       fingerprint: failed ? (failedWith.get(node)?.fingerprint ?? fingerprints.get(node) ?? null) : null,
     }
   })
+  const soFar = withPart(earlier, nodes)
   return {
     traceId: spans[0].traceId,
-    unfinished:
-      !complete && nodes.some((node) => !node.parent && node.span.parentSpanId !== null && !node.isEntry),
+    unfinished: soFar.steps.length > 0,
+    soFar,
     spans: nodes.map((node) => ({ ...node.span, route: routeOfNode(node) })),
     requests,
     exceptions: exceptions.map((exception) => {

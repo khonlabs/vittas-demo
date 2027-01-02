@@ -226,6 +226,27 @@ describe('assembleTrace', () => {
     expect(orders).toMatchObject({ isRoot: false, layers: { request: 60 } })
   })
 
+  test('two copies of one service that call each other have clocks of their own', () => {
+    const copy = (instance: string, patch: Partial<Span>) => ({ instance, ...patch })
+    const layersWith = (ahead: number) =>
+      assembleTrace([
+        request('first', null, copy('api-1', { startMs: 0, durationMs: 100 })),
+        span('call', 'first', copy('api-1', { layer: 'external', startMs: 1, durationMs: 98 })),
+        request('second', 'call', copy('api-2', { startMs: 2 + ahead, durationMs: 96 })),
+      ]).requests[0]?.layers
+    for (const ahead of [0, 20, -20, 2_000, -2_000])
+      expect(layersWith(ahead)).toEqual({ request: 98, external: 2 })
+  })
+
+  test('the time that it took to queue a job counts, also when the job is there', () => {
+    const { requests } = assembleTrace([
+      request('checkout', null, { startMs: 0, durationMs: 20 }),
+      span('add', 'checkout', { kind: 'producer', layer: 'external', startMs: 5, durationMs: 5 }),
+      span('mail', 'add', { service: 'mailer', kind: 'consumer', layer: 'job', durationMs: 100 }),
+    ])
+    expect(requests[0]?.layers).toEqual({ request: 15, external: 5 })
+  })
+
   test('a job that a request put in a queue counts on its own, and its time and failure do not reach the request', () => {
     const declined = thrown('Error', 'Card declined')
     const { requests } = assembleTrace([

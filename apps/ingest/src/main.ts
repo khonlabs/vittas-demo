@@ -3,8 +3,9 @@ import { connectClickHouse } from '@vittas/clickhouse'
 import { connectPostgres } from '@vittas/postgres'
 import { clickHouseOptions, createLogger, onShutdown, readEnv } from '@vittas/runtime'
 import { createKeyResolver } from './api-keys'
-import { createApp, MAX_BODY_BYTES } from './app'
+import { createApp } from './app'
 import { reportDeploy } from './deploys'
+import { MAX_BODY_BYTES } from './limits'
 import { startPipeline } from './pipeline/pipeline'
 
 /** An upload that stalled must not use up the time that is left to write what was received */

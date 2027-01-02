@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
-import type { EarlierParts, Span } from '@vittas/core'
+import { assembleTrace, type EarlierParts, type Span } from '@vittas/core'
+import { HeldBytes } from './held-bytes'
 import { type CompleteTrace, TraceBuffer } from './trace-buffer'
 
 const span = (
@@ -26,11 +27,9 @@ const WAITS = { idleMs: 100, serviceWaitMs: 300, maxAgeMs: 1000 }
 /** `earlier` says what parts of every trace that were passed on before had */
 const setup = (earlier?: EarlierParts) => {
   const done: CompleteTrace[] = []
-  const buffer = new TraceBuffer(WAITS, {
-    earlierParts: () => earlier,
-    onComplete: (trace) => done.push(trace),
-  })
-  return { done, buffer }
+  const held = new HeldBytes(1024 ** 3)
+  const events = { earlierParts: () => earlier, onComplete: (trace: CompleteTrace) => done.push(trace) }
+  return { done, held, buffer: new TraceBuffer(WAITS, events, held) }
 }
 /** When a trace is passed on if no new spans ever arrive */
 const waitOf = (spans: Span[], earlier?: EarlierParts) => {
@@ -43,14 +42,14 @@ const waitOf = (spans: Span[], earlier?: EarlierParts) => {
 }
 
 test('waits until no new spans arrive, then passes on the whole trace', () => {
-  const { buffer, done } = setup()
+  const { buffer, done, held } = setup()
   buffer.add('p', [span('a')], 0)
   buffer.add('p', [span('a', 'child', 'root')], 80)
   buffer.flush(150)
   expect(done).toHaveLength(0)
   buffer.flush(180)
   expect(done.map((t) => t.spans.length)).toEqual([2])
-  expect(buffer.bytes).toBe(0)
+  expect(held.total).toBe(0)
 })
 
 test('waits as long as the evidence says something is missing', () => {
@@ -70,7 +69,7 @@ test('waits as long as the evidence says something is missing', () => {
   const crash = span('a', 'crash', 'root', { attributes: { 'fw.uncaught': 'true' } })
   expect(waitOf([guard, crash])).toBe(300)
   // The request was passed on already, so it doesn't arrive again
-  expect(waitOf([guard], { rootSeen: true, complete: true })).toBe(100)
+  expect(waitOf([guard], assembleTrace([root]).soFar)).toBe(100)
 })
 
 test('the same trace id in different projects does not mix', () => {
@@ -82,16 +81,16 @@ test('the same trace id in different projects does not mix', () => {
 })
 
 test('what waits is counted by how large it is, until it is passed on', () => {
-  const { buffer } = setup()
+  const { buffer, held } = setup()
   buffer.add('p', [span('a')], 0)
-  expect(buffer.bytes).toBeLessThan(1_000)
+  expect(held.total).toBeLessThan(1_000)
   const text = 'x'.repeat(10_000)
   const process = { host: '', runtime: '', uptimeMs: 0 }
   const exceptions = [{ type: 'Error', message: text, stacktrace: text, process }]
   buffer.add('p', [span('b', '1', null, { attributes: { query: text }, exceptions })], 0)
-  expect(buffer.bytes).toBeGreaterThan(30_000)
+  expect(held.total).toBeGreaterThan(30_000)
   buffer.flush(100)
-  expect(buffer.bytes).toBe(0)
+  expect(held.total).toBe(0)
 })
 
 test('a trace that never ends is passed on at the maximum age', () => {
@@ -100,4 +99,48 @@ test('a trace that never ends is passed on at the maximum age', () => {
   buffer.add('p', [span('a')], 990)
   buffer.flush(1000)
   expect(done).toHaveLength(1)
+})
+
+test('work that runs for long is passed on in parts, and a call and its answer always go together', () => {
+  const { buffer, done, held } = setup()
+  const call = (i: number) => span('a', `call ${i}`, 'job', { kind: 'client', layer: 'external' })
+  const answer = (i: number) =>
+    span('a', `answer ${i}`, `call ${i}`, { kind: 'server', layer: 'request', service: 'shop' })
+  // The shop sends at another time than the job that calls it
+  for (let now = 0; now < 5_000; now += 10) {
+    buffer.add('p', [call(now)], now)
+    if (now >= 200) buffer.add('p', [answer(now - 200)], now)
+    buffer.flush(now)
+  }
+  buffer.drain()
+  const parts = done.map(({ spans }) => new Set(spans.map(({ spanId }) => spanId)))
+  expect(parts.length).toBeGreaterThan(4)
+  const apart = parts.flatMap((part) =>
+    [...part].filter((id) => id.startsWith('answer') && !part.has(id.replace('answer', 'call'))),
+  )
+  expect(apart).toEqual([])
+  expect(parts.reduce((total, part) => total + part.size, 0)).toBe(500 + 480)
+  expect(held.total).toBe(0)
+})
+
+test('a long request that arrives right before it is cut waits with its steps for its caller, and holds up nothing else', () => {
+  const { buffer, done } = setup()
+  const request = span('a', 'request', 'call', { kind: 'server', layer: 'request', service: 'shop' })
+  buffer.add('p', [span('a', 'step', 'request', { service: 'shop' })], 0)
+  buffer.add('p', [request], 900)
+  expect(buffer.flush(1_000)).toBe(true)
+  expect(done).toEqual([])
+  buffer.add('p', [span('a', 'call', null, { kind: 'client', layer: 'external' })], 1_100)
+  expect(buffer.flush(1_200)).toBe(true)
+  expect(done.map(({ spans }) => spans.length)).toEqual([3])
+})
+
+test('a request that leaves work behind is passed on, although that work calls other services all the time', () => {
+  const { buffer, done } = setup()
+  buffer.add('p', [span('a', 'request', null, { kind: 'server', layer: 'request' })], 0)
+  for (let now = 0; now < 2_000; now += 50) {
+    buffer.add('p', [span('a', `call ${now}`, 'request', { kind: 'client', layer: 'external' })], now)
+    expect(buffer.flush(now)).toBe(true)
+  }
+  expect(done[0]!.spans.map(({ spanId }) => spanId)).toContain('request')
 })

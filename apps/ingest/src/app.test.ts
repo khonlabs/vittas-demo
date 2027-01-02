@@ -149,6 +149,7 @@ function setup({ room = Number.POSITIVE_INFINITY, databaseDown = false, sdkDirec
   }
   const pipeline = {
     accepting: () => received.length < room,
+    hold: () => {},
     acceptSpans: (_: string, spans: Span[]) => void received.push(...spans),
     acceptLogs: (_: string, items: Log[]) => void logs.push(...items),
     acceptMetrics: (_: string, items: MetricPoint[]) => void points.push(...items),
@@ -937,6 +938,22 @@ describe('POST /v1/deploys', () => {
     expect(await invalid.json()).toMatchObject({ property: '/version' })
     const body = JSON.stringify({ service: 'shop', version: '1' })
     expect((await send(body, { [API_KEY_HEADER]: 'vt_no' }, '/v1/deploys')).status).toBe(401)
+    expect((await send('{', {}, '/v1/deploys')).status).toBe(400)
+  })
+
+  test('a deploy is not even read without a good key or without room for it, so nobody can fill the memory', async () => {
+    const { app } = setup({ room: 0 })
+    const statusFor = async (key: string) => {
+      const request = new Request('http://localhost/v1/deploys', {
+        method: 'POST',
+        body: JSON.stringify({ service: 'shop', version: '1' }),
+        headers: { [API_KEY_HEADER]: key, 'content-type': 'application/json' },
+      })
+      const { status } = await app.fetch(request)
+      return { status, read: request.bodyUsed }
+    }
+    expect(await statusFor('vt_no')).toEqual({ status: 401, read: false })
+    expect(await statusFor('vt_ok')).toEqual({ status: 503, read: false })
   })
 })
 

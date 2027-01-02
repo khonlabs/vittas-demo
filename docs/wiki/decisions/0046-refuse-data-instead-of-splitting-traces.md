@@ -1,6 +1,6 @@
 # 0046 Refuse data instead of splitting traces when memory is full
 
-Status: accepted (2026-12-28). Takes the place of [ADR 0012](0012-hold-until-written.md).
+Status: accepted (2026-12-28). Takes the place of [ADR 0012](0012-hold-until-written.md). Projects have shares since [ADR 0066](0066-a-fair-part-of-the-memory-for-every-project.md).
 
 ## Context
 

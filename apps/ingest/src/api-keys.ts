@@ -10,10 +10,9 @@ const TTL_MS = 30_000
 /** Has to be shorter than the time an SDK waits for an answer, usually 10 seconds */
 const LOOKUP_TIMEOUT_MS = 3_000
 /** Stops someone who keeps sending random wrong keys from filling the memory */
-const MAX_ENTRIES = 10_000
+const MAX_REMEMBERED = 10_000
 
 type KeyOwner = { projectId: string; policy: SamplingPolicy }
-type Entry = { owner: Promise<KeyOwner | null>; expiresAt: number }
 
 const timeout = (ms: number) =>
   new Promise<never>((_, reject) =>
@@ -22,7 +21,10 @@ const timeout = (ms: number) =>
 
 /** Finds the project of an API key without asking PostgreSQL every time an SDK sends data */
 export function createKeyResolver(db: Database, log: Logger) {
-  const cache = new RecentMap<Entry>(MAX_ENTRIES)
+  /** Only another good key can push out a good one. Otherwise anyone could lock apps out with wrong keys while the database is down. */
+  const good = new RecentMap<{ owner: KeyOwner; expiresAt: number }>(MAX_REMEMBERED)
+  /** Wrong keys, and every key that is being looked up */
+  const asked = new RecentMap<{ answer: Promise<KeyOwner | null>; expiresAt: number }>(MAX_REMEMBERED)
   const policies = new Map<string, SamplingPolicy>()
 
   async function lookup(keyHash: string): Promise<KeyOwner | null> {
@@ -37,22 +39,38 @@ export function createKeyResolver(db: Database, log: Logger) {
     return { projectId: found.projectId, policy: found.samplingPolicy }
   }
 
+  async function check(keyHash: string, expiresAt: number) {
+    const before = good.get(keyHash)?.owner
+    try {
+      const owner = await Promise.race([lookup(keyHash), timeout(LOOKUP_TIMEOUT_MS)])
+      if (!owner) {
+        good.delete(keyHash)
+        return null
+      }
+      good.set(keyHash, { owner, expiresAt })
+      asked.delete(keyHash)
+      return owner
+    } catch (error) {
+      // It was not wrong, so the next request looks it up again
+      asked.delete(keyHash)
+      if (!before) throw error
+      log.warn('Could not check the API key, using the previous result for now', { error })
+      good.set(keyHash, { owner: before, expiresAt })
+      return before
+    }
+  }
+
   return {
     async resolve(key: string, now = Date.now()) {
       const keyHash = hashToken(key)
-      const cached = cache.get(keyHash)
-      if (cached && cached.expiresAt > now) return cached.owner
-      const owner = Promise.race([lookup(keyHash), timeout(LOOKUP_TIMEOUT_MS)]).catch((error) => {
-        // A key that worked before keeps working while the database is down. A key never seen before must not be remembered as wrong.
-        if (cached) {
-          log.warn('Could not check the API key, using the previous result for now', { error })
-          return cached.owner
-        }
-        cache.delete(keyHash)
-        throw error
-      })
-      cache.set(keyHash, { owner, expiresAt: now + TTL_MS })
-      return owner
+      const known = good.get(keyHash)
+      if (known && known.expiresAt > now) return known.owner
+      const before = asked.get(keyHash)
+      if (before && before.expiresAt > now) return before.answer
+      const expiresAt = now + TTL_MS
+      const answer = check(keyHash, expiresAt)
+      asked.set(keyHash, { answer, expiresAt })
+      return answer
     },
     policyOf: (projectId: string) => policies.get(projectId) ?? DEFAULT_SAMPLING_POLICY,
   }

@@ -2,6 +2,7 @@ import { afterEach, expect, setSystemTime, test } from 'bun:test'
 import type { ClickHouse, TelemetryRows } from '@vittas/clickhouse'
 import { createLogger } from '@vittas/runtime'
 import { BatchWriter } from './batch-writer'
+import { HeldBytes } from './held-bytes'
 
 const rowsOf = (id: string) =>
   ({ requests: [{ trace_id: id }], spans: [{ trace_id: id }] }) as unknown as Partial<TelemetryRows>
@@ -22,13 +23,12 @@ function setup(outcomeOf: (write: number) => Outcome = () => 'ok') {
   }
   const logs: string[] = []
   const log = (message: string) => void logs.push(message)
-  const writer = new BatchWriter(
-    { insertLines },
-    { ...createLogger('test'), info: log, warn: log, error: log },
-  )
+  const held = new HeldBytes(1024 ** 3)
+  const logger = { ...createLogger('test'), info: log, warn: log, error: log }
+  const writer = new BatchWriter({ insertLines }, logger, held)
   const count = (table: string) =>
     [...stored].filter(([key]) => key.startsWith(table)).reduce((sum, [, lines]) => sum + lines.length, 0)
-  return { writer, writes, count, logs }
+  return { writer, writes, count, logs, held }
 }
 
 afterEach(() => {
@@ -37,13 +37,13 @@ afterEach(() => {
 
 test('after the database stops and comes back, data is complete without duplicates, even when a write worked but its answer was lost', async () => {
   const outcomes: Outcome[] = ['answer-lost', 'down']
-  const { writer, count, logs } = setup((write) => outcomes[write] ?? 'ok')
-  writer.add(rowsOf('a'))
+  const { writer, count, logs, held } = setup((write) => outcomes[write] ?? 'ok')
+  writer.add('p', rowsOf('a'))
   const writing = writer.flush()
-  writer.add(rowsOf('b'))
-  expect(writer.bytes).toBeGreaterThan(0)
+  writer.add('p', rowsOf('b'))
+  expect(held.total).toBeGreaterThan(0)
   await writing
-  expect([count('requests'), count('spans'), writer.bytes]).toEqual([2, 2, 0])
+  expect([count('requests'), count('spans'), held.total]).toEqual([2, 2, 0])
   expect(logs).toHaveLength(2)
 })
 
@@ -51,7 +51,7 @@ test('a request always appears in the list after its details, also when they are
   const { writer, writes, count } = setup()
   const name = 'x'.repeat(1_000_000)
   const spans = Array.from({ length: 40 }, () => ({ name })) as TelemetryRows['spans']
-  writer.add({ ...rowsOf('a'), spans })
+  writer.add('p', { ...rowsOf('a'), spans })
   await writer.flush()
   const sizes = writes.map(({ lines }) => lines.join('').length)
   expect(count('spans')).toBe(40)
@@ -65,7 +65,7 @@ test('a write that keeps failing says so every minute, so whoever looks at the l
     setSystemTime(start + write * 30_000)
     return write < 3 ? 'down' : 'ok'
   })
-  writer.add({ requests: rowsOf('a').requests! })
+  writer.add('p', { requests: rowsOf('a').requests! })
   await writer.flush()
   expect(logs).toEqual([
     'Cannot write to ClickHouse, retrying until it works',
@@ -75,9 +75,9 @@ test('a write that keeps failing says so every minute, so whoever looks at the l
 })
 
 test('stopping the process while the database is down stops waiting on time and says what was lost', async () => {
-  const { writer, logs } = setup(() => 'down')
-  writer.add(rowsOf('a'))
+  const { writer, logs, held } = setup(() => 'down')
+  writer.add('p', rowsOf('a'))
   await writer.close(50)
-  expect(writer.bytes).toBe(0)
+  expect(held.total).toBe(0)
   expect(logs.at(-1)).toContain('lost')
 })

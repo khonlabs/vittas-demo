@@ -46,7 +46,8 @@ const EnvSchema = z.object({
 
   /** Where the receiver listens. For the web app, the port that it has outside of its container. */
   INGEST_PORT: z.coerce.number().int().default(4318),
-  INGEST_MEMORY_MB: z.coerce.number().int().min(16).default(256),
+  /** One request can have 16 MB, and has to leave something free for the others */
+  INGEST_MEMORY_MB: z.coerce.number().int().min(32).default(256),
   TRACE_IDLE_MS: z.coerce.number().int().min(100).default(3_000),
   TRACE_SERVICE_WAIT_MS: z.coerce.number().int().min(100).default(8_000),
   TRACE_MAX_AGE_MS: z.coerce.number().int().min(1_000).default(60_000),

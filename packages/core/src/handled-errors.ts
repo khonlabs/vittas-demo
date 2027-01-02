@@ -1,6 +1,7 @@
 import type { ErrorImpact, StackFrame } from '@vittas/contracts'
 import { worstImpact } from './impact'
 import { isUncaught, type Span } from './span'
+import { hasSameClock } from './step-time'
 
 /** What is needed to know about a step to follow an error through it */
 export type Step = {
@@ -56,7 +57,8 @@ function reachOf<E extends Raised>(error: E, byStep: Map<Step, Set<E>>) {
     const own = [...(byStep.get(step) ?? [])]
     if (own.length === 0 || own.some((one) => same.has(one))) return true
     // Clocks of different machines differ, but a call fails because of the service that it went to
-    const isRethrown = inner?.span.service !== step.span.service || endOf(step) - endOf(inner) <= RETHROWN_MS
+    const sameClock = inner && hasSameClock(inner.span, step.span)
+    const isRethrown = !sameClock || endOf(step) - endOf(inner) <= RETHROWN_MS
     if (!isRethrown) return false
     const made = own.filter(({ steps }) => steps[0] === step)
     for (const one of made) same.add(one)
