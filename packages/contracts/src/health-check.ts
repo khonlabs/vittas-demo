@@ -1,5 +1,5 @@
 import { z } from 'zod'
-import { RouteRefSchema } from './project'
+import { RouteRefSchema } from './route'
 
 /**
  * Paths that common frameworks, Docker and Kubernetes guides use for health checks.

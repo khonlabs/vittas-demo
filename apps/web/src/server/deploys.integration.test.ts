@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import type { Evidence } from '@vittas/contracts'
+import type { Evidence, RouteCompare } from '@vittas/contracts'
 import type { Span } from '@vittas/core'
 import { schema } from '@vittas/postgres'
 import {
@@ -39,6 +39,12 @@ const traffic = (count: number, from: number, to: number, span: Partial<Span>) =
     Array.from({ length: count }, (_, i) => [
       requestSpan({ ...span, startMs: NOW - (from + ((to - from) * i) / count) * MINUTE }),
     ]),
+  )
+
+/** The database adds up in the order in which its threads finish, and another order gives other last digits */
+const rounded = (routes: RouteCompare[]): RouteCompare[] =>
+  JSON.parse(JSON.stringify(routes), (_, value) =>
+    typeof value === 'number' ? Number(value.toPrecision(9)) : value,
   )
 
 type NewIssue = Partial<typeof schema.issue.$inferInsert>
@@ -131,11 +137,16 @@ test('a deploy tells which routes got slower and by how much, and which errors s
   expect(detail).toMatchObject({
     deploy: { version: '1.1.0', previousVersion: '1.0.0' },
     windowMinutes: 120,
-    routes: [{ routeId, verdict: 'slower', before: { count: 30, p95: 50 }, after: { count: 33, p95: 200 } }],
+    routes: [{ routeId, verdict: 'slower', before: { count: 30, p95: 50 }, after: { count: 33 } }],
     newErrors: [{ fingerprint: errorFingerprint, type: 'TypeError', count: 3 }],
   })
+  // Percentiles are exact within 1%
+  const p95 = detail!.routes[0]!.after.p95!
+  expect(p95).toBeGreaterThan(198)
+  expect(p95).toBeLessThan(202)
   const { data: compared } = await shop().deploys.compared.get({ query: {} })
-  expect(compared).toMatchObject({ total: 1, days: 7, deploys: [{ routes: detail!.routes }] })
+  expect(compared).toMatchObject({ total: 1, days: 7, deploys: [{ deploy: { id: deployId } }] })
+  expect(rounded(compared!.deploys[0]!.routes)).toEqual(rounded(detail!.routes))
   expect((await shop().deploys.get({ query: {} })).data).toEqual([detail!.deploy])
   expect((await shop().deploys.get({ query: { service: 'other' } })).data).toEqual([])
   expect((await shop().deploys({ deploy: crypto.randomUUID() }).get()).status).toBe(404)

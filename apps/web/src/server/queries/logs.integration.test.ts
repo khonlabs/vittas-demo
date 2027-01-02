@@ -20,7 +20,7 @@ let db: Awaited<ReturnType<typeof createTestDatabases>>
 const select = (filter: LogFilter & { service?: string } = {}) =>
   selectLogs(db.clickhouse, PROJECT, filter, windowOf('1h'))
 const messagesOf = async (filter: LogFilter & { service?: string }) =>
-  (await logPageOf(select(filter), 1)).items.map(({ message }) => message)
+  (await logPageOf(select(filter))).items.map(({ message }) => message)
 
 beforeAll(async () => {
   db = await createTestDatabases()
@@ -50,8 +50,8 @@ beforeAll(async () => {
 afterAll(() => db.drop())
 
 test('the newest logs come first, also within the same millisecond, and only from this project and range', async () => {
-  const page = await logPageOf(select(), 1)
-  expect(page).toMatchObject({ total: 4, page: 1 })
+  const page = await logPageOf(select())
+  expect(page).toMatchObject({ total: 4, start: 0, next: null })
   expect(page.items.map(({ message }) => message)).toEqual([
     'Slow query',
     'Payment failed: 100% of retries used',
@@ -112,7 +112,7 @@ test('a log leads to the error of its request, first to one in the step that wro
     logLine({ timeMs: NOW - 1000, message: 'Healthy request', traceId: 'e'.repeat(32) }),
     logLine({ timeMs: NOW - 500, message: 'Outside a request' }),
   ])
-  const page = await logPageOf(selectLogs(db.clickhouse, project, {}, windowOf('1h')), 1)
+  const page = await logPageOf(selectLogs(db.clickhouse, project, {}, windowOf('1h')))
   const { items } = await withErrors(db.clickhouse, project, page)
   expect(Object.fromEntries(items.map((log) => [log.message, log.requestError?.type ?? null]))).toEqual({
     'Outside a request': null,

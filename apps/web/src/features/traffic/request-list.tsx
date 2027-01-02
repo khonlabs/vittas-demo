@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query'
+import type { Work } from '@vittas/contracts'
 import { sortingInUrl } from '~/components/data-table'
 import { Pagination } from '~/components/pagination'
 import { PausedNote, usePanel } from '~/components/side-panel'
@@ -11,21 +12,26 @@ import { count } from '~/lib/format'
 import { heldWhile, queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import type { RequestsSearch, TrafficSearch } from '~/lib/search'
+import { WORK } from '~/lib/work'
 import { NO_FILTERS } from './filters'
 import { describeRegion, NO_REGION, regionOf } from './region'
 import { requestsIn, usualOrder } from './request-search'
 
-type RequestListProps = { search: TrafficSearch; onChange: (patch: RequestsSearch) => void }
+type RequestListProps = {
+  work: Work
+  search: TrafficSearch
+  onChange: (patch: RequestsSearch) => void
+}
 
 /** Every request that matches the filters, or only those in the part of the chart that was picked. */
-export function RequestList({ search, onChange }: RequestListProps) {
+export function RequestList({ work, search, onChange }: RequestListProps) {
   const requests = requestsIn(search)
   const { data, isPlaceholderData } = useQuery({
     ...queries.requests(useScope(), requests),
     ...heldWhile(usePanel().open),
   })
   if (!data) return <Skeleton className="h-64" />
-  const { total, page, pageSize, items } = data
+  const { total, items } = data
   const region = regionOf(search)
   return (
     <>
@@ -37,14 +43,14 @@ export function RequestList({ search, onChange }: RequestListProps) {
             <span className="sr-only">Clear the selected area</span>
           </Button>
           <p aria-live="polite" className="text-muted-foreground">
-            {count(total, 'request')}
+            {count(total, WORK[work].noun)}
           </p>
         </div>
       )}
       {total === 0 ? (
         <EmptyState
           picture={NoMatchIcon}
-          title="No requests match these filters"
+          title={`No ${work} match these filters`}
           action={
             <Button variant="outline" onClick={() => onChange({ ...NO_REGION, ...NO_FILTERS })}>
               Clear filters
@@ -56,18 +62,13 @@ export function RequestList({ search, onChange }: RequestListProps) {
       ) : (
         <Stale active={isPlaceholderData}>
           <TraceTable
-            label="Requests"
+            label={WORK[work].label}
             traces={items}
             sorting={sortingInUrl(requests, usualOrder(search), onChange)}
           />
         </Stale>
       )}
-      <Pagination
-        total={total}
-        page={page}
-        pageSize={pageSize}
-        onChange={(next) => onChange({ page: next })}
-      />
+      <Pagination {...data} shown={items.length} onChange={(page) => onChange({ page })} />
       <PausedNote />
     </>
   )

@@ -7,7 +7,6 @@ import { SectionError } from '~/components/states'
 import { Skeleton } from '~/components/ui/skeleton'
 import { MEASURE_ORDER, MEASURES } from '~/lib/measures'
 import { queries } from '~/lib/queries'
-import { finished } from '~/lib/scale'
 import type { Scope } from '~/lib/search'
 
 /** The numbers of the period with their shape over time. Each one opens the Requests page on that number. */
@@ -41,10 +40,17 @@ export function Numbers({ scope }: { scope: Scope }) {
   )
 }
 
+/** Without the last few, which would look like a fall */
+const completeOf = <B extends { ts: number }>(chart: {
+  buckets: B[]
+  bucketMs: number
+  completeUntil: number
+}) => chart.buckets.filter(({ ts }) => ts + chart.bucketMs <= chart.completeUntil)
+
 function valuesOf(measure: BreakdownMeasure, traffic: Traffic, timeline?: Timeline) {
   if (measure === 'sentBytes')
-    return finished(traffic.buckets).map(({ transfer }) => transfer.sent + transfer.received)
-  const buckets = finished(timeline?.buckets ?? [])
+    return completeOf(traffic).map(({ transfer }) => transfer.sent + transfer.received)
+  const buckets = timeline ? completeOf(timeline) : []
   if (measure === 'p95') return buckets.map(({ p95 }) => p95)
   if (measure === 'errorRate') return buckets.map(({ count, errors }) => (count > 0 ? errors / count : 0))
   return buckets.map(({ count }) => count)

@@ -4,6 +4,7 @@ import { Change } from '~/components/stats'
 import { bytes, decimal, int, ms, percent } from '~/lib/format'
 import { MEASURES, totalTransfer } from '~/lib/measures'
 import { useSpeedName } from '~/lib/speeds'
+import { WORK } from '~/lib/work'
 
 type MeasureNumberProps = { measure: BreakdownMeasure; traffic: Traffic }
 
@@ -12,7 +13,9 @@ export function MeasureNumber({ measure, traffic }: MeasureNumberProps) {
   const { value, detail, change } = useNumber(measure, traffic)
   return (
     <>
-      <span className="block text-xs">{MEASURES[measure].label}</span>
+      <span className="block text-xs">
+        {measure === 'count' ? WORK[traffic.work].label : MEASURES[measure].label}
+      </span>
       <span className="mt-1 block text-2xl leading-tight font-semibold tracking-tight tabular-nums">
         {value}
       </span>

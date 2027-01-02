@@ -12,6 +12,9 @@ export const date = (ts: number) => viewerClock().date(ts)
 export const dateTime = (ts: number) => viewerClock().dateTime(ts)
 export const dateTimeSec = (ts: number) => viewerClock().dateTimeSec(ts)
 export const span = (from: number, to: number) => viewerClock().span(from, to)
+/** The time of a bar, and whether something in it is still missing. */
+export const barTime = (from: number, to: number, completeUntil: number) =>
+  to > completeUntil ? `${span(from, to)}, not complete` : span(from, to)
 
 /** What people see as the first letter, which is several characters of the string when it is an emoji or a flag */
 export function firstLetter(name: string) {

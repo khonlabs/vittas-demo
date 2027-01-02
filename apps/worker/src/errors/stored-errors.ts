@@ -40,12 +40,17 @@ export const knownFingerprints = (postgres: Database, projectId?: string) =>
         worsenedAt: issue.worsenedAt,
         suspectDeploymentId: issue.suspectDeploymentId,
         impact: issue.impact,
+        routeId: issue.routeId,
         isSettled,
       },
     })
     .from(errorFingerprint)
     .innerJoin(issue, eq(issue.id, errorFingerprint.issueId))
     .where(projectId ? eq(errorFingerprint.projectId, projectId) : undefined)
+
+/** The request around an error ends after the error, so where it happened can be known only later */
+export const foundItsRoute = ({ latest_occurrence }: ErrorGroup, issue: KnownIssue) =>
+  issue.routeId === null && latest_occurrence.route_id !== ''
 
 /** The stack trace of the latest occurrence of each group, by its fingerprint. Missing for one whose data has expired. */
 export async function latestStacks({ query }: ClickHouse, projectId: string, groups: ErrorGroup[]) {

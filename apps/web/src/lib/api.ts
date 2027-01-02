@@ -28,6 +28,7 @@ import {
   type RequestFilter,
   type ResetPasswordInput,
   type Retention,
+  type RoutesQuery,
   type SamplingPolicy,
   type SaveAiSettingInput,
   type ShareInput,
@@ -98,6 +99,9 @@ const scoped = ({ project, range, ...part }: Scope) => ({
 
 /** What to split the requests by, and which number of each part to show over time */
 export type Breakdown = { by: Dimension; measure: BreakdownMeasure; filter: RequestFilter }
+
+/** One of the lists of routes, and what its first ones are */
+export type RoutesIn = { filter: RequestFilter } & Partial<Pick<RoutesQuery, 'list' | 'sort' | 'order'>>
 
 /** What an export is of: one organization by its ID, one project by its slug, or everything */
 export type Exported = { organization: string } | { project: string } | 'installation'
@@ -200,10 +204,14 @@ export const api = {
     const { project, query } = scoped(scope)
     return read(project.requests.get({ query: { ...query, ...search } }))
   },
-  routes: (scope: Scope, filter: RequestFilter) => {
+  routes: (scope: Scope, { filter, ...list }: RoutesIn) => {
     const { project, query } = scoped(scope)
-    return read(project.routes.get({ query: { ...query, ...filter } }))
+    return read(project.routes.get({ query: { ...query, ...filter, ...list } }))
   },
+  routeNames: (project: string, q: string) =>
+    read(client().projects({ project })['route-names'].get({ query: { q } })),
+  routeName: (project: string, route: string) =>
+    read(client().projects({ project })['route-names']({ route }).get()),
   route: (scope: Scope, route: string) => {
     const { project, query } = scoped({ ...scope, service: 'all' })
     return read(project.routes({ route }).get({ query }))

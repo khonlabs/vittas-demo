@@ -1,5 +1,5 @@
 import { createFileRoute } from '@tanstack/react-router'
-import { requestsIn } from '~/features/traffic/request-search'
+import { requestsIn, routesIn } from '~/features/traffic/request-search'
 import { TrafficPage } from '~/features/traffic/traffic-page'
 import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
@@ -15,7 +15,7 @@ export const Route = createFileRoute('/_app/requests')({
     return awaitOnEnter(
       cause,
       queryClient.ensureQueryData(queries.traffic(scope, search)),
-      queryClient.ensureQueryData(queries.routes(scope, search)),
+      queryClient.ensureQueryData(queries.routes(scope, routesIn(search))),
       by
         ? queryClient.ensureQueryData(queries.breakdown(scope, { by, measure, filter: search }))
         : queryClient.ensureQueryData(queries.timeline(scope, search)),

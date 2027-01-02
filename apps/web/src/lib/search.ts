@@ -9,6 +9,7 @@ import {
   RangeSchema,
   RequestFilterSchema,
   RequestsQuerySchema,
+  RoutesQuerySchema,
   UsageKindSchema,
 } from '@vittas/contracts'
 import { z } from 'zod'
@@ -56,7 +57,7 @@ export type RequestFilterSearch = z.infer<typeof RequestFilterSearchSchema>
 export const MeasureSearchSchema = inUrl({ measure: BreakdownMeasureSchema })
 export type MeasureSearch = z.infer<typeof MeasureSearchSchema>
 
-const RouteSortSchema = z.enum(['count', 'errorRate', 'p50', 'p95', 'p99', 'sentBytes'])
+export const RouteSortSchema = RoutesQuerySchema.shape.sort.unwrap()
 export type RouteSorting = { sort?: z.infer<typeof RouteSortSchema>; order?: 'asc' }
 
 const { sort, page, from, to, min, max } = RequestsQuerySchema.shape

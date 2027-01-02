@@ -1,13 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { Overview } from '@vittas/contracts'
+import type { TimeByLayer } from '@vittas/contracts'
 import { frameworkLabel } from '@vittas/semantics'
-import { type ComponentProps, type ReactNode, useState } from 'react'
+import { type ComponentProps, Fragment, type ReactNode, useState } from 'react'
 import { Ago } from '~/components/ago'
 import { RouteName } from '~/components/badges'
 import { SparkLine } from '~/components/charts/spark'
 import { IssueList } from '~/components/issue-list'
-import { LayerBar, SliceTag } from '~/components/layers'
+import { LayerBars, SliceTag } from '~/components/layers'
 import { OnEnvironment, RowOnEnvironment } from '~/components/on-environment'
 import { List, Section, TextLink } from '~/components/page'
 import { Segmented } from '~/components/segmented'
@@ -19,15 +19,16 @@ import { SheetDescription, SheetTitle } from '~/components/ui/sheet'
 import { Skeleton } from '~/components/ui/skeleton'
 import { DeployIcon, QuietIcon } from '~/icons'
 import { storeLabel } from '~/lib/data-stores'
-import { count, ms, percent } from '~/lib/format'
-import { presentSlices, totalOf } from '~/lib/layers'
+import { count, int, ms, percent } from '~/lib/format'
+import { slicesFor, speedsOf, timeIn, totalOf } from '~/lib/layers'
 import { metricFormat, metricTitle, runtimeMetricsOf, VALUE_LABELS } from '~/lib/metrics'
 import { queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
 import { useSpeedName } from '~/lib/speeds'
 import { useAdvanced } from '~/lib/view'
-import { HealthChecksNote } from './health-checks-note'
+import { JOB, WORK, workOf } from '~/lib/work'
+import { LeftOutNote } from './left-out-note'
 import { ServiceIcon } from './service-icon'
 
 const TABS = ['summary', 'routes', 'issues', 'deploys'] as const
@@ -121,35 +122,64 @@ function Summary({ scope }: { scope: Scope }) {
   return (
     <div className="space-y-8">
       {/* Counted like the card on the map and the list behind the Requests button: every call to this service, also from other services */}
-      <div>
-        <RequestStatsRow now={own} />
-        <HealthChecksNote {...query.data.healthChecks} />
-      </div>
-      <Layers layers={own.layers} />
+      {workOf(own).map(({ work, layers, ...stats }, i, { length }) => (
+        <Fragment key={work}>
+          <div>
+            <RequestStatsRow work={work} now={stats} />
+            {i === 0 && <LeftOutNote healthChecks={query.data.healthChecks} />}
+          </div>
+          <Layers
+            title={length > 1 ? `Where the time of ${work} goes` : 'Where the time goes'}
+            layers={layers}
+          />
+        </Fragment>
+      ))}
       <Process scope={scope} />
       <Connections scope={scope} />
     </div>
   )
 }
 
-function Layers({ layers }: Pick<Overview['services'][number], 'layers'>) {
-  const total = totalOf(layers)
+function Layers({ title, layers }: { title: string; layers: TimeByLayer }) {
+  const nameOf = useSpeedName()
+  const speeds = speedsOf(layers)
+  const slices = slicesFor(useAdvanced()).filter((slice) =>
+    speeds.some(({ times }) => timeIn(slice, times) > 0),
+  )
   return (
-    <Section title="Where the time goes" note="Average time per request, without the services it calls.">
-      <LayerBar layers={layers} className="h-5" />
-      <dl className="mt-2 grid gap-x-6 gap-y-1.5 text-xs sm:grid-cols-2">
-        {presentSlices(layers, useAdvanced()).map(({ slice, time }) => (
-          <div key={slice.id} className="flex items-center justify-between gap-2">
-            <dt>
-              <SliceTag slice={slice} />
-            </dt>
-            <dd className="tabular-nums">
-              <span className="font-medium">{ms(time)}</span>{' '}
-              <span className="text-muted-foreground">{percent(time / total)}</span>
-            </dd>
-          </div>
-        ))}
-      </dl>
+    <Section title={title} note="In this service alone, without the services it calls.">
+      <LayerBars layers={layers} className="h-5" />
+      <table className="mt-2 w-full text-xs tabular-nums">
+        <thead className="text-muted-foreground">
+          <tr>
+            <th scope="col" className="sr-only">
+              Part
+            </th>
+            {speeds.map(({ speed }) => (
+              <th key={speed} scope="col" className="w-32 py-1 text-right font-normal">
+                {nameOf(speed)}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {slices.map((slice) => (
+            <tr key={slice.id}>
+              <th scope="row" className="py-1 text-left font-normal">
+                <SliceTag slice={slice} />
+              </th>
+              {speeds.map(({ speed, times }) => (
+                <td key={speed} className="text-right">
+                  <span className="font-medium">{ms(timeIn(slice, times))}</span>{' '}
+                  <span className="inline-block w-9 text-muted-foreground">
+                    {percent(timeIn(slice, times) / totalOf(times))}
+                  </span>
+                </td>
+              ))}
+            </tr>
+          ))}
+        </tbody>
+      </table>
     </Section>
   )
 }
@@ -230,27 +260,32 @@ const ServiceLink = (service: string) => (
 
 function Routes({ scope }: { scope: Scope }) {
   const nameOf = useSpeedName()
-  const query = useQuery({ ...queries.routes(scope), placeholderData: undefined, throwOnError: false })
+  const query = useQuery({
+    ...queries.routes(scope, { filter: {}, sort: 'p95' }),
+    placeholderData: undefined,
+    throwOnError: false,
+  })
   if (!query.data) return <NotLoaded query={query} />
-  const slowest = query.data.filter(({ healthCheck }) => !healthCheck).toSorted((a, b) => b.p95 - a.p95)
+  const { routes, counts } = query.data
   return (
     <Section
       title="Slowest routes"
       actions={
         <TextLink to="/requests" search={{ service: scope.service, measure: 'p95' }}>
-          View all {slowest.length}
+          View all {int(counts.routes)}
         </TextLink>
       }
     >
       <List>
-        {slowest.slice(0, SHOWN).map((route) => (
+        {routes.slice(0, SHOWN).map((route) => (
           <li key={route.id} className="list-row flex items-center gap-4">
             <div className="min-w-0 flex-1">
               <Link to="/routes/$routeId" params={{ routeId: route.id }} className="row-link block truncate">
                 <RouteName method={route.method} path={route.path} />
               </Link>
               <p className="text-xs text-muted-foreground tabular-nums">
-                {count(route.count, 'request')}, {percent(route.errorRate)} failed
+                {count(route.count, WORK[route.method === JOB ? 'jobs' : 'requests'].noun)},{' '}
+                {percent(route.errorRate)} failed
               </p>
             </div>
             <span className="shrink-0 text-xs text-muted-foreground">

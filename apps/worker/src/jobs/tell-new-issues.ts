@@ -1,8 +1,8 @@
 import { toAlertDeploy } from '@vittas/alerts'
 import type { AlertIssue, IssueCondition, IssuesNotice } from '@vittas/contracts'
-import { failsRequests } from '@vittas/core'
+import { failsRequests, HARMLESS } from '@vittas/core'
 import { type Database, listDeployments, schema } from '@vittas/postgres'
-import { and, asc, eq, gt, inArray, isNull, notExists, sql } from 'drizzle-orm'
+import { and, asc, eq, gt, inArray, isNull, notExists, notInArray, or, sql } from 'drizzle-orm'
 import { saveNotice, stillWatches } from '../alert-notices'
 import { each } from '../each'
 import { timesInLastDay } from '../errors/stored-errors'
@@ -19,8 +19,12 @@ const TOLD_AT_ONCE = 1000
 const ISSUES_KEPT = 50
 const AT_ONCE = 4
 
-/** One that is over before its message went out needs nobody any more, unless it comes back */
-const isWaiting = and(isNull(alertIssue.noticeId), eq(issue.status, 'open'))
+/** One that is over before its message went out needs nobody any more, unless it comes back. Nor does one that turned out to be handled. */
+const isWaiting = and(
+  isNull(alertIssue.noticeId),
+  eq(issue.status, 'open'),
+  or(isNull(issue.impact), notInArray(issue.impact, HARMLESS)),
+)
 
 type Stores = Pick<JobContext, 'postgres' | 'clickhouse'>
 

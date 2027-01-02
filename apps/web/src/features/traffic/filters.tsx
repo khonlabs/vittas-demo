@@ -1,4 +1,5 @@
-import type { Dimension } from '@vittas/contracts'
+import { useQuery } from '@tanstack/react-query'
+import type { ComparedStats, Dimension } from '@vittas/contracts'
 import { type ReactNode, use } from 'react'
 import { RouteName } from '~/components/badges'
 import { SearchInput } from '~/components/search-input'
@@ -8,9 +9,12 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~
 import { CloseIcon } from '~/icons'
 import { DIMENSIONS, dimensionValue } from '~/lib/dimensions'
 import { Environments } from '~/lib/environments'
+import { queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import type { RequestFilterSearch, ScopeSearch, TrafficSearch } from '~/lib/search'
 import { useAdvanced } from '~/lib/view'
+import { JOB, WORK } from '~/lib/work'
+import { Counted } from './counted'
 
 /** These have no field of their own, because people pick them from what they see on the page. */
 const PICKED = ['route', 'method', 'code', 'version', 'framework'] as const
@@ -27,11 +31,13 @@ export const NO_FILTERS: RequestFilterSearch = {
 
 type FiltersProps = {
   search: TrafficSearch
+  /** What the page counts, and how many there are of the other kind. */
+  counted: ComparedStats
   onChange: (patch: TrafficSearch & Pick<ScopeSearch, 'environment'>) => void
 }
 
 /** Decides which requests the whole page is about, and in Advanced what they are split by. */
-export function Filters({ search, onChange }: FiltersProps) {
+export function Filters({ search, counted: { stats, work, leftOut }, onChange }: FiltersProps) {
   const advanced = useAdvanced()
   return (
     <div className="mb-6 flex flex-wrap items-center gap-2">
@@ -42,6 +48,17 @@ export function Filters({ search, onChange }: FiltersProps) {
         value={search.q ?? ''}
         onChange={(q) => onChange({ q: q || undefined })}
       />
+      {(leftOut > 0 || search.method === JOB) && (
+        <Segmented
+          label="Requests or jobs"
+          value={work}
+          onChange={(next) => onChange({ method: next === 'jobs' ? JOB : undefined })}
+          options={(['requests', 'jobs'] as const).map((value) => ({
+            value,
+            label: <Counted n={value === work ? stats.count : leftOut}>{WORK[value].label}</Counted>,
+          }))}
+        />
+      )}
       <Segmented
         label="Status"
         value={search.status ?? 'all'}
@@ -56,7 +73,9 @@ export function Filters({ search, onChange }: FiltersProps) {
       {PICKED.map((dimension) => {
         const value = search[dimension]
         return (
-          value !== undefined && (
+          value !== undefined &&
+          // The switch says so already
+          value !== JOB && (
             <Chip key={dimension} onClear={() => onChange({ [dimension]: undefined })}>
               {dimension === 'route' ? (
                 <PickedRoute id={String(value)} />
@@ -87,7 +106,7 @@ const Chip = ({ onClear, children }: { onClear: () => void; children: ReactNode 
 )
 
 function PickedRoute({ id }: { id: string }) {
-  const route = useProject().routes.find((known) => known.id === id)
+  const { data: route } = useQuery({ ...queries.routeName(useProject().slug, id), throwOnError: false })
   return route ? <RouteName method={route.method} path={route.path} /> : 'A route without requests'
 }
 

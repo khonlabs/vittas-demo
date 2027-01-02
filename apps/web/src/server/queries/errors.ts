@@ -46,8 +46,10 @@ type FoundError = {
   fingerprints: string[]
 }
 
+type Hours = Omit<TimeBuckets, 'completeUntil'>
+
 /** Hourly, for the 24 hours up to now. Every number of an error is about these hours, so they add up. */
-const lastDay = (now = Date.now()): TimeBuckets => ({
+const lastDay = (now = Date.now()): Hours => ({
   from: now - DAY,
   to: now,
   bucketMs: HOUR,
@@ -81,7 +83,7 @@ async function findErrors(
   { clickhouse: { query }, postgres }: Stores,
   projectId: string,
   { environment, service, fingerprints }: Selection,
-  window: TimeBuckets,
+  window: Hours,
 ): Promise<FoundError[]> {
   const issues = await errorIssues(postgres, projectId, fingerprints)
   const issueOf = new Map(

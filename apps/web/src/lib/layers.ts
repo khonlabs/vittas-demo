@@ -1,4 +1,4 @@
-import { type Layer, LayerSchema, type LayerTimes } from '@vittas/contracts'
+import { type Layer, LayerSchema, type LayerTimes, type TimeByLayer } from '@vittas/contracts'
 import {
   ClockIcon,
   DatabaseIcon,
@@ -136,3 +136,15 @@ export const presentSlices = (times: LayerTimes, advanced: boolean) =>
     const time = timeIn(slice, times)
     return time > 0 ? { slice, time } : []
   })
+
+/** The time of one request that stands for many, and which one that is. */
+export type LayersAt = { speed: keyof TimeByLayer; times: LayerTimes }
+
+/** A typical request, then a slow one when there are enough to tell. */
+export const speedsOf = ({ p50, p95 }: TimeByLayer): LayersAt[] => [
+  { speed: 'p50', times: p50 },
+  ...(p95 ? [{ speed: 'p95' as const, times: p95 }] : []),
+]
+
+/** The one that explains a high response time. */
+export const slowestOf = (layers: TimeByLayer) => speedsOf(layers).at(-1)!

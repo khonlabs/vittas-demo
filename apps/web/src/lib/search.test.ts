@@ -9,7 +9,9 @@ test('a link opens without the values that the API would refuse, and keeps the r
       sort: 'p99',
     },
   )
-  expect(LogsSearchSchema.parse({ q: tooLong, level: 'loud', page: 2 })).toEqual({ page: 2 })
+  const page = 'after_1766700000000_a1b2_1'
+  expect(LogsSearchSchema.parse({ q: tooLong, level: 'loud', page })).toEqual({ page })
+  expect(LogsSearchSchema.parse({ page: "after_1_a') OR 1_1" })).toEqual({})
   expect(ScopeSearchSchema.parse({ project: 'shop', range: '9 lives' })).toEqual({ project: 'shop' })
 })
 

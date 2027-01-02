@@ -1,11 +1,11 @@
-import { afterAll, afterEach, beforeAll, describe, expect, test } from 'bun:test'
+import { afterAll, afterEach, beforeAll, describe, expect, spyOn, test } from 'bun:test'
 import { cp, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type AssembledTrace, assembleTrace, dayOf, type Span } from '@vittas/core'
 import { connectClickHouse, isInvalidData } from './client'
 import { selectErrorGroups } from './error-groups'
-import { longList } from './expressions'
+import { compiled, longList, percentiles } from './expressions'
 import { migrateClickHouse } from './migrate'
 import { removeTelemetry } from './remove-telemetry'
 import { toLogRows, toMetricRows, toRows } from './rows'
@@ -15,12 +15,24 @@ import { storedBytes, storedRecords, usageByDay } from './usage'
 
 const OPTIONS = { url: 'http://localhost:8123', username: 'vittas', password: 'vittas' }
 const DATABASE = `test_${crypto.randomUUID().replaceAll('-', '')}`
-const OLDER_DATABASE = `${DATABASE}_older`
 const PROJECT = '0197b1a0-0000-7000-8000-000000000001'
 const MIGRATIONS = join(import.meta.dir, '../migrations')
 
 const admin = connectClickHouse({ ...OPTIONS, database: 'default' })
 const db = connectClickHouse({ ...OPTIONS, database: DATABASE })
+const databases = [DATABASE]
+
+/** A database from before one migration */
+async function databaseBefore(migration: string) {
+  const migrations = await mkdtemp(join(tmpdir(), 'vittas-older-'))
+  await cp(MIGRATIONS, migrations, { recursive: true, filter: (source) => !source.endsWith(migration) })
+  const database = `${DATABASE}_before_${migration.slice(0, 4)}`
+  databases.push(database)
+  await admin.client.command({ query: `CREATE DATABASE ${database}` })
+  const old = connectClickHouse({ ...OPTIONS, database })
+  await migrateClickHouse(old.client, migrations)
+  return old
+}
 
 const root: Span = {
   traceId: 'a'.repeat(32),
@@ -95,7 +107,7 @@ beforeAll(async () => {
 })
 
 afterAll(async () => {
-  for (const database of [DATABASE, OLDER_DATABASE])
+  for (const database of databases)
     await admin.client.command({ query: `DROP DATABASE IF EXISTS ${database}` })
   await Promise.all([admin.close(), db.close()])
 })
@@ -143,13 +155,11 @@ test('a trace that sampling dropped is still counted, but has no spans', async (
   expect(spans[0]?.start_time).toEndWith('250')
   const [stats] = await db.client
     .query({
-      query: `SELECT sum(requests) AS requests, sum(failures) AS failures,
-                     quantilesTDigestMerge(0.5, 0.95, 0.99)(duration)[3] AS p99, sumMap(layers) AS layers
-              FROM request_stats_1m`,
+      query: 'SELECT sum(requests) AS requests, sum(failures) AS failures FROM request_stats_1m',
       format: 'JSONEachRow',
     })
     .then((r) => r.json<Record<string, unknown>>())
-  expect(stats).toEqual({ requests: 2, failures: 1, p99: 300, layers: { request: 360, db: 40 } })
+  expect(stats).toEqual({ requests: 2, failures: 1 })
 })
 
 test('service_versions remembers the versions seen', async () => {
@@ -206,14 +216,7 @@ test('a group of errors knows its first and latest occurrence, even when traces 
 })
 
 test('errors and versions whose text PostgreSQL refuses are gone after the update, and the others are still there', async () => {
-  const migrations = await mkdtemp(join(tmpdir(), 'vittas-older-'))
-  await cp(MIGRATIONS, migrations, {
-    recursive: true,
-    filter: (source) => !source.endsWith('0010_unreadable_text.sql'),
-  })
-  await admin.client.command({ query: `CREATE DATABASE ${OLDER_DATABASE}` })
-  const old = connectClickHouse({ ...OPTIONS, database: OLDER_DATABASE })
-  await migrateClickHouse(old.client, migrations)
+  const old = await databaseBefore('0010_unreadable_text.sql')
   const [exception] = root.exceptions
   const received = [
     assembleTrace([root]),
@@ -238,6 +241,65 @@ test('errors and versions whose text PostgreSQL refuses are gone after the updat
     .execute()
   expect(versions).toEqual([{ service_version: '1.2.0' }])
   await old.close()
+})
+
+test('the counts per minute of an older version go on during and after the update', async () => {
+  const old = await databaseBefore('0015_only_counts_per_minute.sql')
+  const store = (startMs: number) =>
+    old.insert(
+      'requests',
+      toRows(PROJECT, assembleTrace([{ ...root, startMs }]), { keep: false, reason: null }).requests,
+    )
+  await store(root.startMs - 3_600_000)
+  await store(root.startMs)
+
+  // The receiver stores all the time, so also between any two steps of the update
+  const command = old.client.command.bind(old.client)
+  const steps = spyOn(old.client, 'command').mockImplementation(async (step) => {
+    const done = await command(step)
+    await store(root.startMs)
+    return done
+  })
+  expect(await migrateClickHouse(old.client, MIGRATIONS)).toEqual(['0015_only_counts_per_minute.sql'])
+  const during = steps.mock.calls.length
+  steps.mockRestore()
+  await store(root.startMs)
+  const counts = await old.client.query({
+    query: 'SELECT sum(requests) AS requests FROM request_stats_1m GROUP BY minute ORDER BY minute',
+    format: 'JSONEachRow',
+  })
+  expect(await counts.json()).toEqual([{ requests: 1 }, { requests: during + 2 }])
+  await old.close()
+})
+
+describe('percentiles', () => {
+  const LEVELS = [0.5, 0.95, 0.99]
+  /** The largest distance from the exact percentiles, as a share of them, over groups of made up durations */
+  const errorFor = async (durations: string) => {
+    const result = await db.client.query({
+      query: `
+        SELECT ${percentiles(LEVELS, 'ms')} AS estimated, quantilesExact(${LEVELS.join(', ')})(ms) AS exact
+        FROM (${durations}) GROUP BY requests`,
+      format: 'JSONEachRow',
+    })
+    const groups = await result.json<{ estimated: number[]; exact: number[] }>()
+    return Math.max(
+      ...groups.flatMap(({ estimated, exact }) => exact.map((ms, at) => Math.abs(estimated[at]! / ms - 1))),
+    )
+  }
+
+  test('of any number of requests are within 1% of the exact ones, also of a single one', async () => {
+    const error = await errorFor(`
+      SELECT intDiv(number, 200) AS requests, exp(cityHash64(number) % 1000 / 100) AS ms
+      FROM numbers(200 * 200) WHERE number % 200 < requests`)
+    expect(error).toBeLessThan(0.01)
+  })
+
+  test('are durations that requests had, also when almost one in twenty waits for a timeout', async () => {
+    const error = await errorFor(`
+      SELECT 0 AS requests, if(number % 1000 < 49, 10000, 20 + cityHash64(number) % 100) AS ms FROM numbers(100000)`)
+    expect(error).toBeLessThan(0.01)
+  })
 })
 
 test('a list of 3,000 IDs fits in one query, and leaving out every ID of a list works too', async () => {
@@ -354,4 +416,36 @@ describe('usage', () => {
     expect(await usageByDay(db, [OTHER])).toEqual([])
     expect(await usageByDay(db, [])).toEqual([])
   })
+})
+
+test('the database stops working on a question when nobody waits for its answer any more', async () => {
+  const impatient = connectClickHouse(
+    { ...OPTIONS, database: DATABASE },
+    { queryMs: 1_000, insertMs: 10_000 },
+  )
+  const endless = impatient.query.query(
+    compiled`SELECT sum(sipHash64(number)) FROM numbers(1000000000000) SETTINGS max_threads = 1`,
+  )
+  await expect(endless).rejects.toThrow()
+  await Bun.sleep(500)
+  const running = await db.client.query({
+    query: `
+      SELECT query FROM system.processes
+      WHERE current_database = currentDatabase() AND query_id != queryID() AND query LIKE '%sipHash64%'`,
+    format: 'JSONEachRow',
+  })
+  expect(await running.json()).toEqual([])
+  await impatient.close()
+})
+
+test('an export may take longer than a question, as long as rows keep coming', async () => {
+  const impatient = connectClickHouse({ ...OPTIONS, database: DATABASE }, { queryMs: 600, insertMs: 10_000 })
+  const { stream } = await impatient.client.exec({
+    query: 'SELECT sleepEachRow(0.25) FROM numbers(6) SETTINGS max_block_size = 1 FORMAT JSONEachRow',
+    clickhouse_settings: { wait_end_of_query: 0, http_response_buffer_size: '0' } as never,
+  })
+  let text = ''
+  for await (const part of stream) text += part
+  expect(text.trim().split('\n')).toHaveLength(6)
+  await impatient.close()
 })

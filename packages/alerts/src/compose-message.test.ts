@@ -105,6 +105,15 @@ test('an error that the app handled until now says so, because people may have s
   )
 })
 
+test('an error that arrived before its job had ended says that nobody knows yet what it did', () => {
+  const early = newError({}, { route: null, impact: 'unknown' })
+  expect(text(issuesNotice(early)).split('\n').slice(1)).toEqual([
+    'Talad Shop, order-api on production',
+    'First seen on 25 Dec 07:02 UTC, 1 time in the last 24 hours.',
+    'No request or job around it has arrived. It may still run, or there is none, such as for code in a timer.',
+  ])
+})
+
 test('several new issues are counted in the title and named up to five, with each likely cause once', () => {
   const errors = Array.from({ length: 8 }, (_, i) =>
     newError({ message: `E${i}` }, { suspectDeploy: i < 2 ? DEPLOY : null }),

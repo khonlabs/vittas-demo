@@ -47,7 +47,7 @@ An access token lasts one hour and is renewed without the user. Disconnecting in
 ## What a model reads
 
 - **Every id opens.** Assistants try each id they see. So an answer has an `issue` instead of the fingerprint of an error, for every fingerprint that leads to that issue, and no id of a step, an uptime check or an alert rule. A `traceId` is only there when that trace has a request in it
-- **An answer has at most 40,000 characters.** Claude Code puts more than 50,000 into a file, and others cut it off. A longer one first gets shorter texts, and then loses the end of its longest list. `leftOut` says how many rows are missing where, and `limit` and `page` get them
+- **An answer has at most 40,000 characters.** Claude Code puts more than 50,000 into a file, and others cut it off. A longer one first gets shorter texts, and then loses the end of its longest list. `leftOut` says how many rows are missing where, and the same page with a lower `limit` gets them. Such an answer has no `next`, because that would skip them
 - **A trace** keeps the steps that failed or took the most time themselves. The same query again and again is one step, and only the first step with an error has its message and stack
 - **A log** has the place where an error happened instead of its stack trace, and the same line several times in a row once. Next to a trace or an issue it keeps the most serious lines and the latest ones
 - **A list of issues** says for each one which route it is about, what it did, and for an error how often it happened in the last 24 hours and how many requests failed because of it

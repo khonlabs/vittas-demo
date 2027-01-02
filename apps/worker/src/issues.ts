@@ -32,12 +32,26 @@ const recurred = sql`(${issue.status} = 'resolved' and ${found(issue.lastSeenAt)
  */
 export const isSettled = sql<boolean>`now() >= coalesce(greatest(${issue.reopenedAt}, ${issue.worsenedAt}), ${issue.createdAt}) + interval '2 hours'`
 
+/** What is known counts more than what isn't. Apart from that it never gets better, unless it comes back and does less harm than before. */
+const impactNow = sql`case
+  when ${recurred} or ${issue.impact} = 'unknown' then ${found(issue.impact)}
+  when ${found(issue.impact)} = 'unknown' then ${issue.impact}
+  else greatest(${issue.impact}, ${found(issue.impact)}) end`
+
 /** The app handled this error until now. What was known then can say nothing about why it does harm. */
-const worsened = sql`coalesce(not ${recurred} and ${issue.impact} in ${HARMLESS} and ${found(issue.impact)} not in ${HARMLESS}, false)`
+const worsened = sql`coalesce(not ${recurred} and ${issue.impact} in ${HARMLESS} and ${impactNow} not in ${HARMLESS}, false)`
 
 const untilSettled = (column: Column) =>
   sql`case when ${isSettled} and not ${recurred} and not ${worsened} then ${column} else ${found(column)} end`
 const clearedWhenRecurred = (column: Column) => sql`case when ${recurred} then null else ${column} end`
+
+/**
+ * The route of an error is known only when its request ends, which for a long one can be after the evidence is settled.
+ * It is not forgotten when the error happens again in one that still runs.
+ */
+const routeNow = sql`case when ${issue.kind} = 'error'
+  then coalesce(${untilSettled(issue.routeId)}, ${issue.routeId}, ${found(issue.routeId)})
+  else ${untilSettled(issue.routeId)} end`
 
 /** Nobody has to hear about it. The other kinds of issue have no impact, and always mean that something got worse. */
 const isQuiet = (row: 'old' | 'new') =>
@@ -48,6 +62,9 @@ const isQuiet = (row: 'old' | 'new') =>
  * it was resolved, or it was an error that did no harm yet.
  */
 const isWorthAMessage = sql<boolean>`new.status = 'open' and not ${isQuiet('new')} and (old.status is distinct from 'open' or ${isQuiet('old')})`
+
+/** For `returning`: people were told already, except those who only hear about one route, because nobody knew it */
+const foundItsRoute = sql<boolean>`new.kind = 'error' and new.status = 'open' and not ${isQuiet('new')} and old.route_id is null and new.route_id is not null`
 
 /**
  * Saves the issues found by detectors, and puts those that are worth a message in the next one of the alert rules about them.
@@ -65,6 +82,11 @@ export async function saveIssues(tx: Transaction, issues: FoundIssue[]) {
       rules,
       saved.filter((row) => row.isWorthAMessage),
     )
+    await queueForAlerts(
+      tx,
+      rules.filter(({ condition }) => condition.routeId !== null),
+      saved.filter((row) => row.foundItsRoute),
+    )
   }
 }
 
@@ -77,9 +99,8 @@ const saveBatch = (tx: Transaction, batch: FoundIssue[]) =>
       // Every expression sees the values from before the update, so the order of the lines does not matter
       set: {
         title: untilSettled(issue.title),
-        routeId: untilSettled(issue.routeId),
-        // Never gets better, unless it comes back and does less harm than before
-        impact: sql`case when ${recurred} then ${found(issue.impact)} else greatest(${issue.impact}, ${found(issue.impact)}) end`,
+        routeId: routeNow,
+        impact: impactNow,
         evidence: untilSettled(issue.evidence),
         firstSeenAt: sql`least(${issue.firstSeenAt}, ${found(issue.firstSeenAt)})`,
         lastSeenAt: sql`greatest(${issue.lastSeenAt}, ${found(issue.lastSeenAt)})`,
@@ -101,6 +122,7 @@ const saveBatch = (tx: Transaction, batch: FoundIssue[]) =>
       environment: issue.environment,
       routeId: issue.routeId,
       isWorthAMessage,
+      foundItsRoute,
     })
 
 /** Resolves issues whose problem has ended, so the open ones are those that still need someone. Ignored ones stay ignored. */

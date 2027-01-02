@@ -1,6 +1,6 @@
 import type { ErrorImpact, LayerTimes, Process, StackFrame } from '@vittas/contracts'
 import { type Layer, LAYERS } from '@vittas/semantics'
-import { type AnswerTimes, answerTimesOf, statusCodeOf } from './answer'
+import { type AnswerTimes, answerTimesOf, hasFailed, statusCodeOf } from './answer'
 import {
   type EarlierParts,
   fewerSteps,
@@ -109,7 +109,7 @@ function buildNodes(received: Span[], steps: PassedStep[]) {
     const node = {
       span: { ...span, selfMs: selfTime(span, [...waitedFor, ...passed]) },
       passed,
-      failed: span.failed || (statusCodeOf(span) ?? 0) >= 500,
+      failed: hasFailed(span),
       parent,
       depth: parent ? parent.depth + 1 : 0,
       position: nodes.length,

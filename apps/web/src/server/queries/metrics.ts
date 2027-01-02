@@ -9,7 +9,7 @@ import type {
   Range,
   ScopeQuery,
 } from '@vittas/contracts'
-import { quantileOf, type TimeBuckets, windowOf } from '@vittas/core'
+import { completeBars, quantileOf, type TimeBuckets, windowOf } from '@vittas/core'
 import type { Database } from '@vittas/postgres'
 import { deploysDuring } from './deploys'
 import { tracesOf } from './requests'
@@ -227,8 +227,8 @@ function barsOf(range: Range): TimeBuckets {
   if (window.bucketMs >= SHORTEST_BAR_MS) return window
   const from = Math.floor(window.from / SHORTEST_BAR_MS) * SHORTEST_BAR_MS
   return {
+    ...window,
     from,
-    to: window.to,
     bucketMs: SHORTEST_BAR_MS,
     buckets: Math.ceil((window.to - from) / SHORTEST_BAR_MS),
   }
@@ -248,7 +248,9 @@ export async function listMetrics(
       const [name = '', service = '', environment = ''] = line.split(SEPARATOR)
       const { kind, unit, description } = tallies[0]!
       const { value, values } = lineOf(name, kind, tallies, window)
-      return { name, service, environment, kind, unit, description, value, trend: values }
+      // A gauge is right from its first value, but a count has to wait for the rest
+      const trend = kind === 'counter' ? values.slice(0, completeBars(window)) : values
+      return { name, service, environment, kind, unit, description, value, trend }
     })
     .toSorted(
       (a, b) =>
@@ -386,6 +388,7 @@ export async function metricOf(
     by,
     from: window.from,
     bucketMs: window.bucketMs,
+    completeUntil: window.completeUntil,
     lines,
     hidden: (rows[0]?.lines ?? 0) - groups.length,
     deploys,

@@ -1,6 +1,7 @@
 import { LOG_LEVELS } from '@vittas/semantics'
 import { z } from 'zod'
 import { MomentSchema, ScopeQuerySchema, SearchTextSchema } from './common'
+import { PageAddressSchema, pageSchema } from './page'
 
 export const LogLevelSchema = z.enum(LOG_LEVELS)
 
@@ -17,7 +18,7 @@ export const LogVolumeQuerySchema = ScopeQuerySchema.extend(LogFilterSchema.shap
 export type LogVolumeQuery = z.infer<typeof LogVolumeQuerySchema>
 
 export const LogsQuerySchema = LogVolumeQuerySchema.extend({
-  page: z.coerce.number().int().min(1).default(1),
+  page: PageAddressSchema.optional(),
   /** The time range selected on the chart */
   from: MomentSchema.optional(),
   to: MomentSchema.optional(),
@@ -45,17 +46,14 @@ export type Log = z.infer<typeof LogSchema>
 export const LogErrorSchema = z.object({ fingerprint: z.string(), type: z.string() })
 export type LogError = z.infer<typeof LogErrorSchema>
 
-export const LogsPageSchema = z.object({
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
-  items: z.array(LogSchema.extend({ requestError: LogErrorSchema.nullable() })),
-})
+export const LogsPageSchema = pageSchema(LogSchema.extend({ requestError: LogErrorSchema.nullable() }))
 export type LogsPage = z.infer<typeof LogsPageSchema>
 
 /** How many logs were written in each period */
 export const LogVolumeSchema = z.object({
   bucketMs: z.number(),
+  /** A bar that ends after this doesn't have all of its numbers */
+  completeUntil: z.number(),
   buckets: z.array(z.object({ ts: z.number(), count: z.number(), warnings: z.number(), errors: z.number() })),
 })
 export type LogVolume = z.infer<typeof LogVolumeSchema>

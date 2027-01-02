@@ -24,6 +24,15 @@ export const FrameworkSchema = z.string()
 export const LayerTimesSchema = z.partialRecord(LayerSchema, z.number())
 export type LayerTimes = z.infer<typeof LayerTimesSchema>
 
+/** Where the time of two requests goes that stand for many. Steps that run at the same time both count, so it can add up to more than the percentile. */
+export const TimeByLayerSchema = z.object({
+  /** A typical one. Empty without requests. */
+  p50: LayerTimesSchema,
+  /** A slow one. Null with too few requests to tell. */
+  p95: LayerTimesSchema.nullable(),
+})
+export type TimeByLayer = z.infer<typeof TimeByLayerSchema>
+
 /** Ranges that end now and move with the clock */
 export const QuickRangeSchema = z.enum(['5m', '15m', '30m', '1h', '3h', '6h', '24h', '7d', '30d'])
 export type QuickRange = z.infer<typeof QuickRangeSchema>
@@ -57,6 +66,10 @@ export const ScopeQuerySchema = z.object({
   service: z.string().optional(),
 })
 export type ScopeQuery = z.infer<typeof ScopeQuerySchema>
+
+/** What a service does for others. The two are never counted together, because a job is slow by nature and would hide a slow request. */
+export const WorkSchema = z.enum(['requests', 'jobs'])
+export type Work = z.infer<typeof WorkSchema>
 
 /** The numbers of one or more requests */
 export const StatsSchema = z.object({

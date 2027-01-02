@@ -249,6 +249,18 @@ test('a short range has no holes, even though apps send their metrics only once 
   expect(detail).toMatchObject({ bucketMs: MINUTE, lines: [{ values: Array(5).fill(100) }] })
 })
 
+test('the small chart of a counter leaves out the minute that is still running, and that of a gauge has it', async () => {
+  const now = Date.now()
+  await store(
+    { metric: 'orders.packed', kind: 'counter', timeMs: now, value: 1 },
+    { metric: 'pool.open', kind: 'gauge', timeMs: now, value: 7 },
+  )
+  const { metrics } = await listMetrics(db.clickhouse, project, { range: '15m' })
+  const trendOf = (name: string) => metrics.find((metric) => metric.name === name)!.trend
+  expect(trendOf('orders.packed')).not.toContain(1)
+  expect(trendOf('pool.open').at(-1)).toBe(7)
+})
+
 test('a histogram leads to the requests with the highest values, and a counter to the latest', async () => {
   const requests = Array.from({ length: 3 }, () => requestSpan())
   await storeTraces(

@@ -42,9 +42,6 @@ export function timeTicks([from, to]: Domain, width: number, minGap = 72) {
 /** Midnight shows the day that starts, so a range of several days can be read. */
 export const tickLabel = (ts: number) => (time(ts) === '00:00' ? day(ts) : time(ts))
 
-/** What was counted in the last period would look like a fall, because it has only just begun. */
-export const finished = <T>(buckets: T[]) => buckets.slice(0, -1)
-
 export type Point = [x: number, y: number]
 
 /** What is below a line, down to `base`. It has the same gaps as the line. */
@@ -75,6 +72,15 @@ export function linePath(points: (Point | null)[]) {
     })
     .join('')
 }
+
+/** How bars and lines look where not everything has arrived */
+export const INCOMPLETE_OPACITY = 0.4
+
+/** A line up to its last complete point, and what goes on from there. */
+export const splitLine = (points: (Point | null)[], complete: number) => ({
+  complete: points.slice(0, complete),
+  incomplete: complete < points.length ? points.slice(Math.max(0, complete - 1)) : [],
+})
 
 /** The step between ticks on a linear axis, ending in 1, 2 or 5. */
 export function niceStep(rough: number) {

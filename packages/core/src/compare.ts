@@ -16,7 +16,10 @@ export type Sample = {
   logVariance: number
   /** How many periods of `PERIOD_MS` they came from. At least one, because even a minute can be a slow one. */
   periods: number
-  /** Average time per request */
+  /**
+   * Where the time of a typical request goes: its usual share in each layer, of the time that `logMean` stands for. As an average in
+   * milliseconds, one request that waited a minute for a payment would outweigh a query that got slower in all the others.
+   */
   layers: LayerTimes
 }
 
@@ -157,7 +160,7 @@ function verdictOf(errors: ErrorChange, latency: LatencyChange): RouteCompare['v
   return errors === 'unsure' || latency === 'unsure' ? 'unsure' : 'same'
 }
 
-/** The layer whose average time changed the most */
+/** The layer whose time in a typical request changed the most */
 function topLayerOf(before: LayerTimes, after: LayerTimes) {
   const deltas = LAYERS.map((layer) => ({ layer, delta: (after[layer] ?? 0) - (before[layer] ?? 0) }))
   return deltas.reduce((top, next) => (Math.abs(next.delta) > Math.abs(top.delta) ? next : top))

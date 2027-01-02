@@ -31,7 +31,7 @@ export type Span = Source & {
 }
 
 /** Nothing in the app caught the error in this span, so the process has most likely ended */
-export const isUncaught = ({ attributes }: Span) => attributes[FW.uncaught] === 'true'
+export const isUncaught = ({ attributes }: Pick<Span, 'attributes'>) => attributes[FW.uncaught] === 'true'
 
 export function isEntrySpan(span: Span, parent: Span | null) {
   if (isUncaught(span)) return false

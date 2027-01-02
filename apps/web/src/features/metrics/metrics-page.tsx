@@ -11,7 +11,6 @@ import { MetricsIcon } from '~/icons'
 import { count, int } from '~/lib/format'
 import { matchesMetric, metricFormat, metricsByService, metricTitle, VALUE_LABELS } from '~/lib/metrics'
 import { queries } from '~/lib/queries'
-import { finished } from '~/lib/scale'
 import { useCanEdit, useScope } from '~/lib/scope'
 
 const pageRoute = getRouteApi('/_app/metrics/')
@@ -108,7 +107,7 @@ function MetricCard({ metric }: { metric: MetricSummary }) {
         </p>
       </div>
       <SparkArea
-        values={metric.kind === 'counter' ? finished(metric.trend) : metric.trend}
+        values={metric.trend}
         color="var(--line-1)"
         label={`${title} of ${metric.service} over time`}
         className="h-16"

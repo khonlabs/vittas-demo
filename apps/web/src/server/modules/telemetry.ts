@@ -6,7 +6,10 @@ import {
   RequestsPageSchema,
   RequestsQuerySchema,
   RouteDetailSchema,
-  RouteStatsSchema,
+  RouteNamesQuerySchema,
+  RouteRefSchema,
+  RoutesQuerySchema,
+  RoutesSchema,
   ScopeQuerySchema,
   ServiceMapSchema,
   TimelineQuerySchema,
@@ -22,13 +25,14 @@ import type { Context } from '../context'
 import { NotFoundError } from '../errors'
 import { guards } from '../guards'
 import { breakdownOf } from '../queries/breakdown'
+import { namedRoutes, routeNamesIn } from '../queries/catalog'
 import { deploysDuring } from '../queries/deploys'
 import { overviewOf } from '../queries/overview'
-import { bucketsOf, pageOf, pointsOf, selectRequests, timeSpentOf, trafficOf } from '../queries/requests'
+import { bucketsOf, pageOf, pointsOf, selectRequests, trafficOf } from '../queries/requests'
 import { listRoutes, routeDetailOf } from '../queries/routes'
 import { serviceMapOf } from '../queries/service-map'
+import { timeSpentOf } from '../queries/time-by-layer'
 import { traceOf } from '../queries/trace'
-import { selectedWindow } from '../queries/window'
 
 export const telemetry = (context: Context) => {
   const { clickhouse, postgres } = context
@@ -57,7 +61,7 @@ export const telemetry = (context: Context) => {
           selectRequests(clickhouse, project, query, window).then((rows) => bucketsOf(rows, window)),
           deploysDuring(postgres, project.id, window, query),
         ])
-        return { buckets, bucketMs: window.bucketMs, deploys }
+        return { buckets, bucketMs: window.bucketMs, completeUntil: window.completeUntil, deploys }
       },
     )
     .get(
@@ -77,7 +81,7 @@ export const telemetry = (context: Context) => {
       { project: true, query: TimelineQuerySchema, response: TimeSpentSchema },
       async ({ project, query }) => {
         const window = windowOf(query.range)
-        return timeSpentOf(await selectRequests(clickhouse, project, query, window), window)
+        return timeSpentOf(clickhouse, await selectRequests(clickhouse, project, query, window), window)
       },
     )
     .get(
@@ -88,16 +92,24 @@ export const telemetry = (context: Context) => {
     .get(
       '/requests',
       { project: true, query: RequestsQuerySchema, response: RequestsPageSchema },
-      async ({ project, query }) => {
-        const window = selectedWindow(query)
-        return pageOf(await selectRequests(clickhouse, project, query, window), query)
-      },
+      async ({ project, query }) =>
+        pageOf(await selectRequests(clickhouse, project, query, windowOf(query.range)), query),
     )
     .get(
       '/routes',
-      { project: true, query: TimelineQuerySchema, response: z.array(RouteStatsSchema) },
+      { project: true, query: RoutesQuerySchema, response: RoutesSchema },
       ({ project, query }) => listRoutes(clickhouse, project, query),
     )
+    .get(
+      '/route-names',
+      { project: true, query: RouteNamesQuerySchema, response: z.array(RouteRefSchema) },
+      ({ project, query }) => routeNamesIn(clickhouse, project.id, query),
+    )
+    .get('/route-names/:route', { project: true, response: RouteRefSchema }, async ({ project, params }) => {
+      const [route] = await namedRoutes(clickhouse, project.id, [params.route])
+      if (!route) throw new NotFoundError()
+      return route
+    })
     .get(
       '/routes/:route',
       {

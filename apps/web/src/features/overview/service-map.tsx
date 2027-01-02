@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { Overview, Project } from '@vittas/contracts'
+import type { Project } from '@vittas/contracts'
 import { frameworkLabel } from '@vittas/semantics'
 import { cn } from 'cn'
 import { type CSSProperties, useEffect, useId, useRef } from 'react'
@@ -10,18 +10,18 @@ import { DatabaseIcon, IssueIcon, OkIcon, QuietIcon } from '~/icons'
 import { storeLabel } from '~/lib/data-stores'
 import { count, ms, percent } from '~/lib/format'
 import { totalOf } from '~/lib/issue-lists'
+import { slowestOf } from '~/lib/layers'
 import { queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
 import { useSpeedName } from '~/lib/speeds'
 import { useAdvanced } from '~/lib/view'
+import { WORK, workOf } from '~/lib/work'
 import { layoutMap, type PlacedService } from './map-layout'
 import { ServiceIcon } from './service-icon'
 
-type ServiceStats = Overview['services'][number]
-
 /** The map is laid out before anything is drawn, so the height of a card can't depend on its text. */
-const CARD = { width: 248, height: 126, layers: 20, stores: 32 }
+const CARD = { width: 248, height: 126, bothKinds: 20, layers: 20, stores: 32 }
 
 const SERVICES_NOTE = 'A line leads to the service it calls. Click a service to see more.'
 
@@ -40,12 +40,20 @@ export function ServiceMap({ scope, open }: ServiceMapProps) {
   const { data: map } = useQuery({ ...queries.serviceMap(scope), throwOnError: false })
   const { data: issues } = useQuery({ ...queries.issues(everyService), throwOnError: false })
 
+  const workIn = (id: string) => {
+    const numbers = overview?.services.find(({ service }) => service === id)
+    return numbers ? workOf(numbers) : []
+  }
   const storesOf = (id: string) => map?.stores.filter(({ service }) => service === id) ?? []
   const placed = layoutMap(
     services.map(({ id }) => ({
       id,
       width: CARD.width,
-      height: CARD.height + (advanced ? CARD.layers : 0) + (storesOf(id).length > 0 ? CARD.stores : 0),
+      height:
+        CARD.height +
+        (workIn(id).length > 1 ? CARD.bothKinds : 0) +
+        (advanced ? CARD.layers : 0) +
+        (storesOf(id).length > 0 ? CARD.stores : 0),
     })),
     map?.calls ?? [],
   )
@@ -70,7 +78,8 @@ export function ServiceMap({ scope, open }: ServiceMapProps) {
                   key={place.id}
                   place={place}
                   service={services.find(({ id }) => id === place.id)!}
-                  stats={overview?.services.find(({ service }) => service === place.id)}
+                  version={overview?.services.find(({ service }) => service === place.id)?.version}
+                  work={workIn(place.id)}
                   stores={storesOf(place.id).map(({ system }) => storeLabel(system))}
                   open={issues && totalOf(issues.open.filter(({ service }) => service === place.id))}
                   selected={place.id === open}
@@ -82,7 +91,9 @@ export function ServiceMap({ scope, open }: ServiceMapProps) {
         </div>
         {advanced && (
           <div className="border-t bg-card px-4 py-2.5 max-md:hidden">
-            <LayerLegend of={overview?.services.map(({ layers }) => layers) ?? []} />
+            <LayerLegend
+              of={services.flatMap(({ id }) => workIn(id).map(({ layers }) => slowestOf(layers).times))}
+            />
           </div>
         )}
       </div>
@@ -125,8 +136,9 @@ type Open = ReturnType<typeof totalOf>
 type ServiceCardProps = {
   place: PlacedService
   service: Project['services'][number]
-  /** Missing when it had no requests in this period. */
-  stats?: ServiceStats
+  /** The one that ran last in this period. */
+  version?: string
+  work: ReturnType<typeof workOf>
   stores: string[]
   /** Its open issues. Missing while they are unknown. */
   open?: Open
@@ -134,10 +146,21 @@ type ServiceCardProps = {
   faded: boolean
 }
 
-function ServiceCard({ place, service, stats, stores, open, selected, faded }: ServiceCardProps) {
+function ServiceCard({
+  place,
+  service,
+  version,
+  work: [stats, other],
+  stores,
+  open,
+  selected,
+  faded,
+}: ServiceCardProps) {
   const advanced = useAdvanced()
   const nameOf = useSpeedName()
-  const speed = advanced ? 'p95' : 'p50'
+  // The number and the bar are about the same request
+  const bar = stats && advanced ? slowestOf(stats.layers) : undefined
+  const speed = bar?.speed ?? 'p50'
   const ref = useRef<HTMLLIElement>(null)
   useEffect(() => {
     if (selected) ref.current?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' })
@@ -172,7 +195,7 @@ function ServiceCard({ place, service, stats, stores, open, selected, faded }: S
               {service.id}
             </Link>
             <p className="truncate text-xs text-muted-foreground">
-              {frameworkLabel(service.framework)} {stats?.version}
+              {frameworkLabel(service.framework)} {version}
             </p>
           </div>
         </div>
@@ -183,8 +206,13 @@ function ServiceCard({ place, service, stats, stores, open, selected, faded }: S
               <p className="text-muted-foreground">
                 {nameOf(speed)} {ms(stats[speed])}, {percent(stats.errorRate)} failed
               </p>
+              {other && (
+                <p className="truncate text-muted-foreground">
+                  Also {count(other.count, WORK[other.work].noun)}, {percent(other.errorRate)} failed
+                </p>
+              )}
             </div>
-            {advanced && <LayerBar layers={stats.layers} className="h-1.5" />}
+            {bar && <LayerBar layers={bar.times} speed={speed} className="h-1.5" />}
           </>
         ) : (
           <p className="flex items-center gap-1.5 text-xs text-muted-foreground">

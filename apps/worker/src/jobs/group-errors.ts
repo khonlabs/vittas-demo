@@ -1,6 +1,7 @@
 import type { Deploy, ErrorImpact, Evidence, StackFrame } from '@vittas/contracts'
 import { errorTitle, framesInApp } from '@vittas/core'
 import { each } from '../each'
+import { settleEarlyErrors, tracesToSettle } from '../errors/early-errors'
 import { beginsToHarm, errorsIn, findNews, type FoundError, resolvedBefore } from '../errors/found-errors'
 import { impactOf } from '../errors/impacts'
 import { latestStacks, saveFingerprints } from '../errors/stored-errors'
@@ -13,10 +14,11 @@ import { detectDeploysOf } from './detect-deployments'
 type Details = { impact: ErrorImpact; stack: StackFrame[]; suspect: Deploy | null }
 
 function issueOf(
-  { fingerprint, first, latest }: FoundError,
+  { fingerprint, first, latest, groups }: FoundError,
   { impact, stack, suspect }: Details,
 ): FoundIssue {
-  const { type, message, service, environment, route_id, trace_id, span_name } = latest.latest_occurrence
+  const { type, message, service, environment, trace_id, span_name } = latest.latest_occurrence
+  const inRequest = groups.find(({ latest_occurrence }) => latest_occurrence.route_id !== '')
   const evidence: Evidence[] = [
     {
       id: 'E1',
@@ -39,7 +41,7 @@ function issueOf(
     title: errorTitle({ type, message }),
     service,
     environment,
-    routeId: route_id || null,
+    routeId: inRequest?.latest_occurrence.route_id ?? null,
     impact,
     evidence,
     suspectDeploymentId: suspect?.id ?? null,
@@ -96,8 +98,26 @@ async function saveNews(context: JobContext, projectId: string, stored: Stored) 
   await saveFingerprints(context.postgres, projectId, readings, issueOf)
 }
 
+/** Says what came of the errors in work that has ended meanwhile, before anyone looks at them */
+async function settleEnded(context: JobContext, projectId?: string) {
+  const ended = Map.groupBy(await tracesToSettle(context, projectId), ({ project_id }) => project_id)
+  await each(context, [...ended], {
+    work: ([id, traces]) =>
+      settleEarlyErrors(
+        context,
+        id,
+        traces.map(({ trace_id }) => trace_id),
+      ),
+    // Errors are told without it too, and the next run tries again
+    outOf: Number.POSITIVE_INFINITY,
+    failure: 'Could not find out what errors in long requests did',
+    about: ([projectId]) => ({ projectId }),
+  })
+}
+
 /** Each error in one project becomes an issue */
 export async function groupErrorsOf(context: JobContext, projectId: string) {
+  await settleEnded(context, projectId)
   const stored = (await findNews(context, projectId)).get(projectId)
   if (stored) await saveNews(context, projectId, stored)
 }
@@ -107,6 +127,7 @@ export const groupErrors: Job = {
   name: 'group-errors',
   everyMs: 10_000,
   async run(context) {
+    await settleEnded(context)
     const news = await findNews(context)
     if (news.size === 0) return
     const projects = await projectsToWatch(context.postgres)

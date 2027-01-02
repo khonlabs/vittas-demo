@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
-import type { AlertCondition } from '@vittas/contracts'
+import type { AlertCondition, RouteGroup } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
 import {
   createTestDatabases,
@@ -66,7 +66,7 @@ test('a new project leaves health checks out of every number, and says how many 
   const { data: overview } = await shop().overview.get({ query: {} })
   expect(overview).toMatchObject({
     stats: { count: 10, p50: 100, errorRate: 0 },
-    services: [{ service: 'shop', count: 10, p50: 100 }],
+    services: [{ service: 'shop', requests: { count: 10, p50: 100 } }],
     healthChecks: { count: 203, failures: 3 },
   })
   const { data: timeline } = await shop().timeline.get({ query: {} })
@@ -85,21 +85,25 @@ test('the note about health checks counts the same ones as the list that it lead
     ]),
   )
   const query = { range: `${NOW - 90_000}-${NOW - 30_000}` as const }
-  const [overview, routes] = await Promise.all([shop().overview.get({ query }), shop().routes.get({ query })])
+  const [overview, routes] = await Promise.all([
+    shop().overview.get({ query }),
+    shop().routes.get({ query: { ...query, list: 'healthChecks' } }),
+  ])
   expect(overview.data!.healthChecks.count).toBe(12)
-  expect(routes.data).toMatchObject([{ count: 12, healthCheck: true }])
+  expect(routes.data!.routes).toMatchObject([{ count: 12 }])
 })
 
-test('health checks can still be opened, from the list of routes, by their route and by trace ID', async () => {
+test('health checks can still be opened, from a list of their own, by their route and by trace ID', async () => {
   const [trace] = await traffic({ path: '/health', count: 5 })
   await traffic({ path: '/orders', count: 1 })
 
-  const { data: routes } = await shop().routes.get({ query: {} })
-  expect(Object.fromEntries(routes!.map(({ path, healthCheck }) => [path, healthCheck]))).toEqual({
-    '/health': true,
-    '/orders': false,
-  })
-  const { id } = routes!.find(({ healthCheck }) => healthCheck)!
+  const listed = async (list: RouteGroup) => (await shop().routes.get({ query: { list } })).data!
+  const routes = await listed('routes')
+  expect(routes.counts).toEqual({ routes: 1, internal: 0, healthChecks: 1 })
+  expect(routes.routes.map(({ path }) => path)).toEqual(['/orders'])
+  const { routes: checks } = await listed('healthChecks')
+  expect(checks.map(({ path }) => path)).toEqual(['/health'])
+  const { id } = checks[0]!
   const { data: detail } = await shop().routes({ route: id }).get({ query: {} })
   expect(detail).toMatchObject({ route: { healthCheck: true, count: 5 } })
   expect(detail!.slowest).toHaveLength(5)
@@ -150,7 +154,7 @@ test('saved paths are cleaned up, and a path that would leave out every request 
 test('an alert for all routes ignores health checks, and an alert for the health check itself still works', async () => {
   await traffic({ path: '/orders', count: 60, durationMs: 100 })
   await traffic({ path: '/health', count: 600, durationMs: 1, failed: true })
-  const { data: routes } = await shop().routes.get({ query: {} })
+  const { data: checks } = await shop().routes.get({ query: { list: 'healthChecks' } })
   const valueOf = async (routeId: string | null) => {
     const condition: AlertCondition = {
       metric: 'errorRate',
@@ -162,7 +166,7 @@ test('an alert for all routes ignores health checks, and an alert for the health
     return (await shop().alerts.preview.post(condition)).data?.current?.value
   }
   expect(await valueOf(null)).toBe(0)
-  expect(await valueOf(routes!.find(({ healthCheck }) => healthCheck)!.id)).toBe(100)
+  expect(await valueOf(checks!.routes[0]!.id)).toBe(100)
 })
 
 test('an error thrown in a health check is still listed', async () => {

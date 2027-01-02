@@ -1,7 +1,18 @@
 import { type ClickHouse, count, instant, rawAs } from '@vittas/clickhouse'
-import type { Log, LogError, LogFilter, LogsPage, LogVolume, ScopeQuery, TraceLogs } from '@vittas/contracts'
+import type {
+  Log,
+  LogError,
+  LogFilter,
+  LogsPage,
+  LogVolume,
+  Page,
+  PageAddress,
+  ScopeQuery,
+  TraceLogs,
+} from '@vittas/contracts'
 import type { TimeBuckets, Window } from '@vittas/core'
 import { LOG_LEVELS, type LogLevel } from '@vittas/semantics'
+import { type Order, pageOfList, placeOf } from './page'
 import { TRACE_ID } from './requests'
 import { slotOf } from './window'
 
@@ -92,26 +103,47 @@ const toLog = (row: Row): Log => ({
   attributes: row.attributes,
 })
 
-type Page = Omit<LogsPage, 'items'> & { items: Log[] }
+/** Lines of the same microsecond, which is as exact as a log is */
+const LINE = 'hex(cityHash64(level, service, logger, message, trace_id, span_id, attributes))'
 
-export async function logPageOf(rows: Rows, requested: number, pageSize = PAGE_SIZE): Promise<Page> {
-  const [size] = await rows()
-    .select([count('total')])
-    .execute()
-  const total = size?.total ?? 0
-  // Logs can expire while the page is open, so go back to the last page that still exists
-  const page = Math.min(requested, Math.max(1, Math.ceil(total / pageSize)))
-  const found = await rows()
-    .select([...COLUMNS])
-    .orderBy('time', 'DESC')
-    .limit(pageSize)
-    .offset((page - 1) * pageSize)
-    .execute()
-  return { total, page, pageSize, items: found.map(toLog) }
+const NEWEST_FIRST: Order<'time'> = {
+  column: 'time',
+  asNumber: 'toUnixTimestamp64Micro(time)',
+  fromNumber: (value) => `fromUnixTimestamp64Micro(toInt64(${value}))`,
+  tie: LINE,
+  direction: 'DESC',
+}
+
+export async function logPageOf(rows: Rows, address?: PageAddress, pageSize = PAGE_SIZE): Promise<Page<Log>> {
+  const meeting = (condition?: string) => (condition ? rows().where((is) => is.raw(condition)) : rows())
+  const page = await pageOfList({
+    order: NEWEST_FIRST,
+    address,
+    pageSize,
+    async count(condition) {
+      const [found] = await meeting(condition)
+        .select([count('total')])
+        .execute()
+      return found?.total ?? 0
+    },
+    read: ({ condition, limit, offset }) =>
+      meeting(condition)
+        .select([...COLUMNS, ...placeOf(NEWEST_FIRST)])
+        .orderBy('time', 'DESC')
+        .orderBy('tie', 'DESC')
+        .limit(limit)
+        .offset(offset)
+        .execute(),
+  })
+  return { ...page, items: page.items.map(toLog) }
 }
 
 /** Adds the error of its request to each line, so people get from what the app wrote to why it failed. An error in the step that wrote the line comes first. */
-export async function withErrors({ query }: ClickHouse, projectId: string, page: Page): Promise<LogsPage> {
+export async function withErrors(
+  { query }: ClickHouse,
+  projectId: string,
+  page: Page<Log>,
+): Promise<LogsPage> {
   const traceIds = [...new Set(page.items.flatMap(({ traceId }) => traceId ?? []))]
   const errors =
     traceIds.length > 0
@@ -145,6 +177,7 @@ export async function logVolumeOf(rows: Rows, window: TimeBuckets): Promise<LogV
   const bySlot = new Map(found.map((row) => [row.slot, row]))
   return {
     bucketMs: window.bucketMs,
+    completeUntil: window.completeUntil,
     buckets: Array.from({ length: window.buckets }, (_, slot) => {
       const row = bySlot.get(slot)
       return {

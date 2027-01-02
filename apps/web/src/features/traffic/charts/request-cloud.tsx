@@ -1,5 +1,7 @@
+import { useQuery } from '@tanstack/react-query'
 import { useNavigate } from '@tanstack/react-router'
 import type { Bucket, Deploy, Points } from '@vittas/contracts'
+import { completeBars } from '@vittas/core/time-range'
 import { type PointerEvent, useRef, useState } from 'react'
 import { PLOT_LEFT, plotTop, TimeAxis, TIMES_HEIGHT, ValueAxis } from '~/components/charts/axes'
 import { DeployMarkers } from '~/components/charts/deploy-markers'
@@ -7,8 +9,20 @@ import type { Period } from '~/components/charts/pick-time'
 import { Tip } from '~/components/charts/tip'
 import { useRowsOfPanel } from '~/components/side-panel'
 import { useWidth } from '~/hooks/use-width'
-import { count, dateTimeSec, int, ms, span } from '~/lib/format'
-import { type Domain, LATENCY_DOMAIN, LATENCY_TICKS, linear, linePath, log, niceMax } from '~/lib/scale'
+import { barTime, count, dateTimeSec, int, ms } from '~/lib/format'
+import { queries } from '~/lib/queries'
+import {
+  type Domain,
+  INCOMPLETE_OPACITY,
+  LATENCY_DOMAIN,
+  LATENCY_TICKS,
+  linear,
+  linePath,
+  log,
+  niceMax,
+  type Point,
+  splitLine,
+} from '~/lib/scale'
 import { useProject } from '~/lib/scope'
 import { RequestCloudCanvas } from './request-cloud-canvas'
 
@@ -26,6 +40,7 @@ type RequestCloudProps = {
   points?: Points
   buckets: Bucket[]
   bucketMs: number
+  completeUntil: number
   deploys: Deploy[]
   height?: number
   /** The current selection, kept visible on the chart. */
@@ -41,6 +56,7 @@ export function RequestCloud({
   points,
   buckets,
   bucketMs,
+  completeUntil,
   deploys,
   height = 330,
   region,
@@ -52,6 +68,7 @@ export function RequestCloud({
   const from = buckets[0].ts
   const to = from + bucketMs * buckets.length
   const domain: Domain = [from, to]
+  const complete = completeBars({ from, bucketMs, buckets: buckets.length, completeUntil })
   const [cursor, setCursor] = useState<{ x: number; y: number; touch: boolean } | null>(null)
   const [draft, setDraft] = useState<Rect | null>(null)
   const start = useRef<{ x: number; y: number } | null>(null)
@@ -155,10 +172,24 @@ export function RequestCloud({
             fill="var(--muted)"
           />
         )}
-        <VolumeBars buckets={buckets} bucketMs={bucketMs} x={x.at} bottom={volumeBottom} />
+        <VolumeBars
+          buckets={buckets}
+          complete={complete}
+          bucketMs={bucketMs}
+          x={x.at}
+          bottom={volumeBottom}
+        />
       </svg>
       {points && <RequestCloudCanvas points={points} x={x.at} y={y.at} width={width} height={height} />}
-      <P95Line buckets={buckets} bucketMs={bucketMs} x={x.at} y={y.at} width={width} height={height} />
+      <P95Line
+        buckets={buckets}
+        complete={complete}
+        bucketMs={bucketMs}
+        x={x.at}
+        y={y.at}
+        width={width}
+        height={height}
+      />
       <DeployMarkers deploys={deploys} x={x.at} width={width} height={volumeBottom} />
       {rect && (
         <div
@@ -176,7 +207,7 @@ export function RequestCloud({
       )}
       {hovered === null && !draft && bucket && cursor && !cursor.touch && (
         <Tip x={cursor.x} y={cursor.y} width={width}>
-          <p className="text-muted-foreground">{span(bucket.ts, bucket.ts + bucketMs)}</p>
+          <p className="text-muted-foreground">{barTime(bucket.ts, bucket.ts + bucketMs, completeUntil)}</p>
           <p>
             <span className="font-medium">{count(bucket.count, 'request')}</span>
             {bucket.errors > 0 && <span className="text-critical-ink">, {int(bucket.errors)} failed</span>}
@@ -218,24 +249,26 @@ function countIn({ total, ts, duration, standsFor }: Points, r: Rect, x: Scale, 
 
 function VolumeBars({
   buckets,
+  complete,
   bucketMs,
   x,
   bottom,
 }: {
   buckets: Bucket[]
+  complete: number
   bucketMs: number
   x: Scale
   bottom: number
 }) {
   const max = niceMax(Math.max(...buckets.map((b) => b.count)))
   const h = (n: number) => (n / max) * VOLUME
-  return buckets.map((b) => {
+  return buckets.map((b, index) => {
     const left = x(b.ts) + 1
     const w = Math.max(1, x(b.ts + bucketMs) - x(b.ts) - 2)
     const failed = b.errors ? Math.max(2, h(b.errors)) : 0
     const ok = h(b.count - b.errors)
     return (
-      <g key={b.ts}>
+      <g key={b.ts} opacity={index < complete ? 1 : INCOMPLETE_OPACITY}>
         {ok > 0 && <rect x={left} y={bottom - ok} width={w} height={ok} fill="var(--ok)" />}
         {failed > 0 && (
           <rect x={left} y={bottom - ok - 1 - failed} width={w} height={failed} fill="var(--critical)" />
@@ -245,16 +278,30 @@ function VolumeBars({
   })
 }
 
-type P95LineProps = { buckets: Bucket[]; bucketMs: number; x: Scale; y: Scale; width: number; height: number }
+type P95LineProps = {
+  buckets: Bucket[]
+  complete: number
+  bucketMs: number
+  x: Scale
+  y: Scale
+  width: number
+  height: number
+}
 
-function P95Line({ buckets, bucketMs, x, y, width, height }: P95LineProps) {
-  const d = linePath(buckets.map((b) => (b.p95 === null ? null : [x(b.ts + bucketMs / 2), y(b.p95)])))
+function P95Line({ buckets, complete, bucketMs, x, y, width, height }: P95LineProps) {
+  const points = buckets.map((b): Point | null =>
+    b.p95 === null ? null : [x(b.ts + bucketMs / 2), y(b.p95)],
+  )
+  const parts = splitLine(points, complete)
   const last = buckets.findLast((b) => b.p95 !== null)
   return (
     <svg width={width} height={height} aria-hidden className="pointer-events-none absolute inset-0 text-xs">
       <g fill="none" strokeLinejoin="bevel" strokeLinecap="square">
-        <path d={d} stroke="var(--surface)" strokeWidth={5} opacity={0.8} />
-        <path d={d} stroke="var(--time)" strokeWidth={1.75} />
+        <path d={linePath(points)} stroke="var(--surface)" strokeWidth={5} opacity={0.8} />
+        <g stroke="var(--time)" strokeWidth={1.75}>
+          <path d={linePath(parts.complete)} />
+          <path d={linePath(parts.incomplete)} opacity={INCOMPLETE_OPACITY} />
+        </g>
       </g>
       {last && (
         <text
@@ -286,9 +333,10 @@ function PointTip({
   y: Scale
   width: number
 }) {
-  const { routes } = useProject()
-  // A route called for the first time just now may not be in the loaded list yet
-  const route = routes.find((r) => r.id === points.routes[points.route[index]])
+  const { data: route } = useQuery({
+    ...queries.routeName(useProject().slug, points.routes[points.route[index]]),
+    throwOnError: false,
+  })
   const [px, py] = [x(points.ts[index]), y(points.duration[index])]
   const failed = points.failed[index]
   return (
@@ -298,7 +346,7 @@ function PointTip({
         style={{ left: px, top: py }}
       />
       <Tip x={px} y={py} width={width}>
-        <p className="font-mono font-medium">{route ? `${route.method} ${route.path}` : 'New route'}</p>
+        <p className="font-mono font-medium">{route ? `${route.method} ${route.path}` : 'Request'}</p>
         <p>
           <span className="font-medium">{ms(points.duration[index])}</span>{' '}
           {failed && <span className="text-critical-ink">failed </span>}

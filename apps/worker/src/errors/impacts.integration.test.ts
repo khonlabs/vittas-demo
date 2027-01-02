@@ -115,15 +115,16 @@ describe('an error that arrived without the step around it', () => {
     expect(await onlyIssue()).toMatchObject({ impact: 'handled' })
   })
 
-  test('counts as one that did harm when its request failed, or never arrived', async () => {
+  test('failed its request when that failed, whatever other requests did with it', async () => {
     const { request, call } = callIn({ failed: true })
     await store([request])
     await store([call])
     await storeCall()
     await run()
-    expect(await onlyIssue()).toMatchObject({ impact: 'unknown' })
+    expect(await onlyIssue()).toMatchObject({ impact: 'failed' })
+  })
 
-    projectId = (await createTestProject(db.postgres, 'Stock')).project.id
+  test('says that nobody knows what it did when its request never arrives', async () => {
     await storeCall({ answered: false })
     await run()
     expect(await onlyIssue()).toMatchObject({ impact: 'unknown' })

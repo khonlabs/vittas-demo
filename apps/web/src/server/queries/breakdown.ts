@@ -8,6 +8,7 @@ import type {
 } from '@vittas/contracts'
 import { type TimeBuckets, windowOf } from '@vittas/core'
 import type { Database } from '@vittas/postgres'
+import { namedRoutes } from './catalog'
 import { deploysDuring } from './deploys'
 import { COLUMNS, everyBucket, type Rows, selectRequests, SENT_BYTES, slot, STATS, toStats } from './requests'
 
@@ -89,15 +90,21 @@ export async function breakdownOf(
     groupsOf(rows, by, measure),
     deploysDuring(postgres, project.id, window, filter),
   ])
-  const names = groups.slice(0, MAX_LINES).map(({ name }) => name)
+  const names = groups.map(({ name }) => name)
+  const [lines, routes] = await Promise.all([
+    linesOf(rows, by, measure, names.slice(0, MAX_LINES), window),
+    by === 'route' ? namedRoutes(clickhouse, project.id, names) : [],
+  ])
   return {
     measure,
     by,
     from: window.from,
     bucketMs: window.bucketMs,
+    completeUntil: window.completeUntil,
     groups,
+    routes,
     hidden,
-    lines: await linesOf(rows, by, measure, names, window),
+    lines,
     deploys,
   }
 }

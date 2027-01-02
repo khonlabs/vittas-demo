@@ -347,7 +347,7 @@ describe('telemetry', () => {
     ])
   })
 
-  test('services and routes come from traces without registration', async () => {
+  test('services come from traces without registration', async () => {
     const { data } = await api().projects.get()
     const project = data!.find((p) => p.slug === 'talad-shop')!
     expect(project.services).toEqual([
@@ -355,19 +355,19 @@ describe('telemetry', () => {
       { id: 'mailer', framework: 'nestjs', kind: 'worker' },
       { id: 'orders', framework: 'nestjs', kind: 'http' },
     ])
-    expect(project.routes).toHaveLength(4)
   })
 
   test('the overview counts requests where they enter the system, without background jobs and downstream services', async () => {
     const { data } = await shop().overview.get({ query: { range: '1h' } })
     expect(data?.stats).toMatchObject({ count: 2, errorRate: 0.5 })
     expect(data?.previous).toBeNull()
-    expect(data?.services.map((s) => [s.service, s.count])).toEqual([
-      ['gateway', 2],
-      ['mailer', 1],
-      ['orders', 1],
+    expect(data?.services.map((s) => [s.service, s.requests?.count, s.jobs?.count])).toEqual([
+      ['gateway', 2, undefined],
+      ['mailer', undefined, 1],
+      ['orders', 1, undefined],
     ])
-    expect(data?.services[0]?.layers).toEqual({ request: 25 })
+    // One request spent 40 of its 100 ms in the gateway, and the other one all of its time, so 70% on average
+    expect(data?.services[0]?.requests?.layers).toEqual({ p50: { request: 70 }, p95: null })
   })
 
   test('the service map shows who calls whom and which data stores they use, only in this project', async () => {
@@ -384,8 +384,8 @@ describe('telemetry', () => {
   test('the chart, the dots and the list show the same requests for every filter', async () => {
     const { data: all } = await shop().requests.get({ query: {} })
     const pay = all!.items.find((r) => r.path === '/pay')!
-    const { data: projects } = await api().projects.get()
-    const called = projects!.flatMap((p) => p.routes).find((r) => r.service === 'orders')!
+    const { data: names } = await shop()['route-names'].get({ query: { q: 'orders' } })
+    const called = names!.find((r) => r.service === 'orders')!
     const filters = [
       { query: {}, expected: 2 },
       { query: { status: 'error' as const }, expected: 1 },
@@ -410,15 +410,13 @@ describe('telemetry', () => {
     }
   })
 
-  test('sorts by duration in both directions, selects an area on the chart, and goes back to the last page when past the end', async () => {
+  test('sorts by duration in both directions, and selects an area on the chart', async () => {
     const slow = await shop().requests.get({ query: { sort: 'duration' } })
     expect(slow.data?.items.map((r) => r.duration)).toEqual([100, 10])
     const fast = await shop().requests.get({ query: { sort: 'duration', order: 'asc' } })
     expect(fast.data?.items.map((r) => r.duration)).toEqual([10, 100])
     const region = await shop().requests.get({ query: { from: now - 90_000, to: now, min: 50 } })
     expect(region.data?.items.map((r) => r.id)).toEqual([root.traceId])
-    const beyond = await shop().requests.get({ query: { page: 9 } })
-    expect(beyond.data).toMatchObject({ page: 1, total: 2 })
   })
 
   test('a trace shows every span in time order, the error, and the deploy that is probably related', async () => {

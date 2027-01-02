@@ -48,14 +48,16 @@ const windowsOf = (
       toInt64(moment) * 1000 AS moment,
       sum(minute_requests) AS requests,
       sum(minute_affected) AS affected,
-      quantileTDigestMerge(0.95)(minute_durations) AS p95
+      clamp(0 - quantileDDMerge(0.01, 0.05)(minute_negated), min(minute_fastest), max(minute_slowest)) AS p95
     FROM (
       SELECT
         toUnixTimestamp(toStartOfMinute(start_time)) AS at,
         count() AS minute_requests,
         countIf(if(${param('String', metric)} = 'p95', duration_ms > ${param('Float64', threshold)}, failed)) AS minute_affected,
         -- Putting these together takes most of the time, so only when the rule is about them
-        quantileTDigestStateIf(0.95)(duration_ms, ${param('String', metric)} = 'p95') AS minute_durations
+        quantileDDStateIf(0.01, 0.05)(-duration_ms, ${param('String', metric)} = 'p95') AS minute_negated,
+        min(duration_ms) AS minute_fastest,
+        max(duration_ms) AS minute_slowest
       FROM requests
       WHERE project_id = ${param('UUID', id)}
         AND start_time >= fromUnixTimestamp64Milli(${param('Int64', from - (windowMinutes - 1) * MINUTE)})

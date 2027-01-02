@@ -15,9 +15,30 @@ export { compiled, param, rawAs }
 export const epochMs = <Alias extends string>(column: string, alias: Alias) =>
   rawAs<number, Alias>(`toUnixTimestamp64Milli(${column})`, alias)
 
-/** An estimate with constant memory, however many rows there are */
-export const quantile = <Alias extends string>(level: number, column: string, alias: Alias) =>
-  rawAs<number, Alias>(`quantileTDigest(${level})(${column})`, alias)
+/** The share of the values that are slower than a percentile. The rounding takes away what 1 - 0.95 leaves behind the last digit. */
+const slowerThan = (level: number) => Number((1 - level).toFixed(3))
+
+/**
+ * Percentiles of many durations in one pass, within 1% of a duration that was measured and with little memory. Every percentile
+ * is estimated like this, so a page, a list and an alert never disagree.
+ *
+ * The sketch rounds down to a whole value, so it counts from the slow end. From the fast end, the p95 of 10 requests would
+ * leave out the slowest one. It answers with the middle of a range of 2%, which the clamp keeps between the real values.
+ */
+export const percentiles = (levels: readonly number[], column: string) =>
+  `arrayMap(estimate -> clamp(0 - estimate, minOrNull(${column}), maxOrNull(${column})), quantilesDD(0.01, ${levels.map(slowerThan).join(', ')})(-${column}))`
+
+/** Null without values */
+export const quantile = <Alias extends string>(
+  level: number,
+  column: string,
+  alias: Alias,
+  condition = 'true',
+) =>
+  rawAs<number, Alias>(
+    `clamp(0 - quantileDDIf(0.01, ${slowerThan(level)})(-${column}, ${condition}), minOrNullIf(${column}, ${condition}), maxOrNullIf(${column}, ${condition}))`,
+    alias,
+  )
 
 export const count = <Alias extends string>(alias: Alias, condition?: string) =>
   rawAs<number, Alias>(condition ? `countIf(${condition})` : 'count()', alias)

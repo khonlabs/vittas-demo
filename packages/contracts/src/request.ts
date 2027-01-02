@@ -1,13 +1,15 @@
 import { z } from 'zod'
 import {
-  LayerTimesSchema,
   MomentSchema,
   PeriodStatsSchema,
   ScopeQuerySchema,
   SearchTextSchema,
   StatsSchema,
+  TimeByLayerSchema,
+  WorkSchema,
 } from './common'
 import { DeploySchema } from './deploy'
+import { PageAddressSchema, pageSchema } from './page'
 import { TraceSummarySchema } from './trace'
 
 export const RequestStatusSchema = z.enum(['ok', '4xx', 'error'])
@@ -31,7 +33,7 @@ export type TimelineQuery = z.infer<typeof TimelineQuerySchema>
 export const RequestsQuerySchema = TimelineQuerySchema.extend({
   sort: z.enum(['time', 'duration']).default('time'),
   order: z.enum(['asc', 'desc']).default('desc'),
-  page: z.coerce.number().int().min(1).default(1),
+  page: PageAddressSchema.optional(),
   /** The area selected on the chart: a time range and a latency range */
   from: MomentSchema.optional(),
   to: MomentSchema.optional(),
@@ -40,12 +42,7 @@ export const RequestsQuerySchema = TimelineQuerySchema.extend({
 })
 export type RequestsQuery = z.infer<typeof RequestsQuerySchema>
 
-export const RequestsPageSchema = z.object({
-  total: z.number(),
-  page: z.number(),
-  pageSize: z.number(),
-  items: z.array(TraceSummarySchema),
-})
+export const RequestsPageSchema = pageSchema(TraceSummarySchema)
 export type RequestsPage = z.infer<typeof RequestsPageSchema>
 
 export const BucketSchema = z.object({
@@ -63,6 +60,8 @@ export type Bucket = z.infer<typeof BucketSchema>
 export const TimelineSchema = z.object({
   buckets: z.array(BucketSchema),
   bucketMs: z.number(),
+  /** A bar that ends after this doesn't have all of its numbers */
+  completeUntil: z.number(),
   deploys: z.array(DeploySchema),
 })
 export type Timeline = z.infer<typeof TimelineSchema>
@@ -90,6 +89,10 @@ export const ComparedStatsSchema = z.object({
   stats: PeriodStatsSchema,
   /** The period before, equally long. Null when the data does not go back far enough, or without requests in it. */
   previous: StatsSchema.nullable(),
+  /** What is counted here. Jobs when nothing else happened in the period. */
+  work: WorkSchema,
+  /** How many there were of the other kind, which are in none of these numbers */
+  leftOut: z.number(),
 })
 export type ComparedStats = z.infer<typeof ComparedStatsSchema>
 
@@ -98,13 +101,17 @@ export const TrafficSchema = ComparedStatsSchema.extend({
   minutes: z.number(),
   buckets: z.array(z.object({ ts: z.number(), answers: AnswersSchema, transfer: TransferSchema })),
   bucketMs: z.number(),
+  /** A bar that ends after this doesn't have all of its numbers */
+  completeUntil: z.number(),
 })
 export type Traffic = z.infer<typeof TrafficSchema>
 
-/** Where the time of an average request went, per period */
+/** Where the time of a typical and of a slow request went, per period */
 export const TimeSpentSchema = z.object({
-  buckets: z.array(z.object({ ts: z.number(), count: z.number(), layers: LayerTimesSchema })),
+  buckets: z.array(z.object({ ts: z.number(), count: z.number(), layers: TimeByLayerSchema })),
   bucketMs: z.number(),
+  /** A bar that ends after this doesn't have all of its numbers */
+  completeUntil: z.number(),
 })
 export type TimeSpent = z.infer<typeof TimeSpentSchema>
 

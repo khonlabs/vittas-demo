@@ -6,6 +6,7 @@ import {
   instant,
   isCounted,
   isHealthCheck,
+  percentiles,
   quantile,
   rawAs,
   SUCCEEDED,
@@ -22,12 +23,12 @@ import {
   type RequestsPage,
   type RequestsQuery,
   type Stats,
-  type TimeSpent,
   type TraceSummary,
   type Traffic,
+  type Work,
 } from '@vittas/contracts'
 import type { TimeBuckets, Window } from '@vittas/core'
-import { workersIn } from './catalog'
+import { type Order, pageOfList, placeOf } from './page'
 import { previousWindow, slotOf } from './window'
 
 const PAGE_SIZE = 25
@@ -44,6 +45,8 @@ type Selection = RequestFilter & {
   by?: Dimension
   /** Left out by default. `too` counts them as well, for a list that keeps them apart, and `only` counts nothing else. */
   healthChecks?: 'too' | 'only'
+  /** Without it, what was selected decides. `both` is only for a list that keeps them apart. */
+  work?: Work | 'both'
 }
 
 /** Where each dimension is stored */
@@ -64,44 +67,67 @@ const PARTS: Dimension[] = ['service', 'route', 'version', 'framework']
 export const countsEveryCall = ({ by, ...only }: Selection) =>
   PARTS.some((part) => part === by || only[part] !== undefined)
 
+const IS_JOB = "method = 'JOB'"
+/** For queries that keep requests and jobs apart */
+export const WORK = rawAs<Work, 'work'>(`if(${IS_JOB}, 'jobs', 'requests')`, 'work')
+
+/** One route, or a trace that someone looks for, is found whatever it is. Jobs count when they are picked, or when nothing else happened. */
+export async function workIn(
+  clickhouse: ClickHouse,
+  project: CountedProject,
+  { route, q, by, method, service, environment }: Selection,
+  window: Window,
+): Promise<Work | 'both'> {
+  if (route || by === 'route' || TRACE_ID.test(q ?? '')) return 'both'
+  if (method) return method === 'JOB' ? 'jobs' : 'requests'
+  // The other filters don't count here. A service without failed requests must not show its failed jobs instead.
+  const { requests, jobs } = await countWork(clickhouse, project, { service, environment }, window)
+  return requests === 0 && jobs > 0 ? 'jobs' : 'requests'
+}
+
+async function countWork(
+  clickhouse: ClickHouse,
+  project: CountedProject,
+  selection: Selection,
+  window: Window,
+) {
+  const rows = await selectRequests(clickhouse, project, { ...selection, work: 'both' }, window)
+  const [found] = await rows()
+    .select([count('requests', `NOT (${IS_JOB})`), count('jobs', IS_JOB)])
+    .execute()
+  return found!
+}
+
 /**
  * The requests that match the filters. The chart, the totals and the list all start here, so they always agree.
  *
  * Normally a request counts where it enters the system. With a part of the system selected, such as a service or route, every call to it counts, including calls from other services.
- * Background jobs are slow by nature and would hide slow HTTP requests. They only show when selected, when each route is shown on its own, or in a service that does nothing else.
+ * Background jobs are a set of their own, which `workIn` picks.
  * Health checks are fast, frequent and called by no user, so they only show with their route selected.
  * The ID of a trace finds it, whatever it is.
  */
 export async function selectRequests(
   clickhouse: ClickHouse,
   project: CountedProject,
-  { status, q, by, healthChecks, ...only }: Selection,
-  { from, to }: Window,
+  selection: Selection,
+  window: Window,
 ) {
+  const { status, q, healthChecks, work = await workIn(clickhouse, project, selection, window) } = selection
   const { id, healthCheckPaths } = project
-  const { route } = only
-  const oneTrace = TRACE_ID.test(q ?? '')
-  const everyCall = countsEveryCall({ by, ...only })
-  const jobs = !!route || oneTrace || by === 'route' || only.method === 'JOB'
-  const workers = !jobs && (only.service || by === 'service') ? await workersIn(clickhouse, [project]) : []
+  const everyCall = countsEveryCall(selection)
+  const showsHealthChecks = !!selection.route || TRACE_ID.test(q ?? '')
   return () => {
     let rows = clickhouse.query
       .table('requests')
       .where('project_id', 'eq', id)
-      .where('start_time', 'gte', instant(from))
-      .where('start_time', 'lt', instant(to))
+      .where('start_time', 'gte', instant(window.from))
+      .where('start_time', 'lt', instant(window.to))
     if (!everyCall) rows = rows.where('is_root', 'eq', true)
-    if (!jobs)
-      rows = rows.where((is) =>
-        is.or([
-          is.fn('notEquals', 'method', is.value('JOB')),
-          ...workers.map(({ service }) => is.fn('equals', 'service', is.value(service))),
-        ]),
-      )
+    if (work !== 'both') rows = rows.where('method', work === 'jobs' ? 'eq' : 'neq', 'JOB')
     if (healthChecks === 'only') rows = rows.where(isHealthCheck(healthCheckPaths))
-    else if (!healthChecks && !route && !oneTrace) rows = rows.where(isCounted(healthCheckPaths))
+    else if (!healthChecks && !showsHealthChecks) rows = rows.where(isCounted(healthCheckPaths))
     for (const dimension of DimensionSchema.options) {
-      const value = only[dimension]
+      const value = selection[dimension]
       if (value !== undefined) rows = rows.where(COLUMNS[dimension], 'eq', value)
     }
     if (status === 'error') rows = rows.where('failed', 'eq', true)
@@ -127,8 +153,8 @@ export async function selectRequests(
 }
 export type Rows = Awaited<ReturnType<typeof selectRequests>>
 
-/** ClickHouse works out the same expression only once, so all three come from one digest */
-const PERCENTILES = 'quantilesTDigest(0.5, 0.95, 0.99)(duration_ms)'
+/** ClickHouse works out the same expression only once, so all three come from one sketch */
+const PERCENTILES = percentiles([0.5, 0.95, 0.99], 'duration_ms')
 
 export const STATS = [
   count('total'),
@@ -159,7 +185,7 @@ export async function statsOf(rows: Rows): Promise<Stats | null> {
   return row?.total ? toStats(row) : null
 }
 
-/** The numbers of the selected requests, and of the same selection in the period before. */
+/** The numbers of the selected requests or jobs, and of the same selection in the period before. */
 export async function comparedStatsOf(
   clickhouse: ClickHouse,
   project: CountedProject,
@@ -167,14 +193,22 @@ export async function comparedStatsOf(
   window: Window,
 ): Promise<ComparedStats> {
   const earlier = previousWindow(window)
-  const [now, before, first] = await Promise.all([
-    selectRequests(clickhouse, project, selection, window).then(statsOf),
-    selectRequests(clickhouse, project, selection, earlier).then(statsOf),
+  const work = await workIn(clickhouse, project, selection, window)
+  const [now, before, first, { requests, jobs }] = await Promise.all([
+    selectRequests(clickhouse, project, { ...selection, work }, window).then(statsOf),
+    selectRequests(clickhouse, project, { ...selection, work }, earlier).then(statsOf),
     firstRequestAt(clickhouse, project.id),
+    countWork(clickhouse, project, { ...selection, method: undefined }, window),
   ])
   // A period from before the app was connected, or whose first part has expired, would make every number look like a rise
   const complete = first !== null && first <= earlier.from
-  return { stats: now ?? NO_REQUESTS, previous: complete ? before : null }
+  return {
+    stats: now ?? NO_REQUESTS,
+    previous: complete ? before : null,
+    ...(work === 'both'
+      ? { work: requests === 0 && jobs > 0 ? 'jobs' : 'requests', leftOut: 0 }
+      : { work, leftOut: work === 'jobs' ? requests : jobs }),
+  }
 }
 
 /** Periods without requests need a bucket too. Otherwise the chart draws a line across the silence. */
@@ -238,6 +272,7 @@ export async function trafficOf(
     ...compared,
     minutes: (window.to - window.from) / MINUTE,
     bucketMs: window.bucketMs,
+    completeUntil: window.completeUntil,
     buckets: everyBucket(found, window, (row) => ({
       answers: {
         success: row?.success ?? 0,
@@ -254,24 +289,6 @@ export async function trafficOf(
   }
 }
 
-export async function timeSpentOf(rows: Rows, window: TimeBuckets): Promise<TimeSpent> {
-  const found = await rows()
-    .select([
-      slot(window),
-      count('total'),
-      rawAs<Record<string, number>, 'layer_times'>('sumMap(layers)', 'layer_times'),
-    ])
-    .groupBy('slot')
-    .execute()
-  return {
-    bucketMs: window.bucketMs,
-    buckets: everyBucket(found, window, (row) => ({
-      count: row?.total ?? 0,
-      layers: row ? averageLayers(row.layer_times, row.total) : {},
-    })),
-  }
-}
-
 /** When the first request was received that is still kept. Null without any. */
 export async function firstRequestAt({ query }: ClickHouse, projectId: string): Promise<number | null> {
   const [first] = await query
@@ -283,10 +300,6 @@ export async function firstRequestAt({ query }: ClickHouse, projectId: string): 
     .execute()
   return first?.ts ?? null
 }
-
-/** Average time per request in each layer, from the totals of all requests. */
-export const averageLayers = (sums: Record<string, number>, requests: number): LayerTimes =>
-  Object.fromEntries(Object.entries(sums).map(([layer, sum]) => [layer, sum / requests]))
 
 /**
  * With too many requests to draw, keep a random sample. The failed and slowest get one of their own, because people come to find those.
@@ -421,40 +434,59 @@ export async function openTracesAmong(
   return new Set(rows.map((row) => row.trace_id))
 }
 
-type Slice = Pick<RequestsQuery, 'sort' | 'order'> & { limit: number; offset?: number }
+type Sorting = Pick<RequestsQuery, 'sort' | 'order'>
 
-export async function summariesOf(
-  rows: Rows,
-  { sort, order, limit, offset = 0 }: Slice,
-): Promise<TraceSummary[]> {
-  const direction = order === 'asc' ? 'ASC' : 'DESC'
-  const all = rows().select([...SUMMARY])
-  // Many requests take equally long, and each one belongs on one page only
-  const sorted =
-    sort === 'duration'
-      ? all.orderBy('duration_ms', direction).orderBy('trace_id').orderBy('span_id')
-      : all.orderBy('start_time', direction)
-  const found = await sorted.limit(limit).offset(offset).execute()
+const orderOf = ({ sort, order }: Sorting): Order<'duration_ms' | 'start_time'> => ({
+  ...(sort === 'duration'
+    ? { column: 'duration_ms', asNumber: 'duration_ms', fromNumber: (value) => `toFloat64(${value})` }
+    : {
+        column: 'start_time',
+        asNumber: 'toUnixTimestamp64Milli(start_time)',
+        fromNumber: (value) => `fromUnixTimestamp64Milli(toInt64(${value}))`,
+      }),
+  tie: 'span_id',
+  direction: order === 'asc' ? 'ASC' : 'DESC',
+})
+
+const sorted = (rows: Rows, order: ReturnType<typeof orderOf>) =>
+  rows()
+    .select([...SUMMARY, ...placeOf(order)])
+    .orderBy(order.column, order.direction)
+    .orderBy('tie', order.direction)
+
+export async function summariesOf(rows: Rows, sorting: Sorting & { limit: number }): Promise<TraceSummary[]> {
+  const found = await sorted(rows, orderOf(sorting)).limit(sorting.limit).execute()
   return found.map(toSummary)
 }
 
 export async function pageOf(
   rows: Rows,
-  { page: requested, sort, order, min, max }: RequestsQuery,
+  { page: address, sort, order, from, to, min, max }: RequestsQuery,
   pageSize = PAGE_SIZE,
 ): Promise<RequestsPage> {
   const matching = () => {
     let selected = rows()
+    if (from !== undefined) selected = selected.where('start_time', 'gte', instant(from))
+    if (to !== undefined) selected = selected.where('start_time', 'lt', instant(to))
     if (min !== undefined) selected = selected.where('duration_ms', 'gte', min)
     if (max !== undefined) selected = selected.where('duration_ms', 'lte', max)
     return selected
   }
-  const [size] = await matching()
-    .select([count('total')])
-    .execute()
-  const total = size?.total ?? 0
-  // Requests can expire while the page is open, so go back to the last page that still exists
-  const page = Math.min(requested, Math.max(1, Math.ceil(total / pageSize)))
-  const items = await summariesOf(matching, { sort, order, limit: pageSize, offset: (page - 1) * pageSize })
-  return { total, page, pageSize, items }
+  const meeting = (condition?: string) => () =>
+    condition ? matching().where((is) => is.raw(condition)) : matching()
+  const sorting = orderOf({ sort, order })
+  const page = await pageOfList({
+    order: sorting,
+    address,
+    pageSize,
+    async count(condition) {
+      const [found] = await meeting(condition)()
+        .select([count('total')])
+        .execute()
+      return found?.total ?? 0
+    },
+    read: ({ condition, limit, offset }) =>
+      sorted(meeting(condition), sorting).limit(limit).offset(offset).execute(),
+  })
+  return { ...page, items: page.items.map(toSummary) }
 }

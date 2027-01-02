@@ -74,6 +74,12 @@ describe('an answer that is too long', () => {
     expect(hint).toContain('limit')
   })
 
+  test('has no next page when rows are missing, which would be skipped without a word', () => {
+    const page = { total: 900, next: 'after_1_a_1' }
+    expect(JSON.parse(toText({ ...page, items: rows(5, 400) })).next).toBe('after_1_a_1')
+    expect(JSON.parse(toText({ ...page, items: rows(400, 400) }))).not.toHaveProperty('next')
+  })
+
   test('is cut inside of its only row too', () => {
     const attributes = Object.fromEntries(rows(128, 2_000).map(({ index, text }) => [`key${index}`, text]))
     const text = toText({ deploys: [{ attributes, files: rows(900, 90) }] })

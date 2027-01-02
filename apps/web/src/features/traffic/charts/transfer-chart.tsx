@@ -20,7 +20,7 @@ type TransferChartProps = Pick<RequestChartProps, 'height' | 'selected' | 'onSel
 
 /** How much data went in and out. */
 export function TransferChart({ traffic, ...chart }: TransferChartProps) {
-  const { buckets, bucketMs, stats } = traffic
+  const { buckets, bucketMs, completeUntil, stats } = traffic
   const { measured } = totalTransfer(traffic)
   if (measured === 0 && stats.count > 0)
     return (
@@ -53,6 +53,7 @@ export function TransferChart({ traffic, ...chart }: TransferChartProps) {
           count: bucket.transfer.sent + bucket.transfer.received,
         }))}
         bucketMs={bucketMs}
+        completeUntil={completeUntil}
         label="Data transfer over time"
         format={bytes}
         parts={DIRECTIONS}

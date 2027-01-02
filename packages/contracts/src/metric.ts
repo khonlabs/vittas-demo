@@ -74,6 +74,8 @@ export const MetricDetailSchema = MetricSummarySchema.pick({
 }).extend({
   from: z.number(),
   bucketMs: z.number(),
+  /** A bar that ends after this doesn't have all of its numbers */
+  completeUntil: z.number(),
   /** What the lines are split by now, or `none` */
   by: z.string(),
   /** What the lines can be split by: `service`, `environment`, `instance` or `attributes.<name>` */

@@ -1,3 +1,4 @@
+import { useQuery } from '@tanstack/react-query'
 import type { AlertRule, LevelCondition, ToldIssue } from '@vittas/contracts'
 import { describeCondition, describeCounted, formatAlertValue } from '@vittas/core/alert'
 import { cn } from 'cn'
@@ -21,6 +22,7 @@ import { DeleteIcon, EditIcon } from '~/icons'
 import { DESTINATION_ICONS } from '~/lib/destinations'
 import { pageHeading } from '~/lib/focus'
 import { dateTime, time } from '~/lib/format'
+import { queries } from '~/lib/queries'
 import { useCanEdit, useProject } from '~/lib/scope'
 import { placeOf } from './conditions'
 import { RuleChart } from './rule-chart'
@@ -84,9 +86,13 @@ export function Rule({ rule }: { rule: AlertRule }) {
 
 /** Where the condition counts */
 function Place({ rule: { condition, allProjects } }: { rule: AlertRule }) {
-  const { routes } = useProject()
+  const { slug } = useProject()
   const place = placeOf(condition)
-  const route = routes.find(({ id }) => id === place?.routeId)
+  const { data: route } = useQuery({
+    ...queries.routeName(slug, place?.routeId ?? ''),
+    enabled: !!place?.routeId,
+    throwOnError: false,
+  })
   return (
     <p>
       {route ? (

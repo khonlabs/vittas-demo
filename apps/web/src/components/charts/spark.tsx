@@ -22,7 +22,7 @@ type SparkLineProps = {
 export function SparkLine({ values, label, color, width = 96, height = 28 }: SparkLineProps) {
   const y = heights(values, height - 4, 4)
   const points = values.map((v, i): Point | null =>
-    v === null ? null : [3 + (i * (width - 8)) / (values.length - 1), y.at(v)],
+    v === null ? null : [3 + (i * (width - 8)) / Math.max(1, values.length - 1), y.at(v)],
   )
   const last = points.findLast((p) => p !== null)
   return (

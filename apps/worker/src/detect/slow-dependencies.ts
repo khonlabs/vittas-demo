@@ -1,4 +1,4 @@
-import { count, epochMs, instant, isCounted, rawAs } from '@vittas/clickhouse'
+import { count, epochMs, instant, isCounted, quantile, rawAs } from '@vittas/clickhouse'
 import { isAt, MIN_SAMPLES, ms, routeLabel, shortHash, type SlowStretch, slowStretches } from '@vittas/core'
 import { requestsOn, suspectDeployOf } from '../suspect-deploy'
 import { type DetectContext, type Detected, detected, type Finding, numbered, type Window } from './finding'
@@ -69,14 +69,14 @@ async function waitsOf(context: DetectContext, window: Window, route: Route, str
     .where('environment', 'eq', route.environment)
     .where('route_id', 'eq', route.route_id)
     .select([
-      rawAs<number, 'typical'>(`quantileTDigestIf(0.5)(${WAIT}, ${within})`, 'typical'),
+      quantile(0.5, WAIT, 'typical', within),
       rawAs<number, 'share'>(
         `sumIf(${WAIT}, ${within}) / sumIf(arraySum(mapValues(service_layers)), ${within})`,
         'share',
       ),
       count('total', within),
       count('others', `NOT (${within})`),
-      rawAs<number, 'usual'>(`quantileTDigestIf(0.5)(${WAIT}, NOT (${within}))`, 'usual'),
+      quantile(0.5, WAIT, 'usual', `NOT (${within})`),
       epochMs('min(start_time)', 'observed_ms'),
       rawAs<string, 'first_version'>(
         `argMinIf(service_version, start_time, ${slow} AND (${within}))`,

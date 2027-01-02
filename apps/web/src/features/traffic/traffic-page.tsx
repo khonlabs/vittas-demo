@@ -45,7 +45,7 @@ export function TrafficPage() {
   return (
     <RequestsInPanel>
       <PageHeader title="Requests" />
-      <Filters search={search} onChange={update} />
+      <Filters search={search} counted={traffic} onChange={update} />
       <Stale active={isPlaceholderData}>
         <MeasureTabs traffic={traffic} value={measure} onChange={showMeasure} />
         <div className="mt-6">
@@ -59,6 +59,7 @@ export function TrafficPage() {
       <RoutesAndRequests
         className={cn('mt-section', search.open && 'beside-panel')}
         total={traffic.stats.count}
+        work={traffic.work}
         search={search}
         onMeasure={showMeasure}
         onList={(next) => update({ ...FROM_THE_TOP, ...NO_REGION, list: next })}

@@ -1,5 +1,11 @@
 import { Readable } from 'node:stream'
-import { type ClickHouseClient, ClickHouseError, ClickHouseLogLevel, createClient } from '@clickhouse/client'
+import {
+  type ClickHouseClient,
+  ClickHouseError,
+  ClickHouseLogLevel,
+  type ClickHouseSettings,
+  createClient,
+} from '@clickhouse/client'
 import { createQueryBuilder, logger } from '@hypequery/clickhouse'
 import type { TelemetryRows } from './rows'
 import type { IntrospectedSchema } from './schema.generated'
@@ -20,8 +26,14 @@ logger.configure({ level: 'error', enabled: false })
 /**
  * How long ClickHouse may take to answer. An INSERT on a slow disk gets much longer, because giving up and sending the same rows again
  * only adds to what it has to do. Waiting is safe, and whoever stops earlier passes a signal.
+ *
+ * ClickHouse doesn't notice that nobody waits for an answer any more, and goes on reading. So a question also tells it to stop, a
+ * little before we do. An export takes as long as somebody reads it, and deleting has to get to its end.
  */
+const STOPS_AT = 0.95
 const TIMEOUTS = { queryMs: 30_000, insertMs: 5 * 60_000 }
+/** For migrations. One that is given up begins again at the next start, so with a large table it would never get to its end. */
+export const NO_TIME_LIMIT = { queryMs: 0, insertMs: 0 }
 
 type InsertOptions = {
   /** Sending a batch again with the same token adds no duplicate rows, so it is safe to retry without knowing whether it worked */
@@ -38,19 +50,21 @@ export const isDiskFull = (error: unknown) =>
   error instanceof ClickHouseError && error.type === 'NOT_ENOUGH_SPACE'
 
 export function connectClickHouse(options: ClickHouseOptions, { queryMs, insertMs } = TIMEOUTS) {
-  const connect = (timeoutMs: number): ClickHouseClient =>
+  const connect = (timeoutMs: number, settings: ClickHouseSettings = {}): ClickHouseClient =>
     createClient({
       ...options,
       request_timeout: timeoutMs,
-      clickhouse_settings: SETTINGS,
+      clickhouse_settings: { ...SETTINGS, ...settings },
       // Every error is already passed to the caller, which logs it
       log: { level: ClickHouseLogLevel.OFF },
     })
+  /** For everything that is not a question, such as an export, a migration or deleting old data */
   const client = connect(queryMs)
+  const questions = connect(queryMs, { max_execution_time: (queryMs * STOPS_AT) / 1000 })
   const inserts = connect(insertMs)
   /** Every query goes through hypequery, so user input is always a parameter and never joined into SQL */
   const query = createQueryBuilder<IntrospectedSchema>({
-    client,
+    client: questions,
     parameterBinding: 'server',
     // Otherwise hypequery overrides SETTINGS and sends counts as text
     integerJsonEncoding: 'server-default',
@@ -80,9 +94,9 @@ export function connectClickHouse(options: ClickHouseOptions, { queryMs, insertM
       options,
     )
   const close = async () => {
-    await Promise.all([client.close(), inserts.close()])
+    await Promise.all([client.close(), questions.close(), inserts.close()])
   }
-  return { client, query, insert, insertLines, close }
+  return { client, inserts, query, insert, insertLines, close }
 }
 export type ClickHouse = ReturnType<typeof connectClickHouse>
 export type ClickHouseQuery = ClickHouse['query']

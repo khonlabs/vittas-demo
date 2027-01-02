@@ -9,7 +9,7 @@ const MAX_TEXT = 2_000
 const SHORTER = [500, 100]
 
 const HOW_TO_GET_THE_REST =
-  'The answer was too long. Ask about a shorter time, one service or one environment, or for fewer rows with a lower `limit` and then the next `page`, where the tool has them.'
+  'The answer was too long. Ask about a shorter time, one service or one environment, or for the same page with a lower `limit`, where the tool has one. Its `next` then goes on after the last row that you read.'
 
 /**
  * Turns what the API returns into text for a model. Models misread epoch times, so those become ISO dates.
@@ -44,7 +44,10 @@ function withoutEnds(answer: object): string {
   const leftOut: Record<string, number> = {}
   for (;;) {
     const isCut = Object.keys(leftOut).length > 0
-    const text = JSON.stringify(isCut ? { ...answer, leftOut, hint: HOW_TO_GET_THE_REST } : answer)
+    // The next page starts after the rows that are missing here, so nobody would see that they skipped them
+    const text = JSON.stringify(
+      isCut ? { ...answer, next: undefined, leftOut, hint: HOW_TO_GET_THE_REST } : answer,
+    )
     const [longest] = listsIn(answer).toSorted((a, b) => b.length - a.length)
     if (text.length <= MAX_ANSWER || !longest) return text
     const { name, items } = longest
