@@ -1,4 +1,5 @@
 import {
+  ErrorImpactSchema,
   type Evidence,
   type Explanation,
   ExplanationStatusSchema,
@@ -12,6 +13,7 @@ import {
   integer,
   jsonb,
   pgEnum,
+  primaryKey,
   snakeCase,
   text,
   unique,
@@ -24,6 +26,7 @@ import { deployment, project } from './project'
 
 export const issueKind = pgEnum('issue_kind', IssueKindSchema.enum)
 export const issueStatus = pgEnum('issue_status', IssueStatusSchema.enum)
+export const errorImpact = pgEnum('error_impact', ErrorImpactSchema.enum)
 
 /** One issue, either a group of errors or a performance issue found by the system. All are handled the same way. */
 export const issue = snakeCase.table(
@@ -40,6 +43,8 @@ export const issue = snakeCase.table(
     service: text().notNull(),
     environment: text().notNull(),
     routeId: text(),
+    /** The worst that an error did since it was first seen or came back. Null for every other kind. */
+    impact: errorImpact(),
     evidence: jsonb().$type<Evidence[]>().notNull(),
     suspectDeploymentId: uuid().references(() => deployment.id, { onDelete: 'set null' }),
     firstSeenAt: time().notNull(),
@@ -50,6 +55,8 @@ export const issue = snakeCase.table(
     recovered: boolean().notNull().default(false),
     /** When a resolved issue happened again */
     reopenedAt: time(),
+    /** When requests began to fail because of an error that the app had handled until then. Null again when it reopens. */
+    worsenedAt: time(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -57,6 +64,34 @@ export const issue = snakeCase.table(
     unique().on(table.projectId, table.fingerprint),
     index().on(table.projectId, table.status, table.lastSeenAt),
     index().on(table.suspectDeploymentId),
+  ],
+)
+
+/**
+ * Every fingerprint of an error leads to its issue. It starts with one, and gets more when Vittas learns that
+ * differing messages are the same error, or when a new version of Vittas groups errors in another way.
+ */
+export const errorFingerprint = snakeCase.table(
+  'error_fingerprint',
+  {
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    fingerprint: text().notNull(),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    /** The `GROUPING_METHOD` that the next two come from */
+    method: integer().notNull(),
+    /** Errors at the same place are compared by what they said, to learn which words of it are values. Null when they can't be. */
+    place: text(),
+    wording: jsonb().$type<{ message: string; version: string; line: number }>(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    primaryKey({ columns: [table.projectId, table.fingerprint] }),
+    index().on(table.issueId),
+    index().on(table.projectId, table.place),
   ],
 )
 

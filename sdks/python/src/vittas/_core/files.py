@@ -22,11 +22,14 @@ def is_own(module: str) -> bool:
 
 
 @functools.lru_cache(maxsize=4096)
-def library_file(file: str) -> str | None:
+def library_file(file: str, module: str = "") -> str | None:
     """Where a file is inside the folder of all libraries, or nothing when it belongs to the app."""
-    # A compiled library names the file that it was made from, which is not on this machine
-    if file.startswith("<frozen ") or file.endswith(".pyx"):
+    if file.startswith("<frozen "):
         return file
+    # Python has the whole path of every file that it reads. Compiled code only says what it was made from, such as
+    # `sqlalchemy/engine/_result_cy.py`, but its module knows where it is.
+    if not (file.startswith("<") or Path(file).is_absolute() or is_app_module(module)):
+        return f"{_LIBRARY_FOLDERS[0]}/{file}"
     parts = Path(file).parts
     for index in range(len(parts) - 1, -1, -1):
         if parts[index] in _LIBRARY_FOLDERS:
@@ -52,7 +55,7 @@ def is_app_module(name: str) -> bool:
 @functools.lru_cache(maxsize=4096)
 def file_of(file: str, module: str) -> str:
     """The app is in another folder on every machine, but its modules have the same names."""
-    if (library := library_file(file)) is not None:
+    if (library := library_file(file, module)) is not None:
         return library
     parts = Path(file).parts
     names = module.split(".")

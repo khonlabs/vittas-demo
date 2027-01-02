@@ -5,6 +5,7 @@ import { OnEnvironment } from '~/components/on-environment'
 import { PageHeader, TextLink } from '~/components/page'
 import { byImpact, describeChange } from '~/components/route-change'
 import { count, dateTime, duringRange, percent } from '~/lib/format'
+import { totalOf } from '~/lib/issue-lists'
 import { queries } from '~/lib/queries'
 import type { Scope } from '~/lib/search'
 import { describeOutage } from '~/lib/uptime'
@@ -58,11 +59,11 @@ export function Headline({ scope, stats }: { scope: Scope; stats: PeriodStats })
       />
     )
   }
-  const open = issues?.filter(({ status }) => status === 'open').length
+  const open = issues && totalOf(issues.open)
   // Not everything is known yet, so only say what was measured
   const unknown =
-    !insights || !alerts || !checks || checks.some(({ status }) => status === 'unknown') || open === undefined
-  if (!unknown && open === 0 && firing === 0 && stats.count === 0)
+    !insights || !alerts || !checks || checks.some(({ status }) => status === 'unknown') || !open
+  if (!unknown && open.urgent === 0 && firing === 0 && stats.count === 0)
     return (
       <PageHeader
         title={`No requests ${duringRange(range)}`}
@@ -74,8 +75,9 @@ export function Headline({ scope, stats }: { scope: Scope; stats: PeriodStats })
       title={
         unknown
           ? 'Overview'
-          : open > 0
-            ? count(open, 'open issue')
+          : // An error that the app handled is no trouble right now
+            open.urgent > 0
+            ? count(open.count, 'open issue')
             : firing > 0
               ? `${count(firing, 'alert')} firing`
               : 'Everything looks fine'

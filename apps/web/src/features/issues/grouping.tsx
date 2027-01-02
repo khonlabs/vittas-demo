@@ -4,8 +4,19 @@ import { Fragment } from 'react'
 import { Section } from '~/components/page'
 import { int } from '~/lib/format'
 
+/** What the grouping makes of the message */
+function noteOf(learned: boolean, message: string | null, varies: boolean) {
+  if (learned)
+    return 'These messages come from the same line of code and differ only in a word or two, so those words are left out of the grouping.'
+  if (message === null)
+    return 'The message changes with the input, so only the type and the place it was thrown count.'
+  return varies
+    ? 'The highlighted parts can differ each time, so they are left out of the grouping.'
+    : 'The message is the same every time.'
+}
+
 /** Explains why different messages are the same error, so people can check the grouping themselves. */
-export function Grouping({ group, grouping, rawMessages }: ErrorDetail) {
+export function Grouping({ group, grouping, learned, rawMessages }: ErrorDetail) {
   const { type, message, place, route } = grouping
   const varies = rawMessages.length > 1 || messageParts(group.message).some((part) => part.kind)
   return (
@@ -13,13 +24,7 @@ export function Grouping({ group, grouping, rawMessages }: ErrorDetail) {
       title={
         group.count > 1 ? `Why these ${int(group.count)} are the same error` : 'How this error is grouped'
       }
-      note={
-        message === null
-          ? 'The message changes with the input, so only the type and the place it was thrown count.'
-          : varies
-            ? 'The highlighted parts can differ each time, so they are left out of the grouping.'
-            : 'The message is the same every time.'
-      }
+      note={noteOf(learned, message, varies)}
     >
       {varies && (
         <ul className="mb-4 divide-y border-b">
@@ -33,7 +38,7 @@ export function Grouping({ group, grouping, rawMessages }: ErrorDetail) {
       <dl className="grid gap-2 px-3 text-xs">
         <Key label="Service">{group.service}</Key>
         <Key label="Type">{type}</Key>
-        {message !== null && <Key label="Message">{message}</Key>}
+        {message !== null && !learned && <Key label="Message">{message}</Key>}
         {place.length > 0 && (
           <Key label="App code">
             {place.map((name) => (

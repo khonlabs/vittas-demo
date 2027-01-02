@@ -162,8 +162,12 @@ test('the overview shows only what is still bad in the period and not resolved y
 test('issues of every kind are in one list, their status can change, and it shows who resolved them', async () => {
   const id = await saved({ kind: 'repeated_query', suspectDeploymentId: null })
   const { data: list } = await shop().issues.get({ query: {} })
-  expect(list?.map((issue) => issue.kind).sort()).toEqual(['error', 'latency_regression', 'repeated_query'])
-  expect(list?.find((issue) => issue.kind === 'error')?.suspectDeploy).toMatchObject({ version: '1.1.0' })
+  expect(list?.items.map((issue) => issue.kind).sort()).toEqual(['error', 'repeated_query'])
+  const { data: resolved } = await shop().issues.get({ query: { view: 'resolved' } })
+  expect(resolved?.items.map((issue) => issue.kind)).toEqual(['latency_regression'])
+  expect(list?.items.find((issue) => issue.kind === 'error')?.suspectDeploy).toMatchObject({
+    version: '1.1.0',
+  })
 
   expect((await shop().issues({ issue: id }).patch({ status: 'resolved' })).status).toBe(204)
   const row = await db.postgres.query.issue.findFirst({ where: { id } })

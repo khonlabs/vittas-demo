@@ -1,4 +1,5 @@
-import type { IssueKind, IssueStatus } from '@vittas/contracts'
+import type { Issue, IssueKind } from '@vittas/contracts'
+import { failsRequests } from '@vittas/core/impact'
 import {
   ErrorIcon,
   type Icon,
@@ -11,46 +12,55 @@ import {
 type Kind = {
   label: string
   Icon: Icon
-  /** Requests fail because of it. The other kinds still work, but could be better. */
-  broken: boolean
   /** What to try next. The errors page has its own details, so it needs no advice here. */
   advice?: string
 }
 
 /** The name and advice for each kind of issue, the same on every page. */
 export const KINDS: Record<IssueKind, Kind> = {
-  error: { label: 'Error', Icon: ErrorIcon, broken: true },
+  error: { label: 'Error', Icon: ErrorIcon },
   error_rate_regression: {
     label: 'More failures',
     Icon: MoreFailuresIcon,
-    broken: true,
     advice:
       'Start with the most frequent error in the evidence. If it started with a deploy, compare its stack trace with the files that deploy changed.',
   },
   latency_regression: {
     label: 'Slower',
     Icon: SlowerIcon,
-    broken: false,
     advice:
       'Start at the step that grew. If it started with a deploy, compare that step with the files that deploy changed.',
   },
   repeated_query: {
     label: 'Repeated query',
     Icon: RepeatedQueryIcon,
-    broken: false,
     advice: 'Fetch all rows with one query, not one row at a time in a loop.',
   },
   slow_dependency: {
     label: 'Waiting on another service',
     Icon: SlowDependencyIcon,
-    broken: false,
     advice:
       "Set a shorter timeout, cache the response, or move the call to a background job if users don't need the result.",
   },
 }
 
+type Known = Pick<Issue, 'kind' | 'status' | 'impact'>
+
+/** What an issue is called. An error that did no harm says so, because people look at the others first. */
+export function labelOf({ kind, impact }: Omit<Known, 'status'>) {
+  if (impact === 'handled') return 'Handled error'
+  if (impact === 'background') return 'Background error'
+  return KINDS[kind].label
+}
+
 /** Of the icon of an issue: red when requests fail, yellow when they still work, and gray when nobody has to look. */
-export function issueColor({ kind, status }: { kind: IssueKind; status: IssueStatus }) {
-  if (status !== 'open') return 'text-muted-foreground'
-  return KINDS[kind].broken ? 'text-critical-ink' : 'text-warn-ink'
+export function issueColor({ status, ...issue }: Known) {
+  if (status !== 'open' || issue.impact === 'background') return 'text-muted-foreground'
+  return failsRequests(issue) ? 'text-critical-ink' : 'text-warn-ink'
+}
+
+/** Of the bars that count an error, in the color of its icon. They stay when somebody resolves it. */
+export function barColor(issue: Omit<Known, 'status'>) {
+  if (issue.impact === 'background') return 'var(--muted-foreground)'
+  return failsRequests(issue) ? 'var(--critical)' : 'var(--warn)'
 }

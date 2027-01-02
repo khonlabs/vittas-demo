@@ -16,6 +16,7 @@ from collector import Collector, Span
 from opentelemetry import baggage, context
 from opentelemetry.trace import get_tracer
 from pydantic import BaseModel, Field
+from sqlalchemy import create_engine, text
 
 from vittas import counter, flush, gauge, headers, histogram, job, record_error, start, trace
 from vittas._core.step import Step
@@ -124,6 +125,17 @@ def test_an_exception_is_recorded_once_with_what_caused_it(measure: Measure) -> 
     assert all(step.failed for step in request.walk())
     assert "_look_up" in error["exception.stacktrace"]
     assert "vittas/" not in error["exception.stacktrace"]
+
+
+def test_code_that_a_library_was_compiled_from_does_not_belong_to_the_app(measure: Measure) -> None:
+    def work() -> None:
+        with create_engine("sqlite://").connect() as connection:
+            connection.execute(text("SELECT 1 WHERE 1 = 0")).one()
+
+    (error,) = measure(work).errors
+    assert error["exception.type"] == "sqlalchemy.exc.NoResultFound"
+    assert 'File "site-packages/sqlalchemy/' in error["exception.stacktrace"]
+    assert 'File "sqlalchemy/' not in error["exception.stacktrace"]
 
 
 def test_an_exception_that_other_instrumentation_recorded_has_no_values(measure: Measure) -> None:

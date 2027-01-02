@@ -262,6 +262,21 @@ The first run of this experiment found that detection blamed harmless deploys fo
 - The SDK also changed between the two runs. To see the effect of detection alone, we recorded all nine shops again and played the same traces to the old and the new code. Only the two faults of the payment provider came out differently, at 100%, 25% and 5% kept.
 - The change was written with these incidents in mind, so the second run shows that they are solved, not how often it is right about others. `bun run eval:regressions` [checks it on other systems](detection.md#accuracy).
 
+### With the later rule for blaming a deploy
+
+The tables above were measured before [ADR 0065](decisions/0065-blame-a-deploy-when-chance-is-unlikely.md), which names a deploy only when chance is a poor explanation. We have not run the whole experiment again. Seven shops with four of the incidents show what to expect:
+
+| Report | Right deploy, or none when no deploy did it | No deploy, although one did it | Wrong deploy |
+| --- | --- | --- | --- |
+| Slower and failing more, 5 reports | 5 | 0 | 0 |
+| Repeated query, 3 reports | 2 | 1 | 0 |
+| Error of a code change, 2 reports | 1 | 1 | 0 |
+| Faults of the payment provider, 2 reports | 2 | 0 | 0 |
+| Requests that fail while a service restarts, 3 reports | 3 | 0 | 0 |
+
+- The error of a restart named the wrong deploy in 5 of 7 reports before.
+- The two without a name were first seen 24 and 80 seconds after the deploy, the second one in a shop that keeps 5% of normal traces. The deploy before was only 5 minutes old, so after 24 seconds chance explains it in more than 5% of cases. In both shops the report about the slower or failing route names the deploy.
+
 ## Time to root cause compared with logs
 
 There is no result yet, because it needs real people. The study is ready to run: each participant finds the cause of four problems from the same shop, two with logs and two with Vittas, in an order that covers every combination every 8 participants. The [study guide](../../evaluation/root-cause/README.md) covers how to run it, how many people it needs, how to grade, and the calculation that was fixed before collecting data.

@@ -6,8 +6,12 @@
   "exports": {
     ".": "./src/index.ts",
     "./alert": "./src/alert.ts",
+    "./beginning": "./src/beginning.ts",
+    "./blame": "./src/blame.ts",
+    "./changed-files": "./src/changed-files.ts",
     "./compare": "./src/compare.ts",
     "./format": "./src/format.ts",
+    "./impact": "./src/impact.ts",
     "./link": "./src/link.ts",
     "./message": "./src/message.ts",
     "./month": "./src/month.ts",
@@ -21,6 +25,7 @@
     "@vittas/semantics": "workspace:*"
   },
   "devDependencies": {
+    "@babel/parser": "^7.29.21",
     "@types/bun": "catalog:"
   }
 }

@@ -1,15 +1,18 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import type { AssembledTrace } from '@vittas/core'
+import { schema } from '@vittas/postgres'
 import {
   createTestDatabases,
   createTestProject,
   exceptionIn,
   logLine,
   requestSpan,
+  storeErrorIssue,
   storeLogs,
   storeTrace,
 } from '@vittas/testing'
 import { errorDetailOf } from './errors'
+import { issueDetailOf } from './issues'
 
 const MINUTE = 60_000
 const NOW = Date.now()
@@ -25,7 +28,7 @@ afterAll(() => db.drop())
 
 const detailOf = ({ exceptions }: AssembledTrace) => errorDetailOf(db, projectId, exceptions[0]!.fingerprint)
 
-test('shows where it happened, and whether the requests with it really failed', async () => {
+test('shows where it happened, and how many of its requests failed', async () => {
   const handled = (path: string, more: Partial<Parameters<typeof requestSpan>[0]> = {}) =>
     storeTrace(db.clickhouse, projectId, [
       requestSpan({
@@ -56,6 +59,40 @@ test('shows where it happened, and whether the requests with it really failed', 
       { method: 'GET', path: '/invite', count: 2 },
       { method: 'GET', path: '/welcome', count: 1 },
     ],
+  })
+})
+
+test('a request that failed because of another error is not counted for the one that the app handled', async () => {
+  const root = requestSpan({
+    service: 'checkout',
+    startMs: NOW - 10 * MINUTE,
+    durationMs: 50,
+    failed: true,
+    exceptions: [exceptionIn('charge', 'Card refused', 'PaymentError')],
+  })
+  const cache = requestSpan({
+    service: 'checkout',
+    startMs: root.startMs + 1,
+    durationMs: 2,
+    traceId: root.traceId,
+    parentSpanId: root.spanId,
+    kind: 'client',
+    layer: 'db',
+    failed: true,
+    attributes: {},
+    exceptions: [exceptionIn('readCart', 'Cache is away', 'CacheError')],
+  })
+  const { exceptions, requests } = await storeTrace(db.clickhouse, projectId, [root, cache])
+  const detailOf = async (type: string) => {
+    const { fingerprint } = exceptions.find((exception) => exception.type === type)!
+    return { fingerprint, detail: await errorDetailOf(db, projectId, fingerprint) }
+  }
+  const refused = await detailOf('PaymentError')
+  expect(refused.detail).toMatchObject({ group: { impact: 'failed' }, requests: { total: 1, failed: 1 } })
+  expect(requests[0]!.fingerprint).toBe(refused.fingerprint)
+  expect((await detailOf('CacheError')).detail).toMatchObject({
+    group: { impact: 'handled' },
+    requests: { total: 1, failed: 0 },
   })
 })
 
@@ -149,4 +186,45 @@ test('outside a request, shows what the same service wrote right before the erro
   const detail = await detailOf(stored)
   expect(detail).toMatchObject({ requests: { total: 0, failed: 0 }, traces: [] })
   expect(detail?.logsBefore.map((log) => log.message)).toEqual(['Cleaning up'])
+})
+
+test('names the last deploy before an error started, and the one before it came back, also when neither is its cause', async () => {
+  const deployedAt = (version: string, minutesAgo: number, environment = 'production') => ({
+    projectId,
+    service: 'billing',
+    environment,
+    version,
+    source: 'reported' as const,
+    deployedAt: new Date(NOW - minutesAgo * MINUTE),
+  })
+  await db.postgres
+    .insert(schema.deployment)
+    .values([
+      deployedAt('1.0.0', 300),
+      deployedAt('1.1.0', 200),
+      deployedAt('1.2.0', 60),
+      deployedAt('2.0.0', 110, 'staging'),
+    ])
+  const error = await storeTrace(db.clickhouse, projectId, [
+    requestSpan({
+      service: 'billing',
+      startMs: NOW - 100 * MINUTE,
+      failed: true,
+      exceptions: [exceptionIn('invoice')],
+    }),
+  ])
+  const found = await detailOf(error)
+  expect(found).toMatchObject({ deployBefore: { version: '1.1.0' }, group: { suspectDeploy: null } })
+
+  const { id } = await storeErrorIssue(db.postgres, {
+    projectId,
+    fingerprint: error.exceptions[0]!.fingerprint,
+    service: 'billing',
+    firstSeenAt: new Date(NOW - 100 * MINUTE),
+    reopenedAt: new Date(NOW - 10 * MINUTE),
+  })
+  expect(await detailOf(error)).toMatchObject({ deployBefore: { version: '1.2.0' } })
+  expect(await issueDetailOf(db.postgres, projectId, id)).toMatchObject({
+    deployBefore: { version: '1.2.0' },
+  })
 })

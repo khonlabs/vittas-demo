@@ -61,7 +61,7 @@ A deploy is only responsible for what changes at that moment. An outage of a pay
 - What came later is an issue without a suspected deploy. It is left out when another issue says it better: `slow_dependency`, or the error behind the failures
 - A route that gets slower little by little has no such moment, so a memory leak is still blamed on the deploy that brought it
 
-**Errors, repeated queries and slow external services.** `suspectDeployOf` in `apps/worker/src/suspect-deploy.ts` first picks a deploy by time, as described in [Error grouping](error-grouping.md#the-suspected-deploy). It then clears that deploy when the first requests on the new version were fine and the share with the problem has certainly grown since. The first occurrence alone cannot tell, so the suspect can disappear within the first minutes of an issue.
+**Errors, repeated queries and slow external services.** They name a deploy only when they start so soon after it that chance is a poor explanation. For errors that is counted in requests, see [Error grouping](error-grouping.md#the-suspected-deploy). For the other two, `suspectDeployOf` in `apps/worker/src/suspect-deploy.ts` allows 5% of the time that the problem had been absent on the version before, so after a day without it a repeated query has to show within 72 minutes. A deploy is cleared again when the first requests on the new version were fine and the share with the problem has certainly grown since. The first occurrence alone cannot tell, so the suspect can disappear within the first minutes of an issue.
 
 Both only trust requests that say which version they ran on. An app that sends no `service.version` is still split by time alone.
 
@@ -123,7 +123,8 @@ Splitting by version makes no difference in this table because the simulated sys
 
 - A route that gets slower without a deploy and without waiting for an external service, such as a table that grows until a query is slow. Use [alerts](alerts.md) for that
 - That something else is at fault, when it starts before the route had enough good requests on the new version. The first 2 minutes always count as the deploy's. After that it takes about 40 good requests for an outage that hits every request, and 100 for one that fails a sixth of them
-- That something else is behind an error that happened fewer than 5 times. A deploy that came shortly before it stays the suspect, even if the cause was another service that restarted
+- That something else is behind an error that happened fewer than 5 times and came right after a deploy. That deploy stays the suspect, even if the cause was another service that restarted
+- That a deploy brought an error, a repeated query or a slow external service, when it shows late: a rare error, a route with fewer than 20 requests on the version before, or a deploy that follows minutes after another. The issue then says how long after the deploy it started, and names no cause
 - That a deploy is at fault, when its problem starts suddenly after many good requests, such as a connection pool that runs out. The issue is found, but names no deploy
 - An outage of an external service that lasts less than 2 minutes. Errors from it are still found
 - Routes with fewer than 20 requests on each side

@@ -26,11 +26,12 @@ const LIBRARY = new RegExp(
  */
 function partsOf(call: string) {
   const inside = />g__(\w+)\|/.exec(call)?.[1]
-  const written = /<+(\w[^<>]*)>/.exec(call)?.[1]
+  const written = /<(\w[^<>]*)>/.exec(call)?.[1]
   const plain = call.replace(/\[.*$/, '').split('.<')[0]!.replaceAll(/`\d+/g, '')
   const names = plain.split(/(?<!\.)\.(?=.)/)
   const method = inside ?? written ?? names.pop() ?? plain
-  return { type: names, method }
+  const isLambda = inside === undefined && />b__/.test(call)
+  return { type: names, method: isLambda ? `${method}.<anonymous>` : method }
 }
 
 /** The folder of the build machine says nothing, and is another one in the next build */

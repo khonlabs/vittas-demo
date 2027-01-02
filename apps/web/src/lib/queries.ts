@@ -10,6 +10,8 @@ import {
 } from '@vittas/contracts'
 import { refreshMs } from '@vittas/core/time-range'
 import {
+  type IssuesSearch,
+  IssuesSearchSchema,
   type LogsSearch,
   LogsSearchSchema,
   type Part,
@@ -227,13 +229,16 @@ export const queries = {
       refetchInterval: WORKER_REFRESH_MS,
     }),
 
-  issues: ({ project, environment, service }: Part) =>
-    queryOptions({
-      queryKey: ['issues', project, 'list', environment, service],
-      queryFn: () => api.issues({ project, environment, service }),
+  /** Without a filter, the open ones that come first and how many there are. */
+  issues: ({ project, environment, service }: Part, search: IssuesSearch = {}) => {
+    const filter = IssuesSearchSchema.parse(search)
+    return queryOptions({
+      queryKey: ['issues', project, 'list', environment, service, filter],
+      queryFn: () => api.issues({ project, environment, service }, filter),
       refetchInterval: WORKER_REFRESH_MS,
       ...keepWithin(project),
-    }),
+    })
+  },
   issue: (project: string, id: string) =>
     queryOptions({
       queryKey: ['issues', project, 'detail', id],

@@ -5,7 +5,7 @@ import type { Context } from '../context'
 import { LinkExpiredError, NotFoundError } from '../errors'
 import { linkSigner, type Signer } from '../signed-link'
 import { errorDetailOf } from './errors'
-import { listIssues } from './issues'
+import { issueDetailOf } from './issues'
 import { traceLogsOf } from './logs'
 import { traceOf } from './trace'
 
@@ -41,10 +41,11 @@ async function copyOf(context: Context, projectId: string, { kind, id }: ShareIn
     case 'error': {
       const detail = await errorDetailOf(context, projectId, id)
       if (!detail) return null
-      const { group, process, logsBefore } = detail
+      const { group, process, logsBefore, deployBefore } = detail
       const content = {
         ...detail,
         group: { ...group, suspectDeploy: withoutAuthor(group.suspectDeploy) },
+        deployBefore: withoutAuthor(deployBefore),
         issueId: null,
         process: { ...process, host: '' },
         logsBefore: logsBefore.map(withoutAttributes),
@@ -55,12 +56,17 @@ async function copyOf(context: Context, projectId: string, { kind, id }: ShareIn
       return { title: `${group.type}: ${group.message}`, content: { kind, detail: content } }
     }
     case 'issue': {
-      const [issue] = await listIssues(context.postgres, projectId, { id })
+      const issue = await issueDetailOf(context.postgres, projectId, id)
       if (!issue) return null
       const evidence = issue.evidence.map((item) =>
         item.type === 'deployment' ? { ...item, deploy: { ...item.deploy, author: null } } : item,
       )
-      const content = { ...issue, evidence, suspectDeploy: withoutAuthor(issue.suspectDeploy) }
+      const content = {
+        ...issue,
+        evidence,
+        suspectDeploy: withoutAuthor(issue.suspectDeploy),
+        deployBefore: withoutAuthor(issue.deployBefore),
+      }
       return { title: issue.title, content: { kind, issue: content } }
     }
     case 'trace': {

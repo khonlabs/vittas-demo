@@ -2,7 +2,7 @@ import type {
   Deploy,
   ErrorDetail,
   Evidence,
-  Issue,
+  IssueDetail,
   Log,
   StackFrame,
   TraceDetail,
@@ -10,8 +10,10 @@ import type {
   TraceMetrics,
   TraceSummary,
 } from '@vittas/contracts'
-import { count, int, ms, onEnvironment, percent } from '@vittas/core/format'
+import { type Beginning, sinceDeploy, startedAt } from '@vittas/core/beginning'
+import { count, ms, onEnvironment, percent } from '@vittas/core/format'
 import { batchedQuery } from './batched-query'
+import { harmlessNote } from './harmless-note'
 import { KINDS } from './issue-kinds'
 import { attributesText, comparedWithUsual, metricFormat, metricTitle } from './metrics'
 import { statusLabel } from './request-status'
@@ -61,19 +63,39 @@ const logLines = (logs: Log[], when: (log: Log) => string) =>
     ? ''
     : fenced(logs.map((log) => `${when(log)}  ${log.level.toUpperCase()}  ${log.message}`).join('\n'))
 
+const nameOf = ({ service, version, environment }: Deploy) =>
+  `${service} ${version}${onEnvironment(environment)}`
+
+/** When it started or came back. That it was soon after a deploy does not make the deploy its cause. */
+function beginningOf(issue: Beginning & { lastSeen: number }, deploy: Deploy | null) {
+  const { firstSeen, reopenedAt, worsenedAt, lastSeen } = issue
+  return [
+    `First seen ${at(firstSeen)}, last seen ${at(lastSeen)}`,
+    ...(reopenedAt ? [`Came back ${at(reopenedAt)}, after it was resolved`] : []),
+    ...(worsenedAt
+      ? [`Requests fail because of it since ${at(worsenedAt)}. The app handled it until then`]
+      : []),
+    ...(deploy ? [`It started ${sinceDeploy(startedAt(issue), deploy)} ${nameOf(deploy)} was deployed`] : []),
+  ]
+}
+
 const likelyCause = (deploy: Deploy | null) =>
   deploy !== null &&
   section(
     'Likely cause',
-    `${deploy.service} ${deploy.version}${onEnvironment(deploy.environment)} was deployed right before it started, at ${at(deploy.ts)}${
+    `It started with ${nameOf(deploy)}, deployed at ${at(deploy.ts)}${
       deploy.commit ? `, commit ${deploy.commit}` : ''
-    }.`,
+    }. That is unlikely to be chance.`,
     deploy.message ? quoted(deploy.message) : '',
     deploy.filesChanged.length > 0 ? `Files it changed:\n\n${bullets(deploy.filesChanged)}` : '',
   )
 
-export function errorMarkdown({ group, stack, requests, logsBefore }: ErrorDetail, url: string) {
-  const { type, message, service, environment, method, path, routeId, thrownIn, firstSeen, lastSeen } = group
+export function errorMarkdown(
+  { group, stack, requests, logsBefore, deployBefore }: ErrorDetail,
+  url: string,
+) {
+  const { type, message, service, environment, method, path, routeId, thrownIn, lastSeen, suspectDeploy } =
+    group
   return page([
     `# ${type}`,
     message !== '' && quoted(message),
@@ -81,11 +103,12 @@ export function errorMarkdown({ group, stack, requests, logsBefore }: ErrorDetai
       `Service: ${service}${onEnvironment(environment)}`,
       ...(routeId ? [`Route: \`${method} ${path}\``] : []),
       `Thrown in: \`${thrownIn}\``,
-      `${count(group.count, 'time')} in the last 24 hours, ${int(requests.failed)} failed requests`,
-      `First seen ${at(firstSeen)}, last seen ${at(lastSeen)}`,
+      `${count(group.count, 'time')} in the last 24 hours, ${count(requests.failed, 'request')} failed because of it`,
+      ...beginningOf(group, suspectDeploy ?? deployBefore),
     ]),
+    harmlessNote(group.impact),
     section('Stack trace', stackOf(stack)),
-    likelyCause(group.suspectDeploy),
+    likelyCause(suspectDeploy),
     section(
       'Logs before it',
       logLines(logsBefore, ({ ts }) => `${ms(Math.max(0, lastSeen - ts))} before`),
@@ -120,10 +143,8 @@ function evidenceLine(item: Evidence): string | null {
   }
 }
 
-export function issueMarkdown(
-  { kind, title, service, environment, evidence, suspectDeploy, firstSeen, lastSeen, recoveredAt }: Issue,
-  url: string,
-) {
+export function issueMarkdown(issue: IssueDetail, url: string) {
+  const { kind, title, service, environment, evidence, suspectDeploy, deployBefore, recoveredAt } = issue
   const repeated = evidence.find((item) => item.type === 'repeated_query')
   const { label } = KINDS[kind]
   const { advice } = KINDS[repeated ? 'repeated_query' : kind]
@@ -133,7 +154,7 @@ export function issueMarkdown(
     bullets([
       `Kind: ${label}`,
       `Service: ${service}${onEnvironment(environment)}`,
-      `First seen ${at(firstSeen)}, last seen ${at(lastSeen)}`,
+      ...beginningOf(issue, suspectDeploy ?? deployBefore),
       ...(recoveredAt ? [`Back to normal since ${at(recoveredAt)}`] : []),
     ]),
     likelyCause(suspectDeploy),

@@ -60,7 +60,7 @@ export function DeployDetails({ detail }: { detail: DeployDetail }) {
         </Section>
       )}
       {newErrors.length > 0 && (
-        <Section className="mt-section" title="Errors that started after this deploy">
+        <Section className="mt-section" title="Errors that started with this deploy">
           <List>
             {newErrors.map((e) => (
               <li key={e.fingerprint} className="list-row flex items-center gap-4">

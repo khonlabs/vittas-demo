@@ -1,6 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { Issue, Overview, Project } from '@vittas/contracts'
+import type { Overview, Project } from '@vittas/contracts'
 import { frameworkLabel } from '@vittas/semantics'
 import { cn } from 'cn'
 import { type CSSProperties, useEffect, useId, useRef } from 'react'
@@ -9,7 +9,7 @@ import { Section } from '~/components/page'
 import { DatabaseIcon, IssueIcon, OkIcon, QuietIcon } from '~/icons'
 import { storeLabel } from '~/lib/data-stores'
 import { count, ms, percent } from '~/lib/format'
-import { KINDS } from '~/lib/issue-kinds'
+import { totalOf } from '~/lib/issue-lists'
 import { queries } from '~/lib/queries'
 import { useProject } from '~/lib/scope'
 import type { Scope } from '~/lib/search'
@@ -72,7 +72,7 @@ export function ServiceMap({ scope, open }: ServiceMapProps) {
                   service={services.find(({ id }) => id === place.id)!}
                   stats={overview?.services.find(({ service }) => service === place.id)}
                   stores={storesOf(place.id).map(({ system }) => storeLabel(system))}
-                  issues={issues?.filter(({ service, status }) => service === place.id && status === 'open')}
+                  open={issues && totalOf(issues.open.filter(({ service }) => service === place.id))}
                   selected={place.id === open}
                   faded={scope.service !== 'all' && scope.service !== place.id}
                 />
@@ -120,19 +120,21 @@ function Calls({ calls, width, height, open }: ReturnType<typeof layoutMap> & { 
   )
 }
 
+type Open = ReturnType<typeof totalOf>
+
 type ServiceCardProps = {
   place: PlacedService
   service: Project['services'][number]
   /** Missing when it had no requests in this period. */
   stats?: ServiceStats
   stores: string[]
-  /** The open ones. Missing while they are unknown. */
-  issues?: Issue[]
+  /** Its open issues. Missing while they are unknown. */
+  open?: Open
   selected: boolean
   faded: boolean
 }
 
-function ServiceCard({ place, service, stats, stores, issues, selected, faded }: ServiceCardProps) {
+function ServiceCard({ place, service, stats, stores, open, selected, faded }: ServiceCardProps) {
   const advanced = useAdvanced()
   const nameOf = useSpeedName()
   const speed = advanced ? 'p95' : 'p50'
@@ -159,7 +161,7 @@ function ServiceCard({ place, service, stats, stores, issues, selected, faded }:
     >
       <div className="flex min-h-0 flex-1 flex-col justify-between gap-2 p-3.5">
         <div className="flex items-center gap-2.5">
-          <ServiceIcon kind={service.kind} className={stats && issues && HEALTH[healthOf(issues)].icon} />
+          <ServiceIcon kind={service.kind} className={stats && open && HEALTH[healthOf(open)].icon} />
           <div className="min-w-0 leading-tight">
             <Link
               to="."
@@ -177,7 +179,7 @@ function ServiceCard({ place, service, stats, stores, issues, selected, faded }:
         {stats ? (
           <>
             <div className="space-y-1 text-xs whitespace-nowrap tabular-nums">
-              <Health issues={issues} />
+              <Health open={open} />
               <p className="text-muted-foreground">
                 {nameOf(speed)} {ms(stats[speed])}, {percent(stats.errorRate)} failed
               </p>
@@ -206,16 +208,16 @@ const HEALTH = {
   fine: { icon: 'bg-good-soft text-good-ink', text: '' },
 }
 
-/** The worst of its open issues decides. */
-function healthOf(issues: Issue[]): keyof typeof HEALTH {
-  if (issues.length === 0) return 'fine'
-  return issues.some(({ kind }) => KINDS[kind].broken) ? 'broken' : 'worthALook'
+/** The worst of its open issues decides. One that the app handled by itself is no trouble. */
+function healthOf({ urgent, broken }: Open): keyof typeof HEALTH {
+  if (urgent === 0) return 'fine'
+  return broken > 0 ? 'broken' : 'worthALook'
 }
 
-function Health({ issues }: { issues?: Issue[] }) {
+function Health({ open }: { open?: Open }) {
   // Keeps its line, so nothing moves when the number arrives
-  if (!issues) return <p>&nbsp;</p>
-  const health = healthOf(issues)
+  if (!open) return <p>&nbsp;</p>
+  const health = healthOf(open)
   return (
     <p className={cn('flex items-center gap-1', HEALTH[health].text)}>
       {health === 'fine' ? (
@@ -224,7 +226,7 @@ function Health({ issues }: { issues?: Issue[] }) {
         </>
       ) : (
         <>
-          <IssueIcon className="size-3.5" /> {count(issues.length, 'issue')}
+          <IssueIcon className="size-3.5" /> {count(open.count, 'issue')}
         </>
       )}
     </p>

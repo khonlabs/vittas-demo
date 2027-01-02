@@ -7,3 +7,4 @@ export function connectPostgres(url: string, { max = 10 } = {}) {
   return Object.assign(drizzle({ client, relations }), { close: () => client.close({ timeout: 5 }) })
 }
 export type Database = ReturnType<typeof connectPostgres>
+export type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]

@@ -39,7 +39,10 @@ def _is_raised_by_library(error: BaseException) -> bool:
     trace = error.__traceback__
     while trace is not None and trace.tb_next is not None:
         trace = trace.tb_next
-    return trace is not None and library_file(trace.tb_frame.f_code.co_filename) is not None
+    if trace is None:
+        return False
+    frame = trace.tb_frame
+    return library_file(frame.f_code.co_filename, frame.f_globals.get("__name__") or "") is not None
 
 
 def _everything_behind(error: BaseException) -> Iterator[BaseException]:

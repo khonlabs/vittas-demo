@@ -1,5 +1,5 @@
-import { isEntrySpan, isUncaught, NO_EARLIER_PARTS } from './assemble'
-import type { Span } from './span'
+import { isEntrySpan, NO_EARLIER_PARTS } from './assemble'
+import { isUncaught, type Span } from './span'
 
 /**
  * What this trace is probably still missing.

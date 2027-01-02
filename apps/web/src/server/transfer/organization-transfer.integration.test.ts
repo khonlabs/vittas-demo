@@ -231,7 +231,8 @@ test('a project that was deleted comes back to the organization that still has t
   expect((await owner.projects.get()).data).toMatchObject([
     { slug: 'shop', organizationId: cloud.organizationId },
   ])
-  expect(await cloud.db.postgres.$count(schema.issue)).toBe(1)
+  expect(await cloud.db.postgres.$count(schema.issue)).toBe(2)
+  expect(await cloud.db.postgres.$count(schema.errorFingerprint)).toBe(2)
   expect(await cloud.db.postgres.$count(schema.alertRule)).toBe(1)
   expect(await cloud.db.postgres.select().from(schema.usageLimit)).toEqual([limit!])
   expect(await idsIn(cloud, schema.destination)).toEqual(destinations)

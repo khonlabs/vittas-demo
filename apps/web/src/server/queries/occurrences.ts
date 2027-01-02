@@ -1,18 +1,18 @@
-import { type ClickHouse, count, instant, rawAs } from '@vittas/clickhouse'
-import type { ErrorDetail, Occurrences } from '@vittas/contracts'
+import { type ClickHouse, count, instant, isOneOf, rawAs } from '@vittas/clickhouse'
+import type { ErrorDetail, ErrorImpact, Occurrences } from '@vittas/contracts'
 
 const DAY = 24 * 60 * 60_000
 /** People look for what stands out, not for a complete list */
 const MOST_COMMON = 5
 
 /** The occurrences of one error since a moment */
-type Selection = { fingerprint: string; from: number }
+type Selection = { fingerprints: string[]; from: number }
 
-const selectOccurrences = ({ query }: ClickHouse, projectId: string, { fingerprint, from }: Selection) =>
+const selectOccurrences = ({ query }: ClickHouse, projectId: string, { fingerprints, from }: Selection) =>
   query
     .table('exceptions')
     .where('project_id', 'eq', projectId)
-    .where('fingerprint', 'eq', fingerprint)
+    .where(isOneOf(fingerprints))
     .where('time', 'gte', instant(from))
 
 /** What the occurrences have in common: where they ran and what they were doing */
@@ -28,7 +28,7 @@ export async function occurrencesOf(
       'method',
       'route',
       count('total'),
-      rawAs<number, 'escaped'>('countIf(uncaught)', 'escaped'),
+      rawAs<number, 'escaped'>(`countIf(impact = 'uncaught')`, 'escaped'),
     ])
     .groupBy(['service_version', 'route_id', 'method', 'route'])
     .execute()
@@ -52,7 +52,10 @@ export async function occurrencesOf(
   }
 }
 
-/** The requests and jobs of the service that the error happened in, and how many of them failed */
+/**
+ * The requests and jobs of the service that the error happened in, and how many of them failed because of it.
+ * One can fail because of something else after the app had handled this error.
+ */
 export async function requestsWith(
   clickhouse: ClickHouse,
   projectId: string,
@@ -60,7 +63,12 @@ export async function requestsWith(
 ): Promise<ErrorDetail['requests']> {
   const [row] = await clickhouse.query
     .table('requests')
-    .withCTE('hit', selectOccurrences(clickhouse, projectId, selection).select(['trace_id']))
+    .withCTE(
+      'hit',
+      selectOccurrences(clickhouse, projectId, selection)
+        .select(['trace_id', rawAs<ErrorImpact, 'worst'>('max(impact)', 'worst')])
+        .groupBy('trace_id'),
+    )
     .where('project_id', 'eq', projectId)
     // A long job can start well before its error
     .where('start_time', 'gte', instant(selection.from - DAY))
@@ -68,7 +76,10 @@ export async function requestsWith(
     .where((is) => is.raw('trace_id IN (SELECT trace_id FROM hit)'))
     .select([
       rawAs<number, 'total'>('uniqExact(trace_id)', 'total'),
-      rawAs<number, 'failures'>('uniqExactIf(trace_id, failed)', 'failures'),
+      rawAs<number, 'failures'>(
+        `uniqExactIf(trace_id, failed AND trace_id IN (SELECT trace_id FROM hit WHERE worst NOT IN ('background', 'handled')))`,
+        'failures',
+      ),
     ])
     .execute()
   return { total: row?.total ?? 0, failed: row?.failures ?? 0 }

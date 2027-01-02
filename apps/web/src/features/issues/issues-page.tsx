@@ -1,24 +1,25 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
 import {
-  type Issue,
   type IssueKind,
   IssueKindSchema,
-  type IssueStatus,
-  IssueStatusSchema,
+  type IssuesPage as IssuesPageData,
+  type IssueView,
+  IssueViewSchema,
 } from '@vittas/contracts'
 import { cn } from 'cn'
 import { IssueGroups } from '~/components/issue-list'
 import { PageHeader } from '~/components/page'
+import { Pagination } from '~/components/pagination'
 import { SearchInput } from '~/components/search-input'
 import { Segmented } from '~/components/segmented'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Button } from '~/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
-import { NoMatchIcon } from '~/icons'
-import { count } from '~/lib/format'
+import { type Icon, IgnoreIcon, NoMatchIcon, OkIcon } from '~/icons'
+import { count, int } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
-import { STATUS_ICON, STATUS_LABEL } from '~/lib/issue-status'
+import { totalOf } from '~/lib/issue-lists'
 import { heldWhile, queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import type { IssuesSearch } from '~/lib/search'
@@ -26,21 +27,40 @@ import { IssuesInPanel } from './issues-in-panel'
 
 const pageRoute = getRouteApi('/_app/issues/')
 
-const EMPTY: Record<IssueStatus, { title: string; note?: string }> = {
+type List = { label: string; empty: { title: string; note?: string; picture: Icon | 'ok' }; note?: string }
+
+/** The tabs, and what each says when it has nothing to show. */
+const LISTS: Record<IssueView, List> = {
   open: {
-    title: 'No open issues',
-    note: 'Vittas checks every minute. New errors, slower requests and repeated queries show up here.',
+    label: 'Open',
+    empty: {
+      title: 'No open issues',
+      note: 'Vittas checks every minute. New errors, slower requests and repeated queries show up here.',
+      picture: 'ok',
+    },
   },
-  resolved: { title: 'No resolved issues yet' },
-  ignored: { title: 'No ignored issues' },
+  background: {
+    label: 'Background',
+    empty: {
+      title: 'No errors in the background',
+      note: 'Errors that a library runs into by itself wait here, such as a connection that it opens again.',
+      picture: 'ok',
+    },
+    note: 'Libraries ran into these by themselves, outside of any request. They don’t count as open issues, and no alert tells about them.',
+  },
+  resolved: { label: 'Resolved', empty: { title: 'No resolved issues yet', picture: OkIcon } },
+  ignored: { label: 'Ignored', empty: { title: 'No ignored issues', picture: IgnoreIcon } },
 }
 
-const matches = ({ kind, q = '' }: IssuesSearch) => {
-  const text = q.trim().toLowerCase()
-  return (issue: Issue) =>
-    (!kind || issue.kind === kind) &&
-    // The message of an error is in its evidence
-    `${issue.title} ${issue.service} ${JSON.stringify(issue.evidence)}`.toLowerCase().includes(text)
+/** What to know about the open ones before reading them one by one */
+function summaryOf({ open }: IssuesPageData) {
+  const { count: total, fromDeploy, handled } = totalOf(open)
+  const parts = [
+    fromDeploy > 0 && `${fromDeploy} of them started with a deploy.`,
+    handled > 0 &&
+      (handled === total ? 'The app handled all of them.' : `The app handled ${handled} of them.`),
+  ]
+  return parts.filter(Boolean).join(' ')
 }
 
 /** Everything Vittas found on its own, the newest cause first. */
@@ -49,24 +69,26 @@ export function IssuesPage() {
   const search = pageRoute.useSearch()
   const navigate = pageRoute.useNavigate()
   const { data, isPlaceholderData } = useQuery({
-    ...queries.issues(scope),
+    ...queries.issues(scope, search),
     ...heldWhile(search.open),
   })
   if (!data) return <PageSkeleton />
 
-  const { status = 'open', kind, q } = search
+  const { view = 'open', kind, q } = search
+  const { label, empty, note } = LISTS[view]
+  // Changing a filter always starts at the first page
   const update = (patch: IssuesSearch) =>
-    navigate({ search: (prev) => ({ ...prev, ...patch }), replace: true, resetScroll: false })
-  const open = data.filter((issue) => issue.status === 'open')
-  const fromDeploy = open.filter((issue) => issue.suspectDeploy).length
-  const found = Object.groupBy(data.filter(matches(search)), (issue) => issue.status)
-  const shown = found[status] ?? []
-  const filtered = kind !== undefined || Boolean(q?.trim())
+    navigate({
+      search: (prev) => ({ ...prev, page: undefined, ...patch }),
+      replace: true,
+      resetScroll: false,
+    })
+  const { count: total } = totalOf(data.open)
   return (
     <IssuesInPanel>
       <PageHeader
-        title={open.length ? count(open.length, 'open issue') : EMPTY.open.title}
-        note={fromDeploy > 0 && `${fromDeploy} of them started after a deploy.`}
+        title={total ? count(total, 'open issue') : LISTS.open.empty.title}
+        note={summaryOf(data)}
       />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <SearchInput
@@ -79,29 +101,36 @@ export function IssuesPage() {
         <KindSelect value={kind} onChange={(next) => update({ kind: next })} />
       </div>
       <Segmented
-        label="Status"
+        label="List"
         look="tabs"
-        value={status}
-        onChange={(next) => update({ status: next === 'open' ? undefined : next })}
-        options={IssueStatusSchema.options.map((value) => ({
+        value={view}
+        onChange={(next) => update({ view: next === 'open' ? undefined : next })}
+        options={IssueViewSchema.options.map((value) => ({
           value,
           label: (
             <>
-              {STATUS_LABEL[value]}{' '}
+              {LISTS[value].label}{' '}
               <span className="ml-1 text-xs text-muted-foreground tabular-nums">
-                {found[value]?.length ?? 0}
+                {int(data.counts[value])}
               </span>
             </>
           ),
         }))}
       />
       <Stale active={isPlaceholderData} className={cn('mt-6', search.open && 'beside-panel')}>
-        {shown.length > 0 ? (
+        {data.counts[data.view] > 0 ? (
           <>
-            <h2 className="sr-only">{STATUS_LABEL[status]} issues</h2>
-            <IssueGroups issues={shown} />
+            <h2 className="sr-only">{label} issues</h2>
+            {note && <p className="mb-4 max-w-[80ch] text-pretty text-muted-foreground">{note}</p>}
+            <IssueGroups issues={data.items} />
+            <Pagination
+              total={data.counts[data.view]}
+              page={data.page}
+              pageSize={data.pageSize}
+              onChange={(page) => update({ page })}
+            />
           </>
-        ) : filtered ? (
+        ) : kind || q ? (
           <EmptyState
             picture={NoMatchIcon}
             title="No issues match"
@@ -112,8 +141,8 @@ export function IssuesPage() {
             }
           />
         ) : (
-          <EmptyState picture={status === 'open' ? 'ok' : STATUS_ICON[status]} title={EMPTY[status].title}>
-            {EMPTY[status].note}
+          <EmptyState picture={empty.picture} title={empty.title}>
+            {empty.note}
           </EmptyState>
         )}
       </Stale>

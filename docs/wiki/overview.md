@@ -16,7 +16,7 @@ Vittas tells small teams without DevOps why their backend broke. It knows the st
 | --- | --- | --- |
 | Tail-based Sampling | Waits for the complete trace, then decides by what really happened: failed, slow, or picked at random. Every request is still counted. [Details and test results](sampling.md) | `apps/ingest/src/pipeline`, `packages/core/src/sampling.ts` |
 | Trace-Deploy Correlation | Ties each trace to the version it ran on, compares the same route before and after a deploy by layer with confidence intervals, checks that the change came at that moment, and names the deploy a new error came from. See [Issue detection](detection.md) | `packages/clickhouse/src/compare-deploy.ts`, `packages/core/src/compare.ts`, `packages/core/src/abrupt-change.ts`, `apps/worker/src/detect`, `apps/worker/src/suspect-deploy.ts` |
-| Error Fingerprinting | Groups the same error by its type, its message without the parts that change, and the app function where it happened. See [Error grouping](error-grouping.md) | `packages/core/src/fingerprint.ts`, `apps/worker/src/jobs/group-errors.ts` |
+| Error Fingerprinting | Groups the same error by its type, its message without the parts that change, and the app function where it happened. Learns which other words are values from messages that differ. See [Error grouping](error-grouping.md) | `packages/core/src/fingerprint.ts`, `packages/core/src/learned-errors.ts`, `apps/worker/src/errors` |
 
 The status of each part is in the [plan](plan.md).
 
@@ -46,4 +46,6 @@ The status of each part is in the [plan](plan.md).
 | Metric | A number that an app reports again and again. A counter only adds up, a gauge goes up and down, and a histogram holds the spread of many measurements |
 | Process | One running copy of a service. Each one has its own memory and counts on its own |
 | Issue | Something wrong that Vittas found in one environment, with evidence. Covers grouped errors and performance problems |
+| Handled error | An error that the app caught, so the request went well. See [What an error did](error-grouping.md#what-an-error-did) |
+| Background error | An error that a library ran into outside of any request, and that did nothing |
 | Public link | Opens a copy of one issue, error or request without signing in, for 30 days. See [Sharing](ui.md#sharing) |

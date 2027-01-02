@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import type { Deploy, ErrorDetail, Issue, Span, TraceDetail, TraceMetrics } from '@vittas/contracts'
+import type { Deploy, ErrorDetail, IssueDetail, Span, TraceDetail, TraceMetrics } from '@vittas/contracts'
 import { errorMarkdown, issueMarkdown, traceMarkdown } from './markdown'
 
 const URL = 'https://vittas.example.com/page'
@@ -38,7 +38,9 @@ const ERROR: ErrorDetail = {
     lastSeen: NOON + 60 * SECOND,
     trend: [],
     status: 'open',
+    impact: 'failed',
     reopenedAt: null,
+    worsenedAt: null,
     suspectDeploy: DEPLOY,
   },
   issueId: null,
@@ -48,9 +50,11 @@ const ERROR: ErrorDetail = {
   ],
   rawMessages: [],
   grouping: { type: 'TypeError', message: null, place: [], route: null },
+  learned: false,
   buckets: [],
   bucketMs: SECOND,
   occurrences: { count: 12, uncaught: 0, versions: [], routes: [] },
+  deployBefore: DEPLOY,
   elsewhere: [],
   process: { host: '', runtime: '', uptimeMs: 0 },
   requests: { total: 12, failed: 11 },
@@ -98,8 +102,9 @@ test('an error reads as a report on its own: what, where, why and what led to it
 - Service: shop on production
 - Route: \`GET /orders/:id\`
 - Thrown in: \`OrdersService.find\`
-- 12 times in the last 24 hours, 11 failed requests
+- 12 times in the last 24 hours, 11 requests failed because of it
 - First seen 2026-12-26 12:00 UTC, last seen 2026-12-26 12:01 UTC
+- It started right when shop 1.4.0 on production was deployed
 
 ## Stack trace
 
@@ -110,7 +115,7 @@ at OrdersService.find (src/orders.ts:8)
 
 ## Likely cause
 
-shop 1.4.0 on production was deployed right before it started, at 2026-12-26 12:00 UTC, commit ab12cd3.
+It started with shop 1.4.0 on production, deployed at 2026-12-26 12:00 UTC, commit ab12cd3. That is unlikely to be chance.
 
 > Load items one by one
 
@@ -128,8 +133,28 @@ Files it changed:
 `)
 })
 
+test('a deploy that an error has nothing to do with is a date and no cause', () => {
+  const group = { ...ERROR.group, firstSeen: NOON + 1436 * 60 * SECOND, suspectDeploy: null }
+  const text = errorMarkdown({ ...ERROR, group }, URL)
+  expect(text).toContain('- It started 23 h 56 min after shop 1.4.0 on production was deployed\n')
+  expect(text).not.toContain('Likely cause')
+})
+
+test('an error that came back or began to do harm says since when', () => {
+  const back = { ...ERROR.group, reopenedAt: NOON + 600 * SECOND }
+  expect(errorMarkdown({ ...ERROR, group: back }, URL)).toContain(
+    `- Came back 2026-12-26 12:10 UTC, after it was resolved
+- It started 10 min after shop 1.4.0`,
+  )
+  const worse = { ...back, worsenedAt: NOON + 1200 * SECOND }
+  expect(errorMarkdown({ ...ERROR, group: worse }, URL)).toContain(
+    `- Requests fail because of it since 2026-12-26 12:20 UTC. The app handled it until then
+- It started 20 min after shop 1.4.0`,
+  )
+})
+
 test('an issue comes with its measurements and the query that would fix it', () => {
-  const issue: Issue = {
+  const issue: IssueDetail = {
     id: 'i1',
     kind: 'repeated_query',
     fingerprint: 'f',
@@ -138,6 +163,7 @@ test('an issue comes with its measurements and the query that would fix it', () 
     service: 'shop',
     environment: 'production',
     routeId: 'r1',
+    impact: null,
     evidence: [
       {
         id: 'E1',
@@ -152,7 +178,9 @@ test('an issue comes with its measurements and the query that would fix it', () 
     firstSeen: NOON,
     lastSeen: NOON,
     reopenedAt: null,
+    worsenedAt: null,
     recoveredAt: null,
+    deployBefore: null,
   }
   const text = issueMarkdown(issue, URL)
   expect(text).toContain('- The same query ran 24 times in one request, 96 ms in total: `SELECT * FROM')

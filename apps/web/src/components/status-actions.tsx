@@ -1,21 +1,23 @@
-import type { IssueKind, IssueStatus } from '@vittas/contracts'
+import type { Issue, IssueStatus } from '@vittas/contracts'
+import { failsRequests } from '@vittas/core/impact'
 import type { MouseEvent } from 'react'
 import { type Tone, ToneBadge } from '~/components/badges'
 import { Button } from '~/components/ui/button'
 import { AgainIcon, CheckIcon, IgnoreIcon } from '~/icons'
 import { focusHeading, focusNeighbour } from '~/lib/focus'
-import { KINDS } from '~/lib/issue-kinds'
 import { STATUS_LABEL } from '~/lib/issue-status'
 
-/** An open issue has the color of its kind. */
-const toneOf = (status: IssueStatus, kind: IssueKind): Tone => {
+type Known = Pick<Issue, 'kind' | 'status' | 'impact'>
+
+/** An open issue has the color of the harm it does. */
+const toneOf = ({ status, ...issue }: Known): Tone => {
   if (status === 'resolved') return 'good'
-  if (status === 'ignored') return 'neutral'
-  return KINDS[kind].broken ? 'critical' : 'warn'
+  if (status === 'ignored' || issue.impact === 'background') return 'neutral'
+  return failsRequests(issue) ? 'critical' : 'warn'
 }
 
-export const StatusBadge = ({ status, kind }: { status: IssueStatus; kind: IssueKind }) => (
-  <ToneBadge tone={toneOf(status, kind)}>{STATUS_LABEL[status]}</ToneBadge>
+export const StatusBadge = ({ issue }: { issue: Known }) => (
+  <ToneBadge tone={toneOf(issue)}>{STATUS_LABEL[issue.status]}</ToneBadge>
 )
 
 type StatusProps = { status: IssueStatus; onChange: (status: IssueStatus) => void }

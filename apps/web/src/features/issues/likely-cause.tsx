@@ -1,17 +1,22 @@
 import type { Deploy, StackFrame } from '@vittas/contracts'
+import { changedCodeOf } from '@vittas/core/blame'
 import { ChangedFiles } from '~/components/changed-files'
 import { ActionLink, Section } from '~/components/page'
 import { dateTime } from '~/lib/format'
 
 type LikelyCauseProps = { deploy: Deploy; stack?: StackFrame[] }
 
-/** The deploy that went out right before it started, with what it changed. */
-export function LikelyCause({ deploy, stack }: LikelyCauseProps) {
+/** The deploy that it came from, unless that is a coincidence, with what it changed. */
+export function LikelyCause({ deploy, stack = [] }: LikelyCauseProps) {
   const { id, service, version, previousVersion, ts, message, commit, author, filesChanged } = deploy
   return (
     <Section
       title="Likely cause"
-      note="This deploy went out right before it started."
+      note={
+        changedCodeOf(stack, deploy)
+          ? 'It started with this deploy, which changed the code that failed.'
+          : 'It started with this deploy, and that is unlikely to be chance.'
+      }
       actions={
         <ActionLink to="/deploys/$deployId" params={{ deployId: id }}>
           Compare before and after

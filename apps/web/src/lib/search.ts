@@ -1,8 +1,7 @@
 import {
   BreakdownMeasureSchema,
   DimensionSchema,
-  IssueKindSchema,
-  IssueStatusSchema,
+  IssuesQuerySchema,
   LogFilterSchema,
   LogsQuerySchema,
   MonthSchema,
@@ -102,11 +101,14 @@ export const MetricsSearchSchema = inUrl({ q: z.string() })
 /** What to split the metric by. Without it, the server chooses. */
 export const MetricSearchSchema = inUrl({ by: z.string() })
 
+const { view, kind, q } = IssuesQuerySchema.shape
+/** What the list of issues is filtered by */
 export const IssuesSearchSchema = inUrl({
   /** Missing for the open ones */
-  status: IssueStatusSchema,
-  kind: IssueKindSchema,
-  q: z.string(),
+  view: view.unwrap(),
+  kind: kind.unwrap(),
+  q: q.unwrap(),
+  page: IssuesQuerySchema.shape.page.unwrap(),
 })
 export type IssuesSearch = z.infer<typeof IssuesSearchSchema>
 

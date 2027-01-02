@@ -271,18 +271,18 @@ function Issues({ scope }: { scope: Scope }) {
     throwOnError: false,
   })
   if (!query.data) return <NotLoaded query={query} />
-  const open = query.data.filter((issue) => issue.status === 'open')
-  if (open.length === 0) return <EmptyState picture="ok" title="No open issues" />
+  const { items, counts } = query.data
+  if (counts.open === 0) return <EmptyState picture="ok" title="No open issues" />
   return (
     <Section
-      title={count(open.length, 'open issue')}
+      title={count(counts.open, 'open issue')}
       actions={
         <TextLink to="/issues" search={{ service: scope.service }}>
           View all
         </TextLink>
       }
     >
-      <IssueList issues={open.slice(0, SHOWN)} />
+      <IssueList issues={items.slice(0, SHOWN)} />
     </Section>
   )
 }

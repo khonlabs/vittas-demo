@@ -8,6 +8,7 @@ import {
   exceptionIn,
   logLine,
   requestSpan,
+  storeErrorIssue,
   storeLogs,
   storeTrace,
   storeTraces,
@@ -76,21 +77,13 @@ beforeAll(async () => {
       deployedAt: new Date(NOW - 20 * MINUTE),
     })),
   )
-  await db.postgres.insert(schema.issue).values(
-    [
-      { environment: 'production', fingerprint: fingerprintIn(live) },
-      { environment: 'staging', fingerprint: fingerprintIn(tested) },
-    ].map((where) => ({
-      ...where,
+  for (const [environment, error] of Object.entries({ production: live, staging: tested }))
+    await storeErrorIssue(db.postgres, {
       projectId,
-      kind: 'error' as const,
-      title: 'TypeError',
+      fingerprint: fingerprintIn(error),
+      environment,
       service: 'orders',
-      evidence: [],
-      firstSeenAt: new Date(NOW),
-      lastSeenAt: new Date(NOW),
-    })),
-  )
+    })
 })
 afterAll(() => db.drop())
 
@@ -120,7 +113,7 @@ test('every page shows only the environment it is asked for, and all of them wit
       called: map.data?.calls.map(({ to }) => to).toSorted(),
       logs: logs.data?.total,
       errors: errors.data?.map((error) => error.environment).toSorted(),
-      issues: issues.data?.map((issue) => issue.environment).toSorted(),
+      issues: issues.data?.items.map((issue) => issue.environment).toSorted(),
       deploys: deploys.data?.map((deploy) => deploy.version).toSorted(),
     }
   }

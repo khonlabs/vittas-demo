@@ -31,7 +31,7 @@ export async function previewSampling(
           FROM exceptions
           WHERE project_id = ${param('UUID', projectId)}
             AND time >= fromUnixTimestamp64Milli(${since})
-            AND uncaught
+            AND impact = 'uncaught'
         ) AS any_failed,
         multiIf(
           any_failed AND ${param('Bool', keepErrors)}, 'error',

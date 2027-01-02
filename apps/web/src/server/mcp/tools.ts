@@ -2,7 +2,7 @@ import type { McpServer, ToolCallback } from '@modelcontextprotocol/server'
 import {
   type Issue,
   IssueKindSchema,
-  IssueStatusSchema,
+  IssueViewSchema,
   LogFilterSchema,
   RequestStatusSchema,
 } from '@vittas/contracts'
@@ -14,7 +14,7 @@ import { comparedDeploysOf, deployDetailOf } from '../queries/deploys'
 import { errorDetailOf } from '../queries/errors'
 import { explanationOf } from '../queries/explanations'
 import { insightsOf } from '../queries/insights'
-import { listIssues } from '../queries/issues'
+import { issueDetailOf, listIssues } from '../queries/issues'
 import { logPageOf, selectLogs, traceLogsOf } from '../queries/logs'
 import { listMetrics, metricOf } from '../queries/metrics'
 import { listOrganizations } from '../queries/organizations'
@@ -148,20 +148,26 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'List issues',
       description:
-        'What Vittas found to be wrong: grouped errors, routes that got slower or fail more after a deploy, repeated queries and slow dependencies. Most recently seen first.',
+        'What Vittas found to be wrong: grouped errors, routes that got slower or fail more after a deploy, repeated queries and slow dependencies. Most recently seen first, and errors that the app handled last. `impact` is what an error did: `failed` made a request or job fail, `uncaught` was caught by no code and normally ends the process, `handled` was caught while the request went on, and `unknown` counts as one that did harm.',
       input: z.object({
         project,
         environment,
         service,
-        status: IssueStatusSchema.default('open'),
+        status: IssueViewSchema.default('open').describe(
+          '`background` are open errors that a library ran into by itself, outside of any request',
+        ),
         kind: IssueKindSchema.optional(),
+        page,
       }),
     },
-    async ({ status, kind, project, ...selection }) => {
+    async ({ status, project, ...selection }) => {
       const { id } = await open(project)
-      const issues = await listIssues(postgres, id, selection)
-      const matching = issues.filter((issue) => issue.status === status && (!kind || issue.kind === kind))
-      return { total: matching.length, issues: matching.slice(0, LISTED).map(summaryOf) }
+      const { items, counts } = await listIssues(postgres, id, {
+        ...selection,
+        view: status,
+        pageSize: LISTED,
+      })
+      return { total: counts[status], inBackground: counts.background, issues: items.map(summaryOf) }
     },
   )
 
@@ -170,12 +176,12 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'Get issue',
       description:
-        'Everything Vittas knows about the cause of one issue: the measured evidence, the deploy it suspects and the explanation, if someone asked for one. An error also has its stack trace, messages, recent requests, the logs right before it, and for the last 24 hours how often it happened, where, and in how many requests that really failed. `elsewhere` are the other environments with the same error, which is another issue there.',
+        'Everything Vittas knows about the cause of one issue: the measured evidence, the deploy it suspects and the explanation, if someone asked for one. An error also has its stack trace, messages, recent requests, the logs right before it, and for the last 24 hours how often it happened, where, in how many requests, and how many of those failed because of it. `elsewhere` are the other environments with the same error, which is another issue there.',
       input: z.object({ project, issue: z.uuid().describe('The `id` from list_issues') }),
     },
     async (input) => {
       const found = await open(input.project)
-      const [issue] = await listIssues(postgres, found.id, { id: input.issue })
+      const issue = await issueDetailOf(postgres, found.id, input.issue)
       if (!issue) throw missing('issue', 'list_issues')
       const [{ explanation }, error] = await Promise.all([
         explanationOf(context, found, issue.id),

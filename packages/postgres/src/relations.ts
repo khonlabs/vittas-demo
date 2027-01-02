@@ -69,6 +69,11 @@ export const relations = defineRelations(schema, (r) => ({
     project: r.one.project({ from: r.issue.projectId, to: r.project.id, optional: false }),
     suspectDeployment: r.one.deployment({ from: r.issue.suspectDeploymentId, to: r.deployment.id }),
     explanations: r.many.issueExplanation({ from: r.issue.id, to: r.issueExplanation.issueId }),
+    /** None for an issue that is not about an error */
+    fingerprints: r.many.errorFingerprint({ from: r.issue.id, to: r.errorFingerprint.issueId }),
+  },
+  errorFingerprint: {
+    issue: r.one.issue({ from: r.errorFingerprint.issueId, to: r.issue.id, optional: false }),
   },
   issueExplanation: {
     issue: r.one.issue({ from: r.issueExplanation.issueId, to: r.issue.id, optional: false }),

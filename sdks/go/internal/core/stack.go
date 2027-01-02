@@ -20,6 +20,10 @@ func isOwn(function string) bool {
 	return strings.HasPrefix(function, Scope) && !strings.Contains(function, "_test.")
 }
 
+// An error that the app hands over was noticed here and not made here, often in one function that answers for all errors.
+// This frame stays in the stack to say so, because the function below it is not enough to tell such errors apart.
+const handOver = Scope + "/vittas.RecordError"
+
 // A panic runs deferred functions on top of the code that failed, and the frames of the runtime in between say nothing
 func isPanicking(function string) bool {
 	return strings.HasPrefix(function, "runtime.") && function != "runtime.main"
@@ -32,7 +36,8 @@ func describeStack(stack []uintptr, function *Function) string {
 	frames := runtime.CallersFrames(stack)
 	for {
 		frame, more := frames.Next()
-		hidden := isOwn(frame.Function) || frame.Function == "" || text.Len() == 0 && isPanicking(frame.Function)
+		hidden := isOwn(frame.Function) && frame.Function != handOver ||
+			frame.Function == "" || text.Len() == 0 && isPanicking(frame.Function)
 		if !hidden && frame.Function != "runtime.goexit" {
 			writeFrame(&text, frame.Function, frame.File, frame.Line)
 			isShown = isShown || frame.Function == function.path

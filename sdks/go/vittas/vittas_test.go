@@ -154,6 +154,18 @@ func TestReportedErrorsCountAlthoughTheFunctionReturnsNone(t *testing.T) {
 	testkit.Equal(t, strings.Join(trace.Exceptions(), "\n"), "receipts: error: the printer is on fire, password=[Redacted]")
 }
 
+func answer(ctx context.Context, err error) { vittas.RecordError(ctx, err) }
+
+func TestTheStackOfAReportedErrorStartsWithTheReport(t *testing.T) {
+	trace := run(t, func(ctx context.Context) error {
+		answer(ctx, errors.New("the printer is on fire"))
+		return nil
+	})
+	stack := strings.Split(trace.Find(t, "receipts").Exceptions[0]["exception.stacktrace"], "\n")
+	testkit.Equal(t, stack[1], "github.com/khonlabs/vittas-poc/sdks/go/vittas.RecordError(...)")
+	testkit.Equal(t, strings.HasSuffix(stack[3], "vittas_test.answer(...)"), true)
+}
+
 func TestJobsThatWaitedTooLongGetTheirOwnTrace(t *testing.T) {
 	var headers map[string]string
 	trace := run(t, func(ctx context.Context) error {

@@ -1,6 +1,6 @@
 import type { Deploy } from '@vittas/contracts'
 import { and, desc, eq, gte, inArray, isNotNull, lte, or, type SQL, sql } from 'drizzle-orm'
-import type { Database } from './client'
+import type { Database, Transaction } from './client'
 import { deployment, project } from './schema'
 
 /** Enough for a month in which every service is deployed many times a day */
@@ -86,8 +86,6 @@ export async function recordedDeploys(
     .orderBy(deployment.deployedAt)
   return rows.map(({ deployedAt, ...row }) => ({ ...row, ts: deployedAt.getTime() }))
 }
-
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 
 /**
  * Adds or changes deploys, with nobody else doing so in this project meanwhile. CI and the worker see the same deploy

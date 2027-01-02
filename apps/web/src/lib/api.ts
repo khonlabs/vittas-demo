@@ -41,7 +41,7 @@ import {
 import { app } from '~/server'
 import type { App } from '~/server/app'
 import { ApiError } from './api-error'
-import type { LogsSearch, Part, RequestsSearch, Scope } from './search'
+import type { IssuesSearch, LogsSearch, Part, RequestsSearch, Scope } from './search'
 
 /*
  * The only place where the UI talks to data. Rendering on the server calls the app in memory, the browser goes over HTTP.
@@ -242,11 +242,11 @@ export const api = {
   setErrorStatus: (project: string, fingerprint: string, status: IssueStatus) =>
     read(client().projects({ project }).errors({ fingerprint }).patch({ status })),
 
-  issues: ({ project, ...part }: Part) =>
+  issues: ({ project, ...part }: Part, filter: IssuesSearch) =>
     read(
       client()
         .projects({ project })
-        .issues.get({ query: partial(part) }),
+        .issues.get({ query: { ...partial(part), ...filter } }),
     ),
   issue: (project: string, issue: string) => read(client().projects({ project }).issues({ issue }).get()),
   setIssueStatus: (project: string, issue: string, status: IssueStatus) =>

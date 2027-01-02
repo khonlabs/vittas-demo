@@ -12,7 +12,7 @@ import { useIssueStatus } from '~/hooks/use-issue-status'
 import { count, dateTime } from '~/lib/format'
 import { causeOf } from '~/lib/issue-cause'
 import { impactOf } from '~/lib/issue-impact'
-import { issueColor, KINDS } from '~/lib/issue-kinds'
+import { barColor, issueColor, KINDS, labelOf } from '~/lib/issue-kinds'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 import { useAdvanced } from '~/lib/view'
@@ -28,9 +28,12 @@ export const IssueList = ({ issues }: { issues: Issue[] }) => (
   </List>
 )
 
-/** Issues that one deploy started are usually fixed together, so they stay together. */
+/** Issues that one deploy started are usually fixed together, so they stay together. Those that did no harm come after all others. */
 export const IssueGroups = ({ issues }: { issues: Issue[] }) => {
-  const groups = groupsOf(issues)
+  const { handled = [], urgent = [] } = Object.groupBy(issues, ({ impact }) =>
+    impact === 'handled' ? 'handled' : 'urgent',
+  )
+  const groups = groupsOf(urgent)
   return (
     <div className="space-y-8">
       {groups.map(({ deploy, issues }) => (
@@ -39,6 +42,14 @@ export const IssueGroups = ({ issues }: { issues: Issue[] }) => {
           <IssueList issues={issues} />
         </section>
       ))}
+      {handled.length > 0 && (
+        <section>
+          <h3 className="mb-2 text-xs text-muted-foreground">
+            Handled by the app, so no request failed because of them
+          </h3>
+          <IssueList issues={handled} />
+        </section>
+      )}
     </div>
   )
 }
@@ -56,7 +67,7 @@ const GroupHeading = ({ deploy }: { deploy: Deploy | null }) => (
     {deploy ? (
       <>
         <span className="shrink-0 text-muted-foreground">
-          Started after{' '}
+          Started with{' '}
           <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
             {deploy.service} {deploy.version}
             <OnEnvironment name={deploy.environment} />
@@ -68,7 +79,7 @@ const GroupHeading = ({ deploy }: { deploy: Deploy | null }) => (
         </span>
       </>
     ) : (
-      <span className="text-muted-foreground">Not started by a deploy</span>
+      <span className="text-muted-foreground">Not linked to a deploy</span>
     )}
   </h3>
 )
@@ -77,7 +88,7 @@ function Row({ issue }: { issue: Issue }) {
   const setStatus = useIssueStatus()
   const canEdit = useCanEdit()
   const cause = causeOf(issue, useAdvanced())
-  const { label, Icon } = KINDS[issue.kind]
+  const { Icon } = KINDS[issue.kind]
   const { impact, trend } = useImpact(issue)
   // Next to a panel the list gets narrower, and no row may move because of it
   const oneLine = useRowsOfPanel() !== null
@@ -96,7 +107,7 @@ function Row({ issue }: { issue: Issue }) {
           </p>
         )}
         <p className={cn('text-xs text-muted-foreground', oneLine && 'xl:truncate')}>
-          {label} in {issue.service}
+          {labelOf(issue)} in {issue.service}
           <RowOnEnvironment name={issue.environment} />, last seen <Ago ts={issue.lastSeen} />
           {issue.reopenedAt && issue.status === 'open' && (
             <span className="font-medium">, came back after it was resolved</span>
@@ -106,7 +117,7 @@ function Row({ issue }: { issue: Issue }) {
       </div>
       {trend && (
         <div className="shrink-0 @max-4xl:hidden">
-          <SparkBars values={trend} label="Count per hour over the last 24 hours" />
+          <SparkBars values={trend} label="Count per hour over the last 24 hours" color={barColor(issue)} />
         </div>
       )}
       {impact && (

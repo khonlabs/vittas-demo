@@ -11,6 +11,7 @@ export interface IntrospectedSchema {
     'fingerprint': "String";
     'first': "SimpleAggregateFunction(min, Tuple(time DateTime64(3, 'UTC'), environment String, service_version String))";
     'latest': "SimpleAggregateFunction(max, Tuple(time DateTime64(3, 'UTC'), trace_id String, environment String, service_version String, service String, route_id String, method String, route String, layer String, native String, span_name String, type String, message String))";
+    'impact': "SimpleAggregateFunction(max, Enum8('background' = 1, 'handled' = 2, 'unknown' = 3, 'failed' = 4, 'uncaught' = 5))";
   };
   exceptions: {
     'project_id': "UUID";
@@ -34,7 +35,7 @@ export interface IntrospectedSchema {
     'host': "LowCardinality(String)";
     'runtime': "LowCardinality(String)";
     'uptime_ms': "Float64";
-    'uncaught': "Bool";
+    'impact': "Enum8('background' = 1, 'handled' = 2, 'unknown' = 3, 'failed' = 4, 'uncaught' = 5)";
   };
   logs: {
     'project_id': "UUID";
@@ -167,6 +168,7 @@ export interface Error_groupsRecord {
   'fingerprint': string;
   'first': { time: string; environment: string; service_version: string };
   'latest': { time: string; trace_id: string; environment: string; service_version: string; service: string; route_id: string; method: string; route: string; layer: string; native: string; span_name: string; type: string; message: string };
+  'impact': string;
 }
 
 export interface ExceptionsRecord {
@@ -191,7 +193,7 @@ export interface ExceptionsRecord {
   'host': string;
   'runtime': string;
   'uptime_ms': number;
-  'uncaught': boolean;
+  'impact': string;
 }
 
 export interface LogsRecord {

@@ -2,8 +2,16 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
 import type { RequestFilter } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
-import { createTestDatabases, createTestProject, exceptionIn, requestSpan, storeTrace } from '@vittas/testing'
+import {
+  createTestDatabases,
+  createTestProject,
+  exceptionIn,
+  requestSpan,
+  storeErrorIssue,
+  storeTrace,
+} from '@vittas/testing'
 import type { App } from './app'
+import { openErrorCounts } from './queries/errors'
 import { createTestApp, signUp } from './test-app'
 
 const MINUTE = 60_000
@@ -43,19 +51,8 @@ const succeed = (minutesAgo: number, durationMs: number, project = projectId) =>
   ])
 
 /** What the worker would have saved. */
-const saveIssue = (fingerprint: string, more: Partial<typeof schema.issue.$inferInsert> = {}) =>
-  db.postgres.insert(schema.issue).values({
-    projectId,
-    kind: 'error',
-    fingerprint,
-    title: 'TypeError',
-    service: 'orders',
-    environment: 'production',
-    evidence: [],
-    firstSeenAt: new Date(NOW),
-    lastSeenAt: new Date(NOW),
-    ...more,
-  })
+const saveIssue = (fingerprint: string, more: Partial<Parameters<typeof storeErrorIssue>[1]> = {}) =>
+  storeErrorIssue(db.postgres, { projectId, fingerprint, service: 'orders', ...more })
 
 beforeAll(async () => {
   db = await createTestDatabases()
@@ -242,4 +239,41 @@ test('project summaries use the same numbers as the overview and errors pages', 
   expect(summary.openErrors).toBe(1)
   expect(errors.data?.filter((group) => group.status === 'open')).toHaveLength(1)
   expect(data!.find(({ slug }) => slug === 'quiet')).toMatchObject({ openErrors: 0, stats: { count: 1 } })
+})
+
+test('an error with several fingerprints is one on every page, with everything that any of them has', async () => {
+  const zones = ['Mars/Olympus', 'Moon/Base', 'Asia/Nowhere']
+  const openErrors = async () => (await openErrorCounts(db, [projectId]))(projectId, undefined)
+  const openBefore = await openErrors()
+  const traces = []
+  for (const [i, zone] of zones.entries())
+    traces.push(await fail('toZone', { minutesAgo: 30 - i * 10, message: `Unknown time zone ${zone}` }))
+  const [oldest, middle, latest] = traces.map(({ exceptions }) => exceptions[0]!.fingerprint)
+  await saveIssue(oldest!, { others: [middle!, latest!], firstSeenAt: new Date(NOW - 3000 * MINUTE) })
+
+  expect(await openErrors()).toBe(openBefore + 1)
+  const { data: list } = await shop().errors.get({ query: {} })
+  expect(list?.filter(({ message }) => message.startsWith('Unknown time zone'))).toMatchObject([
+    {
+      fingerprint: oldest,
+      message: 'Unknown time zone Asia/Nowhere',
+      count: 3,
+      firstSeen: NOW - 3000 * MINUTE,
+      lastSeen: NOW - 10 * MINUTE,
+    },
+  ])
+  // A link to any of them, such as the one in an old message, opens the same page
+  const { data: detail } = await shop().errors({ fingerprint: middle! }).get()
+  expect(detail).toMatchObject({
+    group: { fingerprint: oldest, count: 3 },
+    learned: true,
+    rawMessages: zones.toReversed().map((zone) => `Unknown time zone ${zone}`),
+    occurrences: { count: 3 },
+    requests: { total: 3, failed: 3 },
+  })
+  expect(detail?.traces).toHaveLength(3)
+
+  expect((await shop().errors({ fingerprint: latest! }).patch({ status: 'ignored' })).status).toBe(204)
+  expect((await shop().errors({ fingerprint: oldest! }).get()).data?.group.status).toBe('ignored')
+  expect(await openErrors()).toBe(openBefore)
 })

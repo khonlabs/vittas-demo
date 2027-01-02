@@ -105,6 +105,9 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0059 Issues resolve by themselves when their problem has ended](decisions/0059-issues-resolve-by-themselves.md)
 - [0060 A stream takes as long as its caller waited for the answer](decisions/0060-a-stream-takes-until-its-answer-began.md)
 - [0061 Look up names ourselves, for every address that people enter](decisions/0061-look-names-up-ourselves.md)
+- [0063 Several fingerprints lead to one issue](decisions/0063-several-fingerprints-lead-to-one-issue.md)
+- [0064 An error says what it did](decisions/0064-an-error-says-what-it-did.md)
+- [0065 Blame a deploy only when chance is a poor explanation](decisions/0065-blame-a-deploy-when-chance-is-unlikely.md)
 
 ## History and sources
 

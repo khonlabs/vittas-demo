@@ -49,6 +49,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | [Normal and Advanced](decisions/0034-two-views-of-the-same-data.md) views of the same data, and one [Requests](ui.md#requests) page for everything about requests | Done, see [Screens and writing](ui.md#normal-and-advanced). [Data transfer](adapters.md#how-big-requests-and-answers-are) needs SDK 0.6.0 |
 | Every screen rebuilt with [fewer pages](decisions/0035-fewer-pages-and-public-links.md), and [sharing](ui.md#sharing) as a link, as Markdown or in public | Done |
 | Error grouping with measured accuracy, reopening issues that happen again | Done, see [Error grouping](error-grouping.md) |
+| Errors say [what they did](error-grouping.md#what-an-error-did), and only blame a deploy [when chance is unlikely](decisions/0065-blame-a-deploy-when-chance-is-unlikely.md) | Done. Apps in Go and Python need SDK 0.14.0 |
 | Compare before and after a deploy, detectors for latency, error rate, repeated queries and slow external services, issues page | Done, see [Issue detection](detection.md) |
 | Detection that knows [how a route goes up and down by itself](decisions/0058-know-what-a-route-does-by-itself.md), and issues that [resolve by themselves](decisions/0059-issues-resolve-by-themselves.md) | Done |
 | E. AI explains issues and cites evidence, AI settings | Done, see [AI explanations](explanations.md) |

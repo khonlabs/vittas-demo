@@ -19,6 +19,7 @@ import {
   logLine,
   metricPoint,
   requestSpan,
+  storeErrorIssue,
   storeLogs,
   storeMetrics,
   storeTrace,
@@ -264,22 +265,12 @@ beforeAll(async () => {
     metricPoint({ value: 200_000_000 }),
     metricPoint({ metric: 'reads', unit: '', kind: 'counter', value: 1, exemplars: [counted] }),
   ])
-  const now = new Date()
-  const [issue] = await db.postgres
-    .insert(schema.issue)
-    .values({
-      projectId: project.id,
-      kind: 'error',
-      fingerprint: requests[0]!.fingerprint!,
-      title: 'TypeError in getOrders',
-      service: 'shop',
-      environment: 'production',
-      evidence: [],
-      firstSeenAt: now,
-      lastSeenAt: now,
-    })
-    .returning({ id: schema.issue.id })
-  issueId = issue!.id
+  const issue = await storeErrorIssue(db.postgres, {
+    projectId: project.id,
+    fingerprint: requests[0]!.fingerprint!,
+    title: 'TypeError in getOrders',
+  })
+  issueId = issue.id
 })
 afterAll(async () => {
   await web.stop(true)
@@ -342,9 +333,18 @@ test('after signing in and allowing it, the user sees the assistant in the list 
   expect((await app.call('get_overview', { project, range })).answer).toMatchObject({ stats: { count: 0 } })
   expect((await app.call('list_issues', { project })).answer).toMatchObject({
     total: 1,
+    inBackground: 0,
     issues: [
-      { id: issueId, title: 'TypeError in getOrders', lastSeen: expect.stringMatching(/^\d{4}-.+Z$/) },
+      {
+        id: issueId,
+        title: 'TypeError in getOrders',
+        impact: 'failed',
+        lastSeen: expect.stringMatching(/^\d{4}-.+Z$/),
+      },
     ],
+  })
+  expect((await app.call('list_issues', { project, status: 'background' })).answer).toMatchObject({
+    total: 0,
   })
   expect((await app.call('get_issue', { project, issue: issueId })).answer).toMatchObject({
     error: { stack: [{ fn: 'getOrders' }], requests: [{ id: traceId }] },
