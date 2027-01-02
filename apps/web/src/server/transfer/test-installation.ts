@@ -1,6 +1,6 @@
 import { treaty } from '@elysia/eden'
 import { AiSetting, BYTES_PER_GB, EmailSetting, type Evidence, type ImportStatus } from '@vittas/contracts'
-import { createSettings, saveRetention, schema } from '@vittas/postgres'
+import { createSettings, type Database, saveRetention, schema } from '@vittas/postgres'
 import { createLogger, createSealer } from '@vittas/runtime'
 import {
   createTestDatabases,
@@ -18,6 +18,7 @@ import type { PgTable } from 'drizzle-orm/pg-core'
 import { createApp } from '../app'
 import { createAuth } from '../auth'
 import type { Context } from '../context'
+import { sampleNotice } from '../sample-message'
 import { cookieOf, signUp } from '../test-app'
 import { type Entry, openArchive, sealArchive } from './archive'
 
@@ -68,6 +69,29 @@ export async function createInstallation(options?: Parameters<typeof createTestD
       cookieOf(await post('/auth/sign-in/email', { email, password })),
   }
 }
+
+/** A rule that told about an issue, which came back since then and waits for the next message */
+async function tellAboutIssues(
+  postgres: Database,
+  { issueId, ...owner }: { organizationId: string; projectId: string; createdBy: string; issueId: string },
+) {
+  const notice = sampleNotice()
+  const { name, condition } = notice.rule
+  const [rule] = await postgres
+    .insert(schema.alertRule)
+    .values({ ...owner, name, condition })
+    .returning()
+  const ruleId = rule!.id
+  const [told] = await postgres
+    .insert(schema.alertNotice)
+    .values({ ruleId, projectId: owner.projectId, event: notice.event, notice })
+    .returning()
+  await postgres.insert(schema.alertIssue).values([
+    { ruleId, issueId, noticeId: told!.id },
+    { ruleId, issueId },
+  ])
+}
+
 export type Installation = Awaited<ReturnType<typeof createInstallation>>
 
 /** An installation with at least one row in every table that an export has. `at` is when its apps were running. */
@@ -215,7 +239,7 @@ export async function createUsedInstallation(
       organizationId: organization!.id,
       projectId,
       name: 'Too many errors',
-      ...condition,
+      condition,
       watchingSince: new Date(at - DAY),
       createdBy,
     })
@@ -246,13 +270,15 @@ export async function createUsedInstallation(
   const [alertNotice] = await postgres
     .insert(schema.alertNotice)
     .values({
+      ruleId: rule!.id,
+      projectId,
       incidentId: incident!.id,
       event: 'firing',
       notice: {
         event: 'firing',
         test: false,
         project: { slug: 'shop', name: 'Shop' },
-        rule: { ...condition, name: 'Too many errors', route: null },
+        rule: { name: 'Too many errors', route: null, condition },
         incident: { start: at, end: null, peak: 50 },
         deploys: [],
         errors: [],
@@ -263,6 +289,13 @@ export async function createUsedInstallation(
     { alertNoticeId: alertNotice!.id, destinationId: hook!.id },
     { usageNoticeId: usageNotice!.id, destinationId: everyone!.id, userId: createdBy },
   ])
+
+  await tellAboutIssues(postgres, {
+    organizationId: organization!.id,
+    projectId,
+    createdBy,
+    issueId: issue!.id,
+  })
 
   const failed = requestSpan({
     startMs: at - 1000.123,

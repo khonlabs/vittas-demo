@@ -1,9 +1,11 @@
-import type { AlertInput, AlertRule } from '@vittas/contracts'
+import type { AlertRule } from '@vittas/contracts'
+import { placeOf, type Watch, WATCHES } from './conditions'
 
 export type AlertTemplate = {
-  /** Everything but the destination. It watches every route until someone picks one. */
-  rule: Pick<AlertInput, 'name' | 'metric' | 'threshold' | 'windowMinutes'>
-  /** Why someone wants to know. The limit is shown next to it, so it isn't repeated here. */
+  name: string
+  /** It watches every route until someone picks one */
+  watch: Watch
+  /** Why someone wants to know. The condition is shown next to it, so it isn't repeated here. */
   why: string
   /** For every project. The others are for teams that want something louder or quieter. */
   recommended: boolean
@@ -12,33 +14,39 @@ export type AlertTemplate = {
 /** Rules that suit any backend, the most useful first */
 export const ALERT_TEMPLATES: AlertTemplate[] = [
   {
-    rule: { name: 'New error', metric: 'newError', threshold: 1, windowMinutes: 15 },
-    why: 'Something broke in a way it never did before, or came back after you resolved it.',
+    name: 'New issues',
+    watch: WATCHES.newIssue,
+    why: 'Something broke or got slower in a way it never did before, or came back after you resolved it.',
     recommended: true,
   },
   {
-    rule: { name: 'Requests are failing', metric: 'errorRate', threshold: 5, windowMinutes: 15 },
-    why: 'Users are seeing errors right now. A few failed requests are normal, so this waits until there are many.',
+    name: 'Requests are failing',
+    watch: WATCHES.errorRate,
+    why: 'Users are seeing errors right now. A few failed requests are normal, so this waits until Vittas is sure.',
     recommended: true,
   },
   {
-    rule: { name: 'Requests are slow', metric: 'p95', threshold: 1000, windowMinutes: 15 },
+    name: 'Requests are slow',
+    watch: WATCHES.p95,
     why: 'The slowest 1 in 20 requests take long enough for people to notice the wait.',
     recommended: true,
   },
   {
-    rule: { name: 'App is down', metric: 'down', threshold: 1, windowMinutes: 15 },
+    name: 'App is down',
+    watch: WATCHES.down,
     why: 'Nobody can reach it, and an app that is down sends no errors. Add its address on the Uptime page first.',
     recommended: true,
   },
   {
-    rule: { name: 'Major outage', metric: 'errorRate', threshold: 25, windowMinutes: 15 },
+    name: 'Major outage',
+    watch: { ...WATCHES.errorRate, threshold: 25 },
     why: 'A large part of the app is down. Send it where someone looks right away.',
     recommended: false,
   },
   {
-    rule: { name: 'Many new errors at once', metric: 'newError', threshold: 5, windowMinutes: 15 },
-    why: 'Often a bad deploy. Use it in place of New error when a message for each error is too much.',
+    name: 'New errors only',
+    watch: { metric: 'newIssue', kinds: ['error', 'error_rate_regression'] },
+    why: 'Use it in place of New issues when what is only slower can wait until someone opens Vittas.',
     recommended: false,
   },
 ]
@@ -47,12 +55,12 @@ export const ALERT_TEMPLATES: AlertTemplate[] = [
  * The templates for what no rule watches on every route yet, at least in the environment that users are on.
  * A rule that is turned off counts, because someone chose that.
  */
-export function unusedTemplates(
-  rules: Pick<AlertRule, 'metric' | 'environment' | 'routeId'>[],
-  main: string | null,
-) {
-  const everywhere = rules.filter(
-    ({ environment, routeId }) => routeId === null && (environment === null || environment === main),
+export function unusedTemplates(rules: Pick<AlertRule, 'condition'>[], main: string | null) {
+  const everywhere = rules.filter(({ condition }) => {
+    const place = placeOf(condition)
+    return !place || (place.routeId === null && (place.environment === null || place.environment === main))
+  })
+  return ALERT_TEMPLATES.filter(
+    ({ watch }) => !everywhere.some(({ condition }) => condition.metric === watch.metric),
   )
-  return ALERT_TEMPLATES.filter(({ rule }) => !everywhere.some(({ metric }) => metric === rule.metric))
 }

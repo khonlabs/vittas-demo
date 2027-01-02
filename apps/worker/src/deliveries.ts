@@ -1,9 +1,7 @@
-import { type Database, schema } from '@vittas/postgres'
+import { schema, type Transaction } from '@vittas/postgres'
 import { and, eq, inArray, isNotNull, ne, or } from 'drizzle-orm'
 
 const { alertRuleDestination, delivery, destination, organizationMember, usageLimitDestination } = schema
-
-type Transaction = Parameters<Parameters<Database['transaction']>[0]>[0]
 
 type Queued = { alertNoticeId: string; ruleId: string } | { usageNoticeId: string; organizationId: string }
 

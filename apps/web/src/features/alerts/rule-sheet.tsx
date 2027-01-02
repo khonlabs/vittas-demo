@@ -37,7 +37,9 @@ export function NewRuleSheet({ latest }: { latest?: AlertRule }) {
         >
           <SheetHeader className="p-5">
             <SheetTitle className="text-lg font-semibold">Create rule</SheetTitle>
-            <SheetDescription>Change the limit and see right away how often it would alert.</SheetDescription>
+            <SheetDescription>
+              See right away what it would have told you in the last 24 hours.
+            </SheetDescription>
           </SheetHeader>
           <RuleForm template={template} latest={latest} onSaved={close} />
         </SheetContent>

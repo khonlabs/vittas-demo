@@ -2,13 +2,12 @@ import { useStore } from '@tanstack/react-form'
 import { useQuery } from '@tanstack/react-query'
 import {
   ALERT_WINDOWS,
-  AlertConditionSchema,
   type AlertInput,
   AlertInputSchema,
   type AlertMetric,
-  AlertMetricSchema,
   type AlertRule,
   type Project,
+  type TrafficCondition,
 } from '@vittas/contracts'
 import { ALERT_METRIC_LABELS } from '@vittas/core/alert'
 import { useId } from 'react'
@@ -16,60 +15,45 @@ import { defaultDestinations, DestinationPicker } from '~/components/destination
 import { Choice, useAppForm, validateOnSubmit } from '~/components/form'
 import { RouteSelect } from '~/components/route-select'
 import { Segmented } from '~/components/segmented'
-import { Stale } from '~/components/states'
 import { Button } from '~/components/ui/button'
 import { Field, FieldDescription, FieldLabel } from '~/components/ui/field'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { SheetClose, SheetFooter } from '~/components/ui/sheet'
-import { useDebounced } from '~/hooks/use-debounced'
 import { minutes } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { useOrganization, useProject, useProjectsIn, useScope } from '~/lib/scope'
+import { useOrganization, useProject, useProjectsIn } from '~/lib/scope'
+import { placeOf, type Watch, watchAt, WATCHES } from './conditions'
 import { environmentsOf, projectsWithout, usualEnvironment } from './environments'
-import { RuleChart } from './rule-chart'
+import { KindPicker } from './kind-picker'
+import { RulePreview } from './rule-preview'
 import { TemplateSelect } from './template-select'
 import type { AlertTemplate } from './templates'
 import { useSaveAlert } from './use-alert-mutations'
 
-type Limit = { label: string; unit: string; suggested: number; hint?: string }
+type LimitField = { label: string; unit: string; hint?: string }
 
-/** The limit field for each metric. An address is down or not, so it has no limit to choose. */
-const THRESHOLDS: Record<AlertMetric, Limit | null> = {
+/** The limit field for each level. New issues and addresses that are down have no limit to choose. */
+const LIMITS: Record<TrafficCondition['metric'], LimitField> = {
   p95: {
     label: 'Slower than',
     unit: 'ms',
-    suggested: 1000,
-    hint: 'Alerts when the slowest 5% of requests take longer than this. Also called p95.',
+    hint: 'Alerts when the slowest 5% of requests take longer than this for certain. Also called p95.',
   },
-  errorRate: { label: 'Failing more than', unit: '%', suggested: 5 },
-  newError: { label: 'At least', unit: 'errors', suggested: 1 },
-  down: null,
+  errorRate: {
+    label: 'Failing more than',
+    unit: '%',
+    hint: 'Alerts when there are enough failed requests to be sure, and not just bad luck.',
+  },
 }
 
+const METRICS = Object.keys(WATCHES) as AlertMetric[]
 const ALL_TOGETHER = 'All environments together'
 const LISTED = new Intl.ListFormat('en', { type: 'conjunction' })
 
-const suggestedLimit = (metric: AlertMetric) => THRESHOLDS[metric]?.suggested ?? 1
-
-const INITIAL: AlertInput = {
-  name: '',
-  metric: 'p95',
-  allProjects: false,
-  environment: null,
-  routeId: null,
-  threshold: suggestedLimit('p95'),
-  windowMinutes: 15,
-  destinations: [],
-}
-
-const valuesOf = ({ destinations, ...rule }: AlertRule): AlertInput => ({
-  name: rule.name,
-  metric: rule.metric,
-  allProjects: rule.allProjects,
-  environment: rule.environment,
-  routeId: rule.routeId,
-  threshold: rule.threshold,
-  windowMinutes: rule.windowMinutes,
+const valuesOf = ({ name, condition, allProjects, destinations }: AlertRule): AlertInput => ({
+  name,
+  condition,
+  allProjects,
   destinations: destinations.map(({ id }) => id),
 })
 
@@ -92,85 +76,81 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
   const watchedBy = (allProjects: boolean) => (allProjects ? projects : [project])
   const save = useSaveAlert(rule?.id, onSaved)
   const { data: found } = useQuery({ ...queries.destinations(organization.id), throwOnError: false })
+  const startingPlace = (allProjects: boolean) => ({
+    environment: usualEnvironment(watchedBy(allProjects)),
+    routeId: null,
+  })
   const form = useAppForm({
     defaultValues: rule
       ? valuesOf(rule)
       : {
-          ...INITIAL,
-          ...template?.rule,
+          name: template?.name ?? '',
+          condition: watchAt(template?.watch ?? WATCHES.newIssue, startingPlace(!sample)),
           // One rule for the whole team is less to look after, but nobody wants to hear about sample data
           allProjects: !sample,
-          environment: template?.rule.metric === 'down' ? null : usualEnvironment(watchedBy(!sample)),
           destinations: latest?.destinations.map(({ id }) => id) ?? defaultDestinations(found),
         },
     validationLogic: validateOnSubmit,
     validators: { onDynamic: AlertInputSchema },
     onSubmit: ({ value }) => save.mutateAsync(value).catch(() => {}),
   })
-  const startFrom = (chosen?: AlertTemplate) => {
-    const { name, metric, threshold, windowMinutes } = chosen?.rule ?? INITIAL
-    form.setFieldValue('name', name)
-    // Changing the metric suggests a limit, so the limit of the template comes after it
-    form.setFieldValue('metric', metric)
-    form.setFieldValue('threshold', threshold)
-    form.setFieldValue('windowMinutes', windowMinutes)
-  }
   const values = useStore(form.store, (state) => state.values)
-  const threshold = THRESHOLDS[values.metric]
+  const { condition } = values
+  const place = placeOf(condition)
+  const startWatching = (watch: Watch) =>
+    form.setFieldValue('condition', watchAt(watch, place ?? startingPlace(values.allProjects)))
+  const startFrom = (chosen?: AlertTemplate) => {
+    form.setFieldValue('name', chosen?.name ?? '')
+    startWatching(chosen?.watch ?? WATCHES.newIssue)
+  }
   return (
     <form.AppForm>
       <form.FormBody className="flex min-h-0 flex-1 flex-col">
         <div className="flex-1 space-y-5 overflow-y-auto px-5 pb-5">
-          <Preview values={values} />
+          <RulePreview condition={condition} allProjects={values.allProjects} />
           {!rule && <TemplateSelect initial={template} onChange={startFrom} />}
           <form.AppField name="name">
             {(field) => (
               <field.TextField label="Rule name" autoComplete="off" placeholder="Slow product page" />
             )}
           </form.AppField>
-          <form.AppField
-            name="metric"
-            listeners={{
-              onChange: ({ value }) => {
-                form.setFieldValue('threshold', suggestedLimit(value))
-                if (value === 'down') {
-                  form.setFieldValue('environment', null)
-                  form.setFieldValue('routeId', null)
-                } else if (values.metric === 'down') {
-                  form.setFieldValue('environment', usualEnvironment(watchedBy(values.allProjects)))
-                }
-              },
-            }}
-          >
-            {(field) => (
-              <Choice label="Watch">
-                <Segmented
-                  label="What to watch"
+          <Choice label="Watch">
+            <Segmented
+              label="What to watch"
+              value={condition.metric}
+              onChange={(metric) => startWatching(WATCHES[metric])}
+              options={METRICS.map((value) => ({ value, label: ALERT_METRIC_LABELS[value] }))}
+            />
+            {condition.metric === 'newIssue' && (
+              <FieldDescription>
+                Tells about each issue when it is new, and again when it comes back after someone resolved it.
+                The first message goes out at once. What follows within 5 minutes is sent together.
+              </FieldDescription>
+            )}
+            {condition.metric === 'down' && (
+              <FieldDescription>
+                Alerts for each address on the Uptime page that is down, and again once it is up.
+              </FieldDescription>
+            )}
+          </Choice>
+          {condition.metric === 'newIssue' && (
+            <form.AppField name="condition.kinds">
+              {(field) => (
+                <KindPicker
                   value={field.state.value}
                   onChange={field.handleChange}
-                  options={AlertMetricSchema.options.map((value) => ({
-                    value,
-                    label: ALERT_METRIC_LABELS[value],
-                  }))}
+                  error={field.state.meta.errors[0]?.message}
                 />
-                {field.state.value === 'down' && (
-                  <FieldDescription>
-                    Alerts for each address on the Uptime page that is down, and again once it is up.
-                  </FieldDescription>
-                )}
-              </Choice>
-            )}
-          </form.AppField>
+              )}
+            </form.AppField>
+          )}
           {!sample && (
             <form.AppField
               name="allProjects"
               listeners={{
-                onChange: ({ value }) => {
-                  form.setFieldValue('routeId', null)
-                  // The other choice can have other environments
-                  if (values.metric !== 'down')
-                    form.setFieldValue('environment', usualEnvironment(watchedBy(value)))
-                },
+                // The other choice can have other environments, and a route belongs to one project
+                onChange: ({ value }) =>
+                  form.setFieldValue('condition', watchAt(condition, startingPlace(value))),
               }}
             >
               {(field) => (
@@ -193,8 +173,8 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
               )}
             </form.AppField>
           )}
-          {threshold && (
-            <form.AppField name="environment">
+          {place && (
+            <form.AppField name="condition.environment">
               {(field) => (
                 <EnvironmentField
                   projects={watchedBy(values.allProjects)}
@@ -204,8 +184,8 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
               )}
             </form.AppField>
           )}
-          {!values.allProjects && threshold && (
-            <form.AppField name="routeId">
+          {place && !values.allProjects && (
+            <form.AppField name="condition.routeId">
               {(field) => (
                 <Field className="gap-1.5">
                   <FieldLabel htmlFor={routeSelect}>Route</FieldLabel>
@@ -220,19 +200,12 @@ export function RuleForm({ rule, template, latest, onSaved }: RuleFormProps) {
               )}
             </form.AppField>
           )}
-          {threshold && (
+          {(condition.metric === 'errorRate' || condition.metric === 'p95') && (
             <div className="grid gap-5">
-              <form.AppField name="threshold">
-                {(field) => (
-                  <field.NumberField
-                    label={threshold.label}
-                    unit={threshold.unit}
-                    hint={threshold.hint}
-                    min={0}
-                  />
-                )}
+              <form.AppField name="condition.threshold">
+                {(field) => <field.NumberField {...LIMITS[condition.metric]} min={0} />}
               </form.AppField>
-              <form.AppField name="windowMinutes">
+              <form.AppField name="condition.windowMinutes">
                 {(field) => (
                   <Choice label="Over">
                     <Segmented
@@ -310,40 +283,5 @@ function EnvironmentField({ projects, value, onChange }: EnvironmentFieldProps) 
         </FieldDescription>
       )}
     </Field>
-  )
-}
-
-/** Runs the rule on real past data while it is being edited, so people see how often it would alert before saving. */
-function Preview({ values }: { values: AlertInput }) {
-  const { project } = useScope()
-  const { name } = useProject()
-  const condition = AlertConditionSchema.safeParse(useDebounced(values)).data
-  const { data, error, isPlaceholderData } = useQuery({
-    ...queries.alertPreview(project, condition),
-    throwOnError: false,
-  })
-  const times = data?.incidents.length ?? 0
-  const when = `${values.allProjects ? `in ${name} ` : ''}in the last 24 hours`
-  return (
-    <div className="bg-muted p-4 [--surface:var(--muted)]">
-      <p aria-live="polite" className="font-semibold">
-        {!condition
-          ? 'Enter a limit to see how it would have done'
-          : error
-            ? "Can't check past data right now, but you can still save the rule"
-            : !data
-              ? 'Checking the last 24 hours'
-              : times
-                ? `This rule would have alerted ${times === 1 ? 'once' : `${times} times`} ${when}`
-                : `This rule would not have alerted ${when}`}
-      </p>
-      <div className="mt-2 h-[116px]">
-        {condition && data && (
-          <Stale active={isPlaceholderData}>
-            <RuleChart rule={data.condition} series={data.series} />
-          </Stale>
-        )}
-      </div>
-    </div>
   )
 }

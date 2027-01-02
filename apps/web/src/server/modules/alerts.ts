@@ -8,12 +8,12 @@ import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
 import { guards } from '../guards'
+import { previewAlert } from '../queries/alert-past'
 import {
   countFiring,
   createAlert,
   deleteAlert,
   listAlerts,
-  previewAlert,
   setAlertEnabled,
   updateAlert,
 } from '../queries/alerts'

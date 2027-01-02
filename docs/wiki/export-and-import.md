@@ -74,7 +74,7 @@ Rules that keep this working:
 | Thing | After the import |
 | --- | --- |
 | Settings | Encrypted again with the secret of this installation. If the old secret had changed before the export, the page says how many could not be read |
-| Alert rules | Watch from the moment of the import. Incidents that were open end at the time of the export |
+| Alert rules | Watch from the moment of the import. Incidents that were open end at the time of the export, and new issues that were waiting to be told are dropped |
 | Uptime checks | Run at once. An address that was down counts as down from the first check that fails, not from before the export |
 | Messages that were waiting | Marked as failed, so nobody gets an alert from last year |
 | Explanations that were being written | Removed. People can ask again |

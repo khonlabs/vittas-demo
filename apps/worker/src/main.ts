@@ -20,6 +20,7 @@ import { forgetUnusedAssistants } from './jobs/forget-unused-assistants'
 import { groupErrors } from './jobs/group-errors'
 import { prepareSamples } from './jobs/prepare-samples'
 import { removeDeletedTelemetry } from './jobs/remove-deleted-telemetry'
+import { tellNewIssues } from './jobs/tell-new-issues'
 import { watchUsageLimits } from './jobs/watch-usage-limits'
 import { startScheduler } from './scheduler'
 import { createSpareSpace } from './spare-space'
@@ -36,6 +37,7 @@ const jobs = [
   detectIssues,
   checkUptime,
   evaluateAlerts,
+  tellNewIssues,
   watchUsageLimits,
   deliverNotifications,
   explainIssues,

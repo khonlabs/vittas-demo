@@ -1,9 +1,9 @@
-import type { AlertNotice, EmailSettings, UsageNotice } from '@vittas/contracts'
+import type { EmailSettings } from '@vittas/contracts'
+import { composeMessage } from './compose-message'
 import { composeEmail } from './email/compose'
 import { sendEmail } from './email/send'
-import { composeMessage, everyoneNote, toText, toWebhook } from './message'
+import { everyoneNote, type Notice, toText, toWebhook } from './message'
 import { DeliveryError, post } from './post'
-import { composeUsageMessage } from './usage-message'
 
 /* Error text comes from the app, so it must never turn into a mention of everyone in the room */
 
@@ -46,7 +46,6 @@ async function sendWebhook(url: string, id: string, body: unknown, send: typeof 
   if (!response.ok) throw new DeliveryError(`The destination answered HTTP ${response.status}`)
 }
 
-export type Notice = AlertNotice | UsageNotice
 export type Sender = {
   email: EmailSettings | null
   publicUrl: string | undefined
@@ -66,8 +65,7 @@ export async function sendNotice(
   { email, publicUrl, fetch }: Sender,
 ) {
   if (recipient.channel === 'webhook') {
-    const message =
-      notice.event === 'usage' ? composeUsageMessage(notice, publicUrl) : composeMessage(notice, publicUrl)
+    const message = composeMessage(notice, publicUrl)
     const chat = CHATS[new URL(recipient.target).hostname]
     return sendWebhook(recipient.target, id, chat ? chat(toText(message)) : toWebhook(notice, message), fetch)
   }

@@ -364,18 +364,23 @@ test('what the app writes to its log leads to the request, and its memory shows 
   await page.getByRole('img', { name: 'Memory over time' }).waitFor()
 }, 90_000)
 
-test('a rule made from a template only needs a destination, watches every project, and alerts a real one on the same machine', async () => {
-  const received: { test: boolean; errors: { title: string }[] }[] = []
-  using receiver = Bun.serve({
+type AlertMessage = { test: boolean; issues: { title: string }[] }
+/** Stands in for the chat of a team, on the machine that Vittas runs on */
+const receiveAlerts = (received: AlertMessage[]) =>
+  Bun.serve({
     port: 4920,
     async fetch(request) {
-      received.push((await request.json()) as (typeof received)[number])
+      received.push((await request.json()) as AlertMessage)
       return new Response()
     },
   })
+
+test('a rule made from a template only needs a destination and watches every project', async () => {
+  const received: AlertMessage[] = []
+  using receiver = receiveAlerts(received)
   await page.goto(`${WEB}/alerts`)
   await page.waitForLoadState('networkidle')
-  await page.getByRole('button', { name: 'New error', exact: true }).click()
+  await page.getByRole('button', { name: 'New issues', exact: true }).click()
   const form = page.getByRole('dialog', { name: 'Create rule' })
   await form.getByRole('button', { name: 'Add a destination' }).click()
   const added = page.getByRole('dialog', { name: 'Add a destination' })
@@ -390,17 +395,7 @@ test('a rule made from a template only needs a destination, watches every projec
   await form.getByRole('checkbox', { name: /#backend/, checked: true }).waitFor()
   await form.getByRole('button', { name: 'Create rule' }).click()
   await page.getByRole('article').getByText('All routes of all projects').waitFor()
-  // The page updates on its own. Wait for the worker to evaluate once and the page to refresh once.
-  await page
-    .getByRole('article')
-    .getByText(/^Last alert sent/)
-    .waitFor({ timeout: 75_000 })
-  expect(received).toHaveLength(2)
-  expect(received[1]).toMatchObject({
-    test: false,
-    errors: [{ title: expect.stringContaining('TypeError') }],
-  })
-}, 90_000)
+})
 
 test.each(OTHERS)(
   'a %s app connects from the connect page and shows its own steps',
@@ -503,7 +498,9 @@ test('a public link shows one error to someone without an account, until it is d
   expect((await friend.goto(link))?.status()).toBe(404)
 })
 
-test('a resolved error reopens on its own when it happens again', async () => {
+test('a resolved error reopens on its own when it happens again, and the rule about new issues tells it', async () => {
+  const received: AlertMessage[] = []
+  using _ = receiveAlerts(received)
   await page.goto(`${WEB}/issues`)
   await page.waitForLoadState('networkidle')
   await page.getByRole('link', { name: 'TypeError' }).click()
@@ -516,7 +513,15 @@ test('a resolved error reopens on its own when it happens again', async () => {
   await page.goto(`${WEB}/issues`)
   await page.getByText('Came back').waitFor()
   await page.getByText('2 times').filter({ visible: true }).waitFor()
-})
+
+  await page.goto(`${WEB}/alerts`)
+  // The page updates on its own, twice a minute
+  await page
+    .getByRole('article')
+    .getByText(/^Last message sent/)
+    .waitFor({ timeout: 75_000 })
+  expect(received).toMatchObject([{ test: false, issues: [{ title: expect.stringContaining('TypeError') }] }])
+}, 150_000)
 
 test('adding an email gives a link, and a friend opens it, creates an account and sees the projects', async () => {
   await page.goto(`${WEB}/organization/members`)
@@ -599,7 +604,7 @@ test('an AI assistant can read the projects after the friend signs in and allows
 })
 
 test('an invited friend can look but not change anything, until the owner makes them an admin', async () => {
-  const rule = friend.getByRole('article').getByRole('heading', { name: 'New error' })
+  const rule = friend.getByRole('article').getByRole('heading', { name: 'New issues' })
   const create = friend.getByRole('button', { name: 'Create rule' })
   await friend.goto(`${WEB}/alerts`)
   await rule.waitFor()

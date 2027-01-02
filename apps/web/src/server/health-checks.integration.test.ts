@@ -159,7 +159,7 @@ test('an alert for all routes ignores health checks, and an alert for the health
       threshold: 50,
       windowMinutes: 60,
     }
-    return (await shop().alerts.preview.post(condition)).data?.current
+    return (await shop().alerts.preview.post(condition)).data?.current?.value
   }
   expect(await valueOf(null)).toBe(0)
   expect(await valueOf(routes!.find(({ healthCheck }) => healthCheck)!.id)).toBe(100)

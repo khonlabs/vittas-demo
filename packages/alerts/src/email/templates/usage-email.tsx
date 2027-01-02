@@ -1,10 +1,10 @@
 import type { UsageNotice } from '@vittas/contracts'
 import { bytes, monthName } from '@vittas/core'
-import type { AlertMessage, Note } from '../../message'
+import type { Message, Note } from '../../message'
 import { LimitBar } from './charts'
 import { Layout, OpenButton, Sentence, Stats, Title } from './layout'
 
-type UsageEmailProps = { notice: UsageNotice; message: AlertMessage; notes: Note[] }
+type UsageEmailProps = { notice: UsageNotice; message: Message; notes: Note[] }
 
 export function UsageEmail({ notice, message, notes }: UsageEmailProps) {
   const { test, organization, month, percent, usedBytes, limitBytes, estimatedBytes } = notice

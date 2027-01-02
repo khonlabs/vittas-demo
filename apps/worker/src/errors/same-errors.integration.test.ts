@@ -10,8 +10,9 @@ import {
   requestSpan,
   storeTraces,
 } from '@vittas/testing'
-import { eq } from 'drizzle-orm'
+import { eq, isNull } from 'drizzle-orm'
 import { groupErrors } from '../jobs/group-errors'
+import { tellNewIssues } from '../jobs/tell-new-issues'
 import { testContext } from '../test-context'
 
 const MINUTE = 60_000
@@ -179,6 +180,59 @@ test('explanations move to the issue that stays, and only one of them still wait
   const [joined] = await issues()
   expect(joined!.explanations.map(({ status }) => status).toSorted()).toEqual(['pending', 'ready'])
 })
+
+/** A rule about new errors, and how many messages it has sent and still has to send */
+async function createRule() {
+  const { organizationId } = (await db.postgres.query.project.findFirst({ where: { id: projectId } }))!
+  await db.postgres.insert(schema.alertRule).values({
+    organizationId,
+    projectId,
+    name: 'New issues',
+    condition: { metric: 'newIssue', environment: null, routeId: null, kinds: ['error'] },
+  })
+  const waiting = () => db.postgres.$count(schema.alertIssue, isNull(schema.alertIssue.noticeId))
+  return { tell: () => tellNewIssues.run(testContext(db)), waiting }
+}
+
+test('messages of one error that still wait to be told are told once', async () => {
+  const { tell, waiting } = await createRule()
+  await fail(...ZONES.slice(0, 4).map(unknownZone))
+  await run()
+  expect(await waiting()).toBe(4)
+  await fail(unknownZone(ZONES[4]!))
+  await run()
+  await tell()
+  const notices = await db.postgres.query.alertNotice.findMany({ where: { projectId } })
+  expect(notices.map(({ notice }) => notice)).toMatchObject([{ total: 1 }])
+  expect(await waiting()).toBe(0)
+})
+
+test.each([
+  { resolved: false, told: 0 },
+  { resolved: true, told: 1 },
+])(
+  'another message of a known error is told $told more times when resolved is $resolved',
+  async ({ resolved, told }) => {
+    const { tell, waiting } = await createRule()
+    await storeTraces(
+      db.clickhouse,
+      projectId,
+      ZONES.slice(0, 2).map((zone) => [failedRequest(unknownZone(zone), 60)]),
+    )
+    await run()
+    await tell()
+    if (resolved)
+      for (const { id } of await issues())
+        await change(id, { status: 'resolved', resolvedAt: new Date(NOW - 30 * MINUTE) })
+    await fail(...ZONES.slice(2, 4).map(unknownZone))
+    await run()
+    expect(await waiting()).toBe(2)
+    await fail(unknownZone(ZONES[4]!))
+    await run()
+    expect(await issues()).toMatchObject([{ status: 'open' }])
+    expect(await waiting()).toBe(told)
+  },
+)
 
 test('an update that groups errors in another way keeps the issues of known errors with their status', async () => {
   const { id } = await failWithOlderVittas('older', exceptionIn('pay', 'Card declined'))

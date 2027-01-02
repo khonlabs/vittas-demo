@@ -1,95 +1,22 @@
-import { type AlertStores, measureAlert, measureDown, startOfMinute } from '@vittas/alerts'
-import type { CountedProject } from '@vittas/clickhouse'
-import type { AlertCondition, AlertDelivery, AlertInput, AlertPreview, AlertRule } from '@vittas/contracts'
-import { incidentsOf } from '@vittas/core'
+import { isDeepStrictEqual } from 'node:util'
+import type { AlertStores } from '@vittas/alerts'
+import type { AlertDelivery, AlertInput, AlertRule } from '@vittas/contracts'
 import { type Database, schema } from '@vittas/postgres'
 import { and, eq, inArray, isNull, notInArray, or } from 'drizzle-orm'
 import { NotFoundError } from '../errors'
 import type { Transaction } from './accounts'
+import { pastOfRule } from './alert-past'
 import { toDelivery, WITH_DELIVERIES } from './delivery'
 import { checkDestinations, toDestination, WITH_NAME } from './destinations'
 
-const { alertIncident, alertNotice, alertRule, alertRuleDestination, delivery, project } = schema
+const { alertIncident, alertIssue, alertNotice, alertRule, alertRuleDestination, delivery, issue, project } =
+  schema
 
 type Project = typeof project.$inferSelect
 
-const MINUTE = 60_000
-const DAY = 24 * 60 * MINUTE
-
-/** How many minutes there are between two points of the chart */
-function chartStep({ metric, windowMinutes }: AlertCondition) {
-  switch (metric) {
-    case 'newError':
-      return windowMinutes
-    case 'down':
-      // An address can be down for a single minute, and the incident below the chart says so
-      return 1
-    default:
-      // Fine enough to show when the limit was passed, without working out every minute of every rule
-      return 5
-  }
-}
-
-type Chart = Pick<AlertRule, 'current' | 'series'>
-
-/**
- * The values of the last 24 hours, and the latest one.
- * Points sit on clock times, so the line doesn't shift on every refresh.
- */
-async function chartOf(
-  stores: AlertStores,
-  project: CountedProject,
-  condition: AlertCondition,
-  now: number,
-): Promise<Chart> {
-  const { metric } = condition
-  const stepMinutes = chartStep(condition)
-  const stepMs = stepMinutes * MINUTE
-  const lastStep = Math.floor(now / stepMs) * stepMs
-  // New errors are in buckets that don't overlap, so measure at the end of each but report its start
-  const shift = metric === 'newError' ? stepMs - MINUTE : 0
-  const to = startOfMinute(now)
-  const [points, [latest]] = await Promise.all([
-    measureAlert(stores, project, condition, {
-      from: lastStep + shift - DAY + (metric === 'newError' ? stepMs : 0),
-      to: lastStep + shift,
-      stepMinutes,
-    }),
-    measureAlert(stores, project, condition, { from: to, to, stepMinutes: 1 }),
-  ])
-  const series = points.map(({ ts, value }) => ({ ts: ts - shift, value }))
-  if (metric !== 'newError' && to > lastStep) series.push(latest!)
-  return { current: latest!.value, series }
-}
-
-/** The incidents of the last 24 hours, newest first. Every address that was down has its own, as in the worker. */
-async function pastIncidents(
-  stores: AlertStores,
-  project: CountedProject,
-  condition: AlertCondition,
-  to: number,
-) {
-  const range = { from: to - DAY, to, stepMinutes: 1 }
-  const watched =
-    condition.metric === 'down'
-      ? [...(await measureDown(stores.postgres, project.id, range)).values()]
-      : [await measureAlert(stores, project, condition, range)]
-  return watched.flatMap((points) => incidentsOf(points, condition)).sort((a, b) => b.start - a.start)
-}
-
-/** What this rule would have done over the last 24 hours, evaluated every minute with the worker's own logic. */
-export async function previewAlert(
-  stores: AlertStores,
-  project: CountedProject,
-  condition: AlertCondition,
-  now = Date.now(),
-): Promise<AlertPreview> {
-  const [chart, incidents] = await Promise.all([
-    chartOf(stores, project, condition, now),
-    pastIncidents(stores, project, condition, startOfMinute(now)),
-  ])
-  return { condition, ...chart, incidents, firing: incidents.some(({ end }) => end === null) }
-}
+const DAY = 24 * 60 * 60_000
+/** Older ones are not needed to tell whether messages arrive, and a rule about new issues can send hundreds a day */
+const RECENT_MESSAGES = 20
 
 /** The latest of these messages that didn't arrive for another reason than `latest`, so the same problem isn't told twice */
 const undeliveredBefore = (latest: AlertDelivery | null, earlier: AlertDelivery[]) =>
@@ -125,41 +52,43 @@ export async function listAlerts(
           OR: [{ endedAt: { isNull: true } }, { endedAt: { gte: new Date(now - DAY) } }],
         },
         orderBy: { startedAt: 'desc' },
-        with: { notices: { with: WITH_DELIVERIES } },
+      },
+      notices: {
+        where: {
+          projectId: project.id,
+          OR: [{ incident: { endedAt: { isNull: true } } }, { createdAt: { gte: new Date(now - DAY) } }],
+        },
+        orderBy: { createdAt: 'desc' },
+        limit: RECENT_MESSAGES,
+        with: WITH_DELIVERIES,
       },
     },
   })
   return Promise.all(
-    rules.map(
-      async ({ id, name, metric, environment, routeId, threshold, windowMinutes, enabled, ...rule }) => {
-        const condition = { metric, environment, routeId, threshold, windowMinutes }
-        const [delivery = null, ...earlier] = rule.incidents
-          .flatMap((incident) => incident.notices)
-          .map(({ event, createdAt, deliveries }) => ({
-            event,
-            at: createdAt.getTime(),
-            ...toDelivery(deliveries),
-          }))
-          .sort((a, b) => b.at - a.at)
-        return {
-          id,
-          name,
-          ...condition,
-          allProjects: rule.projectId === null,
-          destinations: rule.destinations.map(toDestination),
-          enabled,
-          ...(await chartOf(stores, project, condition, now)),
-          firing: rule.incidents.some((incident) => incident.endedAt === null),
-          incidents: rule.incidents.map(({ startedAt, endedAt, peakValue }) => ({
-            start: startedAt.getTime(),
-            end: endedAt?.getTime() ?? null,
-            peak: peakValue,
-          })),
-          delivery,
-          undelivered: undeliveredBefore(delivery, earlier),
-        }
-      },
-    ),
+    rules.map(async ({ id, name, condition, enabled, projectId, ...rule }) => {
+      const incidents = rule.incidents.map(({ startedAt, endedAt, peakValue }) => ({
+        start: startedAt.getTime(),
+        end: endedAt?.getTime() ?? null,
+        peak: peakValue,
+      }))
+      const [delivery = null, ...earlier] = rule.notices.map(({ event, createdAt, deliveries }) => ({
+        event,
+        at: createdAt.getTime(),
+        ...toDelivery(deliveries),
+      }))
+      return {
+        id,
+        name,
+        condition,
+        allProjects: projectId === null,
+        destinations: rule.destinations.map(toDestination),
+        enabled,
+        ...(await pastOfRule(stores, project, { id, condition }, incidents, now)),
+        firing: incidents.some(({ end }) => end === null),
+        delivery,
+        undelivered: undeliveredBefore(delivery, earlier),
+      }
+    }),
   )
 }
 
@@ -167,34 +96,40 @@ export async function listAlerts(
 export const countFiring = (postgres: Database, projectId: string) =>
   postgres.$count(alertIncident, and(eq(alertIncident.projectId, projectId), isNull(alertIncident.endedAt)))
 
-/** The incidents of a rule in every project it watches, or everything that happened in one project. */
-type Incidents = { ruleId: string } | { projectId: string }
+/** Everything about a rule in every project it watches, or about a project by every rule */
+type Watched = { ruleId: string } | { projectId: string }
 
-const isOneOf = (incidents: Incidents) =>
-  'ruleId' in incidents
-    ? eq(alertIncident.ruleId, incidents.ruleId)
-    : eq(alertIncident.projectId, incidents.projectId)
+const belongsTo = (table: typeof alertIncident | typeof alertNotice, watched: Watched) =>
+  'ruleId' in watched ? eq(table.ruleId, watched.ruleId) : eq(table.projectId, watched.projectId)
 
-const waitingFor = (tx: Transaction, incidents: Incidents) =>
+const unsentAbout = (tx: Transaction, watched: Watched) =>
   and(
     eq(delivery.status, 'pending'),
     inArray(
       delivery.alertNoticeId,
-      tx
-        .select({ id: alertNotice.id })
-        .from(alertNotice)
-        .innerJoin(alertIncident, eq(alertIncident.id, alertNotice.incidentId))
-        .where(isOneOf(incidents)),
+      tx.select({ id: alertNotice.id }).from(alertNotice).where(belongsTo(alertNotice, watched)),
     ),
   )
 
-/** What was watched no longer applies, so open incidents end now and unsent messages are dropped. */
-async function stopWatching(tx: Transaction, incidents: Incidents) {
-  await tx.delete(delivery).where(waitingFor(tx, incidents))
+const untoldAbout = (tx: Transaction, watched: Watched) =>
+  and(
+    isNull(alertIssue.noticeId),
+    'ruleId' in watched
+      ? eq(alertIssue.ruleId, watched.ruleId)
+      : inArray(
+          alertIssue.issueId,
+          tx.select({ id: issue.id }).from(issue).where(eq(issue.projectId, watched.projectId)),
+        ),
+  )
+
+/** What was watched no longer applies, so open incidents end now, and what was not told yet is dropped. */
+async function stopWatching(tx: Transaction, watched: Watched) {
+  await tx.delete(delivery).where(unsentAbout(tx, watched))
+  await tx.delete(alertIssue).where(untoldAbout(tx, watched))
   await tx
     .update(alertIncident)
     .set({ endedAt: new Date() })
-    .where(and(isOneOf(incidents), isNull(alertIncident.endedAt)))
+    .where(and(belongsTo(alertIncident, watched), isNull(alertIncident.endedAt)))
 }
 
 /** Replaces where a rule sends. Messages that still wait for a place that was taken away are dropped. */
@@ -204,7 +139,7 @@ async function saveDestinations(tx: Transaction, organizationId: string, ruleId:
   await tx
     .insert(alertRuleDestination)
     .values([...new Set(ids)].map((destinationId) => ({ ruleId, destinationId })))
-  await tx.delete(delivery).where(and(waitingFor(tx, { ruleId }), notInArray(delivery.destinationId, ids)))
+  await tx.delete(delivery).where(and(unsentAbout(tx, { ruleId }), notInArray(delivery.destinationId, ids)))
 }
 
 /** Keeps the project in its organization until the rule is saved. `moveAlerts` takes along every rule that is saved by then. */
@@ -254,8 +189,6 @@ export const setAlertEnabled = (postgres: Database, project: Project, id: string
     if (!enabled) await stopWatching(tx, { ruleId: id })
   })
 
-const CONDITION = ['projectId', 'metric', 'environment', 'routeId', 'threshold', 'windowMinutes'] as const
-
 /** Updates a rule. Another condition or project starts watching over. The name and destinations can change without disturbing an open incident. */
 export const updateAlert = (
   postgres: Database,
@@ -268,12 +201,13 @@ export const updateAlert = (
     const [saved] = await tx.select().from(alertRule).where(watches(watched, id)).for('update')
     if (!saved) throw new NotFoundError()
     const changed = { ...input, projectId: allProjects ? null : watched.id }
-    const conditionChanged = CONDITION.some((key) => saved[key] !== changed[key])
+    const watchesOther =
+      saved.projectId !== changed.projectId || !isDeepStrictEqual(saved.condition, changed.condition)
     await tx
       .update(alertRule)
-      .set({ ...changed, ...(conditionChanged && { watchingSince: new Date() }) })
+      .set({ ...changed, ...(watchesOther && { watchingSince: new Date() }) })
       .where(eq(alertRule.id, id))
-    if (conditionChanged) await stopWatching(tx, { ruleId: id })
+    if (watchesOther) await stopWatching(tx, { ruleId: id })
     await saveDestinations(tx, watched.organizationId, id, destinations)
   })
 

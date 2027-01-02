@@ -9,6 +9,8 @@ import { testContext } from './test-context'
 
 const { alertRule, alertRuleDestination, delivery: deliveries, destination } = schema
 
+const MINUTE = 60_000
+
 let db: Awaited<ReturnType<typeof createTestDatabases>>
 let workers: Bun.Subprocess[]
 let project: { id: string; organizationId: string }
@@ -58,7 +60,13 @@ async function createRule(name: string, path = '') {
   const { id: projectId, organizationId } = project
   const [rule] = await db.postgres
     .insert(alertRule)
-    .values({ organizationId, projectId, name, metric: 'errorRate', threshold: 5, windowMinutes: 15 })
+    .values({
+      organizationId,
+      projectId,
+      name,
+      condition: { metric: 'errorRate', environment: null, routeId: null, threshold: 5, windowMinutes: 15 },
+      watchingSince: new Date(Date.now() - 5 * MINUTE),
+    })
     .returning()
   const [webhook] = await db.postgres
     .insert(destination)
@@ -89,7 +97,7 @@ beforeEach(async () => {
   await storeTraces(
     db.clickhouse,
     project.id,
-    Array.from({ length: 50 }, () => [requestSpan({ startMs: Date.now() - 1000, failed: true })]),
+    Array.from({ length: 50 }, () => [requestSpan({ startMs: Date.now() - 2 * MINUTE, failed: true })]),
   )
   await createRule('Failing often')
 })

@@ -1,19 +1,28 @@
 import { type ClickHouse, compiled, type CountedProject, healthCheckPattern, param } from '@vittas/clickhouse'
-import type { AlertCondition } from '@vittas/contracts'
-import { type AlertPoint, alertValue, downAt, UPTIME_STALE_MS } from '@vittas/core'
+import type { LevelCondition, TrafficCondition } from '@vittas/contracts'
+import { type AlertPoint, downAt, readingOf, readingOfDown, UPTIME_STALE_MS } from '@vittas/core'
 import { type Database, schema } from '@vittas/postgres'
-import { and, asc, eq, gte, lt, or } from 'drizzle-orm'
+import { and, asc, eq, gte, lt } from 'drizzle-orm'
 
-const { issue, uptimeCheck, uptimeResult } = schema
+const { uptimeCheck, uptimeResult } = schema
 
 const MINUTE = 60_000
+/** By then a request that ended has arrived, also one that called another service. See ADR 0011. */
+const ARRIVES_WITHIN_MS = 15_000
 
 export type AlertStores = { clickhouse: ClickHouse; postgres: Database }
 
 /** The moments that need a value, each at the start of a minute, including from and to */
-type Moments = { from: number; to: number; stepMinutes: number }
+export type Moments = { from: number; to: number; stepMinutes: number }
 
 export const startOfMinute = (ts: number) => Math.floor(ts / MINUTE) * MINUTE
+
+/**
+ * The last minute to evaluate. While requests of a minute still arrive, its value moves, and an alert would be about
+ * something that turns out not to be true. Whether an address is up doesn't depend on what else arrives.
+ */
+export const latestMinute = ({ metric }: LevelCondition, now: number) =>
+  metric === 'down' ? startOfMinute(now) : startOfMinute(now - ARRIVES_WITHIN_MS) - MINUTE
 
 const momentsOf = ({ from, to, stepMinutes }: Moments) =>
   Array.from(
@@ -21,34 +30,36 @@ const momentsOf = ({ from, to, stepMinutes }: Moments) =>
     (_, index) => from + index * stepMinutes * MINUTE,
   )
 
-type WindowRow = { moment: number; total: number; failures: number; p95: number }
+type WindowRow = { moment: number; requests: number; affected: number; p95: number | null }
 
 /**
- * The value at a minute covers that minute and the ones before it until the window is full. It reads per-minute stats, so no request is scanned.
+ * The value at a minute covers that minute and the ones before it until the window is full. Requests are counted once for each minute,
+ * and the windows are put together from those.
  * "All routes" counts requests where they enter the system and leaves out background jobs and health checks, like the numbers on the overview.
  */
 const windowsOf = (
   { query }: ClickHouse,
   { id, healthCheckPaths }: CountedProject,
-  { environment, routeId, windowMinutes }: AlertCondition,
+  { metric, threshold, environment, routeId, windowMinutes }: TrafficCondition,
   { from, to, stepMinutes }: Moments,
 ) =>
   query.query<WindowRow>(compiled`
     SELECT
       toInt64(moment) * 1000 AS moment,
-      sum(minute_total) AS total,
-      sum(minute_failures) AS failures,
-      quantilesTDigestMerge(0.5, 0.95, 0.99)(minute_duration)[2] AS p95
+      sum(minute_requests) AS requests,
+      sum(minute_affected) AS affected,
+      quantileTDigestMerge(0.95)(minute_durations) AS p95
     FROM (
       SELECT
-        toUnixTimestamp(minute) AS at,
-        sum(requests) AS minute_total,
-        sum(request_stats_1m.failures) AS minute_failures,
-        quantilesTDigestMergeState(0.5, 0.95, 0.99)(duration) AS minute_duration
-      FROM request_stats_1m
+        toUnixTimestamp(toStartOfMinute(start_time)) AS at,
+        count() AS minute_requests,
+        countIf(if(${param('String', metric)} = 'p95', duration_ms > ${param('Float64', threshold)}, failed)) AS minute_affected,
+        -- Putting these together takes most of the time, so only when the rule is about them
+        quantileTDigestStateIf(0.95)(duration_ms, ${param('String', metric)} = 'p95') AS minute_durations
+      FROM requests
       WHERE project_id = ${param('UUID', id)}
-        AND minute > fromUnixTimestamp(${param('Int64', from / 1000 - windowMinutes * 60)})
-        AND minute <= fromUnixTimestamp(${param('Int64', to / 1000)})
+        AND start_time >= fromUnixTimestamp64Milli(${param('Int64', from - (windowMinutes - 1) * MINUTE)})
+        AND start_time < fromUnixTimestamp64Milli(${param('Int64', to + MINUTE)})
         AND (${param('String', environment ?? '')} = '' OR environment = ${param('String', environment ?? '')})
         AND if(
           ${param('String', routeId ?? '')} = '',
@@ -68,40 +79,24 @@ const windowsOf = (
     GROUP BY moment
   `)
 
-/** When a group of errors happened for the first time, or came back after being resolved */
-export async function newErrorsSince(
-  postgres: Database,
-  projectId: string,
-  { environment, routeId }: Pick<AlertCondition, 'environment' | 'routeId'>,
-  since: number,
-) {
-  const start = new Date(since)
-  const rows = await postgres
-    .select({
-      fingerprint: issue.fingerprint,
-      firstSeenAt: issue.firstSeenAt,
-      reopenedAt: issue.reopenedAt,
-    })
-    .from(issue)
-    .where(
-      and(
-        eq(issue.projectId, projectId),
-        eq(issue.kind, 'error'),
-        environment === null ? undefined : eq(issue.environment, environment),
-        routeId === null ? undefined : eq(issue.routeId, routeId),
-        or(gte(issue.firstSeenAt, start), gte(issue.reopenedAt, start)),
-      ),
-    )
-  return rows
-    .flatMap(({ firstSeenAt, reopenedAt, fingerprint }) =>
-      [firstSeenAt, reopenedAt].flatMap((at) => (at && at >= start ? { fingerprint, at: at.getTime() } : [])),
-    )
-    .sort((a, b) => a.at - b.at)
+/** What a rule about requests sees at each moment, oldest first */
+export async function measureTraffic(
+  { clickhouse }: Pick<AlertStores, 'clickhouse'>,
+  project: CountedProject,
+  condition: TrafficCondition,
+  range: Moments,
+): Promise<AlertPoint[]> {
+  const windows = await windowsOf(clickhouse, project, condition, range)
+  const at = new Map(windows.map((row) => [row.moment, row]))
+  return momentsOf(range).map((ts) => {
+    const window = at.get(ts)
+    return { ts, reading: window ? readingOf(condition, window) : null }
+  })
 }
 
 /** Whether each address of a project was down at each moment, by the ID of its check. An address that was never checked is not in it. */
 export async function measureDown(
-  postgres: Database,
+  { postgres }: Pick<AlertStores, 'postgres'>,
   projectId: string,
   range: Moments,
   checkId?: string,
@@ -127,36 +122,18 @@ export async function measureDown(
   return new Map([...results].map(([id, own]) => [id, downAt(moments, own)]))
 }
 
-/** The value of a rule at each moment, oldest first */
-export async function measureAlert(
-  { clickhouse, postgres }: AlertStores,
+/** What a rule about a level sees at each moment in a whole project. For uptime that is how many addresses are down. */
+export async function measureLevel(
+  stores: AlertStores,
   project: CountedProject,
-  condition: AlertCondition,
+  condition: LevelCondition,
   range: Moments,
 ): Promise<AlertPoint[]> {
-  const { metric, windowMinutes } = condition
-  const moments = momentsOf(range)
-  if (metric === 'down') {
-    const addresses = [...(await measureDown(postgres, project.id, range)).values()]
-    return moments.map((ts, index) => {
-      const known = addresses.flatMap((points) => points[index]!.value ?? [])
-      return { ts, value: known.length > 0 ? known.filter((down) => down === 1).length : null }
-    })
-  }
-  if (metric === 'newError') {
-    const windowMs = windowMinutes * MINUTE
-    const errors = await newErrorsSince(postgres, project.id, condition, range.from + MINUTE - windowMs)
-    return moments.map((ts) => {
-      const end = ts + MINUTE
-      const inWindow = errors.filter(({ at }) => at >= end - windowMs && at < end)
-      // One that is new and came back within the same window is still one error
-      return { ts, value: new Set(inWindow.map(({ fingerprint }) => fingerprint)).size }
-    })
-  }
-  const windows = await windowsOf(clickhouse, project, condition, range)
-  const at = new Map(windows.map((row) => [row.moment, row]))
-  return moments.map((ts) => {
-    const window = at.get(ts)
-    return { ts, value: window ? alertValue(metric, window) : null }
+  if (condition.metric !== 'down') return measureTraffic(stores, project, condition, range)
+  const addresses = [...(await measureDown(stores, project.id, range)).values()]
+  return momentsOf(range).map((ts, moment) => {
+    const known = addresses.flatMap((points) => points[moment]!.reading ?? [])
+    const down = known.filter(({ verdict }) => verdict === 'above').length
+    return { ts, reading: known.length > 0 ? readingOfDown(down) : null }
   })
 }

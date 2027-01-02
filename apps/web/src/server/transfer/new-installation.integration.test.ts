@@ -78,6 +78,8 @@ test.each(COPIED_TABLES.map((table) => [getTableName(table), table] as const))(
     expect(before).not.toBeEmpty()
     if (name === 'issue_explanation')
       expect(after).toEqual(before.filter(({ status }) => status !== 'pending'))
+    else if (name === 'alert_issue')
+      expect(after).toEqual(before.filter(({ notice_id }) => notice_id !== null))
     else if (CHANGED.includes(name)) expect(after.map(({ id }) => id)).toEqual(before.map(({ id }) => id))
     else expect(after).toEqual(before)
   },

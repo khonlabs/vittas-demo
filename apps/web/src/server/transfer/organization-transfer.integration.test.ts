@@ -3,7 +3,7 @@ import { TELEMETRY_TABLES } from '@vittas/clickhouse'
 import { type ImportStatus, MAX_UPTIME_CHECKS } from '@vittas/contracts'
 import { createApiKey, createOrganization, createProject, hashToken, schema } from '@vittas/postgres'
 import { logLine, requestSpan, storeLogs, storeTraces } from '@vittas/testing'
-import { eq, getTableName } from 'drizzle-orm'
+import { eq, getTableName, isNotNull } from 'drizzle-orm'
 import type { PgTable } from 'drizzle-orm/pg-core'
 import { insertAccount } from '../queries/accounts'
 import { signUp } from '../test-app'
@@ -56,7 +56,7 @@ beforeAll(async () => {
   await createProject(postgres, { organizationId, name: 'Talad Shop', sample: 'ready' })
   const [everywhere] = await postgres
     .insert(schema.alertRule)
-    .values({ organizationId, name: 'Down anywhere', metric: 'down', threshold: 1, windowMinutes: 15 })
+    .values({ organizationId, name: 'Down anywhere', condition: { metric: 'down' } })
     .returning()
   const [everyone] = await postgres
     .select()
@@ -183,6 +183,10 @@ test('someone who comes back gets everything into their new organization, and st
       getTableName(table),
       await idsIn(old, table),
     ])
+  // The one that waited for a message is old news by now
+  expect(
+    await cloud.db.postgres.select({ isTold: isNotNull(schema.alertIssue.noticeId) }).from(schema.alertIssue),
+  ).toEqual([{ isTold: true }])
   const keys = await cloud.db.postgres.select().from(schema.apiKey)
   expect(keys.map(({ keyHash }) => keyHash)).toContain(hashToken(secret))
   for (const table of TELEMETRY_TABLES) {
@@ -195,7 +199,7 @@ test('someone who comes back gets everything into their new organization, and st
   const [rule] = await cloud.db.postgres
     .select()
     .from(schema.alertRule)
-    .where(eq(schema.alertRule.metric, 'down'))
+    .where(eq(schema.alertRule.name, 'Down anywhere'))
   const { data: alerts } = await client.projects({ project: 'blog' }).alerts.get()
   expect(alerts).toMatchObject([
     { id: rule!.id, allProjects: true, destinations: [{ kind: 'everyone', name: 'Everyone in Back again' }] },
@@ -209,7 +213,7 @@ test('someone who comes back gets everything into their new organization, and st
   expect(await send(organizationFile)).toEqual(DONE)
   expect(await projectsOf(cloud)).toEqual(projects)
   expect(await telemetryRows(cloud, 'requests')).toHaveLength(3)
-  expect(await cloud.db.postgres.$count(schema.alertRule)).toBe(2)
+  expect(await cloud.db.postgres.$count(schema.alertRule)).toBe(3)
   expect(await cloud.db.postgres.$count(schema.destination)).toBe(3)
 })
 
@@ -233,7 +237,7 @@ test('a project that was deleted comes back to the organization that still has t
   ])
   expect(await cloud.db.postgres.$count(schema.issue)).toBe(2)
   expect(await cloud.db.postgres.$count(schema.errorFingerprint)).toBe(2)
-  expect(await cloud.db.postgres.$count(schema.alertRule)).toBe(1)
+  expect(await cloud.db.postgres.$count(schema.alertRule)).toBe(2)
   expect(await cloud.db.postgres.select().from(schema.usageLimit)).toEqual([limit!])
   expect(await idsIn(cloud, schema.destination)).toEqual(destinations)
 })
@@ -399,7 +403,20 @@ test.each<[string, string, (row: Row) => Row | Row[]]>([
     ],
   ],
   ['a webhook that is not on the web', 'destination', (row) => ({ ...row, target: 'gopher://localhost' })],
-  ['a rule over a year', 'alert_rule', (row) => ({ ...row, window_minutes: 525_600 })],
+  [
+    'a rule over a year',
+    'alert_rule',
+    (row) => ({
+      ...row,
+      condition: {
+        metric: 'p95',
+        environment: null,
+        routeId: null,
+        threshold: 300,
+        windowMinutes: 525_600,
+      },
+    }),
+  ],
   ['a link that leads elsewhere', 'project', (row) => ({ ...row, slug: `../${String(row.slug)}` })],
   ['an old link that leads elsewhere', 'project', (row) => ({ ...row, former_slugs: ['../shop'] })],
 ])('a file with %s is refused', async (_, table, change) => {

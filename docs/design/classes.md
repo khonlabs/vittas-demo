@@ -108,10 +108,9 @@ classDiagram
     +string[] unknowns
   }
   class AlertRule {
-    +AlertMetric metric
-    +float threshold
-    +int windowMinutes
+    +AlertCondition condition
     +boolean enabled
+    +Date watchingSince
   }
   class Destination {
     +DestinationKind kind
@@ -122,6 +121,10 @@ classDiagram
     +Date startedAt
     +Date endedAt
     +float peakValue
+  }
+  class AlertNotice {
+    +AlertEvent event
+    +Date createdAt
   }
   class UptimeCheck {
     +string url
@@ -161,6 +164,9 @@ classDiagram
   Project "1" *-- "*" AlertIncident
   UptimeCheck "1" *-- "*" UptimeResult
   AlertIncident "*" --> "0..1" UptimeCheck : about
+  AlertRule "1" *-- "*" AlertNotice
+  AlertIncident "0..1" --> "*" AlertNotice : is told by
+  AlertNotice "*" --> "*" Issue : tells
 ```
 
 ## Framework adapters
@@ -311,6 +317,7 @@ classDiagram
   class ErrorGrouping
   class IssueDetection
   class AlertEvaluation
+  class NewIssueNotification
   class NotificationDelivery
   class RegressionDetector
   class RepeatedQueryDetector
@@ -336,6 +343,7 @@ classDiagram
   Job <|.. ErrorGrouping
   Job <|.. IssueDetection
   Job <|.. AlertEvaluation
+  Job <|.. NewIssueNotification
   Job <|.. NotificationDelivery
   Job <|.. IssueExplanation
   IssueDetection --> Detector : runs

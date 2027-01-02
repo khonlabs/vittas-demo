@@ -1,9 +1,9 @@
 import type { UsageNotice } from '@vittas/contracts'
 import { bytes, monthName, pageLink } from '@vittas/core'
-import type { AlertMessage } from './message'
+import type { Message } from './message'
 
 /** The same text on every channel, like the one of an alert */
-export const composeUsageMessage = (notice: UsageNotice, publicUrl: string | undefined): AlertMessage => {
+export const composeUsageMessage = (notice: UsageNotice, publicUrl: string | undefined): Message => {
   const { test, organization, month, percent, usedBytes, limitBytes, estimatedBytes } = notice
   return {
     title: `${test ? 'Test: ' : ''}${percent}% of the monthly limit is used`,

@@ -237,10 +237,7 @@ test('a Vittas without a network wakes up nobody, and an address that is really 
     .values({
       organizationId,
       name: 'App is down',
-      metric: 'down',
-      environment: null,
-      threshold: 1,
-      windowMinutes: 15,
+      condition: { metric: 'down' },
       watchingSince: new Date(startedAt - MINUTE),
     })
     .returning()
@@ -248,7 +245,9 @@ test('a Vittas without a network wakes up nobody, and an address that is really 
   const healthy = await Promise.all(['a', 'b', 'c'].map((path) => add(`${server.url}${path}`)))
   const context = testContext(db)
   const told = async () =>
-    (await db.postgres.query.alertNotice.findMany()).map(({ notice }) => notice.address!.url)
+    (await db.postgres.query.alertNotice.findMany()).map(({ notice }) =>
+      notice.event === 'newIssues' ? null : notice.address!.url,
+    )
   async function runUntil(from: number, to: number) {
     for (let seconds = from; seconds <= to; seconds += 15) {
       at(seconds)

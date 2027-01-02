@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
+import { rawAs } from '@vittas/clickhouse'
 import type { Span } from '@vittas/core'
 import { schema } from '@vittas/postgres'
 import {
@@ -6,6 +7,7 @@ import {
   createTestProject,
   exceptionIn,
   requestSpan,
+  storeErrorIssue,
   storeTraces,
 } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
@@ -32,6 +34,8 @@ type Call = {
   orders?: string
   gatewayMs?: number
   failed?: boolean
+  /** The function of the orders service that a failed request breaks in */
+  brokenIn?: string
   path?: string
   /** Time the orders service waits for the payment provider */
   paymentMs?: number
@@ -67,6 +71,7 @@ async function createShop() {
       orders = '1',
       gatewayMs = 5,
       failed = false,
+      brokenIn = 'save',
       path = '/orders',
       paymentMs = 0,
       queries = 0,
@@ -93,7 +98,7 @@ async function createShop() {
       service: 'orders',
       serviceVersion: orders,
       attributes,
-      exceptions: failed ? [exceptionIn('save')] : [],
+      exceptions: failed ? [exceptionIn(brokenIn)] : [],
     })
     const step = (more: Partial<Span>): Span => ({
       ...inner,
@@ -202,6 +207,35 @@ test('when several services deploy together, the one where the errors happen is 
       { id: 'E3', type: 'exception', exceptionType: 'TypeError', count: 20, stack: [{ fn: 'save' }] },
     ],
   })
+})
+
+test('an error that only has another fingerprint after the deploy is not blamed for more failures', async () => {
+  const shop = await createShop()
+  await shop.deploy('orders', '2', DEPLOYED)
+  await shop.traffic(60, 150, DEPLOYED, { ms: 50 })
+  await shop.traffic(10, 150, DEPLOYED, { ms: 50, failed: true, brokenIn: 'save' })
+  const after = { ms: 50, orders: '2' }
+  await shop.traffic(36, DEPLOYED - 5, 5, after)
+  await shop.traffic(9, DEPLOYED - 5, 5, { ...after, failed: true, brokenIn: 'store' })
+  await shop.traffic(15, DEPLOYED - 5, 5, { ...after, failed: true, brokenIn: 'charge' })
+  const known = await db.clickhouse.query
+    .table('exceptions')
+    .where('project_id', 'eq', shop.project.id)
+    .select(['fingerprint', rawAs<string, 'fn'>('any(stack[1].fn)', 'fn')])
+    .groupBy('fingerprint')
+    .execute()
+  const fingerprintOf = (name: string) => known.find(({ fn }) => fn === name)!.fingerprint
+  await storeErrorIssue(db.postgres, {
+    projectId: shop.project.id,
+    fingerprint: fingerprintOf('save'),
+    others: [fingerprintOf('store')],
+  })
+
+  const issues = await shop.detect()
+  const worse = issues.find(({ kind }) => kind === 'error_rate_regression')
+  expect(worse!.evidence.flatMap((item) => (item.type === 'exception' ? item.stack[0]!.fn : []))).toEqual([
+    'charge',
+  ])
 })
 
 test('a health check that got slower is not an issue, and one that started to fail is', async () => {

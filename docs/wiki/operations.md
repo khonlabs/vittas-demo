@@ -157,14 +157,18 @@ webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
   "event": "firing",
   "test": false,
   "project": { "slug": "shop", "name": "Shop" },
-  "rule": { "name": "Slow product page", "metric": "p95", "routeId": null, "route": null, "threshold": 300, "windowMinutes": 15 },
+  "rule": {
+    "name": "Slow product page",
+    "route": null,
+    "condition": { "metric": "p95", "threshold": 300, "windowMinutes": 15, "environment": null, "routeId": null }
+  },
   "incident": { "start": 1798221480000, "end": null, "peak": 605 },
   "deploys": [{ "service": "orders-api", "version": "v2.14.0", "ts": 1798221000000 }],
   "errors": []
 }
 ```
 
-Answer with a 2xx status within 15 seconds. Otherwise the system sends it again with the same `webhook-id`, so remember the ids you have handled. Only 400, 413, 415 and 422 end it at once, because they say that the message itself is wrong. Don't answer with one of them while your service is just not ready. The `slug` and `name` of a project change when an admin changes them. `event` is `recovered` when the value is back to normal, and `test` is `true` when the request comes from the test button.
+Answer with a 2xx status within 15 seconds. Otherwise the system sends it again with the same `webhook-id`, so remember the ids you have handled. Only 400, 413, 415 and 422 end it at once, because they say that the message itself is wrong. Don't answer with one of them while your service is just not ready. The `slug` and `name` of a project change when an admin changes them. `event` is `recovered` when the value is back to normal. A rule about new issues sends `newIssues`, with `issues` and their `total` in place of `incident`, `deploys` and `errors`. `test` is `true` when the request comes from the test button.
 
 An admin of an organization sets a monthly limit at **Organization settings > Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vittas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project, or [fewer days](#disk).
 
@@ -225,7 +229,7 @@ The README has the problems of a first installation. These come up later. `docke
 
 - A red bar says that something has not been checked: a job of the worker has not ended well for more than 3 minutes. The person who installed Vittas also reads the last error there. When it says nothing at all has been checked, the worker is down. One that hangs ends by itself, and Docker starts it again.
 - `/api/health` answers 503: `failing` names what is wrong. `postgres` and `clickhouse` didn't answer a real query within 5 seconds, `disk` has less than [1 GB free](#disk), and `worker` is late with a job. `/api/live` only says that the web app runs. Docker asks that one, because a hosting panel takes an unhealthy web app away, and with it the page that says what is wrong.
-- An alert does not arrive: the alerts page shows the reason under the destinations of the rule. If it says the rule cannot be evaluated yet, there were too few requests in that window. A destination or mail server on the same machine needs `host.docker.internal` instead of `localhost`.
+- An alert does not arrive: the alerts page shows the reason under the destinations of the rule. If it says that there is not enough data, the value is above the limit, but on so few requests that it may be chance. See [Alerts](alerts.md#levels-wait-until-vittas-is-sure). A destination or mail server on the same machine needs `host.docker.internal` instead of `localhost`.
 - Everything that leaves the server fails, and the server only gets out through an HTTP proxy: Vittas looks up names itself and connects to the address it found, so the proxy only hears an IP address. Let `web` and `worker` out directly. See [ADR 0061](decisions/0061-look-names-up-ourselves.md).
 - An uptime check or a webhook says that a name leads nowhere, but it opens on the server: Vittas asks the name servers of its container, and knows no names that only the machine has. Give it to the containers with `extra_hosts` in `docker-compose.override.yml`, or use the IP address.
 - `ingest` warns that it cannot write to ClickHouse: the data is still in memory and will be written when ClickHouse returns. Do not restart `ingest` in the meantime.

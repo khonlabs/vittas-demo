@@ -280,12 +280,19 @@ sequenceDiagram
   participant Out as Webhook or email service
   loop every 30 seconds
     Worker->>PG: read active rules, the projects each one watches, and the latest incidents
-    Worker->>CH: the metric of each project for every minute not evaluated yet
-    alt above the limit and no open incident
+    Worker->>CH: the requests of each project for every settled minute not evaluated yet
+    alt above the limit for certain and no open incident
       Worker->>PG: open an incident and queue a message for each receiver in one transaction
     else below the limit for 5 minutes
       Worker->>PG: close the incident and queue a message for each receiver in one transaction
     end
+  end
+  loop every time issues are found
+    Worker->>PG: save the issues and, for each rule about them, that they have to be told, in one transaction
+  end
+  loop every 5 seconds
+    Worker->>PG: read the issues waiting for a rule that told nothing about the project in the last 5 minutes
+    Worker->>PG: queue one message about all of them for each receiver, and mark them as told in one transaction
   end
   loop every 5 seconds
     Worker->>PG: reserve messages that are due for 30 seconds

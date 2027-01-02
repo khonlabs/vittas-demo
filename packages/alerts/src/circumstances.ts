@@ -5,23 +5,20 @@ import {
   type CountedProject,
   healthCheckPattern,
   instant,
-  longList,
   param,
-  rawAs,
   selectErrorGroups,
 } from '@vittas/clickhouse'
 import type {
-  AlertCondition,
   AlertDeploy,
   AlertError,
   AlertIncident,
   AlertTraffic,
   Deploy,
-  StackFrame,
+  TrafficCondition,
 } from '@vittas/contracts'
-import { batchesOf, errorTitle, framesInApp, RECOVER_AFTER_MS, routeLabel } from '@vittas/core'
-import { type Database, listDeployments } from '@vittas/postgres'
-import { type AlertStores, measureAlert, startOfMinute } from './measure'
+import { errorTitle, RECOVER_AFTER_MS, routeLabel } from '@vittas/core'
+import { type Database, fingerprintsOfIssues, listDeployments } from '@vittas/postgres'
+import { type AlertStores, measureTraffic } from './measure'
 
 /*
  * What was going on around an incident. The worker saves it with the message, so people see what broke
@@ -34,23 +31,26 @@ const POINTS = 30
 const ROUTES = 5
 const DEPLOYS = 3
 const FREQUENT_ERRORS = 3
+/** One error can have several fingerprints, so the most frequent error is not always the most frequent fingerprint */
+const COUNTED_FINGERPRINTS = 1000
 const CHECKS = 30
 
 type Period = { from: number; to: number }
 
-/** From twice the window before the incident until now, or until it was clear that it is over */
-function seriesOf(
+/** From twice the window before the incident until `now`, or until it was clear that it is over */
+async function seriesOf(
   stores: AlertStores,
   project: CountedProject,
-  condition: AlertCondition,
+  condition: TrafficCondition,
   { start, end }: AlertIncident,
+  now: number,
 ) {
-  const now = Date.now()
-  const to = startOfMinute(end === null ? now : Math.min(now, end + RECOVER_AFTER_MS))
+  const to = end === null ? now : Math.min(now, end + RECOVER_AFTER_MS)
   const minutes = (to - start) / MINUTE + 2 * condition.windowMinutes
   const stepMinutes = Math.ceil(minutes / (POINTS - 1))
   const from = to - (POINTS - 1) * stepMinutes * MINUTE
-  return measureAlert(stores, project, condition, { from, to, stepMinutes })
+  const points = await measureTraffic(stores, project, condition, { from, to, stepMinutes })
+  return points.map(({ ts, reading }) => ({ ts, value: reading?.value ?? null }))
 }
 
 type RouteRow = {
@@ -63,11 +63,11 @@ type RouteRow = {
   p95: number
 }
 
-/** Counts the same requests as `measureAlert`, but reads each one, because per-minute stats don't know how many were over the limit. */
+/** Counts the same requests as `measureTraffic` */
 const affectedRoutes = (
   { query }: ClickHouse,
   { id, healthCheckPaths }: CountedProject,
-  { metric, threshold, environment, routeId }: AlertCondition,
+  { metric, threshold, environment, routeId }: TrafficCondition,
   { from, to }: Period,
 ) =>
   query.query<RouteRow>(compiled`
@@ -96,16 +96,16 @@ const affectedRoutes = (
 const sumOf = <Row>(rows: Row[], value: (row: Row) => number) =>
   rows.reduce((sum, row) => sum + value(row), 0)
 
-/** How the value moved, and which routes pushed it over the limit during `period` */
-export async function trafficDuring(
+/** How the value moved until the minute `now`, and which routes pushed it over the limit during the incident */
+export async function trafficOf(
   stores: AlertStores,
   project: CountedProject,
-  condition: AlertCondition,
+  condition: TrafficCondition,
   incident: AlertIncident,
-  period: Period,
+  { now, ...period }: Period & { now: number },
 ): Promise<AlertTraffic> {
   const [series, rows] = await Promise.all([
-    seriesOf(stores, project, condition, incident),
+    seriesOf(stores, project, condition, incident, now),
     affectedRoutes(stores.clickhouse, project, condition, period),
   ])
   return {
@@ -126,7 +126,7 @@ export async function trafficDuring(
   }
 }
 
-const toAlertDeploy = (deploy: Deploy): AlertDeploy => {
+export const toAlertDeploy = (deploy: Deploy): AlertDeploy => {
   const { id, service, environment, version, previousVersion, ts, message, author } = deploy
   return { id, service, environment, version, previousVersion, ts, message, author }
 }
@@ -135,7 +135,7 @@ const toAlertDeploy = (deploy: Deploy): AlertDeploy => {
 export async function deploysDuring(
   postgres: Database,
   projectId: string,
-  { environment, ...period }: Period & Pick<AlertCondition, 'environment'>,
+  { environment, ...period }: Period & { environment: string | null },
 ) {
   const deploys = await listDeployments(postgres, projectId, {
     ...period,
@@ -145,30 +145,12 @@ export async function deploysDuring(
   return deploys.map(toAlertDeploy)
 }
 
-/** The deploy that each group of errors is blamed on, by fingerprint */
-async function suspectsOf(postgres: Database, projectId: string, fingerprints: string[]) {
-  const issues = await postgres.query.issue.findMany({
-    columns: { fingerprint: true, suspectDeploymentId: true },
-    where: { projectId, kind: 'error', fingerprint: { in: fingerprints } },
-  })
-  const ids = issues.flatMap((issue) => issue.suspectDeploymentId ?? [])
-  const deploys = ids.length > 0 ? await listDeployments(postgres, projectId, { ids }) : []
-  const deployOf = new Map(deploys.map((deploy) => [deploy.id, toAlertDeploy(deploy)]))
-  return new Map(issues.map((issue) => [issue.fingerprint, deployOf.get(issue.suspectDeploymentId ?? '')]))
-}
-
-type ErrorFilter = Period &
-  Pick<AlertCondition, 'environment' | 'routeId'> & {
-    /** Leave out for the most frequent ones */
-    fingerprints?: string[]
-  }
-
-/** How often each error happened during a period, and its latest stack trace */
-async function occurrencesOf(
-  { query }: ClickHouse,
+/** The errors behind most of the failures of a period, the most frequent first */
+export async function errorsDuring(
+  { clickhouse: { query }, postgres }: AlertStores,
   projectId: string,
-  { from, to, environment, routeId, fingerprints }: ErrorFilter,
-) {
+  { from, to, environment, routeId }: Period & Pick<TrafficCondition, 'environment' | 'routeId'>,
+): Promise<AlertError[]> {
   let occurrences = query
     .table('exceptions')
     .where('project_id', 'eq', projectId)
@@ -176,51 +158,47 @@ async function occurrencesOf(
     .where('time', 'lt', instant(to))
   if (environment) occurrences = occurrences.where('environment', 'eq', environment)
   if (routeId) occurrences = occurrences.where('route_id', 'eq', routeId)
-  const counted = occurrences
-    .select([
-      'fingerprint',
-      count('total'),
-      rawAs<StackFrame[], 'latest_stack'>('argMax(stack, time)', 'latest_stack'),
-    ])
+  const counted = await occurrences
+    .select(['fingerprint', count('total')])
     .groupBy('fingerprint')
     .orderBy('total', 'DESC')
-  if (!fingerprints) return counted.limit(FREQUENT_ERRORS).execute()
-  const found = await Promise.all(
-    batchesOf(fingerprints).map((batch) => counted.where(longList('fingerprint', 'in', batch)).execute()),
+    .limit(COUNTED_FINGERPRINTS)
+    .execute()
+  if (counted.length === 0) return []
+  const errorOf = await fingerprintsOfIssues(
+    postgres,
+    projectId,
+    counted.map(({ fingerprint }) => fingerprint),
   )
-  return found.flat().toSorted((a, b) => b.total - a.total)
-}
+  const found = [...Map.groupBy(counted, ({ fingerprint }) => errorOf(fingerprint))]
+    // The most frequent fingerprint comes first, and is the one that has an example for certain
+    .map(([ofIssue, same]) => ({
+      ofIssue,
+      fingerprint: same[0]!.fingerprint,
+      total: sumOf(same, (row) => row.total),
+    }))
+    .sort((a, b) => b.total - a.total)
+    .slice(0, FREQUENT_ERRORS)
 
-/** The errors that happened during a period, the most frequent first */
-export async function errorsDuring(
-  { clickhouse, postgres }: AlertStores,
-  projectId: string,
-  filter: ErrorFilter,
-): Promise<AlertError[]> {
-  const found = await occurrencesOf(clickhouse, projectId, filter)
-  if (found.length === 0) return []
-
-  const ids = found.map((row) => row.fingerprint)
-  const groups = selectErrorGroups(clickhouse.query).where('project_id', 'eq', projectId)
-  const [details, suspects] = await Promise.all([
-    Promise.all(batchesOf(ids).map((batch) => groups.where(longList('fingerprint', 'in', batch)).execute())),
-    suspectsOf(postgres, projectId, ids),
-  ])
-  const groupOf = new Map(details.flat().map((group) => [group.fingerprint, group.latest_occurrence]))
-  return found.map(({ fingerprint, total, latest_stack }) => {
-    const { type, message, service, service_version, environment, method, route } = groupOf.get(fingerprint)!
+  const groups = await selectErrorGroups(query)
+    .where('project_id', 'eq', projectId)
+    .where(
+      'fingerprint',
+      'in',
+      found.map(({ fingerprint }) => fingerprint),
+    )
+    .execute()
+  const latestOf = new Map(groups.map((group) => [group.fingerprint, group.latest_occurrence]))
+  return found.map(({ ofIssue, fingerprint, total }) => {
+    const { type, message, service, service_version, environment, method, route } = latestOf.get(fingerprint)!
     return {
-      fingerprint,
+      fingerprint: ofIssue,
       title: errorTitle({ type, message }),
-      type,
-      message,
       service,
       version: service_version,
       environment,
       route: route ? routeLabel({ method, path: route }) : null,
       count: total,
-      stack: framesInApp(latest_stack),
-      suspectDeploy: suspects.get(fingerprint) ?? null,
     }
   })
 }

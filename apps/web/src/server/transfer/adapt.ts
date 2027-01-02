@@ -11,6 +11,7 @@ import { columnsTo, COPIED_TABLES } from './tables'
 const {
   account,
   alertIncident,
+  alertIssue,
   alertRule,
   delivery,
   destination,
@@ -37,6 +38,7 @@ async function endUnfinishedWork(file: Scratch['postgres'], exportedAt: Date) {
     .update(alertIncident)
     .set({ endedAt: sql`greatest(${alertIncident.startedAt}, ${exportedAt.toISOString()}::timestamptz)` })
     .where(isNull(alertIncident.endedAt))
+  await file.delete(alertIssue).where(isNull(alertIssue.noticeId))
   await file.update(alertRule).set({ watchingSince: new Date() })
   // Nobody knows if an address that was down stayed down. The first check starts a new outage if it still is.
   await file.update(uptimeCheck).set({ downSince: null })

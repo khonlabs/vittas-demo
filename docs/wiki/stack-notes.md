@@ -431,6 +431,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `.array().$type<T[]>()` gives a list of lists, because `$type` replaces the type of the members. Write `integer().$type<T>().array()`
 - The migrator runs every migration of the folder that is not in the table yet, by name and not by time, so a folder with only some of them makes an older schema
 - A condition whose value is `undefined` makes the query fail and is not skipped. Add it with `...(value && { value })` or `value ?? EmptyFilter`
+- All migrations that an installation is missing run in one transaction, and PostgreSQL can't use a value of an enum in the transaction that added it. So a migration compares an enum as text, such as `"metric"::text = 'down'`. The kept exports in the tests of imports find this, because they start from old versions
 
 ## AI SDK 7
 
