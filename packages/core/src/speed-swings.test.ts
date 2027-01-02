@@ -1,21 +1,23 @@
 import { describe, expect, test } from 'bun:test'
 import type { Slice } from './abrupt-change'
-import { speedSwings } from './speed-swings'
+import { PERIOD_MS, speedSwings, SWING_SLICE_MS } from './speed-swings'
 
 const SPREAD = 11
 const REQUESTS = 22
 
-/** Periods of one version in which a typical request took this long. Single requests differ from each other as well. */
-const version = (...msOfPeriods: number[]): Slice[] =>
-  msOfPeriods.map((ms, at) => {
-    const values = Array.from({ length: REQUESTS }, (_, i) => Math.log(ms) + ((i * 7) % SPREAD) / SPREAD)
+/** Slices of one version in which a typical request took this long. Single requests differ from each other as well. */
+const slicesOf = (msOfSlices: number[], sliceMs: number): Slice[] =>
+  msOfSlices.map((ms, i) => {
+    const values = Array.from({ length: REQUESTS }, (_, n) => Math.log(ms) + ((n * 7) % SPREAD) / SPREAD)
     return {
-      at,
+      at: i * sliceMs,
       count: REQUESTS,
       sum: values.reduce((sum, value) => sum + value, 0),
       squares: values.reduce((sum, value) => sum + value ** 2, 0),
     }
   })
+/** One slice for each period */
+const version = (...msOfPeriods: number[]) => slicesOf(msOfPeriods, PERIOD_MS)
 
 describe('how much the speed of a route goes up and down by itself', () => {
   test('requests that differ from each other are no swings as long as the periods are alike', () => {
@@ -32,6 +34,18 @@ describe('how much the speed of a route goes up and down by itself', () => {
 
   test('a version that was slower than the others is no swing, because a deploy changed that', () => {
     expect(speedSwings([version(50, 50, 50), version(400, 400, 400), version(50, 50, 50)])).toBe(0)
+  })
+
+  test('ten slow minutes count the same whenever they begin', () => {
+    // Slow for 5 of every 20 slices, which is 10 of 40 minutes
+    const swingsFrom = (start: number) =>
+      speedSwings([
+        slicesOf(
+          Array.from({ length: 200 }, (_, i) => ((i + start) % 20 < 5 ? 120 : 50)),
+          SWING_SLICE_MS,
+        ),
+      ])
+    for (const start of [1, 2, 3, 4]) expect(swingsFrom(start)).toBeCloseTo(swingsFrom(0), 1)
   })
 
   test('a route without a past has none', () => {

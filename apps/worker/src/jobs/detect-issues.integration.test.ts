@@ -283,17 +283,23 @@ describe('the speed a route has by itself', () => {
     ])
   })
 
-  test('a few slow minutes after a deploy are not blamed on it when the route has such minutes anyway', async () => {
-    const shop = await createShop()
+  test('a few slow minutes after a deploy are not blamed on it when the route has such minutes anyway, at any minute of the hour', async () => {
     const DAYS = 3
     const periods = DAYS * 24 * 6
-    await shop.deploy('orders', '2', 25)
-    await shop.traffic(3 * periods, 25 + 120 + periods * 10, 25 + 120, {
-      ms: (progress) => (Math.floor(progress * periods) % 4 === 0 ? 120 : 50),
-    })
-    await shop.traffic(60, 25 + 120, 25, { ms: 50 })
-    await shop.traffic(60, 22, 2, { ms: 120, orders: '2' })
-    expect(await shop.detect()).toEqual([])
+    const detectAfter = async (minutes: number) => {
+      const shop = await createShop()
+      const deployed = 25 + minutes
+      const before = deployed + 120
+      await shop.deploy('orders', '2', deployed)
+      await shop.traffic(3 * periods, before + periods * 10, before, {
+        ms: (progress) => (Math.floor(progress * periods) % 4 === 0 ? 120 : 50),
+      })
+      await shop.traffic(60, before, deployed, { ms: 50 })
+      await shop.traffic(60, deployed - 3, minutes + 2, { ms: 120, orders: '2' })
+      return shop.detect()
+    }
+    // Habits are measured in periods of ten minutes, so these are all the ways in which the slow minutes can fall into them
+    for (let minutes = 0; minutes < 10; minutes++) expect(await detectAfter(minutes)).toEqual([])
   })
 })
 

@@ -4,8 +4,8 @@ import {
   type Habits,
   HABITS_MS,
   lowestSettledSpeed,
-  PERIOD_MS,
   speedSwings,
+  SWING_SLICE_MS,
 } from '@vittas/core'
 import type { ClickHouse } from './client'
 import { type DeployTarget, LOG_DURATION, type RouteImpact, sidesOf } from './compare-sides'
@@ -28,7 +28,7 @@ async function swingsOf(
 ): Promise<Map<string, number>> {
   const startedAt = 'toUnixTimestamp64Milli(start_time)'
   const moments = [window.deployedAt, ...deployedAt].map(Number).join(', ')
-  const periods = await query
+  const slices = await query
     .table('requests')
     .where('project_id', 'eq', projectId)
     .where('start_time', 'gte', instant(window.deployedAt - HABITS_MS))
@@ -40,15 +40,15 @@ async function swingsOf(
     .select([
       'route_id',
       rawAs<number, 'deploys'>(`arrayCount(moment -> moment <= ${startedAt}, [${moments}])`, 'deploys'),
-      rawAs<number, 'period'>(`intDiv(${startedAt}, ${PERIOD_MS})`, 'period'),
+      rawAs<number, 'slice'>(`intDiv(${startedAt}, ${SWING_SLICE_MS})`, 'slice'),
       epochMs('min(start_time)', 'at'),
       count('count'),
       rawAs<number, 'sum'>(`sum(${LOG_DURATION})`, 'sum'),
       rawAs<number, 'squares'>(`sum(pow(${LOG_DURATION}, 2))`, 'squares'),
     ])
-    .groupBy(['route_id', 'deploys', 'period'])
+    .groupBy(['route_id', 'deploys', 'slice'])
     .execute()
-  const byRoute = Map.groupBy(periods, ({ route_id }) => route_id)
+  const byRoute = Map.groupBy(slices, ({ route_id }) => route_id)
   return new Map(
     Array.from(byRoute, ([routeId, own]) => [
       routeId,

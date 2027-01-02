@@ -43,7 +43,7 @@ There are five verdicts: failing more, slower, faster, about the same, and too q
 
 Real routes get slower without a new version. A route that is called once a minute needs an hour to warm up after every deploy, and another program on the same machine makes a hundred requests in a row slow. On three real backends, 8 of the 12 routes that were called slower after a deploy were not slower any more a day later. So before a route counts as slower or faster, `packages/clickhouse/src/route-habits.ts` asks two more questions. The reasons are in [ADR 0058](decisions/0058-know-what-a-route-does-by-itself.md).
 
-- **Does its speed go up and down anyway?** `packages/core/src/speed-swings.ts` measures how much the average of 10 minutes differs from the next ones, in the 7 days before the deploy and only while one version ran. That is added to the margin of error, so a thousand requests within one slow quarter of an hour prove little
+- **Does its speed go up and down anyway?** `packages/core/src/speed-swings.ts` measures how much the average of 10 minutes differs from the next ones, in the 7 days before the deploy and only while one version ran. The 10 minutes begin where they show the largest difference, because a slow stretch that falls into two of them looks half as slow. That is added to the margin of error, so a thousand requests within one slow quarter of an hour prove little
 - **Is the process only new?** `packages/core/src/warm-up.ts` fits the requests since the deploy to a curve that falls with the square root of the number of calls, and reads where it ends. The route has to be more than 20% slower there too
 
 When the 2 hours after a deploy can't answer that, the route is compared over a longer time, like one with too few requests.
