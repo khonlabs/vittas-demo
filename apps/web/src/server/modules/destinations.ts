@@ -30,13 +30,15 @@ const DestinationParamsSchema = z.object({ organization: z.string(), destination
 export const destinations = (context: Context) => {
   const { postgres, settings, publicUrl } = context
   // Anyone who signs up can enter any address, so a stranger must not get many messages from here
-  const mayTest = createLimit(30, HOUR)
-  const mayReceive = createLimit(10, HOUR)
+  const waitForSender = createLimit(30, HOUR)
+  const waitForReceiver = createLimit(10, HOUR)
 
   type Test = { organizationId: string; user: CurrentUser; recipient: Recipient }
 
   async function sendTest({ organizationId, user, recipient }: Test) {
-    if (!mayTest(user.id) || !mayReceive(recipient.target)) throw new TooManyTestsError()
+    // A test that the sender may not send doesn't count for who would get it
+    const waitMs = waitForSender(user.id) || waitForReceiver(recipient.target)
+    if (waitMs > 0) throw new TooManyTestsError(waitMs)
     const [email, isTrusted, project] = await Promise.all([
       settings.read(EmailSetting),
       ownedByOperator(postgres, organizationId),

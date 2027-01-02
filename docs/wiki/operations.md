@@ -64,6 +64,7 @@ The README sets up Caddy, and hosting panels. Any other reverse proxy works if i
 
 - Send one domain to `web` on container port 3000, and another to `ingest` on container port 4318
 - Pass the original `Host` header through
+- Put the address of who called at the end of `X-Forwarded-For`, or replace the header with it. Caddy and Traefik do this by themselves
 - Allow request bodies of 16 MB on the domain of `ingest`
 
 Then set `PUBLIC_URL` and `PUBLIC_INGEST_URL`. With `https://` in `PUBLIC_URL`, the session cookie is only sent over HTTPS, so signing in at the plain address stops working, and the page says which address to open.
@@ -84,7 +85,9 @@ Anyone who can open the web app can create an account, unless `ALLOW_SIGN_UP=fal
 
 - Set up [email](#alerts). Until then nobody confirms their address, and forgotten passwords need you
 - Set `PUBLIC_URL`. The link in a password email starts with it
-- Sign-up, password emails, sign-in and test messages accept a few tries a minute from one IP address, which Vittas reads from `X-Forwarded-For`. A proxy that overwrites this header keeps people from inventing one, as Caddy and Traefik do. Without a proxy everyone shares the same few tries
+- Sign-up, password emails, sign-in, opening a file to import and test messages accept a few tries a minute from one IP address. That is the address of the connection. With `https://` in `PUBLIC_URL` it is the last one in `X-Forwarded-For`, but only when the connection comes from this machine or a private network, where the proxy is. A proxy with a public address, or a service such as a CDN in front of your proxy, makes everyone behind it share the same few tries
+- One account accepts 100 tries to sign in an hour, from all addresses together. Someone who uses them up on purpose keeps its owner from signing in until the hour is over. People who are signed in stay so, and a link for a new password still works
+- Close port 4319 once you have a proxy. Docker can hide where a connection really comes from, and then someone who goes around the proxy can make up an address
 - One person can send 30 test messages an hour, and 10 to the same address, so nobody can flood a stranger with email
 - Only organizations that you own can reach the network behind Vittas with webhooks, [uptime checks](uptime.md#security) and an AI model of their own. Everyone else only reaches public addresses
 - One organization can have 200 [uptime checks](uptime.md), and its checks and messages never take all the places of the worker

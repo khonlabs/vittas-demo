@@ -67,6 +67,7 @@ If anything fails, these databases and the telemetry that was already attached a
 Rules that keep this working:
 
 - Never edit, rename or remove a migration that is on `main`
+- When a migration removes or renames an exported table, keep the old name in `FORMER_TABLES` of `tables.ts`. Otherwise older files are refused, and the test of the kept files fails
 - Before a release, run `bun run export:keep`. It adds a file to `apps/web/src/server/transfer/fixtures` when the schema has changed, and a test imports every file there. The release stops when it is missing
 
 ## What an import changes
@@ -85,7 +86,7 @@ Rules that keep this working:
 ### An installation, into one that is already in use
 
 - An organization or project that is here already stays as it is, with everything in it, and is skipped. Importing the same file twice adds nothing
-- People are the same when their email is. The account that is here keeps its name and password, and joins the organizations from the file. Nobody becomes the person who manages this installation
+- People are the same when their email is, or their ID when the email was changed after the export. The account that is here keeps its name, email and password, and joins the organizations from the file. Nobody becomes the person who manages this installation
 - Accounts that are in no organization of the file are left out
 - A project whose slug is taken here, or was before, gets the next free one, such as `shop-2`
 - Email settings and the days that telemetry is kept stay as they are here
@@ -101,6 +102,9 @@ Rules that keep this working:
 
 Anyone who signed up can write such a file, so nothing in it is trusted:
 
+- `TABLE_NAMES` has every table that an export can have. A file with any other one is refused. Vittas may be the superuser of its PostgreSQL, so a file could otherwise write into `pg_authid` and add an account to the server
+- Any other organization in the file is deleted first, with all that belongs to it. Foreign keys already made sure that rows only point to rows of the file, and now all of these come along. So nothing in the file can point to a row that someone else has here, such as the deploy behind an issue
+- A row whose ID is taken here ends the import, except in the cases above. Nothing that is here is ever changed
 - `rowsOf` picks the rows of the organization in the file, and all of them go to the chosen one
 - `checkRows` holds names, addresses, intervals and limits to the rules of `packages/contracts`
 - Telemetry of any other project is dropped, and so are days that no app could have sent
@@ -112,6 +116,7 @@ Anyone who signed up can write such a file, so nothing in it is trusted:
 - The file goes up in parts of 8 MB, because reverse proxies cut off long uploads. When a proxy refuses that size, the page goes on with 512 KB. nginx refuses more than 1 MB by default
 - Each person has one export and one import at a time. A new import takes the place of one that is still being sent. An upload that stands still for 10 minutes ends
 - At most 3 imports run at a time in an installation, and they are added one after the other
+- Passwords of files are tried one after the other, because each one takes 128 MB of memory for about half a second, or 256 MB for a file that the `age` command made. 5 people can wait for it, and the next one hears to try again. One address can open 20 files a minute
 - An import stops when less than 2 GB of the disk, or 5% of a small one, are free
 - Both only live in the memory of `web`. If it restarts, start again
 - A download has to start within a minute, by the person who asked for it. Nobody else can use its link

@@ -71,10 +71,9 @@ async function read<T>(reply: Promise<Reply<T>>): Promise<T> {
 
 const SIGN_IN_ERRORS: Record<number, string> = {
   401: 'Wrong email or password.',
-  429: 'Too many attempts. Wait a minute and try again.',
 }
 
-/** Better Auth endpoints are not in the app's types. Only called from the browser, because the cookie has to come back. */
+/** Better Auth answers these, and its errors have no text for people. Only called from the browser, because the cookie has to come back. */
 async function authenticate(action: 'sign-in/email' | 'sign-out', body: object) {
   const response = await fetch(`/api/auth/${action}`, {
     method: 'POST',

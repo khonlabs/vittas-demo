@@ -27,7 +27,7 @@ The databases of `bun run dev` are called `vittas-dev`, apart from a system inst
 
 `bun run load-test` runs the real receiver with temporary databases, and proves that the numbers don't change with sampling and that memory has a ceiling. The latest results are in [Tail-based sampling](sampling.md). Run it again when you change `apps/ingest`.
 
-`bun run eval:fingerprint` measures how accurate error grouping is. [Error grouping](error-grouping.md) explains how to add samples. `bun run eval:learned` measures what Vittas learns from messages that differ in a word. `bun run eval:regressions` measures how well routes that got worse after a deploy are found. It takes about three minutes and needs `bun run infra`. `bun run eval:blame` measures how often an error names a deploy that did not bring it. Run it whenever you change `blame.ts` or `suspect-deploy.ts`. `bun run eval:explanations` measures that AI explanations don't make things up. [AI explanations](explanations.md) explains how to ask a model again.
+`bun run eval:fingerprint` measures how accurate error grouping is. [Error grouping](error-grouping.md) explains how to add samples. `bun run eval:learned` measures what Vittas learns from messages that differ in a word. `bun run eval:regressions` measures how well routes that got worse after a deploy are found. It takes about ten minutes and needs `bun run infra`. `bun run eval:blame` measures how often an error names a deploy that did not bring it. Run it whenever you change `blame.ts` or `suspect-deploy.ts`. `bun run eval:explanations` measures that AI explanations don't make things up. [AI explanations](explanations.md) explains how to ask a model again.
 
 The experiments of chapter 4 are in `evaluation`. They take 16 to 45 minutes each on an idle machine. [Evaluation](evaluation.md) says when to run which.
 
@@ -64,7 +64,7 @@ Go, Maven and Composer never download a version twice. An app that already has 0
 
 Publishing is public and cannot be taken back, so ask the owner of the project first.
 
-1. Run `bun run sdk:keep`, which needs Java 21 and Maven. If it adds files to `packages/sdk/published`, merge them into `main`. The workflow stops when they are missing
+1. Run `bun run sdk:keep`, which needs Java 21, Maven and .NET 10. If it adds files to `packages/sdk/published`, merge them into `main`. The workflow stops when they are missing
 2. Run `bun run export:keep`, which needs `bun run infra`. If it adds a file to `apps/web/src/server/transfer/fixtures`, merge it too. The workflow checks this as well
 3. Push a tag on `main`
 

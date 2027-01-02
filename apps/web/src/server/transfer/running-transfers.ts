@@ -108,6 +108,9 @@ const IDLE_MS = 10 * 60_000
 /** Each one has databases of its own, which take memory and disk from everyone */
 const MAX_RUNNING = 3
 
+/** Their passwords are tried one after the other, and whoever comes later would wait for too long */
+const MAX_OPENING = 5
+
 type ImportJob = {
   id: string
   password: string
@@ -130,6 +133,7 @@ type Opening = { password: string; start: Uint8Array; organizationId?: string }
 export function createImports(context: Context) {
   /** By who started them */
   const jobs = new Map<string, ImportJob>()
+  let opening = 0
   const jobOf = (id: string) => {
     const job = [...jobs.values()].find((candidate) => candidate.id === id)
     if (!job) throw new ImportGoneError()
@@ -173,7 +177,9 @@ export function createImports(context: Context) {
   return {
     /** `owner` is an account, or anything else that tells people apart */
     async open(owner: string, { password, start, organizationId }: Opening): Promise<ImportPreview> {
-      const preview = await previewOf(context, { password, start, organizationId })
+      if (opening >= MAX_OPENING) throw new ImportsBusyError()
+      opening++
+      const preview = await previewOf(context, { password, start, organizationId }).finally(() => opening--)
       const left = jobs.get(owner)
       if (left) await stop(left)
       const id = crypto.randomUUID()

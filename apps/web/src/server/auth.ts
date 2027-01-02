@@ -3,6 +3,7 @@ import { PASSWORD_LENGTH } from '@vittas/contracts'
 import { type Database, schema } from '@vittas/postgres'
 import { createLogger } from '@vittas/runtime'
 import { betterAuth } from 'better-auth'
+import { CLIENT_ADDRESS_HEADER } from './client-address'
 import { oauthPlugins } from './mcp/oauth'
 import { trustedOrigins } from './origin'
 import { endPasswordResets } from './queries/password-reset'
@@ -46,15 +47,13 @@ export const createAuth = (db: Database, { secret, publicUrl, mcpUrl, fetchClien
       database: { generateId: false },
       // Browsers don't send Secure cookies over HTTP, which is how a local network first opens this
       useSecureCookies: publicUrl?.startsWith('https://') ?? false,
+      // Anyone can send the default, X-Forwarded-For, and so count as somebody else in every limit
+      ipAddress: { ipAddressHeaders: [CLIENT_ADDRESS_HEADER] },
     },
-    // The warnings about base URL and IP are about choices made on purpose above
+    // The warning about the base URL is about a choice made on purpose above
     logger: { level: 'error', log: (_level, message, error) => log.error(message, { error }) },
     // Whatever goes wrong inside is answered and logged like in the rest of the API
     onAPIError: { throw: true },
-    rateLimit: {
-      // Without a proxy in front the real IP is unknown, so everyone shares one quota. It is enough for a team but too slow for guessing.
-      customRules: { '/sign-in/email': { window: 60, max: 20 } },
-    },
     telemetry: { enabled: false },
   })
 export type Auth = ReturnType<typeof createAuth>

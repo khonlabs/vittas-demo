@@ -32,8 +32,9 @@ import {
 import { isSetUp, lockSetup, type Transaction } from '../queries/accounts'
 import { adaptInstallation, adaptOrganization } from './adapt'
 import { type Entry, openArchive, unpack } from './archive'
+import { createQueue } from './queue'
 import { createScratch, requireKnown, type Scratch } from './scratch'
-import { COPIED_TABLES, rowsOf, selectionOf } from './tables'
+import { COPIED_TABLES, rowsOf, selectionOf, TABLE_NAMES } from './tables'
 
 const { destination, organization, project, telemetryImport, user } = schema
 
@@ -125,8 +126,9 @@ const PART_NAME = /^(?:postgres|clickhouse\/(?<projectId>[0-9a-f-]{36}))\/(?<tab
 
 async function load(scratch: Scratch, entries: AsyncIterable<Entry>, wanted: Set<string>) {
   for await (const entry of entries) {
-    const { projectId, table } = PART_NAME.exec(entry.name)?.groups ?? {}
-    if (!table) throw new Error(`Unexpected ${entry.name} in the file`)
+    const { projectId, table = '' } = PART_NAME.exec(entry.name)?.groups ?? {}
+    const names = projectId ? TABLE_NAMES.clickhouse : TABLE_NAMES.postgres
+    if (!names.has(table)) throw new DamagedExportError()
     if (projectId && !wanted.has(projectId)) continue
     await requireRoom(scratch)
     const rows = await unpack(entry)
@@ -150,6 +152,9 @@ async function removeImpossibleDays({ clickhouse }: Scratch) {
     parts.filter(({ from, to }) => from > now + DAY_MS || to < now - OLDEST_MS),
   )
 }
+
+const projectsIn = async ({ postgres }: Scratch) =>
+  (await postgres.select({ id: project.id }).from(project)).map(({ id }) => id)
 
 type Arrival = { id: string; projects: string[]; hasTelemetry: boolean }
 type CopyRows = (tx: Transaction, source: Transaction) => Promise<void>
@@ -175,15 +180,12 @@ async function moveIn(
 }
 
 /** What is in the scratch databases, and which of it is here already. The list in the manifest can be older, or made up. */
-async function comparedWith(context: Context, { postgres }: Scratch) {
+async function comparedWith(context: Context, scratch: Scratch) {
   const [organizations, projects] = await Promise.all([
-    postgres.select({ id: organization.id }).from(organization),
-    postgres.select({ id: project.id }).from(project),
+    scratch.postgres.select({ id: organization.id }).from(organization),
+    projectsIn(scratch),
   ])
-  return existingIn(context, {
-    organizations: organizations.map(({ id }) => id),
-    projects: projects.map(({ id }) => id),
-  })
+  return existingIn(context, { organizations: organizations.map(({ id }) => id), projects })
 }
 
 type Added<Manifest> = { id: string; manifest: Manifest }
@@ -196,8 +198,7 @@ async function addInstallation(
 ) {
   const existing = await comparedWith(context, scratch)
   const lostSettings = await adaptInstallation(context, scratch, manifest, { isEmpty, existing })
-  const rows = await scratch.postgres.select({ id: project.id }).from(project)
-  const projects = rows.map((row) => row.id)
+  const projects = await projectsIn(scratch)
   const arrival = { id, projects, hasTelemetry: manifest.contents.telemetry !== null }
   await moveIn(context, scratch, arrival, async (tx, source) => {
     await lockSetup(tx)
@@ -219,14 +220,10 @@ async function addOrganization(
   const { projects: existing } = await comparedWith(context, scratch)
   await adaptOrganization(context, scratch, manifest, { organizationId, existing })
   const from = selectionOf(manifest.contents, true)
-  const rows = await scratch.postgres
-    .select({ id: project.id })
-    .from(project)
-    .where(eq(project.organizationId, from.organizationId))
-  const projectIds = rows.map((row) => row.id)
-  const arrival = { id, projects: projectIds, hasTelemetry: manifest.contents.telemetry !== null }
+  const projects = await projectsIn(scratch)
+  const arrival = { id, projects, hasTelemetry: manifest.contents.telemetry !== null }
   await moveIn(context, scratch, arrival, async (tx, source) => {
-    for (const { table, where, replaced } of rowsOf({ ...from, projectIds })) {
+    for (const { table, where, replaced } of rowsOf({ ...from, projectIds: projects })) {
       if (table === organization) continue
       // PostgreSQL ignores a name that a table has no column for
       const options = { where, replaced: { ...replaced, organization_id: organizationId } }
@@ -237,14 +234,8 @@ async function addOrganization(
   })
 }
 
-let lastTurn: Promise<unknown> = Promise.resolve()
-
-/** One after the other, because two imports of the same file would both find that its projects are not here yet */
-function inTurn<Result>(work: () => Promise<Result>) {
-  const turn = lastTurn.then(work)
-  lastTurn = turn.catch(() => {})
-  return turn
-}
+/** Two imports of the same file at once would both find that its projects are not here yet */
+const inTurn = createQueue()
 
 type Import = {
   id: string

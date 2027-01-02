@@ -11,7 +11,7 @@ const { verification } = schema
 
 const RESET_AGE_MS = 24 * 60 * 60_000
 /** Anyone can ask for someone else's account, so nobody gets more than one email a minute */
-const mayGetEmail = createLimit(1, 60_000)
+const waitForEmail = createLimit(1, 60_000)
 
 type Stores = { postgres: Database; auth: Auth }
 
@@ -49,7 +49,7 @@ export async function emailPasswordReset(context: Context, address: string) {
   const { postgres, settings, publicUrl, log } = context
   const sender = await settings.read(EmailSetting)
   const user = await postgres.query.user.findFirst({ where: { email: address.toLowerCase() } })
-  if (!sender || !publicUrl || !user || !mayGetEmail(user.id)) return
+  if (!sender || !publicUrl || !user || waitForEmail(user.id) > 0) return
   const send = async () => {
     const { token } = await createPasswordReset(context, { id: user.id })
     const url = new URL(`/reset-password/${token}`, publicUrl).href

@@ -13,6 +13,7 @@ import { schema } from '@vittas/postgres'
 import { createTestDatabases, createTestProject, requestSpan, storeTraces } from '@vittas/testing'
 import { eq, ne } from 'drizzle-orm'
 import type { App } from './app'
+import { CLIENT_ADDRESS_HEADER } from './client-address'
 import { createTestApp, signUp } from './test-app'
 
 const MINUTE = 60_000
@@ -36,9 +37,10 @@ const receiver = Bun.serve({
   },
 })
 
-const api = (to = app) => treaty(to, { headers: { cookie }, parseDate: false }).api
+const api = (to = app, headers = {}) => treaty(to, { headers: { cookie, ...headers }, parseDate: false }).api
 const alerts = (slug = project.slug) => api().projects({ project: slug }).alerts
-const destinations = (to = app) => api(to).organizations({ organization: team }).destinations
+const destinations = (to = app, headers = {}) =>
+  api(to, headers).organizations({ organization: team }).destinations
 const webhook = (name: string, path = name.slice(1)): DestinationInput => ({
   kind: 'webhook',
   name,
@@ -531,9 +533,17 @@ test('an organization has every address once, however it is written', async () =
 test('nobody can use the test to fill the inbox of a stranger', async () => {
   received.length = 0
   // Another app, because it counts by itself
-  const { test } = destinations(createTestApp(db))
-  await Promise.all(Array.from({ length: 30 }, () => test.post(webhook('#stranger'))))
+  const own = createTestApp(db)
+  const answers = await Promise.all(
+    Array.from({ length: 12 }, (_, n) =>
+      // Each one from another address, which has a limit of its own
+      destinations(own, { [CLIENT_ADDRESS_HEADER]: `203.0.113.${n + 1}` }).test.post(webhook('#stranger')),
+    ),
+  )
   expect(received).toHaveLength(10)
+  const refused = answers.find(({ status }) => status === 429)!
+  expect(refused.error?.value).toMatchObject({ detail: expect.stringMatching(/in (1 hour|5\d minutes)\.$/) })
+  expect(new Headers(refused.headers).get('retry-after')).toMatch(/^3[0-6]\d\d$/)
 })
 
 test('a destination must be http or https with a name, and an email must be valid', async () => {
