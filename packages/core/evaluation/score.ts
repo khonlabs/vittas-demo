@@ -1,4 +1,4 @@
-/** One error whose real cause is known, collected from real apps by `tests/fingerprint/capture.ts` */
+/** One error whose real cause is known, collected from real apps by the scripts in `tests/fingerprint` */
 export type Occurrence = {
   app: string
   version: string

@@ -364,7 +364,11 @@ describe('assembleTrace', () => {
     ])
     expect(requests).toBeEmpty()
     expect(exceptions).toMatchObject([
-      { route: null, uncaught: true, process: { host: 'api-1', runtime: 'node 22.15.0', uptimeMs: 5000 } },
+      {
+        route: null,
+        impact: 'uncaught',
+        process: { host: 'api-1', runtime: 'node 22.15.0', uptimeMs: 5000 },
+      },
     ])
   })
 
@@ -389,11 +393,11 @@ describe('assembleTrace', () => {
 
     test('counts once, in the step that threw it', () =>
       expect(errorsBehind('200')).toMatchObject([
-        { uncaught: true, route: { path: '/a' }, span: { name: 'Stock.sync' } },
+        { impact: 'uncaught', route: { path: '/a' }, span: { name: 'Stock.sync' } },
       ]))
 
     test('counts no matter how the request was answered', () =>
-      expect(errorsBehind('404')).toMatchObject([{ uncaught: true, route: { path: '/a' } }]))
+      expect(errorsBehind('404')).toMatchObject([{ impact: 'uncaught', route: { path: '/a' } }]))
   })
 
   test('a status that HTTP does not have is none, so the request is still stored', () => {

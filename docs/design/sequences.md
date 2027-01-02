@@ -162,10 +162,16 @@ sequenceDiagram
   CH->>CH: a materialized view groups them into error_groups
   loop every 10 seconds
     Worker->>CH: read all groups
-    Worker->>PG: read the saved issues
-    Worker->>PG: find the suspected deploy of groups with something new
-    Worker->>CH: were the first requests after that deploy still fine?
-    alt this group has no issue yet
+    Worker->>PG: read the saved issues and the fingerprints that lead to them
+    Worker->>CH: read the stack of each new fingerprint
+    Worker->>PG: what was said at the same place before?
+    opt several issues turn out to be the same error
+      Worker->>PG: make them one
+    end
+    Worker->>CH: was the request fine after all, when an error arrived without it?
+    Worker->>PG: which deploy came before the errors with something new?
+    Worker->>CH: count the requests before and after it that went well
+    alt this error has no issue yet
       Worker->>PG: create an issue with evidence
     else resolved, and it happened after that
       Worker->>PG: reopen it with the deploy that brought it back

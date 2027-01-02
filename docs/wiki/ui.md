@@ -55,8 +55,8 @@ What a change reaches decides where its setting lives. An area never shows the s
 
 | Page | Answers | What is on it |
 | --- | --- | --- |
-| Overview | Is everything fine, and if not, what is wrong and where? | One sentence, four numbers, the open issues and the service map |
-| Issues | What do I have to fix? | Errors and performance problems in one list, grouped by the deploy that started them |
+| Overview | Is everything fine, and if not, what is wrong and where? | One sentence, four numbers, the first open issues and the service map |
+| Issues | What do I have to fix? | Errors and performance problems in one list, grouped by the deploy that started them, with what the app handled by itself below the others |
 | Requests | How many requests are there, how do they do, and which ones are they? | Four numbers that are also tabs, a chart of the chosen one, then routes and requests |
 | Logs | What did my apps write? | A chart to pick a time, then every line |
 | Metrics, only in Advanced | What do my apps measure about themselves? | A card for each with its number and its trend, by service |
@@ -65,6 +65,8 @@ What a change reaches decides where its setting lives. An area never shows the s
 | Alerts | Who hears about it, and when? | Rules on past data, and templates |
 
 - The page of an issue and that of an error are the same story: the likely cause, where it broke, what led to it and examples. `features/issues/story.tsx` has its parts, and the facts are in a column at the side
+- Red is for what makes requests fail, yellow for what still works, and gray for what nobody has to look at. The icon of an issue, its status and the bars that count it have the same color, from `lib/issue-kinds.ts`
+- The number of open issues is the same everywhere, and includes the errors that the app handled. They alone never make the overview say that something is wrong. See [What an error did](error-grouping.md#what-an-error-did)
 - The service map goes from the caller to the service it calls, and the strip below a card names its data stores. `map-layout.ts` places the cards, so nobody arranges them by hand. Every caller has its own place to turn, so its lines never lie on top of those of another caller. Small screens show the same cards as a list
 - Rows of the lists open in a panel at the right, see [The panel](#the-panel)
 

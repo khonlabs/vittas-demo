@@ -5,7 +5,7 @@
 export function wasChanged(file: string, filesChanged: string[]) {
   const frame = file.replace(/^(\.{0,2}\/)+/, '')
   return filesChanged.some((changed) => {
-    const [short, long] = [frame, changed].toSorted((a, b) => a.length - b.length)
+    const [short, long] = frame.length < changed.length ? [frame, changed] : [changed, frame]
     return short !== '' && (long === short || long.endsWith(`/${short}`))
   })
 }

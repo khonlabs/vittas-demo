@@ -1,7 +1,7 @@
 import type { StackFrame } from '@vittas/contracts'
+import { wasChanged } from '@vittas/core/changed-files'
 import { cn } from 'cn'
 import { FileIcon } from '~/icons'
-import { wasChanged } from '~/lib/changed-files'
 
 type ChangedFilesProps = {
   files: string[]

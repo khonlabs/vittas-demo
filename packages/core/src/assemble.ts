@@ -1,9 +1,10 @@
-import type { LayerTimes, Process, StackFrame } from '@vittas/contracts'
-import { FW, type Layer } from '@vittas/semantics'
+import type { ErrorImpact, LayerTimes, Process, StackFrame } from '@vittas/contracts'
+import type { Layer } from '@vittas/semantics'
 import { type AnswerTimes, answerTimesOf, statusCodeOf } from './answer'
 import { fingerprintOf, groupingOf } from './fingerprint'
+import { impactsOf } from './handled-errors'
 import { type Route, routeLabel, routeOf } from './route'
-import type { RawException, Span } from './span'
+import { isUncaught, type RawException, type Span } from './span'
 import { parseStack } from './stack'
 
 export type AssembledSpan = Span & {
@@ -43,8 +44,7 @@ export type ExceptionRecord = {
   stack: StackFrame[]
   fingerprint: string
   process: Process
-  /** No code caught it, which normally ends the process */
-  uncaught: boolean
+  impact: ErrorImpact
 }
 
 export type AssembledTrace = {
@@ -58,6 +58,7 @@ export type AssembledTrace = {
 
 type Node = {
   span: AssembledSpan
+  failed: boolean
   parent: Node | null
   children: Node[]
   depth: number
@@ -113,9 +114,6 @@ function selfTime(span: Span, children: Span[], untilMs = span.durationMs) {
   return Math.max(0, end - inChildren)
 }
 
-/** Nothing in the app caught the error in this span, so the process has most likely ended */
-export const isUncaught = ({ attributes }: Span) => attributes[FW.uncaught] === 'true'
-
 export function isEntrySpan(span: Span, parent: Span | null) {
   if (isUncaught(span)) return false
   // Two libraries can measure the same work, one inside the other. A job that another job queued is not that.
@@ -143,6 +141,7 @@ function buildNodes(received: Span[]) {
     const children = (childrenOf.get(span.spanId) ?? []).filter((child) => unvisited.has(child))
     const node = {
       span: { ...span, selfMs: selfTime(span, children) },
+      failed: span.failed || (statusCodeOf(span) ?? 0) >= 500,
       parent,
       depth: parent ? parent.depth + 1 : 0,
       position: nodes.length,
@@ -215,7 +214,8 @@ function isRefused({ span }: Node) {
 
 type RouteOfNode = (node: Node) => Route | null
 type Recorded = Omit<RawException, 'stacktrace'> & { node: Node; stack: StackFrame[] }
-type FoundException = ExceptionRecord & { node: Node }
+/** `steps` are all that recorded it, the innermost first */
+type FoundException = Omit<ExceptionRecord, 'impact'> & { steps: [Node, ...Node[]] }
 
 /** An error that nothing caught is recorded once more where it left the app, which says nothing about where it happened */
 const innermostFirst = ({ node: a }: Recorded, { node: b }: Recorded) =>
@@ -271,7 +271,7 @@ function collectExceptions(nodes: Node[], routeOfNode: RouteOfNode): FoundExcept
       const route = routeOfNode(node)
       const grouping = groupingOf({ type, message, stack, route: route && routeLabel(route) })
       return {
-        node,
+        steps: [node, ...occurrence.slice(1).map((recorded) => recorded.node)],
         span: node.span,
         route,
         type,
@@ -279,7 +279,6 @@ function collectExceptions(nodes: Node[], routeOfNode: RouteOfNode): FoundExcept
         stack,
         fingerprint: fingerprintOf(node.span, grouping),
         process,
-        uncaught: occurrence.some(({ node }) => isUncaught(node.span)),
       }
     })
 }
@@ -287,8 +286,8 @@ function collectExceptions(nodes: Node[], routeOfNode: RouteOfNode): FoundExcept
 /** The innermost error under each node, without the errors of jobs that were only put in a queue */
 function fingerprintsByNode(exceptions: FoundException[]) {
   const fingerprints = new Map<Node, string>()
-  for (const { node, fingerprint } of exceptions)
-    for (let above: Node | null = node; above && !fingerprints.has(above);) {
+  for (const { steps, fingerprint } of exceptions)
+    for (let above: Node | null = steps[0]; above && !fingerprints.has(above);) {
       fingerprints.set(above, fingerprint)
       above = above === above.start ? null : above.parent
     }
@@ -323,23 +322,23 @@ export function assembleTrace(
   const routes = new Map(entries.map((node) => [node, routeOf(node.span)]))
   const routeOfNode: RouteOfNode = ({ entry }) => (entry && routes.get(entry)) ?? null
   const exceptions = collectExceptions(nodes, routeOfNode)
+  const { failedWith, impactOf } = impactsOf(exceptions)
   const fingerprints = fingerprintsByNode(exceptions)
   const requests = entries.map((node): RequestRecord => {
-    const statusCode = statusCodeOf(node.span)
-    const failed = node.span.failed || (statusCode ?? 0) >= 500
     const times = answerTimesOf(node.span)
+    const { failed } = node
     return {
       ...times,
       entry: node.span,
       route: routes.get(node)!,
       isRoot: node.span.parentSpanId === null || isQueued(node) || (node.parent === null && !rootSeen),
-      statusCode,
+      statusCode: statusCodeOf(node.span),
       requestBytes: bytesOf(node.span, 'http.request.body.size'),
       responseBytes: bytesOf(node.span, 'http.response.body.size'),
       failed,
       layers: sumLayers(node, times.durationMs, () => true),
       serviceLayers: sumLayers(node, times.durationMs, (n) => n.span.service === node.span.service),
-      fingerprint: failed ? (fingerprints.get(node) ?? null) : null,
+      fingerprint: failed ? (failedWith.get(node)?.fingerprint ?? fingerprints.get(node) ?? null) : null,
     }
   })
   return {
@@ -348,6 +347,9 @@ export function assembleTrace(
       !complete && nodes.some((node) => !node.parent && node.span.parentSpanId !== null && !node.isEntry),
     spans: nodes.map((node) => ({ ...node.span, route: routeOfNode(node) })),
     requests,
-    exceptions: exceptions.map(({ node: _node, ...record }) => record),
+    exceptions: exceptions.map((exception) => {
+      const { steps: _steps, ...record } = exception
+      return { ...record, impact: impactOf(exception) }
+    }),
   }
 }

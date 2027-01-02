@@ -1,7 +1,7 @@
 import { z } from 'zod'
 import { LayerSchema } from './common'
 import { DeploySchema } from './deploy'
-import { IssueStatusSchema } from './issue'
+import { ErrorImpactSchema, IssueStatusSchema } from './issue'
 import { LogSchema } from './log'
 import { StackFrameSchema, TraceSummarySchema } from './trace'
 
@@ -24,8 +24,11 @@ export const ErrorGroupSchema = z.object({
   lastSeen: z.number(),
   trend: z.array(z.number()),
   status: IssueStatusSchema,
+  impact: ErrorImpactSchema,
   /** When it happened again after being resolved */
   reopenedAt: z.number().nullable(),
+  /** When requests began to fail because of it, after the app had handled it until then */
+  worsenedAt: z.number().nullable(),
   suspectDeploy: DeploySchema.nullable(),
 })
 export type ErrorGroup = z.infer<typeof ErrorGroupSchema>
@@ -75,14 +78,18 @@ export const ErrorDetailSchema = z.object({
   /** Different raw messages that were merged into this group */
   rawMessages: z.array(z.string()),
   grouping: GroupingSchema,
+  /** Its messages differ in a word or two that no rule leaves out, which Vittas learned from seeing enough of them */
+  learned: z.boolean(),
   buckets: z.array(z.object({ ts: z.number(), count: z.number() })),
   bucketMs: z.number(),
   occurrences: OccurrencesSchema,
+  /** The last deploy before it started, whether it has to do with it or not */
+  deployBefore: DeploySchema.nullable(),
   /** The same error in the other environments of the project, each with its own page and status */
   elsewhere: z.array(ErrorGroupSchema.pick({ environment: true, fingerprint: true, lastSeen: true })),
   /** Where the latest occurrence ran */
   process: ProcessSchema,
-  /** Requests and jobs it happened in during the last 24 hours. One that did not fail handled the error, or had already answered. */
+  /** Requests and jobs it happened in during the last 24 hours, and how many of them failed because of it */
   requests: z.object({ total: z.number(), failed: z.number() }),
   /** What the app wrote until the latest occurrence, in order */
   logsBefore: z.array(LogSchema),

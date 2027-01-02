@@ -132,6 +132,7 @@ erDiagram
     text service
     text environment
     text route_id
+    error_impact impact
     jsonb evidence
     uuid suspect_deployment_id FK
     timestamptz first_seen_at
@@ -140,8 +141,18 @@ erDiagram
     uuid resolved_by FK
     boolean recovered
     timestamptz reopened_at
+    timestamptz worsened_at
     timestamptz created_at
     timestamptz updated_at
+  }
+  error_fingerprint {
+    uuid project_id PK, FK
+    text fingerprint PK
+    uuid issue_id FK
+    integer method
+    text place
+    jsonb wording
+    timestamptz created_at
   }
   issue_explanation {
     uuid id PK
@@ -307,6 +318,8 @@ erDiagram
   project ||--o{ uptime_check : has
   project ||--o{ share_link : has
   deployment |o--o{ issue : suspected_in
+  project ||--o{ error_fingerprint : has
+  issue ||--o{ error_fingerprint : has
   issue ||--o{ issue_explanation : has
   alert_rule ||--o{ alert_incident : opens
   alert_rule ||--|{ alert_rule_destination : sends_to
@@ -327,7 +340,7 @@ Rules the diagram cannot show
 - Only one person has `user.is_operator`: the first account of the instance.
 - `email_code` belongs to no user, because there is none until the code is right. An email has one code at most, and a new one replaces it.
 - `deployment` has a row for every time a version went live. Two neighboring rows of a service and environment never have the same version, which is checked with the row of the project locked. So a report from CI fills in the row that Vittas detected by itself.
-- `issue` is unique on `(project_id, fingerprint)`.
+- `issue` is unique on `(project_id, fingerprint)`. One of kind `error` is found through `error_fingerprint`, which has its own fingerprint and every other one that leads to it. The other kinds have no row there.
 - `alert_rule.project_id` is `NULL` for a rule that watches every project of the organization except sample data.
 - An alert rule has at most one open `alert_incident` in each project (a partial unique index where `ended_at IS NULL`).
 - Every organization has exactly one `destination` of the kind `everyone`. It has no `name` or `target`, because the addresses are those of the members at that moment.
@@ -565,13 +578,14 @@ erDiagram
     String host
     String runtime
     Float64 uptime_ms
-    Bool uncaught
+    Enum8 impact
   }
   error_groups {
     UUID project_id
     String fingerprint
     Tuple first
     Tuple latest
+    Enum8 impact
   }
   request_stats_1m {
     UUID project_id
@@ -661,7 +675,7 @@ erDiagram
 | `exceptions` | One error | Every time | `project_id, fingerprint, time` | 30 days |
 | `logs` | One line that an app wrote to its log | Every time, also when its trace is not kept | `project_id, time` | 30 days |
 | `metric_points` | One value that a process reported for a metric | Every time | `project_id, metric, series, time` | 90 days |
-| `error_groups` | One group of errors, with the details of the first and the latest one | Materialized view of `exceptions` | `project_id, fingerprint` | 90 days after the latest one |
+| `error_groups` | One group of errors, with the details of the first and the latest one and the worst that it did | Materialized view of `exceptions` | `project_id, fingerprint` | 90 days after the latest one |
 | `request_stats_1m` | One minute of one route in one version | Materialized view of `requests` | `project_id, route_id, minute` | 90 days |
 | `service_versions` | One version of a service | Materialized view of `requests` | `project_id, service, environment, service_version` | Never deleted |
 | `usage_1d` | What one route of one service stored on one day, for each kind of data | Materialized views of `requests`, `spans`, `exceptions`, `logs` and `metric_points` | `project_id, day, kind, service, route_id, method, route` | Never deleted |

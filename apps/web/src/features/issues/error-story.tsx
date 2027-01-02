@@ -6,6 +6,8 @@ import { OnEnvironment } from '~/components/on-environment'
 import { Section } from '~/components/page'
 import { StackTrace } from '~/components/stack-trace'
 import { int } from '~/lib/format'
+import { harmlessNote } from '~/lib/harmless-note'
+import { barColor } from '~/lib/issue-kinds'
 import { useAdvanced } from '~/lib/view'
 import { Grouping } from './grouping'
 import { LikelyCause } from './likely-cause'
@@ -24,20 +26,16 @@ type ErrorStoryProps = {
 
 /** Everything known about one error, in the order in which people ask: since when, because of what, where, and what led to it. */
 export function ErrorStory({ detail, actions, explanation, requests }: ErrorStoryProps) {
-  const { group, stack, buckets, bucketMs, occurrences } = detail
+  const { group, stack, buckets, bucketMs, occurrences, deployBefore } = detail
   const { suspectDeploy: deploy } = group
+  const issue = { kind: 'error', status: group.status, impact: group.impact } as const
   const advanced = useAdvanced()
   return (
     <>
-      <StoryHeader
-        kind="error"
-        status={group.status}
-        title={group.type}
-        message={group.message}
-        actions={actions}
-      >
+      <StoryHeader issue={issue} title={group.type} message={group.message} actions={actions}>
         <p>
-          <Beginning issue={group} /> <Uncaught {...occurrences} />
+          <Beginning issue={group} deploy={deploy ?? deployBefore} /> <Uncaught {...occurrences} />
+          {harmlessNote(group.impact)}
         </p>
       </StoryHeader>
       <Story facts={<Facts detail={detail} />}>
@@ -47,6 +45,7 @@ export function ErrorStory({ detail, actions, explanation, requests }: ErrorStor
           deploys={deploy ? [deploy] : []}
           label={`${group.type} count over the last 24 hours`}
           height={180}
+          color={barColor(issue)}
         />
         {deploy && <LikelyCause deploy={deploy} stack={stack} />}
         <Section

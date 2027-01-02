@@ -37,8 +37,8 @@ const nameOf = (type: string, method: string) => {
     .replace(/\$\$.*$/, '')
     .replace(/(?:\$\d+)+(?=\$|$)/g, '')
     .replaceAll('$', '.')
-  const around = /^lambda\$(.+?)\$\d+$/.exec(method)?.[1] ?? method.replace(/(?:\$lambda)?\$\d+$/, '')
-  return `${className}.${around}`
+  const around = /^lambda\$(.+?)\$\d+$/.exec(method)?.[1] ?? /^(.+)\$lambda\$\d+$/.exec(method)?.[1]
+  return around ? `${className}.${around}.<anonymous>` : `${className}.${method.replace(/\$\d+$/, '')}`
 }
 
 function frameOf(line: string): StackFrame | null {

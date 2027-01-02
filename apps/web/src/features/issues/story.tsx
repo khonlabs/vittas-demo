@@ -1,16 +1,16 @@
-import type { Issue, IssueKind, IssueStatus } from '@vittas/contracts'
+import type { Deploy, Issue } from '@vittas/contracts'
+import { type Beginning as Since, sinceDeploy, startedAt } from '@vittas/core/beginning'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import { OnEnvironment } from '~/components/on-environment'
 import { BackLink, PageTitle, TextLink } from '~/components/page'
 import { StatusBadge } from '~/components/status-actions'
-import { dateTime, time } from '~/lib/format'
+import { dateTime } from '~/lib/format'
 import { useInPanel } from '~/lib/in-panel'
-import { issueColor, KINDS } from '~/lib/issue-kinds'
+import { issueColor, KINDS, labelOf } from '~/lib/issue-kinds'
 
 type StoryHeaderProps = {
-  kind: IssueKind
-  status: IssueStatus
+  issue: Pick<Issue, 'kind' | 'status' | 'impact'>
   title: string
   /** What the error says about itself. */
   message?: string
@@ -20,17 +20,17 @@ type StoryHeaderProps = {
 }
 
 /** Says what is wrong before anything else, the same for every kind of issue. */
-export function StoryHeader({ kind, status, title, message, children, actions }: StoryHeaderProps) {
-  const { label, Icon } = KINDS[kind]
+export function StoryHeader({ issue, title, message, children, actions }: StoryHeaderProps) {
+  const { Icon } = KINDS[issue.kind]
   return (
     <header className={useInPanel() ? 'mb-section' : 'mb-10'}>
       <BackLink to="/issues">Issues</BackLink>
       <div className="flex flex-wrap items-start justify-between gap-x-8 gap-y-4">
         <div className="min-w-0 flex-1 basis-96">
           <p className="mb-2 flex items-center gap-2 text-xs text-muted-foreground">
-            <Icon className={cn('size-4', issueColor({ kind, status }))} />
-            {label}
-            <StatusBadge status={status} kind={kind} />
+            <Icon className={cn('size-4', issueColor(issue))} />
+            {labelOf(issue)}
+            <StatusBadge issue={issue} />
           </p>
           <PageTitle>{title}</PageTitle>
           {message && <p className="mt-2 text-base break-words text-foreground">{message}</p>}
@@ -75,26 +75,27 @@ export const Fact = ({ label, big, children }: FactProps) => (
   </div>
 )
 
-/** When it started or came back, and after which deploy. */
-export const Beginning = ({
-  issue: { suspectDeploy: deploy, firstSeen, reopenedAt },
-}: {
-  issue: Pick<Issue, 'suspectDeploy' | 'firstSeen' | 'reopenedAt'>
-}) => (
-  <>
-    {reopenedAt
-      ? `Resolved before, but it came back on ${dateTime(reopenedAt)}`
-      : `First seen on ${dateTime(firstSeen)}`}
-    {deploy && (
-      <>
-        , after{' '}
-        <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
-          {deploy.service} {deploy.version}
-          <OnEnvironment name={deploy.environment} />
-        </TextLink>{' '}
-        was deployed at {time(deploy.ts)}
-      </>
-    )}
-    .
-  </>
-)
+/** When it started or came back, and how long after the last deploy. Whether that deploy has to do with it is another question. */
+export function Beginning({ issue, deploy }: { issue: Since; deploy: Deploy | null }) {
+  const { firstSeen, reopenedAt, worsenedAt } = issue
+  return (
+    <>
+      {worsenedAt
+        ? `First seen on ${dateTime(firstSeen)}. The app handled it until ${dateTime(worsenedAt)}`
+        : reopenedAt
+          ? `Resolved before, but it came back on ${dateTime(reopenedAt)}`
+          : `First seen on ${dateTime(firstSeen)}`}
+      {deploy && (
+        <>
+          , {sinceDeploy(startedAt(issue), deploy)}{' '}
+          <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
+            {deploy.service} {deploy.version}
+            <OnEnvironment name={deploy.environment} />
+          </TextLink>{' '}
+          was deployed
+        </>
+      )}
+      .{worsenedAt && ' Since then requests fail because of it.'}
+    </>
+  )
+}

@@ -19,6 +19,9 @@ const isLibrary = (file: string) =>
 
 const ABSOLUTE = /^(?:[\\/]|[A-Za-z]:)/
 
+/** Python has the whole path of every file that it reads. A compiled library says what it was made from, as in `sqlalchemy/engine/_result_cy.py`. */
+const hasWholePaths = (stacktrace: string) => /^[ \t|+]*File "(?:[\\/]|[A-Za-z]:)/m.test(stacktrace)
+
 /** Drops the machine's path. The SDK has done so already, and knows better which folder the code starts in. */
 const relativeFile = (file: string) =>
   ABSOLUTE.test(file)
@@ -28,15 +31,19 @@ const relativeFile = (file: string) =>
 /** Drops what is in front of the library, such as `/usr/local/lib/python3.14/site-packages/`. */
 const libraryFile = (file: string) => file.split(LIBRARIES).at(-1) ?? file
 
-/** A function that was made in another one, such as `make_app.<locals>.read`, has a name. These have none, so they count as the code around them. */
-const NAMELESS = /(?:(?:\.<locals>)?(?:^|\.)<(?:lambda|listcomp|setcomp|dictcomp|genexpr)>)+$/
+const NAMELESS = /^<(?:locals|lambda|listcomp|setcomp|dictcomp|genexpr)>$/
 
-const nameOf = (name: string) => name.replace(NAMELESS, '').split('<locals>.').at(-1) || '<anonymous>'
+/** A function that was made in another one, such as `make_app.<locals>.read`, has a name. Without one it counts as the code around it. */
+function nameOf(name: string) {
+  const names = name.split('.')
+  const named = names.slice(0, names.findLastIndex((part) => !NAMELESS.test(part)) + 1)
+  return named.slice(named.lastIndexOf('<locals>') + 1).join('.') || '<anonymous>'
+}
 
-function frameOf(line: string): StackFrame[] {
+function frameOf(line: string, isWhole: boolean): StackFrame[] {
   const groups = FRAME.exec(line)?.groups
   if (!groups?.file || !groups.name) return []
-  const inApp = !isLibrary(groups.file)
+  const inApp = !isLibrary(groups.file) && (!isWhole || ABSOLUTE.test(groups.file))
   return [
     {
       fn: nameOf(groups.name),
@@ -47,15 +54,20 @@ function frameOf(line: string): StackFrame[] {
   ]
 }
 
-/** Python writes the call that raised the exception last */
-const framesOf = (section: string) => section.split('\n').flatMap(frameOf).toReversed()
-
 /**
  * The exception that the app ended with comes last. Before it are the ones that caused it, which say where it
  * happened, and those that the code was dealing with, which may have nothing to do with it.
  */
-export const pythonFrames = (stacktrace: string): StackFrame[] =>
-  stacktrace
+export function pythonFrames(stacktrace: string): StackFrame[] {
+  const isWhole = hasWholePaths(stacktrace)
+  // Python writes the call that raised the exception last
+  const framesOf = (section: string) =>
+    section
+      .split('\n')
+      .flatMap((line) => frameOf(line, isWhole))
+      .toReversed()
+  return stacktrace
     .split(MEANWHILE)
     .toReversed()
     .flatMap((related) => related.split(CAUSED).flatMap(framesOf))
+}

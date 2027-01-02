@@ -37,29 +37,14 @@ const fail = (
     }),
   ])
 
-/** Requests to a route of its own, spread evenly between `from` and `to` minutes ago. Every `failEvery`th one fails in `fn`. */
-const traffic = (
-  fn: string,
-  count: number,
-  from: number,
-  to: number,
-  { version, failEvery = Number.POSITIVE_INFINITY }: { version: string; failEvery?: number },
-) =>
+/** Requests to the same route that went well, spread evenly between `from` and `to` minutes ago */
+const answer = (count: number, from: number, to: number, version: string) =>
   storeTraces(
     db.clickhouse,
     projectId,
-    Array.from({ length: count }, (_, i) => {
-      const failed = i % failEvery === 0 && Number.isFinite(failEvery)
-      return [
-        requestSpan({
-          startMs: NOW - (from + ((to - from) * i) / count) * MINUTE,
-          failed,
-          serviceVersion: version,
-          attributes: { 'http.route': `/${fn}` },
-          exceptions: failed ? [exceptionIn(fn)] : [],
-        }),
-      ]
-    }),
+    Array.from({ length: count }, (_, i) => [
+      requestSpan({ startMs: NOW - (from + ((to - from) * i) / count) * MINUTE, serviceVersion: version }),
+    ]),
   )
 
 /** The issue for the error in this trace */
@@ -80,7 +65,7 @@ beforeAll(async () => {
   db = await createTestDatabases()
   projectId = (await createTestProject(db.postgres, 'Shop')).project.id
   // The first version started sending data before every event in the tests
-  await storeTrace(db.clickhouse, projectId, [requestSpan({ startMs: NOW - 600 * MINUTE })])
+  await answer(40, 600, 110, '1.0.0')
 })
 afterAll(() => db.drop())
 
@@ -126,6 +111,7 @@ test('an error in the first request of a new version points to that deploy at on
 })
 
 test('an error of a new version waits until its deploy is saved, so the two are linked even if it never happens again', async () => {
+  await answer(25, 99, 81, '1.1.0')
   const trace = await fail('restock', 80, { version: '1.1.1' })
   const postgres = new Proxy(db.postgres, {
     get: (target, name) =>
@@ -168,6 +154,7 @@ test('a resolved issue reopens when it happens again and points to the deploy th
   expect(resolved!.status).toBe('resolved')
   expect(resolved!.lastSeenAt).toEqual(new Date(NOW - 70 * MINUTE))
 
+  await answer(25, 59, 6, '1.1.1')
   const again = await fail('checkout', 5, { version: '1.2.0' })
   await run()
   const reopened = await issueOf(again)
@@ -189,6 +176,7 @@ test('a resolved issue reopens when it happens again and points to the deploy th
 })
 
 test('coming back without a new deploy does not blame the deploy suspected before', async () => {
+  await answer(25, 79, 51, '1.1.1')
   const trace = await fail('refund', 50, { version: '1.3.0' })
   await run()
   const { id, suspectDeployment } = await issueOf(trace)
@@ -249,28 +237,6 @@ test('telemetry of a deleted project does not break the job', async () => {
   await run()
   expect((await issueOf(trace)).status).toBe('open')
   expect(await db.postgres.$count(schema.issue, eq(schema.issue.projectId, deleted))).toBe(0)
-})
-
-test('an error that starts after many good requests on the new version clears the deploy again', async () => {
-  await traffic('charge', 100, 60, 40, { version: '2.0.0' })
-  const [first] = await traffic('charge', 1, 40, 39, { version: '2.0.0', failEvery: 1 })
-  await run()
-  // One error alone cannot tell a rare error of the new version from a new problem
-  expect(await issueOf(first!)).toMatchObject({ suspectDeployment: { version: '2.0.0' } })
-
-  await traffic('charge', 60, 39, 20, { version: '2.0.0', failEvery: 4 })
-  await run()
-  const issue = await issueOf(first!)
-  expect(issue.suspectDeployment).toBeNull()
-  expect(issue.evidence.map(({ type }) => type)).toEqual(['exception'])
-})
-
-test('an error that a new version throws from the start stays blamed on it, however many good requests come later', async () => {
-  const [first] = await traffic('discount', 200, 60, 20, { version: '3.0.0', failEvery: 5 })
-  await run()
-  await traffic('discount', 200, 20, 5, { version: '3.0.0', failEvery: 50 })
-  await run()
-  expect(await issueOf(first!)).toMatchObject({ suspectDeployment: { version: '3.0.0' } })
 })
 
 test('a sample that is still being filled is left to the job that fills it', async () => {

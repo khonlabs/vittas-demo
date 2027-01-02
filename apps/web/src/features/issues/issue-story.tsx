@@ -1,4 +1,4 @@
-import type { Issue } from '@vittas/contracts'
+import type { Issue, IssueDetail } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { Ago } from '~/components/ago'
 import { CodeText } from '~/components/code-text'
@@ -14,7 +14,7 @@ import { LikelyCause } from './likely-cause'
 import { Beginning, Fact, Story, StoryHeader } from './story'
 
 type IssueStoryProps = {
-  issue: Issue
+  issue: IssueDetail
   actions?: ReactNode
   /** What AI makes of it. */
   explanation?: ReactNode
@@ -22,14 +22,14 @@ type IssueStoryProps = {
 
 /** Everything known about a slow route, a repeated query and the like: since when, because of what, how it was measured and what to do. */
 export function IssueStory({ issue, actions, explanation }: IssueStoryProps) {
-  const { kind, status, title, evidence, recoveredAt, suspectDeploy: deploy } = issue
+  const { title, evidence, recoveredAt, suspectDeploy: deploy, deployBefore } = issue
   // The deploy is already the likely cause
   const measured = evidence.filter(({ type }) => !(deploy && type === 'deployment'))
   return (
     <>
-      <StoryHeader kind={kind} status={status} title={title} actions={actions}>
+      <StoryHeader issue={issue} title={title} actions={actions}>
         <p>
-          <Beginning issue={issue} />
+          <Beginning issue={issue} deploy={deploy ?? deployBefore} />
           {recoveredAt &&
             ` It has been back to normal since ${dateTime(recoveredAt)}, so nobody has to resolve it.`}
         </p>

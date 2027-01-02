@@ -1,0 +1,80 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "bc9bf8c5-9b3b-4b01-b563-efcbfe985b43",
+  "prevIds": [
+    "1c946620-9646-4f20-baa0-7715efbc0b69"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_enum",
+      "statementTarget": [
+        "enum",
+        "public",
+        "error_impact"
+      ],
+      "writes": [
+        "s|enum|public.error_impact",
+        "n|enum|public.error_impact",
+        "e|enum|public.error_impact",
+        "n|type|public.error_impact"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "issue",
+        "impact"
+      ],
+      "writes": [
+        "s|col|public.issue.impact",
+        "n|col|public.issue.impact",
+        "e|col|public.issue.impact"
+      ],
+      "reads": [
+        "n|tbl|public.issue",
+        "n|sch|public",
+        "n|enum|public.error_impact"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "error_impact",
+        "values": [
+          "background",
+          "handled",
+          "unknown",
+          "failed",
+          "uncaught"
+        ],
+        "entityType": "enums"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "issue",
+        "name": "impact",
+        "type": "error_impact",
+        "typeSchema": "public",
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

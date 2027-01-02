@@ -5,14 +5,14 @@ import {
   UpdateIssueStatusInputSchema,
 } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
-import { and, eq } from 'drizzle-orm'
+import { inArray } from 'drizzle-orm'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
 import { IssueNotSavedError, NotFoundError } from '../errors'
 import { guards } from '../guards'
 import { errorDetailOf, listErrors } from '../queries/errors'
-import { setIssueStatus } from '../queries/issues'
+import { issueOfError, setIssueStatus } from '../queries/issues'
 
 const { issue } = schema
 
@@ -33,7 +33,7 @@ export const errors = (context: Context) =>
       '/:fingerprint',
       { project: true, body: UpdateIssueStatusInputSchema },
       async ({ project, params, body, user, status }) => {
-        const which = and(eq(issue.kind, 'error'), eq(issue.fingerprint, params.fingerprint))!
+        const which = inArray(issue.id, issueOfError(context.postgres, project.id, params.fingerprint))
         const change = { status: body.status, userId: user.id }
         if (!(await setIssueStatus(context.postgres, project.id, which, change)))
           throw new IssueNotSavedError()

@@ -3,7 +3,8 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "capture": "bun capture.ts"
+    "capture": "bun capture.ts",
+    "capture:languages": "bun languages/capture.ts"
   },
   "devDependencies": {
     "@nestjs/common": "^12.7.6",

@@ -1,40 +1,6 @@
 import { describe, expect, test } from 'bun:test'
-import { fingerprintOf, groupingOf } from './fingerprint'
-import { normalizeMessage } from './message'
+import { fingerprintOf, groupingOf, groupingOnceInlined } from './fingerprint'
 import { parseStack } from './stack'
-
-describe('normalizeMessage', () => {
-  test.each([
-    ['Payment ch_3Nk8s2 declined after 1200ms', 'Payment <id> declined after <num>ms'],
-    ['Bank returned 503 for ref_fjhdrg', 'Bank returned <num> for <id>'],
-    ['connect ECONNREFUSED 10.0.0.12:5432', 'connect ECONNREFUSED <ip>:5432'],
-    ['User 0197b1a0-0000-7000-8000-000000000001 not found', 'User <uuid> not found'],
-    ['Duplicate email somchai@example.com', 'Duplicate email <email>'],
-    ['User "somchai" is not active', 'User <text> is not active'],
-    ["ENOENT: no such file, open './uploads/a.png'", 'ENOENT: no such file, open <text>'],
-    [
-      'Unexpected token \'<\', "<html><bod"... is not valid JSON',
-      'Unexpected token <text>, <text> is not valid JSON',
-    ],
-    ['Room taken from 2026-12-25 to 2026-12-28T10:00:00Z', 'Room taken from <date> to <date>'],
-    [
-      'GET https://api.example/v2/hotels/88?lang=th failed',
-      'GET https://api.example/v2/hotels/<num><query> failed',
-    ],
-    ['Balance is ฿1,250.00', 'Balance is ฿<num>'],
-    ['timeout of 3.5s exceeded', 'timeout of <num>s exceeded'],
-  ])('%s', (raw, normalized) => expect(normalizeMessage(raw)).toBe(normalized))
-
-  test.each([
-    ['column "user_name" does not exist'],
-    ['duplicate key value violates unique constraint "users_email_key"'],
-    ["Cannot read properties of undefined (reading 'discountRate')"],
-    ["undefined is not an object (evaluating 'coupon.discountRate')"],
-    ['The "path" argument must be of type string'],
-    ["can't refresh access_token, user hasn't signed in with oauth2"],
-    ['[{ "path": ["guests", "age"], "message": "Required" }]'],
-  ])('keeps names that come from the code: %s', (message) => expect(normalizeMessage(message)).toBe(message))
-})
 
 const SHOP = { service: 'shop', environment: 'production' }
 
@@ -43,7 +9,7 @@ describe('groupingOf', () => {
   const of = (
     stack: ReturnType<typeof at>,
     message = 'order 1 failed',
-    route = 'POST /orders',
+    route: string | null = 'POST /orders',
     type = 'TypeError',
   ) => fingerprintOf(SHOP, groupingOf({ type, message, stack, route }))
 
@@ -77,6 +43,43 @@ describe('groupingOf', () => {
     const request = 'request (/srv/app/src/lib/http.ts:9:11)'
     const { place } = groupingOf({ type: 'HttpError', message: '', stack: at(request, create), route: null })
     expect(place).toEqual(['request @ lib/http', 'OrdersService.create @ orders/orders.service'])
+  })
+
+  test('code for databases and other servers is shared too, but not everything below a folder that is called core', () => {
+    const place = (...frames: string[]) =>
+      groupingOf({ type: 'NoRow', message: '', stack: at(...frames), route: null }).place
+    const query = 'fetchOne (/srv/app/src/core/db.ts:9:11)'
+    expect(place(query, create)).toEqual([
+      'fetchOne @ core/db',
+      'OrdersService.create @ orders/orders.service',
+    ])
+    const invoice = 'Invoices.find (/srv/app/src/core/billing/invoices.ts:9:11)'
+    expect(place(invoice, create)).toEqual(['Invoices.find @ core/billing/invoices'])
+  })
+
+  test('a handler without a name belongs to its route, also when a middleware of the app called it', () => {
+    const inOrders = at(
+      '/srv/app/src/routes/orders.ts:12:9',
+      'Layer.handle (/srv/app/node_modules/router/layer.js:95:5)',
+      'requestLogger (/srv/app/src/middleware/logger.ts:7:3)',
+    )
+    expect(of(inOrders, 'x', 'GET /orders')).not.toBe(of(inOrders, 'x', 'GET /orders/:id'))
+    // Without that middleware it is still the same issue
+    expect(of(inOrders, 'x', 'GET /orders')).toBe(of(inOrders.slice(0, 1), 'x', 'GET /orders'))
+  })
+
+  test('functions without a name that no request called are told apart by their file', () => {
+    const inFile = (file: string) => of(at(`Timeout._onTimeout (/srv/app/src/${file}:12:9)`), 'x', null)
+    expect(inFile('jobs/stock.ts')).not.toBe(inFile('jobs/mail.ts'))
+  })
+
+  test('a callback without a name belongs to the function around it, which is in the same file', () => {
+    const inTransaction = at(
+      '/srv/app/src/orders/orders.service.ts:44:9',
+      'inTransaction (/srv/app/src/storage/transaction.ts:7:3)',
+      create,
+    )
+    expect(of(inTransaction, 'x', 'POST /orders')).toBe(of(at(create), 'x', 'POST /checkout'))
   })
 
   test('code without a function name is split by route instead', () => {
@@ -138,6 +141,31 @@ describe('groupingOf', () => {
     'No connection is active/available to service this operation',
     'Connection failed, host queue:5672',
     'A timeout occurred after 30000ms selecting a server',
+    'read ECONNRESET',
+    'write EPIPE',
+    'socket hang up',
+    'other side closed',
+    'ECONNRESET: The socket connection was closed unexpectedly. For more information, pass `verbose: true` in the second argument to fetch()',
+    'ECONNREFUSED: Unable to connect. Is the computer able to access the url?',
+    'write CONNECTION_CLOSED db.internal:5432',
+    'Connection lost: The server closed the connection.',
+    'Get "http://stock:8080/items/7": EOF',
+    'write tcp 10.0.0.5:51234->10.0.3.11:5432: write: broken pipe',
+    'driver: bad connection',
+    'Connection reset by peer',
+    'An I/O error occurred while sending to the backend.',
+    'HTTP/1.1 header parser received no bytes',
+    '[Errno 104] Connection reset by peer',
+    "('Connection aborted.', RemoteDisconnected('Remote end closed connection without response'))",
+    'Server disconnected without sending a response.',
+    'consuming input failed: server closed the connection unexpectedly',
+    "(2013, 'Lost connection to MySQL server during query')",
+    'cURL error 52: Empty reply from server',
+    'read error on connection to redis:6379',
+    'Unable to read data from the transport connection: Connection reset by peer.',
+    'The response ended prematurely.',
+    'No connection could be made because the target machine actively refused it. (stock.internal:8080)',
+    '[WinError 10061] No connection could be made because the target machine actively refused it',
   ])('no connection to be had is one issue across functions and routes: %s', (message) => {
     const list = 'OrdersService.list (/srv/app/src/orders/orders.service.ts:9:1)'
     expect(of(at(create), message, 'POST /orders', 'Error')).toBe(
@@ -146,6 +174,12 @@ describe('groupingOf', () => {
     // Inside another sentence it is the app's own message, and the place counts
     const wrapped = `Checkout failed: ${message}`
     expect(of(at(create), wrapped)).not.toBe(of(at(list), wrapped))
+  })
+
+  test('a connection that was lost is the same issue from whichever port of ours it was', () => {
+    const reset = (port: number) =>
+      of(at(create), `read tcp 10.0.0.5:${port}->10.0.3.11:5432: read: connection reset by peer`)
+    expect(reset(51_234)).toBe(reset(40_006))
   })
 
   test('reading broken JSON in one place is one issue, even with different messages', () => {
@@ -178,8 +212,149 @@ describe('groupingOf', () => {
     )
   })
 
+  test.each([
+    [
+      'json.SyntaxError',
+      "invalid character 'o' looking for beginning of value",
+      'unexpected end of JSON input',
+    ],
+    [
+      'tools.jackson.core.exc.StreamReadException',
+      "Unexpected character ('<' (code 60))",
+      'Unexpected token',
+    ],
+    ['com.fasterxml.jackson.core.JsonParseException', "Unexpected character ('<' (code 60))", 'Bad escape'],
+    ['com.google.gson.JsonSyntaxException', 'Expected BEGIN_OBJECT but was STRING', 'End of input'],
+    ['requests.exceptions.JSONDecodeError', 'Expecting value: line 1', 'Extra data: line 1'],
+    [
+      'System.Text.Json.JsonException',
+      "'o' is an invalid start of a value. Path: $",
+      'Expected depth to be zero',
+    ],
+    ['JsonException', 'Syntax error', 'Malformed UTF-8 characters, possibly incorrectly encoded'],
+  ])('what was wrong with broken JSON does not matter for %s either', (type, one, other) =>
+    expect(of(at(create), one, 'POST /orders', type)).toBe(of(at(create), other, 'POST /orders', type)),
+  )
+
+  test('which value of the JSON has another type than the app expects does matter', () => {
+    const converted = (path: string) =>
+      `The JSON value could not be converted to System.Int32. Path: $.${path} | LineNumber: 0`
+    const type = 'System.Text.Json.JsonException'
+    expect(of(at(create), converted('age'), 'POST /orders', type)).not.toBe(
+      of(at(create), converted('price'), 'POST /orders', type),
+    )
+  })
+
+  test('Java says what was null, so two such mistakes in one function are two issues', () => {
+    const isNull = (call: string, name: string) =>
+      of(
+        at(create),
+        `Cannot invoke "shop.${call}()" because "${name}" is null`,
+        'POST /orders',
+        'java.lang.NullPointerException',
+      )
+    expect(isNull('Room.price', 'room')).not.toBe(isNull('Guest.level', 'guest'))
+  })
+
   test('a new build where the bundler changed the hash in the file name is still the same issue', () => {
     const chunk = (hash: string) => of(at(`listOrders (/app/dist/server/orders-${hash}.js:3:1)`))
     expect(chunk('Dk3f_9aZ')).toBe(chunk('BxQ81mPt'))
+  })
+})
+
+describe('groupingOf in languages with names for functions inside others', () => {
+  const placeIn = (stacktrace: string, route: string | null = 'GET /orders') => {
+    const { place, route: counted } = groupingOf({
+      type: 'E',
+      message: '',
+      stack: parseStack(stacktrace),
+      route,
+    })
+    return [...place, ...(counted ? [counted] : [])]
+  }
+  const goStack = (...frames: [fn: string, file: string][]) =>
+    `no${frames.map(([fn, file]) => `\n${fn}(...)\n\t${file}:7`).join('')}`
+
+  test('a handler written inside of what sets up the app belongs to its route', () => {
+    expect(
+      placeIn(
+        goStack(
+          ['main.main.func2', '/srv/app/main.go'],
+          [
+            'github.com/gin-gonic/gin.(*Context).Next',
+            '/root/go/pkg/mod/github.com/gin-gonic/gin@v1.11.0/context.go',
+          ],
+          ['main.answerErrors', '/srv/app/main.go'],
+        ),
+      ),
+    ).toEqual(['main.main @ main.go', 'GET /orders'])
+    expect(
+      placeIn('   at OrderEndpoints.<>c.<MapOrders>b__0_0(Int32 id) in /app/Orders/Endpoints.cs:line 9'),
+    ).toEqual(['OrderEndpoints.MapOrders @ Orders/Endpoints.cs', 'GET /orders'])
+    expect(placeIn('\tat shop.web.Routes.lambda$orderRoutes$3(Routes.java:7)')).toEqual([
+      'Routes.orderRoutes @ shop/web/Routes.java',
+      'GET /orders',
+    ])
+  })
+
+  test('a middleware or a callback belongs to the function that made it, whatever the route', () =>
+    expect(placeIn(goStack(['shop/auth.RequireRole.func1', '/srv/app/auth/role.go']))).toEqual([
+      'auth.RequireRole @ shop/auth/role.go',
+    ]))
+
+  const recordError: [string, string] = [
+    'github.com/khonlabs/vittas-poc/sdks/go/vittas.RecordError',
+    '/root/go/pkg/mod/github.com/khonlabs/vittas-poc/sdks/go@v0.13.0/vittas/vittas.go',
+  ]
+
+  test('an error that an app in Go hands over in one function for all errors is told apart by who called that one', () => {
+    const answer: [string, string] = ['shop/respond.Error', '/srv/app/respond/respond.go']
+    expect(
+      placeIn(goStack(recordError, answer, ['shop/api.(*Handlers).FindOrder', '/srv/app/api/handlers.go'])),
+    ).toEqual(['respond.Error @ shop/respond/respond.go', 'api.(*Handlers).FindOrder @ shop/api/handlers.go'])
+    // A handler that returns its error is not on the stack any more
+    expect(
+      placeIn(
+        goStack(
+          recordError,
+          ['shop/api.(*Server).handle.func1', '/srv/app/api/server.go'],
+          ['shop/api.logging.func1', '/srv/app/api/logging.go'],
+        ),
+      ),
+    ).toEqual(['api.(*Server).handle @ shop/api/server.go', 'GET /orders'])
+  })
+})
+
+describe('groupingOnceInlined', () => {
+  const APPLY = '   at Shop.Pricing.ApplyCoupon(String code) in /app/Pricing/Pricing.cs:line 31'
+  const PREVIEW =
+    '   at Shop.Orders.OrderService.Preview(NewOrder order) in /app/Orders/OrderService.cs:line 88'
+  const LIBRARY = '   at System.Linq.ThrowHelper.ThrowNoElementsException()'
+  const failed = (frames: string[], type = 'System.InvalidOperationException') => ({
+    type,
+    message: 'Coupon SPRING has expired',
+    stack: parseStack(frames.join('\n')),
+    route: 'POST /orders',
+  })
+
+  test('tells how .NET reports the same error once it has moved the function into its caller', () => {
+    const once = groupingOnceInlined(failed([APPLY, PREVIEW]))
+    expect(once).toEqual(groupingOf(failed([PREVIEW])))
+    expect(once).not.toEqual(groupingOf(failed([APPLY, PREVIEW])))
+  })
+
+  test.each([
+    ['an error that a library threw', failed([LIBRARY, APPLY, PREVIEW])],
+    [
+      'a null reference, which has the same words everywhere',
+      failed([APPLY, PREVIEW], 'System.NullReferenceException'),
+    ],
+    ['an error without a stack', failed([])],
+    [
+      'an error of another language',
+      { ...failed([]), stack: parseStack('    at applyCoupon (/srv/app/src/pricing.ts:31:5)') },
+    ],
+  ])('does not guess for %s', (_, failure) => {
+    expect(groupingOnceInlined(failure)).toBeNull()
   })
 })

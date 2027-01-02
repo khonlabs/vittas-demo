@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "9190e518-909e-445d-aef9-14a1b7ea984c",
+  "prevIds": [
+    "bc9bf8c5-9b3b-4b01-b563-efcbfe985b43"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "issue",
+        "worsened_at"
+      ],
+      "writes": [
+        "s|col|public.issue.worsened_at",
+        "n|col|public.issue.worsened_at",
+        "e|col|public.issue.worsened_at"
+      ],
+      "reads": [
+        "n|tbl|public.issue",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "issue",
+        "name": "worsened_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

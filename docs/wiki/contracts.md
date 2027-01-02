@@ -13,7 +13,8 @@ The parts can be built at the same time because they only talk through the contr
 | Metadata tables | `packages/postgres/src/schema` | `web`, `worker` | Every process |
 | Which traces to keep, `decideSampling` | `packages/core/src/sampling.ts` | `packages/core` | `ingest`. The preview in `apps/web/src/server/queries/sampling.ts` has to use the same rules |
 | `Job` for background work | `apps/worker/src/job.ts` | `apps/worker/src/jobs` | The scheduler |
-| `saveIssues` saves issues and opens them again | `apps/worker/src/issues.ts` | Every detector | The `issue` table |
+| `saveIssues` saves issues and opens them again. It returns those that are worth a message now, which `isWorthAMessage` decides | `apps/worker/src/issues.ts` | Every detector | The `issue` table, alerts |
+| What an error did to the work around it, `ErrorImpact` and `isHarmless` | `packages/contracts/src/issue.ts`, `packages/core/src/impact.ts` | `packages/core` in `ingest`, and the worker for what arrived late | `web`, `worker` |
 | `setIssueStatus` when a person changes the status | `apps/web/src/server/queries/issues.ts` | The pages of issues and errors | The `issue` table |
 | `compareDeploy`, the effect of a deploy on every route | `packages/clickhouse/src/compare-deploy.ts` | `packages/clickhouse` | `web`, `worker` |
 | Which requests are health checks, `isCounted`, `isHealthCheck` and `healthChecksOf` | `packages/clickhouse/src/health-checks.ts` | The settings page of the project, in `project.health_check_paths` | Every query in `web`, `worker` and `packages/alerts` that counts requests |
@@ -109,4 +110,6 @@ Changing the slug of a project keeps the old one in `project.former_slugs`, so l
 - Moving a project to another organization changes `project.organization_id` and its alert rules, in `moveAlerts`. Its slug and the hashes of its API keys are unique in the whole instance, so links and apps keep working. Everything about an organization, such as its usage, limit and AI key, is looked up through the projects it has now, so don't store the organization next to the data of a project. Alert rules do, because one can watch every project.
 - Deleting a project only deletes it from PostgreSQL. The `remove-deleted-telemetry` job deletes the telemetry within about ten minutes, because the app may keep sending for a while.
 - A job that waits a long time passes `context.signal` to whatever it waits for. Otherwise `worker` cannot stop in the time Docker gives it.
+- An error has any number of fingerprints, and `error_fingerprint` leads each of them to its issue. Whoever looks for an error in ClickHouse uses all of them with `isOneOf`, and whoever has a fingerprint looks for its issue there and not in `issue.fingerprint`.
+- A change that gives the same errors other fingerprints needs the next `GROUPING_METHOD`. Without it, every known error opens again after the update.
 - One call of `saveIssues` never has the same project and fingerprint twice. PostgreSQL would reject the whole batch.

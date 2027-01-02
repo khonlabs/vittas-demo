@@ -62,7 +62,7 @@ export function SparkArea({ values, label, color, className }: SparkAreaProps) {
 }
 
 /** How often an error happened, for lists. Empty slots still show as a thin line. */
-export function SparkBars({ values, label }: { values: number[]; label: string }) {
+export function SparkBars({ values, label, color }: { values: number[]; label: string; color: string }) {
   const max = Math.max(...values, 1)
   return (
     <div role="img" aria-label={label} className="flex h-7 w-32 items-end gap-0.5">
@@ -72,7 +72,7 @@ export function SparkBars({ values, label }: { values: number[]; label: string }
           className="flex-1"
           style={{
             height: v ? `${Math.max(14, (v / max) * 100)}%` : 1,
-            background: v ? 'var(--critical)' : 'var(--axis)',
+            background: v ? color : 'var(--axis)',
           }}
         />
       ))}

@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useLocation, useMatchRoute } from '@tanstack/react-router'
 import { usePanel } from '~/components/side-panel'
 import { useArea, useShownProject } from '~/lib/area'
+import { totalOf } from '~/lib/issue-lists'
 import { heldWhile, queries } from '~/lib/queries'
 import { useOrganizationIfAny, useProjectIfAny, useScope } from '~/lib/scope'
 import { useSettings } from '~/lib/settings-sections'
@@ -28,7 +29,7 @@ export function useSearchableNav() {
   return project ? [...PROJECT_NAV, ORGANIZATION_NAV[0]!] : ORGANIZATION_NAV
 }
 
-/** The issues of every service. The list of issues reads the same ones, and it stands still while one of them is open, also as a page. */
+/** The open issues of every service. The list of issues reads the same ones, and it stands still while one of them is open, also as a page. */
 export function useIssues(project: string | undefined) {
   const { environment } = useScope()
   const { open } = usePanel()
@@ -55,7 +56,7 @@ export function useNav() {
     throwOnError: false,
   })
   const counts: Partial<Record<string, number>> = {
-    '/issues': issues.data?.filter(({ status }) => status === 'open').length,
+    '/issues': issues.data && totalOf(issues.data.open).count,
     '/alerts': alerts.data?.count,
   }
   return (

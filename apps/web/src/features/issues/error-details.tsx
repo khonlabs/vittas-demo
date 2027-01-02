@@ -1,4 +1,5 @@
 import type { ErrorDetail } from '@vittas/contracts'
+import { isHarmless } from '@vittas/core/impact'
 import { cn } from 'cn'
 import { Section } from '~/components/page'
 import { useRowsOfPanel } from '~/components/side-panel'
@@ -34,18 +35,18 @@ export function ErrorDetails({ detail }: { detail: ErrorDetail }) {
   )
 }
 
-function Requests({ traces, requests, occurrences }: ErrorDetail) {
+function Requests({ group, traces, requests, occurrences }: ErrorDetail) {
   const open = useRowsOfPanel()?.open
   if (traces.length === 0) return null
-  const handled = requests.total > 0 && requests.failed === 0
+  const noneFailed = requests.total > 0 && requests.failed === 0 && !isHarmless(group.impact)
   return (
     <Section
       // The facts are already between this list and the panel
       className={cn(open && 'beside-panel [--room-right:21rem]')}
       title="Recent requests with this error"
       note={
-        handled &&
-        `None of them failed in the last 24 hours. ${occurrences.uncaught > 0 ? 'The app had already answered.' : 'The app handled the error, or it had already answered.'}`
+        noneFailed &&
+        `None of them failed because of it in the last 24 hours.${occurrences.uncaught > 0 ? ' The app had already answered.' : ''}`
       }
     >
       <TraceTable label="Recent requests with this error" traces={traces} />

@@ -12,6 +12,7 @@ const {
   delivery,
   deployment,
   destination,
+  errorFingerprint,
   issue,
   issueExplanation,
   organization,
@@ -123,6 +124,7 @@ const TABLES = {
   samplingPolicy: inProjects(samplingPolicy.projectId),
   deployment: inProjects(deployment.projectId),
   issue: inProjects(issue.projectId),
+  errorFingerprint: inProjects(errorFingerprint.projectId),
   issueExplanation: (selection) =>
     inArray(
       issueExplanation.issueId,

@@ -26,13 +26,13 @@ type CountChartProps<B extends Bucket> = {
   format?: (amount: number) => string
   /** The axis goes up to at least this. Half a request doesn't exist, so an axis of counts has room for two. */
   axisTo?: number
+  /** Of bars without parts */
+  color?: string
   /** From the top of the bar down. Together they are the whole count. */
   parts?: Part<B>[]
   selected?: Period
   onSelect?: (period: Period) => void
 }
-
-const WHOLE: Part<Bucket>[] = [{ label: '', color: 'var(--critical)', of: ({ count }) => count }]
 
 /** How many times something happened over time, or an amount that adds up from its parts. */
 export function CountChart<B extends Bucket>({
@@ -44,10 +44,12 @@ export function CountChart<B extends Bucket>({
   noun = 'time',
   format,
   axisTo = format ? 0 : 2,
-  parts = WHOLE,
+  color = 'var(--critical)',
+  parts: given,
   selected,
   onSelect,
 }: CountChartProps<B>) {
+  const parts: Part<B>[] = given ?? [{ label: '', color, of: ({ count }) => count }]
   const [ref, width] = useWidth<HTMLDivElement>(800)
   const [hover, setHover] = useState<number | null>(null)
   const from = buckets[0].ts

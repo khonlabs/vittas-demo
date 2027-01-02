@@ -122,9 +122,9 @@ function Palette({ close }: { close: () => void }) {
           ))}
         </CommandGroup>
         <CommandGroup heading="Issues">
-          {issues.data
+          {issues.data?.items
             // Errors come from their own list below, which has them before the worker made an issue of them
-            ?.filter(({ kind, status }) => kind !== 'error' && status === 'open')
+            .filter(({ kind }) => kind !== 'error')
             .map(({ id, kind, title }) => {
               const { label, Icon } = KINDS[kind]
               return (

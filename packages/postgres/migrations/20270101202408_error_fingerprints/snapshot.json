@@ -1,0 +1,347 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "1c946620-9646-4f20-baa0-7715efbc0b69",
+  "prevIds": [
+    "9893df9c-81e8-4e0d-8c09-6706ec96c5c9"
+  ],
+  "footprints": [
+    {
+      "statementType": "create_table",
+      "statementTarget": [
+        "table",
+        "public",
+        "error_fingerprint"
+      ],
+      "writes": [
+        "s|tbl|public.error_fingerprint",
+        "n|tbl|public.error_fingerprint",
+        "e|tbl|public.error_fingerprint",
+        "n|rel|public.error_fingerprint",
+        "n|type|public.error_fingerprint",
+        "n|rel|public.error_fingerprint_pkey"
+      ],
+      "reads": [
+        "n|sch|public"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "error_fingerprint",
+        "error_fingerprint_issue_id_index"
+      ],
+      "writes": [
+        "s|idx|public.error_fingerprint_issue_id_index",
+        "n|idx|public.error_fingerprint_issue_id_index",
+        "e|idx|public.error_fingerprint_issue_id_index",
+        "n|rel|public.error_fingerprint_issue_id_index"
+      ],
+      "reads": [
+        "n|tbl|public.error_fingerprint",
+        "n|sch|public",
+        "n|col|public.error_fingerprint.issue_id"
+      ]
+    },
+    {
+      "statementType": "create_index",
+      "statementTarget": [
+        "index",
+        "public",
+        "error_fingerprint",
+        "error_fingerprint_project_id_place_index"
+      ],
+      "writes": [
+        "s|idx|public.error_fingerprint_project_id_place_index",
+        "n|idx|public.error_fingerprint_project_id_place_index",
+        "e|idx|public.error_fingerprint_project_id_place_index",
+        "n|rel|public.error_fingerprint_project_id_place_index"
+      ],
+      "reads": [
+        "n|tbl|public.error_fingerprint",
+        "n|sch|public",
+        "n|col|public.error_fingerprint.project_id",
+        "n|col|public.error_fingerprint.place"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "error_fingerprint"
+      ],
+      "writes": [
+        "s|fk|public.error_fingerprint.error_fingerprint_project_id_project_id_fkey",
+        "n|fk|public.error_fingerprint.error_fingerprint_project_id_project_id_fkey",
+        "e|fk|public.error_fingerprint.error_fingerprint_project_id_project_id_fkey",
+        "n|con|public.error_fingerprint.error_fingerprint_project_id_project_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.error_fingerprint",
+        "n|sch|public",
+        "n|tbl|public.project",
+        "n|sch|public",
+        "n|col|public.error_fingerprint.project_id",
+        "n|col|public.project.id",
+        "e|uniqueness|public.project.id"
+      ]
+    },
+    {
+      "statementType": "create_fk",
+      "statementTarget": [
+        "table",
+        "public",
+        "error_fingerprint"
+      ],
+      "writes": [
+        "s|fk|public.error_fingerprint.error_fingerprint_issue_id_issue_id_fkey",
+        "n|fk|public.error_fingerprint.error_fingerprint_issue_id_issue_id_fkey",
+        "e|fk|public.error_fingerprint.error_fingerprint_issue_id_issue_id_fkey",
+        "n|con|public.error_fingerprint.error_fingerprint_issue_id_issue_id_fkey"
+      ],
+      "reads": [
+        "n|tbl|public.error_fingerprint",
+        "n|sch|public",
+        "n|tbl|public.issue",
+        "n|sch|public",
+        "n|col|public.error_fingerprint.issue_id",
+        "n|col|public.issue.id",
+        "e|uniqueness|public.issue.id"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "name": "error_fingerprint",
+        "isRlsEnabled": false,
+        "entityType": "tables"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "error_fingerprint",
+        "name": "project_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "error_fingerprint",
+        "name": "fingerprint",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "error_fingerprint",
+        "name": "issue_id",
+        "type": "uuid",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "error_fingerprint",
+        "name": "method",
+        "type": "integer",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "error_fingerprint",
+        "name": "place",
+        "type": "text",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "error_fingerprint",
+        "name": "wording",
+        "type": "jsonb",
+        "typeSchema": null,
+        "notNull": false,
+        "dimensions": 0,
+        "default": null,
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "error_fingerprint",
+        "name": "created_at",
+        "type": "timestamp with time zone",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "now()",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "error_fingerprint",
+        "name": "error_fingerprint_issue_id_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "issue_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "error_fingerprint",
+        "name": "error_fingerprint_project_id_place_index",
+        "nameExplicit": false,
+        "columns": [
+          {
+            "value": "project_id",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          },
+          {
+            "value": "place",
+            "isExpression": false,
+            "asc": true,
+            "nullsFirst": false,
+            "opclass": null
+          }
+        ],
+        "isUnique": false,
+        "where": null,
+        "with": "",
+        "method": "btree",
+        "entityType": "indexes"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "error_fingerprint",
+        "name": "error_fingerprint_project_id_project_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "project_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "project",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "error_fingerprint",
+        "name": "error_fingerprint_issue_id_issue_id_fkey",
+        "nameExplicit": false,
+        "columns": [
+          "issue_id"
+        ],
+        "schemaTo": "public",
+        "tableTo": "issue",
+        "columnsTo": [
+          "id"
+        ],
+        "onUpdate": "NO ACTION",
+        "onDelete": "CASCADE",
+        "entityType": "fks"
+      }
+    },
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "error_fingerprint",
+        "name": "error_fingerprint_pkey",
+        "columns": [
+          "project_id",
+          "fingerprint"
+        ],
+        "nameExplicit": false,
+        "entityType": "pks"
+      }
+    }
+  ]
+}

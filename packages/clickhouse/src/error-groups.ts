@@ -1,5 +1,6 @@
+import type { ErrorImpact } from '@vittas/contracts'
 import type { ClickHouseQuery } from './client'
-import { rawAs } from './expressions'
+import { longList, rawAs } from './expressions'
 
 type FirstOccurrence = { environment: string; service_version: string }
 type LatestOccurrence = {
@@ -29,5 +30,13 @@ export const selectErrorGroups = (query: ClickHouseQuery) =>
       rawAs<number, 'last_seen'>('toUnixTimestamp64Milli(max(latest).time)', 'last_seen'),
       rawAs<FirstOccurrence, 'first_occurrence'>('min(first)', 'first_occurrence'),
       rawAs<LatestOccurrence, 'latest_occurrence'>('max(latest)', 'latest_occurrence'),
+      rawAs<ErrorImpact, 'worst_impact'>('max(impact)', 'worst_impact'),
     ])
     .groupBy(['project_id', 'fingerprint'])
+
+/** What one list has room for. An error with more has another message each time, and its latest ones are what people look at. */
+const MAX_FINGERPRINTS = 5_000
+
+/** For `where`: what belongs to one error. It has a fingerprint for each of its messages, and the latest have to come first. */
+export const isOneOf = (fingerprints: string[]) =>
+  longList('fingerprint', 'in', fingerprints.slice(0, MAX_FINGERPRINTS))

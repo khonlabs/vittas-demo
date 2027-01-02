@@ -1,7 +1,7 @@
 import type { StackFrame } from '@vittas/contracts'
+import { wasChanged } from '@vittas/core/changed-files'
 import { cn } from 'cn'
 import { ChevronRightIcon } from '~/icons'
-import { wasChanged } from '~/lib/changed-files'
 import { count } from '~/lib/format'
 
 type StackTraceProps = {

@@ -44,6 +44,30 @@ describe('JavaScript', () => {
       { fn: '<anonymous>', file: 'src/orders.ts', line: 7, inApp: true },
     ]))
 
+  test('a program made with `bun build --compile` has no files, and its own name says nothing', () =>
+    expect(
+      shown(`Error: no
+    at createOrder (/$bunfs/root/shop-1.2.0:204:11)
+    at createOrder (B:/~BUN/root/shop.exe:204:11)
+    at createOrder (/$bunfs/root/orders.js:4:11)`),
+    ).toEqual([
+      'app createOrder @ <compiled>:204',
+      'app createOrder @ <compiled>:204',
+      'app createOrder @ root/orders.js:4',
+    ]))
+
+  test('what a function without a name was called on is not its name', () =>
+    expect(
+      shown(`Error: no
+    at Object.<anonymous> (/srv/app/src/routes/orders.ts:12:9)
+    at Server.<anonymous> [as handler] (/srv/app/src/server.ts:4:1)
+    at Timeout._onTimeout (/srv/app/src/jobs/stock.ts:7:3)`),
+    ).toEqual([
+      'app <anonymous> @ src/routes/orders.ts:12',
+      'app <anonymous> @ src/server.ts:4',
+      'app <anonymous> @ src/jobs/stock.ts:7',
+    ]))
+
   test('a folder with parentheses is not taken for Java', () =>
     expect(shown('    at /srv/shop/(cart)/page.js:3:1')).toEqual(['app <anonymous> @ (cart)/page.js:3']))
 })
@@ -65,10 +89,35 @@ net/http.HandlerFunc.ServeHTTP(...)
     ).toEqual([
       'app orders.(*Service).Create @ internal/orders/service.go:41',
       'app shop.Open @ shop.go:5',
-      'app main.main @ server/main.go:12',
+      'app main.main.<anonymous> @ cmd/server/main.go:12',
       'lib gin.(*Context).Next @ github.com/gin-gonic/gin/context.go:192',
       'lib http.HandlerFunc.ServeHTTP @ net/http/server.go:2322',
     ]))
+
+  test('the folder that a program was built in says nothing, and the loop in a function is that function', () =>
+    expect(
+      shown(`no
+main.main(...)
+	/home/deploy/releases/current/main.go:12
+main.load-range1(...)
+	/srv/app/main.go:30
+main.load.func2-range1(...)
+	/srv/app/main.go:31
+main.load.gowrap1()
+	/srv/app/main.go:32`),
+    ).toEqual([
+      'app main.main @ main.go:12',
+      'app main.load @ main.go:30',
+      'app main.load.<anonymous> @ main.go:31',
+      'app main.load.<anonymous> @ main.go:32',
+    ]))
+
+  test('our SDK is not the code of the app, also when the app keeps a copy of it', () =>
+    expect(
+      shown(`no
+github.com/khonlabs/vittas-poc/sdks/go/vittas.RecordError(...)
+	/srv/app/third/sdks/go/vittas/vittas.go:51`),
+    ).toEqual(['lib vittas.RecordError @ github.com/khonlabs/vittas-poc/sdks/go/vittas/vittas.go:51']))
 
   test('reads what Go itself prints, from a build that leaves out the path of the machine', () =>
     expect(
@@ -127,7 +176,7 @@ Caused by: java.lang.IllegalStateException: Out of stock
       'app CheckoutController.place @ com/acme/shop/CheckoutController.java:9',
     ]))
 
-  test('a lambda, an anonymous class and a proxy count as the code that they are in', () =>
+  test('a lambda says which method it is in, and an anonymous class and a proxy count as their class', () =>
     expect(
       shown(`	at shop.Orders.lambda$place$3(Orders.java:7)
 	at shop.Orders$2.run(Orders.java:8)
@@ -136,10 +185,10 @@ Caused by: java.lang.IllegalStateException: Out of stock
 	at shop.Orders$$SpringCGLIB$$0.place(<generated>)
 	at Main.main(Main.java:3)`),
     ).toEqual([
-      'app Orders.place @ shop/Orders.java:7',
+      'app Orders.place.<anonymous> @ shop/Orders.java:7',
       'app Orders.run @ shop/Orders.java:8',
       'app Orders.Cart.run @ shop/Orders.java:9',
-      'app Orders.total @ shop/Orders.kt:10',
+      'app Orders.total.<anonymous> @ shop/Orders.kt:10',
       'lib Orders.place @ shop/<generated>:0',
       'app Main.main @ Main.java:3',
     ]))
@@ -178,6 +227,17 @@ KeyError: 4`),
       'lib prepare @ asyncpg/protocol/protocol.pyx:167',
       'app template @ templates/order.html:3',
       'lib <module> @ /srv/shop/.venv/bin/uvicorn:10',
+    ]))
+
+  test('what a library was compiled from has no folder in front, unlike every file that Python reads', () =>
+    expect(
+      shown(`Traceback (most recent call last):
+  File "/srv/shop/core/db.py", line 23, in fetch_one
+  File "sqlalchemy/engine/_result_cy.py", line 539, in BaseResultInternal._only_one_row
+NoResultFound: No row was found`),
+    ).toEqual([
+      'lib BaseResultInternal._only_one_row @ sqlalchemy/engine/_result_cy.py:539',
+      'app fetch_one @ core/db.py:23',
     ]))
 
   test('reads what the SDK sends, where the code of the app has the folders of its modules', () =>
@@ -270,6 +330,18 @@ Stack trace:
       'app {main} @ routes/web.php:5',
     ]))
 
+  test('an exception of PHP itself belongs to the function that called PHP', () =>
+    expect(
+      shown(String.raw`JsonException: Syntax error in app/Repositories/UserRepository.php:42
+Stack trace:
+#0 app/Repositories/UserRepository.php(42): json_decode()
+#1 app/Http/Controllers/UserController.php(37): App\Repositories\UserRepository->settings()
+#2 {main}`),
+    ).toEqual([
+      'app UserRepository.settings @ app/Repositories/UserRepository.php:42',
+      'app {main} @ app/Http/Controllers/UserController.php:37',
+    ]))
+
   test('reads what the SDK of OpenTelemetry writes', () =>
     expect(
       shown(`LogicException: No answer
@@ -301,7 +373,7 @@ describe('.NET', () => {
       'lib EndpointMiddleware.Invoke @ Microsoft.AspNetCore.Routing.EndpointMiddleware:0',
     ]))
 
-  test('what the compiler moved into another class counts as the code that it is in', () =>
+  test('what the compiler moved into another class has the name of the method that it is in', () =>
     expect(
       shown(`   at Shop.Orders.<>c__DisplayClass4_0.<Place>b__2() in /app/Orders.cs:line 1
    at Shop.Orders.<>c.<<Place>b__4_1>d.MoveNext() in /app/Orders.cs:line 2
@@ -310,11 +382,11 @@ describe('.NET', () => {
    at Program.<>c.<<Main>$>b__0_0(Int32 id) in /app/Program.cs:line 5
    at Shop.Order..ctor(String name) in /app/Order.cs:line 6`),
     ).toEqual([
-      'app Orders.Place @ app/Orders.cs:1',
-      'app Orders.Place @ app/Orders.cs:2',
+      'app Orders.Place.<anonymous> @ app/Orders.cs:1',
+      'app Orders.Place.<anonymous> @ app/Orders.cs:2',
       'app Orders.PlaceAsync @ app/Orders.cs:3',
       'app Program.Find @ app/Program.cs:4',
-      'app Program.Main @ app/Program.cs:5',
+      'app Program.Main.<anonymous> @ app/Program.cs:5',
       'app Order..ctor @ app/Order.cs:6',
     ]))
 
@@ -362,4 +434,16 @@ test.each([
   const start = performance.now()
   parseStack(stacktrace)
   expect(performance.now() - start).toBeLessThan(200)
+})
+
+test.each([
+  ['a name in Go', `no\n${'.func1'.repeat(5_400)}-(...)\n\t/srv/app/main.go:1`],
+  ['a name in Python', `  File "/srv/app/main.py", line 1, in ${'.<lambda>'.repeat(3_600)}x`],
+  ['empty lines before one of Python', `${'\n'.repeat(999)}${' '.repeat(31_000)}`],
+  ['a name in .NET', `   at ${'<'.repeat(32_000)}()`],
+  ['a name in JavaScript', `    at f${' [as x'.repeat(5_300)} (/srv/app/main.js:1:1)`],
+])('%s that is as long as a stack can be takes no longer than its length', (_, stacktrace) => {
+  const startedAt = performance.now()
+  for (let times = 0; times < 20; times++) parseStack(stacktrace)
+  expect(performance.now() - startedAt).toBeLessThan(400)
 })

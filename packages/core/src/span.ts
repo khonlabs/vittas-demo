@@ -1,5 +1,5 @@
 import type { Process } from '@vittas/contracts'
-import type { Layer } from '@vittas/semantics'
+import { FW, type Layer } from '@vittas/semantics'
 import type { Source } from './source'
 
 export type SpanKind = 'internal' | 'server' | 'client' | 'producer' | 'consumer'
@@ -29,3 +29,6 @@ export type Span = Source & {
   attributes: Record<string, string>
   exceptions: RawException[]
 }
+
+/** Nothing in the app caught the error in this span, so the process has most likely ended */
+export const isUncaught = ({ attributes }: Span) => attributes[FW.uncaught] === 'true'

@@ -1,7 +1,8 @@
 import {
   ExplanationStateSchema,
-  IssueSchema,
-  ScopeQuerySchema,
+  IssueDetailSchema,
+  IssuesPageSchema,
+  IssuesQuerySchema,
   UpdateIssueStatusInputSchema,
 } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
@@ -12,7 +13,7 @@ import type { Context } from '../context'
 import { NotFoundError } from '../errors'
 import { guards } from '../guards'
 import { explanationOf, requestExplanation } from '../queries/explanations'
-import { listIssues, setIssueStatus } from '../queries/issues'
+import { issueDetailOf, listIssues, setIssueStatus } from '../queries/issues'
 
 const IssueParamsSchema = z.object({ project: z.string(), issue: z.uuid() })
 
@@ -21,16 +22,14 @@ export const issues = (context: Context) => {
   const { postgres } = context
   return new Elysia({ name: 'issues', prefix: '/projects/:project/issues' })
     .use(guards(context))
-    .get(
-      '/',
-      { project: true, query: ScopeQuerySchema.omit({ range: true }), response: z.array(IssueSchema) },
-      ({ project, query }) => listIssues(postgres, project.id, query),
+    .get('/', { project: true, query: IssuesQuerySchema, response: IssuesPageSchema }, ({ project, query }) =>
+      listIssues(postgres, project.id, query),
     )
     .get(
       '/:issue',
-      { project: true, params: IssueParamsSchema, response: IssueSchema },
+      { project: true, params: IssueParamsSchema, response: IssueDetailSchema },
       async ({ project, params }) => {
-        const [issue] = await listIssues(postgres, project.id, { id: params.issue })
+        const issue = await issueDetailOf(postgres, project.id, params.issue)
         if (!issue) throw new NotFoundError()
         return issue
       },

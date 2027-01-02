@@ -1,13 +1,13 @@
 import { z } from 'zod'
 import { ErrorDetailSchema } from './error'
-import { IssueSchema } from './issue'
+import { IssueDetailSchema } from './issue'
 import { TraceLogsSchema } from './log'
 import { TraceDetailSchema } from './trace'
 
 /** What a page looked like when someone shared it. A copy, so the link shows nothing that happens later and outlives the traces. */
 export const SharedContentSchema = z.discriminatedUnion('kind', [
   z.object({ kind: z.literal('error'), detail: ErrorDetailSchema }),
-  z.object({ kind: z.literal('issue'), issue: IssueSchema }),
+  z.object({ kind: z.literal('issue'), issue: IssueDetailSchema }),
   z.object({ kind: z.literal('trace'), detail: TraceDetailSchema, logs: TraceLogsSchema }),
 ])
 export type SharedContent = z.infer<typeof SharedContentSchema>

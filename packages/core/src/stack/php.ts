@@ -45,6 +45,10 @@ function frameOf(fn: string, place: Place | null): StackFrame[] {
   ]
 }
 
+/** PHP says that an exception of its own functions, such as `json_decode`, was thrown on the line that called it */
+const isOfPhp = (thrown: Place | null, caller: Place | null) =>
+  thrown !== null && thrown.file === caller?.file && thrown.line === caller.line
+
 /**
  * PHP names a function next to the place that called it. The place inside it is one line above, which for the first
  * one is where the exception was thrown. PHP prints the exception that caused the others first.
@@ -54,9 +58,11 @@ export function phpFrames(stacktrace: string): StackFrame[] {
   return starts.flatMap((thrown, index) => {
     let place = placeOf(thrown.groups)
     const section = stacktrace.slice(thrown.index, starts[index + 1]?.index)
-    return [...section.matchAll(CALL)].flatMap(({ groups = {} }) => {
-      const frames = frameOf(groups.main ?? groups.fn ?? '', place)
-      place = placeOf(groups)
+    return [...section.matchAll(CALL)].flatMap(({ groups = {} }, call) => {
+      const caller = placeOf(groups)
+      const frames =
+        call === 0 && isOfPhp(place, caller) ? [] : frameOf(groups.main ?? groups.fn ?? '', place)
+      place = caller
       return frames
     })
   })

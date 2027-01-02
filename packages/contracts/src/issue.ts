@@ -1,5 +1,6 @@
 import { z } from 'zod'
 import { AiSetting } from './ai-setting'
+import { ScopeQuerySchema, SearchTextSchema } from './common'
 import { DeploySchema } from './deploy'
 import { StackFrameSchema } from './trace'
 
@@ -19,6 +20,21 @@ export type IssueKind = z.infer<typeof IssueKindSchema>
 
 export const IssueStatusSchema = z.enum(['open', 'resolved', 'ignored'])
 export type IssueStatus = z.infer<typeof IssueStatusSchema>
+
+/** What an error did to the work it happened in, the worst last */
+export const ErrorImpactSchema = z.enum([
+  /** Nobody asked for the work, and a library went on by itself, such as one that connects again */
+  'background',
+  /** The app caught it, and the request or job was fine or failed because of something else */
+  'handled',
+  /** What was around it isn't known, such as in a request that still runs. Counts as one that did harm. */
+  'unknown',
+  /** A request or job failed because of it */
+  'failed',
+  /** No code caught it, which normally ends the process */
+  'uncaught',
+])
+export type ErrorImpact = z.infer<typeof ErrorImpactSchema>
 
 /** How many identical queries in one step count as repeated. The trace page and the detector use the same limit. */
 export const REPEATED_QUERY_MIN = 5
@@ -141,15 +157,62 @@ export const IssueSchema = z.object({
   /** The same problem in another environment is another issue, because each one is deployed and fixed separately */
   environment: z.string(),
   routeId: z.string().nullable(),
+  /** The worst that an error did since it was first seen or came back. Null for every other kind. */
+  impact: ErrorImpactSchema.nullable(),
   evidence: z.array(EvidenceSchema),
   suspectDeploy: DeploySchema.nullable(),
   firstSeen: z.number(),
   lastSeen: z.number(),
   /** When it happened again after being resolved */
   reopenedAt: z.number().nullable(),
+  /** When requests began to fail because of an error that the app had handled until then */
+  worsenedAt: z.number().nullable(),
   /** When nobody resolved it, but newer requests no longer have the problem. Null for every other issue. */
   recoveredAt: z.number().nullable(),
 })
 export type Issue = z.infer<typeof IssueSchema>
+
+/** An issue on a page of its own */
+export const IssueDetailSchema = IssueSchema.extend({
+  /** The last one before it started, whether it has to do with it or not */
+  deployBefore: DeploySchema.nullable(),
+})
+export type IssueDetail = z.infer<typeof IssueDetailSchema>
+
+/** The lists of issues. An error in the background is open too, but hurts nobody, so it waits in a list of its own. */
+export const IssueViewSchema = z.enum(['open', 'background', 'resolved', 'ignored'])
+export type IssueView = z.infer<typeof IssueViewSchema>
+
+export const IssuesQuerySchema = ScopeQuerySchema.omit({ range: true }).extend({
+  view: IssueViewSchema.default('open'),
+  kind: IssueKindSchema.optional(),
+  /** Part of the title, the message or the service */
+  q: SearchTextSchema.optional(),
+  page: z.coerce.number().int().min(1).default(1),
+})
+export type IssuesQuery = z.infer<typeof IssuesQuerySchema>
+
+export const IssuesPageSchema = z.object({
+  view: IssueViewSchema,
+  page: z.number(),
+  pageSize: z.number(),
+  /** The latest first. Of the open ones, errors that the app handled come after all others. */
+  items: z.array(IssueSchema),
+  /** How many of each list match the filters */
+  counts: z.record(IssueViewSchema, z.number()),
+  /** The open ones of each service, whatever the list is filtered by */
+  open: z.array(
+    z.object({
+      service: z.string(),
+      count: z.number(),
+      /** Requests fail because of them */
+      broken: z.number(),
+      /** Errors that the app handled, so they can wait */
+      handled: z.number(),
+      fromDeploy: z.number(),
+    }),
+  ),
+})
+export type IssuesPage = z.infer<typeof IssuesPageSchema>
 
 export const UpdateIssueStatusInputSchema = z.object({ status: IssueStatusSchema })

@@ -1,7 +1,14 @@
 import { createHash } from 'node:crypto'
 import type { Grouping, StackFrame } from '@vittas/contracts'
 import { normalizeMessage } from './message'
+import { isWithoutConnection } from './no-connection'
 import type { Source } from './source'
+
+/**
+ * Goes up by one with every change that gives the same error another fingerprint. The worker then leads the new
+ * fingerprint of each known error to the issue that it already has.
+ */
+export const GROUPING_METHOD = 1
 
 export const shortHash = (parts: string[]) =>
   createHash('sha256').update(parts.join('\0')).digest('hex').slice(0, 16)
@@ -9,75 +16,16 @@ export const shortHash = (parts: string[]) =>
 /** Longer messages usually have user data at the end */
 const MAX_MESSAGE = 1_000
 
-/** Code shared by many parts, such as an HTTP client. Failing here does not say who has the problem. */
-const SHARED_CODE = /(?:^|\/)(?:libs?|utils?|common|shared|helpers?)(?:\/|$)/
-
 /**
- * No connection could be had, as each driver and database says it. The code that asked for one is not at fault,
- * so one outage or one full pool is one issue however many places and routes run into it.
+ * Code shared by many parts, such as an HTTP client. Failing here does not say who has the problem. Of the words in
+ * the second line only the folder right around a file counts, because whole apps can be below `core` or `platform`.
  */
-const NO_CONNECTION = new RegExp(
-  `^(?:${[
-    // Node.js, undici, postgres.js and Bun name the address
-    String.raw`(?:connect|getaddrinfo) E[A-Z_]+ \S`,
-    String.raw`Connect Timeout Error \(attempted address`,
-    String.raw`write CONNECT_TIMEOUT \S`,
-    String.raw`Failed to connect to \S+:\d+$`,
-    'Connection timeout after ',
-    // pg and pg-pool
-    'timeout exceeded when trying to connect$',
-    'Connection terminated (?:unexpectedly|due to connection timeout)$',
-    // PostgreSQL, which Java's driver puts a word before, and MySQL
-    '(?:FATAL: )?sorry, too many clients already$',
-    '(?:FATAL: )?remaining connection slots are reserved for ',
-    '(?:FATAL: )?the database system is (?:starting up|shutting down|in recovery mode)$',
-    '(?:FATAL: )?terminating connection due to administrator command$',
-    'Too many connections$',
-    // Knex and ioredis
-    'Knex: Timeout acquiring a connection',
-    'Reached the max retries per request limit ',
-    // Go, whose HTTP client says the address first, then pgx and go-redis
-    String.raw`(?:\w+ "[^"]*": )?dial (?:tcp|udp|unix)[: ]`,
-    'failed to connect to `',
-    'redis: connection pool timeout$',
-    // Java, as its SDK completes the message with the address, then HikariCP and the driver of MySQL
-    '(?:Connection refused|Connect timed out|HTTP connect timed out|No route to host|Could not connect)',
-    String.raw`Unknown host: \S`,
-    String.raw`\S+ - Connection is not available, request timed out after `,
-    String.raw`Communications link failure\b`,
-    // Python, whose SDK completes the message in the same way, then what others send: psycopg, SQLAlchemy, redis-py,
-    // HTTPX and the drivers of MySQL
-    String.raw`(?:connection failed: )?connection to server at "`,
-    "couldn't get a connection after ",
-    String.raw`QueuePool limit of size \d+ overflow \d+ reached, `,
-    String.raw`\[Errno -?\d+\] (?:Connection refused|Connect call failed|No route to host|Name or service not known)`,
-    String.raw`Error -?\d+ connecting to `,
-    'Timeout connecting to server$',
-    'All connection attempts failed$',
-    String.raw`\((?:1040|2002|2003), `,
-    // PDO has the number of the error in brackets when it could not connect. 08 is a lost connection and 57P a
-    // database that is stopping or starting. Then MySQL, PostgreSQL, the client of Redis and curl.
-    String.raw`SQLSTATE\[\w+\] \[\d+\] `,
-    String.raw`SQLSTATE\[(?:08|57P)\w+\]: `,
-    String.raw`SQLSTATE\[HY000\]: General error: (?:2006|2013|7 server closed|7 no connection)\b`,
-    'php_network_getaddresses: ',
-    String.raw`cURL error (?:6|7|28: (?:Connection|Resolving|Failed to connect))\b`,
-    // .NET, whose HTTP client has the address at the end, then Npgsql, MySqlConnector, SqlClient, the clients of Redis,
-    // RabbitMQ and MongoDB
-    String.raw`(?:Name or service not known|Resource temporarily unavailable|No such host is known\.?)(?: \(|$)`,
-    'The connection pool has been exhausted, ',
-    'Unable to connect to any of the specified MySQL hosts',
-    String.raw`Connect Timeout expired\.`,
-    'A network-related or instance-specific error occurred while establishing a connection to SQL Server',
-    String.raw`Timeout expired\. +The timeout period elapsed prior to obtaining a connection from the pool`,
-    'It was not possible to connect to the redis server',
-    'UnableToConnect on ',
-    'The message timed out in the backlog attempting to send because no connection became available',
-    'No connection (?:is active/available|\\([^)]*\\) is active/available) to service this operation',
-    'None of the specified endpoints were reachable$',
-    'Connection failed, host ',
-    String.raw`A timeout occurred after \S+ selecting a server$`,
-  ].join('|')})`,
+const SHARED_CODE = new RegExp(
+  [
+    String.raw`(?:^|/)(?:libs?|utils?|common|shared|helpers?)(?:[/.]|$)`,
+    String.raw`(?:^|/)(?:core|infra(?:structure)?|platform|clients?|http|db|database|support)(?:/[^/]+|\.\w+)?$`,
+  ].join('|'),
+  'i',
 )
 
 /** The same file before and after a build, including files whose names end with a hash of each build */
@@ -85,12 +33,25 @@ const sourceName = (file: string) =>
   file
     .replace(/^(?:src|dist|build)\//, '')
     .replace(/\.(?:[cm]?[jt]sx?|py)$/, '')
-    .replace(/-(?=[\w-]*[A-Z0-9])[\w-]{8}$/, '')
+    .replace(/-(?=[\w-]{0,7}[A-Z0-9])[\w-]{8}$/, '')
 
-/** What reading JSON fails with, in JavaScript and in Python */
-const BROKEN_DATA = new Set(['SyntaxError', 'json.decoder.JSONDecodeError'])
+/** What reading JSON fails with in each language: JavaScript, Go, Python, Java with Jackson and Gson, .NET and PHP */
+const BROKEN_DATA = new RegExp(
+  `^(?:${[
+    String.raw`(?:json\.)?SyntaxError`,
+    String.raw`(?:\w+\.)*JSONDecodeError`,
+    String.raw`tools\.jackson\.core\.exc\.(?:StreamReadException|UnexpectedEndOfInputException)`,
+    String.raw`com\.fasterxml\.jackson\.core\.(?:JsonParseException|io\.JsonEOFException)`,
+    String.raw`com\.google\.gson\.(?:JsonSyntaxException|stream\.MalformedJsonException)`,
+    String.raw`(?:System\.Text\.Json\.Json|Newtonsoft\.Json\.JsonReader)Exception`,
+    'JsonException',
+  ].join('|')})$`,
+)
 
-type Failure = {
+/** .NET has one type for text that is no JSON and for a value of another type than the app expects, which is one to fix */
+const UNEXPECTED_VALUE = /^(?:The JSON value could not be converted|Could not convert) /
+
+export type Failure = {
   type: string
   message: string
   stack: StackFrame[]
@@ -98,19 +59,60 @@ type Failure = {
   route: string | null
 }
 
+/** What a function is called that has no name. Languages that know the function around it put that one in front. */
+const NAMELESS = /\.?<anonymous>$/
+
+/** A function that sets up an app has handlers next to each other, so its name does not say which of them failed */
+const SETUP_VERBS = new Set(
+  'main init setup register configure run start serve build mount map bootstrap install add attach'.split(
+    ' ',
+  ),
+)
+const SETUP_NOUNS = new Set(
+  'routes route router routers server app application engine mux api handlers endpoints'.split(' '),
+)
+
+function setsUp(fn: string) {
+  const name = fn.slice(fn.lastIndexOf('.') + 1)
+  const words = name
+    .split(/(?<=[a-z\d])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])|_/)
+    .map((word) => word.toLowerCase())
+  return SETUP_VERBS.has(words[0]!) || SETUP_NOUNS.has(words.at(-1)!)
+}
+
 /**
- * It happened in the topmost app function. For shared code, follow the callers until one is found.
+ * An error of Go has no stack, so an app hands it to our SDK or to OpenTelemetry where it gives up. That is often one
+ * function that writes the answer for every error of the app.
+ */
+const isHandedOver = (stack: StackFrame[]) =>
+  stack
+    .slice(
+      0,
+      stack.findIndex((frame) => frame.inApp),
+    )
+    .some(({ fn }) => fn.endsWith('.RecordError'))
+
+/**
+ * It happened in the topmost app function. For code that serves many others, follow the callers until one is found.
  * Line numbers and further callers are left out, so editing other code or calling from elsewhere is still the same issue.
  */
 function placeOf(stack: StackFrame[]) {
+  const [top, ...callers] = stack.filter((frame) => frame.inApp)
+  if (!top) return { place: [], found: false }
+  const named = [top, ...callers].filter(({ fn }) => fn !== '<anonymous>')
+  // The function around a callback is in the same file. Any other one only called it, such as a middleware.
+  const around = named.findIndex(({ file }) => file === top.file)
+  if (around < 0) return { place: [`${top.fn} @ ${sourceName(top.file)}`], found: false }
   const place: string[] = []
-  for (const frame of stack) {
-    // Anonymous callbacks cannot be told apart, so use the function around them
-    if (!frame.inApp || frame.fn === '<anonymous>') continue
-    const file = sourceName(frame.file)
-    const name = `${frame.fn} @ ${file}`
+  let passesOn = isHandedOver(stack)
+  for (const { fn, file } of named.slice(around)) {
+    const known = fn.replace(NAMELESS, '')
+    const source = sourceName(file)
+    const name = `${known} @ ${source}`
     if (!place.includes(name)) place.push(name)
-    if (!SHARED_CODE.test(file)) return { place, found: true }
+    if (known !== fn && (passesOn || setsUp(known))) return { place, found: false }
+    if (!passesOn && !SHARED_CODE.test(source)) return { place, found: true }
+    passesOn = false
   }
   return { place, found: false }
 }
@@ -118,12 +120,27 @@ function placeOf(stack: StackFrame[]) {
 /** What decides that it is the same issue. The UI shows it, so users can check the grouping themselves. */
 export function groupingOf({ type, message, stack, route }: Failure): Grouping {
   const text = normalizeMessage(message.slice(0, MAX_MESSAGE))
-  if (NO_CONNECTION.test(message)) return { type, message: text, place: [], route: null }
+  if (isWithoutConnection(message)) return { type, message: text, place: [], route: null }
   const { place, found } = placeOf(stack)
   const where = { place, route: found ? null : route }
   // The message depends on the data being read, so one place in the code gives endless messages
-  const readsData = BROKEN_DATA.has(type) && (found || route !== null)
+  const readsData = BROKEN_DATA.test(type) && !UNEXPECTED_VALUE.test(message) && (found || route !== null)
   return { type, message: readsData ? null : text, ...where }
+}
+
+/** The runtime of .NET fails with these by itself, in any function and always with the same words */
+const RAISED_BY_DOTNET =
+  /^System\.(?:NullReference|IndexOutOfRange|DivideByZero|InvalidCast|Overflow|ArrayTypeMismatch)Exception$/
+
+/**
+ * .NET moves a small function into the one that calls it when it runs often, and then leaves it out of stacks. So the
+ * same error gets another place some time after every start. This is how it is grouped from then on. Null for an error
+ * that this can't happen to, or whose words are too common to know it by them.
+ */
+export function groupingOnceInlined(failure: Failure): Grouping | null {
+  const [top, ...callers] = failure.stack
+  if (!top?.inApp || !/\.(?:cs|fs|vb)$/.test(top.file) || RAISED_BY_DOTNET.test(failure.type)) return null
+  return groupingOf({ ...failure, stack: callers })
 }
 
 /**

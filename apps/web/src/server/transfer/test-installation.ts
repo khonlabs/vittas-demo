@@ -8,6 +8,7 @@ import {
   logLine,
   metricPoint,
   requestSpan,
+  storeErrorIssue,
   storeLogs,
   storeMetrics,
   storeTraces,
@@ -191,6 +192,15 @@ export async function createUsedInstallation(
     },
     { ...explanation, status: 'pending' },
   ])
+
+  await storeErrorIssue(postgres, {
+    projectId,
+    fingerprint: 'zone-1',
+    others: ['zone-2'],
+    title: 'RangeError: Unknown time zone Mars/Olympus',
+    firstSeenAt: new Date(at - DAY),
+    lastSeenAt: new Date(at),
+  })
 
   const condition = {
     metric: 'errorRate',

@@ -1,6 +1,6 @@
 import { type ClickHouse, instant } from '@vittas/clickhouse'
 import type { Deploy } from '@vittas/contracts'
-import { deployAt, judgeErrors, type Share } from '@vittas/core'
+import { deployAt, isSoonAfterDeploy, judgeErrors, type Share } from '@vittas/core'
 
 const DAY = 24 * 60 * 60_000
 
@@ -15,19 +15,16 @@ export type Appearance = {
 /** How many requests on the new version had the problem, before it was first seen and from then on */
 export type Shares = { atFirst: Share; since: Share }
 
-/**
- * The deploy that this problem may come from. `deploys` are from the same service and environment.
- *
- * A rare problem may have existed before without being seen yet,
- * so a deploy is considered only when the quiet time watched before it is longer than the wait after it.
- */
-export function candidateOf({ at, version, absentSince }: Appearance, deploys: Deploy[]): Deploy | null {
+/** A deploy that a problem may come from, and since when the problem had been absent on the version before it */
+export type Candidate = { deploy: Deploy; quietSince: number }
+
+/** The deploy that this problem may come from. `deploys` are from the same service and environment, the latest first. */
+export function candidateOf({ at, version, absentSince }: Appearance, deploys: Deploy[]): Candidate | null {
   const deploy = deployAt(deploys, { version, ts: at })
-  if (!deploy) return null
-  // CI may report after the new version has started taking requests
-  const waited = Math.max(0, at - deploy.ts)
-  const absent = deploy.ts - absentSince
-  return waited <= DAY && absent > waited ? deploy : null
+  if (!deploy || at - deploy.ts > DAY) return null
+  const previous = deploys.find(({ ts }) => ts < deploy.ts)
+  const quietSince = Math.max(absentSince, previous?.ts ?? absentSince)
+  return quietSince < deploy.ts ? { deploy, quietSince } : null
 }
 
 /** The first requests on the new version were fine, too many of them to be luck. So something else started the problem later. */
@@ -47,12 +44,19 @@ export const requestsOn = (
     .where('environment', 'eq', environment)
     .where('service_version', 'eq', version)
 
-/** The deploy that probably caused this problem. `sharesOf` is only read for the one deploy it may come from. */
+/**
+ * The deploy that probably caused a problem that is not an error, such as a repeated query. It has to start soon after it,
+ * see `isSoonAfterDeploy`. `sharesOf` is only read for the one deploy it may come from.
+ */
 export async function suspectDeployOf(
   appearance: Appearance,
   deploys: Deploy[],
   sharesOf: (deploy: Deploy) => Promise<Shares>,
 ): Promise<Deploy | null> {
-  const deploy = candidateOf(appearance, deploys)
-  return deploy && !cameLater(await sharesOf(deploy)) ? deploy : null
+  const candidate = candidateOf(appearance, deploys)
+  if (!candidate) return null
+  const { deploy, quietSince } = candidate
+  // CI may report after the new version has started taking requests
+  const quiet = { before: deploy.ts - quietSince, after: Math.max(0, appearance.at - deploy.ts) }
+  return isSoonAfterDeploy(quiet) && !cameLater(await sharesOf(deploy)) ? deploy : null
 }

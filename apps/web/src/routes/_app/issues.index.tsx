@@ -8,13 +8,13 @@ import { IssuesSearchSchema, PanelSearchSchema } from '~/lib/search'
 export const Route = createFileRoute('/_app/issues/')({
   staticData: { scope: { environment: true, service: true } },
   validateSearch: IssuesSearchSchema.extend(PanelSearchSchema.shape),
-  loaderDeps: ({ search }) => scopeOf(search),
-  loader: ({ context, deps, cause }) =>
+  loaderDeps: ({ search }) => ({ scope: scopeOf(search), search: IssuesSearchSchema.parse(search) }),
+  loader: ({ context: { queryClient }, deps: { scope, search }, cause }) =>
     awaitOnEnter(
       cause,
-      context.queryClient.ensureQueryData(queries.issues(deps)),
+      queryClient.ensureQueryData(queries.issues(scope, search)),
       // How often each error happened. The list still shows when this fails.
-      context.queryClient.prefetchQuery(queries.errors({ ...deps, service: 'all' })),
+      queryClient.prefetchQuery(queries.errors({ ...scope, service: 'all' })),
     ),
   head: () => ({ meta: [{ title: 'Issues | Vittas' }] }),
   component: IssuesPage,
