@@ -1,6 +1,6 @@
 import { afterAll, beforeAll, expect, setDefaultTimeout, test } from 'bun:test'
 import { TELEMETRY_TABLES } from '@vittas/clickhouse'
-import type { ImportStatus } from '@vittas/contracts'
+import { type ImportStatus, MAX_UPTIME_CHECKS } from '@vittas/contracts'
 import { createApiKey, createOrganization, createProject, hashToken, schema } from '@vittas/postgres'
 import { logLine, requestSpan, storeLogs, storeTraces } from '@vittas/testing'
 import { eq, getTableName } from 'drizzle-orm'
@@ -319,7 +319,7 @@ const packed = async (name: string, rows: Row[]): Promise<Entry> => ({
   bytes: await Bun.zstdCompress(rows.map((row) => JSON.stringify(row)).join('\n')),
 })
 /** The file of the organization with other rows in one table */
-async function forged(table: string, change: (row: Row) => Row) {
+async function forged(table: string, change: (row: Row) => Row | Row[]) {
   const entries = await entriesIn(organizationFile)
   return seal(
     await Promise.all(
@@ -329,7 +329,7 @@ async function forged(table: string, change: (row: Row) => Row) {
           .toString()
           .split('\n')
           .map((line) => JSON.parse(line) as Row)
-        return packed(`postgres/${table}`, rows.map(change))
+        return packed(`postgres/${table}`, rows.flatMap<Row>(change))
       }),
     ),
   )
@@ -382,9 +382,21 @@ test('a file that names the project of someone else changes nothing about it', a
   expect(logs.map(({ message }) => message)).not.toContain('fake')
 })
 
-test.each<[string, string, (row: Row) => Row]>([
+test.each<[string, string, (row: Row) => Row | Row[]]>([
   ['a check that would run all the time', 'uptime_check', (row) => ({ ...row, interval_minutes: 0 })],
   ['an address that is not on the web', 'uptime_check', (row) => ({ ...row, url: 'file:///etc/passwd' })],
+  [
+    'more addresses than an organization can have',
+    'uptime_check',
+    (row) => [
+      row,
+      ...Array.from({ length: MAX_UPTIME_CHECKS }, (_, n) => ({
+        ...row,
+        id: crypto.randomUUID(),
+        url: `https://shop.example.com/${n}`,
+      })),
+    ],
+  ],
   ['a webhook that is not on the web', 'destination', (row) => ({ ...row, target: 'gopher://localhost' })],
   ['a rule over a year', 'alert_rule', (row) => ({ ...row, window_minutes: 525_600 })],
   ['a link that leads elsewhere', 'project', (row) => ({ ...row, slug: `../${String(row.slug)}` })],

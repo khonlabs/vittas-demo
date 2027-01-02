@@ -7,14 +7,16 @@ import { alias } from 'drizzle-orm/pg-core'
 import type { Job, JobContext } from '../job'
 import { workThrough } from '../work-through'
 
-const { alertIncident, alertNotice, delivery } = schema
+const { alertIncident, alertNotice, delivery, destination } = schema
 
 const EVERY_MS = 5_000
 /** Sending is mostly waiting. When the worker stops, every message that is being sent ends within SEND_TIMEOUT_MS. */
 const AT_ONCE = 50
+/** An organization can have any number of places that don't answer, and leaves the rest for the others */
+const AT_ONCE_PER_ORGANIZATION = 25
 /** A place that doesn't answer keeps these busy, and leaves the rest for messages to other places */
 const AT_ONCE_PER_DESTINATION = 5
-/** Adds up to over 2 hours. Later than that, the message is old news. */
+/** Adds up to over 2 hours. Later than that, the message is old news. One that is refused for good gets a single try. */
 const MAX_ATTEMPTS = 30
 const FIRST_RETRY_MS = 10_000
 /** Newer messages of the rule wait for this one, so they must not wait long once the place is back */
@@ -61,8 +63,13 @@ const isDue = () => and(eq(delivery.status, 'pending'), lte(delivery.nextAttempt
 /** First attempts come before retries, because a place that failed is likely to fail again */
 const dueMessages = (postgres: Database) =>
   postgres
-    .select({ id: delivery.id, destinationId: delivery.destinationId })
+    .select({
+      id: delivery.id,
+      destinationId: delivery.destinationId,
+      organizationId: destination.organizationId,
+    })
     .from(delivery)
+    .innerJoin(destination, eq(destination.id, delivery.destinationId))
     .leftJoin(alertNotice, eq(alertNotice.id, delivery.alertNoticeId))
     .leftJoin(alertIncident, eq(alertIncident.id, alertNotice.incidentId))
     .where(and(isDue(), not(waitsForEarlier(postgres))))
@@ -135,14 +142,14 @@ async function deliver(context: JobContext, id: string) {
     await send(context, recipient, claimed)
   } catch (error) {
     log.warn('Message delivery failed', { deliveryId: id, attempts, error })
-    const lastError =
-      error instanceof DeliveryError
-        ? cleanText(error.message)
-        : "The system couldn't send the message. Check the worker log."
+    const isKnown = error instanceof DeliveryError
+    const lastError = isKnown
+      ? cleanText(error.message)
+      : "The system couldn't send the message. Check the worker log."
     await postgres
       .update(delivery)
       .set(
-        attempts >= MAX_ATTEMPTS
+        attempts >= MAX_ATTEMPTS || (isKnown && error.isFinal)
           ? { status: 'failed', lastError }
           : { nextAttemptAt: new Date(Date.now() + retryAfter(attempts)), lastError },
       )
@@ -161,8 +168,10 @@ export const deliverNotifications: Job = {
       due: () => dueMessages(context.postgres),
       work: ({ id }) => deliver(context, id),
       atOnce: AT_ONCE,
-      groupOf: ({ destinationId }) => destinationId,
-      atOncePerGroup: AT_ONCE_PER_DESTINATION,
+      limits: [
+        { groupOf: ({ organizationId }) => organizationId, atOnce: AT_ONCE_PER_ORGANIZATION },
+        { groupOf: ({ destinationId }) => destinationId, atOnce: AT_ONCE_PER_DESTINATION },
+      ],
       everyMs: EVERY_MS,
       signal: context.signal,
     }),

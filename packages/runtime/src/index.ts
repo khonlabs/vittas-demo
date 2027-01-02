@@ -1,5 +1,6 @@
 export * from './env'
 export * from './log'
+export * from './name-lookup'
 export * from './outbound'
 export * from './secret'
 export * from './shutdown'

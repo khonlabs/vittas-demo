@@ -1,8 +1,8 @@
-import type { UptimeCheck, UptimeSlot } from '@vittas/contracts'
+import type { UptimeCheck, UptimeSlot, UptimeStatus } from '@vittas/contracts'
 import { UPTIME_DAYS, uptimeName, uptimeReason } from '@vittas/core/uptime'
 import { cn } from 'cn'
 import { Ago } from '~/components/ago'
-import { ToneBadge } from '~/components/badges'
+import { type Tone, ToneBadge } from '~/components/badges'
 import { SparkLine } from '~/components/charts/spark'
 import { ConfirmButton } from '~/components/confirm-button'
 import { DeleteIcon } from '~/icons'
@@ -23,8 +23,8 @@ export function CheckRow({ check }: { check: UptimeCheck }) {
   return (
     <li className="list-row flex flex-wrap items-center gap-x-6 gap-y-3">
       <div className="flex min-w-0 flex-1 items-start gap-4">
-        <div className="w-20 shrink-0">
-          <Status check={check} />
+        <div className="w-24 shrink-0">
+          <ToneBadge tone={STATUS[check.status].tone}>{STATUS[check.status].label}</ToneBadge>
         </div>
         <div className="min-w-0">
           <a
@@ -63,23 +63,31 @@ export function CheckRow({ check }: { check: UptimeCheck }) {
   )
 }
 
-function Status({ check: { latest, downSince } }: { check: UptimeCheck }) {
-  if (!latest) return <ToneBadge tone="neutral">Waiting</ToneBadge>
-  return downSince === null ? (
-    <ToneBadge tone="good">Up</ToneBadge>
-  ) : (
-    <ToneBadge tone="critical">Down</ToneBadge>
-  )
+const STATUS: Record<UptimeStatus, { tone: Tone; label: string }> = {
+  waiting: { tone: 'neutral', label: 'Waiting' },
+  up: { tone: 'good', label: 'Up' },
+  failing: { tone: 'warn', label: 'Failing' },
+  down: { tone: 'critical', label: 'Down' },
+  unknown: { tone: 'neutral', label: 'Unknown' },
 }
 
-function Latest({ check: { latest, downSince } }: { check: UptimeCheck }) {
+function Latest({ check: { status, latest, downSince } }: { check: UptimeCheck }) {
   if (!latest) return 'The first check runs in a few seconds'
-  if (downSince !== null) return `${uptimeReason(latest)}, since ${dateTime(downSince)}`
-  return (
-    <>
-      Answered in {ms(latest.durationMs ?? 0)}, <Ago ts={latest.checkedAt} />
-    </>
-  )
+  switch (status) {
+    case 'down':
+      return `${uptimeReason(latest)}, since ${dateTime(downSince!)}`
+    case 'failing':
+      return `${uptimeReason(latest)}, checking again in a few seconds`
+    case 'unknown':
+      return `Not checked since ${dateTime(latest.checkedAt)}, because Vittas was stopped or has no network`
+    case 'waiting':
+    case 'up':
+      return (
+        <>
+          Answered in {ms(latest.durationMs ?? 0)}, <Ago ts={latest.checkedAt} />
+        </>
+      )
+  }
 }
 
 function describeSlot({ ts, checks, failed }: UptimeSlot) {

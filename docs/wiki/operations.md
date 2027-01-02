@@ -83,6 +83,7 @@ Anyone who can open the web app can create an account, unless `ALLOW_SIGN_UP=fal
 - Sign-up, password emails, sign-in and test messages accept a few tries a minute from one IP address, which Vittas reads from `X-Forwarded-For`. A proxy that overwrites this header keeps people from inventing one, as Caddy and Traefik do. Without a proxy everyone shares the same few tries
 - One person can send 30 test messages an hour, and 10 to the same address, so nobody can flood a stranger with email
 - Only organizations that you own can reach the network behind Vittas with webhooks, [uptime checks](uptime.md#security) and an AI model of their own. Everyone else only reaches public addresses
+- One organization can have 200 [uptime checks](uptime.md), and its checks and messages never take all the places of the worker
 - Nothing stops one organization from sending a lot of data. A [monthly limit](usage.md) only warns, and the [size limit](#disk) counts for all organizations together, so the oldest data of everyone goes first
 
 An address that someone changes later in **My account** is not confirmed again.
@@ -159,7 +160,7 @@ webhook-id: 01a2ae5b-ad4d-71a5-b06e-6f2da6919a08
 }
 ```
 
-Answer with a 2xx status within 15 seconds. Otherwise the system sends it again with the same `webhook-id`, so remember the ids you have handled. The `slug` and `name` of a project change when an admin changes them. `event` is `recovered` when the value is back to normal, and `test` is `true` when the request comes from the test button.
+Answer with a 2xx status within 15 seconds. Otherwise the system sends it again with the same `webhook-id`, so remember the ids you have handled. Only 400, 413, 415 and 422 end it at once, because they say that the message itself is wrong. Don't answer with one of them while your service is just not ready. The `slug` and `name` of a project change when an admin changes them. `event` is `recovered` when the value is back to normal, and `test` is `true` when the request comes from the test button.
 
 An admin of an organization sets a monthly limit at **Organization settings > Usage**, for all projects together. Its messages use the same channels, and the JSON has `"event": "usage"` with `organization`, `month`, `percent`, `usedBytes`, `limitBytes` and `estimatedBytes`. Vittas keeps receiving data above the limit. To store less, keep fewer normal requests in the settings of a project, or [fewer days](#disk).
 
@@ -191,6 +192,8 @@ Telemetry lives in the `vittas_clickhouse` volume, and this backup leaves it out
 The README has the problems of a first installation. These come up later. `docker compose logs web ingest worker` prints one JSON object per event.
 
 - An alert does not arrive: the alerts page shows the reason under the destinations of the rule. If it says the rule cannot be evaluated yet, there were too few requests in that window. A destination or mail server on the same machine needs `host.docker.internal` instead of `localhost`.
+- Everything that leaves the server fails, and the server only gets out through an HTTP proxy: Vittas looks up names itself and connects to the address it found, so the proxy only hears an IP address. Let `web` and `worker` out directly. See [ADR 0061](decisions/0061-look-names-up-ourselves.md).
+- An uptime check or a webhook says that a name leads nowhere, but it opens on the server: Vittas asks the name servers of its container, and knows no names that only the machine has. Give it to the containers with `extra_hosts` in `docker-compose.override.yml`, or use the IP address.
 - `ingest` warns that it cannot write to ClickHouse: the data is still in memory and will be written when ClickHouse returns. Do not restart `ingest` in the meantime.
 - `ingest` warns that it is full: ClickHouse was down for long or cannot keep up. Apps get a 503 and retry by themselves. If this happens often while the database is healthy, raise `INGEST_MEMORY_MB`.
 - An AI assistant can't connect: open `https://your-domain/.well-known/oauth-protected-resource/mcp` from outside of your network. It has to answer with JSON whose `resource` is exactly the address you entered. A login page of the proxy, such as Cloudflare Access, also keeps assistants out.

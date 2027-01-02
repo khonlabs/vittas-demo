@@ -1,8 +1,8 @@
 import { cimd, type CimdOptions } from '@better-auth/cimd'
-import { fetchClientMetadataResource } from '@better-auth/cimd/node'
 import { mcp } from '@better-auth/mcp'
 import type { GrantType } from '@better-auth/oauth-provider'
 import type { Database } from '@vittas/postgres'
+import { outbound } from '@vittas/runtime'
 import type { BetterAuthPlugin } from 'better-auth'
 import { createAuthMiddleware } from 'better-auth/api'
 import { symmetricDecrypt } from 'better-auth/crypto'
@@ -68,14 +68,14 @@ const stayConnected = {
 
 type OAuthOptions = {
   mcpUrl: string
-  /** Reads the document in which an assistant describes itself. It never connects to a private address. */
+  /** Reads the document in which an assistant describes itself. Anyone can give the address of one, without an account. */
   fetchClientMetadata?: CimdOptions['fetchClientMetadataResource']
 }
 
 /** Lets AI assistants ask a user for access with OAuth, the way the MCP standard describes. */
 export const oauthPlugins = (
   db: Database,
-  { mcpUrl, fetchClientMetadata = fetchClientMetadataResource }: OAuthOptions,
+  { mcpUrl, fetchClientMetadata = outbound(false) }: OAuthOptions,
 ) => [
   jwt({
     jwt: { issuer: new URL(mcpUrl).origin },

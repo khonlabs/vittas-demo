@@ -13,11 +13,11 @@ export function UptimePage() {
   const { project } = useScope()
   const canEdit = useCanEdit()
   const { data: checks } = useSuspenseQuery(queries.uptime(project))
-  const allKnown = checks.length > 0 && checks.every((check) => check.latest)
+  const allUp = checks.length > 0 && checks.every((check) => check.status === 'up')
   return (
     <>
       <PageHeader
-        title={describeOutage(checks) ?? (allKnown ? 'Every address is up' : 'Uptime')}
+        title={describeOutage(checks) ?? (allUp ? 'Every address is up' : 'Uptime')}
         note="Vittas calls each address from the server it runs on, and keeps whether it answered and how long that took."
       />
       {checks.length > 0 && (

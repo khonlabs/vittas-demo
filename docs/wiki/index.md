@@ -104,6 +104,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0058 Know what a route does by itself before blaming a deploy](decisions/0058-know-what-a-route-does-by-itself.md)
 - [0059 Issues resolve by themselves when their problem has ended](decisions/0059-issues-resolve-by-themselves.md)
 - [0060 A stream takes as long as its caller waited for the answer](decisions/0060-a-stream-takes-until-its-answer-began.md)
+- [0061 Look up names ourselves, for every address that people enter](decisions/0061-look-names-up-ourselves.md)
 
 ## History and sources
 

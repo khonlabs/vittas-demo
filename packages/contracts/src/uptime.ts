@@ -3,6 +3,9 @@ import { z } from 'zod'
 /** How often an address can be checked, in minutes */
 export const UPTIME_INTERVALS = [1, 5, 15] as const
 
+/** Far more than a small team needs. Each one is a call every few minutes, and anyone can sign up. */
+export const MAX_UPTIME_CHECKS = 200
+
 /** An address that Vittas calls on its own, to see whether it answers */
 export const UptimeCheckInputSchema = z.object({
   url: z
@@ -40,7 +43,7 @@ export type UptimeResult = z.infer<typeof UptimeResultSchema>
 /** A part of the last 24 hours */
 const UptimeSlotSchema = z.object({
   ts: z.number(),
-  /** 0 when the worker was stopped, or when the check is newer */
+  /** 0 when the worker was stopped or had no network, or when the check is newer */
   checks: z.number(),
   failed: z.number(),
   /** The average of the answers. Null when no answer came. */
@@ -48,11 +51,19 @@ const UptimeSlotSchema = z.object({
 })
 export type UptimeSlot = z.infer<typeof UptimeSlotSchema>
 
+/**
+ * `waiting` until the first check is done. `failing` after a failed check, and `down` once the next one failed too.
+ * `unknown` when checks are missing, because the worker was stopped or had no network itself.
+ */
+export const UptimeStatusSchema = z.enum(['waiting', 'up', 'failing', 'down', 'unknown'])
+export type UptimeStatus = z.infer<typeof UptimeStatusSchema>
+
 export const UptimeCheckSchema = z.object({
   id: z.string(),
   url: z.string(),
   intervalMinutes: z.number(),
-  /** When the outage started that is still going on */
+  status: UptimeStatusSchema,
+  /** The first failed check of an outage that was still going on at the latest one */
   downSince: z.number().nullable(),
   /** Null until the first check is done */
   latest: UptimeResultSchema.nullable(),

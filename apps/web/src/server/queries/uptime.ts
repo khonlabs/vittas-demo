@@ -1,8 +1,16 @@
-import type { UptimeCheck, UptimeCheckInput, UptimeSlot } from '@vittas/contracts'
+import {
+  MAX_UPTIME_CHECKS,
+  type UptimeCheck,
+  type UptimeCheckInput,
+  type UptimeSlot,
+  type UptimeStatus,
+} from '@vittas/contracts'
+import { isOverdue } from '@vittas/core'
 import { type Database, schema } from '@vittas/postgres'
 import { and, avg, count, eq, gte, inArray, sql } from 'drizzle-orm'
+import { AlreadyCheckedError, TooManyChecksError } from '../errors'
 
-const { uptimeCheck, uptimeResult } = schema
+const { organization, project: projects, uptimeCheck, uptimeResult } = schema
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -39,6 +47,19 @@ const totalsOf = (postgres: Database, checkIds: string[]) =>
     .where(inArray(uptimeResult.checkId, checkIds))
     .groupBy(uptimeResult.checkId)
 
+type SavedCheck = Pick<typeof uptimeCheck.$inferSelect, 'intervalMinutes' | 'downSince'>
+
+function statusOf(
+  { intervalMinutes, downSince }: SavedCheck,
+  latest: typeof uptimeResult.$inferSelect | undefined,
+  now: number,
+): UptimeStatus {
+  if (!latest) return 'waiting'
+  if (isOverdue(latest.checkedAt.getTime(), intervalMinutes, now)) return 'unknown'
+  if (latest.up) return 'up'
+  return downSince ? 'down' : 'failing'
+}
+
 /** The project's checks in the order they were added, each with its last 24 hours. */
 export async function listUptime(
   postgres: Database,
@@ -57,13 +78,15 @@ export async function listUptime(
     slotsOf(postgres, ids, first * SLOT_MS),
     totalsOf(postgres, ids),
   ])
-  return checks.map(({ id, url, intervalMinutes, downSince, results: [latest] }) => {
+  return checks.map(({ results: [latest], ...check }) => {
+    const { id, url, intervalMinutes, downSince } = check
     const total = totals.find((row) => row.checkId === id)
     const own = new Map(slots.filter((row) => row.checkId === id).map((row) => [row.slot, row]))
     return {
       id,
       url,
       intervalMinutes,
+      status: statusOf(check, latest, now),
       downSince: downSince?.getTime() ?? null,
       latest: latest
         ? {
@@ -83,20 +106,28 @@ export async function listUptime(
   })
 }
 
-/** Returns `false` when the project already checks this address. */
-export async function addUptimeCheck(
+export const addUptimeCheck = (
   postgres: Database,
-  projectId: string,
+  { id: projectId, organizationId }: { id: string; organizationId: string },
   userId: string,
   input: UptimeCheckInput,
-) {
-  const added = await postgres
-    .insert(uptimeCheck)
-    .values({ ...input, projectId, createdBy: userId })
-    .onConflictDoNothing()
-    .returning({ id: uptimeCheck.id })
-  return added.length > 0
-}
+) =>
+  postgres.transaction(async (tx) => {
+    // Locked, so many requests at once can't go over the limit together
+    await tx.select().from(organization).where(eq(organization.id, organizationId)).for('update')
+    const own = tx
+      .select({ id: projects.id })
+      .from(projects)
+      .where(eq(projects.organizationId, organizationId))
+    if ((await tx.$count(uptimeCheck, inArray(uptimeCheck.projectId, own))) >= MAX_UPTIME_CHECKS)
+      throw new TooManyChecksError()
+    const added = await tx
+      .insert(uptimeCheck)
+      .values({ ...input, projectId, createdBy: userId })
+      .onConflictDoNothing()
+      .returning({ id: uptimeCheck.id })
+    if (added.length === 0) throw new AlreadyCheckedError()
+  })
 
 /** Also deletes its results. Returns `false` when the project has no such check. */
 export async function deleteUptimeCheck(postgres: Database, projectId: string, id: string) {

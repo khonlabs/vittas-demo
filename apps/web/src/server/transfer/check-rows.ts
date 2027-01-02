@@ -3,6 +3,7 @@ import {
   CreateProjectInputSchema,
   DestinationInputSchema,
   HealthCheckSettingsSchema,
+  MAX_UPTIME_CHECKS,
   SamplingPolicySchema,
   SlugSchema,
   UptimeCheckInputSchema,
@@ -19,6 +20,7 @@ const { alertRule, destination, project, samplingPolicy, uptimeCheck, usageLimit
  * which address it calls and how often, follow the same rules as what people enter.
  */
 export async function checkRows(file: Database) {
+  const uptimeChecks = await file.select().from(uptimeCheck)
   const isValid = [
     (await file.select().from(project)).every(
       ({ name, slug, formerSlugs, healthCheckPaths }) =>
@@ -27,7 +29,8 @@ export async function checkRows(file: Database) {
         HealthCheckSettingsSchema.safeParse({ paths: healthCheckPaths }).success,
     ),
     (await file.select().from(samplingPolicy)).every((row) => SamplingPolicySchema.safeParse(row).success),
-    (await file.select().from(uptimeCheck)).every((row) => UptimeCheckInputSchema.safeParse(row).success),
+    uptimeChecks.length <= MAX_UPTIME_CHECKS &&
+      uptimeChecks.every((row) => UptimeCheckInputSchema.safeParse(row).success),
     (await file.select().from(alertRule)).every(
       (row) =>
         AlertInputSchema.safeParse({

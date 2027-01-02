@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { EmailSetting } from '@vittas/contracts'
-import { schema } from '@vittas/postgres'
-import { createTestDatabases, createTestOrganization, createTestProject } from '@vittas/testing'
+import { createProject, schema } from '@vittas/postgres'
+import { createTestDatabases, createTestOrganization } from '@vittas/testing'
 import { testContext } from '../test-context'
 import { deliverNotifications } from './deliver-notifications'
 
@@ -11,35 +11,27 @@ beforeAll(async () => {
 })
 afterAll(() => db.drop())
 
-test('a place that does not answer leaves room for messages to other places', async () => {
-  const arrived = Promise.withResolvers<void>()
-  const answer = Promise.withResolvers<void>()
-  const receiver = Bun.serve({
-    port: 0,
-    async fetch({ url }) {
-      if (url.endsWith('/silent')) await answer.promise
-      else arrived.resolve()
-      return new Response('ok')
-    },
-  })
-  const { id: projectId, organizationId } = (await createTestProject(db.postgres)).project
-  const [silent, fine] = await db.postgres
-    .insert(schema.destination)
-    .values(
-      ['silent', 'fine'].map((path) => ({
-        organizationId,
-        kind: 'webhook' as const,
-        name: path,
-        target: `${receiver.url}${path}`,
-      })),
-    )
-    .returning()
+const CONDITION = { metric: 'errorRate', environment: null, threshold: 5, windowMinutes: 15 } as const
 
-  const condition = { metric: 'errorRate', environment: null, threshold: 5, windowMinutes: 15 } as const
-  // Messages of one rule would wait for each other
+/** A project in an organization of its own, which sends to these addresses */
+async function createSender(name: string, targets: string[]) {
+  const { id: organizationId } = await createTestOrganization(db.postgres, name)
+  const { id: projectId } = (await createProject(db.postgres, { organizationId, name })).project
+  const destinations = await db.postgres
+    .insert(schema.destination)
+    .values(targets.map((target) => ({ organizationId, kind: 'webhook' as const, name: '#backend', target })))
+    .returning()
+  return { projectId, organizationId, destinationIds: destinations.map(({ id }) => id) }
+}
+
+/** Queues a message for each of the destinations. All are of different rules, because those of one would wait for each other. */
+async function queueMessages(
+  { projectId, organizationId }: { projectId: string; organizationId: string },
+  destinationIds: string[],
+) {
   const rules = await db.postgres
     .insert(schema.alertRule)
-    .values(Array.from({ length: 101 }, () => ({ organizationId, name: 'Failing', ...condition })))
+    .values(destinationIds.map(() => ({ organizationId, name: 'Failing', ...CONDITION })))
     .returning()
   const incidents = await db.postgres
     .insert(schema.alertIncident)
@@ -55,7 +47,7 @@ test('a place that does not answer leaves room for messages to other places', as
           event: 'firing' as const,
           test: false,
           project: { slug: 'shop', name: 'Shop' },
-          rule: { name: 'Failing', routeId: null, route: null, ...condition },
+          rule: { name: 'Failing', routeId: null, route: null, ...CONDITION },
           incident: { start: Date.now(), end: null, peak: 9 },
           deploys: [],
           errors: [],
@@ -66,21 +58,63 @@ test('a place that does not answer leaves room for messages to other places', as
   await db.postgres.insert(schema.delivery).values(
     notices.map(({ id }, n) => ({
       alertNoticeId: id,
-      destinationId: (n < 100 ? silent : fine)!.id,
+      destinationId: destinationIds[n]!,
       nextAttemptAt: new Date(),
     })),
   )
+}
 
+/** Answers at once, except at `/silent`, where it waits until `endSilence` */
+function createReceiver() {
+  const arrived = Promise.withResolvers<void>()
+  const silence = Promise.withResolvers<void>()
+  const server = Bun.serve({
+    port: 0,
+    async fetch({ url }) {
+      if (new URL(url).pathname === '/silent') await silence.promise
+      else arrived.resolve()
+      return new Response('ok')
+    },
+  })
+  return {
+    silent: `${server.url}silent`,
+    fine: `${server.url}fine`,
+    arrived: arrived.promise,
+    endSilence: silence.resolve,
+    [Symbol.asyncDispose]: () => server.stop(true),
+  }
+}
+
+/** Every message arrives with its first try, and the one to the other place does while the silent ones still wait */
+async function expectRoomFor(receiver: ReturnType<typeof createReceiver>) {
   const running = deliverNotifications.run(testContext(db))
-  await arrived.promise
-  answer.resolve()
+  await receiver.arrived
+  receiver.endSilence()
   await running
-  expect(await db.postgres.$count(schema.delivery)).toBe(101)
   const deliveries = await db.postgres.query.delivery.findMany({ columns: { status: true, attempts: true } })
   expect(new Set(deliveries.map(({ status, attempts }) => `${status} ${attempts}`))).toEqual(
     new Set(['sent 1']),
   )
-  await receiver.stop(true)
+}
+
+test('a place that does not answer leaves room for messages to other places', async () => {
+  await using receiver = createReceiver()
+  const sender = await createSender('Shop', [receiver.silent, receiver.fine])
+  const [silent, fine] = sender.destinationIds
+  await queueMessages(sender, [...Array.from({ length: 100 }, () => silent!), fine!])
+  await expectRoomFor(receiver)
+}, 10_000)
+
+test('an organization with many places that do not answer leaves room for the messages of another one', async () => {
+  await using receiver = createReceiver()
+  const busy = await createSender(
+    'Busy',
+    Array.from({ length: 60 }, (_, n) => `${receiver.silent}?${n}`),
+  )
+  await queueMessages(busy, busy.destinationIds)
+  const other = await createSender('Other', [receiver.fine])
+  await queueMessages(other, other.destinationIds)
+  await expectRoomFor(receiver)
 }, 10_000)
 
 test('an email service that answers with text the database refuses still ends the message with a reason', async () => {

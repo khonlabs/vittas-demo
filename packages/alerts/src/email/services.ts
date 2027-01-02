@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
-import { type EmailSettingsOf, fillEmailBody } from '@vittas/contracts'
+import { isIPv6 } from 'node:net'
+import { type EmailSettings, type EmailSettingsOf, fillEmailBody } from '@vittas/contracts'
 import { addressOf, type Email } from './email'
 
 /*
@@ -8,6 +9,30 @@ import { addressOf, type Email } from './email'
 
 /** Header names are in lowercase, so one from the settings replaces ours. A body other than a form is sent as JSON. */
 export type EmailRequest = { url: string; headers: Record<string, string>; body: unknown }
+
+/** Where the services are that have one address for everybody */
+const ADDRESSES = {
+  resend: 'https://api.resend.com/emails',
+  nightmail: 'https://nightmail.dev/v1/emails/send',
+  sendgrid: 'https://api.sendgrid.com/v3/mail/send',
+  postmark: 'https://api.postmarkapp.com/email',
+  brevo: 'https://api.brevo.com/v3/smtp/email',
+}
+const MAILGUN_ADDRESSES = { us: 'https://api.mailgun.net', eu: 'https://api.eu.mailgun.net' }
+
+/** The server that takes the emails, as a URL with its port when that is not the usual one */
+export function emailServer(settings: EmailSettings) {
+  switch (settings.provider) {
+    case 'smtp':
+      return `smtp://${isIPv6(settings.host) ? `[${settings.host}]` : settings.host}:${settings.port}`
+    case 'custom':
+      return settings.url
+    case 'mailgun':
+      return MAILGUN_ADDRESSES[settings.region]
+    default:
+      return ADDRESSES[settings.provider]
+  }
+}
 
 /**
  * The same for every retry, so a service that already has the email drops it.
@@ -21,7 +46,7 @@ export function toResend({ apiKey }: EmailSettingsOf<'resend'>, email: Email): E
   const { id, from, to, subject, text, html } = email
   const body = { from: addressOf(from), to: [to], subject, text, html }
   return {
-    url: 'https://api.resend.com/emails',
+    url: ADDRESSES.resend,
     headers: { authorization: `Bearer ${apiKey}`, 'idempotency-key': retryKey(id, body) },
     body,
   }
@@ -32,7 +57,7 @@ export function toNightmail({ apiKey }: EmailSettingsOf<'nightmail'>, email: Ema
   const { id, from, to, subject, text, html } = email
   const body = { from: addressOf(from), to, subject, text, html }
   return {
-    url: 'https://nightmail.dev/v1/emails/send',
+    url: ADDRESSES.nightmail,
     headers: { authorization: `Bearer ${apiKey}`, 'idempotency-key': retryKey(id, body) },
     body,
   }
@@ -42,7 +67,7 @@ export function toNightmail({ apiKey }: EmailSettingsOf<'nightmail'>, email: Ema
 export function toSendGrid({ apiKey }: EmailSettingsOf<'sendgrid'>, email: Email): EmailRequest {
   const { messageId, from, to, subject, text, html } = email
   return {
-    url: 'https://api.sendgrid.com/v3/mail/send',
+    url: ADDRESSES.sendgrid,
     headers: { authorization: `Bearer ${apiKey}` },
     body: {
       personalizations: [{ to: [{ email: to }] }],
@@ -57,8 +82,6 @@ export function toSendGrid({ apiKey }: EmailSettingsOf<'sendgrid'>, email: Email
   }
 }
 
-const MAILGUN_HOSTS = { us: 'api.mailgun.net', eu: 'api.eu.mailgun.net' }
-
 /** https://documentation.mailgun.com/docs/mailgun/api-reference/send/mailgun/messages */
 export function toMailgun(settings: EmailSettingsOf<'mailgun'>, email: Email): EmailRequest {
   const { apiKey, domain, region } = settings
@@ -70,7 +93,7 @@ export function toMailgun(settings: EmailSettingsOf<'mailgun'>, email: Email): E
   body.set('html', email.html)
   body.set('h:Message-Id', email.messageId)
   return {
-    url: `https://${MAILGUN_HOSTS[region]}/v3/${domain}/messages`,
+    url: `${MAILGUN_ADDRESSES[region]}/v3/${domain}/messages`,
     headers: { authorization: `Basic ${Buffer.from(`api:${apiKey}`).toString('base64')}` },
     body,
   }
@@ -79,7 +102,7 @@ export function toMailgun(settings: EmailSettingsOf<'mailgun'>, email: Email): E
 /** https://postmarkapp.com/developer/api/email-api */
 export function toPostmark({ apiKey }: EmailSettingsOf<'postmark'>, email: Email): EmailRequest {
   return {
-    url: 'https://api.postmarkapp.com/email',
+    url: ADDRESSES.postmark,
     headers: { accept: 'application/json', 'x-postmark-server-token': apiKey },
     body: {
       From: addressOf(email.from),
@@ -96,7 +119,7 @@ export function toPostmark({ apiKey }: EmailSettingsOf<'postmark'>, email: Email
 export function toBrevo({ apiKey }: EmailSettingsOf<'brevo'>, email: Email): EmailRequest {
   const { from, to, subject, text, html } = email
   return {
-    url: 'https://api.brevo.com/v3/smtp/email',
+    url: ADDRESSES.brevo,
     headers: { 'api-key': apiKey },
     body: {
       sender: { email: from.address, name: from.name },

@@ -2,7 +2,7 @@ import { UptimeCheckInputSchema, UptimeCheckSchema } from '@vittas/contracts'
 import { Elysia } from 'elysia'
 import { z } from 'zod'
 import type { Context } from '../context'
-import { AlreadyCheckedError, NotFoundError } from '../errors'
+import { NotFoundError } from '../errors'
 import { guards } from '../guards'
 import { addUptimeCheck, deleteUptimeCheck, listUptime } from '../queries/uptime'
 
@@ -15,7 +15,7 @@ export const uptime = (context: Context) => {
       listUptime(postgres, project.id),
     )
     .post('/', { project: true, body: UptimeCheckInputSchema }, async ({ project, user, body, status }) => {
-      if (!(await addUptimeCheck(postgres, project.id, user.id, body))) throw new AlreadyCheckedError()
+      await addUptimeCheck(postgres, project, user.id, body)
       return status(204)
     })
     .delete(

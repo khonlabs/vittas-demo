@@ -62,8 +62,12 @@ export const AlertIncidentSchema = z.object({
 })
 export type AlertIncident = z.infer<typeof AlertIncidentSchema>
 
-/** The latest message of the rule in one project */
-export const AlertDeliverySchema = DeliverySchema.extend({ event: AlertEventSchema })
+/** How one message of a rule went */
+export const AlertDeliverySchema = DeliverySchema.extend({
+  event: AlertEventSchema,
+  /** When it happened, which can be long before it arrives */
+  at: z.number(),
+})
 export type AlertDelivery = z.infer<typeof AlertDeliverySchema>
 
 /**
@@ -86,7 +90,10 @@ export const AlertRuleSchema = AlertConditionSchema.extend({
   /** Incidents that really alerted in the last 24 hours, newest first */
   incidents: z.array(AlertIncidentSchema),
   series: AlertSeriesSchema,
+  /** The latest message in this project */
   delivery: AlertDeliverySchema.nullable(),
+  /** The latest message before that one with a problem of its own. A newer one that arrived must not hide why. */
+  undelivered: AlertDeliverySchema.nullable(),
 })
 export type AlertRule = z.infer<typeof AlertRuleSchema>
 

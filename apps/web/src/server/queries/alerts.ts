@@ -1,6 +1,6 @@
 import { type AlertStores, measureAlert, measureDown, startOfMinute } from '@vittas/alerts'
 import type { CountedProject } from '@vittas/clickhouse'
-import type { AlertCondition, AlertInput, AlertPreview, AlertRule } from '@vittas/contracts'
+import type { AlertCondition, AlertDelivery, AlertInput, AlertPreview, AlertRule } from '@vittas/contracts'
 import { incidentsOf } from '@vittas/core'
 import { type Database, schema } from '@vittas/postgres'
 import { and, eq, inArray, isNull, notInArray, or } from 'drizzle-orm'
@@ -91,6 +91,17 @@ export async function previewAlert(
   return { condition, ...chart, incidents, firing: incidents.some(({ end }) => end === null) }
 }
 
+/** The latest of these messages that didn't arrive for another reason than `latest`, so the same problem isn't told twice */
+const undeliveredBefore = (latest: AlertDelivery | null, earlier: AlertDelivery[]) =>
+  earlier
+    .map((message) => ({
+      ...message,
+      problems: message.problems.filter(
+        ({ to, error }) => !latest?.problems.some((known) => known.to === to && known.error === error),
+      ),
+    }))
+    .find(({ problems }) => problems.length > 0) ?? null
+
 /**
  * The rules that watch a project, newest first, with its past values and the incidents that were really alerted.
  * A rule for all projects leaves out sample data, see `activeWatches` in the worker.
@@ -114,7 +125,7 @@ export async function listAlerts(
           OR: [{ endedAt: { isNull: true } }, { endedAt: { gte: new Date(now - DAY) } }],
         },
         orderBy: { startedAt: 'desc' },
-        with: { notices: { orderBy: { createdAt: 'desc' }, limit: 1, with: WITH_DELIVERIES } },
+        with: { notices: { with: WITH_DELIVERIES } },
       },
     },
   })
@@ -122,7 +133,14 @@ export async function listAlerts(
     rules.map(
       async ({ id, name, metric, environment, routeId, threshold, windowMinutes, enabled, ...rule }) => {
         const condition = { metric, environment, routeId, threshold, windowMinutes }
-        const [latest] = rule.incidents.flatMap((incident) => incident.notices)
+        const [delivery = null, ...earlier] = rule.incidents
+          .flatMap((incident) => incident.notices)
+          .map(({ event, createdAt, deliveries }) => ({
+            event,
+            at: createdAt.getTime(),
+            ...toDelivery(deliveries),
+          }))
+          .sort((a, b) => b.at - a.at)
         return {
           id,
           name,
@@ -137,7 +155,8 @@ export async function listAlerts(
             end: endedAt?.getTime() ?? null,
             peak: peakValue,
           })),
-          delivery: latest ? { event: latest.event, ...toDelivery(latest.deliveries) } : null,
+          delivery,
+          undelivered: undeliveredBefore(delivery, earlier),
         }
       },
     ),
