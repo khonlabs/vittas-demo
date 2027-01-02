@@ -6,6 +6,7 @@ import { createTestDatabases, createTestProject, requestSpan, storeTraces } from
 import type { App } from './app'
 import { createTestApp, signUp } from './test-app'
 
+const MINUTE = 60_000
 const NOW = Date.now()
 const range: Range = '1h'
 
@@ -17,16 +18,17 @@ let project: { id: string; slug: string }
 const api = () => treaty(app, { headers: { cookie }, parseDate: false }).api
 const shop = () => api().projects({ project: project.slug })
 
-/** One request every second, the latest a minute ago */
+/** One request every second, the latest 3 minutes ago, because a rule waits until the requests of a minute have arrived */
 const traffic = (count: number, span: Partial<Span> = {}) =>
   storeTraces(
     db.clickhouse,
     project.id,
-    Array.from({ length: count }, (_, i) => [requestSpan({ startMs: NOW - 60_000 - i * 1_000, ...span })]),
+    Array.from({ length: count }, (_, i) => [
+      requestSpan({ startMs: NOW - 3 * MINUTE - i * 1_000, ...span }),
+    ]),
   )
 const JOB = { name: 'mails', layer: 'job', kind: 'consumer', durationMs: 5_000 } as const
 const HEALTH_CHECK = { attributes: { 'http.route': '/health' } }
-const MINUTE = 60_000
 /** Answered after 40 ms and then open for 5 to 6 minutes */
 const STREAM = {
   durationMs: 5 * MINUTE,
