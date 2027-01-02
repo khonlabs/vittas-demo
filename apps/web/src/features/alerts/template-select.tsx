@@ -10,10 +10,10 @@ type TemplateSelectProps = { initial?: AlertTemplate; onChange: (template?: Aler
 /** Every template, also those for what another rule already watches. It keeps its name when the fields below are changed. */
 export function TemplateSelect({ initial, onChange }: TemplateSelectProps) {
   const id = useId()
-  const [name, setName] = useState(initial?.rule.name ?? null)
+  const [name, setName] = useState(initial?.name ?? null)
   const choose = (next: string | null) => {
     setName(next)
-    onChange(ALERT_TEMPLATES.find(({ rule }) => rule.name === next))
+    onChange(ALERT_TEMPLATES.find((template) => template.name === next))
   }
   return (
     <Field className="gap-1.5">
@@ -26,9 +26,9 @@ export function TemplateSelect({ initial, onChange }: TemplateSelectProps) {
           <SelectItem value={null} className="h-9">
             {BLANK}
           </SelectItem>
-          {ALERT_TEMPLATES.map(({ rule }) => (
-            <SelectItem key={rule.name} value={rule.name} className="h-9">
-              {rule.name}
+          {ALERT_TEMPLATES.map((template) => (
+            <SelectItem key={template.name} value={template.name} className="h-9">
+              {template.name}
             </SelectItem>
           ))}
         </SelectContent>

@@ -77,17 +77,15 @@ async function saveErrors(context: JobContext, projectId: string, news: FoundErr
   const suspects = await ofEach(following, (error) =>
     suspectOf({ error, impact: impacts.get(error)!, stack: stackOf(error) }),
   )
-  await saveIssues(
-    context.postgres,
-    news.map((error) =>
-      issueOf(error, {
-        impact: impacts.get(error)!,
-        total: countOf(error),
-        stack: stackOf(error),
-        suspect: suspects.get(error) ?? null,
-      }),
-    ),
+  const issues = news.map((error) =>
+    issueOf(error, {
+      impact: impacts.get(error)!,
+      total: countOf(error),
+      stack: stackOf(error),
+      suspect: suspects.get(error) ?? null,
+    }),
   )
+  await context.postgres.transaction((tx) => saveIssues(tx, issues))
 }
 
 type Stored = Parameters<typeof errorsIn>[2]

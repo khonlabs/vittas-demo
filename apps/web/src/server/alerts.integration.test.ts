@@ -6,6 +6,8 @@ import {
   type AlertNotice,
   type DestinationInput,
   EmailSetting,
+  type IssueCondition,
+  type TrafficCondition,
 } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
 import { createTestDatabases, createTestProject, requestSpan, storeTraces } from '@vittas/testing'
@@ -65,7 +67,7 @@ function traffic({ from, to, durationMs = 50, failed = false, perMinute = 10, pa
   )
 }
 
-const P95: AlertCondition = {
+const P95: TrafficCondition = {
   metric: 'p95',
   environment: null,
   routeId: null,
@@ -73,8 +75,8 @@ const P95: AlertCondition = {
   windowMinutes: 15,
 }
 const inputOf = (patch: Partial<AlertInput> = {}): AlertInput => ({
-  ...P95,
   name: 'Too slow',
+  condition: P95,
   allProjects: false,
   destinations: [room],
   ...patch,
@@ -106,14 +108,15 @@ test('trying a rule on past data gives the number and times of its alerts withou
   await traffic({ from: 50, to: 0 })
 
   const { data } = await alerts().preview.post(P95)
-  expect(data).toMatchObject({ condition: P95, firing: false })
+  expect(data).toMatchObject({ condition: P95, current: { verdict: 'below' } })
   const [latest, first, ...others] = data!.incidents
   expect(others).toEqual([])
-  expect(first!.start).toBe(THIS_MINUTE - 120 * MINUTE)
+  // In the first slow minute, 10 of 150 requests can still be chance
+  expect(first!.start).toBe(THIS_MINUTE - 119 * MINUTE)
   expect(first!.peak).toBeGreaterThan(800)
   // The last slow request leaves the 15 minute window 15 minutes later
   expect(first!.end).toBe(THIS_MINUTE - 96 * MINUTE)
-  expect(latest!.start).toBe(THIS_MINUTE - 60 * MINUTE)
+  expect(latest!.start).toBe(THIS_MINUTE - 59 * MINUTE)
 
   const higher = await alerts().preview.post({ ...P95, threshold: 700 })
   expect(higher.data!.incidents).toHaveLength(1)
@@ -124,39 +127,90 @@ test('a rule for all routes counts like the overview, and a rule for one route c
   await traffic({ from: 10, to: 0, durationMs: 100 })
   const [slow] = await traffic({ from: 10, to: 0, durationMs: 800, failed: true, path: '/reports' })
   const { id: routeId } = slow!.requests[0]!.route
-  const errorRate = { ...P95, metric: 'errorRate', threshold: 5 } as const
-  const current = async (condition: AlertCondition) => (await alerts().preview.post(condition)).data!.current
+  const errorRate: TrafficCondition = { ...P95, metric: 'errorRate', threshold: 5 }
+  const current = async (condition: AlertCondition) =>
+    (await alerts().preview.post(condition)).data!.current!.value
   expect(await current(errorRate)).toBeCloseTo(50, 0)
   expect(await current({ ...errorRate, routeId })).toBe(100)
   expect(await current({ ...P95, routeId })).toBeCloseTo(800, 0)
 })
 
-test('a period with too few requests is unknown, not normal', async () => {
-  await traffic({ from: 10, to: 0, perMinute: 1, durationMs: 900 })
+test('a value that a few requests can reach by chance is shown with its requests, and alerts nobody', async () => {
+  expect((await alerts().preview.post(P95)).data).toMatchObject({ current: null, incidents: [] })
+  await traffic({ from: 12, to: 2, perMinute: 1 })
+  await traffic({ from: 5, to: 4, perMinute: 1, durationMs: 900 })
   const { data } = await alerts().preview.post(P95)
-  expect(data).toMatchObject({ current: null, firing: false, incidents: [] })
-  expect(data!.series.every(({ value }) => value === null)).toBe(true)
+  expect(data).toMatchObject({
+    current: { verdict: 'unsure', counted: { requests: 11, affected: 1 } },
+    incidents: [],
+  })
+  expect(data!.current!.value).toBeGreaterThan(300)
 })
 
-test('new errors are counted in buckets that add up to the real total', async () => {
-  await db.postgres.insert(schema.issue).values(
-    [30, 31, 400].map((minutesAgo) => ({
+const NEW_ISSUES: IssueCondition = {
+  metric: 'newIssue',
+  environment: 'production',
+  routeId: null,
+  kinds: ['error', 'latency_regression'],
+}
+
+const ago = (minutes: number) => new Date(Date.now() - minutes * MINUTE)
+
+async function saveIssue(title: string, values: Partial<typeof schema.issue.$inferInsert> = {}) {
+  const [saved] = await db.postgres
+    .insert(schema.issue)
+    .values({
       projectId: project.id,
-      kind: 'error' as const,
-      fingerprint: String(minutesAgo),
-      title: 'TypeError',
+      kind: 'error',
+      fingerprint: title,
+      title,
       service: 'shop',
       environment: 'production',
       evidence: [],
-      firstSeenAt: new Date(THIS_MINUTE - minutesAgo * MINUTE),
-      lastSeenAt: new Date(THIS_MINUTE),
-    })),
-  )
-  const { data } = await alerts().preview.post({ ...P95, metric: 'newError', threshold: 1 })
-  expect(data!.series).toHaveLength(96)
+      firstSeenAt: ago(30),
+      lastSeenAt: ago(1),
+      ...values,
+    })
+    .returning()
+  return saved!
+}
+
+test('trying a rule about new issues gives the ones of the last 24 hours that it is about, newest first', async () => {
+  const longAgo = ago(3 * 24 * 60)
+  await saveIssue('Broken')
+  await saveIssue('Slower', { kind: 'latency_regression', firstSeenAt: ago(400) })
+  await saveIssue('Came back', { firstSeenAt: longAgo, reopenedAt: ago(60) })
+  await saveIssue('Old', { firstSeenAt: longAgo })
+  await saveIssue('Loop', { kind: 'repeated_query' })
+  await saveIssue('Elsewhere', { environment: 'staging' })
+  const { data } = await alerts().preview.post(NEW_ISSUES)
+  expect(data!.issues.map(({ title }) => title)).toEqual(['Broken', 'Came back', 'Slower'])
+  expect(data!.series).toHaveLength(24)
   expect(data!.series.reduce((sum, { value }) => sum + value!, 0)).toBe(3)
-  expect(data).toMatchObject({ current: 0, firing: false })
-  expect(data!.incidents.map(({ peak }) => peak)).toEqual([2, 1])
+  expect(data).toMatchObject({ condition: NEW_ISSUES, current: null, incidents: [] })
+})
+
+test('a rule about new issues lists what it told, and forgets what it has not told yet once it is turned off', async () => {
+  await alerts().post(inputOf({ condition: NEW_ISSUES }))
+  const { id: ruleId } = (await alerts().get()).data![0]!
+  const [told, waiting] = [await saveIssue('Told'), await saveIssue('Waiting')]
+  const [notice] = await db.postgres
+    .insert(schema.alertNotice)
+    .values({ ruleId, projectId: project.id, event: 'newIssues', notice: {} as AlertNotice })
+    .returning()
+  await db.postgres.insert(schema.alertIssue).values([
+    { ruleId, issueId: told.id, noticeId: notice!.id },
+    { ruleId, issueId: waiting.id },
+  ])
+  const [rule] = (await alerts().get()).data!
+  expect(rule).toMatchObject({ firing: false, current: null, delivery: { event: 'newIssues' } })
+  expect(rule!.issues.map(({ title }) => title)).toEqual(['Told'])
+  // The chart is about everything that happened, like the one of a level
+  expect(rule!.series.reduce((sum, { value }) => sum + value!, 0)).toBe(2)
+
+  expect((await alerts()({ alert: ruleId }).patch({ enabled: false })).status).toBe(204)
+  const left = await db.postgres.select().from(schema.alertIssue)
+  expect(left.map(({ issueId }) => issueId)).toEqual([told.id])
 })
 
 /** An open incident of a rule, whose first message did not reach any destination yet. */
@@ -167,7 +221,7 @@ async function breakIn(ruleId: string, projectId = project.id) {
     .returning()
   const [notice] = await db.postgres
     .insert(schema.alertNotice)
-    .values({ incidentId: incident!.id, event: 'firing', notice: {} as AlertNotice })
+    .values({ ruleId, projectId, incidentId: incident!.id, event: 'firing', notice: {} as AlertNotice })
     .returning()
   const chosen = await db.postgres.query.alertRuleDestination.findMany({ where: { ruleId } })
   await db.postgres.insert(schema.delivery).values(
@@ -197,8 +251,8 @@ test('a rule can be created, turned off and deleted, and turning it off ends its
   expect((await alerts().firing.get()).data).toEqual({ count: 1 })
   expect((await alerts().get()).data).toMatchObject([
     {
-      ...P95,
       name: 'Too slow',
+      condition: P95,
       allProjects: false,
       destinations: [{ id: room, kind: 'webhook', name: '#backend' }],
       enabled: true,
@@ -234,15 +288,15 @@ test('a message that was given up stays visible with the reason, also after a ne
     { delivery: { event: 'firing', problems: [{ to: '#backend', error: refused, nextAttemptAt: null }] } },
   ])
 
-  const [incident] = await db.postgres.query.alertIncident.findMany({
-    where: { ruleId: id },
-    with: { notices: true },
-  })
-  const firedAt = incident!.notices[0]!.createdAt.getTime()
+  const fired = await db.postgres.query.alertNotice.findFirst({ where: { ruleId: id } })
+  const { incidentId, projectId, createdAt } = fired!
+  const firedAt = createdAt.getTime()
   const [recovered] = await db.postgres
     .insert(schema.alertNotice)
     .values({
-      incidentId: incident!.id,
+      ruleId: id,
+      projectId,
+      incidentId,
       event: 'recovered',
       notice: {} as AlertNotice,
       createdAt: new Date(firedAt + MINUTE),
@@ -288,7 +342,7 @@ test('a rule for all projects is seen and changed from each of them, and says ho
   expect((await alerts().get()).data).toEqual([])
   expect((await alerts(other.slug).get()).data).toMatchObject([{ id, allProjects: false }])
 
-  const oneRoute = inputOf({ allProjects: true, routeId: 'r1' })
+  const oneRoute = inputOf({ allProjects: true, condition: { ...P95, routeId: 'r1' } })
   expect((await alerts().post(oneRoute)).status).toBe(422)
 })
 
@@ -312,9 +366,11 @@ test('changing the name and destinations keeps the incident open, and only drops
 test('changing the limit starts watching over and ends the old incident and its messages', async () => {
   const { id, watchingSince } = await firingRule()
   const before = await watchingSince()
-  expect((await alerts()({ alert: id }).put(inputOf({ threshold: 900 }))).status).toBe(204)
+  expect((await alerts()({ alert: id }).put(inputOf({ condition: { ...P95, threshold: 900 } }))).status).toBe(
+    204,
+  )
   expect((await alerts().get()).data![0]).toMatchObject({
-    threshold: 900,
+    condition: { threshold: 900 },
     firing: false,
     delivery: { problems: [] },
   })
@@ -427,7 +483,8 @@ test('a rule that is saved while its project moves goes along or is refused, so 
       save(slug, round),
       api().projects({ project: slug }).move.post({ organizationId: buyer!.id }),
     ])
-    expect([204, 404]).toContain(saved.status)
+    // The project is not theirs any more, or the destination is not of its new organization
+    expect([204, 404, 409]).toContain(saved.status)
     expect(moved.status).toBe(204)
     const rules = await db.postgres.query.alertRule.findMany({ where: { projectId: id } })
     expect(rules.map((rule) => rule.organizationId)).toEqual(rules.map(() => buyer!.id))
@@ -568,7 +625,7 @@ test('the chart of a rule about uptime shows an outage of one minute, as the lis
       up: !failed.includes(ago),
     })),
   )
-  const { data } = await alerts().preview.post({ ...P95, metric: 'down', threshold: 1 })
+  const { data } = await alerts().preview.post({ metric: 'down' })
   const down = data!.series.filter(({ value }) => value === 1).map(({ ts }) => ts)
   expect(down.toReversed()).toEqual(outages.map((ago) => THIS_MINUTE - ago * MINUTE))
   expect(data!.incidents.map(({ start }) => start)).toEqual(down.toReversed())
@@ -589,14 +646,14 @@ test('trying a rule about uptime counts every address that was down on its own',
       })),
     )
   }
-  const down: AlertCondition = { ...P95, metric: 'down', threshold: 1 }
+  const down: AlertCondition = { metric: 'down' }
   expect((await alerts().preview.post(down)).data).toMatchObject({ current: null, incidents: [] })
   await downBetween('/api', 60, 30)
   await downBetween('/shop', 40, 0)
   await downBetween('/admin', 5, -1)
 
   const { data } = await alerts().preview.post(down)
-  expect(data).toMatchObject({ current: 1, firing: true })
+  expect(data!.current).toEqual({ value: 1, verdict: 'above' })
   expect(data!.incidents).toEqual([
     { start: THIS_MINUTE - 5 * MINUTE, end: null, peak: 1 },
     { start: THIS_MINUTE - 40 * MINUTE, end: null, peak: 1 },

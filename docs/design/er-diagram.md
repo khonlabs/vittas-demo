@@ -184,11 +184,7 @@ erDiagram
     uuid organization_id FK
     uuid project_id FK
     text name
-    alert_metric metric
-    text environment
-    text route_id
-    double threshold
-    integer window_minutes
+    jsonb condition
     boolean enabled
     timestamptz watching_since
     uuid created_by FK
@@ -210,9 +206,18 @@ erDiagram
   }
   alert_notice {
     uuid id PK
+    uuid rule_id FK
+    uuid project_id FK
     uuid incident_id FK
     alert_event event
     jsonb notice
+    timestamptz created_at
+  }
+  alert_issue {
+    uuid id PK
+    uuid rule_id FK
+    uuid issue_id FK
+    uuid notice_id FK
     timestamptz created_at
   }
   delivery {
@@ -336,7 +341,12 @@ erDiagram
   alert_rule ||--o{ alert_incident : opens
   alert_rule ||--|{ alert_rule_destination : sends_to
   destination ||--o{ alert_rule_destination : used_by
-  alert_incident ||--o{ alert_notice : tells
+  alert_incident |o--o{ alert_notice : is_told_by
+  alert_rule ||--o{ alert_notice : sends
+  project ||--o{ alert_notice : has
+  alert_rule ||--o{ alert_issue : has_to_tell
+  issue ||--o{ alert_issue : is_told_in
+  alert_notice |o--o{ alert_issue : tells
   alert_notice |o--o{ delivery : sent_as
   destination ||--o{ delivery : gets
   user |o--o{ delivery : gets
@@ -354,7 +364,10 @@ Rules the diagram cannot show
 - `deployment` has a row for every time a version went live. Two neighboring rows of a service and environment never have the same version, which is checked with the row of the project locked. So a report from CI fills in the row that Vittas detected by itself.
 - `issue` is unique on `(project_id, fingerprint)`. One of kind `error` is found through `error_fingerprint`, which has its own fingerprint and every other one that leads to it. The other kinds have no row there.
 - `alert_rule.project_id` is `NULL` for a rule that watches every project of the organization except sample data.
-- An alert rule has at most one open `alert_incident` in each project (a partial unique index where `ended_at IS NULL`).
+- `alert_rule.condition` is one value, because each metric needs other things and they are only read and replaced together. Its shape is `AlertConditionSchema` in `packages/contracts`.
+- An alert rule has at most one open `alert_incident` in each project, or for each address (partial unique indexes where `ended_at IS NULL`).
+- `alert_issue` has the new issues that a rule tells about. It is saved together with the issue and waits while `notice_id` is `NULL`, at most once for each rule and issue (a partial unique index).
+- `alert_notice.incident_id` is `NULL` for a message about new issues.
 - Every organization has exactly one `destination` of the kind `everyone`. It has no `name` or `target`, because the addresses are those of the members at that moment.
 - A `delivery` is about either an `alert_notice` or a `usage_notice` (a check constraint). `user_id` is only set when the message goes to everyone, with one row for each person.
 - The `notice` of `alert_notice` and `usage_notice` has the facts of the moment. Every retry sends the same message, even after the rule or the project was renamed.

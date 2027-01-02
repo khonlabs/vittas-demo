@@ -129,7 +129,7 @@ function useDestinationMutations({ id, name }: ManagedDestination) {
 
 const LISTED = new Intl.ListFormat('en', { type: 'conjunction' })
 
-/** Such as "Used by New error in all projects, Slow checkout in Shop, and the monthly limit" */
+/** Such as "Used by New issues in all projects, Slow checkout in Shop, and the monthly limit" */
 function usesOf({ rules, usageLimit }: ManagedDestination) {
   const uses = [
     ...rules.map(({ name, project }) => `${name} in ${project ?? 'all projects'}`),

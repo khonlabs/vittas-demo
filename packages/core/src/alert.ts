@@ -1,90 +1,145 @@
-import type { AlertCondition, AlertIncident, AlertMetric } from '@vittas/contracts'
-import { count, minutes, ms } from './format'
+import type {
+  AlertCondition,
+  AlertIncident,
+  AlertMetric,
+  AlertReading,
+  Issue,
+  IssueCondition,
+  IssueKind,
+  LevelCondition,
+  TrafficCondition,
+} from '@vittas/contracts'
+import { chanceOf } from './compare'
+import { count, int, minutes, ms } from './format'
+import { ISSUE_KIND_LABELS, ISSUE_KINDS } from './issue-kind'
 
-/** The value of a rule at one moment, from the preceding windowMinutes. Null means too little data to know. */
-export type AlertPoint = { ts: number; value: number | null }
+/** What a rule about a level sees in the window that ends with the minute `ts`. Null means there is nothing to measure. */
+export type AlertPoint = { ts: number; reading: AlertReading | null }
 
-/** With fewer requests than this, p95 is just the single slowest request */
-const MIN_REQUESTS = 20
-/** This many failures are real, even if the route gets fewer than MIN_REQUESTS */
-const MIN_FAILURES = 5
+/** The share of requests that may be slower than p95 */
+const SLOWEST = 0.05
+
+/**
+ * How likely the requests in the window may be by accident, if the app was right at the limit. Every rule is evaluated
+ * every minute, so even a small chance becomes a message that people learn to ignore. See `alert.simulation.test.ts`.
+ */
+const MAX_CHANCE = 0.002
 
 /** A value hovering around the limit has to stay normal this long to count as recovered. Otherwise the team gets so many messages that they stop reading. */
 export const RECOVER_AFTER_MS = 5 * 60_000
 
-type WindowStats = { total: number; failures: number; p95: number }
+type WindowStats = {
+  requests: number
+  /** Requests that failed, or that took longer than the limit */
+  affected: number
+  p95: number | null
+}
 
-export function alertValue(
-  metric: Exclude<AlertMetric, 'newError' | 'down'>,
-  { total, failures, p95 }: WindowStats,
-): number | null {
-  switch (metric) {
-    case 'p95':
-      return total >= MIN_REQUESTS ? p95 : null
-    case 'errorRate':
-      return total >= MIN_REQUESTS || failures >= MIN_FAILURES ? (failures / total) * 100 : null
+/**
+ * p95 above a limit is the same question as a failure rate: do more than 5% of the requests take longer?
+ * So both ask if the share is above the limit for certain, and 2 slow requests of 30 alert nobody while 3 of 3 do.
+ */
+export function readingOf(
+  condition: TrafficCondition,
+  { requests, affected, p95 }: WindowStats,
+): AlertReading | null {
+  if (requests === 0) return null
+  const share = affected / requests
+  const allowed = condition.metric === 'p95' ? SLOWEST : condition.threshold / 100
+  const isCertain = share > allowed && chanceOf(affected, requests, allowed) < MAX_CHANCE
+  return {
+    value: condition.metric === 'p95' ? p95! : share * 100,
+    verdict: isCertain ? 'above' : share > allowed ? 'unsure' : 'below',
+    counted: { requests, affected },
   }
 }
 
-type Limit = Pick<AlertCondition, 'metric' | 'threshold'>
-
-/** What is counted alerts from the limit up, other values have to go above it */
-export const isBreached = ({ metric, threshold }: Limit, value: number) =>
-  metric === 'newError' || metric === 'down' ? value >= threshold : value > threshold
+/** Each address alerts on its own. An address is down only after two failed checks, so this needs no certainty of its own. */
+export const readingOfDown = (down: number): AlertReading => ({
+  value: down,
+  verdict: down > 0 ? 'above' : 'below',
+})
 
 /**
- * When a rule should alert. The preview page and the worker share this, so the count users see before creating a rule is what they will really get.
- * A period with an unknown value does not end an incident, because we cannot tell whether it recovered.
+ * When a rule about a level should alert. The preview page and the worker share this, so the count users see before creating a rule is what they will really get.
+ * It starts when the value is above the limit for certain, and ends once it stays below. In between, and without data, nothing changes.
  *
  * @param points in time order
  * @param open an incident still open before the first point. It becomes the first in the result.
  */
-export function incidentsOf(points: AlertPoint[], limit: Limit, open?: AlertIncident): AlertIncident[] {
+export function incidentsOf(points: AlertPoint[], open?: AlertIncident): AlertIncident[] {
   const incidents = open ? [{ ...open }] : []
   let calmSince: number | null = null
-  for (const { ts, value } of points) {
-    if (value === null) continue
+  for (const { ts, reading } of points) {
+    if (!reading) continue
     const last = incidents.at(-1)
     const active = last?.end === null ? last : null
-    if (isBreached(limit, value)) {
-      calmSince = null
-      if (active) active.peak = Math.max(active.peak, value)
-      else incidents.push({ start: ts, end: null, peak: value })
-    } else if (active) {
+    if (reading.verdict === 'below') {
       calmSince ??= ts
-      if (ts - calmSince >= RECOVER_AFTER_MS) active.end = calmSince
+      if (active && ts - calmSince >= RECOVER_AFTER_MS) active.end = calmSince
+      continue
     }
+    calmSince = null
+    if (reading.verdict === 'unsure') continue
+    if (active) active.peak = Math.max(active.peak, reading.value)
+    else incidents.push({ start: ts, end: null, peak: reading.value })
   }
   return incidents
 }
 
+/** Whether a rule tells about this issue when it is new. The preview page and the worker share this too. */
+export const isAbout = (
+  { kinds, environment, routeId }: IssueCondition,
+  issue: Pick<Issue, 'kind' | 'environment' | 'routeId'>,
+) =>
+  kinds.includes(issue.kind) &&
+  (environment === null || environment === issue.environment) &&
+  (routeId === null || routeId === issue.routeId)
+
 /** The same names as on the Requests page */
 export const ALERT_METRIC_LABELS: Record<AlertMetric, string> = {
-  p95: 'Response time',
+  newIssue: 'New issues',
   errorRate: 'Failure rate',
-  newError: 'New errors',
+  p95: 'Response time',
   down: 'Uptime',
 }
 
-const FORMATS: Record<AlertMetric, (value: number) => string> = {
+const FORMATS: Record<LevelCondition['metric'], (value: number) => string> = {
   p95: ms,
   errorRate: (value) => `${Number(value.toFixed(value < 10 ? 1 : 0))}%`,
-  newError: (value) => count(value, 'error'),
   down: (value) => `${value} down`,
 }
-export const formatAlertValue = (metric: AlertMetric, value: number) => FORMATS[metric](value)
+export const formatAlertValue = (metric: LevelCondition['metric'], value: number) => FORMATS[metric](value)
+
+const describeKinds = (kinds: IssueKind[]) =>
+  ISSUE_KINDS.every((kind) => kinds.includes(kind))
+    ? 'Every new issue'
+    : `New issues: ${ISSUE_KINDS.filter((kind) => kinds.includes(kind))
+        .map((kind) => ISSUE_KIND_LABELS[kind])
+        .join(', ')}`
 
 /** Such as "Response time above 300 ms" */
-export function describeLimit({ metric, threshold }: Limit) {
-  if (metric === 'down') return 'An address is down'
-  return metric === 'newError'
-    ? `${count(threshold, 'new error')} or more`
-    : `${ALERT_METRIC_LABELS[metric]} above ${formatAlertValue(metric, threshold)}`
+export function describeLimit(condition: LevelCondition) {
+  if (condition.metric === 'down') return 'An address is down'
+  const { metric, threshold } = condition
+  return `${ALERT_METRIC_LABELS[metric]} above ${formatAlertValue(metric, threshold)}`
 }
 
 /** Such as "Response time above 300 ms over 15 minutes" */
-export const describeCondition = (condition: Limit & Pick<AlertCondition, 'windowMinutes'>) =>
-  // An address is down or not, whatever it was before
-  condition.metric === 'down'
-    ? describeLimit(condition)
-    : `${describeLimit(condition)} over ${minutes(condition.windowMinutes)}`
+export function describeCondition(condition: AlertCondition) {
+  switch (condition.metric) {
+    case 'newIssue':
+      return describeKinds(condition.kinds)
+    case 'down':
+      return describeLimit(condition)
+    case 'errorRate':
+    case 'p95':
+      return `${describeLimit(condition)} over ${minutes(condition.windowMinutes)}`
+  }
+}
+
+/** Such as "2 of 31 requests failed". The share alone doesn't say how much there is behind it. */
+export const describeCounted = (
+  { metric }: TrafficCondition,
+  { requests, affected }: NonNullable<AlertReading['counted']>,
+) => `${int(affected)} of ${count(requests, 'request')} ${metric === 'p95' ? 'took too long' : 'failed'}`

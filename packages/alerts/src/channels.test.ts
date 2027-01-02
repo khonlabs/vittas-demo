@@ -1,14 +1,14 @@
 import { afterAll, beforeAll, beforeEach, expect, spyOn, test } from 'bun:test'
-import { AlertWebhookSchema, type SmtpSettings } from '@vittas/contracts'
+import { type AlertWebhook, AlertWebhookSchema, type SmtpSettings } from '@vittas/contracts'
 import { SMTPServer, type SMTPServerOptions } from 'smtp-server'
 import { sendNotice } from './channels'
 import { DeliveryError, SEND_TIMEOUT_MS } from './post'
-import { errorOf, newErrors, noticeOf } from './test-notice'
+import { issuesNotice, newError } from './test-notice'
 
 /* Sends to real HTTP and SMTP servers started by the test */
 
 const ID = '01a2ae4a-0000-7000-8000-000000000001'
-const NOTICE = noticeOf(newErrors(errorOf({ title: 'Error: hi <!channel> <users/all> & @everyone' })))
+const NOTICE = issuesNotice(newError({ message: 'hi <!channel> <users/all> & @everyone' }))
 
 let reply: () => Response
 let received: { headers: Headers; body: unknown }[] = []
@@ -70,7 +70,10 @@ afterAll(async () => {
 test('a webhook gets JSON in the agreed format, with an id for dropping duplicates', async () => {
   await send('webhook', http.url.href)
   expect(received[0]!.headers.get('webhook-id')).toBe(ID)
-  expect(AlertWebhookSchema.strict().parse(received[0]!.body)).toMatchObject({ ...NOTICE, url: null })
+  const { body } = received[0]!
+  expect(body).toMatchObject({ ...NOTICE, url: null })
+  // Parsing leaves out what was never agreed on
+  expect(AlertWebhookSchema.parse(body)).toEqual(body as AlertWebhook)
 })
 
 test('chat rooms get only the fields they accept, and text from the app cannot mention everyone', async () => {

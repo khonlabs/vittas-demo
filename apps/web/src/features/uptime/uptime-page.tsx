@@ -49,7 +49,7 @@ export function UptimePage() {
 /** People who add an address expect a message when it goes down, but only a rule sends one. */
 function NobodyIsTold({ project }: { project: string }) {
   const { data: rules } = useQuery({ ...queries.alerts(project), throwOnError: false })
-  if (!rules || rules.some(({ metric, enabled }) => metric === 'down' && enabled)) return null
+  if (!rules || rules.some(({ condition, enabled }) => condition.metric === 'down' && enabled)) return null
   return (
     <p className="mt-4 text-muted-foreground">
       Nobody gets a message when an address goes down.{' '}

@@ -119,7 +119,7 @@ Start at the place in the second column. The checks then point to every other pl
 | A detector | A file in `apps/worker/src/detect`, listed in `jobs/detect-issues.ts` | Types, once its kind is in `IssueKindSchema` |
 | A kind of evidence | `EvidenceSchema` in `packages/contracts` | Types and `switch-exhaustiveness-check` in lint |
 | A kind of alert destination | `DestinationKindSchema` and `DestinationInputSchema` in `packages/contracts` | Types |
-| An alert metric | `AlertMetricSchema` in `packages/contracts` | Types. A metric that doesn't come from per-minute stats, like `newError` or `down`, is measured on its own in `packages/alerts` |
+| An alert metric | `AlertConditionSchema` in `packages/contracts` | Types. A level that doesn't come from requests, like `down`, is measured on its own in `packages/alerts`. An event, like `newIssue`, is queued where it happens in `worker` |
 | An alert template | `ALERT_TEMPLATES` in `apps/web/src/features/alerts/templates.ts` | Nothing. See [Alerts](../wiki/alerts.md#templates) |
 | An AI provider | `AiProviderSchema` in `packages/contracts` | Types |
 | An email provider | `EmailSettingsSchema` in `packages/contracts` | Types. They lead to its request in `packages/alerts/src/email` and its fields on the page |

@@ -145,7 +145,7 @@ test('a connection that stays open for minutes is as fast as its answer, and the
   expect(overview.data!.stats.p95).toBeLessThan(100)
   expect(slowest.data!.items[0]).toMatchObject({ path: '/orders', duration: 80, openFor: null })
   expect(slow.data!.total).toBe(0)
-  expect(alert.data).toMatchObject({ firing: false, incidents: [] })
+  expect(alert.data).toMatchObject({ current: { verdict: 'below' }, incidents: [] })
   const streamsOf = (path: string) => routes.data!.find((route) => route.path === path)!.streams
   expect(streamsOf('/orders')).toBeNull()
   expect(streamsOf('/events')).toEqual({ count: 10, p50: 5 * MINUTE - 40, longest: 6 * MINUTE - 40 })

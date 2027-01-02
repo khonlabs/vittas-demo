@@ -12,6 +12,7 @@ import {
 } from '@vittas/clickhouse'
 import { REPEATED_QUERY_MIN, type StackFrame } from '@vittas/contracts'
 import { framesInApp } from '@vittas/core'
+import { type Database, fingerprintsOfIssues } from '@vittas/postgres'
 
 /** Enough to see which step changed without reading every span of a busy route */
 const TRACES = 100
@@ -20,7 +21,13 @@ const CAUSES = 3
 /** The same query with different values is one step, and user values are not kept in the evidence */
 export const STATEMENT = "normalizeQuery(attributes['db.query.text'])"
 
-type Subject = { clickhouse: ClickHouse; project: CountedProject; deploy: DeployTarget; impact: RouteImpact }
+type Subject = {
+  postgres: Database
+  clickhouse: ClickHouse
+  project: CountedProject
+  deploy: DeployTarget
+  impact: RouteImpact
+}
 
 /** One step in one trace, summed over every time it was called */
 type Step = {
@@ -110,6 +117,7 @@ export async function slowerStep(subject: Subject) {
     : { type: 'span' as const, traceId, spanId, label: step, durationMs: longest_ms }
 }
 
+/** Those of each fingerprint, the most frequent first */
 function failuresOf({ clickhouse, project, deploy, impact }: Subject, side: Side) {
   const failed = entriesThrough(clickhouse, project.id, deploy, side)
     .where('route_id', 'eq', impact.routeId)
@@ -133,8 +141,21 @@ function failuresOf({ clickhouse, project, deploy, impact }: Subject, side: Side
       ),
     ])
     .groupBy(['fingerprint', 'service', 'type'])
+    .orderBy('total', 'DESC')
     .execute()
 }
+
+type Failures = Awaited<ReturnType<typeof failuresOf>>
+
+/** The same error can have another fingerprint after the deploy, so it is counted by its issue */
+const perError = (failures: Failures, errorOf: (fingerprint: string) => string) =>
+  [
+    ...Map.groupBy(failures, ({ fingerprint, service }) => `${service}\n${errorOf(fingerprint)}`).values(),
+  ].map((same) => ({
+    ...same[0]!,
+    fingerprint: errorOf(same[0]!.fingerprint),
+    total: same.reduce((sum, { total }) => sum + total, 0),
+  }))
 
 /** Errors that made requests fail more often after the deploy, most frequent first */
 export async function newCauses(subject: Subject) {
@@ -143,8 +164,15 @@ export async function newCauses(subject: Subject) {
     failuresOf(subject, sides.before),
     failuresOf(subject, sides.after),
   ])
-  const usual = new Map(earlier.map((cause) => [cause.fingerprint, cause.total / before.count]))
-  return later
+  const errorOf = await fingerprintsOfIssues(
+    subject.postgres,
+    subject.project.id,
+    [...earlier, ...later].map(({ fingerprint }) => fingerprint),
+  )
+  const usual = new Map(
+    perError(earlier, errorOf).map((cause) => [cause.fingerprint, cause.total / before.count]),
+  )
+  return perError(later, errorOf)
     .filter((cause) => cause.total / after.count > 2 * (usual.get(cause.fingerprint) ?? 0))
     .sort((a, b) => b.total - a.total)
     .slice(0, CAUSES)

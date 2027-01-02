@@ -2,8 +2,7 @@ import { DeliveryError, type Notice, type Recipient, SEND_TIMEOUT_MS, sendNotice
 import { cleanText, EmailSetting } from '@vittas/contracts'
 import { type Database, ownedByOperator, schema } from '@vittas/postgres'
 import { outbound } from '@vittas/runtime'
-import { and, asc, type Column, eq, exists, lt, lte, not, sql } from 'drizzle-orm'
-import { alias } from 'drizzle-orm/pg-core'
+import { and, asc, eq, lte, sql } from 'drizzle-orm'
 import type { Job, JobContext } from '../job'
 import { workThrough } from '../work-through'
 
@@ -26,61 +25,60 @@ const LEASE_MS = 2 * SEND_TIMEOUT_MS
 
 const retryAfter = (attempts: number) => Math.min(FIRST_RETRY_MS * 2 ** (attempts - 1), LONGEST_RETRY_MS)
 
-const isSame = (a: Column, b: Column) => sql`${a} is not distinct from ${b}`
+const isPending = eq(delivery.status, 'pending')
 
 /**
  * What one rule says about one project or address arrives in the order it happened, and so does what is said about a
  * monthly limit. So the last message that somebody has is always true, also after the place was down for a while.
+ * That makes only the first of them the next to send. A message about the monthly limit has no rule, project or address.
  */
-function waitsForEarlier(postgres: Database) {
-  const earlier = alias(delivery, 'earlier')
-  const earlierNotice = alias(alertNotice, 'earlier_notice')
-  const earlierIncident = alias(alertIncident, 'earlier_incident')
-  return exists(
+function nextMessages(postgres: Database) {
+  const sameStory = [
+    delivery.destinationId,
+    delivery.userId,
+    alertNotice.ruleId,
+    alertNotice.projectId,
+    alertIncident.checkId,
+  ]
+  return (
     postgres
-      .select({ id: earlier.id })
-      .from(earlier)
-      .leftJoin(earlierNotice, eq(earlierNotice.id, earlier.alertNoticeId))
-      .leftJoin(earlierIncident, eq(earlierIncident.id, earlierNotice.incidentId))
-      .where(
-        and(
-          eq(earlier.status, 'pending'),
-          // The ID starts with the time it was made
-          lt(earlier.id, delivery.id),
-          eq(earlier.destinationId, delivery.destinationId),
-          isSame(earlier.userId, delivery.userId),
-          // A message about the monthly limit has none of these
-          isSame(earlierIncident.ruleId, alertIncident.ruleId),
-          isSame(earlierIncident.projectId, alertIncident.projectId),
-          isSame(earlierIncident.checkId, alertIncident.checkId),
-        ),
-      ),
+      .selectDistinctOn(sameStory, {
+        id: delivery.id,
+        destinationId: delivery.destinationId,
+        attempts: delivery.attempts,
+        nextAttemptAt: delivery.nextAttemptAt,
+      })
+      .from(delivery)
+      .leftJoin(alertNotice, eq(alertNotice.id, delivery.alertNoticeId))
+      .leftJoin(alertIncident, eq(alertIncident.id, alertNotice.incidentId))
+      .where(isPending)
+      // The ID starts with the time it was made
+      .orderBy(...sameStory, asc(delivery.id))
+      .as('next')
   )
 }
 
-const isDue = () => and(eq(delivery.status, 'pending'), lte(delivery.nextAttemptAt, new Date()))
-
 /** First attempts come before retries, because a place that failed is likely to fail again */
-const dueMessages = (postgres: Database) =>
-  postgres
+function dueMessages(postgres: Database) {
+  const next = nextMessages(postgres)
+  return postgres
     .select({
-      id: delivery.id,
-      destinationId: delivery.destinationId,
+      id: next.id,
+      destinationId: next.destinationId,
       organizationId: destination.organizationId,
     })
-    .from(delivery)
-    .innerJoin(destination, eq(destination.id, delivery.destinationId))
-    .leftJoin(alertNotice, eq(alertNotice.id, delivery.alertNoticeId))
-    .leftJoin(alertIncident, eq(alertIncident.id, alertNotice.incidentId))
-    .where(and(isDue(), not(waitsForEarlier(postgres))))
-    .orderBy(asc(delivery.attempts), asc(delivery.id))
+    .from(next)
+    .innerJoin(destination, eq(destination.id, next.destinationId))
+    .where(lte(next.nextAttemptAt, new Date()))
+    .orderBy(asc(next.attempts), asc(next.id))
+}
 
 /** Takes a message for this worker until the lease ends. Nothing when another worker was faster. */
 async function claim(postgres: Database, id: string) {
   const taken = await postgres
     .update(delivery)
     .set({ attempts: sql`${delivery.attempts} + 1`, nextAttemptAt: new Date(Date.now() + LEASE_MS) })
-    .where(and(eq(delivery.id, id), isDue()))
+    .where(and(eq(delivery.id, id), isPending, lte(delivery.nextAttemptAt, new Date())))
     .returning({ id: delivery.id })
   if (taken.length === 0) return undefined
   return postgres.query.delivery.findFirst({

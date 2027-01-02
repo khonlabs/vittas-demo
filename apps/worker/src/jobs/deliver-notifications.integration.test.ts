@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
-import { EmailSetting } from '@vittas/contracts'
+import { EmailSetting, type TrafficCondition } from '@vittas/contracts'
 import { createProject, schema } from '@vittas/postgres'
 import { createTestDatabases, createTestOrganization } from '@vittas/testing'
 import { testContext } from '../test-context'
@@ -11,7 +11,13 @@ beforeAll(async () => {
 })
 afterAll(() => db.drop())
 
-const CONDITION = { metric: 'errorRate', environment: null, threshold: 5, windowMinutes: 15 } as const
+const CONDITION: TrafficCondition = {
+  metric: 'errorRate',
+  environment: null,
+  routeId: null,
+  threshold: 5,
+  windowMinutes: 15,
+}
 
 /** A project in an organization of its own, which sends to these addresses */
 async function createSender(name: string, targets: string[]) {
@@ -31,7 +37,7 @@ async function queueMessages(
 ) {
   const rules = await db.postgres
     .insert(schema.alertRule)
-    .values(destinationIds.map(() => ({ organizationId, name: 'Failing', ...CONDITION })))
+    .values(destinationIds.map(() => ({ organizationId, name: 'Failing', condition: CONDITION })))
     .returning()
   const incidents = await db.postgres
     .insert(schema.alertIncident)
@@ -40,14 +46,16 @@ async function queueMessages(
   const notices = await db.postgres
     .insert(schema.alertNotice)
     .values(
-      incidents.map(({ id }) => ({
+      incidents.map(({ id, ruleId }) => ({
+        ruleId,
+        projectId,
         incidentId: id,
         event: 'firing' as const,
         notice: {
           event: 'firing' as const,
           test: false,
           project: { slug: 'shop', name: 'Shop' },
-          rule: { name: 'Failing', routeId: null, route: null, ...CONDITION },
+          rule: { name: 'Failing', route: null, condition: CONDITION },
           incident: { start: Date.now(), end: null, peak: 9 },
           deploys: [],
           errors: [],
@@ -115,6 +123,20 @@ test('an organization with many places that do not answer leaves room for the me
   const other = await createSender('Other', [receiver.fine])
   await queueMessages(other, other.destinationIds)
   await expectRoomFor(receiver)
+}, 10_000)
+
+test('thousands of messages that wait for one place do not hold up a message to another one', async () => {
+  await using receiver = createReceiver()
+  const sender = await createSender('Large', [receiver.silent, receiver.fine])
+  const [silent, fine] = sender.destinationIds
+  await queueMessages(sender, [...Array.from({ length: 3000 }, () => silent!), fine!])
+  const stopping = new AbortController()
+  const running = deliverNotifications.run(testContext(db, { signal: stopping.signal }))
+  await receiver.arrived
+  stopping.abort()
+  receiver.endSilence()
+  await running
+  await db.postgres.delete(schema.delivery)
 }, 10_000)
 
 test('an email service that answers with text the database refuses still ends the message with a reason', async () => {

@@ -1,5 +1,6 @@
 import type { Issue, IssueKind } from '@vittas/contracts'
 import { failsRequests } from '@vittas/core/impact'
+import { ISSUE_KIND_LABELS } from '@vittas/core/issue-kind'
 import {
   ErrorIcon,
   type Icon,
@@ -18,26 +19,26 @@ type Kind = {
 
 /** The name and advice for each kind of issue, the same on every page. */
 export const KINDS: Record<IssueKind, Kind> = {
-  error: { label: 'Error', Icon: ErrorIcon },
+  error: { label: ISSUE_KIND_LABELS.error, Icon: ErrorIcon },
   error_rate_regression: {
-    label: 'More failures',
+    label: ISSUE_KIND_LABELS.error_rate_regression,
     Icon: MoreFailuresIcon,
     advice:
       'Start with the most frequent error in the evidence. If it started with a deploy, compare its stack trace with the files that deploy changed.',
   },
   latency_regression: {
-    label: 'Slower',
+    label: ISSUE_KIND_LABELS.latency_regression,
     Icon: SlowerIcon,
     advice:
       'Start at the step that grew. If it started with a deploy, compare that step with the files that deploy changed.',
   },
   repeated_query: {
-    label: 'Repeated query',
+    label: ISSUE_KIND_LABELS.repeated_query,
     Icon: RepeatedQueryIcon,
     advice: 'Fetch all rows with one query, not one row at a time in a loop.',
   },
   slow_dependency: {
-    label: 'Waiting on another service',
+    label: ISSUE_KIND_LABELS.slow_dependency,
     Icon: SlowDependencyIcon,
     advice:
       "Set a shorter timeout, cache the response, or move the call to a background job if users don't need the result.",

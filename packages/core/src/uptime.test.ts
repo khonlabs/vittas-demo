@@ -35,7 +35,7 @@ test('an address is what its latest checks said, until that is too old to know',
     { checkedAt: 1.5 * MINUTE, up: true },
     { checkedAt: 3 * MINUTE, up: false },
     { checkedAt: 4 * MINUTE, up: false },
-  ]).map(({ value }) => value)
+  ]).map(({ reading }) => reading?.value ?? null)
   expect(values.slice(0, 6)).toEqual([null, 0, 0, 0, 1, 1])
   expect(values.lastIndexOf(1)).toBe(4 + UPTIME_STALE_MS / MINUTE - 1)
   expect(values.at(-1)).toBeNull()

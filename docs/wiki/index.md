@@ -21,7 +21,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [Error grouping](error-grouping.md): fingerprint rules, measured accuracy, and reopening issues
 - [Evaluation](evaluation.md): SDK overhead, what one receiver can take, detection on real apps, and the study against logs
 - [Issue detection](detection.md): comparing before and after a deploy, the threshold of each detector, and measured accuracy
-- [Alerts](alerts.md): whose setting is whose, rule limits, destinations, trying a rule on past data, retries, and webhook formats
+- [Alerts](alerts.md): whose setting is whose, the two kinds of rules, when Vittas is sure, destinations, trying a rule on past data, retries, and webhook formats
 - [Uptime](uptime.md): what counts as up, what it can't tell, and where the results are
 - [Usage](usage.md): what counts as stored data, the estimate for the month, the monthly limit, and how to add a kind
 - [How long data is kept](retention.md): the days and the size limit, what happens when the disk gets full, how much disk a request takes, and how to add a table
@@ -110,6 +110,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0065 Blame a deploy only when chance is a poor explanation](decisions/0065-blame-a-deploy-when-chance-is-unlikely.md)
 - [0066 A fair part of the receiver's memory for every project](decisions/0066-a-fair-part-of-the-memory-for-every-project.md)
 - [0062 Old days make room when the disk gets full](decisions/0062-old-days-make-room-on-a-full-disk.md)
+- [0067 An alert rule is about a level or about what is new](decisions/0067-two-kinds-of-alert-rules.md)
 - [0069 No journal on disk in the receiver](decisions/0069-no-journal-in-the-receiver.md)
 - [0070 Note on Bun how an answer is made](decisions/0070-note-on-bun-how-an-answer-is-made.md)
 

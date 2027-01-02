@@ -13,14 +13,15 @@ The parts can be built at the same time because they only talk through the contr
 | Metadata tables | `packages/postgres/src/schema` | `web`, `worker` | Every process |
 | Which traces to keep, `decideSampling` | `packages/core/src/sampling.ts` | `packages/core` | `ingest`. The preview in `apps/web/src/server/queries/sampling.ts` has to use the same rules |
 | `Job` for background work | `apps/worker/src/job.ts` | `apps/worker/src/jobs` | The scheduler |
-| `saveIssues` saves issues and opens them again. It returns those that are worth a message now, which `isWorthAMessage` decides | `apps/worker/src/issues.ts` | Every detector | The `issue` table, alerts |
+| `saveIssues` saves issues and opens them again. In the same transaction it queues those that are worth a message now, which `isWorthAMessage` decides | `apps/worker/src/issues.ts` | Every detector | The `issue` and `alert_issue` tables |
 | What an error did to the work around it, `ErrorImpact` and `isHarmless` | `packages/contracts/src/issue.ts`, `packages/core/src/impact.ts` | `packages/core` in `ingest`, and the worker for what arrived late | `web`, `worker` |
 | How the jobs are doing, `job_run`, and what is late, `StatusSchema` and `HealthSchema` | `packages/postgres/src/job-runs.ts`, `packages/contracts/src/status.ts` | The scheduler, `apps/web/src/server/modules/status.ts` | `queries.status()` for pages, `/api/health` for monitors |
 | `setIssueStatus` when a person changes the status | `apps/web/src/server/queries/issues.ts` | The pages of issues and errors | The `issue` table |
 | `compareDeploy`, the effect of a deploy on every route | `packages/clickhouse/src/compare-deploy.ts` | `packages/clickhouse` | `web`, `worker` |
 | Which requests are health checks, `isCounted`, `isHealthCheck` and `healthChecksOf` | `packages/clickhouse/src/health-checks.ts` | The settings page of the project, in `project.health_check_paths` | Every query in `web`, `worker` and `packages/alerts` that counts requests |
 | `Detector` | `apps/worker/src/detect/finding.ts` | `apps/worker/src/detect` | `detect-issues` |
-| `measureAlert` and `incidentsOf`, the value and the incidents of a rule | `packages/alerts/src/measure.ts`, `packages/core/src/alert.ts` | `packages/alerts`, `packages/core` | `web` to look back, `worker` to send alerts |
+| `AlertConditionSchema`, what a rule is about | `packages/contracts/src/alert.ts` | `web`, from the rule form | `packages/core`, `packages/alerts`, `worker` |
+| `latestMinute`, `measureLevel`, `readingOf`, `incidentsOf` and `isAbout`, when a rule alerts | `packages/alerts/src/measure.ts`, `packages/core/src/alert.ts` | `packages/alerts`, `packages/core` | `web` to look back, `worker` to send alerts |
 | Alert messages, `AlertNoticeSchema` and `AlertWebhookSchema` | `packages/contracts/src/alert.ts` | `worker` | The `alert_notice` table, the user's webhook |
 | Where messages go, `destination`, and `queueDeliveries` with a row in `delivery` for each receiver | `packages/postgres/src/schema/destination.ts`, `apps/worker/src/deliveries.ts` | `web` for destinations, `worker` for deliveries | Alert rules, the monthly limit, the `deliver-notifications` job |
 | Uptime checks and their results, `uptime_check` and `uptime_result` | `packages/postgres/src/schema/uptime.ts` | `web` adds a check, `worker` writes the results | `web`, and `measureDown` in `packages/alerts` |

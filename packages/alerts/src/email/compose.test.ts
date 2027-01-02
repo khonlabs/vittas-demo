@@ -1,7 +1,18 @@
 import { expect, test } from 'bun:test'
-import type { AlertNotice, AlertTraffic, UsageNotice } from '@vittas/contracts'
-import { everyoneNote } from '../message'
-import { AT, DEPLOY, DOWN, errorOf, MIN, newErrors, noticeOf } from '../test-notice'
+import type { AlertTraffic, UsageNotice } from '@vittas/contracts'
+import { everyoneNote, type Notice } from '../message'
+import {
+  AT,
+  DEPLOY,
+  downNotice,
+  errorOf,
+  issuesNotice,
+  levelNotice,
+  MIN,
+  newError,
+  SLOW_PRODUCTS,
+  SLOWER,
+} from '../test-notice'
 import { composeEmail, composeTestEmail } from './compose'
 
 const PUBLIC_URL = 'https://vittas.example.com'
@@ -17,8 +28,13 @@ const TRAFFIC: AlertTraffic = {
     { id: 'r1', name: 'GET /products', service: 'catalog-api', requests: 420, affected: 118, value: 812 },
   ],
 }
-const EVERY_ROUTE = { ...noticeOf().rule, routeId: null, route: null }
-const FAILING = { ...EVERY_ROUTE, name: 'Failing', metric: 'errorRate', threshold: 5 } as const
+const ALL_ROUTES = { ...SLOW_PRODUCTS, routeId: null }
+const EVERY_ROUTE = { name: 'Slow', route: null, condition: ALL_ROUTES }
+const FAILING = {
+  name: 'Failing',
+  route: null,
+  condition: { ...ALL_ROUTES, metric: 'errorRate', threshold: 5 },
+} as const
 const USAGE: UsageNotice = {
   event: 'usage',
   test: false,
@@ -30,7 +46,7 @@ const USAGE: UsageNotice = {
   estimatedBytes: 12_400_000_000,
 }
 
-const htmlOf = async (notice: AlertNotice | UsageNotice, publicUrl: string | undefined = PUBLIC_URL) =>
+const htmlOf = async (notice: Notice, publicUrl: string | undefined = PUBLIC_URL) =>
   (await composeEmail(notice, publicUrl)).html
 
 /** What a person reads, without the preview that only shows in a list of emails */
@@ -45,7 +61,7 @@ const read = (html: string) =>
 const linksIn = (html: string) => [...html.matchAll(/<a [^>]*href="([^"]+)"/g)].map(([, url]) => url!)
 
 test('slow requests come with how many there were, which routes they hit and what was deployed before', async () => {
-  const html = await htmlOf(noticeOf({ rule: EVERY_ROUTE, traffic: TRAFFIC }))
+  const html = await htmlOf(levelNotice({ rule: EVERY_ROUTE, traffic: TRAFFIC }))
   const text = read(html)
   for (const part of [
     'Response time above 300 ms',
@@ -64,13 +80,13 @@ test('slow requests come with how many there were, which routes they hit and wha
 })
 
 test('the chart has a red bar for each value above the limit, and no other', async () => {
-  const html = await htmlOf(noticeOf({ traffic: TRAFFIC }))
+  const html = await htmlOf(levelNotice({ traffic: TRAFFIC }))
   expect(html.split(RED)).toHaveLength(1 + 2)
 })
 
 test('a failure rate comes with the errors behind it', async () => {
   const errors = [errorOf({ count: 1200 })]
-  const text = read(await htmlOf(noticeOf({ rule: FAILING, traffic: TRAFFIC, errors })))
+  const text = read(await htmlOf(levelNotice({ rule: FAILING, traffic: TRAFFIC, errors })))
   expect(text).toContain('Failed\n132\nof 1,240 requests')
   expect(text).toContain(
     'Errors behind it\nTypeError: boom\nPOST /orders, order-api 1.8.0 on production\n1,200×',
@@ -82,39 +98,52 @@ test('a single new error says where in the code it broke and which deploy probab
     { fn: 'applyDiscount', file: 'src/pricing.ts', line: 48, inApp: true },
     { fn: 'createOrder', file: 'src/orders.ts', line: 12, inApp: true },
   ]
-  const text = read(await htmlOf(noticeOf(newErrors(errorOf({ count: 12, stack, suspectDeploy: DEPLOY })))))
+  const text = read(await htmlOf(issuesNotice(newError({ count: 12, stack }, { suspectDeploy: DEPLOY }))))
   for (const part of [
-    'TypeError\nboom',
+    'Error\nNew ones\nTypeError\nboom\nFirst seen on 25 Dec 07:02',
     'Route\nPOST /orders',
-    'Service\norder-api 1.8.0',
-    'Happened\n12 times since 25 Dec 07:02',
+    'Service\norder-api',
+    'Happened\n12 times in the last 24 hours',
     'Where it broke\napplyDiscount\nsrc/pricing.ts:48\ncreateOrder',
     'Likely cause\ncatalog-api 2.4.0 on production',
   ])
     expect(text).toContain(part)
 })
 
-test('many new errors are named up to five, and the rest is counted', async () => {
-  const errors = Array.from({ length: 8 }, (_, i) => errorOf({ title: `E${i}`, fingerprint: `f${i}` }))
-  const html = await htmlOf(noticeOf(newErrors(...errors)))
-  expect(read(html)).toContain('8 new errors')
-  expect(linksIn(html).filter((url) => url.includes('/errors/'))).toHaveLength(5)
-  expect(read(html).replaceAll('\n', ' ')).toContain('And 3 more.')
+test('a route that got slower comes with what was measured before and after', async () => {
+  const text = read(await htmlOf(issuesNotice(SLOWER)))
+  for (const part of [
+    'Slower\nNew ones\nGET /products slowed from 90 ms to 480 ms',
+    'Slowest 5% of requests\nWas 90 ms on 812 requests. Now measured on 240 requests.\n480 ms',
+    'Same query 40 times in one request, 310 ms in total\nselect * from prices where product_id = $1',
+    'Likely cause\ncatalog-api 2.4.0 on production',
+  ])
+    expect(text).toContain(part)
+})
+
+test('many new issues are named up to five, each with a link, and the rest is counted', async () => {
+  const errors = Array.from({ length: 7 }, (_, i) =>
+    newError({ message: `E${i}` }, { id: `i${i}`, fingerprint: `f${i}` }),
+  )
+  const html = await htmlOf({ ...issuesNotice(SLOWER, ...errors), total: 70 })
+  expect(read(html)).toContain('70 new issues')
+  expect(linksIn(html).filter((url) => /\/(errors|issues)\//.test(url))).toHaveLength(5)
+  expect(read(html).replaceAll('\n', ' ')).toContain('And 65 more.')
 })
 
 test('an address that is down comes with its latest checks, and later with how long it was down', async () => {
-  const down = read(await htmlOf(noticeOf(DOWN)))
+  const down = read(await htmlOf(downNotice()))
   expect(down).toContain('shop.example.com/health is down')
   expect(down).toContain('Failed\n1\nof the last 3 checks')
   const incident = { start: AT, end: AT + 83 * MIN, peak: 1 }
-  const up = read(await htmlOf(noticeOf({ ...DOWN, event: 'recovered', incident })))
+  const up = read(await htmlOf(downNotice({ event: 'recovered', incident })))
   expect(up).toContain('shop.example.com/health is up again')
   expect(up).toContain('Lasted\n1 h 23 min')
 })
 
 test('the first check of an address has no history to show', async () => {
-  const address = { ...DOWN.address!, checks: DOWN.address!.checks.slice(-1) }
-  const html = read(await htmlOf(noticeOf({ ...DOWN, address })))
+  const { address } = downNotice()
+  const html = read(await htmlOf(downNotice({ address: { ...address!, checks: address!.checks.slice(-1) } })))
   expect(html).toContain('shop.example.com/health is down')
   expect(html).not.toContain('Failed')
   expect(html).not.toContain('Latest checks')
@@ -122,16 +151,17 @@ test('the first check of an address has no history to show', async () => {
 
 test('text from the app cannot inject HTML', async () => {
   const message = '<img src=x onerror=alert(1)>'
-  const html = await htmlOf(noticeOf(newErrors(errorOf({ message, title: `Error: ${message}` }))))
+  const html = await htmlOf(issuesNotice(newError({ message })))
   expect(html).toContain('&lt;img src=x onerror=alert(1)&gt;')
   expect(html).not.toContain('<img')
 })
 
 test('an email loads nothing from the internet, because Vittas often runs where the reader cannot reach it', async () => {
   const emails = await Promise.all([
-    htmlOf(noticeOf({ rule: FAILING, traffic: TRAFFIC, errors: [errorOf()] })),
-    htmlOf(noticeOf(newErrors(errorOf()))),
-    htmlOf(noticeOf(DOWN)),
+    htmlOf(levelNotice({ rule: FAILING, traffic: TRAFFIC, errors: [errorOf()] })),
+    htmlOf(issuesNotice(newError())),
+    htmlOf(issuesNotice(newError(), SLOWER)),
+    htmlOf(downNotice()),
     htmlOf(USAGE),
     composeTestEmail().then(({ html }) => html),
   ])
@@ -139,20 +169,20 @@ test('an email loads nothing from the internet, because Vittas often runs where 
 })
 
 test('without a public address nothing is a link', async () => {
-  const notice = noticeOf({ rule: FAILING, traffic: TRAFFIC, errors: [errorOf()] })
+  const notice = levelNotice({ rule: FAILING, traffic: TRAFFIC, errors: [errorOf()] })
   const { html } = await composeEmail(notice, undefined, everyoneNote('Shop & Co', undefined))
   expect(linksIn(html)).toEqual([])
   expect(html).toContain('This goes to everyone in Shop &amp; Co.')
 })
 
 test('a test says that its numbers are examples, and only links to pages that exist', async () => {
-  const html = await htmlOf(noticeOf({ test: true, rule: EVERY_ROUTE, traffic: TRAFFIC }))
+  const html = await htmlOf(levelNotice({ test: true, rule: EVERY_ROUTE, traffic: TRAFFIC }))
   expect(read(html)).toContain('This is a test. The numbers are examples.')
   expect(linksIn(html)).toEqual([`${PUBLIC_URL}/requests?${ON_PRODUCTION}&amp;measure=p95`])
 })
 
 test('the same notice always gives the same email, so a service can tell that a retry is not a new one', async () => {
-  const notice = noticeOf({ traffic: TRAFFIC })
+  const notice = levelNotice({ traffic: TRAFFIC })
   expect(await composeEmail(notice, PUBLIC_URL)).toEqual(await composeEmail(notice, PUBLIC_URL))
 })
 

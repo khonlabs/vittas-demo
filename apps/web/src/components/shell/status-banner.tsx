@@ -16,6 +16,7 @@ const WORK: Record<JobName, string> = {
   'detect-deployments': 'deploys',
   'check-uptime': 'uptime',
   'evaluate-alerts': 'alerts',
+  'tell-new-issues': 'telling about new issues',
   'deliver-notifications': 'sending messages',
   'watch-usage-limits': 'the monthly limit',
   'explain-issues': 'AI explanations',

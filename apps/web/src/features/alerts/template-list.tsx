@@ -3,15 +3,16 @@ import { describeCondition } from '@vittas/core/alert'
 import { ToneBadge } from '~/components/badges'
 import { List } from '~/components/page'
 import { SheetTrigger } from '~/components/ui/sheet'
-import { ErrorIcon, type Icon, MoreFailuresIcon, PlusIcon, SlowerIcon, UptimeIcon } from '~/icons'
+import { type Icon, IssueIcon, MoreFailuresIcon, PlusIcon, SlowerIcon, UptimeIcon } from '~/icons'
+import { watchAt } from './conditions'
 import { newRule } from './rule-sheet'
 import type { AlertTemplate } from './templates'
 
 /** The same as on the pages that these rules lead to */
 const ICONS: Record<AlertMetric, Icon> = {
-  p95: SlowerIcon,
+  newIssue: IssueIcon,
   errorRate: MoreFailuresIcon,
-  newError: ErrorIcon,
+  p95: SlowerIcon,
   down: UptimeIcon,
 }
 
@@ -19,19 +20,22 @@ const ICONS: Record<AlertMetric, Icon> = {
 export const TemplateList = ({ templates }: { templates: AlertTemplate[] }) => (
   <List>
     {templates.map((template) => {
-      const MetricIcon = ICONS[template.rule.metric]
+      const { name, watch, why, recommended } = template
+      const MetricIcon = ICONS[watch.metric]
       return (
-        <li key={template.rule.name} className="list-row flex items-start gap-3">
+        <li key={name} className="list-row flex items-start gap-3">
           <MetricIcon className="mt-0.5 size-4" />
           <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
               <SheetTrigger handle={newRule} payload={template} className="row-link text-left font-medium">
-                {template.rule.name}
+                {name}
               </SheetTrigger>
-              {template.recommended && <ToneBadge tone="neutral">Recommended</ToneBadge>}
+              {recommended && <ToneBadge tone="neutral">Recommended</ToneBadge>}
             </div>
-            <p className="text-pretty text-muted-foreground">{template.why}</p>
-            <p className="mt-1 text-xs">{describeCondition(template.rule)}</p>
+            <p className="text-pretty text-muted-foreground">{why}</p>
+            <p className="mt-1 text-xs">
+              {describeCondition(watchAt(watch, { environment: null, routeId: null }))}
+            </p>
           </div>
           <PlusIcon className="mt-0.5 text-muted-foreground" />
         </li>

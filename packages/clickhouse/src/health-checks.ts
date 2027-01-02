@@ -16,7 +16,7 @@ export function healthCheckPattern(paths: string[]) {
   const patterns = paths.map((path) =>
     path
       .toLowerCase()
-      .replace(/\/+$/, '')
+      .replace(/(?<!\/)\/+$/, '')
       .replace(/[\\^$.|?+()[\]{}]/g, '\\$&')
       .replace(/\*+/g, '.*'),
   )

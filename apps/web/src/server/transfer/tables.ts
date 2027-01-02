@@ -5,6 +5,7 @@ import { getTableConfig, type PgColumn, type PgTable, QueryBuilder } from 'drizz
 
 const {
   alertIncident,
+  alertIssue,
   alertNotice,
   alertRule,
   alertRuleDestination,
@@ -67,12 +68,8 @@ const rules = (selection: Selection) =>
 
 const ofIncidents: Where = (selection) =>
   and(inArray(alertIncident.ruleId, rules(selection)), inProjects(alertIncident.projectId)(selection))
-const alertNotices = (selection: Selection) =>
-  query
-    .select({ id: alertNotice.id })
-    .from(alertNotice)
-    .innerJoin(alertIncident, eq(alertIncident.id, alertNotice.incidentId))
-    .where(ofIncidents(selection))
+const ofAlertNotices: Where = (selection) =>
+  and(inArray(alertNotice.ruleId, rules(selection)), inProjects(alertNotice.projectId)(selection))
 const usageNotices = (selection: Selection) =>
   query
     .select({ id: usageNotice.id })
@@ -80,9 +77,15 @@ const usageNotices = (selection: Selection) =>
     .where(ofOrganization(usageNotice.organizationId)(selection))
 const ofDeliveries: Where = (selection) =>
   or(
-    inArray(delivery.alertNoticeId, alertNotices(selection)),
+    inArray(
+      delivery.alertNoticeId,
+      query.select({ id: alertNotice.id }).from(alertNotice).where(ofAlertNotices(selection)),
+    ),
     inArray(delivery.usageNoticeId, usageNotices(selection)),
   )
+
+const issues = (selection: Selection) =>
+  query.select({ id: issue.id }).from(issue).where(inProjects(issue.projectId)(selection))
 
 /** Only in the file of a whole installation, because it is about people, or about how the installation is run */
 const INSTALLATION = 'installation'
@@ -125,11 +128,7 @@ const TABLES = {
   deployment: inProjects(deployment.projectId),
   issue: inProjects(issue.projectId),
   errorFingerprint: inProjects(errorFingerprint.projectId),
-  issueExplanation: (selection) =>
-    inArray(
-      issueExplanation.issueId,
-      query.select({ id: issue.id }).from(issue).where(inProjects(issue.projectId)(selection)),
-    ),
+  issueExplanation: (selection) => inArray(issueExplanation.issueId, issues(selection)),
   uptimeCheck: inProjects(uptimeCheck.projectId),
   uptimeResult: (selection) =>
     inArray(
@@ -142,7 +141,9 @@ const TABLES = {
   alertRule: ofRules,
   alertRuleDestination: (selection) => inArray(alertRuleDestination.ruleId, rules(selection)),
   alertIncident: ofIncidents,
-  alertNotice: (selection) => inArray(alertNotice.id, alertNotices(selection)),
+  alertNotice: ofAlertNotices,
+  alertIssue: (selection) =>
+    and(inArray(alertIssue.ruleId, rules(selection)), inArray(alertIssue.issueId, issues(selection))),
   delivery: ofDeliveries,
 
   // Links are signed with VITTAS_SECRET, and the new installation has another one

@@ -1,10 +1,9 @@
-import { type AlertCondition, AlertEventSchema, AlertMetricSchema, type AlertNotice } from '@vittas/contracts'
+import { type AlertCondition, AlertEventSchema, type AlertNotice } from '@vittas/contracts'
 import { sql } from 'drizzle-orm'
 import {
   boolean,
   doublePrecision,
   index,
-  integer,
   jsonb,
   pgEnum,
   primaryKey,
@@ -17,11 +16,10 @@ import {
 import { user } from './account'
 import { createdAt, id, time, updatedAt } from './columns'
 import { destination } from './destination'
+import { issue } from './issue'
 import { organization } from './organization'
 import { project } from './project'
 import { uptimeCheck } from './uptime'
-
-export const alertMetric = pgEnum('alert_metric', AlertMetricSchema.enum)
 
 export const alertRule = snakeCase.table(
   'alert_rule',
@@ -33,13 +31,8 @@ export const alertRule = snakeCase.table(
     /** Null means every project of the organization except the sample data, also the ones created later */
     projectId: uuid().references(() => project.id, { onDelete: 'cascade' }),
     name: text().notNull(),
-    metric: alertMetric().notNull(),
-    /** Null means all of them together. In a project without this environment, the rule watches nothing. */
-    environment: text(),
-    /** Null means every route */
-    routeId: text(),
-    threshold: doublePrecision().notNull(),
-    windowMinutes: integer().$type<AlertCondition['windowMinutes']>().notNull(),
+    /** What it alerts about. Each metric needs other things, and they are only read and replaced together. */
+    condition: jsonb().$type<AlertCondition>().notNull(),
     enabled: boolean().notNull().default(true),
     /** Only what happens after this time is evaluated. Restarts when the rule is turned on or its condition changes. */
     watchingSince: time().notNull().defaultNow(),
@@ -63,6 +56,7 @@ export const alertRuleDestination = snakeCase.table(
   (table) => [primaryKey({ columns: [table.ruleId, table.destinationId] }), index().on(table.destinationId)],
 )
 
+/** When a level, such as the failure rate, was above the limit of a rule */
 export const alertIncident = snakeCase.table(
   'alert_incident',
   {
@@ -96,18 +90,53 @@ export const alertIncident = snakeCase.table(
 
 export const alertEvent = pgEnum('alert_event', AlertEventSchema.enum)
 
-/** What an incident has to tell. Who gets it is in `delivery`. */
+/** What a rule has to tell about a project. Who gets it is in `delivery`. */
 export const alertNotice = snakeCase.table(
   'alert_notice',
   {
     id: id(),
-    incidentId: uuid()
+    ruleId: uuid()
       .notNull()
-      .references(() => alertIncident.id, { onDelete: 'cascade' }),
+      .references(() => alertRule.id, { onDelete: 'cascade' }),
+    projectId: uuid()
+      .notNull()
+      .references(() => project.id, { onDelete: 'cascade' }),
+    /** Null for new issues, which are in `alert_issue` */
+    incidentId: uuid().references(() => alertIncident.id, { onDelete: 'cascade' }),
     event: alertEvent().notNull(),
     /** The content is stored when it happens, so every attempt sends the same message */
     notice: jsonb().$type<AlertNotice>().notNull(),
     createdAt: createdAt(),
   },
-  (table) => [unique().on(table.incidentId, table.event)],
+  (table) => [
+    unique().on(table.incidentId, table.event),
+    index().on(table.ruleId, table.projectId, table.createdAt),
+    index().on(table.projectId),
+  ],
+)
+
+/** The new issues that a rule has to tell about. Saved together with the issue, so none is forgotten, however long the worker stops. */
+export const alertIssue = snakeCase.table(
+  'alert_issue',
+  {
+    id: id(),
+    ruleId: uuid()
+      .notNull()
+      .references(() => alertRule.id, { onDelete: 'cascade' }),
+    issueId: uuid()
+      .notNull()
+      .references(() => issue.id, { onDelete: 'cascade' }),
+    /** The message that told about it. Null while it waits for the next one. */
+    noticeId: uuid().references(() => alertNotice.id, { onDelete: 'cascade' }),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    // One that is resolved and comes back before the next message is still one issue
+    uniqueIndex('alert_issue_waiting')
+      .on(table.ruleId, table.issueId)
+      .where(sql`${table.noticeId} is null`),
+    index().on(table.ruleId, table.createdAt),
+    index().on(table.issueId),
+    index().on(table.noticeId),
+  ],
 )

@@ -62,6 +62,7 @@ export async function findIssues(
     knownIssues(postgres, project.id, now - FOLLOW_MS),
   ])
   const context: DetectContext = {
+    postgres,
     clickhouse,
     project,
     deploys,
@@ -98,17 +99,18 @@ export async function detectIssuesOf(
   now = Date.now(),
 ) {
   const { findings, over } = await findIssues({ postgres, clickhouse }, project, now)
-  await saveIssues(
-    postgres,
-    findings.map(({ suspect, firstSeen, lastSeen, ...finding }) => ({
-      ...finding,
-      projectId: project.id,
-      suspectDeploymentId: suspect?.id ?? null,
-      firstSeenAt: new Date(firstSeen),
-      lastSeenAt: new Date(lastSeen),
-    })),
-  )
-  await resolveRecovered(postgres, project.id, over, now)
+  const issues = findings.map(({ suspect, firstSeen, lastSeen, ...finding }) => ({
+    ...finding,
+    projectId: project.id,
+    suspectDeploymentId: suspect?.id ?? null,
+    firstSeenAt: new Date(firstSeen),
+    lastSeenAt: new Date(lastSeen),
+  }))
+  // Together, because nobody has to hear of an issue that is over by the time it is found
+  await postgres.transaction(async (tx) => {
+    await saveIssues(tx, issues)
+    await resolveRecovered(tx, project.id, over, now)
+  })
 }
 
 /** Compares before and after deploys, finds repeated queries and slow external services, and saves them as issues */

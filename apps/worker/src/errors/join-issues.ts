@@ -2,7 +2,7 @@ import { isHarmless, worstImpact } from '@vittas/core'
 import { type Database, schema, type Transaction } from '@vittas/postgres'
 import { and, asc, eq, inArray, ne } from 'drizzle-orm'
 
-const { errorFingerprint, issue, issueExplanation } = schema
+const { alertIssue, errorFingerprint, issue, issueExplanation } = schema
 
 type Issue = typeof issue.$inferSelect
 
@@ -47,6 +47,32 @@ async function moveExplanations(tx: Transaction, issueIds: string[], to: string)
   await tx.update(issueExplanation).set({ issueId: to }).where(ofAll)
 }
 
+/**
+ * What alert rules told about these issues, and what they still have to tell, now belongs to one of them. A rule that
+ * told about the error while it was open doesn't tell about it again, and no message names it twice.
+ */
+async function moveNews(tx: Transaction, issues: Issue[], to: string) {
+  const ofAll = inArray(
+    alertIssue.issueId,
+    issues.map(({ id }) => id),
+  )
+  const isOpen = new Set(issues.flatMap(({ id, status }) => (status === 'open' ? id : [])))
+  const news = await tx.select().from(alertIssue).where(ofAll).orderBy(asc(alertIssue.id)).for('update')
+  const repeated = [...Map.groupBy(news, ({ ruleId }) => ruleId).values()].flatMap((ofRule) => {
+    const waiting = ofRule.filter(({ noticeId }) => noticeId === null)
+    const isKnown = ofRule.some(({ noticeId, issueId }) => noticeId !== null && isOpen.has(issueId))
+    return isKnown ? waiting : waiting.slice(1)
+  })
+  if (repeated.length > 0)
+    await tx.delete(alertIssue).where(
+      inArray(
+        alertIssue.id,
+        repeated.map(({ id }) => id),
+      ),
+    )
+  await tx.update(alertIssue).set({ issueId: to }).where(ofAll)
+}
+
 /** Makes one issue of several that are the same error. The oldest one stays, because people know it already. */
 export const joinIssues = (postgres: Database, ids: string[]) =>
   postgres.transaction(async (tx) => {
@@ -75,6 +101,7 @@ export const joinIssues = (postgres: Database, ids: string[]) =>
       .set({ issueId: oldest.id })
       .where(inArray(errorFingerprint.issueId, ids))
     await moveExplanations(tx, ids, oldest.id)
+    await moveNews(tx, issues, oldest.id)
     await tx.delete(issue).where(
       inArray(
         issue.id,

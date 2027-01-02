@@ -1,9 +1,15 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
-import type { ErrorImpact, IssueKind, IssueStatus } from '@vittas/contracts'
+import {
+  type ErrorImpact,
+  type IssueCondition,
+  type IssueKind,
+  IssueKindSchema,
+  type IssueStatus,
+} from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
 import { createTestDatabases, createTestProject } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
-import { saveIssues } from './issues'
+import { type FoundIssue, saveIssues } from './issues'
 
 const MINUTE = 60_000
 const NOW = Date.now()
@@ -16,27 +22,37 @@ beforeAll(async () => {
 })
 afterAll(() => db.drop())
 beforeEach(async () => {
-  projectId = (await createTestProject(db.postgres, 'Shop')).project.id
+  const { project } = await createTestProject(db.postgres, 'Shop')
+  projectId = project.id
+  const condition: IssueCondition = {
+    metric: 'newIssue',
+    environment: null,
+    routeId: null,
+    kinds: IssueKindSchema.options,
+  }
+  await db.postgres
+    .insert(schema.alertRule)
+    .values({ organizationId: project.organizationId, projectId, name: 'New issues', condition })
 })
 
-/** Finds the same issue again, seen `minutesAgo`. Returns whether it is worth a message now. */
+/** Finds the same issue again, seen `minutesAgo`. Returns whether a rule about every kind has to tell about it now. */
 async function find(impact: ErrorImpact | null, { minutesAgo = 10, kind = 'error' as IssueKind } = {}) {
   const at = new Date(NOW - minutesAgo * MINUTE)
-  const told = await saveIssues(db.postgres, [
-    {
-      projectId,
-      kind,
-      fingerprint: 'f1',
-      title: 'Error: read ECONNRESET',
-      service: 'shop',
-      environment: 'production',
-      impact,
-      evidence: [],
-      firstSeenAt: at,
-      lastSeenAt: at,
-    },
-  ])
-  return told.length > 0
+  const found: FoundIssue = {
+    projectId,
+    kind,
+    fingerprint: 'f1',
+    title: 'Error: read ECONNRESET',
+    service: 'shop',
+    environment: 'production',
+    impact,
+    evidence: [],
+    firstSeenAt: at,
+    lastSeenAt: at,
+  }
+  await db.postgres.transaction((tx) => saveIssues(tx, [found]))
+  const news = await db.postgres.delete(schema.alertIssue).returning()
+  return news.length > 0
 }
 const mark = (status: IssueStatus, minutesAgo = 5) =>
   db.postgres
@@ -88,24 +104,4 @@ test('the other kinds of issue are worth a message when they are new and when th
   expect(await find(null, { kind })).toBe(false)
   await mark('resolved')
   expect(await find(null, { kind, minutesAgo: 1 })).toBe(true)
-})
-
-test('tells which issue it was, with what a rule about issues needs', async () => {
-  const at = new Date(NOW)
-  const issues = ['first', 'second'].map((fingerprint) => ({
-    projectId,
-    kind: 'error' as const,
-    fingerprint,
-    title: fingerprint,
-    service: 'shop',
-    environment: 'production',
-    routeId: 'r1',
-    impact: fingerprint === 'first' ? ('failed' as const) : ('handled' as const),
-    evidence: [],
-    firstSeenAt: at,
-    lastSeenAt: at,
-  }))
-  expect(await saveIssues(db.postgres, issues)).toMatchObject([
-    { projectId, kind: 'error', environment: 'production', routeId: 'r1' },
-  ])
 })

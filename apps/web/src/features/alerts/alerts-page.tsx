@@ -25,7 +25,7 @@ export function AlertsPage() {
         title={firing ? `${count(firing, 'alert')} firing` : 'No alerts firing'}
         note={
           <>
-            Tells your team when a value goes above its limit.
+            Tells your team when something new breaks, or when a value goes above its limit.
             {canEdit && (
               <>
                 {' '}

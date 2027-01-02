@@ -143,7 +143,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC8 | Compare before and after a deploy | Enough requests on both sides | Which routes got worse, and which layer is the cause |
 | UC9 | Handle detected issues | An issue was detected | The issue is resolved or ignored. One whose problem has ended, other than an error, is resolved by itself. A resolved one opens again when it comes back |
 | UC10 | Ask AI for an explanation | An admin connected an AI key for the organization | Every statement cites evidence that the user can open. Statements without evidence are not shown |
-| UC11 | Set alert rules | Admin of the organization | The rule watches one project or all of them. The chosen destinations, such as everyone in the organization, hear about it when a value crosses its limit |
+| UC11 | Set alert rules | Admin of the organization | The rule watches one project or all of them. The chosen destinations, such as everyone in the organization, hear about it when something new breaks or a value crosses its limit |
 | UC12 | Tune sampling | A project | The effect on past traffic is shown before saving |
 | UC13 | Report a deploy | An API key | Traces are linked to a commit. Without a report, Vittas detects the deploy from `service.version` |
 | UC14 | Create an organization | Signed in. People without one see the app, but can do little else | A new organization that its creator owns and nobody else sees |

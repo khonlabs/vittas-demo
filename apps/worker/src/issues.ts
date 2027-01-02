@@ -1,6 +1,7 @@
 import { batchesOf, HARMLESS } from '@vittas/core'
-import { type Database, schema } from '@vittas/postgres'
+import { schema, type Transaction } from '@vittas/postgres'
 import { and, type Column, eq, inArray, sql } from 'drizzle-orm'
+import { queueForAlerts, rulesAboutIssues } from './new-issues'
 
 const { issue } = schema
 
@@ -46,20 +47,29 @@ const isQuiet = (row: 'old' | 'new') =>
  * For `returning`: this issue is worth a message now. It is open and did harm, and before this moment nobody had seen it,
  * it was resolved, or it was an error that did no harm yet.
  */
-export const isWorthAMessage = sql<boolean>`new.status = 'open' and not ${isQuiet('new')} and (old.status is distinct from 'open' or ${isQuiet('old')})`
+const isWorthAMessage = sql<boolean>`new.status = 'open' and not ${isQuiet('new')} and (old.status is distinct from 'open' or ${isQuiet('old')})`
 
 /**
- * Saves the issues found by detectors, and returns those that are worth a message now. Saving the same data again changes nothing.
- * Issues the user ignored stay ignored. Resolved ones reopen when they happen again.
+ * Saves the issues found by detectors, and puts those that are worth a message in the next one of the alert rules about them.
+ * Saving the same data again changes nothing. Issues the user ignored stay ignored. Resolved ones reopen when they happen again.
  */
-export async function saveIssues(postgres: Database, issues: FoundIssue[]) {
-  const saved = []
-  for (const batch of batchesOf(issues)) saved.push(...(await saveBatch(postgres, batch)))
-  return saved.filter((row) => row.isWorthAMessage)
+export async function saveIssues(tx: Transaction, issues: FoundIssue[]) {
+  const rules = await rulesAboutIssues(
+    tx,
+    issues.map(({ projectId }) => projectId),
+  )
+  for (const batch of batchesOf(issues)) {
+    const saved = await saveBatch(tx, batch)
+    await queueForAlerts(
+      tx,
+      rules,
+      saved.filter((row) => row.isWorthAMessage),
+    )
+  }
 }
 
-const saveBatch = (postgres: Database, batch: FoundIssue[]) =>
-  postgres
+const saveBatch = (tx: Transaction, batch: FoundIssue[]) =>
+  tx
     .insert(issue)
     .values(batch)
     .onConflictDoUpdate({
@@ -95,13 +105,13 @@ const saveBatch = (postgres: Database, batch: FoundIssue[]) =>
 
 /** Resolves issues whose problem has ended, so the open ones are those that still need someone. Ignored ones stay ignored. */
 export async function resolveRecovered(
-  postgres: Database,
+  tx: Transaction,
   projectId: string,
   fingerprints: string[],
   at: number,
 ) {
   if (fingerprints.length === 0) return
-  await postgres
+  await tx
     .update(issue)
     .set({ status: 'resolved', resolvedAt: new Date(at), recovered: true })
     .where(

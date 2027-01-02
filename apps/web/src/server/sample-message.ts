@@ -1,70 +1,67 @@
 import { DeliveryError } from '@vittas/alerts'
-import type { AlertNotice } from '@vittas/contracts'
+import type { IssuesNotice } from '@vittas/contracts'
+import { ISSUE_KINDS } from '@vittas/core'
 import type { Context } from './context'
 import { NotDeliveredError } from './errors'
 
 const MINUTE = 60_000
-const LIMIT = 300
-/** The response time of the last hour, in ms */
-const VALUES = [
-  82, 90, 85, 88, 95, 91, 87, 92, 99, 94, 90, 86, 93, 97, 90, 101, 95, 92, 88, 96, 104, 98, 110, 121, 160,
-  214, 286, 377, 451, 512,
-]
 
 /** Looks like a real message, so people know beforehand what their team will see. An organization may not have a project yet. */
-export function sampleNotice(project = { slug: 'shop', name: 'Shop' }): AlertNotice {
-  const now = Date.now()
-  const minutesAgo = (minutes: number) => now - minutes * MINUTE
+export function sampleNotice(project = { slug: 'shop', name: 'Shop' }): IssuesNotice {
+  const minutesAgo = (minutes: number) => Date.now() - minutes * MINUTE
+  const message = "Cannot read properties of undefined (reading 'price')"
+  const frame = (fn: string, file: string, line: number) => ({ fn, file, line, inApp: true })
   return {
-    event: 'firing',
+    event: 'newIssues',
     test: true,
     project,
     rule: {
       name: 'Sample alert',
-      metric: 'p95',
-      environment: null,
-      routeId: null,
       route: null,
-      threshold: LIMIT,
-      windowMinutes: 15,
+      condition: { metric: 'newIssue', environment: null, routeId: null, kinds: ISSUE_KINDS },
     },
-    incident: { start: minutesAgo(4), end: null, peak: Math.max(...VALUES) },
-    deploys: [
+    total: 1,
+    issues: [
       {
         id: 'sample',
+        kind: 'error',
+        fingerprint: 'sample',
+        title: `TypeError: ${message}`,
         service: 'shop-api',
         environment: 'production',
-        version: '1.4.0',
-        previousVersion: '1.3.2',
-        ts: minutesAgo(12),
-        message: 'Show related products',
-        author: null,
+        route: 'POST /checkout',
+        impact: 'failed',
+        evidence: [
+          {
+            id: 'E1',
+            type: 'exception',
+            traceId: 'sample',
+            fingerprint: 'sample',
+            exceptionType: 'TypeError',
+            message,
+            thrownIn: 'POST /checkout',
+            count: 12,
+            stack: [
+              frame('applyDiscount', 'src/checkout/pricing.ts', 48),
+              frame('createOrder', 'src/checkout/orders.ts', 21),
+            ],
+          },
+        ],
+        firstSeen: minutesAgo(4),
+        reopenedAt: null,
+        worsenedAt: null,
+        suspectDeploy: {
+          id: 'sample',
+          service: 'shop-api',
+          environment: 'production',
+          version: '1.4.0',
+          previousVersion: '1.3.2',
+          ts: minutesAgo(12),
+          message: 'Show related products',
+          author: null,
+        },
       },
     ],
-    errors: [],
-    traffic: {
-      series: VALUES.map((value, index) => ({ ts: minutesAgo(2 * (VALUES.length - 1 - index)), value })),
-      requests: 1240,
-      affected: 132,
-      routes: [
-        {
-          id: 'products',
-          name: 'GET /products',
-          service: 'shop-api',
-          requests: 420,
-          affected: 118,
-          value: 812,
-        },
-        {
-          id: 'product',
-          name: 'GET /products/:id',
-          service: 'shop-api',
-          requests: 310,
-          affected: 14,
-          value: 341,
-        },
-      ],
-    },
   }
 }
 

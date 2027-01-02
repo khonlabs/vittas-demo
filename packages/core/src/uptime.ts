@@ -1,5 +1,5 @@
 import type { UptimeResult } from '@vittas/contracts'
-import type { AlertPoint } from './alert'
+import { type AlertPoint, readingOfDown } from './alert'
 
 const MINUTE = 60_000
 
@@ -49,6 +49,6 @@ export function downAt(moments: number[], results: Check[]): AlertPoint[] {
     const latest = results[next - 1]
     const isRecent = latest && latest.checkedAt >= end - UPTIME_STALE_MS
     const down = isRecent ? isDown(latest, results[next - 2]) : null
-    return { ts, value: down === null ? null : Number(down) }
+    return { ts, reading: down === null ? null : readingOfDown(Number(down)) }
   })
 }

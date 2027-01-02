@@ -1,5 +1,6 @@
 import type { ClickHouse, CountedProject } from '@vittas/clickhouse'
 import type { Deploy, Evidence, IssueKind } from '@vittas/contracts'
+import type { Database } from '@vittas/postgres'
 
 /** An issue found by a detector. Whether the user has already dealt with it is not known yet. */
 export type Finding = {
@@ -18,6 +19,7 @@ export type Finding = {
 }
 
 export type DetectContext = {
+  postgres: Database
   clickhouse: ClickHouse
   project: CountedProject
   /** Deploys of the project, newest first */
