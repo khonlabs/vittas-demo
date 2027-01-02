@@ -45,6 +45,13 @@ type InsertOptions = {
 export const isInvalidData = (error: unknown) =>
   error instanceof ClickHouseError && /^(CANNOT_PARSE_|INCORRECT_DATA$)/.test(error.type ?? '')
 
+/** A question had more to read than fits in its time, so asking the same again only costs the database the same again */
+export const isTooSlow = (error: unknown) =>
+  // hypequery puts an error of its own around that of a statement written by hand
+  [error, error instanceof Error ? error.cause : null].some(
+    (one) => one instanceof ClickHouseError && one.type === 'TIMEOUT_EXCEEDED',
+  )
+
 /** ClickHouse stores nothing more until there is space. It stops before the disk is completely full, so deleting still works. */
 export const isDiskFull = (error: unknown) =>
   error instanceof ClickHouseError && error.type === 'NOT_ENOUGH_SPACE'

@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import { useEffect } from 'react'
 import { RouteName } from '~/components/badges'
+import { RepairAdvice } from '~/components/repair-advice'
 import { Scene } from '~/components/scene'
 import { buttonVariants } from '~/components/ui/button'
 import { ArrowRightIcon } from '~/icons'
@@ -17,6 +18,7 @@ export function FirstTrace({ project }: { project: string }) {
     refetchInterval: (query) => (query.state.data?.firstTrace ? false : POLL_MS),
     throwOnError: false,
   })
+  const { data: status } = useQuery({ ...queries.status(), throwOnError: false })
   const trace = data?.firstTrace
   // Every page read that there is nothing, and the project had no service yet. Also reads what is not open, so nobody sees that again.
   useEffect(() => {
@@ -49,9 +51,16 @@ export function FirstTrace({ project }: { project: string }) {
         <div className="flex flex-wrap items-center gap-x-6 gap-y-4">
           <Scene name="waiting" className="h-16 w-42" />
           <p className="min-w-0 flex-1 basis-56">
-            {isError
-              ? "Can't reach the server. Trying again."
-              : 'Waiting for the first trace. This page updates on its own.'}
+            {isError ? (
+              "Can't reach the server. Trying again."
+            ) : status?.isDiskFull ? (
+              <>
+                The disk of Vittas is full, so no trace can arrive, whatever your app does.{' '}
+                <RepairAdvice broken="disk" />
+              </>
+            ) : (
+              'Waiting for the first trace. This page updates on its own.'
+            )}
           </p>
         </div>
       )}

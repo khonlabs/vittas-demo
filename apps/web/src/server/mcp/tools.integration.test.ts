@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test'
 import { Client } from '@modelcontextprotocol/client'
 import { InMemoryTransport, McpServer } from '@modelcontextprotocol/server'
+import type { ClickHouse } from '@vittas/clickhouse'
 import type { AlertNotice, Deploy, Evidence } from '@vittas/contracts'
 import { createSettings, schema } from '@vittas/postgres'
 import { createLogger, createSealer } from '@vittas/runtime'
@@ -17,6 +18,8 @@ import {
   storeTraces,
   TEST_SECRET,
 } from '@vittas/testing'
+import { createSelfCheck } from '../self-check'
+import { withTooMuchToRead } from '../test-app'
 import { MAX_ANSWER } from './answer'
 import { registerTools } from './tools'
 
@@ -322,9 +325,29 @@ async function storeUptime() {
   )
 }
 
-const call = async (name: string, args: Input = {}) => {
+/** An assistant that may read everything here */
+async function connectAssistant(clickhouse: ClickHouse) {
+  const member = await db.postgres.query.organizationMember.findFirst()
+  const server = new McpServer({ name: 'vittas', version: '1' })
+  const log = createLogger('test')
+  const context = {
+    ...db,
+    clickhouse,
+    settings: createSettings(db.postgres, await createSealer(TEST_SECRET)),
+    log,
+    selfCheck: createSelfCheck({ ...db, log }),
+    mcpUrl: 'https://vittas.example.com/mcp',
+  }
+  registerTools(server, context, { userId: member!.userId, organizations: [member!.organizationId] })
+  const [here, there] = InMemoryTransport.createLinkedPair()
+  const assistant = new Client({ name: 'test', version: '1' })
+  await Promise.all([server.connect(there), assistant.connect(here)])
+  return assistant
+}
+
+const call = async (name: string, args: Input = {}, assistant = client) => {
   const input = name === 'list_projects' ? args : { project: 'shop', ...args }
-  const { content, isError } = await client.callTool({ name, arguments: input })
+  const { content, isError } = await assistant.callTool({ name, arguments: input })
   const [part] = content
   if (part?.type !== 'text') throw new Error('The tool answered without text')
   expect(part.text.length).toBeLessThanOrEqual(MAX_ANSWER)
@@ -351,20 +374,7 @@ beforeAll(async () => {
   await storeAlert(deploy, routeId, errors.slice(0, ERRORS))
   await storeUptime()
 
-  const member = await db.postgres.query.organizationMember.findFirst({
-    where: { organizationId: project.organizationId },
-  })
-  const server = new McpServer({ name: 'vittas', version: '1' })
-  const context = {
-    ...db,
-    settings: createSettings(db.postgres, await createSealer(TEST_SECRET)),
-    log: createLogger('test'),
-    mcpUrl: 'https://vittas.example.com/mcp',
-  }
-  registerTools(server, context, { userId: member!.userId, organizations: [project.organizationId] })
-  const [here, there] = InMemoryTransport.createLinkedPair()
-  client = new Client({ name: 'test', version: '1' })
-  await Promise.all([server.connect(there), client.connect(here)])
+  client = await connectAssistant(db.clickhouse)
 }, 60_000)
 afterAll(() => db.drop())
 
@@ -451,8 +461,13 @@ test('every id in any answer opens with the tool that its description names, and
   expect([...opened].filter((key) => key.startsWith('get_issue'))).toHaveLength(ERRORS + 2)
 }, 120_000)
 
-test('the overview has the routes that a deploy left worse, with a request that shows it', async () => {
-  expect((await read('get_overview')).regressions).toMatchObject([
+test('the overview says what is wrong right now, and has the routes that a deploy left worse', async () => {
+  const { situation, regressions } = await read('get_overview')
+  expect(situation).toMatchObject({
+    kind: 'down',
+    addresses: [{ url: expect.not.stringContaining('?') }],
+  })
+  expect(regressions).toMatchObject([
     {
       deploy: { version: '2', service: 'shop' },
       path: '/products',
@@ -480,10 +495,12 @@ test('a list of issues says where, how often and how bad each one is', async () 
 
 test('a page with fewer rows is followed by the next one without a gap', async () => {
   const { issues: all } = await read('list_issues', { kind: 'error', environment: 'production' })
-  const page = async (page: number) =>
-    (await read('list_issues', { kind: 'error', environment: 'production', limit: 10, page })).issues
+  const page = (page?: string) =>
+    read('list_issues', { kind: 'error', environment: 'production', limit: 10, page })
   const idsOf = (rows: { id: string }[]) => rows.map(({ id }) => id)
-  expect(idsOf([...(await page(1)), ...(await page(2))])).toEqual(idsOf(all.slice(0, 20)))
+  const first = await page()
+  const second = await page(first.next)
+  expect(idsOf([...first.issues, ...second.issues])).toEqual(idsOf(all.slice(0, 20)))
 })
 
 test('an assistant that goes on with `next` reads every request and every log line once', async () => {
@@ -566,4 +583,11 @@ test('uptime says what is down since when, without what people put in the addres
   const failed = addresses[0].failures.reduce((sum: number, slot: { failed: number }) => sum + slot.failed, 0)
   expect(failed).toBe(3)
   expect(JSON.stringify(addresses)).not.toContain(SECRET)
+})
+
+test('an assistant that asks about more data than ClickHouse can read in time hears to ask about less', async () => {
+  const assistant = await connectAssistant(await withTooMuchToRead(db))
+  const { isError, answer } = await call('get_overview', {}, assistant)
+  expect(isError).toBe(true)
+  expect(answer).toContain('Choose a shorter period')
 })

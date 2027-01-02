@@ -23,7 +23,7 @@ export function OrganizationChoice({ value, onChange }: OrganizationChoiceProps)
       {organizations.map(({ id, name }) => (
         <Label key={id} className="items-start text-sm leading-normal">
           <Checkbox name={id} className="mt-0.75" />
-          <span className="min-w-0 break-words">{name}</span>
+          <span className="min-w-0">{name}</span>
         </Label>
       ))}
       {value.length === 0 && <FieldError>Choose at least one organization</FieldError>}

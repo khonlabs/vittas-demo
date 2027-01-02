@@ -24,7 +24,11 @@ export function CompareChart({ routes, environment }: CompareChartProps) {
         <span>Route</span>
         <div className="relative">
           {ticks.map((t) => (
-            <span key={t} className="absolute -translate-x-1/2" style={{ left: `${at(t)}%` }}>
+            <span
+              key={t}
+              className="absolute -translate-x-1/2 whitespace-nowrap"
+              style={{ left: `${at(t)}%` }}
+            >
               {ms(t)}
             </span>
           ))}

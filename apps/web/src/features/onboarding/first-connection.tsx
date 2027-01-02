@@ -1,26 +1,49 @@
-import type { ReactNode } from 'react'
+import { useSuspenseQuery } from '@tanstack/react-query'
+import type { CreatedApiKey, Project } from '@vittas/contracts'
+import { toast } from 'sonner'
 import { CodeBlock } from '~/components/code-block'
+import { Button } from '~/components/ui/button'
 import { ConnectGuide, Step } from '~/features/connect/connect-guide'
 import { isLocal, testCommand } from '~/features/connect/snippets'
+import { useCreateApiKey } from '~/features/connect/use-create-api-key'
 import { TrySample } from '~/features/projects/try-sample'
+import { queries } from '~/lib/queries'
 import { FirstTrace } from './first-trace'
 
 type FirstConnectionProps = {
-  organizationId: string
-  project: string
-  endpoint: string
-  apiKey?: string
-  keyHelp?: ReactNode
+  project: Project
+  /** The one that came with the project. Nobody can read it again later, but they can create another one here. */
+  firstKey?: CreatedApiKey
 }
 
 /** Connects a project's first app, from pasting .env to seeing a trace. */
-export function FirstConnection(props: FirstConnectionProps) {
-  const { organizationId, project, endpoint, apiKey, keyHelp } = props
+export function FirstConnection({ project: { slug, organizationId }, firstKey }: FirstConnectionProps) {
+  const { endpoint, apiKeys } = useSuspenseQuery(queries.connection(slug)).data
+  const createKey = useCreateApiKey(slug)
+  const create = () =>
+    createKey.mutate(
+      { name: `Key ${apiKeys.length + 1}` },
+      { onError: (error) => toast.error(error.message) },
+    )
+  const apiKey = (createKey.data ?? firstKey)?.secret
   return (
     <>
-      <ConnectGuide endpoint={endpoint} apiKey={apiKey} keyHelp={keyHelp}>
+      <ConnectGuide
+        endpoint={endpoint}
+        apiKey={apiKey}
+        keyHelp={
+          !apiKey && (
+            <p className="mt-2 flex flex-wrap items-center gap-x-3 text-xs">
+              Lost the API key?
+              <Button variant="outline" size="sm" disabled={createKey.isPending} onClick={create}>
+                Create a new one in this file
+              </Button>
+            </p>
+          )
+        }
+      >
         <Step title="Call your app's API once">
-          <FirstTrace project={project} />
+          <FirstTrace project={slug} />
           <Troubleshooting endpoint={endpoint} apiKey={apiKey} />
         </Step>
       </ConnectGuide>
@@ -29,7 +52,7 @@ export function FirstConnection(props: FirstConnectionProps) {
   )
 }
 
-function Troubleshooting({ endpoint, apiKey }: Pick<FirstConnectionProps, 'endpoint' | 'apiKey'>) {
+function Troubleshooting({ endpoint, apiKey }: { endpoint: string; apiKey?: string }) {
   return (
     <details className="mt-3 text-xs">
       <summary className="w-fit cursor-pointer font-medium underline decoration-muted-foreground/60 underline-offset-4 hover:decoration-current">

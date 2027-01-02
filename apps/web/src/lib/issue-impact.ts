@@ -6,9 +6,10 @@ export function impactOf({ evidence }: Pick<Issue, 'evidence'>): { value: string
   for (const item of evidence)
     switch (item.type) {
       case 'metric':
-        if (item.metric === 'error_rate') return { value: percent(item.after), note: 'of requests fail' }
+        if (item.metric === 'error_rate')
+          return { value: percent(item.after), note: 'of requests failed when it began' }
         if (item.metric === 'p95' && item.before > 0)
-          return { value: times(item.after / item.before), note: 'slower than before' }
+          return { value: times(item.after / item.before), note: 'slower when it began' }
         break
       case 'repeated_query':
         // The title says how often it runs in a typical request. This is about the one in the evidence.

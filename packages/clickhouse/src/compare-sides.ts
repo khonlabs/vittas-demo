@@ -193,6 +193,6 @@ export async function sampleRoutes(
   deploy: DeployTarget,
   routes: string[],
   side: Side,
-): Promise<Map<string, Sample & { lastAt: number }>> {
+): Promise<Map<string, RouteSample>> {
   return samplesOf(clickhouse, projectId, deploy, side, { is: 'in', values: routes })
 }

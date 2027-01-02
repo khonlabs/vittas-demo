@@ -19,6 +19,7 @@ import { createApp } from '../app'
 import { createAuth } from '../auth'
 import type { Context } from '../context'
 import { sampleNotice } from '../sample-message'
+import { createSelfCheck } from '../self-check'
 import { cookieOf, signUp } from '../test-app'
 import { type Entry, openArchive, sealArchive } from './archive'
 
@@ -37,11 +38,13 @@ export const RETENTION = { detailDays: 45, numberDays: 120, maxBytes: 20 * BYTES
 export async function createInstallation(options?: Parameters<typeof createTestDatabases>[0]) {
   const db = await createTestDatabases(options)
   const secret = crypto.randomUUID()
+  const log = createLogger('test')
   const context: Context = {
     ...db,
     auth: createAuth(db.postgres, { secret }),
     settings: createSettings(db.postgres, await createSealer(secret)),
-    log: createLogger('test'),
+    log,
+    selfCheck: createSelfCheck({ ...db, log }),
     allowSignUp: true,
     ingestEndpoint: () => '',
   }

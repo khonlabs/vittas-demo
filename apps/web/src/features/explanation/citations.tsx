@@ -62,7 +62,7 @@ export function Citations({ ids, evidence }: { ids: string[]; evidence: Explanat
             <span className="max-w-56 truncate">{name}</span>
             {value !== null && <span className="shrink-0 text-muted-foreground tabular-nums">{value}</span>}
           </PopoverTrigger>
-          <PopoverContent>
+          <PopoverContent aria-label={`Evidence: ${name}`}>
             <EvidenceItem item={item} />
           </PopoverContent>
         </Popover>

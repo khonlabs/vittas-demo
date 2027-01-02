@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, expect, jest, test } from 'bun:test'
 import { environmentManager, MutationObserver, type QueryClient, QueryObserver } from '@tanstack/react-query'
 import { ApiError } from './api-error'
-import { createQueryClient } from './query-client'
+import { behindSince, createQueryClient, readEvery, readMissing } from './query-client'
 
 let client: QueryClient
 let close: () => void
@@ -86,6 +86,50 @@ test('A page that could not be read tries again until it can, also when it never
   isAway = false
   jest.advanceTimersByTime(30_000)
   expect(reads).toBe(4)
+})
+
+test('A page that reads on its own asks sooner after it failed, and never later than it would anyway', () => {
+  const MINUTE = 60_000
+  const after = (error: Error | null, data?: string) => ({ state: { data, error } })
+  const away = new ApiError(0)
+  expect(readEvery(() => 5 * MINUTE)(after(null, 'before'))).toBe(5 * MINUTE)
+  expect(readEvery(() => 5 * MINUTE)(after(away, 'before'))).toBeLessThan(MINUTE)
+  expect(readEvery(() => 2000)(after(away, 'before'))).toBe(2000)
+  // A fixed range never reads on its own
+  expect(readEvery(() => false)(after(null, 'before'))).toBeFalse()
+  expect(readEvery(() => false)(after(away, 'before'))).toBeLessThan(MINUTE)
+  // Nothing to show, and the answer is final
+  expect(readEvery(() => false)(after(new ApiError(404)))).toBeFalse()
+})
+
+test('What is on the page is from before while reading it again fails, until it works', async () => {
+  expect(behindSince(client)).toBeNull()
+  const readAt = client.getQueryState(['page'])?.dataUpdatedAt
+  isAway = true
+  await client.refetchQueries({ queryKey: ['page'] })
+  expect(behindSince(client)).toBe(readAt!)
+  // Still true while it tries again
+  const again = client.refetchQueries({ queryKey: ['page'] })
+  expect(behindSince(client)).toBe(readAt!)
+  await again
+  isAway = false
+  await client.refetchQueries({ queryKey: ['page'] })
+  expect(behindSince(client)).toBeNull()
+})
+
+test('A page that could not open is ready once the server has answered what it was missing', async () => {
+  let isBack = false
+  const queryFn = () => {
+    if (!isBack) throw new ApiError(0)
+    return 'here'
+  }
+  await client.fetchQuery({ queryKey: ['missing'], queryFn, retry: false }).catch(() => {})
+  expect(await readMissing(client)).toBeFalse()
+  isBack = true
+  expect(await readMissing(client)).toBeTrue()
+  expect(client.getQueryData<string>(['missing'])).toBe('here')
+  // What the page already shows is not its business
+  expect(reads).toBe(1)
 })
 
 test('Without a session the page leads to signing in, but it stays while it holds a change that was refused for that', async () => {

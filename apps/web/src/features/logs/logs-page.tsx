@@ -134,14 +134,16 @@ export function LogsPage() {
       </div>
       {data.total > 0 ? (
         <Stale active={isPlaceholderData}>
-          <LogList
-            logs={data.items}
-            label="Logs"
-            when={when}
-            hideService={!inSeveral && (services.length === 1 || scope.service !== 'all')}
-            showEnvironment={inSeveral}
-            actions={(log) => <Links {...log} />}
-          />
+          <Pagination {...data} shown={data.items.length} onChange={(page) => update({ from, to, page })}>
+            <LogList
+              logs={data.items}
+              label="Logs"
+              when={when}
+              hideService={!inSeveral && (services.length === 1 || scope.service !== 'all')}
+              showEnvironment={inSeveral}
+              actions={(log) => <Links {...log} />}
+            />
+          </Pagination>
         </Stale>
       ) : q || level || selected ? (
         <EmptyState
@@ -164,7 +166,6 @@ export function LogsPage() {
           Try a longer time range. Apps send their logs with version 0.5.0 of the SDK or a newer one.
         </EmptyState>
       )}
-      <Pagination {...data} shown={data.items.length} onChange={(page) => update({ from, to, page })} />
       <PausedNote />
     </RequestsInPanel>
   )

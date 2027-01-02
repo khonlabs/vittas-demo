@@ -84,11 +84,21 @@ export const TransferSchema = z.object({
 })
 export type Transfer = z.infer<typeof TransferSchema>
 
+/** Up and down are more than chance. Anything else is the same, also when nobody can tell. */
+export const ChangeSchema = z.enum(['up', 'down', 'same'])
+export type Change = z.infer<typeof ChangeSchema>
+
+export const ChangesSchema = z.object({ count: ChangeSchema, errorRate: ChangeSchema, p95: ChangeSchema })
+export type Changes = z.infer<typeof ChangesSchema>
+
 /** The numbers of a period, and what to compare them with */
 export const ComparedStatsSchema = z.object({
   stats: PeriodStatsSchema,
   /** The period before, equally long. Null when the data does not go back far enough, or without requests in it. */
-  previous: StatsSchema.nullable(),
+  previous: StatsSchema.extend({
+    /** What changed since then */
+    changes: ChangesSchema,
+  }).nullable(),
   /** What is counted here. Jobs when nothing else happened in the period. */
   work: WorkSchema,
   /** How many there were of the other kind, which are in none of these numbers */

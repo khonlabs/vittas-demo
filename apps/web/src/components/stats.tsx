@@ -1,4 +1,4 @@
-import type { Stats as RequestStats, Work } from '@vittas/contracts'
+import type { Change as Direction, Stats as RequestStats, Work } from '@vittas/contracts'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import { ArrowDownIcon, ArrowUpIcon } from '~/icons'
@@ -22,7 +22,7 @@ export const Stat = ({ label, value, children }: StatProps) => (
   <div className="min-w-0 border-l pl-4">
     <dt className="text-xs text-muted-foreground">{label}</dt>
     <dd>
-      <span className="mt-1 block text-2xl leading-tight font-semibold tracking-tight break-words tabular-nums">
+      <span className="mt-1 block text-2xl leading-tight font-semibold tracking-tight tabular-nums">
         {value}
       </span>
       {children && (
@@ -32,13 +32,11 @@ export const Stat = ({ label, value, children }: StatProps) => (
   </div>
 )
 
-/** A change under 5% is normal variation. */
-const NOTABLE = 0.05
-
 type ChangeProps = {
-  now: number
-  /** In the period before, equally long. Missing when nobody knows, and then there is nothing to say. */
-  before?: number
+  /** Whether it changed by more than chance */
+  direction: Direction
+  /** In the period before, equally long */
+  before: number
   /** What a rise means, when it is bad. Going down is then an improvement. */
   upIs?: 'critical' | 'warn'
   format: (n: number) => string
@@ -47,12 +45,9 @@ type ChangeProps = {
 const RISE = { critical: 'text-critical-ink', warn: 'text-warn-ink' }
 
 /** How a number compares with the period before. */
-export function Change({ now, before, upIs, format }: ChangeProps) {
-  if (before === undefined) return null
-  // A rise from zero has no ratio, but it always counts as an increase
-  const delta = before ? (now - before) / before : now > 0 ? 1 : 0
-  if (Math.abs(delta) <= NOTABLE) return 'About the same as before'
-  const up = delta > 0
+export function Change({ direction, before, upIs, format }: ChangeProps) {
+  if (direction === 'same') return 'About the same as before'
+  const up = direction === 'up'
   const Icon = up ? ArrowUpIcon : ArrowDownIcon
   return (
     <>

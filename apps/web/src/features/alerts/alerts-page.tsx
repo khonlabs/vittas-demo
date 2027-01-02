@@ -3,10 +3,12 @@ import { PageHeader, Section, TextLink } from '~/components/page'
 import { EmptyState } from '~/components/states'
 import { Button } from '~/components/ui/button'
 import { SheetTrigger } from '~/components/ui/sheet'
+import { useIsLate } from '~/hooks/use-is-late'
 import { AlertsIcon, PlusIcon } from '~/icons'
 import { count } from '~/lib/format'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useProject, useScope } from '~/lib/scope'
+import { countFiring } from './count-firing'
 import { Rule } from './rule'
 import { newRule, NewRuleSheet } from './rule-sheet'
 import { TemplateList } from './template-list'
@@ -17,12 +19,13 @@ export function AlertsPage() {
   const { mainEnvironment } = useProject()
   const canEdit = useCanEdit()
   const { data } = useSuspenseQuery(queries.alerts(project))
-  const firing = data.filter((r) => r.firing).length
+  const firing = countFiring(data)
+  const isLate = useIsLate('evaluate-alerts')
   const templates = canEdit ? unusedTemplates(data, mainEnvironment) : []
   return (
     <>
       <PageHeader
-        title={firing ? `${count(firing, 'alert')} firing` : 'No alerts firing'}
+        title={firing ? `${count(firing, 'alert')} firing` : isLate ? 'Alerts' : 'No alerts firing'}
         note={
           <>
             Tells your team when something new breaks, or when a value goes above its limit.

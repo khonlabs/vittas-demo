@@ -23,7 +23,7 @@ export const DeliveryProblems = ({ delivery, what }: DeliveryNoteProps) =>
     <p
       key={`${to} ${error}`}
       className={cn(
-        'mt-2 px-3 py-2 text-xs break-words tabular-nums',
+        'mt-2 px-3 py-2 text-xs tabular-nums',
         nextAttemptAt ? 'bg-warn-soft text-warn-ink' : 'bg-critical-soft text-critical-ink',
       )}
     >

@@ -47,7 +47,7 @@ function AlertEmailsOf({ organization: { id, name, alertEmails } }: { organizati
   return (
     <li className="list-row">
       <Label className="justify-between gap-4 text-sm">
-        <span className="min-w-0 break-words">{name}</span>
+        <span className="min-w-0">{name}</span>
         <Switch checked={alertEmails} onCheckedChange={(on) => change.mutate(on)} />
       </Label>
     </li>

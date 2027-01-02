@@ -19,7 +19,7 @@ export function OverviewPage() {
   if (!data) return <PageSkeleton />
   return (
     <Stale active={isPlaceholderData}>
-      <Headline scope={scope} now={data} />
+      <Headline scope={scope} shown={data} />
       <Numbers scope={scope} />
       <LeftOutNote healthChecks={data.healthChecks} jobs={data.work === 'requests' ? data.leftOut : 0} />
       <NeedsAttention scope={scope} />

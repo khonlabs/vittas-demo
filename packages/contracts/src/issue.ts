@@ -3,6 +3,7 @@ import { AiSetting } from './ai-setting'
 import { ScopeQuerySchema, SearchTextSchema } from './common'
 import { DeploySchema } from './deploy'
 import { LogLevelSchema } from './log'
+import { PageAddressSchema, pageSchema } from './page'
 import { StackFrameSchema } from './trace'
 
 export const IssueKindSchema = z.enum([
@@ -32,7 +33,7 @@ export const ErrorImpactSchema = z.enum([
   'unknown',
   /** A request or job failed because of it */
   'failed',
-  /** No code caught it, which normally ends the process */
+  /** No code caught it, which ends the task, the thread or the whole process that ran into it */
   'uncaught',
 ])
 export type ErrorImpact = z.infer<typeof ErrorImpactSchema>
@@ -233,16 +234,13 @@ export const IssuesQuerySchema = ScopeQuerySchema.omit({ range: true }).extend({
   kind: IssueKindSchema.optional(),
   /** Part of the title, the message or the service */
   q: SearchTextSchema.optional(),
-  page: z.coerce.number().int().min(1).default(1),
+  page: PageAddressSchema.optional(),
 })
 export type IssuesQuery = z.infer<typeof IssuesQuerySchema>
 
-export const IssuesPageSchema = z.object({
+/** The latest first. Of the open ones, errors that the app handled come after all others. */
+export const IssuesPageSchema = pageSchema(IssueSchema).extend({
   view: IssueViewSchema,
-  page: z.number(),
-  pageSize: z.number(),
-  /** The latest first. Of the open ones, errors that the app handled come after all others. */
-  items: z.array(IssueSchema),
   /** How many of each list match the filters */
   counts: z.record(IssueViewSchema, z.number()),
   /** The open ones of each service, whatever the list is filtered by */

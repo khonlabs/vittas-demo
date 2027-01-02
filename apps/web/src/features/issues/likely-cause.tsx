@@ -24,7 +24,7 @@ export function LikelyCause({ deploy, stack = [] }: LikelyCauseProps) {
       }
     >
       <div className="border-l-2 border-foreground pl-4">
-        <p className="font-medium break-words">
+        <p className="font-medium">
           {service} {version}
           {message && `: ${message}`}
         </p>

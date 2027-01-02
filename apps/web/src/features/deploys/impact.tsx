@@ -1,6 +1,7 @@
 import type { DeployDetail } from '@vittas/contracts'
 import { RouteName, ToneBadge } from '~/components/badges'
-import { byImpact, ChangeBadge } from '~/components/route-change'
+import { ChangeBadge } from '~/components/route-change'
+import { byImpact } from '~/lib/route-change'
 
 /** Routes that really changed, the most urgent first. */
 export const changedRoutes = ({ routes }: DeployDetail) =>

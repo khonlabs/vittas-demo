@@ -21,7 +21,7 @@ export const Route = createFileRoute('/_app/')({
       queryClient.prefetchQuery(queries.serviceMap(deps)),
       queryClient.prefetchQuery(queries.overview(everyService)),
       queryClient.prefetchQuery(queries.issues(everyService)),
-      queryClient.prefetchQuery(queries.insights(deps)),
+      queryClient.prefetchQuery(queries.situation(deps)),
       queryClient.prefetchQuery(queries.issues(deps)),
       queryClient.prefetchQuery(queries.errors(everyService)),
       queryClient.prefetchQuery(queries.firingAlerts(deps.project)),

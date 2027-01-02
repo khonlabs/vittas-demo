@@ -6,11 +6,12 @@ import { ChangedFiles } from '~/components/changed-files'
 import { LayerLegend } from '~/components/layers'
 import { OnEnvironment } from '~/components/on-environment'
 import { BackLink, List, PageHeader, Section, TextLink } from '~/components/page'
-import { byImpact, describeChange, LayerCompare } from '~/components/route-change'
+import { LayerCompare } from '~/components/route-change'
 import { EmptyState } from '~/components/states'
 import { QuietIcon } from '~/icons'
 import { count, dateTime, minutes, percent, signedMs } from '~/lib/format'
 import { sliceOf } from '~/lib/layers'
+import { byImpact, describeChange } from '~/lib/route-change'
 import { useAdvanced } from '~/lib/view'
 import { CompareChart } from './compare-chart'
 import { changedRoutes, isInconclusive } from './impact'
@@ -83,7 +84,7 @@ export function DeployDetails({ detail }: { detail: DeployDetail }) {
                   >
                     {e.type}
                   </Link>
-                  <p className="text-xs break-words text-muted-foreground">{e.message}</p>
+                  <p className="text-xs text-muted-foreground">{e.message}</p>
                 </div>
                 <span className="shrink-0 tabular-nums">{count(e.count, 'time')}</span>
               </li>
@@ -102,7 +103,7 @@ function Change({ deploy: { source, version, message, commit, filesChanged } }: 
     <div className="mb-section max-w-[80ch] border-l-2 pl-4">
       {isKnown ? (
         <>
-          {message && <p className="font-medium break-words">{message}</p>}
+          {message && <p className="font-medium">{message}</p>}
           {commit && <p className="text-xs text-muted-foreground">Commit {commit}</p>}
           <ChangedFiles files={filesChanged} />
         </>

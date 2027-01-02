@@ -114,6 +114,7 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0068 Code says what code can know, and the AI explains the rest](decisions/0068-code-says-what-code-can-know.md)
 - [0069 No journal on disk in the receiver](decisions/0069-no-journal-in-the-receiver.md)
 - [0070 Note on Bun how an answer is made](decisions/0070-note-on-bun-how-an-answer-is-made.md)
+- [0071 One answer to how a project is doing](decisions/0071-one-answer-to-how-a-project-is-doing.md)
 
 ## History and sources
 

@@ -113,6 +113,7 @@ export const relations = defineRelations(schema, (r) => ({
   alertIncident: {
     rule: r.one.alertRule({ from: r.alertIncident.ruleId, to: r.alertRule.id, optional: false }),
     project: r.one.project({ from: r.alertIncident.projectId, to: r.project.id, optional: false }),
+    check: r.one.uptimeCheck({ from: r.alertIncident.checkId, to: r.uptimeCheck.id }),
     notices: r.many.alertNotice({ from: r.alertIncident.id, to: r.alertNotice.incidentId }),
   },
   alertIssue: {

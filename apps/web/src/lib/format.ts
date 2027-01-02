@@ -1,5 +1,5 @@
 import type { QuickRange, Range } from '@vittas/contracts'
-import { count, int, ms } from '@vittas/core/format'
+import { count, int, minutes, ms } from '@vittas/core/format'
 import { isLive, windowOf } from '@vittas/core/time-range'
 import { DAY, MIN } from './duration'
 import { viewerClock } from './time-zone'
@@ -42,7 +42,22 @@ export function roughly(ms: number) {
   return count(Math.max(1, Math.floor(ms / length)), unit)
 }
 
-export const times = (ratio: number) => `${ratio.toFixed(1)}×`
+/** From here on, the first decimal says nothing. Just below it, a number would be rounded to 10.0. */
+const WHOLE_FROM = 9.95
+
+export const times = (ratio: number) => `${ratio >= WHOLE_FROM ? int(ratio) : ratio.toFixed(1)}×`
+
+/** How often something happens, in the smallest unit that gives a number people can picture */
+export function rate(total: number, minutes: number) {
+  const perMinute = total / minutes
+  const [unit, n]: [string, number] =
+    perMinute >= 1 || total === 0
+      ? ['minute', perMinute]
+      : perMinute * 60 >= 1
+        ? ['hour', perMinute * 60]
+        : ['day', perMinute * 60 * 24]
+  return `${n >= WHOLE_FROM ? int(n) : decimal(n)} per ${unit}`
+}
 export const QUICK_RANGES: Record<QuickRange, string> = {
   '5m': '5 minutes',
   '15m': '15 minutes',
@@ -63,6 +78,12 @@ export function rangeLabel(range: Range) {
   const { from, to } = windowOf(range)
   return span(from, to)
 }
+
+/** Such as "in the last 5 minutes", and "in the last hour" without the 1 */
+export const lastMinutes = (m: number) => `in the last ${minutes(m).replace(/^1 /, '')}`
+
+/** Close enough to say what is normal, such as 1,200 for 1,243 */
+export const about = (n: number) => `about ${int(Number(n.toPrecision(2)))}`
 
 /** A range inside a sentence, such as "12 requests in the last hour". */
 export function duringRange(range: Range) {

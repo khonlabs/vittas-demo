@@ -37,7 +37,7 @@ export function RangePicker({ isShort }: RangePickerProps) {
         </span>
         <ChevronDownIcon className="text-muted-foreground" />
       </PopoverTrigger>
-      <PopoverContent align="end" className="w-88">
+      <PopoverContent aria-label="Time range" align="end" className="w-88">
         <QuickRanges selected={range} onSelect={choose} />
         <CustomRange range={range} onSelect={choose} />
       </PopoverContent>

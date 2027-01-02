@@ -19,6 +19,7 @@ import { FirstTracePage } from '~/features/onboarding/first-trace-page'
 import { SampleTag } from '~/features/onboarding/sample-tag'
 import { useShownProject } from '~/lib/area'
 import { Environments } from '~/lib/environments'
+import { awaitOnEnter } from '~/lib/page-loader'
 import { queries } from '~/lib/queries'
 import { findInProjects, projectWithSlug, scopeOf, useProjectIfAny, useScope } from '~/lib/scope'
 import { ScopeSearchSchema } from '~/lib/search'
@@ -107,6 +108,9 @@ export const Route = createFileRoute('/_app')({
         replace: true,
       })
   },
+  // Every page asks whether Vittas itself works before it says that all is well, so the answer has to be there from the start
+  loader: ({ context: { queryClient }, cause }) =>
+    awaitOnEnter(cause, queryClient.prefetchQuery(queries.status())),
   component: AppPage,
   // It takes the place of the whole page when a page finds nothing, and the router says so in `isNotFound`.
   // For an address without a page it only takes the place of the outlet, so the shell is there already.

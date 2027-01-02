@@ -81,13 +81,13 @@ function Row({ detail }: { detail: DeployDetail }) {
         <Link
           to="/deploys/$deployId"
           params={{ deployId: id }}
-          className="row-link font-medium break-words xl:block xl:truncate"
+          className="row-link font-medium xl:block xl:truncate"
           {...rowLink(id)}
         >
           {service} {version}
           <OnEnvironment name={detail.deploy.environment} />
         </Link>
-        {message && <p className="mt-0.5 break-words text-muted-foreground xl:truncate">{message}</p>}
+        {message && <p className="mt-0.5 text-muted-foreground xl:truncate">{message}</p>}
         {(author || commit) && (
           <p className="mt-0.5 text-xs text-muted-foreground xl:truncate">
             {[author, commit].filter(Boolean).join(', ')}

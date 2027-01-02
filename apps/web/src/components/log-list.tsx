@@ -73,7 +73,7 @@ export function LogList<Line extends Log>({
               </time>
               <LogLevelText level={log.level} />
               <span className="flex min-w-0 gap-3 max-sm:col-span-2 max-sm:col-start-2">
-                <span className="min-w-0 flex-1 truncate group-open:break-words group-open:whitespace-pre-wrap">
+                <span className="min-w-0 flex-1 truncate group-open:whitespace-pre-wrap">
                   {log.message || log.attributes[ERROR.message]}
                 </span>
                 {!hideService && (
@@ -104,8 +104,8 @@ function LogDetail({ log, actions }: { log: Log; actions?: ReactNode }) {
       <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-6 gap-y-1">
         {facts.map(([name, value]) => (
           <div key={name} className="col-span-2 grid grid-cols-subgrid">
-            <dt className="max-w-60 break-words text-muted-foreground">{name}</dt>
-            <dd className="break-words whitespace-pre-wrap">{value}</dd>
+            <dt className="max-w-60 text-muted-foreground">{name}</dt>
+            <dd className="whitespace-pre-wrap">{value}</dd>
           </div>
         ))}
       </dl>

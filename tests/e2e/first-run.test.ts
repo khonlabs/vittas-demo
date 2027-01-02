@@ -420,17 +420,130 @@ test('an address that no page has says so, and the menu next to it still works',
   await page.getByRole('heading', { name: 'Requests', level: 1 }).waitFor()
 })
 
-test('a project without an API key leads to creating one, and the steps then have it filled in', async () => {
+test('reloading right after creating a project stays with it, and a new key takes the place of the one that is gone', async () => {
   await page.goto(`${WEB}/projects/new`)
   await page.waitForLoadState('networkidle')
   await page.getByLabel('Project name').fill('Payments')
   await page.getByRole('button', { name: 'Create project' }).click()
-  await page.getByText('Waiting for the first trace').waitFor()
+  await page.getByRole('heading', { name: 'Connect your app to Payments' }).waitFor()
+  const first = await codeOf('.env')
+  expect(first).not.toContain('vt_YOUR_API_KEY')
 
+  await page.reload()
+  await page.waitForLoadState('networkidle')
+  await page.getByRole('heading', { name: 'Connect your app to Payments' }).waitFor()
+  expect(await codeOf('.env')).toContain('vt_YOUR_API_KEY')
+  await page.getByRole('button', { name: 'Create a new one in this file' }).click()
+  await page.getByText('Lost the API key?').waitFor({ state: 'detached' })
+  const second = await codeOf('.env')
+  expect(second).not.toContain('vt_YOUR_API_KEY')
+  expect(second).not.toBe(first)
+})
+
+test('names as long as an app can make them never push a page wider than a phone', async () => {
+  const service = 'reservation'.repeat(10)
+  const route = `/${'confirmation'.repeat(12)}/:id`
+  const type = `${'Company.Product.Warehouse.'.repeat(5)}ReservationException`
+  const attributes = (values: Record<string, string>) =>
+    Object.entries(values).map(([key, stringValue]) => ({ key, value: { stringValue } }))
+  const now = Date.now()
+  const at = (ms: number) => String(BigInt(now + ms) * 1_000_000n)
+  const traceId = crypto.randomUUID().replaceAll('-', '')
+  const response = await fetch(`${INGEST}/v1/traces`, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      'x-vittas-key': /x-vittas-key=(\S+)/.exec(await codeOf('.env'))![1]!,
+    },
+    body: JSON.stringify({
+      resourceSpans: [
+        {
+          resource: { attributes: attributes({ 'service.name': service }) },
+          scopeSpans: [
+            {
+              spans: [
+                {
+                  traceId,
+                  spanId: traceId.slice(16),
+                  name: `GET ${route}`,
+                  kind: 2,
+                  startTimeUnixNano: at(-50),
+                  endTimeUnixNano: at(0),
+                  attributes: attributes({
+                    'http.request.method': 'GET',
+                    'http.route': route,
+                    'http.response.status_code': '500',
+                  }),
+                  status: { code: 2 },
+                  events: [
+                    {
+                      name: 'exception',
+                      timeUnixNano: at(-10),
+                      attributes: attributes({
+                        'exception.type': type,
+                        'exception.message': 'x'.repeat(300),
+                        'exception.stacktrace': `${type}: x\n    at ${type}.create (/app/src/${'warehouse/'.repeat(12)}create.ts:4:2)`,
+                      }),
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    }),
+  })
+  expect(response.status).toBe(200)
+  await page.getByText('Your first trace is here').waitFor()
+
+  const size = page.viewportSize()!
+  await page.setViewportSize({ width: 390, height: 844 })
+  const fits = async () => {
+    await page.waitForLoadState('networkidle')
+    return page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth)
+  }
+  // The worker groups new errors within a minute
+  const error = page.getByRole('main').locator('a[href^="/errors/"]')
+  for (const deadline = Date.now() + 90_000; Date.now() < deadline && !(await error.count());) {
+    await page.goto(`${WEB}/issues?project=payments`)
+    await page.waitForLoadState('networkidle')
+  }
+  const errorPage = new URL((await error.getAttribute('href'))!, WEB).pathname
+  const wide: string[] = []
+  for (const view of ['normal', 'advanced']) {
+    await page.context().addCookies([{ name: 'view', value: view, url: WEB }])
+    for (const path of ['/', '/issues', '/requests', '/logs', '/deploys', `/traces/${traceId}`, errorPage]) {
+      await page.goto(`${WEB}${path}?project=payments`)
+      if (!(await fits())) wide.push(`${path} in ${view}`)
+    }
+  }
+  await page.context().clearCookies({ name: 'view' })
+  expect(wide).toEqual([])
+
+  // Nor do they push the numbers next to them out of sight, or hide which address is meant
+  await page.goto(`${WEB}/requests?project=payments&by=route`)
+  const requests = await page.getByRole('columnheader', { name: 'Requests' }).boundingBox()
+  expect(requests!.x + requests!.width).toBeLessThanOrEqual(390)
+  await page.goto(`${WEB}/uptime?project=payments`)
+  await page.waitForLoadState('networkidle')
+  const address = `localhost:1/${'warehouse/'.repeat(8)}health`
+  await page.getByLabel('Address', { exact: true }).fill(`http://${address}`)
+  await page.getByRole('button', { name: 'Add address' }).click()
+  const link = page.getByRole('link', { name: address })
+  await link.waitFor()
+  expect(await link.evaluate((shown) => shown.scrollWidth <= shown.clientWidth)).toBe(true)
+  await page.setViewportSize(size)
+}, 150_000)
+
+test('a project without an API key leads to creating one, and the steps then have it filled in', async () => {
   await page.goto(`${WEB}/settings/api-keys?project=payments`)
   await page.waitForLoadState('networkidle')
-  await page.getByRole('button', { name: 'Revoke First key' }).click()
-  await page.getByRole('dialog').getByRole('button', { name: 'Revoke key' }).click()
+  for (const name of ['First key', 'Key 2']) {
+    await page.getByRole('button', { name: `Revoke ${name}` }).click()
+    await page.getByRole('dialog').getByRole('button', { name: 'Revoke key' }).click()
+    await page.getByRole('button', { name: `Revoke ${name}` }).waitFor({ state: 'detached' })
+  }
   await page.getByRole('heading', { name: 'No API keys yet' }).waitFor()
 
   await page.getByRole('link', { name: 'Connect', exact: true }).click()
@@ -638,6 +751,13 @@ test('a new organization can try the sample data, outsiders cannot see it, and b
   const sample = new URL(friend.url()).searchParams.get('project')
   expect((await page.request.get(`${WEB}/api/projects/${sample}/overview?range=6h`)).status()).toBe(404)
 
+  // Another page of a long list is read from its first row, and not from where the last one ended
+  await friend.goto(`${WEB}/requests?project=${sample}&list=requests`)
+  await friend.waitForLoadState('networkidle')
+  await friend.getByRole('button', { name: 'Next' }).click()
+  await friend.getByText(/^26–50 of/).waitFor()
+  expect((await friend.getByRole('table').boundingBox())!.y).toBeWithin(0, 200)
+
   await friend.getByRole('button', { name: /^Mali Studio/ }).click()
   await friend.getByRole('menuitem', { name: 'Organization settings' }).click()
   await friend.getByText('Move or delete its project first').waitFor()
@@ -646,6 +766,8 @@ test('a new organization can try the sample data, outsiders cannot see it, and b
   await friend.goto(`${WEB}/?project=${sample}`)
   await friend.waitForLoadState('networkidle')
   await sampleData.click()
+  // A screen reader says what has opened
+  await friend.getByRole('dialog', { name: 'Sample data' }).waitFor()
   await friend.getByRole('button', { name: 'Delete', exact: true }).click()
   await friend.getByRole('button', { name: 'Delete sample data' }).click()
   await friend.getByRole('heading', { name: 'Mali Studio has no projects yet' }).waitFor()

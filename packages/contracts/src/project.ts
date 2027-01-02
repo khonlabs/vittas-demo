@@ -1,6 +1,6 @@
 import { z } from 'zod'
 import { FrameworkSchema, PeriodStatsSchema } from './common'
-import { InsightSchema } from './deploy'
+import { SituationSchema } from './situation'
 
 export const ServiceSchema = z.object({
   /** The `service.name` sent by the app */
@@ -112,7 +112,6 @@ export const ProjectSummarySchema = z.object({
   slug: z.string(),
   stats: PeriodStatsSchema,
   trend: z.array(z.number().nullable()),
-  openErrors: z.number(),
-  insights: z.array(InsightSchema),
+  situation: SituationSchema,
 })
 export type ProjectSummary = z.infer<typeof ProjectSummarySchema>

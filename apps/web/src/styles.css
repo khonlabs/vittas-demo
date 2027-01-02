@@ -225,6 +225,8 @@
     @apply bg-background font-sans text-sm leading-relaxed text-body antialiased;
     /* JetBrains Mono joins signs such as != and --, but code and commands have to read as they are typed */
     font-variant-ligatures: none;
+    /* Names come from apps and can be a hundred letters without a space. No page may get wider than the window for one. */
+    overflow-wrap: break-word;
   }
   h1,
   h2,

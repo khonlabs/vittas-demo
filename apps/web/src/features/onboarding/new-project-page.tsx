@@ -1,39 +1,36 @@
-import { useMutation, useQueryClient, useSuspenseQuery } from '@tanstack/react-query'
-import { useSearch } from '@tanstack/react-router'
-import { type CreatedProject, CreateProjectInputSchema, type Organization } from '@vittas/contracts'
+import { useMutation } from '@tanstack/react-query'
+import { useNavigate, useSearch } from '@tanstack/react-router'
+import { type CreateProjectInput, CreateProjectInputSchema, type Organization } from '@vittas/contracts'
 import { useState } from 'react'
 import { useAppForm, validateOnSubmit } from '~/components/form'
 import { BackLink, FocusPage, PageHeader, TextLink } from '~/components/page'
+import { useCreatedKey } from '~/features/connect/created-key'
 import { TrySample } from '~/features/projects/try-sample'
 import { api } from '~/lib/api'
-import { queries } from '~/lib/queries'
 import { useOrganizations, useProjectsIn } from '~/lib/scope'
-import { FirstConnection } from './first-connection'
 
 export function NewProjectPage() {
   const { organization: chosen } = useSearch({ from: '/_focus/projects/new' })
   // This page's loader made sure the organization exists
   const organization = useOrganizations().find(({ id }) => id === chosen)!
-  const queryClient = useQueryClient()
   const create = useMutation({
-    mutationFn: async (input: { name: string }) => {
-      const project = await api.createProject(organization.id, input)
-      // The next step shows it
-      await queryClient.ensureQueryData(queries.connection(project.slug))
-      return project
-    },
+    mutationFn: (input: CreateProjectInput) => api.createProject(organization.id, input),
   })
-  return create.data ? (
-    <Connect organization={organization} project={create.data} />
-  ) : (
-    <NameForm organization={organization} error={create.error} onSubmit={create.mutateAsync} />
-  )
+  const [, setCreated] = useCreatedKey()
+  const navigate = useNavigate()
+  const createAndConnect = async (input: CreateProjectInput) => {
+    const { slug, apiKey } = await create.mutateAsync(input)
+    setCreated(apiKey)
+    // The project has an address of its own, so neither reloading nor going back leads to creating it again
+    await navigate({ to: '/projects/$project/connect', params: { project: slug }, replace: true })
+  }
+  return <NameForm organization={organization} error={create.error} onSubmit={createAndConnect} />
 }
 
 type NameFormProps = {
   organization: Organization
   error: Error | null
-  onSubmit: (input: { name: string }) => Promise<unknown>
+  onSubmit: (input: CreateProjectInput) => Promise<void>
 }
 
 function NameForm({ organization, error, onSubmit }: NameFormProps) {
@@ -79,32 +76,5 @@ function NameForm({ organization, error, onSubmit }: NameFormProps) {
       )}
       <TrySample organizationId={organization.id} />
     </FocusPage>
-  )
-}
-
-type ConnectProps = { organization: Organization; project: CreatedProject }
-
-function Connect({ organization, project }: ConnectProps) {
-  const { data } = useSuspenseQuery(queries.connection(project.slug))
-  return (
-    <div className="mx-auto w-full max-w-2xl">
-      <PageHeader
-        title={`Connect your app to ${project.name}`}
-        note={
-          <>
-            Pick your app's framework and follow the steps, or{' '}
-            <TextLink to="/" search={{ project: project.slug }}>
-              do this later
-            </TextLink>
-          </>
-        }
-      />
-      <FirstConnection
-        organizationId={organization.id}
-        project={project.slug}
-        endpoint={data.endpoint}
-        apiKey={project.apiKey.secret}
-      />
-    </div>
   )
 }

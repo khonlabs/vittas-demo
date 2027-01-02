@@ -70,7 +70,7 @@ export function PageTitle({ children }: { children: ReactNode }) {
       className={cn(
         inPanel ? 'text-lg' : 'text-2xl',
         // After the size, which would bring its own line height
-        'leading-tight font-semibold tracking-tight break-words outline-none',
+        'leading-tight font-semibold tracking-tight outline-none',
       )}
     >
       {children}

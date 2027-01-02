@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
+import type { IssuesPage, PageAddress } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
 import { createTestDatabases, createTestProject } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
@@ -20,26 +21,32 @@ beforeEach(async () => {
 
 type Values = Partial<typeof schema.issue.$inferInsert> & { title: string; minutesAgo?: number }
 
-const save = (...issues: Values[]) =>
-  db.postgres.insert(schema.issue).values(
-    issues.map(({ minutesAgo = 1, ...values }) => {
-      const at = new Date(NOW - minutesAgo * MINUTE)
-      return {
-        projectId,
-        kind: 'error' as const,
-        fingerprint: values.title,
-        service: 'shop',
-        environment: 'production',
-        impact: 'failed' as const,
-        evidence: [],
-        firstSeenAt: at,
-        lastSeenAt: at,
-        ...values,
-      }
-    }),
-  )
+const save = async (...issues: Values[]) => {
+  const saved = await db.postgres
+    .insert(schema.issue)
+    .values(
+      issues.map(({ minutesAgo = 1, ...values }) => {
+        const at = new Date(NOW - minutesAgo * MINUTE)
+        return {
+          projectId,
+          kind: 'error' as const,
+          fingerprint: values.title,
+          service: 'shop',
+          environment: 'production',
+          impact: 'failed' as const,
+          evidence: [],
+          firstSeenAt: at,
+          lastSeenAt: at,
+          ...values,
+        }
+      }),
+    )
+    .returning({ id: schema.issue.id })
+  return saved.map(({ id }) => id)
+}
+const titlesOf = ({ items }: IssuesPage) => items.map(({ title }) => title)
 const titles = async (selection: Parameters<typeof listIssues>[2] = {}) =>
-  (await listIssues(db.postgres, projectId, selection)).items.map(({ title }) => title)
+  titlesOf(await listIssues(db.postgres, projectId, selection))
 
 test('an open issue is on the list, however many others were seen after it', async () => {
   const ignored = Array.from({ length: 600 }, (_, i) => ({
@@ -88,17 +95,22 @@ test('filters change what every list has and how many, but not how many are open
 })
 
 test('a long list has pages, and after the last one was emptied it shows the one before', async () => {
-  await save(...Array.from({ length: 5 }, (_, i) => ({ title: `Error ${i}`, minutesAgo: i })))
-  const pageSize = 2
-  expect(await titles({ pageSize })).toEqual(['Error 0', 'Error 1'])
-  expect(await titles({ pageSize, page: 3 })).toEqual(['Error 4'])
-  expect(await listIssues(db.postgres, projectId, { pageSize, page: 9 })).toMatchObject({
-    page: 3,
-    items: [{ title: 'Error 4' }],
-  })
-  expect(await listIssues(db.postgres, projectId, { view: 'ignored', page: 2 })).toMatchObject({
-    page: 1,
+  const ids = await save(...Array.from({ length: 5 }, (_, i) => ({ title: `Error ${i}`, minutesAgo: i })))
+  const read = (page?: PageAddress) => listIssues(db.postgres, projectId, { pageSize: 2, page })
+  const first = await read()
+  expect(titlesOf(first)).toEqual(['Error 0', 'Error 1'])
+  const second = await read(first.next!)
+  const last = await read(second.next!)
+  expect(last).toMatchObject({ start: 4, total: 5, next: null, items: [{ title: 'Error 4' }] })
+  expect(titlesOf(await read(last.previous!))).toEqual(titlesOf(second))
+
+  await db.postgres.update(schema.issue).set({ status: 'resolved' }).where(eq(schema.issue.id, ids[4]!))
+  expect(await read(second.next!)).toMatchObject({ start: 2, total: 4, next: null, items: second.items })
+  expect(await listIssues(db.postgres, projectId, { view: 'ignored', page: second.next! })).toMatchObject({
+    total: 0,
     items: [],
+    previous: null,
+    next: null,
   })
 })
 
@@ -125,4 +137,30 @@ test('an issue that someone ignored before a message about it went out is no new
     .from(alertIssue)
     .innerJoin(issue, eq(issue.id, alertIssue.issueId))
   expect(waiting).toEqual([{ title: 'New' }])
+})
+
+test('going through the open issues shows each one once, while new ones arrive and others happen again', async () => {
+  const at = (i: number) => ({ title: `Error ${i}`, minutesAgo: 100 + Math.floor(i / 3) })
+  const handled = (i: number) => ({ ...at(i), title: `Handled ${i}`, impact: 'handled' as const })
+  const ids = await save(
+    ...Array.from({ length: 12 }, (_, i) => at(i)),
+    ...Array.from({ length: 6 }, (_, i) => handled(i)),
+  )
+  const seen: string[] = []
+  let page: PageAddress | undefined
+  for (let round = 0; ; round++) {
+    const found = await listIssues(db.postgres, projectId, { pageSize: 5, page })
+    seen.push(...titlesOf(found))
+    if (!found.next) break
+    page = found.next
+    await save({ title: `New ${round}`, minutesAgo: 1 })
+    // It was on the first page, and goes to the top of it
+    await db.postgres
+      .update(schema.issue)
+      .set({ lastSeenAt: new Date() })
+      .where(eq(schema.issue.id, ids[round]!))
+  }
+  expect(seen).toHaveLength(18)
+  expect(new Set(seen).size).toBe(18)
+  expect(seen.slice(12).every((title) => title.startsWith('Handled'))).toBe(true)
 })

@@ -61,7 +61,7 @@ export function RouteSelect({ project, value, onChange, id, className }: RouteSe
         </span>
         <ChevronDownIcon className="text-muted-foreground" />
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-(--anchor-width) min-w-64 p-0">
+      <PopoverContent aria-label="Route" align="start" className="w-(--anchor-width) min-w-64 p-0">
         <Choices
           project={project}
           value={value}

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
 import type { Organization } from '@vittas/contracts'
+import { cn } from 'cn'
 import { type ReactNode, useState } from 'react'
 import { ProjectMark } from '~/components/project-mark'
 import {
@@ -14,7 +15,6 @@ import {
 } from '~/components/ui/dropdown-menu'
 import { ChevronsIcon, OrganizationIcon, PlusIcon, ProjectsIcon, SettingsIcon } from '~/icons'
 import { useArea, useShownProject } from '~/lib/area'
-import { count } from '~/lib/format'
 import { frameworksOf } from '~/lib/frameworks'
 import { queries } from '~/lib/queries'
 import {
@@ -26,11 +26,14 @@ import {
   useSwitchProject,
 } from '~/lib/scope'
 import { useSettings } from '~/lib/settings-sections'
+import { titleOf, toneOf } from '~/lib/situation'
 
 const TRIGGER =
   'flex h-9 min-w-0 items-center gap-2 px-2 outline-none hover:bg-muted focus-visible:ring-2 focus-visible:ring-ring aria-expanded:bg-muted'
 
-/** Says where you are, and switches project and organization. Open error counts show which project needs a look. */
+const INK = { critical: 'text-critical-ink', warn: 'text-warn-ink' }
+
+/** Says where you are, and switches project and organization. What is wrong in a project shows which one needs a look. */
 export function ProjectMenu() {
   const organization = useOrganizationIfAny()
   return organization ? <PlacesOf organization={organization} /> : <NoPlaces />
@@ -77,17 +80,21 @@ function PlacesOf({ organization }: { organization: Organization }) {
           onValueChange={(slug: string) => void switchProject(slug)}
         >
           {projects.map((p) => {
-            const open = summaries.data?.find((s) => s.slug === p.slug)?.openErrors
+            const situation = summaries.data?.find((s) => s.slug === p.slug)?.situation
+            const tone = situation && toneOf(situation)
             return (
               <DropdownMenuRadioItem key={p.slug} value={p.slug} closeOnClick className="gap-3 py-2">
                 <ProjectMark name={p.name} />
                 <span className="grid min-w-0 flex-1 leading-snug">
                   <span className="font-medium">{p.name}</span>
-                  <span className="truncate text-xs text-muted-foreground">
-                    {p.sample ? 'Sample data' : frameworksOf(p)}
-                  </span>
+                  {situation && (tone === 'critical' || tone === 'warn') ? (
+                    <span className={cn('truncate text-xs', INK[tone])}>{titleOf(situation)}</span>
+                  ) : (
+                    <span className="truncate text-xs text-muted-foreground">
+                      {p.sample ? 'Sample data' : frameworksOf(p)}
+                    </span>
+                  )}
                 </span>
-                {!!open && <span className="shrink-0 text-critical-ink">{count(open, 'open error')}</span>}
               </DropdownMenuRadioItem>
             )
           })}

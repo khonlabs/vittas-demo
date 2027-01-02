@@ -45,7 +45,7 @@ function RepeatDetail({
   return (
     <div className="divide-y">
       <div className="p-4">
-        <h2 className="font-mono text-sm font-medium break-words">{first.name}</h2>
+        <h2 className="font-mono text-sm font-medium">{first.name}</h2>
         <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
           {!plain && <LayerIcon layer={first.layer} />}
           The same query, one after another
@@ -75,7 +75,7 @@ function SpanDetail({ span, total, within, plain, logs, measured }: SpanDetailPr
   return (
     <div className="divide-y">
       <div className="p-4">
-        <h2 className="font-mono text-sm font-medium break-words">{span.name}</h2>
+        <h2 className="font-mono text-sm font-medium">{span.name}</h2>
         {!plain && (
           <p className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground">
             <LayerIcon layer={span.layer} />
@@ -89,7 +89,7 @@ function SpanDetail({ span, total, within, plain, logs, measured }: SpanDetailPr
       </div>
       {span.error && (
         <div>
-          <p className="bg-critical-soft px-4 py-3 break-words text-critical-ink">
+          <p className="bg-critical-soft px-4 py-3 text-critical-ink">
             <strong className="block font-semibold">{span.error.type}</strong>
             {span.error.message}
           </p>
@@ -101,7 +101,7 @@ function SpanDetail({ span, total, within, plain, logs, measured }: SpanDetailPr
         <Block title="Logs of this step">
           <ul className="space-y-1.5 text-xs">
             {written.map((log, i) => (
-              <li key={i} className="break-words whitespace-pre-wrap">
+              <li key={i} className="whitespace-pre-wrap">
                 <LogLevelText level={log.level} /> {log.message}
               </li>
             ))}
@@ -113,7 +113,7 @@ function SpanDetail({ span, total, within, plain, logs, measured }: SpanDetailPr
           <dl className="space-y-1.5 text-xs">
             {taken.map((measurement, i) => (
               <div key={i} className="flex justify-between gap-4">
-                <dt className="min-w-0 break-words">
+                <dt className="min-w-0">
                   {metricTitle(measurement.name)}
                   <span className="block text-muted-foreground">
                     {attributesText(measurement.attributes)}
@@ -154,7 +154,7 @@ function Block({ title, children }: { title: string; children: ReactNode }) {
 
 const Statement = ({ sql }: { sql: ReactNode }) => (
   <Block title="SQL">
-    <pre className="bg-muted p-3 font-mono text-xs break-words whitespace-pre-wrap">{sql}</pre>
+    <pre className="bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{sql}</pre>
   </Block>
 )
 

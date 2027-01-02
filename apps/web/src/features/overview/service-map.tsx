@@ -1,11 +1,13 @@
 import { useQuery } from '@tanstack/react-query'
 import { Link } from '@tanstack/react-router'
-import type { Project } from '@vittas/contracts'
+import type { Project, Stats, Work } from '@vittas/contracts'
+import { failedOften } from '@vittas/core/situation'
 import { frameworkLabel } from '@vittas/semantics'
 import { cn } from 'cn'
 import { type CSSProperties, useEffect, useId, useRef } from 'react'
 import { LayerBar, LayerLegend } from '~/components/layers'
 import { Section } from '~/components/page'
+import { useIsLate } from '~/hooks/use-is-late'
 import { DatabaseIcon, IssueIcon, OkIcon, QuietIcon } from '~/icons'
 import { storeLabel } from '~/lib/data-stores'
 import { count, ms, percent } from '~/lib/format'
@@ -158,6 +160,7 @@ function ServiceCard({
 }: ServiceCardProps) {
   const advanced = useAdvanced()
   const nameOf = useSpeedName()
+  const isLate = useIsLate('group-errors', 'detect-issues')
   // The number and the bar are about the same request
   const bar = stats && advanced ? slowestOf(stats.layers) : undefined
   const speed = bar?.speed ?? 'p50'
@@ -184,7 +187,10 @@ function ServiceCard({
     >
       <div className="flex min-h-0 flex-1 flex-col justify-between gap-2 p-3.5">
         <div className="flex items-center gap-2.5">
-          <ServiceIcon kind={service.kind} className={stats && open && HEALTH[healthOf(open)].icon} />
+          <ServiceIcon
+            kind={service.kind}
+            className={stats && open && HEALTH[healthOf(open, stats, isLate)].icon}
+          />
           <div className="min-w-0 leading-tight">
             <Link
               to="."
@@ -202,7 +208,7 @@ function ServiceCard({
         {stats ? (
           <>
             <div className="space-y-1 text-xs whitespace-nowrap tabular-nums">
-              <Health open={open} />
+              <Health open={open} stats={stats} work={stats.work} isLate={isLate} />
               <p className="text-muted-foreground">
                 {nameOf(speed)} {ms(stats[speed])}, {percent(stats.errorRate)} failed
               </p>
@@ -234,27 +240,37 @@ const HEALTH = {
   broken: { icon: 'bg-critical-soft text-critical-ink', text: 'font-medium text-critical-ink' },
   worthALook: { icon: 'bg-warn-soft text-warn-ink', text: 'font-medium text-warn-ink' },
   fine: { icon: 'bg-good-soft text-good-ink', text: '' },
+  unknown: { icon: '', text: '' },
 }
 
-/** The worst of its open issues decides. One that the app handled by itself is no trouble. */
-function healthOf({ urgent, broken }: Open): keyof typeof HEALTH {
-  if (urgent === 0) return 'fine'
-  return broken > 0 ? 'broken' : 'worthALook'
+const hasFailed = ({ count, errorRate }: Stats) =>
+  failedOften({ count, failures: Math.round(count * errorRate) })
+
+/** The worst of its open issues decides. One that the app handled by itself is no trouble. Requests can also fail without any. */
+function healthOf({ urgent, broken }: Open, stats: Stats, isLate: boolean): keyof typeof HEALTH {
+  if (broken > 0 || hasFailed(stats)) return 'broken'
+  if (urgent > 0) return 'worthALook'
+  return isLate ? 'unknown' : 'fine'
 }
 
-function Health({ open }: { open?: Open }) {
+type HealthProps = { open?: Open; stats: Stats; work: Work; isLate: boolean }
+
+function Health({ open, stats, work, isLate }: HealthProps) {
   // Keeps its line, so nothing moves when the number arrives
   if (!open) return <p>&nbsp;</p>
-  const health = healthOf(open)
+  const health = healthOf(open, stats, isLate)
+  if (health === 'unknown') return <p>No issues known</p>
   return (
     <p className={cn('flex items-center gap-1', HEALTH[health].text)}>
       {health === 'fine' ? (
         <>
-          <OkIcon className="size-3.5 text-good-ink" /> No issues
+          <OkIcon className="size-3.5 text-good-ink" />{' '}
+          {open.handled > 0 ? count(open.handled, 'handled error') : 'No issues'}
         </>
       ) : (
         <>
-          <IssueIcon className="size-3.5" /> {count(open.count, 'issue')}
+          <IssueIcon className="size-3.5" />{' '}
+          {open.urgent > 0 ? count(open.count, 'issue') : `Many ${WORK[work].noun}s failed`}
         </>
       )}
     </p>

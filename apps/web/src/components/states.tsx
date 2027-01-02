@@ -1,7 +1,7 @@
-import { useQueryErrorResetBoundary, type UseQueryResult } from '@tanstack/react-query'
+import { useQueryClient, useQueryErrorResetBoundary, type UseQueryResult } from '@tanstack/react-query'
 import { type ErrorComponentProps, isNotFound, useRouter } from '@tanstack/react-router'
 import { cn } from 'cn'
-import { type ReactNode, useEffect } from 'react'
+import { type ReactNode, useEffect, useEffectEvent } from 'react'
 import type { SceneName } from '~/animations/player'
 import { TextLink } from '~/components/page'
 import { Scene } from '~/components/scene'
@@ -16,8 +16,9 @@ import {
 } from '~/components/ui/empty'
 import { Skeleton } from '~/components/ui/skeleton'
 import { type Icon, LockIcon } from '~/icons'
-import { ApiError, isForbidden } from '~/lib/api-error'
+import { ApiError, isForbidden, isTemporary } from '~/lib/api-error'
 import { setPageStatus } from '~/lib/page-status'
+import { readMissing, RECOVERY_MS } from '~/lib/query-client'
 
 type EmptyStateProps = {
   /** An icon of the thing that is missing, or a scene for the few moments that deserve one. */
@@ -87,10 +88,25 @@ export const ProjectNotFound = () => (
   </MissingPage>
 )
 
-/** The page failed to load. The menu is still there, so the user can retry or go elsewhere. */
+/** The page failed to load. It comes back by itself, and the menu is still there, so the user can also go elsewhere. */
 export function PageError({ error }: ErrorComponentProps) {
   const router = useRouter()
+  const client = useQueryClient()
   const { reset } = useQueryErrorResetBoundary()
+  const retry = () => {
+    reset()
+    void router.invalidate()
+  }
+  // A mistake in the page itself would only happen again
+  const willTry = error instanceof ApiError && isTemporary(error)
+  const retryWhenBack = useEffectEvent(async () => {
+    if (await readMissing(client)) retry()
+  })
+  useEffect(() => {
+    if (!willTry) return
+    const timer = setInterval(() => void retryWhenBack(), RECOVERY_MS)
+    return () => clearInterval(timer)
+  }, [willTry])
   if (isForbidden(error)) {
     setPageStatus(error.status)
     return (
@@ -98,10 +114,6 @@ export function PageError({ error }: ErrorComponentProps) {
         {error.message}
       </EmptyState>
     )
-  }
-  const retry = () => {
-    reset()
-    void router.invalidate()
   }
   return (
     <EmptyState
@@ -114,6 +126,7 @@ export function PageError({ error }: ErrorComponentProps) {
       }
     >
       {error instanceof ApiError ? error.message : 'Something went wrong on this page.'}
+      {willTry && ' The page opens by itself as soon as it can.'}
     </EmptyState>
   )
 }
@@ -158,7 +171,13 @@ export function PageSkeleton() {
         <Skeleton className="h-8 w-80 max-w-full" />
         <Skeleton className="h-5 w-120 max-w-full" />
       </div>
-      <Skeleton className="h-72 w-full" />
+      <div className="grid *:col-start-1 *:row-start-1">
+        <Skeleton className="h-72 w-full" />
+        {/* The outline alone looks like an empty page after a while. A server that can't answer takes a few seconds to say so. */}
+        <p className="animate-in place-self-center px-4 text-center fade-in delay-1000 fill-mode-both">
+          Still loading. This takes longer than usual.
+        </p>
+      </div>
       <div className="space-y-3">
         {[92, 78, 85, 64, 73].map((w) => (
           <Skeleton key={w} className="h-5" style={{ width: `${w}%` }} />

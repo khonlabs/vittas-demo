@@ -1,4 +1,5 @@
 import type { McpServer, ToolCallback } from '@modelcontextprotocol/server'
+import { isTooSlow } from '@vittas/clickhouse'
 import {
   type Deploy,
   type ExplanationEvidence,
@@ -13,15 +14,15 @@ import {
   RequestStatusSchema,
   RouteGroupSchema,
 } from '@vittas/contracts'
-import { pageLink, routeLabel, windowOf } from '@vittas/core'
+import { pageLink, routeLabel, situationOf, windowOf } from '@vittas/core'
 import { z } from 'zod'
 import type { Context } from '../context'
+import { TooMuchToReadError } from '../errors'
 import { projectFor } from '../queries/access'
 import { routeLabelsOf } from '../queries/catalog'
 import { comparedDeploysOf, deployDetailOf } from '../queries/deploys'
 import { errorDetailOf } from '../queries/errors'
 import { explanationOf } from '../queries/explanations'
-import { insightsOf } from '../queries/insights'
 import { issueDetailOf, listIssues } from '../queries/issues'
 import { logPageOf, selectLogs, traceLogsOf, withErrors } from '../queries/logs'
 import { listMetrics, metricOf } from '../queries/metrics'
@@ -31,9 +32,10 @@ import { overviewOf } from '../queries/overview'
 import { listProjects } from '../queries/projects'
 import { pageOf, selectRequests } from '../queries/requests'
 import { listRoutes, routeDetailOf } from '../queries/routes'
+import { signsOf } from '../queries/situation'
 import { traceOf } from '../queries/trace'
 import { traceMetricsOf } from '../queries/trace-metrics'
-import { alertsOf, uptimeOf } from './alerts-and-uptime'
+import { alertsOf, shortSituationOf, uptimeOf } from './alerts-and-uptime'
 import { toText } from './answer'
 import { linesOf, shortLogOf } from './log-lines'
 import { withOpenIds } from './open-ids'
@@ -45,6 +47,12 @@ const LISTED = 50
 
 /** Something the assistant can correct, so its message says what to do next. */
 class ToolError extends Error {}
+
+/** What an assistant can do something about. Undefined for anything else. */
+function whatWentWrong(error: unknown) {
+  if (error instanceof ToolError) return error.message
+  if (isTooSlow(error)) return new TooMuchToReadError().detail
+}
 
 const missing = (what: string, tool: string) =>
   new ToolError(`There is no such ${what}. It may have expired. Use ${tool} to find one.`)
@@ -104,7 +112,7 @@ function toExplanation(kind: IssueKind, { outdated, content, evidence }: IssueEx
 
 type Project = NonNullable<Awaited<ReturnType<typeof projectFor>>>['project']
 
-type ToolContext = Pick<Context, 'clickhouse' | 'postgres' | 'settings' | 'log' | 'mcpUrl'>
+type ToolContext = Pick<Context, 'clickhouse' | 'postgres' | 'settings' | 'log' | 'selfCheck' | 'mcpUrl'>
 
 /** Who an assistant reads for, and the organizations this user chose for it */
 export type Reader = { userId: string; organizations: string[] }
@@ -127,9 +135,9 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
       try {
         return { content: [{ type: 'text', text: toText(await run(args)) }] }
       } catch (error) {
-        const expected = error instanceof ToolError
+        const expected = whatWentWrong(error)
         if (!expected) log.error('An MCP tool failed', { tool: name, error })
-        const text = expected ? error.message : 'Something went wrong in Vittas. Try again later.'
+        const text = expected ?? 'Something went wrong in Vittas. Try again later.'
         return { content: [{ type: 'text', text }], isError: true }
       }
     }
@@ -197,19 +205,22 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
     {
       title: 'Get overview',
       description:
-        'How a project is doing: requests, latency (p50 and p95) and failure rate, compared with the period before. Requests and background jobs are never counted together: `work` says which of the two the numbers are about, and `leftOut` how many there were of the other kind. Each service has the numbers of both, null without any. Their `layers` say where a typical one (`p50`) and a slow one (`p95`, null with fewer than 20) spend their time in that service, in milliseconds. Also the routes that a recent deploy made slower or less reliable and that still are, each with a request that shows it.',
+        'How a project is doing. `situation` is the one thing to know right now, the worst first, whatever the range: an address is `down`, requests or jobs are `failing` (`count` and `failures` of the last `minutes`), it is `silent` although it `usual`ly gets that many at this time, routes `regressed` after a deploy (see `regressions`), open `issues`, firing `alerts`, `unsure` when too few requests failed to tell, `unchecked` when the fault is with Vittas and says nothing about the app (`why`: its `disk` is full and nothing new is stored, it `stopped`, or it is `behind`), `quiet` when nothing came in and nobody knows if that is normal, and else `fine`. The rest is about the range: requests, latency (p50 and p95) and failure rate, compared with the period before. Requests and background jobs are never counted together: `work` says which of the two the numbers are about, and `leftOut` how many there were of the other kind. Each service has the numbers of both, null without any. Their `layers` say where a typical one (`p50`) and a slow one (`p95`, null with fewer than 20) spend their time in that service, in milliseconds. Also the routes that a recent deploy made slower or less reliable and that still are, each with a request that shows it. Their `after` is about the time in `measured`, and an issue about the same route has the numbers of when it began.',
       input: z.object({ project, range, environment, service }),
     },
     async (found, input) => {
-      const [overview, regressions] = await Promise.all([
+      const now = Date.now()
+      const [overview, signs] = await Promise.all([
         overviewOf(clickhouse, found, input),
-        insightsOf(context, found, { ...input, ...windowOf(input.range) }),
+        signsOf(context, found, input, now),
       ])
       return {
+        situation: shortSituationOf(situationOf(signs, now)),
         ...overview,
-        regressions: regressions.map(({ deploy, route, sampleTraceId }) => ({
+        regressions: signs.insights.map(({ deploy, route, measured, sampleTraceId }) => ({
           deploy: { ...nameOf(deploy), service: deploy.service, environment: deploy.environment },
           ...route,
+          measured,
           traceId: sampleTraceId,
         })),
       }
@@ -221,7 +232,7 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
     {
       title: 'List issues',
       description:
-        'What Vittas found to be wrong: grouped errors, routes that got slower or fail more after a deploy, repeated queries and slow dependencies. Most recently seen first, and errors that the app handled last. `impact` is what an error did: `failed` made a request or job fail, `uncaught` was caught by no code and normally ends the process, `handled` was caught while the request went on, and `unknown` counts as one that did harm, because its request or job still runs or never arrived. `lastDay` is how often an error happened in the last 24 hours and how many requests failed because of it. Open one with get_issue.',
+        'What Vittas found to be wrong: grouped errors, routes that got slower or fail more after a deploy, repeated queries and slow dependencies. Most recently seen first, and errors that the app handled last. One that happens again while you go through the pages moves to the first page. `impact` is what an error did: `failed` made a request or job fail, `uncaught` was caught by no code, which ends the task, the thread or the whole process that ran into it, `handled` was caught while the request went on, and `unknown` counts as one that did harm, because its request or job still runs or never arrived. `lastDay` is how often an error happened in the last 24 hours and how many requests failed because of it. Open one with get_issue.',
       input: z.object({
         project,
         environment,
@@ -230,12 +241,11 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
           '`background` are open errors that a library ran into by itself, outside of any request',
         ),
         kind: IssueKindSchema.optional(),
-        limit,
-        page: z.number().int().min(1).default(1),
+        ...paging,
       }),
     },
     async ({ id }, { status, limit, project, ...selection }) => {
-      const { items, counts, page } = await listIssues(postgres, id, {
+      const { items, counts, total, next } = await listIssues(postgres, id, {
         ...selection,
         view: status,
         pageSize: limit,
@@ -250,8 +260,8 @@ export function registerTools(server: McpServer, context: ToolContext, { userId,
         routeLabelsOf(clickhouse, id, [...new Set(items.flatMap(({ routeId }) => routeId ?? []))]),
       ])
       return {
-        total: counts[status],
-        page,
+        total,
+        next,
         inBackground: counts.background,
         issues: items.map((issue) => ({
           ...summaryOf(issue),

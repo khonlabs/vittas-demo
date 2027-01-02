@@ -85,7 +85,11 @@ function TraceHeader({ trace, routeP50, actions }: TraceDetail & { actions?: Rea
       }
       title={
         <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
-          <RouteName method={trace.method} path={trace.path} className="text-[1em] whitespace-normal" />
+          <RouteName
+            method={trace.method}
+            path={trace.path}
+            className="min-w-0 text-[1em] whitespace-normal"
+          />
           <StatusCode request={trace} />
         </span>
       }

@@ -1,10 +1,5 @@
-import { useSuspenseQuery } from '@tanstack/react-query'
 import type { Project } from '@vittas/contracts'
-import { toast } from 'sonner'
 import { PageHeader, TextLink } from '~/components/page'
-import { Button } from '~/components/ui/button'
-import { useCreateApiKey } from '~/features/connect/use-create-api-key'
-import { queries } from '~/lib/queries'
 import { useCanEdit } from '~/lib/scope'
 import { FirstConnection } from './first-connection'
 import { FirstTrace } from './first-trace'
@@ -44,35 +39,7 @@ export function FirstTracePage({ project, onDone }: FirstTracePageProps) {
         />
       )}
       {/* The new key belongs to one project. Members can't connect an app themselves. */}
-      {canEdit ? <Steps key={project.id} project={project} /> : <FirstTrace project={slug} />}
+      {canEdit ? <FirstConnection key={project.id} project={project} /> : <FirstTrace project={slug} />}
     </div>
-  )
-}
-
-function Steps({ project: { slug, organizationId } }: { project: Project }) {
-  const { data } = useSuspenseQuery(queries.connection(slug))
-  const createKey = useCreateApiKey(slug)
-  const create = () =>
-    createKey.mutate(
-      { name: `Key ${data.apiKeys.length + 1}` },
-      { onError: (error) => toast.error(error.message) },
-    )
-  return (
-    <FirstConnection
-      organizationId={organizationId}
-      project={slug}
-      endpoint={data.endpoint}
-      apiKey={createKey.data?.secret}
-      keyHelp={
-        !createKey.data && (
-          <p className="mt-2 flex flex-wrap items-center gap-x-3 text-xs">
-            Lost the API key?
-            <Button variant="outline" size="sm" disabled={createKey.isPending} onClick={create}>
-              Create a new one in this file
-            </Button>
-          </p>
-        )
-      }
-    />
   )
 }

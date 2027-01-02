@@ -61,7 +61,7 @@ export type Process = z.infer<typeof ProcessSchema>
 /** Where it happened in the last 24 hours. Each list has the most common values, and adds up to less than `count` when there are more. */
 export const OccurrencesSchema = z.object({
   count: z.number(),
-  /** How many of them no code caught, which normally ends the process */
+  /** How many of them no code caught */
   uncaught: z.number(),
   /** Empty for an app that sends no version */
   versions: z.array(ValueCountSchema),

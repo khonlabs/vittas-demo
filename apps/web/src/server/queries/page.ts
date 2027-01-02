@@ -28,7 +28,7 @@ type List<Row> = {
   read: (slice: { condition?: string; limit: number; offset: number }) => Promise<Row[]>
 }
 
-/** What to select besides the row */
+/** What to select from ClickHouse besides the row */
 export const placeOf = ({ asNumber, tie }: Order) =>
   [rawAs<number, 'value'>(asNumber, 'value'), rawAs<string, 'tie'>(tie, 'tie')] as const
 
@@ -57,8 +57,9 @@ export async function pageOfList<Row extends Placed>(list: List<Row>): Promise<P
   const rows = isNext
     ? await read({ condition: fromPlace(place, order), limit, offset: place.seen })
     : await read({ limit, offset: start })
-  // Everything after the last page can expire while it is open
-  if (rows.length === 0 && place) return pageOfList({ ...list, address: undefined })
+  // Everything on the last page can be gone while it is open. What comes before it is then the end of the list.
+  if (rows.length === 0 && place)
+    return pageOfList({ ...list, address: isNext ? addressOf('before', place, place.seen) : undefined })
   const items = rows.slice(0, pageSize)
   const [first, last] = [items[0], items.at(-1)]
   /** Rows can be equal in everything, such as the same line written twice at once. Then only their number tells where one is. */

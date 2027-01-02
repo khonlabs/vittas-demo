@@ -15,6 +15,8 @@ export const Route = createFileRoute('/_app/issues/')({
       queryClient.ensureQueryData(queries.issues(scope, search)),
       // How often each error happened. The list still shows when this fails.
       queryClient.prefetchQuery(queries.errors({ ...scope, service: 'all' })),
+      // An empty list only says that all is well when this agrees
+      queryClient.prefetchQuery(queries.situation(scope)),
     ),
   head: () => ({ meta: [{ title: 'Issues | Vittas' }] }),
   component: IssuesPage,

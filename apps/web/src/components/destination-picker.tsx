@@ -69,7 +69,7 @@ function Option({ destination, found: { canEmail, people }, chosen }: OptionProp
         disabled={kind !== 'webhook' && !canEmail && !chosen}
       />
       <span className="min-w-0 flex-1">
-        <span className="block font-medium break-words">{name}</span>
+        <span className="block font-medium">{name}</span>
         <span className="block text-xs font-normal text-muted-foreground">
           {describeDestination(destination, people)}
         </span>

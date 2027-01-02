@@ -141,6 +141,8 @@ export const AlertRuleSchema = AlertPastSchema.extend({
   allProjects: z.boolean(),
   destinations: z.array(DestinationSchema),
   enabled: z.boolean(),
+  /** When it really went off, newest first. Each address that was down has its own, and `address` is null for every other metric. */
+  incidents: z.array(AlertIncidentSchema.extend({ address: z.string().nullable() })),
   /** Whether there is an incident now */
   firing: z.boolean(),
   /** The latest message in this project */

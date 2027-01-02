@@ -61,6 +61,7 @@ import { Route as FocusInviteTokenRouteImport } from './routes/_focus/invite.$to
 import { Route as FocusOrganizationsNewRouteImport } from './routes/_focus/organizations.new'
 import { Route as FocusProjectsNewRouteImport } from './routes/_focus/projects.new'
 import { Route as FocusResetPasswordTokenRouteImport } from './routes/_focus/reset-password.$token'
+import { Route as FocusProjectsProjectConnectRouteImport } from './routes/_focus/projects.$project.connect'
 import { Route as FocusProjectsProjectPreparingRouteImport } from './routes/_focus/projects.$project.preparing'
 
 const AppRoute = AppRouteImport.update({
@@ -322,6 +323,12 @@ const FocusResetPasswordTokenRoute = FocusResetPasswordTokenRouteImport.update({
   path: '/reset-password/$token',
   getParentRoute: () => FocusRoute,
 } as any)
+const FocusProjectsProjectConnectRoute =
+  FocusProjectsProjectConnectRouteImport.update({
+    id: '/projects/$project/connect',
+    path: '/projects/$project/connect',
+    getParentRoute: () => FocusRoute,
+  } as any)
 const FocusProjectsProjectPreparingRoute =
   FocusProjectsProjectPreparingRouteImport.update({
     id: '/projects/$project/preparing',
@@ -380,6 +387,7 @@ export interface FileRoutesByFullPath {
   '/projects/': typeof AppProjectsIndexRoute
   '/server/': typeof AppServerIndexRoute
   '/settings/': typeof AppSettingsIndexRoute
+  '/projects/$project/connect': typeof FocusProjectsProjectConnectRoute
   '/projects/$project/preparing': typeof FocusProjectsProjectPreparingRoute
 }
 export interface FileRoutesByTo {
@@ -429,6 +437,7 @@ export interface FileRoutesByTo {
   '/projects': typeof AppProjectsIndexRoute
   '/server': typeof AppServerIndexRoute
   '/settings': typeof AppSettingsIndexRoute
+  '/projects/$project/connect': typeof FocusProjectsProjectConnectRoute
   '/projects/$project/preparing': typeof FocusProjectsProjectPreparingRoute
 }
 export interface FileRoutesById {
@@ -485,6 +494,7 @@ export interface FileRoutesById {
   '/_app/projects/': typeof AppProjectsIndexRoute
   '/_app/server/': typeof AppServerIndexRoute
   '/_app/settings/': typeof AppSettingsIndexRoute
+  '/_focus/projects/$project/connect': typeof FocusProjectsProjectConnectRoute
   '/_focus/projects/$project/preparing': typeof FocusProjectsProjectPreparingRoute
 }
 export interface FileRouteTypes {
@@ -540,6 +550,7 @@ export interface FileRouteTypes {
     | '/projects/'
     | '/server/'
     | '/settings/'
+    | '/projects/$project/connect'
     | '/projects/$project/preparing'
   fileRoutesByTo: FileRoutesByTo
   to:
@@ -589,6 +600,7 @@ export interface FileRouteTypes {
     | '/projects'
     | '/server'
     | '/settings'
+    | '/projects/$project/connect'
     | '/projects/$project/preparing'
   id:
     | '__root__'
@@ -644,6 +656,7 @@ export interface FileRouteTypes {
     | '/_app/projects/'
     | '/_app/server/'
     | '/_app/settings/'
+    | '/_focus/projects/$project/connect'
     | '/_focus/projects/$project/preparing'
   fileRoutesById: FileRoutesById
 }
@@ -1022,6 +1035,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof FocusResetPasswordTokenRouteImport
       parentRoute: typeof FocusRoute
     }
+    '/_focus/projects/$project/connect': {
+      id: '/_focus/projects/$project/connect'
+      path: '/projects/$project/connect'
+      fullPath: '/projects/$project/connect'
+      preLoaderRoute: typeof FocusProjectsProjectConnectRouteImport
+      parentRoute: typeof FocusRoute
+    }
     '/_focus/projects/$project/preparing': {
       id: '/_focus/projects/$project/preparing'
       path: '/projects/$project/preparing'
@@ -1164,6 +1184,7 @@ interface FocusRouteChildren {
   FocusOrganizationsNewRoute: typeof FocusOrganizationsNewRoute
   FocusProjectsNewRoute: typeof FocusProjectsNewRoute
   FocusResetPasswordTokenRoute: typeof FocusResetPasswordTokenRoute
+  FocusProjectsProjectConnectRoute: typeof FocusProjectsProjectConnectRoute
   FocusProjectsProjectPreparingRoute: typeof FocusProjectsProjectPreparingRoute
 }
 
@@ -1177,6 +1198,7 @@ const FocusRouteChildren: FocusRouteChildren = {
   FocusOrganizationsNewRoute: FocusOrganizationsNewRoute,
   FocusProjectsNewRoute: FocusProjectsNewRoute,
   FocusResetPasswordTokenRoute: FocusResetPasswordTokenRoute,
+  FocusProjectsProjectConnectRoute: FocusProjectsProjectConnectRoute,
   FocusProjectsProjectPreparingRoute: FocusProjectsProjectPreparingRoute,
 }
 

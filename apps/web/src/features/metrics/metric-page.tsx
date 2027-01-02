@@ -5,6 +5,7 @@ import { cn } from 'cn'
 import { RouteName, StatusCode } from '~/components/badges'
 import { Key } from '~/components/charts/key'
 import { LineChart } from '~/components/charts/line-chart'
+import { NoDataHint } from '~/components/no-data-hint'
 import { BackLink, List, PageHeader, Section } from '~/components/page'
 import { usePanel, useRowLink } from '~/components/side-panel'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
@@ -52,7 +53,7 @@ export function MetricPage() {
         </Stale>
       ) : (
         <EmptyState picture={MetricsIcon} title="Not measured in this period">
-          Try a longer time range, or check that the service is running.
+          <NoDataHint />
         </EmptyState>
       )}
     </RequestsInPanel>
@@ -177,7 +178,7 @@ function Examples({ name, unit, kind, examples }: MetricDetail) {
               >
                 <RouteName method={request.method} path={request.path} />
               </Link>
-              <p className="text-xs break-words text-muted-foreground xl:truncate">
+              <p className="text-xs text-muted-foreground xl:truncate">
                 {[dateTimeSec(ts), request.service, attributesText(attributes)].filter(Boolean).join(', ')}
               </p>
             </div>

@@ -2,10 +2,10 @@ import { useQuery } from '@tanstack/react-query'
 import { useLocation } from '@tanstack/react-router'
 import { type JobName, JobNameSchema, type LateJob } from '@vittas/contracts'
 import { Notice } from '~/components/notice'
-import { TextLink } from '~/components/page'
+import { RepairAdvice } from '~/components/repair-advice'
+import { useBehindSince } from '~/hooks/use-behind-since'
 import { dateTime } from '~/lib/format'
 import { queries } from '~/lib/queries'
-import { useCurrentUser } from '~/lib/session'
 
 const LISTED = new Intl.ListFormat('en', { type: 'conjunction' })
 
@@ -27,43 +27,37 @@ const WORK: Record<JobName, string> = {
   'forget-expired-shares': 'expired links',
 }
 
-/** Says on every page when Vittas itself does not work, because a page that stays quiet would look like good news */
+/** Says on every page when Vittas does not work or can't be reached. A page that stays quiet would look like good news. */
 export function StatusBanner() {
   const { data } = useQuery(queries.status())
-  const { isOperator } = useCurrentUser()
   // That page says more about it
   const isStorage = useLocation({ select: ({ pathname }) => pathname === '/server/storage' })
   const isDiskFull = data?.isDiskFull && !isStorage
   const late = data?.late ?? []
-  if (!isDiskFull && late.length === 0) return null
-  const askOperator = 'Tell the person who installed Vittas.'
+  const behindSince = useBehindSince()
+  if (!isDiskFull && late.length === 0 && behindSince === null) return null
   return (
-    <div className="mb-8 space-y-2">
+    <div className="mb-8 space-y-2" role="status">
+      {behindSince !== null && (
+        <Notice tone="critical">
+          <p className="max-w-[80ch]">
+            <strong className="font-medium">New data fails to load.</strong> This page shows what Vittas knew
+            on {dateTime(behindSince)}. It tries again by itself.
+          </p>
+        </Notice>
+      )}
       {isDiskFull && (
         <Notice tone="critical">
           <p className="max-w-[80ch]">
             <strong className="font-medium">The disk is full, so nothing new is stored.</strong>{' '}
-            {isOperator ? (
-              <>
-                See what to do in <TextLink to="/server/storage">Storage</TextLink>.
-              </>
-            ) : (
-              askOperator
-            )}
+            <RepairAdvice broken="disk" />
           </p>
         </Notice>
       )}
       {late.length > 0 && (
         <Notice tone="critical">
           <p className="max-w-[80ch]">
-            <Behind late={late} />{' '}
-            {isOperator ? (
-              <>
-                Run <code className="font-medium">docker compose logs worker</code> to see why.
-              </>
-            ) : (
-              askOperator
-            )}
+            <Behind late={late} /> <RepairAdvice broken="worker" />
           </p>
         </Notice>
       )}

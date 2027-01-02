@@ -449,7 +449,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - `param` only works in the template of `compiled` itself, not in SQL that was put together as text before
 - `mapSubtract` and reading a map by its key refuse decimal keys, so the bounds of histogram buckets are text
 - The client for ClickHouse gives up after 30 seconds, while an INSERT goes on in the database. The limit is for the whole client and not for one call, so `connectClickHouse` has a second one for storing
-- A question also goes on in the database after the client gave up, and a page that reads again adds one more. So `query` sends `max_execution_time`, a little below the limit of the client. `client` doesn't, because an export takes as long as somebody reads it
+- A question also goes on in the database after the client gave up, and a page that reads again adds one more. So `query` sends `max_execution_time`, a little below the limit of the client. `client` doesn't, because an export takes as long as somebody reads it. When it is reached the API answers 422 and not 500, because pages ask again by themselves after a 5xx. Migrations have no limit at all (`NO_TIME_LIMIT`)
 - ClickHouse 26 turns `async_insert` on by default. We batch ourselves, so the write command turns it off
 - A table with `non_replicated_deduplication_window` drops batches with the same content when no token is sent, so our `insert` always creates one
 - Text cut in the middle of an emoji becomes JSON that ClickHouse rejects, together with the whole batch. `cleanText` in `packages/contracts` mends it where it comes in, so call `toWellFormed()` after cutting a text anywhere later

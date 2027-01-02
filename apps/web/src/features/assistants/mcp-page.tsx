@@ -47,7 +47,7 @@ function Connected({ assistants }: { assistants: Assistant[] }) {
           <li key={assistant.id} className="list-row flex flex-wrap items-center gap-x-4 gap-y-2">
             <div className="min-w-48 flex-1">
               <p className="truncate font-medium">{assistant.name}</p>
-              <p className="break-words">Can read {namesOf(assistant).join(', ') || 'nothing'}</p>
+              <p>Can read {namesOf(assistant).join(', ') || 'nothing'}</p>
               <p className="text-xs text-muted-foreground">
                 {assistant.website ? `${assistant.website}, connected` : 'Connected'} on{' '}
                 {day(assistant.connectedAt)}

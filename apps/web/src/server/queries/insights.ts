@@ -1,21 +1,21 @@
 import { type ClickHouse, type CountedProject, sampleRunning, seenVersions } from '@vittas/clickhouse'
 import type { Insight, ScopeQuery } from '@vittas/contracts'
-import { compareSamples, EMPTY_SAMPLE, isAt, isWorse, runningVersion, type Window } from '@vittas/core'
+import { compareSamples, EMPTY_SAMPLE, isAt, isWorse, runningVersion } from '@vittas/core'
 import { type Database, listDeployments } from '@vittas/postgres'
 import { EmptyFilter } from 'drizzle-orm'
 import { compareDeploys, toRouteCompare } from './deploys'
 
 type Stores = { clickhouse: ClickHouse; postgres: Database }
-type Selection = Window & Omit<ScopeQuery, 'range'>
+type Part = Omit<ScopeQuery, 'range'>
 
 /**
- * Routes that a deploy made worse in the selected range and that still are, unless someone marked them as resolved.
+ * Routes that a deploy made worse and that still are, unless someone marked them as resolved.
  * The worker decides what is an issue. The numbers are compared live, on the version that runs now.
  */
 export async function insightsOf(
   { clickhouse, postgres }: Stores,
   project: CountedProject,
-  { from, to, environment, service }: Selection,
+  { environment, service }: Part,
 ): Promise<Insight[]> {
   const issues = await postgres.query.issue.findMany({
     columns: { suspectDeploymentId: true, routeId: true, evidence: true },
@@ -26,8 +26,6 @@ export async function insightsOf(
       kind: { in: ['latency_regression', 'error_rate_regression'] },
       status: 'open',
       suspectDeploymentId: { isNotNull: true },
-      lastSeenAt: { gte: new Date(from) },
-      firstSeenAt: { lt: new Date(to) },
     },
   })
   if (issues.length === 0) return []
@@ -58,15 +56,25 @@ export async function insightsOf(
         { from: 0, to: Date.now() },
       )
       return worse.flatMap((impact) => {
-        const now = compareSamples(impact.samples.before, samples.get(impact.routeId) ?? EMPTY_SAMPLE)
+        const sample = samples.get(impact.routeId)
+        const now = compareSamples(impact.samples.before, sample ?? EMPTY_SAMPLE)
         // With few requests lately, the ones right after the deploy still tell how the same version does
-        const known = now.verdict === 'unsure' && running.version === deploy.version ? impact : now
+        const isEarlier = now.verdict === 'unsure' && running.version === deploy.version
+        const known = isEarlier ? impact : now
         if (!isWorse(known)) return []
         // One route can get slower and fail more at the same time. Show it once, with the effect that hurts users more.
         const evidence = evidenceOf.get(impact.routeId)!.flatMap((issue) => issue.evidence)
         const example = evidence.find((item) => 'traceId' in item)
         const route = toRouteCompare({ ...impact, ...known })
-        return [{ deploy, route, sampleTraceId: example?.traceId ?? null }]
+        const { firstAt, lastAt } = isEarlier ? impact : sample!
+        return [
+          {
+            deploy,
+            route,
+            measured: { from: firstAt, to: lastAt },
+            sampleTraceId: example?.traceId ?? null,
+          },
+        ]
       })
     }),
   )

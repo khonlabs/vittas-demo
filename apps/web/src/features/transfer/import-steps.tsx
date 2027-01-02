@@ -193,8 +193,8 @@ type FoundProps = {
 const Found = ({ name, here, children }: FoundProps) => (
   <li className="list-row flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
     <span className="min-w-0">
-      <span className="block font-medium break-words">{name}</span>
-      {children && <span className="block text-xs break-words text-muted-foreground">{children}</span>}
+      <span className="block font-medium">{name}</span>
+      {children && <span className="block text-xs text-muted-foreground">{children}</span>}
     </span>
     {here && <span className="text-xs text-muted-foreground">{here}</span>}
   </li>

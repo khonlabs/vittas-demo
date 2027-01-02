@@ -2,9 +2,9 @@ import { type AlertStores, latestMinute, measureDown, measureLevel, measureTraff
 import type { CountedProject } from '@vittas/clickhouse'
 import type {
   AlertCondition,
-  AlertIncident,
   AlertPast,
   AlertPreview,
+  AlertRule,
   IssueCondition,
   LevelCondition,
   ToldIssue,
@@ -155,9 +155,9 @@ export async function pastOfRule(
   stores: AlertStores,
   project: CountedProject,
   { id, condition }: SavedRule,
-  incidents: AlertIncident[],
+  incidents: AlertRule['incidents'],
   now: number,
-): Promise<AlertPast> {
+): Promise<Pick<AlertRule, keyof AlertPast>> {
   if (condition.metric !== 'newIssue')
     return { ...(await chartOfLevel(stores, project, condition, now)), incidents, issues: [] }
   const [found, issues] = await Promise.all([
