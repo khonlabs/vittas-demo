@@ -1,5 +1,12 @@
 import type { Deploy, LayerTimes } from '@vittas/contracts'
-import { compareSamples, type CompareWindow, type Comparison, EMPTY_SAMPLE, type Sample } from '@vittas/core'
+import {
+  compareSamples,
+  type CompareWindow,
+  type Comparison,
+  EMPTY_SAMPLE,
+  PERIOD_MS,
+  type Sample,
+} from '@vittas/core'
 import type { ClickHouse } from './client'
 import { count, epochMs, instant, longList, rawAs, SUCCEEDED } from './expressions'
 
@@ -20,7 +27,9 @@ export type RouteImpact = Comparison & {
   path: string
   /** Extra time inside the deployed service. Finds the culprit when several services deploy together. */
   ownDelta: number
-  baseline: Sample
+  samples: { before: Sample; after: Sample }
+  /** How much the route goes up and down by itself. Only looked up when it got faster or slower, and 0 for the others. */
+  swings: number
   /** First and last request on the new version in the compared period */
   firstAt: number
   lastAt: number
@@ -107,6 +116,10 @@ async function samplesOf(
       rawAs<number, 'log_variance'>(`varSampIf(${LOG_DURATION}, ${SUCCEEDED})`, 'log_variance'),
       rawAs<Record<string, number>, 'layer_times'>(`sumMapIf(layers, ${SUCCEEDED})`, 'layer_times'),
       rawAs<number, 'own_mean'>(`avgIf(own_ms, ${SUCCEEDED})`, 'own_mean'),
+      rawAs<number, 'periods'>(
+        `uniqExactIf(intDiv(toUnixTimestamp64Milli(start_time), ${PERIOD_MS}), ${SUCCEEDED})`,
+        'periods',
+      ),
       epochMs('min(start_time)', 'first_ms'),
       epochMs('max(start_time)', 'last_ms'),
     ])
@@ -125,6 +138,8 @@ async function samplesOf(
         p95: row.p95 || 0,
         logMean: row.log_mean || 0,
         logVariance: row.log_variance || 0,
+        // A few minutes can be in two periods of the clock
+        periods: Math.max(1, Math.min(row.periods, (row.last_ms - row.first_ms) / PERIOD_MS)),
         layers: Object.fromEntries(
           Object.entries(row.layer_times).map(([layer, sum]) => [layer, sum / row.successes]),
         ) as LayerTimes,
@@ -150,13 +165,15 @@ export async function compareSides(
   ])
   return [...after.values()].map((sample) => {
     const baseline = before.get(sample.routeId)
+    const samples = { before: baseline ?? EMPTY_SAMPLE, after: sample }
     return {
-      ...compareSamples(baseline ?? EMPTY_SAMPLE, sample),
+      ...compareSamples(samples.before, samples.after),
       routeId: sample.routeId,
       method: sample.method,
       path: sample.path,
       ownDelta: sample.ownMs - (baseline?.ownMs ?? 0),
-      baseline: baseline ?? EMPTY_SAMPLE,
+      samples,
+      swings: 0,
       firstAt: sample.firstAt,
       lastAt: sample.lastAt,
       sides,

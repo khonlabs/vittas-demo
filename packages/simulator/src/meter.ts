@@ -1,7 +1,7 @@
 import { FRAMEWORKS, RUNTIME_ATTRIBUTES, RUNTIME_METRICS } from '@vittas/semantics'
-import { load, processAt, type SimTrace } from './generate'
+import { load, type SimTrace } from './generate'
 import { around, rngFrom } from './random'
-import { type Scenario, SCENARIO_START } from './scenario'
+import { processAt, type Scenario, SCENARIO_START } from './scenario'
 
 export type SimPoint = {
   service: string

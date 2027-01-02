@@ -6,7 +6,7 @@ import {
   type RouteImpact,
 } from '@vittas/clickhouse'
 import type { ComparedDeploys, Deploy, DeployDetail, RouteCompare, ScopeQuery } from '@vittas/contracts'
-import { COMPARE_MS, type Window } from '@vittas/core'
+import { COMPARE_MS, HABITS_MS, type Window } from '@vittas/core'
 import { type Database, listDeployments } from '@vittas/postgres'
 
 const MINUTE = 60_000
@@ -57,7 +57,7 @@ export async function compareDeploys(
   const times = deploys.map(({ ts }) => ts)
   const [first, last] = [Math.min(...times), Math.max(...times)]
   const [nearby, healthChecks] = await Promise.all([
-    listDeployments(postgres, project.id, { from: first - DAY, to: last + DAY }),
+    listDeployments(postgres, project.id, { from: first - HABITS_MS, to: last + DAY }),
     healthCheckIdsOf(clickhouse, project, first),
   ])
   const options = { deploys: nearby, healthChecks, now: Date.now() }

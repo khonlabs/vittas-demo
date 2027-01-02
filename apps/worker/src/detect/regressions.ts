@@ -9,6 +9,8 @@ import type { Deploy, Evidence } from '@vittas/contracts'
 import {
   COMPARE_MS,
   isAt,
+  isFailingOver,
+  isSpeedBack,
   isWorse,
   judgeErrors,
   judgeLatency,
@@ -22,7 +24,7 @@ import {
   WARM_UP_MS,
 } from '@vittas/core'
 import { newCauses, slowerStep } from './culprit'
-import { type DetectContext, type Finding, numbered, type Window } from './finding'
+import { type DetectContext, type Detected, type Finding, numbered, type Window } from './finding'
 
 const DAY = 24 * 60 * 60_000
 
@@ -32,7 +34,8 @@ type RegressionContext = DetectContext & {
   /** Routes that count as health checks */
   healthChecks: ReadonlySet<string>
 }
-type Kind = Extract<Finding['kind'], 'latency_regression' | 'error_rate_regression'>
+const KINDS = ['latency_regression', 'error_rate_regression'] as const satisfies Finding['kind'][]
+type Kind = (typeof KINDS)[number]
 /** One route that got worse while a deployed version was running */
 type Subject = {
   deploy: Deploy
@@ -49,10 +52,21 @@ type Regression = Subject & {
   lastSeen: number
 }
 
-const STILL_WORSE: Record<Kind, (before: Sample, now: Sample) => boolean> = {
-  latency_regression: (before, now) => judgeLatency(before, now) === 'slower',
-  error_rate_regression: (before, now) => judgeErrors(before, now) === 'more',
+type Judge = (impact: RouteImpact, now: Sample) => boolean
+
+const STILL_WORSE: Record<Kind, Judge> = {
+  latency_regression: ({ samples, swings }, now) =>
+    judgeLatency(samples.before, now, { swings, settled: null }) === 'slower',
+  error_rate_regression: ({ samples }, now) => judgeErrors(samples.before, now) === 'more',
 }
+
+const IS_OVER: Record<Kind, Judge> = {
+  latency_regression: ({ samples, swings }, now) => isSpeedBack(samples.before, now, swings),
+  error_rate_regression: ({ samples }, now) => isFailingOver(samples.before, samples.after, now),
+}
+
+const fingerprintOf = (kind: Kind, { deploy, impact, isCaused }: Subject) =>
+  shortHash([kind, deploy.id, impact.routeId, ...(isCaused ? [] : ['later'])])
 
 async function slower(context: DetectContext, { deploy, impact, isCaused }: Subject) {
   const step = await slowerStep({ ...context, deploy, impact })
@@ -126,56 +140,72 @@ function subjectsOf(impact: RouteImpact, deploy: Deploy, deploys: Deploy[]): Sub
   const subjects = [{ deploy, impact, isCaused: true }]
   if (later && isLastBefore(later.sides.after.from, deploy, deploys))
     subjects.push({ deploy, impact: later, isCaused: false })
-  return subjects.filter((subject) => isWorse(subject.impact))
+  return subjects
 }
 
-/** The last time it was still worse than before. Null when never seen in the checked period. */
-async function lastSeenOf(
+/** How the routes do on what runs now. A later deploy may be the fix, or have gone back to the version before. */
+function samplesNow(
   { clickhouse, project, deploys, seen }: RegressionContext,
   deploy: Deploy,
   subjects: Subject[],
   window: Window,
 ) {
-  const { from } = window
-  // A later deploy may be the fix, or have gone back to the version before, so only look at what runs now
   const running = runningVersion(seen.filter(isAt(deploy)), deploys.filter(isAt(deploy)))
   const routes = [...new Set(subjects.map(({ impact }) => impact.routeId))]
-  const recent = await sampleRunning(clickhouse, project.id, deploy, running, routes, window)
-  return ({ kind, isCaused, impact: { routeId, baseline, lastAt, sides } }: Omit<Regression, 'lastSeen'>) => {
-    const sample = recent.get(routeId)
-    if (sample && STILL_WORSE[kind](baseline, sample)) return sample.lastAt
-    return from <= (isCaused ? deploy.ts : sides.after.from) ? lastAt : null
-  }
+  return sampleRunning(clickhouse, project.id, deploy, running, routes, window)
+}
+type SamplesNow = Awaited<ReturnType<typeof samplesNow>>
+
+/** The last time it was still worse than before. Null when never seen in the checked period. */
+function lastSeenOf(
+  { deploy, kind, isCaused, impact }: Omit<Regression, 'lastSeen'>,
+  now: SamplesNow,
+  { from }: Window,
+) {
+  const sample = now.get(impact.routeId)
+  if (sample && STILL_WORSE[kind](impact, sample)) return sample.lastAt
+  return from <= (isCaused ? deploy.ts : impact.sides.after.from) ? impact.lastAt : null
 }
 
 async function regressionsOf(
   context: RegressionContext,
   deploy: Deploy,
   window: Window,
-): Promise<Regression[]> {
-  const { clickhouse, project, deploys, healthChecks } = context
+): Promise<{ regressions: Regression[]; over: string[] }> {
+  const { clickhouse, project, deploys, healthChecks, open } = context
   const impacts = await compareDeploy(clickhouse, project.id, deploy, {
     deploys,
     healthChecks,
     now: window.to,
   })
   const subjects = impacts.flatMap((impact) => subjectsOf(impact, deploy, deploys))
-  if (subjects.length === 0) return []
+  const worse = subjects.filter(({ impact }) => isWorse(impact))
+  const followed = KINDS.flatMap((kind) =>
+    subjects.map((subject) => ({ kind, subject, fingerprint: fingerprintOf(kind, subject) })),
+  ).filter(({ fingerprint }) => open.has(fingerprint))
+  const watched = [...worse, ...followed.map(({ subject }) => subject)]
+  if (watched.length === 0) return { regressions: [], over: [] }
 
-  const lastSeen = await lastSeenOf(context, deploy, subjects, window)
+  const now = await samplesNow(context, deploy, watched, window)
   const found = await Promise.all(
-    subjects.flatMap((subject) =>
+    worse.flatMap((subject) =>
       [
         ...(subject.impact.latency === 'slower' ? [slower(context, subject)] : []),
         ...(subject.impact.errors === 'more' ? [failing(context, subject)] : []),
       ].map(async (regression) => ({ ...(await regression), ...subject })),
     ),
   )
-  return found.flatMap((regression) => {
-    if (!regression.isCaused && regression.isCovered) return []
-    const seen = lastSeen(regression)
-    return seen === null ? [] : [{ ...regression, lastSeen: seen }]
-  })
+  return {
+    regressions: found.flatMap((regression) => {
+      if (!regression.isCaused && regression.isCovered) return []
+      const lastSeen = lastSeenOf(regression, now, window)
+      return lastSeen === null ? [] : [{ ...regression, lastSeen }]
+    }),
+    over: followed.flatMap(({ kind, subject: { impact }, fingerprint }) => {
+      const sample = now.get(impact.routeId)
+      return sample && IS_OVER[kind](impact, sample) ? [fingerprint] : []
+    }),
+  }
 }
 
 /** Another deploy close by explains the same issue better. What happens in one environment explains nothing in another. */
@@ -189,32 +219,40 @@ const isBlamedOn = (a: Regression, b: Regression) =>
   b.blame > a.blame
 
 /** Routes that got slower or failed more often after a deploy, whether or not the deploy did it */
-export async function detectRegressions(context: DetectContext, window: Window): Promise<Finding[]> {
+export async function detectRegressions(context: DetectContext, window: Window): Promise<Detected> {
   const { clickhouse, project } = context
   const deploys = context.deploys.filter(
     ({ id, ts }) => ts < window.to && (ts > window.to - DAY || context.regressed.has(id)),
   )
-  if (deploys.length === 0) return []
+  if (deploys.length === 0) return { findings: [], over: [] }
   const [seen, healthChecks] = await Promise.all([
     seenVersions(clickhouse, project.id),
     healthCheckIdsOf(clickhouse, project, Math.min(...deploys.map(({ ts }) => ts))),
   ])
   const regressions: Regression[] = []
-  for (const deploy of deploys)
-    regressions.push(...(await regressionsOf({ ...context, seen, healthChecks }, deploy, window)))
+  const over: string[] = []
+  for (const deploy of deploys) {
+    const result = await regressionsOf({ ...context, seen, healthChecks }, deploy, window)
+    regressions.push(...result.regressions)
+    over.push(...result.over)
+  }
 
-  return regressions
+  const findings = regressions
     .filter((regression) => !regressions.some((other) => isBlamedOn(regression, other)))
-    .map(({ kind, title, evidence, lastSeen, deploy, impact, isCaused }) => ({
-      kind,
-      fingerprint: shortHash([kind, deploy.id, impact.routeId, ...(isCaused ? [] : ['later'])]),
-      title,
-      service: deploy.service,
-      environment: deploy.environment,
-      routeId: impact.routeId,
-      evidence,
-      suspect: isCaused ? deploy : null,
-      firstSeen: impact.firstAt,
-      lastSeen,
-    }))
+    .map((regression): Finding => {
+      const { kind, title, evidence, lastSeen, deploy, impact, isCaused } = regression
+      return {
+        kind,
+        fingerprint: fingerprintOf(kind, regression),
+        title,
+        service: deploy.service,
+        environment: deploy.environment,
+        routeId: impact.routeId,
+        evidence,
+        suspect: isCaused ? deploy : null,
+        firstSeen: impact.firstAt,
+        lastSeen,
+      }
+    })
+  return { findings, over }
 }

@@ -7,6 +7,7 @@ import {
 } from '@vittas/contracts'
 import { sql } from 'drizzle-orm'
 import {
+  boolean,
   index,
   integer,
   jsonb,
@@ -45,6 +46,8 @@ export const issue = snakeCase.table(
     lastSeenAt: time().notNull(),
     resolvedAt: time(),
     resolvedBy: uuid().references(() => user.id, { onDelete: 'set null' }),
+    /** Resolved without anyone doing so, because newer requests no longer have the problem */
+    recovered: boolean().notNull().default(false),
     /** When a resolved issue happened again */
     reopenedAt: time(),
     createdAt: createdAt(),

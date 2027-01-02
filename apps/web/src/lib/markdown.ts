@@ -113,12 +113,12 @@ function evidenceLine(item: Evidence): string | null {
     case 'dependency':
       return `${percent(item.share)} of a request is spent waiting for ${item.target}. A typical request waits ${ms(item.typicalMs)}${
         item.usualMs === null ? '' : `, and ${ms(item.usualMs)} at other times`
-      }.`
+      }.${item.routes.length > 1 ? ` Routes that wait for it: ${item.routes.join(', ')}.` : ''}`
   }
 }
 
 export function issueMarkdown(
-  { kind, title, service, environment, evidence, suspectDeploy, firstSeen, lastSeen }: Issue,
+  { kind, title, service, environment, evidence, suspectDeploy, firstSeen, lastSeen, recoveredAt }: Issue,
   url: string,
 ) {
   const repeated = evidence.find((item) => item.type === 'repeated_query')
@@ -131,6 +131,7 @@ export function issueMarkdown(
       `Kind: ${label}`,
       `Service: ${service}${onEnvironment(environment)}`,
       `First seen ${at(firstSeen)}, last seen ${at(lastSeen)}`,
+      ...(recoveredAt ? [`Back to normal since ${at(recoveredAt)}`] : []),
     ]),
     likelyCause(suspectDeploy),
     section('Evidence', bullets(evidence.map(evidenceLine).filter((line) => line !== null))),

@@ -12,7 +12,9 @@ export function causeOf({ kind, evidence }: Issue, advanced: boolean) {
       case 'repeated_query':
         return item.statement
       case 'dependency':
-        return `Waiting takes ${percent(item.share)} of the request`
+        return item.routes.length > 1
+          ? item.routes.join(', ')
+          : `Waiting takes ${percent(item.share)} of the request`
       case 'metric':
         if (item.metric === 'layer_time') {
           const layer = LayerSchema.safeParse(item.label).data

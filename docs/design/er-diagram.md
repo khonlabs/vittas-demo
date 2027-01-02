@@ -138,6 +138,7 @@ erDiagram
     timestamptz last_seen_at
     timestamptz resolved_at
     uuid resolved_by FK
+    boolean recovered
     timestamptz reopened_at
     timestamptz created_at
     timestamptz updated_at

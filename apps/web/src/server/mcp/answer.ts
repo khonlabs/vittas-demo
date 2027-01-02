@@ -1,5 +1,5 @@
 /** Fields of the API that hold a point in time */
-const TIMES = new Set(['ts', 'firstSeen', 'lastSeen', 'reopenedAt', 'createdAt', 'lastSeenAt'])
+const TIMES = new Set(['ts', 'firstSeen', 'lastSeen', 'reopenedAt', 'recoveredAt', 'createdAt', 'lastSeenAt'])
 
 /** Long enough for a stack line or a query. Apps can put anything in an attribute. */
 const MAX_TEXT = 2_000

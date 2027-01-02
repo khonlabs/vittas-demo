@@ -24,6 +24,8 @@ export type DetectContext = {
   deploys: Deploy[]
   /** Deploys that made things worse. They are checked again days later to see if it is still bad. */
   regressed: ReadonlySet<string>
+  /** Fingerprints of the issues that are open */
+  open: ReadonlySet<string>
   /** Requests longer than this are slow, as set by the project */
   slowMs: number
 }
@@ -31,7 +33,18 @@ export type DetectContext = {
 /** Detectors read only this period, so checking the same period again gives the same result */
 export type Window = { from: number; to: number }
 
-export type Detector = (context: DetectContext, window: Window) => Promise<Finding[]>
+export type Detected = {
+  findings: Finding[]
+  /** Fingerprints of problems that have certainly ended, by the requests since then */
+  over: string[]
+}
+
+export type Detector = (context: DetectContext, window: Window) => Promise<Detected>
+
+export const detected = (results: { finding: Finding; isOver: boolean }[]): Detected => ({
+  findings: results.map(({ finding }) => finding),
+  over: results.flatMap(({ finding, isOver }) => (isOver ? finding.fingerprint : [])),
+})
 
 type WithoutId<T> = T extends { id: string } ? Omit<T, 'id'> : never
 

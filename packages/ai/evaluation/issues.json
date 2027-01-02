@@ -745,7 +745,10 @@
     "target": "PUT channels.example/rates",
     "usualMs": 278.466,
     "typicalMs": 3956.072,
-    "sampleSize": 5
+    "sampleSize": 5,
+    "routes": [
+     "JOB SyncChannelRates"
+    ]
    },
    {
     "id": "E2",
@@ -768,7 +771,10 @@
     "target": "POST ocr.example/id-card",
     "usualMs": null,
     "typicalMs": 645.534,
-    "sampleSize": 380
+    "sampleSize": 380,
+    "routes": [
+     "POST /identity"
+    ]
    },
    {
     "id": "E2",

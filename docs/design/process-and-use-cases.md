@@ -141,7 +141,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 | UC6 | See the overview and requests | Data in the chosen time range | Traffic, latency and failure rate of all requests, not just the sampled ones. A range that ends now updates by itself until it is paused |
 | UC7 | Open a trace waterfall | The full trace was kept | Time per framework layer, across services |
 | UC8 | Compare before and after a deploy | Enough requests on both sides | Which routes got worse, and which layer is the cause |
-| UC9 | Handle detected issues | An issue was detected | The issue is resolved or ignored. A resolved one opens again when it comes back |
+| UC9 | Handle detected issues | An issue was detected | The issue is resolved or ignored. One whose problem has ended, other than an error, is resolved by itself. A resolved one opens again when it comes back |
 | UC10 | Ask AI for an explanation | An admin connected an AI key for the organization | Every statement cites evidence that the user can open. Statements without evidence are not shown |
 | UC11 | Set alert rules | Admin of the organization | The rule watches one project or all of them. The chosen destinations, such as everyone in the organization, hear about it when a value crosses its limit |
 | UC12 | Tune sampling | A project | The effect on past traffic is shown before saving |
@@ -174,7 +174,7 @@ An owner can do everything an admin can, and an admin everything a member can. T
 ```mermaid
 stateDiagram-v2
   [*] --> open: detected for the first time
-  open --> resolved: a user marks it resolved
+  open --> resolved: a user marks it resolved, or newer requests no longer have the problem
   open --> ignored: a user ignores it
   resolved --> open: happens again
   ignored --> open: a user opens it again

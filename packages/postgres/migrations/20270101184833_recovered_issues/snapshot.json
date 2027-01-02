@@ -1,0 +1,47 @@
+{
+  "type": "diff",
+  "version": "10",
+  "dialect": "postgres",
+  "id": "3bcfe072-7ae7-4d43-96c8-b2f925a2e7a9",
+  "prevIds": [
+    "caa1caa7-e2de-49f1-b3f4-89b21cfa7a68"
+  ],
+  "footprints": [
+    {
+      "statementType": "add_column",
+      "statementTarget": [
+        "column",
+        "public",
+        "issue",
+        "recovered"
+      ],
+      "writes": [
+        "s|col|public.issue.recovered",
+        "n|col|public.issue.recovered",
+        "e|col|public.issue.recovered"
+      ],
+      "reads": [
+        "n|tbl|public.issue",
+        "n|sch|public"
+      ]
+    }
+  ],
+  "deltas": [
+    {
+      "op": "create",
+      "row": {
+        "schema": "public",
+        "table": "issue",
+        "name": "recovered",
+        "type": "boolean",
+        "typeSchema": null,
+        "notNull": true,
+        "dimensions": 0,
+        "default": "false",
+        "generated": null,
+        "identity": null,
+        "entityType": "columns"
+      }
+    }
+  ]
+}

@@ -10,7 +10,7 @@ import {
 } from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import { testContext } from '../test-context'
-import { detectIssues } from './detect-issues'
+import { detectIssues, detectIssuesOf } from './detect-issues'
 
 const MINUTE = 60_000
 /** The start of a minute. Slow requests are counted by the minute, so where a slow stretch begins depends on it. */
@@ -120,6 +120,13 @@ async function createShop() {
     return [root, inner, ...(paymentMs > 0 ? [payment] : []), ...Array.from({ length: queries }, query)]
   }
 
+  const issues = () =>
+    db.postgres.query.issue.findMany({
+      where: { projectId: project.id },
+      with: { suspectDeployment: { columns: { service: true, version: true } } },
+      orderBy: { kind: 'asc' },
+    })
+
   return {
     deploy,
     /** `count` requests spread evenly between `from` and `to` minutes ago, with slightly varying speed */
@@ -137,13 +144,11 @@ async function createShop() {
           return spansOf(from + ((to - from) * i) / count, { ...options, ms: ms * (0.9 + (i % 5) * 0.05) })
         }),
       ),
+    project: { ...project, healthCheckPaths: [] },
+    issues,
     detect: async () => {
       await detectIssues.run(testContext(db))
-      return db.postgres.query.issue.findMany({
-        where: { projectId: project.id },
-        with: { suspectDeployment: { columns: { service: true, version: true } } },
-        orderBy: { kind: 'asc' },
-      })
+      return issues()
     },
   }
 }
@@ -230,7 +235,7 @@ test('an issue fixed by the next deploy does not reopen, but one marked resolved
   const resolve = (minutesAgo: number) =>
     db.postgres
       .update(schema.issue)
-      .set({ status: 'resolved', resolvedAt: new Date(NOW - minutesAgo * MINUTE) })
+      .set({ status: 'resolved', resolvedAt: new Date(NOW - minutesAgo * MINUTE), recovered: true })
       .where(eq(schema.issue.id, found!.id))
 
   // No new requests since it was marked as resolved. Old data does not reopen it.
@@ -239,7 +244,12 @@ test('an issue fixed by the next deploy does not reopen, but one marked resolved
 
   await shop.traffic(25, 37, 25, { ms: 200, orders: '2' })
   const [reopened] = await shop.detect()
-  expect(reopened).toMatchObject({ id: found!.id, status: 'open', suspectDeploymentId: deployId })
+  expect(reopened).toMatchObject({
+    id: found!.id,
+    status: 'open',
+    recovered: false,
+    suspectDeploymentId: deployId,
+  })
   expect(reopened!.lastSeenAt.getTime()).toBeGreaterThan(found!.lastSeenAt.getTime())
 
   await shop.deploy('orders', '3', 24)
@@ -248,6 +258,111 @@ test('an issue fixed by the next deploy does not reopen, but one marked resolved
   const [resolved] = await shop.detect()
   expect(resolved!.status).toBe('resolved')
   expect(resolved!.lastSeenAt).toEqual(reopened!.lastSeenAt)
+})
+
+describe('the speed a route has by itself', () => {
+  /** What a new process needs for a request that usually takes `ms`, by how many of them came before */
+  const warmingUp = (ms: number, calls: number) => (progress: number) =>
+    ms * (1 + 4 / Math.sqrt(1 + progress * calls))
+
+  test('a route that is called once a minute is not slower only because the new process still warms up', async () => {
+    const shop = await createShop()
+    await shop.deploy('orders', '2', 45)
+    await shop.traffic(120, 165, 45, { ms: 50 })
+    await shop.traffic(45, 45, 0, { ms: warmingUp(50, 45), orders: '2' })
+    expect(await shop.detect()).toEqual([])
+  })
+
+  test('a route that the deploy made slower is found while the new process still warms up', async () => {
+    const shop = await createShop()
+    await shop.deploy('orders', '2', 45)
+    await shop.traffic(120, 165, 45, { ms: 50 })
+    await shop.traffic(45, 45, 0, { ms: warmingUp(150, 45), orders: '2' })
+    expect(await shop.detect()).toMatchObject([
+      { kind: 'latency_regression', suspectDeployment: { version: '2' } },
+    ])
+  })
+
+  test('a few slow minutes after a deploy are not blamed on it when the route has such minutes anyway, at any minute of the hour', async () => {
+    const DAYS = 3
+    const periods = DAYS * 24 * 6
+    const detectAfter = async (minutes: number) => {
+      const shop = await createShop()
+      const deployed = 25 + minutes
+      const before = deployed + 120
+      await shop.deploy('orders', '2', deployed)
+      await shop.traffic(3 * periods, before + periods * 10, before, {
+        ms: (progress) => (Math.floor(progress * periods) % 4 === 0 ? 120 : 50),
+      })
+      await shop.traffic(60, before, deployed, { ms: 50 })
+      await shop.traffic(60, deployed - 3, minutes + 2, { ms: 120, orders: '2' })
+      return shop.detect()
+    }
+    // Habits are measured in periods of ten minutes, so these are all the ways in which the slow minutes can fall into them
+    for (let minutes = 0; minutes < 10; minutes++) expect(await detectAfter(minutes)).toEqual([])
+  })
+})
+
+describe('when a problem has ended', () => {
+  test('a slow route that the next deploy fixed is resolved by itself', async () => {
+    const shop = await createShop()
+    await shop.deploy('orders', '2', DEPLOYED)
+    await shop.traffic(60, 150, DEPLOYED, { ms: 50 })
+    await shop.traffic(60, DEPLOYED, 45, { ms: 200, orders: '2' })
+    expect(await shop.detect()).toMatchObject([{ status: 'open' }])
+
+    await shop.deploy('orders', '3', 44)
+    await shop.traffic(8, 44, 38, { ms: 50, orders: '3' })
+    expect(await shop.detect()).toMatchObject([{ status: 'open' }])
+    await shop.traffic(60, 38, 1, { ms: 50, orders: '3' })
+    expect(await shop.detect()).toMatchObject([{ status: 'resolved', recovered: true, resolvedBy: null }])
+  })
+
+  test('a route that fails again as often as before the deploy is resolved by itself, unless it is ignored', async () => {
+    const shop = await createShop()
+    await shop.deploy('orders', '2', DEPLOYED)
+    for (const path of ['/orders', '/ignored']) {
+      await shop.traffic(100, 150, DEPLOYED, { ms: 50, path })
+      await shop.traffic(40, DEPLOYED, 45, { ms: 50, path, orders: '2' })
+      await shop.traffic(20, DEPLOYED, 45, { ms: 50, path, orders: '2', failed: true })
+    }
+    const [ignored] = (await shop.detect()).filter(({ title }) => title.includes('/ignored'))
+    await db.postgres.update(schema.issue).set({ status: 'ignored' }).where(eq(schema.issue.id, ignored!.id))
+
+    await shop.deploy('orders', '3', 44)
+    for (const path of ['/orders', '/ignored']) await shop.traffic(100, 44, 1, { ms: 50, path, orders: '3' })
+    const issues = await shop.detect()
+    expect(issues.map(({ status }) => status).toSorted()).toEqual(['ignored', 'resolved'])
+  })
+
+  test('a repeated query is resolved by itself once enough requests came without it', async () => {
+    const shop = await createShop()
+    await shop.traffic(20, 150, 90, { ms: 50, queries: 12 })
+    await shop.traffic(8, 90, 60, { ms: 50 })
+    expect(await shop.detect()).toMatchObject([{ kind: 'repeated_query', status: 'open' }])
+    await shop.traffic(20, 60, 5, { ms: 50 })
+    expect(await shop.detect()).toMatchObject([{ status: 'resolved', recovered: true }])
+  })
+})
+
+test('a slow external service is one issue with every route that waits for it, resolved half an hour after it ended', async () => {
+  const shop = await createShop()
+  const slow = { ms: 50, paymentMs: 3_000 }
+  await shop.traffic(60, 150, 70, { ms: 50, paymentMs: 60, path: '/orders' })
+  await shop.traffic(30, 70, 25, { ...slow, path: '/orders' })
+  await shop.traffic(20, 60, 25, { ...slow, path: '/refunds' })
+  await shop.traffic(30, 24, 1, { ms: 50, paymentMs: 60, path: '/orders' })
+  const [issue, ...others] = await shop.detect()
+  expect(others).toEqual([])
+  expect(issue).toMatchObject({
+    kind: 'slow_dependency',
+    status: 'open',
+    title: '2 routes wait 3.00 s for payments.example',
+    evidence: [{ type: 'dependency', routes: ['GET /orders', 'GET /refunds'] }, { type: 'span' }],
+  })
+  const halfAnHourLater = NOW + 10 * MINUTE
+  await detectIssuesOf(db, shop.project, halfAnHourLater)
+  expect(await shop.issues()).toMatchObject([{ status: 'resolved', recovered: true }])
 })
 
 describe('when a route gets worse some time after a deploy that was fine', () => {

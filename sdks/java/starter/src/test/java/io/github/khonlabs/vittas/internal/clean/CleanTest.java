@@ -6,9 +6,10 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.File;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
+import java.lang.management.ThreadMXBean;
 import java.net.URI;
 import java.time.Duration;
-import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -109,30 +110,13 @@ class CleanTest {
     assertThat(Sql.clean("SELECT 1 # user=somchai\n FROM t", "mysql")).isEqualTo("SELECT ? FROM t");
   }
 
+  /** Parts that lead a careless pattern to read the rest of the text again from each of them. */
   static Stream<String> repeated() throws IOException {
-    return new ObjectMapper()
-        .readTree(new File("../../cleaning.json"))
-        .get("repeated")
-        .valueStream()
-        .map(JsonNode::asText);
-  }
-
-  @ParameterizedTest
-  @MethodSource("repeated")
-  void aVeryLongTextDoesNotHoldUpTheApp(String part) {
-    String text = part.repeat(1_000_000 / part.length());
-    long startedAt = System.nanoTime();
-    Message.clean(text);
-    assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofMillis(400));
-  }
-
-  @Test
-  void aVeryLongQueryDoesNotHoldUpTheApp() {
-    String query = "INSERT INTO t VALUES " + "('x''y', 1), ".repeat(50_000);
-    long startedAt = System.nanoTime();
-    Sql.clean(query, "postgresql");
-    for (String part :
-        List.of(
+    JsonNode inEveryLanguage =
+        new ObjectMapper().readTree(new File("../../cleaning.json")).get("repeated");
+    return Stream.concat(
+        inEveryLanguage.valueStream().map(JsonNode::asText),
+        Stream.of(
             "a-",
             "token-",
             "token ",
@@ -154,10 +138,29 @@ class CleanTest {
             "Unrecognized token '",
             "Invalid property '",
             "No static resource ",
-            "[{'")) {
-      Message.clean(part.repeat(100_000));
-    }
-    assertThat(Duration.ofNanos(System.nanoTime() - startedAt)).isLessThan(Duration.ofSeconds(1));
+            "[{'"));
+  }
+
+  @ParameterizedTest
+  @MethodSource("repeated")
+  void aVeryLongTextDoesNotHoldUpTheApp(String part) {
+    String text = part.repeat(1_000_000 / part.length());
+    assertThat(processorTimeOf(() -> Message.clean(text))).isLessThan(Duration.ofMillis(400));
+  }
+
+  @Test
+  void aVeryLongQueryDoesNotHoldUpTheApp() {
+    String query = "INSERT INTO t VALUES " + "('x''y', 1), ".repeat(50_000);
+    assertThat(processorTimeOf(() -> Sql.clean(query, "postgresql")))
+        .isLessThan(Duration.ofMillis(400));
+  }
+
+  /** What else runs on the machine doesn't count. */
+  private static Duration processorTimeOf(Runnable work) {
+    ThreadMXBean threads = ManagementFactory.getThreadMXBean();
+    long before = threads.getCurrentThreadCpuTime();
+    work.run();
+    return Duration.ofNanos(threads.getCurrentThreadCpuTime() - before);
   }
 
   @ParameterizedTest

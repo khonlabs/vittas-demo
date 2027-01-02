@@ -390,7 +390,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'Get deploy',
       description:
-        'One deploy: its commit and changed files, and every route through its service compared before and after it. `unsure` means too few requests to tell.',
+        'One deploy: its commit and changed files, and every route through its service compared before and after it. `unsure` means too few requests to tell, or a speed that goes up and down too much by itself.',
       input: z.object({ project, deploy: z.uuid().describe('The `id` from list_deploys') }),
     },
     async (input) => {

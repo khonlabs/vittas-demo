@@ -102,6 +102,16 @@ files = ["packages/core/src/**", "packages/semantics/src/**", "packages/contract
 # Pure code, so it can be tested without a database or a network
 rules = { "import/no-nodejs-modules" = ["error", { allow = ["node:crypto", "bun:test"] }], "no-restricted-globals" = ["error", "fetch", "process"] }
 
+[[lint.overrides]]
+files = ["apps/web/src/**"]
+excludeFiles = ["apps/web/src/server/**", "**/*.test.ts"]
+rules = { "no-restricted-imports" = [
+  "error",
+  { paths = [
+    { name = "@vittas/core", message = "It needs Node.js, which a browser doesn't have. Import the part you need, such as @vittas/core/format." },
+  ] },
+] }
+
 [fmt]
 printWidth = 110
 semi = false

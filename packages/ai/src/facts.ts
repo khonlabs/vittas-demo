@@ -103,12 +103,15 @@ function factOf(item: Evidence, evidence: Evidence[]): string {
           : 'There is no record of the code location.',
       ].join('\n')
     case 'dependency': {
-      const { target, typicalMs, share, usualMs, sampleSize } = item
+      const { target, routes, typicalMs, share, usualMs, sampleSize } = item
       return [
         `A typical request waits ${ms(typicalMs)} for ${target}, which is ${percent(share)} of the whole request, measured on ${count(sampleSize, 'request')}.`,
         usualMs === null
           ? 'It has been this slow for as long as there is data.'
           : `It normally waits ${ms(usualMs)}. ${changeOf(usualMs, typicalMs, ms(Math.abs(typicalMs - usualMs)), false)}`,
+        ...(routes.length > 1
+          ? [`This was measured on ${routes[0]}. All routes that wait for it: ${routes.join(', ')}.`]
+          : []),
       ].join(' ')
     }
   }

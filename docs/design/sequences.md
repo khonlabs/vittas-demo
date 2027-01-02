@@ -200,11 +200,12 @@ sequenceDiagram
       else sure that it got worse
         Worker->>CH: requests in short slices, to see when the route suddenly changed
         Worker->>CH: compare again, only right before and right after the deploy
+        Worker->>CH: how much the route went up and down by itself in the 7 days before
         Worker->>CH: find the step or error that grew, from traces
       end
     end
     Worker->>CH: find repeated queries and slow external services
-    Worker->>PG: create, update or reopen issues with evidence
+    Worker->>PG: create, update or reopen issues with evidence, and resolve those whose problem has ended
   end
   Dev->>Web: open the issues page
   Web->>PG: issues, evidence and suspected deploys
