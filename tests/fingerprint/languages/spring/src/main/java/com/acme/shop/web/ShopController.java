@@ -127,11 +127,11 @@ class ShopController {
   }
 
   @GetMapping("/breadcrumb/{name}")
-  String breadcrumb(@PathVariable String name) {
+  Object breadcrumb(@PathVariable String name) {
     var category = new CatalogService.Category();
     category.name = name;
     category.parent = category;
-    return catalog.breadcrumb(category);
+    return Map.of("breadcrumb", catalog.breadcrumb(category));
   }
 
   @GetMapping("/me/wishlist")
