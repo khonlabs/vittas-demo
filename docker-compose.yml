@@ -92,7 +92,7 @@ services:
       PUBLIC_INGEST_URL: ${PUBLIC_INGEST_URL:-}
       INGEST_PORT: ${INGEST_PORT:-}
     healthcheck: &healthcheck
-      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/api/health"]
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:3000/api/live"]
       interval: 10s
       start_period: 30s
       start_interval: 1s
@@ -118,8 +118,13 @@ services:
       INGEST_URL: http://ingest:4318
       # Takes 200 MB, which the worker gives back when the disk is full, to be able to delete old data
       SPARE_FILE: /data/spare
+      HEALTH_PORT: 4320
     # An alert being sent must learn its result before shutdown, or it could be sent twice
     stop_grace_period: 30s
+    # Fails while a job is late. The worker ends by itself when one hangs, because Docker only starts again what has ended.
+    healthcheck:
+      <<: *healthcheck
+      test: ["CMD", "wget", "-qO", "/dev/null", "http://127.0.0.1:4320"]
 
   # Prepares the databases and the secret, then exits. The services above wait for it.
   migrate:
