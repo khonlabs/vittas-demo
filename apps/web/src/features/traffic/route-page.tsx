@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
+import type { RouteStats } from '@vittas/contracts'
 import { cn } from 'cn'
 import { RouteName, ServiceTag } from '~/components/badges'
 import { LayerBar, LayerLegend } from '~/components/layers'
@@ -8,9 +9,10 @@ import { PausedNote } from '~/components/side-panel'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { TraceTable } from '~/components/trace-table'
 import { RequestsInPanel } from '~/features/trace/requests-in-panel'
-import { ms } from '~/lib/format'
+import { count, ms } from '~/lib/format'
 import { totalOf } from '~/lib/layers'
 import { heldWhile, queries } from '~/lib/queries'
+import { hasStayedOpen } from '~/lib/request-time'
 import { useCanEdit, useScope } from '~/lib/scope'
 import { MeasureCharts } from './measure-charts'
 import { MeasureTabs } from './measure-tabs'
@@ -44,6 +46,7 @@ export function RoutePage() {
             <>
               <ServiceTag service={route.service} />
               {route.healthCheck && <HealthCheckNote />}
+              {route.streams && <StreamsNote {...route.streams} />}
             </>
           }
         />
@@ -67,7 +70,7 @@ export function RoutePage() {
             onSelect={(region) => navigate({ to: '/requests', search: { ...requests, ...region, measure } })}
           />
         </div>
-        {route.count > 0 && (
+        {totalOf(route.layers) > 0 && (
           <Section
             className="mt-section"
             title="Where the time goes"
@@ -112,6 +115,15 @@ export function RoutePage() {
     </RequestsInPanel>
   )
 }
+
+/** Otherwise nobody could tell why connections that are open for hours have a response time of a few milliseconds. */
+const StreamsNote = ({ count: answers, p50, longest }: NonNullable<RouteStats['streams']>) =>
+  hasStayedOpen(longest) && (
+    <p className="mt-1">
+      {count(answers, 'answer')} stayed open as a stream, usually for {ms(p50)} and at most for {ms(longest)}.
+      Response times are until an answer began.
+    </p>
+  )
 
 function HealthCheckNote() {
   const canEdit = useCanEdit()

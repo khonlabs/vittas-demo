@@ -25,7 +25,7 @@
 
   <PropertyGroup>
     <PackageId>KhonLabs.Vittas.AspNetCore</PackageId>
-    <Version>0.13.0</Version>
+    <Version>0.14.0</Version>
     <Authors>KhonLabs</Authors>
     <Description>Sends every step of an ASP.NET Core app to Vittas, with its logs and metrics.</Description>
     <PackageLicenseExpression>MIT</PackageLicenseExpression>

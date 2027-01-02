@@ -171,6 +171,7 @@ const TRACE: TraceDetail = {
     version: '1.4.0',
     ts: NOON,
     duration: 80,
+    openFor: null,
     status: 500,
     failed: true,
     layers: {},
@@ -184,7 +185,10 @@ const TRACE: TraceDetail = {
       error: { type: 'TypeError', message: 'boom', stack: [], fingerprint: 'f1' },
     }),
     ...Array.from({ length: 6 }, (_, i) =>
-      span(`q${i}`, 'OrdersService.list', { layer: 'db', attributes: { 'db.query.text': 'SELECT 1' } }),
+      span(`q${i}`, 'OrdersService.list', {
+        layer: 'db',
+        attributes: { 'db.query.text': 'SELECT 1' },
+      }),
     ),
   ],
   deploy: null,
@@ -193,7 +197,7 @@ const TRACE: TraceDetail = {
 
 test('a request shows its steps as a tree, with the error and repeated queries as one line', () => {
   const text = traceMarkdown(TRACE, {}, URL)
-  expect(text).toContain('- Answered 500 in 80 ms. This route usually takes 40 ms.')
+  expect(text).toContain('- Status: 500, took 80 ms. This route usually takes 40 ms.')
   expect(text).toContain('## TypeError\n\n> boom\n\nThrown in `OrdersService.list`')
   expect(text).toContain(
     [
@@ -204,6 +208,16 @@ test('a request shows its steps as a tree, with the error and repeated queries a
   )
   expect(text).not.toContain('## Logs')
   expect(text).not.toContain('## Measured')
+})
+
+test('a stream says when it was answered and how long it stayed open', () => {
+  const stream = { ...TRACE.trace, status: 200, duration: 40, openFor: 295_000 }
+  expect(traceMarkdown({ ...TRACE, trace: stream }, {}, URL)).toContain(
+    '- Status: 200, answered in 40 ms, then open for 4 min 55 s. This route usually takes 40 ms.',
+  )
+  // Plain OpenTelemetry only knows the whole length
+  const unknown = { ...TRACE, trace: { ...stream, duration: 0 }, routeP50: 0 }
+  expect(traceMarkdown(unknown, {}, URL)).toContain('- Status: 200, open for 4 min 55 s.\n')
 })
 
 test('a request comes with what it measured and how its process did', () => {

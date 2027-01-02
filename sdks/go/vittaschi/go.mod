@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/go-chi/chi/v5 v5.2.0
 	github.com/go-chi/render v1.0.3
-	github.com/khonlabs/vittas-poc/sdks/go v0.13.0
+	github.com/khonlabs/vittas-poc/sdks/go v0.14.0
 	go.opentelemetry.io/otel v1.48.0
 )
 

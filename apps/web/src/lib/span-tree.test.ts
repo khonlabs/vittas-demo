@@ -9,6 +9,7 @@ import {
   mainSteps,
   queuedJobs,
   toRows,
+  waitAround,
   withoutAdapter,
 } from './span-tree'
 
@@ -62,21 +63,38 @@ test('the main steps leave out what the framework does quickly, but not what was
     { ...span('schema', 'session', 'pipe', 1), error },
     span('handler', 'logger', 'handler', 1),
   ]
-  const main = mainSteps(spans)
+  const main = mainSteps(spans, { duration: 100 })
   expect(main.map(({ id }) => id)).toEqual(['root', 'session', 'schema', 'handler'])
   expect(main.find(({ id }) => id === 'handler')?.parentId).toBe('root')
 })
 
 test('a bottleneck has to take most of the request', () => {
   const root = { ...span('root', null, 'request'), duration: 100 }
-  expect(findBottleneck([root, span('slow', 'root', 'external', 80)])?.id).toBe('slow')
-  expect(findBottleneck([root, span('ok', 'root', 'external', 20)])).toBeNull()
+  expect(findBottleneck([root, span('slow', 'root', 'external', 80)], root)?.id).toBe('slow')
+  expect(findBottleneck([root, span('ok', 'root', 'external', 20)], root)).toBeUndefined()
 })
 
 test('work after the answer is no bottleneck, because nobody waited for it', () => {
   const root = { ...span('root', null, 'request'), duration: 100 }
   const stream = { ...span('stream', 'root', 'handler', 60_000), start: 98 }
-  expect(findBottleneck([root, stream])).toBeNull()
+  expect(findBottleneck([root, stream], root)).toBeUndefined()
+})
+
+test('a request that stayed open for long is judged by the time until its answer', () => {
+  const stream = { ...span('root', null, 'request', 60_000) }
+  const steps = [span('session', 'root', 'guard', 30), span('push', 'root', 'provider', 5_000)]
+  const answered = { duration: 40 }
+  expect(mainSteps([stream, ...steps], answered).map(({ id }) => id)).toContain('session')
+  expect(findBottleneck([stream, ...steps], answered)?.id).toBe('session')
+  expect(findBottleneck([stream], answered)).toBeUndefined()
+})
+
+test('what a stream did after its answer began is no share of the request, because nobody waited for it', () => {
+  const session = span('session', 'root', 'guard', 30)
+  const push = { ...span('push', 'root', 'provider', 5), start: 20_000 }
+  const stream = { duration: 40, openFor: 60_000 }
+  expect(waitAround([session], stream)).toBe(40)
+  expect(waitAround([push], stream)).toBeUndefined()
 })
 
 describe('a job that a request put in a queue', () => {
@@ -89,7 +107,7 @@ describe('a job that a request put in a queue', () => {
   test('makes the timeline longer than the request', () => expect(endOf(spans)).toBe(530))
 
   test('is not the bottleneck of a request that did not wait for it', () =>
-    expect(findBottleneck(spans)?.id).toBe('checkout'))
+    expect(findBottleneck(spans, spans[0]!)?.id).toBe('checkout'))
 
   test('has its own repeated queries, which are not a share of the request', () =>
     expect(findNPlusOne(spans)).toMatchObject({ total: sum, job: { id: 'charge', duration: 500 } }))

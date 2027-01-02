@@ -1,0 +1,160 @@
+{
+  "openEndedTypes": [
+    "text/event-stream",
+    "text/event-stream; charset=utf-8",
+    "text/event-stream;charset=utf-8",
+    "Text/Event-Stream",
+    "application/x-ndjson",
+    "application/ndjson",
+    "application/jsonl",
+    "application/jsonlines",
+    "application/x-jsonlines",
+    "application/json-seq",
+    "application/stream+json",
+    "multipart/x-mixed-replace; boundary=frame"
+  ],
+  "otherTypes": [
+    null,
+    "",
+    "application/json",
+    "application/json; profile=text/event-stream",
+    "application/grpc",
+    "application/octet-stream",
+    "multipart/form-data; boundary=x",
+    "text/html; charset=utf-8",
+    "text/plain",
+    "video/mp4"
+  ],
+  "answers": [
+    {
+      "name": "a subscription began when its headers went out, although its first event came much later",
+      "method": "GET",
+      "statusCode": 200,
+      "contentType": "text/event-stream",
+      "headersMs": 40,
+      "firstPartMs": 290000,
+      "endMs": 295000,
+      "answeredMs": 40
+    },
+    {
+      "name": "a subscription that never had an event",
+      "method": "GET",
+      "statusCode": 200,
+      "contentType": "text/event-stream",
+      "headersMs": 40,
+      "firstPartMs": null,
+      "endMs": 295000,
+      "answeredMs": 40
+    },
+    {
+      "name": "a subscription whose caller left before the headers went out",
+      "method": "GET",
+      "statusCode": null,
+      "contentType": "text/event-stream",
+      "headersMs": null,
+      "firstPartMs": null,
+      "endMs": 700,
+      "answeredMs": 700
+    },
+    {
+      "name": "a subscription that failed",
+      "method": "GET",
+      "statusCode": 500,
+      "contentType": "text/event-stream",
+      "headersMs": 40,
+      "firstPartMs": 41,
+      "endMs": 60,
+      "answeredMs": 40
+    },
+    {
+      "name": "only the headers of a subscription",
+      "method": "HEAD",
+      "statusCode": 200,
+      "contentType": "text/event-stream",
+      "headersMs": 12,
+      "firstPartMs": null,
+      "endMs": 13,
+      "answeredMs": 12
+    },
+    {
+      "name": "a call to a tool of an MCP server began with its first part, although the headers went out before the tool ran",
+      "method": "POST",
+      "statusCode": 200,
+      "contentType": "text/event-stream",
+      "headersMs": 3,
+      "firstPartMs": 18,
+      "endMs": 19,
+      "answeredMs": 18
+    },
+    {
+      "name": "an answer of a language model that is written word by word",
+      "method": "POST",
+      "statusCode": 200,
+      "contentType": "application/x-ndjson",
+      "headersMs": 820,
+      "firstPartMs": 820.5,
+      "endMs": 14000,
+      "answeredMs": 820.5
+    },
+    {
+      "name": "every method but GET and HEAD asks for something",
+      "method": "DELETE",
+      "statusCode": 200,
+      "contentType": "text/event-stream",
+      "headersMs": 3,
+      "firstPartMs": 18,
+      "endMs": 19,
+      "answeredMs": 18
+    },
+    {
+      "name": "a call that ended without any part of a body began with its end",
+      "method": "POST",
+      "statusCode": 200,
+      "contentType": "text/event-stream",
+      "headersMs": 3,
+      "firstPartMs": null,
+      "endMs": 2500,
+      "answeredMs": 2500
+    },
+    {
+      "name": "a WebSocket began when the connection was accepted",
+      "method": "GET",
+      "statusCode": 101,
+      "contentType": null,
+      "headersMs": 6,
+      "firstPartMs": 9,
+      "endMs": 3600000,
+      "answeredMs": 6
+    },
+    {
+      "name": "another protocol over a POST began when the connection was accepted, whatever the type says",
+      "method": "POST",
+      "statusCode": 101,
+      "contentType": "text/plain",
+      "headersMs": 6,
+      "firstPartMs": 9,
+      "endMs": 3600000,
+      "answeredMs": 6
+    },
+    {
+      "name": "a page that is sent in parts is not open-ended, because its caller waits for the last one",
+      "method": "GET",
+      "statusCode": 200,
+      "contentType": "text/html",
+      "headersMs": 40,
+      "firstPartMs": 90,
+      "endMs": 5000,
+      "answeredMs": null
+    },
+    {
+      "name": "a slow answer",
+      "method": "POST",
+      "statusCode": 200,
+      "contentType": "application/json",
+      "headersMs": 3000,
+      "firstPartMs": 3000,
+      "endMs": 3001,
+      "answeredMs": null
+    }
+  ]
+}

@@ -9,9 +9,9 @@ The SDK reads the address and API key from the variables of the Connect page, or
 Your Vittas server has the package. The Connect page fills in the right address.
 
 ```sh
-uv add http://localhost:4318/sdk/python/vittas-0.13.0-py3-none-any.whl
-pip install http://localhost:4318/sdk/python/vittas-0.13.0-py3-none-any.whl
-poetry add http://localhost:4318/sdk/python/vittas-0.13.0-py3-none-any.whl
+uv add http://localhost:4318/sdk/python/vittas-0.14.0-py3-none-any.whl
+pip install http://localhost:4318/sdk/python/vittas-0.14.0-py3-none-any.whl
+poetry add http://localhost:4318/sdk/python/vittas-0.14.0-py3-none-any.whl
 ```
 
 In a `requirements.txt`, write `vittas @ ` before the address.

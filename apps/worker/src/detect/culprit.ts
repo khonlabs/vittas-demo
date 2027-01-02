@@ -35,18 +35,36 @@ type Step = {
   longest_ms: number
 }
 
+/**
+ * A stream goes on for as long as someone reads it, which would outweigh every step that its answer waited for.
+ * The start of a request is rounded down to a millisecond, so the last step before the answer seems to end a little after it.
+ */
+const AWAITED =
+  'isNull(traces.answered) OR toUnixTimestamp64Milli(spans.start_time) + spans.duration_ms <= traces.answered + 1'
+
 async function stepsOf({ clickhouse, project, deploy, impact }: Subject, side: Side) {
-  const traces = await entriesThrough(clickhouse, project.id, deploy, side)
-    .where('route_id', 'eq', impact.routeId)
-    .where('sampled', 'eq', true)
-    .where((is) => is.raw(SUCCEEDED))
-    .select(['trace_id'])
-    .orderBy('start_time', 'DESC')
-    .limit(TRACES)
-    .execute()
+  const selectTraces = () =>
+    entriesThrough(clickhouse, project.id, deploy, side)
+      .where('route_id', 'eq', impact.routeId)
+      .where('sampled', 'eq', true)
+      .where((is) => is.raw(SUCCEEDED))
+      .select([
+        'trace_id',
+        // When the answer of a stream began
+        rawAs<number | null, 'answered'>(
+          'if(isNull(stream_ms), NULL, toUnixTimestamp64Milli(start_time) + duration_ms)',
+          'answered',
+        ),
+      ])
+      .orderBy('start_time', 'DESC')
+      .limit(TRACES)
+  const traces = await selectTraces().execute()
   const ids = traces.map((trace) => trace.trace_id)
   const steps: Step[] = await clickhouse.query
     .table('spans')
+    .withCTE('traces', selectTraces())
+    .innerJoin('traces', 'trace_id', 'traces.trace_id')
+    .where((is) => is.raw(AWAITED))
     .select([
       'trace_id',
       'service',
@@ -55,8 +73,8 @@ async function stepsOf({ clickhouse, project, deploy, impact }: Subject, side: S
       rawAs<string, 'step'>(`if(is_query, ${STATEMENT}, name)`, 'step'),
       count('times'),
       rawAs<number, 'self_ms'>('sum(spans.self_ms)', 'self_ms'),
-      rawAs<string, 'span_id'>('argMax(spans.span_id, duration_ms)', 'span_id'),
-      rawAs<number, 'longest_ms'>('max(duration_ms)', 'longest_ms'),
+      rawAs<string, 'span_id'>('argMax(spans.span_id, spans.duration_ms)', 'span_id'),
+      rawAs<number, 'longest_ms'>('max(spans.duration_ms)', 'longest_ms'),
     ])
     .where('project_id', 'eq', project.id)
     .where('trace_id', 'in', ids)

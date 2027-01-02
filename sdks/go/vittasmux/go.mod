@@ -4,7 +4,7 @@ go 1.26.0
 
 require (
 	github.com/gorilla/mux v1.8.0
-	github.com/khonlabs/vittas-poc/sdks/go v0.13.0
+	github.com/khonlabs/vittas-poc/sdks/go v0.14.0
 )
 
 require (

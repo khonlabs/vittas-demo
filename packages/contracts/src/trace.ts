@@ -51,7 +51,10 @@ export const TraceSummarySchema = z.object({
   environment: z.string(),
   version: z.string(),
   ts: z.number(),
+  /** How long the caller waited. For a stream that is until its answer began. */
   duration: z.number(),
+  /** How long a stream stayed open after that. Null for every other answer. */
+  openFor: z.number().nullable(),
   /** HTTP status, or null for a background job */
   status: z.number().nullable(),
   failed: z.boolean(),

@@ -203,7 +203,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'List routes',
       description:
-        'Routes and background jobs with their number of calls, p50, p95, failure rate and average time in each layer of the framework. Durations are in milliseconds.',
+        'Routes and background jobs with their number of calls, p50, p95, failure rate and average time in each layer of the framework. Durations are in milliseconds, and for a stream, such as server-sent events or a WebSocket, they are until its answer began. `streams` says how many answers were streams and how long they stayed open after that.',
       input: z.object({
         project,
         range,
@@ -248,7 +248,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'Search requests',
       description:
-        'Single requests that match the filters. Open the interesting ones with get_trace. A request with `sampled` false has no trace.',
+        'Single requests that match the filters. Open the interesting ones with get_trace. A request with `sampled` false has no trace. `duration` is how long the caller waited. For a stream, such as server-sent events or a WebSocket, that is until its answer began, and `openFor` is how long it stayed open after that.',
       input: z.object({
         project,
         range,
@@ -273,7 +273,7 @@ export function registerTools(server: McpServer, context: Context, { userId, org
     {
       title: 'Get trace',
       description:
-        'Where the time of one request went: every step in order, with its layer, duration, own time (`self`), query and error, then what the app wrote to its log meanwhile. `measured` is what its code counted or timed in this request. `processes` is what each process that handled it reported about itself at that time, such as memory and processor use, with the usual value of its service. A metric with several parts, such as one for each database, has only the highest one, and `attributes` say which that is. `routeP50` is the usual duration of the same route.',
+        'Where the time of one request went: every step in order, with its layer, duration, own time (`self`), query and error, then what the app wrote to its log meanwhile. `measured` is what its code counted or timed in this request. `processes` is what each process that handled it reported about itself at that time, such as memory and processor use, with the usual value of its service. A metric with several parts, such as one for each database, has only the highest one, and `attributes` say which that is. `routeP50` is the usual duration of the same route. The `duration` and `layers` of a stream are only about the time until its answer began, and it stayed open for `openFor` after that, so its steps can be much longer.',
       input: z.object({
         project,
         trace: z.string().describe('The `id` of a request, or a `traceId` from evidence'),

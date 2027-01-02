@@ -523,6 +523,7 @@ erDiagram
     String span_id
     DateTime64 start_time
     Float64 duration_ms
+    Nullable stream_ms
     Bool is_root
     String service
     String service_version
@@ -666,6 +667,8 @@ erDiagram
 | `usage_1d` | What one route of one service stored on one day, for each kind of data | Materialized views of `requests`, `spans`, `exceptions`, `logs` and `metric_points` | `project_id, day, kind, service, route_id, method, route` | Never deleted |
 
 Above the size limit, the oldest days go earlier. See [How long data is kept](../wiki/retention.md).
+
+`duration_ms` of a request is how long its caller waited. For a [stream](../wiki/adapters.md#answers-that-stay-open) that is until the answer began, and `stream_ms` is how long it stayed open after that, or `NULL` for every other answer. `duration_ms` of a span is its whole length.
 
 `layers` is the time of everything under the request, including the services it calls. `service_layers` only counts work inside its own service. Time is in milliseconds everywhere, from the database to the screen.
 

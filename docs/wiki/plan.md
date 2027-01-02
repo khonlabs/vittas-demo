@@ -27,6 +27,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | Logs, metrics, traces and errors [lead to each other](logs-and-metrics.md#how-they-lead-to-each-other) by trace ID | Done. Metrics need SDK 0.8.0 |
 | A. [Tail-based sampling and receiver resilience](sampling.md) | Done |
 | Overview (request count, response time, failures), requests, timeline of a trace | Done |
+| Streams count [until their answer began](decisions/0060-a-stream-takes-until-its-answer-began.md) | The receiver and the pages are done. The SDKs don't send when an answer began yet |
 | Service map with a panel for each service | Done, see [Screens and writing](ui.md#pages) |
 | Requests, issues and deploys open [in a panel](ui.md#the-panel) next to their list, which stands still meanwhile | Done |
 | [Environments](ui.md#environments) told apart on every page, in detection and in alert rules | Done, see [ADR 0048](decisions/0048-environments-never-mix.md) |

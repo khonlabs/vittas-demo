@@ -13,6 +13,8 @@ export const RouteStatsSchema = StatsSchema.extend({
   trend: z.array(z.number().nullable()),
   /** Size of all answers together, in bytes. Null when none says how big it was. */
   sentBytes: z.number().nullable(),
+  /** The answers that were streams, and how long they stayed open after they began. Null without any. */
+  streams: z.object({ count: z.number(), p50: z.number(), longest: z.number() }).nullable(),
   /** Its requests are not counted anywhere else */
   healthCheck: z.boolean(),
   /** Only other services call it, so the numbers of the whole system leave it out */

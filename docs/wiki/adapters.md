@@ -14,7 +14,7 @@ An adapter gives spans three shared attributes. Everything else follows the Open
 | `fw.layer` | `guard` | The shared layer, one of `LAYERS` in `packages/semantics` |
 | `fw.native` | `beforeHandle` | What the framework itself calls this step |
 
-Three more are optional. `fw.module` is the module or plugin a step comes from, such as `OrdersModule`. `fw.invalid` lists the declared fields that failed validation and the rules they broke, such as `body.amount: isInt`, and never the value. `fw.uncaught` marks the span of an [error that nothing caught](#errors-that-end-the-app).
+Four more are optional. `fw.module` is the module or plugin a step comes from, such as `OrdersModule`. `fw.invalid` lists the declared fields that failed validation and the rules they broke, such as `body.amount: isInt`, and never the value. `fw.uncaught` marks the span of an [error that nothing caught](#errors-that-end-the-app). `fw.answered_ms` says when an [answer that stays open](#answers-that-stay-open) began.
 
 The SDK also sends logs and metrics, the same way for every framework. See [Logs and metrics](logs-and-metrics.md).
 
@@ -198,6 +198,34 @@ The request span has `http.request.body.size` and `http.response.body.size`, the
 - The copy is only made when the whole body is certainly in memory: when the functions of an Elysia app returned plain values, and for `c.json()`, `c.text()` and `c.html()` of Hono. Copying a stream would change how the app sends it
 - So a stream, an answer that `compress()` made, a file and a `Response` that the app made itself have no size on Bun, unless the app says it in `content-length`
 - Other apps that use OpenTelemetry count when their instrumentation sends these attributes, or the older `http.response_content_length`
+
+### Answers that stay open
+
+Some answers end when someone closes them, and not when the app is done: a WebSocket, server-sent events, or the words of an AI as it writes them. The span of such a request has `fw.answered_ms`, the milliseconds from its start until the answer began. Everything about speed takes that as the duration of the request, and the pages show apart from it how long the answer stayed open. [ADR 0060](decisions/0060-a-stream-takes-until-its-answer-began.md) says why.
+
+`answeredMsOf` in `packages/semantics/src/open-ended.ts` is the rule in code. The SDK of every language has a test that goes through the examples in `sdks/open-ended.json`.
+
+**Which requests have it.** Only those with an open-ended answer, and no others. An answer is open-ended when its status is 101, or when its `content-type` is one of these, in any case and whatever follows a `;`:
+
+- `text/event-stream`
+- `application/x-ndjson`, `application/ndjson`, `application/jsonl`, `application/jsonlines`, `application/x-jsonlines`, `application/stream+json` and `application/json-seq`, which are names for JSON that is sent line by line
+- `multipart/x-mixed-replace`
+
+**When the answer began.** The first row that fits counts:
+
+| Request | The answer began |
+| --- | --- |
+| Status 101 | When the connection was accepted, which is when its headers went out |
+| `GET` and `HEAD` | When the headers went out. It is a subscription, and its first event may come hours later because nothing happened |
+| Any other method | When the first part of the body went out, or at the end of the request when none did. Somebody asked for something, and that is the answer. Some apps send the headers before they start to work on it |
+
+- Headers go out when they leave the app, and not when the app sets them. Many servers hold them back until the first part of the body, or until someone flushes them
+- An empty part is no part
+- When the headers never went out because the caller left, the value is the duration of the request
+- The value is a number with decimals, by the same clock as the duration of the span, and between 0 and that duration
+- The span still ends when the answer ends. Ended earlier, a stream that breaks halfway would not fail, and its steps would have no request
+
+Plain OpenTelemetry has no such attribute. A request from it counts as answered at once when its status is 101, or when its instrumentation records the `content-type` of answers, as `headersToSpanAttributes` does on Node.js. Otherwise nothing tells a stream from a slow answer.
 
 ### Errors that end the app
 

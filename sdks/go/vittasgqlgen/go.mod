@@ -5,7 +5,7 @@ go 1.26.0
 require (
 	github.com/99designs/gqlgen v0.17.86
 	github.com/gorilla/websocket v1.5.0
-	github.com/khonlabs/vittas-poc/sdks/go v0.13.0
+	github.com/khonlabs/vittas-poc/sdks/go v0.14.0
 	github.com/vektah/gqlparser/v2 v2.5.31
 )
 

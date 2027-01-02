@@ -12,6 +12,8 @@ export const FW = {
   invalid: 'fw.invalid',
   /** On a span that holds an error that no code caught, which normally ends the process. It is no request or job. */
   uncaught: 'fw.uncaught',
+  /** On a request with an open-ended answer: milliseconds from its start until that answer began. See `answeredMsOf`. */
+  answeredMs: 'fw.answered_ms',
 } as const
 
 /** The header the SDK uses to send the project's API key */

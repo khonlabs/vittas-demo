@@ -532,8 +532,11 @@ describe('sampling', () => {
     const traces = Array.from({ length: 2_000 }, (_, i) => {
       const traceId = crypto.randomUUID().replaceAll('-', '')
       const slow = { durationMs: i % 5 === 0 ? 900 : 50, failed: i % 7 === 0 }
+      // Some are connections that stay open for minutes, and a few of those were answered late
+      const attributes = { 'http.response.status_code': '101', 'fw.answered_ms': i % 26 === 0 ? '900' : '40' }
+      const stream = i % 13 === 0 && { durationMs: 300_000, attributes }
       return assembleTrace([
-        { ...request, traceId },
+        { ...request, traceId, ...stream },
         { ...request, traceId, spanId: 'c'.repeat(16), parentSpanId: request.spanId, ...slow },
         ...(i % 11 === 0 ? [{ ...crash, traceId }] : []),
       ])

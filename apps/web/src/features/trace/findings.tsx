@@ -7,14 +7,14 @@ import { DeployIcon, type Icon, IssueIcon, RepeatedQueryIcon, SlowerIcon } from 
 import { batchedQuery } from '~/lib/batched-query'
 import { useOnEnvironment } from '~/lib/environments'
 import { dateTime, ms, percent } from '~/lib/format'
-import { type NPlusOne, withoutAdapter } from '~/lib/span-tree'
+import { type NPlusOne, waitAround, withoutAdapter } from '~/lib/span-tree'
 import { useAdvanced } from '~/lib/view'
 
 type FindingsProps = {
   trace: TraceSummary
   thrower?: Span
   nPlusOne: NPlusOne | null
-  bottleneck: Span | null
+  bottleneck?: Span
   deploy: Deploy | null
   /** Without the adapter only the symptom is known, not the layer or the name of the step in the code. */
   plain: boolean
@@ -25,8 +25,9 @@ type FindingsProps = {
 export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, onInspect }: FindingsProps) {
   const advanced = useAdvanced()
   const onEnvironment = useOnEnvironment()
-  const hidden = plain && bottleneck !== null && !withoutAdapter([bottleneck]).length
+  const hidden = plain && !!bottleneck && !withoutAdapter([bottleneck]).length
   const ranIn = nPlusOne?.job ? 'job' : 'request'
+  const wait = nPlusOne && (nPlusOne.job?.duration ?? waitAround(nPlusOne.spans, trace))
   if (!thrower && !nPlusOne && !bottleneck && !deploy) return null
   return (
     <ul className="mb-section grid border-y @max-4xl:divide-y @4xl:auto-cols-fr @4xl:grid-flow-col @4xl:divide-x">
@@ -62,7 +63,7 @@ export function Findings({ trace, thrower, nPlusOne, bottleneck, deploy, plain, 
         >
           <p>
             {plain ? `This ${ranIn}` : <Code>{nPlusOne.caller.name}</Code>} spent {ms(nPlusOne.total)} on this
-            query, {percent(nPlusOne.total / (nPlusOne.job ?? trace).duration)} of the {ranIn}.{' '}
+            query{wait ? `, ${percent(nPlusOne.total / wait)} of the ${ranIn}` : ''}.{' '}
             {plain ? "Without the adapter you can't tell which code ran it." : 'Try fetching it all at once:'}
           </p>
           <CodeText className="mt-2">

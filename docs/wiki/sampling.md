@@ -9,7 +9,7 @@ Checked in order. The first match is saved as the reason in `sample_reason`.
 | Order | Reason | Condition | Default |
 | --- | --- | --- | --- |
 | 1 | `error` | Any service in the trace failed | On |
-| 2 | `slow` | Any request in the trace was slower than the limit, or hadn't finished when the receiver stopped waiting | 500 ms |
+| 2 | `slow` | Any request in the trace was slower than the limit, or hadn't finished when the receiver stopped waiting. A [stream](adapters.md#answers-that-stay-open) is as slow as its answer, however long it stays open | 500 ms |
 | 3 | `baseline` | Picked by a hash of the trace ID, so the same trace always gets the same answer | 100% |
 
 - Set per project on the Connect page, and in effect within 30 seconds. The page shows what the values being tried would have done over the last 24 hours
@@ -94,4 +94,5 @@ The last two tables and the minute of overload were measured with the sender of 
 - A step that arrives after its request waits 60 seconds and is kept as slow, when the request had called something that sends no traces, was called by something like that, such as a browser, or queued a job that hasn't arrived
 - The time by layer of a request leaves out requests that are more than 30 levels below it
 - A request that runs for more than 60 seconds is cut into parts, so its time by layer misses the first part
+- A stream that stays open for more than 60 seconds is always kept as one that hadn't finished, when a step of it ended before that
 - If `ingest` is stopped while ClickHouse is down, the data held in memory is lost

@@ -45,6 +45,13 @@ describe('decideSampling', () => {
     expect(decide(request(), downstream({ layer: 'job', kind: 'consumer', durationMs: 900 }))).toBe('slow')
   })
 
+  test('a stream that stays open for minutes is only slow when its answer began late', () => {
+    const answered = (ms: number) =>
+      request({ durationMs: 295_000, attributes: { 'fw.answered_ms': `${ms}` } })
+    expect(decideSampling(assembleTrace([answered(40)]), POLICY).reason).toBeNull()
+    expect(decideSampling(assembleTrace([answered(900)]), POLICY).reason).toBe('slow')
+  })
+
   test('keeps a trace whose request went well but left work behind that nothing caught', () => {
     const uncaught = request({
       spanId: 'uncaught',

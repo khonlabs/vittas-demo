@@ -336,6 +336,7 @@ export const SUMMARY = [
   'trace_id',
   epochMs('start_time', 'ts'),
   'duration_ms',
+  'stream_ms',
   'service',
   'environment',
   'service_version',
@@ -353,6 +354,7 @@ type SummaryRow = {
   trace_id: string
   ts: number
   duration_ms: number
+  stream_ms: number | null
   service: string
   environment: string
   service_version: string
@@ -370,6 +372,7 @@ export const toSummary = (row: SummaryRow): TraceSummary => ({
   id: row.trace_id,
   ts: row.ts,
   duration: row.duration_ms,
+  openFor: row.stream_ms,
   service: row.service,
   environment: row.environment,
   version: row.service_version,

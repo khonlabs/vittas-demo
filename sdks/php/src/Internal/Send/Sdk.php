@@ -20,7 +20,7 @@ use Vittas\Laravel\Internal\Web\OctaneSteps;
 final class Sdk
 {
     /** The same in every SDK of Vittas. Packing checks it. */
-    public const VERSION = '0.13.0';
+    public const VERSION = '0.14.0';
 
     /** The spans and metrics that the SDK makes itself. */
     private const SCOPE = ['name' => 'vittas/laravel', 'version' => self::VERSION];
