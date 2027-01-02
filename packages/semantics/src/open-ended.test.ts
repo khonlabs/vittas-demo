@@ -23,3 +23,9 @@ test.each(examples.answers)('when an answer began: $name', ({ answeredMs, ...see
 test('the type is also found in the list that OpenTelemetry makes of a header', () => {
   expect(isOpenEnded(200, '["text/event-stream; charset=utf-8"]')).toBe(true)
 })
+
+test('a long header that is no type is read at once', () => {
+  const start = performance.now()
+  expect(isOpenEnded(200, '+'.repeat(200_000))).toBe(false)
+  expect(performance.now() - start).toBeLessThan(200)
+})

@@ -30,7 +30,7 @@ Your Vittas server has the packages itself, so tell Go where they are:
 ```sh
 go env -w "GOPROXY=http://localhost:4318/sdk/go|https://proxy.golang.org,direct"
 go env -w GONOSUMDB=github.com/khonlabs/vittas-poc
-go get github.com/khonlabs/vittas-poc/sdks/go/vittashttp@v0.13.0
+go get github.com/khonlabs/vittas-poc/sdks/go/vittashttp@v0.14.0
 ```
 
 Put the package for your framework in place of `vittashttp`.

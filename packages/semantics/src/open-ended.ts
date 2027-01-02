@@ -13,12 +13,12 @@ const OPEN_ENDED_TYPES = new Set([
 /** From here on the connection belongs to another protocol, such as a WebSocket */
 const SWITCHING_PROTOCOLS = 101
 
-/** The first one in the header. OpenTelemetry sends a header as a list, such as `["text/event-stream; charset=utf-8"]`. */
-const MEDIA_TYPE = /[\w.+-]+\/[\w.+-]+/
+/** What the header starts with. OpenTelemetry sends a header as a list, such as `["text/event-stream; charset=utf-8"]`. */
+const MEDIA_TYPE = /^(?:\[")?([\w.+-]+\/[\w.+-]+)/
 
 /** Whether an answer goes on until someone ends it. One that is only sent in parts, such as a page or a file, does not. */
 export function isOpenEnded(statusCode: number | null, contentType: string | null = null) {
-  const [mediaType = ''] = MEDIA_TYPE.exec(contentType ?? '') ?? []
+  const [, mediaType = ''] = MEDIA_TYPE.exec(contentType ?? '') ?? []
   return statusCode === SWITCHING_PROTOCOLS || OPEN_ENDED_TYPES.has(mediaType.toLowerCase())
 }
 

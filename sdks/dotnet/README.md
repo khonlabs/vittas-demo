@@ -26,7 +26,7 @@ Your Vittas server is a source of NuGet packages. Put a `nuget.config` next to y
 ```
 
 ```sh
-dotnet add package KhonLabs.Vittas.AspNetCore --version 0.13.0
+dotnet add package KhonLabs.Vittas.AspNetCore --version 0.14.0
 ```
 
 While you build an image, `localhost` is the image itself, so use `host.docker.internal` there, and copy `nuget.config` into the image before `dotnet restore`.
