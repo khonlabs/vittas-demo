@@ -108,7 +108,9 @@ The project's memory, for people and LLMs. Read this page first, then open only 
 - [0063 Several fingerprints lead to one issue](decisions/0063-several-fingerprints-lead-to-one-issue.md)
 - [0064 An error says what it did](decisions/0064-an-error-says-what-it-did.md)
 - [0065 Blame a deploy only when chance is a poor explanation](decisions/0065-blame-a-deploy-when-chance-is-unlikely.md)
+- [0066 A fair part of the receiver's memory for every project](decisions/0066-a-fair-part-of-the-memory-for-every-project.md)
 - [0062 Old days make room when the disk gets full](decisions/0062-old-days-make-room-on-a-full-disk.md)
+- [0069 No journal on disk in the receiver](decisions/0069-no-journal-in-the-receiver.md)
 
 ## History and sources
 

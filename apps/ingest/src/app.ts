@@ -5,13 +5,12 @@ import type { Logger } from '@vittas/runtime'
 import { API_KEY_HEADER } from '@vittas/semantics'
 import { Elysia, ElysiaError, HTTPError, problem } from 'elysia'
 import type { KeyResolver } from './api-keys'
-import { MalformedPayload, TooLarge } from './otlp/decode'
+import { MAX_BODY_BYTES, TooLarge } from './limits'
+import { MalformedPayload } from './otlp/decode'
 import type { OtlpFormat } from './otlp/response'
 import { logs, metrics, type Signal, traces } from './otlp/signals'
 import type { Pipeline } from './pipeline/pipeline'
 import { RecentMap } from './recent-map'
-
-export const MAX_BODY_BYTES = 16 * 1024 * 1024
 
 class Unauthorized extends HTTPError.id('unauthorized', 401) {
   readonly detail = `The API key in the ${API_KEY_HEADER} header is wrong or has been revoked`
@@ -35,7 +34,7 @@ const REMEMBERED_PAYLOADS = 10_000
 
 type Dependencies = {
   keys: Pick<KeyResolver, 'resolve'>
-  pipeline: Pick<Pipeline, 'accepting' | 'acceptSpans' | 'acceptLogs' | 'acceptMetrics'>
+  pipeline: Pick<Pipeline, 'accepting' | 'hold' | 'acceptSpans' | 'acceptLogs' | 'acceptMetrics'>
   reportDeploy: (projectId: string, input: ReportDeployInput) => Promise<void>
   /** Folder of the files made by `scripts/pack-sdk`, which are all public */
   sdkDirectory: string
@@ -78,6 +77,9 @@ class UnsupportedEncoding extends HTTPError.id('unsupported-encoding', 415) {
   readonly headers = { 'accept-encoding': [...DECOMPRESSORS.keys()].join(', ') }
 }
 
+/** Some clients don't say how much they send, so it can be as much as is allowed */
+const announcedBytes = (headers: Headers) => Number(headers.get('content-length') ?? MAX_BODY_BYTES)
+
 function decompressed(sent: Uint8Array, headers: Headers) {
   const encoding = headers.get('content-encoding')?.toLowerCase() ?? 'identity'
   if (encoding === 'identity') return sent
@@ -101,8 +103,30 @@ export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: D
     return owner.projectId
   }
 
-  const refuseWhenFull = () => {
-    if (!pipeline.accepting()) throw new Overloaded()
+  const refuseWithoutRoom = (projectId: string, bytes: number) => {
+    if (!pipeline.accepting(projectId, bytes)) throw new Overloaded()
+  }
+
+  /** A request counts as held from the moment that it is on its way. Otherwise many at the same time take any amount of memory. */
+  async function upload(projectId: string, request: Request) {
+    const bytes = announcedBytes(request.headers)
+    refuseWithoutRoom(projectId, bytes)
+    pipeline.hold(projectId, bytes)
+    try {
+      return new Uint8Array(await request.arrayBuffer())
+    } finally {
+      pipeline.hold(projectId, -bytes)
+    }
+  }
+
+  /** Only reads what comes with a key and has room, like all other data. Without it, anyone could fill the memory here. */
+  async function readDeploy({ request }: { request: Request }): Promise<unknown> {
+    const sent = await upload(await authenticate(request), request)
+    try {
+      return JSON.parse(new TextDecoder().decode(sent))
+    } catch (cause) {
+      throw new MalformedPayload('Cannot read the deploy, which has to be JSON', { cause })
+    }
   }
 
   /**
@@ -117,10 +141,9 @@ export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: D
     const received = new RecentMap<number>(REMEMBERED_PAYLOADS)
     return async ({ request }: { request: Request }) => {
       const projectId = await authenticate(request)
-      refuseWhenFull()
-      const sent = new Uint8Array(await request.arrayBuffer())
-      // Again, because the others that were read at the same time may have filled it
-      refuseWhenFull()
+      const sent = await upload(projectId, request)
+      // Again, because a request takes more once it is read, and others that came in the meantime may have filled the memory
+      refuseWithoutRoom(projectId, sent.length)
       const format = formatOf(request.headers)
       const body = decompressed(sent, request.headers)
       const payload = `${projectId}:${Bun.hash(body)}`
@@ -152,8 +175,19 @@ export function createApp({ keys, pipeline, reportDeploy, sdkDirectory, log }: D
     .post('/v1/traces', { parse: 'none' }, receive(traces, pipeline.acceptSpans))
     .post('/v1/logs', { parse: 'none' }, receive(logs, pipeline.acceptLogs))
     .post('/v1/metrics', { parse: 'none' }, receive(metrics, pipeline.acceptMetrics))
-    .post('/v1/deploys', { body: ReportDeployInputSchema }, async ({ request, body, status }) => {
-      await reportDeploy(await authenticate(request), body)
-      return status(204)
-    })
+    .post(
+      '/v1/deploys',
+      {
+        // Elysia would say that the body is broken whatever `parse` throws
+        parse: 'none',
+        async transform(context) {
+          context.body = await readDeploy(context)
+        },
+        body: ReportDeployInputSchema,
+      },
+      async ({ request, body, status }) => {
+        await reportDeploy(await authenticate(request), body)
+        return status(204)
+      },
+    )
 }

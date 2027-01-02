@@ -17,6 +17,12 @@ const SETTINGS = {
 // hypequery prints every SQL statement to the console by default
 logger.configure({ level: 'error', enabled: false })
 
+/**
+ * How long ClickHouse may take to answer. An INSERT on a slow disk gets much longer, because giving up and sending the same rows again
+ * only adds to what it has to do. Waiting is safe, and whoever stops earlier passes a signal.
+ */
+const TIMEOUTS = { queryMs: 30_000, insertMs: 5 * 60_000 }
+
 type InsertOptions = {
   /** Sending a batch again with the same token adds no duplicate rows, so it is safe to retry without knowing whether it worked */
   token?: string
@@ -31,13 +37,17 @@ export const isInvalidData = (error: unknown) =>
 export const isDiskFull = (error: unknown) =>
   error instanceof ClickHouseError && error.type === 'NOT_ENOUGH_SPACE'
 
-export function connectClickHouse(options: ClickHouseOptions) {
-  const client: ClickHouseClient = createClient({
-    ...options,
-    clickhouse_settings: SETTINGS,
-    // Every error is already passed to the caller, which logs it
-    log: { level: ClickHouseLogLevel.OFF },
-  })
+export function connectClickHouse(options: ClickHouseOptions, { queryMs, insertMs } = TIMEOUTS) {
+  const connect = (timeoutMs: number): ClickHouseClient =>
+    createClient({
+      ...options,
+      request_timeout: timeoutMs,
+      clickhouse_settings: SETTINGS,
+      // Every error is already passed to the caller, which logs it
+      log: { level: ClickHouseLogLevel.OFF },
+    })
+  const client = connect(queryMs)
+  const inserts = connect(insertMs)
   /** Every query goes through hypequery, so user input is always a parameter and never joined into SQL */
   const query = createQueryBuilder<IntrospectedSchema>({
     client,
@@ -52,7 +62,7 @@ export function connectClickHouse(options: ClickHouseOptions) {
     { token = crypto.randomUUID(), signal }: InsertOptions = {},
   ) => {
     if (lines.length === 0) return
-    const { stream } = await client.exec({
+    const { stream } = await inserts.exec({
       query: `INSERT INTO ${table} FORMAT JSONEachRow`,
       values: Readable.from([Buffer.from(lines.join('\n'))]),
       abort_signal: signal,
@@ -69,7 +79,10 @@ export function connectClickHouse(options: ClickHouseOptions) {
       rows.map((row) => JSON.stringify(row)),
       options,
     )
-  return { client, query, insert, insertLines, close: () => client.close() }
+  const close = async () => {
+    await Promise.all([client.close(), inserts.close()])
+  }
+  return { client, query, insert, insertLines, close }
 }
 export type ClickHouse = ReturnType<typeof connectClickHouse>
 export type ClickHouseQuery = ClickHouse['query']

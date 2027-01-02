@@ -51,7 +51,7 @@ export const reportCommand = (endpoint: string) =>
   --arg author "$(git log -1 --format=%an)" \\
   --arg files "$(git diff --name-only HEAD~1 HEAD | head -n 500)" \\
   '{service: "my-api", $version, $commit, $message, $author, filesChanged: ($files | split("\\n"))}' |
-  curl --fail-with-body ${endpoint}/v1/deploys -d @- \\
+  curl --fail-with-body --retry 5 ${endpoint}/v1/deploys -d @- \\
     -H "x-vittas-key: $VITTAS_API_KEY" -H "content-type: application/json"`
 
 /** An address that an app in Docker can't reach. */

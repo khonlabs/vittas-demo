@@ -61,21 +61,24 @@ const settle = () => Bun.sleep(1_100)
 
 test('an unusually large or deep trace does not lose other traces', async () => {
   const { pipeline, written, errors } = setup()
-  const SIZE = 150_000
-  pipeline.acceptSpans(
-    'p',
-    Array.from({ length: SIZE }, (_, i) => span('a', i + 1, i === 0 ? null : i)),
-  )
-  pipeline.acceptSpans(
-    'p',
-    Array.from({ length: SIZE }, (_, i) => span('b', i + 1, i === 0 ? null : 1)),
-  )
+  const [REQUESTS, SIZE] = [3, 50_000]
+  const send = (trace: string, parentOf: (id: number) => number) => {
+    for (let sent = 0; sent < REQUESTS; sent++) {
+      const ids = Array.from({ length: SIZE }, (_, i) => sent * SIZE + i + 1)
+      pipeline.acceptSpans(
+        'p',
+        ids.map((id) => span(trace, id, id === 1 ? null : parentOf(id))),
+      )
+    }
+  }
+  send('a', (id) => id - 1)
+  send('b', () => 1)
   pipeline.acceptSpans('p', [span('c', 1, null)])
   await pipeline.stop()
 
   expect(errors).toHaveLength(1)
   expect(written.requests).toHaveLength(2)
-  expect(written.spans).toHaveLength(SIZE + 1)
+  expect(written.spans).toHaveLength(REQUESTS * SIZE + 1)
 })
 
 test('a downstream service that sends late is not counted as a new request, and is kept along with the first part', async () => {
@@ -133,6 +136,17 @@ test('steps of a request that still runs wait for it, although another request o
   expect(written.requests.map(({ layers }) => layers)).toEqual([{ request: 10 }, { request: 3, db: 7 }])
 })
 
+test('every request counts as a start when something outside of Vittas sends many of them in one trace', async () => {
+  const { pipeline, written } = setup()
+  const request = { kind: 'server', layer: 'request', hasRemoteParent: true } as const
+  for (let i = 1; i <= 3; i++) {
+    pipeline.acceptSpans('p', [span('a', i, 90 + i, request)])
+    await settle()
+  }
+  await pipeline.stop()
+  expect(written.requests.map((r) => r.is_root)).toEqual([true, true, true])
+})
+
 test('a job from a queue may arrive before the request that queued it, and both count as a start', async () => {
   const { pipeline, written } = setup()
   pipeline.acceptSpans('p', [span('a', 2, 1, { kind: 'consumer', layer: 'job', service: 'mailer' })])
@@ -150,15 +164,77 @@ test('when the database stops until the backlog is full it stops accepting, and 
   const { pipeline, written, setOnline } = setup({}, 20_000)
   setOnline(false)
   let accepted = 0
-  while (pipeline.accepting())
+  while (pipeline.accepting('p', 1))
     pipeline.acceptSpans('p', [span('abcdef0123456789'[accepted++ % 16]!, accepted, null)])
   expect(accepted).toBeGreaterThan(10)
   await settle()
-  expect([pipeline.accepting(), written.requests.length]).toEqual([false, 0])
+  expect([pipeline.accepting('p', 1), written.requests.length]).toEqual([false, 0])
   setOnline(true)
   await settle()
-  expect([pipeline.accepting(), written.requests.length]).toEqual([true, accepted])
+  expect([pipeline.accepting('p', 1), written.requests.length]).toEqual([true, accepted])
   await pipeline.stop()
+})
+
+test('requests get their turn while a great many traces are assembled', async () => {
+  const slowToAssemble = {
+    get slowMs() {
+      for (const start = performance.now(); performance.now() - start < 20;);
+      return 500
+    },
+  }
+  const { pipeline, written } = setup(slowToAssemble)
+  const traces = Array.from({ length: 75 }, (_, i) => ({ ...span('a', 1, null), traceId: `${i}` }))
+  pipeline.acceptSpans('p', traces)
+  let longest = 0
+  for (let before = performance.now(); written.requests.length < traces.length;) {
+    await Bun.sleep(1)
+    longest = Math.max(longest, performance.now() - before)
+    before = performance.now()
+  }
+  await pipeline.stop()
+  // All of them together take 1.5 seconds
+  expect(longest).toBeLessThan(750)
+})
+
+test('one request that would become far too much is refused as a whole, whatever it has', async () => {
+  const { pipeline, written } = setup()
+  const source = { service: 'n'.repeat(256), serviceVersion: '', environment: 'default', attributes: {} }
+  const line: Log = {
+    ...source,
+    timeMs: 0,
+    level: 'info',
+    logger: '',
+    message: '',
+    traceId: null,
+    spanId: null,
+  }
+  const point: MetricPoint = {
+    ...source,
+    metric: 'n'.repeat(256),
+    description: 'd'.repeat(1_024),
+    unit: '',
+    kind: 'gauge',
+    cumulative: false,
+    instance: '',
+    scope: '',
+    startMs: 0,
+    timeMs: 0,
+    value: 0,
+    count: 0,
+    sum: 0,
+    buckets: new Map(),
+    exemplars: [],
+  }
+  const text = 'x'.repeat(8_192)
+  const large = Array.from({ length: 10_000 }, () => ({ message: text, attributes: { text } }))
+  expect(() => pipeline.acceptMetrics('p', Array(50_000).fill(point))).toThrow('67108864 bytes')
+  expect(() => pipeline.acceptLogs('p', Array(10_000).fill({ ...line, message: text }))).toThrow(
+    '67108864 bytes',
+  )
+  const spans = large.map(({ attributes }, i) => span('a', i, null, { attributes }))
+  expect(() => pipeline.acceptSpans('p', spans)).toThrow('67108864 bytes')
+  await pipeline.stop()
+  expect([written.metric_points, written.logs, written.spans]).toEqual([[], [], []])
 })
 
 test('logs are kept even when sampling drops their trace, and logs and metrics count toward the same backlog', async () => {
@@ -211,7 +287,7 @@ test('logs are kept even when sampling drops their trace, and logs and metrics c
 
   setOnline(false)
   pipeline.acceptLogs('p', [log('x'.repeat(30_000))])
-  expect(pipeline.accepting()).toBe(false)
+  expect(pipeline.accepting('p', 1)).toBe(false)
   setOnline(true)
   await pipeline.stop()
   expect(written.logs).toHaveLength(2)

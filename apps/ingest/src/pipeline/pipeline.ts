@@ -1,3 +1,4 @@
+import { setImmediate as nextTurn } from 'node:timers/promises'
 import { type ClickHouse, toLogRows, toMetricRows, toRows } from '@vittas/clickhouse'
 import type { SamplingPolicy } from '@vittas/contracts'
 import {
@@ -8,18 +9,19 @@ import {
   type MetricPoint,
   type SamplingDecision,
   type Span,
-  unansweredCalls,
 } from '@vittas/core'
 import type { Logger } from '@vittas/runtime'
+import { MAX_ROWS_BYTES, rowsTooLarge } from '../limits'
 import { RecentMap } from '../recent-map'
 import { BatchWriter } from './batch-writer'
-import { type CompleteTrace, TraceBuffer, type TraceBufferOptions } from './trace-buffer'
+import { HeldBytes } from './held-bytes'
+import { type CompleteTrace, rowSizeOf, TraceBuffer, type TraceBufferOptions } from './trace-buffer'
 
 const TICK_MS = 500
 /** Docker waits 30 seconds before killing the process */
 const CLOSE_GRACE_MS = 20_000
-/** Remembers decisions on past traces for parts that arrive late */
-const SETTLED_TRACES = 50_000
+/** For what is remembered about past traces, which is about 50,000 of them. Parts that arrive late need it. */
+const REMEMBERED_BYTES = 16 * 1024 * 1024
 /** Under heavy load it switches between full and free often, so an occasional warning is enough */
 const FULL_WARNING_MS = 60_000
 
@@ -32,65 +34,72 @@ type PipelineOptions = {
   maxBytes: number
 }
 
-type Settled = EarlierParts & { sampling: SamplingDecision }
+type Settled = { sampling: SamplingDecision; parts: EarlierParts }
+
+/** Roughly how much memory it takes */
+const sizeOf = ({ parts }: Settled) => 250 + parts.spanIds.byteLength + parts.steps.length * 300
 
 /**
  * Collects complete traces, assembles requests, decides sampling and writes in batches.
  * Logs and metrics are complete when they arrive, so they only wait for the next batch.
  */
 export function startPipeline({ clickhouse, log, policyOf, waits, maxBytes }: PipelineOptions) {
-  const writer = new BatchWriter(clickhouse, log)
-  const settled = new RecentMap<Settled>(SETTLED_TRACES)
+  const held = new HeldBytes(maxBytes)
+  const writer = new BatchWriter(clickhouse, log, held)
+  const settled = new RecentMap<Settled>(REMEMBERED_BYTES, sizeOf)
 
   function settle({ key, projectId, spans }: CompleteTrace) {
     const { traceId } = spans[0]
     try {
       const earlier = settled.get(key)
-      const trace = assembleTrace(spans, earlier)
+      const trace = assembleTrace(spans, earlier?.parts)
       const sampling = decideSampling(trace, policyOf(projectId), earlier?.sampling)
-      // A job that a request put in a queue is a root too, but the request itself may still be on its way
-      const rootSeen =
-        earlier?.rootSeen ||
-        trace.requests.some(
-          ({ isRoot, entry }) => isRoot && (entry.kind !== 'consumer' || entry.parentSpanId === null),
-        )
-      // Whoever else started it, such as a browser, can ask for more at any time
-      const startSeen = trace.requests.some(({ entry }) => entry.parentSpanId === null)
-      const complete =
-        (earlier?.complete ?? startSeen) && !trace.unfinished && unansweredCalls(trace.spans).length === 0
-      settled.set(key, { sampling, rootSeen, complete })
-      writer.add(toRows(projectId, trace, sampling))
+      settled.set(key, { sampling, parts: trace.soFar })
+      writer.add(projectId, toRows(projectId, trace, sampling))
     } catch (error) {
       // One trace that cannot be processed must not take down a process holding traces of every project
       log.error('Could not assemble a trace, skipping it', { projectId, traceId, error })
     }
   }
 
-  const buffer = new TraceBuffer(waits, {
-    onComplete: settle,
-    earlierParts: (key) => settled.get(key),
-  })
-  const timer = setInterval(() => {
-    buffer.flush()
+  const buffer = new TraceBuffer(
+    waits,
+    { onComplete: settle, earlierParts: (key) => settled.get(key)?.parts },
+    held,
+  )
+  let flushing = false
+  const timer = setInterval(async () => {
+    if (flushing) return
+    flushing = true
+    // What arrived in the meantime gets its turn after each part
+    while (!buffer.flush()) await nextTurn()
+    flushing = false
     void writer.flush()
   }, TICK_MS)
 
   let warnedAt = 0
   return {
-    /** False when the backlog is full */
-    accepting(now = Date.now()) {
-      const heldBytes = buffer.bytes + writer.bytes
-      if (heldBytes < maxBytes) return true
+    /** False when this project has no room for that many bytes more */
+    accepting(projectId: string, bytes: number, now = Date.now()) {
+      if (held.hasRoom(projectId, bytes)) return true
       if (now - warnedAt >= FULL_WARNING_MS) {
         warnedAt = now
-        log.warn('The backlog is full, apps will be asked to send again later', { heldBytes })
+        const heldBytes = { heldBytes: held.total, heldBytesOfProject: held.of(projectId) }
+        log.warn('The backlog is full, apps will be asked to send again later', { projectId, ...heldBytes })
       }
       return false
     },
-    acceptSpans: (projectId: string, spans: Span[]) => buffer.add(projectId, spans),
-    acceptLogs: (projectId: string, logs: Log[]) => writer.add({ logs: toLogRows(projectId, logs) }),
+    /** Counts what is on its way. Less than zero gives it back. */
+    hold: (projectId: string, bytes: number) => held.add(projectId, bytes),
+    acceptSpans(projectId: string, spans: Span[]) {
+      const rowBytes = spans.reduce((total, span) => total + rowSizeOf(span), 0)
+      if (rowBytes > MAX_ROWS_BYTES) throw rowsTooLarge()
+      buffer.add(projectId, spans)
+    },
+    acceptLogs: (projectId: string, logs: Log[]) =>
+      writer.add(projectId, { logs: toLogRows(projectId, logs) }, MAX_ROWS_BYTES),
     acceptMetrics: (projectId: string, points: MetricPoint[]) =>
-      writer.add({ metric_points: toMetricRows(projectId, points) }),
+      writer.add(projectId, { metric_points: toMetricRows(projectId, points) }, MAX_ROWS_BYTES),
     async stop() {
       clearInterval(timer)
       buffer.drain()

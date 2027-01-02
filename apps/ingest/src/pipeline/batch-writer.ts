@@ -1,10 +1,12 @@
 import { setTimeout as sleep } from 'node:timers/promises'
 import { type ClickHouse, isDiskFull, isInvalidData, type TelemetryRows } from '@vittas/clickhouse'
 import type { Logger } from '@vittas/runtime'
+import { rowsTooLarge } from '../limits'
+import type { HeldBytes } from './held-bytes'
 
 type Table = keyof TelemetryRows
 /** A row as the text that will be sent, so its size is known exactly and a batch can end after any of them */
-type Line = { table: Table; json: string; bytes: number }
+type Line = { projectId: string; table: Table; json: string; bytes: number }
 
 /** The UI starts from requests. Writing them last means every request in the list can be opened in full. */
 const BEFORE_REQUESTS = ['spans', 'exceptions', 'logs', 'metric_points'] as const
@@ -21,29 +23,30 @@ const WARNING_INTERVAL_MS = 60_000
  */
 export class BatchWriter {
   #queue: Line[] = []
-  #bytes = 0
   #writing: Promise<void> | null = null
   readonly #giveUp = new AbortController()
 
   constructor(
     private readonly clickhouse: Pick<ClickHouse, 'insertLines'>,
     private readonly log: Logger,
+    /** Has every row from when it is added until it is stored */
+    private readonly held: HeldBytes,
   ) {}
 
-  /** Includes the batch being written */
-  get bytes() {
-    return this.#bytes
-  }
-
-  /** Rows of some of the tables. A trace fills three of them, and logs and metrics one each. */
-  add(rows: Partial<TelemetryRows>) {
+  /** Rows of some of the tables. A trace fills three of them, and logs and metrics one each. Takes all of them, or none when they are too large. */
+  add(projectId: string, rows: Partial<TelemetryRows>, maxBytes = Number.POSITIVE_INFINITY) {
+    const lines: Line[] = []
+    let total = 0
     for (const table of [...BEFORE_REQUESTS, 'requests'] as const)
       for (const row of rows[table] ?? []) {
         const json = JSON.stringify(row)
         const bytes = Buffer.byteLength(json)
-        this.#queue.push({ table, json, bytes })
-        this.#bytes += bytes
+        total += bytes
+        if (total > maxBytes) throw rowsTooLarge()
+        lines.push({ projectId, table, json, bytes })
       }
+    for (const line of lines) this.#queue.push(line)
+    this.held.add(projectId, total)
   }
 
   /** Starts writing everything that is waiting. When already writing, returns the current round. */
@@ -64,27 +67,33 @@ export class BatchWriter {
 
   async #writeAll() {
     while (this.#queue.length > 0) {
-      const { batch, bytes } = this.#nextBatch()
-      if (!(await this.#write(batch))) {
+      const batch = this.#nextBatch()
+      const stored = await this.#write(batch)
+      if (!stored) {
         const lost = Object.groupBy([...batch, ...this.#queue], ({ table }) => table)
         this.log.error('Stopped before ClickHouse came back, waiting data was lost', {
           requests: lost.requests?.length ?? 0,
           logs: lost.logs?.length ?? 0,
           metricPoints: lost.metric_points?.length ?? 0,
         })
+        this.#release(batch)
+        this.#release(this.#queue)
         this.#queue = []
-        this.#bytes = 0
         return
       }
-      this.#bytes -= bytes
+      this.#release(batch)
     }
+  }
+
+  #release(lines: Line[]) {
+    for (const { projectId, bytes } of lines) this.held.add(projectId, -bytes)
   }
 
   #nextBatch() {
     let bytes = 0
     let size = 0
     while (size < this.#queue.length && bytes < MAX_BATCH_BYTES) bytes += this.#queue[size++]!.bytes
-    return { batch: this.#queue.splice(0, size), bytes }
+    return this.#queue.splice(0, size)
   }
 
   /** False when the process had to stop before the write worked */

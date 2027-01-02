@@ -63,3 +63,30 @@ test('a request through several services names the one that was deployed last', 
   })
   expect(await deployOf(entry, payment)).toMatchObject({ service: 'payments', version: '7' })
 })
+
+test('a called service with a clock that is seconds behind is still drawn inside the call to it', async () => {
+  const entry = request(10, { serviceVersion: '1', durationMs: 100 })
+  const { traceId, startMs } = entry
+  const call = request(10, {
+    traceId,
+    parentSpanId: entry.spanId,
+    kind: 'client',
+    layer: 'external',
+    startMs: startMs + 10,
+    durationMs: 80,
+  })
+  const payment = request(10, {
+    traceId,
+    parentSpanId: call.spanId,
+    service: 'payments',
+    startMs: startMs - 5_000,
+    durationMs: 60,
+  })
+  await storeTrace(db.clickhouse, projectId, [entry, call, payment])
+  const found = await traceOf(db, projectId, traceId)
+  expect(found?.spans.map(({ service, start }) => [service, Math.round(start)])).toEqual([
+    ['shop', 0],
+    ['shop', 10],
+    ['payments', 20],
+  ])
+})

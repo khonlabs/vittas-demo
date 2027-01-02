@@ -48,6 +48,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 
 - Schemas and macros come before the handler: `.get('/path', { query }, handler)`. The version 1 docs have it the other way round
 - The body is checked before the `derive` of a macro runs. A write with a wrong body answers 422, even to someone who isn't signed in or isn't allowed to do it. A test of permissions has to send a valid body
+- Whatever a function for `parse` throws becomes a 400 for a broken body. To look at the key before reading the body, use `parse: 'none'` and set `context.body` in `transform`, as the receiver does for `/v1/deploys`
 - `.onError(Error, ...)` also catches Elysia's own errors. Return `undefined` for `HTTPError` and `ElysiaError`
 - A handler that returns `.then(genericFunction)` loses its type in Eden. Use `async` and `await`
 - Eden turns text that looks like a date into a `Date`, so we set `parseDate: false`
@@ -427,6 +428,7 @@ Behavior that was not what we expected and cost us time. The versions are in `pa
 - Nested SQL is written with `compiled` and `param` from `packages/clickhouse`. hypequery's `rawQuery` is deprecated
 - `param` only works in the template of `compiled` itself, not in SQL that was put together as text before
 - `mapSubtract` and reading a map by its key refuse decimal keys, so the bounds of histogram buckets are text
+- The client for ClickHouse gives up after 30 seconds, while an INSERT goes on in the database. The limit is for the whole client and not for one call, so `connectClickHouse` has a second one for storing
 - ClickHouse 26 turns `async_insert` on by default. We batch ourselves, so the write command turns it off
 - A table with `non_replicated_deduplication_window` drops batches with the same content when no token is sent, so our `insert` always creates one
 - Text cut in the middle of an emoji becomes JSON that ClickHouse rejects, together with the whole batch. `cleanText` in `packages/contracts` mends it where it comes in, so call `toWellFormed()` after cutting a text anywhere later

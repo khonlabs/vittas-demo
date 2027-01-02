@@ -1,6 +1,6 @@
 import { type ClickHouse, instant, quantile, rawAs } from '@vittas/clickhouse'
 import type { Span, TraceDetail, TraceSummary } from '@vittas/contracts'
-import { deployAt, isAt } from '@vittas/core'
+import { deployAt, isAt, startsOf } from '@vittas/core'
 import { type Database, listDeployments } from '@vittas/postgres'
 import { isLayer } from '@vittas/semantics'
 import { SUMMARY, toSummary } from './requests'
@@ -40,10 +40,19 @@ async function spansOf({ query }: ClickHouse, projectId: string, traceId: string
       .where('trace_id', 'eq', traceId)
       .execute(),
   ])
-  const start = spans[0]?.micros ?? 0
+  const first = spans[0]?.micros ?? 0
+  const starts = startsOf(
+    spans.map((span) => ({
+      id: span.span_id,
+      parentId: span.parent_span_id,
+      kind: span.kind,
+      startMs: (span.micros - first) / 1000,
+      durationMs: span.duration_ms,
+    })),
+  )
   const received = new Set(spans.map((span) => span.span_id))
   const errorOf = new Map(exceptions.map(({ span_id, ...error }) => [span_id, error]))
-  return spans.map((span) => ({
+  const steps = spans.map((span) => ({
     id: span.span_id,
     // A parent that never arrived counts as none, so the span doesn't vanish from the timeline
     parentId: received.has(span.parent_span_id) ? span.parent_span_id : null,
@@ -53,13 +62,14 @@ async function spansOf({ query }: ClickHouse, projectId: string, traceId: string
     layer: isLayer(span.layer) ? span.layer : 'provider',
     native: span.native,
     queued: span.kind === 'consumer' && received.has(span.parent_span_id),
-    start: (span.micros - start) / 1000,
+    start: starts.get(span.span_id)!,
     duration: span.duration_ms,
     self: span.self_ms,
     failed: span.failed,
     error: errorOf.get(span.span_id) ?? null,
     attributes: span.attributes,
   }))
+  return steps.toSorted((a, b) => a.start - b.start)
 }
 
 type Stores = { clickhouse: ClickHouse; postgres: Database }

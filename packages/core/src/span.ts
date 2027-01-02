@@ -32,3 +32,14 @@ export type Span = Source & {
 
 /** Nothing in the app caught the error in this span, so the process has most likely ended */
 export const isUncaught = ({ attributes }: Span) => attributes[FW.uncaught] === 'true'
+
+export function isEntrySpan(span: Span, parent: Span | null) {
+  if (isUncaught(span)) return false
+  // Two libraries can measure the same work, one inside the other. A job that another job queued is not that.
+  // For a request it says too little, because some frameworks pass one on to themselves with its headers
+  const isFromQueue = span.kind === 'consumer' && span.hasRemoteParent
+  if (!isFromQueue && parent?.kind === span.kind && parent.service === span.service) return false
+  if (span.kind === 'server' || span.kind === 'consumer' || span.layer === 'job') return true
+  // An outgoing span without a parent, such as connecting to the database at startup, is not work anyone asked for
+  return span.parentSpanId === null && span.kind === 'internal'
+}

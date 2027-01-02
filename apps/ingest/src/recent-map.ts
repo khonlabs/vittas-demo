@@ -1,8 +1,13 @@
-/** A Map that remembers only a fixed number of recent entries, so memory stays constant however long it runs */
+/** A Map that forgets its oldest entries, so memory stays constant however long it runs */
 export class RecentMap<Value> {
   readonly #entries = new Map<string, Value>()
+  #size = 0
 
-  constructor(private readonly limit: number) {}
+  /** `sizeOf` says how much of the limit an entry takes, and has to say the same for as long as it is here */
+  constructor(
+    private readonly limit: number,
+    private readonly sizeOf: (value: Value) => number = () => 1,
+  ) {}
 
   get(key: string) {
     return this.#entries.get(key)
@@ -10,12 +15,19 @@ export class RecentMap<Value> {
 
   set(key: string, value: Value) {
     // Delete first so a recently used entry moves to the end and the first one is always the oldest
-    this.#entries.delete(key)
+    this.delete(key)
     this.#entries.set(key, value)
-    if (this.#entries.size > this.limit) this.#entries.delete(this.#entries.keys().next().value!)
+    this.#size += this.sizeOf(value)
+    for (const oldest of this.#entries.keys()) {
+      if (this.#size <= this.limit) return
+      this.delete(oldest)
+    }
   }
 
   delete(key: string) {
+    const value = this.#entries.get(key)
+    if (value === undefined) return
     this.#entries.delete(key)
+    this.#size -= this.sizeOf(value)
   }
 }

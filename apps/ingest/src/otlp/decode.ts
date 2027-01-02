@@ -1,12 +1,11 @@
 import { type DescMessage, fromBinary, type MessageShape } from '@bufbuild/protobuf'
 import { BinaryReader, WireType } from '@bufbuild/protobuf/wire'
 import { HTTPError } from 'elysia'
+import { TooLarge } from '../limits'
 import type { Attributes } from './attributes'
 import type { OtlpFormat } from './response'
 
 export class MalformedPayload extends HTTPError.id('malformed-payload', 400) {}
-/** OTLP exporters don't send it again, so this is only for what no app sends by itself */
-export class TooLarge extends HTTPError.id('too-large', 413) {}
 
 /** What one request may have: spans, their exceptions, logs, data points and the apps they come from. SDKs send up to 2,048, and a Collector around 8,192. */
 const MAX_ITEMS = 50_000
