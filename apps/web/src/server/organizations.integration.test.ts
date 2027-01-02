@@ -273,6 +273,8 @@ describe('roles', () => {
       shop.errors({ fingerprint: 'any' }).patch({ status: 'resolved' }),
       shop.issues({ issue }).patch({ status: 'resolved' }),
       shop.issues({ issue }).explanation.post(),
+      shop.chats({ kind: 'issue' })({ id: issue }).post({ question: 'Why?' }),
+      shop.chats({ kind: 'issue' })({ id: issue }).delete(),
       shop.alerts.post(rule),
       shop.alerts({ alert }).put(rule),
       shop.alerts({ alert }).patch({ enabled: false }),

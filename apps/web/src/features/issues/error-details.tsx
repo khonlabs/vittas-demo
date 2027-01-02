@@ -5,7 +5,8 @@ import { Section } from '~/components/page'
 import { useRowsOfPanel } from '~/components/side-panel'
 import { StatusActions } from '~/components/status-actions'
 import { TraceTable } from '~/components/trace-table'
-import { ExplanationSection } from '~/features/explanation/explanation-section'
+import { AskAi } from '~/features/ai/ask-ai'
+import { ExplanationSection } from '~/features/ai/explanation-section'
 import { ShareMenu } from '~/features/share/share-menu'
 import { errorMarkdown } from '~/lib/markdown'
 import { useCanEdit } from '~/lib/scope'
@@ -22,6 +23,7 @@ export function ErrorDetails({ detail }: { detail: ErrorDetail }) {
       detail={detail}
       actions={
         <>
+          {issueId && <AskAi key={issueId} subject={{ kind: 'issue', id: issueId }} what="error" />}
           <ShareMenu
             page={{ kind: 'error', id: group.fingerprint }}
             toMarkdown={(url) => errorMarkdown(detail, url)}

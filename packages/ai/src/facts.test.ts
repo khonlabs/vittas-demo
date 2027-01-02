@@ -3,7 +3,7 @@ import type { Evidence } from '@vittas/contracts'
 import { contradictionsIn } from './contradictions'
 import { factsOf } from './facts'
 import { questionOf } from './prompt'
-import { errorFacts, errorIssue, regressionFacts } from './test-facts'
+import { errorFacts, errorIssue, failedRequest, regressionFacts, requestFacts } from './test-facts'
 
 const exceptionWith = (message: string): Evidence => ({
   id: 'E1',
@@ -134,4 +134,38 @@ test('a deploy that is not a suspect is not mentioned next to the numbers', () =
   }).evidence
   expect(fact!.fact).toContain('was 100 ms before it got worse')
   expect(fact!.fact).not.toContain('deploy')
+})
+
+const requestFact = (id: string) => requestFacts().evidence.find((item) => item.id === id)!
+
+test('a request says how it ended, how that compares to its route and how many steps are left out', () => {
+  const { fact } = requestFact('E1')
+  expect(fact).toContain('It failed with status 504 after 3.04 s.')
+  expect(fact).toContain('this one took 18.3 times as long')
+  expect(fact).toContain('2 steps that took less time are not in the evidence')
+})
+
+test('a step says where it ran, and its share of the request', () => {
+  expect(requestFact('E5').fact).toBe(
+    'The step POST api.payments.example/charges in the external layer of orders-api, inside the step PaymentsClient.charge. It began 33 ms after the start and took 3.00 s, 98.7% of the request. It was answered with status 503.',
+  )
+})
+
+test('a step from a queue is no share of a request that did not wait for it', () => {
+  const { fact } = requestFact('E6')
+  expect(fact).toContain('the request did not wait for it')
+  expect(fact).not.toContain('%')
+})
+
+test('a query that ran several times says how long all of them took', () => {
+  expect(requestFact('E3').fact).toContain('ran 3 times one after another, 9.0 ms in total')
+})
+
+test('the AI sees how many lines of the log are left out', () => {
+  expect(requestFact('E7').fact).toContain('The last 1 of 12 lines')
+})
+
+test('the request of an issue is only an example of it', () => {
+  const { evidence } = factsOf({ ...failedRequest(), kind: 'error' })
+  expect(evidence[0]!.fact).toStartWith('This is an example of it.')
 })

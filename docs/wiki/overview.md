@@ -38,7 +38,7 @@ The status of each part is in the [plan](plan.md).
 | Usage | What a project or a whole organization stores in a month: its spans, requests, jobs, logs, metrics and errors, and their size before compression. See [Usage](usage.md) |
 | Monthly limit | How much an organization wants to store in a month. Vittas warns when it gets close, and never stops receiving data |
 | Storage | How long this installation keeps telemetry and how much disk that takes, after compression. See [How long data is kept](retention.md) |
-| AI assistant | An app such as Claude or ChatGPT that a person connected, so it can read Vittas for them. Not the AI that explains issues inside Vittas. See [AI assistants](assistants.md) |
+| AI assistant | An app such as Claude or ChatGPT that a person connected, so it can read Vittas for them. Not the AI that explains issues and answers questions inside Vittas. See [AI assistants](assistants.md) |
 | Layer | A shared step that every framework maps to, such as `guard`, `handler` or `db` |
 | Native name | What a framework itself calls that step, such as `beforeHandle` |
 | Self time | The time of a span that is not inside its child spans. All layers add up to the time of the request |

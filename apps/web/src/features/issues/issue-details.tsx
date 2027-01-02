@@ -1,6 +1,7 @@
 import type { IssueDetail } from '@vittas/contracts'
 import { StatusActions } from '~/components/status-actions'
-import { ExplanationSection } from '~/features/explanation/explanation-section'
+import { AskAi } from '~/features/ai/ask-ai'
+import { ExplanationSection } from '~/features/ai/explanation-section'
 import { ShareMenu } from '~/features/share/share-menu'
 import { useIssueStatus } from '~/hooks/use-issue-status'
 import { issueMarkdown } from '~/lib/markdown'
@@ -16,6 +17,7 @@ export function IssueDetails({ issue }: { issue: IssueDetail }) {
       issue={issue}
       actions={
         <>
+          <AskAi key={issue.id} subject={{ kind: 'issue', id: issue.id }} what="issue" />
           <ShareMenu page={{ kind: 'issue', id: issue.id }} toMarkdown={(url) => issueMarkdown(issue, url)} />
           {canEdit && <StatusActions status={issue.status} onChange={(status) => setStatus(issue, status)} />}
         </>

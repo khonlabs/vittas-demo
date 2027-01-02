@@ -1,7 +1,16 @@
 import { count, epochMs, instant, isCounted, quantile, rawAs } from '@vittas/clickhouse'
-import { isAt, MIN_SAMPLES, ms, routeLabel, shortHash, type SlowStretch, slowStretches } from '@vittas/core'
+import {
+  isAt,
+  MIN_SAMPLES,
+  ms,
+  numbered,
+  routeLabel,
+  shortHash,
+  type SlowStretch,
+  slowStretches,
+} from '@vittas/core'
 import { requestsOn, suspectDeployOf } from '../suspect-deploy'
-import { type DetectContext, type Detected, detected, type Finding, numbered, type Window } from './finding'
+import { type DetectContext, type Detected, detected, type Finding, type Window } from './finding'
 
 const HOUR = 60 * 60_000
 

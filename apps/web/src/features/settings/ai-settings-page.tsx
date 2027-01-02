@@ -24,30 +24,30 @@ export function AiSettingsPage() {
     <div key={id}>
       <PageHeader
         title="AI"
-        note={`Let AI summarize the cause of an issue in ${name} from the measured evidence. It uses your own API key, which other organizations can't see or use. Everything else works without it.`}
+        note={`Let AI explain an issue in ${name}, and answer questions about issues and requests, from the measured evidence. It uses your own API key, which other organizations can't see or use. Everything else works without it.`}
       />
       <div className="space-y-section">
         {connected && <Connected organizationId={id} setting={connected} />}
         <Connect key={connected?.provider} organizationId={id} connected={connected} />
         <Section
           title="What is sent"
-          note="Only when someone asks for an explanation, and only the evidence of that issue."
+          note="Only when someone asks, and only the evidence of that issue or request with the questions about it."
         >
           <dl className="grid gap-x-10 gap-y-5 sm:grid-cols-2">
             <div>
               <dt className="font-medium">Sent</dt>
               <dd className="mt-1 text-muted-foreground">
-                Route and service names, measurements, file and function names and queries. Also commit
-                messages, error messages and the last logs before an error, without emails, IPs, addresses on
-                the internet and numbers of 6 or more digits. If your app writes a person's name there, that
-                name is sent too.
+                Route and service names, measurements, file, function and step names, and queries. Also commit
+                messages, error messages and the last logs of a request, without emails, IPs, addresses on the
+                internet and numbers of 6 or more digits. If your app writes a person's name there, that name
+                is sent too. Questions are sent as they are typed.
               </dd>
             </div>
             <div>
               <dt className="font-medium">Not sent</dt>
               <dd className="mt-1 text-muted-foreground">
-                Whole traces, values in queries, your source code, the name of who deployed, and project API
-                keys.
+                The attributes of steps, values in queries, your source code, the name of who deployed, and
+                project API keys.
               </dd>
             </div>
           </dl>
@@ -80,7 +80,7 @@ function Connected({ organizationId, setting: { provider, model, baseUrl } }: Co
         size="lg"
         disabled={remove.isPending}
         title="Disconnect AI?"
-        description="The saved API key is deleted. Existing explanations stay readable, but you can't ask for new ones until you connect again."
+        description="The saved API key is deleted. What it has explained and answered stays readable, but nobody can ask for more until you connect again."
         action="Disconnect"
         onConfirm={() => remove.mutate()}
       >
@@ -105,7 +105,7 @@ function Connect({ organizationId, connected }: ConnectProps) {
     mutationFn: (input: SaveAiSettingInput) => api.saveAiSetting(organizationId, input),
     onSuccess: () => {
       form.setFieldValue('apiKey', '')
-      toast.success('Connected. Open an issue to ask for an explanation.')
+      toast.success('Connected. Open an issue or a request to ask about it.')
     },
   })
   const form = useAppForm({

@@ -8,6 +8,7 @@ import {
   type AssistantAnswerInput,
   type BreakdownMeasure,
   type ChangePasswordInput,
+  type ChatSubject,
   type CreateApiKeyInput,
   type CreateProjectInput,
   type DestinationInput,
@@ -264,6 +265,12 @@ export const api = {
     read(client().projects({ project }).issues({ issue }).explanation.get()),
   requestExplanation: (project: string, issue: string) =>
     read(client().projects({ project }).issues({ issue }).explanation.post()),
+  chat: (project: string, { kind, id }: ChatSubject) =>
+    read(client().projects({ project }).chats({ kind })({ id }).get()),
+  ask: (project: string, { kind, id }: ChatSubject, question: string) =>
+    read(client().projects({ project }).chats({ kind })({ id }).post({ question })),
+  clearChat: (project: string, { kind, id }: ChatSubject) =>
+    read(client().projects({ project }).chats({ kind })({ id }).delete()),
 
   shares: (project: string) => read(client().projects({ project }).shares.get()),
   share: (project: string, input: ShareInput) => read(client().projects({ project }).shares.post(input)),

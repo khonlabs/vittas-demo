@@ -49,6 +49,9 @@ export const count = <Alias extends string>(alias: Alias, condition?: string) =>
  */
 export const SUCCEEDED = "NOT failed AND status_code < 400 AND (status_code > 0 OR method = 'JOB')"
 
+/** A database query without its values, for a row of `spans`. The same query with other values is one step, and values are about people. */
+export const STATEMENT = "normalizeQuery(attributes['db.query.text'])"
+
 /**
  * A value to compare with a time column. hypequery sends a Date as DateTime64(3), which compares with every precision,
  * but its type accepts only strings, which ClickHouse cannot convert when the precision differs from the column.

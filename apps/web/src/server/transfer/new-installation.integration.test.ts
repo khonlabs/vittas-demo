@@ -76,7 +76,7 @@ test.each(COPIED_TABLES.map((table) => [getTableName(table), table] as const))(
   async (name, table) => {
     const [before, after] = await Promise.all([postgresRows(old, table), postgresRows(fresh, table)])
     expect(before).not.toBeEmpty()
-    if (name === 'issue_explanation')
+    if (name === 'issue_explanation' || name === 'chat_question')
       expect(after).toEqual(before.filter(({ status }) => status !== 'pending'))
     else if (name === 'alert_issue')
       expect(after).toEqual(before.filter(({ notice_id }) => notice_id !== null))

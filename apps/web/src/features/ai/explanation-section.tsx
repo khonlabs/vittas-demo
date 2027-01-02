@@ -1,24 +1,22 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Cause, Cited, ExplanationEvidence, ExplanationState, IssueExplanation } from '@vittas/contracts'
+import type { AiEvidence, Cause, Cited, ExplanationState, IssueExplanation } from '@vittas/contracts'
 import { sinceDeploy } from '@vittas/core/beginning'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Ago } from '~/components/ago'
 import { Notice } from '~/components/notice'
 import { Panel, Section, TextLink } from '~/components/page'
-import { Scene } from '~/components/scene'
 import { SectionError } from '~/components/states'
 import { Button } from '~/components/ui/button'
 import { AgainIcon, AiIcon } from '~/icons'
 import { AI_PROVIDERS } from '~/lib/ai-providers'
 import { api } from '~/lib/api'
-import { MIN } from '~/lib/duration'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
 import { Citations } from './citations'
 import { Prose } from './prose'
+import { ReadingEvidence } from './reading-evidence'
 
-type Attempt = NonNullable<ExplanationState['attempt']>
 type Ai = NonNullable<ExplanationState['ai']>
 
 /** The cause that the AI concluded from the evidence. The same on the issue page and the error page. */
@@ -64,7 +62,11 @@ export function ExplanationSection({ issueId }: { issueId: string }) {
     <Section title="AI explanation" actions={explanation && ask('Explain again')}>
       <Panel>
         <div role="status">
-          {attempt?.status === 'pending' && <Waiting attempt={attempt} now={query.dataUpdatedAt} />}
+          {attempt?.status === 'pending' && (
+            <div className="p-5 not-last:border-b">
+              <ReadingEvidence model={attempt.model} since={attempt.createdAt} now={query.dataUpdatedAt} />
+            </div>
+          )}
           {attempt?.status === 'failed' && (
             <Notice>
               Couldn't explain this issue. {attempt.error} {!explanation && ask('Try again')}
@@ -105,23 +107,6 @@ const Offer = ({ ai: { provider, model }, children }: { ai: Ai; children: ReactN
     {children}
   </div>
 )
-
-function Waiting({ attempt, now }: { attempt: Attempt; now: number }) {
-  const isSlow = now - attempt.createdAt > 2 * MIN
-  return (
-    <div className="flex items-center gap-5 p-5 not-last:border-b">
-      <Scene name="reading" className="h-16 w-18 shrink-0" />
-      <div className="min-w-0">
-        <p>{attempt.model} is reading the evidence</p>
-        <p className="text-xs text-muted-foreground">
-          {isSlow
-            ? 'This is taking longer than usual. A self-hosted model without a GPU can need several minutes. Otherwise, check that the worker is running.'
-            : 'You can leave this page. The explanation will be here when you come back.'}
-        </p>
-      </div>
-    </div>
-  )
-}
 
 function Explained({ content, evidence, model, createdAt }: IssueExplanation) {
   const { cause, summary, claims, nextSteps, unknowns } = content
@@ -174,7 +159,7 @@ const CAUSES: Record<Exclude<Cause, 'deploy'>, string> = {
 }
 
 /** What the AI chose from the causes that the evidence allows. The words around it are ours. */
-function LikelyCause({ cause, evidence }: { cause: Cause; evidence: ExplanationEvidence[] }) {
+function LikelyCause({ cause, evidence }: { cause: Cause; evidence: AiEvidence[] }) {
   const deploy = evidence.find((item) => item.type === 'deployment')?.deploy
   const began = evidence.find((item) => item.type === 'occurrences')?.startedAt
   return (

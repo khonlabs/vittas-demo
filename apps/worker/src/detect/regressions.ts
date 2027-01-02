@@ -15,6 +15,7 @@ import {
   judgeErrors,
   judgeLatency,
   ms,
+  numbered,
   percent,
   routeLabel,
   runningVersion,
@@ -24,7 +25,7 @@ import {
   WARM_UP_MS,
 } from '@vittas/core'
 import { newCauses, slowerStep } from './culprit'
-import { type DetectContext, type Detected, type Finding, numbered, type Window } from './finding'
+import { type DetectContext, type Detected, type Finding, type Window } from './finding'
 
 const DAY = 24 * 60 * 60_000
 

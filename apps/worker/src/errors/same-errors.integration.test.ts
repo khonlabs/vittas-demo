@@ -186,6 +186,20 @@ test('explanations move to the issue that stays, and only one of them still wait
   expect(joined!.explanations.map(({ status }) => status).toSorted()).toEqual(['pending', 'ready'])
 })
 
+test('what people asked about each of the issues is in the chat of the one that stays', async () => {
+  await fail(...ZONES.slice(0, 4).map(unknownZone))
+  await run()
+  for (const { id } of await issues())
+    await db.postgres
+      .insert(schema.chatQuestion)
+      .values({ projectId, issueId: id, text: 'Why?', provider: 'openai', model: 'test', evidence: [] })
+  await fail(unknownZone(ZONES[4]!))
+  await run()
+  const [joined, ...others] = await issues()
+  expect(others).toEqual([])
+  expect(await db.postgres.$count(schema.chatQuestion, eq(schema.chatQuestion.issueId, joined!.id))).toBe(4)
+})
+
 /** A rule about new errors, and how many messages it has sent and still has to send */
 async function createRule() {
   const { organizationId } = (await db.postgres.query.project.findFirst({ where: { id: projectId } }))!

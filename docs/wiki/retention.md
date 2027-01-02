@@ -10,7 +10,8 @@ One setting for the whole installation says how long telemetry stays and how muc
 | Metrics, counts per minute, groups of errors | `metric_points`, `request_stats_1m`, `error_groups` | 90 days |
 | All of these together, without `error_groups` | | Half of the disk |
 | Usage by day, versions of a service | `usage_1d`, `service_versions` | Always |
-| Accounts, projects, issues, alerts, settings | PostgreSQL | Always. Only expired public links, tokens and unused assistants go |
+| Questions to AI about a request | `chat_question` | 30 days after they were asked, the same setting as for requests |
+| Accounts, projects, issues with the questions about them, alerts, settings | PostgreSQL | Always. Only expired public links, tokens and unused assistants go |
 
 What is never deleted grows with people, routes and deploys and not with traffic, so it stays small.
 

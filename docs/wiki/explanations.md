@@ -1,16 +1,37 @@
-# AI explanations
+# AI explanations and questions
 
-On the page of an issue or an error, a user can ask for an explanation. They get the likely cause, what to do next and what the evidence cannot tell. Every statement links to the evidence behind it. Code says what code can know, and the AI explains the rest. [ADR 0017](decisions/0017-verify-ai-against-evidence.md) and [ADR 0068](decisions/0068-code-says-what-code-can-know.md) have the reasons for this approach.
+On the page of an issue or an error, a user can ask for an explanation. They get the likely cause, what to do next and what the evidence cannot tell. Next to an issue, an error or a request they can also ask anything else about it, in a [chat](#questions). Every statement links to the evidence behind it. Code says what code can know, and the AI explains the rest. [ADR 0017](decisions/0017-verify-ai-against-evidence.md), [ADR 0068](decisions/0068-code-says-what-code-can-know.md) and [ADR 0072](decisions/0072-ask-ai-about-one-thing-at-a-time.md) have the reasons for this approach.
 
-## How it works
+## How an explanation is made
 
 1. `POST /api/projects/:project/issues/:issue/explanation` creates an `issue_explanation` row that is `pending`, with a copy of the evidence. For an error it also has what changes every minute, read at this moment: how often it happened in the last 24 hours, how many requests failed because of it, and the last logs before it. Asking again while it waits returns the same row.
-2. The `explain-issues` job in `worker` looks for new requests every 2 seconds. It asks the model of the organization that owns the issue, at most 3 requests at a time per organization, so a slow model does not hold up other organizations.
+2. The `explain-issues` job in `worker` looks for new requests every second. It asks the model of the organization that owns the issue, at most 3 requests at a time per organization, so a slow model does not hold up other organizations.
 3. `factsOf` in `packages/ai` turns each piece of evidence into a short fact. Every number worth mentioning is already calculated, such as how many times slower a route became, so the model does no arithmetic. What the app or its users wrote, such as error messages, commit messages and logs, is kept apart from what we measured.
 4. `explain` asks the model. A JSON schema only accepts the evidence ids of this issue and makes the model pick the evidence before it writes the text.
 5. `review` drops the statements that fail. If the summary fails or no claim is left, the model is told what was wrong and asked once more, and so is one that answered in the wrong format. If that fails too, the request fails, and nothing without evidence is shown.
 
 When `worker` stops halfway, the row stays `pending` and the next worker continues. In every other case the row ends as `ready` or `failed`, also when the answer cannot be saved, because asking the same again costs the organization money. The previous explanation stays on the page while a new one is being made or when it fails.
+
+## Questions
+
+**Ask AI** on the page of an issue, an error or a request opens a chat next to it. It works the same way as an explanation, with these differences.
+
+1. `POST /api/projects/:project/chats/:kind/:id` saves a `chat_question` with the evidence as it is now. `kind` is `issue` or `trace`, and all questions about the same one are its chat. Asking the same again replaces one that failed
+2. The `answer-questions` job asks the AI, one question of a chat after the other, because the next one can be about the answer before it. It sends the evidence, the last 10 questions that have an answer, and the new one. For an issue, its latest explanation comes first, so people can ask about that too
+3. The answer is a list of statements. Each one says what it rests on, and `reviewAnswer` checks it by that
+
+| Basis | For | Rule | On the page |
+| --- | --- | --- | --- |
+| `evidence` | What was measured | The same as a claim | Links to the evidence |
+| `knowledge` | What holds for programming in general, and what to change | Like a next step, but needs no evidence | "General knowledge" |
+| `unknown` | What the evidence can't tell, and where to look | Like what the evidence can't tell | "Not in the evidence", in gray |
+
+- Statements that fail are left out. When the first one fails, which answers the question, the AI is asked once more
+- What the question names can be repeated in the last two, because people ask about files that the evidence doesn't have. It never proves anything
+- Answers are in English, also when the question is not. A statement in another language fails, because the rules only read English. What an app wrote can be quoted in any language
+- The evidence of a request is how it ended, up to 40 steps, its errors and its last 30 log lines. The steps that failed go first, then those with the most time of their own, and a fact says how many are left out. An issue has its own evidence, and the same about one request as an example
+- Everyone in the organization sees the same chat. Admins ask and can delete it, and members read it once there is something in it
+- With an answer, only the evidence that it cites is kept. Questions about a request are deleted after as many days as [requests are kept](retention.md), and those about an issue stay as long as the issue
 
 ## Where the cause is
 
@@ -20,7 +41,7 @@ The answer names one of four causes: `deploy`, `dependency` (another service, a 
 
 ## What passes
 
-Ordinary code in `review.ts` does the check. No AI checks the AI, so the result is the same every time and costs nothing extra.
+Ordinary code in `statements.ts` does the check, and `review.ts` says what is left of an answer. No AI checks the AI, so the result is the same every time and costs nothing extra.
 
 | Part | Rule |
 | --- | --- |
@@ -28,17 +49,19 @@ Ordinary code in `review.ts` does the check. No AI checks the AI, so the result 
 | Next steps | May name a feature of a language or a library that is not in the evidence, but no file that does not exist. Has to be safe to do |
 | What the evidence can't tell | Every number and name is somewhere in the evidence of the issue, and nothing in it asks for something unsafe |
 
-- **Numbers** are compared by value and unit. `0.33 s` is fine for `328 ms`. Rounding may move a value by at most 10%. A number written as a word in front of a unit, such as `ten times slower`, fails because it cannot be compared. So does a number of users or customers, because only requests are counted. The AI is told to write digits.
+- **Numbers** are compared by value and unit. `0.33 s` is fine for `328 ms`. Rounding may move a value by at most 10%. A number written as a word in front of a unit, such as `ten times slower`, fails because it cannot be compared. So does a number of users or customers, because only requests are counted. The AI is told to write digits. Advice can name the status that an app should answer with, such as 202 or 409.
 - **Names** are words with a dot, slash, underscore or digit, words with a capital inside, and everything in backticks. The whole name has to match: `v2.1` is not `v2.14.0`. Technologies that are written like a name, such as PostgreSQL and Node.js, are in `TERMS` of `names.ts`.
 - **Contradictions** are in `contradictions.ts`: a value before the deploy that is called the value after it, a rise that is called a fall, saying that something did not happen when no evidence says so, and everything about a deploy that the facts do not allow. The rules look for certain words and say nothing when they find none.
 - **Safe to do** is in `advice.ts`. A command never passes, and neither does giving up protection, such as the check of a certificate, or going back to an earlier version when no deploy is a suspect. A version, commit, package or address has to be in what we measured. That it is in an error message, a commit message or a log is not enough, because anyone can write there. Repeating five words in a row of such a text fails too, unless they are in quotes.
 
 ## What is sent
 
-Data leaves the server only when someone asks for an explanation, and only the evidence of that issue.
+Data leaves the server only when someone asks, and only the evidence of that issue or request, with the questions about it.
 
 - Queries went through `normalizeQuery` of ClickHouse, so their values are `?`.
-- For an error, the last 10 lines of the log before the latest time it happened.
+- For an error, the last 10 lines of the log before the latest time it happened. For a question, the last 30 lines of the request.
+- For a question, the names of steps as they are. Of their attributes only the status of an answer is sent, because the others can hold what users typed.
+- A question as it was typed. The page says so.
 - Error messages, commit messages and logs lose what is private in `app-text.ts`. They are split with `messageParts`, the same function that groups errors. Emails, IPs, ids, quoted text and numbers of 6 or more digits are replaced, also when spaces or dashes split the digits, as in a phone or card number. Shorter numbers stay, because codes such as 503 or 40001 help find the cause. The name of a person that the app writes into a message is sent. The settings page says so. Addresses on the internet become `<address>`, except a host without a path, because it says which service did not answer.
 - File names are sent as they are. The name of the person who deployed is not sent.
 
@@ -48,13 +71,13 @@ Error messages and logs come from the user's app, so an outsider can put instruc
 
 Anthropic, OpenAI, Google, and any server with an API like OpenAI's, such as Ollama or vLLM. All of them are called through the AI SDK in `packages/ai/src/model.ts`.
 
-Each organization brings its own key. Its owners and admins connect a provider at `/organization/ai`, which makes a real call before it saves. The key is encrypted in the database and never goes back to the page. They see which provider and model the evidence goes to before they ask for an explanation. Members only read the answers. Other organizations, including those of the person who installed Vittas, cannot see or use the connection. [ADR 0018](decisions/0018-organizations-bring-their-own-ai-key.md) has the reasons, and [Operations](operations.md#ai) explains how to use Ollama. A model inside the private network is only for organizations of the person who installed Vittas, see [Alerts](alerts.md#security).
+Each organization brings its own key. Its owners and admins connect a provider at `/organization/ai`, which makes a real call before it saves. The key is encrypted in the database and never goes back to the page. They see which provider and model the evidence goes to before they ask. Members only read the answers. Other organizations, including those of the person who installed Vittas, cannot see or use the connection. [ADR 0018](decisions/0018-organizations-bring-their-own-ai-key.md) has the reasons, and [Operations](operations.md#ai) explains how to use Ollama. A model inside the private network is only for organizations of the person who installed Vittas, see [Alerts](alerts.md#security).
 
 To add a provider, add a value to `AiProviderSchema`, a `case` in `connectModel` and an entry in `apps/web/src/lib/ai-providers.ts`. Forgetting one of them fails the type check.
 
 ## Accuracy
 
-Measured on 15 issues that Vittas detected in the three sample systems. The only model that has answered so far is `qwen3-4b`, with 4 billion parameters, on 4 CPU cores. **Large models such as Claude, GPT and Gemini have not been measured yet.**
+Measured on 15 issues that Vittas detected in the three sample systems. The only model that has answered so far is `qwen3-4b`, with 4 billion parameters, on 4 CPU cores. **Large models such as Claude, GPT and Gemini have not been measured yet**, and neither have answers to questions. Their check is tested with statements about a request that we wrote by hand, in `answer.test.ts`.
 
 Its first answers, before the check. They were recorded with an older prompt, before the AI was told to write every number in digits, to choose a cause and to keep away from commands.
 

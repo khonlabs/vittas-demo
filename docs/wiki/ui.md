@@ -98,6 +98,18 @@ A click on a row shows everything about it in a panel at the right, next to the 
 
 To give another list a panel, extend the search of its route with `PanelSearchSchema`, wrap the page in `ListWithPanel`, spread `useRowLink()` on the link of each row, and add `heldWhile(open)` to the query.
 
+## Asking AI
+
+`AskAi` in `features/ai` is the button on the page of an issue, an error and a request, and the chat that it opens. What the AI gets and how its answers are checked is in [AI explanations and questions](explanations.md#questions).
+
+- People read the page while they ask, so the chat never covers it when there is room. From 1280 px on it is docked at the right, and `page-column` in `styles.css` makes the page narrower by `--chat`. Anything else that should stay next to a page does the same with `data-beside-page`
+- Below that it is a drawer over the page, and in [the panel](#the-panel) a drawer inside of it, so the list next to it can still be used
+- A row of the page that opens in the panel covers the chat. It is back when the panel closes
+- A link in an answer to a step selects it in the timeline and scrolls to it. A drawer closes for that, because the step is behind it
+- What someone typed stays when the chat is closed
+- It shows an answer from its question on, and not the end of it. While the AI reads, people can leave
+- The picture for the wait is the scene `reading`, the same as for an explanation
+
 ## Requests
 
 Every number, chart and list on the page is about the same requests. They all start at `selectRequests`, which decides what counts, and take the same filters from the URL.
@@ -319,7 +331,7 @@ Six small Lottie animations in `apps/web/src/animations/scenes.ts` make the mome
 | --- | --- | --- |
 | `waiting` | Until the first trace of a project arrives | Again and again |
 | `building` | While the sample data is created | Again and again |
-| `reading` | While AI reads the evidence of an issue | Again and again |
+| `reading` | While AI reads the evidence of an issue or a request | Again and again |
 | `ok` | The first trace has arrived, or nothing is open | Once |
 | `lost` | Page not found | Once |
 | `unplugged` | The page failed to load | Once |
@@ -377,6 +389,7 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | log (one line), logs | log entry, record, event |
 | processor use | CPU utilization |
 | process (one running copy of a service) | instance, pod, replica |
+| Ask AI, AI answers (the chat about one issue or request) | Chat with AI, Copilot, assistant |
 | AI assistant (Claude, ChatGPT and others that connect to Vittas) | client, agent, connector, app |
 | Connect (the page that connects an app) | Connection, Integration |
 | MCP (the page where people connect an AI assistant) | AI assistants, Connectors |

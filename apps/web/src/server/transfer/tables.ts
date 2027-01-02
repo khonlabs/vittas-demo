@@ -11,6 +11,7 @@ const {
   alertRule,
   alertRuleDestination,
   apiKey,
+  chatQuestion,
   delivery,
   deployment,
   destination,
@@ -130,6 +131,7 @@ const TABLES = {
   issue: inProjects(issue.projectId),
   errorFingerprint: inProjects(errorFingerprint.projectId),
   issueExplanation: (selection) => inArray(issueExplanation.issueId, issues(selection)),
+  chatQuestion: inProjects(chatQuestion.projectId),
   uptimeCheck: inProjects(uptimeCheck.projectId),
   uptimeResult: (selection) =>
     inArray(

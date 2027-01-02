@@ -107,6 +107,13 @@ classDiagram
     +Cited[] nextSteps
     +string[] unknowns
   }
+  class Question {
+    +QuestionStatus status
+    +string text
+    +string traceId
+    +Evidence[] evidence
+    +Statement[] answer
+  }
   class AlertRule {
     +AlertCondition condition
     +boolean enabled
@@ -160,6 +167,8 @@ classDiagram
   RequestSummary "0..1" o-- "*" Exemplar
   Issue "*" --> "0..1" Deployment : suspect
   Issue "1" *-- "*" Explanation
+  Issue "0..1" *-- "*" Question : asked about
+  RequestSummary "0..1" o-- "*" Question : asked about
   AlertRule "1" *-- "*" AlertIncident
   Project "1" *-- "*" AlertIncident
   UptimeCheck "1" *-- "*" UptimeResult
@@ -299,7 +308,7 @@ classDiagram
   Pipeline ..> SamplingDecider : assembled trace
 ```
 
-## Issue detectors and explanations
+## Issue detectors, explanations and answers
 
 ```mermaid
 classDiagram
@@ -323,12 +332,15 @@ classDiagram
   class RepeatedQueryDetector
   class SlowDependencyDetector
   class IssueExplanation
+  class QuestionAnswering
   class Explainer {
-    +factsOf(issue) Facts
+    +factsOf(subject) Facts
     +explain(model, issue) Explanation
+    +answer(model, question) Answer
   }
   class Reviewer {
     +review(explanation, facts) Review
+    +reviewAnswer(answer, facts, asked) Review
     +inventedIn(text, facts) string[]
   }
   class LanguageModel {
@@ -346,6 +358,7 @@ classDiagram
   Job <|.. NewIssueNotification
   Job <|.. NotificationDelivery
   Job <|.. IssueExplanation
+  Job <|.. QuestionAnswering
   IssueDetection --> Detector : runs
   Detector <|.. RegressionDetector
   Detector <|.. RepeatedQueryDetector
@@ -364,7 +377,9 @@ classDiagram
     +of(organizationId) Settings
   }
   IssueExplanation --> Settings : key of the issue's organization
+  QuestionAnswering --> Settings : key of the project's organization
   IssueExplanation --> Explainer : asks
+  QuestionAnswering --> Explainer : asks
   Explainer --> LanguageModel : evidence only
   Explainer --> Reviewer : checks every answer
   LanguageModel <|.. Anthropic

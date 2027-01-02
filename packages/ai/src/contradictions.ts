@@ -104,10 +104,18 @@ const stemsOf = (text: string) =>
     .filter((word) => !SMALL_WORDS.has(word))
     .map((word) => word.slice(0, STEM))
 
+const FAILED_ITSELF = /^It failed\b/
+/** What a step or a request that failed did not do */
+const NOT_DONE = 'succeed, complete or finish'
+
 /** What the evidence itself says is not there, such as "Cannot read properties of undefined" */
 function absencesIn(cited: Fact[]) {
   const denies = (sentence: string) => sentence.search(DENIAL) >= 0
-  const measured = cited.flatMap(({ fact }) => sentencesIn(fact)).filter(denies)
+  const facts = cited.flatMap(({ fact }) => sentencesIn(fact))
+  const measured = [
+    ...facts.filter(denies),
+    ...(facts.some((fact) => FAILED_ITSELF.test(fact)) ? [NOT_DONE] : []),
+  ]
   const messages = cited
     .flatMap(({ fromApp }) => fromApp.flatMap(sentencesIn))
     .filter((sentence) => denies(sentence) || ABSENCE.test(sentence))

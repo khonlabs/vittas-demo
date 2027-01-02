@@ -1,5 +1,6 @@
 export * from './account'
 export * from './alert'
+export * from './chat'
 export * from './delivery'
 export * from './destination'
 export * from './issue'

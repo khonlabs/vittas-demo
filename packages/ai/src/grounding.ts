@@ -13,9 +13,11 @@ const LINE_NUMBER = /:(\d+)\b/g
 const PEOPLE =
   /(?<!\w|\d,)\d+(?:,\d+)*\s+(?:[a-z]+\s+)?(?:users?|customers?|people|persons?|visitors?|clients?)\b/gi
 
+const SUCCESS_STATUSES = [200, 201, 202, 204]
+
 /** Advice can name the status that an app should answer with */
-const isHttpError = ({ unit, value, decimals }: Quantity) =>
-  unit === null && decimals === 0 && value >= 400 && value < 600
+const isHttpStatus = ({ unit, value, decimals }: Quantity) =>
+  unit === null && decimals === 0 && ((value >= 400 && value < 600) || SUCCESS_STATUSES.includes(value))
 
 type Options = {
   /** Advice may name a language feature or a library that is not in the evidence, but never a file that does not exist */
@@ -35,7 +37,7 @@ export function inventedIn(text: string, facts: string, { names: checked }: Opti
     .filter(
       (quantity) =>
         !isSingular(quantity) &&
-        !(checked === 'places' && isHttpError(quantity)) &&
+        !(checked === 'places' && isHttpStatus(quantity)) &&
         !(quantity.unit === null && lines.has(quantity.value)) &&
         !known.some((item) => matches(quantity, item)),
     )

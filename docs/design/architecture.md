@@ -28,7 +28,7 @@ flowchart LR
 | `migrate` | Creates the secret the first time, migrates both databases, then exits | The other processes don't start |
 | `web` | Web app, query API, MCP server for AI assistants, user accounts, organizations and permissions, exports and imports | Data is still received and alerts still sent |
 | `ingest` | Receives traces, logs and metrics over OTLP, assembles traces, decides sampling, writes to ClickHouse | The SDK retries on its own, and the web app still shows existing data |
-| `worker` | Detects deploys and issues, checks whether addresses are up, evaluates alert rules, watches monthly limits, calls the AI, fills in sample data, deletes telemetry that is old or of deleted projects, forgets unused AI assistants | Every job can run again, so the next run picks up where it left off, including explanations that were asked for. Until then, every page and `/api/health` say since when nothing has been checked |
+| `worker` | Detects deploys and issues, checks whether addresses are up, evaluates alert rules, watches monthly limits, calls the AI, fills in sample data, deletes telemetry that is old or of deleted projects, forgets unused AI assistants | Every job can run again, so the next run picks up where it left off, including explanations and answers that were asked for. Until then, every page and `/api/health` say since when nothing has been checked |
 
 The databases have no ports open outside the Docker network. If one of them is down for a while, `ingest` still receives data. See [ADR 0046](../wiki/decisions/0046-refuse-data-instead-of-splitting-traces.md).
 
@@ -77,7 +77,7 @@ flowchart TD
 | Package | What it has | What it must not have |
 | --- | --- | --- |
 | `semantics` | Names of the `fw.*` attributes, the layers, the list of frameworks, the levels of logs, the metrics of every process | Any dependency, because it ships with the SDK into users' apps |
-| `contracts` | Zod schemas of the API, evidence, explanations, settings | Code that works with a database |
+| `contracts` | Zod schemas of the API, evidence, explanations, questions, settings | Code that works with a database |
 | `core` | Assembling traces, self time, fingerprints, summarizing requests, time ranges | Any I/O, so it can be tested without a database |
 | `ai` | Turning evidence into facts, asking the model, checking its answer | A database, or sending anything other than evidence |
 | `postgres` | Drizzle schema, migrations, client | Logic of the pages |
@@ -109,7 +109,7 @@ Inside `apps/web/src`, `bun lint` checks the folders:
 - `server` knows nothing about the rest of the web app. The web app reaches it only through `lib/api.ts` and the routes that hand over a request: `api.$.ts`, `mcp.ts` and `[.]well-known.$.ts`
 - `http-server.ts` stands in front of both. It tells `server` who called, in the header that `server/client-address.ts` names
 - `routes` import `features`, and `features` import `components`, `hooks`, `icons`, `lib` and `stores`. Never the other way round
-- `connect`, `explanation`, `organizations`, `projects` and `share` are features that other features may use, so they import no other feature
+- `ai`, `connect`, `organizations`, `projects` and `share` are features that other features may use, so they import no other feature
 
 ## Adding a feature
 

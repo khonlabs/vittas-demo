@@ -1,8 +1,8 @@
 import { expect, test } from 'bun:test'
 import type { Evidence, Explanation } from '@vittas/contracts'
-import { MockLanguageModelV4 } from 'ai/test'
 import { explain } from './explain'
 import { failureMessage, UngroundedError } from './failure'
+import { modelAnswering, modelWriting, sentIn } from './test-model'
 
 const evidence: Evidence[] = [
   {
@@ -41,27 +41,6 @@ const invented: Explanation = {
   summary: { evidence: ['E1'], text: 'The p95 rose to 3.2 s because `redis-cache` went down' },
 }
 
-type Answer = { text: string; finishReason?: 'stop' | 'length' }
-
-/** A model that writes these texts in order */
-const modelWriting = (...answers: Answer[]) =>
-  new MockLanguageModelV4({
-    doGenerate: answers.map(({ text, finishReason = 'stop' }) => ({
-      content: [{ type: 'text', text }],
-      finishReason: { unified: finishReason, raw: finishReason },
-      usage: {
-        inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
-        outputTokens: { total: 50, text: 50, reasoning: 0 },
-      },
-      warnings: [],
-    })),
-  })
-const modelAnswering = (...answers: Explanation[]) =>
-  modelWriting(...answers.map((answer) => ({ text: JSON.stringify(answer) })))
-
-const conversation = (model: MockLanguageModelV4, call: number) =>
-  JSON.stringify(model.doGenerateCalls[call]!.prompt)
-
 test('an explanation with evidence for every statement passes the first time', async () => {
   const model = modelAnswering(grounded)
   expect(await explain(model, subject)).toEqual({
@@ -89,7 +68,7 @@ test('the model can not choose the deploy as the cause when none is a suspect', 
 test('an answer in the wrong format gets a second chance, and both are counted', async () => {
   const model = modelWriting({ text: 'The query repeats.' }, { text: JSON.stringify(grounded) })
   const explained = await explain(model, subject)
-  expect(conversation(model, 1)).toContain('not in the required format')
+  expect(sentIn(model, 1)).toContain('not in the required format')
   expect(explained).toMatchObject({ content: grounded, inputTokens: 200, outputTokens: 100 })
 })
 
@@ -109,7 +88,7 @@ test('the wrong format twice says what kind of model is needed', async () => {
 test('an invented answer is sent back with what is missing from the evidence', async () => {
   const model = modelAnswering(invented, grounded)
   const explained = await explain(model, subject)
-  expect(conversation(model, 1)).toContain('redis-cache, 3.2 s')
+  expect(sentIn(model, 1)).toContain('redis-cache, 3.2 s')
   expect(explained.content).toEqual(grounded)
   expect(explained).toMatchObject({ inputTokens: 200, outputTokens: 100 })
 })

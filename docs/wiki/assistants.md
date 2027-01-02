@@ -2,7 +2,7 @@
 
 People connect Claude, ChatGPT or another assistant to Vittas and ask why their backend broke. The assistant connects over the Model Context Protocol (MCP) and reads for its user, in the organizations that this user chose. The reasons are in [ADR 0029](decisions/0029-ai-assistants-connect-with-oauth.md) and [ADR 0032](decisions/0032-people-choose-what-an-assistant-reads.md).
 
-This is not the AI that explains an issue inside Vittas. That one gets only evidence and has its own page, [AI explanations](explanations.md).
+This is not the AI that explains an issue and answers questions inside Vittas. That one gets only evidence and has its own page, [AI explanations](explanations.md).
 
 ## Which assistants can connect
 

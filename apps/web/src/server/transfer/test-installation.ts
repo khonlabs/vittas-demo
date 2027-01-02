@@ -220,6 +220,19 @@ export async function createUsedInstallation(
     },
     { ...explanation, status: 'pending' },
   ])
+  const question = { projectId, provider: 'openai', model: 'gpt', evidence, askedBy: createdBy }
+  await postgres.insert(schema.chatQuestion).values([
+    {
+      ...question,
+      issueId: issue!.id,
+      text: 'Why is it slow?',
+      status: 'ready',
+      answer: {
+        statements: [{ basis: 'evidence', text: 'The query runs 12 times', evidence: ['E1'] }],
+      },
+    },
+    { ...question, traceId: 'a'.repeat(32), text: 'And this one?', status: 'pending' },
+  ])
 
   await storeErrorIssue(postgres, {
     projectId,

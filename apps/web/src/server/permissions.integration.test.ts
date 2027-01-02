@@ -108,6 +108,7 @@ const ROUTES: Record<string, Record<string, object | null>> = {
     'GET /projects/:project/issues': null,
     'GET /projects/:project/issues/:issue': null,
     'GET /projects/:project/issues/:issue/explanation': null,
+    'GET /projects/:project/chats/:kind/:id': null,
     'GET /projects/:project/uptime': null,
     'GET /projects/:project/alerts': null,
     'GET /projects/:project/alerts/firing': null,
@@ -155,6 +156,8 @@ const ROUTES: Record<string, Record<string, object | null>> = {
     'PATCH /projects/:project/errors/:fingerprint': { status: 'open' },
     'PATCH /projects/:project/issues/:issue': { status: 'open' },
     'POST /projects/:project/issues/:issue/explanation': null,
+    'POST /projects/:project/chats/:kind/:id': { question: 'Why?' },
+    'DELETE /projects/:project/chats/:kind/:id': null,
     'GET /projects/:project/shares': null,
     'POST /projects/:project/shares': { kind: 'error', id: ID },
     'DELETE /projects/:project/shares/:share': null,
@@ -234,6 +237,7 @@ test('every route lets in who has the role for it, and nobody else', async () =>
       const path = pattern
         .replace(':organization', organization)
         .replace(':project', 'shop')
+        .replace(':kind', 'issue')
         .replace(/:\w+/, ID)
       for (const [person, cookie] of Object.entries(people)) {
         const { status } = await call(cookie, method, path, body)

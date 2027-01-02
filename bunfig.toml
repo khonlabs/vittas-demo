@@ -64,7 +64,7 @@ correctness = "error"
     { target = "./apps/web/src/features", from = "./apps/web/src/routes", message = "Routes import features, not the other way round." },
     # Other features may use these five, so they stand on their own
     { target = "./apps/web/src/features/connect", from = "./apps/web/src/features", except = ["./connect"], message = "Move the shared part to components." },
-    { target = "./apps/web/src/features/explanation", from = "./apps/web/src/features", except = ["./explanation"], message = "Move the shared part to components." },
+    { target = "./apps/web/src/features/ai", from = "./apps/web/src/features", except = ["./ai"], message = "Move the shared part to components." },
     { target = "./apps/web/src/features/organizations", from = "./apps/web/src/features", except = ["./organizations"], message = "Move the shared part to components." },
     { target = "./apps/web/src/features/projects", from = "./apps/web/src/features", except = ["./projects"], message = "Move the shared part to components." },
     { target = "./apps/web/src/features/share", from = "./apps/web/src/features", except = ["./share"], message = "Move the shared part to components." },

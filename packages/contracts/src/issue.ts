@@ -2,9 +2,8 @@ import { z } from 'zod'
 import { AiSetting } from './ai-setting'
 import { ScopeQuerySchema, SearchTextSchema } from './common'
 import { DeploySchema } from './deploy'
-import { LogLevelSchema } from './log'
+import { AiEvidenceSchema, EvidenceIdSchema, EvidenceSchema } from './evidence'
 import { PageAddressSchema, pageSchema } from './page'
-import { StackFrameSchema } from './trace'
 
 export const IssueKindSchema = z.enum([
   /** Exceptions with the same fingerprint */
@@ -38,105 +37,6 @@ export const ErrorImpactSchema = z.enum([
 ])
 export type ErrorImpact = z.infer<typeof ErrorImpactSchema>
 
-/** How many identical queries in one step count as repeated. The trace page and the detector use the same limit. */
-export const REPEATED_QUERY_MIN = 5
-
-/** The evidence id that explanations cite, such as E1 */
-const EvidenceIdSchema = z.string().regex(/^E\d+$/)
-
-/**
- * A fact measured by a detector. Stored as a snapshot, so it can still be read after telemetry expires.
- * The UI and the AI use the same set, so the AI can only cite what the user can open.
- */
-export const EvidenceSchema = z.discriminatedUnion('type', [
-  z.object({
-    id: EvidenceIdSchema,
-    type: z.literal('metric'),
-    metric: z.enum(['p95', 'error_rate', 'layer_time']),
-    label: z.string(),
-    unit: z.enum(['ms', 'ratio']),
-    before: z.number(),
-    after: z.number(),
-    sampleSize: z.object({ before: z.number(), after: z.number() }),
-  }),
-  z.object({ id: EvidenceIdSchema, type: z.literal('deployment'), deploy: DeploySchema }),
-  z.object({
-    id: EvidenceIdSchema,
-    type: z.literal('span'),
-    traceId: z.string(),
-    spanId: z.string(),
-    label: z.string(),
-    durationMs: z.number(),
-  }),
-  z.object({
-    id: EvidenceIdSchema,
-    type: z.literal('repeated_query'),
-    traceId: z.string(),
-    statement: z.string(),
-    count: z.number(),
-    totalMs: z.number(),
-  }),
-  z.object({
-    id: EvidenceIdSchema,
-    type: z.literal('exception'),
-    traceId: z.string(),
-    fingerprint: z.string(),
-    exceptionType: z.string(),
-    message: z.string(),
-    thrownIn: z.string(),
-    /** How often in the compared period. Null on the issue of the error itself, which keeps happening and has live counts. */
-    count: z.number().nullable(),
-    /** Places in the app's code, starting where it failed. Empty when the app sent no stack trace. */
-    stack: z.array(StackFrameSchema),
-  }),
-  z.object({
-    id: EvidenceIdSchema,
-    type: z.literal('dependency'),
-    /** What it waits for, such as a host name */
-    target: z.string(),
-    /** The routes that wait for it, starting with the one that had the most slow requests. The numbers are about that one. */
-    routes: z.array(z.string()).min(1),
-    /** Median time that one request spends waiting */
-    typicalMs: z.number(),
-    /** Share of the whole request spent waiting */
-    share: z.number(),
-    /** Median in a normal period. Null means it was this slow for the whole period. */
-    usualMs: z.number().nullable(),
-    sampleSize: z.number(),
-  }),
-])
-export type Evidence = z.infer<typeof EvidenceSchema>
-
-/**
- * What the AI gets on top of the stored evidence. It changes every minute, so it is read when someone asks
- * and kept only with that explanation.
- */
-export const ExplanationEvidenceSchema = z.discriminatedUnion('type', [
-  ...EvidenceSchema.options,
-  z.object({
-    id: EvidenceIdSchema,
-    type: z.literal('occurrences'),
-    /** The first time, or when it came back or began to fail requests */
-    startedAt: z.number(),
-    lastSeen: z.number(),
-    askedAt: z.number(),
-    /** How many hours before `askedAt` the counts below are about */
-    hours: z.number(),
-    count: z.number(),
-    /** How many of them no code caught */
-    uncaught: z.number(),
-    /** Requests and jobs it happened in, and how many of them failed because of it */
-    requests: z.object({ total: z.number(), failed: z.number() }),
-  }),
-  z.object({
-    id: EvidenceIdSchema,
-    type: z.literal('logs'),
-    /** What the app wrote until the latest occurrence, in order */
-    lines: z.array(z.object({ level: LogLevelSchema, message: z.string(), beforeMs: z.number() })),
-  }),
-])
-export type ExplanationEvidence = z.infer<typeof ExplanationEvidenceSchema>
-
 /** Where the cause is. `deploy` is only offered to the AI when the evidence has one. */
 export const CauseSchema = z.enum([
   /** What the suspected deploy changed */
@@ -168,7 +68,7 @@ export const ExplanationStatusSchema = z.enum(['pending', 'ready', 'failed'])
 export const IssueExplanationSchema = z.object({
   model: z.string(),
   /** The evidence the AI saw. A new issue's evidence can still change, so ids in `content` refer only to this set. */
-  evidence: z.array(ExplanationEvidenceSchema),
+  evidence: z.array(AiEvidenceSchema),
   content: ExplanationSchema,
   createdAt: z.number(),
   /** Evidence about something else was found after the AI explained it */

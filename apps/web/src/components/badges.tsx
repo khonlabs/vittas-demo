@@ -1,9 +1,10 @@
+import { hasNoAnswer } from '@vittas/core/no-answer'
 import { frameworkLabel } from '@vittas/semantics'
 import { cn } from 'cn'
 import type { ReactNode } from 'react'
 import { Badge } from '~/components/ui/badge'
 import { type Icon, IssueIcon, OkIcon, WarningIcon } from '~/icons'
-import { hasNoAnswer, type RequestStatus, statusLabel } from '~/lib/request-status'
+import { type RequestStatus, statusLabel } from '~/lib/request-status'
 import { useProject } from '~/lib/scope'
 import type { Tone } from '~/lib/tone'
 

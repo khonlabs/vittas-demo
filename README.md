@@ -9,7 +9,7 @@ Find out why your backend broke. Vittas receives traces, logs and metrics over O
 - **Problems are found for you** and tied to the deploy that started them: new errors, slower routes, repeated queries
 - **Share what you found** as a link, as Markdown for an issue tracker, or as a public link that opens without an account
 - **Alerts** go to Slack, Discord, Google Chat, your own webhook, or everyone in the team by email
-- **AI can explain an issue** if you connect a provider or your own model. Every claim links to its evidence
+- **AI can explain an issue and answer questions** about it or about any request, if you connect a provider or your own model. Every claim links to its evidence
 - **Claude, ChatGPT and other assistants** can read your traces, logs, metrics and issues after you sign in and allow it. They can't change anything
 
 > **Vittas is a proof of concept (POC).** We are still trying ideas, so any part of it can change, be rebuilt or go away in the next version, without backward compatibility. The [plan](docs/wiki/plan.md) lists what works today and what is left.

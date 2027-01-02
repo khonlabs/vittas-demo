@@ -13,6 +13,7 @@ const {
   alertIncident,
   alertIssue,
   alertRule,
+  chatQuestion,
   delivery,
   destination,
   issueExplanation,
@@ -43,6 +44,7 @@ async function endUnfinishedWork(file: Scratch['postgres'], exportedAt: Date) {
   // Nobody knows if an address that was down stayed down. The first check starts a new outage if it still is.
   await file.update(uptimeCheck).set({ downSince: null })
   await file.delete(issueExplanation).where(eq(issueExplanation.status, 'pending'))
+  await file.delete(chatQuestion).where(eq(chatQuestion.status, 'pending'))
 }
 
 /** Makes everything that points to one row of `other` point to another row of it */

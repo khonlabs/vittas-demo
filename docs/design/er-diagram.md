@@ -169,6 +169,24 @@ erDiagram
     timestamptz created_at
     timestamptz completed_at
   }
+  chat_question {
+    uuid id PK
+    uuid project_id FK
+    uuid issue_id FK
+    text trace_id
+    text text
+    question_status status
+    text provider
+    text model
+    jsonb evidence
+    jsonb answer
+    text error
+    integer input_tokens
+    integer output_tokens
+    uuid asked_by FK
+    timestamptz created_at
+    timestamptz completed_at
+  }
   destination {
     uuid id PK
     uuid organization_id FK
@@ -338,6 +356,8 @@ erDiagram
   project ||--o{ error_fingerprint : has
   issue ||--o{ error_fingerprint : has
   issue ||--o{ issue_explanation : has
+  project ||--o{ chat_question : has
+  issue |o--o{ chat_question : asked_about
   alert_rule ||--o{ alert_incident : opens
   alert_rule ||--|{ alert_rule_destination : sends_to
   destination ||--o{ alert_rule_destination : used_by

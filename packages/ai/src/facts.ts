@@ -1,13 +1,14 @@
 import {
+  type AiEvidence,
   type Cause,
   CauseSchema,
   type Deploy,
-  type ExplanationEvidence,
-  type Issue,
+  type IssueKind,
   type StackFrame,
 } from '@vittas/contracts'
 import { count, duration, int, ms, wasChanged } from '@vittas/core'
 import { withoutValues } from './app-text'
+import { requestFact, requestLogLine, requestLogsFact, share, stepFact } from './request-facts'
 
 /** Large deploys change hundreds of files. The full list does not make the explanation better. */
 const FILES = 60
@@ -34,7 +35,7 @@ export type Blamed = Pick<Deploy, 'version' | 'previousVersion' | 'commit'> & {
   changedInStack: string[] | null
 }
 
-type Of<Type extends ExplanationEvidence['type']> = Extract<ExplanationEvidence, { type: Type }>
+export type Of<Type extends AiEvidence['type']> = Extract<AiEvidence, { type: Type }>
 
 /** The requests and jobs that an error happened in */
 export type Requests = Of<'occurrences'>['requests']
@@ -49,15 +50,17 @@ export type Facts = {
   causes: Cause[]
 }
 
-export type Subject = Pick<Issue, 'kind' | 'title'> & { evidence: ExplanationEvidence[] }
+export type Subject = {
+  /** An issue, or one request that someone asks about */
+  kind: IssueKind | 'request'
+  title: string
+  evidence: AiEvidence[]
+}
 
 const isType =
-  <Type extends ExplanationEvidence['type']>(type: Type) =>
-  (item: ExplanationEvidence): item is Of<Type> =>
+  <Type extends AiEvidence['type']>(type: Type) =>
+  (item: AiEvidence): item is Of<Type> =>
     item.type === type
-
-/** One decimal, so a change from 15.8% to 16.3% can be told */
-const share = (ratio: number) => `${Number((ratio * 100).toFixed(1))}%`
 
 const list = (items: string[], limit: number) =>
   [...items.slice(0, limit), ...(items.length > limit ? [`and ${items.length - limit} more`] : [])].join(', ')
@@ -195,7 +198,10 @@ function spanFacts(item: Of<'span' | 'repeated_query' | 'dependency'>) {
   }
 }
 
-function factOf(item: ExplanationEvidence, deploy: Blamed | null): Omit<Fact, 'id'> {
+/** What a fact about one piece of evidence has to know about the others */
+type Around = { deploy: Blamed | null; request: Of<'request'> | undefined; isExample: boolean }
+
+function factOf(item: AiEvidence, { deploy, request, isExample }: Around): Omit<Fact, 'id'> {
   const measured = { fromApp: [], trend: null }
   switch (item.type) {
     case 'metric':
@@ -233,6 +239,16 @@ function factOf(item: ExplanationEvidence, deploy: Blamed | null): Omit<Fact, 'i
         fact: 'What the app logged until the latest time it happened, in order.',
         fromApp: item.lines.slice(-LOG_LINES).map(logLine),
       }
+    case 'request':
+      return { ...measured, fact: `${isExample ? 'This is an example of it. ' : ''}${requestFact(item)}` }
+    case 'step':
+      return { ...measured, fact: stepFact(item, request) }
+    case 'request_logs':
+      return {
+        ...measured,
+        fact: requestLogsFact(item),
+        fromApp: item.lines.map(requestLogLine),
+      }
   }
 }
 
@@ -267,9 +283,14 @@ function headlineOf({ kind, title, evidence }: Subject) {
 
 export function factsOf(subject: Subject): Facts {
   const deploy = blamedOf(subject)
+  const around = {
+    deploy,
+    request: subject.evidence.find(isType('request')),
+    isExample: subject.kind !== 'request',
+  }
   return {
     headline: headlineOf(subject),
-    evidence: subject.evidence.map((item) => ({ id: item.id, ...factOf(item, deploy) })),
+    evidence: subject.evidence.map((item) => ({ id: item.id, ...factOf(item, around) })),
     deploy,
     requests: subject.evidence.find(isType('occurrences'))?.requests ?? null,
     causes: CauseSchema.options.filter((cause) => cause !== 'deploy' || deploy !== null),
