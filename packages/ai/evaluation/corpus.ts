@@ -1,7 +1,7 @@
 import { existsSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import type { Explanation } from '@vittas/contracts'
 import type { Subject } from '../src/facts'
+import type { Statements } from '../src/review'
 import issues from './issues.json'
 
 /** Issues that detectors found in the three simulated systems, saved by `collect.ts` */
@@ -10,7 +10,12 @@ export const ISSUES = issues as Subject[]
 /** Raw answers before the check. `answers` has the same order as `ISSUES`, and null means no answer yet. */
 export type Recording = {
   model: string
-  answers: ({ content: Explanation; inputTokens: number; outputTokens: number; tookMs: number } | null)[]
+  answers: ({
+    content: Statements
+    inputTokens: number
+    outputTokens: number
+    tookMs: number
+  } | null)[]
 }
 
 const FOLDER = join(import.meta.dir, 'answers')

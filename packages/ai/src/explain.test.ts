@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import type { Evidence, Explanation } from '@vittas/contracts'
 import { MockLanguageModelV4 } from 'ai/test'
 import { explain } from './explain'
-import { UngroundedError } from './failure'
+import { failureMessage, UngroundedError } from './failure'
 
 const evidence: Evidence[] = [
   {
@@ -27,8 +27,12 @@ const evidence: Evidence[] = [
 const subject = { kind: 'latency_regression' as const, title: 'POST /orders got slower', evidence }
 
 const grounded: Explanation = {
+  cause: 'code',
   claims: [{ evidence: ['E2'], text: 'One request runs the same query 41 times' }],
-  summary: { evidence: ['E1', 'E2'], text: 'The p95 rose to 1.48 s because a query repeats 41 times' },
+  summary: {
+    evidence: ['E1', 'E2'],
+    text: 'The p95 rose to 1.48 s because a query repeats 41 times',
+  },
   nextSteps: [{ evidence: ['E2'], text: 'Combine them into one query with `WHERE id IN (...)`' }],
   unknowns: ['Whether the table has an index'],
 }
@@ -37,12 +41,14 @@ const invented: Explanation = {
   summary: { evidence: ['E1'], text: 'The p95 rose to 3.2 s because `redis-cache` went down' },
 }
 
-/** A model that gives these answers in order */
-const modelAnswering = (...answers: Explanation[]) =>
+type Answer = { text: string; finishReason?: 'stop' | 'length' }
+
+/** A model that writes these texts in order */
+const modelWriting = (...answers: Answer[]) =>
   new MockLanguageModelV4({
-    doGenerate: answers.map((answer) => ({
-      content: [{ type: 'text', text: JSON.stringify(answer) }],
-      finishReason: { unified: 'stop', raw: 'stop' },
+    doGenerate: answers.map(({ text, finishReason = 'stop' }) => ({
+      content: [{ type: 'text', text }],
+      finishReason: { unified: finishReason, raw: finishReason },
       usage: {
         inputTokens: { total: 100, noCache: 100, cacheRead: 0, cacheWrite: 0 },
         outputTokens: { total: 50, text: 50, reasoning: 0 },
@@ -50,6 +56,8 @@ const modelAnswering = (...answers: Explanation[]) =>
       warnings: [],
     })),
   })
+const modelAnswering = (...answers: Explanation[]) =>
+  modelWriting(...answers.map((answer) => ({ text: JSON.stringify(answer) })))
 
 const conversation = (model: MockLanguageModelV4, call: number) =>
   JSON.stringify(model.doGenerateCalls[call]!.prompt)
@@ -68,6 +76,34 @@ test('the model can only cite evidence ids of this issue', async () => {
   const model = modelAnswering(grounded)
   await explain(model, subject)
   expect(JSON.stringify(model.doGenerateCalls[0]!.responseFormat)).toContain('"enum":["E1","E2"]')
+})
+
+test('the model can not choose the deploy as the cause when none is a suspect', async () => {
+  const model = modelAnswering(grounded)
+  await explain(model, subject)
+  expect(JSON.stringify(model.doGenerateCalls[0]!.responseFormat)).toContain(
+    '"enum":["dependency","code","unknown"]',
+  )
+})
+
+test('an answer in the wrong format gets a second chance, and both are counted', async () => {
+  const model = modelWriting({ text: 'The query repeats.' }, { text: JSON.stringify(grounded) })
+  const explained = await explain(model, subject)
+  expect(conversation(model, 1)).toContain('not in the required format')
+  expect(explained).toMatchObject({ content: grounded, inputTokens: 200, outputTokens: 100 })
+})
+
+test('an answer that reached the length limit is not asked for again, and the message says so', async () => {
+  const model = modelWriting({ text: '{"claims":[{"evid', finishReason: 'length' })
+  const error = await explain(model, subject).catch((reason: unknown) => reason)
+  expect(failureMessage(error)).toContain('cut off')
+  expect(model.doGenerateCalls).toHaveLength(1)
+})
+
+test('the wrong format twice says what kind of model is needed', async () => {
+  const model = modelWriting({ text: 'It is slow.' }, { text: 'It is slow.' })
+  const error = await explain(model, subject).catch((reason: unknown) => reason)
+  expect(failureMessage(error)).toContain('structured output')
 })
 
 test('an invented answer is sent back with what is missing from the evidence', async () => {

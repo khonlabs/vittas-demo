@@ -8,6 +8,7 @@ import {
   createTestProject,
   exceptionIn,
   requestSpan,
+  storeErrorIssue,
   storeTraces,
 } from '@vittas/testing'
 import type { App } from './app'
@@ -110,17 +111,28 @@ test('a deploy tells which routes got slower and by how much, and which errors s
     exceptionType: 'TypeError',
     message: 'boom',
     thrownIn: 'pay',
-    count: 1,
+    count: null,
     stack: [],
   }
-  await saved({ kind: 'error', fingerprint: errorFingerprint, evidence: [exception] })
+  // Another wording of the same error, which is counted with it
+  const [other] = await traffic(2, 2, 0, {
+    serviceVersion: '1.1.0',
+    exceptions: [exceptionIn('refund')],
+  })
+  await storeErrorIssue(db.postgres, {
+    projectId,
+    fingerprint: errorFingerprint,
+    others: [other!.exceptions[0]!.fingerprint],
+    evidence: [exception],
+    suspectDeploymentId: deployId,
+  })
 
   const { data: detail } = await shop().deploys({ deploy: deployId }).get()
   expect(detail).toMatchObject({
     deploy: { version: '1.1.0', previousVersion: '1.0.0' },
     windowMinutes: 120,
-    routes: [{ routeId, verdict: 'slower', before: { count: 30, p95: 50 }, after: { count: 31, p95: 200 } }],
-    newErrors: [{ fingerprint: errorFingerprint, type: 'TypeError', count: 1 }],
+    routes: [{ routeId, verdict: 'slower', before: { count: 30, p95: 50 }, after: { count: 33, p95: 200 } }],
+    newErrors: [{ fingerprint: errorFingerprint, type: 'TypeError', count: 3 }],
   })
   const { data: compared } = await shop().deploys.compared.get({ query: {} })
   expect(compared).toMatchObject({ total: 1, days: 7, deploys: [{ routes: detail!.routes }] })

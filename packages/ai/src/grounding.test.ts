@@ -31,6 +31,7 @@ describe('numbers', () => {
     ['It slowed to 2.143 s', '2.143 s'],
     ['It takes 100-200 ms', '100-200'],
     ['It affected 5,000 users', '5,000'],
+    ['It affected 295 users', '295 users'],
   ])('fail when the value or unit does not match: %s', (text, wrong) => {
     expect(invented(text)).toEqual([wrong])
   })

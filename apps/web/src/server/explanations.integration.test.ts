@@ -2,7 +2,17 @@ import { afterAll, beforeAll, describe, expect, test } from 'bun:test'
 import { treaty } from '@elysia/eden'
 import { AiSetting, type Evidence, type SaveAiSettingInput } from '@vittas/contracts'
 import { schema } from '@vittas/postgres'
-import { createTestDatabases, createTestProject, startAiServer } from '@vittas/testing'
+import {
+  createTestDatabases,
+  createTestProject,
+  exceptionIn,
+  logLine,
+  requestSpan,
+  startAiServer,
+  storeErrorIssue,
+  storeLogs,
+  storeTraces,
+} from '@vittas/testing'
 import { eq } from 'drizzle-orm'
 import type { App } from './app'
 import { createTestApp, signUp } from './test-app'
@@ -22,12 +32,13 @@ const QUERY: Evidence = {
   totalMs: 1230,
 }
 const cited = { evidence: ['E1'], text: 'One request repeats the same query' }
-const CONTENT = { claims: [cited], summary: cited, nextSteps: [], unknowns: [] }
+const CONTENT = { cause: 'code' as const, claims: [cited], summary: cited, nextSteps: [], unknowns: [] }
 
 let db: Awaited<ReturnType<typeof createTestDatabases>>
 let app: App
 let cookie = ''
 let organization = ''
+let projectId = ''
 let issueId = ''
 
 const api = () => treaty(app, { headers: { cookie }, parseDate: false }).api
@@ -52,6 +63,7 @@ beforeAll(async () => {
   cookie = await signUp(app, ADMIN)
   organization = (await api().organizations.get()).data![0]!.id
   const { project } = await createTestProject(db.postgres, 'Shop')
+  projectId = project.id
   await createTestProject(db.postgres, 'Other')
   const [issue] = await db.postgres
     .insert(schema.issue)
@@ -166,6 +178,61 @@ describe('explaining an issue', () => {
       explanation: { content: CONTENT },
       attempt: { status: 'failed', error: 'The provider is down' },
     })
+  })
+
+  test('of an error the AI gets how often it happens when someone asks, and the last logs before it', async () => {
+    const MINUTE = 60_000
+    const now = Date.now()
+    const traces = await storeTraces(
+      db.clickhouse,
+      projectId,
+      Array.from({ length: 10 }, (_, index) => [
+        // The app handled the error in every second request
+        requestSpan({
+          startMs: now - (index + 1) * MINUTE,
+          failed: index % 2 === 0,
+          exceptions: [exceptionIn('pay')],
+        }),
+      ]),
+    )
+    const [latest] = traces
+    const { fingerprint } = latest!.exceptions[0]!
+    await storeLogs(db.clickhouse, projectId, [
+      logLine({ timeMs: now - MINUTE, traceId: latest!.traceId, message: 'The bank said no' }),
+    ])
+    const error = await storeErrorIssue(db.postgres, {
+      projectId,
+      fingerprint,
+      firstSeenAt: new Date(now - 300 * MINUTE),
+      worsenedAt: new Date(now - 200 * MINUTE),
+      evidence: [
+        {
+          id: 'E1',
+          type: 'exception',
+          traceId: latest!.traceId,
+          fingerprint,
+          exceptionType: 'TypeError',
+          message: 'boom',
+          thrownIn: 'pay',
+          count: null,
+          stack: [],
+        },
+      ],
+    })
+    await explanation('shop', error.id).post()
+    const asked = await db.postgres.query.issueExplanation.findFirst({ where: { issueId: error.id } })
+    expect(asked!.evidence).toMatchObject([
+      { id: 'E1', type: 'exception' },
+      {
+        id: 'E2',
+        type: 'occurrences',
+        startedAt: now - 200 * MINUTE,
+        hours: 24,
+        count: 10,
+        requests: { total: 10, failed: 5 },
+      },
+      { id: 'E3', type: 'logs', lines: [{ message: 'The bank said no' }] },
+    ])
   })
 
   test('an issue can not be explained through another project', async () => {

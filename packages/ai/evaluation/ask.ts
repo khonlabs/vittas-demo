@@ -19,11 +19,12 @@ export async function recordAnswers(connection: AiConnection) {
     for (const [index, issue] of waiting) {
       const label = `${index + 1}/${ISSUES.length} ${issue.title}`
       const startedAt = performance.now()
+      const facts = factsOf(issue)
       try {
         const { output, usage } = await ask(model, {
           instructions: INSTRUCTIONS,
-          messages: [{ role: 'user', content: questionOf(factsOf(issue)) }],
-          schema: answerSchema(issue.evidence),
+          messages: [{ role: 'user', content: questionOf(facts) }],
+          schema: answerSchema(facts),
           signal: undefined,
         })
         const tookMs = Math.round(performance.now() - startedAt)

@@ -64,7 +64,13 @@ export const DeployDetailSchema = z.object({
   afterMinutes: z.number(),
   routes: z.array(RouteCompareSchema),
   newErrors: z.array(
-    z.object({ fingerprint: z.string(), type: z.string(), message: z.string(), count: z.number() }),
+    z.object({
+      fingerprint: z.string(),
+      type: z.string(),
+      message: z.string(),
+      /** Count in the last 24 hours */
+      count: z.number(),
+    }),
   ),
 })
 export type DeployDetail = z.infer<typeof DeployDetailSchema>

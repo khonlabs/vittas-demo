@@ -10,7 +10,7 @@ import { type Reader, registerTools } from './tools'
 /** The assistant's model reads this before it uses any tool. */
 const INSTRUCTIONS = `Vittas watches backends through their traces and says why they broke. Everything here is read-only.
 
-To find out what is wrong, call list_projects, then get_overview and list_issues, then get_issue for the evidence and get_trace for a request that shows it. Say which evidence supports your conclusion, and say so when it isn't enough. Give people the \`url\` of what you describe.
+To find out what is wrong, call list_projects, then get_overview and list_issues, then get_issue for the evidence and get_trace for a request that shows it. list_alerts says what people were told and when, and list_uptime what didn't answer from outside. Wherever an answer has an \`issue\`, a \`routeId\` or a \`traceId\`, get_issue, get_route or get_trace opens it. Say which evidence supports your conclusion, and say so when it isn't enough. Give people the \`url\` of what you describe.
 
 You can read the organizations that the user chose, one or several. When a project is missing, they can add its organization in Vittas at My account > MCP.
 

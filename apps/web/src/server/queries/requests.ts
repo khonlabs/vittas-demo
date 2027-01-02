@@ -404,6 +404,23 @@ export async function tracesOf(
   return ids.flatMap((id) => entryOf.get(id)?.slice(0, 1).map(toSummary) ?? [])
 }
 
+/** The traces with a request or a job in them, which are the ones that have a page */
+export async function openTracesAmong(
+  { query }: ClickHouse,
+  projectId: string,
+  ids: string[],
+): Promise<Set<string>> {
+  if (ids.length === 0) return new Set()
+  const rows = await query
+    .table('requests')
+    .select(['trace_id'])
+    .where('project_id', 'eq', projectId)
+    .where('trace_id', 'in', ids)
+    .groupBy('trace_id')
+    .execute()
+  return new Set(rows.map((row) => row.trace_id))
+}
+
 type Slice = Pick<RequestsQuery, 'sort' | 'order'> & { limit: number; offset?: number }
 
 export async function summariesOf(
@@ -424,6 +441,7 @@ export async function summariesOf(
 export async function pageOf(
   rows: Rows,
   { page: requested, sort, order, min, max }: RequestsQuery,
+  pageSize = PAGE_SIZE,
 ): Promise<RequestsPage> {
   const matching = () => {
     let selected = rows()
@@ -436,7 +454,7 @@ export async function pageOf(
     .execute()
   const total = size?.total ?? 0
   // Requests can expire while the page is open, so go back to the last page that still exists
-  const page = Math.min(requested, Math.max(1, Math.ceil(total / PAGE_SIZE)))
-  const items = await summariesOf(matching, { sort, order, limit: PAGE_SIZE, offset: (page - 1) * PAGE_SIZE })
-  return { total, page, pageSize: PAGE_SIZE, items }
+  const page = Math.min(requested, Math.max(1, Math.ceil(total / pageSize)))
+  const items = await summariesOf(matching, { sort, order, limit: pageSize, offset: (page - 1) * pageSize })
+  return { total, page, pageSize, items }
 }

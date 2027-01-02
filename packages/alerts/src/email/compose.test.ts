@@ -98,7 +98,7 @@ test('a single new error says where in the code it broke and which deploy probab
     { fn: 'applyDiscount', file: 'src/pricing.ts', line: 48, inApp: true },
     { fn: 'createOrder', file: 'src/orders.ts', line: 12, inApp: true },
   ]
-  const text = read(await htmlOf(issuesNotice(newError({ count: 12, stack }, { suspectDeploy: DEPLOY }))))
+  const text = read(await htmlOf(issuesNotice(newError({ stack }, { times: 12, suspectDeploy: DEPLOY }))))
   for (const part of [
     'Error\nNew ones\nTypeError\nboom\nFirst seen on 25 Dec 07:02',
     'Route\nPOST /orders',

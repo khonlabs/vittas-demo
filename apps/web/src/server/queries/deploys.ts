@@ -8,6 +8,7 @@ import {
 import type { ComparedDeploys, Deploy, DeployDetail, RouteCompare, ScopeQuery } from '@vittas/contracts'
 import { COMPARE_MS, HABITS_MS, type Window } from '@vittas/core'
 import { type Database, listDeployments } from '@vittas/postgres'
+import { lastDayOf } from './occurrences'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -64,28 +65,29 @@ export async function compareDeploys(
   return Promise.all(deploys.map((deploy) => compareDeploy(clickhouse, project.id, deploy, options)))
 }
 
-/** Errors that started or came back after each deploy. */
-async function newErrorsAfter(postgres: Database, projectId: string, deployIds: string[]) {
-  const issues = await postgres.query.issue.findMany({
-    columns: { suspectDeploymentId: true, evidence: true },
+/** Errors that started or came back after each deploy, with how often they happen now */
+async function newErrorsAfter(stores: Stores, projectId: string, deployIds: string[]) {
+  const issues = await stores.postgres.query.issue.findMany({
+    columns: { id: true, suspectDeploymentId: true, evidence: true },
     where: { projectId, kind: 'error', suspectDeploymentId: { in: deployIds } },
     orderBy: { firstSeenAt: 'asc' },
   })
+  const lastDay = await lastDayOf(
+    stores,
+    projectId,
+    issues.map(({ id }) => id),
+  )
   const byDeploy = Map.groupBy(issues, (issue) => issue.suspectDeploymentId)
   return (deployId: string): DeployDetail['newErrors'] =>
-    (byDeploy.get(deployId) ?? []).flatMap(({ evidence }) =>
-      evidence.flatMap((item) =>
-        item.type === 'exception'
-          ? [
-              {
-                fingerprint: item.fingerprint,
-                type: item.exceptionType,
-                message: item.message,
-                count: item.count,
-              },
-            ]
-          : [],
-      ),
+    (byDeploy.get(deployId) ?? []).flatMap(({ id, evidence }) =>
+      evidence
+        .filter((item) => item.type === 'exception')
+        .map(({ fingerprint, exceptionType, message }) => ({
+          fingerprint,
+          type: exceptionType,
+          message,
+          count: lastDay.get(id)?.count ?? 0,
+        })),
     )
 }
 
@@ -96,7 +98,7 @@ async function detailsOf(
 ): Promise<DeployDetail[]> {
   const [newErrorsOf, impacts] = await Promise.all([
     newErrorsAfter(
-      stores.postgres,
+      stores,
       project.id,
       deploys.map(({ id }) => id),
     ),

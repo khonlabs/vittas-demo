@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import type { Cited, ExplanationState, IssueExplanation } from '@vittas/contracts'
+import type { Cause, Cited, ExplanationEvidence, ExplanationState, IssueExplanation } from '@vittas/contracts'
+import { sinceDeploy } from '@vittas/core/beginning'
 import type { ReactNode } from 'react'
 import { toast } from 'sonner'
 import { Ago } from '~/components/ago'
@@ -96,8 +97,9 @@ const Offer = ({ ai: { provider, model }, children }: { ai: Ai; children: ReactN
     <div className="max-w-[60ch] min-w-0">
       <p>Get the likely cause from the measured evidence. Every statement links to the evidence behind it.</p>
       <p className="mt-1 text-xs text-muted-foreground">
-        Sends only this issue's evidence to {AI_PROVIDERS[provider].recipient} ({model}). Values in queries,
-        and emails, IPs and long numbers in error messages, are removed first.
+        Sends only the evidence of this issue, and the last logs before an error, to{' '}
+        {AI_PROVIDERS[provider].recipient} ({model}). Values in queries, and emails, addresses and long
+        numbers in messages, are removed first.
       </p>
     </div>
     {children}
@@ -122,7 +124,7 @@ function Waiting({ attempt, now }: { attempt: Attempt; now: number }) {
 }
 
 function Explained({ content, evidence, model, createdAt }: IssueExplanation) {
-  const { summary, claims, nextSteps, unknowns } = content
+  const { cause, summary, claims, nextSteps, unknowns } = content
   const list = (items: Cited[]) => (
     <ul className="space-y-3">
       {items.map((item) => (
@@ -135,6 +137,7 @@ function Explained({ content, evidence, model, createdAt }: IssueExplanation) {
   )
   return (
     <div className="p-5">
+      <LikelyCause cause={cause} evidence={evidence} />
       <p className="max-w-[72ch] text-base leading-relaxed font-medium text-pretty">
         <Prose text={summary.text} />
         <Citations ids={summary.evidence} evidence={evidence} />
@@ -157,10 +160,37 @@ function Explained({ content, evidence, model, createdAt }: IssueExplanation) {
         </div>
       </div>
       <p className="mt-6 border-t pt-3 text-xs text-muted-foreground">
-        Explained by {model} <Ago ts={createdAt} />. Numbers and names were checked against the evidence, but
-        the conclusion can still be wrong. Open the evidence before you change anything.
+        Explained by {model} <Ago ts={createdAt} />. Every statement was checked against the evidence, but the
+        conclusion can still be wrong. Open the evidence before you change anything.
       </p>
     </div>
+  )
+}
+
+const CAUSES: Record<Exclude<Cause, 'deploy'>, string> = {
+  dependency: 'Another service, a database or the network',
+  code: "The app's own code or its data",
+  unknown: 'Not clear from the evidence',
+}
+
+/** What the AI chose from the causes that the evidence allows. The words around it are ours. */
+function LikelyCause({ cause, evidence }: { cause: Cause; evidence: ExplanationEvidence[] }) {
+  const deploy = evidence.find((item) => item.type === 'deployment')?.deploy
+  const began = evidence.find((item) => item.type === 'occurrences')?.startedAt
+  return (
+    <p className="mb-2 text-xs text-muted-foreground">
+      Likely cause:{' '}
+      {cause === 'deploy' && deploy ? (
+        <>
+          <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
+            Deploy of {deploy.service} {deploy.version}
+          </TextLink>
+          {began !== undefined && `. The error began ${sinceDeploy(began, deploy)} it was deployed.`}
+        </>
+      ) : (
+        <span className="font-medium text-foreground">{cause !== 'deploy' && CAUSES[cause]}</span>
+      )}
+    </p>
   )
 }
 

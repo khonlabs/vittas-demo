@@ -14,6 +14,7 @@ import { eq, isNull } from 'drizzle-orm'
 import { groupErrors } from '../jobs/group-errors'
 import { tellNewIssues } from '../jobs/tell-new-issues'
 import { testContext } from '../test-context'
+import { timesInLastDay } from './stored-errors'
 
 const MINUTE = 60_000
 const NOW = Date.now()
@@ -71,6 +72,9 @@ const issues = () =>
     with: { explanations: true, fingerprints: true },
     orderBy: { createdAt: 'asc', firstSeenAt: 'asc' },
   })
+/** How often the error of an issue happened, in every wording that leads to it */
+const timesOf = async (issue: { id: string; fingerprint: string }) =>
+  (await timesInLastDay(db, projectId, [issue])).get(issue.id)
 const issueOf = async (zone: string) =>
   (await issues()).find(({ title }) => title.endsWith(`Unknown time zone ${zone}`))!
 
@@ -106,15 +110,16 @@ test('from the fifth message on, errors that differ only in a word are one issue
     status: 'open',
     firstSeenAt: new Date(NOW - 60 * MINUTE),
     lastSeenAt: new Date(NOW - 5 * MINUTE),
-    evidence: [{ type: 'exception', count: 5 }],
   })
+  expect(await timesOf(joined!)).toBe(5)
 
   await fail(unknownZone(ZONES[5]!))
   await run()
   await run()
   const [after, ...more] = await issues()
   expect(more).toEqual([])
-  expect(after).toMatchObject({ id: joined!.id, evidence: [{ type: 'exception', count: 6 }] })
+  expect(after!.id).toBe(joined!.id)
+  expect(await timesOf(after!)).toBe(6)
   expect(after!.fingerprints).toHaveLength(6)
 })
 
@@ -256,7 +261,10 @@ test('issues that an older version held apart become one when they are the same 
   await failWithOlderVittas('older-2', exceptionIn('pay', 'Card 1881 declined'))
   await fail(exceptionIn('pay', 'Card 7777 declined'))
   await run()
-  expect(await issues()).toMatchObject([{ id: first.id, evidence: [{ count: 3 }] }])
+  const [joined, ...others] = await issues()
+  expect(others).toEqual([])
+  expect(joined!.id).toBe(first.id)
+  expect(await timesOf(joined!)).toBe(3)
 })
 
 const fromDotnet = (...frames: string[]): RawException => ({
@@ -278,7 +286,9 @@ test.each([
     await run()
     await fail(fromDotnet(...then))
     await run()
-    expect(await issues()).toMatchObject([{ evidence: [{ count: 2 }] }])
+    const [issue, ...others] = await issues()
+    expect(others).toEqual([])
+    expect(await timesOf(issue!)).toBe(2)
   },
 )
 

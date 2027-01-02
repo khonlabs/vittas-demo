@@ -37,9 +37,10 @@ export function AiSettingsPage() {
             <div>
               <dt className="font-medium">Sent</dt>
               <dd className="mt-1 text-muted-foreground">
-                Route and service names, measurements, file and function names, commit messages, queries, and
-                error messages without emails, IPs and numbers of 6 or more digits. If your app writes a
-                person's name in an error message, that name is sent too.
+                Route and service names, measurements, file and function names and queries. Also commit
+                messages, error messages and the last logs before an error, without emails, IPs, addresses on
+                the internet and numbers of 6 or more digits. If your app writes a person's name there, that
+                name is sent too.
               </dd>
             </div>
             <div>

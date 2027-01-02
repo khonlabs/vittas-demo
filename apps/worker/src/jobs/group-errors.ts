@@ -3,18 +3,18 @@ import { errorTitle, framesInApp } from '@vittas/core'
 import { each } from '../each'
 import { beginsToHarm, errorsIn, findNews, type FoundError, resolvedBefore } from '../errors/found-errors'
 import { impactOf } from '../errors/impacts'
-import { countsOfLastDay, latestStacks, saveFingerprints } from '../errors/stored-errors'
+import { latestStacks, saveFingerprints } from '../errors/stored-errors'
 import { suspectFinder } from '../errors/suspects'
 import { type FoundIssue, saveIssues } from '../issues'
 import type { Job, JobContext } from '../job'
 import { projectsToWatch } from '../projects'
 import { detectDeploysOf } from './detect-deployments'
 
-type Details = { impact: ErrorImpact; total: number; stack: StackFrame[]; suspect: Deploy | null }
+type Details = { impact: ErrorImpact; stack: StackFrame[]; suspect: Deploy | null }
 
 function issueOf(
   { fingerprint, first, latest }: FoundError,
-  { impact, total, stack, suspect }: Details,
+  { impact, stack, suspect }: Details,
 ): FoundIssue {
   const { type, message, service, environment, route_id, trace_id, span_name } = latest.latest_occurrence
   const evidence: Evidence[] = [
@@ -26,7 +26,8 @@ function issueOf(
       exceptionType: type,
       message,
       thrownIn: span_name,
-      count: total,
+      // It keeps happening, so a count saved here would be wrong a minute later
+      count: null,
       stack: framesInApp(stack),
     },
   ]
@@ -58,12 +59,7 @@ async function saveErrors(context: JobContext, projectId: string, news: FoundErr
     (error) =>
       !error.issue?.isSettled || resolvedBefore(error) !== null || beginsToHarm(error, impacts.get(error)!),
   )
-  const [counts, stacks, suspectOf] = await Promise.all([
-    countsOfLastDay(
-      context.clickhouse,
-      projectId,
-      following.flatMap(({ groups }) => groups.map(({ fingerprint }) => fingerprint)),
-    ),
+  const [stacks, suspectOf] = await Promise.all([
     latestStacks(
       context.clickhouse,
       projectId,
@@ -71,8 +67,6 @@ async function saveErrors(context: JobContext, projectId: string, news: FoundErr
     ),
     suspectFinder(context, projectId),
   ])
-  const countOf = ({ groups }: FoundError) =>
-    groups.reduce((sum, { fingerprint }) => sum + (counts.get(fingerprint) ?? 0), 0)
   const stackOf = ({ latest }: FoundError) => stacks.get(latest.fingerprint) ?? []
   const suspects = await ofEach(following, (error) =>
     suspectOf({ error, impact: impacts.get(error)!, stack: stackOf(error) }),
@@ -80,7 +74,6 @@ async function saveErrors(context: JobContext, projectId: string, news: FoundErr
   const issues = news.map((error) =>
     issueOf(error, {
       impact: impacts.get(error)!,
-      total: countOf(error),
       stack: stackOf(error),
       suspect: suspects.get(error) ?? null,
     }),

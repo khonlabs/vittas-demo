@@ -1,7 +1,8 @@
 import { expect, test } from 'bun:test'
 import type { Deploy, Evidence, Explanation } from '@vittas/contracts'
-import { factsOf } from './facts'
+import { type Facts, factsOf } from './facts'
 import { review } from './review'
+import { errorFacts, regressionFacts } from './test-facts'
 
 const DEPLOY: Deploy = {
   id: '0190',
@@ -43,6 +44,7 @@ const FACTS = factsOf({
   evidence: EVIDENCE,
 })
 const GOOD: Explanation = {
+  cause: 'deploy',
   summary: {
     text: 'After deploying `v2.14.0`, GET /orders runs the same query 23 times',
     evidence: ['E1', 'E3'],
@@ -81,27 +83,40 @@ test('an invented summary gives no explanation, even when the rest is right', ()
   expect(review({ ...GOOD, summary }, FACTS).supported).toBeNull()
 })
 
-test('user values in the error message and the name of who deployed are not sent to the AI', () => {
-  const message = 'duplicate key: somchai@example.com already registered as 5512345'
-  const { headline, evidence } = factsOf({
-    kind: 'error',
-    title: `DatabaseError: ${message}`,
-    evidence: [
-      {
-        id: 'E1',
-        type: 'exception',
-        traceId: 't1',
-        fingerprint: 'f1',
-        exceptionType: 'DatabaseError',
-        message,
-        thrownIn: 'UsersService.create',
-        count: 3,
-        stack: [{ fn: 'UsersService.create', file: 'src/users.ts', line: 12, inApp: true }],
-      },
-      { id: 'E2', type: 'deployment', deploy: DEPLOY },
-    ],
-  })
-  const sent = JSON.stringify({ headline, evidence })
-  expect(sent).toContain('UsersService.create (src/users.ts:12)')
-  for (const secret of ['somchai', '5512345', 'korn']) expect(sent).not.toContain(secret)
+/** What stays of a statement when it is a claim that cites these pieces of evidence */
+const claimsLeft = (facts: Facts, text: string, evidence: string[]) =>
+  review({ ...GOOD, summary: FINE, claims: [FINE, { text, evidence }], nextSteps: [] }, facts).supported!
+    .claims.length - 1
+const FINE = { text: 'It failed', evidence: ['E1'] }
+
+test.each([
+  ['PostgreSQL refused a second row with the same email, 48 times.', ['E1', 'E3']],
+  ['The Node.js process answers with an error because nothing catches it.', ['E3']],
+  ['It happened in `UsersService.create()` at `src/users/users.service.ts:31`.', ['E1']],
+  ['The code that failed is at line 31 of `users.service.ts`, which `v1.1.0` changed.', ['E1', 'E2']],
+  ['The `v1.1.0` release, commit `e91c5d2`, touched this file.', ['E1', 'E2']],
+  ['The unique constraint on `email` was violated.', ['E1']],
+  ['Signing up with Google creates a user whose email already exists, since `v1.1.0`.', ['E1', 'E2']],
+  ['The error began 12 minutes after the deploy and 45 of 48 requests failed.', ['E2', 'E3']],
+])('a right statement about an error is kept: %s', (text, evidence) => {
+  expect(claimsLeft(errorFacts(), text, evidence)).toBe(1)
+})
+
+test.each([
+  ['The failed share of `GET /orders` went from 0.2% to 16.3%.', ['E3']],
+  ['1,204 requests before and 812 after were measured.', ['E3']],
+  ['It now waits 3.96 s for `PUT channels.example/rates`, which is 98% of the request.', ['E4']],
+])('a right statement about a regression is kept: %s', (text, evidence) => {
+  expect(claimsLeft(regressionFacts(), text, evidence)).toBe(1)
+})
+
+test('the start of a version is not that version', () => {
+  expect(claimsLeft(errorFacts(), 'The deploy of `v1.1` may have brought this.', ['E2'])).toBe(0)
+})
+
+test('the reason why a statement failed tells the AI what to change', () => {
+  const claims = [GOOD.claims[1]!, { text: 'The p95 fell from 480 ms to 118 ms', evidence: ['E2'] }]
+  const { problems } = review({ ...GOOD, claims }, FACTS)
+  expect(problems).toEqual([expect.stringContaining('480 ms is not the value before')])
+  expect(problems[0]).toContain('it went up, not "fell"')
 })

@@ -12,7 +12,9 @@ import { parseArgs } from 'node:util'
 import { AiProviderSchema } from '@vittas/contracts'
 import { recordAnswers } from './ask'
 import { ISSUES, type Recording, recordings } from './corpus'
-import { answeredIn, caughtBy, CHECKS, fabricate, FABRICATIONS } from './score'
+import { fabricate, FABRICATIONS } from './fabrications'
+import { answeredIn, caughtBy, CHECKS, correctIn } from './score'
+import { RIGHT } from './wordings'
 
 const { values } = parseArgs({
   options: {
@@ -65,14 +67,18 @@ console.log(
 console.log('| --- | --- | --- | --- | --- | --- | --- |')
 for (const recording of recorded) console.log(modelRow(recording))
 
-console.log('\nCorrect statements changed to be wrong in one place, and the share each method catches\n')
-console.log(`| Invented | Cases | ${Object.keys(CHECKS).join(' | ')} |`)
+const correct = correctIn(recorded)
+console.log('\nWrong statements, most of them made from correct ones, and the share each method catches\n')
+console.log(`| Wrong | Cases | ${Object.keys(CHECKS).join(' | ')} |`)
 console.log(`| --- | --- |${' --- |'.repeat(Object.keys(CHECKS).length)}`)
-for (const kind of Object.keys(FABRICATIONS)) {
-  const cases = fabricate(recorded, kind)
+for (const kind of FABRICATIONS) {
+  const cases = fabricate(kind, correct)
   const caught = Object.values(CHECKS).map((check) => percent(caughtBy(check, cases), cases.length))
   console.log(`| ${[kind, cases.length, ...caught].join(' | ')} |`)
 }
+
+const kept = RIGHT.length - caughtBy(CHECKS['**Vittas**']!, RIGHT)
+console.log(`\nRight statements in other words that are kept: ${kept} of ${RIGHT.length}`)
 
 console.log('\nDropped statements and why, to check by eye\n')
 for (const recording of recorded)

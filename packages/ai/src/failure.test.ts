@@ -8,7 +8,7 @@ import { checkConnection } from './model'
 const server = startAiServer(({ model }) =>
   Number(model)
     ? Response.json({ error: { message: 'invalid temperature' } }, { status: Number(model) })
-    : JSON.parse(model),
+    : model,
 )
 afterAll(() => server.stop())
 
@@ -25,6 +25,14 @@ const failureOf = async (attempt: Promise<unknown>) =>
 
 test('a model that answers in the required format counts as connected', async () => {
   expect(await connect('{"ready":true}')).toBe(true)
+})
+
+test.each([
+  '<think>The user wants {ready}.</think>{"ready":true}',
+  '```json\n{"ready":true}\n```',
+  'Here is the answer:\n\n{"ready":true}\n\nAnything else?',
+])('an answer counts when a self-hosted model writes around it: %s', async (model) => {
+  expect(await connect(model)).toBe(true)
 })
 
 test.each([

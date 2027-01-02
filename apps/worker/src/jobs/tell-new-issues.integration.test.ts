@@ -107,7 +107,7 @@ const titlesOf = ({ issues }: IssuesWebhook) => issues.map(({ title }) => title)
 
 test('a new error is told once, with where it broke, however often it happens after that', async () => {
   await createRule()
-  await fail(['checkout'])
+  await fail(['checkout', 'checkout'])
   await tell()
   expect(received).toHaveLength(1)
   expect(received[0]).toMatchObject({
@@ -123,9 +123,8 @@ test('a new error is told once, with where it broke, however often it happens af
         environment: 'production',
         route: 'GET /orders',
         reopenedAt: null,
-        evidence: [
-          { type: 'exception', count: 1, stack: [{ fn: 'checkout', file: 'src/orders.ts', line: 3 }] },
-        ],
+        times: 2,
+        evidence: [{ type: 'exception', stack: [{ fn: 'checkout', file: 'src/orders.ts', line: 3 }] }],
       },
     ],
     url: expect.stringMatching(/^https:\/\/vittas\.example\.com\/errors\//),

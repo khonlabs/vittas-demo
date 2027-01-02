@@ -1,7 +1,8 @@
 import { afterAll, beforeAll, beforeEach, expect, test } from 'bun:test'
 import { schema } from '@vittas/postgres'
 import { createTestDatabases, createTestProject } from '@vittas/testing'
-import { listIssues } from './issues'
+import { eq } from 'drizzle-orm'
+import { listIssues, setIssueStatus } from './issues'
 
 const MINUTE = 60_000
 const NOW = Date.now()
@@ -99,4 +100,29 @@ test('a long list has pages, and after the last one was emptied it shows the one
     page: 1,
     items: [],
   })
+})
+
+test('an issue that someone ignored before a message about it went out is no news when it is opened again', async () => {
+  const { alertIssue, alertRule, issue } = schema
+  await save({ title: 'Known' }, { title: 'New' })
+  const { organizationId } = (await db.postgres.query.project.findFirst({ where: { id: projectId } }))!
+  const { id: userId } = (await db.postgres.query.user.findFirst())!
+  const [rule] = await db.postgres
+    .insert(alertRule)
+    .values({
+      organizationId,
+      name: 'New issues',
+      condition: { metric: 'newIssue', environment: null, routeId: null, kinds: ['error'] },
+    })
+    .returning()
+  const issues = await db.postgres.select().from(issue).where(eq(issue.projectId, projectId))
+  await db.postgres.insert(alertIssue).values(issues.map(({ id }) => ({ ruleId: rule!.id, issueId: id })))
+
+  for (const status of ['ignored', 'open'] as const)
+    await setIssueStatus(db.postgres, projectId, eq(issue.title, 'Known'), { status, userId })
+  const waiting = await db.postgres
+    .select({ title: issue.title })
+    .from(alertIssue)
+    .innerJoin(issue, eq(issue.id, alertIssue.issueId))
+  expect(waiting).toEqual([{ title: 'New' }])
 })

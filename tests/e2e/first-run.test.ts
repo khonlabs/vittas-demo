@@ -47,9 +47,10 @@ const ai = startAiServer(({ messages }) =>
           cited('The app throws `TypeError` while reading the order'),
           cited('Because `redis-cache` is down'),
         ],
-        summary: cited('The code reads a value from an order that does not exist'),
+        summary: cited('The code that reads a value of the order throws `TypeError`'),
         nextSteps: [cited('Check that the order was found before reading it')],
         unknowns: [],
+        cause: 'code',
       },
 )
 

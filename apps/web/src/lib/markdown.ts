@@ -135,7 +135,7 @@ function evidenceLine(item: Evidence): string | null {
     case 'repeated_query':
       return `The same query ran ${count(item.count, 'time')} in one request, ${ms(item.totalMs)} in total: \`${item.statement}\``
     case 'exception':
-      return `${item.exceptionType}, ${count(item.count, 'time')}, thrown in \`${item.thrownIn}\`: ${item.message}`
+      return `${item.exceptionType}${item.count === null ? '' : `, ${count(item.count, 'time')}`}, thrown in \`${item.thrownIn}\`: ${item.message}`
     case 'dependency':
       return `${percent(item.share)} of a request is spent waiting for ${item.target}. A typical request waits ${ms(item.typicalMs)}${
         item.usualMs === null ? '' : `, and ${ms(item.usualMs)} at other times`

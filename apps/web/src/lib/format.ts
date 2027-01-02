@@ -4,7 +4,7 @@ import { isLive, windowOf } from '@vittas/core/time-range'
 import { DAY, MIN } from './duration'
 import { viewerClock } from './time-zone'
 
-export { bytes, count, int, minutes, ms, percent } from '@vittas/core/format'
+export { bytes, count, duration, int, minutes, ms, percent } from '@vittas/core/format'
 
 export const time = (ts: number) => viewerClock().time(ts)
 export const day = (ts: number) => viewerClock().day(ts)

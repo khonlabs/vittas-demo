@@ -9,9 +9,11 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/redis/go-redis/v9"
 
+	"github.com/khonlabs/vittas-poc/sdks/go/internal/core"
 	"github.com/khonlabs/vittas-poc/sdks/go/internal/testkit"
 	"github.com/khonlabs/vittas-poc/sdks/go/vittas"
 	"github.com/khonlabs/vittas-poc/sdks/go/vittasredis"
@@ -24,6 +26,8 @@ var (
 
 func TestMain(m *testing.M) {
 	collector = testkit.StartCollector()
+	// Nothing here is slow on purpose, and on a busy machine opening a connection would be a step by chance
+	core.Notable = time.Minute
 	vittas.Start()
 	// The Redis of `bun run infra`
 	client = vittasredis.Trace(redis.NewClient(&redis.Options{Addr: cmp.Or(os.Getenv("REDIS_ADDRESS"), "127.0.0.1:6379")}))
@@ -54,8 +58,7 @@ func TestEveryCommandIsAStepWithoutItsKey(t *testing.T) {
 		})
 		return err
 	})
-	lines := strings.Split(steps.Outline(), "\n")
-	testkit.Equal(t, strings.Join(withoutConnecting(lines), "\n"), strings.TrimSpace(`
+	testkit.Equal(t, steps.Outline(), strings.TrimSpace(`
 job job
   db SET
   db GET
@@ -71,16 +74,6 @@ job job
 		}
 	}
 	collector.Metrics(t, "db.client.connection.count")
-}
-
-// The first command opens a connection, which is only a step when it takes long
-func withoutConnecting(lines []string) (others []string) {
-	for _, line := range lines {
-		if !strings.HasSuffix(line, "connect") && !strings.HasSuffix(line, "greet the database") {
-			others = append(others, line)
-		}
-	}
-	return others
 }
 
 func TestAKeyThatDoesNotExistIsNoFailure(t *testing.T) {

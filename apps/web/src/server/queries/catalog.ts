@@ -8,7 +8,7 @@ import {
   rawAs,
 } from '@vittas/clickhouse'
 import type { Project, ProjectActivity } from '@vittas/contracts'
-import { mainEnvironment } from '@vittas/core'
+import { mainEnvironment, routeLabel } from '@vittas/core'
 
 /** Routes that nobody has called for longer than this are left out of the list. */
 const ROUTE_AGE_MS = 7 * 24 * 60 * 60_000
@@ -120,6 +120,23 @@ export async function listCatalog(clickhouse: ClickHouse, projects: CountedProje
       ...environments.of(projectId),
     }),
   }
+}
+
+/** What people call these routes, such as POST /orders, also the ones that nobody has called for a long time */
+export async function routeLabelsOf(
+  { query }: ClickHouse,
+  projectId: string,
+  routeIds: string[],
+): Promise<Map<string, string>> {
+  if (routeIds.length === 0) return new Map()
+  const rows = await query
+    .table('usage_1d')
+    .select(['route_id', 'method', 'route'])
+    .where('project_id', 'eq', projectId)
+    .where('route_id', 'in', routeIds)
+    .groupBy(['route_id', 'method', 'route'])
+    .execute()
+  return new Map(rows.map(({ route_id, method, route }) => [route_id, routeLabel({ method, path: route })]))
 }
 
 /** When data first and last arrived. Tells users that connecting their app worked. */

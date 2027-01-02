@@ -59,7 +59,7 @@ Response time is the same question: p95 is above the limit when more than 5% of 
 - The worker saves what a rule has to tell in `alert_issue`, in the same transaction as the issue (`queueForAlerts` in `apps/worker/src/new-issues.ts`). So none is forgotten, however long the worker stops
 - `isWorthAMessage` in `apps/worker/src/issues.ts` says what news is: an issue that is new, came back after someone resolved it, or began to fail requests that the app handled before. Errors that do no harm, imported issues and sample data tell nobody
 - `tell-new-issues` sends the first one within 5 seconds. What breaks with it follows within minutes, so the next message of the rule about that project waits **5 minutes** and has everything since, with what makes requests fail first
-- An issue that is over before its message goes out is left out, unless it comes back. One that waits twice is told once, also when two errors [turn out to be the same](error-grouping.md)
+- An issue that is over before its message goes out is left out, unless it comes back. When someone resolved or ignored it meanwhile, they know it, so opening it again tells nobody. One that waits twice is told once, also when two errors [turn out to be the same](error-grouping.md)
 - A rule doesn't tell about issues from before it started watching
 
 ## Destinations
@@ -105,7 +105,7 @@ The rule form says how often the rule would have alerted in the last 24 hours, o
 
 One thing differs: the preview also counts an issue that was over before its message could go out. Vittas keeps when an issue was found, and not how long it lasted.
 
-At 5,000 requests per minute, evaluating a failure rate for every minute of 24 hours takes about 0.2 seconds, and a response time 0.9 seconds with a 15 minute window and 2 seconds with a 60 minute one. The list therefore draws a point every 5 minutes, except for uptime, whose results are few. The worker only evaluates the minutes since its last run, which takes 0.03 seconds. The side menu uses `/alerts/firing`, which only counts.
+At 5,000 requests per minute, evaluating a failure rate for every minute of 24 hours takes about 0.2 seconds, and a response time 0.9 seconds with a 15 minute window and 2 seconds with a 60 minute one. The list therefore draws a point every 5 minutes, except for uptime, whose results are few. The worker evaluates up to 3 hours again on each run, because requests can arrive late, which takes about 0.03 seconds for each rule and project. The side menu uses `/alerts/firing`, which only counts.
 
 ## Delivery
 

@@ -23,6 +23,8 @@ var collector *testkit.Collector
 
 func TestMain(m *testing.M) {
 	collector = testkit.StartCollector()
+	// Nothing here is slow on purpose, and on a busy machine opening a connection would be a step by chance
+	core.Notable = time.Minute
 	sql.Register("postgres", &pqDriver{})
 	vittas.Start()
 	os.Exit(m.Run())

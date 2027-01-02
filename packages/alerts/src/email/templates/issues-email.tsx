@@ -1,7 +1,7 @@
 import type { AlertIssue, IssuesNotice } from '@vittas/contracts'
 import { count, failsRequests, int, ISSUE_KIND_LABELS, onEnvironment, startedAt } from '@vittas/core'
 import { Section } from 'react-email'
-import { exceptionOf, issuePath, ISSUES_SHOWN, suspectsOf, timesOf, whenOf } from '../../issues-message'
+import { exceptionOf, howOften, issuePath, ISSUES_SHOWN, suspectsOf, whenOf } from '../../issues-message'
 import { cut } from '../../message'
 import { type AlertEmailProps, AlertFrame, linksOf, type LinkTo } from './alert-frame'
 import { DeployList } from './deploy-list'
@@ -23,7 +23,7 @@ const whereOf = ({ kind, route, service, environment }: AlertIssue) =>
   `${kind === 'error' && route ? `${route}, ` : ''}${service}${onEnvironment(environment)}`
 
 function OneIssue({ issue, ...props }: AlertEmailProps<IssuesNotice> & { issue: AlertIssue }) {
-  const { kind, title, route, service, environment, evidence } = issue
+  const { kind, title, route, service, environment, evidence, times } = issue
   const exception = exceptionOf(issue)
   return (
     <AlertFrame
@@ -44,7 +44,7 @@ function OneIssue({ issue, ...props }: AlertEmailProps<IssuesNotice> & { issue: 
           ...(route ? [{ label: 'Route', value: route }] : []),
           { label: 'Service', value: service },
           { label: 'Environment', value: environment },
-          ...(exception ? [{ label: 'Happened', value: timesOf(exception) }] : []),
+          ...(times === null ? [] : [{ label: 'Happened', value: howOften(times) }]),
         ]}
       />
       {exception ? (
@@ -100,7 +100,7 @@ function IssueItem({ issue, linkTo }: { issue: AlertIssue; linkTo: LinkTo }) {
       <Item
         title={<TextLink url={linkTo(issuePath(issue))}>{cut(issue.title)}</TextLink>}
         note={`${whereOf(issue)}. ${whenOf(issue)}.`}
-        value={exception && `${int(exception.count)}×`}
+        value={issue.times === null ? undefined : `${int(issue.times)}×`}
       />
       {exception && <Stack frames={exception.stack.slice(0, 1)} />}
     </Section>

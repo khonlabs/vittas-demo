@@ -62,7 +62,7 @@ test('something that ended before the system could check says in one message tha
 })
 
 test('a single new error is the title, with where it happened, how often, the likely cause and a link to it', () => {
-  const error = newError({ count: 12 }, { suspectDeploy: DEPLOY })
+  const error = newError({}, { times: 12, suspectDeploy: DEPLOY })
   expect(text(issuesNotice(error), 'http://localhost:3000')).toBe(
     [
       'New ones: TypeError: boom',

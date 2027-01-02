@@ -1,6 +1,6 @@
 type ChatRequest = { model: string; messages: { role: string; content: string }[] }
-/** An object is the model's answer. A Response stands for a provider that refuses or is down. */
-type Reply = object | Response
+/** An object is the model's answer and a string is what it writes as is. A Response stands for a provider that refuses or is down. */
+type Reply = object | string | Response
 
 /** A fake AI provider with an OpenAI-style API, so tests use a real connection without a key */
 export function startAiServer(reply: (request: ChatRequest) => Reply | Promise<Reply>) {
@@ -20,7 +20,10 @@ export function startAiServer(reply: (request: ChatRequest) => Reply | Promise<R
           {
             index: 0,
             finish_reason: 'stop',
-            message: { role: 'assistant', content: JSON.stringify(answer) },
+            message: {
+              role: 'assistant',
+              content: typeof answer === 'string' ? answer : JSON.stringify(answer),
+            },
           },
         ],
         usage: { prompt_tokens: 100, completion_tokens: 50, total_tokens: 150 },

@@ -5,6 +5,7 @@ import { type Database, listDeployments, schema } from '@vittas/postgres'
 import { and, asc, eq, gt, inArray, isNull, notExists, sql } from 'drizzle-orm'
 import { saveNotice, stillWatches } from '../alert-notices'
 import { each } from '../each'
+import { timesInLastDay } from '../errors/stored-errors'
 import type { Job, JobContext } from '../job'
 import { routeLabelsOf } from '../route-labels'
 
@@ -62,12 +63,9 @@ async function waitingIssues(postgres: Database, { rule, project }: Due) {
 
 type FoundIssue = typeof issue.$inferSelect
 
-async function aboutIssues(
-  { postgres, clickhouse }: Stores,
-  projectId: string,
-  issues: FoundIssue[],
-): Promise<AlertIssue[]> {
-  const [deploys, labels] = await Promise.all([
+async function aboutIssues(stores: Stores, projectId: string, issues: FoundIssue[]): Promise<AlertIssue[]> {
+  const { postgres, clickhouse } = stores
+  const [deploys, labels, times] = await Promise.all([
     listDeployments(postgres, projectId, {
       ids: issues.flatMap(({ suspectDeploymentId }) => suspectDeploymentId ?? []),
     }),
@@ -75,6 +73,11 @@ async function aboutIssues(
       clickhouse,
       projectId,
       issues.flatMap(({ routeId }) => routeId ?? []),
+    ),
+    timesInLastDay(
+      stores,
+      projectId,
+      issues.filter(({ kind }) => kind === 'error'),
     ),
   ])
   return issues.map((found) => {
@@ -90,6 +93,7 @@ async function aboutIssues(
       route: labels.get(routeId ?? '') ?? null,
       impact,
       evidence: evidence.filter(({ type }) => type !== 'deployment'),
+      times: kind === 'error' ? (times.get(id) ?? null) : null,
       firstSeen: found.firstSeenAt.getTime(),
       reopenedAt: found.reopenedAt?.getTime() ?? null,
       worsenedAt: found.worsenedAt?.getTime() ?? null,

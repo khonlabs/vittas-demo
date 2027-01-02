@@ -2,8 +2,9 @@ import { type ClickHouse, count, instant, longList, rawAs, selectErrorGroups } f
 import type { StackFrame } from '@vittas/contracts'
 import { batchesOf, GROUPING_METHOD } from '@vittas/core'
 import { type Database, schema } from '@vittas/postgres'
-import { eq, sql } from 'drizzle-orm'
+import { eq, inArray, sql } from 'drizzle-orm'
 import { isSettled } from '../issues'
+import type { JobContext } from '../job'
 import type { Reading } from './read-errors'
 
 const { errorFingerprint, issue } = schema
@@ -75,11 +76,26 @@ export async function latestStacks({ query }: ClickHouse, projectId: string, gro
   return stacks
 }
 
-/** How often each fingerprint arrived in the last 24 hours. Missing for one that did not. */
-export async function countsOfLastDay({ query }: ClickHouse, projectId: string, fingerprints: string[]) {
-  const counts = new Map<string, number>()
-  for (const batch of batchesOf(fingerprints)) {
-    const rows = await query
+/** How often the error of each issue happened in the last 24 hours, under all of its fingerprints. Missing for one that did not. */
+export async function timesInLastDay(
+  { postgres, clickhouse }: Pick<JobContext, 'postgres' | 'clickhouse'>,
+  projectId: string,
+  issues: Pick<typeof issue.$inferSelect, 'id' | 'fingerprint'>[],
+) {
+  const others = await postgres
+    .select({ id: errorFingerprint.issueId, fingerprint: errorFingerprint.fingerprint })
+    .from(errorFingerprint)
+    .where(
+      inArray(
+        errorFingerprint.issueId,
+        issues.map(({ id }) => id),
+      ),
+    )
+  // A new issue is saved a moment before its fingerprint leads to it
+  const idOf = new Map([...issues, ...others].map(({ id, fingerprint }) => [fingerprint, id]))
+  const times = new Map<string, number>()
+  for (const batch of batchesOf([...idOf.keys()])) {
+    const rows = await clickhouse.query
       .table('exceptions')
       .where('project_id', 'eq', projectId)
       .where(longList('fingerprint', 'in', batch))
@@ -87,9 +103,12 @@ export async function countsOfLastDay({ query }: ClickHouse, projectId: string, 
       .select(['fingerprint', count('total')])
       .groupBy('fingerprint')
       .execute()
-    for (const { fingerprint, total } of rows) counts.set(fingerprint, total)
+    for (const { fingerprint, total } of rows) {
+      const id = idOf.get(fingerprint)!
+      times.set(id, (times.get(id) ?? 0) + total)
+    }
   }
-  return counts
+  return times
 }
 
 /** From now on these lead to their issue, and can be compared with errors that come later. `issueOf` has the fingerprint of each issue. */

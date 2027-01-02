@@ -322,9 +322,9 @@ test('after signing in and allowing it, the user sees the assistant in the list 
 
   const { tools } = await (await app.connect()).listTools()
   expect(tools.every(({ annotations }) => annotations?.readOnlyHint)).toBe(true)
-  expect((await app.call('list_projects')).answer).toMatchObject([
-    { project: 'shop', organization: 'Backend', services: [{ id: 'shop' }] },
-  ])
+  expect((await app.call('list_projects')).answer).toMatchObject({
+    projects: [{ project: 'shop', organization: 'Backend', services: [{ id: 'shop' }] }],
+  })
   const project = 'shop'
   expect((await app.call('get_overview', { project })).answer).toMatchObject({
     stats: { count: 1, errorRate: 1 },
@@ -357,13 +357,13 @@ test('after signing in and allowing it, the user sees the assistant in the list 
       { depth: 1, layer: 'db', times: 3, attributes: { 'db.query.text': 'SELECT * FROM products' } },
     ],
     omittedSteps: 0,
-    logs: { total: 1, items: [{ message: 'Could not read the orders' }] },
+    logs: { total: 1, lines: [{ message: 'Could not read the orders' }] },
     measured: [{ name: 'reads', value: 1 }],
     processes: [{ service: 'shop', readings: [{ name: 'process.memory.usage', value: 200_000_000 }] }],
   })
   expect((await app.call('search_logs', { project, level: 'warn' })).answer).toMatchObject({
     total: 1,
-    items: [{ traceId, ts: expect.stringMatching(/^\d{4}-.+Z$/) }],
+    lines: [{ traceId, ts: expect.stringMatching(/^\d{4}-.+Z$/) }],
   })
   expect((await app.call('search_logs', { project, q: 'server' })).answer).toMatchObject({ total: 1 })
   expect((await app.call('search_logs', { project, q: traceId })).answer).toMatchObject({ total: 1 })
@@ -403,7 +403,7 @@ test('an assistant reads what its user can read and nothing else', async () => {
 
   const app = assistant()
   await allow(stranger, app)
-  expect(await app.call('list_projects')).toEqual({ isError: false, answer: [] })
+  expect(await app.call('list_projects')).toEqual({ isError: false, answer: { projects: [] } })
   for (const project of ['shop', 'nope'])
     expect(await app.call('get_issue', { project, issue: issueId })).toEqual({
       isError: true,
@@ -416,7 +416,7 @@ test('an assistant that knows a project by a slug from before still finds it', a
   await allow(tak, app)
   const { id, name } = (await db.postgres.query.project.findFirst({ where: { slug: 'shop' } }))!
   await renameProject(db.postgres, id, { name, slug: 'store' })
-  expect((await app.call('list_projects')).answer).toMatchObject([{ project: 'store' }])
+  expect((await app.call('list_projects')).answer).toMatchObject({ projects: [{ project: 'store' }] })
   for (const project of ['shop', 'store'])
     expect(await app.call('get_issue', { project, issue: issueId })).toMatchObject({ isError: false })
   await renameProject(db.postgres, id, { name, slug: 'shop' })
@@ -436,7 +436,7 @@ test('an assistant reads all the organizations its user chose, and others as soo
   const { organizationId: foreign } = await organizationOf('nok@example.com', 'Foreign')
   const app = assistant({ metadata: { client_name: 'Chooser' } })
   const projects = async () =>
-    (await app.call('list_projects')).answer.map(({ project }: { project: string }) => project)
+    (await app.call('list_projects')).answer.projects.map(({ project }: { project: string }) => project)
 
   const asked = await app.askForAccess()
   await app.finish(await tak.answer(requestOf(await tak.open(asked)), [north, south]))
@@ -466,12 +466,14 @@ test('who leaves an organization takes it away from their assistants, also after
   const { organizationId } = membership
   const app = assistant()
   await allow(tak, app, [organizationId])
-  expect((await app.call('list_projects')).answer).toMatchObject([{ project: 'west', organization: 'West' }])
+  expect((await app.call('list_projects')).answer).toMatchObject({
+    projects: [{ project: 'west', organization: 'West' }],
+  })
 
   const { organizationMember } = schema
   await db.postgres.delete(organizationMember).where(eq(organizationMember.organizationId, organizationId))
   await db.postgres.insert(organizationMember).values({ ...membership, role: 'member' })
-  expect(await app.call('list_projects')).toEqual({ isError: false, answer: [] })
+  expect(await app.call('list_projects')).toEqual({ isError: false, answer: { projects: [] } })
 })
 
 test.each([
