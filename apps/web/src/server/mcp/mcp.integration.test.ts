@@ -30,6 +30,7 @@ import { createApp } from '../app'
 import { createAuth } from '../auth'
 import type { Context } from '../context'
 import { renameProject } from '../queries/projects'
+import { createSelfCheck } from '../self-check'
 import { mcpAddress } from './address'
 import { createMcpEndpoint } from './endpoint'
 
@@ -77,11 +78,13 @@ async function start(secret: string, port = 0) {
       return document ? Response.json(document) : new Response(null, { status: 404 })
     },
   })
+  const log = createLogger('test')
   const context: Context = {
     ...db,
     auth,
     settings: createSettings(db.postgres, await createSealer(secret)),
-    log: createLogger('test'),
+    log,
+    selfCheck: createSelfCheck({ ...db, log }),
     allowSignUp: true,
     ingestEndpoint: () => '',
     mcpUrl,

@@ -27,7 +27,7 @@ import {
   type Traffic,
   type Work,
 } from '@vittas/contracts'
-import type { TimeBuckets, Window } from '@vittas/core'
+import { AROUND_P95, changesOf, NO_PERIOD, type Period, type TimeBuckets, type Window } from '@vittas/core'
 import { type Order, pageOfList, placeOf } from './page'
 import { previousWindow, slotOf } from './window'
 
@@ -153,8 +153,8 @@ export async function selectRequests(
 }
 export type Rows = Awaited<ReturnType<typeof selectRequests>>
 
-/** ClickHouse works out the same expression only once, so all three come from one sketch */
-const PERCENTILES = percentiles([0.5, 0.95, 0.99], 'duration_ms')
+/** ClickHouse works out the same expression only once, so all of them come from one sketch */
+const PERCENTILES = percentiles([0.5, 0.95, 0.99, ...AROUND_P95], 'duration_ms')
 
 export const STATS = [
   count('total'),
@@ -179,11 +179,25 @@ export const NO_REQUESTS: PeriodStats = { count: 0, p50: null, p95: null, p99: n
 
 /** Null without requests */
 export async function statsOf(rows: Rows): Promise<Stats | null> {
-  const [row] = await rows()
-    .select([...STATS])
-    .execute()
-  return row?.total ? toStats(row) : null
+  const period = await periodOf(rows)
+  return period && toStats(period)
 }
+
+async function periodOf(rows: Rows) {
+  const [row] = await rows()
+    .select([...STATS, rawAs<number[], 'around_p95'>(`arraySlice(${PERCENTILES}, 4)`, 'around_p95')])
+    .execute()
+  return row?.total ? row : null
+}
+
+type PeriodRow = NonNullable<Awaited<ReturnType<typeof periodOf>>>
+
+const toPeriod = ({ total, failures, p95, around_p95 }: PeriodRow): Period => ({
+  count: total,
+  failures,
+  p95,
+  aroundP95: around_p95,
+})
 
 /** The numbers of the selected requests or jobs, and of the same selection in the period before. */
 export async function comparedStatsOf(
@@ -195,16 +209,19 @@ export async function comparedStatsOf(
   const earlier = previousWindow(window)
   const work = await workIn(clickhouse, project, selection, window)
   const [now, before, first, { requests, jobs }] = await Promise.all([
-    selectRequests(clickhouse, project, { ...selection, work }, window).then(statsOf),
-    selectRequests(clickhouse, project, { ...selection, work }, earlier).then(statsOf),
+    selectRequests(clickhouse, project, { ...selection, work }, window).then(periodOf),
+    selectRequests(clickhouse, project, { ...selection, work }, earlier).then(periodOf),
     firstRequestAt(clickhouse, project.id),
     countWork(clickhouse, project, { ...selection, method: undefined }, window),
   ])
   // A period from before the app was connected, or whose first part has expired, would make every number look like a rise
   const complete = first !== null && first <= earlier.from
   return {
-    stats: now ?? NO_REQUESTS,
-    previous: complete ? before : null,
+    stats: now ? toStats(now) : NO_REQUESTS,
+    previous:
+      complete && before
+        ? { ...toStats(before), changes: changesOf(toPeriod(before), now ? toPeriod(now) : NO_PERIOD) }
+        : null,
     ...(work === 'both'
       ? { work: requests === 0 && jobs > 0 ? 'jobs' : 'requests', leftOut: 0 }
       : { work, leftOut: work === 'jobs' ? requests : jobs }),

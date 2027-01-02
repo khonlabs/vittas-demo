@@ -12,8 +12,8 @@ type NoticeProps = { tone?: keyof typeof TONES; className?: string; children: Re
 /** Something that people should know before they read on, and what to do about it */
 export function Notice({ tone = 'warn', className, children }: NoticeProps) {
   return (
-    <div className={cn('flex items-center gap-3 px-5 py-3', TONES[tone], className)}>
-      <WarningIcon className="shrink-0" />
+    <div className={cn('flex items-baseline gap-3 px-5 py-3', TONES[tone], className)}>
+      <WarningIcon className="relative top-0.5 shrink-0" />
       <div className="flex min-w-0 grow flex-wrap items-center justify-between gap-3 text-pretty">
         {children}
       </div>

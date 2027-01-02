@@ -1,5 +1,6 @@
 import {
   MAX_UPTIME_CHECKS,
+  type Outage,
   type UptimeCheck,
   type UptimeCheckInput,
   type UptimeSlot,
@@ -58,6 +59,35 @@ function statusOf(
   if (isOverdue(latest.checkedAt.getTime(), intervalMinutes, now)) return 'unknown'
   if (latest.up) return 'up'
   return downSince ? 'down' : 'failing'
+}
+
+type Addresses = {
+  /** Those that nobody reaches right now, the first that went down first */
+  outages: Outage[]
+  /** The last time that one was checked of which nobody knows anymore how it is. Null when Vittas knows it of all. */
+  unknownSince: number | null
+}
+
+/** How the addresses of a project are right now */
+export async function addressesOf(postgres: Database, projectId: string, now: number): Promise<Addresses> {
+  const checks = await postgres.query.uptimeCheck.findMany({
+    where: { projectId },
+    orderBy: { downSince: 'asc' },
+    with: { results: { orderBy: { checkedAt: 'desc' }, limit: 1 } },
+  })
+  const seen = checks.map(({ results: [latest], ...check }) => ({
+    ...check,
+    latest,
+    status: statusOf(check, latest, now),
+  }))
+  const unknown = seen.filter(({ status }) => status === 'unknown')
+  return {
+    outages: seen
+      .filter(({ status }) => status === 'down')
+      .map(({ url, downSince }) => ({ url, since: downSince!.getTime() })),
+    unknownSince:
+      unknown.length > 0 ? Math.min(...unknown.map(({ latest }) => latest!.checkedAt.getTime())) : null,
+  }
 }
 
 /** The project's checks in the order they were added, each with its last 24 hours. */

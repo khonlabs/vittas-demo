@@ -87,7 +87,7 @@ test('a deploy can only be chosen as the cause when it is a suspect', () => {
 test('how often an error happens comes with its period, the failed requests and those that nothing caught', () => {
   const { fact } = errorFacts().evidence[2]!
   expect(fact).toBe(
-    'In the last 24 hours it happened 48 times. It happened in 48 requests, and 45 of them failed. The app handled it or had already answered in the other 3. That includes 3 times where no code catches it, which normally ends the process.',
+    'In the last 24 hours it happened 48 times. It happened in 48 requests, and 45 of them failed. The app handled it or had already answered in the other 3. That includes 3 times where no code catches it, which ends the task, the thread or the whole process that ran into it.',
   )
 })
 

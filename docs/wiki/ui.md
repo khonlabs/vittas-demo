@@ -12,11 +12,12 @@ Every page answers one question first and shows what the answer is made of below
 - `apps/web/src/lib/query-client.ts`: the rules for all of them, see [Fresh data](#fresh-data)
 - React Compiler memoizes every component and hook, so don't write `useMemo`, `useCallback` or `memo`. It must not see the clock: show how long ago something happened with `<Ago>`, never with `Date.now()` in a component. See the [stack notes](stack-notes.md#react-compiler)
 - Forms use `useAppForm` with the same schema as the API, and first complain on submit
-- Requests and logs arrive while people read them, so a page of these lists is a place between two rows and not a number of rows to skip. `pageOfList` in `server/queries/page.ts` reads it, and answers with the addresses of the pages `previous` and `next` to it, which go into the URL as `page`. Assistants go on with `next` too
+- Requests, logs and issues arrive while people read them, so a page of these lists is a place between two rows and not a number of rows to skip. `pageOfList` in `server/queries/page.ts` reads it, and answers with the addresses of the pages `previous` and `next` to it, which go into the URL as `page`. Assistants go on with `next` too. An issue that happens again moves to the top of its list, so nobody reads it twice either
 - Tables use `useAppTable` and show themselves with `DataTable`, both in `components/data-table.tsx`. Columns are defined once, outside the component. `sortingInUrl` keeps the sorting in the URL. When the server has more rows than the page, set `manualSorting` and let the server sort, as in `TraceTable`. A cell that holds a long name takes the room that is left and cuts it, so a table never pushes its numbers off a phone. Columns with `optional` give way on small screens, but never the one that the rows are sorted by. On a phone that one takes the place of a column with `givesWay`, so names stay readable. Lists whose rows are mostly text stay a `List`, and logs are always a `LogList`, on their own page and in a trace
 - Charts are our own SVG and canvas in `components/charts`. They draw tens of thousands of dots without loading another library, so we don't use ECharts. `CountChart` is for things that are counted per period, `LineChart` for values over time. Both have zero on their axis, and a period without data is a gap in a `LineChart`, not a zero. `BarChart` draws stacked bars for days or months. Only the arithmetic of the block map on the usage pages comes from a library, `d3-hierarchy`
 - The timeline of a trace with more than 200 rows only renders the rows near the screen, with `useVisibleRows`. The selected row is always rendered, so the keyboard and screen readers never lose it. The search of the browser only finds rendered rows
 - The timeline of a trace is as long as its last step, because a job from a queue can run long after the request. The share of a step is still a share of the request, or of the job it ran in
+- Names come from apps, so they can be a hundred letters without a space. `body` lets every text break, and a part of a flexible row needs `min-w-0` for it. No page is ever wider than the window
 - Every machine has its own clock. When the one of a called service is so far apart that it would be drawn outside of the call to it, `startsOf` in `packages/core` puts it in the middle of that call
 - A [stream](adapters.md#answers-that-stay-open) is "answered in 40 ms, then open for 4 min 55 s", in the words of `lib/request-time.ts`. Everywhere else its duration is the first of the two. A dashed line in its timeline shows where the answer began, and a step that ends after the line is no share of the request. Of a stream from plain OpenTelemetry only the second time is known, so the first is left out
 - The zoom of the timeline is two CSS variables on the tree, `--from` and `--span`, so zooming renders no row again
@@ -68,7 +69,11 @@ What a change reaches decides where its setting lives. An area never shows the s
 
 - The page of an issue and that of an error are the same story: the likely cause, where it broke, what led to it and examples. `features/issues/story.tsx` has its parts, and the facts are in a column at the side
 - Red is for what makes requests fail, yellow for what still works, and gray for what nobody has to look at. The icon of an issue, its status and the bars that count it have the same color, from `lib/issue-kinds.ts`
+- The headline of the overview, the cards of all projects, the project menu and `get_overview` of the MCP server give the same answer to how a project is doing right now: the `Situation` from `situationOf` in `packages/core`, in the words of `lib/situation.ts`. Never write another rule for when something is fine. See [ADR 0071](decisions/0071-one-answer-to-how-a-project-is-doing.md)
+- The headline is about now, and the numbers below it about the period on the page, so each says which time it means. A period in the past has its own numbers as its headline
+- A page may only say that nothing is wrong while Vittas looks. `useIsLate` tells when the job behind it is late
 - The number of open issues is the same everywhere, and includes the errors that the app handled. They alone never make the overview say that something is wrong. See [What an error did](error-grouping.md#what-an-error-did)
+- The number of firing alerts is the same in the menu and on the alerts page. Every address that is down is an alert of its own, although one rule watches all of them. The headline about one environment leaves out the rules that watch only another one
 - The service map goes from the caller to the service it calls, and the strip below a card names its data stores. `map-layout.ts` places the cards, so nobody arranges them by hand. Every caller has its own place to turn, so its lines never lie on top of those of another caller. Small screens show the same cards as a list
 - Rows of the lists open in a panel at the right, see [The panel](#the-panel)
 
@@ -169,6 +174,8 @@ People look at one environment at a time, because the numbers of two of them tog
 - **Paused** turns the quick range into the fixed range that is on the screen, with the same bars. **Live** goes back to the shortest quick range that shows at least as much. A custom range is a fixed range, so there is nothing else to choose
 - To add a quick range, add it to `QuickRangeSchema`, `LENGTHS` and `QUICK_RANGES`. The types name the places that are missing
 - A new query for the pages takes its period from `windowOf`, uses both `from` and `to`, and adds `...keepUp(range)` in `lib/queries.ts`
+- The overview says "Up from" or "Down from" when a number changed by more than chance and more than 5%, else "About the same". `changesOf` in `packages/core` decides, with the same kind of interval as [detection](detection.md). Two periods of a healthy app with 1,000 requests look different in under 1% of cases
+- One problem can have two numbers, because the headline is about now and the issue about when it began. Each says so
 - The overview only compares with the period before when there is data from its start. With requests kept for 30 days, the last 30 days have nothing complete to compare with
 - A range can cover several days, so write a time with its date, with `dateTime`, `dateTimeSec` or `span`
 
@@ -179,9 +186,11 @@ Vittas is open all day on someone's second screen, so a page has to be right wit
 - After every change the page reads all of its data again, and so does every other page when it opens. One change can show in places that its author doesn't think of, such as a destination in the settings of an alert. Never call `invalidateQueries` for a change. `meta: { refresh: false }` is for a change that no page shows, or after which the whole page loads again
 - A refused change also reads everything again, because the usual reason is that someone else was faster
 - What the worker finds, such as issues and deploys, is read every minute, as often as the worker looks. Alerts and uptime are read twice a minute
-- While Vittas itself doesn't work, `StatusBanner` says so on every page. `queries.status()` has every job that is late and since when, so a page that says that all is well asks it first
+- While Vittas itself doesn't work, `StatusBanner` says so on every page. `queries.status()` has every job that is late and since when, and whether the disk is full. A page that says that all is well asks `useIsLate` first, and one that has no data shows `NoDataHint`, so that nobody looks for the fault in their app
 - A tab that comes back reads what is older than a minute
-- When reading again fails, the data that is there stays. `Loaded` and `query.data` come first, and an error only shows when there is nothing else. The Live button says that the page is behind and it tries again, also for data that is otherwise read once
+- When reading again fails, the data that is there stays. `Loaded` and `query.data` come first, and an error only shows when there is nothing else. `StatusBanner` then says on every page that new data fails to load and when the oldest data on it is from, so "No alerts firing" never looks like news. The Live button says it too
+- Whatever failed is read again every 15 seconds, also data that is otherwise read once. Write an interval as `readEvery`, which takes care of that
+- A page that could not open at all does the same. `PageError` asks for what is missing and opens the page once the server has answered
 - An answer that something doesn't exist is final, so nobody waits for more tries. A list that a tab has can still be older than a link, so `findInProjects` reads the projects once more before a service is called missing
 - When the session ends, the page loads again and leads to signing in. A change that was refused because of it is the exception: the page stays with what was typed, and the error says to sign in in another tab
 
@@ -324,7 +333,7 @@ Six small Lottie animations in `apps/web/src/animations/scenes.ts` make the mome
 
 | State | What to do |
 | --- | --- |
-| Loading for the first time | The loader waits for the main data. After 300 ms it shows `PageSkeleton` |
+| Loading for the first time | The loader waits for the main data. After 300 ms it shows `PageSkeleton`, which says in words after another second that it still loads |
 | Changing a filter | Keep showing the old data, faded with `Stale` |
 | Empty | `EmptyState` says why it is empty and what to do next, with the icon of what is missing or a [scene](#scenes) |
 | The whole page failed to load | `PageError` shows the `detail` from the API |

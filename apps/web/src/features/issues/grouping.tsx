@@ -29,13 +29,13 @@ export function Grouping({ group, grouping, learned, rawMessages }: ErrorDetail)
       {varies && (
         <ul className="mb-4 divide-y border-b">
           {rawMessages.map((text) => (
-            <li key={text} className="px-3 py-2.5 text-xs break-words">
+            <li key={text} className="px-3 py-2.5 text-xs">
               {message === null ? text : <Message text={text} />}
             </li>
           ))}
         </ul>
       )}
-      <dl className="grid gap-2 px-3 text-xs">
+      <dl className="grid grid-cols-1 gap-2 px-3 text-xs">
         <Key label="Service">{group.service}</Key>
         <Key label="Type">{type}</Key>
         {message !== null && !learned && <Key label="Message">{message}</Key>}
@@ -66,8 +66,8 @@ const Message = ({ text }: { text: string }) =>
   )
 
 const Key = ({ label, children }: { label: string; children: React.ReactNode }) => (
-  <div className="grid gap-x-4 sm:grid-cols-[6rem_minmax(0,1fr)]">
+  <div className="grid grid-cols-1 gap-x-4 sm:grid-cols-[6rem_minmax(0,1fr)]">
     <dt className="text-muted-foreground">{label}</dt>
-    <dd className="font-mono break-words">{children}</dd>
+    <dd className="font-mono">{children}</dd>
   </div>
 )

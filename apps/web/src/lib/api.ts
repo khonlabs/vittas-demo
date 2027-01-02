@@ -176,10 +176,12 @@ export const api = {
     const { project, query } = scoped({ ...scope, service: 'all' })
     return read(project['service-map'].get({ query }))
   },
-  insights: (scope: Scope) => {
-    const { project, query } = scoped(scope)
-    return read(project.insights.get({ query }))
-  },
+  situation: ({ project, ...part }: Part) =>
+    read(
+      client()
+        .projects({ project })
+        .situation.get({ query: partial(part) }),
+    ),
   points: (scope: Scope, filter: RequestFilter) => {
     const { project, query } = scoped(scope)
     return read(project.points.get({ query: { ...query, ...filter } }))

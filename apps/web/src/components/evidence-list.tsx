@@ -113,7 +113,7 @@ export function EvidenceItem({ item }: { item: ExplanationEvidence }) {
     case 'logs':
       return (
         <Body title="What the app logged before it">
-          <ol className="space-y-1 font-mono text-xs break-words">
+          <ol className="space-y-1 font-mono text-xs">
             {item.lines.map(({ level, message }, index) => (
               <li key={index}>
                 <span className="text-foreground">{level}</span> {message}
@@ -195,7 +195,7 @@ type BodyProps = { title: ReactNode; trace?: string; children: ReactNode }
 const Body = ({ title, trace, children }: BodyProps) => (
   <>
     <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
-      <h3 className="min-w-0 text-sm font-semibold break-words">{title}</h3>
+      <h3 className="min-w-0 text-sm font-semibold">{title}</h3>
       {trace && (
         <ActionLink to="/traces/$traceId" params={{ traceId: trace }} className="shrink-0">
           Open example trace

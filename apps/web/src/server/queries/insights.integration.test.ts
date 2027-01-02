@@ -64,11 +64,7 @@ async function shopWithBadDeploy(deployed: number) {
     deploy,
     /** What the overview says is worse now */
     worseNow: async () => {
-      const insights = await insightsOf(
-        db,
-        { id: project.id, healthCheckPaths: [] },
-        { from: NOW - 24 * HOUR * MINUTE, to: NOW },
-      )
+      const insights = await insightsOf(db, { id: project.id, healthCheckPaths: [] }, {})
       return insights.map(({ deploy, route }) => ({
         deploy: deploy.version,
         verdict: route.verdict,

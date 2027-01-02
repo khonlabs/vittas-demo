@@ -61,14 +61,15 @@ export function RequestList({ work, search, onChange }: RequestListProps) {
         </EmptyState>
       ) : (
         <Stale active={isPlaceholderData}>
-          <TraceTable
-            label={WORK[work].label}
-            traces={items}
-            sorting={sortingInUrl(requests, usualOrder(search), onChange)}
-          />
+          <Pagination {...data} shown={items.length} onChange={(page) => onChange({ page })}>
+            <TraceTable
+              label={WORK[work].label}
+              traces={items}
+              sorting={sortingInUrl(requests, usualOrder(search), onChange)}
+            />
+          </Pagination>
         </Stale>
       )}
-      <Pagination {...data} shown={items.length} onChange={(page) => onChange({ page })} />
       <PausedNote />
     </>
   )

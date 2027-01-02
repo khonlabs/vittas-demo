@@ -1,31 +1,13 @@
-import {
-  type ClickHouse,
-  epochMs,
-  isOneOf,
-  longList,
-  rawAs,
-  seenVersions,
-  selectErrorGroups,
-} from '@vittas/clickhouse'
-import type { ErrorDetail, ErrorGroup, ErrorImpact, Grouping, ScopeQuery } from '@vittas/contracts'
-import {
-  fingerprintOf,
-  groupingOf,
-  isHarmless,
-  routeLabel,
-  type TimeBuckets,
-  worstImpact,
-} from '@vittas/core'
-import { type Database, listDeployments, schema } from '@vittas/postgres'
+import { type ClickHouse, epochMs, isOneOf, rawAs, seenVersions, selectErrorGroups } from '@vittas/clickhouse'
+import type { ErrorDetail, ErrorGroup, Grouping, ScopeQuery } from '@vittas/contracts'
+import { fingerprintOf, groupingOf, routeLabel, type TimeBuckets, worstImpact } from '@vittas/core'
+import { type Database, listDeployments } from '@vittas/postgres'
 import { isLayer } from '@vittas/semantics'
-import { eq, inArray } from 'drizzle-orm'
 import { deployBefore } from './issues'
 import { logsBefore } from './logs'
 import { occurrencesOf, requestsWith } from './occurrences'
 import { tracesOf } from './requests'
 import { slotOf } from './window'
-
-const { errorFingerprint, issue } = schema
 
 const HOUR = 60 * 60_000
 const DAY = 24 * HOUR
@@ -267,46 +249,5 @@ export async function errorDetailOf(
     requests,
     logsBefore: logs,
     traces,
-  }
-}
-
-/** Unresolved errors of these projects that did harm, in one of their environments or in all. Counts a new one before it has an issue. */
-export async function openErrorCounts({ clickhouse, postgres }: Stores, projectIds: string[]) {
-  const [groups, known] = await Promise.all([
-    clickhouse.query
-      .table('exceptions')
-      .select([
-        'project_id',
-        'environment',
-        'fingerprint',
-        rawAs<ErrorImpact, 'worst'>('max(impact)', 'worst'),
-      ])
-      .where(longList('project_id', 'in', projectIds))
-      .groupBy(['project_id', 'environment', 'fingerprint'])
-      .execute(),
-    postgres
-      .select({
-        projectId: errorFingerprint.projectId,
-        fingerprint: errorFingerprint.fingerprint,
-        issueId: issue.id,
-        status: issue.status,
-        impact: issue.impact,
-      })
-      .from(errorFingerprint)
-      .innerJoin(issue, eq(issue.id, errorFingerprint.issueId))
-      .where(inArray(errorFingerprint.projectId, projectIds)),
-  ])
-  const issueOf = new Map(known.map((row) => [`${row.projectId} ${row.fingerprint}`, row]))
-  const open = groups.flatMap((row) => {
-    const issue = issueOf.get(`${row.project_id} ${row.fingerprint}`)
-    const isOpen = (issue?.status ?? 'open') === 'open' && !isHarmless(issue?.impact ?? row.worst)
-    return isOpen ? [{ ...row, error: issue?.issueId ?? row.fingerprint }] : []
-  })
-  const byProject = Map.groupBy(open, (row) => row.project_id)
-  return (projectId: string, environment: string | undefined) => {
-    const inProject = byProject.get(projectId) ?? []
-    return new Set(
-      inProject.filter((row) => !environment || row.environment === environment).map(({ error }) => error),
-    ).size
   }
 }

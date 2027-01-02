@@ -16,6 +16,7 @@
     "./link": "./src/link.ts",
     "./message": "./src/message.ts",
     "./month": "./src/month.ts",
+    "./situation": "./src/situation.ts",
     "./retention": "./src/retention.ts",
     "./time-range": "./src/time-range.ts",
     "./uptime": "./src/uptime.ts",

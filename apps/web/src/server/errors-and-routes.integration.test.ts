@@ -11,7 +11,6 @@ import {
   storeTrace,
 } from '@vittas/testing'
 import type { App } from './app'
-import { openErrorCounts } from './queries/errors'
 import { createTestApp, signUp } from './test-app'
 
 const MINUTE = 60_000
@@ -225,7 +224,7 @@ describe('route', () => {
   })
 })
 
-test('project summaries use the same numbers as the overview and errors pages', async () => {
+test('project summaries say the same as the overview of each project', async () => {
   const other = (await createTestProject(db.postgres, 'Quiet')).project
   await succeed(5, 40, other.id)
   // Telemetry of a deleted project
@@ -236,22 +235,24 @@ test('project summaries use the same numbers as the overview and errors pages', 
   const { data } = await api()
     .organizations({ organization: other.organizationId })
     .summaries.get({ query: { range: '6h' } })
-  const [overview, errors] = await Promise.all([
+  const [overview, situation] = await Promise.all([
     shop().overview.get({ query: { range: '6h' } }),
-    shop().errors.get({ query: {} }),
+    shop().situation.get({ query: {} }),
   ])
   expect(data?.map((summary) => summary.slug).sort()).toEqual(['quiet', 'shop'])
   const summary = data!.find(({ slug }) => slug === 'shop')!
   expect(summary.stats).toEqual(overview.data!.stats)
   expect(summary.trend).toHaveLength(35)
-  expect(summary.openErrors).toBe(1)
-  expect(errors.data?.filter((group) => group.status === 'open')).toHaveLength(1)
-  expect(data!.find(({ slug }) => slug === 'quiet')).toMatchObject({ openErrors: 0, stats: { count: 1 } })
+  expect(summary.situation).toEqual(situation.data!)
+  expect(data!.find(({ slug }) => slug === 'quiet')).toMatchObject({ stats: { count: 1 } })
 })
 
 test('an error with several fingerprints is one on every page, with everything that any of them has', async () => {
   const zones = ['Mars/Olympus', 'Moon/Base', 'Asia/Nowhere']
-  const openErrors = async () => (await openErrorCounts(db, [projectId]))(projectId, undefined)
+  const openErrors = async () => {
+    const { data } = await shop().errors.get({ query: {} })
+    return data!.filter(({ status }) => status === 'open').length
+  }
   const openBefore = await openErrors()
   const traces = []
   for (const [i, zone] of zones.entries())

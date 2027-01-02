@@ -92,6 +92,8 @@ export const InsightSchema = z.object({
   deploy: DeploySchema,
   /** The version that runs now, compared with the time before the deploy */
   route: RouteCompareSchema,
+  /** The first and the last request that `route.after` is about. An issue has the numbers of when it began, which are others. */
+  measured: z.object({ from: z.number(), to: z.number() }),
   /** Null when sampling kept no trace of that period */
   sampleTraceId: z.string().nullable(),
 })

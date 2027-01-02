@@ -20,7 +20,11 @@ export function groupNames({ by, routes }: Pick<Breakdown, 'by' | 'routes'>) {
       label: (
         <>
           <RouteName method={method} path={path} />
-          {several && <span className="ml-3 text-xs text-muted-foreground">{service}</span>}
+          {several && (
+            <span className="ml-3 text-xs text-muted-foreground max-lg:ml-0 max-lg:block max-lg:truncate">
+              {service}
+            </span>
+          )}
         </>
       ),
     }

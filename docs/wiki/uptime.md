@@ -26,6 +26,7 @@ A failure without an HTTP status could be the network of Vittas. Then every addr
 
 - The places it tries are the email server, the webhooks of the organization, and its addresses that answered lately. Vittas opens a connection there and sends nothing. So it needs no service that nobody here chose, and it works without internet access
 - A webhook whose last message was given up is left out. One that is gone for good would make Vittas look offline forever
+- After two missing checks an address is `unknown`, and the overview of its project says that Vittas can't get out in place of calling everything fine
 - The address itself is tried first. When its server takes a connection or refuses it, the network is fine
 - A place on the internet says nothing about an address in the private network, and the other way round
 - A place on the same server as the address, or on the machine that runs Vittas, says nothing either. A server that dies takes all of its addresses along, and that has to be told

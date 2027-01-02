@@ -8,6 +8,7 @@ import { RouteName } from '~/components/badges'
 import { SparkLine } from '~/components/charts/spark'
 import { IssueList } from '~/components/issue-list'
 import { LayerBars, SliceTag } from '~/components/layers'
+import { NoDataHint } from '~/components/no-data-hint'
 import { OnEnvironment, RowOnEnvironment } from '~/components/on-environment'
 import { List, Section, TextLink } from '~/components/page'
 import { Segmented } from '~/components/segmented'
@@ -114,9 +115,11 @@ function Summary({ scope }: { scope: Scope }) {
   if (!own)
     return (
       <EmptyState picture={QuietIcon} title="No requests in this period">
-        {query.data.healthChecks.count > 0
-          ? 'The service is running, because it answers health checks. Those are not counted.'
-          : 'Try a longer time range, or check that the service is running.'}
+        {query.data.healthChecks.count > 0 ? (
+          'The service is running, because it answers health checks. Those are not counted.'
+        ) : (
+          <NoDataHint />
+        )}
       </EmptyState>
     )
   return (

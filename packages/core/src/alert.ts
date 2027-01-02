@@ -23,7 +23,7 @@ const SLOWEST = 0.05
  * How likely the requests in the window may be by accident, if the app was right at the limit. Every rule is evaluated
  * every minute, so even a small chance becomes a message that people learn to ignore. See `alert.simulation.test.ts`.
  */
-const MAX_CHANCE = 0.002
+export const MAX_CHANCE = 0.002
 
 /** A value hovering around the limit has to stay normal this long to count as recovered. Otherwise the team gets so many messages that they stop reading. */
 export const RECOVER_AFTER_MS = 5 * 60_000

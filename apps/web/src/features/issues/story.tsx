@@ -33,7 +33,7 @@ export function StoryHeader({ issue, title, message, children, actions }: StoryH
             <StatusBadge issue={issue} />
           </p>
           <PageTitle>{title}</PageTitle>
-          {message && <p className="mt-2 text-base break-words text-foreground">{message}</p>}
+          {message && <p className="mt-2 text-base text-foreground">{message}</p>}
           <div className="mt-3 max-w-[80ch] text-pretty text-muted-foreground">{children}</div>
         </div>
         {actions && <div className="flex flex-wrap items-center gap-2 sm:shrink-0">{actions}</div>}
@@ -66,7 +66,7 @@ export const Fact = ({ label, big, children }: FactProps) => (
     <dt className="text-xs text-muted-foreground">{label}</dt>
     <dd
       className={cn(
-        'min-w-0 break-words text-foreground tabular-nums',
+        'min-w-0 text-foreground tabular-nums',
         big && 'text-2xl leading-tight font-semibold tracking-tight',
       )}
     >

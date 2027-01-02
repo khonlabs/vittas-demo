@@ -46,11 +46,11 @@ function Measured({ trace, measured, onShowStep }: MeasuredProps) {
                 to="/metrics/$metric"
                 params={{ metric: name }}
                 search={{ range: around(trace.ts), service, environment: trace.environment }}
-                className="row-link font-medium break-words"
+                className="row-link font-medium"
               >
                 {metricTitle(name)}
               </Link>
-              <p className="text-xs break-words text-muted-foreground">
+              <p className="text-xs text-muted-foreground">
                 {[`After ${ms(Math.max(0, ts - trace.ts))}`, attributesText(attributes)]
                   .filter(Boolean)
                   .join(', ')}
@@ -96,8 +96,8 @@ function Process({ trace, service, instance, readings }: ProcessProps) {
   return (
     <li className="list-row grid gap-x-6 gap-y-4 @4xl:grid-cols-[12rem_minmax(0,1fr)]">
       <div className="min-w-0">
-        <h3 className="font-medium break-words">{service}</h3>
-        <p className="text-xs break-words text-muted-foreground">{instance}</p>
+        <h3 className="font-medium">{service}</h3>
+        <p className="text-xs text-muted-foreground">{instance}</p>
       </div>
       <dl className="grid grid-cols-2 gap-x-4 gap-y-4 text-xs @lg:grid-cols-3 @6xl:grid-cols-5">
         {[...runtimeMetricsOf(readings), ...ownMetricsOf(readings)].map((reading) => {
@@ -105,7 +105,7 @@ function Process({ trace, service, instance, readings }: ProcessProps) {
           const attributes = attributesText(reading.attributes)
           return (
             <div key={reading.name} className="min-w-0">
-              <dt className="break-words">
+              <dt>
                 <TextLink
                   to="/metrics/$metric"
                   params={{ metric: reading.name }}

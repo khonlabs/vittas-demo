@@ -66,7 +66,7 @@ const GroupHeading = ({ deploy }: { deploy: Deploy | null }) => (
   <h3 className="mb-2 flex flex-wrap items-baseline gap-x-3 text-xs xl:flex-nowrap">
     {deploy ? (
       <>
-        <span className="shrink-0 text-muted-foreground">
+        <span className="max-w-full shrink-0 text-muted-foreground xl:max-w-3/4">
           Started with{' '}
           <TextLink to="/deploys/$deployId" params={{ deployId: deploy.id }}>
             {deploy.service} {deploy.version}
@@ -96,10 +96,7 @@ function Row({ issue }: { issue: Issue }) {
     <>
       <Icon className={cn('mt-0.5 size-4 shrink-0', issueColor(issue))} />
       <div className="min-w-0 flex-1">
-        <IssueLink
-          issue={issue}
-          className={cn('line-clamp-3 font-medium break-words', oneLine && 'xl:line-clamp-1')}
-        />
+        <IssueLink issue={issue} className={cn('line-clamp-3 font-medium', oneLine && 'xl:line-clamp-1')} />
         {cause && <p className="truncate text-xs">{cause}</p>}
         {impact && (
           <p className="text-xs text-muted-foreground md:hidden">

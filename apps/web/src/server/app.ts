@@ -1,8 +1,9 @@
 import { openapi } from '@elysia/openapi'
+import { isTooSlow } from '@vittas/clickhouse'
 import { Elysia, ElysiaError, HTTPError, problem, ValidationError } from 'elysia'
 import { z } from 'zod'
 import type { Context } from './context'
-import { ForeignOriginError, HttpsNeededError, NotFoundError } from './errors'
+import { ForeignOriginError, HttpsNeededError, NotFoundError, TooMuchToReadError } from './errors'
 import { account } from './modules/account'
 import { aiSettings } from './modules/ai-settings'
 import { alerts } from './modules/alerts'
@@ -32,12 +33,18 @@ import { reasonOf } from './postgres-errors'
 /** The whole API of the web app. The client uses the type of this app, so no code is generated and no type is written twice. */
 export const createApp = (context: Context) =>
   new Elysia({ prefix: '/api' })
-    .onError(Error, ({ error }) => {
+    .onError(Error, ({ error, request }) => {
       // Nothing can have such an ID
       if (error instanceof ValidationError && error.type === 'params') return new NotFoundError()
       if (error instanceof HTTPError || error instanceof ElysiaError) return
       const reason = reasonOf(error)
       if (reason) return reason
+      if (isTooSlow(error)) {
+        context.log.warn('ClickHouse could not answer a question in time', {
+          path: new URL(request.url).pathname,
+        })
+        return new TooMuchToReadError()
+      }
       context.log.error('API request failed', { error })
       return problem(500, {
         detail: 'Something went wrong. Try again. If it keeps failing, check the web log.',

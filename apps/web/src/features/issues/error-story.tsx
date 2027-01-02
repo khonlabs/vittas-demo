@@ -65,14 +65,14 @@ export function ErrorStory({ detail, actions, explanation, requests }: ErrorStor
   )
 }
 
-/** An error that nothing catches is worse than a failed request, because it stops the work of everyone */
+/** An error that nothing catches is worse than a failed request. How much it ends depends on the language, so this says what is true for all. */
 function Uncaught({ count, uncaught }: ErrorDetail['occurrences']) {
   if (uncaught === 0) return null
   return (
     <span className="text-critical-ink">
       Nothing in the app caught it
-      {uncaught < count && ` ${int(uncaught)} of the ${int(count)} times in the last 24 hours`}. That normally
-      stops the process.
+      {uncaught < count && ` ${int(uncaught)} of the ${int(count)} times in the last 24 hours`}. That ends the
+      task, the thread or the whole process that ran into it.
     </span>
   )
 }

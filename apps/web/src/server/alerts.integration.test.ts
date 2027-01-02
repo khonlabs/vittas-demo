@@ -280,7 +280,7 @@ test('a rule can be created, turned off and deleted, and turning it off ends its
       destinations: [{ id: room, kind: 'webhook', name: '#backend' }],
       enabled: true,
       firing: true,
-      incidents: [{ start: THIS_MINUTE - 5 * MINUTE, end: null, peak: 512 }],
+      incidents: [{ start: THIS_MINUTE - 5 * MINUTE, end: null, peak: 512, address: null }],
       delivery: { event: 'firing', sentAt: null, problems: [problem] },
       undelivered: null,
     },
@@ -684,4 +684,34 @@ test('trying a rule about uptime counts every address that was down on its own',
   ])
   // Both are down at the same time for a while
   expect(Math.max(...data!.series.map(({ value }) => value ?? 0))).toBe(2)
+})
+
+test('two addresses that are down since the same minute are told apart', async () => {
+  const addresses = ['https://two.example.com/api', 'https://two.example.com/shop']
+  const { project: shop } = await createTestProject(db.postgres, 'Two addresses')
+  const checks = await db.postgres
+    .insert(schema.uptimeCheck)
+    .values(addresses.map((url) => ({ projectId: shop.id, url, intervalMinutes: 1 as const })))
+    .returning()
+  const [rule] = await db.postgres
+    .insert(schema.alertRule)
+    .values({
+      organizationId: shop.organizationId,
+      projectId: shop.id,
+      name: 'An address is down',
+      condition: { metric: 'down' },
+    })
+    .returning()
+  const startedAt = new Date(THIS_MINUTE - 5 * MINUTE)
+  await db.postgres.insert(schema.alertIncident).values(
+    checks.map(({ id }) => ({
+      ruleId: rule!.id,
+      projectId: shop.id,
+      checkId: id,
+      startedAt,
+      peakValue: 1,
+    })),
+  )
+  const { data } = await alerts(shop.slug).get()
+  expect(new Set(data![0]!.incidents.map(({ address }) => address))).toEqual(new Set(addresses))
 })

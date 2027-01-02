@@ -2,12 +2,13 @@ import type { UptimeCheck, UptimeSlot, UptimeStatus } from '@vittas/contracts'
 import { UPTIME_DAYS, uptimeName, uptimeReason } from '@vittas/core/uptime'
 import { cn } from 'cn'
 import { Ago } from '~/components/ago'
-import { type Tone, ToneBadge } from '~/components/badges'
+import { ToneBadge } from '~/components/badges'
 import { SparkLine } from '~/components/charts/spark'
 import { ConfirmButton } from '~/components/confirm-button'
 import { DeleteIcon } from '~/icons'
 import { count, dateTime, minutes, ms, span } from '~/lib/format'
 import { useCanEdit } from '~/lib/scope'
+import type { Tone } from '~/lib/tone'
 import { useDeleteCheck } from './use-uptime-mutations'
 
 const SLOT_MS = 30 * 60_000
@@ -22,7 +23,7 @@ export function CheckRow({ check }: { check: UptimeCheck }) {
   const name = uptimeName(url)
   return (
     <li className="list-row flex flex-wrap items-center gap-x-6 gap-y-3">
-      <div className="flex min-w-0 flex-1 items-start gap-4">
+      <div className="flex min-w-0 flex-1 items-start gap-4 max-sm:flex-col max-sm:gap-2">
         <div className="w-24 shrink-0">
           <ToneBadge tone={STATUS[check.status].tone}>{STATUS[check.status].label}</ToneBadge>
         </div>
@@ -32,7 +33,7 @@ export function CheckRow({ check }: { check: UptimeCheck }) {
             target="_blank"
             rel="noreferrer"
             title={url}
-            className="block truncate font-medium hover:underline"
+            className="block font-medium hover:underline"
           >
             {name}
           </a>

@@ -85,7 +85,7 @@ function Details({ assistant: { website, returnsTo }, children }: DetailsProps) 
 const Detail = ({ label, children }: { label: string; children: ReactNode }) => (
   <div className="grid gap-x-4 px-3 py-3 sm:grid-cols-[10rem_minmax(0,1fr)]">
     <dt className="text-muted-foreground">{label}</dt>
-    <dd className="break-words">{children}</dd>
+    <dd>{children}</dd>
   </div>
 )
 

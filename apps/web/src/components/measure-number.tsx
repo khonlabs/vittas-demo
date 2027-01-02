@@ -1,7 +1,7 @@
 import type { BreakdownMeasure, Traffic } from '@vittas/contracts'
 import type { ReactNode } from 'react'
 import { Change } from '~/components/stats'
-import { bytes, decimal, int, ms, percent } from '~/lib/format'
+import { bytes, int, ms, percent, rate } from '~/lib/format'
 import { MEASURES, totalTransfer } from '~/lib/measures'
 import { useSpeedName } from '~/lib/speeds'
 import { WORK } from '~/lib/work'
@@ -33,20 +33,26 @@ const NO_REQUESTS: MeasureText = { value: 'No data', detail: 'No requests in thi
 function useNumber(measure: BreakdownMeasure, traffic: Traffic): MeasureText {
   const nameOf = useSpeedName()
   const { stats, previous, minutes } = traffic
+  const changes = previous?.changes
   switch (measure) {
     case 'count':
       return {
         value: int(stats.count),
-        detail: `${decimal(stats.count / minutes)} per minute`,
-        change: previous && <Change now={stats.count} before={previous.count} format={int} />,
+        detail: rate(stats.count, minutes),
+        change: changes && <Change direction={changes.count} before={previous.count} format={int} />,
       }
     case 'errorRate':
       if (stats.errorRate === null) return NO_REQUESTS
       return {
         value: percent(stats.errorRate),
         detail: `${int(Math.round(stats.errorRate * stats.count))} failed`,
-        change: previous && (
-          <Change now={stats.errorRate} before={previous.errorRate} upIs="critical" format={percent} />
+        change: changes && (
+          <Change
+            direction={changes.errorRate}
+            before={previous.errorRate}
+            upIs="critical"
+            format={percent}
+          />
         ),
       }
     case 'p95':
@@ -54,7 +60,7 @@ function useNumber(measure: BreakdownMeasure, traffic: Traffic): MeasureText {
       return {
         value: ms(stats.p95),
         detail: `${nameOf('p95')}. ${nameOf('p50')} is ${ms(stats.p50)}`,
-        change: previous && <Change now={stats.p95} before={previous.p95} upIs="warn" format={ms} />,
+        change: changes && <Change direction={changes.p95} before={previous.p95} upIs="warn" format={ms} />,
       }
     case 'sentBytes': {
       if (stats.count === 0) return NO_REQUESTS

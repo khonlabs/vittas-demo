@@ -7,7 +7,6 @@ import { Card, CardGrid } from '~/components/card-grid'
 import { SparkLine } from '~/components/charts/spark'
 import { PageHeader, TextLink } from '~/components/page'
 import { ProjectMark } from '~/components/project-mark'
-import { describeChange, VERDICT } from '~/components/route-change'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Button, buttonVariants } from '~/components/ui/button'
 import { InviteIcon, PlusIcon, ProjectIcon } from '~/icons'
@@ -21,6 +20,7 @@ import {
   useProjectsIn,
   useScope,
 } from '~/lib/scope'
+import { isWrong, titleOf, toneOf } from '~/lib/situation'
 import { useSpeedName } from '~/lib/speeds'
 import { NoOrganization } from './no-organization'
 import { TrySample } from './try-sample'
@@ -103,21 +103,24 @@ const NoProjectsYet = ({ organization }: { organization: Organization }) => (
   </EmptyState>
 )
 
-/** The most urgent thing across all projects. */
+/** How many projects need someone. Their cards say why. */
 function headline(summaries: ProjectSummary[]) {
-  const slower = summaries.filter((s) => s.insights.length > 0).length
-  if (slower) return `Routes got worse after a deploy in ${slower} of ${count(summaries.length, 'project')}`
-  const failing = summaries.filter((s) => s.openErrors > 0).length
-  if (failing)
-    return `${failing} of ${count(summaries.length, 'project')} ${failing === 1 ? 'has' : 'have'} open errors`
-  return 'No open errors in any project'
+  const situations = summaries.map(({ situation }) => situation)
+  const wrong = situations.filter(isWrong).length
+  if (wrong)
+    return `${wrong} of ${count(summaries.length, 'project')} ${wrong === 1 ? 'needs' : 'need'} attention`
+  const unchecked = situations.find(({ kind }) => kind === 'unchecked')
+  if (unchecked) return titleOf(unchecked)
+  return situations.every(({ kind }) => kind === 'fine')
+    ? 'Everything looks fine'
+    : 'No project needs attention'
 }
 
 type ProjectCardProps = { project: Project; summary: ProjectSummary; range: Range }
 
 function ProjectCard({ project, summary, range }: ProjectCardProps) {
   const nameOf = useSpeedName()
-  const { stats, trend, openErrors, insights } = summary
+  const { stats, trend, situation } = summary
   return (
     <Card>
       <div className="flex items-center gap-3 p-4">
@@ -147,22 +150,31 @@ function ProjectCard({ project, summary, range }: ProjectCardProps) {
           <Figure label="Failed" value={stats.errorRate === null ? 'No data' : percent(stats.errorRate)} />
           <Figure label="Requests" value={int(stats.count)} />
         </dl>
-        <Status insights={insights} openErrors={openErrors} />
+        {/* What is wrong comes after the name of the route, so a long one continues on the next line */}
+        <ToneBadge
+          tone={toneOf(situation)}
+          className="mt-auto h-auto min-h-6 max-w-full self-start whitespace-normal"
+        >
+          <span className="min-w-0">{project.services.length > 0 ? titleOf(situation) : 'No trace yet'}</span>
+        </ToneBadge>
       </div>
     </Card>
   )
 }
 
-/** Fits two rows of short names, so every card is equally tall. */
+/** On a wide screen they fit into two rows, so every card is equally tall. */
 const SERVICES_SHOWN = 4
 
 function Services({ services }: Pick<Project, 'services'>) {
   const rest = services.length - SERVICES_SHOWN
   return (
-    <ul className="dot-grid flex h-28 flex-wrap content-center justify-center gap-2 overflow-hidden border-y bg-background px-4">
+    <ul className="dot-grid flex min-h-28 flex-wrap content-center justify-center gap-2 border-y bg-background px-4 py-3">
       {services.slice(0, SERVICES_SHOWN).map(({ id, framework }) => (
-        <li key={id} className="flex h-8 items-center gap-1.5 border bg-card px-2.5 text-xs">
-          <span className="font-medium">{id}</span>
+        <li
+          key={id}
+          className="flex h-8 max-w-full items-center gap-1.5 border bg-card px-2.5 text-xs whitespace-nowrap"
+        >
+          <span className="truncate font-medium">{id}</span>
           <span className="text-muted-foreground">{frameworkLabel(framework)}</span>
         </li>
       ))}
@@ -174,29 +186,6 @@ function Services({ services }: Pick<Project, 'services'>) {
       {services.length === 0 && (
         <li className="text-xs text-muted-foreground">Waiting for the first trace</li>
       )}
-    </ul>
-  )
-}
-
-/** The most urgent route. The overview of the project has the rest. */
-function Status({ insights: [worst, ...rest], openErrors }: Pick<ProjectSummary, 'insights' | 'openErrors'>) {
-  return (
-    <ul className="mt-auto flex flex-wrap gap-2">
-      {worst && (
-        <li className="max-w-full">
-          <ToneBadge tone={VERDICT[worst.route.verdict].tone} className="max-w-full">
-            <span className="truncate">
-              {worst.route.method} {worst.route.path} {describeChange(worst.route)}
-              {rest.length > 0 && `, ${rest.length} more`}
-            </span>
-          </ToneBadge>
-        </li>
-      )}
-      <li>
-        <ToneBadge tone={openErrors ? 'critical' : 'good'}>
-          {openErrors ? count(openErrors, 'open error') : 'No open errors'}
-        </ToneBadge>
-      </li>
     </ul>
   )
 }

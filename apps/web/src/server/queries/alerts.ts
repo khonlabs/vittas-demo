@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from 'node:util'
 import type { AlertStores } from '@vittas/alerts'
 import type { AlertDelivery, AlertInput, AlertRule } from '@vittas/contracts'
 import { type Database, schema } from '@vittas/postgres'
-import { and, eq, inArray, isNull, notInArray, or } from 'drizzle-orm'
+import { and, count, eq, inArray, isNull, notInArray, or, sql } from 'drizzle-orm'
 import { NotFoundError } from '../errors'
 import type { Transaction } from './accounts'
 import { pastOfRule } from './alert-past'
@@ -52,6 +52,7 @@ export async function listAlerts(
           OR: [{ endedAt: { isNull: true } }, { endedAt: { gte: new Date(now - DAY) } }],
         },
         orderBy: { startedAt: 'desc' },
+        with: { check: { columns: { url: true } } },
       },
       notices: {
         where: {
@@ -66,10 +67,11 @@ export async function listAlerts(
   })
   return Promise.all(
     rules.map(async ({ id, name, condition, enabled, projectId, ...rule }) => {
-      const incidents = rule.incidents.map(({ startedAt, endedAt, peakValue }) => ({
+      const incidents = rule.incidents.map(({ startedAt, endedAt, peakValue, check }) => ({
         start: startedAt.getTime(),
         end: endedAt?.getTime() ?? null,
         peak: peakValue,
+        address: check?.url ?? null,
       }))
       const [delivery = null, ...earlier] = rule.notices.map(({ event, createdAt, deliveries }) => ({
         event,
@@ -92,9 +94,26 @@ export async function listAlerts(
   )
 }
 
-/** The number of rules firing in a project. Every page shows it in the menu, so this doesn't compute charts. */
-export const countFiring = (postgres: Database, projectId: string) =>
-  postgres.$count(alertIncident, and(eq(alertIncident.projectId, projectId), isNull(alertIncident.endedAt)))
+/**
+ * The number of alerts firing in a project, or only those that say something about one of its environments.
+ * Every page shows it in the menu, so this doesn't compute charts.
+ */
+export async function countFiring(postgres: Database, projectId: string, environment?: string) {
+  // None for a rule about all of them together, or about an address
+  const watched = sql`${alertRule.condition} ->> 'environment'`
+  const [firing] = await postgres
+    .select({ count: count() })
+    .from(alertIncident)
+    .innerJoin(alertRule, eq(alertRule.id, alertIncident.ruleId))
+    .where(
+      and(
+        eq(alertIncident.projectId, projectId),
+        isNull(alertIncident.endedAt),
+        environment ? or(isNull(watched), eq(watched, environment)) : undefined,
+      ),
+    )
+  return firing!.count
+}
 
 /** Everything about a rule in every project it watches, or about a project by every rule */
 type Watched = { ruleId: string } | { projectId: string }

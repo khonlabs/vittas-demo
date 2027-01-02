@@ -107,7 +107,7 @@ export const isSpeedBack = (before: Sample, now: Sample, swings: number) =>
 export type Share = Pick<Sample, 'count' | 'failures'>
 
 /** Wilson confidence interval. Works with 0 failures or few requests. */
-function wilson({ count, failures }: Share, z: number) {
+export function wilson({ count, failures }: Share, z: number) {
   const rate = failures / count
   const z2 = z ** 2 / count
   const center = rate + z2 / 2
@@ -116,7 +116,7 @@ function wilson({ count, failures }: Share, z: number) {
 }
 
 /** Newcombe confidence interval of the difference between failure rates */
-function failureChange(before: Share, after: Share, z: number) {
+export function failureChange(before: Share, after: Share, z: number) {
   const [a, b] = [wilson(before, z), wilson(after, z)]
   const change = b.rate - a.rate
   return {

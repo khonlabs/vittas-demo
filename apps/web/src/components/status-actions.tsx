@@ -1,11 +1,12 @@
 import type { Issue, IssueStatus } from '@vittas/contracts'
 import { failsRequests } from '@vittas/core/impact'
 import type { MouseEvent } from 'react'
-import { type Tone, ToneBadge } from '~/components/badges'
+import { ToneBadge } from '~/components/badges'
 import { Button } from '~/components/ui/button'
 import { AgainIcon, CheckIcon, IgnoreIcon } from '~/icons'
 import { focusHeading, focusNeighbour } from '~/lib/focus'
 import { STATUS_LABEL } from '~/lib/issue-status'
+import type { Tone } from '~/lib/tone'
 
 type Known = Pick<Issue, 'kind' | 'status' | 'impact'>
 

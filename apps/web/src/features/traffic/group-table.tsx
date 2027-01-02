@@ -7,6 +7,7 @@ import { DIMENSIONS } from '~/lib/dimensions'
 import { bytes, int, ms, percent } from '~/lib/format'
 import { lineColors } from '~/lib/metrics'
 import type { ScopeSearch, TrafficSearch } from '~/lib/search'
+import { useSpeedName } from '~/lib/speeds'
 import { groupNames } from './group-name'
 import { Meter, shareOfHighest } from './meter'
 
@@ -24,7 +25,7 @@ const column = createAppColumnHelper<Row>()
 
 const number = (
   key: BreakdownMeasure,
-  header: string,
+  header: string | (() => string),
   format: (value: number) => string,
   onSmallScreens?: Pick<ColumnMeta, 'optional' | 'givesWay'>,
 ) =>
@@ -37,11 +38,15 @@ const number = (
     },
   })
 
+const SlowestHeading = () => useSpeedName()('p95')
+
 const columnsFor = (heading: string) =>
   column.columns([
     column.accessor('name', {
       header: heading,
       enableSorting: false,
+      // Takes the room that is left, so a long name is cut before a number is
+      meta: { className: 'max-lg:w-full max-lg:max-w-0' },
       cell: ({ row: { original } }) => (
         <div className="flex items-center gap-2.5">
           <span aria-hidden className="size-2 shrink-0" style={{ background: original.color }} />
@@ -49,7 +54,7 @@ const columnsFor = (heading: string) =>
             from="/requests"
             to="/requests"
             search={(prev) => ({ ...prev, ...original.narrow })}
-            className="row-link min-w-0"
+            className="row-link min-w-0 max-lg:truncate"
           >
             {original.label}
           </Link>
@@ -63,7 +68,7 @@ const columnsFor = (heading: string) =>
     }),
     number('count', 'Requests', int, { givesWay: true }),
     number('errorRate', 'Failed', percent),
-    number('p95', 'p95', ms, { optional: 'max-sm:hidden' }),
+    number('p95', SlowestHeading, ms, { optional: 'max-sm:hidden' }),
     number('sentBytes', 'Data sent', bytes, { optional: 'max-md:hidden' }),
   ])
 

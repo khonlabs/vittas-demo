@@ -12,6 +12,12 @@ export class UnsavableTextError extends HTTPError.id('unsavable-text', 422) {
     "Something you entered has an invisible character that can't be saved. Type it in instead of pasting it."
 }
 
+/** Pages try again by themselves after a 5xx, and then the database would do nothing else any more */
+export class TooMuchToReadError extends HTTPError.id('too-much-to-read', 422) {
+  readonly detail =
+    'This is too much data to read at once. Choose a shorter period or one service, or try again later.'
+}
+
 export class OperatorOnlyError extends HTTPError.id('operator-only', 403) {
   readonly detail = 'Only the person who installed Vittas can use this.'
 }

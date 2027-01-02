@@ -1,3 +1,4 @@
+import { type ReactNode, useRef } from 'react'
 import { Button } from '~/components/ui/button'
 import { int } from '~/lib/format'
 
@@ -10,9 +11,11 @@ type PaginationProps<Address> = {
   previous: Address | null
   next: Address | null
   onChange: (page: Address) => void
+  /** The list itself */
+  children: ReactNode
 }
 
-/** For a list that is too long for one page. Shows nothing when everything fits. */
+/** A list that is too long for one page, with the way to the others below it. Another page is read from its first row. */
 export function Pagination<Address>({
   total,
   start,
@@ -20,33 +23,43 @@ export function Pagination<Address>({
   previous,
   next,
   onChange,
+  children,
 }: PaginationProps<Address>) {
-  if (previous === null && next === null) return null
+  const list = useRef<HTMLDivElement>(null)
+  const open = (page: Address) => {
+    onChange(page)
+    list.current?.scrollIntoView()
+  }
   return (
-    <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-4 tabular-nums">
-      <span className="text-xs text-muted-foreground">
-        {int(start + 1)}–{int(start + shown)} of {int(total)}
-      </span>
-      <div className="flex gap-2">
-        <Button
-          variant="outline"
-          size="lg"
-          focusableWhenDisabled
-          disabled={previous === null}
-          onClick={() => previous !== null && onChange(previous)}
-        >
-          Previous
-        </Button>
-        <Button
-          variant="outline"
-          size="lg"
-          focusableWhenDisabled
-          disabled={next === null}
-          onClick={() => next !== null && onChange(next)}
-        >
-          Next
-        </Button>
-      </div>
-    </nav>
+    <div ref={list} className="scroll-mt-20">
+      {children}
+      {(previous !== null || next !== null) && (
+        <nav aria-label="Pages" className="mt-4 flex items-center justify-between gap-4 tabular-nums">
+          <span className="text-xs text-muted-foreground">
+            {int(start + 1)}–{int(start + shown)} of {int(total)}
+          </span>
+          <div className="flex gap-2">
+            <Button
+              variant="outline"
+              size="lg"
+              focusableWhenDisabled
+              disabled={previous === null}
+              onClick={() => previous !== null && open(previous)}
+            >
+              Previous
+            </Button>
+            <Button
+              variant="outline"
+              size="lg"
+              focusableWhenDisabled
+              disabled={next === null}
+              onClick={() => next !== null && open(next)}
+            >
+              Next
+            </Button>
+          </div>
+        </nav>
+      )}
+    </div>
   )
 }

@@ -154,7 +154,7 @@ function howOften({ lastSeen, askedAt, hours, count: times, uncaught, requests }
       : []),
     ...(uncaught > 0
       ? [
-          `That includes ${count(uncaught, 'time')} where no code catches it, which normally ends the process.`,
+          `That includes ${count(uncaught, 'time')} where no code catches it, which ends the task, the thread or the whole process that ran into it.`,
         ]
       : []),
   ].join(' ')

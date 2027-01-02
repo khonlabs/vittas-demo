@@ -81,7 +81,7 @@ An error page answers five questions. `get_issue` gives the same to [AI assistan
 - **Did it hurt anyone?** The requests of the service with this error in the last 24 hours, and how many of them failed because of it. A request that failed for another reason doesn't count
 - **Where does it happen?** The most common routes and versions with their share, which `apps/web/src/server/queries/occurrences.ts` counts, and the other environments that have the same error
 - **Since when?** When it was first seen, came back or began to fail requests, and how long after the last deploy that was
-- **Did it take the app down?** An error that nothing in the app caught has a notice at the top, because it ends the work of everyone and not of one request. Below the shares is the process of the latest one: the runtime, the machine and how long it had been running. See [Errors that end the app](adapters.md#errors-that-end-the-app)
+- **Did it take the app down?** An error that nothing in the app caught has a notice at the top. What it ends depends on where it happened: a task of asyncio or .NET, a thread of Java or Python, or the whole process with the work of everyone, as on Node.js, Bun and Go. An SDK doesn't say which, so the notice names all three. Below the shares is the process of the latest one: the runtime, the machine and how long it had been running. See [Errors that end the app](adapters.md#errors-that-end-the-app)
 - **What happened right before?** The last 20 logs of the latest request with this error. Outside a request, the logs that the same service wrote outside of requests in the minute before
 
 ## The suspected deploy

@@ -3,9 +3,9 @@ import { cp, mkdtemp } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { type AssembledTrace, assembleTrace, dayOf, type Span } from '@vittas/core'
-import { connectClickHouse, isInvalidData } from './client'
+import { connectClickHouse, isInvalidData, isTooSlow } from './client'
 import { selectErrorGroups } from './error-groups'
-import { compiled, longList, percentiles } from './expressions'
+import { compiled, longList, percentiles, rawAs } from './expressions'
 import { migrateClickHouse } from './migrate'
 import { removeTelemetry } from './remove-telemetry'
 import { toLogRows, toMetricRows, toRows } from './rows'
@@ -423,10 +423,18 @@ test('the database stops working on a question when nobody waits for its answer 
     { ...OPTIONS, database: DATABASE },
     { queryMs: 1_000, insertMs: 10_000 },
   )
-  const endless = impatient.query.query(
-    compiled`SELECT sum(sipHash64(number)) FROM numbers(1000000000000) SETTINGS max_threads = 1`,
-  )
-  await expect(endless).rejects.toThrow()
+  const endless = '(SELECT sum(sipHash64(number)) FROM numbers(1000000000000) SETTINGS max_threads = 1)'
+  const questions = [
+    impatient.query
+      .table('requests')
+      .select([rawAs(endless, 'hash')])
+      .execute(),
+    impatient.query.query(
+      compiled`SELECT sum(sipHash64(number)) FROM numbers(1000000000000) SETTINGS max_threads = 1`,
+    ),
+  ]
+  const errors = await Promise.all(questions.map((question) => question.catch((error: unknown) => error)))
+  expect(errors.map(isTooSlow)).toEqual([true, true])
   await Bun.sleep(500)
   const running = await db.client.query({
     query: `

@@ -1,4 +1,4 @@
-import type { LevelNotice } from '@vittas/contracts'
+import type { LevelNotice, Situation } from '@vittas/contracts'
 import type { Window } from '@vittas/core'
 import type { Database } from '@vittas/postgres'
 import { listUptime } from '../queries/uptime'
@@ -7,6 +7,21 @@ import { listUptime } from '../queries/uptime'
 function withoutQuery(address: string) {
   const { origin, pathname } = new URL(address)
   return `${origin}${pathname}`
+}
+
+/** How a project is doing, without the routes that the answer around it already has */
+export function shortSituationOf(situation: Situation) {
+  switch (situation.kind) {
+    case 'down':
+      return {
+        ...situation,
+        addresses: situation.addresses.map(({ url, since }) => ({ url: withoutQuery(url), since })),
+      }
+    case 'regressed':
+      return { kind: situation.kind }
+    default:
+      return situation
+  }
 }
 
 /** The facts of a message, without what the alert around it already says */

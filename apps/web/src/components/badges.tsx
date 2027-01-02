@@ -5,6 +5,7 @@ import { Badge } from '~/components/ui/badge'
 import { type Icon, IssueIcon, OkIcon, WarningIcon } from '~/icons'
 import { hasNoAnswer, type RequestStatus, statusLabel } from '~/lib/request-status'
 import { useProject } from '~/lib/scope'
+import type { Tone } from '~/lib/tone'
 
 const TONES: Record<Tone, { className: string; Icon?: Icon }> = {
   critical: { className: 'bg-critical-soft text-critical-ink', Icon: IssueIcon },
@@ -12,7 +13,6 @@ const TONES: Record<Tone, { className: string; Icon?: Icon }> = {
   good: { className: 'bg-good-soft text-good-ink', Icon: OkIcon },
   neutral: { className: 'bg-muted text-muted-foreground' },
 }
-export type Tone = 'critical' | 'warn' | 'good' | 'neutral'
 
 /** A status. It always has an icon, so it never relies on color alone. */
 export function ToneBadge({
@@ -56,7 +56,7 @@ export function RouteName({ method, path, className }: { method: string; path: s
 export function ServiceTag({ service }: { service: string }) {
   const framework = useProject().services.find((s) => s.id === service)?.framework ?? ''
   return (
-    <span className="whitespace-nowrap">
+    <span>
       {service} <span className="text-xs text-muted-foreground">{frameworkLabel(framework)}</span>
     </span>
   )

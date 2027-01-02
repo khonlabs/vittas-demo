@@ -10,6 +10,7 @@ import {
 } from '@vittas/runtime'
 import { type Auth, createAuth } from './auth'
 import { mcpAddress } from './mcp/address'
+import { createSelfCheck, type SelfCheck } from './self-check'
 
 /** What every API module shares. Tests pass in their own databases. */
 export type Context = {
@@ -18,6 +19,8 @@ export type Context = {
   auth: Auth
   settings: Settings
   log: Logger
+  /** Whether Vittas itself works */
+  selfCheck: SelfCheck
   /** Whether anyone can create an account. If not, people need an invite link. */
   allowSignUp: boolean
   /** An import makes databases of its own on the same servers */
@@ -45,13 +48,16 @@ export async function connectContext(): Promise<Context> {
   const secret = await readSecret(env)
   const addresses = { postgres: env.DATABASE_URL, clickhouse: clickHouseOptions(env) }
   const postgres = connectPostgres(addresses.postgres)
+  const clickhouse = connectClickHouse(addresses.clickhouse)
+  const log = createLogger('web')
   return {
     postgres,
-    clickhouse: connectClickHouse(addresses.clickhouse),
+    clickhouse,
+    log,
+    selfCheck: createSelfCheck({ postgres, clickhouse, log }),
     addresses,
     auth: createAuth(postgres, { secret, publicUrl, mcpUrl }),
     settings: createSettings(postgres, await createSealer(secret)),
-    log: createLogger('web'),
     allowSignUp: env.ALLOW_SIGN_UP,
     publicUrl,
     mcpUrl,

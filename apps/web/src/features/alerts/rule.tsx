@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import type { AlertRule, LevelCondition, ToldIssue } from '@vittas/contracts'
 import { describeCondition, describeCounted, formatAlertValue } from '@vittas/core/alert'
+import { uptimeName } from '@vittas/core/uptime'
 import { cn } from 'cn'
 import { useRef, useState } from 'react'
 import { RouteName, ToneBadge } from '~/components/badges'
@@ -51,7 +52,7 @@ export function Rule({ rule }: { rule: AlertRule }) {
             return (
               <li key={id} className="flex items-start gap-1.5">
                 <KindIcon className="mt-px size-3.5" />
-                <span className="min-w-0 break-words">{name}</span>
+                <span className="min-w-0">{name}</span>
               </li>
             )
           })}
@@ -144,7 +145,7 @@ function RuleStatus({ rule: { enabled, firing, condition, current } }: { rule: A
 }
 
 /** What the rule sees at this moment, and the requests behind it */
-function Now({ rule: { condition, current } }: { rule: AlertRule }) {
+function Now({ rule: { condition, current, allProjects } }: { rule: AlertRule }) {
   const { environments } = useProject()
   const environment = placeOf(condition)?.environment
   if (environment && !environments.includes(environment))
@@ -153,9 +154,10 @@ function Now({ rule: { condition, current } }: { rule: AlertRule }) {
   if (!current)
     return condition.metric === 'down' ? 'No address was checked lately' : 'No requests in this window'
   const value = `Now ${formatAlertValue(condition.metric, current.value)}`
-  return condition.metric === 'down' || !current.counted
-    ? value
-    : `${value}, ${describeCounted(condition, current.counted)}`
+  const counted =
+    condition.metric !== 'down' && current.counted && `, ${describeCounted(condition, current.counted)}`
+  // The rule also watches the other projects, and it can be firing there
+  return `${value}${counted || ''}${allProjects ? ' in this project' : ''}`
 }
 
 type IncidentsProps = Pick<AlertRule, 'incidents'> & { metric: LevelCondition['metric'] }
@@ -167,9 +169,12 @@ function Incidents({ incidents, metric }: IncidentsProps) {
   return (
     <ul className="mt-1 flex flex-wrap gap-x-5 text-xs tabular-nums">
       {incidents.slice(0, SHOWN).map((i, index) => (
-        // Two addresses can go down in the same minute
+        // Two addresses that go down together are checked in the same minute
         <li key={`${i.start}-${index}`}>
-          {i.end ? `${dateTime(i.start)} to ${time(i.end)}` : `Since ${dateTime(i.start)}`}{' '}
+          {i.address && <span className="font-medium wrap-anywhere">{uptimeName(i.address)} </span>}
+          {i.end
+            ? `${dateTime(i.start)} to ${time(i.end)}`
+            : `${i.address ? 'since' : 'Since'} ${dateTime(i.start)}`}{' '}
           {metric !== 'down' && (
             <span className="text-muted-foreground">highest {formatAlertValue(metric, i.peak)}</span>
           )}

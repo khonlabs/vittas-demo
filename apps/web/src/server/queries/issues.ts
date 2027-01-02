@@ -1,7 +1,8 @@
 import type { Issue, IssueDetail, IssuesPage, IssuesQuery, IssueStatus, IssueView } from '@vittas/contracts'
 import { type Beginning, failsRequests, isHarmless, startedAt } from '@vittas/core'
 import { type Database, listDeployments, schema } from '@vittas/postgres'
-import { and, count, desc, eq, inArray, isNotNull, isNull, type SQL, sql } from 'drizzle-orm'
+import { and, count, eq, getColumns, inArray, isNotNull, isNull, type SQL, sql } from 'drizzle-orm'
+import { type Order, pageOfList } from './page'
 
 const { alertIssue, errorFingerprint, issue } = schema
 
@@ -70,13 +71,59 @@ const viewOf = sql<IssueView>`case when ${issue.status} = 'open' and ${issue.imp
 const searched = sql`lower(concat_ws(' ', ${issue.title}, ${issue.service}, ${issue.evidence}::text))`
 const includes = (text: string) => sql`strpos(${searched}, lower(${text})) > 0`
 
+/** How many issues are open in a part of a project. `urgent` are those that the app did not handle by itself, and `broken` make requests fail. */
+export async function countOpen(
+  postgres: Database,
+  projectId: string,
+  { environment, service }: Pick<IssuesQuery, 'environment' | 'service'>,
+) {
+  const groups = await postgres
+    .select({ kind: issue.kind, impact: issue.impact, total: count() })
+    .from(issue)
+    .where(
+      and(
+        eq(issue.projectId, projectId),
+        environment ? eq(issue.environment, environment) : undefined,
+        service ? eq(issue.service, service) : undefined,
+        eq(viewOf, 'open'),
+      ),
+    )
+    .groupBy(issue.kind, issue.impact)
+  const sumOf = (isCounted: (group: (typeof groups)[number]) => boolean) =>
+    groups.filter(isCounted).reduce((sum, { total }) => sum + total, 0)
+  return {
+    count: sumOf(() => true),
+    urgent: sumOf(({ impact }) => !isHarmless(impact)),
+    broken: sumOf(failsRequests),
+  }
+}
+
+const LAST_SEEN_MS = `trunc(extract(epoch from last_seen_at) * 1000)`
+/** More milliseconds than any date has */
+const ABOVE_ALL = 1e15
+
+/** The latest first. Of the open ones, errors that the app handled come after all others, so the rest gets a higher number. */
+const orderOf = (view: IssueView): Order => {
+  const column =
+    view === 'open'
+      ? `(${LAST_SEEN_MS} + case when impact = 'handled' then 0 else ${ABOVE_ALL} end)`
+      : LAST_SEEN_MS
+  return {
+    column,
+    asNumber: `${column}::float8`,
+    fromNumber: String,
+    tie: `replace(id::text, '-', '')`,
+    direction: 'DESC',
+  }
+}
+
 type Selection = Partial<IssuesQuery> & { pageSize?: number }
 
 /** One page of a list of issues, with how many there are on every list */
 export async function listIssues(
   postgres: Database,
   projectId: string,
-  { environment, service, view = 'open', kind, q, page = 1, pageSize = PAGE_SIZE }: Selection,
+  { environment, service, view = 'open', kind, q, page: address, pageSize = PAGE_SIZE }: Selection,
 ): Promise<IssuesPage> {
   const inScope = and(
     eq(issue.projectId, projectId),
@@ -107,28 +154,35 @@ export async function listIssues(
     resolved: inView('resolved'),
     ignored: inView('ignored'),
   }
-  // The last page is gone when someone resolves everything on it
-  const shown = Math.min(page, Math.max(1, Math.ceil(counts[view] / pageSize)))
-  const rows = await postgres
-    .select()
-    .from(issue)
-    .where(and(inScope, matches, eq(viewOf, view)))
-    .orderBy(
-      ...(view === 'open' ? [sql`coalesce(${issue.impact} = 'handled', false)`] : []),
-      desc(issue.lastSeenAt),
-      issue.id,
-    )
-    .limit(pageSize)
-    .offset((shown - 1) * pageSize)
+  const order = orderOf(view)
+  const meeting = (condition?: string) =>
+    and(inScope, matches, eq(viewOf, view), condition ? sql.raw(condition) : undefined)
+  const page = await pageOfList({
+    order,
+    address,
+    pageSize,
+    count: async (condition) => (condition ? postgres.$count(issue, meeting(condition)) : counts[view]),
+    read: ({ condition, limit, offset }) =>
+      postgres
+        .select({
+          ...getColumns(issue),
+          value: sql<number>`${sql.raw(order.asNumber)}`,
+          tie: sql<string>`${sql.raw(order.tie)}`,
+        })
+        .from(issue)
+        .where(meeting(condition))
+        .orderBy(sql.raw(`${order.column} desc, ${order.tie} desc`))
+        .limit(limit)
+        .offset(offset),
+  })
   const open = Map.groupBy(
     counted.filter((group) => group.view === 'open'),
     (group) => group.service,
   )
   return {
+    ...page,
+    items: await toIssues(postgres, projectId, page.items),
     view,
-    page: shown,
-    pageSize,
-    items: await toIssues(postgres, projectId, rows),
     counts,
     open: [...open].map(([service, groups]) => ({
       service,

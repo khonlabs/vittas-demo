@@ -4,7 +4,7 @@ import type { BreakdownMeasure, Dimension, FixedRange, Range } from '@vittas/con
 import type { Span } from '@vittas/core'
 import { createTestDatabases, createTestProject, requestSpan, storeTraces } from '@vittas/testing'
 import type { App } from './app'
-import { createTestApp, signUp } from './test-app'
+import { createTestApp, signUp, withTooMuchToRead } from './test-app'
 
 const MINUTE = 60_000
 const DAY = 24 * 60 * MINUTE
@@ -126,6 +126,20 @@ test('numbers are only compared with a previous period that has data from its st
   expect(await previous()).toMatchObject({ errorRate: 0 })
 })
 
+test('a number only counts as changed when that is more than chance', async () => {
+  const changes = async () => (await shop().overview.get({ query: { range: '1h' } })).data?.previous?.changes
+  // The first request of the app is older than both periods, so the one before is complete
+  await traffic(1, 150, 140)
+  await traffic(400, 120, 60)
+  await traffic(3, 120, 60, { failed: true })
+  await traffic(430, 60, 0)
+  await traffic(5, 60, 0, { failed: true })
+  expect(await changes()).toEqual({ count: 'same', errorRate: 'same', p95: 'same' })
+
+  await traffic(200, 60, 0, { failed: true, durationMs: 900 })
+  expect(await changes()).toEqual({ count: 'up', errorRate: 'up', p95: 'up' })
+})
+
 test('with more failed requests than dots, the dots still cover the whole period', async () => {
   const failed = 45_000
   await traffic(failed, (7 * DAY) / MINUTE, 0, { failed: true })
@@ -213,4 +227,13 @@ test('a breakdown gives each part of the system the numbers of the requests that
 
   const page = await shop().requests.get({ query: { range, version: 'v2', code: 500 } })
   expect(page.data?.total).toBe(4)
+})
+
+test('a period with more data than ClickHouse can read in time says so once, instead of asking for it again and again', async () => {
+  app = createTestApp(db, { clickhouse: await withTooMuchToRead(db) })
+  const { status, error } = await shop().overview.get({ query: { range: '30d' } })
+  app = createTestApp(db)
+  // Pages try again by themselves after a 5xx
+  expect(status).toBe(422)
+  expect(error!.value).toMatchObject({ detail: expect.stringContaining('Choose a shorter period') })
 })

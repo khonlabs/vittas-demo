@@ -152,8 +152,11 @@ test('a deploy tells which routes got slower and by how much, and which errors s
   expect((await shop().deploys({ deploy: crypto.randomUUID() }).get()).status).toBe(404)
 })
 
-test('the overview shows only what is still bad in the period and not resolved yet', async () => {
-  const insights = async (query = {}) => (await shop().insights.get({ query })).data
+test('the overview names the routes that a deploy made worse until that is over or resolved', async () => {
+  const insights = async (query = {}) => {
+    const { data } = await shop().situation.get({ query })
+    return data?.kind === 'regressed' ? data.insights : []
+  }
   expect(await insights()).toEqual([])
 
   const span: Evidence = {
@@ -166,17 +169,24 @@ test('the overview shows only what is still bad in the period and not resolved y
   }
   const lastSeenAt = new Date(NOW - 3 * 60 * MINUTE)
   const id = await saved({ evidence: [span], lastSeenAt })
-  expect(await insights({ range: '1h' })).toEqual([])
-  expect(await insights()).toMatchObject([
-    { deploy: { id: deployId }, route: { routeId, verdict: 'slower' }, sampleTraceId: span.traceId },
-  ])
+  const [found, ...others] = await insights()
+  expect(others).toEqual([])
+  expect(found).toMatchObject({
+    deploy: { id: deployId },
+    route: { routeId, verdict: 'slower' },
+    sampleTraceId: span.traceId,
+  })
+  // The issue has the numbers of when it began, so this says which time its own are about
+  expect(found!.measured.from).toBeGreaterThan(found!.deploy.ts)
+  expect(found!.measured.to).toBeGreaterThan(found!.measured.from)
   expect(await insights({ service: 'other' })).toEqual([])
-  expect(await insights({ range: `${NOW - 300 * MINUTE}-${NOW - 90 * MINUTE}` })).toEqual([])
 
   const { data: summaries } = await treaty(app, { headers: { cookie } })
     .api.organizations({ organization })
     .summaries.get({ query: { range: '6h' } })
-  expect(summaries).toMatchObject([{ slug: 'shop', insights: [{ route: { routeId } }] }])
+  expect(summaries).toMatchObject([
+    { slug: 'shop', situation: { kind: 'regressed', insights: [{ route: { routeId } }] } },
+  ])
 
   await shop().issues({ issue: id }).patch({ status: 'resolved' })
   expect(await insights()).toEqual([])

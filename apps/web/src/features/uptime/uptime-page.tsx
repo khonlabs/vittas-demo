@@ -1,6 +1,7 @@
 import { useQuery, useSuspenseQuery } from '@tanstack/react-query'
 import { List, PageHeader, Section, TextLink } from '~/components/page'
 import { EmptyState } from '~/components/states'
+import { useIsLate } from '~/hooks/use-is-late'
 import { UptimeIcon } from '~/icons'
 import { queries } from '~/lib/queries'
 import { useCanEdit, useScope } from '~/lib/scope'
@@ -13,11 +14,13 @@ export function UptimePage() {
   const { project } = useScope()
   const canEdit = useCanEdit()
   const { data: checks } = useSuspenseQuery(queries.uptime(project))
-  const allUp = checks.length > 0 && checks.every((check) => check.status === 'up')
+  const down = checks.filter(({ status }) => status === 'down')
+  const isLate = useIsLate('check-uptime')
+  const allUp = !isLate && checks.length > 0 && checks.every((check) => check.status === 'up')
   return (
     <>
       <PageHeader
-        title={describeOutage(checks) ?? (allUp ? 'Every address is up' : 'Uptime')}
+        title={down.length > 0 ? describeOutage(down) : allUp ? 'Every address is up' : 'Uptime'}
         note="Vittas calls each address from the server it runs on, and keeps whether it answered and how long that took."
       />
       {checks.length > 0 && (

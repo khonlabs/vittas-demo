@@ -12,6 +12,7 @@ import {
   RoutesSchema,
   ScopeQuerySchema,
   ServiceMapSchema,
+  SituationSchema,
   TimelineQuerySchema,
   TimelineSchema,
   TimeSpentSchema,
@@ -31,6 +32,7 @@ import { overviewOf } from '../queries/overview'
 import { bucketsOf, pageOf, pointsOf, selectRequests, trafficOf } from '../queries/requests'
 import { listRoutes, routeDetailOf } from '../queries/routes'
 import { serviceMapOf } from '../queries/service-map'
+import { situationNow } from '../queries/situation'
 import { timeSpentOf } from '../queries/time-by-layer'
 import { traceOf } from '../queries/trace'
 
@@ -42,6 +44,12 @@ export const telemetry = (context: Context) => {
       '/overview',
       { project: true, query: ScopeQuerySchema, response: OverviewSchema },
       ({ project, query }) => overviewOf(clickhouse, project, query),
+    )
+    .get(
+      '/situation',
+      // It is about now, whatever period a page shows
+      { project: true, query: ScopeQuerySchema.omit({ range: true }), response: SituationSchema },
+      ({ project, query }) => situationNow(context, project, query),
     )
     .get(
       '/service-map',

@@ -27,7 +27,7 @@ export function SampleTag({ project }: { project: Project }) {
       >
         <SampleIcon /> <span className="max-sm:sr-only">Sample data</span>
       </PopoverTrigger>
-      <PopoverContent align="start" className="w-80 gap-4">
+      <PopoverContent aria-label="Sample data" align="start" className="w-80 gap-4">
         <p className="text-sm">
           <strong className="font-semibold">Nothing here is real.</strong> A simulated shop with a bad deploy,
           a new error and a slow query to look around in.

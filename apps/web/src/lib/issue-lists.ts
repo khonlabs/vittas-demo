@@ -17,6 +17,17 @@ export function totalOf(open: Open[]) {
   return { ...all, urgent: all.count - all.handled }
 }
 
+/** What to know about the open issues before reading them one by one */
+export function summaryOf(open: Open[]) {
+  const { count, fromDeploy, handled } = totalOf(open)
+  const some = (n: number, one: string, all: string) => (n < count ? `${n} of them` : count === 1 ? one : all)
+  const parts = [
+    fromDeploy > 0 && `${some(fromDeploy, 'It', 'All of them')} started with a deploy.`,
+    handled > 0 && `The app handled ${some(handled, 'it', 'all of them')}.`,
+  ]
+  return parts.filter(Boolean).join(' ')
+}
+
 const viewOf = ({ status, impact }: Pick<Issue, 'status' | 'impact'>): IssueView =>
   status === 'open' && impact === 'background' ? 'background' : status
 
@@ -39,6 +50,7 @@ export function afterChange(page: IssuesPage, id: string, status: IssueStatus): 
   const own = page.open.find((one) => one.service === service) ?? NONE
   return {
     ...page,
+    total: page.total - 1,
     items: page.items.filter((item) => item !== issue),
     counts: { ...page.counts, [from]: page.counts[from] - 1, [to]: page.counts[to] + 1 },
     open: [...others, { service, ...add(own, asOpen(issue), times) }],

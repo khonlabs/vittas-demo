@@ -10,7 +10,7 @@ export const FW = {
   module: 'fw.module',
   /** Declared fields that failed validation and the rule they broke, such as `body.amount: isInt`. Never the value. */
   invalid: 'fw.invalid',
-  /** On a span that holds an error that no code caught, which normally ends the process. It is no request or job. */
+  /** On a span that holds an error that no code caught, which ends the task, the thread or the whole process that ran into it. It is no request or job. */
   uncaught: 'fw.uncaught',
   /** On a request with an open-ended answer: milliseconds from its start until that answer began. See `answeredMsOf`. */
   answeredMs: 'fw.answered_ms',

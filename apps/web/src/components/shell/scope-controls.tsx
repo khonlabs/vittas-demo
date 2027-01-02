@@ -1,12 +1,11 @@
-import { useQueryClient } from '@tanstack/react-query'
 import { useRouter } from '@tanstack/react-router'
 import { isLive, pause } from '@vittas/core/time-range'
 import { frameworkLabel } from '@vittas/semantics'
 import { cn } from 'cn'
-import { useSyncExternalStore } from 'react'
 import { Button } from '~/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
 import { Tooltip, TooltipContent, TooltipTrigger } from '~/components/ui/tooltip'
+import { useBehindSince } from '~/hooks/use-behind-since'
 import { useCopyLink } from '~/hooks/use-copy-link'
 import { CheckIcon, LinkIcon } from '~/icons'
 import { useClock, useProject, useScope, useSetScope } from '~/lib/scope'
@@ -88,16 +87,6 @@ function ServiceSelect() {
   )
 }
 
-/** Something on the page still shows what it had, because reading it again failed. */
-function useIsBehind() {
-  const cache = useQueryClient().getQueryCache()
-  return useSyncExternalStore(
-    (onChange) => cache.subscribe(onChange),
-    () => cache.findAll({ type: 'active' }).some(({ state }) => state.error && state.data !== undefined),
-    () => false,
-  )
-}
-
 const LIVE_STATES = {
   live: {
     label: 'Live',
@@ -107,7 +96,7 @@ const LIVE_STATES = {
   behind: {
     label: 'Not live',
     look: 'bg-warn-ink',
-    hint: "Can't read new data, so some numbers are from before. Vittas keeps trying.",
+    hint: 'New data fails to load, so this page is from before. It tries again by itself.',
   },
   paused: {
     label: 'Paused',
@@ -121,7 +110,7 @@ function LiveToggle() {
   const { range } = useScope()
   const { pause, resume } = useClock()
   const live = isLive(range)
-  const behind = useIsBehind()
+  const behind = useBehindSince() !== null
   const { label, look, hint } = LIVE_STATES[!live ? 'paused' : behind ? 'behind' : 'live']
   return (
     <Tooltip>

@@ -1,33 +1,30 @@
 import { useQuery } from '@tanstack/react-query'
 import { getRouteApi } from '@tanstack/react-router'
-import {
-  type IssueKind,
-  IssueKindSchema,
-  type IssuesPage as IssuesPageData,
-  type IssueView,
-  IssueViewSchema,
-} from '@vittas/contracts'
+import { type IssueKind, IssueKindSchema, type IssueView, IssueViewSchema } from '@vittas/contracts'
 import { cn } from 'cn'
 import { IssueGroups } from '~/components/issue-list'
-import { PageHeader } from '~/components/page'
+import { PageHeader, TextLink } from '~/components/page'
 import { Pagination } from '~/components/pagination'
 import { SearchInput } from '~/components/search-input'
 import { Segmented } from '~/components/segmented'
 import { EmptyState, PageSkeleton, Stale } from '~/components/states'
 import { Button } from '~/components/ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '~/components/ui/select'
+import { useIsLate } from '~/hooks/use-is-late'
 import { type Icon, IgnoreIcon, NoMatchIcon, OkIcon } from '~/icons'
 import { count, int } from '~/lib/format'
 import { KINDS } from '~/lib/issue-kinds'
-import { totalOf } from '~/lib/issue-lists'
+import { summaryOf, totalOf } from '~/lib/issue-lists'
 import { heldWhile, queries } from '~/lib/queries'
 import { useScope } from '~/lib/scope'
 import type { IssuesSearch } from '~/lib/search'
+import { isWrong, titleOf } from '~/lib/situation'
 import { IssuesInPanel } from './issues-in-panel'
 
 const pageRoute = getRouteApi('/_app/issues/')
 
-type List = { label: string; empty: { title: string; note?: string; picture: Icon | 'ok' }; note?: string }
+type Empty = { title: string; note?: string; picture: Icon | 'ok' }
+type List = { label: string; empty: Empty; note?: string }
 
 /** The tabs, and what each says when it has nothing to show. */
 const LISTS: Record<IssueView, List> = {
@@ -52,17 +49,6 @@ const LISTS: Record<IssueView, List> = {
   ignored: { label: 'Ignored', empty: { title: 'No ignored issues', picture: IgnoreIcon } },
 }
 
-/** What to know about the open ones before reading them one by one */
-function summaryOf({ open }: IssuesPageData) {
-  const { count: total, fromDeploy, handled } = totalOf(open)
-  const parts = [
-    fromDeploy > 0 && `${fromDeploy} of them started with a deploy.`,
-    handled > 0 &&
-      (handled === total ? 'The app handled all of them.' : `The app handled ${handled} of them.`),
-  ]
-  return parts.filter(Boolean).join(' ')
-}
-
 /** Everything Vittas found on its own, the newest cause first. */
 export function IssuesPage() {
   const scope = useScope()
@@ -72,6 +58,7 @@ export function IssuesPage() {
     ...queries.issues(scope, search),
     ...heldWhile(search.open),
   })
+  const isLate = useIsLate('group-errors', 'detect-issues')
   if (!data) return <PageSkeleton />
 
   const { view = 'open', kind, q } = search
@@ -84,12 +71,10 @@ export function IssuesPage() {
       resetScroll: false,
     })
   const { count: total } = totalOf(data.open)
+  const noneOpen = isLate ? 'No open issues when Vittas last looked' : LISTS.open.empty.title
   return (
     <IssuesInPanel>
-      <PageHeader
-        title={total ? count(total, 'open issue') : LISTS.open.empty.title}
-        note={summaryOf(data)}
-      />
+      <PageHeader title={total ? count(total, 'open issue') : noneOpen} note={summaryOf(data.open)} />
       <div className="mb-4 flex flex-wrap items-center gap-2">
         <SearchInput
           label="Search issues"
@@ -118,19 +103,20 @@ export function IssuesPage() {
         }))}
       />
       <Stale active={isPlaceholderData} className={cn('mt-6', search.open && 'beside-panel')}>
-        {data.counts[data.view] > 0 ? (
+        {data.total > 0 ? (
           <>
             <h2 className="sr-only">{label} issues</h2>
             {note && <p className="mb-4 max-w-[80ch] text-pretty text-muted-foreground">{note}</p>}
-            <IssueGroups issues={data.items} />
             <Pagination
-              total={data.counts[data.view]}
-              start={(data.page - 1) * data.pageSize}
+              total={data.total}
+              start={data.start}
               shown={data.items.length}
-              previous={data.page > 1 ? data.page - 1 : null}
-              next={data.page * data.pageSize < data.counts[data.view] ? data.page + 1 : null}
+              previous={data.previous}
+              next={data.next}
               onChange={(page) => update({ page })}
-            />
+            >
+              <IssueGroups issues={data.items} />
+            </Pagination>
           </>
         ) : kind || q ? (
           <EmptyState
@@ -142,6 +128,8 @@ export function IssuesPage() {
               </Button>
             }
           />
+        ) : view === 'open' ? (
+          <NothingOpen title={noneOpen} isLate={isLate} />
         ) : (
           <EmptyState picture={empty.picture} title={empty.title}>
             {empty.note}
@@ -149,6 +137,31 @@ export function IssuesPage() {
         )}
       </Stale>
     </IssuesInPanel>
+  )
+}
+
+type NothingOpenProps = { title: string; isLate: boolean }
+
+/** An empty list is only good news while Vittas looks, and while nothing else says that the app is in trouble. */
+function NothingOpen({ title, isLate }: NothingOpenProps) {
+  const { data: situation } = useQuery({ ...queries.situation(useScope()), throwOnError: false })
+  const { note, picture } = LISTS.open.empty
+  if (situation && isWrong(situation))
+    return (
+      <EmptyState picture={NoMatchIcon} title={title} action={<TextLink to="/">See the overview</TextLink>}>
+        Still, something is wrong: {titleOf(situation)}.
+      </EmptyState>
+    )
+  if (isLate)
+    return (
+      <EmptyState picture={NoMatchIcon} title={title}>
+        New ones show up here once Vittas checks again.
+      </EmptyState>
+    )
+  return (
+    <EmptyState picture={picture} title={title}>
+      {note}
+    </EmptyState>
   )
 }
 

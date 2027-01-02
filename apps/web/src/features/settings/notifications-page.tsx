@@ -61,7 +61,7 @@ function DestinationRow({ destination, found: { people, canEmail } }: Destinatio
     <li className="list-row flex flex-wrap items-start gap-x-4 gap-y-3">
       <KindIcon className="mt-0.5 size-4" />
       <div className="min-w-52 flex-1">
-        <h2 className="font-medium break-words">{name}</h2>
+        <h2 className="font-medium">{name}</h2>
         <p className="text-xs text-muted-foreground">{describeDestination(destination, people)}</p>
         <p className="mt-1 max-w-[80ch] text-xs text-pretty">{usesOf(destination)}</p>
         {kind === 'everyone' && people.total > 1 && (

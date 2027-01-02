@@ -33,6 +33,7 @@ This stage lasts until the project owner ends it. Then update this section, the 
 | [Environments](ui.md#environments) told apart on every page, in detection and in alert rules | Done, see [ADR 0048](decisions/0048-environments-never-mix.md) |
 | Our own icons, and Lottie scenes for waiting and empty pages | Done, see [Screens and writing](ui.md#icons) |
 | Time range from 5 minutes to 30 days or any period, live or paused | Done, see [Screens and writing](ui.md#time-range) |
+| One answer to [how a project is doing](decisions/0071-one-answer-to-how-a-project-is-doing.md), on every page and over MCP | Done |
 | [Health checks](decisions/0021-hide-health-checks-when-reading.md) left out of the numbers, with the paths in the project settings | Done |
 | Detect [deploys](decisions/0045-a-deploy-is-a-change-of-the-running-version.md) from versions in traces, also when an older one comes back, and accept `POST /v1/deploys` | Done |
 | B. SDK and adapters for Elysia v1, NestJS and Hono, framework choice on the first-run page | Done, see [adapters](adapters.md) |
