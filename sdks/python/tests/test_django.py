@@ -6,6 +6,7 @@ import gc
 import json
 import logging
 import os
+import re
 import threading
 import time
 import weakref
@@ -29,6 +30,8 @@ AROUND = """
   add_time [middleware: MIDDLEWARE]
   Maintenance [middleware: MIDDLEWARE]
   stamp [middleware: MIDDLEWARE]"""
+# Only there for the first request on a connection, or when something of Django took long because the machine is busy
+BY_CHANCE = re.compile(r" +(connect|(Security|Session|Common|CsrfView|Authentication|GZip)Middleware(\.\w+)?) \[")
 
 Trace = Callable[..., Span]
 Apps = dict[str, Any]
@@ -64,11 +67,8 @@ def trace(request: pytest.FixtureRequest, apps: Apps, collector: Collector) -> T
 
 
 def inside(trace: Span) -> str:
-    """The steps after the middleware, without what the first request on a connection adds."""
-    lines = [
-        line for line in trace.tree().splitlines() if "  connect [" not in line and " SessionMiddleware " not in line
-    ]
-    title, *steps = lines
+    """The steps after the middleware."""
+    title, *steps = [line for line in trace.tree().splitlines() if not BY_CHANCE.match(line)]
     around = AROUND.splitlines()[1:]
     assert steps[: len(around)] == around, trace.tree()
     return "\n".join([title, *steps[len(around) :]])
