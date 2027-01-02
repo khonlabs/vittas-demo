@@ -346,6 +346,7 @@ The words for things are in the [glossary](overview.md#glossary). Use these for 
 | up, down (of an address) | online, offline, healthy |
 | address (that Vittas checks) | URL, endpoint, monitor |
 | firing, back to normal | triggered, recovered |
+| back to normal by itself (of an issue that nobody resolved) | recovered, auto-resolved |
 | template (of an alert rule) | preset, default rule |
 | destination (where messages go), everyone (each member by email) | channel, target, contact point, recipient |
 | evidence | proof, facts |
